@@ -597,6 +597,85 @@ class BoardRealtimeTests {
         assertThat(bystanderWs.isConnected()).isTrue();
     }
 
+    /** A player who is dragging their PC, the GM and another player watching, with the PC at (10, 10). */
+    private record Dragging(UUID sessionId, UUID mapId, String tokenId, StompSession playerWs,
+                            BlockingQueue<JsonNode> gmEvents, BlockingQueue<JsonNode> bystanderEvents) {
+    }
+
+    private Dragging dragging() throws Exception {
+        Client gm = new Client();
+        JsonNode created = gm.post("/api/sessions", "{\"sessionName\":\"Campaign\",\"displayName\":\"GM\"}");
+        UUID sessionId = UUID.fromString(created.get("sessionId").asString());
+        String joinCode = created.get("joinCode").asString();
+        Client player = new Client();
+        String playerId = player.post("/api/sessions/join",
+                "{\"joinCode\":\"" + joinCode + "\",\"displayName\":\"Alice\"}").get("participantId").asString();
+        Client bystander = new Client();
+        bystander.post("/api/sessions/join", "{\"joinCode\":\"" + joinCode + "\",\"displayName\":\"Sam\"}");
+        UUID mapId = gm.firstMapId(sessionId);
+
+        StompSession gmWs = gm.connect();
+        BlockingQueue<JsonNode> gmEvents = subscribe(gmWs, "/topic/session/" + sessionId + "/board/gm");
+        StompSession playerWs = player.connect();
+        subscribe(playerWs, "/topic/session/" + sessionId + "/board/players");
+        StompSession bystanderWs = bystander.connect();
+        BlockingQueue<JsonNode> bystanderEvents = subscribe(bystanderWs,
+                "/topic/session/" + sessionId + "/board/players");
+        Thread.sleep(500); // let the subscriptions register
+
+        gmWs.send("/app/session/" + sessionId + "/map/" + mapId + "/token/add", json.readTree(
+                "{\"type\":\"PC\",\"label\":\"Alice\",\"x\":10,\"y\":10,\"color\":\"#ff0000\","
+                        + "\"ownerParticipantId\":\"" + playerId + "\"}"));
+        String tokenId = nextOfType(gmEvents, "TOKEN_ADDED").get("token").get("id").asString();
+        nextOfType(bystanderEvents, "TOKEN_ADDED");
+        return new Dragging(sessionId, mapId, tokenId, playerWs, gmEvents, bystanderEvents);
+    }
+
+    private void move(Dragging d, int x, boolean done) throws Exception {
+        d.playerWs().send("/app/session/" + d.sessionId() + "/map/" + d.mapId() + "/token/move", json.readTree(
+                "{\"tokenId\":\"" + d.tokenId() + "\",\"x\":" + x + ",\"y\":" + x + ",\"done\":" + done + "}"));
+    }
+
+    /** A tab closed mid-drag: everybody shown the drag on its way is sent where the token is stored. */
+    @Test
+    void aDragWhoseConnectionClosesBeforeItsFinalMoveIsPutBackWhereTheTokenIsStored() throws Exception {
+        Dragging d = dragging();
+        move(d, 42, false);
+        JsonNode underWay = nextOfType(d.bystanderEvents(), "TOKEN_MOVED");
+        assertThat(underWay.get("settled").asBoolean()).isFalse();
+        assertThat(underWay.get("token").get("x").asDouble()).isEqualTo(42);
+        assertThat(nextOfType(d.gmEvents(), "TOKEN_MOVED").get("settled").asBoolean()).isFalse();
+
+        d.playerWs().disconnect();
+
+        for (BlockingQueue<JsonNode> events : List.of(d.bystanderEvents(), d.gmEvents())) {
+            JsonNode putRight = nextOfType(events, "TOKEN_MOVED");
+            assertThat(putRight.get("settled").asBoolean()).isTrue();
+            assertThat(putRight.get("token").get("id").asString()).isEqualTo(d.tokenId());
+            assertThat(putRight.get("token").get("x").asDouble()).isEqualTo(10);
+            assertThat(putRight.get("token").get("y").asDouble()).isEqualTo(10);
+        }
+    }
+
+    /** A drag that ended with its final move needs nothing put right when its tab closes. */
+    @Test
+    void aFinishedDragSendsNothingMoreWhenItsConnectionCloses() throws Exception {
+        Dragging d = dragging();
+        move(d, 42, false);
+        move(d, 50, true);
+        assertThat(nextOfType(d.bystanderEvents(), "TOKEN_MOVED").get("settled").asBoolean()).isFalse();
+        JsonNode ended = nextOfType(d.bystanderEvents(), "TOKEN_MOVED");
+        assertThat(ended.get("settled").asBoolean()).isTrue();
+        assertThat(ended.get("token").get("x").asDouble()).isEqualTo(50);
+
+        d.playerWs().disconnect();
+
+        JsonNode after;
+        while ((after = d.bystanderEvents().poll(1, TimeUnit.SECONDS)) != null) {
+            assertThat(after.get("type").asString()).as("nothing put right").isNotEqualTo("TOKEN_MOVED");
+        }
+    }
+
     /** The next event of the type, skipping others (presence updates and the like). */
     private JsonNode nextOfType(BlockingQueue<JsonNode> queue, String type) throws Exception {
         for (int i = 0; i < 20; i++) {

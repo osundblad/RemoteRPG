@@ -4,6 +4,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.messaging.handler.annotation.DestinationVariable;
+import org.springframework.messaging.handler.annotation.Header;
+import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
 import org.springframework.messaging.handler.annotation.MessageExceptionHandler;
 import org.springframework.messaging.handler.annotation.MessageMapping;
 import org.springframework.messaging.handler.annotation.Payload;
@@ -81,6 +83,7 @@ import se.eris.rrpg.remoterpg.service.WallCommands;
 import se.eris.rrpg.remoterpg.service.FogService;
 import se.eris.rrpg.remoterpg.service.MapService;
 import se.eris.rrpg.remoterpg.service.SessionService;
+import se.eris.rrpg.remoterpg.service.StoredPositions.Kind;
 
 import java.security.Principal;
 import java.util.List;
@@ -121,6 +124,8 @@ public class BoardMessageController {
     private final DragRelays drags;
     /** Relays the positions of a drag under way without the database (see {@link DragSnapshots}). */
     private final DragSnapshots dragSnapshots;
+    /** The drags whose positions went out and whose final move has not come yet (see {@link AbandonedDrags}). */
+    private final UnfinishedDrags unfinished;
 
     /** When the game master was last asked for their view, per session, so the ask stays at most once a second. */
     private final MinInterval<UUID> gmViewRequests = new MinInterval<>(GM_VIEW_REQUEST_INTERVAL_MS,
@@ -152,8 +157,10 @@ public class BoardMessageController {
     public BoardMessageController(TokenCommands tokenCommands, BoardSettings boardSettings, TurnTracker turnTracker, NoteCommands noteCommands, ObjectCommands objectCommands, WallCommands wallCommands, DrawingCommands drawingCommands, UndoService undoService,
                                   MapService maps, FogService fog, SessionService sessions,
                                   PresenceService presence, BoardEventPublisher publisher, DiceRolls dice,
-                                  ParticipantSockets sockets, DragRelays drags, DragSnapshots dragSnapshots) {
+                                  ParticipantSockets sockets, DragRelays drags, DragSnapshots dragSnapshots,
+                                  UnfinishedDrags unfinished) {
         this.dragSnapshots = dragSnapshots;
+        this.unfinished = unfinished;
         this.dice = dice;
         this.sockets = sockets;
         this.drags = drags;
@@ -185,13 +192,15 @@ public class BoardMessageController {
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/token/move")
-    public void moveToken(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload MoveTokenCommand cmd, Principal principal) {
+    public void moveToken(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload MoveTokenCommand cmd,
+                          @Header(SimpMessageHeaderAccessor.SESSION_ID_HEADER) String socketId, Principal principal) {
         ParticipantPrincipal actor = Principals.from(principal);
         if (!drags.allow(actor.participantId(), cmd.tokenId(), cmd.done())) {
             return;
         }
         BoardEvent relayed = dragSnapshots.relayToken(actor, sessionId, mapId, cmd);
         publisher.publish(sessionId, relayed != null ? relayed : tokenCommands.moveToken(actor, sessionId, mapId, cmd));
+        unfinished.moved(actor.participantId(), cmd.tokenId(), Kind.TOKEN, sessionId, mapId, socketId, cmd.done());
     }
 
     @MessageMapping("/session/{sessionId}/settings")
@@ -253,13 +262,15 @@ public class BoardMessageController {
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/note/move")
-    public void moveNote(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload MoveNoteCommand cmd, Principal principal) {
+    public void moveNote(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload MoveNoteCommand cmd,
+                         @Header(SimpMessageHeaderAccessor.SESSION_ID_HEADER) String socketId, Principal principal) {
         ParticipantPrincipal actor = Principals.from(principal);
         if (!drags.allow(actor.participantId(), cmd.noteId(), cmd.done())) {
             return;
         }
         BoardEvent relayed = dragSnapshots.relayNote(actor, sessionId, mapId, cmd);
         publisher.publish(sessionId, relayed != null ? relayed : noteCommands.moveNote(actor, sessionId, mapId, cmd));
+        unfinished.moved(actor.participantId(), cmd.noteId(), Kind.NOTE, sessionId, mapId, socketId, cmd.done());
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/note/update")
@@ -278,7 +289,8 @@ public class BoardMessageController {
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/object/move")
-    public void moveObject(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload MoveObjectCommand cmd, Principal principal) {
+    public void moveObject(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload MoveObjectCommand cmd,
+                           @Header(SimpMessageHeaderAccessor.SESSION_ID_HEADER) String socketId, Principal principal) {
         ParticipantPrincipal actor = Principals.from(principal);
         if (!drags.allow(actor.participantId(), cmd.objectId(), cmd.done())) {
             return;
@@ -286,9 +298,11 @@ public class BoardMessageController {
         BoardEvent relayed = dragSnapshots.relayObject(actor, sessionId, mapId, cmd);
         if (relayed != null) {
             publisher.publish(sessionId, relayed);
-            return;
+        } else {
+            objectCommands.moveObject(actor, sessionId, mapId, cmd)
+                    .forEach(event -> publisher.publish(sessionId, event));
         }
-        objectCommands.moveObject(actor, sessionId, mapId, cmd).forEach(event -> publisher.publish(sessionId, event));
+        unfinished.moved(actor.participantId(), cmd.objectId(), Kind.OBJECT, sessionId, mapId, socketId, cmd.done());
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/object/update")
