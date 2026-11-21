@@ -1,6 +1,7 @@
 import {
   afterNextRender,
   Component,
+  computed,
   DestroyRef,
   effect,
   ElementRef,
@@ -22,8 +23,9 @@ import { CharacterSheetPanel } from './panels/character-sheet-panel';
  * A PC's or NPC's sheet in a floating window of its own, wide enough for the campaign's sheet layout to show its rows
  * side by side (the tools panel is narrow, so there they mostly wrap). It is dragged by its title bar and resized by
  * its corner, and it shows the full sheet, in the campaign's full layout: changes here show in the panel and back.
- * Editing a character always happens here: the pencil opens the form in the window, and the pencil on the panel's
- * sheet opens the window with its form open.
+ * Editing a character always happens here: the pencil in the title bar (or a double-click on the name, or F2) opens
+ * the form in the window, and the pencil on the panel's sheet opens the window with its form open. The title bar has
+ * the name, so the sheet inside has none and no frame.
  */
 @Component({
   selector: 'app-sheet-window',
@@ -39,9 +41,27 @@ import { CharacterSheetPanel } from './panels/character-sheet-panel';
       [style.top.px]="y()"
       [style.z-index]="zIndex()"
       (pointerdown)="focused.emit()"
+      (keydown.f2)="editing.set(true)"
     >
       <div class="titlebar" (pointerdown)="startDrag($event)">
-        <span class="name ellipsis" [title]="token().label">{{ token().label }}</span>
+        <span
+          class="name ellipsis"
+          [title]="editing() ? 'Edit ' + name() : name() + ': double-click to edit the sheet'"
+          (dblclick)="editing.set(true)"
+          >{{ editing() ? 'Edit ' + name() : name() }}</span
+        >
+        @if (!editing()) {
+          <button
+            type="button"
+            class="icon edit"
+            aria-label="Edit sheet"
+            title="Edit the sheet: description, stats, skills, hit points, gear and weapons"
+            (pointerdown)="$event.stopPropagation()"
+            (click)="editing.set(true)"
+          >
+            <app-icon name="edit" [size]="16" />
+          </button>
+        }
         <button
           type="button"
           class="icon close"
@@ -64,6 +84,7 @@ import { CharacterSheetPanel } from './panels/character-sheet-panel';
           [library]="campaign().gear ?? []"
           [layout]="campaign().sheetLayout"
           view="window"
+          [bare]="true"
           [editing]="editing()"
           (editRequested)="editing.set(true)"
           (editingDone)="editing.set(false)"
@@ -101,14 +122,15 @@ import { CharacterSheetPanel } from './panels/character-sheet-panel';
       flex: 1;
       font-weight: 600;
     }
-    .close {
+    .close,
+    .edit {
       flex: 0 0 auto;
     }
     .content {
       flex: 1;
       min-height: 0;
       overflow: auto;
-      padding: var(--space-md) var(--space-sm) var(--space-sm);
+      padding: var(--space-sm);
     }
   `,
 })
@@ -125,6 +147,8 @@ export class SheetWindow {
 
   /** The form is open in this window. */
   protected readonly editing = signal(false);
+  /** The PC/NPC's name and type, as the title bar says them. */
+  protected readonly name = computed(() => `${this.token().label} (${this.token().type})`);
   protected readonly x = signal(0);
   protected readonly y = signal(0);
 

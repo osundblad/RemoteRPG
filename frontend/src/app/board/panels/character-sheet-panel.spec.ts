@@ -663,6 +663,18 @@ describe('CharacterSheetPanel', () => {
     expect(root.querySelector('.problems')?.textContent).toContain('The file must list');
   });
 
+  it('leaves out its name, buttons and frame when bare, as in the sheet window', async () => {
+    const { root, fixture, settle } = await create();
+    fixture.componentRef.setInput('canOpenWindow', true);
+    fixture.componentRef.setInput('bare', true);
+    await settle();
+
+    expect(root.querySelector('legend')).toBeNull();
+    expect(root.querySelector('button.corner')).toBeNull();
+    expect(root.querySelector('fieldset')?.classList).toContain('bare');
+    expect(root.querySelector('.stats')).not.toBeNull();
+  });
+
   it('opens Edit sheet from the pencil on its title, or a double-click or F2 on the name', async () => {
     const { root, fixture } = await create();
     let requested = 0;

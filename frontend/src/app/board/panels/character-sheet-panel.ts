@@ -130,8 +130,10 @@ interface PendingHp {
     Stepper,
   ],
   template: `
-    <fieldset>
-      @if (draft()) {
+    <fieldset [class.bare]="bare()">
+      @if (bare()) {
+        <!-- In the sheet window, whose title bar has the name and the pencil. -->
+      } @else if (draft()) {
         <legend class="ellipsis" [title]="'Edit ' + name()">Edit {{ name() }}</legend>
       } @else if (!readOnly()) {
         <legend
@@ -456,6 +458,12 @@ interface PendingHp {
   `,
   styles: `
     ${CARD_CORNER_STYLES}
+    fieldset.bare {
+      margin: 0;
+      padding: 0;
+      border: none;
+      min-width: 0;
+    }
     /* Left of the pencil. */
     .corner.pop-out {
       right: calc(var(--space-sm) + 2rem);
@@ -523,6 +531,11 @@ export class CharacterSheetPanel {
   readonly editRequested = output<void>();
   /** How the campaign's sheets are laid out (null: the default layout). */
   readonly layout = input<SheetLayout | null | undefined>(null);
+  /**
+   * Leaves out the name and the buttons on it, and the frame around the sheet: for the sheet window, whose title bar
+   * has the name and the pencil.
+   */
+  readonly bare = input(false);
   /** Shows the button that opens the sheet in a window of its own (not in that window itself). */
   readonly canOpenWindow = input(false);
   /** In the sheet designer: draws every component, empty ones too, with the selection and the drop marked. */

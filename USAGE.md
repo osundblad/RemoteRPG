@@ -117,9 +117,9 @@ weapons on and off, weapons' durability; **Download** and **Upload** take the sh
 beside the pencil opens the **full sheet** in a window of its own over the board, as the campaign's full layout lays
 it out; drag it by its title, resize it by its corner, and open several to compare characters. Editing a character
 always happens in the full sheet: the pencil on the top right of the sheet, or a double-click (or F2) on its name,
-opens the window with **Edit sheet**, a form kept until **Save** (or dropped with **Cancel**). When the panel has a
-layout of its own, a line at its foot names what it leaves to the full sheet (*Gear/Effects, Weapons: in the full
-sheet*), and opens it.
+opens the window with **Edit sheet**, a form kept until **Save** (or dropped with **Cancel**). In the window the
+name and the pencil are in its title bar. When the panel has a layout of its own, a line at its foot names what it
+leaves to the full sheet (*Gear/Effects, Weapons: in the full sheet*), and opens it.
 That section follows the selection, and selecting such a PC/NPC while the left panel shows **Play** brings the sheet up
 by itself when selecting is set to show the selected thing's section (the default, on the **Misc** tab of the
 settings page).

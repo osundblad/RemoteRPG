@@ -35,7 +35,7 @@ describe('BoardSheetWindows', () => {
   it('draws the open windows of the PCs and NPCs on the map shown, back to front', () => {
     const { el, titles } = setup(['t2', 'gone', 't1']);
 
-    expect(titles()).toEqual(['Orc', 'Alva']);
+    expect(titles()).toEqual(['Orc (NPC)', 'Alva (PC)']);
     const windows = [...el.querySelectorAll<HTMLElement>('.window')];
     expect(windows.map((w) => w.style.zIndex)).toEqual(['60', '61']);
   });

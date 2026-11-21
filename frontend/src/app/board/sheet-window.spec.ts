@@ -65,19 +65,43 @@ describe('SheetWindow', () => {
     const { el } = await setup();
 
     expect(el.querySelector('[role=dialog]')?.getAttribute('aria-label')).toBe('Sheet of Alva');
-    expect(el.querySelector('.titlebar .name')?.textContent?.trim()).toBe('Alva');
+    expect(el.querySelector('.titlebar .name')?.textContent?.trim()).toBe('Alva (PC)');
+    // The title bar has the name and the pencil: the sheet inside has neither, nor a frame.
+    expect(el.querySelector('app-character-sheet-panel legend')).toBeNull();
+    expect(el.querySelector('app-character-sheet-panel button.corner')).toBeNull();
+    expect(el.querySelector('app-character-sheet-panel fieldset')?.classList).toContain('bare');
     expect(el.querySelector('[data-node-id="s"]')?.getAttribute('style')).toContain(
       '--block-columns: repeat(2, minmax(0, 1fr))',
     );
     expect(el.querySelector('button[aria-label="Open the sheet in a window"]')).toBeNull();
   });
 
-  it('opens the form in the window from the pencil', async () => {
-    const { fixture, el } = await setup();
-    el.querySelector<HTMLButtonElement>('button[aria-label="Edit sheet"]')!.click();
-    fixture.detectChanges();
+  it('opens the form from the pencil in its title bar, a double-click on the name or F2', async () => {
+    const opened = async (open: (el: HTMLElement) => void) => {
+      const { fixture, el } = await setup();
+      open(el);
+      fixture.detectChanges();
+      return el;
+    };
+    const edit = await opened((el) =>
+      el.querySelector<HTMLButtonElement>('.titlebar button[aria-label="Edit sheet"]')!.click(),
+    );
+    expect(edit.querySelector('app-character-sheet-form')).not.toBeNull();
+    expect(edit.querySelector('.titlebar .name')?.textContent?.trim()).toBe('Edit Alva (PC)');
+    expect(edit.querySelector('.titlebar button[aria-label="Edit sheet"]')).toBeNull();
 
-    expect(el.querySelector('app-character-sheet-form')).not.toBeNull();
+    const named = await opened((el) =>
+      el
+        .querySelector('.titlebar .name')!
+        .dispatchEvent(new MouseEvent('dblclick', { bubbles: true })),
+    );
+    expect(named.querySelector('app-character-sheet-form')).not.toBeNull();
+    const keyed = await opened((el) =>
+      el
+        .querySelector('.window')!
+        .dispatchEvent(new KeyboardEvent('keydown', { key: 'F2', bubbles: true })),
+    );
+    expect(keyed.querySelector('app-character-sheet-form')).not.toBeNull();
   });
 
   it('opens with its form when asked to edit, also when it is open already, and closes it with Cancel', async () => {
