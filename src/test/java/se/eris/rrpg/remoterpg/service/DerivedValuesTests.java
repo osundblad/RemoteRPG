@@ -147,6 +147,24 @@ class DerivedValuesTests {
                     .isEqualTo(expected);
         }
 
+        /**
+         * Drakar & Demoner's skadebonus, with the formula of its campaign settings: in {@code text(...)} a modifier
+         * keeps its sign, so a sheet's {@code 1T8+2{skadebonus}} reads 1T8+2+1.
+         */
+        @ParameterizedTest(name = "STY {0} + STO {1} gives [{2}]")
+        @CsvSource(value = {"13|13|''", "14|13|+1", "15|14|+1", "15|15|+T2", "40|40|+2T6", "50|51|+4T6", "70|71|+5T6"},
+                delimiter = '|')
+        void theBundledSkadebonus(int styValue, int stoValue, String expected) throws Exception {
+            String file = java.nio.file.Files.readString(java.nio.file.Path.of(
+                    "src", "test", "resources", "data", "Drakar & Demoner", "tables", "skadebonus.json"));
+            List<se.eris.rrpg.remoterpg.generator.engine.table.Table> bundled = List.of(
+                    tools.jackson.databind.json.JsonMapper.builder().build()
+                            .readValue(file, se.eris.rrpg.remoterpg.generator.TableJson.File.class).table().toModel());
+
+            assertThat(DerivedValues.of(List.of(derived("Skadebonus", "text($[skadebonus value=$STY+$STO])")),
+                    stats, sheet(styValue, 0, stoValue), () -> bundled).getFirst().value()).isEqualTo(expected);
+        }
+
         @Test
         void aTemporaryModifierCountsInTheRoll() {
             assertThat(of(sheet(16, -3, 15), "$[skadebonus value=$STY+$STO]").getFirst().value()).isEqualTo("+T4");

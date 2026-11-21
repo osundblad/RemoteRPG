@@ -325,11 +325,12 @@ have a table with the same name, the one of the project highest up is used, so a
 system's tables replaces just the tables it has:
 
 ```yaml
-formula: "$[skadebonus value=$STY+$STO]"
+formula: "text($[skadebonus value=$STY+$STO])"
 ```
 
 `$[table.attribute]` gives an attribute of the roll instead, and a result that is a number counts as one
-(`$[bonus] + 1`). A formula reads the [sheet fields](#sheet-fields-gm) too, by key, as text: `$ras == 'Alv'`. A sheet
+(`$[bonus] + 1`), so `+1` would show as `1`. Inside `text(...)` the results stay as they are written: skadebonus keeps
+its sign, and `text($[a] + $[b])` joins two results rather than adding them. A formula reads the [sheet fields](#sheet-fields-gm) too, by key, as text: `$ras == 'Alv'`. A sheet
 without a value for a field has no such variable, so give a fallback with `??`: `$ras ?? 'Människa'` is the race, or
 Människa when the sheet has none. Drakar & Demoner's movement passes the race on to its table this way:
 `$[förflyttning value=$SMI+$FYS+$STO, ras=$ras ?? '']`.
@@ -770,7 +771,8 @@ campaign. The players never see them.
   row `0` for anyone else. A range table has `*` for the rest instead.
 - `expressions` are evaluated and replace `$1`, `$2`, ... in the result and the attributes: numbers, `+ - * /`,
   parentheses, `'text'`, `d(6)`, `d2()` to `d1000()`, `nd(3, 6)` (3d6), `floor`, `ceil`, `round`, `abs`, `min`, `max`,
-  `clamp(value, min, max)` (e.g. `clamp(nd(3, 6) - 2, 3, 18)`).
+  `clamp(value, min, max)` (e.g. `clamp(nd(3, 6) - 2, 3, 18)`), and `text(value)`, in which the tables rolled keep
+  their results as written (`text($[t])` is `+1` where `$[t]` alone is `1`).
 - `${expression}` in the result and the attributes is evaluated where it stands, e.g. `"${nd(2, 6)} gp"` or
   `"${floor($value/10)}d6"`; `$1` inside it is the first expression's value. `$$` is a literal `$`.
 - Expressions can choose: `cond ? a : b`, chained for else-if (`$v <= 5 ? '' : $v <= 10 ? 'd4' : 'd6'`), with

@@ -63,6 +63,56 @@ class DiceExpressionTests {
             assertThat(eval("'Skada ' + $[bonus]")).isEqualTo("Skada +T6");
         }
 
+        private static String evalWith(String expression, String result) {
+            return DiceExpression.evaluate(expression, MAX, VariableContext.newInstance(), (_, _) -> result);
+        }
+
+        @ParameterizedTest(name = "text($[t]) with [{0}] is [{0}]")
+        @ValueSource(strings = {"+1", "-1", "1", "1.0", "+T2", ""})
+        void insideTextAResultIsAsWritten(String result) {
+            assertThat(evalWith("text($[t])", result)).isEqualTo(result);
+        }
+
+        @Test
+        void withoutTextAModifierLosesItsSign() {
+            assertThat(evalWith("$[t]", "+1")).isEqualTo("1");
+            assertThat(evalWith("$[t]", "-1")).isEqualTo("-1");
+        }
+
+        @Test
+        void insideTextTheRollsAreJoined() {
+            assertThat(evalWith("text($[a] + $[b])", "+1")).isEqualTo("+1+1");
+            assertThat(evalWith("text('sb: ' + $[t])", "+1")).isEqualTo("sb: +1");
+            assertThat(evalWith("text($[t] == '+1' ? 'plus' : 'other')", "+1")).isEqualTo("plus");
+        }
+
+        @Test
+        void textIsTextOutsideItToo() {
+            assertThat(evalWith("text($[t]) + 1", "+1")).isEqualTo("+11");
+            assertThat(evalWith("text(1 + 1)", "x")).isEqualTo("2");
+            // the other functions still take numbers, so a result inside them is read as one
+            assertThat(evalWith("text(max($[t], 0))", "+1")).isEqualTo("1");
+        }
+
+        @Test
+        void textKeepsTheRollsOfItsOwnArgument() {
+            VariableContext variables = VariableContext.newInstance();
+            DiceExpression.evaluate("a=$[t]", MAX, variables, (_, _) -> "+1");
+            assertThat(DiceExpression.evaluate("text($a)", MAX, variables, (_, _) -> "+1")).isEqualTo("1");
+        }
+
+        @Test
+        void aBranchNotTakenInTextRollsNoTable() {
+            assertThat(eval("text(1 ? 'a' : $[bonus])")).isEqualTo("a");
+            assertThat(rolled).isEmpty();
+        }
+
+        @ParameterizedTest(name = "[{0}] is an error")
+        @ValueSource(strings = {"text()", "text($[t], 1)", "text($[t]"})
+        void textTakesOneArgument(String expression) {
+            assertThatThrownBy(() -> evalWith(expression, "+1")).isInstanceOf(IllegalArgumentException.class);
+        }
+
         @Test
         void aBranchNotTakenRollsNoTable() {
             assertThat(eval("1 ? 'a' : $[bonus]")).isEqualTo("a");

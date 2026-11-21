@@ -32,7 +32,9 @@ import java.util.stream.IntStream;
  * fallback is not waited for: what is not set yet takes the fallback.
  * <p>
  * Where a {@link TableRoller} is given, {@code $[table params]} rolls a table as in forms, e.g.
- * {@code $[skadebonus value=$STY+$STO]}; a result that is a number is a number.
+ * {@code $[skadebonus value=$STY+$STO]}; a result that is a number is a number. Inside {@code text(...)} a roll's
+ * result stays text, as it is written, and the value is text: {@code text($[skadebonus value=$STY+$STO])} keeps a
+ * modifier's sign ({@code +1}, not {@code 1}).
  */
 public final class DiceExpression {
 
@@ -70,6 +72,8 @@ public final class DiceExpression {
     private int pos;
     /** Above 0 while parsing a branch that is not taken: it is checked, but rolls no dice and reads no variable. */
     private int skipping;
+    /** Above 0 while parsing the argument of {@code text(...)}: a table's result stays text. */
+    private int keepingText;
 
     private DiceExpression(String text, IntUnaryOperator random, VariableContext context, TableRoller tables) {
         this.text = text;
@@ -335,7 +339,7 @@ public final class DiceExpression {
         throw error("Unexpected '%s'".formatted(c));
     }
 
-    /** {@code $[...]}: the roll of a table; a number when its result is one. */
+    /** {@code $[...]}: the roll of a table; a number when its result is one, unless inside {@code text(...)}. */
     private Object table() {
         int end = text.indexOf(']', pos + 2);
         if (end < 0) {
@@ -353,6 +357,9 @@ public final class DiceExpression {
             return 0.0;
         }
         String result = tables.roll(tag, context);
+        if (keepingText > 0) {
+            return result;
+        }
         try {
             return Double.parseDouble(result.strip());
         } catch (NumberFormatException e) {
@@ -389,6 +396,30 @@ public final class DiceExpression {
         }
     }
 
+    /**
+     * {@code text(value)}: the value as text. Not a function like the others, whose arguments are numbers: the tables
+     * rolled in its argument give their results as they are written, so {@code text($[t])} is {@code +1} when the
+     * table says {@code +1}.
+     */
+    private String text(String name) {
+        expect('(');
+        if (accept(')')) {
+            throw error("%s() takes 1 argument".formatted(name));
+        }
+        Object value;
+        keepingText++;
+        try {
+            value = conditional();
+        } finally {
+            keepingText--;
+        }
+        if (accept(',')) {
+            throw error("%s() takes 1 argument".formatted(name));
+        }
+        expect(')');
+        return format(value);
+    }
+
     private String identifier() {
         int start = pos;
         while (pos < text.length()
@@ -399,6 +430,9 @@ public final class DiceExpression {
     }
 
     private Object call(String name) {
+        if (name.equals("text")) {
+            return text(name);
+        }
         expect('(');
         List<Double> args = new ArrayList<>();
         if (!accept(')')) {
