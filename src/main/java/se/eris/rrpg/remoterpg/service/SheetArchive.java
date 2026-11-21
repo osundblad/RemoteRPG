@@ -6,7 +6,7 @@ import se.eris.rrpg.remoterpg.domain.CampaignStat;
 import se.eris.rrpg.remoterpg.domain.CharacterSheet;
 import se.eris.rrpg.remoterpg.domain.CharacterSheet.Gear;
 import se.eris.rrpg.remoterpg.domain.CharacterSheet.LocationHp;
-import se.eris.rrpg.remoterpg.domain.CharacterSheet.SkillValue;
+import se.eris.rrpg.remoterpg.domain.SkillValue;
 import se.eris.rrpg.remoterpg.domain.CharacterSheet.StatValue;
 import se.eris.rrpg.remoterpg.domain.HitLocation;
 import se.eris.rrpg.remoterpg.domain.HitLocationTable;
@@ -82,7 +82,7 @@ public class SheetArchive {
                         gearEntries(s, false, statNames),
                         s.getHitLocationTableId() == null ? null : tableNames.get(s.getHitLocationTableId()),
                         gearEntries(s, true, statNames),
-                        s.getData().holdsNothing() ? null : s.getData().fields()))
+                        s.getData().fields().isEmpty() ? null : s.getData().fields()))
                 .toList();
     }
 

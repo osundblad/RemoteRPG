@@ -65,17 +65,21 @@ public class CharacterSheet {
     @CollectionTable(name = "character_stat", joinColumns = @JoinColumn(name = "character_id"))
     private List<StatValue> stats = new ArrayList<>();
 
-    /** In the sheet's order, kept as JSON; replaced as a whole when one changes. */
-    @Convert(converter = SkillValuesConverter.class)
-    @Column(nullable = false)
-    private List<SkillValue> skills = List.of();
-
     /**
-     * What needs no index or foreign key, as JSON in one column: for now the values of the campaign's sheet fields
-     * (see {@link SheetData}); the skills are to move here too.
+     * What needs no index or foreign key, as JSON in one column: the skills and the values of the campaign's sheet
+     * fields (see {@link SheetData}).
      */
     @Convert(converter = SheetDataConverter.class)
     private SheetData data = SheetData.EMPTY;
+
+    /** The skills in the sheet's order (kept in {@link #getData() data}); replaced as a whole when one changes. */
+    public List<SkillValue> getSkills() {
+        return data.skills();
+    }
+
+    public void setSkills(List<SkillValue> skills) {
+        data = data.withSkills(skills);
+    }
 
     @ElementCollection
     @CollectionTable(name = "character_location_hp", joinColumns = @JoinColumn(name = "character_id"))
@@ -113,31 +117,6 @@ public class CharacterSheet {
         }
     }
 
-    /**
-     * A skill's value; {@code experience} collected in it, from 0 up; and {@code heldExperience}, from 0 up, which the
-     * GM has given in it and not granted yet: only the GM sees it. A missing number is 0.
-     */
-    @JsonIgnoreProperties(ignoreUnknown = true)
-    public record SkillValue(String name, Integer value, Integer experience, Integer heldExperience) {
-
-        public SkillValue {
-            value = value == null ? 0 : value;
-            experience = experience == null ? 0 : experience;
-            heldExperience = heldExperience == null ? 0 : heldExperience;
-        }
-
-        public SkillValue withName(String name) {
-            return new SkillValue(name, value, experience, heldExperience);
-        }
-
-        public SkillValue withExperience(int experience) {
-            return new SkillValue(name, value, experience, heldExperience);
-        }
-
-        public SkillValue withHeldExperience(int heldExperience) {
-            return new SkillValue(name, value, experience, heldExperience);
-        }
-    }
 
     @Embeddable
     @Getter

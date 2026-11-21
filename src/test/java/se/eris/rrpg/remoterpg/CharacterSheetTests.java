@@ -397,6 +397,25 @@ class CharacterSheetTests {
         }
 
         @Test
+        void theSkillsAndTheFieldsAreKeptTogether_changingOneKeepsTheOther() {
+            saveFields(race);
+            sheets.replace(gm, sessionId, orc, withFields(map("ras", "Alv"))); // Broadsword 75, Dodge 30
+
+            sheets.setExperience(gm, sessionId, orc, new SetExperienceRequest("Dodge", 2)); // the GM's is held
+            CharacterSheet row = sheetRows.findById(sheets.get(gm, sessionId, orc).characterId()).orElseThrow();
+            assertThat(row.getData().fields()).isEqualTo(map("ras", "Alv"));
+            assertThat(row.getData().skills()).extracting(se.eris.rrpg.remoterpg.domain.SkillValue::name,
+                            se.eris.rrpg.remoterpg.domain.SkillValue::heldExperience)
+                    .containsExactly(org.assertj.core.groups.Tuple.tuple("Broadsword", 0),
+                            org.assertj.core.groups.Tuple.tuple("Dodge", 2));
+
+            sheets.replace(gm, sessionId, orc, withFields(map("ras", "Dvärg")));
+            assertThat(sheets.get(gm, sessionId, orc).skills()).extracting(CharacterSheetDto.Skill::name)
+                    .containsExactly("Broadsword", "Dodge");
+            assertThat(sheets.get(gm, sessionId, orc).fields()).isEqualTo(map("ras", "Dvärg"));
+        }
+
+        @Test
         void aSheetSavedBeforeFieldsHasNone() {
             sheets.replace(gm, sessionId, orc, orcSheet(5));
             CharacterSheet row = sheetRows.findAll().stream().filter(r -> r.getSessionId().equals(sessionId))

@@ -176,7 +176,7 @@ class DerivedValuesTests {
         @Test
         void aSheetFieldIsReadAsText_withAFallbackWhenTheSheetHasNone() {
             CharacterSheet alv = sheet(13, 0, 13);
-            alv.setData(new se.eris.rrpg.remoterpg.domain.SheetData(java.util.Map.of("ras", "Alv")));
+            alv.setData(se.eris.rrpg.remoterpg.domain.SheetData.EMPTY.withFields(java.util.Map.of("ras", "Alv")));
             CharacterSheet none = sheet(13, 0, 13);
 
             assertThat(of(alv, "$[rörlig value=$STY, ras=$ras ?? '']").getFirst().value()).isEqualTo("8");

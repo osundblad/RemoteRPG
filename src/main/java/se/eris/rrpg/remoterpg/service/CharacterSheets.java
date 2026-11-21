@@ -10,7 +10,7 @@ import se.eris.rrpg.remoterpg.domain.CampaignStat;
 import se.eris.rrpg.remoterpg.domain.CharacterSheet;
 import se.eris.rrpg.remoterpg.domain.CharacterSheet.Gear;
 import se.eris.rrpg.remoterpg.domain.CharacterSheet.LocationHp;
-import se.eris.rrpg.remoterpg.domain.CharacterSheet.SkillValue;
+import se.eris.rrpg.remoterpg.domain.SkillValue;
 import se.eris.rrpg.remoterpg.domain.CharacterSheet.StatValue;
 import se.eris.rrpg.remoterpg.domain.GameSession;
 import se.eris.rrpg.remoterpg.domain.HitLocation;
