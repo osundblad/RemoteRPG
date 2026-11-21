@@ -258,14 +258,30 @@ export function parseRange(text: string | undefined): Range | null {
   return from !== null && to !== null && from > to ? null : { from, to };
 }
 
-/** A range for a row added after {@code entries}: the value after the highest one they hold. */
+/**
+ * A range for a row added after {@code entries}, one value no other row holds (as the server requires): the value after
+ * the highest one they hold, else the first in a gap between them, else the one below the lowest (after a last row such
+ * as 5-*, which holds every value above). Empty, for the user to fill, when every value is held (*-0 and 1-*). The
+ * rest ({@code *} alone) holds no value of its own.
+ */
 export function nextRange(entries: readonly TableEntry[]): string {
-  const ends = entries
+  const held = entries
     .map((e) => parseRange(e.range))
-    .map((r) => r?.to ?? r?.from)
-    .filter((n): n is number => n !== null && n !== undefined);
-  const next = ends.length ? Math.max(...ends) + 1 : 1;
-  return `${next}-${next}`;
+    .filter((r): r is Range => r !== null && (r.from !== null || r.to !== null))
+    .map((r) => ({ from: r.from ?? -Infinity, to: r.to ?? Infinity }));
+  if (!held.length) {
+    return '1-1';
+  }
+  const free = (n: number) => held.every((r) => n < r.from || n > r.to);
+  const ends = held.map((r) => r.to).filter((n) => Number.isFinite(n));
+  const starts = held.map((r) => r.from).filter((n) => Number.isFinite(n));
+  const candidates = [
+    ...(ends.length ? [Math.max(...ends) + 1] : []),
+    ...[...ends].sort((a, b) => a - b).map((n) => n + 1),
+    ...(starts.length ? [Math.min(...starts) - 1] : []),
+  ];
+  const next = candidates.find(free);
+  return next === undefined ? '' : `${next}-${next}`;
 }
 
 /**

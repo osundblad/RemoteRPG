@@ -208,7 +208,7 @@ describe('GeneratorTableEditor', () => {
     fixture.detectChanges();
 
     expect(changes[0]?.entries?.[0]).toEqual({ range: '1-3', result: '' });
-    expect(changes[1]?.entries?.[3]).toEqual({ range: '6-6', result: '' });
+    expect(changes[1]?.entries?.[3]).toEqual({ range: '0-0', result: '' });
     expect(root.querySelector('textarea[aria-label="Weight mods of row 2"]')).toBeNull();
   });
 

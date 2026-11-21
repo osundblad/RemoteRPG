@@ -114,9 +114,19 @@ describe('generator table helpers', () => {
 
   it('gives a new row the value after the highest range', () => {
     expect(nextRange([])).toBe('1-1');
+    expect(nextRange([{ range: '1-4' }, { range: '*' }, { range: 'x' }])).toBe('5-5');
+    expect(nextRange([{ range: '*' }])).toBe('1-1');
+  });
+
+  it('gives a new row a value no row holds when the last range is open', () => {
+    // 5-* holds every value from 5 up, so 6-6 would overlap it
+    expect(nextRange([{ range: '1-4' }, { range: '5-*' }])).toBe('0-0');
+    expect(nextRange([{ range: '1-2' }, { range: '5-*' }])).toBe('3-3');
     expect(nextRange([{ range: '1-4' }, { range: '*' }, { range: '10-*' }, { range: 'x' }])).toBe(
-      '11-11',
+      '5-5',
     );
+    expect(nextRange([{ range: '*-0' }, { range: '1-4' }, { range: '5-*' }])).toBe('');
+    expect(nextRange([{ range: '*-3' }])).toBe('4-4');
   });
 
   it('converts weights to consecutive ranges and ranges to weights of their size', () => {
