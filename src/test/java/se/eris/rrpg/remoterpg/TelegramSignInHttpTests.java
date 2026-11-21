@@ -15,6 +15,7 @@ import java.net.http.HttpResponse;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static se.eris.rrpg.remoterpg.security.TelegramLoginTests.signedByTelegram;
@@ -158,6 +159,23 @@ class TelegramSignInHttpTests {
         signIn(uniqueId(), "Phone");
 
         assertThat(status().get("displayName").asString()).isEqualTo(owner);
+    }
+
+    /** The admin page knows the viewer's own row by it, which their email or name cannot tell for sure. */
+    @Test
+    void theStatusNamesTheSignedInUserById() throws Exception {
+        long telegramId = uniqueId();
+        signIn(telegramId, "Ida");
+        UUID ida = UUID.fromString(status().get("userId").asString());
+
+        signIn(uniqueId(), "Other");
+        UUID other = UUID.fromString(status().get("userId").asString());
+        signIn(telegramId, "Ida");
+
+        assertThat(other).isNotEqualTo(ida);
+        assertThat(UUID.fromString(status().get("userId").asString())).isEqualTo(ida);
+        assertThat(postJson("/api/auth/sign-out", Map.of()).statusCode()).isEqualTo(200);
+        assertThat(status().get("userId").isNull()).isTrue();
     }
 
     @Test

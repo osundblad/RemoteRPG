@@ -29,7 +29,11 @@ const users: AdminUser[] = [
   user('me@example.com', { admin: true }),
 ];
 
-async function render(role: ServerRole | Error, list: AdminUser[] | Error = users) {
+async function render(
+  role: ServerRole | Error,
+  list: AdminUser[] | Error = users,
+  adminUsers?: () => Observable<AdminUser[]>,
+) {
   const status: AuthStatus | Error =
     role instanceof Error
       ? role
@@ -39,6 +43,7 @@ async function render(role: ServerRole | Error, list: AdminUser[] | Error = user
           email: 'me@example.com',
           role,
           displayName: 'me@example.com',
+          userId: 'me@example.com',
         };
   const updateUser = vi.fn((id: string, change: Partial<AdminUser>): Observable<AdminUser> =>
     of({ ...users.find((u) => u.id === id)!, ...change }),
@@ -49,7 +54,8 @@ async function render(role: ServerRole | Error, list: AdminUser[] | Error = user
         provide: ApiService,
         useValue: {
           authStatus: () => (status instanceof Error ? throwError(() => status) : of(status)),
-          adminUsers: () => (list instanceof Error ? throwError(() => list) : of(list)),
+          adminUsers:
+            adminUsers ?? (() => (list instanceof Error ? throwError(() => list) : of(list))),
           updateUser,
           backupStatus: () =>
             of({
@@ -240,6 +246,57 @@ describe('AdminUsersPage', () => {
       );
       expect(root.querySelector('main > .problem')).toBeNull();
     });
+  });
+
+  it("still knows the viewer's own row after they renamed themselves", async () => {
+    const { fixture, row, buttons } = await render('SUPERADMIN');
+    expect(buttons('me@example.com')).toEqual([]);
+
+    (
+      row('me@example.com').querySelector(
+        '[aria-label="Rename me@example.com"]',
+      ) as HTMLButtonElement
+    ).click();
+    fixture.detectChanges();
+    const field = row('me@example.com').querySelector('input') as HTMLInputElement;
+    field.value = 'Mia';
+    field.form!.requestSubmit();
+    await new Promise((resolve) => setTimeout(resolve));
+    fixture.detectChanges();
+
+    expect(row('me@example.com').querySelector('strong')?.textContent).toBe('Mia');
+    expect(buttons('me@example.com')).toEqual([]); // no Block or Unmake admin on their own account
+  });
+
+  it('loads the users again when a change is refused, so a row out of date is put right', async () => {
+    const madeAdmin = users.map((u) => (u.id === 'player@example.com' ? { ...u, admin: true } : u));
+    const adminUsers = vi
+      .fn<() => Observable<AdminUser[]>>()
+      .mockReturnValueOnce(of(users))
+      .mockReturnValue(of(madeAdmin)); // another superadmin made the player an admin meanwhile
+    const { fixture, root, row, buttons, updateUser } = await render('ADMIN', users, adminUsers);
+    updateUser.mockReturnValueOnce(
+      throwError(
+        () =>
+          new HttpErrorResponse({
+            status: 403,
+            error: { message: 'Only a superadmin can change an admin' },
+          }),
+      ),
+    );
+
+    (
+      row('player@example.com').querySelector(
+        '[aria-label="Block player@example.com"]',
+      ) as HTMLButtonElement
+    ).click();
+    await new Promise((resolve) => setTimeout(resolve));
+    fixture.detectChanges();
+
+    expect(root.textContent).toContain('Only a superadmin can change an admin');
+    expect(adminUsers).toHaveBeenCalledTimes(2);
+    expect(row('player@example.com').textContent).toContain('Admin');
+    expect(buttons('player@example.com')).toEqual([]);
   });
 
   it('says so when the users cannot be loaded', async () => {

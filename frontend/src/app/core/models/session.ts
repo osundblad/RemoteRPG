@@ -55,6 +55,8 @@ export interface AuthStatus {
   telegramBotId?: string | null;
   /** The name the signed-in user is shown by: used, instead of asking, when they create or join a campaign. */
   displayName?: string | null;
+  /** The signed-in user's id, by which the admin page knows their own row; null when not signed in. */
+  userId?: string | null;
 }
 
 /** A way to sign in (see AccessControl.md). */
