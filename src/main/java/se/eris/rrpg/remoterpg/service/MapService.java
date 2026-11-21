@@ -362,7 +362,7 @@ public class MapService {
         maps.delete(map);
         maps.flush();
         sheets.deleteOrphans(sessionId);
-        fog.mapChanged(map);
+        fog.removeMaps(List.of(mapId));
         return BoardEvent.mapRemoved(mapId, revealed);
     }
 

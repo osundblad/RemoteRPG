@@ -44,7 +44,9 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.Executor;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -81,9 +83,17 @@ public class FogService {
     private static final Known UNKNOWN = new Known(false, FogContext.disabled(), true);
     /**
      * How many committed changes each map has had: what was loaded while a change committed may be from before it, and
-     * must not stay in the cache.
+     * must not stay in the cache. A map's count is what it has here plus {@link #forgotten}; both change only while
+     * holding {@link #counting}, so a count never comes back to a value it had (see {@link #changeCount}).
      */
-    private final ConcurrentMap<UUID, Long> changes = new ConcurrentHashMap<>();
+    private final Map<UUID, Long> changes = new HashMap<>();
+    /**
+     * The changes of the maps no longer counted in {@link #changes}, deleted ones, each with one more for its deletion;
+     * counted into every map's count, so that dropping a deleted map's own count does not take its count back down.
+     */
+    private long forgotten;
+    /** Held while {@link #changes} and {@link #forgotten} are read or changed. */
+    private final Object counting = new Object();
 
     /**
      * Whether the players know about a map, the fog state they see on it, and whether the turns left on states are
@@ -177,9 +187,22 @@ public class FogService {
         return loaded;
     }
 
-    /** How many committed changes the map has had so far (see {@link #changes}). */
+    /**
+     * How many committed changes the map has had so far (see {@link #changes}). It only grows: a deleted map's own
+     * count is dropped, but added to {@link #forgotten}, which is part of every count. Other maps' counts grow with it,
+     * which only means that what is loaded or computed at that moment is read again once more.
+     */
     private long changeCount(UUID mapId) {
-        return changes.getOrDefault(mapId, 0L);
+        synchronized (counting) {
+            return changes.getOrDefault(mapId, 0L) + forgotten;
+        }
+    }
+
+    /** How many maps have a count of their own, for tests: those that changed and were not deleted since. */
+    int counted() {
+        synchronized (counting) {
+            return changes.size();
+        }
     }
 
     @Order(1)
@@ -207,19 +230,48 @@ public class FogService {
      * count.
      */
     private long forget(UUID mapId) {
-        long counted = changes.merge(mapId, 1L, Long::sum);
+        long counted;
+        synchronized (counting) {
+            counted = changes.merge(mapId, 1L, Long::sum) + forgotten;
+        }
         cache.remove(mapId);
         return counted;
     }
 
-    /** Tells the cache that something about a map (its name, visibility, existence) changed. */
+    /**
+     * Forgets a deleted map: what the cache knows of it, and its own count, which goes into {@link #forgotten} with one
+     * more for the deletion, so the map's count still grows (see {@link #known}).
+     */
+    private void drop(UUID mapId) {
+        synchronized (counting) {
+            Long counted = changes.remove(mapId);
+            forgotten += (counted == null ? 0 : counted) + 1;
+        }
+        cache.remove(mapId);
+    }
+
+    /** Tells the cache that something about a map (its name, visibility) changed; a deleted one, see {@link #removeMaps}. */
     public void mapChanged(GameMap map) {
         events.publishEvent(new FogChanged(map.getSessionId(), map.getId(), null, null));
     }
 
-    /** Drops cached map visibility after a whole campaign is deleted. */
+    /**
+     * Forgets deleted maps (one, or a whole campaign's), once their deletion commits: until then they are there for
+     * everybody else, and what is read of them meanwhile may be kept, to be dropped with the rest at the commit. Nothing
+     * of them is left in memory afterwards.
+     */
     public void removeMaps(List<UUID> mapIds) {
-        mapIds.forEach(this::forget);
+        List<UUID> deleted = List.copyOf(mapIds);
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    deleted.forEach(FogService.this::drop);
+                }
+            });
+        } else {
+            deleted.forEach(this::drop);
+        }
     }
 
     /**

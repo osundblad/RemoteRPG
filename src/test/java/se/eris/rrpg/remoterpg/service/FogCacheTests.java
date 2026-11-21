@@ -3,6 +3,8 @@ package se.eris.rrpg.remoterpg.service;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.fog.FogContext;
 import se.eris.rrpg.remoterpg.repository.FogStateRepository;
@@ -12,6 +14,7 @@ import se.eris.rrpg.remoterpg.repository.StrokeRepository;
 import se.eris.rrpg.remoterpg.repository.TokenRepository;
 import se.eris.rrpg.remoterpg.repository.WallRepository;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -101,5 +104,67 @@ class FogCacheTests {
         // Read again, with the hiding in it, rather than the recalculation's "revealed".
         assertThat(fog.isRevealed(map.getId())).isFalse();
         verify(maps).findById(map.getId());
+    }
+
+    /** Runs {@code work} as in a transaction, and commits it: what was to happen after the commit happens. */
+    private static void inTransaction(Runnable work) {
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            work.run();
+            TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit);
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    @Test
+    void aMapReadWhileItsDeletionWasUnderWayIsForgottenOnceTheDeletionCommits() {
+        when(maps.findById(map.getId())).thenReturn(Optional.of(map));
+
+        inTransaction(() -> {
+            fog.removeMaps(List.of(map.getId()));
+            // Not deleted yet for anybody else, who reads it and keeps it
+            assertThat(fog.isRevealed(map.getId())).isTrue();
+            when(maps.findById(map.getId())).thenReturn(Optional.empty());
+        });
+
+        assertThat(fog.isRevealed(map.getId())).isFalse();
+    }
+
+    @Test
+    void aMapDeletedWhileItWasBeingLoadedIsNotKept() {
+        // Read before the deletion commits, kept after it has
+        when(maps.findById(map.getId())).thenAnswer(_ -> {
+            fog.removeMaps(List.of(map.getId()));
+            return Optional.of(map);
+        }).thenReturn(Optional.empty());
+
+        assertThat(fog.isRevealed(map.getId())).isTrue(); // the reader's own answer is what it read
+        assertThat(fog.isRevealed(map.getId())).isFalse();
+    }
+
+    @Test
+    void aDeletedMapLeavesNoCountBehind() {
+        committed();
+        committed();
+        assertThat(fog.counted()).isEqualTo(1);
+
+        fog.removeMaps(List.of(map.getId()));
+
+        assertThat(fog.counted()).isZero();
+    }
+
+    /** Its count is dropped but it never comes back to a value it had, which a load under way compares with. */
+    @Test
+    void aMapThatChangedBeforeItWasDeletedIsNotKeptWhenLoadedAcrossTheDeletion() {
+        committed(); // the map's own count is 1
+        when(maps.findById(map.getId())).thenAnswer(_ -> {
+            fog.removeMaps(List.of(map.getId()));
+            committed(); // a late change of it, counted again from nothing
+            return Optional.of(map);
+        }).thenReturn(Optional.empty());
+
+        assertThat(fog.isRevealed(map.getId())).isTrue();
+        assertThat(fog.isRevealed(map.getId())).isFalse();
     }
 }
