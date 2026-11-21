@@ -119,11 +119,14 @@ export class MapLayer {
           return;
         }
         if (request !== this.mapRequest) {
-          // Another map was chosen while this picture loaded: let it go, unless it is wanted or shown after all.
-          if (url !== this.mapUrl && url !== this.shownMapUrl) {
-            this.board.textures.forget(url);
-          }
+          // Another map was chosen while this picture loaded: this use of it ends. When it is wanted or shown after
+          // all, that load or the picture shown holds it still.
+          this.board.textures.release(url);
           return;
+        }
+        if (url === this.shownMapUrl) {
+          // Shown already (the map was left and come back to before this loaded): the picture shown holds it.
+          this.board.textures.release(url);
         }
         this.picture.removeChildren().forEach((child) => child.destroy());
         this.picture.addChild(new Sprite(texture));
@@ -137,13 +140,14 @@ export class MapLayer {
   /**
    * The map picture now on the board (null: none). The one it replaces is let go: a map picture may be 4096 pixels
    * across, some 64 MB of graphics memory, and a GM going through many maps would otherwise keep every one of them.
-   * Coming back to a map loads its picture again (from the browser's cache, mostly).
+   * Coming back to a map loads its picture again (from the browser's cache, mostly). The map holds one use of the
+   * picture shown (see {@link TextureCache}), so the same picture on an object stays.
    */
   private showingMapPicture(url: string | null): void {
     const previous = this.shownMapUrl;
     this.shownMapUrl = url;
     if (previous && previous !== url) {
-      this.board.textures.forget(previous);
+      this.board.textures.release(previous);
     }
   }
 

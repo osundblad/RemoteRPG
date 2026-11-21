@@ -78,7 +78,7 @@ describe('MapLayer', () => {
 
   it('lets go of a picture another one replaces, and of one that loaded after another was chosen', async () => {
     const { map, board } = layer();
-    const forget = vi.spyOn(board.textures, 'forget');
+    const release = vi.spyOn(board.textures, 'release');
     vi.spyOn(board, 'loadTexture').mockResolvedValue(picture(100, 100));
 
     map.sync(renderState({ mapUrl: '/maps/a.png' }));
@@ -87,9 +87,55 @@ describe('MapLayer', () => {
     map.sync(renderState({ mapUrl: '/maps/c.png' })); // b is still loading
     await loaded();
 
-    expect(forget).toHaveBeenCalledWith('/maps/a.png');
-    expect(forget).toHaveBeenCalledWith('/maps/b.png');
-    expect(forget).not.toHaveBeenCalledWith('/maps/c.png');
+    expect(release).toHaveBeenCalledWith('/maps/a.png');
+    expect(release).toHaveBeenCalledWith('/maps/b.png');
+    expect(release).not.toHaveBeenCalledWith('/maps/c.png');
+  });
+
+  describe('with the pictures loaded through the board’s texture cache, as on the board', () => {
+    /** A map layer whose pictures load as the board loads them, each a texture that tells when it is freed. */
+    function cached() {
+      const made = layer();
+      const textures = new Map<string, Texture>();
+      vi.spyOn(made.board, 'loadTexture').mockImplementation((url) =>
+        made.board.textures.get(url, async () => {
+          const texture = picture(100, 100);
+          vi.spyOn(texture, 'destroy');
+          textures.set(url, texture);
+          return { texture };
+        }),
+      );
+      return { ...made, textures };
+    }
+
+    it('keeps a map picture that an object also shows when the map shows another', async () => {
+      const { map, board, textures } = cached();
+      map.sync(renderState({ mapUrl: '/images/statue' }));
+      await board.loadTexture('/images/statue'); // an object on the map with the same picture, as the objects load it
+      await loaded();
+
+      map.sync(renderState({ mapUrl: '/maps/b.png' }));
+      await loaded();
+
+      expect(textures.get('/images/statue')!.destroy).not.toHaveBeenCalled();
+    });
+
+    it('still frees a map picture nothing else shows, also after leaving the map and coming back while loading', async () => {
+      const { map, textures } = cached();
+      map.sync(renderState({ mapUrl: '/maps/a.png' }));
+      await loaded();
+      map.sync(renderState({ mapUrl: '/maps/b.png' }));
+      map.sync(renderState({ mapUrl: '/maps/a.png' })); // back before b has loaded
+      await loaded();
+      expect(textures.get('/maps/b.png')!.destroy).toHaveBeenCalled();
+      expect(textures.get('/maps/a.png')!.destroy).not.toHaveBeenCalled();
+
+      map.sync(renderState({ mapUrl: '/maps/c.png' }));
+      await loaded();
+
+      expect(textures.get('/maps/a.png')!.destroy).toHaveBeenCalled();
+      expect(textures.get('/maps/c.png')!.destroy).not.toHaveBeenCalled();
+    });
   });
 
   it('takes the picture away when the map has none, and shows none once destroyed', async () => {

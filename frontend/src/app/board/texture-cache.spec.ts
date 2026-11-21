@@ -37,12 +37,31 @@ describe('TextureCache', () => {
     const picture = loaded();
     const load = vi.fn(async () => picture);
     await cache.get('a.png', load);
-    cache.forget('a.png');
+    cache.release('a.png');
     await settle();
     expect(picture.texture.destroy).toHaveBeenCalledWith(true);
     expect(picture.bitmap!.close).toHaveBeenCalled();
     await cache.get('a.png', load);
     expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps a texture used twice until both uses let it go', async () => {
+    const cache = new TextureCache();
+    const picture = loaded();
+    const load = vi.fn(async () => picture);
+    await cache.get('a.png', load); // the map picture
+    await cache.get('a.png', load); // an object with the same picture
+
+    cache.release('a.png');
+    await settle();
+    expect(picture.texture.destroy).not.toHaveBeenCalled();
+    expect(await cache.get('a.png', load)).toBe(picture.texture); // still there, not loaded again
+    expect(load).toHaveBeenCalledTimes(1);
+
+    cache.release('a.png');
+    cache.release('a.png');
+    await settle();
+    expect(picture.texture.destroy).toHaveBeenCalledWith(true);
   });
 
   it('frees every texture as the board is destroyed, also one still loading then', async () => {
@@ -84,7 +103,7 @@ describe('TextureCache', () => {
     const fresh = loaded();
     let finishOld!: (texture: LoadedTexture) => void;
     void cache.get('a.png', () => new Promise((resolve) => (finishOld = resolve)));
-    cache.forget('a.png');
+    cache.release('a.png');
     await cache.get('a.png', async () => fresh);
     finishOld(old);
     await settle();

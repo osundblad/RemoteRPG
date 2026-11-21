@@ -6,46 +6,68 @@ export interface LoadedTexture {
   bitmap?: ImageBitmap;
 }
 
+/** A texture loaded or loading, with how many uses of it have not let it go. */
+interface Entry {
+  loading: Promise<LoadedTexture>;
+  holders: number;
+}
+
 /**
  * The board's textures by key (a picture's URL, or e.g. "state:poisoned" for a texture drawn here), each loaded once
- * and kept until let go. Map pictures are large (a 4096 pixel one is some 64 MB of graphics memory), so the board lets
- * one go when it is no longer shown, and every one when the board is destroyed.
+ * and kept while it is used. Each {@link get} is a use, which {@link release} ends; the texture is freed once every
+ * use has ended, so a picture shown both as the map and on an object stays for the object when the map lets it go.
+ * Map pictures are large (a 4096 pixel one is some 64 MB of graphics memory), so the board lets one go when it is no
+ * longer shown; the other layers keep theirs until the board is destroyed, which frees every one.
  */
 export class TextureCache {
-  private readonly loaded = new Map<string, Promise<LoadedTexture>>();
+  private readonly loaded = new Map<string, Entry>();
 
-  /** The texture for the key, loaded with `load` the first time; a failed load is forgotten, so the next use retries. */
+  /**
+   * The texture for the key, loaded with `load` the first time, kept until this use is released (or the board is
+   * destroyed); a failed load is forgotten, so the next use retries.
+   */
   get(key: string, load: () => Promise<LoadedTexture>): Promise<Texture> {
     let entry = this.loaded.get(key);
     if (!entry) {
       const loading = load();
+      const made: Entry = { loading, holders: 0 };
       loading.catch(() => {
-        if (this.loaded.get(key) === loading) {
+        if (this.loaded.get(key) === made) {
           this.loaded.delete(key);
         }
       });
-      this.loaded.set(key, loading);
-      entry = loading;
+      this.loaded.set(key, made);
+      entry = made;
     }
-    return entry.then((e) => e.texture);
+    entry.holders++;
+    return entry.loading.then((e) => e.texture);
   }
 
-  /** Frees the texture and its decoded picture, once loaded if it is still loading; the next use loads it again. */
-  forget(key: string): void {
+  /**
+   * Ends one use of the texture. Once none is left it is freed with its decoded picture (once loaded, if it is still
+   * loading), and the next use loads it again.
+   */
+  release(key: string): void {
     const entry = this.loaded.get(key);
+    if (entry && --entry.holders <= 0) {
+      this.free(key, entry);
+    }
+  }
+
+  /** Frees every texture, whoever uses it, as the board is destroyed. */
+  forgetAll(): void {
+    for (const [key, entry] of [...this.loaded]) {
+      this.free(key, entry);
+    }
+  }
+
+  private free(key: string, entry: Entry): void {
     this.loaded.delete(key);
-    entry
-      ?.then(({ texture, bitmap }) => {
+    entry.loading
+      .then(({ texture, bitmap }) => {
         texture.destroy(true);
         bitmap?.close();
       })
       .catch(() => undefined);
-  }
-
-  /** Frees every texture, as the board is destroyed. */
-  forgetAll(): void {
-    for (const key of [...this.loaded.keys()]) {
-      this.forget(key);
-    }
   }
 }
