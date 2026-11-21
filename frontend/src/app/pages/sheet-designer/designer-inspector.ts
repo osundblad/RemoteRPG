@@ -6,6 +6,7 @@ import {
   MAX_BLOCK_COLUMNS,
   MAX_FIXED_HEIGHT,
   MAX_FIXED_WIDTH,
+  MAX_BOX_NAME,
   MAX_LAYOUT_TEXT,
   MAX_WEIGHT,
   MIN_FIXED_HEIGHT,
@@ -24,7 +25,7 @@ function bounded(typed: string, min: number, max: number): number | null {
 
 /**
  * The sheet designer's attributes of the chosen component, as in Android Studio: its layout (width, weight, minimum
- * width, height), a box's own (orientation, title, frame, gap, alignment, wrapping), a part's (item columns, its
+ * width, height), a box's own (orientation, name, title, frame, gap, alignment, wrapping), a part's (item columns, its
  * title, the stats' order) and a text's. Only what applies is shown, with a word where a value does nothing where the
  * component is. Each change goes to the page as the attributes to set (null: back to the default).
  */
@@ -141,6 +142,19 @@ function bounded(typed: string, min: number, max: number): number | null {
             } @else {
               One below the other, each as wide as the box unless it says otherwise.
             }
+          </p>
+          <label>
+            Name
+            <input
+              type="text"
+              [maxLength]="maxName"
+              placeholder="As the outline calls it"
+              [value]="n.name ?? ''"
+              (change)="attributesChange.emit({ name: valueOf($event).trim() || null })"
+            />
+          </label>
+          <p class="hint">
+            Only in the outline, to tell the boxes apart; the sheet does not show it.
           </p>
           <label>
             Title
@@ -359,6 +373,7 @@ export class DesignerInspector {
   protected readonly maxHeight = MAX_FIXED_HEIGHT;
   protected readonly maxWeight = MAX_WEIGHT;
   protected readonly maxText = MAX_LAYOUT_TEXT;
+  protected readonly maxName = MAX_BOX_NAME;
   protected readonly defaultMinWidth = String(MIN_SHARE_WIDTH);
   protected readonly columnChoices = Array.from({ length: MAX_BLOCK_COLUMNS }, (_, i) => i + 1);
 

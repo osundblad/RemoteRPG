@@ -47,6 +47,8 @@ public class SheetLayouts {
     public static final int MAX_ID = 12;
     public static final int MAX_NAME = 40;
     public static final int MAX_TEXT = 200;
+    /** How long a box's name (what the designer's outline calls it) can be. */
+    public static final int MAX_BOX_NAME = 40;
     public static final int MAX_COLUMNS = 6;
     public static final int MAX_WEIGHT = 12;
     public static final int MIN_FIXED = 40;
@@ -301,6 +303,10 @@ public class SheetLayouts {
             for (SheetLayoutNode child : children) {
                 checked.add(node(child, depth + 1, orientation));
             }
+            String name = node.name() == null || node.name().isBlank() ? null : node.name().trim();
+            if (name != null && name.length() > MAX_BOX_NAME) {
+                throw Errors.badRequest("A box's name can be at most " + MAX_BOX_NAME + " characters");
+            }
             String title = node.title() == null || node.title().isBlank() ? null : node.title().trim();
             if (title != null && title.length() > MAX_TEXT) {
                 throw Errors.badRequest("A box's title can be at most " + MAX_TEXT + " characters");
@@ -310,6 +316,7 @@ public class SheetLayouts {
             String align = oneOf(node.align(), ALIGNS, "start", "A box's alignment");
             return b.orientation(orientation)
                     .children(checked)
+                    .name(name)
                     .title(title)
                     .frame("none".equals(frame) ? null : frame)
                     .gap("normal".equals(gap) ? null : gap)

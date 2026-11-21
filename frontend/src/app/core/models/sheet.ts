@@ -261,12 +261,14 @@ export interface SheetLayoutBase {
 /**
  * Components in a {@code row} (side by side, wrapping when there is no room unless {@code wrap} is false) or a
  * {@code column} (one below the other), with a {@code title}, a {@code frame}, the {@code gap} between them and how
- * they {@code align} across the box's direction.
+ * they {@code align} across the box's direction. Its {@code name} is what the designer's outline calls it; the sheet
+ * does not show it.
  */
 export interface SheetLayoutBox extends SheetLayoutBase {
   kind: 'box';
   orientation: 'row' | 'column';
   children: SheetLayoutNode[];
+  name?: string | null;
   title?: string | null;
   frame?: 'none' | 'line' | 'filled' | null;
   gap?: 'none' | 'small' | 'normal' | 'large' | null;

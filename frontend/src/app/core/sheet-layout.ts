@@ -34,6 +34,8 @@ export const MAX_FIXED_WIDTH = 1600;
 export const MIN_FIXED_HEIGHT = 20;
 export const MAX_FIXED_HEIGHT = 2000;
 export const MAX_LAYOUT_TEXT = 200;
+/** How long a box's name, what the designer's outline calls it, can be. */
+export const MAX_BOX_NAME = 40;
 /** How narrow a component that fills gets in a row before the row wraps, unless it says otherwise. */
 export const MIN_SHARE_WIDTH = 220;
 

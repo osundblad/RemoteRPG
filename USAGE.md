@@ -187,9 +187,11 @@ columns:
   and **Row box**, **Column box**, **Spacer** and **Divider**. Drag one onto the sheet, or double-click it (or press
   Enter) to put it after the chosen component (into it when that is a box). A part already on the sheet is dimmed;
   clicking it chooses it there; a preset with such a part moves it into the preset. Below them, the **Outline** lists
-  every component as a tree, also boxes hidden behind what is in them; the up and down arrows go through it, and a row
-  dragged onto another moves its component just above or below that one in its box, or into a box (the middle of its
-  row).
+  every component as a tree, also boxes hidden behind what is in them, a box by its name (or title) and kind, e.g.
+  *Top [Row Box]*. The up and down arrows go through it, and a row dragged onto another moves its component just
+  above or below that one in its box, or into a box (the middle of its row). A double-click on a box's row (or the
+  left and right arrows) folds and unfolds it; a folded box shows how many components it holds, and choosing one of
+  them on the sheet unfolds it.
 - **The work area** (middle) draws the real sheet of a made-up character, with a value in every stat and skill, or of
   a PC or NPC chosen under **Show**, as wide as the Sheet section on the board (**Panel**), the sheet window
   (**Window**) or the room there is (**Fit**). Drag a component onto another's left or right edge to put it beside it,
@@ -204,7 +206,8 @@ columns:
     Sheet section working.
   - **Height**: **As its content**, **Fill the row** (as tall as the tallest in its row), or **Fixed** pixels, with a
     scrollbar inside when there is more.
-  - A box: whether its components go **in a column** or **in a row**, a **Title**, a **Frame** (none, a line, or
+  - A box: whether its components go **in a column** or **in a row**, a **Name** (only for the outline, to tell the
+    boxes apart), a **Title**, a **Frame** (none, a line, or
     filled), the **Gap** between its components, how they **Align** across it, and whether a row **wraps**.
     **Ungroup** puts what is in it in its place.
   - A part: how many **Columns** its items take (stats, skills, gear), **Leave the title out**, and the order of the
@@ -253,6 +256,7 @@ sheet layout:
   - row:
       - stats: { columns: 2, weight: 2, order: [CON, STR] }
       - Combat: { width: 240px }
+    name: Top
     title: Body
     frame: line
   - heading: Arms
@@ -266,7 +270,7 @@ A part is a section's name (`description`, `stats`, `skills`, `hit points`, `gea
 (`stat:STR`, `value:Damage bonus`, `hp:total`, `hp:Head`), with its options when it has any: `columns`, the stats'
 `order` (abbreviations; those not in it come after them) and `hide title: true`. Any component can have `width`
 (`content` or pixels such as `240px`), `weight`, `min width` and `height` (`fill` or pixels). A box is its `row:` or
-`column:` list with its `title`, `frame` (`line`, `filled`), `gap` (`none`, `small`, `large`), `align` (`center`,
+`column:` list with its `name`, `title`, `frame` (`line`, `filled`), `gap` (`none`, `small`, `large`), `align` (`center`,
 `end`, `stretch`) and `wrap: false`; a text is its `heading:`, `label:` or `note:`. The panel's own layout is the
 `sheet panel layout`, written the same way. Upload rules without a `sheet layout` goes back to the usual one, and
 without a `sheet panel layout` the panel shows the full sheet's.

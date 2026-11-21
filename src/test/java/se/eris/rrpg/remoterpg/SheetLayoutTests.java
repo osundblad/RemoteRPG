@@ -113,7 +113,7 @@ class SheetLayoutTests {
         return column("sheet",
                 row("top", part("st", "stats").toBuilder().columns(2).weight(2).build(),
                         part("cb", "skills:Combat").toBuilder().width(new Size(Size.FIXED, 240)).build())
-                        .toBuilder().title("Body").frame("line").build(),
+                        .toBuilder().name("Top").title("Body").frame("line").build(),
                 text("h1", "Arms").toBuilder().style("heading").build(),
                 part("wp", "weapons").toBuilder().height(new Size(Size.FIXED, 200)).build(),
                 SheetLayoutNode.builder().id("sp").kind(SheetLayoutNode.SPACER).build(),
@@ -152,9 +152,10 @@ class SheetLayoutTests {
                 row("r", part("hp", "hp").toBuilder().weight(1).build(),
                         part("gear", "gear").toBuilder().columns(3).width(new Size(Size.CONTENT, 7)).weight(2).build(),
                         part("wp", "weapons").toBuilder().columns(2).order(List.of("STR")).hideTitle(false).build())
-                        .toBuilder().frame("none").gap("normal").align("start").wrap(true).build(),
+                        .toBuilder().name("  ").frame("none").gap("normal").align("start").wrap(true).build(),
+                row("named", part("de", "description")).toBuilder().name("  Story  ").build(),
                 part("stat", "stat:str"),
-                text("t", "  Notes  ").toBuilder().children(List.of()).title("x").build())
+                text("t", "  Notes  ").toBuilder().children(List.of()).title("x").name("x").build())
                 .toBuilder().width(new Size(Size.FIXED, 300)).build()).sheetLayout();
 
         assertThat(saved).isEqualTo(column("sheet",
@@ -162,6 +163,7 @@ class SheetLayoutTests {
                 row("r", part("hp", "hp"),
                         part("gear", "gear").toBuilder().columns(3).width(new Size(Size.CONTENT, null)).build(),
                         part("wp", "weapons")),
+                row("named", part("de", "description")).toBuilder().name("Story").build(),
                 part("stat", "stat:STR"),
                 text("t", "Notes").toBuilder().style("label").build()));
     }
@@ -208,6 +210,8 @@ class SheetLayoutTests {
                 Arguments.of(column("c", row("r", part("p", "stats")).toBuilder().align("left").build()), "not left"),
                 Arguments.of(column("c", row("r", part("p", "stats")).toBuilder().title("t".repeat(201)).build()),
                         "title"),
+                Arguments.of(column("c", row("r", part("p", "stats")).toBuilder().name("n".repeat(41)).build()),
+                        "name can be at most 40"),
                 Arguments.of(SheetLayoutNode.box("c", "diagonal", List.of()), "not diagonal"),
                 Arguments.of(column("c", text("t", " ")), "something to say"),
                 Arguments.of(column("c", text("t", "x".repeat(201))), "at most 200"),

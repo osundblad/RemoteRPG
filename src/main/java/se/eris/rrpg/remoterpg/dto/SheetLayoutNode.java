@@ -16,7 +16,8 @@ import java.util.List;
  * row before the row wraps; {@code height} is {@code content} (missing), {@code fill} (as tall as its row) or
  * {@code fixed} pixels, scrolling inside.
  *
- * <p>A box: {@code orientation} row or column, its {@code children}, a {@code title}, a {@code frame} (none, line or
+ * <p>A box: {@code orientation} row or column, its {@code children}, a {@code name} the designer's outline calls it by
+ * (not shown on the sheet), a {@code title}, a {@code frame} (none, line or
  * filled), the {@code gap} between its children (none, small, normal, large), how they {@code align} across its
  * direction (start, center, end, stretch), and whether a row may {@code wrap} (missing: it may).
  *
@@ -32,7 +33,8 @@ import java.util.List;
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record SheetLayoutNode(String id, String kind,
                               Size width, Integer weight, Integer minWidth, Size height,
-                              String orientation, List<SheetLayoutNode> children, String title, String frame,
+                              String orientation, List<SheetLayoutNode> children, String name, String title,
+                              String frame,
                               String gap, String align, Boolean wrap,
                               String part, Integer columns, List<String> order, Boolean hideTitle,
                               String text, String style) {

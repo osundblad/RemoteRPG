@@ -98,9 +98,11 @@ describe('DesignerInspector', () => {
     expect(hintOf(create(column([], { id: 'c' })))).toContain('One below the other');
   });
 
-  it("sets a box's components, title, frame, gap, alignment and wrapping, and ungroups it", () => {
+  it("sets a box's components, name, title, frame, gap, alignment and wrapping, and ungroups it", () => {
     const { set, changes, root, ungrouped } = create(row([], { id: 'r' }));
     set('Components', 'column');
+    set('Name', ' Top ');
+    set('Name', '  ');
     set('Title', ' Body ');
     set('Frame', 'line');
     set('Gap', 'normal');
@@ -110,6 +112,8 @@ describe('DesignerInspector', () => {
 
     expect(changes).toEqual([
       { orientation: 'column' },
+      { name: 'Top' },
+      { name: null },
       { title: 'Body' },
       { frame: 'line' },
       { gap: null },

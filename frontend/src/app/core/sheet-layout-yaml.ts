@@ -20,7 +20,7 @@ const PLAIN_KINDS = ['spacer', 'divider'] as const;
 /** Names a skill group cannot be written as without {@code skills:} before it. */
 const RESERVED = new Set([...SECTION_OF_NAME.keys(), ...BOX_KEYS, ...TEXT_KEYS, ...PLAIN_KINDS]);
 const LAYOUT_KEYS = ['width', 'weight', 'min width', 'height'];
-const BOX_OPTION_KEYS = ['title', 'frame', 'gap', 'align', 'wrap', ...LAYOUT_KEYS];
+const BOX_OPTION_KEYS = ['name', 'title', 'frame', 'gap', 'align', 'wrap', ...LAYOUT_KEYS];
 const PART_OPTION_KEYS = ['columns', 'order', 'hide title', ...LAYOUT_KEYS];
 
 /**
@@ -32,6 +32,7 @@ const PART_OPTION_KEYS = ['columns', 'order', 'hide title', ...LAYOUT_KEYS];
  *   - row:
  *       - stats: { columns: 2, weight: 2, order: [CON, STR] }
  *       - Combat: { width: 240px }
+ *     name: Top
  *     title: Body
  *     frame: line
  *   - heading: Arms
@@ -45,7 +46,8 @@ const PART_OPTION_KEYS = ['columns', 'order', 'hide title', ...LAYOUT_KEYS];
  * point row ({@code stat:STR}, {@code value:Damage bonus}, {@code hp:total}, {@code hp:Head}), with its options when it
  * has any: {@code columns} and the stats' {@code order}, and {@code hide title}. Any component has {@code width}
  * ({@code content} or pixels; filling is left out), {@code weight}, {@code min width} and {@code height}
- * ({@code fill} or pixels). A box is its {@code row} or {@code column} list with its {@code title}, {@code frame},
+ * ({@code fill} or pixels). A box is its {@code row} or {@code column} list with its {@code name} (for the designer's
+ * outline), {@code title}, {@code frame},
  * {@code gap}, {@code align} and {@code wrap}; a text is its {@code heading}, {@code label} or {@code note}. A sheet that
  * is no plain column is written as its box. Files of the first layouts, with {@code width: 2} for a share and
  * {@code width: auto}, are read too.
@@ -91,6 +93,7 @@ function partName(part: string): string {
 
 function boxOptions(node: SheetLayoutBox): Record<string, unknown> {
   return {
+    ...(node.name ? { name: node.name } : {}),
     ...(node.title ? { title: node.title } : {}),
     ...(node.frame && node.frame !== 'none' ? { frame: node.frame } : {}),
     ...(node.gap && node.gap !== 'normal' ? { gap: node.gap } : {}),
@@ -199,6 +202,7 @@ class LayoutReader extends LayoutChecks {
     if (!children.length) {
       return null;
     }
+    const name = this.boxName(record['name']);
     const title = this.title(record['title']);
     const frame = this.choice(record['frame'], FRAMES, `${orientation} frame`);
     const gap = this.choice(record['gap'], GAPS, `${orientation} gap`);
@@ -212,6 +216,7 @@ class LayoutReader extends LayoutChecks {
       kind: 'box',
       orientation,
       children,
+      ...(name ? { name } : {}),
       ...(title ? { title } : {}),
       ...(frame ? { frame: frame as SheetLayoutBox['frame'] } : {}),
       ...(gap ? { gap: gap as SheetLayoutBox['gap'] } : {}),

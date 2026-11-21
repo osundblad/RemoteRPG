@@ -42,7 +42,12 @@ describe('DesignerOutline', () => {
     ).toEqual(['1', '2', '3', '3', '2', '2']);
     expect(rowOf('s').classList).toContain('selected');
     expect(rowOf('sheet').textContent).toContain('Sheet');
-    expect(nodeLabel(layout.children[0], layout)).toBe('Row box: Body');
+    expect(nodeLabel(layout.children[0], layout)).toBe('Body [Row Box]');
+    expect(nodeLabel(column([spacer()], { name: 'Top', title: 'Body' }), layout)).toBe(
+      'Top [Column Box]',
+    );
+    expect(nodeLabel(column([spacer()]), layout)).toBe('Column Box');
+    expect(nodeLabel({ ...layout, name: 'Whole' }, layout)).toBe('Whole [Sheet]');
     expect(nodeLabel(text('A rather long heading for the stats', 'heading'), layout)).toBe(
       'Heading: A rather long heading f…',
     );
@@ -97,5 +102,48 @@ describe('DesignerOutline', () => {
       { id: 's', target: 'sheet', place: 'inside' },
     ]);
     expect(root.querySelector('[data-drop]')).toBeNull();
+  });
+
+  it('folds a box on a double-click or the left arrow, and unfolds it again', async () => {
+    const fixture = TestBed.createComponent(DesignerOutline);
+    fixture.componentRef.setInput('layout', layout);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const chosen: { id: string; add: boolean }[] = [];
+    fixture.componentInstance.chosen.subscribe((c) => chosen.push(c));
+    const rowOf = (id: string) =>
+      root.querySelector<HTMLButtonElement>(`[data-outline-id="${id}"]`);
+    const item = (id: string) => rowOf(id)!.closest('[role=treeitem]')!;
+    const press = (id: string, key: string) => {
+      rowOf(id)!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+      fixture.detectChanges();
+    };
+
+    expect(item('r').getAttribute('aria-expanded')).toBe('true');
+    expect(item('p').getAttribute('aria-expanded')).toBeNull(); // nothing to fold
+    rowOf('r')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    fixture.detectChanges();
+    expect(item('r').getAttribute('aria-expanded')).toBe('false');
+    expect(rowOf('s')).toBeNull();
+    expect(rowOf('r')!.querySelector('.count')?.textContent?.trim()).toBe('2');
+    // The arrows skip what a folded box hides.
+    press('r', 'ArrowDown');
+    expect(chosen.at(-1)).toEqual({ id: 'p', add: false });
+
+    press('r', 'ArrowRight');
+    expect(rowOf('s')).not.toBeNull();
+    press('r', 'ArrowLeft');
+    expect(rowOf('s')).toBeNull();
+    rowOf('r')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    fixture.detectChanges();
+    expect(rowOf('s')).not.toBeNull();
+
+    // A component chosen inside a folded box (on the sheet, say) unfolds it.
+    press('r', 'ArrowLeft');
+    fixture.componentRef.setInput('selected', new Set(['t']));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(rowOf('t')).not.toBeNull();
   });
 });

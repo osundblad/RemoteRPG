@@ -7,6 +7,7 @@ import {
   MAX_FIXED_HEIGHT,
   MAX_FIXED_WIDTH,
   MAX_LAYOUT_NODES,
+  MAX_BOX_NAME,
   MAX_LAYOUT_TEXT,
   MAX_WEIGHT,
   MIN_FIXED_HEIGHT,
@@ -148,12 +149,22 @@ export class LayoutChecks {
 
   /** A box's title: some words, within the limit. */
   protected title(value: unknown): string | null {
+    return this.boxWords(value, MAX_LAYOUT_TEXT, 'title');
+  }
+
+  /** A box's name, what the designer's outline calls it: some words, within the limit. */
+  protected boxName(value: unknown): string | null {
+    return this.boxWords(value, MAX_BOX_NAME, 'name');
+  }
+
+  /** A box's words (its title or name), within {@code most}; anything else is named as left out. */
+  private boxWords(value: unknown, most: number, what: string): string | null {
     if (value === undefined || value === null) {
       return null;
     }
     const said = typeof value === 'string' || typeof value === 'number' ? String(value).trim() : '';
-    if (!said || said.length > MAX_LAYOUT_TEXT) {
-      this.ignored.push(`title ${String(value)}`);
+    if (!said || said.length > most) {
+      this.ignored.push(`${what} ${String(value)}`);
       return null;
     }
     return said;

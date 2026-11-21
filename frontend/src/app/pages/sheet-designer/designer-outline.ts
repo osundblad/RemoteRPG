@@ -1,18 +1,32 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, computed, ElementRef, inject, input, output, signal } from '@angular/core';
+import {
+  Component,
+  computed,
+  effect,
+  ElementRef,
+  inject,
+  input,
+  output,
+  signal,
+  untracked,
+} from '@angular/core';
 import { SheetLayout, SheetLayoutNode } from '../../core/models';
-import { nodesOf, partLabel } from '../../core/sheet-layout';
+import { partLabel } from '../../core/sheet-layout';
 
 /** Where a row dragged in the outline goes: just before or after another, or into a box. */
 export type OutlinePlace = 'before' | 'after' | 'inside';
 
-/** What a component is called in the designer: the sheet, a row or column (with its title), a part, a text, ... */
+/**
+ * What a component is called in the designer: a box by its name (or else its title) with its kind in brackets, e.g.
+ * {@code Top [Row Box]}; the sheet, a part, a text, ...
+ */
 export function nodeLabel(node: SheetLayoutNode, layout: SheetLayout): string {
   switch (node.kind) {
     case 'box': {
       const kind =
-        node.id === layout.id ? 'Sheet' : node.orientation === 'row' ? 'Row box' : 'Column box';
-      return node.title ? `${kind}: ${node.title}` : kind;
+        node.id === layout.id ? 'Sheet' : node.orientation === 'row' ? 'Row Box' : 'Column Box';
+      const called = node.name || node.title;
+      return called ? `${called} [${kind}]` : kind;
     }
     case 'part':
       return partLabel(node.part);
@@ -30,7 +44,9 @@ export function nodeLabel(node: SheetLayoutNode, layout: SheetLayout): string {
 /**
  * The sheet designer's outline: the tree of the layout's components, also the boxes hidden behind what is in them.
  * A click chooses a component (Shift or Ctrl adds it to those chosen); the up and down arrows go to the one above or
- * below; a row dragged onto another moves its component just before or after it, or into a box. The page handles the other keys (moving, grouping, deleting).
+ * below; a row dragged onto another moves its component just before or after it, or into a box. A double-click on a
+ * box's row folds it (hides what is in it) or unfolds it, as the left and right arrows do; a box with a chosen
+ * component in it unfolds. The page handles the other keys (moving, grouping, deleting).
  */
 @Component({
   selector: 'app-designer-outline',
@@ -44,7 +60,7 @@ export function nodeLabel(node: SheetLayoutNode, layout: SheetLayout): string {
         role="treeitem"
         [attr.aria-level]="level"
         [attr.aria-selected]="selected().has(node.id)"
-        [attr.aria-expanded]="node.kind === 'box' ? true : null"
+        [attr.aria-expanded]="foldable(node) ? !folded().has(node.id) : null"
       >
         <button
           type="button"
@@ -61,12 +77,18 @@ export function nodeLabel(node: SheetLayoutNode, layout: SheetLayout): string {
           (click)="
             chosen.emit({ id: node.id, add: $event.shiftKey || $event.ctrlKey || $event.metaKey })
           "
-          (keydown)="key($event, node.id)"
+          (dblclick)="toggle(node)"
+          (keydown)="key($event, node)"
         >
           <span class="kind" aria-hidden="true">{{ markOf(node) }}</span>
           {{ label(node) }}
+          @if (foldable(node) && folded().has(node.id)) {
+            <span class="count" [title]="node.children.length + ' components in it'">{{
+              node.children.length
+            }}</span>
+          }
         </button>
-        @if (node.kind === 'box' && node.children.length) {
+        @if (foldable(node) && !folded().has(node.id)) {
           <ul role="group">
             @for (child of node.children; track child.id) {
               <ng-container
@@ -124,6 +146,18 @@ export function nodeLabel(node: SheetLayoutNode, layout: SheetLayout): string {
       text-align: center;
       opacity: 0.7;
     }
+    /* How many components a folded box hides. */
+    .count {
+      padding: 0 var(--space-2xs);
+      border-radius: var(--radius-sm);
+      background: var(--panel-strong);
+      color: var(--muted);
+      font-size: var(--text-xs);
+    }
+    .row.selected .count {
+      background: transparent;
+      color: inherit;
+    }
   `,
 })
 export class DesignerOutline {
@@ -139,6 +173,23 @@ export class DesignerOutline {
   private dragged: string | null = null;
   protected readonly drop = signal<{ id: string; place: OutlinePlace } | null>(null);
 
+  /** The boxes folded in the outline, what is in them not listed. */
+  protected readonly folded = signal<ReadonlySet<string>>(new Set());
+
+  constructor() {
+    // A component chosen (on the sheet, say) inside a folded box shows: the boxes around it unfold.
+    effect(() => {
+      const selected = this.selected();
+      const layout = this.layout();
+      untracked(() => {
+        const around = new Set([...selected].flatMap((id) => boxesAround(layout, id)));
+        if ([...this.folded()].some((id) => around.has(id))) {
+          this.folded.update((f) => new Set([...f].filter((id) => !around.has(id))));
+        }
+      });
+    });
+  }
+
   protected readonly marks: Record<SheetLayoutNode['kind'], string> = {
     box: '▤',
     part: '▣',
@@ -147,8 +198,36 @@ export class DesignerOutline {
     divider: '—',
   };
 
-  /** The components in the order the outline lists them. */
-  private readonly order = computed(() => nodesOf(this.layout()).map((n) => n.id));
+  /** The components in the order the outline lists them, but those in folded boxes. */
+  private readonly order = computed(() => {
+    const folded = this.folded();
+    const listed = (node: SheetLayoutNode): string[] =>
+      node.kind === 'box' && !folded.has(node.id)
+        ? [node.id, ...node.children.flatMap(listed)]
+        : [node.id];
+    return listed(this.layout());
+  });
+
+  /** A box with something in it, which can be folded. */
+  protected foldable(node: SheetLayoutNode): boolean {
+    return node.kind === 'box' && node.children.length > 0;
+  }
+
+  /** Folds a box, or unfolds it. */
+  protected toggle(node: SheetLayoutNode, fold = !this.folded().has(node.id)): void {
+    if (!this.foldable(node) || fold === this.folded().has(node.id)) {
+      return;
+    }
+    this.folded.update((f) => {
+      const next = new Set(f);
+      if (fold) {
+        next.add(node.id);
+      } else {
+        next.delete(node.id);
+      }
+      return next;
+    });
+  }
 
   protected markOf(node: SheetLayoutNode): string {
     return this.marks[node.kind];
@@ -158,8 +237,17 @@ export class DesignerOutline {
     return nodeLabel(node, this.layout());
   }
 
-  /** Up and down go to the component above or below, choosing it. */
-  protected key(event: KeyboardEvent, id: string): void {
+  /** Up and down go to the component above or below, choosing it; left folds a box, right unfolds it. */
+  protected key(event: KeyboardEvent, node: SheetLayoutNode): void {
+    const id = node.id;
+    if (!event.altKey && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+      if (this.foldable(node)) {
+        event.preventDefault();
+        event.stopPropagation();
+        this.toggle(node, event.key === 'ArrowLeft');
+      }
+      return;
+    }
     if (event.altKey || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) {
       return;
     }
@@ -223,4 +311,21 @@ export class DesignerOutline {
         ?.focus(),
     );
   }
+}
+
+/** The ids of the boxes around the component of {@code id}, outermost first; none when the layout lacks it. */
+function boxesAround(node: SheetLayoutNode, id: string): string[] {
+  if (node.kind !== 'box') {
+    return [];
+  }
+  for (const child of node.children) {
+    if (child.id === id) {
+      return [node.id];
+    }
+    const inner = boxesAround(child, id);
+    if (inner.length) {
+      return [node.id, ...inner];
+    }
+  }
+  return [];
 }
