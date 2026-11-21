@@ -4,10 +4,12 @@ import {
   drawlessApp,
   mapObject,
   mockCallbacks,
+  note,
   renderState,
   token,
 } from '../../testing/pixi-board';
 import type { BoardCallbacks } from './pixi/board-api';
+import type { NoteLayer } from './pixi/note-layer';
 import type { ObjectLayer } from './pixi/object-layer';
 import type { TokenLayer } from './pixi/token-layer';
 import { PixiBoard } from './pixi-board';
@@ -51,6 +53,13 @@ function tokensOf(board: PixiBoard): TokenLayer {
 /** Where the object is drawn and takes presses, beneath the tokens. */
 function objectContainer(board: PixiBoard, id: string): Container {
   return (board as unknown as { objects: ObjectLayer }).objects.turnable(id)!.container;
+}
+
+/** Where the note's booklet is drawn and takes presses. */
+function noteContainer(board: PixiBoard, id: string): Container {
+  const notes = (board as unknown as { notes: NoteLayer }).notes;
+  return (notes as unknown as { views: Map<string, { container: Container }> }).views.get(id)!
+    .container;
 }
 
 const orc = token({ id: 'orc', label: 'Orc', x: 140, y: 210 });
@@ -153,7 +162,7 @@ describe('PixiBoard', () => {
     app.stage.emit('pointerup', pointer(240, 260));
 
     expect(callbacks.selectToken).toHaveBeenCalledWith('orc');
-    expect(callbacks.moveToken).toHaveBeenLastCalledWith('orc', 240, 260, 0, true);
+    expect(callbacks.moveToken).toHaveBeenLastCalledWith('orc', 240, 260, 0, true, 'm1');
   });
 
   describe('a locked object', () => {
@@ -265,11 +274,118 @@ describe('PixiBoard', () => {
           { id: 'barrel', x: 350, y: 230, rotation: 0 },
         ],
         true,
+        'm1',
       );
 
       objectContainer(board, 'barrel').emit('pointerdown', pointer(350, 230));
       app.stage.emit('pointerup', pointer(350, 230));
       expect(callbacks.selectObject).toHaveBeenCalledWith('barrel');
+    });
+  });
+
+  describe('another map shown during a drag', () => {
+    const crate = mapObject({ id: 'crate', x: 200, y: 200 });
+    const barrel = mapObject({ id: 'barrel', x: 300, y: 200 });
+    const clue = note({ id: 'clue', x: 100, y: 100 });
+
+    /** The board showing map m1 with these, at its natural size, and a clock past the first send's pause. */
+    async function boardOnM1(fields: Parameters<typeof renderState>[0]) {
+      vi.spyOn(performance, 'now').mockReturnValue(1000);
+      const made = await makeBoard();
+      made.board.render(renderState(fields));
+      made.naturalSize();
+      return made;
+    }
+
+    /** The calls of every move callback, to see that nothing more is sent. */
+    function moves(callbacks: ReturnType<typeof mockCallbacks>): number {
+      return (
+        callbacks.moveToken.mock.calls.length +
+        callbacks.moveObject.mock.calls.length +
+        callbacks.moveObjects.mock.calls.length +
+        callbacks.moveNote.mock.calls.length
+      );
+    }
+
+    /** Map m2 is shown, and the pointer then goes on and is let go: nothing of the drag is left to send. */
+    function showM2AndLetGo(
+      board: PixiBoard,
+      app: { stage: Container },
+      callbacks: ReturnType<typeof mockCallbacks>,
+    ) {
+      board.render(renderState({ mapId: 'm2' }));
+      const sent = moves(callbacks);
+      app.stage.emit('globalpointermove', pointer(300, 300));
+      app.stage.emit('pointerup', pointer(300, 300));
+      expect(moves(callbacks)).toBe(sent);
+    }
+
+    it('settles a dragged token where it is, on the map it was dragged on', async () => {
+      const { board, app, callbacks } = await boardOnM1({ tokens: [orc] });
+
+      tokensOf(board).views.get('orc')!.container.emit('pointerdown', pointer(140, 210));
+      app.stage.emit('globalpointermove', pointer(240, 260));
+      expect(callbacks.moveToken).toHaveBeenLastCalledWith('orc', 240, 260, 0, false, 'm1');
+
+      showM2AndLetGo(board, app, callbacks);
+      expect(callbacks.moveToken).toHaveBeenLastCalledWith('orc', 240, 260, 0, true, 'm1');
+      expect(callbacks.openStates).not.toHaveBeenCalled();
+    });
+
+    it('sends nothing for a token pressed but not moved yet, which the others never saw move', async () => {
+      const { board, app, callbacks } = await boardOnM1({ tokens: [orc] });
+
+      tokensOf(board)
+        .views.get('orc')!
+        .container.emit('pointerdown', pointer(140, 210, { shiftKey: true }));
+
+      showM2AndLetGo(board, app, callbacks);
+      expect(callbacks.moveToken).not.toHaveBeenCalled();
+      expect(callbacks.openStates).not.toHaveBeenCalled();
+    });
+
+    it('settles objects dragged together where they are, selecting none of them', async () => {
+      const { board, app, callbacks } = await boardOnM1({ objects: [crate, barrel] });
+      board.setSelected('barrel', new Set(['crate', 'barrel']));
+
+      objectContainer(board, 'crate').emit('pointerdown', pointer(200, 200));
+      app.stage.emit('globalpointermove', pointer(250, 230));
+
+      showM2AndLetGo(board, app, callbacks);
+      expect(callbacks.moveObjects).toHaveBeenLastCalledWith(
+        [
+          { id: 'crate', x: 250, y: 230, rotation: 0 },
+          { id: 'barrel', x: 350, y: 230, rotation: 0 },
+        ],
+        true,
+        'm1',
+      );
+      expect(callbacks.selectObject).not.toHaveBeenCalled();
+    });
+
+    it('settles a dragged note where it is, without opening it', async () => {
+      const { board, app, callbacks } = await boardOnM1({ notes: [clue] });
+
+      noteContainer(board, 'clue').emit('pointerdown', pointer(100, 100));
+      app.stage.emit('globalpointermove', pointer(200, 150));
+      expect(callbacks.moveNote).toHaveBeenLastCalledWith('clue', 200, 150, false, 'm1');
+
+      showM2AndLetGo(board, app, callbacks);
+      expect(callbacks.moveNote).toHaveBeenLastCalledWith('clue', 200, 150, true, 'm1');
+      expect(callbacks.openNote).not.toHaveBeenCalled();
+    });
+
+    it('settles a turn where it is, on the map it was turned on', async () => {
+      const { board, app, callbacks } = await boardOnM1({ tokens: [orc] });
+      board.setRotateHeld(true);
+
+      // Grabbed straight above the token's centre, then turned a quarter round to its right.
+      tokensOf(board).views.get('orc')!.container.emit('pointerdown', pointer(140, 150));
+      app.stage.emit('globalpointermove', pointer(200, 210));
+      expect(callbacks.moveToken).toHaveBeenLastCalledWith('orc', 140, 210, 90, false, 'm1');
+
+      showM2AndLetGo(board, app, callbacks);
+      expect(callbacks.moveToken).toHaveBeenLastCalledWith('orc', 140, 210, 90, true, 'm1');
     });
   });
 

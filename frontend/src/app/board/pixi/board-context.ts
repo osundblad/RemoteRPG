@@ -62,6 +62,12 @@ export interface BoardContext {
   state(): RenderState | null;
 
   /**
+   * The map shown, which drags and turns are made on: their moves go to it, also the last one of a drag that showing
+   * another map ends (by then the page may show the new map already). Null while no map is shown.
+   */
+  mapId(): string | null;
+
+  /**
    * Draws the board on the next animation frame. Everything that changes what is drawn asks for it: the board is
    * only drawn when asked (or while pings animate), and asking several times before the frame draws it once.
    */

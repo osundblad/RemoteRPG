@@ -59,8 +59,8 @@ describe('NoteLayer', () => {
 
     expect(booklet.position).toMatchObject({ x: 250, y: 170 });
     expect(callbacks.moveNote.mock.calls).toEqual([
-      ['clue', 240, 170, false],
-      ['clue', 250, 170, true],
+      ['clue', 240, 170, false, 'm1'],
+      ['clue', 250, 170, true, 'm1'],
     ]);
     expect(callbacks.openNote).not.toHaveBeenCalled();
   });

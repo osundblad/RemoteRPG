@@ -35,6 +35,8 @@ export class Turning {
     grab: number;
     rotation: number;
     lastSent: number;
+    /** Angles of it went to the others, who show it so until where it ends is sent. */
+    sent: boolean;
   } | null = null;
 
   constructor(
@@ -61,7 +63,7 @@ export class Turning {
   start(target: Turnable, screen: Point): void {
     const { rotation } = target;
     const grab = this.pointerAngle(target.container, screen);
-    this.turn = { id: target.id, start: rotation, grab, rotation, lastSent: 0 };
+    this.turn = { id: target.id, start: rotation, grab, rotation, lastSent: 0, sent: false };
   }
 
   /**
@@ -95,18 +97,22 @@ export class Turning {
     const now = performance.now();
     if (now - rotate.lastSent >= DRAG_SEND_INTERVAL_MS) {
       rotate.lastSent = now;
+      rotate.sent = true;
       this.send(target, angle, false);
     }
   }
 
-  /** The turn is let go: where it ended is sent, if it turned. */
+  /**
+   * The turn is let go, or ended by showing another map: where it ended is sent, if it turned or the others were
+   * shown angles on the way (they last saw one of those, also when it came back to where it began).
+   */
   end(): void {
     if (!this.turn) {
       return;
     }
-    const { id, start, rotation } = this.turn;
+    const { id, start, rotation, sent } = this.turn;
     const target = this.turnable(id);
-    if (target && rotation !== start) {
+    if (target && (rotation !== start || sent)) {
       this.send(target, rotation, true);
     }
     this.turn = null;
@@ -156,10 +162,11 @@ export class Turning {
   /** Tells the server where the token or object is turned to, keeping it where it is. */
   private send(target: Turnable, rotation: number, done: boolean): void {
     const { x, y } = target.container;
+    const mapId = this.board.mapId();
     if (target.kind === 'token') {
-      this.board.callbacks.moveToken(target.id, x, y, rotation, done);
+      this.board.callbacks.moveToken(target.id, x, y, rotation, done, mapId);
     } else {
-      this.board.callbacks.moveObject(target.id, x, y, rotation, done);
+      this.board.callbacks.moveObject(target.id, x, y, rotation, done, mapId);
     }
   }
 

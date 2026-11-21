@@ -376,8 +376,12 @@ export class BoardCommands {
   }
 
   moveToken(move: TokenMove): void {
-    const mapId = this.store.activeMap()?.id;
-    const token = this.store.activeMap()?.tokens.find((t) => t.id === move.tokenId);
+    const map = this.mapOf(move);
+    if (move.mapId && !map) {
+      return; // the map it was dragged on is gone, and the token with it
+    }
+    const mapId = map?.id;
+    const token = map?.tokens.find((t) => t.id === move.tokenId);
     if (mapId && token) {
       this.undo.moving({
         kind: 'token',
@@ -388,7 +392,7 @@ export class BoardCommands {
         rotation: token.rotation ?? 0,
       });
     }
-    this.tokenCommands.moveToken(move.tokenId, move.x, move.y, move.rotation, move.done);
+    this.tokenCommands.moveToken(move.tokenId, move.x, move.y, move.rotation, move.done, mapId);
     if (mapId && move.done) {
       this.undo.moved({
         kind: 'token',
@@ -407,7 +411,13 @@ export class BoardCommands {
 
   /** Objects dragged together: each move is sent, and where they ended is one step to undo. */
   moveObjects(moves: readonly ObjectMove[]): void {
-    const map = this.store.activeMap();
+    if (!moves.length) {
+      return;
+    }
+    const map = this.mapOf(moves[0]);
+    if (moves[0].mapId && !map) {
+      return; // the map they were dragged on is gone, and they with it
+    }
     for (const move of moves) {
       const object = map?.objects.find((o) => o.id === move.objectId);
       if (map && object) {
@@ -420,7 +430,14 @@ export class BoardCommands {
           rotation: object.rotation,
         });
       }
-      this.objectCommands.moveObject(move.objectId, move.x, move.y, move.rotation, move.done);
+      this.objectCommands.moveObject(
+        move.objectId,
+        move.x,
+        move.y,
+        move.rotation,
+        move.done,
+        map?.id,
+      );
     }
     const ended = moves.filter((move) => move.done);
     if (map && ended.length) {
@@ -489,7 +506,20 @@ export class BoardCommands {
   }
 
   moveNote(move: NoteMove): void {
-    this.noteCommands.moveNote(move.noteId, move.x, move.y, move.done);
+    const map = this.mapOf(move);
+    if (map) {
+      this.noteCommands.moveNote(move.noteId, move.x, move.y, move.done, map.id);
+    }
+  }
+
+  /**
+   * The map a move from the board was made on: the one it names (null when that is gone), else the one shown. A drag
+   * that showing another map ended names the map it was on, which is no longer the one shown.
+   */
+  private mapOf(move: { mapId?: string }): MapState | null {
+    return move.mapId
+      ? (this.store.board()?.maps.find((m) => m.id === move.mapId) ?? null)
+      : this.store.activeMap();
   }
 
   async uploadMap(file: File): Promise<void> {

@@ -69,16 +69,28 @@ describe('Turning', () => {
     expect(rotation % 15).toBe(0);
   });
 
-  it('turns an object from the way it faced, and sends nothing for a turn that came back', () => {
+  it('turns an object from the way it faced, and settles a turn that came back where it began', () => {
     const { turn, callbacks } = turning();
 
     turn.start(turn.turnable('chest')!, new Point(400, 150));
     turn.turnTo(new Point(450, 200), false);
-    turn.turnTo(new Point(400, 150), false); // back where it was grabbed
+    turn.turnTo(new Point(400, 150), false); // back where it was grabbed, too soon to send
     turn.end();
 
-    expect(callbacks.moveObject.mock.calls.at(-1)).toEqual(['chest', 400, 200, 120, false]);
-    expect(callbacks.moveObject).not.toHaveBeenCalledWith('chest', 400, 200, 30, true);
+    // The others were shown it turned to 120 degrees: they are told it is back at 30.
+    expect(callbacks.moveObject.mock.calls).toEqual([
+      ['chest', 400, 200, 120, false, 'm1'],
+      ['chest', 400, 200, 30, true, 'm1'],
+    ]);
+  });
+
+  it('sends nothing for a turn that never turned', () => {
+    const { turn, callbacks } = turning();
+
+    turn.start(turn.turnable('chest')!, new Point(400, 150));
+    turn.end();
+
+    expect(callbacks.moveObject).not.toHaveBeenCalled();
   });
 
   it('shows the rotate handle over the selected token or object while the turn key is held', () => {

@@ -118,7 +118,7 @@ export class NoteLayer {
     const now = performance.now();
     if (this.drag.moved && now - this.drag.lastSent >= DRAG_SEND_INTERVAL_MS) {
       this.drag.lastSent = now;
-      this.board.callbacks.moveNote(this.drag.id, x, y, false);
+      this.board.callbacks.moveNote(this.drag.id, x, y, false, this.board.mapId());
     }
   }
 
@@ -129,11 +129,23 @@ export class NoteLayer {
     }
     const { id, x, y, moved } = this.drag;
     if (moved) {
-      this.board.callbacks.moveNote(id, x, y, true);
+      this.board.callbacks.moveNote(id, x, y, true, this.board.mapId());
     } else {
       this.board.callbacks.openNote(id);
     }
     this.drag = null;
+  }
+
+  /**
+   * Ends the drag or press under way without a release (another map is shown): a booklet dragged is settled where
+   * it is now, as the others were shown it on the way; one only pressed does not open.
+   */
+  finish(): void {
+    const drag = this.drag;
+    this.cancel();
+    if (drag?.moved) {
+      this.board.callbacks.moveNote(drag.id, drag.x, drag.y, true, this.board.mapId());
+    }
   }
 
   /** A player's press is let go: the note opens. */

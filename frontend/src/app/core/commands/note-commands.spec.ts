@@ -103,4 +103,16 @@ describe('NoteCommands', () => {
       body: { noteId: 'n1', x: 560, y: 630, done: true },
     });
   });
+
+  it('settles a drag on the map it was made on, after another map is shown', async () => {
+    const { sent, store } = await boardSession();
+    const notes = TestBed.inject(NoteCommands);
+    store.selectMap('m2');
+
+    notes.moveNote('n1', 560, 630, true, 'm1');
+
+    const n1 = store.board()!.maps.find((m) => m.id === 'm1')!.notes[0];
+    expect(n1).toMatchObject({ x: 560, y: 630 });
+    expect(sent.at(-1)?.destination).toBe('map/m1/note/move');
+  });
 });

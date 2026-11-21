@@ -166,6 +166,7 @@ export class PixiBoard {
       textures: this.textures,
       loadTexture: (url) => this.loadTexture(url),
       state: () => this.lastState,
+      mapId: () => this.mapId,
       requestRender: () => this.requestRender(),
     };
     this.map = new MapLayer(board);
@@ -449,11 +450,18 @@ export class PixiBoard {
     this.app.destroy(true, { children: true });
   }
 
-  /** Another map is shown: forget what the user was in the middle of and fit the new board in the window. */
+  /**
+   * Another map is shown: forget what the user was in the middle of and fit the new board in the window. A drag or
+   * turn under way ends where it is, sent to the map it was on: the others were shown it on the way, and would
+   * otherwise keep it where the server never put it.
+   */
   private switchMap(mapId: string): void {
     // A shared view queued for a different map is stale once we switch elsewhere (e.g. the user picked another tab).
     if (this.pendingView && this.pendingView.mapId !== mapId) {
       this.pendingView = null;
+    }
+    if (this.mapId !== null) {
+      this.finishDrags(); // while mapId is still the map they are on
     }
     this.mapId = mapId;
     this.pingHold.cancel();
@@ -475,6 +483,19 @@ export class PixiBoard {
     this.preview.clear();
     this.eraser.reset();
     this.view.resetView();
+  }
+
+  /** Ends the drag or turn under way as if it were let go, without what a click would do (open, select). */
+  private finishDrags(): void {
+    if (this.mode === 'drag') {
+      this.tokens.finishDrag();
+    } else if (this.mode === 'objectDrag') {
+      this.objects.finishDrag();
+    } else if (this.mode === 'noteDrag') {
+      this.notes.finish();
+    } else if (this.mode === 'turn') {
+      this.turning.end();
+    }
   }
 
   // ---- setup & input ----

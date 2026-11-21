@@ -30,9 +30,16 @@ export class ObjectCommands {
   /**
    * Moves and turns an object and relays it; {@code done} persists it on the server. The GM may move any object,
    * players those the GM lets them move. Only where it ends up goes into the {@link BoardStore.board} (see {@link TokenCommands.moveToken}).
+   * It goes to {@code mapId}, the shown map unless given.
    */
-  moveObject(objectId: string, x: number, y: number, rotation: number, done: boolean): void {
-    const mapId = this.store.activeMap()?.id;
+  moveObject(
+    objectId: string,
+    x: number,
+    y: number,
+    rotation: number,
+    done: boolean,
+    mapId = this.store.activeMap()?.id,
+  ): void {
     if (!mapId) {
       return;
     }
@@ -42,7 +49,7 @@ export class ObjectCommands {
       );
     }
     this.store.markLocalDrag(objectId, done);
-    this.store.sendToMap('object/move', { objectId, x, y, rotation, done });
+    this.store.sendToMap('object/move', { objectId, x, y, rotation, done }, mapId);
   }
 
   /** GM only: name, picture, size, whether players may move it and whether they see it. */

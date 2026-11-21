@@ -33,6 +33,8 @@ export interface TokenMove {
   rotation: number;
   /** True when the token was dropped; false for in-flight drag updates. */
   done: boolean;
+  /** The map it was moved on; the one shown when left out. */
+  mapId?: string;
 }
 
 export interface StrokeDraft {
@@ -59,6 +61,8 @@ export interface NoteMove {
   x: number;
   y: number;
   done: boolean;
+  /** The map it was moved on; the one shown when left out. */
+  mapId?: string;
 }
 
 export interface ObjectMove {
@@ -68,6 +72,8 @@ export interface ObjectMove {
   /** Degrees, clockwise. */
   rotation: number;
   done: boolean;
+  /** The map it was moved on; the one shown when left out. */
+  mapId?: string;
 }
 
 /** A PC or NPC under the pointer, and the square around it on the screen (viewport pixels). */
@@ -398,8 +404,8 @@ export class BoardCanvas implements OnDestroy {
     let pixi: PixiBoard;
     try {
       pixi = await PixiBoard.create(this.host().nativeElement, {
-        moveToken: (tokenId, x, y, rotation, done) =>
-          this.tokenMoved.emit({ tokenId, x, y, rotation, done }),
+        moveToken: (tokenId, x, y, rotation, done, mapId) =>
+          this.tokenMoved.emit({ tokenId, x, y, rotation, done, ...onMap(mapId) }),
         addStroke: (points) =>
           this.strokeDrawn.emit({ color: this.penColor(), width: this.penWidth(), points }),
         eraseStroke: (id) => this.strokeErased.emit(id),
@@ -407,11 +413,18 @@ export class BoardCanvas implements OnDestroy {
         selectObject: (id) => this.objectSelected.emit(id),
         toggleObject: (id) => this.objectToggled.emit(id),
         selectObjects: (ids, add) => this.objectsBoxed.emit({ ids, add }),
-        moveObject: (objectId, x, y, rotation, done) =>
-          this.objectMoved.emit({ objectId, x, y, rotation, done }),
-        moveObjects: (moves, done) =>
+        moveObject: (objectId, x, y, rotation, done, mapId) =>
+          this.objectMoved.emit({ objectId, x, y, rotation, done, ...onMap(mapId) }),
+        moveObjects: (moves, done, mapId) =>
           this.objectsMoved.emit(
-            moves.map(({ id, x, y, rotation }) => ({ objectId: id, x, y, rotation, done })),
+            moves.map(({ id, x, y, rotation }) => ({
+              objectId: id,
+              x,
+              y,
+              rotation,
+              done,
+              ...onMap(mapId),
+            })),
           ),
         addWall: (kind, x1, y1, x2, y2) => this.wallDrawn.emit({ kind, x1, y1, x2, y2 }),
         addWalls: (kind, segments) => this.wallsDrawn.emit({ kind, segments }),
@@ -420,7 +433,8 @@ export class BoardCanvas implements OnDestroy {
         removeWall: (id) => this.wallErased.emit(id),
         eraseWallPiece: (id, x, y) => this.wallPieceErased.emit({ id, x, y }),
         placeNote: (x, y) => this.notePlaced.emit({ x, y }),
-        moveNote: (noteId, x, y, done) => this.noteMoved.emit({ noteId, x, y, done }),
+        moveNote: (noteId, x, y, done, mapId) =>
+          this.noteMoved.emit({ noteId, x, y, done, ...onMap(mapId) }),
         openNote: (id) => this.noteOpened.emit(id),
         hoverNote: (noteId, clientX, clientY) =>
           this.noteHovered.emit({ noteId, x: clientX, y: clientY }),
@@ -475,4 +489,9 @@ export class BoardCanvas implements OnDestroy {
     this.pixi = pixi;
     this.ready.set(true);
   }
+}
+
+/** The map of a move, for its event: left out when the board showed none. */
+function onMap(mapId: string | null): { mapId?: string } {
+  return mapId ? { mapId } : {};
 }

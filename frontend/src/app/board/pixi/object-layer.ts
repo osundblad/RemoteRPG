@@ -114,6 +114,8 @@ export class ObjectLayer {
     y: number;
     /** The other selected objects dragged along, each at its offset from the one pressed. */
     followers: Follower[];
+    /** Positions of them went to the others, who show them there until where they end is sent. */
+    sent: boolean;
   } | null = null;
 
   constructor(
@@ -359,6 +361,7 @@ export class ObjectLayer {
       x: container.x,
       y: container.y,
       followers,
+      sent: false,
     };
   }
 
@@ -396,13 +399,16 @@ export class ObjectLayer {
     const now = performance.now();
     if (now - drag.lastSent >= DRAG_SEND_INTERVAL_MS) {
       drag.lastSent = now;
+      drag.sent = true;
+      const mapId = this.board.mapId();
       if (drag.followers.length) {
         callbacks.moveObjects(
           this.placements(drag, () => true),
           false,
+          mapId,
         );
       } else {
-        callbacks.moveObject(drag.id, x, y, view.object.rotation, false);
+        callbacks.moveObject(drag.id, x, y, view.object.rotation, false, mapId);
       }
     }
   }
@@ -417,20 +423,45 @@ export class ObjectLayer {
     if (!drag) {
       return false;
     }
-    const { id, x, y, startX, startY } = drag;
-    const view = this.views.get(id);
-    const moved = x !== startX || y !== startY;
-    if (drag.followers.length) {
-      if (moved) {
-        this.board.callbacks.moveObjects(
-          this.placements(drag, (p) => p.x !== p.startX || p.y !== p.startY),
-          true,
-        );
-      }
-    } else if (view && moved) {
-      this.board.callbacks.moveObject(id, x, y, view.object.rotation, true);
-    }
+    const moved = drag.x !== drag.startX || drag.y !== drag.startY;
+    this.settle(drag, moved);
     return moved;
+  }
+
+  /**
+   * Ends the drag under way without a release (another map is shown): where the objects are now is sent if the
+   * others were shown any of the way, so they do not keep them where the server never put them.
+   */
+  finishDrag(): void {
+    const drag = this.drag;
+    this.drag = null;
+    if (drag) {
+      this.settle(drag, false);
+    }
+  }
+
+  /**
+   * Sends where a drag ended: when the objects {@code moved}, or when the others were shown positions on the way
+   * (also of a drag that came back to where it began, which the others last saw elsewhere). Of several, those that
+   * moved, or all of them after positions were sent.
+   */
+  private settle(drag: NonNullable<ObjectLayer['drag']>, moved: boolean): void {
+    if (!moved && !drag.sent) {
+      return;
+    }
+    const mapId = this.board.mapId();
+    if (drag.followers.length) {
+      const placements = this.placements(
+        drag,
+        (p) => drag.sent || p.x !== p.startX || p.y !== p.startY,
+      );
+      this.board.callbacks.moveObjects(placements, true, mapId);
+    } else {
+      const view = this.views.get(drag.id);
+      if (view) {
+        this.board.callbacks.moveObject(drag.id, drag.x, drag.y, view.object.rotation, true, mapId);
+      }
+    }
   }
 
   /** Where the dragged objects are now: the one pressed and those dragged along, as {@code which} picks them. */

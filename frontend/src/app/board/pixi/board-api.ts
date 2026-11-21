@@ -27,9 +27,20 @@ export interface ObjectPlacement {
   rotation: number;
 }
 
+/**
+ * What the board tells the page. The moves (of tokens, objects and notes) say which map they were made on, as
+ * {@link BoardContext.mapId} has it: the map shown, or null while none is.
+ */
 export interface BoardCallbacks {
   /** A token dragged or turned; rotation in degrees, clockwise. */
-  moveToken(id: string, x: number, y: number, rotation: number, done: boolean): void;
+  moveToken(
+    id: string,
+    x: number,
+    y: number,
+    rotation: number,
+    done: boolean,
+    mapId: string | null,
+  ): void;
 
   addStroke(points: number[]): void;
 
@@ -47,10 +58,17 @@ export interface BoardCallbacks {
   selectObjects(ids: string[], add: boolean): void;
 
   /** An object dragged or turned; rotation in degrees, clockwise. */
-  moveObject(id: string, x: number, y: number, rotation: number, done: boolean): void;
+  moveObject(
+    id: string,
+    x: number,
+    y: number,
+    rotation: number,
+    done: boolean,
+    mapId: string | null,
+  ): void;
 
   /** Selected objects dragged together, each where it is now; {@code done} when let go. */
-  moveObjects(moves: ObjectPlacement[], done: boolean): void;
+  moveObjects(moves: ObjectPlacement[], done: boolean, mapId: string | null): void;
 
   addWall(kind: WallKind, x1: number, y1: number, x2: number, y2: number): void;
 
@@ -70,7 +88,7 @@ export interface BoardCallbacks {
   placeNote(x: number, y: number): void;
 
   /** GM drags a note's booklet. */
-  moveNote(id: string, x: number, y: number, done: boolean): void;
+  moveNote(id: string, x: number, y: number, done: boolean, mapId: string | null): void;
 
   /** A booklet was clicked: open its window (reader for players, editor for the GM). */
   openNote(id: string): void;

@@ -34,10 +34,16 @@ export class NoteCommands {
 
   /**
    * Moves a note and relays it; {@code done} persists the position on the server. Like a token's (see
-   * {@link TokenCommands.moveToken}), only where it is dropped goes into the {@link BoardStore.board}.
+   * {@link TokenCommands.moveToken}), only where it is dropped goes into the {@link BoardStore.board}. It goes to
+   * {@code mapId}, the shown map unless given.
    */
-  moveNote(noteId: string, x: number, y: number, done: boolean): void {
-    const mapId = this.store.activeMap()?.id;
+  moveNote(
+    noteId: string,
+    x: number,
+    y: number,
+    done: boolean,
+    mapId = this.store.activeMap()?.id,
+  ): void {
     if (!mapId) {
       return;
     }
@@ -47,7 +53,7 @@ export class NoteCommands {
       );
     }
     this.store.markLocalDrag(noteId, done);
-    this.store.sendToMap('note/move', { noteId, x, y, done });
+    this.store.sendToMap('note/move', { noteId, x, y, done }, mapId);
   }
 
   /**

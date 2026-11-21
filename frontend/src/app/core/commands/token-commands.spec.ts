@@ -85,6 +85,26 @@ describe('TokenCommands', () => {
     ]);
   });
 
+  it('settles a drag on the map it was made on, after another map is shown', async () => {
+    const { sent, store } = await boardSession();
+    const tokens = TestBed.inject(TokenCommands);
+    store.selectMap('m2');
+
+    tokens.moveToken('orc', 210, 140, 90, true, 'm1');
+
+    const orc = store
+      .board()!
+      .maps.find((m) => m.id === 'm1')!
+      .tokens.find((t) => t.id === 'orc');
+    expect(orc).toMatchObject({ x: 210, y: 140, rotation: 90 });
+    expect(sent).toEqual([
+      {
+        destination: 'map/m1/token/move',
+        body: { tokenId: 'orc', x: 210, y: 140, rotation: 90, done: true },
+      },
+    ]);
+  });
+
   it('keeps where a token was dropped when the echo of an earlier step comes back, until its own echo does', async () => {
     const { event, shownMap } = await boardSession();
     const tokens = TestBed.inject(TokenCommands);

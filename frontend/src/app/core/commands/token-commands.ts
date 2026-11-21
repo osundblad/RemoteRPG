@@ -56,10 +56,17 @@ export class TokenCommands {
    * Moves and turns a token and relays it; rotation is in degrees, clockwise. {@code done} persists it on the server.
    * Only where it ends up goes into the {@link BoardStore.board}: the board canvas shows a token being dragged or turned under
    * the pointer by itself, and putting each step into the board (as often as every 40 ms) had the page and the whole
-   * board drawn again for every one of them.
+   * board drawn again for every one of them. It goes to {@code mapId}, the shown map unless given: a drag ended by
+   * showing another map is settled on the map it was on.
    */
-  moveToken(tokenId: string, x: number, y: number, rotation: number, done: boolean): void {
-    const mapId = this.store.activeMap()?.id;
+  moveToken(
+    tokenId: string,
+    x: number,
+    y: number,
+    rotation: number,
+    done: boolean,
+    mapId = this.store.activeMap()?.id,
+  ): void {
     if (!mapId) {
       return;
     }
@@ -69,6 +76,6 @@ export class TokenCommands {
       );
     }
     this.store.markLocalDrag(tokenId, done);
-    this.store.sendToMap('token/move', { tokenId, x, y, rotation, done });
+    this.store.sendToMap('token/move', { tokenId, x, y, rotation, done }, mapId);
   }
 }

@@ -78,6 +78,8 @@ export class TokenLayer {
     y: number;
     /** Pressed with Shift: released without moving, it opens the token's states instead. */
     states: boolean;
+    /** Positions of it went to the others, who show it there until where it ends is sent. */
+    sent: boolean;
   } | null = null;
 
   constructor(
@@ -187,6 +189,7 @@ export class TokenLayer {
       x: container.x,
       y: container.y,
       states: e.shiftKey,
+      sent: false,
     };
     this.layer.addChild(container); // bring to front
     this.board.requestRender();
@@ -219,7 +222,8 @@ export class TokenLayer {
     const now = performance.now();
     if (now - this.drag.lastSent >= DRAG_SEND_INTERVAL_MS) {
       this.drag.lastSent = now;
-      callbacks.moveToken(this.drag.id, x, y, view.token.rotation ?? 0, false);
+      this.drag.sent = true;
+      callbacks.moveToken(this.drag.id, x, y, view.token.rotation ?? 0, false, this.board.mapId());
     }
   }
 
@@ -231,15 +235,29 @@ export class TokenLayer {
     if (!this.drag) {
       return;
     }
-    const { id, x, y, states } = this.drag;
+    const { id, x, y, states, sent } = this.drag;
     const view = this.views.get(id);
-    if (states && view && x === view.token.x && y === view.token.y) {
+    if (states && !sent && view && x === view.token.x && y === view.token.y) {
       const centre = this.board.view.toScreen(view.container.position);
       this.board.callbacks.openStates(id, centre.x, centre.y);
     } else {
-      this.board.callbacks.moveToken(id, x, y, view?.token.rotation ?? 0, true);
+      this.board.callbacks.moveToken(id, x, y, view?.token.rotation ?? 0, true, this.board.mapId());
     }
     this.drag = null;
+  }
+
+  /**
+   * Ends the drag under way without a release (another map is shown): where the token is now is sent if the others
+   * were shown any of the way, so they do not keep it where the server never put it. Nothing opens.
+   */
+  finishDrag(): void {
+    const drag = this.drag;
+    this.drag = null;
+    if (!drag?.sent) {
+      return;
+    }
+    const rotation = this.views.get(drag.id)?.token.rotation ?? 0;
+    this.board.callbacks.moveToken(drag.id, drag.x, drag.y, rotation, true, this.board.mapId());
   }
 
   /** Forgets the drag under way, sending nothing. */

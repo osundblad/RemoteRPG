@@ -158,8 +158,24 @@ describe('ObjectLayer', () => {
     objects.endDrag();
 
     expect(callbacks.moveObject.mock.calls).toEqual([
-      ['chest', 520, 240, 45, false],
-      ['chest', 530, 240, 45, true],
+      ['chest', 520, 240, 45, false, 'm1'],
+      ['chest', 530, 240, 45, true, 'm1'],
+    ]);
+  });
+
+  it('settles a drag that came back where it began, as the others were shown it elsewhere', () => {
+    const { objects, callbacks } = layer();
+    objects.sync(renderState({ objects: [chest] }), null, null, null);
+
+    vi.spyOn(performance, 'now').mockReturnValue(1000);
+    objects.startDrag('chest', drawn(objects, 'chest'), press(430, 140));
+    objects.dragTo(new Point(530, 240), false);
+    objects.dragTo(new Point(430, 140), false); // back, too soon to send
+
+    expect(objects.endDrag()).toBe(false); // not moved: a click
+    expect(callbacks.moveObject.mock.calls).toEqual([
+      ['chest', 520, 240, 45, false, 'm1'],
+      ['chest', 420, 140, 45, true, 'm1'],
     ]);
   });
 
@@ -205,6 +221,7 @@ describe('ObjectLayer', () => {
             { id: 'barrel', x: 250, y: 160, rotation: 0 },
           ],
           false,
+          'm1',
         ],
         [
           [
@@ -212,6 +229,7 @@ describe('ObjectLayer', () => {
             { id: 'barrel', x: 250, y: 160, rotation: 0 },
           ],
           true,
+          'm1',
         ],
       ]);
     });

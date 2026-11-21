@@ -55,6 +55,18 @@ describe('ObjectCommands', () => {
     expect(sent.map((c) => (c.body as { done: boolean }).done)).toEqual([false, true]);
   });
 
+  it('settles a drag on the map it was made on, after another map is shown', async () => {
+    const { sent, store } = await boardSession();
+    const objects = TestBed.inject(ObjectCommands);
+    store.selectMap('m2');
+
+    objects.moveObject('chest', 350, 140, 45, true, 'm1');
+
+    const chest = store.board()!.maps.find((m) => m.id === 'm1')!.objects[0];
+    expect(chest).toMatchObject({ x: 350, y: 140, rotation: 45 });
+    expect(sent.map((c) => c.destination)).toEqual(['map/m1/object/move']);
+  });
+
   it('restacks and removes objects at once', async () => {
     const { store, sent, shownMap } = await boardSession();
     const objects = TestBed.inject(ObjectCommands);

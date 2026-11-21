@@ -72,7 +72,8 @@ export interface FakeBoard {
 /**
  * A board context for testing its pieces (layers, the view) without a renderer: a real {@link Viewport} on an 800 by
  * 600 screen, a GM with the select tool, and mocks for the callbacks. Pictures load as Pixi's plain white texture.
- * {@code state} is the state last drawn, which some pieces read (the eraser, a placement area's drag).
+ * {@code state} is the state last drawn, which some pieces read (the eraser, a placement area's drag); the map shown
+ * is its map, or m1 (that of {@link renderState}).
  */
 export function fakeBoard(
   viewer: Partial<Viewer> = {},
@@ -108,6 +109,7 @@ export function fakeBoard(
     textures: new TextureCache(),
     loadTexture: () => Promise.resolve(Texture.WHITE),
     state: () => state,
+    mapId: () => state?.mapId ?? 'm1',
     requestRender,
   };
   return { board, callbacks, requestRender, world };

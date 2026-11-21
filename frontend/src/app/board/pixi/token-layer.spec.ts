@@ -143,9 +143,9 @@ describe('TokenLayer', () => {
     tokens.endDrag();
 
     expect(callbacks.moveToken.mock.calls).toEqual([
-      ['orc', 240, 310, 0, false],
-      ['orc', 260, 310, 0, false],
-      ['orc', 260, 310, 0, true],
+      ['orc', 240, 310, 0, false, 'm1'],
+      ['orc', 260, 310, 0, false, 'm1'],
+      ['orc', 260, 310, 0, true, 'm1'],
     ]);
   });
 

@@ -444,12 +444,27 @@ describe('BoardCommands', () => {
         { objectId: 'lamp', x: 140, y: 0, rotation: 0, done: true },
       ]);
       expect(store['moveObject'].mock.calls).toEqual([
-        ['chest', 70, 0, 0, true],
-        ['lamp', 140, 0, 0, true],
+        ['chest', 70, 0, 0, true, 'm1'],
+        ['lamp', 140, 0, 0, true, 'm1'],
       ]);
       expect(undo.moving).toHaveBeenCalledTimes(2);
       expect(undo.moved).toHaveBeenCalledTimes(1);
       expect(undo.moved.mock.calls[0][0]).toHaveLength(2);
+    });
+
+    it('settles objects dragged together on the map they were on, once another map is shown', () => {
+      const { commands, store, undo, shownMap } = withObjects();
+      shownMap.set('m2');
+      commands.moveObjects([
+        { objectId: 'chest', x: 70, y: 0, rotation: 0, done: true, mapId: 'm1' },
+        { objectId: 'lamp', x: 140, y: 0, rotation: 0, done: true, mapId: 'm1' },
+      ]);
+      expect(store['moveObject'].mock.calls.map((call) => call[5])).toEqual(['m1', 'm1']);
+      expect(undo.moving.mock.calls.map(([before]) => before.mapId)).toEqual(['m1', 'm1']);
+      expect(undo.moved.mock.calls[0][0].map((to: { mapId: string }) => to.mapId)).toEqual([
+        'm1',
+        'm1',
+      ]);
     });
 
     it('lets go of the deleted ones, keeping the others selected', () => {
@@ -459,6 +474,55 @@ describe('BoardCommands', () => {
       expect(store['removeObject']).toHaveBeenCalledWith('lamp', expect.any(String));
       expect([...selection.selectedObjectIds()]).toEqual(['chest', 'rug']);
       expect(selection.selectedObjectId()).toBe('rug');
+    });
+  });
+
+  describe('a move the board says the map of', () => {
+    function withMoves() {
+      const made = setup();
+      const moves = { moveToken: vi.fn(), moveNote: vi.fn() };
+      Object.assign(made.store, moves);
+      return { ...made, ...moves };
+    }
+
+    it('settles a token on the map it was dragged on, once another map is shown', () => {
+      const { commands, moveToken, undo, shownMap } = withMoves();
+      shownMap.set('m2');
+
+      commands.moveToken({ tokenId: 'pip', x: 200, y: 300, rotation: 0, done: true, mapId: 'm1' });
+
+      expect(moveToken).toHaveBeenCalledWith('pip', 200, 300, 0, true, 'm1');
+      expect(undo.moving).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'pip', mapId: 'm1', x: 105 }),
+      );
+      expect(undo.moved).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'pip', mapId: 'm1', x: 200, y: 300 }),
+      );
+    });
+
+    it('settles a note on the map it was dragged on', () => {
+      const { commands, moveNote, shownMap } = withMoves();
+      shownMap.set('m2');
+
+      commands.moveNote({ noteId: 'clue', x: 10, y: 20, done: true, mapId: 'm1' });
+
+      expect(moveNote).toHaveBeenCalledWith('clue', 10, 20, true, 'm1');
+    });
+
+    it('sends nothing for a map that is gone, and to the map shown when none is said', () => {
+      const { commands, moveToken, moveNote, undo } = withMoves();
+
+      commands.moveToken({ tokenId: 'pip', x: 1, y: 2, rotation: 0, done: true, mapId: 'gone' });
+      commands.moveNote({ noteId: 'clue', x: 1, y: 2, done: true, mapId: 'gone' });
+      commands.moveObjects([
+        { objectId: 'chest', x: 1, y: 2, rotation: 0, done: true, mapId: 'gone' },
+      ]);
+      expect(moveToken).not.toHaveBeenCalled();
+      expect(moveNote).not.toHaveBeenCalled();
+      expect(undo.moving).not.toHaveBeenCalled();
+
+      commands.moveToken({ tokenId: 'pip', x: 1, y: 2, rotation: 0, done: true });
+      expect(moveToken).toHaveBeenCalledWith('pip', 1, 2, 0, true, 'm1');
     });
   });
 
