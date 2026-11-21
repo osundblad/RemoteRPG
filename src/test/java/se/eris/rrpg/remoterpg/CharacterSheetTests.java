@@ -418,8 +418,7 @@ class CharacterSheetTests {
         @Test
         void aSheetSavedBeforeFieldsHasNone() {
             sheets.replace(gm, sessionId, orc, orcSheet(5));
-            CharacterSheet row = sheetRows.findAll().stream().filter(r -> r.getSessionId().equals(sessionId))
-                    .findFirst().orElseThrow();
+            CharacterSheet row = sheetRows.findBySessionId(sessionId).getFirst();
             assertThat(row.getData().fields()).isEmpty();
             assertThat(sheets.get(gm, sessionId, orc).fields()).isEmpty();
         }

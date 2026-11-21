@@ -135,6 +135,12 @@ The containers start again by themselves after a crash, and when Docker starts a
 is set to start when you log in), until you stop them with `down`. The app exits when it runs out of memory, so it
 is restarted rather than left running half broken.
 
+The app keeps the campaigns in play in memory: tokens moved, drawings, notes, sheets and fog reach the database a few
+seconds later (`RRPG_STORE_FLUSHDELAY`, 5 s), many changes at once. A planned stop (`down`, a deploy, `restore.sh`)
+writes everything first; a crash, or running out of memory, loses at most those seconds of play. What could not be
+written when the app stopped (the database gone, say) is saved as JSON in `RRPG_STORE_UNWRITTENDIR`, and the log says
+where. Campaigns, maps, members and settings are written at once.
+
 Caddy starts once the app answers (its healthcheck), so `docker compose ps` shows the app as `healthy` when it is up.
 
 #### Updating
@@ -259,6 +265,9 @@ older ones the newest of each of the last 8 weeks. The nightly one is made at `B
 `BACKUP_TIME_ZONE` (UTC unless set, e.g. `Europe/Stockholm`); `BACKUP_KEEP_DAILY` and `BACKUP_KEEP_WEEKLY` change how
 many are kept. `docker compose logs backup` shows what it did.
 
+A backup has what the app had written by then: a game in play may be a few seconds ahead of it (see
+`RRPG_STORE_FLUSHDELAY`).
+
 ### Restoring a backup
 
 `./restore.sh` puts a backup back (the env file is its second argument, `.env.prod` by default). This replaces every
@@ -378,6 +387,9 @@ Environment variables used by the app:
 | `RRPG_JOIN_SHARED_ADDRESSES`               | (empty; Compose: `192.168.65.1`)             | Addresses of many people, not counted on their own: behind Docker Desktop on a Mac every player arrives from its gateway |
 | `RRPG_JOIN_WINDOW`                         | `10m`                                        | That window                                            |
 | `RRPG_MAXBODY`                            | `6MB`                                        | Largest request body other than a file upload (JSON)   |
+| `RRPG_STORE_FLUSHDELAY`                    | `5s`                                         | How long moves, drawings, notes, sheets and fog wait in memory before they are written; a crash loses at most this |
+| `RRPG_STORE_CAMPAIGNIDLE`                  | `30m`                                        | How long a campaign nobody uses stays in memory, once everything of it is written |
+| `RRPG_STORE_UNWRITTENDIR`                  | (the temporary folder)                       | Where what could not be written when the app stopped is saved, as JSON |
 
 The Google sign-in gate for hosting is on only with the `prod` profile (`SPRING_PROFILES_ACTIVE=prod`); see
 [Restricting who can run a game](#restricting-who-can-run-a-game).

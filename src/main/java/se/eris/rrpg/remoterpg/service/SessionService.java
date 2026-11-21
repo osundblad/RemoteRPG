@@ -30,6 +30,7 @@ import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.repository.GameMapRepository;
 import se.eris.rrpg.remoterpg.repository.TokenRepository;
+import se.eris.rrpg.remoterpg.store.PlayState;
 import se.eris.rrpg.remoterpg.repository.StoredImageRepository;
 import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
@@ -86,9 +87,11 @@ public class SessionService {
     private final SheetLayouts sheetLayouts;
     private final AppUserRepository users;
     private final Users userService;
-    /** The campaign's tokens as last saved, and their characters' descriptions. */
+    /** The campaign's tokens, and their characters' descriptions. */
     private final TokenCache tokenCache;
     private final BoardCaches caches;
+    /** For changes to several campaigns, one transaction each (see {@link #renameMember}). */
+    private final PlayState state;
 
     public SessionService(GameSessionRepository sessions, ParticipantRepository participants,
                           TokenRepository tokens, GameMapRepository maps,
@@ -96,7 +99,8 @@ public class SessionService {
                           CampaignStates campaignStates, HitLocations hitLocations, CampaignStats campaignStats,
                           CampaignSkills campaignSkills, CampaignGears campaignGears, DiceRolls diceRolls,
                           AppUserRepository users, Users userService, SheetLayouts sheetLayouts,
-            BoardCaches caches) {
+                          BoardCaches caches, PlayState state) {
+        this.state = state;
         this.tokenCache = caches.tokens();
         this.caches = caches;
         this.userService = userService;
@@ -124,8 +128,12 @@ public class SessionService {
         Map<UUID, String> ownerEmails = users.findAllById(all.stream().map(GameSession::getOwnerUserId)
                         .filter(Objects::nonNull).collect(Collectors.toSet())).stream()
                 .collect(Collectors.toMap(AppUser::getId, Users::label));
+        // As committed, from the database: the list does not read every campaign into memory.
+        Map<UUID, List<Participant>> membersOf = participants.findAllCommitted().stream()
+                .collect(Collectors.groupingBy(Participant::getSessionId));
+        Map<UUID, Long> mapsOf = maps.countCommittedBySession();
         return all.stream().map(session -> {
-            List<Participant> members = participants.findBySessionIdOrderByCreatedAt(session.getId());
+            List<Participant> members = membersOf.getOrDefault(session.getId(), List.of());
             String gameMaster = members.stream()
                     .filter(member -> member.getRole() == Role.GM)
                     .map(Participant::getDisplayName)
@@ -137,7 +145,7 @@ public class SessionService {
                     session.getJoinCode(),
                     gameMaster,
                     members.size(),
-                    maps.countBySessionId(session.getId()),
+                    mapsOf.getOrDefault(session.getId(), 0L),
                     images.countBySessionId(session.getId()),
                     session.getCreatedAt(),
                     session.getOwnerUserId() == null ? null : ownerEmails.get(session.getOwnerUserId()),
@@ -223,12 +231,8 @@ public class SessionService {
                 .orElseThrow(() -> Errors.notFound("Session not found"));
         List<UUID> members = participants.findBySessionIdOrderByCreatedAt(sessionId).stream()
                 .map(Participant::getId).toList();
-        List<UUID> mapIds = maps.findBySessionIdOrderBySortOrder(sessionId).stream().map(GameMap::getId).toList();
         images.deleteBySessionId(sessionId); // images predate the foreign-key cascades and have no session FK
-        sessions.delete(session);
-        sessions.flush();
-        fog.removeMaps(mapIds);
-        caches.campaignDeleted(sessionId);
+        sessions.delete(session); // with everything of it
         presence.removeSession(sessionId);
         diceRolls.forget(sessionId);
         sheetLayouts.forget(sessionId);
@@ -374,24 +378,33 @@ public class SessionService {
 
     /**
      * Gives the user's participants in every campaign their new display name; returns the event each campaign's
-     * players get, so they see the name change at once.
+     * players get, so they see the name change at once. Each campaign in a transaction of its own, in its turn: one
+     * transaction changes one campaign (see {@code CampaignStore}).
      */
     public List<CampaignEvent> renameMember(UUID userId, String displayName) {
-        return participants.findByUserIdOrderByCreatedAtDesc(userId).stream()
-                .flatMap(participant -> sessions.findById(participant.getSessionId()).stream().map(session -> {
-                    participant.setDisplayName(displayName);
-                    return new CampaignEvent(session.getId(), BoardEvent.participantUpdated(participantDto(participant, presence.presenceOf(session.getId(), participant.getId()), session)));
-                }))
-                .toList();
+        List<CampaignEvent> events = new ArrayList<>();
+        for (Participant member : participants.findByUserIdOrderByCreatedAtDesc(userId)) {
+            state.inNewTransaction(() -> participants.findByIdAndSessionId(member.getId(), member.getSessionId())
+                    .ifPresent(participant -> sessions.findById(participant.getSessionId()).ifPresent(session -> {
+                        participant.setDisplayName(displayName);
+                        events.add(new CampaignEvent(session.getId(), BoardEvent.participantUpdated(participantDto(
+                                participant, presence.presenceOf(session.getId(), participant.getId()), session))));
+                    })));
+        }
+        return events;
     }
 
-    /** The campaigns the user is in, the newest membership first. */
+    /**
+     * The campaigns the user is in, the newest membership first: as committed, from the database, without reading them
+     * into memory.
+     */
     @Transactional(readOnly = true)
     public List<SessionInfo> campaignsOf(UUID userId) {
-        return participants.findByUserIdOrderByCreatedAtDesc(userId).stream()
-                .flatMap(participant -> sessions.findById(participant.getSessionId())
-                        .map(session -> info(session, participant)).stream())
-                .toList();
+        List<Participant> memberships = participants.findByUserIdOrderByCreatedAtDesc(userId);
+        Map<UUID, GameSession> campaigns = sessions.findCommitted(memberships.stream()
+                .map(Participant::getSessionId).collect(Collectors.toSet()));
+        return memberships.stream().filter(participant -> campaigns.containsKey(participant.getSessionId()))
+                .map(participant -> info(campaigns.get(participant.getSessionId()), participant)).toList();
     }
 
     /** The participants the user is, in every campaign: e.g. to cut them off when the user is blocked. */

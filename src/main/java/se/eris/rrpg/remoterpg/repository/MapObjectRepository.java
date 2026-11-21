@@ -1,25 +1,45 @@
 package se.eris.rrpg.remoterpg.repository;
 
-import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Query;
+import org.springframework.stereotype.Repository;
 import se.eris.rrpg.remoterpg.domain.MapObject;
+import se.eris.rrpg.remoterpg.store.Kinds;
+import se.eris.rrpg.remoterpg.store.PlayState;
 
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-public interface MapObjectRepository extends JpaRepository<MapObject, UUID> {
+/** The objects on the campaigns' maps (see {@link PlayRepository}). */
+@Repository
+public class MapObjectRepository extends PlayRepository<MapObject> {
 
-    /** The map's objects in drawing order: the bottom one first. */
-    List<MapObject> findByMapIdOrderByStackOrderAscCreatedAtAsc(UUID mapId);
+    /** Bottom first, as the board stacks them. */
+    private static final Comparator<MapObject> STACKED = Comparator.comparingInt(MapObject::getStackOrder)
+            .thenComparing(MapObject::getCreatedAt).thenComparing(MapObject::getId);
 
-    /** Every one of the campaign's, on any map; for the board caches. */
-    List<MapObject> findBySessionId(UUID sessionId);
+    public MapObjectRepository(PlayState state) {
+        super(state, Kinds.MAP_OBJECT);
+    }
 
-    Optional<MapObject> findByIdAndMapId(UUID id, UUID mapId);
+    public List<MapObject> findByMapIdOrderByStackOrderAscCreatedAtAsc(UUID mapId) {
+        return onMap(mapId, STACKED);
+    }
 
-    long countByMapId(UUID mapId);
+    public List<MapObject> findBySessionId(UUID sessionId) {
+        return inCampaign(sessionId, STACKED);
+    }
 
-    @Query("select coalesce(max(o.stackOrder), 0) from MapObject o where o.mapId = :mapId")
-    int maxStackOrder(UUID mapId);
+    public Optional<MapObject> findByIdAndMapId(UUID id, UUID mapId) {
+        return onMap(id, mapId, MapObject::getMapId);
+    }
+
+    public long countByMapId(UUID mapId) {
+        return countOnMap(mapId);
+    }
+
+    /** The highest stack order on the map; 0 with no objects. */
+    public int maxStackOrder(UUID mapId) {
+        return onMap(mapId, STACKED).stream().mapToInt(MapObject::getStackOrder).max().orElse(0);
+    }
 }

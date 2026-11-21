@@ -48,7 +48,7 @@ public class SheetProjection {
 
     private final TokenRepository tokens;
     private final GeneratorService generator;
-    /** The campaign's tokens as last saved, and their characters' descriptions. */
+    /** The campaign's tokens, and their characters' descriptions. */
     private final TokenCache tokenCache;
 
     public SheetProjection(TokenRepository tokens, GeneratorService generator,

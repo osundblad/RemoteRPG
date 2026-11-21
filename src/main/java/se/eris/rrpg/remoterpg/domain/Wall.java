@@ -1,15 +1,8 @@
 package se.eris.rrpg.remoterpg.domain;
 
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-import org.hibernate.annotations.DynamicUpdate;
 import se.eris.rrpg.remoterpg.fog.Segment;
 
 import java.time.Instant;
@@ -19,46 +12,30 @@ import java.util.UUID;
  * A line that blocks vision: a solid wall, a door or window that only blocks while closed, or a secret door. Players
  * only ever learn about doors and windows, and only about those in explored areas.
  */
-@Entity
-// Only the columns that changed are written, so two changes at once to different fields (a player moving a token
-// while the GM renames it) are both kept.
-@DynamicUpdate
-@Table(name = "wall")
 @Getter
 @Setter
 @NoArgsConstructor
-public class Wall extends NewEntity {
+public class Wall {
 
-    @Id
     private UUID id;
 
-    @Column(nullable = false)
     private UUID sessionId;
 
-    @Column(nullable = false)
     private UUID mapId;
 
-    @Column(nullable = false)
     private double x1;
 
-    @Column(nullable = false)
     private double y1;
 
-    @Column(nullable = false)
     private double x2;
 
-    @Column(nullable = false)
     private double y2;
 
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
     private WallKind kind;
 
-    @Column(nullable = false)
     private boolean doorOpen;
 
     /** Secret doors only: the GM has revealed it, so it now works as an ordinary (closed or open) door. */
-    @Column(nullable = false)
     private boolean revealed;
 
     /** The colour the GM drew it in ({@code #rrggbb}); null for the default look. */
@@ -70,7 +47,6 @@ public class Wall extends NewEntity {
      */
     private UUID objectId;
 
-    @Column(nullable = false)
     private Instant createdAt;
 
     public Wall(UUID sessionId, UUID mapId, double x1, double y1, double x2, double y2, WallKind kind) {

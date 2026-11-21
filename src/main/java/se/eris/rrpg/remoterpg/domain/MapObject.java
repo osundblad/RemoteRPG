@@ -1,13 +1,8 @@
 package se.eris.rrpg.remoterpg.domain;
 
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-import org.hibernate.annotations.DynamicUpdate;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -17,33 +12,23 @@ import java.util.UUID;
  * it, with its name and description, only once the GM has revealed it. The GM moves and rotates objects; players only when
  * {@link #playersCanMove} is set. Nobody moves a {@link #locked} object until the GM unlocks it.
  */
-@Entity
-// Only the columns that changed are written, so two changes at once to different fields (a player moving a token
-// while the GM renames it) are both kept.
-@DynamicUpdate
-@Table(name = "map_object")
 @Getter
 @Setter
 @NoArgsConstructor
-public class MapObject extends NewEntity {
+public class MapObject {
 
     public static final String DEFAULT_COLOR = "#808080";
 
-    @Id
     private UUID id;
 
-    @Column(nullable = false)
     private UUID sessionId;
 
-    @Column(nullable = false)
     private UUID mapId;
 
     /** What it is called in the object list. */
-    @Column(nullable = false)
     private String name;
 
     /** Markdown, shown to everybody who can see the object. */
-    @Column(nullable = false, length = 2000)
     private String description = "";
 
     /** Null for an object without an image, drawn as a plain shape. */
@@ -56,39 +41,29 @@ public class MapObject extends NewEntity {
     private UUID overheadImageId;
 
     /** As {@code #rrggbb} or, see-through, {@code #rrggbbaa}; the object is drawn in it when it has no image. */
-    @Column(nullable = false, length = 9)
     private String color = DEFAULT_COLOR;
 
     /** The centre of the object, in board pixels. */
-    @Column(nullable = false)
     private double x;
 
-    @Column(nullable = false)
     private double y;
 
     /** Size in board squares, before rotation; fractions allowed. */
-    @Column(nullable = false)
     private double width;
 
-    @Column(nullable = false)
     private double height;
 
     /** Clockwise, in degrees from 0 (inclusive) to 360 (exclusive). */
-    @Column(nullable = false)
     private double rotation;
 
-    @Column(nullable = false)
     private boolean playersCanMove;
 
     /** Nobody, not even the GM, moves or turns it on the map; the GM can still change it in the editor. */
-    @Column(nullable = false)
     private boolean locked;
 
-    @Column(nullable = false)
     private boolean revealed;
 
     /** The PCs cannot see past it, but they do see the object itself once they see any of its sides. */
-    @Column(nullable = false)
     private boolean blocksVision;
 
     /**
@@ -98,18 +73,14 @@ public class MapObject extends NewEntity {
     private Integer visionLimit;
 
     /** How opaque the object is drawn, from 0.1 (faint) to 1 (solid); its image too, if it has one. */
-    @Column(nullable = false)
     private double opacity = 1;
 
     /** A disc instead of a rectangle; its diameter is {@link #width}, and {@link #height} is kept equal to it. */
-    @Column(nullable = false)
     private boolean round;
 
     /** Objects with a higher stack order are drawn on top of those with a lower one. */
-    @Column(nullable = false)
     private int stackOrder;
 
-    @Column(nullable = false)
     private Instant createdAt;
 
     public MapObject(UUID sessionId, UUID mapId, String name, UUID imageId, double x, double y, double width,

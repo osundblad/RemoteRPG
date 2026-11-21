@@ -60,13 +60,9 @@ public class MapService {
     private final StoredImageRepository images;
     private final FogService fog;
     private final CharacterSheets sheets;
-    /** The campaign's tokens as last saved, and their characters' descriptions. */
-    private final BoardCaches caches;
 
     public MapService(GameMapRepository maps, BoardAccess access, StoredImageRepository images, FogService fog,
-                      CharacterSheets sheets,
-            BoardCaches caches) {
-        this.caches = caches;
+                      CharacterSheets sheets) {
         this.sheets = sheets;
         this.maps = maps;
         this.access = access;
@@ -115,7 +111,6 @@ public class MapService {
     public BoardEvent renameMap(ParticipantPrincipal actor, UUID sessionId, UUID mapId, RenameMapCommand cmd) {
         GameMap map = access.gmMap(actor, sessionId, mapId);
         map.setName(validName(cmd.name()));
-        fog.mapChanged(map);
         return BoardEvent.mapUpdated(MapDto.from(map));
     }
 
@@ -124,7 +119,6 @@ public class MapService {
         GameMap map = access.gmMap(actor, sessionId, mapId);
         boolean wasRevealed = map.isRevealed();
         map.setRevealed(cmd.revealed());
-        fog.mapChanged(map);
         return wasRevealed && !cmd.revealed() ? BoardEvent.mapHidden(MapDto.from(map))
                 : BoardEvent.mapUpdated(MapDto.from(map));
     }
@@ -133,7 +127,6 @@ public class MapService {
     public BoardEvent setGridVisible(ParticipantPrincipal actor, UUID sessionId, UUID mapId, GridCommand cmd) {
         GameMap map = access.gmMap(actor, sessionId, mapId);
         map.setShowGrid(cmd.visible());
-        fog.mapChanged(map);
         return BoardEvent.mapUpdated(MapDto.from(map));
     }
 
@@ -146,7 +139,6 @@ public class MapService {
                     + Math.round(MAX_IMAGE_SCALE * 100) + "%");
         }
         map.setImageScale(Math.round(cmd.scale() * 10000) / 10000.0); // 0.01% steps
-        fog.mapChanged(map);
         return BoardEvent.mapUpdated(MapDto.from(map));
     }
 
@@ -158,7 +150,6 @@ public class MapService {
         }
         map.setImageOffsetX(cmd.x());
         map.setImageOffsetY(cmd.y());
-        fog.mapChanged(map);
         return BoardEvent.mapUpdated(MapDto.from(map));
     }
 
@@ -170,7 +161,6 @@ public class MapService {
                     + "% and 100%");
         }
         map.setGridOpacity(Math.round(cmd.opacity() * 100) / 100.0);
-        fog.mapChanged(map);
         return BoardEvent.mapUpdated(MapDto.from(map));
     }
 
@@ -181,7 +171,6 @@ public class MapService {
             throw Errors.badRequest("Color must be a hex value like #aabbcc");
         }
         map.setGridColor(cmd.color().toLowerCase(java.util.Locale.ROOT));
-        fog.mapChanged(map);
         return BoardEvent.mapUpdated(MapDto.from(map));
     }
 
@@ -193,7 +182,6 @@ public class MapService {
             throw Errors.badRequest("Color must be a hex value like #aabbcc");
         }
         map.setBackgroundColor(cmd.color().toLowerCase(java.util.Locale.ROOT));
-        fog.mapChanged(map);
         return BoardEvent.mapUpdated(MapDto.from(map));
     }
 
@@ -363,11 +351,8 @@ public class MapService {
             throw Errors.badRequest("A campaign needs at least one map");
         }
         boolean revealed = map.isRevealed();
-        maps.delete(map);
-        maps.flush();
+        maps.delete(map); // with its tokens, walls, objects, drawings, notes and fog
         sheets.deleteOrphans(sessionId);
-        fog.removeMaps(List.of(mapId));
-        caches.mapRemoved(sessionId);
         return BoardEvent.mapRemoved(mapId, revealed);
     }
 

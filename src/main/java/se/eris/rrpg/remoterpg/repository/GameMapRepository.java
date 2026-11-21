@@ -1,29 +1,55 @@
 package se.eris.rrpg.remoterpg.repository;
 
-import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Query;
-import org.springframework.data.repository.query.Param;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Repository;
 import se.eris.rrpg.remoterpg.domain.GameMap;
+import se.eris.rrpg.remoterpg.store.Kinds;
+import se.eris.rrpg.remoterpg.store.PlayState;
 
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
-public interface GameMapRepository extends JpaRepository<GameMap, UUID> {
+/** The maps of the campaigns (see {@link PlayRepository}). */
+@Repository
+public class GameMapRepository extends PlayRepository<GameMap> {
 
-    List<GameMap> findBySessionIdOrderBySortOrder(UUID sessionId);
+    private static final Comparator<GameMap> SORTED = Comparator.comparingInt(GameMap::getSortOrder)
+            .thenComparing(GameMap::getCreatedAt).thenComparing(GameMap::getId);
 
-    Optional<GameMap> findByIdAndSessionId(UUID id, UUID sessionId);
+    private final JdbcTemplate jdbc;
 
-    List<GameMap> findBySessionIdAndMapImageId(UUID sessionId, UUID mapImageId);
+    public GameMapRepository(PlayState state, JdbcTemplate jdbc) {
+        super(state, Kinds.GAME_MAP);
+        this.jdbc = jdbc;
+    }
 
-    long countBySessionId(UUID sessionId);
+    public List<GameMap> findBySessionIdOrderBySortOrder(UUID sessionId) {
+        return inCampaign(sessionId, SORTED);
+    }
 
-    /**
-     * Takes the map's fog turn until the transaction ends: locks its row, so that changes to its fog of war follow one
-     * another (see {@code FogService#lockedContext}). {@code for no key update}, so that adding tokens, walls and the
-     * like to the map (which only lock its key) does not wait. Gives the map's id, or nothing when there is no such map.
-     */
-    @Query(value = "select id from game_map where id = :id for no key update", nativeQuery = true)
-    Optional<UUID> lockForFog(@Param("id") UUID id);
+    public Optional<GameMap> findByIdAndSessionId(UUID id, UUID sessionId) {
+        return findIn(sessionId, id);
+    }
+
+    public List<GameMap> findBySessionIdAndMapImageId(UUID sessionId, UUID mapImageId) {
+        return where(inCampaign(sessionId, SORTED), m -> mapImageId.equals(m.getMapImageId()));
+    }
+
+    public long countBySessionId(UUID sessionId) {
+        return countInCampaign(sessionId);
+    }
+
+    /** How many maps each campaign has, as committed: without reading the campaigns into memory. */
+    public Map<UUID, Long> countCommittedBySession() {
+        Map<UUID, Long> counts = new HashMap<>();
+        jdbc.query("select session_id, count(*) from game_map group by session_id",
+                rs -> {
+                    counts.put(rs.getObject(1, UUID.class), rs.getLong(2));
+                });
+        return counts;
+    }
 }

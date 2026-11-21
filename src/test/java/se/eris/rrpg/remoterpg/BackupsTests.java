@@ -37,7 +37,7 @@ class BackupsTests {
 
     @BeforeEach
     void freshRow() {
-        jdbc.update("update backup_state set destination = 'GOOGLE_DRIVE', requested_at = null, seen_at = null,"
+        containerWrites("update backup_state set destination = 'GOOGLE_DRIVE', requested_at = null, seen_at = null,"
                 + " google_drive_available = null, last_started_at = null, last_finished_at = null,"
                 + " last_succeeded = null, last_destination = null, last_file = null, last_size = null,"
                 + " last_message = null where id = 1");
@@ -61,7 +61,7 @@ class BackupsTests {
 
         // The backup container starts it, and later tells how it went. Its clock is the database's, which in the tests
         // (a container next to this JVM) can be a moment behind this one, so it starts just after the request here.
-        jdbc.update("update backup_state set seen_at = now(), google_drive_available = true,"
+        containerWrites("update backup_state set seen_at = now(), google_drive_available = true,"
                 + " last_started_at = requested_at + interval '1 second', last_destination = 'GOOGLE_DRIVE'"
                 + " where id = 1");
         BackupStatus started = backups.status();
@@ -69,7 +69,7 @@ class BackupsTests {
         assertThat(started.running()).isTrue();
         assertThat(started.last().finishedAt()).isNull();
 
-        jdbc.update("update backup_state set last_finished_at = now(), last_succeeded = true,"
+        containerWrites("update backup_state set last_finished_at = now(), last_succeeded = true,"
                 + " last_file = 'remoterpg-2026-11-20-0400.dump', last_size = 6500 where id = 1");
         BackupStatus.Last last = backups.status().last();
         assertThat(last.succeeded()).isTrue();
@@ -85,8 +85,8 @@ class BackupsTests {
      */
     @Test
     void whatTheBackupContainerWroteStays_whenTheAppChangesTheRowItReadBefore() {
-        jdbc.update("update backup_state set seen_at = now(), last_started_at = now(), last_destination = 'GOOGLE_DRIVE'"
-                + " where id = 1");
+        containerWrites("update backup_state set seen_at = now(), last_started_at = now(),"
+                + " last_destination = 'GOOGLE_DRIVE' where id = 1");
 
         transactions.executeWithoutResult(_ -> {
             assertThat(backups.status().last().finishedAt()).isNull(); // the app has read the row: started, not done
@@ -119,7 +119,7 @@ class BackupsTests {
 
     @Test
     void theBackupContainerCountsAsRunningOnlyWhileItLooksIn() {
-        jdbc.update("update backup_state set seen_at = now() - interval '10 minutes' where id = 1");
+        containerWrites("update backup_state set seen_at = now() - interval '10 minutes' where id = 1");
 
         assertThat(backups.status().running()).isFalse();
     }

@@ -1,15 +1,11 @@
 package se.eris.rrpg.remoterpg;
 
-import jakarta.persistence.EntityManagerFactory;
-import org.hibernate.SessionFactory;
-import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import se.eris.rrpg.remoterpg.domain.Role;
-import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
 import se.eris.rrpg.remoterpg.dto.AddTokenCommand;
@@ -23,6 +19,7 @@ import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.SheetInput;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.store.CampaignStore;
 import se.eris.rrpg.remoterpg.service.CharacterSheets;
 import se.eris.rrpg.remoterpg.service.MapService;
 import se.eris.rrpg.remoterpg.service.SessionService;
@@ -40,7 +37,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * them never shows a token as it was.
  */
 @Import(TestcontainersConfiguration.class)
-@SpringBootTest(properties = "spring.jpa.properties.hibernate.generate_statistics=true")
+@SpringBootTest
 class TokenCacheSpringTests {
 
     @Autowired
@@ -54,7 +51,7 @@ class TokenCacheSpringTests {
     @Autowired
     UndoService undo;
     @Autowired
-    EntityManagerFactory factory;
+    CampaignStore store;
 
     UUID sessionId;
     UUID first;
@@ -62,9 +59,9 @@ class TokenCacheSpringTests {
     ParticipantPrincipal gm;
     UUID orc;
 
+    /** How many times a campaign was read from the database: once, when it was first needed. */
     private long tokenLoads() {
-        Statistics statistics = factory.unwrap(SessionFactory.class).getStatistics();
-        return statistics.getEntityStatistics(Token.class.getName()).getLoadCount();
+        return store.loads();
     }
 
     private List<TokenDto> tokensOn(UUID mapId) {

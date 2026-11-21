@@ -1,0 +1,230 @@
+package se.eris.rrpg.remoterpg.store;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Component;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.LongSupplier;
+
+/**
+ * The play state of the campaigns in use, kept in memory as the source of truth: each campaign is read from the
+ * database once, when first asked for, and then changed here by the {@link UnitOfWork}s that commit; the database gets
+ * the changes at the commit or a few seconds later (see {@link Kind.Policy}). What is kept of a campaign is one
+ * {@link CampaignRows}, replaced as a whole at each commit, so a reader on any thread gets a consistent state without
+ * waiting.
+ *
+ * <p>A campaign nobody uses goes from memory once everything of it is written ({@link #forget}), and is read again
+ * when next asked for. Only one server may run against a database (see CLAUDE.md): nothing else may write these tables.
+ */
+@Component
+public class CampaignStore {
+
+    /** A campaign in memory, or being read. */
+    private static final class Entry {
+        private final CompletableFuture<Void> ready = new CompletableFuture<>();
+        private volatile CampaignRows rows;
+        private volatile long usedAt;
+    }
+
+    private final CampaignLoader loader;
+    private final JdbcTemplate jdbc;
+    private final LongSupplier clock;
+    private final ConcurrentMap<UUID, Entry> campaigns = new ConcurrentHashMap<>();
+    /** Kind, id: the campaign of each thing of the campaigns in memory. */
+    private final Map<Kind<?>, ConcurrentMap<UUID, UUID>> index = new HashMap<>();
+    /** How many times a campaign was read from the database, for tests. */
+    private final AtomicLong loads = new AtomicLong();
+
+    @Autowired
+    public CampaignStore(CampaignLoader loader, JdbcTemplate jdbc) {
+        this(loader, jdbc, System::currentTimeMillis);
+    }
+
+    CampaignStore(CampaignLoader loader, JdbcTemplate jdbc, LongSupplier clock) {
+        this.loader = loader;
+        this.jdbc = jdbc;
+        this.clock = clock;
+        Kinds.ALL.forEach(kind -> index.put(kind, new ConcurrentHashMap<>()));
+    }
+
+    /**
+     * The campaign as last committed, read from the database the first time (once, however many ask at the same time);
+     * null when there is no such campaign, which is not kept (ids come from clients too).
+     */
+    public CampaignRows committed(UUID campaignId) {
+        Entry entry = campaigns.get(campaignId);
+        if (entry == null) {
+            Entry mine = new Entry();
+            entry = campaigns.putIfAbsent(campaignId, mine);
+            if (entry == null) {
+                entry = mine;
+                load(campaignId, mine);
+            }
+        }
+        try {
+            entry.ready.join();
+        } catch (CompletionException e) {
+            throw e.getCause() instanceof RuntimeException runtime ? runtime : e;
+        }
+        entry.usedAt = clock.getAsLong();
+        return entry.rows;
+    }
+
+    private void load(UUID campaignId, Entry entry) {
+        try {
+            CampaignRows rows = loader.load(campaignId);
+            if (rows == null) {
+                campaigns.remove(campaignId, entry);
+            } else {
+                loads.incrementAndGet();
+                entry.rows = rows;
+                indexAll(rows, true);
+            }
+            entry.ready.complete(null);
+        } catch (RuntimeException | Error e) {
+            campaigns.remove(campaignId, entry);
+            entry.ready.completeExceptionally(e);
+            throw e;
+        }
+    }
+
+    /** Whether the campaign is in memory now. */
+    public boolean isLoaded(UUID campaignId) {
+        Entry entry = campaigns.get(campaignId);
+        return entry != null && entry.ready.isDone() && entry.rows != null;
+    }
+
+    /** The campaigns in memory now. */
+    public Collection<UUID> loaded() {
+        return List.copyOf(campaigns.keySet());
+    }
+
+    /**
+     * The campaign a thing belongs to: from memory for the campaigns there, else from the database (where a campaign
+     * not in memory has everything written); null when there is no such thing. For the fog, {@code id} is its map's.
+     */
+    public UUID campaignOf(Kind<?> kind, UUID id) {
+        if (id == null) {
+            return null;
+        }
+        UUID known = index.get(kind == Kinds.FOG_STATE ? Kinds.GAME_MAP : kind).get(id);
+        if (known != null) {
+            return known;
+        }
+        Kind<?> owner = kind == Kinds.FOG_STATE ? Kinds.GAME_MAP : kind;
+        String column = owner.campaignColumn();
+        List<UUID> found = jdbc.queryForList("select " + column + " from " + owner.table().name() + " where "
+                + owner.table().keys().getFirst() + " = ?", UUID.class, id);
+        return found.isEmpty() ? null : found.getFirst();
+    }
+
+    /**
+     * The campaign of a character: of its first token (whose id the character's is), its sheet, or a copy on another
+     * map; from memory for the campaigns there, else from the database. Null when there is none.
+     */
+    public UUID campaignOfCharacter(UUID characterId) {
+        UUID known = index.get(Kinds.TOKEN).get(characterId);
+        if (known == null) {
+            known = index.get(Kinds.CHARACTER_SHEET).get(characterId);
+        }
+        if (known != null) {
+            return known;
+        }
+        for (Entry entry : campaigns.values()) {
+            CampaignRows rows = entry.rows;
+            if (rows != null && rows.all(Kinds.TOKEN)
+                    .anyMatch(t -> characterId.equals(((Rows.TokenRow) t.row()).characterId()))) {
+                return rows.campaignId();
+            }
+        }
+        List<UUID> found = jdbc.queryForList("select session_id from token where character_id = ? union "
+                + "select session_id from character_sheet where character_id = ? limit 1", UUID.class, characterId,
+                characterId);
+        return found.isEmpty() ? null : found.getFirst();
+    }
+
+    /**
+     * Puts a commit's state in place of the one it was made from. Called by the unit of work that holds the campaign's
+     * turn, so nothing else commits to it meanwhile.
+     */
+    void replace(UUID campaignId, CampaignRows before, CampaignRows after, Collection<Change> changes) {
+        Entry entry = campaigns.get(campaignId);
+        if (entry == null) {
+            // Made by this commit, or forgotten meanwhile (only when nothing of it was waiting, so before is current).
+            entry = new Entry();
+            entry.ready.complete(null);
+            Entry raced = campaigns.putIfAbsent(campaignId, entry);
+            if (raced != null) {
+                entry = raced;
+                raced.ready.join();
+            } else if (before.version() != 0) {
+                indexAll(before, true);
+            }
+        } else if (entry.rows != null && entry.rows != before) {
+            throw new IllegalStateException("Campaign " + campaignId + " changed under a commit to it");
+        }
+        entry.rows = after;
+        entry.usedAt = clock.getAsLong();
+        for (Change change : changes) {
+            Map<UUID, UUID> kindIndex = index.get(change.kind());
+            if (change.now() == null) {
+                kindIndex.remove(change.id(), campaignId);
+            } else {
+                kindIndex.put(change.id(), campaignId);
+            }
+        }
+    }
+
+    /** A deleted campaign: it goes from memory. */
+    void deleted(UUID campaignId) {
+        Entry entry = campaigns.remove(campaignId);
+        if (entry != null && entry.rows != null) {
+            indexAll(entry.rows, false);
+        }
+    }
+
+    /**
+     * Forgets a campaign that nobody used for {@code idleMillis}, so it is read again when next asked for. The caller
+     * holds its turn, and makes sure nothing of it waits to be written.
+     */
+    boolean forget(UUID campaignId, long idleMillis) {
+        Entry entry = campaigns.get(campaignId);
+        if (entry == null || !entry.ready.isDone() || clock.getAsLong() - entry.usedAt < idleMillis) {
+            return false;
+        }
+        if (campaigns.remove(campaignId, entry) && entry.rows != null) {
+            indexAll(entry.rows, false);
+        }
+        return true;
+    }
+
+    private void indexAll(CampaignRows rows, boolean add) {
+        for (Kind<?> kind : Kinds.ALL) {
+            Map<UUID, UUID> kindIndex = index.get(kind);
+            List<UUID> ids = new ArrayList<>(rows.ids(kind));
+            for (UUID id : ids) {
+                if (add) {
+                    kindIndex.put(id, rows.campaignId());
+                } else {
+                    kindIndex.remove(id, rows.campaignId());
+                }
+            }
+        }
+    }
+
+    /** How many times a campaign was read from the database, for tests. */
+    public long loads() {
+        return loads.get();
+    }
+}

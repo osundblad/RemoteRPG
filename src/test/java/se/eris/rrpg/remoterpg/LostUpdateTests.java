@@ -7,7 +7,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.GameSession;
@@ -90,25 +89,29 @@ class LostUpdateTests {
         return new TransactionTemplate(transactionManager);
     }
 
-    private TransactionTemplate newTransaction() {
-        TransactionTemplate template = new TransactionTemplate(transactionManager);
-        template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-        return template;
-    }
-
-    /** A new join code (to stop a leaked invite) is not undone by a rename that read the campaign before it. */
+    /**
+     * A new join code (to stop a leaked invite) is not undone by a rename that read the campaign before it: the new
+     * code waits for the rename, which holds the campaign's turn, and is made on the renamed campaign.
+     */
     @Test
-    void aNewJoinCodeIsNotUndoneByARenameThatReadTheOldOne() {
-        String[] newCode = new String[1];
-        transaction().executeWithoutResult(_ -> {
-            GameSession read = campaigns.findById(sessionId).orElseThrow();
-            newCode[0] = newTransaction().execute(_ -> sessions.newJoinCode(gm, sessionId));
-            read.setName("Renamed");
-        });
+    void aNewJoinCodeIsNotUndoneByARenameThatReadTheOldOne() throws Exception {
+        CountDownLatch read = new CountDownLatch(1);
+        CountDownLatch finish = new CountDownLatch(1);
+        CompletableFuture<Void> rename = heldOpen(
+                () -> campaigns.findById(sessionId).orElseThrow().setName("Renamed"), read, finish);
+        assertThat(read.await(10, TimeUnit.SECONDS)).isTrue();
+
+        CompletableFuture<String> newCode = CompletableFuture.supplyAsync(() -> sessions.newJoinCode(gm, sessionId),
+                threads);
+        Thread.sleep(300);
+        assertThat(newCode).as("waits for the rename").isNotDone();
+        finish.countDown();
+        rename.get(10, TimeUnit.SECONDS);
+        String code = newCode.get(10, TimeUnit.SECONDS);
 
         GameSession saved = campaigns.findById(sessionId).orElseThrow();
         assertThat(saved.getName()).isEqualTo("Renamed");
-        assertThat(saved.getJoinCode()).isEqualTo(newCode[0]);
+        assertThat(saved.getJoinCode()).isEqualTo(code);
     }
 
     /**

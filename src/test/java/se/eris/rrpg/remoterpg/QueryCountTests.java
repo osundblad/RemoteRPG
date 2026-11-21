@@ -1,8 +1,5 @@
 package se.eris.rrpg.remoterpg;
 
-import jakarta.persistence.EntityManagerFactory;
-import org.hibernate.SessionFactory;
-import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -17,17 +14,22 @@ import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.repository.TokenRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
-import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.SessionService;
+import se.eris.rrpg.remoterpg.service.TokenCommands;
+import se.eris.rrpg.remoterpg.store.CampaignLoader;
+import se.eris.rrpg.remoterpg.store.Kinds;
 
 import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** How many statements common reads and writes cost: a map's tokens must not cost one query per token. */
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest(properties = "spring.jpa.properties.hibernate.generate_statistics=true")
+/**
+ * How many statements common reads and writes cost: a campaign in memory is read with none, a campaign is loaded with
+ * one per table whatever it holds, and a new token is one insert.
+ */
+@Import({TestcontainersConfiguration.class, CountedSql.class})
+@SpringBootTest
 class QueryCountTests {
 
     @Autowired
@@ -37,17 +39,15 @@ class QueryCountTests {
     @Autowired
     TokenRepository tokens;
     @Autowired
-    EntityManagerFactory factory;
+    CampaignLoader loader;
+    @Autowired
+    CountedSql.Counter sql;
     @Autowired
     TransactionTemplate transaction;
 
     UUID sessionId;
     UUID mapId;
     ParticipantPrincipal gm;
-
-    private Statistics statistics() {
-        return factory.unwrap(SessionFactory.class).getStatistics();
-    }
 
     @BeforeEach
     void setUp() {
@@ -62,29 +62,33 @@ class QueryCountTests {
     }
 
     @Test
-    void aMapsTokensLoadInAFewStatements_notOnePerToken() {
-        statistics().clear();
+    void aMapsTokensAreReadFromMemory() {
+        sql.clear();
 
-        List<Token> loaded = transaction.execute(_ -> {
-            List<Token> all = tokens.findByMapIdOrderByCreatedAt(mapId);
-            all.forEach(token -> token.getStates().size());
-            return all;
-        });
+        List<Token> loaded = transaction.execute(_ -> tokens.findByMapIdOrderByCreatedAt(mapId));
 
         assertThat(loaded).hasSize(20);
-        assertThat(statistics().getPrepareStatementCount()).isLessThanOrEqualTo(4);
+        assertThat(sql.statements()).isEmpty();
+    }
+
+    @Test
+    void aCampaignIsLoadedWithOneStatementPerTable_whateverItHolds() {
+        int tables = Kinds.ALL.stream().mapToInt(kind -> 1 + kind.children().size()).sum();
+        sql.clear();
+
+        assertThat(loader.load(sessionId).count(Kinds.TOKEN)).isEqualTo(20);
+
+        assertThat(sql.statements()).hasSize(tables);
     }
 
     @Test
     void savingANewTokenOnlyInsertsIt() {
         Token token = new Token(sessionId, mapId, TokenType.NPC, "Orc", 0, 0, "#ff0000", null, null);
-        statistics().clear();
+        sql.clear();
 
         transaction.executeWithoutResult(_ -> tokens.save(token));
 
-        // Just the insert: no select first to see whether the token (with its id set already) exists.
-        assertThat(statistics().getEntityLoadCount()).isZero();
-        assertThat(statistics().getEntityInsertCount()).isEqualTo(1);
-        assertThat(statistics().getPrepareStatementCount()).isEqualTo(1);
+        // Just the insert: nothing read first, and no states, wounds or weapons to write.
+        assertThat(sql.statements()).singleElement().asString().startsWith("insert into token ");
     }
 }

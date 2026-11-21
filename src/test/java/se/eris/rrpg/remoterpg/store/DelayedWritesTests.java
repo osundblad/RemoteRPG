@@ -1,0 +1,235 @@
+package se.eris.rrpg.remoterpg.store;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.mockito.ArgumentCaptor;
+import org.springframework.boot.health.contributor.Status;
+import org.springframework.boot.web.server.context.WebServerApplicationContext;
+import org.springframework.jdbc.core.JdbcTemplate;
+import se.eris.rrpg.remoterpg.domain.GameSession;
+import se.eris.rrpg.remoterpg.domain.Token;
+import se.eris.rrpg.remoterpg.domain.TokenType;
+import se.eris.rrpg.remoterpg.ws.CampaignOrder;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicLong;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/**
+ * Changes wait until the oldest of a campaign has waited the delay, then are written at once, each thing once with what
+ * it is now; what fails waits again; a campaign goes from memory only with nothing unwritten; a stop writes all.
+ */
+class DelayedWritesTests {
+
+    @TempDir
+    Path unwrittenDir;
+
+    private final AtomicLong now = new AtomicLong(1_000_000);
+    private final RowWriter writer = mock(RowWriter.class);
+    private final CampaignLoader loader = mock(CampaignLoader.class);
+    private final CampaignStore store = new CampaignStore(loader, mock(JdbcTemplate.class), now::get);
+    private final CampaignOrder order = new CampaignOrder();
+    private final FakeTransactions transactions = new FakeTransactions();
+    private final UUID campaign = UUID.randomUUID();
+    private final Token token = new Token(campaign, UUID.randomUUID(), TokenType.PC, "Hero", 0, 0, "#fff", null, null);
+
+    private DelayedWrites delayed(Duration delay) {
+        return new DelayedWrites(writer, transactions, store, order,
+                new StoreProperties(delay, Duration.ofMinutes(30), unwrittenDir), now::get);
+    }
+
+    private Change moved(double x, boolean children) {
+        token.setX(x);
+        return new Change(Kinds.TOKEN, token.getId(), Kinds.TOKEN.toStored().apply(token), children);
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<List<Change>> written(int times) {
+        ArgumentCaptor<Collection<Change>> captor = ArgumentCaptor.forClass(Collection.class);
+        verify(writer, times(times)).write(captor.capture(), eq(false));
+        return captor.getAllValues().stream().map(c -> (List<Change>) new ArrayList<>(c)).toList();
+    }
+
+    @Test
+    void nothingIsWrittenBeforeTheDelay_thenEachThingOnceWithWhatItIsNow() {
+        DelayedWrites delayed = delayed(Duration.ofSeconds(5));
+        delayed.changed(campaign, List.of(moved(1, true)));
+        now.addAndGet(3_000);
+        delayed.changed(campaign, List.of(moved(2, false)));
+        delayed.tick();
+        verify(writer, never()).write(any(), anyBoolean());
+        assertThat(delayed.hasUnwritten(campaign)).isTrue();
+        assertThat(delayed.unwritten()).isEqualTo(1);
+
+        now.addAndGet(2_000); // the oldest waited five seconds
+        delayed.tick();
+        List<Change> batch = written(1).getFirst();
+        assertThat(batch).hasSize(1);
+        assertThat(((Rows.TokenRow) batch.getFirst().now().row()).x()).isEqualTo(2);
+        assertThat(batch.getFirst().childrenChanged()).isTrue(); // the first change's states are written too
+        assertThat(delayed.hasUnwritten(campaign)).isFalse();
+        assertThat(transactions.commits).isEqualTo(1);
+    }
+
+    @Test
+    void withoutADelayChangesAreWrittenOnceTheyCommit() {
+        delayed(Duration.ZERO).changed(campaign, List.of(moved(1, false)));
+        assertThat(written(1)).hasSize(1);
+    }
+
+    @Test
+    void whatFailsWaitsAgainInFrontOfNewerChanges_andIsTriedAgainLater() {
+        DelayedWrites delayed = delayed(Duration.ofSeconds(5));
+        doThrow(new IllegalStateException("database down")).doNothing().when(writer).write(any(), anyBoolean());
+        Change first = moved(1, true);
+        delayed.changed(campaign, List.of(first));
+        now.addAndGet(5_000);
+        delayed.tick();
+        assertThat(delayed.hasUnwritten(campaign)).isTrue();
+        assertThat(transactions.rollbacks).isEqualTo(1);
+
+        delayed.changed(campaign, List.of(moved(2, false)));
+        delayed.tick(); // not yet: it waits a little before trying again
+        now.addAndGet(60_000);
+        delayed.tick();
+        List<List<Change>> batches = written(2);
+        Change retried = batches.get(1).getFirst();
+        assertThat(((Rows.TokenRow) retried.now().row()).x()).isEqualTo(2);
+        assertThat(retried.childrenChanged()).isTrue();
+        assertThat(delayed.hasUnwritten(campaign)).isFalse();
+    }
+
+    @Test
+    void theHealthIsDownWhileACampaignsChangesKeepFailingToBeWritten() {
+        DelayedWrites delayed = delayed(Duration.ZERO);
+        PlayStateHealthIndicator health = new PlayStateHealthIndicator(delayed);
+        doThrow(new IllegalStateException("database down")).when(writer).write(any(), anyBoolean());
+
+        delayed.changed(campaign, List.of(moved(1, false)));
+        assertThat(health.health().getStatus()).isEqualTo(Status.UP); // once may be a hiccup
+        delayed.writeNow(campaign);
+        delayed.writeNow(campaign);
+        assertThat(health.health().getStatus()).isEqualTo(Status.DOWN);
+        assertThat(health.health().getDetails()).containsEntry("unwritten", 1).containsEntry("failingCampaigns", 1);
+
+        doNothing().when(writer).write(any(), anyBoolean());
+        delayed.writeNow(campaign);
+        assertThat(health.health().getStatus()).isEqualTo(Status.UP);
+    }
+
+    @Test
+    void aDeletedCampaignsChangesAreDropped() {
+        DelayedWrites delayed = delayed(Duration.ofSeconds(5));
+        delayed.changed(campaign, List.of(moved(1, false)));
+        delayed.deleted(campaign);
+        now.addAndGet(10_000);
+        delayed.tick();
+        verify(writer, never()).write(any(), anyBoolean());
+        assertThat(delayed.hasUnwritten(campaign)).isFalse();
+    }
+
+    @Test
+    void writingNowDoesNotWaitForTheDelay() {
+        DelayedWrites delayed = delayed(Duration.ofHours(1));
+        delayed.changed(campaign, List.of(moved(1, false)));
+        assertThat(delayed.writeNow(campaign)).isTrue();
+        assertThat(written(1)).hasSize(1);
+        assertThat(delayed.writeNow(UUID.randomUUID())).isTrue();
+    }
+
+    @Test
+    void anIdleCampaignIsForgotten_butNotWithAnythingUnwrittenOrItsTurnTaken() throws Exception {
+        GameSession session = new GameSession("Campaign", "JOIN");
+        session.setId(campaign);
+        when(loader.load(campaign)).thenReturn(UnitOfWorkTests.rows(campaign,
+                Map.of(Kinds.GAME_SESSION, List.of(session))));
+        store.committed(campaign);
+        DelayedWrites delayed = delayed(Duration.ofHours(1));
+        delayed.changed(campaign, List.of(moved(1, false)));
+        now.addAndGet(Duration.ofMinutes(31).toMillis());
+
+        delayed.forgetIdle();
+        assertThat(store.isLoaded(campaign)).isTrue(); // its change is not written yet
+
+        delayed.writeNow(campaign);
+        CountDownLatch taken = new CountDownLatch(1);
+        CountDownLatch done = new CountDownLatch(1);
+        Thread user = Thread.ofVirtual().start(() -> {
+            order.lock(campaign);
+            taken.countDown();
+            try {
+                done.await();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            order.unlock(campaign);
+        });
+        taken.await();
+        delayed.forgetIdle();
+        assertThat(store.isLoaded(campaign)).isTrue(); // in use by another thread
+        done.countDown();
+        user.join();
+
+        delayed.forgetIdle();
+        assertThat(store.isLoaded(campaign)).isFalse();
+    }
+
+    @Test
+    void itStopsAfterTheWebServer_onceTheRequestsUnderWayAreDone() {
+        assertThat(delayed(Duration.ZERO).getPhase())
+                .isLessThan(WebServerApplicationContext.START_STOP_LIFECYCLE_PHASE)
+                .isLessThan(WebServerApplicationContext.GRACEFUL_SHUTDOWN_PHASE);
+    }
+
+    @Test
+    void stoppingWritesEverything() {
+        DelayedWrites delayed = delayed(Duration.ofHours(1));
+        delayed.start();
+        delayed.changed(campaign, List.of(moved(1, false)));
+        delayed.stop();
+        assertThat(written(1)).hasSize(1);
+        assertThat(delayed.isRunning()).isFalse();
+
+        delayed.changed(campaign, List.of(moved(2, false))); // after the stop: at once
+        assertThat(written(2)).hasSize(2);
+    }
+
+    @Test
+    void whatCannotBeWrittenWhenStoppingIsSavedAsJson() throws IOException {
+        doThrow(new IllegalStateException("database down")).when(writer).write(any(), anyBoolean());
+        // Each look at the clock is twenty seconds on: the stop gives up after its first try.
+        DelayedWrites delayed = new DelayedWrites(writer, transactions, store, order,
+                new StoreProperties(Duration.ofHours(1), Duration.ofMinutes(30), unwrittenDir),
+                () -> now.addAndGet(20_000));
+        delayed.changed(campaign, List.of(moved(1, false)));
+        delayed.stop();
+
+        try (var files = Files.list(unwrittenDir)) {
+            List<Path> saved = files.toList();
+            assertThat(saved).hasSize(1);
+            assertThat(Files.readString(saved.getFirst())).contains("\"table\":\"token\"")
+                    .contains(token.getId().toString()).contains(campaign.toString());
+        }
+        doNothing().when(writer).write(any(), anyBoolean());
+    }
+}

@@ -1,8 +1,5 @@
 package se.eris.rrpg.remoterpg;
 
-import jakarta.persistence.EntityManagerFactory;
-import org.hibernate.SessionFactory;
-import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -47,8 +44,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * How a campaign's sheets are laid out: the GM saves it for everybody, the checks, renamed skill groups and stats
  * keeping their places, and the layouts stored with the campaign.
  */
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest(properties = "spring.jpa.properties.hibernate.generate_statistics=true")
+@Import({TestcontainersConfiguration.class, CountedSql.class})
+@SpringBootTest
 class SheetLayoutTests {
 
     @Autowired
@@ -64,7 +61,7 @@ class SheetLayoutTests {
     @Autowired
     PlayerFilter filter;
     @Autowired
-    EntityManagerFactory factory;
+    CountedSql.Counter sql;
     @Autowired
     GameSessionRepository sessionRepository;
 
@@ -367,13 +364,12 @@ class SheetLayoutTests {
     @Test
     void savingTheLayoutsChangesNothingElseOfTheCampaign() {
         GameSession before = sessionRepository.findById(sessionId).orElseThrow();
-        Statistics statistics = factory.unwrap(SessionFactory.class).getStatistics();
-        statistics.clear();
+        sql.clear();
 
         sheetLayouts.update(gm, sessionId, layout(), null);
 
-        assertThat(statistics.getEntityUpdateCount()).isOne();
-        assertThat(statistics.getEntityInsertCount()).isZero();
+        // The campaign's row, written once: nothing else.
+        assertThat(sql.statements()).singleElement().asString().startsWith("insert into game_session ");
         GameSession after = sessionRepository.findById(sessionId).orElseThrow();
         assertThat(after.getRules()).isEqualTo(before.getRules());
         assertThat(after.getName()).isEqualTo(before.getName());

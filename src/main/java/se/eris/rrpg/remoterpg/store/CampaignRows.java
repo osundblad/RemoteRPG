@@ -1,0 +1,173 @@
+package se.eris.rrpg.remoterpg.store;
+
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
+import java.util.function.Supplier;
+import java.util.stream.Stream;
+
+/**
+ * A campaign's play state at one commit: every thing of every kind, as {@link Stored} rows, in groups (a map's tokens,
+ * the campaign's states). Never changed: a commit makes a new one ({@link #with}), copying only the groups it changes,
+ * so readers on any thread share it without locking. What is worked out from it (the board's records, see
+ * {@link #view}) is kept with it.
+ */
+public final class CampaignRows {
+
+    private final UUID campaignId;
+    /** Counts the commits of the campaign since it was loaded: a newer state has a higher one. */
+    private final long version;
+    /** Kind, group, id: the things. Groups without things are left out. */
+    private final Map<Kind<?>, Map<UUID, Map<UUID, Stored>>> things;
+    /** Kind, id: the group of each thing. */
+    private final Map<Kind<?>, Map<UUID, UUID>> groups;
+    private final ConcurrentMap<Object, Object> views = new ConcurrentHashMap<>();
+
+    private CampaignRows(UUID campaignId, long version, Map<Kind<?>, Map<UUID, Map<UUID, Stored>>> things,
+                         Map<Kind<?>, Map<UUID, UUID>> groups) {
+        this.campaignId = campaignId;
+        this.version = version;
+        this.things = things;
+        this.groups = groups;
+    }
+
+    /** A campaign with nothing in it yet: one being made. */
+    public static CampaignRows empty(UUID campaignId) {
+        return new CampaignRows(campaignId, 0, Map.of(), Map.of());
+    }
+
+    /** A campaign as loaded: {@code loaded} has every thing of each kind. */
+    static CampaignRows of(UUID campaignId, Map<Kind<?>, List<Stored>> loaded) {
+        Map<Kind<?>, Map<UUID, Stored>> changes = new HashMap<>();
+        loaded.forEach((kind, list) -> {
+            Map<UUID, Stored> byId = new HashMap<>();
+            list.forEach(stored -> byId.put(kind.id(stored), stored));
+            changes.put(kind, byId);
+        });
+        return empty(campaignId).with(changes);
+    }
+
+    public UUID campaignId() {
+        return campaignId;
+    }
+
+    public long version() {
+        return version;
+    }
+
+    /** The thing of a kind with an id; null when there is none. */
+    public Stored get(Kind<?> kind, UUID id) {
+        UUID group = groups.getOrDefault(kind, Map.of()).get(id);
+        return group == null ? null : things.get(kind).get(group).get(id);
+    }
+
+    /** The things of a kind in a group (on a map, or in the campaign), in no order. */
+    public Collection<Stored> group(Kind<?> kind, UUID group) {
+        return things.getOrDefault(kind, Map.of()).getOrDefault(group, Map.of()).values();
+    }
+
+    /** Every thing of a kind, in no order. */
+    public Stream<Stored> all(Kind<?> kind) {
+        return things.getOrDefault(kind, Map.of()).values().stream().flatMap(m -> m.values().stream());
+    }
+
+    /** The ids of every thing of a kind. */
+    public Collection<UUID> ids(Kind<?> kind) {
+        return groups.getOrDefault(kind, Map.of()).keySet();
+    }
+
+    /** How many things of a kind there are. */
+    public int count(Kind<?> kind) {
+        return groups.getOrDefault(kind, Map.of()).size();
+    }
+
+    /**
+     * What is worked out from this state under a key (a map's token records), made once and kept with it. {@code make}
+     * must give the same for the same key, and must not change.
+     */
+    @SuppressWarnings("unchecked")
+    public <T> T view(Object key, Supplier<T> make) {
+        Object made = views.get(key);
+        if (made == null) {
+            made = make.get();
+            Object raced = views.putIfAbsent(key, made);
+            if (raced != null) {
+                made = raced;
+            }
+        }
+        return (T) made;
+    }
+
+    /**
+     * This state with changes: by kind, the new rows of each thing by id, or null for a thing that goes. A thing that
+     * moves to another group (a token to another map) goes from its old one.
+     */
+    public CampaignRows with(Map<Kind<?>, Map<UUID, Stored>> changes) {
+        if (changes.values().stream().allMatch(Map::isEmpty)) {
+            return this;
+        }
+        Map<Kind<?>, Map<UUID, Map<UUID, Stored>>> newThings = new HashMap<>(things);
+        Map<Kind<?>, Map<UUID, UUID>> newGroups = new HashMap<>(groups);
+        changes.forEach((kind, byId) -> {
+            if (byId.isEmpty()) {
+                return;
+            }
+            Map<UUID, Map<UUID, Stored>> kindThings = new HashMap<>(things.getOrDefault(kind, Map.of()));
+            Map<UUID, UUID> oldGroups = groups.getOrDefault(kind, Map.of());
+            Map<UUID, UUID> kindGroups = null;
+            Map<UUID, Map<UUID, Stored>> copied = new HashMap<>();
+            for (Map.Entry<UUID, Stored> change : byId.entrySet()) {
+                UUID id = change.getKey();
+                Stored now = change.getValue();
+                UUID oldGroup = oldGroups.get(id);
+                UUID newGroup = now == null ? null : kind.group(now);
+                if (oldGroup != null && !oldGroup.equals(newGroup)) {
+                    writable(kindThings, copied, oldGroup).remove(id);
+                }
+                if (now != null) {
+                    writable(kindThings, copied, newGroup).put(id, now);
+                }
+                if (!Objects.equals(oldGroup, newGroup)) {
+                    if (kindGroups == null) {
+                        kindGroups = new HashMap<>(oldGroups);
+                    }
+                    if (newGroup == null) {
+                        kindGroups.remove(id);
+                    } else {
+                        kindGroups.put(id, newGroup);
+                    }
+                }
+            }
+            copied.forEach((group, groupThings) -> {
+                if (groupThings.isEmpty()) {
+                    kindThings.remove(group);
+                } else {
+                    kindThings.put(group, Collections.unmodifiableMap(groupThings));
+                }
+            });
+            newThings.put(kind, Collections.unmodifiableMap(kindThings));
+            if (kindGroups != null) {
+                newGroups.put(kind, Collections.unmodifiableMap(kindGroups));
+            }
+        });
+        return new CampaignRows(campaignId, version + 1, Collections.unmodifiableMap(newThings),
+                Collections.unmodifiableMap(newGroups));
+    }
+
+    /** The group's things to change, copied once per {@link #with}. */
+    private static Map<UUID, Stored> writable(Map<UUID, Map<UUID, Stored>> kindThings,
+                                              Map<UUID, Map<UUID, Stored>> copied, UUID group) {
+        return copied.computeIfAbsent(group, g -> new HashMap<>(kindThings.getOrDefault(g, Map.of())));
+    }
+
+    @Override
+    public String toString() {
+        return "CampaignRows[" + campaignId + " v" + version + "]";
+    }
+}

@@ -1,7 +1,5 @@
 package se.eris.rrpg.remoterpg.service;
 
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.PersistenceContext;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -59,10 +57,7 @@ public class UndoService {
     private final ParticipantRepository participants;
     /** What was deleted lately, for its deleter to put back. */
     private final UndoStash undo;
-    /** Puts deleted entities back with their own ids (see {@link #restore}). */
-    @PersistenceContext
-    private EntityManager entityManager;
-    /** The campaign's tokens as last saved, and their characters' descriptions. */
+    /** The campaign's tokens, and their characters' descriptions. */
     private final TokenCache tokenCache;
 
     public UndoService(BoardAccess access, TokenRepository tokens, StrokeRepository strokes,
@@ -127,15 +122,15 @@ public class UndoService {
             // its sheet, if it comes back too, is not committed yet: its description is taken from it
             kept.sheets.stream().filter(s -> s.getCharacterId().equals(token.getCharacterId())).findFirst()
                     .ifPresent(s -> token.setDescription(s.getDescription()));
-            entityManager.persist(token);
+            tokens.insert(token);
             events.add(BoardEvent.tokenAdded(mapId, tokenCache.dto(token)));
         }
         for (MapObject object : backObjects) {
-            entityManager.persist(object);
+            objects.insert(object);
             events.add(BoardEvent.objectAdded(mapId, MapObjectDto.from(object)));
         }
         for (Note note : backNotes) {
-            entityManager.persist(note);
+            notes.insert(note);
             events.add(BoardEvent.noteAdded(mapId, NoteDto.from(note)));
         }
         for (UUID added : kept.addedWalls) {
@@ -145,35 +140,29 @@ public class UndoService {
             });
         }
         for (Wall wall : backWalls) {
-            entityManager.persist(wall);
+            walls.insert(wall);
             events.add(BoardEvent.wallAdded(mapId, WallDto.from(wall)));
         }
         for (Stroke stroke : backStrokes) {
-            entityManager.persist(stroke);
+            strokes.insert(stroke);
             events.add(BoardEvent.strokeAdded(mapId, StrokeDto.from(stroke)));
         }
         boolean vision = kept.tokens.stream().anyMatch(t -> t.getType() == TokenType.PC)
                 || !kept.walls.isEmpty() || !kept.addedWalls.isEmpty()
                 || kept.objects.stream().anyMatch(MapObject::affectsVision);
         if (vision) {
-            entityManager.flush();
             fog.autoRecalculate(mapId);
         }
         return events;
     }
 
-    /**
-     * Forgets what is put back once the transaction has saved it. When it fails instead, it stays kept as it was,
-     * given plain lists again (see {@link UndoStash.Deleted#plainLists}), for a later undo.
-     */
+    /** Forgets what is put back once the transaction has saved it. When it fails instead, it stays kept, for a later undo. */
     private void forgetOnceSaved(UUID undoId, UndoStash.Deleted kept) {
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCompletion(int status) {
                 if (status == STATUS_COMMITTED) {
                     undo.forget(undoId, kept);
-                } else {
-                    kept.plainLists();
                 }
             }
         });

@@ -37,15 +37,24 @@ features as users see them.
   `ProjectOwnerMigrationTests`).
 - A migration that rewrites stored JSON (tables, forms, sheets) walks its structure, knowing which fields are which,
   rather than matching field names in the text: V71 rewrote attributes named `value`, `name` or `result` wrongly.
+- The play state's rows are records of their tables (`store/Rows`, mapped in `store/Kinds`), and the foreign keys'
+  cascades are done in memory too (`store/Cascades`): a migration that changes those tables changes them in the same
+  change. `StoreSchemaTests` fails until they match.
 
 ## One instance
 
-The server keeps state in its own memory: the STOMP simple broker and its subscriptions, the fog cache, the caches of
-what is on each campaign's boards (`BoardCaches`: tokens and descriptions, walls, objects, drawings, notes), undo,
-dice logs, presence, the throttles, the drags under way (`DragSnapshots`, `UnfinishedDrags`), the open sockets and the
-per-campaign ordering (`CampaignOrder`). So only one instance may run against a database, and all of that starts empty
-after a restart (clients reconnect and reload). Running more would need a STOMP broker relay, a shared cache and lock,
-and a cluster-wide signal for closing sockets.
+The server keeps state in its own memory: the campaigns' play state, the source of truth (`store/`: `CampaignStore`,
+with the changes not yet written in `DelayedWrites`), the STOMP simple broker and its subscriptions, undo, dice logs,
+presence, the throttles, the drags under way (`DragSnapshots`, `UnfinishedDrags`), the open sockets and the
+per-campaign ordering (`CampaignOrder`). So only one instance may run against a database, and nothing else may write
+the play state's tables; all of that but the play state starts empty after a restart (clients reconnect and reload).
+Running more would need a STOMP broker relay, a shared store and lock, and a cluster-wide signal for closing sockets.
+
+The play state (campaigns, members, maps, settings, sheets, tokens, walls, objects, drawings, notes, fog) is read from
+the database once per campaign and changed in memory by the repositories in `repository/` (`PlayRepository`), within
+the transaction's `UnitOfWork`, which holds the campaign's turn and may change one campaign only (several: one
+transaction each, `PlayState.inNewTransaction`). Campaigns, members, maps and settings are written in the committing
+transaction; the rest `rrpg.store.flush-delay` later (5 s; 0 in the tests), and a planned stop writes everything.
 
 ## Development data
 

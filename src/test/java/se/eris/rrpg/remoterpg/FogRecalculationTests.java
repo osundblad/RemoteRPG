@@ -1,8 +1,5 @@
 package se.eris.rrpg.remoterpg;
 
-import jakarta.persistence.EntityManagerFactory;
-import org.hibernate.SessionFactory;
-import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -12,7 +9,6 @@ import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import se.eris.rrpg.remoterpg.domain.FogState;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.WallKind;
@@ -28,6 +24,7 @@ import se.eris.rrpg.remoterpg.dto.RevealTokenCommand;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.SetVisionCommand;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.store.CampaignStore;
 import se.eris.rrpg.remoterpg.service.FogChanged;
 import se.eris.rrpg.remoterpg.service.DrawingCommands;
 import se.eris.rrpg.remoterpg.service.FogService;
@@ -51,8 +48,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * A fog recalculation reads the board once, stores and sends nothing when an automatic one changes nothing, and leaves
  * what it computed in the cache rather than reading it back.
  */
-@Import({TestcontainersConfiguration.class, FogRecalculationTests.Recorder.class})
-@SpringBootTest(properties = "spring.jpa.properties.hibernate.generate_statistics=true")
+@Import({TestcontainersConfiguration.class, CountedSql.class, FogRecalculationTests.Recorder.class})
+@SpringBootTest
 class FogRecalculationTests {
 
     /** Every fog change published, from any thread (the automatic recalculations run on their own). */
@@ -85,7 +82,9 @@ class FogRecalculationTests {
     @Autowired
     FogService fog;
     @Autowired
-    EntityManagerFactory factory;
+    CountedSql.Counter sql;
+    @Autowired
+    CampaignStore store;
     @Autowired
     PlatformTransactionManager transactions;
     @Autowired
@@ -110,64 +109,30 @@ class FogRecalculationTests {
         wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(280, 100, 280, 400, WallKind.WALL));
     }
 
-    private Statistics statistics() {
-        return factory.unwrap(SessionFactory.class).getStatistics();
+    /** When the map's fog state was last written; null when none is stored. */
+    private java.time.OffsetDateTime storedAt() {
+        return jdbc.queryForList("select updated_at from fog_state where map_id = ?", java.time.OffsetDateTime.class,
+                mapId).stream().findFirst().orElse(null);
     }
 
-    /** How many times queries reading the entity ran. */
-    private long reads(String entity) {
-        Statistics statistics = statistics();
-        return List.of(statistics.getQueries()).stream()
-                .filter(query -> query.contains(" " + entity + " "))
-                .mapToLong(query -> statistics.getQueryStatistics(query).getExecutionCount())
-                .sum();
-    }
-
-    /** Which write of the map's fog state is stored (written past Hibernate, so not in its statistics). */
-    private Long storedVersion() {
-        return jdbc.queryForList("select version from fog_state where map_id = ?", Long.class, mapId).stream()
-                .findFirst().orElse(null);
-    }
-
-    /** How many times a stored fog state was read as a whole. */
-    private long fogReads() {
-        return statistics().getEntityStatistics(FogState.class.getName()).getLoadCount();
-    }
-
+    /**
+     * A recalculation reads the board from memory, after changes too: nothing is read from the database, and what it
+     * writes is the fog state alone.
+     */
     @Test
-    void aRecalculationReadsTheWallsTokensAndObjectsOnce() {
+    void aRecalculationReadsNothingFromTheDatabase_andWritesTheFogStateAlone() {
         maps.updateFogSettings(gm, sessionId, mapId, new FogSettings(true, false));
-        statistics().clear();
+        long loads = store.loads();
+        sql.clear();
 
         fog.recalculateNow(mapId);
-
-        // From the board caches: none when they hold the campaign already.
-        assertThat(reads("Wall")).isLessThanOrEqualTo(1);
-        assertThat(reads("Token")).isLessThanOrEqualTo(1);
-        assertThat(reads("MapObject")).isLessThanOrEqualTo(1);
-        assertThat(reads("Stroke")).isLessThanOrEqualTo(1);
-    }
-
-    @Test
-    void aRecalculationWithTheBoardInTheCachesReadsNone_andAChangeReadsItsKindAlone() {
-        maps.updateFogSettings(gm, sessionId, mapId, new FogSettings(true, false));
-        fog.recalculateNow(mapId);
-        statistics().clear();
-
-        fog.recalculateNow(mapId);
-        assertThat(reads("Wall") + reads("Token") + reads("MapObject") + reads("Stroke")).isZero();
-
         wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(1500, 1000, 1500, 1100, WallKind.WALL));
-        statistics().clear();
-        fog.recalculateNow(mapId);
-        assertThat(reads("Wall")).isOne();
-        assertThat(reads("Token") + reads("MapObject") + reads("Stroke")).isZero();
-
         drawingCommands.addStroke(gm, sessionId, mapId, new AddStrokeCommand("#123456", 3, List.of(10.0, 10.0, 50.0, 60.0)));
-        statistics().clear();
         fog.recalculateNow(mapId);
-        assertThat(reads("Stroke")).isOne();
-        assertThat(reads("Wall") + reads("Token") + reads("MapObject")).isZero();
+
+        assertThat(store.loads()).isEqualTo(loads);
+        assertThat(sql.statements()).allSatisfy(statement -> assertThat(statement).doesNotStartWith("select"));
+        assertThat(sql.statements()).filteredOn(statement -> statement.startsWith("insert into fog_state")).hasSize(2);
     }
 
     @Test
@@ -175,21 +140,21 @@ class FogRecalculationTests {
         maps.updateFogSettings(gm, sessionId, mapId, new FogSettings(true, true));
         AwaitFog.done(fog);
         long before = recorder.recalculations(mapId);
-        Long stored = storedVersion();
+        var stored = storedAt();
 
         // A wall far beyond what the PC sees: the fog stays as it is.
         wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(1500, 1000, 1500, 1100, WallKind.WALL));
         AwaitFog.done(fog);
 
         assertThat(recorder.recalculations(mapId)).isEqualTo(before);
-        assertThat(storedVersion()).isEqualTo(stored);
+        assertThat(storedAt()).isEqualTo(stored);
 
         // The PC moving does change it.
         tokenCommands.moveToken(gm, sessionId, mapId, new MoveTokenCommand(pc, 420, 210, null, true));
         AwaitFog.done(fog);
 
         assertThat(recorder.recalculations(mapId)).isEqualTo(before + 1);
-        assertThat(storedVersion()).isNotEqualTo(stored);
+        assertThat(storedAt()).isAfter(stored);
     }
 
     /**
@@ -210,43 +175,37 @@ class FogRecalculationTests {
         AwaitFog.done(fog);
 
         assertThat(fog.context(mapId).tokenVisible(TokenType.NPC, true, 420, 210)).isTrue();
-        statistics().clear();
+        sql.clear();
         sessions.snapshot(gm, sessionId);
-        assertThat(reads("Token")).isZero();
+        assertThat(sql.statements()).noneMatch(statement -> statement.contains(" token "));
     }
 
-    /**
-     * In the map's fog turn a recalculation takes what the players knew from the cache, which holds the write that is
-     * stored: the bitmaps are not read again.
-     */
+    /** A recalculation after another starts from what the first kept, in memory: the stored fog is not read. */
     @Test
     void aRecalculationAfterAnotherReadsNoStoredFog() {
         maps.updateFogSettings(gm, sessionId, mapId, new FogSettings(true, false));
         fog.recalculateNow(mapId);
-        statistics().clear();
+        sql.clear();
 
         fog.recalculateNow(mapId);
         tokenCommands.moveToken(gm, sessionId, mapId, new MoveTokenCommand(pc, 420, 210, null, true));
         fog.recalculateNow(mapId);
 
-        assertThat(fogReads()).isZero();
+        assertThat(sql.statements()).noneMatch(statement -> statement.startsWith("select"));
         assertThat(fog.context(mapId).tokenVisible(TokenType.NPC, true, 560, 210)).isTrue(); // past the wall now
     }
 
-    /** Every write of the fog state is a new version, never one given before: not even to a row written again. */
+    /** Resetting the exploration drops the stored fog; the next recalculation stores it again. */
     @Test
-    void everyWriteIsANewVersion_alsoAfterTheExplorationIsReset() {
+    void resettingTheExplorationDropsTheStoredFog_untilTheNextRecalculation() {
         maps.updateFogSettings(gm, sessionId, mapId, new FogSettings(true, false)); // the first write
-        java.util.Set<Long> versions = new java.util.HashSet<>();
-        versions.add(storedVersion());
-        fog.recalculateNow(mapId);
-        versions.add(storedVersion());
+        assertThat(storedAt()).isNotNull();
         fog.resetExploration(mapId);
-        assertThat(storedVersion()).isNull(); // nothing stored without automatic recalculation
+        assertThat(storedAt()).isNull(); // nothing stored without automatic recalculation
+        assertThat(fog.context(mapId).explored().cardinality()).isZero();
         fog.recalculateNow(mapId);
-        versions.add(storedVersion());
-
-        assertThat(versions).hasSize(3).doesNotContainNull();
+        assertThat(storedAt()).isNotNull();
+        assertThat(fog.context(mapId).explored().cardinality()).isPositive();
     }
 
     @Test
@@ -264,21 +223,19 @@ class FogRecalculationTests {
     void afterARecalculationTheFogIsServedFromMemory_asStored() {
         maps.updateFogSettings(gm, sessionId, mapId, new FogSettings(true, false));
         fog.recalculateNow(mapId);
-        statistics().clear();
+        sql.clear();
 
         var kept = fog.context(mapId).toDto();
 
-        assertThat(statistics().getPrepareStatementCount()).isZero();
-        assertThat(statistics().getConnectCount()).isZero();
-        // What was kept is what is stored: read back, it is the same.
-        fog.invalidate(new FogChanged(sessionId, mapId, null, null));
-        assertThat(fog.context(mapId).toDto()).isEqualTo(kept);
+        assertThat(sql.statements()).isEmpty();
+        assertThat(sql.connections()).isZero();
+        assertThat(kept.cols()).isPositive();
     }
 
     /**
      * The GM's recalculation and another at the same moment (an automatic one on its own thread, say): the second
-     * waits for the first, and tells the players what changed since the first, not since before either. A goblin the
-     * first one showed and the second hid again is hidden for the players.
+     * waits for the first, which holds the campaign's turn, and tells the players what changed since the first, not
+     * since before either. A goblin the first one showed and the second hid again is hidden for the players.
      */
     @Test
     void aRecalculationWaitingForAnotherTellsThePlayersWhatChangedSinceThatOne() throws Exception {
@@ -300,10 +257,13 @@ class FogRecalculationTests {
                 awaitQuietly(commit);
             }));
             assertThat(computed.await(10, TimeUnit.SECONDS)).isTrue();
-            tokenCommands.moveToken(gm, sessionId, mapId, new MoveTokenCommand(pc, 210, 210, null, true));
-            // Out of sight again, once the first is saved
-            Future<?> second = threads.submit(() -> transaction.executeWithoutResult(_ -> fog.recalculateNow(mapId)));
-            awaitALockWaitedFor();
+            // Out of sight again: the PC goes back, and the fog is recalculated, once the first is saved
+            Future<?> second = threads.submit(() -> {
+                tokenCommands.moveToken(gm, sessionId, mapId, new MoveTokenCommand(pc, 210, 210, null, true));
+                transaction.executeWithoutResult(_ -> fog.recalculateNow(mapId));
+            });
+            Thread.sleep(300);
+            assertThat(second).as("waits for the first, in the campaign's turn").isNotDone();
             commit.countDown();
             first.get(10, TimeUnit.SECONDS);
             second.get(10, TimeUnit.SECONDS);
@@ -330,15 +290,6 @@ class FogRecalculationTests {
         }
         assertThat(told).isEqualTo(2);
         assertThat(seen).as("the goblin is still shown to the players").isFalse();
-    }
-
-    /** Waits until a transaction waits for a lock another one holds. */
-    private void awaitALockWaitedFor() throws InterruptedException {
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-        while (jdbc.queryForObject("select count(*) from pg_locks where not granted", Integer.class) == 0) {
-            assertThat(System.nanoTime()).as("a transaction waiting for a lock").isLessThan(deadline);
-            Thread.sleep(5);
-        }
     }
 
     private static void awaitQuietly(CountDownLatch latch) {

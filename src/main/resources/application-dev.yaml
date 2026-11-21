@@ -1,5 +1,8 @@
 # Used with `ng serve` (http://localhost:4200) proxying to this server.
 rrpg:
   allowed-origins: http://localhost:4200
+  store:
+    # As in production (the tests write at once; see src/test/resources/config/application.yaml).
+    flush-delay: 5s
   # Development needs no sign-in (application.yaml leaves the gate off), so you can run a game straight away; the
   # dev-sign-in profile of the test sources turns it on with made-up users (see README).

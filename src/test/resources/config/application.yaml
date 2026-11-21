@@ -1,0 +1,5 @@
+# Settings for the tests, over src/main/resources/application.yaml (profile files, such as the dev run's, still win).
+rrpg:
+  store:
+    # Changes are written once they commit, so that a test reads them from the database at once.
+    flush-delay: 0s

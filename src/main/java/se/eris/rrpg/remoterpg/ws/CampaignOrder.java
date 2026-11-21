@@ -45,6 +45,23 @@ public class CampaignOrder {
         turn.lock.lock();
     }
 
+    /**
+     * Takes the campaign's turn when nobody holds or waits for it; false (and no turn taken) otherwise. For work that
+     * may as well be left for later, such as forgetting an idle campaign.
+     */
+    public boolean tryLock(UUID sessionId) {
+        Turn turn = turns.compute(sessionId, (_, existing) -> {
+            Turn taken = existing == null ? new Turn() : existing;
+            taken.users++;
+            return taken;
+        });
+        if (turn.lock.tryLock()) {
+            return true;
+        }
+        turns.computeIfPresent(sessionId, (_, kept) -> --kept.users == 0 ? null : kept);
+        return false;
+    }
+
     /** Ends this thread's turn with the campaign, when it has one. */
     public void unlock(UUID sessionId) {
         Turn turn = turns.get(sessionId);

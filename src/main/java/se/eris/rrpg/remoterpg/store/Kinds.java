@@ -1,0 +1,528 @@
+package se.eris.rrpg.remoterpg.store;
+
+import se.eris.rrpg.remoterpg.domain.CampaignGear;
+import se.eris.rrpg.remoterpg.domain.CampaignRulesConverter;
+import se.eris.rrpg.remoterpg.domain.CampaignSkill;
+import se.eris.rrpg.remoterpg.domain.CampaignStat;
+import se.eris.rrpg.remoterpg.domain.CampaignState;
+import se.eris.rrpg.remoterpg.domain.CharacterSheet;
+import se.eris.rrpg.remoterpg.domain.FogState;
+import se.eris.rrpg.remoterpg.domain.GameMap;
+import se.eris.rrpg.remoterpg.domain.GameSession;
+import se.eris.rrpg.remoterpg.domain.GearEffectsConverter;
+import se.eris.rrpg.remoterpg.domain.HitLocation;
+import se.eris.rrpg.remoterpg.domain.HitLocationTable;
+import se.eris.rrpg.remoterpg.domain.MapObject;
+import se.eris.rrpg.remoterpg.domain.Note;
+import se.eris.rrpg.remoterpg.domain.Participant;
+import se.eris.rrpg.remoterpg.domain.PlacementArea;
+import se.eris.rrpg.remoterpg.domain.Role;
+import se.eris.rrpg.remoterpg.domain.SheetDataConverter;
+import se.eris.rrpg.remoterpg.domain.SheetLayoutConverter;
+import se.eris.rrpg.remoterpg.domain.Stroke;
+import se.eris.rrpg.remoterpg.domain.Token;
+import se.eris.rrpg.remoterpg.domain.TokenState;
+import se.eris.rrpg.remoterpg.domain.TokenType;
+import se.eris.rrpg.remoterpg.domain.TokenWeapon;
+import se.eris.rrpg.remoterpg.domain.TokenWound;
+import se.eris.rrpg.remoterpg.domain.Wall;
+import se.eris.rrpg.remoterpg.domain.WallKind;
+import se.eris.rrpg.remoterpg.domain.WeaponStatsConverter;
+import se.eris.rrpg.remoterpg.store.Kind.Policy;
+import se.eris.rrpg.remoterpg.store.Rows.CampaignGearRow;
+import se.eris.rrpg.remoterpg.store.Rows.CampaignSkillRow;
+import se.eris.rrpg.remoterpg.store.Rows.CampaignStatRow;
+import se.eris.rrpg.remoterpg.store.Rows.CampaignStateRow;
+import se.eris.rrpg.remoterpg.store.Rows.CharacterLocationHpRow;
+import se.eris.rrpg.remoterpg.store.Rows.CharacterSheetRow;
+import se.eris.rrpg.remoterpg.store.Rows.CharacterStatRow;
+import se.eris.rrpg.remoterpg.store.Rows.FogStateRow;
+import se.eris.rrpg.remoterpg.store.Rows.GameMapRow;
+import se.eris.rrpg.remoterpg.store.Rows.GameSessionRow;
+import se.eris.rrpg.remoterpg.store.Rows.HitLocationRow;
+import se.eris.rrpg.remoterpg.store.Rows.HitLocationTableRow;
+import se.eris.rrpg.remoterpg.store.Rows.MapObjectRow;
+import se.eris.rrpg.remoterpg.store.Rows.NoteRow;
+import se.eris.rrpg.remoterpg.store.Rows.ParticipantRow;
+import se.eris.rrpg.remoterpg.store.Rows.StrokeRow;
+import se.eris.rrpg.remoterpg.store.Rows.TokenRow;
+import se.eris.rrpg.remoterpg.store.Rows.TokenStateRow;
+import se.eris.rrpg.remoterpg.store.Rows.TokenWeaponRow;
+import se.eris.rrpg.remoterpg.store.Rows.TokenWoundRow;
+import se.eris.rrpg.remoterpg.store.Rows.WallRow;
+
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Function;
+import java.util.stream.IntStream;
+
+/**
+ * The kinds of the play state, in the order their rows are inserted (a thing before what points at it; deleted the
+ * other way round), and how each entity becomes its rows and back. Timestamps are kept to the microsecond, as the
+ * database keeps them, so what is kept is what a load would read.
+ */
+public final class Kinds {
+
+    private Kinds() {
+    }
+
+    private static final CampaignRulesConverter RULES = new CampaignRulesConverter();
+    private static final SheetLayoutConverter LAYOUT = new SheetLayoutConverter();
+    private static final SheetDataConverter SHEET_DATA = new SheetDataConverter();
+    private static final GearEffectsConverter EFFECTS = new GearEffectsConverter();
+    private static final WeaponStatsConverter WEAPON = new WeaponStatsConverter();
+
+    public static final Kind<GameSession> GAME_SESSION = new Kind<>("campaign", GameSession.class,
+            RowTable.of("game_session", GameSessionRow.class, "id"), List.of(), Policy.IMMEDIATE, "id", "id",
+            GameSession::getId, GameSession::getId, GameSession::getId,
+            s -> Stored.of(new GameSessionRow(s.getId(), s.getName(), s.getJoinCode(),
+                    RULES.convertToDatabaseColumn(s.getRules()), LAYOUT.convertToDatabaseColumn(s.getSheetLayout()),
+                    LAYOUT.convertToDatabaseColumn(s.getSheetPanelLayout()), micros(s.getCreatedAt()),
+                    s.getOwnerUserId())),
+            stored -> {
+                GameSessionRow row = (GameSessionRow) stored.row();
+                GameSession s = new GameSession();
+                s.setId(row.id());
+                s.setName(row.name());
+                s.setJoinCode(row.joinCode());
+                s.setRules(RULES.convertToEntityAttribute(row.rules()));
+                s.setSheetLayout(LAYOUT.convertToEntityAttribute(row.sheetLayout()));
+                s.setSheetPanelLayout(LAYOUT.convertToEntityAttribute(row.sheetPanelLayout()));
+                s.setCreatedAt(row.createdAt());
+                s.setOwnerUserId(row.ownerUserId());
+                return s;
+            });
+
+    public static final Kind<Participant> PARTICIPANT = new Kind<>("participant", Participant.class,
+            RowTable.of("participant", ParticipantRow.class, "id"), List.of(), Policy.IMMEDIATE, "session_id",
+            "session_id", Participant::getId, Participant::getSessionId, Participant::getSessionId,
+            p -> Stored.of(new ParticipantRow(p.getId(), p.getSessionId(), p.getDisplayName(), name(p.getRole()),
+                    p.getRejoinKeyHash(), micros(p.getCreatedAt()), p.getUserId())),
+            stored -> {
+                ParticipantRow row = (ParticipantRow) stored.row();
+                Participant p = new Participant();
+                p.setId(row.id());
+                p.setSessionId(row.sessionId());
+                p.setDisplayName(row.displayName());
+                p.setRole(row.role() == null ? null : Role.valueOf(row.role()));
+                p.setRejoinKeyHash(row.rejoinKeyHash());
+                p.setCreatedAt(row.createdAt());
+                p.setUserId(row.userId());
+                return p;
+            });
+
+    public static final Kind<GameMap> GAME_MAP = new Kind<>("map", GameMap.class,
+            RowTable.of("game_map", GameMapRow.class, "id"), List.of(), Policy.IMMEDIATE, "session_id", "session_id",
+            GameMap::getId, GameMap::getSessionId, GameMap::getSessionId,
+            m -> {
+                PlacementArea pc = m.getPcArea();
+                PlacementArea npc = m.getNpcArea();
+                PlacementArea object = m.getObjectArea();
+                return Stored.of(new GameMapRow(m.getId(), m.getSessionId(), m.getName(), m.getMapImageId(),
+                        m.getWorldWidth(), m.getWorldHeight(), m.getOriginX(), m.getOriginY(), m.isShowGrid(),
+                        m.getImageScale(), m.getImageOffsetX(), m.getImageOffsetY(), m.getGridOpacity(),
+                        m.getGridColor(), m.getBackgroundColor(), m.isFogEnabled(), m.isAutoRecalculateFog(),
+                        m.getDefaultVisionRadius(), m.isTurnsEnabled(), m.getTurn(), m.isStatesEnabled(),
+                        m.isStateTurnsGmOnly(), m.isRevealed(), m.getSortOrder(),
+                        pc == null ? null : pc.getX(), pc == null ? null : pc.getY(),
+                        pc == null ? null : pc.getWidth(), pc == null ? null : pc.getHeight(),
+                        npc == null ? null : npc.getX(), npc == null ? null : npc.getY(),
+                        npc == null ? null : npc.getWidth(), npc == null ? null : npc.getHeight(),
+                        object == null ? null : object.getX(), object == null ? null : object.getY(),
+                        object == null ? null : object.getWidth(), object == null ? null : object.getHeight(),
+                        micros(m.getCreatedAt())));
+            },
+            stored -> {
+                GameMapRow row = (GameMapRow) stored.row();
+                GameMap m = new GameMap();
+                m.setId(row.id());
+                m.setSessionId(row.sessionId());
+                m.setName(row.name());
+                m.setMapImageId(row.mapImageId());
+                m.setWorldWidth(row.worldWidth());
+                m.setWorldHeight(row.worldHeight());
+                m.setOriginX(row.originX());
+                m.setOriginY(row.originY());
+                m.setShowGrid(row.showGrid());
+                m.setImageScale(row.imageScale());
+                m.setImageOffsetX(row.imageOffsetX());
+                m.setImageOffsetY(row.imageOffsetY());
+                m.setGridOpacity(row.gridOpacity());
+                m.setGridColor(row.gridColor());
+                m.setBackgroundColor(row.backgroundColor());
+                m.setFogEnabled(row.fogEnabled());
+                m.setAutoRecalculateFog(row.autoRecalculateFog());
+                m.setDefaultVisionRadius(row.defaultVisionRadius());
+                m.setTurnsEnabled(row.turnsEnabled());
+                m.setTurn(row.turn());
+                m.setStatesEnabled(row.statesEnabled());
+                m.setStateTurnsGmOnly(row.stateTurnsGmOnly());
+                m.setRevealed(row.revealed());
+                m.setSortOrder(row.sortOrder());
+                m.setPcArea(area(row.pcAreaX(), row.pcAreaY(), row.pcAreaWidth(), row.pcAreaHeight()));
+                m.setNpcArea(area(row.npcAreaX(), row.npcAreaY(), row.npcAreaWidth(), row.npcAreaHeight()));
+                m.setObjectArea(area(row.objectAreaX(), row.objectAreaY(), row.objectAreaWidth(),
+                        row.objectAreaHeight()));
+                m.setCreatedAt(row.createdAt());
+                return m;
+            });
+
+    public static final Kind<CampaignState> CAMPAIGN_STATE = new Kind<>("state", CampaignState.class,
+            RowTable.of("campaign_state", CampaignStateRow.class, "id"), List.of(), Policy.IMMEDIATE, "session_id",
+            "session_id", CampaignState::getId, CampaignState::getSessionId, CampaignState::getSessionId,
+            s -> Stored.of(new CampaignStateRow(s.getId(), s.getSessionId(), s.getName(), s.getIcon(),
+                    s.isHasDuration(), s.isMayAct(), s.getSortOrder())),
+            stored -> {
+                CampaignStateRow row = (CampaignStateRow) stored.row();
+                CampaignState s = new CampaignState();
+                s.setId(row.id());
+                s.setSessionId(row.sessionId());
+                s.setName(row.name());
+                s.setIcon(row.icon());
+                s.setHasDuration(row.hasDuration());
+                s.setMayAct(row.mayAct());
+                s.setSortOrder(row.sortOrder());
+                return s;
+            });
+
+    public static final Kind<CampaignSkill> CAMPAIGN_SKILL = new Kind<>("skill", CampaignSkill.class,
+            RowTable.of("campaign_skill", CampaignSkillRow.class, "id"), List.of(), Policy.IMMEDIATE, "session_id",
+            "session_id", CampaignSkill::getId, CampaignSkill::getSessionId, CampaignSkill::getSessionId,
+            s -> Stored.of(new CampaignSkillRow(s.getId(), s.getSessionId(), s.getName(), s.isGroup(),
+                    s.getSortOrder())),
+            stored -> {
+                CampaignSkillRow row = (CampaignSkillRow) stored.row();
+                CampaignSkill s = new CampaignSkill();
+                s.setId(row.id());
+                s.setSessionId(row.sessionId());
+                s.setName(row.name());
+                s.setGroup(row.isGroup());
+                s.setSortOrder(row.sortOrder());
+                return s;
+            });
+
+    public static final Kind<CampaignStat> CAMPAIGN_STAT = new Kind<>("stat", CampaignStat.class,
+            RowTable.of("campaign_stat", CampaignStatRow.class, "id"), List.of(), Policy.IMMEDIATE, "session_id",
+            "session_id", CampaignStat::getId, CampaignStat::getSessionId, CampaignStat::getSessionId,
+            s -> Stored.of(new CampaignStatRow(s.getId(), s.getSessionId(), s.getName(), s.getAbbreviation(),
+                    s.getSortOrder())),
+            stored -> {
+                CampaignStatRow row = (CampaignStatRow) stored.row();
+                CampaignStat s = new CampaignStat();
+                s.setId(row.id());
+                s.setSessionId(row.sessionId());
+                s.setName(row.name());
+                s.setAbbreviation(row.abbreviation());
+                s.setSortOrder(row.sortOrder());
+                return s;
+            });
+
+    public static final Kind<CampaignGear> CAMPAIGN_GEAR = new Kind<>("gear", CampaignGear.class,
+            RowTable.of("campaign_gear", CampaignGearRow.class, "id"), List.of(), Policy.IMMEDIATE, "session_id",
+            "session_id", CampaignGear::getId, CampaignGear::getSessionId, CampaignGear::getSessionId,
+            g -> Stored.of(new CampaignGearRow(g.getId(), g.getSessionId(), g.getName(),
+                    EFFECTS.convertToDatabaseColumn(g.getEffects()), g.getSortOrder(),
+                    WEAPON.convertToDatabaseColumn(g.getWeapon()))),
+            stored -> {
+                CampaignGearRow row = (CampaignGearRow) stored.row();
+                CampaignGear g = new CampaignGear();
+                g.setId(row.id());
+                g.setSessionId(row.sessionId());
+                g.setName(row.name());
+                g.setEffects(EFFECTS.convertToEntityAttribute(row.effects()));
+                g.setSortOrder(row.sortOrder());
+                g.setWeapon(WEAPON.convertToEntityAttribute(row.weaponStats()));
+                return g;
+            });
+
+    public static final Kind<HitLocationTable> HIT_LOCATION_TABLE = new Kind<>("hit location table",
+            HitLocationTable.class, RowTable.of("hit_location_table", HitLocationTableRow.class, "id"), List.of(),
+            Policy.IMMEDIATE, "session_id", "session_id", HitLocationTable::getId, HitLocationTable::getSessionId,
+            HitLocationTable::getSessionId,
+            t -> Stored.of(new HitLocationTableRow(t.getId(), t.getSessionId(), t.getName(), t.getDie(),
+                    t.getSortOrder(), t.getTotalBoxX(), t.getTotalBoxY(), t.getTotalBoxW(), t.getTotalBoxH(),
+                    t.getRollBoxX(), t.getRollBoxY(), t.getRollBoxW(), t.getRollBoxH())),
+            stored -> {
+                HitLocationTableRow row = (HitLocationTableRow) stored.row();
+                HitLocationTable t = new HitLocationTable();
+                t.setId(row.id());
+                t.setSessionId(row.sessionId());
+                t.setName(row.name());
+                t.setDie(row.die());
+                t.setSortOrder(row.sortOrder());
+                t.setTotalBoxX(row.totalBoxX());
+                t.setTotalBoxY(row.totalBoxY());
+                t.setTotalBoxW(row.totalBoxW());
+                t.setTotalBoxH(row.totalBoxH());
+                t.setRollBoxX(row.rollBoxX());
+                t.setRollBoxY(row.rollBoxY());
+                t.setRollBoxW(row.rollBoxW());
+                t.setRollBoxH(row.rollBoxH());
+                return t;
+            });
+
+    public static final Kind<HitLocation> HIT_LOCATION = new Kind<>("hit location", HitLocation.class,
+            RowTable.of("hit_location", HitLocationRow.class, "id"), List.of(), Policy.IMMEDIATE, "session_id",
+            "session_id", HitLocation::getId, HitLocation::getSessionId, HitLocation::getSessionId,
+            l -> Stored.of(new HitLocationRow(l.getId(), l.getSessionId(), l.getTableId(), l.getNumber(), l.getName(),
+                    l.getRollFrom(), l.getRollTo(), l.getSortOrder(), l.getBoxX(), l.getBoxY(), l.getBoxW(),
+                    l.getBoxH())),
+            stored -> {
+                HitLocationRow row = (HitLocationRow) stored.row();
+                HitLocation l = new HitLocation();
+                l.setId(row.id());
+                l.setSessionId(row.sessionId());
+                l.setTableId(row.tableId());
+                l.setNumber(row.locationNumber());
+                l.setName(row.name());
+                l.setRollFrom(row.rollFrom());
+                l.setRollTo(row.rollTo());
+                l.setSortOrder(row.sortOrder());
+                l.setBoxX(row.boxX());
+                l.setBoxY(row.boxY());
+                l.setBoxW(row.boxW());
+                l.setBoxH(row.boxH());
+                return l;
+            });
+
+    public static final Kind<CharacterSheet> CHARACTER_SHEET = new Kind<>("sheet", CharacterSheet.class,
+            RowTable.of("character_sheet", CharacterSheetRow.class, "character_id"),
+            List.of(RowTable.child("character_stat", CharacterStatRow.class, "character_id"),
+                    RowTable.child("character_location_hp", CharacterLocationHpRow.class, "character_id")),
+            Policy.DELAYED, "session_id", "session_id", CharacterSheet::getCharacterId, CharacterSheet::getSessionId,
+            CharacterSheet::getSessionId,
+            s -> new Stored(new CharacterSheetRow(s.getCharacterId(), s.getSessionId(), s.getTotalHpMax(),
+                    s.getTotalHpCurrent(), s.getTotalAp(), s.getHitLocationTableId(), s.getSource(),
+                    SHEET_DATA.convertToDatabaseColumn(s.getData())),
+                    List.of(map(s.getStats(), v -> new CharacterStatRow(s.getCharacterId(), v.getStatId(),
+                                    v.getValue(), v.getModifier())),
+                            map(s.getLocations(), l -> new CharacterLocationHpRow(s.getCharacterId(),
+                                    l.getLocationId(), l.getMaxHp(), l.getCurrentHp(), l.getAp())))),
+            stored -> {
+                CharacterSheetRow row = (CharacterSheetRow) stored.row();
+                CharacterSheet s = new CharacterSheet(row.characterId(), row.sessionId());
+                s.setTotalHpMax(row.totalHpMax());
+                s.setTotalHpCurrent(row.totalHpCurrent());
+                s.setTotalAp(row.totalAp());
+                s.setHitLocationTableId(row.hitLocationTableId());
+                s.setSource(row.source());
+                s.setData(SHEET_DATA.convertToEntityAttribute(row.data()));
+                s.setStats(new ArrayList<>(map(stored.<CharacterStatRow>children(0),
+                        v -> new CharacterSheet.StatValue(v.statId(), v.value(), v.modifier()))));
+                s.setLocations(new ArrayList<>(map(stored.<CharacterLocationHpRow>children(1),
+                        l -> new CharacterSheet.LocationHp(l.locationId(), l.maxHp(), l.currentHp(), l.ap()))));
+                return s;
+            });
+
+    public static final Kind<Token> TOKEN = new Kind<>("token", Token.class,
+            RowTable.of("token", TokenRow.class, "id"),
+            List.of(RowTable.child("token_state", TokenStateRow.class, "token_id"),
+                    RowTable.child("token_wound", TokenWoundRow.class, "token_id"),
+                    RowTable.child("token_weapon", TokenWeaponRow.class, "token_id")),
+            Policy.DELAYED, "session_id", "map_id", Token::getId, Token::getSessionId, Token::getMapId,
+            t -> new Stored(new TokenRow(t.getId(), t.getCharacterId(), t.getSessionId(), t.getMapId(),
+                    name(t.getType()), t.getLabel(), t.getX(), t.getY(), t.getRotation(), t.getColor(),
+                    t.getOwnerParticipantId(), t.getImageId(), t.getVisionRadius(), t.isRevealed(), t.isActed(),
+                    micros(t.getCreatedAt())),
+                    List.of(map(t.getStates(), s -> new TokenStateRow(t.getId(), s.getStateId(), s.getTurnsLeft())),
+                            indexed(t.getWounds(), (w, i) -> new TokenWoundRow(t.getId(), i, w.getName(),
+                                    w.getCurrentHp(), w.getMaxHp())),
+                            indexed(t.getWeapons(), (w, i) -> new TokenWeaponRow(t.getId(), i, w.getName(),
+                                    WEAPON.convertToDatabaseColumn(w.getStats()))))),
+            stored -> {
+                TokenRow row = (TokenRow) stored.row();
+                Token t = new Token();
+                t.setId(row.id());
+                t.setCharacterId(row.characterId());
+                t.setSessionId(row.sessionId());
+                t.setMapId(row.mapId());
+                t.setType(row.type() == null ? null : TokenType.valueOf(row.type()));
+                t.setLabel(row.label());
+                t.setX(row.x());
+                t.setY(row.y());
+                t.setRotation(row.rotation());
+                t.setColor(row.color());
+                t.setOwnerParticipantId(row.ownerParticipantId());
+                t.setImageId(row.imageId());
+                t.setVisionRadius(row.visionRadius());
+                t.setRevealed(row.revealed());
+                t.setActed(row.acted());
+                t.setCreatedAt(row.createdAt());
+                t.setStates(new ArrayList<>(map(stored.<TokenStateRow>children(0),
+                        s -> new TokenState(s.stateId(), s.turnsLeft()))));
+                t.setWounds(new ArrayList<>(map(sorted(stored.<TokenWoundRow>children(1), TokenWoundRow::sortOrder),
+                        w -> new TokenWound(w.name(), w.currentHp(), w.maxHp()))));
+                t.setWeapons(new ArrayList<>(map(sorted(stored.<TokenWeaponRow>children(2),
+                        TokenWeaponRow::sortOrder), w -> new TokenWeapon(w.name(),
+                        WEAPON.convertToEntityAttribute(w.stats())))));
+                return t;
+            });
+
+    public static final Kind<Wall> WALL = new Kind<>("wall", Wall.class,
+            RowTable.of("wall", WallRow.class, "id"), List.of(), Policy.DELAYED, "session_id", "map_id",
+            Wall::getId, Wall::getSessionId, Wall::getMapId,
+            w -> Stored.of(new WallRow(w.getId(), w.getSessionId(), w.getMapId(), w.getX1(), w.getY1(), w.getX2(),
+                    w.getY2(), name(w.getKind()), w.isDoorOpen(), w.isRevealed(), w.getColor(), w.getObjectId(),
+                    micros(w.getCreatedAt()))),
+            stored -> {
+                WallRow row = (WallRow) stored.row();
+                Wall w = new Wall();
+                w.setId(row.id());
+                w.setSessionId(row.sessionId());
+                w.setMapId(row.mapId());
+                w.setX1(row.x1());
+                w.setY1(row.y1());
+                w.setX2(row.x2());
+                w.setY2(row.y2());
+                w.setKind(row.kind() == null ? null : WallKind.valueOf(row.kind()));
+                w.setDoorOpen(row.doorOpen());
+                w.setRevealed(row.revealed());
+                w.setColor(row.color());
+                w.setObjectId(row.objectId());
+                w.setCreatedAt(row.createdAt());
+                return w;
+            });
+
+    public static final Kind<MapObject> MAP_OBJECT = new Kind<>("object", MapObject.class,
+            RowTable.of("map_object", MapObjectRow.class, "id"), List.of(), Policy.DELAYED, "session_id", "map_id",
+            MapObject::getId, MapObject::getSessionId, MapObject::getMapId,
+            o -> Stored.of(new MapObjectRow(o.getId(), o.getSessionId(), o.getMapId(), o.getName(),
+                    o.getDescription(), o.getImageId(), o.getOverheadImageId(), o.getColor(), o.getX(), o.getY(),
+                    o.getWidth(), o.getHeight(), o.getRotation(), o.isPlayersCanMove(), o.isLocked(),
+                    o.isRevealed(), o.isBlocksVision(), o.getVisionLimit(), o.getOpacity(), o.isRound(),
+                    o.getStackOrder(), micros(o.getCreatedAt()))),
+            stored -> {
+                MapObjectRow row = (MapObjectRow) stored.row();
+                MapObject o = new MapObject();
+                o.setId(row.id());
+                o.setSessionId(row.sessionId());
+                o.setMapId(row.mapId());
+                o.setName(row.name());
+                o.setDescription(row.description());
+                o.setImageId(row.imageId());
+                o.setOverheadImageId(row.overheadImageId());
+                o.setColor(row.color());
+                o.setX(row.x());
+                o.setY(row.y());
+                o.setWidth(row.width());
+                o.setHeight(row.height());
+                o.setRotation(row.rotation());
+                o.setPlayersCanMove(row.playersCanMove());
+                o.setLocked(row.locked());
+                o.setRevealed(row.revealed());
+                o.setBlocksVision(row.blocksVision());
+                o.setVisionLimit(row.visionLimit());
+                o.setOpacity(row.opacity());
+                o.setRound(row.round());
+                o.setStackOrder(row.stackOrder());
+                o.setCreatedAt(row.createdAt());
+                return o;
+            });
+
+    public static final Kind<Stroke> STROKE = new Kind<>("drawing", Stroke.class,
+            RowTable.of("stroke", StrokeRow.class, "id"), List.of(), Policy.DELAYED, "session_id", "map_id",
+            Stroke::getId, Stroke::getSessionId, Stroke::getMapId,
+            s -> Stored.of(new StrokeRow(s.getId(), s.getSessionId(), s.getMapId(), s.getColor(), s.getWidth(),
+                    s.getPoints(), s.isPlayerDrawn(), s.getAuthorParticipantId(), micros(s.getCreatedAt()))),
+            stored -> {
+                StrokeRow row = (StrokeRow) stored.row();
+                Stroke s = new Stroke();
+                s.setId(row.id());
+                s.setSessionId(row.sessionId());
+                s.setMapId(row.mapId());
+                s.setColor(row.color());
+                s.setWidth(row.width());
+                s.setPoints(row.points());
+                s.setPlayerDrawn(row.playerDrawn());
+                s.setAuthorParticipantId(row.authorParticipantId());
+                s.setCreatedAt(row.createdAt());
+                return s;
+            });
+
+    public static final Kind<Note> NOTE = new Kind<>("note", Note.class,
+            RowTable.of("note", NoteRow.class, "id"), List.of(), Policy.DELAYED, "session_id", "map_id",
+            Note::getId, Note::getSessionId, Note::getMapId,
+            n -> Stored.of(new NoteRow(n.getId(), n.getSessionId(), n.getMapId(), n.getTitle(), n.getPlayerText(),
+                    n.getGmText(), n.getX(), n.getY(), n.isRevealed(), micros(n.getCreatedAt()))),
+            stored -> {
+                NoteRow row = (NoteRow) stored.row();
+                Note n = new Note();
+                n.setId(row.id());
+                n.setSessionId(row.sessionId());
+                n.setMapId(row.mapId());
+                n.setTitle(row.title());
+                n.setPlayerText(row.playerText());
+                n.setGmText(row.gmText());
+                n.setX(row.x());
+                n.setY(row.y());
+                n.setRevealed(row.revealed());
+                n.setCreatedAt(row.createdAt());
+                return n;
+            });
+
+    /** A map's fog state; its bitmaps are copied both ways, so what is kept never shares an array with an entity. */
+    public static final Kind<FogState> FOG_STATE = new Kind<>("fog", FogState.class,
+            RowTable.of("fog_state", FogStateRow.class, "map_id"), List.of(), Policy.DELAYED, null, "map_id",
+            FogState::getMapId, FogState::getMapId, FogState::getMapId,
+            f -> Stored.of(new FogStateRow(f.getMapId(), copy(f.getVisible()), copy(f.getExplored()),
+                    copy(f.getSeenWalls()), copy(f.getSight()), micros(f.getUpdatedAt()))),
+            stored -> {
+                FogStateRow row = (FogStateRow) stored.row();
+                FogState f = new FogState(row.mapId(), copy(row.visible()), copy(row.explored()),
+                        copy(row.seenWalls()), copy(row.sight()));
+                f.setUpdatedAt(row.updatedAt());
+                return f;
+            });
+
+    /** Every kind, a thing's before those of the things that point at it. */
+    public static final List<Kind<?>> ALL = List.of(GAME_SESSION, PARTICIPANT, GAME_MAP, CAMPAIGN_STATE,
+            CAMPAIGN_SKILL, CAMPAIGN_STAT, CAMPAIGN_GEAR, HIT_LOCATION_TABLE, HIT_LOCATION, CHARACTER_SHEET, TOKEN,
+            WALL, MAP_OBJECT, STROKE, NOTE, FOG_STATE);
+
+    /** The kind of an entity class. */
+    @SuppressWarnings("unchecked")
+    public static <E> Kind<E> of(Class<E> type) {
+        for (Kind<?> kind : ALL) {
+            if (kind.type() == type) {
+                return (Kind<E>) kind;
+            }
+        }
+        throw new IllegalArgumentException("Not a kind of the play state: " + type);
+    }
+
+    static Instant micros(Instant instant) {
+        return instant == null ? null : instant.truncatedTo(ChronoUnit.MICROS);
+    }
+
+    private static String name(Enum<?> value) {
+        return value == null ? null : value.name();
+    }
+
+    private static PlacementArea area(Integer x, Integer y, Integer width, Integer height) {
+        return x == null && y == null && width == null && height == null ? null
+                : new PlacementArea(x, y, width, height);
+    }
+
+    private static byte[] copy(byte[] bytes) {
+        return bytes == null ? null : bytes.clone();
+    }
+
+    private static <T, R> List<R> map(List<T> list, Function<T, R> mapping) {
+        return list == null ? List.of() : list.stream().map(mapping).toList();
+    }
+
+    private static <T> List<T> sorted(List<T> list, java.util.function.ToIntFunction<T> order) {
+        return list.stream().sorted(java.util.Comparator.comparingInt(order)).toList();
+    }
+
+    private interface Indexed<T, R> {
+        R apply(T item, int index);
+    }
+
+    private static <T, R> List<R> indexed(List<T> list, Indexed<T, R> mapping) {
+        return list == null ? List.of()
+                : IntStream.range(0, list.size()).mapToObj(i -> mapping.apply(list.get(i), i)).toList();
+    }
+}

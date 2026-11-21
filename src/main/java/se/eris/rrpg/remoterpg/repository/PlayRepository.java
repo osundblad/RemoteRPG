@@ -1,0 +1,146 @@
+package se.eris.rrpg.remoterpg.repository;
+
+import se.eris.rrpg.remoterpg.store.CampaignRows;
+import se.eris.rrpg.remoterpg.store.Kind;
+import se.eris.rrpg.remoterpg.store.Kinds;
+import se.eris.rrpg.remoterpg.store.PlayState;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.function.Predicate;
+
+/**
+ * What the repositories of the play state's things share: the methods of a Spring Data repository the services use,
+ * over the campaigns kept in memory ({@link PlayState}) rather than the database. A thing found in a transaction is the
+ * transaction's own copy; what it changes in it is saved when the transaction commits, saved or not, as with JPA.
+ *
+ * @param <E> the entity
+ */
+public abstract class PlayRepository<E> {
+
+    protected final PlayState state;
+    protected final Kind<E> kind;
+
+    protected PlayRepository(PlayState state, Kind<E> kind) {
+        this.state = state;
+        this.kind = kind;
+    }
+
+    public Optional<E> findById(UUID id) {
+        return id == null ? Optional.empty() : state.find(kind, id);
+    }
+
+    public boolean existsById(UUID id) {
+        return findById(id).isPresent();
+    }
+
+    public List<E> findAllById(Iterable<UUID> ids) {
+        List<E> found = new ArrayList<>();
+        ids.forEach(id -> findById(id).ifPresent(found::add));
+        return found;
+    }
+
+    public <S extends E> S save(S entity) {
+        state.save(kind, entity);
+        return entity;
+    }
+
+    public <S extends E> S saveAndFlush(S entity) {
+        return save(entity);
+    }
+
+    public <S extends E> List<S> saveAll(Iterable<S> entities) {
+        List<S> saved = new ArrayList<>();
+        entities.forEach(entity -> saved.add(save(entity)));
+        return saved;
+    }
+
+    /**
+     * Saves a thing that must be new: one with the id of a thing its campaign has is refused (undo brings back a
+     * deleted thing with its own id).
+     */
+    public E insert(E entity) {
+        return state.insert(kind, entity);
+    }
+
+    public void delete(E entity) {
+        state.delete(kind, campaignOf(entity), kind.idOf().apply(entity));
+    }
+
+    public void deleteById(UUID id) {
+        state.delete(kind, state.campaignOf(kind, id), id);
+    }
+
+    public void deleteAll(Iterable<? extends E> entities) {
+        entities.forEach(this::delete);
+    }
+
+    public void deleteAllById(Iterable<? extends UUID> ids) {
+        ids.forEach(this::deleteById);
+    }
+
+    /** A copy of the entity of its own, which no transaction holds: to keep after the thing is deleted. */
+    public E copyOf(E entity) {
+        return kind.toEntity().apply(kind.toStored().apply(entity));
+    }
+
+    /** Nothing to do: changes are written when the transaction commits, in the order the foreign keys need. */
+    public void flush() {
+    }
+
+    /** The campaign of an entity. */
+    protected UUID campaignOf(E entity) {
+        UUID scope = kind.scopeOf().apply(entity);
+        return kind.scopedByMap() ? campaignOfMap(scope) : scope;
+    }
+
+    protected UUID campaignOfMap(UUID mapId) {
+        return mapId == null ? null : state.campaignOf(Kinds.GAME_MAP, mapId);
+    }
+
+    /** Every one of the campaign's, in this order. */
+    protected List<E> inCampaign(UUID campaignId, Comparator<E> order) {
+        return sorted(state.findAll(kind, campaignId, null), order);
+    }
+
+    /** Every one on the map, in this order. */
+    protected List<E> onMap(UUID mapId, Comparator<E> order) {
+        return sorted(state.findAll(kind, campaignOfMap(mapId), mapId), order);
+    }
+
+    /** The one with this id, when it is on the map. */
+    protected Optional<E> onMap(UUID id, UUID mapId, Function<E, UUID> mapOf) {
+        return findIn(campaignOfMap(mapId), id).filter(e -> mapId.equals(mapOf.apply(e)));
+    }
+
+    /** The one with this id, when it is the campaign's. */
+    protected Optional<E> findIn(UUID campaignId, UUID id) {
+        return campaignId == null || id == null ? Optional.empty() : state.find(kind, campaignId, id);
+    }
+
+    /** How many are on the map now, as the transaction under way sees it. */
+    protected long countOnMap(UUID mapId) {
+        CampaignRows rows = state.current(campaignOfMap(mapId));
+        return rows == null ? 0 : rows.group(kind, mapId).size();
+    }
+
+    /** How many of the campaign's are there now, as the transaction under way sees it. */
+    protected long countInCampaign(UUID campaignId) {
+        CampaignRows rows = state.current(campaignId);
+        return rows == null ? 0 : rows.count(kind);
+    }
+
+    protected static <T> List<T> sorted(List<T> list, Comparator<T> order) {
+        List<T> sorted = new ArrayList<>(list);
+        sorted.sort(order);
+        return sorted;
+    }
+
+    protected static <T> List<T> where(List<T> list, Predicate<T> test) {
+        return new ArrayList<>(list.stream().filter(test).toList());
+    }
+}

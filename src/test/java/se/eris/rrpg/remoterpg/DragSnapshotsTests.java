@@ -1,8 +1,5 @@
 package se.eris.rrpg.remoterpg;
 
-import jakarta.persistence.EntityManagerFactory;
-import org.hibernate.SessionFactory;
-import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -44,8 +41,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * The positions of a drag under way are relayed without the database once its first one was checked: no statement,
  * no connection, also for sending them to the players. What changes about the item meanwhile still shows.
  */
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest(properties = "spring.jpa.properties.hibernate.generate_statistics=true")
+@Import({TestcontainersConfiguration.class, CountedSql.class})
+@SpringBootTest
 class DragSnapshotsTests {
 
     @Autowired
@@ -65,7 +62,7 @@ class DragSnapshotsTests {
     @Autowired
     TokenRepository tokens;
     @Autowired
-    EntityManagerFactory factory;
+    CountedSql.Counter sql;
 
     ParticipantPrincipal gm;
     ParticipantPrincipal alice;
@@ -92,18 +89,14 @@ class DragSnapshotsTests {
         return new ParticipantPrincipal(joined.participantId(), sessionId, Role.PLAYER);
     }
 
-    private Statistics statistics() {
-        return factory.unwrap(SessionFactory.class).getStatistics();
-    }
-
     /** Runs the steps, giving how many statements were prepared and connections taken meanwhile. */
     private long[] work(Runnable steps) {
         // What the players may see is known before the drag, as on a board in play.
         fog.context(mapId);
         fog.stateTurnsHidden(mapId);
-        statistics().clear();
+        sql.clear();
         steps.run();
-        return new long[]{statistics().getPrepareStatementCount(), statistics().getConnectCount()};
+        return new long[]{sql.statements().size(), sql.connections()};
     }
 
     private MoveTokenCommand step(double x) {

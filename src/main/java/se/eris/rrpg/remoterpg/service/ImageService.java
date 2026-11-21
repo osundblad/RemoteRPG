@@ -152,8 +152,8 @@ public class ImageService {
 
     /**
      * Refuses a player's picture of {@code bytes} that would take the campaign's images past what players may fill.
-     * The campaign is locked until the transaction ends, so uploads at the same time are counted one after the other
-     * rather than each against the same total.
+     * The transaction takes the campaign's turn (reading it, see {@code CampaignStore}) until it ends, so uploads at the
+     * same time are counted one after the other rather than each against the same total.
      */
     void requirePlayerRoom(UUID sessionId, long bytes, String message) {
         sessions.findForUpdate(sessionId).orElseThrow(() -> Errors.notFound("Session not found"));

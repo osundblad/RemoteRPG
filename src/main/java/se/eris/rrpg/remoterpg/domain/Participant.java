@@ -1,13 +1,5 @@
 package se.eris.rrpg.remoterpg.domain;
 
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
-import jakarta.persistence.Transient;
-import org.hibernate.annotations.DynamicUpdate;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -21,28 +13,20 @@ import java.util.HexFormat;
 import java.util.UUID;
 
 /**
- * Somebody in a campaign. Only the columns that changed are written ({@link DynamicUpdate}), so two changes made at the
- * same time to different columns (a new role and a new name) both stay.
+ * Somebody in a campaign. Kept in memory with the rest of the campaign's play state (see {@code CampaignStore}), whose
+ * changes are made one at a time, in the campaign's turn.
  */
-@DynamicUpdate
-@Entity
-@Table(name = "participant")
 @Getter
 @Setter
 @NoArgsConstructor
-public class Participant extends NewEntity {
+public class Participant {
 
-    @Id
     private UUID id;
 
-    @Column(nullable = false)
     private UUID sessionId;
 
-    @Column(nullable = false)
     private String displayName;
 
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
     private Role role;
 
     /**
@@ -50,18 +34,14 @@ public class Participant extends NewEntity {
      * leaving or on another device. Only the hash is kept, so a copy of the database cannot be used to come back as
      * anybody; the key itself is handed out once, when it is made ({@link #newRejoinKey()}).
      */
-    @Column(name = "rejoin_key_hash", nullable = false, unique = true)
     private String rejoinKeyHash;
 
     /**
      * The rejoin key itself, while it is known in this request: just made, or the one the participant came back
      * with; null otherwise. Never stored.
      */
-    @Transient
     private String rejoinKey;
 
-
-    @Column(nullable = false)
     private Instant createdAt;
 
     /** The signed-in user this participant is, or null for a guest (see AccessControl.md). */

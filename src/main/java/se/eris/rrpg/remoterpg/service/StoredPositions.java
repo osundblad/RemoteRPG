@@ -29,7 +29,7 @@ public class StoredPositions {
     private final TokenRepository tokens;
     private final MapObjectRepository objects;
     private final NoteRepository notes;
-    /** The campaign's tokens as last saved, and their characters' descriptions. */
+    /** The campaign's tokens, and their characters' descriptions. */
     private final TokenCache tokenCache;
 
     public StoredPositions(GameMapRepository maps, TokenRepository tokens, MapObjectRepository objects,

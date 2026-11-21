@@ -40,7 +40,7 @@ public class TurnTracker {
     private final GameMapRepository maps;
     private final FogService fog;
     private final CampaignStateRepository campaignStates;
-    /** The campaign's tokens as last saved, and their characters' descriptions. */
+    /** The campaign's tokens, and their characters' descriptions. */
     private final TokenCache tokenCache;
 
     public TurnTracker(BoardAccess access, TokenRepository tokens, GameMapRepository maps, FogService fog,
@@ -165,7 +165,6 @@ public class TurnTracker {
         List<BoardEvent> events = new ArrayList<>();
         events.add(BoardEvent.mapUpdated(MapDto.from(maps.save(map))));
         if (turnsShownChanged) {
-            fog.mapChanged(map);
             tokens.findByMapIdOrderByCreatedAt(mapId).stream()
                     .filter(t -> t.getStates().stream().anyMatch(s -> s.getTurnsLeft() != null))
                     .forEach(t -> events.add(BoardEvent.tokenUpdated(mapId, tokenCache.dto(t))));

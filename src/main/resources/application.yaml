@@ -10,14 +10,19 @@ spring:
     url: ${DB_URL:}
     username: ${DB_USER:}
     password: ${DB_PASSWORD:}
+    hikari:
+      # Connections come with auto-commit off, so a transaction takes one only when it sends SQL: a move, a drawing or
+      # a change of hit points is kept in memory and written later (see rrpg.store), and needs none.
+      auto-commit: false
   jpa:
     open-in-view: false
     hibernate:
       ddl-auto: validate
     properties:
-      # Collections (a token's states, wounds and weapons) of up to this many entities load in one query each,
-      # rather than one query per entity.
+      # Collections of up to this many entities load in one query each, rather than one query per entity.
       hibernate.default_batch_fetch_size: 64
+      # Hibernate need not switch auto-commit off on each connection (see hikari above), so it takes one lazily.
+      hibernate.connection.provider_disables_autocommit: true
   session:
     jdbc:
       initialize-schema: never
@@ -47,6 +52,12 @@ management:
         include: health
 
 rrpg:
+  store:
+    # How long changes of tokens, walls, objects, drawings, notes, sheets and fog wait in memory before they are
+    # written, many at once; a crash loses at most this much. A planned stop writes everything first.
+    flush-delay: 5s
+    # How long a campaign nobody uses stays in memory, once everything of it is written.
+    campaign-idle: 30m
   # Extra allowed WebSocket origins (patterns). Same-origin is always allowed.
   allowed-origins: ${RRPG_ALLOWED_ORIGINS:}
   auth:

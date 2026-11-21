@@ -142,7 +142,7 @@ public class ArchiveService {
     private final EntityManager entityManager;
     private final JsonMapper json;
     private final JsonMapper json5;
-    /** The campaign's tokens as last saved, and their characters' descriptions. */
+    /** The campaign's tokens, and their characters' descriptions. */
     private final TokenCache tokenCache;
 
     public ArchiveService(SessionService sessionService, GameSessionRepository sessions,

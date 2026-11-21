@@ -1,19 +1,12 @@
 package se.eris.rrpg.remoterpg;
 
-import jakarta.persistence.EntityManagerFactory;
-import org.hibernate.SessionFactory;
-import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
-import se.eris.rrpg.remoterpg.domain.MapObject;
-import se.eris.rrpg.remoterpg.domain.Note;
 import se.eris.rrpg.remoterpg.domain.Role;
-import se.eris.rrpg.remoterpg.domain.Stroke;
 import se.eris.rrpg.remoterpg.domain.TokenType;
-import se.eris.rrpg.remoterpg.domain.Wall;
 import se.eris.rrpg.remoterpg.domain.WallKind;
 import se.eris.rrpg.remoterpg.dto.AddNoteCommand;
 import se.eris.rrpg.remoterpg.dto.AddObjectCommand;
@@ -42,6 +35,7 @@ import se.eris.rrpg.remoterpg.dto.UpdateObjectCommand;
 import se.eris.rrpg.remoterpg.dto.WallDto;
 import se.eris.rrpg.remoterpg.dto.WallIdCommand;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.store.CampaignStore;
 import se.eris.rrpg.remoterpg.service.DrawingCommands;
 import se.eris.rrpg.remoterpg.service.FogService;
 import se.eris.rrpg.remoterpg.service.MapService;
@@ -63,7 +57,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * goblin at (420, 210).
  */
 @Import(TestcontainersConfiguration.class)
-@SpringBootTest(properties = "spring.jpa.properties.hibernate.generate_statistics=true")
+@SpringBootTest
 class BoardCacheSpringTests {
 
     @Autowired
@@ -85,16 +79,16 @@ class BoardCacheSpringTests {
     @Autowired
     FogService fog;
     @Autowired
-    EntityManagerFactory factory;
+    CampaignStore store;
 
     UUID sessionId;
     UUID mapId;
     ParticipantPrincipal gm;
     ParticipantPrincipal player;
 
-    private long loads(Class<?> entity) {
-        Statistics statistics = factory.unwrap(SessionFactory.class).getStatistics();
-        return statistics.getEntityStatistics(entity.getName()).getLoadCount();
+    /** How many times a campaign was read from the database: once, when it was first needed. */
+    private long loads() {
+        return store.loads();
     }
 
     private MapBoardDto board() {
@@ -137,14 +131,12 @@ class BoardCacheSpringTests {
                 null, null));
         AwaitFog.done(fog);
         board(); // fills the caches
-        long walls = loads(Wall.class);
-        long objects = loads(MapObject.class);
+        long loads = loads();
 
         assertThat(board().walls()).hasSize(1);
         assertThat(board().objects()).hasSize(1);
         fog.recalculateNow(mapId);
-        assertThat(loads(Wall.class)).isEqualTo(walls);
-        assertThat(loads(MapObject.class)).isEqualTo(objects);
+        assertThat(loads()).isEqualTo(loads);
     }
 
     @Test
@@ -241,13 +233,13 @@ class BoardCacheSpringTests {
                 new AddStrokeCommand("#123456", 3, List.of(410.0, 200.0, 430.0, 220.0))).stroke().id();
         assertThat(goblinSeen()).isFalse();
         assertThat(board(player).strokes()).isEmpty();
-        long strokes = loads(Stroke.class);
+        long loads = loads();
 
         wallCommands.removeWall(gm, sessionId, mapId, new WallIdCommand(wall));
 
         assertThat(goblinSeen()).isTrue();
         assertThat(board(player).strokes()).extracting(StrokeDto::id).containsExactly(mark);
-        assertThat(loads(Stroke.class)).isEqualTo(strokes);
+        assertThat(loads()).isEqualTo(loads);
     }
 
     @Test
@@ -267,9 +259,9 @@ class BoardCacheSpringTests {
         noteCommands.moveNote(gm, sessionId, mapId, new MoveNoteCommand(chest, 300, 320, true));
         assertThat(board().notes()).extracting(NoteDto::x).containsExactly(300.0);
 
-        long notes = loads(Note.class);
+        long loads = loads();
         board();
-        assertThat(loads(Note.class)).isEqualTo(notes);
+        assertThat(loads()).isEqualTo(loads);
 
         noteCommands.removeNote(gm, sessionId, mapId, new RemoveNoteCommand(chest, null));
         assertThat(board().notes()).isEmpty();

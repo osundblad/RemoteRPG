@@ -1,0 +1,175 @@
+package se.eris.rrpg.remoterpg.store;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import se.eris.rrpg.remoterpg.TestcontainersConfiguration;
+import se.eris.rrpg.remoterpg.domain.CampaignGear;
+import se.eris.rrpg.remoterpg.domain.CampaignRules;
+import se.eris.rrpg.remoterpg.domain.CampaignSkill;
+import se.eris.rrpg.remoterpg.domain.CampaignStat;
+import se.eris.rrpg.remoterpg.domain.CampaignState;
+import se.eris.rrpg.remoterpg.domain.CharacterSheet;
+import se.eris.rrpg.remoterpg.domain.FogState;
+import se.eris.rrpg.remoterpg.domain.GameMap;
+import se.eris.rrpg.remoterpg.domain.GameSession;
+import se.eris.rrpg.remoterpg.domain.GearEffects;
+import se.eris.rrpg.remoterpg.domain.HitLocation;
+import se.eris.rrpg.remoterpg.domain.HitLocationTable;
+import se.eris.rrpg.remoterpg.domain.MapObject;
+import se.eris.rrpg.remoterpg.domain.Note;
+import se.eris.rrpg.remoterpg.domain.Participant;
+import se.eris.rrpg.remoterpg.domain.PlacementArea;
+import se.eris.rrpg.remoterpg.domain.Role;
+import se.eris.rrpg.remoterpg.domain.SheetData;
+import se.eris.rrpg.remoterpg.domain.SheetGear;
+import se.eris.rrpg.remoterpg.domain.SkillValue;
+import se.eris.rrpg.remoterpg.domain.Stroke;
+import se.eris.rrpg.remoterpg.domain.Token;
+import se.eris.rrpg.remoterpg.domain.TokenState;
+import se.eris.rrpg.remoterpg.domain.TokenType;
+import se.eris.rrpg.remoterpg.domain.TokenWeapon;
+import se.eris.rrpg.remoterpg.domain.TokenWound;
+import se.eris.rrpg.remoterpg.domain.Wall;
+import se.eris.rrpg.remoterpg.domain.WallKind;
+import se.eris.rrpg.remoterpg.domain.WeaponStats;
+
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * What the store keeps of a campaign is what a load reads back from the database after it was written: every kind,
+ * every column (JSON, nulls, bitmaps, times), the order of child rows; also after changes and deletions.
+ */
+@Import(TestcontainersConfiguration.class)
+@SpringBootTest
+class StoreRoundTripTests {
+
+    @Autowired
+    private PlayState state;
+    @Autowired
+    private CampaignLoader loader;
+    @Autowired
+    private PlatformTransactionManager transactions;
+
+    private void inTransaction(Runnable work) {
+        new TransactionTemplate(transactions).executeWithoutResult(_ -> work.run());
+    }
+
+    private void assertReadBackAsKept(UUID campaignId) {
+        CampaignRows kept = state.committed(campaignId);
+        CampaignRows read = loader.load(campaignId);
+        for (Kind<?> kind : Kinds.ALL) {
+            assertThat(read.all(kind).toList()).as(kind.name())
+                    .containsExactlyInAnyOrderElementsOf(kept.all(kind).toList());
+        }
+    }
+
+    @Test
+    void everyKindIsReadBackAsItWasKept_afterChangesAndDeletionsToo() {
+        GameSession campaign = new GameSession("Round trip", "RT" + UUID.randomUUID().toString().substring(0, 8));
+        campaign.setRules(CampaignRules.DEFAULT);
+        UUID id = campaign.getId();
+        GameMap map = new GameMap(id, "Map", 0, true);
+        map.setPcArea(new PlacementArea(1, 2, 3, 4));
+        Participant gm = new Participant(id, "GM", Role.GM);
+        Participant player = new Participant(id, "Player", Role.PLAYER);
+        CampaignState prone = new CampaignState(id, "Prone", "prone", false, true, 0);
+        CampaignState stunned = new CampaignState(id, "Stunned", "stun", true, false, 1);
+        CampaignSkill skill = new CampaignSkill(id, "Climb", false, 0);
+        CampaignStat strength = new CampaignStat(id, "Strength", "STR", 0);
+        CampaignGear sword = new CampaignGear(id, "Sword", GearEffects.NONE, 0);
+        sword.setWeapon(new WeaponStats("1d8", "Sword", 10, 10));
+        HitLocationTable humanoid = new HitLocationTable(id, "Humanoid", 20, 0);
+        humanoid.setTotalBox(new double[]{0.1, 0.2, 0.3, 0.4});
+        HitLocation head = new HitLocation(id, humanoid.getId(), 1, "Head", 1, 3, 0);
+        HitLocation leg = new HitLocation(id, humanoid.getId(), 2, "Leg", 4, 20, 1);
+        Token hero = new Token(id, map.getId(), TokenType.PC, "Hero", 10.5, 20.25, "#ffffff", player.getId(), null);
+        hero.getStates().add(new TokenState(stunned.getId(), 3));
+        hero.getStates().add(new TokenState(prone.getId(), null));
+        hero.getWounds().add(new TokenWound("Head", 2, 5));
+        hero.getWounds().add(new TokenWound("Leg", 1, 6));
+        hero.getWeapons().add(new TokenWeapon("Sword", new WeaponStats("1d8", "Sword", 10, 9)));
+        CharacterSheet sheet = new CharacterSheet(hero.getCharacterId(), id);
+        sheet.setTotalHpMax(12);
+        sheet.setHitLocationTableId(humanoid.getId());
+        sheet.setSource("{\"name\":\"Hero\"}");
+        sheet.setData(SheetData.EMPTY.withSkills(List.of(new SkillValue("Climb", 40, 1, null)))
+                .withGear(List.of(new SheetGear(UUID.randomUUID(), "Sword", true, GearEffects.NONE, null)))
+                .withFields(Map.of("Age", "30")).withDescription("A **hero**"));
+        sheet.getStats().add(new CharacterSheet.StatValue(strength.getId(), 14, -2));
+        sheet.getLocations().add(new CharacterSheet.LocationHp(head.getId(), 5, 2, 1));
+        sheet.getLocations().add(new CharacterSheet.LocationHp(leg.getId(), 6, 1));
+        CharacterSheet bare = new CharacterSheet(UUID.randomUUID(), id); // empty data is kept as null
+        Wall wall = new Wall(id, map.getId(), 0, 0, 100, 0, WallKind.DOOR);
+        wall.setColor("#123456");
+        Wall other = new Wall(id, map.getId(), 0, 0, 0, 100, WallKind.WALL);
+        MapObject chest = new MapObject(id, map.getId(), "Chest", null, 5, 6, 7, 8, 1);
+        chest.setVisionLimit(3);
+        Stroke line = new Stroke(id, map.getId(), "#ff0000", 2.5, "0,0,10,10", true);
+        line.setAuthorParticipantId(player.getId());
+        Note note = new Note(UUID.randomUUID(), id, map.getId(), "Note", 1, 2);
+        note.setGmText("Secret");
+        FogState fog = new FogState(map.getId(), new byte[]{1, 2, 3}, new byte[]{7}, new byte[0], new byte[]{9, 9});
+
+        inTransaction(() -> {
+            state.save(Kinds.GAME_SESSION, campaign);
+            List.of(gm, player).forEach(p -> state.save(Kinds.PARTICIPANT, p));
+            state.save(Kinds.GAME_MAP, map);
+            List.of(prone, stunned).forEach(s -> state.save(Kinds.CAMPAIGN_STATE, s));
+            state.save(Kinds.CAMPAIGN_SKILL, skill);
+            state.save(Kinds.CAMPAIGN_STAT, strength);
+            state.save(Kinds.CAMPAIGN_GEAR, sword);
+            state.save(Kinds.HIT_LOCATION_TABLE, humanoid);
+            List.of(head, leg).forEach(l -> state.save(Kinds.HIT_LOCATION, l));
+            state.save(Kinds.TOKEN, hero);
+            List.of(sheet, bare).forEach(s -> state.save(Kinds.CHARACTER_SHEET, s));
+            List.of(wall, other).forEach(w -> state.save(Kinds.WALL, w));
+            state.save(Kinds.MAP_OBJECT, chest);
+            state.save(Kinds.STROKE, line);
+            state.save(Kinds.NOTE, note);
+            state.save(Kinds.FOG_STATE, fog);
+        });
+        assertReadBackAsKept(id);
+        assertThat(loader.load(id).get(Kinds.CHARACTER_SHEET, bare.getCharacterId()).row())
+                .extracting("data").isNull();
+        Token read = Kinds.TOKEN.toEntity().apply(loader.load(id).get(Kinds.TOKEN, hero.getId()));
+        assertThat(read.getStates()).extracting(TokenState::getStateId).containsExactly(stunned.getId(),
+                prone.getId());
+        assertThat(read.getWounds()).extracting(TokenWound::getName).containsExactly("Head", "Leg");
+
+        inTransaction(() -> {
+            Token moved = state.find(Kinds.TOKEN, id, hero.getId()).orElseThrow();
+            moved.setX(99);
+            moved.getWounds().removeFirst();
+            moved.getStates().removeLast();
+            state.delete(Kinds.WALL, id, other.getId());
+            FogState seen = state.find(Kinds.FOG_STATE, id, map.getId()).orElseThrow();
+            seen.setExplored(new byte[]{7, 7, 7});
+            state.delete(Kinds.PARTICIPANT, id, player.getId()); // the token's owner: cleared
+            state.delete(Kinds.HIT_LOCATION, id, leg.getId()); // the sheet's HP there: gone
+        });
+        assertReadBackAsKept(id);
+        Token now = state.find(Kinds.TOKEN, id, hero.getId()).orElseThrow();
+        assertThat(now.getOwnerParticipantId()).isNull();
+        assertThat(now.getWounds()).extracting(TokenWound::getName).containsExactly("Leg");
+        assertThat(now.getStates()).extracting(TokenState::getStateId).containsExactly(stunned.getId());
+        assertThat(state.find(Kinds.CHARACTER_SHEET, id, sheet.getCharacterId()).orElseThrow().getLocations())
+                .hasSize(1);
+
+        inTransaction(() -> state.delete(Kinds.GAME_MAP, id, map.getId()));
+        assertReadBackAsKept(id);
+        assertThat(state.committed(id).count(Kinds.TOKEN)).isZero();
+        assertThat(state.committed(id).count(Kinds.FOG_STATE)).isZero();
+
+        inTransaction(() -> state.delete(Kinds.GAME_SESSION, id, id));
+        assertThat(loader.load(id)).isNull();
+        assertThat(state.committed(id)).isNull();
+    }
+}

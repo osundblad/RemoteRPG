@@ -2,12 +2,9 @@ package se.eris.rrpg.remoterpg.service;
 
 import org.springframework.stereotype.Service;
 
-import java.util.UUID;
-
 /**
- * The caches of what is on a campaign's boards: its tokens, walls, objects, drawings and notes, each read once and
- * forgotten on its own when one of its kind changes (see {@link CampaignCache}). {@link BoardCacheListener} tells them
- * of what Hibernate writes; the database's own deletions are told here.
+ * The records of what is on a campaign's boards: its tokens, walls, objects, drawings and notes, each worked out once
+ * from a committed state of the campaign (see {@code PlayState}).
  */
 @Service
 public class BoardCaches {
@@ -44,23 +41,5 @@ public class BoardCaches {
 
     public NoteCache notes() {
         return notes;
-    }
-
-    /** A map of the campaign was deleted: what was on it went by the database's cascade, unseen by the listener. */
-    public void mapRemoved(UUID sessionId) {
-        tokens.changed(sessionId);
-        walls.changed(sessionId);
-        objects.changed(sessionId);
-        strokes.changed(sessionId);
-        notes.changed(sessionId);
-    }
-
-    /** The campaign was deleted: what is kept of it goes once the deletion commits. */
-    public void campaignDeleted(UUID sessionId) {
-        tokens.deleted(sessionId);
-        walls.deleted(sessionId);
-        objects.deleted(sessionId);
-        strokes.deleted(sessionId);
-        notes.deleted(sessionId);
     }
 }

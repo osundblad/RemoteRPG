@@ -15,7 +15,6 @@ import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -95,23 +94,6 @@ public class UndoStash {
 
         private static long length(String text) {
             return text == null ? 0 : text.length();
-        }
-
-        /**
-         * Gives what is kept plain lists again, as it had when it was kept. Saving an entity swaps its lists for
-         * Hibernate's own, tied to the transaction: after an undo that failed, what it tried to put back is kept for
-         * a later undo, which saves it anew.
-         */
-        void plainLists() {
-            for (Token token : tokens) {
-                token.setStates(new ArrayList<>(token.getStates()));
-                token.setWounds(new ArrayList<>(token.getWounds()));
-                token.setWeapons(new ArrayList<>(token.getWeapons()));
-            }
-            for (CharacterSheet sheet : sheets) {
-                sheet.setStats(new ArrayList<>(sheet.getStats()));
-                sheet.setLocations(new ArrayList<>(sheet.getLocations()));
-            }
         }
     }
 

@@ -1,17 +1,6 @@
 package se.eris.rrpg.remoterpg.domain;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import jakarta.persistence.CollectionTable;
-import jakarta.persistence.Column;
-import jakarta.persistence.Convert;
-import jakarta.persistence.ElementCollection;
-import jakarta.persistence.Embeddable;
-import jakarta.persistence.Entity;
-import jakarta.persistence.Id;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.OrderColumn;
-import jakarta.persistence.Table;
-import jakarta.persistence.Transient;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -27,17 +16,13 @@ import java.util.UUID;
  * go with them. HP at the locations of other tables than the sheet's are kept, unused, for when it uses that table
  * again.
  */
-@Entity
-@Table(name = "character_sheet")
 @Getter
 @Setter
 @NoArgsConstructor
 public class CharacterSheet {
 
-    @Id
     private UUID characterId;
 
-    @Column(nullable = false)
     private UUID sessionId;
 
     /** Null when the sheet has no Total HP. */
@@ -46,7 +31,6 @@ public class CharacterSheet {
     private Integer totalHpCurrent;
 
     /** Base armor points of Total HP, from 0 up; gear adds to it. */
-    @Column(nullable = false)
     private int totalAp;
 
     /** The {@link HitLocationTable} the character's hit locations come from; null: the campaign's first. */
@@ -58,15 +42,12 @@ public class CharacterSheet {
      */
     private String source;
 
-    @ElementCollection
-    @CollectionTable(name = "character_stat", joinColumns = @JoinColumn(name = "character_id"))
     private List<StatValue> stats = new ArrayList<>();
 
     /**
      * What needs no index or foreign key, as JSON in one column: the description, the skills, the gear and the
      * values of the campaign's sheet fields (see {@link SheetData}).
      */
-    @Convert(converter = SheetDataConverter.class)
     private SheetData data = SheetData.EMPTY;
 
     /** The skills in the sheet's order (kept in {@link #getData() data}); replaced as a whole when one changes. */
@@ -96,49 +77,27 @@ public class CharacterSheet {
     }
 
     public void setDescription(String description) {
-        String now = description == null ? "" : description;
-        if (!now.equals(data.description())) {
-            descriptionChanged = true;
-        }
-        data = data.withDescription(now);
+        data = data.withDescription(description == null ? "" : description);
     }
 
-    /**
-     * Whether the description changed since the sheet was loaded, so the tokens' cached descriptions must go (see
-     * TokenCache); never saved.
-     */
-    @Transient
-    private boolean descriptionChanged;
-
-    public boolean descriptionChanged() {
-        return descriptionChanged;
-    }
-
-    @ElementCollection
-    @CollectionTable(name = "character_location_hp", joinColumns = @JoinColumn(name = "character_id"))
     private List<LocationHp> locations = new ArrayList<>();
-
 
     public CharacterSheet(UUID characterId, UUID sessionId) {
         this.characterId = characterId;
         this.sessionId = sessionId;
     }
 
-    @Embeddable
     @Getter
     @Setter
     @NoArgsConstructor
     @AllArgsConstructor
     public static class StatValue {
 
-        @Column(nullable = false)
         private UUID statId;
 
-        @Column(nullable = false)
         private int value;
 
         /** A temporary change on top of the value, e.g. -4; the value with it stays from 0 to the max value. */
-        @Column(nullable = false)
         private int modifier;
 
         public StatValue(UUID statId, int value) {
@@ -146,25 +105,19 @@ public class CharacterSheet {
         }
     }
 
-
-    @Embeddable
     @Getter
     @Setter
     @NoArgsConstructor
     @AllArgsConstructor
     public static class LocationHp {
 
-        @Column(nullable = false)
         private UUID locationId;
 
-        @Column(nullable = false)
         private int maxHp;
 
-        @Column(nullable = false)
         private int currentHp;
 
         /** Base armor points at the location, from 0 up; gear adds to it. */
-        @Column(nullable = false)
         private int ap;
 
         public LocationHp(UUID locationId, int maxHp, int currentHp) {

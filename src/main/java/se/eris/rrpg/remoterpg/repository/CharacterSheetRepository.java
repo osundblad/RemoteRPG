@@ -1,48 +1,68 @@
 package se.eris.rrpg.remoterpg.repository;
 
-import jakarta.persistence.LockModeType;
-import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Lock;
-import org.springframework.data.jpa.repository.Modifying;
-import org.springframework.data.jpa.repository.Query;
-import org.springframework.data.repository.query.Param;
+import org.springframework.stereotype.Repository;
 import se.eris.rrpg.remoterpg.domain.CharacterSheet;
+import se.eris.rrpg.remoterpg.domain.Token;
+import se.eris.rrpg.remoterpg.store.Kinds;
+import se.eris.rrpg.remoterpg.store.PlayState;
 
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
-public interface CharacterSheetRepository extends JpaRepository<CharacterSheet, UUID> {
+/** The characters' sheets, by character id (see {@link PlayRepository}). */
+@Repository
+public class CharacterSheetRepository extends PlayRepository<CharacterSheet> {
 
-    List<CharacterSheet> findBySessionId(UUID sessionId);
+    private static final Comparator<CharacterSheet> BY_CHARACTER = Comparator.comparing(CharacterSheet::getCharacterId);
 
-    /**
-     * The sheet, locked until the transaction ends, to change it: a change made meanwhile (a player's hit points while
-     * the GM edits the gear) waits, and then reads what the first one saved, rather than both writing from the same
-     * sheet and one being lost.
-     */
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select s from CharacterSheet s where s.characterId = :characterId")
-    Optional<CharacterSheet> findForUpdate(@Param("characterId") UUID characterId);
+    private final TokenRepository tokens;
 
-    /**
-     * Every sheet of the campaign, locked as {@link #findForUpdate} locks one, for a change to all of them (granting
-     * everybody's experience, renaming a skill). Locked in the order of their ids, so two such changes, or one and a
-     * change to a single sheet, never wait for each other.
-     */
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select s from CharacterSheet s where s.sessionId = :sessionId order by s.characterId")
-    List<CharacterSheet> findBySessionIdForUpdate(@Param("sessionId") UUID sessionId);
+    public CharacterSheetRepository(PlayState state, TokenRepository tokens) {
+        super(state, Kinds.CHARACTER_SHEET);
+        this.tokens = tokens;
+    }
 
-    /** Deletes the sheets of characters that no longer have a token on any map. */
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query(value = "DELETE FROM character_sheet cs WHERE cs.session_id = :sessionId"
-            + " AND NOT EXISTS (SELECT 1 FROM token t WHERE t.character_id = cs.character_id)", nativeQuery = true)
-    int deleteOrphans(@Param("sessionId") UUID sessionId);
+    @Override
+    public Optional<CharacterSheet> findById(UUID characterId) {
+        return findIn(state.campaignOfCharacter(characterId), characterId);
+    }
 
-    /** How many sheets have a value for each of the campaign's stats: [statId, count]. */
-    @Query(value = "SELECT cs.stat_id, COUNT(*) FROM character_stat cs JOIN character_sheet s"
-            + " ON s.character_id = cs.character_id WHERE s.session_id = :sessionId GROUP BY cs.stat_id",
-            nativeQuery = true)
-    List<Object[]> countStatValues(@Param("sessionId") UUID sessionId);
+    public List<CharacterSheet> findBySessionId(UUID sessionId) {
+        return inCampaign(sessionId, BY_CHARACTER);
+    }
+
+    /** The sheet, to change: a change holds the campaign's turn, so nothing else changes it meanwhile. */
+    public Optional<CharacterSheet> findForUpdate(UUID characterId) {
+        return findById(characterId);
+    }
+
+    public List<CharacterSheet> findBySessionIdForUpdate(UUID sessionId) {
+        return findBySessionId(sessionId);
+    }
+
+    /** Deletes the campaign's sheets whose character has no token left; gives how many. */
+    public int deleteOrphans(UUID sessionId) {
+        Set<UUID> characters = tokens.findBySessionId(sessionId).stream().map(Token::getCharacterId)
+                .collect(Collectors.toSet());
+        List<CharacterSheet> orphans = new ArrayList<>(findBySessionId(sessionId));
+        orphans.removeIf(sheet -> characters.contains(sheet.getCharacterId()));
+        deleteAll(orphans);
+        return orphans.size();
+    }
+
+    /** How many of the campaign's sheets have a value of each stat: the stat's id, and the count (a long). */
+    public List<Object[]> countStatValues(UUID sessionId) {
+        Map<UUID, Long> counts = new TreeMap<>();
+        for (CharacterSheet sheet : findBySessionId(sessionId)) {
+            sheet.getStats().forEach(stat -> counts.merge(stat.getStatId(), 1L, Long::sum));
+        }
+        return counts.entrySet().stream().map(e -> new Object[]{e.getKey(), e.getValue()}).toList();
+    }
 }

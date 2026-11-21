@@ -1,29 +1,42 @@
 package se.eris.rrpg.remoterpg.repository;
 
-import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.stereotype.Repository;
 import se.eris.rrpg.remoterpg.domain.Stroke;
+import se.eris.rrpg.remoterpg.store.Kinds;
+import se.eris.rrpg.remoterpg.store.PlayState;
 
+import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 
-public interface StrokeRepository extends JpaRepository<Stroke, UUID> {
+/** The drawings on the campaigns' maps (see {@link PlayRepository}). */
+@Repository
+public class StrokeRepository extends PlayRepository<Stroke> {
 
-    List<Stroke> findByMapIdOrderByCreatedAt(UUID mapId);
+    private static final Comparator<Stroke> MADE = Comparator.comparing(Stroke::getCreatedAt)
+            .thenComparing(Stroke::getId);
 
-    /** Every one of the campaign's, on any map; for the board caches. */
-    List<Stroke> findBySessionId(UUID sessionId);
+    public StrokeRepository(PlayState state) {
+        super(state, Kinds.STROKE);
+    }
 
-    List<Stroke> findByMapIdAndAuthorParticipantId(UUID mapId, UUID authorParticipantId);
+    public List<Stroke> findByMapIdOrderByCreatedAt(UUID mapId) {
+        return onMap(mapId, MADE);
+    }
 
-    long deleteByIdAndMapId(UUID id, UUID mapId);
+    public List<Stroke> findBySessionId(UUID sessionId) {
+        return inCampaign(sessionId, MADE);
+    }
 
-    long deleteByIdAndMapIdAndPlayerDrawnTrue(UUID id, UUID mapId);
+    public List<Stroke> findByMapIdAndAuthorParticipantId(UUID mapId, UUID authorParticipantId) {
+        return where(onMap(mapId, MADE), s -> authorParticipantId.equals(s.getAuthorParticipantId()));
+    }
 
-    long deleteByMapId(UUID mapId);
+    public long countByMapId(UUID mapId) {
+        return countOnMap(mapId);
+    }
 
-    long deleteByMapIdAndPlayerDrawnTrue(UUID mapId);
-
-    long countByMapId(UUID mapId);
-
-    long countByMapIdAndPlayerDrawnTrue(UUID mapId);
+    public long countByMapIdAndPlayerDrawnTrue(UUID mapId) {
+        return onMap(mapId, MADE).stream().filter(Stroke::isPlayerDrawn).count();
+    }
 }

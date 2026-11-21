@@ -1,7 +1,5 @@
 package se.eris.rrpg.remoterpg.service;
 
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.PersistenceContext;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.CampaignGear;
@@ -30,6 +28,7 @@ import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.repository.CharacterSheetRepository;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.repository.TokenRepository;
+import se.eris.rrpg.remoterpg.store.PlayState;
 import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
@@ -82,16 +81,16 @@ public class CharacterSheets {
     private final CampaignGears campaignGears;
     private final SheetCampaigns campaigns;
     private final SheetProjection projection;
-    /** To read a character's tokens again once their sheet is locked (see {@link #lockSheet}). */
-    @PersistenceContext
-    private EntityManager entityManager;
-    /** The campaign's tokens as last saved, and their characters' descriptions. */
+    /** The campaign's tokens, and their characters' descriptions. */
     private final TokenCache tokenCache;
+    /** For changes to several campaigns, one transaction each (see {@link #refreshForTables}). */
+    private final PlayState state;
 
     public CharacterSheets(CharacterSheetRepository sheets, GameSessionRepository sessions, TokenRepository tokens,
                            CampaignGears campaignGears, SheetCampaigns campaigns, SheetProjection projection,
-            TokenCache tokenCache) {
+                           TokenCache tokenCache, PlayState state) {
         this.tokenCache = tokenCache;
+        this.state = state;
         this.sheets = sheets;
         this.sessions = sessions;
         this.tokens = tokens;
@@ -405,17 +404,20 @@ public class CharacterSheets {
 
     /**
      * Sends the sheets of every campaign whose derived values roll on the tables of the project again, after its
-     * tables changed: their values, and the weapons their tokens show with those values filled in.
+     * tables changed: their values, and the weapons their tokens show with those values filled in. Each campaign in a
+     * transaction of its own, in its turn: one transaction changes one campaign (see {@code CampaignStore}).
      */
     public List<Change> refreshForTables(UUID projectId) {
         List<Change> changes = new ArrayList<>();
-        for (GameSession session : sessions.findByRulesContaining(projectId.toString())) {
-            CampaignRules rules = session.getRules();
+        for (GameSession found : sessions.findByRulesContaining(projectId.toString())) {
+            CampaignRules rules = found.getRules();
             if (rules.tablesProjectIds().contains(projectId) && !rules.derivedValues().isEmpty()) {
-                SheetCampaign campaign = campaigns.load(session.getId());
-                for (CharacterSheet sheet : sheets.findBySessionId(session.getId())) {
-                    changes.add(projection.change(campaign, sheet.getCharacterId(), sheet, false));
-                }
+                state.inNewTransaction(() -> {
+                    SheetCampaign campaign = campaigns.load(found.getId());
+                    for (CharacterSheet sheet : sheets.findBySessionId(found.getId())) {
+                        changes.add(projection.change(campaign, sheet.getCharacterId(), sheet, false));
+                    }
+                });
             }
         }
         return changes;
@@ -487,16 +489,8 @@ public class CharacterSheets {
         if (others) {
             return Optional.empty();
         }
-        return sheets.findById(token.getCharacterId()).map(sheet -> {
-            // Its collections are loaded lazily: read now and put back as plain lists once it is detached, they stay
-            // with it after the deletion.
-            List<StatValue> stats = new ArrayList<>(sheet.getStats());
-            List<LocationHp> hp = new ArrayList<>(sheet.getLocations());
-            entityManager.detach(sheet);
-            sheet.setStats(stats);
-            sheet.setLocations(hp);
-            return sheet;
-        });
+        // A copy of its own, so that nothing done to the transaction's copy after the deletion changes what is kept.
+        return sheets.findById(token.getCharacterId()).map(sheets::copyOf);
     }
 
     /**
@@ -519,7 +513,7 @@ public class CharacterSheets {
         if (table != null && campaign.tables().list().stream().noneMatch(t -> t.getId().equals(table))) {
             sheet.setHitLocationTableId(null);
         }
-        entityManager.persist(sheet); // its own id again: saving would take it for a sheet that is still there
+        sheets.insert(sheet); // its own id again
     }
 
     /** The weapons a character's sheet has on, for a new token of it. */
@@ -530,14 +524,11 @@ public class CharacterSheets {
     }
 
     /**
-     * The sheet of the token's character, locked until the change is saved, so another change of it waits rather than
-     * one of the two being lost. The character's tokens are read again then: they were read before the lock, and the
-     * change waited for may have changed their wounds, which this change writes anew.
+     * The sheet of the token's character, to change: the change holds the campaign's turn (see {@code CampaignStore}),
+     * so another change of it waits rather than one of the two being lost, and the tokens it read are as committed.
      */
     private Optional<CharacterSheet> lockSheet(Token token) {
-        Optional<CharacterSheet> sheet = sheets.findForUpdate(token.getCharacterId());
-        tokens.findByCharacterId(token.getCharacterId()).forEach(entityManager::refresh);
-        return sheet;
+        return sheets.findForUpdate(token.getCharacterId());
     }
 
     private Token accessible(ParticipantPrincipal actor, UUID sessionId, UUID tokenId) {

@@ -50,7 +50,7 @@ public class TokenCommands {
     /** What was deleted lately, for its deleter to put back. */
     private final DragSnapshots drags;
     private final UndoStash undo;
-    /** The campaign's tokens as last saved, and their characters' descriptions. */
+    /** The campaign's tokens, and their characters' descriptions. */
     private final TokenCache tokenCache;
 
     public TokenCommands(BoardAccess access, TokenRepository tokens, StoredImageRepository images,

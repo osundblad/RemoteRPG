@@ -55,7 +55,7 @@ public class CampaignStates {
     private final CampaignStateRepository states;
     private final GameMapRepository maps;
     private final TokenRepository tokens;
-    /** The campaign's tokens as last saved, and their characters' descriptions. */
+    /** The campaign's tokens, and their characters' descriptions. */
     private final TokenCache tokenCache;
 
     public CampaignStates(CampaignStateRepository states, GameMapRepository maps, TokenRepository tokens,
@@ -158,7 +158,6 @@ public class CampaignStates {
             tokens.flush();
         }
         states.deleteAllById(removed);
-        tokenCache.changed(sessionId); // the states' rows on tokens go by the database's cascade
         states.saveAll(saved);
         events.addFirst(BoardEvent.statesChanged(saved.stream().map(CampaignStateDto::from).toList()));
         return events;

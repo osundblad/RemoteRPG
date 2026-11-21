@@ -260,8 +260,7 @@ class BoardCommandLimitsTests {
             objects.saveAll(IntStream.range(0, 500)
                     .mapToObj(i -> new MapObject(sessionId, mapId, "Crate " + i, null, 70, 70, 1, 1, i))
                     .toList());
-            UUID crate = objects.findAll().stream().filter(o -> o.getMapId().equals(mapId)).findFirst().orElseThrow()
-                    .getId();
+            UUID crate = objects.findByMapIdOrderByStackOrderAscCreatedAtAsc(mapId).getFirst().getId();
 
             refused(() -> objectCommands.addObject(gm, sessionId, mapId, chair()), "Too many objects");
             refused(() -> objectCommands.duplicateObject(gm, sessionId, mapId, new DuplicateObjectCommand(crate, null)),

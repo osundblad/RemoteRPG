@@ -1,0 +1,245 @@
+package se.eris.rrpg.remoterpg.store;
+
+import jakarta.persistence.EntityManagerFactory;
+import org.springframework.orm.jpa.EntityManagerHolder;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import se.eris.rrpg.remoterpg.ws.CampaignOrder;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Supplier;
+
+/**
+ * Reads and changes the play state of the campaigns (see {@link CampaignStore}): what the repositories of its entities
+ * use. Within a transaction through its {@link UnitOfWork}; without one, a read gets what is committed and a change
+ * commits at once, in a transaction of its own, as a repository's save does without one.
+ */
+@Component
+public class PlayState {
+
+    private final CampaignStore store;
+    private final CampaignOrder order;
+    private final RowWriter writer;
+    private final DelayedWrites delayed;
+    private final EntityManagerFactory entityManagers;
+    private final JdbcTemplate jdbc;
+    private final TransactionTemplate ownTransaction;
+    private final TransactionTemplate newTransaction;
+
+    public PlayState(CampaignStore store, CampaignOrder order, RowWriter writer, DelayedWrites delayed,
+                     EntityManagerFactory entityManagers, PlatformTransactionManager transactions, JdbcTemplate jdbc) {
+        this.store = store;
+        this.order = order;
+        this.writer = writer;
+        this.delayed = delayed;
+        this.entityManagers = entityManagers;
+        this.jdbc = jdbc;
+        this.ownTransaction = new TransactionTemplate(transactions);
+        this.newTransaction = new TransactionTemplate(transactions);
+        this.newTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+    }
+
+    /** The thing of a campaign with an id. */
+    public <E> Optional<E> find(Kind<E> kind, UUID campaignId, UUID id) {
+        UnitOfWork unit = unit();
+        if (unit != null) {
+            return Optional.ofNullable(unit.find(kind, campaignId, id));
+        }
+        CampaignRows rows = campaignId == null || id == null ? null : store.committed(campaignId);
+        Stored stored = rows == null ? null : rows.get(kind, id);
+        return Optional.ofNullable(stored == null ? null : kind.toEntity().apply(stored));
+    }
+
+    /** The thing with an id, of whichever campaign has it. */
+    public <E> Optional<E> find(Kind<E> kind, UUID id) {
+        return find(kind, campaignOf(kind, id), id);
+    }
+
+    /** The things of a kind in a group of a campaign (a map's), or all of them when {@code group} is null; no order. */
+    public <E> List<E> findAll(Kind<E> kind, UUID campaignId, UUID group) {
+        UnitOfWork unit = unit();
+        if (unit != null) {
+            return unit.findAll(kind, campaignId, group);
+        }
+        CampaignRows rows = campaignId == null ? null : store.committed(campaignId);
+        if (rows == null) {
+            return List.of();
+        }
+        return (group == null ? rows.all(kind) : rows.group(kind, group).stream())
+                .map(kind.toEntity()).toList();
+    }
+
+    /** Saves a new or changed thing (when the transaction commits). */
+    public <E> E save(Kind<E> kind, E entity) {
+        return inUnit(() -> unit().save(kind, entity));
+    }
+
+    /** Saves a thing that must be new: one with the id of a thing the campaign has is refused. */
+    public <E> E insert(Kind<E> kind, E entity) {
+        return inUnit(() -> unit().insert(kind, entity));
+    }
+
+    /** Deletes the thing of a campaign with an id, if there is one. */
+    public void delete(Kind<?> kind, UUID campaignId, UUID id) {
+        if (campaignId == null || id == null) {
+            return;
+        }
+        inUnit(() -> {
+            unit().delete(kind, campaignId, id);
+            return null;
+        });
+    }
+
+    /**
+     * The campaign as the transaction under way sees it, with its changes so far (as committed without one); null when
+     * there is no such campaign.
+     */
+    public CampaignRows current(UUID campaignId) {
+        if (campaignId == null) {
+            return null;
+        }
+        UnitOfWork unit = unit();
+        return unit != null ? unit.current(campaignId, null) : store.committed(campaignId);
+    }
+
+    /**
+     * {@link #current(UUID)}, for a reader of these kinds only: the transaction's changes to other kinds may be left
+     * out (it is cheaper).
+     */
+    public CampaignRows current(UUID campaignId, Set<Kind<?>> kinds) {
+        if (campaignId == null) {
+            return null;
+        }
+        UnitOfWork unit = unit();
+        return unit != null ? unit.current(campaignId, kinds) : store.committed(campaignId);
+    }
+
+    /** The campaign as last committed, whatever the transaction under way changed; null when there is none. */
+    public CampaignRows committed(UUID campaignId) {
+        return campaignId == null ? null : store.committed(campaignId);
+    }
+
+    /**
+     * The campaign of a thing (for the fog, {@code id} is its map's); null when there is no such thing. The things the
+     * transaction under way made are known too.
+     */
+    public UUID campaignOf(Kind<?> kind, UUID id) {
+        UnitOfWork unit = unit();
+        if (unit != null && unit.holds(kind == Kinds.FOG_STATE ? Kinds.GAME_MAP : kind, id)) {
+            return unit.campaign();
+        }
+        return store.campaignOf(kind, id);
+    }
+
+    /**
+     * The campaign a character belongs to (its tokens' and its sheet's); null when there is none. The tokens and sheets
+     * the transaction under way made are known too.
+     */
+    public UUID campaignOfCharacter(UUID characterId) {
+        if (characterId == null) {
+            return null;
+        }
+        UnitOfWork unit = unit();
+        if (unit != null && unit.campaign() != null) {
+            CampaignRows rows = unit.current(unit.campaign(), Set.of(Kinds.TOKEN, Kinds.CHARACTER_SHEET));
+            if (rows != null && (rows.get(Kinds.CHARACTER_SHEET, characterId) != null
+                    || rows.all(Kinds.TOKEN).anyMatch(t -> characterId.equals(
+                    ((Rows.TokenRow) t.row()).characterId())))) {
+                return unit.campaign();
+            }
+        }
+        return store.campaignOfCharacter(characterId);
+    }
+
+    /**
+     * Things of a kind written at once (campaigns, participants, maps) straight from the database, for questions about
+     * all campaigns: {@code condition} is SQL on the kind's table as {@code t}. What the transaction under way changed
+     * is not in them yet.
+     */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    public <E> List<E> fromDatabase(Kind<E> kind, String condition, Object... args) {
+        if (kind.policy() != Kind.Policy.IMMEDIATE) {
+            throw new IllegalArgumentException("The " + kind + " is written later: the database may not have it yet");
+        }
+        RowTable table = kind.table();
+        return jdbc.query("select " + table.selectList("t") + " from " + table.name() + " t where " + condition,
+                (rs, _) -> kind.toEntity().apply(Stored.of(table.read(rs))), args);
+    }
+
+    /** Runs {@code work} once the transaction under way commits (at once without one). */
+    public void afterCommit(Runnable work) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            work.run();
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                work.run();
+            }
+        });
+    }
+
+    /** Runs {@code work} in a transaction of its own, whatever the caller is in: one per campaign it changes. */
+    public void inNewTransaction(Runnable work) {
+        newTransaction.executeWithoutResult(_ -> work.run());
+    }
+
+    /** Writes what waits of a campaign now (before reading it from the database); false when that failed. */
+    public boolean writeNow(UUID campaignId) {
+        return delayed.writeNow(campaignId);
+    }
+
+    /** The unit of work of the transaction under way; null without one. */
+    private UnitOfWork unit() {
+        if (!TransactionSynchronizationManager.isActualTransactionActive()) {
+            return null;
+        }
+        UnitOfWork unit = (UnitOfWork) TransactionSynchronizationManager.getResource(this);
+        if (unit == null) {
+            unit = new UnitOfWork(this, TransactionSynchronizationManager.isCurrentTransactionReadOnly());
+            TransactionSynchronizationManager.bindResource(this, unit);
+            TransactionSynchronizationManager.registerSynchronization(unit);
+        }
+        return unit;
+    }
+
+    private <T> T inUnit(Supplier<T> work) {
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            return work.get();
+        }
+        return ownTransaction.execute(_ -> work.get());
+    }
+
+    /** Writes what the transaction changed through JPA first, as the play state's rows may point at it. */
+    void flushJpa() {
+        // Only the one the transaction has: asking EntityManagerFactoryUtils would make one when there is none.
+        if (TransactionSynchronizationManager.getResource(entityManagers) instanceof EntityManagerHolder holder) {
+            holder.getEntityManager().flush();
+        }
+    }
+
+    CampaignStore store() {
+        return store;
+    }
+
+    CampaignOrder order() {
+        return order;
+    }
+
+    RowWriter writer() {
+        return writer;
+    }
+
+    DelayedWrites delayed() {
+        return delayed;
+    }
+}

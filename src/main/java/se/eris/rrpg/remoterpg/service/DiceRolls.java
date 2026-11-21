@@ -41,7 +41,7 @@ public class DiceRolls {
     private final TokenRepository tokens;
     private final IntUnaryOperator random;
     private final ConcurrentMap<UUID, Deque<RollDto>> logs = new ConcurrentHashMap<>();
-    /** The campaign's tokens as last saved, and their characters' descriptions. */
+    /** The campaign's tokens, and their characters' descriptions. */
     private final TokenCache tokenCache;
 
     public DiceRolls(ParticipantRepository participants, GameMapRepository maps, TokenRepository tokens,

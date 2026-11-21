@@ -1,16 +1,15 @@
 package se.eris.rrpg.remoterpg.repository;
 
-import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Query;
-import org.springframework.data.repository.query.Param;
+import org.springframework.stereotype.Repository;
 import se.eris.rrpg.remoterpg.domain.FogState;
+import se.eris.rrpg.remoterpg.store.Kinds;
+import se.eris.rrpg.remoterpg.store.PlayState;
 
-import java.util.Optional;
-import java.util.UUID;
+/** The fog of the campaigns' maps, by map id (see {@link PlayRepository}). */
+@Repository
+public class FogStateRepository extends PlayRepository<FogState> {
 
-public interface FogStateRepository extends JpaRepository<FogState, UUID> {
-
-    /** Which write of the map's fog state is stored (see {@link FogState#getVersion()}); none without a row. */
-    @Query("select f.version from FogState f where f.mapId = :mapId")
-    Optional<Long> versionOf(@Param("mapId") UUID mapId);
+    public FogStateRepository(PlayState state) {
+        super(state, Kinds.FOG_STATE);
+    }
 }

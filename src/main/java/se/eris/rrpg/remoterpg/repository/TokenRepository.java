@@ -1,50 +1,73 @@
 package se.eris.rrpg.remoterpg.repository;
 
-import org.springframework.data.repository.query.Param;
-import org.springframework.data.jpa.repository.Query;
-import org.springframework.data.jpa.repository.Lock;
-import jakarta.persistence.LockModeType;
-import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.stereotype.Repository;
 import se.eris.rrpg.remoterpg.domain.Token;
+import se.eris.rrpg.remoterpg.store.Kinds;
+import se.eris.rrpg.remoterpg.store.PlayState;
 
+import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
-public interface TokenRepository extends JpaRepository<Token, UUID> {
+/**
+ * The tokens of the campaigns (see {@link PlayRepository}). What used to lock rows now reads the token: a change to a
+ * campaign holds its turn, so nothing else changes it meanwhile.
+ */
+@Repository
+public class TokenRepository extends PlayRepository<Token> {
 
-    List<Token> findByMapIdOrderByCreatedAt(UUID mapId);
+    /** The order they were made in. */
+    private static final Comparator<Token> MADE = Comparator.comparing(Token::getCreatedAt)
+            .thenComparing(Token::getId);
+    private static final Comparator<Token> BY_ID = Comparator.comparing(Token::getId);
 
-    /**
-     * A token, locked until the transaction ends, to change its states: they are written back as a whole, so changes
-     * made at the same time would otherwise undo each other. The second waits, and then reads what the first saved.
-     */
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select t from Token t where t.id = :id and t.mapId = :mapId")
-    Optional<Token> findForUpdate(@Param("id") UUID id, @Param("mapId") UUID mapId);
+    public TokenRepository(PlayState state) {
+        super(state, Kinds.TOKEN);
+    }
 
-    /**
-     * Every token of the map, locked as {@link #findForUpdate} locks one, for a change to all of them (a new turn).
-     * Locked in the order of their ids, as every lock on several is taken, so two of them never wait for each other.
-     */
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select t from Token t where t.mapId = :mapId order by t.id")
-    List<Token> findByMapIdForUpdate(@Param("mapId") UUID mapId);
+    public List<Token> findByMapIdOrderByCreatedAt(UUID mapId) {
+        return onMap(mapId, MADE);
+    }
 
-    /** Every token of the campaign, locked as {@link #findByMapIdForUpdate} locks those of a map. */
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select t from Token t where t.sessionId = :sessionId order by t.id")
-    List<Token> findBySessionIdForUpdate(@Param("sessionId") UUID sessionId);
+    public Optional<Token> findForUpdate(UUID id, UUID mapId) {
+        return findByIdAndMapId(id, mapId);
+    }
 
-    Optional<Token> findByIdAndMapId(UUID id, UUID mapId);
+    public List<Token> findByMapIdForUpdate(UUID mapId) {
+        return onMap(mapId, BY_ID);
+    }
 
-    long countByMapId(UUID mapId);
+    public List<Token> findBySessionIdForUpdate(UUID sessionId) {
+        return inCampaign(sessionId, BY_ID);
+    }
 
-    long countByMapIdAndOwnerParticipantId(UUID mapId, UUID ownerParticipantId);
+    public Optional<Token> findByIdAndMapId(UUID id, UUID mapId) {
+        return onMap(id, mapId, Token::getMapId);
+    }
 
-    List<Token> findByOwnerParticipantId(UUID ownerParticipantId);
+    public long countByMapId(UUID mapId) {
+        return countOnMap(mapId);
+    }
 
-    List<Token> findByCharacterId(UUID characterId);
+    public long countByMapIdAndOwnerParticipantId(UUID mapId, UUID ownerParticipantId) {
+        return onMap(mapId, MADE).stream().filter(t -> Objects.equals(t.getOwnerParticipantId(), ownerParticipantId))
+                .count();
+    }
 
-    List<Token> findBySessionId(UUID sessionId);
+    public List<Token> findByOwnerParticipantId(UUID ownerParticipantId) {
+        UUID campaignId = state.campaignOf(Kinds.PARTICIPANT, ownerParticipantId);
+        return where(inCampaign(campaignId, MADE), t -> ownerParticipantId.equals(t.getOwnerParticipantId()));
+    }
+
+    /** The tokens of a character: the first one's and its copies on other maps. */
+    public List<Token> findByCharacterId(UUID characterId) {
+        UUID campaignId = state.campaignOfCharacter(characterId);
+        return where(inCampaign(campaignId, MADE), t -> characterId.equals(t.getCharacterId()));
+    }
+
+    public List<Token> findBySessionId(UUID sessionId) {
+        return inCampaign(sessionId, MADE);
+    }
 }

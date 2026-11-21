@@ -195,6 +195,19 @@ class CampaignOrderTests {
         assertThat(order.remembered()).isZero();
     }
 
+    @Test
+    void tryingForATurnTakesItOnlyWhenItIsFree_andLeavesNothingBehindWhenItIsNot() throws Exception {
+        assertThat(order.tryLock(campaign)).isTrue();
+        CompletableFuture<Boolean> other = new CompletableFuture<>();
+        onItsOwnThread(() -> other.complete(order.tryLock(campaign))).get(5, TimeUnit.SECONDS);
+        assertThat(other.get()).isFalse();
+        assertThat(order.remembered()).isEqualTo(1);
+
+        order.unlock(campaign);
+        assertThat(order.remembered()).isZero();
+        assertThat(free(campaign)).isTrue();
+    }
+
     /**
      * Many threads taking and ending turns of the same few campaigns at once: never two in one campaign's turn (a turn
      * forgotten while another thread waits for it would let the next one make a second), and nothing is left behind.
