@@ -639,13 +639,14 @@ export class SheetDesignerPage implements HasUnsavedChanges {
     ariaLabel: 'Back to the campaign',
   };
   protected readonly sampleId = SAMPLE_TOKEN.id;
+  /** The widths the work area draws the sheet at, in the order of the tabs above them: the window's first. */
   protected readonly widths: { value: PreviewWidth; label: string; title: string }[] = [
+    { value: 'window', label: 'Window', title: 'As wide as the sheet window over the board' },
     {
       value: 'panel',
       label: 'Panel',
       title: 'As wide as the Sheet section on the left of the board',
     },
-    { value: 'window', label: 'Window', title: 'As wide as the sheet window over the board' },
     { value: 'fit', label: 'Fit', title: 'As wide as there is room here' },
   ];
 
