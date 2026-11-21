@@ -107,12 +107,58 @@ describe('SheetDesignerPage', () => {
     );
     expect(node('stats').querySelector('.stats .abbreviation')?.textContent?.trim()).toBe('STR');
     expect(root.querySelector<HTMLElement>('.sheet')!.style.width).toBe('960px');
-    // The widths in the order of the tabs above them, the window's first and pressed.
-    const widths = [...root.querySelectorAll<HTMLButtonElement>('[aria-label="Width"] button')];
-    expect(widths.map((b) => b.textContent?.trim())).toEqual(['Window', 'Panel', 'Fit']);
-    expect(widths.map((b) => b.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false']);
+    // Each tab draws its layout as wide as where it is used: no buttons for the width.
+    expect(root.querySelector('[aria-label="Width"]')).toBeNull();
     expect(root.querySelectorAll('app-designer-outline [role=treeitem]')).toHaveLength(7);
     expect(ensureSheets).toHaveBeenCalledWith(['t1', 't2']);
+  });
+
+  it("draws the full sheet as a wider or narrower window by dragging its edge, the panel at the panel's width", async () => {
+    const { root, settle } = await create();
+    const sheet = () => root.querySelector<HTMLElement>('.sheet')!;
+    const edge = () => root.querySelector<HTMLElement>('.window-edge');
+    const pointer = (type: string, clientX: number) =>
+      edge()!.dispatchEvent(new MouseEvent(type, { clientX, button: 0, bubbles: true }));
+    const key = async (key: string, shiftKey = false) => {
+      edge()!.dispatchEvent(new KeyboardEvent('keydown', { key, shiftKey, bubbles: true }));
+      await settle();
+    };
+
+    expect(edge()!.getAttribute('aria-valuenow')).toBe('960');
+    pointer('pointerdown', 500);
+    pointer('pointermove', 700);
+    pointer('pointerup', 700);
+    await settle();
+    expect(sheet().style.width).toBe('1160px');
+    expect(root.querySelector('.window-width')?.textContent?.trim()).toBe('1160 px');
+    // No wider than the work area has room for (no narrower than a window gets).
+    pointer('pointerdown', 0);
+    pointer('pointermove', 5000);
+    pointer('pointermove', -5000);
+    pointer('pointerup', -5000);
+    await settle();
+    expect(sheet().style.width).toBe('280px');
+    // A move without a press changes nothing.
+    pointer('pointermove', 900);
+    await settle();
+    expect(sheet().style.width).toBe('280px');
+
+    edge()!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    await settle();
+    expect(sheet().style.width).toBe('960px');
+    await key('ArrowLeft');
+    expect(sheet().style.width).toBe('940px');
+    await key('ArrowRight', true);
+    expect(sheet().style.width).toBe('1040px');
+    await key('Home');
+    expect(sheet().style.width).toBe('960px');
+
+    [...root.querySelectorAll<HTMLButtonElement>('[role=tab]')]
+      .find((t) => t.textContent?.trim() === 'Panel')!
+      .click();
+    await settle();
+    expect(sheet().style.width).toBe('320px');
+    expect(edge()).toBeNull();
   });
 
   it('chooses a component by a click, shows its attributes, and changes them', async () => {

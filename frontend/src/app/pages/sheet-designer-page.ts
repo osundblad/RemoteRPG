@@ -89,8 +89,12 @@ export function insertNew(
 }
 
 /** How wide the work area draws the sheet: as the Sheet panel on the board, as the sheet window, or the room there is. */
-type PreviewWidth = 'panel' | 'window' | 'fit';
-const PREVIEW_WIDTHS: Record<PreviewWidth, number | null> = { panel: 320, window: 960, fit: null };
+/** How wide the board's Sheet section draws a sheet, which the Panel tab draws it at. */
+const PANEL_WIDTH = 320;
+/** How wide the sheet window opens, which the Full sheet tab draws it at until its edge is dragged. */
+const WINDOW_WIDTH = 960;
+/** How narrow the sheet window gets. */
+const MIN_WINDOW_WIDTH = 280;
 
 /** Which layout the designer shows: the full sheet's or the Sheet panel's. */
 type DesignTab = 'full' | 'panel';
@@ -240,20 +244,6 @@ interface Resize {
             </p>
           }
           <div class="toolbar" role="toolbar" aria-label="Sheet designer tools">
-            <div class="group" role="group" aria-label="Width">
-              @for (w of widths; track w.value) {
-                <button
-                  type="button"
-                  class="small"
-                  [class.pressed]="width() === w.value"
-                  [attr.aria-pressed]="width() === w.value"
-                  [title]="w.title"
-                  (click)="width.set(w.value)"
-                >
-                  {{ w.label }}
-                </button>
-              }
-            </div>
             <div class="group" role="group" aria-label="Edit">
               <button
                 type="button"
@@ -337,7 +327,38 @@ interface Resize {
             (dragleave)="canvasDragLeave($event)"
             (drop)="canvasDrop($event)"
           >
-            <div class="sheet" [style.width]="sheetWidth()">
+            <div
+              class="sheet"
+              [class.panel-width]="tab() === 'panel'"
+              [style.width.px]="sheetWidth()"
+            >
+              @if (tab() === 'full') {
+                <!-- The sheet window's right edge: dragged, the sheet is drawn as a window that wide shows it. -->
+                <span
+                  class="window-edge"
+                  role="slider"
+                  tabindex="0"
+                  aria-label="Width of the sheet window"
+                  aria-orientation="horizontal"
+                  [attr.aria-valuemin]="minWindowWidth"
+                  [attr.aria-valuemax]="maxWindowWidth()"
+                  [attr.aria-valuenow]="windowWidth()"
+                  [attr.aria-valuetext]="windowWidth() + ' pixels'"
+                  [title]="
+                    'The sheet window, ' +
+                    windowWidth() +
+                    ' px wide: drag to draw it as a wider or narrower window shows it; double-click for the width it opens at'
+                  "
+                  (pointerdown)="edgeStart($event)"
+                  (pointermove)="edgeMove($event)"
+                  (pointerup)="edgeEnd($event)"
+                  (pointercancel)="edgeEnd($event)"
+                  (click)="$event.stopPropagation()"
+                  (dblclick)="windowWidth.set(defaultWindowWidth)"
+                  (keydown)="edgeKey($event)"
+                ></span>
+                <span class="window-width" aria-hidden="true">{{ windowWidth() }} px</span>
+              }
               <app-character-sheet-panel
                 [token]="token()"
                 [stats]="campaign()?.stats ?? []"
@@ -533,8 +554,36 @@ interface Resize {
       border-radius: var(--radius);
     }
     .sheet {
+      position: relative;
       max-width: 100%;
+    }
+    .sheet.panel-width {
       margin: 0 auto;
+    }
+    /* The full sheet's right edge, dragged to draw it as a wider or narrower sheet window. */
+    .window-edge {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      right: calc(-1 * var(--space-sm));
+      width: var(--space-sm);
+      cursor: ew-resize;
+      touch-action: none;
+      border-right: 2px dashed var(--border-strong);
+      z-index: 1;
+    }
+    .window-edge:hover,
+    .window-edge:focus-visible,
+    .window-edge.active {
+      border-right-color: var(--accent);
+    }
+    .window-width {
+      position: absolute;
+      top: calc(-1 * var(--space-md));
+      right: calc(-1 * var(--space-sm));
+      color: var(--muted);
+      font-size: var(--text-xs);
+      line-height: 1;
     }
     /* The components of the sheet, marked as the designer sees them. */
     .canvas :is([data-node-id]):hover {
@@ -639,16 +688,6 @@ export class SheetDesignerPage implements HasUnsavedChanges {
     ariaLabel: 'Back to the campaign',
   };
   protected readonly sampleId = SAMPLE_TOKEN.id;
-  /** The widths the work area draws the sheet at, in the order of the tabs above them: the window's first. */
-  protected readonly widths: { value: PreviewWidth; label: string; title: string }[] = [
-    { value: 'window', label: 'Window', title: 'As wide as the sheet window over the board' },
-    {
-      value: 'panel',
-      label: 'Panel',
-      title: 'As wide as the Sheet section on the left of the board',
-    },
-    { value: 'fit', label: 'Fit', title: 'As wide as there is room here' },
-  ];
 
   protected readonly campaign = computed(() => this.store.board());
   protected readonly hitPoints = computed(
@@ -721,11 +760,18 @@ export class SheetDesignerPage implements HasUnsavedChanges {
 
   protected readonly selection = signal<ReadonlySet<string>>(new Set());
   protected readonly emptySelection: ReadonlySet<string> = new Set();
-  protected readonly width = signal<PreviewWidth>('window');
-  protected readonly sheetWidth = computed(() => {
-    const px = PREVIEW_WIDTHS[this.width()];
-    return px === null ? '100%' : `${px}px`;
-  });
+  protected readonly defaultWindowWidth = WINDOW_WIDTH;
+  protected readonly minWindowWidth = MIN_WINDOW_WIDTH;
+  /** How wide the Full sheet tab draws the sheet: the sheet window's width, dragged by its edge. */
+  protected readonly windowWidth = signal(WINDOW_WIDTH);
+  /** As wide as the work area has room for, as a window cannot be wider than the screen. */
+  protected readonly maxWindowWidth = signal(MAX_FIXED_WIDTH);
+  /** How wide the tab shown draws the sheet: the Sheet section's width, or the sheet window's. */
+  protected readonly sheetWidth = computed(() =>
+    this.tab() === 'panel' ? PANEL_WIDTH : this.windowWidth(),
+  );
+  /** The edge being dragged: where the pointer and the width were when it was pressed. */
+  private edgeDrag: { x: number; width: number } | null = null;
   /** Where a drag would drop what it drags. */
   protected readonly drop = signal<{ id: string; side: DropSide } | null>(null);
   protected dragging: Dragging | null = null;
@@ -851,7 +897,7 @@ export class SheetDesignerPage implements HasUnsavedChanges {
     afterRenderEffect(() => {
       this.draft();
       this.selection();
-      this.width();
+      this.sheetWidth();
       const measured = this.measure();
       untracked(() => {
         if (!sameJson(measured, this.frame())) {
@@ -1050,11 +1096,67 @@ export class SheetDesignerPage implements HasUnsavedChanges {
     this.takeLayouts(layouts, `the layouts of ${file.name}`, ignored);
   }
 
+  /** The room the work area has for the sheet, inside its padding. */
+  private room(): number {
+    const canvas = this.canvas().nativeElement;
+    const style = getComputedStyle(canvas);
+    const inner =
+      canvas.clientWidth -
+      parseFloat(style.paddingLeft || '0') -
+      parseFloat(style.paddingRight || '0');
+    return inner > 0 ? Math.min(Math.floor(inner), MAX_FIXED_WIDTH) : MAX_FIXED_WIDTH;
+  }
+
+  /** A width for the sheet window within what a window can be and the work area has room for. */
+  private windowWidthWithin(px: number): number {
+    const most = Math.max(MIN_WINDOW_WIDTH, this.room());
+    this.maxWindowWidth.set(most);
+    return Math.round(Math.min(Math.max(px, MIN_WINDOW_WIDTH), most));
+  }
+
+  protected edgeStart(event: PointerEvent): void {
+    if (event.button !== 0) {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    (event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
+    (event.currentTarget as HTMLElement).classList.add('active');
+    this.edgeDrag = { x: event.clientX, width: this.windowWidth() };
+  }
+
+  protected edgeMove(event: PointerEvent): void {
+    if (this.edgeDrag) {
+      this.windowWidth.set(
+        this.windowWidthWithin(this.edgeDrag.width + event.clientX - this.edgeDrag.x),
+      );
+    }
+  }
+
+  protected edgeEnd(event: PointerEvent): void {
+    (event.currentTarget as HTMLElement).classList.remove('active');
+    this.edgeDrag = null;
+  }
+
+  /** The left and right arrows narrow and widen the window by 20 pixels (100 with Shift); Home sets the width it opens at. */
+  protected edgeKey(event: KeyboardEvent): void {
+    const step = event.shiftKey ? 100 : 20;
+    const by: Record<string, number> = { ArrowLeft: -step, ArrowRight: step };
+    if (event.key in by) {
+      this.windowWidth.set(this.windowWidthWithin(this.windowWidth() + by[event.key]));
+    } else if (event.key === 'Home') {
+      this.windowWidth.set(this.windowWidthWithin(WINDOW_WIDTH));
+    } else {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+  }
+
   /** Shows a tab, at the width it is drawn at on the board, with nothing chosen. */
   protected showTab(tab: DesignTab): void {
     if (this.tab() !== tab) {
       this.tab.set(tab);
-      this.width.set(tab === 'panel' ? 'panel' : 'window');
       this.selection.set(new Set());
       this.copied.set(null);
     }

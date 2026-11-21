@@ -193,12 +193,14 @@ columns:
   middle of its row). A double-click on a box's row (or the left and right arrows) folds and unfolds it; a folded box
   shows how many components it holds, and choosing one of them on the sheet unfolds it.
 - **The work area** (middle) draws the real sheet of a made-up character, with a value in every stat and skill, or of
-  a PC or NPC chosen under **Show**, as wide as the sheet window (**Window**), the Sheet section on the board
-  (**Panel**) or the room there is (**Fit**). Drag a component onto another's left or right edge to put it beside it,
-  onto its top or bottom edge to put it above or below it, or into the middle of a box to put it in that box; a bar or
-  a tint shows where it goes. Click a component to choose it (Shift- or Ctrl-click to choose several). The chosen one
-  has a handle on its right edge and one at the bottom: drag them for a fixed width or height, double-click them to go
-  back to filling the room, or to the content's height.
+  a PC or NPC chosen under **Show**, as wide as where the tab's layout is used: the **Panel** tab as wide as the Sheet
+  section on the board, the **Full sheet** tab as wide as the sheet window opens (960 pixels). The full sheet's right
+  edge is the window's: drag it (or focus it and press the left and right arrows) to see the sheet as a wider or
+  narrower window shows it, up to the room there is; a double-click (or Home) goes back to 960. Drag a component onto
+  another's left or right edge to put it beside it, onto its top or bottom edge to put it above or below it, or into
+  the middle of a box to put it in that box; a bar or a tint shows where it goes. Click a component to choose it
+  (Shift- or Ctrl-click to choose several). The chosen one has a handle on its right edge and one at the bottom: drag
+  them for a fixed width or height, double-click them to go back to filling the room, or to the content's height.
 - **Attributes** (right), for the chosen component:
   - **Width**: **Fill** (as wide as its place, the usual), **As its content**, or **Fixed** pixels. In a row,
     **Weight** shares out the row's room among the parts that fill it (2 is as wide as two of 1 and the gap between
