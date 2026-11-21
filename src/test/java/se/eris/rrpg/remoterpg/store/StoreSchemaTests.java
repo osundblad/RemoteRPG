@@ -41,11 +41,7 @@ class StoreSchemaTests {
         for (RowTable<?> table : tables()) {
             List<String> columns = jdbc.queryForList("select column_name from information_schema.columns "
                     + "where table_schema = current_schema() and table_name = ?", String.class, table.name());
-            List<String> expected = new ArrayList<>(table.columns());
-            if (table.name().equals("fog_state")) {
-                expected.add("version"); // the database's, not written
-            }
-            assertThat(columns).as(table.name()).containsExactlyInAnyOrderElementsOf(expected);
+            assertThat(columns).as(table.name()).containsExactlyInAnyOrderElementsOf(table.columns());
         }
     }
 

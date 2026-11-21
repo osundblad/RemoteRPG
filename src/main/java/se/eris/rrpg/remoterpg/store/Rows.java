@@ -101,10 +101,7 @@ public final class Rows {
                           double x, double y, boolean revealed, Instant createdAt) {
     }
 
-    /**
-     * A map's fog state. Its {@code version} column is left out: the database gives it on every write, and nothing
-     * reads it back any more.
-     */
+    /** A map's fog state; equal by the contents of its bitmaps. */
     public record FogStateRow(UUID mapId, byte[] visible, byte[] explored, byte[] seenWalls, byte[] sight,
                               Instant updatedAt) {
 
