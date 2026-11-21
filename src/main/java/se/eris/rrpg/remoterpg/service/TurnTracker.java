@@ -40,9 +40,13 @@ public class TurnTracker {
     private final GameMapRepository maps;
     private final FogService fog;
     private final CampaignStateRepository campaignStates;
+    /** The campaign's tokens as last saved, and their characters' descriptions. */
+    private final TokenCache tokenCache;
 
     public TurnTracker(BoardAccess access, TokenRepository tokens, GameMapRepository maps, FogService fog,
-                       CampaignStateRepository campaignStates) {
+                       CampaignStateRepository campaignStates,
+            TokenCache tokenCache) {
+        this.tokenCache = tokenCache;
         this.access = access;
         this.tokens = tokens;
         this.maps = maps;
@@ -90,7 +94,7 @@ public class TurnTracker {
             boolean changed = countDownStates(token);
             token.setActed(heldBack(token, noAction));
             if (changed || token.isActed() != wasActed) {
-                events.add(BoardEvent.tokenUpdated(mapId, TokenDto.from(tokens.save(token))));
+                events.add(BoardEvent.tokenUpdated(mapId, tokenCache.dto(tokens.save(token))));
             }
         }
         return events;
@@ -136,7 +140,7 @@ public class TurnTracker {
             throw Errors.forbidden("You can only mark your own token");
         }
         token.setActed(cmd.acted());
-        return BoardEvent.tokenUpdated(mapId, TokenDto.from(tokens.save(token)));
+        return BoardEvent.tokenUpdated(mapId, tokenCache.dto(tokens.save(token)));
     }
 
     /**
@@ -164,7 +168,7 @@ public class TurnTracker {
             fog.mapChanged(map);
             tokens.findByMapIdOrderByCreatedAt(mapId).stream()
                     .filter(t -> t.getStates().stream().anyMatch(s -> s.getTurnsLeft() != null))
-                    .forEach(t -> events.add(BoardEvent.tokenUpdated(mapId, TokenDto.from(t))));
+                    .forEach(t -> events.add(BoardEvent.tokenUpdated(mapId, tokenCache.dto(t))));
         }
         if (switchedOn && map.isTurnsEnabled()) {
             Set<UUID> noAction = noActionStates(map);
@@ -172,7 +176,7 @@ public class TurnTracker {
                 if (!token.isActed() && heldBack(token, noAction)) {
                     token.setActed(true);
                     events.removeIf(e -> e.token() != null && e.token().id().equals(token.getId()));
-                    events.add(BoardEvent.tokenUpdated(mapId, TokenDto.from(tokens.save(token))));
+                    events.add(BoardEvent.tokenUpdated(mapId, tokenCache.dto(tokens.save(token))));
                 }
             }
         }
@@ -218,7 +222,7 @@ public class TurnTracker {
                 token.setActed(true);
             }
         }
-        return BoardEvent.tokenUpdated(mapId, TokenDto.from(tokens.save(token)));
+        return BoardEvent.tokenUpdated(mapId, tokenCache.dto(tokens.save(token)));
     }
 
     private static GameMap turnsMap(GameMap map) {
@@ -239,7 +243,7 @@ public class TurnTracker {
             boolean acted = heldBack(token, noAction);
             if (token.isActed() != acted) {
                 token.setActed(acted);
-                events.add(BoardEvent.tokenUpdated(map.getId(), TokenDto.from(tokens.save(token))));
+                events.add(BoardEvent.tokenUpdated(map.getId(), tokenCache.dto(tokens.save(token))));
             }
         }
         return events;

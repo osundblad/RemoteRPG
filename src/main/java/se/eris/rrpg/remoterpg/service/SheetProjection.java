@@ -48,8 +48,12 @@ public class SheetProjection {
 
     private final TokenRepository tokens;
     private final GeneratorService generator;
+    /** The campaign's tokens as last saved, and their characters' descriptions. */
+    private final TokenCache tokenCache;
 
-    public SheetProjection(TokenRepository tokens, GeneratorService generator) {
+    public SheetProjection(TokenRepository tokens, GeneratorService generator,
+            TokenCache tokenCache) {
+        this.tokenCache = tokenCache;
         this.tokens = tokens;
         this.generator = generator;
     }
@@ -69,19 +73,20 @@ public class SheetProjection {
             if (token.getType() == TokenType.PC && token.getOwnerParticipantId() != null) {
                 owners.add(token.getOwnerParticipantId());
             }
-            // A token loaded before the change still has the description it had then.
+            // The description as this change leaves it, for the events (the cache has it once this commits).
             token.setDescription(sheet.getDescription());
             BoardEvent event = setWounds(token, wounds, weapons);
             if (event == null && described) {
-                event = BoardEvent.tokenUpdated(token.getMapId(), TokenDto.from(tokens.save(token)));
+                event = BoardEvent.tokenUpdated(token.getMapId(), tokenCache.dto(tokens.save(token)));
             }
             if (event != null) {
                 tokenEvents.add(event);
             }
         }
         return new CharacterSheets.Change(sessionId,
-                BoardEvent.sheetChanged(dto(campaign, characterId, characterTokens, sheet, true)),
-                BoardEvent.sheetChanged(dto(campaign, characterId, characterTokens, sheet, false)), owners, tokenEvents);
+                BoardEvent.sheetChanged(dto(campaign, characterId, tokenIds(characterTokens), sheet, true)),
+                BoardEvent.sheetChanged(dto(campaign, characterId, tokenIds(characterTokens), sheet, false)), owners,
+                tokenEvents);
     }
 
     /** Puts the wounds and weapons on the token, saved; the event when they changed, else null. */
@@ -93,7 +98,7 @@ public class SheetProjection {
         token.getWounds().addAll(wounds);
         token.getWeapons().clear();
         token.getWeapons().addAll(weapons);
-        return BoardEvent.tokenUpdated(token.getMapId(), TokenDto.from(tokens.save(token)));
+        return BoardEvent.tokenUpdated(token.getMapId(), tokenCache.dto(tokens.save(token)));
     }
 
     /**
@@ -150,16 +155,19 @@ public class SheetProjection {
 
     /** The sheet of a character as the GM ({@code gm}) or a player sees it; see the other {@code dto}. */
     CharacterSheetDto dto(SheetCampaign campaign, UUID characterId, CharacterSheet sheet, boolean gm) {
-        return dto(campaign, characterId, tokens.findByCharacterId(characterId), sheet, gm);
+        return dto(campaign, characterId, tokenIds(tokens.findByCharacterId(characterId)), sheet, gm);
+    }
+
+    private static List<UUID> tokenIds(List<Token> characterTokens) {
+        return characterTokens.stream().map(Token::getId).toList();
     }
 
     /**
      * The sheet of a character with these tokens as the GM ({@code gm}) or a player sees it: only the GM gets the held
      * experience.
      */
-    CharacterSheetDto dto(SheetCampaign campaign, UUID characterId, List<Token> characterTokens, CharacterSheet sheet,
+    CharacterSheetDto dto(SheetCampaign campaign, UUID characterId, List<UUID> tokenIds, CharacterSheet sheet,
                           boolean gm) {
-        List<UUID> tokenIds = characterTokens.stream().map(Token::getId).toList();
         if (sheet == null) {
             return CharacterSheetDto.empty(characterId, tokenIds);
         }

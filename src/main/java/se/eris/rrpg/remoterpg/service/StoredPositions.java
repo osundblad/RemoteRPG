@@ -29,9 +29,13 @@ public class StoredPositions {
     private final TokenRepository tokens;
     private final MapObjectRepository objects;
     private final NoteRepository notes;
+    /** The campaign's tokens as last saved, and their characters' descriptions. */
+    private final TokenCache tokenCache;
 
     public StoredPositions(GameMapRepository maps, TokenRepository tokens, MapObjectRepository objects,
-                           NoteRepository notes) {
+                           NoteRepository notes,
+            TokenCache tokenCache) {
+        this.tokenCache = tokenCache;
         this.maps = maps;
         this.tokens = tokens;
         this.objects = objects;
@@ -47,8 +51,8 @@ public class StoredPositions {
             return null;
         }
         return switch (kind) {
-            case TOKEN -> tokens.findByIdAndMapId(itemId, mapId)
-                    .map(token -> BoardEvent.tokenMoved(mapId, TokenDto.from(token), true)).orElse(null);
+            case TOKEN -> tokenCache.token(sessionId, mapId, itemId)
+                    .map(token -> BoardEvent.tokenMoved(mapId, token, true)).orElse(null);
             case OBJECT -> objects.findByIdAndMapId(itemId, mapId)
                     .map(object -> BoardEvent.objectMoved(mapId, MapObjectDto.from(object), true)).orElse(null);
             case NOTE -> notes.findByIdAndMapId(itemId, mapId)

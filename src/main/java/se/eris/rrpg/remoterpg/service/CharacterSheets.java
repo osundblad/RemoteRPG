@@ -26,6 +26,7 @@ import se.eris.rrpg.remoterpg.dto.SetExperienceRequest;
 import se.eris.rrpg.remoterpg.dto.SetStatModifierRequest;
 import se.eris.rrpg.remoterpg.dto.SheetGearRequest;
 import se.eris.rrpg.remoterpg.dto.SheetInput;
+import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.repository.CharacterSheetRepository;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.repository.TokenRepository;
@@ -84,9 +85,13 @@ public class CharacterSheets {
     /** To read a character's tokens again once their sheet is locked (see {@link #lockSheet}). */
     @PersistenceContext
     private EntityManager entityManager;
+    /** The campaign's tokens as last saved, and their characters' descriptions. */
+    private final TokenCache tokenCache;
 
     public CharacterSheets(CharacterSheetRepository sheets, GameSessionRepository sessions, TokenRepository tokens,
-                           CampaignGears campaignGears, SheetCampaigns campaigns, SheetProjection projection) {
+                           CampaignGears campaignGears, SheetCampaigns campaigns, SheetProjection projection,
+            TokenCache tokenCache) {
+        this.tokenCache = tokenCache;
         this.sheets = sheets;
         this.sessions = sessions;
         this.tokens = tokens;
@@ -107,13 +112,13 @@ public class CharacterSheets {
     @Transactional(readOnly = true)
     public List<CharacterSheetDto> visible(ParticipantPrincipal actor, UUID sessionId) {
         Authorization.requireMember(actor, sessionId);
-        Map<UUID, List<Token>> byCharacter = new HashMap<>();
+        Map<UUID, List<UUID>> byCharacter = new HashMap<>();
         Set<UUID> allowed = new HashSet<>();
-        for (Token token : tokens.findBySessionId(sessionId)) {
-            byCharacter.computeIfAbsent(token.getCharacterId(), _ -> new ArrayList<>()).add(token);
-            if (actor.isGm() || (token.getType() == TokenType.PC
-                    && actor.participantId().equals(token.getOwnerParticipantId()))) {
-                allowed.add(token.getCharacterId());
+        for (TokenDto token : tokenCache.all(sessionId)) {
+            byCharacter.computeIfAbsent(token.characterId(), _ -> new ArrayList<>()).add(token.id());
+            if (actor.isGm() || (token.type() == TokenType.PC
+                    && actor.participantId().equals(token.ownerParticipantId()))) {
+                allowed.add(token.characterId());
             }
         }
         SheetCampaign campaign = campaigns.load(sessionId);

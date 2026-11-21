@@ -108,11 +108,15 @@ public class FogService {
     private final CoalescingRunner<UUID> recalculations;
     /** Loads what the cache misses: a read-only transaction, or the caller's own. */
     private final TransactionTemplate readOnly;
+    /** The campaign's tokens as last saved, and their characters' descriptions. */
+    private final TokenCache tokenCache;
 
     public FogService(GameMapRepository maps, FogStateRepository states, WallRepository walls,
                       TokenRepository tokens, StrokeRepository strokes, MapObjectRepository objects,
                       ApplicationEventPublisher events, PlatformTransactionManager transactions,
-                      @Qualifier("fogExecutor") Executor fogExecutor) {
+                      @Qualifier("fogExecutor") Executor fogExecutor,
+            TokenCache tokenCache) {
+        this.tokenCache = tokenCache;
         this.maps = maps;
         this.states = states;
         this.walls = walls;
@@ -525,7 +529,7 @@ public class FogService {
             boolean is = after.tokenVisible(token.getType(), token.isRevealed(), token.getX(), token.getY());
             if (!was && is) {
                 // Fog updates are only sent to players, who never see the character id.
-                revealedTokens.add(TokenDto.from(token).redacted(hideStateTurns));
+                revealedTokens.add(tokenCache.dto(token).redacted(hideStateTurns));
             } else if (was && !is) {
                 hiddenTokens.add(token.getId());
             }

@@ -60,9 +60,13 @@ public class MapService {
     private final StoredImageRepository images;
     private final FogService fog;
     private final CharacterSheets sheets;
+    /** The campaign's tokens as last saved, and their characters' descriptions. */
+    private final TokenCache tokenCache;
 
     public MapService(GameMapRepository maps, BoardAccess access, StoredImageRepository images, FogService fog,
-                      CharacterSheets sheets) {
+                      CharacterSheets sheets,
+            TokenCache tokenCache) {
+        this.tokenCache = tokenCache;
         this.sheets = sheets;
         this.maps = maps;
         this.access = access;
@@ -363,6 +367,7 @@ public class MapService {
         maps.flush();
         sheets.deleteOrphans(sessionId);
         fog.removeMaps(List.of(mapId));
+        tokenCache.changed(sessionId); // its tokens went by the database's cascade, unseen by the entity listener
         return BoardEvent.mapRemoved(mapId, revealed);
     }
 

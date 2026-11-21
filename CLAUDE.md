@@ -40,11 +40,11 @@ features as users see them.
 
 ## One instance
 
-The server keeps state in its own memory: the STOMP simple broker and its subscriptions, the fog cache, undo, dice
-logs, presence, the throttles, the drags under way (`DragSnapshots`, `UnfinishedDrags`), the open sockets and the
-per-campaign ordering (`CampaignOrder`). So only one instance may run against a database, and all of that starts empty
-after a restart (clients reconnect and reload). Running more would need a STOMP broker relay, a shared cache and lock,
-and a cluster-wide signal for closing sockets.
+The server keeps state in its own memory: the STOMP simple broker and its subscriptions, the fog cache, the cache of
+each campaign's tokens and descriptions (`TokenCache`), undo, dice logs, presence, the throttles, the drags under way
+(`DragSnapshots`, `UnfinishedDrags`), the open sockets and the per-campaign ordering (`CampaignOrder`). So only one
+instance may run against a database, and all of that starts empty after a restart (clients reconnect and reload).
+Running more would need a STOMP broker relay, a shared cache and lock, and a cluster-wide signal for closing sockets.
 
 ## Development data
 

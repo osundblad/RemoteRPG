@@ -62,11 +62,15 @@ public class UndoService {
     /** Puts deleted entities back with their own ids (see {@link #restore}). */
     @PersistenceContext
     private EntityManager entityManager;
+    /** The campaign's tokens as last saved, and their characters' descriptions. */
+    private final TokenCache tokenCache;
 
     public UndoService(BoardAccess access, TokenRepository tokens, StrokeRepository strokes,
                        GameSessionRepository sessions, WallRepository walls, NoteRepository notes,
                        MapObjectRepository objects, FogService fog, CharacterSheets sheets,
-                       CampaignStateRepository states, ParticipantRepository participants, UndoStash undo) {
+                       CampaignStateRepository states, ParticipantRepository participants, UndoStash undo,
+            TokenCache tokenCache) {
+        this.tokenCache = tokenCache;
         this.access = access;
         this.tokens = tokens;
         this.strokes = strokes;
@@ -120,8 +124,11 @@ public class UndoService {
         kept.sheets.forEach(sheets::restore);
         leaveOutWhatIsGone(sessionId, backTokens);
         for (Token token : backTokens) {
+            // its sheet, if it comes back too, is not committed yet: its description is taken from it
+            kept.sheets.stream().filter(s -> s.getCharacterId().equals(token.getCharacterId())).findFirst()
+                    .ifPresent(s -> token.setDescription(s.getDescription()));
             entityManager.persist(token);
-            events.add(BoardEvent.tokenAdded(mapId, TokenDto.from(token)));
+            events.add(BoardEvent.tokenAdded(mapId, tokenCache.dto(token)));
         }
         for (MapObject object : backObjects) {
             entityManager.persist(object);

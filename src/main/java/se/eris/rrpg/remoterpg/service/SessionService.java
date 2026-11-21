@@ -98,6 +98,8 @@ public class SessionService {
     private final SheetLayouts sheetLayouts;
     private final AppUserRepository users;
     private final Users userService;
+    /** The campaign's tokens as last saved, and their characters' descriptions. */
+    private final TokenCache tokenCache;
 
     public SessionService(GameSessionRepository sessions, ParticipantRepository participants,
                           TokenRepository tokens, StrokeRepository strokes, GameMapRepository maps,
@@ -105,7 +107,9 @@ public class SessionService {
                           StoredImageRepository images, FogService fog, PresenceService presence,
                           CampaignStates campaignStates, HitLocations hitLocations, CampaignStats campaignStats,
                           CampaignSkills campaignSkills, CampaignGears campaignGears, DiceRolls diceRolls,
-                          AppUserRepository users, Users userService, SheetLayouts sheetLayouts) {
+                          AppUserRepository users, Users userService, SheetLayouts sheetLayouts,
+            TokenCache tokenCache) {
+        this.tokenCache = tokenCache;
         this.userService = userService;
         this.sheetLayouts = sheetLayouts;
         this.diceRolls = diceRolls;
@@ -239,6 +243,7 @@ public class SessionService {
         sessions.delete(session);
         sessions.flush();
         fog.removeMaps(mapIds);
+        tokenCache.deleted(sessionId);
         presence.removeSession(sessionId);
         diceRolls.forget(sessionId);
         sheetLayouts.forget(sessionId);
@@ -476,7 +481,7 @@ public class SessionService {
         List<BoardEvent> events = new ArrayList<>();
         for (Token token : tokens.findByOwnerParticipantId(participantId)) {
             token.setOwnerParticipantId(null);
-            events.add(BoardEvent.tokenUpdated(token.getMapId(), TokenDto.from(tokens.save(token))));
+            events.add(BoardEvent.tokenUpdated(token.getMapId(), tokenCache.dto(tokens.save(token))));
         }
         ParticipantDto removed = participantDto(member, Presence.DISCONNECTED, session);
         participants.delete(member);
@@ -707,9 +712,9 @@ public class SessionService {
                 AreaDto.from(map.getPcArea()),
                 AreaDto.from(map.getNpcArea()),
                 AreaDto.from(map.getObjectArea()),
-                tokens.findByMapIdOrderByCreatedAt(mapId).stream()
-                        .filter(t -> seesAll || known.tokenVisible(t.getType(), t.isRevealed(), t.getX(), t.getY()))
-                        .map(t -> seesAll ? TokenDto.from(t) : TokenDto.from(t).redacted(map.isStateTurnsGmOnly())).toList(),
+                tokenCache.onMap(map.getSessionId(), mapId).stream()
+                        .filter(t -> seesAll || known.tokenVisible(t.type(), t.revealed(), t.x(), t.y()))
+                        .map(t -> seesAll ? t : t.redacted(map.isStateTurnsGmOnly())).toList(),
                 strokes.findByMapIdOrderByCreatedAt(mapId).stream()
                         .map(StrokeDto::from)
                         .filter(s -> known.strokeVisible(s.playerDrawn(), s.points()))

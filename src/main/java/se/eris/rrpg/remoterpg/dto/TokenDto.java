@@ -24,8 +24,9 @@ public record TokenDto(UUID id, TokenType type, String label, String description
                 characterId, rotation, acted, states, List.of(), List.of());
     }
 
-    public static TokenDto from(Token t) {
-        String description = t.getDescription() == null ? "" : t.getDescription();
+    /** The token with its character's description (null: none), which tokens do not keep (see TokenCache). */
+    public static TokenDto from(Token t, String description) {
+        description = description == null ? "" : description;
         return new TokenDto(t.getId(), t.getType(), t.getLabel(), description, t.getX(), t.getY(), t.getColor(),
                 t.getOwnerParticipantId(), t.getImageId(), t.getVisionRadius(), t.isRevealed(), t.getCharacterId(),
                 t.getRotation(), t.isActed(), t.getStates().stream().map(TokenStateDto::from).toList(),

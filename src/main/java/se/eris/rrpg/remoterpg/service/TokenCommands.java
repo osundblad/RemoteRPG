@@ -50,10 +50,14 @@ public class TokenCommands {
     /** What was deleted lately, for its deleter to put back. */
     private final DragSnapshots drags;
     private final UndoStash undo;
+    /** The campaign's tokens as last saved, and their characters' descriptions. */
+    private final TokenCache tokenCache;
 
     public TokenCommands(BoardAccess access, TokenRepository tokens, StoredImageRepository images,
                          GameSessionRepository sessions, FogService fog, CharacterSheets sheets, UndoStash undo,
-                         DragSnapshots drags) {
+                         DragSnapshots drags,
+            TokenCache tokenCache) {
+        this.tokenCache = tokenCache;
         this.drags = drags;
         this.access = access;
         this.tokens = tokens;
@@ -114,7 +118,7 @@ public class TokenCommands {
         if (type == TokenType.PC) {
             fog.autoRecalculate(mapId);
         }
-        return BoardEvent.tokenAdded(mapId, TokenDto.from(token));
+        return BoardEvent.tokenAdded(mapId, tokenCache.dto(token));
     }
 
     /** Distance in board pixels between copies placed in one go, so they do not land on top of each other. */
@@ -159,8 +163,8 @@ public class TokenCommands {
                 requireCoordinate(p.y());
             });
         }
-        List<Token> here = tokens.findByMapIdOrderByCreatedAt(mapId);
-        Set<UUID> present = here.stream().map(Token::getCharacterId).collect(Collectors.toCollection(HashSet::new));
+        List<TokenDto> here = tokenCache.onMap(sessionId, mapId);
+        Set<UUID> present = here.stream().map(TokenDto::characterId).collect(Collectors.toCollection(HashSet::new));
         List<Token> sources = tokens.findAllById(ids).stream()
                 .filter(t -> t.getSessionId().equals(sessionId) && !t.getMapId().equals(mapId))
                 .sorted(Comparator.comparingInt(t -> ids.indexOf(t.getId())))
@@ -183,7 +187,7 @@ public class TokenCommands {
                     new TokenWound(w.getName(), w.getCurrentHp(), w.getMaxHp())));
             source.getWeapons().forEach(w -> copy.getWeapons().add(
                     new TokenWeapon(w.getName(), w.getStats())));
-            events.add(BoardEvent.tokenAdded(mapId, TokenDto.from(tokens.save(copy))));
+            events.add(BoardEvent.tokenAdded(mapId, tokenCache.dto(tokens.save(copy))));
         }
         if (sources.stream().anyMatch(t -> t.getType() == TokenType.PC)) {
             fog.autoRecalculate(mapId);
@@ -219,7 +223,7 @@ public class TokenCommands {
             }
         }
         // In-flight drag updates are only relayed; mutating the managed entity would flush them to the database.
-        TokenDto checked = TokenDto.from(token);
+        TokenDto checked = tokenCache.dto(token);
         if (cmd.done()) {
             drags.forget(actor, token.getId());
         } else {
@@ -249,12 +253,12 @@ public class TokenCommands {
         UUID owner = access.requireOwner(sessionId, cmd.ownerParticipantId());
         token.setOwnerParticipantId(owner);
         List<BoardEvent> events = new ArrayList<>();
-        events.add(BoardEvent.tokenUpdated(mapId, TokenDto.from(tokens.save(token))));
+        events.add(BoardEvent.tokenUpdated(mapId, tokenCache.dto(tokens.save(token))));
         for (Token copy : tokens.findByCharacterId(token.getCharacterId())) {
             if (!copy.getId().equals(token.getId()) && copy.getSessionId().equals(sessionId)
                     && copy.getType() == TokenType.PC && !Objects.equals(copy.getOwnerParticipantId(), owner)) {
                 copy.setOwnerParticipantId(owner);
-                events.add(BoardEvent.tokenUpdated(copy.getMapId(), TokenDto.from(tokens.save(copy))));
+                events.add(BoardEvent.tokenUpdated(copy.getMapId(), tokenCache.dto(tokens.save(copy))));
             }
         }
         return events;
@@ -285,7 +289,7 @@ public class TokenCommands {
         token.setLabel(label);
         token.setColor(cmd.color());
         token.setImageId(cmd.imageId());
-        return BoardEvent.tokenUpdated(mapId, TokenDto.from(tokens.save(token)));
+        return BoardEvent.tokenUpdated(mapId, tokenCache.dto(tokens.save(token)));
     }
 
     /** The GM may remove any token; a player only one they own, and only while players may add tokens. */
@@ -335,7 +339,7 @@ public class TokenCommands {
             throw Errors.badRequest("Only NPC tokens can be hidden from the players");
         }
         token.setRevealed(cmd.revealed());
-        return BoardEvent.tokenUpdated(mapId, TokenDto.from(tokens.save(token)));
+        return BoardEvent.tokenUpdated(mapId, tokenCache.dto(tokens.save(token)));
     }
 
     public BoardEvent setVision(ParticipantPrincipal actor, UUID sessionId, UUID mapId, SetVisionCommand cmd) {
@@ -351,6 +355,6 @@ public class TokenCommands {
         token.setVisionRadius(cmd.visionRadius());
         Token saved = tokens.save(token);
         fog.autoRecalculate(mapId);
-        return BoardEvent.tokenUpdated(mapId, TokenDto.from(saved));
+        return BoardEvent.tokenUpdated(mapId, tokenCache.dto(saved));
     }
 }

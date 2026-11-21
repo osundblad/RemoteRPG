@@ -7,6 +7,7 @@ import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.dto.RollCommand;
 import se.eris.rrpg.remoterpg.dto.RollDto;
+import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.repository.GameMapRepository;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.repository.TokenRepository;
@@ -40,8 +41,12 @@ public class DiceRolls {
     private final TokenRepository tokens;
     private final IntUnaryOperator random;
     private final ConcurrentMap<UUID, Deque<RollDto>> logs = new ConcurrentHashMap<>();
+    /** The campaign's tokens as last saved, and their characters' descriptions. */
+    private final TokenCache tokenCache;
 
-    public DiceRolls(ParticipantRepository participants, GameMapRepository maps, TokenRepository tokens) {
+    public DiceRolls(ParticipantRepository participants, GameMapRepository maps, TokenRepository tokens,
+            TokenCache tokenCache) {
+        this.tokenCache = tokenCache;
         this.participants = participants;
         this.maps = maps;
         this.tokens = tokens;
@@ -70,7 +75,7 @@ public class DiceRolls {
         List<RollDto.PcRoll> pcs = List.of();
         if (cmd.rollsForPcs()) {
             pcs = pcsOn(actor, sessionId, cmd.mapId()).stream()
-                    .map(token -> new RollDto.PcRoll(token.getId(), token.getLabel(), dice.roll(random).rolls()))
+                    .map(token -> new RollDto.PcRoll(token.id(), token.label(), dice.roll(random).rolls()))
                     .toList();
         } else {
             results = dice.roll(random).rolls();
@@ -97,14 +102,14 @@ public class DiceRolls {
     }
 
     /** The PC tokens on a map of the campaign, sorted by name; only the GM rolls for them all. */
-    private List<Token> pcsOn(ParticipantPrincipal actor, UUID sessionId, UUID mapId) {
+    private List<TokenDto> pcsOn(ParticipantPrincipal actor, UUID sessionId, UUID mapId) {
         Authorization.requireGm(actor);
         if (mapId == null || maps.findByIdAndSessionId(mapId, sessionId).isEmpty()) {
             throw Errors.badRequest("Choose a map to roll for its PCs");
         }
-        List<Token> pcs = tokens.findByMapIdOrderByCreatedAt(mapId).stream()
-                .filter(token -> token.getType() == TokenType.PC)
-                .sorted(Comparator.comparing(Token::getLabel, String.CASE_INSENSITIVE_ORDER))
+        List<TokenDto> pcs = tokenCache.onMap(sessionId, mapId).stream()
+                .filter(token -> token.type() == TokenType.PC)
+                .sorted(Comparator.comparing(TokenDto::label, String.CASE_INSENSITIVE_ORDER))
                 .toList();
         if (pcs.isEmpty()) {
             throw Errors.badRequest("There are no PCs on this map to roll for");

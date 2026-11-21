@@ -11,11 +11,11 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.OrderColumn;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.hibernate.annotations.DynamicUpdate;
-import org.hibernate.annotations.Formula;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -53,10 +53,11 @@ public class Token extends NewEntity {
     private String label;
 
     /**
-     * Its character's description, read from the {@link CharacterSheet} (null without one); never saved with the token.
-     * Code that changes the description, or makes a token, sets it here too, for the events it sends.
+     * Its character's description when code that changes it, or makes the token, sets it here for the events it sends;
+     * null otherwise, when {@code TokenCache} gives the description as last saved. Never saved with the token: it is
+     * the character's, kept on its {@link CharacterSheet}.
      */
-    @Formula("(select cs.description from character_sheet cs where cs.character_id = character_id)")
+    @Transient
     private String description;
 
     @Column(nullable = false)

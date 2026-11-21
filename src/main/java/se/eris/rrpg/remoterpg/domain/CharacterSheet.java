@@ -11,6 +11,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.OrderColumn;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -51,10 +52,6 @@ public class CharacterSheet {
     /** The {@link HitLocationTable} the character's hit locations come from; null: the campaign's first. */
     private UUID hitLocationTableId;
 
-    /** Markdown about the character, shown on all its tokens to everybody who sees one. */
-    @Column(nullable = false)
-    private String description = "";
-
     /**
      * The sheet file (or edit) last put on the sheet, as JSON, so values the campaign had no stat or hit location for
      * then can be used when it gets them; null for none.
@@ -66,8 +63,8 @@ public class CharacterSheet {
     private List<StatValue> stats = new ArrayList<>();
 
     /**
-     * What needs no index or foreign key, as JSON in one column: the skills, the gear and the values of the
-     * campaign's sheet fields (see {@link SheetData}).
+     * What needs no index or foreign key, as JSON in one column: the description, the skills, the gear and the
+     * values of the campaign's sheet fields (see {@link SheetData}).
      */
     @Convert(converter = SheetDataConverter.class)
     private SheetData data = SheetData.EMPTY;
@@ -88,6 +85,33 @@ public class CharacterSheet {
 
     public void setGear(List<SheetGear> gear) {
         data = data.withGear(gear);
+    }
+
+    /**
+     * Markdown about the character, shown on all its tokens to everybody who sees one ("" for none; kept in
+     * {@link #getData() data}).
+     */
+    public String getDescription() {
+        return data.description();
+    }
+
+    public void setDescription(String description) {
+        String now = description == null ? "" : description;
+        if (!now.equals(data.description())) {
+            descriptionChanged = true;
+        }
+        data = data.withDescription(now);
+    }
+
+    /**
+     * Whether the description changed since the sheet was loaded, so the tokens' cached descriptions must go (see
+     * TokenCache); never saved.
+     */
+    @Transient
+    private boolean descriptionChanged;
+
+    public boolean descriptionChanged() {
+        return descriptionChanged;
     }
 
     @ElementCollection

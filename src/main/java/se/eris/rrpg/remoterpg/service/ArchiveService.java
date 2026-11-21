@@ -142,6 +142,8 @@ public class ArchiveService {
     private final EntityManager entityManager;
     private final JsonMapper json;
     private final JsonMapper json5;
+    /** The campaign's tokens as last saved, and their characters' descriptions. */
+    private final TokenCache tokenCache;
 
     public ArchiveService(SessionService sessionService, GameSessionRepository sessions,
                           ParticipantRepository participants, GameMapRepository maps, TokenRepository tokens,
@@ -150,7 +152,9 @@ public class ArchiveService {
                           CampaignStates campaignStates, HitLocations hitLocations, CampaignStats campaignStats,
                           CharacterSheets characterSheets, SheetArchive sheetArchive,
                           CampaignSkills campaignSkills, CampaignGears campaignGears,
-                          EntityManager entityManager, JsonMapper json, SheetLayouts sheetLayouts) {
+                          EntityManager entityManager, JsonMapper json, SheetLayouts sheetLayouts,
+            TokenCache tokenCache) {
+        this.tokenCache = tokenCache;
         this.sheetLayouts = sheetLayouts;
         this.campaignGears = campaignGears;
         this.campaignSkills = campaignSkills;
@@ -330,7 +334,8 @@ public class ArchiveService {
                 map.getSortOrder(),
                 map.getCreatedAt(),
                 tokens.findByMapIdOrderByCreatedAt(mapId).stream()
-                        .map(t -> new TokenEntry(t.getType(), t.getLabel(), t.getDescription(), t.getX(), t.getY(),
+                        .map(t -> new TokenEntry(t.getType(), t.getLabel(),
+                                tokenCache.descriptionOf(t.getSessionId(), t.getCharacterId()), t.getX(), t.getY(),
                                 t.getColor(), t.getImageId(), t.getVisionRadius(), t.getCreatedAt(), t.isRevealed(),
                                 t.getCharacterId(), t.getRotation(), t.isActed(), t.getStates().stream()
                                 .map(s -> new TokenStateEntry(stateNames.get(s.getStateId()), s.getTurnsLeft()))
