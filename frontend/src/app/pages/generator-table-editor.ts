@@ -117,7 +117,10 @@ const RESULT = /^[^[\]]*(\[[\p{L}\p{N}_]+\][^[\]]*)*$/u;
             (input)="emit({ attributes: parseAttributes(typed('attributes', $event)) })"
             (blur)="left('attributes')"
           ></textarea>
-          <span class="hint">One per line, name: values. Added to every result of the table.</span>
+          <span class="hint"
+            >One per line, name: values, separated by commas. A value with a comma of its own goes
+            in double quotes: "1d6, fire". Added to every result of the table.</span
+          >
         </label>
       </div>
     }
@@ -289,7 +292,8 @@ const RESULT = /^[^[\]]*(\[[\p{L}\p{N}_]+\][^[\]]*)*$/u;
                   (blur)="left(i + ':attributes')"
                 ></textarea>
                 <span class="hint"
-                  >One per line, name: values. Collected along the tables rolled.</span
+                  >One per line, name: values, separated by commas. A value with a comma of its own
+                  goes in double quotes: "1d6, fire". Collected along the tables rolled.</span
                 >
               </label>
               <label class="extra">

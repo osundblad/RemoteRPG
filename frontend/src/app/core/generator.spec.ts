@@ -151,6 +151,25 @@ describe('generator table helpers', () => {
     expect(withType(weighted, 'weight')).toBe(weighted);
   });
 
+  it('keeps the commas of expressions, rolls and parentheses inside their attribute value', () => {
+    expect(parseAttributes('damage: ${nd(2, 6)}, $[loot a, b], clamp(v, 1, 9), fire')).toEqual({
+      damage: ['${nd(2, 6)}', '$[loot a, b]', 'clamp(v, 1, 9)', 'fire'],
+    });
+  });
+
+  it('writes a value with a comma of its own in quotes, and reads it back as it was', () => {
+    const attributes = {
+      damage: ['1d6, fire', '${nd(2, 6)}', 'say "hi"', '"quoted"', ' padded ', 'plain'],
+    };
+
+    const text = formatAttributes(attributes);
+
+    expect(text).toBe(
+      'damage: "1d6, fire", ${nd(2, 6)}, say "hi", """quoted""", " padded ", plain',
+    );
+    expect(parseAttributes(text)).toEqual(attributes);
+  });
+
   it('reads and writes the text form of attributes and pairs', () => {
     const attributes = parseAttributes('type: weapon, blade\n\nnote: Time: 3 years\n: lost');
     expect(attributes).toEqual({ type: ['weapon', 'blade'], note: ['Time: 3 years'] });
