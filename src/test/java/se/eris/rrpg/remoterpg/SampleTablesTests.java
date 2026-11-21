@@ -55,7 +55,8 @@ class SampleTablesTests {
 
     @Test
     void listsTheSampleSetsOfTheSystemsThatHaveTables() {
-        // systems/Drakar & Demoner/tables: four tables (.json, .json5) and two forms (.yaml); RuneQuest has none yet.
+        // systems/Drakar & Demoner/tables: four tables (.json) and two forms (.yaml, in its forms folder); RuneQuest has
+        // none yet.
         assertThat(samples.list(gm)).containsExactly(new SampleSetDto(DND, 4, 2));
     }
 

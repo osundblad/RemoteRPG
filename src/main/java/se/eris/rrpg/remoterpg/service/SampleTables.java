@@ -22,14 +22,15 @@ import java.util.TreeMap;
 
 /**
  * The sample tables and forms that come with the app: those of each system in the source's {@code systems/} folder
- * ({@code systems/<system>/tables}), built into the jar under {@code samples/} (see pom.xml). A game master starts an
+ * ({@code systems/<system>/tables}, and folders in it such as {@code tables/forms}), built into the jar under
+ * {@code samples/} (see pom.xml). A file in a folder is added by its own name, as an upload of it would be. A game master starts an
  * empty table project from them; they are added as uploaded files are.
  */
 @Component
 public class SampleTables {
 
     private static final Logger LOG = LoggerFactory.getLogger(SampleTables.class);
-    private static final String PATTERN = "classpath*:samples/*/tables/*";
+    private static final String PATTERN = "classpath*:samples/*/tables/**";
     private static final String TABLES_FOLDER = "/tables/";
 
     /** The files of each system, by system and then file name, both in name order. */
@@ -83,9 +84,13 @@ public class SampleTables {
                         StandardCharsets.UTF_8);
                 int tables = path.lastIndexOf(TABLES_FOLDER);
                 String system = path.substring(path.lastIndexOf('/', tables - 1) + 1, tables);
-                String fileName = path.substring(tables + TABLES_FOLDER.length());
-                if (fileName.isEmpty() || fileName.contains("/")) {
+                String inTables = path.substring(tables + TABLES_FOLDER.length());
+                if (inTables.isEmpty() || inTables.endsWith("/")) {
                     continue; // a folder, as a jar lists them too
+                }
+                String fileName = inTables.substring(inTables.lastIndexOf('/') + 1);
+                if (fileName.startsWith(".")) {
+                    continue; // e.g. a .DS_Store
                 }
                 try (var in = resource.getInputStream()) {
                     sets.computeIfAbsent(system, _ -> new TreeMap<>()).put(fileName, in.readAllBytes());

@@ -760,14 +760,27 @@ class GeneratorTests {
                 });
     }
 
+    /**
+     * Without a strength no weapon is left out: the heavy ones (STY 13 or more) come up too, as they would not if a
+     * missing strength counted as 0. They are about an eighth of the table's weight, so 200 rolls without one would
+     * happen about once in 10^11 runs; the common weapons weigh far more than the rare ones, so not every weapon comes
+     * up in a few hundred rolls.
+     */
     @Test
     void withoutStrengthEveryMeleeWeaponCanComeUp() {
         GeneratorProjectDto p = project("Any strength", false);
         generator.upload(aliceGm, alice, p.id(), Map.of("närstridsvapen.json",
                 readBytes(DATA.resolve("Drakar & Demoner", "tables", "närstridsvapen.json"))), false);
 
-        assertThat(generator.roll(aliceGm, alice, p.id(), new GeneratorRollRequest("närstridsvapen", 100, List.of()))
-                .stream().map(GeneratorRollResultDto::result).distinct().count()).isGreaterThan(15);
+        List<GeneratorRollResultDto> rolls = new ArrayList<>(); // 100 at a time, the most one request rolls
+        for (int i = 0; i < 2; i++) {
+            rolls.addAll(generator.roll(aliceGm, alice, p.id(),
+                    new GeneratorRollRequest("närstridsvapen", 100, List.of())));
+        }
+
+        assertThat(rolls).anySatisfy(roll ->
+                assertThat(Integer.parseInt(roll.attributes().get("sty_krav").getFirst())).isGreaterThanOrEqualTo(13));
+        assertThat(rolls.stream().map(GeneratorRollResultDto::result).distinct().count()).isGreaterThan(1);
     }
 
     private static byte[] readBytes(Path path) {
