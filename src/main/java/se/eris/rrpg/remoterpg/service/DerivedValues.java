@@ -101,11 +101,21 @@ public final class DerivedValues {
      */
     public static List<CharacterSheetDto.Value> of(List<DerivedValue> derived, List<CampaignStat> stats,
                                                    CharacterSheet sheet, Supplier<List<Table>> tables) {
+        return of(derived, stats, sheet, tables, new RollBudget.Output());
+    }
+
+    /**
+     * {@link #of(List, List, CharacterSheet, Supplier)} with every roll the sheet's values make sharing {@code output}
+     * (another time limit or clock, for tests).
+     */
+    static List<CharacterSheetDto.Value> of(List<DerivedValue> derived, List<CampaignStat> stats,
+                                            CharacterSheet sheet, Supplier<List<Table>> tables,
+                                            RollBudget.Output output) {
         if (derived.isEmpty()) {
             return List.of();
         }
         VariableContext variables = variables(stats, sheet);
-        DiceExpression.TableRoller roller = roller(memoized(tables));
+        DiceExpression.TableRoller roller = roller(memoized(tables), output);
         List<CharacterSheetDto.Value> values = new ArrayList<>(derived.size());
         for (DerivedValue d : derived) {
             try {
@@ -144,9 +154,11 @@ public final class DerivedValues {
                 byName.getOrDefault(match.group(1).strip().toLowerCase(Locale.ROOT), match.group())));
     }
 
-    /** Rolls {@code $[...]} as forms do: the tag's parameters and {@code name=expression} variables, then the part. */
-    private static DiceExpression.TableRoller roller(Supplier<List<Table>> tables) {
-        RollBudget.Output output = new RollBudget.Output(); // shared by every roll the sheet's values make
+    /**
+     * Rolls {@code $[...]} as forms do: the tag's parameters and {@code name=expression} variables, then the part.
+     * Every roll the sheet's values make shares {@code output}, and its time limit is checked before each variable.
+     */
+    private static DiceExpression.TableRoller roller(Supplier<List<Table>> tables, RollBudget.Output output) {
         return new DiceExpression.TableRoller() {
             @Override
             public String roll(String tag, VariableContext variables) {

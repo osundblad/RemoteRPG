@@ -166,6 +166,28 @@ class DerivedValuesTests {
             assertThat(of(sheet(13, 0, 13), "$[ingen]").getFirst().error()).contains("ingen");
         }
 
+        /**
+         * The variables of one tag, each worked out before the table is rolled, stop once the time is up: on a clock
+         * that moves on a nanosecond each time it is read, as time goes by while the work goes on.
+         */
+        @Test
+        void aRollsVariablesStopOnceItsTimeIsUp() {
+            String manyVariables = "$[bonus " + java.util.stream.IntStream.rangeClosed(1, 30)
+                    .mapToObj(i -> "v" + i + "=" + i).collect(java.util.stream.Collectors.joining(", ")) + "]";
+            java.util.concurrent.atomic.AtomicLong clock = new java.util.concurrent.atomic.AtomicLong();
+
+            List<CharacterSheetDto.Value> stopped = DerivedValues.of(List.of(derived("B", manyVariables)), stats,
+                    sheet(1, 0, 1), () -> tables, new se.eris.rrpg.remoterpg.generator.engine.RollBudget.Output(
+                            java.time.Duration.ofNanos(10), clock::incrementAndGet));
+            List<CharacterSheetDto.Value> inTime = DerivedValues.of(List.of(derived("B", manyVariables)), stats,
+                    sheet(1, 0, 1), () -> tables, new se.eris.rrpg.remoterpg.generator.engine.RollBudget.Output(
+                            java.time.Duration.ofNanos(1_000), clock::incrementAndGet));
+
+            assertThat(stopped.getFirst().value()).isNull();
+            assertThat(stopped.getFirst().error()).contains("took more than").contains("[bonus]");
+            assertThat(inTime.getFirst().value()).isEqualTo("+T4");
+        }
+
         @Test
         void withoutTablesARollIsAnError() {
             assertThat(DerivedValues.of(List.of(derived("B", "$[skadebonus value=1]")), stats, sheet(1, 0, 1))
