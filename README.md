@@ -261,25 +261,40 @@ many are kept. `docker compose logs backup` shows what it did.
 
 ### Restoring a backup
 
-This replaces everything in the database with the backup. Stop the app first, so nobody changes anything meanwhile:
+`./restore.sh` puts a backup back (the env file is its second argument, `.env.prod` by default). This replaces every
+campaign and user with the backup's, so whatever changed since the backup was made is lost.
 
 ```bash
-docker compose --env-file .env.prod stop app
-docker compose --env-file .env.prod exec -T db \
-  pg_restore -U remoterpg -d remoterpg --clean --if-exists --no-owner < "/path/to/remoterpg-2026-11-20-0400.dump"
-docker compose --env-file .env.prod start app
+./restore.sh                                              # the backups, and the databases kept by earlier restores
+./restore.sh newest                                       # restores the newest backup
+./restore.sh remoterpg-2026-11-20-0400.dump               # one by name (local/<name> or google-drive/<name> picks the folder)
+./restore.sh ~/Downloads/remoterpg-2026-11-20-0400.dump   # a backup file anywhere on this computer
 ```
 
-To look at a backup without touching the live data, restore it into a database of its own instead:
+It first restores the backup into a database of its own, `remoterpg_restore`, while the app keeps running, so a damaged
+file changes nothing. It shows that database next to the live one (schema version, campaigns, users) and asks you to
+type `restore`. Only then does it stop the app and the backup service, swap the two databases by renaming them, and
+start both again, which takes about a minute. As it starts, the app migrates an older backup to its own schema version,
+and players' pages reconnect. A backup made by a newer RemoteRPG than the one running is refused: deploy that version
+first. Where the backups go and how the last one went (the Users page) stay as they were.
+
+The replaced database is kept as `remoterpg_before_<time>`, and `./restore.sh remoterpg_before_<time>` puts it back (the
+one it replaces is kept in turn). Each kept database takes as much disk as the live one; drop it once you are sure:
 
 ```bash
-docker compose --env-file .env.prod exec db createdb -U remoterpg restored
-docker compose --env-file .env.prod exec -T db pg_restore -U remoterpg -d restored --no-owner < backup.dump
-docker compose --env-file .env.prod exec db psql -U remoterpg -d restored -c "select name from game_session"
-docker compose --env-file .env.prod exec db dropdb -U remoterpg restored
+docker compose --env-file .env.prod exec db dropdb -U remoterpg remoterpg_before_20261121_123728
 ```
 
-On a new computer: start the stack once (`up -d`), then restore as above.
+To look at a backup without touching the live data, answer anything but `restore`: `remoterpg_restore` stays, for
+`docker compose --env-file .env.prod exec db psql -U remoterpg -d remoterpg_restore`, until the next restore replaces it
+(`./restore.sh remoterpg_restore` swaps it in later).
+
+When a migration damaged the data, the app runs that migration again on the restored database. Deploy a fixed version of
+the migration first (the app then refuses to start on the damaged database, which ran the old one), then restore: the
+restored database never ran it, so the fixed one is what runs.
+
+On a new computer: start the stack once (`docker compose --env-file .env.prod up -d`), then
+`./restore.sh <path of the backup>`.
 
 ## Router port forwarding
 
