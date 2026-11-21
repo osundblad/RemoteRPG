@@ -156,6 +156,25 @@ describe('LibraryBrowser', () => {
     expect(api.libraryImages).toHaveBeenLastCalledWith('stone', [], 0);
   });
 
+  it('searches by name once, after the typing pauses, not at every key', async () => {
+    const { el, api, settle } = setup();
+    await settle();
+    api.libraryImages.mockClear();
+
+    const search = el.querySelector('input[name="libraryName"]') as HTMLInputElement;
+    for (const typed of ['s', 'st', 'sto']) {
+      search.value = typed;
+      search.dispatchEvent(new Event('input'));
+      await settle();
+    }
+    expect(api.libraryImages).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(300);
+    await settle();
+    expect(api.libraryImages).toHaveBeenCalledTimes(1);
+    expect(api.libraryImages).toHaveBeenCalledWith('sto', [], 0);
+  });
+
   it('shows more pictures on request', async () => {
     const { settle, button, names } = setup({ more: true });
     await settle();

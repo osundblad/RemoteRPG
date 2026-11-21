@@ -7,6 +7,7 @@ import {
   input,
   output,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
@@ -368,10 +369,11 @@ export class LibraryBrowser {
 
   constructor() {
     void this.loadLabels();
-    // Search again whenever the labels chosen change; typing searches after a pause (see typed).
+    // Search again whenever the labels chosen change; typing searches after a pause (see typed). Only the labels are
+    // read here: the search reads the name too, which would otherwise search at every key typed.
     effect(() => {
       this.chosen();
-      void this.search();
+      untracked(() => void this.search());
     });
     inject(DestroyRef).onDestroy(() => clearTimeout(this.timer));
   }
