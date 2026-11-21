@@ -175,7 +175,7 @@ import { anyModalOpen } from '../ui/modal';
         title="Random tables: your table projects and other game masters' public ones"
         (click)="openGenerator.emit()"
       >
-        <app-icon name="dice" [size]="16" />
+        <app-icon name="random-tables" [size]="16" />
         <span class="word">Tables</span>
       </button>
       <button

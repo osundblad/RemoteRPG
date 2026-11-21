@@ -397,6 +397,13 @@ describe('BoardHeader page buttons', () => {
     expect(words).toEqual(['People', 'Tables', 'Campaign', 'Game sessions', 'Settings', 'Help']);
   });
 
+  it('shows the random tables with an icon of their own, not the dice of the Dice section', () => {
+    const tables = [...render(true).root.querySelectorAll('.labelled')].find(
+      (b) => b.querySelector('.word')?.textContent?.trim() === 'Tables',
+    );
+    expect(tables?.querySelector('app-icon')?.getAttribute('name')).toBe('random-tables');
+  });
+
   it('keeps the names of the buttons whose words a phone hides, for screen readers and tooltips', () => {
     const { fixture, root } = render(true);
     fixture.componentRef.setInput('joinCode', 'ABCD');
