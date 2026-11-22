@@ -200,6 +200,94 @@ describe('a carpet', () => {
     }
   });
 
+  describe('leather', () => {
+    /** A cushion of saddle leather, or of cloth of the same colour. */
+    const cushion = (more: Partial<Carpet> = {}): Carpet => ({
+      round: false,
+      width: 80,
+      height: 80,
+      main: '#86552f',
+      pattern: 'plain',
+      patternColor: '#b8933f',
+      borderWidth: 0.05,
+      bandInset: 0.1,
+      bandWidth: 0.03,
+      fringe: false,
+      fringeColor: '#86552f',
+      unevenness: 0.3,
+      ragged: 0,
+      grain: 0.5,
+      corner: 6,
+      puff: 0.6,
+      seed: 4,
+      leather: true,
+      ...more,
+    });
+    /** The brightness of each pixel of the cushion (red, green and blue added), from the darkest up. */
+    const brightness = (c: Carpet) => {
+      const p = carpetPixels(c, c.width, c.height);
+      const values: number[] = [];
+      for (let k = 0; k < p.length; k += 4) {
+        if (p[k + 3] === 255) {
+          values.push(p[k] + p[k + 1] + p[k + 2]);
+        }
+      }
+      return values.sort((a, b) => a - b);
+    };
+    const share = (values: number[], at: number) => values[Math.floor(values.length * at)];
+
+    it('shines where it tilts towards the light, as matte cloth does not; duller, worn', () => {
+      /** How far its brightest above its middling brightness. */
+      const highlight = (c: Carpet) => {
+        const values = brightness(c);
+        return share(values, 0.99) - share(values, 0.5);
+      };
+      expect(highlight(cushion())).toBeGreaterThan(highlight(cushion({ leather: false })) + 50);
+      expect(highlight(cushion({ ragged: 0.9 }))).toBeLessThan(highlight(cushion()));
+    });
+
+    it('is creased the more worn: more of it darker than its own colour, in its wrinkles', () => {
+      // In its middle, away from the shaded slopes of its edges.
+      const creased = (c: Carpet) => {
+        const p = carpetPixels(c, c.width, c.height);
+        const values: number[] = [];
+        for (let y = 24; y < 56; y++) {
+          for (let x = 24; x < 56; x++) {
+            const k = (y * c.width + x) * 4;
+            values.push(p[k] + p[k + 1] + p[k + 2]);
+          }
+        }
+        values.sort((a, b) => a - b);
+        const median = share(values, 0.5);
+        return values.filter((v) => v < median * 0.8).length / values.length;
+      };
+      expect(creased(cushion({ ragged: 0.9 }))).toBeGreaterThan(creased(cushion()) + 0.03);
+    });
+
+    it('is pebbled, even at its finest, where cloth is smooth; its pebbles larger the grainier', () => {
+      /** How much a pixel differs from the one so far to its right, on average, in the middle of a flat piece. */
+      const apart = (c: Carpet, distance: number) => {
+        const p = carpetPixels(c, c.width, c.height);
+        let sum = 0;
+        let count = 0;
+        for (let y = 20; y < 60; y++) {
+          for (let x = 20; x < 60; x++) {
+            sum += Math.abs(p[(y * c.width + x) * 4] - p[(y * c.width + x + distance) * 4]);
+            count++;
+          }
+        }
+        return sum / count;
+      };
+      const flat = (grain: number, leather = true) =>
+        cushion({ unevenness: 0, puff: 0, grain, leather });
+      expect(apart(flat(0), 1)).toBeGreaterThan(apart(flat(0, false), 1) * 5);
+      // Larger pebbles: neighbouring pixels more alike, as on one pebble, than pixels two apart.
+      const alike = (grain: number) => apart(flat(grain), 1) / apart(flat(grain), 2);
+      expect(alike(1)).toBeLessThan(alike(0) - 0.1);
+      expect(carpetPixels(cushion(), 80, 80)).toEqual(carpetPixels(cushion(), 80, 80));
+    });
+  });
+
   it('is grainier the coarser: its colour varies more from pixel to pixel', () => {
     /** How much each pixel differs from the next, on average, in the middle of the cloth. */
     const roughness = (grain: number) => {

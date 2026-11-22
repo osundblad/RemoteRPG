@@ -8,7 +8,7 @@ import {
   Settings,
   text,
 } from './object-generator';
-import { Carpet, CarpetPattern, CLOTH, drawCarpet } from './carpets';
+import { Carpet, CarpetPattern, CLOTH, drawCarpet, LEATHERS } from './carpets';
 import { Chair, CHAIR_KINDS, ChairKind, drawChair, MATERIALS, paintChance, PAINTS } from './chairs';
 import { random } from './noise';
 import { Bed, BED_KINDS, BedKind, bedPatternChance, drawBed, FRAMED, FURS } from './beds';
@@ -21,6 +21,7 @@ export * from './carpets';
  */
 
 const CLOTH_OPTIONS = Object.entries(CLOTH).map(([value, c]) => ({ value, label: c.label }));
+const LEATHER_OPTIONS = Object.entries(LEATHERS).map(([value, c]) => ({ value, label: c.label }));
 
 const kindOf = (s: Settings) => text(s, 'kind', 'carpet');
 const isCarpet = (s: Settings) => kindOf(s) === 'carpet';
@@ -49,6 +50,8 @@ const hasCloth = (s: Settings) =>
   ['chair', 'stool'].includes(kindOf(s))
     ? flag(s, 'cushion')
     : isChair(s) && text(s, 'cover', 'cushion') !== 'none';
+/** Whether a chair's cushion or cover is leather. */
+const isLeather = (s: Settings) => hasCloth(s) && text(s, 'upholstery', 'cloth') === 'leather';
 /** Whether a chair is of wood (or stone, or gilding): every kind of chair is. */
 const isWooden = (s: Settings) => isChair(s) || isFramedBed(s);
 const isGrand = (s: Settings) => ['highSeat', 'throne'].includes(kindOf(s));
@@ -190,12 +193,31 @@ export const FURNITURE: ObjectGenerator = {
       showIf: (s) => ['highSeat', 'throne'].includes(kindOf(s)),
     },
     {
+      key: 'upholstery',
+      label: 'Upholstery',
+      title: "What a chair's cushion or a seat's cover is made of",
+      type: 'select',
+      options: [
+        { value: 'cloth', label: 'Cloth' },
+        { value: 'leather', label: 'Leather' },
+      ],
+      showIf: hasCloth,
+    },
+    {
       key: 'color',
       label: 'Colour',
       title: "A carpet's, a cushion's or a blanket's",
       type: 'select',
       options: CLOTH_OPTIONS,
-      showIf: (s) => isCarpet(s) || hasCloth(s) || isBed(s),
+      showIf: (s) => isCarpet(s) || (hasCloth(s) && !isLeather(s)) || isBed(s),
+    },
+    {
+      key: 'leatherColor',
+      label: 'Leather',
+      title: "The leather's colour",
+      type: 'select',
+      options: LEATHER_OPTIONS,
+      showIf: isLeather,
     },
     {
       key: 'pattern',
@@ -406,6 +428,8 @@ export const FURNITURE: ObjectGenerator = {
     sheet: true,
     fur: false,
     furLength: 1,
+    upholstery: 'cloth',
+    leatherColor: 'saddle',
     canopy: true,
     messiness: 0.2,
   },
@@ -511,6 +535,7 @@ export function chairOf(settings: Settings, seed: number): Chair {
     ['chair', 'stool', 'highSeat'].includes(kind) && !['gilt', 'stone'].includes(materialKey),
   );
   const back = text(settings, 'back', 'slats');
+  const leather = isLeather(settings);
   return {
     kind,
     round,
@@ -522,7 +547,10 @@ export function chairOf(settings: Settings, seed: number): Chair {
     paint,
     back: (['solid', 'slats', 'spindles'].includes(back) ? back : 'slats') as Chair['back'],
     cushion: flag(settings, 'cushion'),
-    cloth: clothOf(settings, 'color', 'red'),
+    cloth: leather
+      ? (LEATHERS[text(settings, 'leatherColor', 'saddle')] ?? LEATHERS['saddle']).color
+      : clothOf(settings, 'color', 'red'),
+    leather,
     grain: n('grain'),
     bend: n('bend'),
     cover: (['cushion', 'cloth', 'none'].includes(text(settings, 'cover'))

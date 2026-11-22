@@ -52,6 +52,8 @@ const STRAW = '#d9be6c';
 const STRAW_TINTS = ['#c9a94e', '#e6d590', '#b39858'];
 const CANVAS = '#9c8f6e';
 const LEATHER = '#5a3e28';
+/** A bedroll's mat: an oiled hide. */
+const HIDE = '#7a5a3c';
 
 /** A bed as drawn: how it looks (its wood and cloth), its kind, bedding, and how messy and worn it is. */
 export interface Bed extends PartLook {
@@ -200,11 +202,13 @@ export function bedParts(b: Bed): Part[] {
       break;
     }
     case 'bedroll': {
-      // A thin mat, rolled at its head, two straps round the roll.
+      // A thin mat of oiled leather, rolled at its head, two leather straps round the roll.
       area = { x: 0.1 * W, y: 0.13 * H, w: 0.8 * W, h: 0.85 * H };
       parts.push(
-        cloth(rect(area.x, area.y, area.w, area.h, 0.04 * u), 'bedding', 0.5, '#7d6a4c', 0.05, {
+        cloth(rect(area.x, area.y, area.w, area.h, 0.04 * u), 'bedding', 0.5, HIDE, 0.05, {
           rumple: 0.4,
+          leather: true,
+          grain: 0.5,
         }),
       );
       parts.push(
@@ -222,6 +226,7 @@ export function bedParts(b: Bed): Part[] {
           cloth: LEATHER,
           puff: 0.2,
           grain: 0.2,
+          leather: true,
         });
       }
       break;

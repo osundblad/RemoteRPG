@@ -1,14 +1,26 @@
 import { between, hash, perlin, random, warp } from './noise';
 import { channels, rgba, shade as shadeColor } from './object-generator';
 import { withCastShadow } from './realism';
+import { voronoi } from './voronoi';
 
 /**
  * Carpets seen from above, and cloth drawn like them (a table's cloth, a chair's cushions). A carpet is matte cloth,
  * rectangular or round, its outline and surface uneven by Perlin noise (no carpet lies perfectly flat or square); one
  * colour, or with a border at its edge and/or a band a little inside it, both following its shape; a rectangular one
  * may have a fringe on its two short ends. It is drawn pixel by pixel: a height field of folds and weave, lit from the
- * top left by its slope, as the trees' foliage and the stones are.
+ * top left by its slope, as the trees' foliage and the stones are. Leather is drawn as cloth is, but pebbled and
+ * creased rather than woven, and with a soft sheen (see {@link Carpet.leather}).
  */
+
+/** Leather's colours: tanned hides, from pale tan to black. */
+export const LEATHERS: Record<string, { label: string; color: string }> = {
+  tan: { label: 'Tan', color: '#a8774a' },
+  saddle: { label: 'Saddle', color: '#86552f' },
+  brown: { label: 'Brown', color: '#5f3f27' },
+  dark: { label: 'Dark brown', color: '#3e2a1d' },
+  oxblood: { label: 'Oxblood', color: '#5c2420' },
+  black: { label: 'Black', color: '#2a2422' },
+};
 
 /** Matte cloth colours: dyed wool and linen, never bright or shiny. */
 export const CLOTH: Record<string, { label: string; color: string }> = {
@@ -63,6 +75,12 @@ export interface Carpet {
   grain: number;
   /** How rounded a rectangular one's corners are, in pixels; a little, when left out. */
   corner?: number;
+  /**
+   * Leather rather than cloth: pebbled (small raised cells with fine creases between them, larger the grainier) rather
+   * than woven, wrinkled in long creases (more the more ragged, that is the more worn), mottled, with a soft sheen
+   * where it faces the light, dulled and scuffed paler the more worn.
+   */
+  leather?: boolean;
   /**
    * How much the cloth swells up from its edge, as a cushion's does (0 to 1): lit along its top left rim, shaded along
    * the other; flat, as a carpet lies, when left out.
@@ -213,6 +231,13 @@ const LIGHT = (() => {
   return l.map((v) => v / n) as [number, number, number];
 })();
 
+/** Half way between the light and the eye (straight above): where a surface facing it shines. */
+const HALF = (() => {
+  const h = [LIGHT[0], LIGHT[1], LIGHT[2] + 1];
+  const n = Math.hypot(h[0], h[1], h[2]);
+  return h.map((v) => v / n) as [number, number, number];
+})();
+
 const clamp01 = (t: number) => (t < 0 ? 0 : t > 1 ? 1 : t);
 const smooth = (edge0: number, edge1: number, t: number) => {
   const u = clamp01((t - edge0) / (edge1 - edge0));
@@ -239,6 +264,13 @@ export function carpetPixels(c: Carpet, w: number, h: number): Uint8ClampedArray
   const weave = 1.4 + 1.6 * c.grain;
   const height = new Float32Array(n);
   const depth = new Float32Array(n);
+  // Leather's pebbles, in pixels across, larger the grainier; its long wrinkles; and how deep its creases are here.
+  const pebble = 2.6 + 2.2 * c.grain;
+  const wrinkleAlong = short * 0.3;
+  const wrinkleAcross = short * 0.08;
+  const creased = c.leather ? new Float32Array(n) : null;
+  // Leather's shape without its pebbles, for its sheen: a broad highlight, not a glitter on every pebble.
+  const broad = c.leather ? new Float32Array(n) : null;
   for (let j = 0; j < h; j++) {
     for (let i = 0; i < w; i++) {
       const x = (i + 0.5) / k;
@@ -252,12 +284,27 @@ export function carpetPixels(c: Carpet, w: number, h: number): Uint8ClampedArray
         perlin(x, y, short * 0.45, c.seed + 11) * 0.6 +
         perlin(x, y, short * 0.2, c.seed + 13) * 0.25;
       const crease = Math.abs(perlin(x * 0.5, y, short * 0.22, c.seed + 17)) ** 0.5;
-      height[j * w + i] =
-        swollen +
-        (swell - crease * 0.18) * c.unevenness * short * 0.012 +
-        (perlin(x, y, weave, c.seed + 19) * 0.25 +
-          (hash(Math.floor(x), Math.floor(y), c.seed + 23) / 4294967296 - 0.5) * 0.18) *
+      let fine: number;
+      if (creased) {
+        // Pebbled: each cell raised, a little each its own height, with a fine crease round it; and long wrinkles
+        // across, deeper the more worn.
+        const cell = voronoi(x / pebble, y / pebble, c.seed + 41);
+        const wrinkle = voronoi(x / wrinkleAlong, y / wrinkleAcross, c.seed + 43);
+        const groove = 1 - smooth(0, 0.18, cell.border);
+        const fold = (1 - smooth(0, 0.045, wrinkle.border)) * (0.15 + 0.85 * c.ragged);
+        creased[j * w + i] = Math.min(1, groove * 0.35 + fold);
+        fine = (cell.cell * 0.08 - groove * 0.16) * (0.5 + c.grain) - fold * 0.35;
+      } else {
+        fine =
+          (perlin(x, y, weave, c.seed + 19) * 0.25 +
+            (hash(Math.floor(x), Math.floor(y), c.seed + 23) / 4294967296 - 0.5) * 0.18) *
           grainy;
+      }
+      const shape = swollen + (swell - crease * 0.18) * c.unevenness * short * 0.012;
+      height[j * w + i] = shape + fine;
+      if (broad) {
+        broad[j * w + i] = shape;
+      }
     }
   }
 
@@ -319,10 +366,36 @@ export function carpetPixels(c: Carpet, w: number, h: number): Uint8ClampedArray
         ny /= len;
         nz /= len;
         const lit = (nx * LIGHT[0] + ny * LIGHT[1] + nz * LIGHT[2]) / flat;
-        // Matte: the light changes the colour only a little, and never past white.
-        const shade =
-          (0.92 + (lit - 1) * 1.4 + fade) * (1 - hem * 0.32) * (1 - Math.min(1, seam) * 0.18);
-        rgb = rgb.map((v) => v * shade);
+        if (creased && broad) {
+          // Leather: mottled, darker in its creases, scuffed paler (in its own hue) in patches the more worn, and a
+          // soft sheen where its shape, pebbles aside, faces the light (half way between the light and the eye),
+          // duller the more worn.
+          const mottle =
+            perlin(x, y, short * 0.25, c.seed + 47) * 0.09 + perlin(x, y, 6, c.seed + 53) * 0.03;
+          const scuff = smooth(0.2, 0.7, perlin(x, y, short * 0.12, c.seed + 59)) * c.ragged * 0.35;
+          const shade =
+            (0.94 + (lit - 1) * 1.2 + mottle) *
+            (1 - creased[at] * 0.28) *
+            (1 - hem * 0.38) *
+            (1 - Math.min(1, seam) * 0.18);
+          const bx = broad[j * w + Math.min(w - 1, i + 1)] - broad[j * w + Math.max(0, i - 1)];
+          const by = broad[Math.min(h - 1, j + 1) * w + i] - broad[Math.max(0, j - 1) * w + i];
+          const gx = -bx * k * 0.5;
+          const gy = -by * k * 0.5;
+          // How far it tilts towards the light; only there it shines, a flat top stays as it is.
+          const toward = (gx * HALF[0] + gy * HALF[1]) / Math.hypot(gx, gy, 1);
+          const sheen =
+            smooth(0.01, 0.06, toward) * 45 * (1 - c.ragged * 0.6) * (1 - creased[at] * 0.6);
+          rgb = rgb.map((v) => {
+            const dark = v * shade;
+            return dark + (Math.min(255, dark * 1.4 + 30) - dark) * scuff + sheen;
+          });
+        } else {
+          // Matte: the light changes the colour only a little, and never past white.
+          const shade =
+            (0.92 + (lit - 1) * 1.4 + fade) * (1 - hem * 0.32) * (1 - Math.min(1, seam) * 0.18);
+          rgb = rgb.map((v) => v * shade);
+        }
         alpha = cover;
       }
       if (rgb) {

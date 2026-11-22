@@ -215,11 +215,12 @@ describe('ObjectGeneratorPage', () => {
       const names = [...dialog.querySelectorAll('li > a:not(.source)')].map((a) =>
         a.textContent?.trim(),
       );
-      expect(names).toEqual(['EZ-Tree', 'gl-rock']);
+      expect(names).toEqual(['EZ-Tree', 'gl-rock', 'Material Maker']);
       const sources = [...dialog.querySelectorAll<HTMLAnchorElement>('a.source')];
       expect(sources.map((a) => a.textContent?.trim())).toEqual([
         'https://github.com/dgreenheck/ez-tree',
         'https://github.com/Erkaman/gl-rock',
+        'https://github.com/RodZill4/material-maker',
       ]);
       expect(sources.every((a) => a.target === '_blank' && a.rel === 'noopener')).toBe(true);
       expect(dialog.textContent).toContain('MIT, © 2024 Daniel Greenheck');
@@ -227,6 +228,7 @@ describe('ObjectGeneratorPage', () => {
       const parts = [...dialog.querySelector('li')!.children].map((c) => c.className || c.tagName);
       expect(parts).toEqual(['A', 'P', 'source', 'licence']);
       expect(dialog.textContent).toContain('MIT, Eric Arnebäck');
+      expect(dialog.textContent).toContain('© 2013 Inigo Quilez');
       expect(dialog.querySelector('a[href="#/about"]')).not.toBeNull();
 
       click('Close');

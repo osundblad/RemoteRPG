@@ -77,6 +77,8 @@ export interface PartLook {
   trim: boolean;
   wear: number;
   seed: number;
+  /** Whether its cloth parts (a chair's cushion, a seat's cover) are leather rather than cloth. */
+  leather?: boolean;
 }
 
 /** A chair as drawn. */
@@ -170,6 +172,8 @@ export interface Part {
   fringe?: string;
   /** For cloth: an outline of its own, an animal's pelt or a pillow's (see {@link Carpet.shape}). */
   outline?: 'pelt' | 'pillow';
+  /** For cloth: leather, or not, whatever the rest of the piece's cloth is (see {@link PartLook.leather}). */
+  leather?: boolean;
   /** For straw and fur: its straws or hairs, each from a point to a point, bent at another on the way now and then. */
   strands?: Strand[];
   /** Moved and turned about {@code pivot}, as a broken part lies. */
@@ -1112,7 +1116,7 @@ function drawStep(
 }
 
 /** A cloth part as a carpet: no fringe, swelling as its part does, frayed and rumpled the more worn the chair. */
-function cushionOf(c: PartLook, part: Part, index: number): Carpet {
+export function cushionOf(c: PartLook, part: Part, index: number): Carpet {
   const box = boxOf(part.shape);
   const own = part.pattern;
   // A trimmed chair's cushion has a gilded border; a blanket its own pattern; anything else none.
@@ -1136,6 +1140,7 @@ function cushionOf(c: PartLook, part: Part, index: number): Carpet {
     unevenness: part.rumple ?? (flat ? 0.45 + c.wear * 0.4 : 0.15 + c.wear * 0.5),
     ragged: part.ragged ?? c.wear * 0.5,
     grain: part.grain ?? c.grain,
+    leather: part.leather ?? c.leather,
     corner: part.shape.type === 'rect' ? part.shape.r : 0,
     puff: part.puff ?? 0.6,
     seed: (c.seed + index * 7919) >>> 0,

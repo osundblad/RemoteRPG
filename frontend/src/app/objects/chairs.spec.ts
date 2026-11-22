@@ -7,6 +7,7 @@ import {
   CHAIR_KINDS,
   ChairKind,
   chairParts,
+  cushionOf,
   drawChair,
   drawParts,
   Part,
@@ -15,7 +16,7 @@ import {
   PAINTS,
   woodPixels,
 } from './chairs';
-import { chairOf, FURNITURE } from './furniture';
+import { chairOf, FURNITURE, LEATHERS } from './furniture';
 import { PX_PER_SQUARE, Settings } from './object-generator';
 
 const SEEDS = Array.from({ length: 200 }, (_, i) => i * 7919 + 1);
@@ -64,6 +65,42 @@ describe('chairs', () => {
         expect(part.move).toBeUndefined();
       }
     }
+  });
+
+  it("upholsters a cushion or a seat's cover in cloth or in leather, of leather's own colours", () => {
+    const shown = (kind: string, more: Settings = {}) =>
+      FURNITURE.fields
+        .filter((f) => !f.showIf || f.showIf({ ...FURNITURE.defaults, kind, ...more }))
+        .map((f) => f.key);
+    expect(shown('chair')).not.toContain('upholstery');
+    expect(shown('chair', { cushion: true })).toEqual(
+      expect.arrayContaining(['upholstery', 'color']),
+    );
+    expect(shown('chair', { cushion: true })).not.toContain('leatherColor');
+    const leathern = shown('highSeat', { upholstery: 'leather' });
+    expect(leathern).toContain('leatherColor');
+    expect(leathern).not.toContain('color');
+    expect(shown('highSeat', { upholstery: 'leather', cover: 'none' })).not.toContain('upholstery');
+    expect(FURNITURE.defaults).toMatchObject({ upholstery: 'cloth', leatherColor: 'saddle' });
+
+    const c = chair('highSeat', { upholstery: 'leather', leatherColor: 'oxblood' });
+    expect(c).toMatchObject({ leather: true, cloth: LEATHERS['oxblood'].color });
+    const cushion = chairParts(c).find((p) => p.material === 'cloth')!;
+    expect(cushionOf(c, cushion, 0)).toMatchObject({
+      leather: true,
+      main: LEATHERS['oxblood'].color,
+    });
+    const cloth = chair('highSeat');
+    expect(cloth.leather).toBe(false);
+    expect(
+      cushionOf(
+        cloth,
+        chairParts(cloth).find((p) => p.material === 'cloth')!,
+        0,
+      ).leather,
+    ).toBe(false);
+    // Leather only where there is a cushion to make of it.
+    expect(chair('chair', { upholstery: 'leather', cushion: false }).leather).toBe(false);
   });
 
   it('shows the settings each kind has', () => {

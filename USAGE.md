@@ -811,7 +811,8 @@ campaign. The players never see them.
 The **Object generator** page (linked at the bottom of the front page, and from the Objects panel) makes map objects
 at random: trees (also grown with EZ-Tree's controls), stones, ponds, pools, tables, furniture, statues, buildings and effects. Anyone can use it, in a campaign or not; it draws in the browser and
 stores nothing on the server. Its settings and the set being made are remembered in the browser. Its **About** button
-(top right) credits the open-source projects its trees and stones are ported from, EZ-Tree and gl-rock.
+(top right) credits the open-source projects its trees, stones and leather are ported from, EZ-Tree, gl-rock and Material Maker
+(its Voronoi noise, after Inigo Quilez's).
 
 - Pick a kind in the tabs and set it up; the preview shows the object over the board's squares, at its size.
   - **Trees:** a leafy tree, pine, palm, dead tree or bush; summer, spring (in bloom), autumn, winter (snowy) or dark
@@ -878,7 +879,10 @@ stores nothing on the server. Its settings and the set being made are remembered
     shows at least five by five squares, so a chair is seen at its size; **Zoom ×2** shows it twice as close.
     **Chairs** (a chair, a stool, a high seat and a throne) are drawn from above: wood with its grain running along
     each part, in oak, walnut, pine, weathered wood, ebony, gilding or stone; cushions and cloths drawn as the carpets
-    are, in the carpets' colours and grain, a cushion swelling up from its edges. A chair's **Back** is slats, spindles
+    are, in the carpets' colours and grain, a cushion swelling up from its edges, or (**Upholstery**: Leather) of
+    leather, in a **Leather** colour of its own (tan, saddle, brown, dark brown, oxblood or black): pebbled (its pebbles
+    larger the coarser the **Grain**), mottled, with a soft sheen where it tilts towards the light, and the more worn,
+    the more creased, scuffed paler and duller. A chair's **Back** is slats, spindles
     (bent round the sitter by **Back bend**, from straight to a quarter of a circle) or solid; a chair or stool may have
     a **Cushion**; a high seat's or throne's **Seat** has a cushion, a cloth lying over it, or nothing; a high seat or
     throne may have a **Gilded trim**. **Ornaments** put small dots or squares at the ends and/or the middle of a solid
@@ -892,7 +896,7 @@ stores nothing on the server. Its settings and the set being made are remembered
     **Beds** (a single and a double bed, a four-poster, a bunk bed, a cot, a straw pallet and a bedroll) are drawn as
     the chairs are: a wooden frame (painted, perhaps) with a headboard and footboard, or a cot's poles and canvas, a
     pallet's heap of straw (many straws lying every way, a few bent, some reaching out past it, each a little
-    different in colour, the lower straws darker and shaded by those over them), a bedroll's mat rolled at its head;
+    different in colour, the lower straws darker and shaded by those over them), a bedroll's mat of oiled leather rolled at its head, two leather straps round the roll;
     then a mattress, a sheet, the blanket in a colour of the carpets' and with a **Blanket pattern** (left to chance,
     most four-posters' blankets have one, hardly any other bed's; or pick one), **Pillows** (none to two, shaped as
     pillows are, their corners pointed: side by side on a wide bed, one on the other on a narrow one), a

@@ -14,7 +14,7 @@ import {
   withinPicture,
 } from './beds';
 import { peltInside } from './carpets';
-import { boxOf, drawParts, Part, Strand } from './chairs';
+import { boxOf, cushionOf, drawParts, Part, Strand } from './chairs';
 import { bedOf, CLOTH, FURNITURE } from './furniture';
 import { PX_PER_SQUARE, Settings } from './object-generator';
 
@@ -320,6 +320,23 @@ describe('beds', () => {
       400,
     );
     expect(free).toMatchObject({ dx: 5, dy: 5, turn: 0.05 });
+  });
+
+  it("makes a bedroll's mat and straps of leather, and no other bed's cloth", () => {
+    const b = bed('bedroll');
+    const parts = bedParts(b);
+    const leathern = parts.filter((p) => p.leather);
+    // The mat, and its two straps.
+    expect(leathern).toHaveLength(3);
+    expect(leathern.every((p, i) => cushionOf(b, p, i).leather)).toBe(true);
+    expect(
+      parts
+        .filter((p) => p.material === 'cloth' && !p.leather)
+        .every((p) => !cushionOf(b, p, 0).leather),
+    ).toBe(true);
+    for (const kind of ['singleBed', 'fourPoster', 'pallet', 'cot'] as BedKind[]) {
+      expect(bedParts(bed(kind, { fur: true })).some((p) => p.leather)).toBe(false);
+    }
   });
 
   it('keeps its linen smooth, as a tablecloth is, whatever the grain; a sacking pillow is coarse', () => {
