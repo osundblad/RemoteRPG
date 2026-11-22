@@ -13,9 +13,10 @@ features as users see them.
   collaborators where a Spring test would touch shared data). Run `./mvnw test` (needs Docker).
 - Frontend: Vitest specs next to the code (`*.spec.ts`). Run `cd frontend && npx ng test --watch=false`.
 - The tests use copies of the bundled `systems/` data in `src/test/resources/data/` (same folder layout), checked by
-  `GeneratorTests` (tables and forms upload, validate and roll) and `frontend/src/app/core/bundled-gear.spec.ts`
-  (the gear files match their tables). When the data in `systems/` changes, update the copies too; fix the data
-  rather than the test when a form or table is wrong.
+  `BundledDataCopiesTests` (each copy is the same as its original, and every file of a system's `tables` and `gear`
+  has one), `GeneratorTests` (tables and forms upload, validate and roll) and
+  `frontend/src/app/core/bundled-gear.spec.ts` (the gear files match their tables). When the data in `systems/`
+  changes, update the copies too; fix the data rather than the test when a form or table is wrong.
 - Before calling a change done: the affected suites pass; for frontend changes also `npx ng lint`,
   `npx tsc --noEmit -p tsconfig.app.json`, `npx tsc --noEmit -p tsconfig.spec.json` and `npx ng build` succeed.
   CI (`.github/workflows/ci.yml`) runs all of these on every push.
