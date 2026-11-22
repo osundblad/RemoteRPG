@@ -70,15 +70,6 @@ export class SheetCommands {
     return sheet;
   }
 
-  /** GM: grants the experience held in the skills of a token's character; rejects with the server's error. */
-  async grantHeldExperience(tokenId: string): Promise<CharacterSheet> {
-    const sheet = await firstValueFrom(
-      this.api.grantHeldExperience(this.store.requireSessionId(), tokenId),
-    );
-    this.store.sheetChanged(sheet);
-    return sheet;
-  }
-
   /** GM: grants the experience held on every sheet; resolves to how many characters had some. */
   grantAllHeldExperience(): Promise<number> {
     return firstValueFrom(this.api.grantAllHeldExperience(this.store.requireSessionId()));

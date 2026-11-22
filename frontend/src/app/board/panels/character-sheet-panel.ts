@@ -104,8 +104,8 @@ interface PendingHp {
  * has not been changed for {@link HP_SAVE_DELAY_MS} (or when another token is selected); the rest comes from a sheet
  * file, uploaded and downloaded with the buttons (the file's name and type are not used), or from the form. When the
  * campaign tracks experience, each skill has + and - buttons that change its experience at once. The GM's buttons
- * change the experience held back from the player instead, shown after what the player sees, until Grant held
- * experience gives it to them. While the form is open, Download gives the form's values and Upload puts a file's values
+ * change the experience held back from the player instead, shown after what the player sees, until the GM grants it
+ * to every character in the campaign's skills. While the form is open, Download gives the form's values and Upload puts a file's values
  * in the form. Hovering a stat shows - and + by its abbreviation, which lower or raise it temporarily (a modifier kept
  * on the sheet, shown the campaign's way); clicking a modified value takes the modifier away. The sheet's gear is
  * turned on and off here, and so are its weapons, below it. A weapon shows the skill it is used with, with its value
@@ -418,7 +418,7 @@ interface PendingHp {
         <p class="hint" role="status">{{ text }}</p>
       }
       @if (!readOnly()) {
-        @if (draft() || hasHeld()) {
+        @if (draft()) {
           <div class="actions">
             @if (draft()) {
               <button
@@ -430,16 +430,6 @@ interface PendingHp {
                 {{ saving() ? 'Saving...' : 'Save' }}
               </button>
               <button type="button" class="small" (click)="editingDone.emit()">Cancel</button>
-            } @else if (hasHeld()) {
-              <button
-                type="button"
-                class="small"
-                title="Give the player the experience held back in each skill"
-                [disabled]="granting()"
-                (click)="grant()"
-              >
-                Grant held experience
-              </button>
             }
           </div>
         }
@@ -601,7 +591,6 @@ export class CharacterSheetPanel {
   protected readonly maxValue = MAX_SHEET_VALUE;
   /** The GM's experience changes are held back from the player until granted. */
   protected readonly isGm = this.actions.isGm;
-  protected readonly granting = signal(false);
   /** The values in Edit sheet, while it is open. */
   protected readonly draft = signal<SheetDraft | null>(null);
   protected readonly saving = signal(false);
@@ -666,10 +655,6 @@ export class CharacterSheetPanel {
         !!s.gear?.length)
     );
   });
-
-  protected readonly hasHeld = computed(
-    () => this.trackExperience() && !!this.sheet()?.skills.some((s) => s.heldExperience),
-  );
 
   /** In the panel with a layout of its own: it shows only what it places, the rest is in the full sheet. */
   private readonly ownPanel = computed(() => this.view() === 'panel' && !!this.panelLayout());
@@ -1165,23 +1150,6 @@ export class CharacterSheetPanel {
         this.problems.set([errorText(e, 'Could not change the stat.')]);
       }
     });
-  }
-
-  protected async grant(): Promise<void> {
-    const tokenId = this.tokenId();
-    this.granting.set(true);
-    this.problems.set([]);
-    try {
-      await this.experience.settled();
-      const sheet = await this.actions.grantHeldExperience(tokenId);
-      if (this.tokenId() === tokenId) {
-        this.sheet.set(sheet);
-      }
-    } catch (e) {
-      this.problems.set([errorText(e, 'Could not grant the held experience.')]);
-    } finally {
-      this.granting.set(false);
-    }
   }
 
   protected download(): void {

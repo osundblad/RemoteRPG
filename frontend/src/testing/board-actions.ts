@@ -125,7 +125,6 @@ export function boardActionsDouble(): BoardActionsDouble {
     setCurrentHp: vi.fn(noSheet),
     setExperience: vi.fn(noSheet),
     setStatModifier: vi.fn(noSheet),
-    grantHeldExperience: vi.fn(noSheet),
     setSheetGearActive: vi.fn(noSheet),
     setSheetWeaponDurability: vi.fn(noSheet),
     sheetWindows: signal<readonly string[]>([]),

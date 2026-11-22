@@ -39,12 +39,11 @@ describe('SheetCommands', () => {
     expect(api.setCurrentHp).toHaveBeenCalledWith('s1', 'orc', 'head', 2);
   });
 
-  it('shows the sheet the server answers with as changed, for modifiers, gear, durability and held experience', async () => {
+  it('shows the sheet the server answers with as changed, for modifiers, gear and durability', async () => {
     const changed = (n: number) => ({ characterId: 'orc', n }) as unknown as CharacterSheet;
     const api = {
       setStatModifier: vi.fn(() => of(changed(1))),
       setSheetGear: vi.fn((_s: string, _t: string, _change: object) => of(changed(2))),
-      grantHeldExperience: vi.fn(() => of(changed(3))),
     };
     const { store } = await boardSession({ api });
     const sheets = TestBed.inject(SheetCommands);
@@ -54,8 +53,6 @@ describe('SheetCommands', () => {
     await sheets.setSheetGearActive('orc', 'g1', false);
     await sheets.setSheetWeaponDurability('orc', 'sword', 5);
     expect(store.changedSheet()).toEqual(changed(2));
-    await sheets.grantHeldExperience('orc');
-    expect(store.changedSheet()).toEqual(changed(3));
 
     expect(api.setStatModifier).toHaveBeenCalledWith('s1', 'orc', 'str', -2);
     expect(api.setSheetGear.mock.calls.map((c) => c[2])).toEqual([

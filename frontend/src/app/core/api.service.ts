@@ -586,14 +586,6 @@ export class ApiService {
     );
   }
 
-  /** GM: grants the experience held in the skills of a token's character. */
-  grantHeldExperience(sessionId: string, tokenId: string): Observable<CharacterSheet> {
-    return this.http.post<CharacterSheet>(
-      `/api/sessions/${sessionId}/tokens/${tokenId}/sheet/experience/grant`,
-      null,
-    );
-  }
-
   /** GM: grants the experience held on every sheet of the campaign; tells how many characters had some. */
   grantAllHeldExperience(sessionId: string): Observable<number> {
     return this.http.post<number>(`/api/sessions/${sessionId}/experience/grant`, null);

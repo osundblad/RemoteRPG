@@ -124,7 +124,6 @@ describe('CharacterSheetPanel', () => {
   let uploadSheet: ReturnType<typeof vi.fn>;
   let setExperience: ReturnType<typeof vi.fn>;
   let setStatModifier: ReturnType<typeof vi.fn>;
-  let grantHeldExperience: ReturnType<typeof vi.fn>;
   let setSheetGearActive: ReturnType<typeof vi.fn>;
   let setSheetWeaponDurability: ReturnType<typeof vi.fn>;
   let isGm: ReturnType<typeof signal<boolean>>;
@@ -136,9 +135,6 @@ describe('CharacterSheetPanel', () => {
     );
     setSheetWeaponDurability = vi.fn(async (_token: string, _gearId: string, durability: number) =>
       sheet({ gear: [{ ...sword, durability }] }),
-    );
-    grantHeldExperience = vi.fn(async () =>
-      sheet({ skills: [{ name: 'Broadsword', value: 55, experience: 3 }] }),
     );
     changedSheet = signal<CharacterSheet | null>(null);
     loadSheet = vi.fn(async () => sheet());
@@ -169,7 +165,6 @@ describe('CharacterSheetPanel', () => {
             uploadSheet,
             setExperience,
             setStatModifier,
-            grantHeldExperience,
             setSheetGearActive,
             setSheetWeaponDurability,
             isGm,
@@ -623,7 +618,7 @@ describe('CharacterSheetPanel', () => {
     expect(step('Less experience in Broadsword').disabled).toBe(true);
   });
 
-  it('changes what is held back from the player for the GM, and grants it', async () => {
+  it('changes what is held back from the player for the GM, who grants it in the campaign settings', async () => {
     isGm.set(true);
     loadSheet.mockResolvedValue(
       sheet({ skills: [{ name: 'Broadsword', value: 55, experience: 1, heldExperience: 2 }] }),
@@ -635,21 +630,14 @@ describe('CharacterSheetPanel', () => {
     const step = (label: string) =>
       root.querySelector(`button[aria-label="${label}"]`) as HTMLButtonElement;
     const grant = () =>
-      [...root.querySelectorAll('button')].find(
-        (b) => b.textContent?.trim() === 'Grant held experience',
-      );
+      [...root.querySelectorAll('button')].find((b) => /grant/i.test(b.textContent ?? ''));
     expect(root.querySelector('[aria-label="Experience in Broadsword"]')?.textContent).toBe('1');
     expect(root.querySelector('.xp.accent .count')?.textContent?.trim()).toBe('2');
     step('More held experience in Broadsword').click();
     await settle();
     expect(setExperience).toHaveBeenLastCalledWith('t1', 'Broadsword', 3);
     expect(root.querySelector('.xp .count')?.textContent?.trim()).toBe('3');
-
-    grant()!.click();
-    await settle();
-    expect(grantHeldExperience).toHaveBeenCalledWith('t1');
-    expect(root.querySelector('[aria-label="Experience in Broadsword"]')?.textContent).toBe('3');
-    expect(root.querySelector('.xp .count')?.textContent?.trim()).toBe('0');
+    // the sheet has no grant of its own: the campaign's skills settings grant every character's at once
     expect(grant()).toBeUndefined();
     fixture.componentRef.setInput('trackExperience', false);
     await settle();

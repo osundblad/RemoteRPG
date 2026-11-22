@@ -1042,11 +1042,9 @@ class CharacterSheetTests {
         assertThat(sheets.get(gm, sessionId, hero).skills()).containsExactly(
                 new CharacterSheetDto.Skill("Dodge", 31, 5, 2));
 
-        assertThatThrownBy(() -> sheets.grantHeldExperience(player, sessionId, hero))
-                .isInstanceOf(ResponseStatusException.class);
         assertThatThrownBy(() -> sheets.grantAllHeldExperience(player, sessionId))
                 .isInstanceOf(ResponseStatusException.class);
-        sheets.grantHeldExperience(gm, sessionId, hero);
+        assertThat(sheets.grantAllHeldExperience(gm, sessionId)).hasSize(1);
         assertThat(sheets.get(player, sessionId, hero).skills()).containsExactly(
                 new CharacterSheetDto.Skill("Dodge", 31, 7));
 

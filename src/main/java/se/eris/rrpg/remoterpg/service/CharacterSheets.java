@@ -314,17 +314,6 @@ public class CharacterSheets {
         }
     }
 
-    /** GM: adds the experience held in each skill of a token's character to what the player sees. */
-    public Change grantHeldExperience(ParticipantPrincipal actor, UUID sessionId, UUID tokenId) {
-        Authorization.requireGm(actor, sessionId);
-        Token token = accessible(actor, sessionId, tokenId);
-        CharacterSheet sheet = lockSheet(token)
-                .orElseThrow(() -> Errors.badRequest("The character has no sheet"));
-        grant(sheet);
-        sheets.save(sheet);
-        return change(sessionId, token.getCharacterId(), sheet);
-    }
-
     /** GM: grants the held experience of every character in the campaign; returns the sheets that had some. */
     public List<Change> grantAllHeldExperience(ParticipantPrincipal actor, UUID sessionId) {
         Authorization.requireGm(actor, sessionId);

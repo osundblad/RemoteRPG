@@ -490,16 +490,6 @@ public class SessionController {
         return change.sheetFor(actor);
     }
 
-    /** GM: grants the experience held in the skills of a token's character; returns the sheet. */
-    @PostMapping("/sessions/{sessionId}/tokens/{tokenId}/sheet/experience/grant")
-    public CharacterSheetDto grantHeldExperience(@PathVariable UUID sessionId, @PathVariable UUID tokenId,
-                                                 Principal principal) {
-        ParticipantPrincipal actor = Principals.from(principal);
-        CharacterSheets.Change change = characterSheets.grantHeldExperience(actor, sessionId, tokenId);
-        publisher.publishSheet(change);
-        return change.sheetFor(actor);
-    }
-
     /** GM: grants the experience held in the skills of every character in the campaign; returns how many had some. */
     @PostMapping("/sessions/{sessionId}/experience/grant")
     public int grantAllHeldExperience(@PathVariable UUID sessionId, Principal principal) {

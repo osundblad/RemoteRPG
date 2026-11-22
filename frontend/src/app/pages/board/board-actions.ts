@@ -447,11 +447,6 @@ export class BoardActions {
     return this.sheetCommands.setStatModifier(tokenId, statId, modifier);
   }
 
-  /** GM: grants the experience held in the skills of a token's character. */
-  grantHeldExperience(tokenId: string): Promise<CharacterSheet> {
-    return this.sheetCommands.grantHeldExperience(tokenId);
-  }
-
   /** Turns a piece of the gear on a sheet on or off. */
   setSheetGearActive(tokenId: string, gearId: string, active: boolean): Promise<CharacterSheet> {
     return this.sheetCommands.setSheetGearActive(tokenId, gearId, active);
