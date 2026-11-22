@@ -24,14 +24,24 @@ beforeAll(() => {
 const MAX_COMBINATIONS = 250;
 
 /**
+ * Generators whose objects take long to draw: drawn from a lighter design than their defaults, and with a smaller
+ * spread of combinations. EZ-Tree's trees have thousands of leaves, each a few curves.
+ */
+const HEAVY: Partial<Record<string, { defaults: Settings; combinations: number }>> = {
+  ezTree: { defaults: { leafCount: 2 }, combinations: 30 },
+};
+
+/**
  * Every combination of the generator's select options and checkboxes, from its defaults; for a generator with many,
  * each option on its own and a fixed spread of the combinations. Also each number at its smallest and largest.
  */
 function combinations(generator: ObjectGenerator): Settings[] {
   // Effects are textured pixel by pixel: small ones keep the test quick.
+  const heavy = HEAVY[generator.id];
   const defaults: Settings = {
     ...generator.defaults,
     ...(generator.id === 'effect' ? { size: 1 } : {}),
+    ...heavy?.defaults,
   };
   let all: Settings[] = [defaults];
   const singles: Settings[] = [];
@@ -41,7 +51,7 @@ function combinations(generator: ObjectGenerator): Settings[] {
       singles.push(...field.options.map((o) => ({ ...defaults, [field.key]: o.value })));
     } else if (field.type === 'checkbox') {
       singles.push({ ...defaults, [field.key]: !defaults[field.key] });
-    } else {
+    } else if (field.type !== 'color') {
       extremes.push(
         { ...defaults, [field.key]: field.min },
         { ...defaults, [field.key]: field.max },
@@ -56,14 +66,15 @@ function combinations(generator: ObjectGenerator): Settings[] {
       ]);
     }
   }
-  if (all.length <= MAX_COMBINATIONS) {
+  const most = heavy?.combinations ?? MAX_COMBINATIONS;
+  if (all.length <= most) {
     return [...all, ...extremes];
   }
   const pick = random(1);
   return [
     ...singles,
     ...extremes,
-    ...Array.from({ length: MAX_COMBINATIONS }, () => all[Math.floor(pick() * all.length)]),
+    ...Array.from({ length: most }, () => all[Math.floor(pick() * all.length)]),
   ];
 }
 

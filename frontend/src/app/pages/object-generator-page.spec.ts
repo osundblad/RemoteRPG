@@ -101,6 +101,81 @@ describe('ObjectGeneratorPage', () => {
     expect(control('blocksVision')).not.toBeNull();
   });
 
+  describe('the EZ-Tree tab', () => {
+    it("shows EZ-Tree's settings in groups folded away, those of the levels the tree has", () => {
+      const { el, click, control, change } = render();
+      click('EZ-Tree');
+      const groups = [...el.querySelectorAll<HTMLDetailsElement>('details.group')];
+      expect(groups.map((g) => g.querySelector('summary')?.textContent?.trim())).toEqual([
+        'Branches',
+        'Angle',
+        'Children',
+        'Gnarliness',
+        'Length',
+        'Radius',
+        'Sections',
+        'Start',
+        'Taper',
+        'Twist',
+        'Leaves',
+      ]);
+      expect(groups.every((g) => !g.open)).toBe(true);
+      // The fields of no group come first, outside the groups.
+      expect(control('preset')?.closest('details')).toBeNull();
+      expect(
+        control('length3')?.closest('details')?.querySelector('summary')?.textContent,
+      ).toContain('Length');
+      // A group stays open while the settings change.
+      groups[4].open = true;
+      change('levels', '1');
+      expect(control('length3')).toBeNull();
+      expect(control('length1')).not.toBeNull();
+      expect(el.querySelectorAll<HTMLDetailsElement>('details.group')[4].open).toBe(true);
+    });
+
+    it("sets all of a preset's values when one is picked, and keeps a value changed after", () => {
+      const { click, control, change, renderer } = render();
+      click('EZ-Tree');
+      change('length0', '30');
+      expect(control<HTMLInputElement>('length0')!.value).toBe('30');
+      change('preset', 'pineLarge');
+      expect(control<HTMLInputElement>('length0')!.value).toBe('65.25');
+      expect(control<HTMLSelectElement>('type')!.value).toBe('evergreen');
+      expect(control<HTMLSelectElement>('leafType')!.value).toBe('pine');
+      expect(control('length2')).toBeNull();
+      change('children0', '40');
+      expect(control<HTMLInputElement>('children0')!.value).toBe('40');
+      expect(control<HTMLSelectElement>('preset')!.value).toBe('pineLarge');
+      const previewed = renderer.preview.mock.calls.at(-1) as unknown as [
+        unknown,
+        { generator: string; settings: Record<string, unknown> },
+      ];
+      expect(previewed[1].generator).toBe('ezTree');
+      expect(previewed[1].settings).toMatchObject({
+        preset: 'pineLarge',
+        children0: 40,
+        length0: 65.25,
+      });
+    });
+
+    it('picks the colours of the leaves and bark when the colours are your own', () => {
+      const { click, control, change, renderer } = render();
+      click('EZ-Tree');
+      expect(control('leafColor')).toBeNull();
+      change('scheme', 'custom');
+      const leaves = control<HTMLInputElement>('leafColor')!;
+      expect(leaves.type).toBe('color');
+      expect(leaves.value).toBe('#4a7a32');
+      change('leafColor', '#aa3322');
+      expect(control<HTMLInputElement>('barkColor')!.type).toBe('color');
+      const previewed = renderer.preview.mock.calls.at(-1) as unknown as [
+        unknown,
+        { settings: Record<string, unknown> },
+      ];
+      expect(previewed[1].settings['leafColor']).toBe('#aa3322');
+    });
+  });
+
   describe('tabs', () => {
     const tabs = (el: HTMLElement) => [...el.querySelectorAll<HTMLButtonElement>('[role=tab]')];
     const tab = (el: HTMLElement, label: string) =>
@@ -114,7 +189,7 @@ describe('ObjectGeneratorPage', () => {
       const panel = el.querySelector('[role=tabpanel]')!;
       expect(panel.getAttribute('aria-labelledby')).toBe(tab(el, 'Trees').id);
       expect(tabs(el).every((t) => t.getAttribute('aria-controls') === panel.id)).toBe(true);
-      expect(tabs(el).map((t) => t.tabIndex)).toEqual([0, -1, -1, -1, -1, -1, -1]);
+      expect(tabs(el).map((t) => t.tabIndex)).toEqual([0, -1, -1, -1, -1, -1, -1, -1]);
       expect(panel.querySelector('[name="type"]')).not.toBeNull();
     });
 
@@ -128,6 +203,8 @@ describe('ObjectGeneratorPage', () => {
       };
       tab(el, 'Trees').focus();
 
+      press('ArrowRight');
+      expect(selected(el)).toBe('EZ-Tree');
       press('ArrowRight');
       expect(selected(el)).toBe('Ponds');
       expect(document.activeElement).toBe(tab(el, 'Ponds'));
@@ -245,13 +322,16 @@ describe('ObjectGeneratorPage', () => {
       const detail = control<HTMLInputElement>('detail')!;
       expect(detail.type).toBe('range');
       expect(detail.closest('.preview')).not.toBeNull();
-      expect(detail.max).toBe('2');
-      expect(detail.value).toBe('2');
+      expect(detail.max).toBe('3');
+      expect(detail.value).toBe('3');
       expect(detail.disabled).toBe(false);
-      expect(el.querySelector('app-detail-slider')?.textContent).toContain('Detailed');
+      expect(el.querySelector('app-detail-slider')?.textContent).toContain('Lifelike');
 
       click('Ponds');
+      // Ponds have two levels: the most detailed of them is shown.
       expect(control<HTMLInputElement>('detail')!.disabled).toBe(false);
+      expect(control<HTMLInputElement>('detail')!.max).toBe('2');
+      expect(control<HTMLInputElement>('detail')!.value).toBe('2');
       click('Pools');
       expect(control<HTMLInputElement>('detail')).toBeNull();
       expect(el.querySelector('app-detail-slider')).toBeNull();

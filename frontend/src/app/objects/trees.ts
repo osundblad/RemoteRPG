@@ -18,6 +18,7 @@ import * as classic from './trees-classic';
 import { Tree } from './trees-classic';
 import { leafTones, Scheme, schemeFor, TREE_SCHEMES } from './tree-schemes';
 import { drawLayered, softInk, withCastShadow } from './realism';
+import { grownTree } from './trees-grown';
 import { Point, tracePolygon } from './shapes';
 
 /** Trees and bushes seen from above, round objects as wide as they are tall. */
@@ -81,7 +82,7 @@ export const TREES: ObjectGenerator = {
     });
   },
 
-  detailLevels: 2,
+  detailLevels: 3,
 
   /** The whole tree, when it is over the tokens. */
   drawOverhead(ctx: CanvasRenderingContext2D, settings: Settings, seed: number): void {
@@ -99,8 +100,16 @@ export const TREES: ObjectGenerator = {
       rand: random(seed),
     };
     const type = text(settings, 'type', 'leafy');
-    // The level of detail: 1 for the trees drawn as shapes, 2 (the default) for the detailed ones.
-    if (detailLevel(TREES, settings) === 1) {
+    // The level of detail: 1 for the trees drawn as shapes, 2 for the detailed ones, 3 (the default) for the trees
+    // grown branch by branch (trees-grown.ts; a palm as at the second level).
+    const level = detailLevel(TREES, settings);
+    if (level === 3 && type !== 'palm') {
+      return grownTree(
+        tree,
+        type === 'pine' || type === 'dead' || type === 'bush' ? type : 'leafy',
+      );
+    }
+    if (level === 1) {
       // The first level: the trees drawn as shapes, as they were.
       switch (type) {
         case 'pine':

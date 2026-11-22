@@ -15,6 +15,11 @@ interface FieldBase {
   title?: string;
   /** Shown only when this holds for the current settings, e.g. vision in darkness only for darkness. */
   showIf?: (settings: Settings) => boolean;
+  /**
+   * The group the field is shown in, folded away until opened, with the other fields of the group; left out for the
+   * fields shown as they are, in no group.
+   */
+  group?: string;
 }
 
 export interface SelectField extends FieldBase {
@@ -45,7 +50,12 @@ export interface SliderField extends FieldBase {
   top: string;
 }
 
-export type Field = SelectField | NumberField | CheckboxField | SliderField;
+/** A colour, as {@code #rrggbb}. */
+export interface ColorField extends FieldBase {
+  type: 'color';
+}
+
+export type Field = SelectField | NumberField | CheckboxField | SliderField | ColorField;
 
 /** A map object as the generator describes it; the fields of objects.json in the archive (see ObjectImportService). */
 export interface ObjectSpec {
@@ -87,7 +97,7 @@ export interface ObjectWall {
 }
 
 export type GeneratorId =
-  'tree' | 'pond' | 'stonePool' | 'table' | 'statue' | 'building' | 'effect';
+  'tree' | 'ezTree' | 'pond' | 'stonePool' | 'table' | 'statue' | 'building' | 'effect';
 
 export interface ObjectGenerator {
   id: GeneratorId;
@@ -101,6 +111,12 @@ export interface ObjectGenerator {
    * loaded; called again, it tries again.
    */
   prepare?(): Promise<void>;
+  /**
+   * The settings after {@code key} was changed to what {@code settings} has: with the settings that follow from it
+   * changed too (such as a preset's values when the preset is picked); left out by generators whose settings stand
+   * alone.
+   */
+  adjust?(key: string, settings: Settings): Settings;
   /**
    * How many levels of detail it draws, chosen on the generator page and given as the "detail" setting (1 the
    * simplest); left out for one.

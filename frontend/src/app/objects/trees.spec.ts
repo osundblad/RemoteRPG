@@ -5,6 +5,8 @@ import { random } from './noise';
 import * as classic from './trees-classic';
 import { TREE_SCHEMES, TREES } from './trees';
 import { autumnPicks, autumnTones, schemeFor } from './tree-schemes';
+import { GrownKind, grownTree } from './trees-grown';
+import { channels } from './object-generator';
 
 function draw(type: string, scheme: string, size: number, seed: number, detail?: number) {
   const px = size * PX_PER_SQUARE;
@@ -45,8 +47,8 @@ function classicCalls(type: string, seed: number) {
 }
 
 describe('levels of detail', () => {
-  it('has two', () => {
-    expect(TREES.detailLevels).toBe(2);
+  it('has three', () => {
+    expect(TREES.detailLevels).toBe(3);
   });
 
   it.each(['leafy', 'pine', 'palm', 'dead', 'bush'])(
@@ -56,10 +58,35 @@ describe('levels of detail', () => {
     },
   );
 
-  it.each(['palm', 'dead'])('draws a %s at the second level, the default, differently', (type) => {
+  it.each(['palm', 'dead'])('draws a %s at the second level differently', (type) => {
     const detailed = draw(type, 'summer', 3, 5, 2).calls;
-    expect(draw(type, 'summer', 3, 5).calls).toEqual(detailed);
     expect(detailed).not.toEqual(draw(type, 'summer', 3, 5, 1).calls);
+  });
+
+  it.each(['leafy', 'pine', 'dead', 'bush'])(
+    'grows a %s at the third level, the default (trees-grown.ts)',
+    (type) => {
+      const grown = draw(type, 'summer', 1, 5, 3).calls;
+      expect(draw(type, 'summer', 1, 5).calls).toEqual(grown);
+      const { ctx, calls } = recordingContext(PX_PER_SQUARE, PX_PER_SQUARE);
+      grownTree(
+        {
+          ctx,
+          c: PX_PER_SQUARE / 2,
+          r: PX_PER_SQUARE * 0.44,
+          scheme: TREE_SCHEMES['summer'],
+          seed: 5,
+          rand: random(5),
+        },
+        type as GrownKind,
+      );
+      expect(grown).toEqual(calls);
+      expect(grown).not.toEqual(draw(type, 'summer', 1, 5, 2).calls);
+    },
+  );
+
+  it('draws a palm at the third level as at the second', () => {
+    expect(draw('palm', 'summer', 3, 5).calls).toEqual(draw('palm', 'summer', 3, 5, 2).calls);
   });
 });
 
@@ -140,7 +167,7 @@ describe('autumn trees', () => {
     expect(TREES.spec({ ...TREES.defaults, type: 'pine', scheme: 'autumn' }).color).toBe(
       green.base,
     );
-    const fills = draw('pine', 'autumn', 3, 5)
+    const fills = draw('pine', 'autumn', 3, 5, 2)
       .calls.filter((c) => c.name === 'set fillStyle')
       .map((c) => c.args[0] as { stops?: [number, string][] })
       .flatMap((g) => (g.stops ? g.stops.map((s) => s[1]) : []));
@@ -148,5 +175,11 @@ describe('autumn trees', () => {
     for (const tone of autumnTones(5)) {
       expect(fills).not.toContain(tone.light);
     }
+    // Grown, every tuft of needles is green.
+    const needles = draw('pine', 'autumn', 1, 5)
+      .calls.filter((c) => c.name === 'set strokeStyle' && String(c.args[0]).startsWith('#'))
+      .map((c) => channels(String(c.args[0])));
+    expect(needles.length).toBeGreaterThan(100);
+    expect(needles.every(([r, g, b]) => g > r && g > b)).toBe(true);
   });
 });

@@ -2,7 +2,7 @@ import { Component, computed, input, output } from '@angular/core';
 import { UprightSlider } from './upright-slider';
 
 /** The names of the levels of detail, from the simplest; levels past these are numbered. */
-export const DETAIL_NAMES = ['Simple', 'Detailed'];
+export const DETAIL_NAMES = ['Simple', 'Detailed', 'Lifelike'];
 
 /** The name of a level of detail (1 the simplest). */
 export function detailName(level: number): string {

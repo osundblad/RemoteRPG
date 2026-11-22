@@ -1,4 +1,5 @@
 import { Component, computed, inject, signal } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { downloadBlob, safeFileName } from '../core/generator';
 import { isRecord, readJson, writeJson } from '../core/storage';
@@ -48,7 +49,7 @@ export interface Saved {
 }
 
 /** The level of detail chosen when none has been: the most detailed the generators draw so far. */
-export const DEFAULT_DETAIL = 2;
+export const DEFAULT_DETAIL = 3;
 
 /** A new design's seed: any 32-bit number. */
 function newSeed(): number {
@@ -127,6 +128,7 @@ export function usable(saved: Partial<Saved>): Partial<Saved> {
     Icon,
     RouterLink,
     BuildingDesigner,
+    NgTemplateOutlet,
   ],
   template: `
     <main class="page">
@@ -169,51 +171,81 @@ export function usable(saved: Partial<Saved>): Partial<Saved> {
             [attr.aria-labelledby]="'object-tab-' + generatorId()"
           >
             <div class="settings">
-              @for (field of visibleFields(); track field.key) {
-                @switch (field.type) {
-                  @case ('select') {
-                    <label [title]="field.title ?? ''">
-                      {{ field.label }}
-                      <select [name]="field.key" (change)="set(field, valueOf($event))">
-                        @for (option of options(field); track option.value) {
-                          <option
-                            [value]="option.value"
-                            [selected]="option.value === settings()[field.key]"
-                          >
-                            {{ option.label }}
-                          </option>
-                        }
-                      </select>
-                    </label>
-                  }
-                  @case ('number') {
-                    <label [title]="field.title ?? ''">
-                      {{ field.label }}
-                      <input
-                        type="number"
-                        [name]="field.key"
-                        [min]="bounds(field).min"
-                        [max]="bounds(field).max"
-                        [step]="bounds(field).step"
-                        [value]="settings()[field.key]"
-                        (change)="setNumber(field, $event)"
-                      />
-                    </label>
-                  }
-                  @case ('checkbox') {
-                    <label class="check" [title]="field.title ?? ''">
-                      <input
-                        type="checkbox"
-                        [name]="field.key"
-                        [checked]="settings()[field.key] === true"
-                        (change)="set(field, checkedOf($event))"
-                      />
-                      {{ field.label }}
-                    </label>
+              @for (group of fieldGroups(); track group.name) {
+                @if (group.name) {
+                  <details class="group">
+                    <summary>{{ group.name }}</summary>
+                    <div class="settings">
+                      @for (field of group.fields; track field.key) {
+                        <ng-container
+                          *ngTemplateOutlet="fieldControl; context: { $implicit: field }"
+                        />
+                      }
+                    </div>
+                  </details>
+                } @else {
+                  @for (field of group.fields; track field.key) {
+                    <ng-container *ngTemplateOutlet="fieldControl; context: { $implicit: field }" />
                   }
                 }
               }
             </div>
+
+            <ng-template #fieldControl let-field>
+              @switch (field.type) {
+                @case ('select') {
+                  <label [title]="field.title ?? ''">
+                    {{ field.label }}
+                    <select [name]="field.key" (change)="set(field, valueOf($event))">
+                      @for (option of options(field); track option.value) {
+                        <option
+                          [value]="option.value"
+                          [selected]="option.value === settings()[field.key]"
+                        >
+                          {{ option.label }}
+                        </option>
+                      }
+                    </select>
+                  </label>
+                }
+                @case ('number') {
+                  <label [title]="field.title ?? ''">
+                    {{ field.label }}
+                    <input
+                      type="number"
+                      [name]="field.key"
+                      [min]="bounds(field).min"
+                      [max]="bounds(field).max"
+                      [step]="bounds(field).step"
+                      [value]="settings()[field.key]"
+                      (change)="setNumber(field, $event)"
+                    />
+                  </label>
+                }
+                @case ('checkbox') {
+                  <label class="check" [title]="field.title ?? ''">
+                    <input
+                      type="checkbox"
+                      [name]="field.key"
+                      [checked]="settings()[field.key] === true"
+                      (change)="set(field, checkedOf($event))"
+                    />
+                    {{ field.label }}
+                  </label>
+                }
+                @case ('color') {
+                  <label [title]="field.title ?? ''">
+                    {{ field.label }}
+                    <input
+                      type="color"
+                      [name]="field.key"
+                      [value]="settings()[field.key]"
+                      (change)="set(field, valueOf($event))"
+                    />
+                  </label>
+                }
+              }
+            </ng-template>
 
             @if (generatorId() === 'building') {
               @if (design(); as d) {
@@ -376,7 +408,7 @@ export function usable(saved: Partial<Saved>): Partial<Saved> {
       .set {
         flex: 1 1 300px;
       }
-      /* Seven tabs in a narrow column: smaller than elsewhere, to fit on one line (two in a wider font). */
+      /* Eight tabs in a narrow column: smaller than elsewhere, to fit on one line (two in a wider font). */
       .tabs {
         flex-wrap: wrap;
         margin-bottom: var(--space-md);
@@ -401,6 +433,19 @@ export function usable(saved: Partial<Saved>): Partial<Saved> {
         flex-direction: row;
         align-items: center;
         gap: var(--space-xs);
+      }
+      /* A group of settings, folded away until opened, across the whole width. */
+      details.group {
+        grid-column: 1 / -1;
+        font-size: var(--text-sm);
+      }
+      details.group summary {
+        cursor: pointer;
+        font-weight: 600;
+      }
+      details.group .settings {
+        margin: var(--space-xs) 0 0;
+        padding-left: var(--space-md);
       }
       .preview {
         display: flex;
@@ -486,6 +531,20 @@ export class ObjectGeneratorPage {
   protected readonly visibleFields = computed(() =>
     this.generator().fields.filter((field) => !field.showIf || field.showIf(this.settings())),
   );
+  /**
+   * The chosen generator's fields shown among the settings (not its sliders), by their {@link Field.group}, the groups
+   * in the order of their first field; the fields of no group (named '') are shown as they are.
+   */
+  protected readonly fieldGroups = computed(() => {
+    const groups = new Map<string, Field[]>();
+    for (const field of this.visibleFields()) {
+      if (field.type !== 'slider') {
+        const name = field.group ?? '';
+        groups.set(name, [...(groups.get(name) ?? []), field]);
+      }
+    }
+    return [...groups].map(([name, fields]) => ({ name, fields }));
+  });
   /** The chosen generator's sliders, shown beside the preview rather than among the other settings. */
   protected readonly sliderFields = computed(() =>
     this.visibleFields().filter((field): field is SliderField => field.type === 'slider'),
@@ -530,7 +589,17 @@ export class ObjectGeneratorPage {
 
   private setKey(key: string, value: SettingValue): void {
     const id = this.generatorId();
-    this.settingsBy.update((all) => ({ ...all, [id]: { ...all[id], [key]: value } }));
+    const generator = this.generator();
+    this.settingsBy.update((all) => {
+      const changed = { ...all[id], [key]: value };
+      // The settings that follow from this one, such as a preset's values, change with it.
+      return {
+        ...all,
+        [id]: generator.adjust
+          ? generator.adjust(key, { ...generator.defaults, ...changed })
+          : changed,
+      };
+    });
     this.save();
   }
 

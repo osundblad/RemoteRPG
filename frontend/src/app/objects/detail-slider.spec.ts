@@ -16,7 +16,7 @@ function setup(levels: number, value: number) {
 
 describe('DetailSlider', () => {
   it('names the levels, the simplest first, and numbers those past the names', () => {
-    expect([1, 2, 3].map(detailName)).toEqual(['Simple', 'Detailed', 'Level 3']);
+    expect([1, 2, 3, 4].map(detailName)).toEqual(['Simple', 'Detailed', 'Lifelike', 'Level 4']);
   });
 
   it('runs from the simplest at the bottom to the most detailed at the top, showing the chosen one', () => {

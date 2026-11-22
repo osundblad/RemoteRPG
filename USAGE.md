@@ -808,7 +808,7 @@ campaign. The players never see them.
 ## Object generator
 
 The **Object generator** page (linked at the bottom of the front page, and from the Objects panel) makes map objects
-at random: trees, ponds, pools, tables, statues, buildings and effects. Anyone can use it, in a campaign or not; it draws in the browser and
+at random: trees (also grown with EZ-Tree's controls), ponds, pools, tables, statues, buildings and effects. Anyone can use it, in a campaign or not; it draws in the browser and
 stores nothing on the server. Its settings and the set being made are remembered in the browser.
 
 - Pick a kind in the tabs and set it up; the preview shows the object over the board's squares, at its size.
@@ -818,10 +818,26 @@ stores nothing on the server. Its settings and the set being made are remembered
     squares across. **Blocks vision** makes it block the PCs' view with fog of war. **Over the
     tokens** (on by default) draws the whole tree [over the tokens](#the-objects-panel), see-through while one is
     under it.
+  - **EZ-Tree:** a tree grown with the controls of [EZ-Tree](https://github.com/dgreenheck/ez-tree), drawn from
+    above as at the trees' **Lifelike** level. **Preset** sets every value to one of EZ-Tree's (oak, ash, aspen or pine,
+    small, medium or large, or one of three bushes), to change from there. **Colors** as for trees, or **Your own**
+    with a colour picker for the leaves and the bark; size, **Blocks vision** and **Over the tokens** as for trees. The
+    rest are folded away in groups, as in EZ-Tree: **Branches** (deciduous or evergreen, how many levels, a force
+    they bend towards and its strength, and the chance a branch is broken off, which EZ-Tree has not), then for each
+    level of branches its **Angle**, **Children**, **Gnarliness**, **Length**, **Radius**, **Sections**, **Start**,
+    **Taper** and **Twist** (only the levels the tree has), and **Leaves** (oak, ash, aspen or pine-needle shape;
+    double or single billboard; angle, count, start, size and size variance; a count of 0 makes a bare tree, drawn
+    with thicker limbs). EZ-Tree's settings that only show in 3D are left out: the branches' segments, bark textures,
+    alpha test and rounded normals, the trellis, and the scene (wind, grass, camera). A tree that would have more than
+    8 000 leaves has fewer, larger ones.
   - **Level of detail** (trees and ponds, so far): the upright slider beside the preview, from **Simple** at the bottom
-    (drawn as shapes and inked, a little like a cartoon) to **Detailed** at the top (the default: lifelike foliage,
-    feathery palm fronds, branching dead trees, ponds with soft shadows and textures). Objects with one level do not
-    show it. The choice is remembered, and each object in the set keeps the level it was made with.
+    (drawn as shapes and inked, a little like a cartoon) through **Detailed** (foliage drawn pixel by pixel, feathery
+    palm fronds, branching dead trees, ponds with soft shadows and textures; the top for ponds) to **Lifelike** at the
+    top, for trees (the default: each tree grown branch by branch as [EZ-Tree](https://github.com/dgreenheck/ez-tree)
+    grows one, and seen from above: an oak, ash or aspen, a pine, a bush, or a dead tree with grey limbs, some broken
+    off; the leaves in sprigs lit by the way they face and shaded deep in the crown, the branches showing through the
+    gaps; in autumn each big branch's leaves turn a colour of their own; a palm is drawn as at Detailed). Objects with
+    one level do not show it. The choice is remembered, and each object in the set keeps the level it was made with.
   - **Ponds:** water, murky water, lava, acid, blood or ice; width and height; a smooth, natural or ragged shore;
     stones round the edge, of all sizes, now and then a larger one in the water, lily pads and reeds (water), bubbles
     (murky water, lava, acid, blood).
