@@ -35,6 +35,11 @@ export type CarpetPattern = 'plain' | 'border' | 'band' | 'both';
 /** A carpet as drawn: its outline and size in pixels, its colours, pattern and how uneven it is. */
 export interface Carpet {
   round: boolean;
+  /**
+   * An outline other than a rectangle or a circle: an animal's pelt (a body, four legs and a neck), or a pillow (its
+   * sides drawn in, its corners pulled out into points). Left out, {@link round} chooses.
+   */
+  shape?: 'pelt' | 'pillow';
   /** The picture's size, in pixels. */
   width: number;
   height: number;
@@ -136,7 +141,15 @@ export function inside(c: Carpet, body: CarpetBody, x: number, y: number): numbe
   // The whole carpet bent a little, as cloth lies.
   const p = warp(x - body.cx, y - body.cy, short * 0.6, body.wobble * 0.8, c.seed + 3);
   let distance: number;
-  if (c.round) {
+  if (c.shape === 'pelt') {
+    distance = peltInside(p.x, p.y, body.hw, body.hh);
+  } else if (c.shape === 'pillow') {
+    // A rectangle whose sides are drawn in towards their middles, so its corners stand out as points.
+    const draw = Math.min(body.hw, body.hh) * 0.16;
+    const inX = body.hw - Math.abs(p.x) - draw * (1 - (p.y / body.hh) ** 2);
+    const inY = body.hh - Math.abs(p.y) - draw * (1 - (p.x / body.hw) ** 2);
+    distance = Math.min(inX, inY);
+  } else if (c.round) {
     distance = Math.min(body.hw, body.hh) - Math.hypot(p.x, p.y);
   } else {
     const r = Math.min(Math.min(body.hw, body.hh), Math.max(short * 0.025, c.corner ?? 0));
@@ -150,6 +163,47 @@ export function inside(c: Carpet, body: CarpetBody, x: number, y: number): numbe
     perlin(x, y, short * 0.14, c.seed + 5) * body.wobble +
     perlin(x, y, Math.max(3, short * 0.035), c.seed + 7) * body.wobble * 0.35;
   return distance + edge;
+}
+
+/** How far inside an ellipse of half sizes a and b round (cx, cy), turned {@code turn}, a point lies, roughly. */
+function inEllipse(
+  x: number,
+  y: number,
+  cx: number,
+  cy: number,
+  a: number,
+  b: number,
+  turn = 0,
+): number {
+  const dx = x - cx;
+  const dy = y - cy;
+  const u = dx * Math.cos(turn) + dy * Math.sin(turn);
+  const v = -dx * Math.sin(turn) + dy * Math.cos(turn);
+  return (1 - Math.hypot(u / a, v / b)) * Math.min(a, b);
+}
+
+/** The larger of two, blended where they are close, so lobes join in smooth curves. */
+function smoothMax(a: number, b: number, k: number): number {
+  const h = Math.max(0, Math.min(1, 0.5 + (a - b) / (2 * k)));
+  return b + (a - b) * h + k * h * (1 - h);
+}
+
+/**
+ * How far inside an animal's pelt laid flat a point lies, in a box of half sizes hw and hh round the middle: a broad
+ * body, a neck at the top, two forelegs and two hind legs reaching out to the sides, the lobes joined smoothly.
+ */
+export function peltInside(x: number, y: number, hw: number, hh: number): number {
+  // Broad, smoothly joined lobes: a sheepskin, not a lizard.
+  const k = Math.min(hw, hh) * 0.32;
+  const lobes = [
+    inEllipse(x, y, 0, 0.02 * hh, 0.7 * hw, 0.82 * hh),
+    inEllipse(x, y, 0, -0.8 * hh, 0.3 * hw, 0.18 * hh),
+    inEllipse(x, y, -0.62 * hw, -0.46 * hh, 0.32 * hw, 0.2 * hh, -0.35),
+    inEllipse(x, y, 0.62 * hw, -0.46 * hh, 0.32 * hw, 0.2 * hh, 0.35),
+    inEllipse(x, y, -0.6 * hw, 0.6 * hh, 0.36 * hw, 0.22 * hh, 0.4),
+    inEllipse(x, y, 0.6 * hw, 0.6 * hh, 0.36 * hw, 0.22 * hh, -0.4),
+  ];
+  return lobes.reduce((a, b) => smoothMax(a, b, k));
 }
 
 /** The light: from the top left and above, as for every object. */

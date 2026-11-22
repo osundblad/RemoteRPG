@@ -1,11 +1,12 @@
 import { CarpetPattern } from './carpets';
 import { boxOf, drawParts, middleOf, Part, PartLook, Shape } from './chairs';
 import { between, random, Random } from './noise';
+import { shade } from './object-generator';
 import { Point } from './shapes';
 
 /**
  * Beds seen from above, for maps: a single and a double bed, a four-poster, a bunk bed (its top bunk and ladder), a
- * cot, a straw pallet and a bedroll. They are drawn as the chairs are (chairs.ts): wooden parts with their grain, cloth
+ * cot, a straw pallet and a bedroll. No cloth of a bed has a fringe. They are drawn as the chairs are (chairs.ts): wooden parts with their grain, cloth
  * parts (mattress, sheet, blanket, pillows, a fur) as carpets, each at its height. Two sliders: how messy the bed is
  * (made, or the blanket rumpled and pulled aside, the pillows askew, the fur slipping) and how worn (scuffed and
  * stained, then torn, and at the end a broken frame).
@@ -27,6 +28,14 @@ export const BED_KINDS: Record<
   bedroll: { label: 'Bedroll', name: 'Bedroll', width: 0.7, length: 1.8 },
 };
 
+/**
+ * The chance that a bed's blanket, its pattern left to chance, has a pattern: most four-posters' blankets do, hardly
+ * any other bed's.
+ */
+export function bedPatternChance(kind: BedKind): number {
+  return kind === 'fourPoster' ? 0.6 : 0.01;
+}
+
 /** The kinds with a wooden frame (painted, perhaps). */
 export const FRAMED: readonly BedKind[] = ['singleBed', 'doubleBed', 'fourPoster', 'bunk', 'cot'];
 
@@ -37,7 +46,6 @@ export const FURS = ['#6b4f36', '#8a7a68', '#d9d2c4', '#3a302a', '#a0622f'];
 const TICKING = '#cfc6b0';
 const LINEN = '#e6e1d4';
 const SACKING = '#a8915f';
-const STRAW = '#d9be6c';
 const CANVAS = '#9c8f6e';
 const LEATHER = '#5a3e28';
 
@@ -172,11 +180,10 @@ export function bedParts(b: Bed): Part[] {
       break;
     }
     case 'pallet': {
-      // A sack of straw, the straw sticking out at its ends.
+      // A sack of straw.
       area = { x: 0.03 * W, y: 0.05 * H, w: 0.94 * W, h: 0.9 * H };
       parts.push(
         cloth(rect(area.x, area.y, area.w, area.h, 0.1 * u), 'bedding', 0.5, SACKING, 0.35, {
-          fringe: STRAW,
           grain: 0.9,
           rumple: 0.5,
         }),
@@ -357,43 +364,59 @@ export function bedParts(b: Bed): Part[] {
     const px = wide ? area.x + area.w * (i === 0 ? 0.05 : 0.53) : area.x + area.w * 0.11;
     // On a narrow bed a second pillow lies on the first, a little lower.
     const py = area.y + 0.015 * H + (wide ? 0 : i * 0.035 * H);
-    const box = { x: px, y: py, w: pw, h: area.h * 0.17 };
+    const box = { x: px, y: py, w: pw, h: area.h * 0.19 };
     const swingOf = pillowSwings[i];
+    const linen = b.kind === 'pallet' ? SACKING : LINEN;
     parts.push(
-      cloth(
-        rect(box.x, box.y, box.w, box.h, 0.08 * u),
-        'pillow',
-        2.6 + i * 0.1,
-        b.kind === 'pallet' ? SACKING : LINEN,
-        0.9,
-        {
-          rumple: 0.2 + 0.4 * m,
-          move:
-            m > 0.05
-              ? {
-                  dx: swingOf.side * m * 0.08 * W,
-                  dy: swingOf.down * m * 0.05 * H,
-                  turn: swingOf.turn * m * 0.5,
-                  pivot: { x: box.x + box.w / 2, y: box.y + box.h / 2 },
-                }
-              : undefined,
+      cloth(rect(box.x, box.y, box.w, box.h, 0.02 * u), 'pillow', 2.6 + i * 0.1, linen, 1, {
+        // A pillow's shape: its sides drawn in, its corners pointed, a seam a little inside its edge.
+        outline: 'pillow',
+        pattern: {
+          pattern: 'band',
+          color: shade(linen, -0.12),
+          borderWidth: 0.05,
+          bandInset: 0.08,
+          bandWidth: 0.018,
         },
-      ),
+        ragged: 0,
+        rumple: 0.2 + 0.4 * m,
+        move:
+          m > 0.05
+            ? {
+                dx: swingOf.side * m * 0.08 * W,
+                dy: swingOf.down * m * 0.05 * H,
+                turn: swingOf.turn * m * 0.5,
+                pivot: { x: box.x + box.w / 2, y: box.y + box.h / 2 },
+              }
+            : undefined,
+      }),
     );
   }
   if (b.fur && b.kind !== 'bedroll') {
-    const box = {
-      x: area.x + area.w * 0.04,
-      y: area.y + area.h * 0.72,
-      w: area.w * 0.92,
-      h: area.h * 0.22,
-    };
+    // A pelt laid anywhere on the foot half of the bed, turned any way, its neck pointing wherever.
+    const place = random(b.seed ^ 0x51f15e3d);
+    const w = area.w * between(place, 0.7, 0.95);
+    const h = Math.min(area.h * 0.55, w * 1.3);
+    const cx = area.x + area.w * between(place, 0.35, 0.65);
+    // Its middle on the foot half, its box within the bed.
+    const lowest = area.y + area.h - h / 2;
+    const highest = Math.min(lowest, area.y + area.h * 0.55);
+    const cy = highest + (lowest - highest) * place();
+    const box = { x: cx - w / 2, y: cy - h / 2, w, h };
+    const lying = between(place, -1, 1) * Math.PI;
+    const slip = moved(furSwing, box, 0.1);
     parts.push(
-      cloth(rect(box.x, box.y, box.w, box.h, 0.06 * u), 'bedding', 2.5, b.furColor, 0.3, {
+      cloth(rect(box.x, box.y, box.w, box.h, 0), 'bedding', 2.5, b.furColor, 0.35, {
+        outline: 'pelt',
         grain: 1,
-        ragged: 0.95,
+        ragged: 0.9,
         rumple: 0.6,
-        move: moved(furSwing, box, 0.1),
+        move: {
+          dx: slip?.dx ?? 0,
+          dy: slip?.dy ?? 0,
+          turn: lying + (slip?.turn ?? 0),
+          pivot: { x: cx, y: cy },
+        },
       }),
     );
   }

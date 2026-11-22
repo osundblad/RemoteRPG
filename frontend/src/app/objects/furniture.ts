@@ -11,7 +11,7 @@ import {
 import { Carpet, CarpetPattern, CLOTH, drawCarpet } from './carpets';
 import { Chair, CHAIR_KINDS, ChairKind, drawChair, MATERIALS, paintChance, PAINTS } from './chairs';
 import { random } from './noise';
-import { Bed, BED_KINDS, BedKind, drawBed, FRAMED, FURS } from './beds';
+import { Bed, BED_KINDS, BedKind, bedPatternChance, drawBed, FRAMED, FURS } from './beds';
 
 export * from './carpets';
 
@@ -34,12 +34,16 @@ const hasPillows = (s: Settings) => isBed(s) && kindOf(s) !== 'bedroll';
 const hasShape = (s: Settings) => isCarpet(s) || kindOf(s) === 'stool';
 const isRound = (s: Settings) => hasShape(s) && text(s, 'shape', 'rectangle') === 'round';
 const isRect = (s: Settings) => isCarpet(s) && !isRound(s);
-/** Whether the kind has a pattern of its own: a carpet, or a bed's blanket. */
-const isPatterned = (s: Settings) => isCarpet(s) || isBed(s);
-const hasPattern = (s: Settings) => isPatterned(s) && text(s, 'pattern', 'border') !== 'plain';
-const hasBorder = (s: Settings) =>
-  isPatterned(s) && ['border', 'both'].includes(text(s, 'pattern'));
-const hasBand = (s: Settings) => isPatterned(s) && ['band', 'both'].includes(text(s, 'pattern'));
+/** The pattern chosen: a carpet's, or a bed's blanket's (which may be left to chance). */
+const patternOf = (s: Settings) =>
+  isCarpet(s)
+    ? text(s, 'pattern', 'border')
+    : isBed(s)
+      ? text(s, 'blanketPattern', 'chance')
+      : 'plain';
+const hasPattern = (s: Settings) => !['plain', 'chance'].includes(patternOf(s));
+const hasBorder = (s: Settings) => ['border', 'both'].includes(patternOf(s));
+const hasBand = (s: Settings) => ['band', 'both'].includes(patternOf(s));
 /** Whether a chair of the settings has cloth: a chair or stool with a cushion, a high seat or throne with a cover. */
 const hasCloth = (s: Settings) =>
   ['chair', 'stool'].includes(kindOf(s))
@@ -203,7 +207,21 @@ export const FURNITURE: ObjectGenerator = {
         { value: 'band', label: 'Band inside the edge' },
         { value: 'both', label: 'Border and band' },
       ],
-      showIf: isPatterned,
+      showIf: isCarpet,
+    },
+    {
+      key: 'blanketPattern',
+      label: 'Blanket pattern',
+      title: 'Left to chance, most four-posters have a patterned blanket, hardly any other bed',
+      type: 'select',
+      options: [
+        { value: 'chance', label: 'By chance' },
+        { value: 'plain', label: 'One colour' },
+        { value: 'border', label: 'Border' },
+        { value: 'band', label: 'Band inside the edge' },
+        { value: 'both', label: 'Border and band' },
+      ],
+      showIf: isBed,
     },
     {
       key: 'patternColor',
@@ -372,6 +390,7 @@ export const FURNITURE: ObjectGenerator = {
     trim: true,
     wear: 0.2,
     pillows: 'two',
+    blanketPattern: 'chance',
     sheet: true,
     fur: false,
     canopy: true,
@@ -524,7 +543,24 @@ export function bedOf(settings: Settings, seed: number): Bed {
   const materialKey = text(settings, 'material', 'oak');
   const material = MATERIALS[materialKey] ?? MATERIALS['oak'];
   const framed = FRAMED.includes(kind);
-  const pattern = text(settings, 'pattern', 'border');
+  const main = clothOf(settings, 'color', 'red');
+  const chosen = text(settings, 'blanketPattern', 'chance');
+  // Left to chance: a pattern now and then (see bedPatternChance), of a kind, colour and widths of its own.
+  const pick = random(seed ^ 0x6a09e667);
+  const patterns: CarpetPattern[] = ['border', 'band', 'both'];
+  const colours = Object.values(CLOTH)
+    .map((c) => c.color)
+    .filter((c) => c !== main);
+  const byChance = pick() < bedPatternChance(kind);
+  const pattern: CarpetPattern =
+    chosen === 'chance'
+      ? byChance
+        ? patterns[Math.floor(pick() * patterns.length)]
+        : 'plain'
+      : ((['plain', 'border', 'band', 'both'].includes(chosen)
+          ? chosen
+          : 'plain') as CarpetPattern);
+  const chance = chosen === 'chance';
   return {
     kind,
     width: n('width') * PX_PER_SQUARE,
@@ -533,18 +569,18 @@ export function bedOf(settings: Settings, seed: number): Bed {
     stone: materialKey === 'stone',
     gilt: materialKey === 'gilt',
     paint: paintOf(settings, seed, framed && !['gilt', 'stone'].includes(materialKey)),
-    cloth: clothOf(settings, 'color', 'red'),
+    cloth: main,
     grain: n('grain'),
     trim: false,
     wear: n('wear'),
     seed,
-    pattern: (['plain', 'border', 'band', 'both'].includes(pattern)
-      ? pattern
-      : 'border') as CarpetPattern,
-    patternColor: clothOf(settings, 'patternColor', 'gold'),
-    borderWidth: n('borderWidth'),
-    bandInset: n('bandInset'),
-    bandWidth: n('bandWidth'),
+    pattern,
+    patternColor: chance
+      ? colours[Math.floor(pick() * colours.length)]
+      : clothOf(settings, 'patternColor', 'gold'),
+    borderWidth: chance ? 0.04 + pick() * 0.06 : n('borderWidth'),
+    bandInset: chance ? 0.08 + pick() * 0.08 : n('bandInset'),
+    bandWidth: chance ? 0.02 + pick() * 0.03 : n('bandWidth'),
     pillows: { none: 0, one: 1, two: 2 }[text(settings, 'pillows', 'two')] ?? 2,
     sheet: framed && flag(settings, 'sheet'),
     fur: flag(settings, 'fur'),

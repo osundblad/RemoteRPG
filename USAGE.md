@@ -891,12 +891,15 @@ stores nothing on the server. Its settings and the set being made are remembered
     snapped, a knob fallen, a cushion pushed off, a stool's leg gone.
     **Beds** (a single and a double bed, a four-poster, a bunk bed, a cot, a straw pallet and a bedroll) are drawn as
     the chairs are: a wooden frame (painted, perhaps) with a headboard and footboard, or a cot's poles and canvas, a
-    pallet's sack with straw sticking out of its ends, a bedroll's mat rolled at its head; then a mattress, a sheet,
-    the blanket (a colour and a pattern, as the carpets'), **Pillows** (none to two: side by side on a wide bed, one on
-    the other on a narrow one), a **Turned-down sheet** over the blanket's top and a **Fur throw** across the foot. A
+    pallet's sack of straw, a bedroll's mat rolled at its head (no cloth of a bed has a fringe); then a mattress, a
+    sheet, the blanket in a colour of the carpets' and with a **Blanket pattern** (left to chance, most four-posters'
+    blankets have one, hardly any other bed's; or pick one), **Pillows** (none to two, shaped as pillows are, their
+    corners pointed: side by side on a wide bed, one on the other on a narrow one), a **Turned-down sheet** over the
+    blanket's top, and a **Fur throw**: a sheepskin thrown anywhere on the foot half of the bed, turned any way. A
     four-poster has posts at its corners and may have a **Canopy** frame; a bunk bed shows its top bunk, its guard rail
     and its ladder. **Messiness** runs from **Made** to **Messy**: the blanket rumpled and pulled aside, the pillows
-    askew, the fur slipping. **Wear** runs from **Neat** to **Broken**: scuffed wood and stained bedding, then tears,
+    askew, the fur slipping. **Wear** runs from **Neat** to **Broken**: scuffed wood and stained bedding (the stains always darker than the
+    cloth), then tears,
     and at the end the headboard and footboard knocked off, a four-poster's canopy down, a bunk's ladder askew.
     **Carpets** are drawn from above as matte cloth whose colour varies with its soft folds and weave.
     Rectangular or round (width and length in squares; a round one's width is its size), its outline uneven, more so

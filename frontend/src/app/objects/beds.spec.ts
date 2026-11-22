@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { recordingContext } from '../../testing/recording-context';
-import { Bed, BED_KINDS, BedKind, bedParts, drawBed, FURS } from './beds';
+import { Bed, BED_KINDS, BedKind, bedParts, bedPatternChance, drawBed, FURS } from './beds';
 import { boxOf } from './chairs';
 import { bedOf, CLOTH, FURNITURE } from './furniture';
 import { PX_PER_SQUARE, Settings } from './object-generator';
@@ -51,7 +51,9 @@ describe('beds', () => {
         expect(box.y).toBeGreaterThanOrEqual(-0.5);
         expect(box.x + box.w).toBeLessThanOrEqual(b.width + 0.5);
         expect(box.y + box.h).toBeLessThanOrEqual(b.height + 0.5);
-        expect(part.move).toBeUndefined();
+        // Only the fur lies turned, wherever it was thrown; no cloth of a bed has a fringe.
+        expect(part.move === undefined || part.outline === 'pelt').toBe(true);
+        expect(part.fringe).toBeUndefined();
       }
     },
   );
@@ -66,7 +68,7 @@ describe('beds', () => {
         'material',
         'paint',
         'color',
-        'pattern',
+        'blanketPattern',
         'pillows',
         'sheet',
         'fur',
@@ -85,7 +87,7 @@ describe('beds', () => {
 
   it('dress the bed: a blanket with its pattern, pillows, a turned-down sheet, a fur', () => {
     const parts = bedParts(
-      bed('doubleBed', { pattern: 'band', patternColor: 'gold', fur: true, sheet: true }),
+      bed('doubleBed', { blanketPattern: 'band', patternColor: 'gold', fur: true, sheet: true }),
     );
     const blanket = parts.find((p) => p.group === 'blanket' && p.pattern);
     expect(blanket?.pattern).toMatchObject({ pattern: 'band', color: CLOTH['gold'].color });
@@ -93,11 +95,16 @@ describe('beds', () => {
     expect(parts.filter((p) => p.role === 'pillow')).toHaveLength(2);
     // The turned-down sheet over the blanket's top, and the sheet under all.
     expect(parts.filter((p) => p.cloth === '#e6e1d4' && p.role === 'bedding')).toHaveLength(2);
-    expect(parts.some((p) => p.grain === 1 && FURS.includes(p.cloth!))).toBe(true);
+    expect(parts.some((p) => p.outline === 'pelt' && FURS.includes(p.cloth!))).toBe(true);
+    // Pillows shaped as pillows are, with a seam inside the edge.
+    const pillows = parts.filter((p) => p.role === 'pillow');
+    expect(pillows.every((p) => p.outline === 'pillow' && p.pattern?.pattern === 'band')).toBe(
+      true,
+    );
     const plain = bedParts(bed('doubleBed', { pillows: 'none', sheet: false, fur: false }));
     expect(plain.filter((p) => p.role === 'pillow')).toHaveLength(0);
     expect(plain.some((p) => p.cloth === '#e6e1d4')).toBe(false);
-    expect(plain.some((p) => p.grain === 1)).toBe(false);
+    expect(plain.some((p) => p.outline === 'pelt')).toBe(false);
   });
 
   it('puts two pillows side by side on a wide bed, one on the other on a narrow one', () => {
@@ -116,11 +123,13 @@ describe('beds', () => {
         const parts = bedParts(bed('doubleBed', { messiness, fur: true, wear: 0 }, seed));
         return (
           sum +
-          parts.reduce(
-            (s, p) =>
-              s + (p.move ? Math.hypot(p.move.dx, p.move.dy) + Math.abs(p.move.turn) * 50 : 0),
-            0,
-          )
+          parts
+            .filter((p) => p.outline !== 'pelt')
+            .reduce(
+              (s, p) =>
+                s + (p.move ? Math.hypot(p.move.dx, p.move.dy) + Math.abs(p.move.turn) * 50 : 0),
+              0,
+            )
         );
       }, 0);
     expect(moved(0)).toBe(0);
@@ -142,6 +151,40 @@ describe('beds', () => {
     expect(moved('doubleBed', 0.7, 'head')).toBe(false);
     expect(moved('fourPoster', 0.9, 'canopy')).toBe(true);
     expect(moved('bunk', 0.9, 'ladder')).toBe(true);
+  });
+
+  it('has a patterned blanket left to chance: most four-posters, hardly any other bed', () => {
+    const many = Array.from({ length: 300 }, (_, i) => i * 104729 + 7);
+    const patterned = (kind: BedKind) =>
+      many.filter((seed) => bed(kind, {}, seed).pattern !== 'plain').length / many.length;
+    expect(bedPatternChance('fourPoster')).toBe(0.6);
+    expect(bedPatternChance('doubleBed')).toBe(0.01);
+    expect(patterned('fourPoster')).toBeGreaterThan(0.45);
+    expect(patterned('fourPoster')).toBeLessThan(0.75);
+    expect(patterned('doubleBed')).toBeLessThan(0.04);
+    // Chosen, it is as chosen.
+    expect(bed('doubleBed', { blanketPattern: 'both' }).pattern).toBe('both');
+    expect(bed('fourPoster', { blanketPattern: 'plain' }).pattern).toBe('plain');
+  });
+
+  it('throws its fur anywhere on the foot half, turned any way', () => {
+    const turns = new Set<number>();
+    for (const seed of SEEDS) {
+      const b = bed('doubleBed', { fur: true, messiness: 0 }, seed);
+      const fur = bedParts(b).find((p) => p.outline === 'pelt')!;
+      expect(fur.move!.pivot.y).toBeGreaterThan(b.height / 2);
+      turns.add(Math.round(fur.move!.turn * 4));
+    }
+    expect(turns.size).toBeGreaterThan(8);
+  });
+
+  it('stains its bedding darker, multiplying the stain in', () => {
+    const b = bed('doubleBed', { wear: 0.75, messiness: 0 });
+    const { ctx, calls } = recordingContext(b.width, b.height);
+    drawBed(ctx, b);
+    expect(
+      calls.some((c) => c.name === 'set globalCompositeOperation' && c.args[0] === 'multiply'),
+    ).toBe(true);
   });
 
   it('has a fur pelt and paint that come with the design', () => {

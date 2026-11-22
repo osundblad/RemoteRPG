@@ -168,6 +168,8 @@ export interface Part {
   ragged?: number;
   grain?: number;
   fringe?: string;
+  /** For cloth: an outline of its own, an animal's pelt or a pillow's (see {@link Carpet.shape}). */
+  outline?: 'pelt' | 'pillow';
   /** Moved and turned about {@code pivot}, as a broken part lies. */
   move?: { dx: number; dy: number; turn: number; pivot: Point };
 }
@@ -870,7 +872,10 @@ export function drawParts(ctx: CanvasRenderingContext2D, c: PartLook, unsorted: 
   }
 }
 
-/** Stains on worn cloth: soft, dark, see-through blots on its larger cloths, more the more worn. */
+/**
+ * Stains on worn cloth: soft blots on its larger cloths, more the more worn, multiplied in so they are always darker than
+ * the cloth they are on.
+ */
 function drawStains(ctx: CanvasRenderingContext2D, c: PartLook, parts: Part[], u: number): void {
   const rand = random(c.seed ^ 0x3b9aca07);
   const cloth = parts.filter(
@@ -882,14 +887,18 @@ function drawStains(ctx: CanvasRenderingContext2D, c: PartLook, parts: Part[], u
     const x = box.x + box.w * between(rand, 0.2, 0.8);
     const y = box.y + box.h * between(rand, 0.2, 0.8);
     const r = u * between(rand, 0.04, 0.09);
+    // Multiplied into the cloth, a brownish shade: always darker than the cloth, whatever its colour.
     const stain = ctx.createRadialGradient(x, y, r * 0.1, x, y, r);
-    stain.addColorStop(0, 'rgba(70, 50, 30, 0.28)');
-    stain.addColorStop(0.7, 'rgba(70, 50, 30, 0.16)');
-    stain.addColorStop(1, 'rgba(70, 50, 30, 0)');
+    stain.addColorStop(0, 'rgba(120, 90, 60, 0.55)');
+    stain.addColorStop(0.7, 'rgba(120, 90, 60, 0.3)');
+    stain.addColorStop(1, 'rgba(120, 90, 60, 0)');
+    ctx.save();
+    ctx.globalCompositeOperation = 'multiply';
     ctx.beginPath();
     ctx.ellipse(x, y, r, r * between(rand, 0.6, 1), rand() * Math.PI, 0, Math.PI * 2);
     ctx.fillStyle = stain;
     ctx.fill();
+    ctx.restore();
   }
 }
 
@@ -992,6 +1001,7 @@ function cushionOf(c: PartLook, part: Part, index: number): Carpet {
   const flat = part.puff !== undefined && part.puff < 0.3;
   return {
     round: part.shape.type === 'ellipse',
+    shape: part.outline,
     width: box.w,
     height: box.h,
     main: part.cloth ?? c.cloth,
