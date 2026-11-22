@@ -5,15 +5,14 @@ import { softInk, withCastShadow } from './realism';
 import { Point } from './shapes';
 
 /**
- * Chairs seen from above, for maps: a wooden chair, a stool, an upholstered armchair, a high seat (a lord's chair at
- * the table) and a throne. Wooden parts are drawn with a texture of grain running along them (painted, perhaps, the
- * paint chipped the more worn the chair); cloth parts (cushions, an armchair's upholstery) as the carpets are, swelling
- * up from their edges. Each part lies at a height: the higher ones are drawn last and cast a little shadow on what is
- * below. Wear goes from neat to broken: scuffs, chipped paint and frayed cloth, then missing slats and cracks, and at
- * the end parts broken off and fallen aside.
+ * Chairs seen from above, for maps: a wooden chair, a stool, a high seat (a lord's chair at the table) and a throne.
+ * Wooden parts are drawn with a texture of grain running along them (painted, perhaps, the paint chipped the more worn
+ * the chair); cloth parts (cushions, a cloth over a seat) as the carpets are. Each part lies at a height: the higher
+ * ones are drawn last and cast a little shadow on what is below. Wear goes from neat to broken: scuffs, chipped paint
+ * and frayed cloth, then missing slats and cracks, and at the end parts broken off and fallen aside.
  */
 
-export type ChairKind = 'chair' | 'stool' | 'armchair' | 'highSeat' | 'throne';
+export type ChairKind = 'chair' | 'stool' | 'highSeat' | 'throne';
 
 export const CHAIR_KINDS: Record<
   ChairKind,
@@ -21,9 +20,8 @@ export const CHAIR_KINDS: Record<
 > = {
   chair: { label: 'Chair', name: 'Chair', width: 0.6, length: 0.6 },
   stool: { label: 'Stool', name: 'Stool', width: 0.5, length: 0.5 },
-  armchair: { label: 'Armchair', name: 'Armchair', width: 1, length: 1 },
   highSeat: { label: 'High seat', name: 'High seat', width: 0.9, length: 0.9 },
-  throne: { label: 'Throne', name: 'Throne', width: 1.5, length: 1.3 },
+  throne: { label: 'Throne', name: 'Throne', width: 1.6, length: 1.8 },
 };
 
 /** What a chair is made of: woods, gilded wood, or stone. */
@@ -52,6 +50,8 @@ export const PAINTS: Record<string, { label: string; color: string }> = {
 const GOLD = '#c9a447';
 /** A cushion's stuffing, showing where its cloth is torn. */
 const STUFFING = '#e3d9c1';
+/** The stone of a throne's steps when the throne is gilded or stone. */
+const STEP_STONE = '#8e8b84';
 
 /**
  * The chance that a chair whose paint is left to chance is painted: half of the neat ones, falling off exponentially to
@@ -77,14 +77,21 @@ export interface Chair {
   paint: string | null;
   /** A wooden chair's back: one solid rail, slats under a rail, or spindles under a thin rail. */
   back: 'solid' | 'slats' | 'spindles';
-  /** Whether a chair or stool has a cushion; the others always have one, or are cloth all over. */
+  /** How much a spindle back is bent round the sitter: from 0 (straight) to 1 (a quarter of a circle). */
+  bend: number;
+  /** Whether a chair or stool has a cushion. */
   cushion: boolean;
-  /** The cloth's colour, its grain, and whether an armchair's back is buttoned. */
+  /** What lies on a high seat's or throne's seat: a cushion, a cloth, or nothing. */
+  cover: 'cushion' | 'cloth' | 'none';
+  /** The cloth's colour and grain. */
   cloth: string;
   grain: number;
-  tufted: boolean;
   /** A gilded line along a high seat's or throne's rails and arms. */
   trim: boolean;
+  /** Ornaments: on a solid back's rail, or a high seat's back and the backs of its arms. */
+  ornaments: boolean;
+  /** How many steps lead up to a throne (0 to 2). */
+  steps: number;
   /** From neat (0) to broken (1). */
   wear: number;
   seed: number;
@@ -96,34 +103,37 @@ export type Shape =
   | { type: 'ellipse'; x: number; y: number; rx: number; ry: number }
   | { type: 'poly'; points: Point[] };
 
-/** A part of a chair: its shape, what it is made of, how high it lies, which way its grain runs, and how it has moved. */
+/** An ornament's design: a dot, a square, a diamond, or a rosette of petals round a boss. */
+export type Ornament = 'dot' | 'square' | 'diamond' | 'rosette';
+
+/**
+ * A part of a chair: its shape, what it is made of, how high it lies, which way its grain runs, the group it moves with
+ * when the chair breaks, and how it has moved.
+ */
 export interface Part {
   shape: Shape;
-  material: 'wood' | 'cloth' | 'knob';
-  /** Which part it is, for wear: the seat, the back, an arm, a finial, a leg, a cushion, a slat. */
-  role: 'seat' | 'back' | 'arm' | 'finial' | 'leg' | 'cushion' | 'slat' | 'body';
+  material: 'wood' | 'cloth' | 'knob' | 'ornament' | 'step';
+  /** Which part it is, for wear: the seat, the back, an arm, a finial, a leg, a cushion, a slat, a step. */
+  role: 'seat' | 'back' | 'arm' | 'finial' | 'leg' | 'cushion' | 'slat' | 'step' | 'ornament';
   /** How high it lies: the higher, the later it is drawn. */
   level: number;
   /** Along x or y: the way a wooden part's grain runs. */
   along: 'x' | 'y';
-  /** For cloth: its colour (a shade of the chair's cloth) and how much it swells. */
+  /** The parts that break off together share a group: the back, each arm. */
+  group?: string;
+  /** For cloth: its colour, how much it swells, and whether it is a cloth lying flat rather than a cushion. */
   cloth?: string;
   puff?: number;
-  /** Moved and turned about its middle, as a broken part lies. */
-  move?: { dx: number; dy: number; turn: number };
+  /** An ornament's design. */
+  ornament?: Ornament;
+  /** Moved and turned about {@code pivot}, as a broken part lies. */
+  move?: { dx: number; dy: number; turn: number; pivot: Point };
 }
 
 /** The middle of a shape. */
 export function middleOf(shape: Shape): Point {
-  if (shape.type === 'rect') {
-    return { x: shape.x + shape.w / 2, y: shape.y + shape.h / 2 };
-  }
-  if (shape.type === 'ellipse') {
-    return { x: shape.x, y: shape.y };
-  }
-  const xs = shape.points.map((p) => p.x);
-  const ys = shape.points.map((p) => p.y);
-  return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
+  const box = boxOf(shape);
+  return { x: box.x + box.w / 2, y: box.y + box.h / 2 };
 }
 
 /** The box round a shape: its left, top, width and height. */
@@ -160,6 +170,67 @@ const circle = (x: number, y: number, r: number): Shape => ({
   ry: r,
 });
 
+/** A bar from p to q, {@code width} wide, as a four-cornered shape. */
+function bar(p: Point, q: Point, width: number): Shape {
+  const len = Math.hypot(q.x - p.x, q.y - p.y) || 1;
+  const nx = (-(q.y - p.y) / len) * (width / 2);
+  const ny = ((q.x - p.x) / len) * (width / 2);
+  return {
+    type: 'poly',
+    points: [
+      { x: p.x + nx, y: p.y + ny },
+      { x: q.x + nx, y: q.y + ny },
+      { x: q.x - nx, y: q.y - ny },
+      { x: p.x - nx, y: p.y - ny },
+    ],
+  };
+}
+
+/**
+ * A spindle back's rail and where its spindles leave it: an arc over the chord from {@code left} to {@code right}
+ * (straight when {@code bend} is 0, a quarter of a circle when 1), bowed backwards, its ends towards the seat. Each
+ * spindle point comes with the way in, towards the arc's middle.
+ */
+export function arcBack(
+  left: Point,
+  right: Point,
+  bend: number,
+  count: number,
+): { rail: Point[]; spindles: { at: Point; inward: Point }[] } {
+  const chord = right.x - left.x;
+  const angle = Math.max(1e-3, bend * (Math.PI / 2));
+  const radius = chord / (2 * Math.sin(angle / 2));
+  // The arc's middle lies behind the chord by its sagitta; its centre lies in front, towards the seat.
+  const sagitta = radius * (1 - Math.cos(angle / 2));
+  const centre = { x: (left.x + right.x) / 2, y: left.y - sagitta + radius };
+  const point = (t: number) => {
+    const a = -Math.PI / 2 + (t - 0.5) * angle;
+    return { x: centre.x + Math.cos(a) * radius, y: centre.y + Math.sin(a) * radius };
+  };
+  const rail = Array.from({ length: 17 }, (_, i) => point(i / 16));
+  const spindles = Array.from({ length: count }, (_, i) => {
+    const at = point((i + 0.5) / count);
+    const len = Math.hypot(centre.x - at.x, centre.y - at.y) || 1;
+    return { at, inward: { x: (centre.x - at.x) / len, y: (centre.y - at.y) / len } };
+  });
+  return { rail, spindles };
+}
+
+/** A band along a polyline, {@code width} wide, as one shape. */
+function band(line: Point[], width: number): Shape {
+  const side = (sign: number) =>
+    line.map((p, i) => {
+      const a = line[Math.max(0, i - 1)];
+      const b = line[Math.min(line.length - 1, i + 1)];
+      const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+      return {
+        x: p.x + (-(b.y - a.y) / len) * (width / 2) * sign,
+        y: p.y + ((b.x - a.x) / len) * (width / 2) * sign,
+      };
+    });
+  return { type: 'poly', points: [...side(1), ...side(-1).reverse()] };
+}
+
 /**
  * The chair's parts, the lowest first: laid out for its kind within its picture (its back at the top, its front at the
  * bottom), worn as it is: slats and spindles missing now and then, and when it is nearly broken, its back, an arm or a
@@ -168,178 +239,344 @@ const circle = (x: number, y: number, r: number): Shape => ({
 export function chairParts(c: Chair): Part[] {
   const W = c.width;
   const H = c.height;
-  const u = Math.min(W, H);
   const rand = random(c.seed ^ 0x6c8e9cf5);
+  let parts: Part[];
+  switch (c.kind) {
+    case 'chair':
+      parts = chairOnly(c, { x: 0, y: 0, w: W, h: H }, rand);
+      break;
+    case 'stool':
+      parts = stool(c, W, H, rand);
+      break;
+    case 'highSeat':
+      parts = highSeat(c, { x: 0, y: 0, w: W, h: H }, rand);
+      break;
+    case 'throne':
+      parts = throne(c, W, H, rand);
+      break;
+  }
+  return broken(c, parts, rand, Math.min(W, H));
+}
+
+/** The box a chair is laid out in. */
+interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+const wood = (
+  shape: Shape,
+  role: Part['role'],
+  level: number,
+  along: 'x' | 'y' = 'x',
+  group?: string,
+): Part => ({
+  shape,
+  material: 'wood',
+  role,
+  level,
+  along,
+  group,
+});
+const knob = (x: number, y: number, r: number, level: number, group?: string): Part => ({
+  shape: circle(x, y, r),
+  material: 'knob',
+  role: 'finial',
+  level,
+  along: 'x',
+  group,
+});
+const ornament = (
+  x: number,
+  y: number,
+  r: number,
+  design: Ornament,
+  level: number,
+  group?: string,
+): Part => ({
+  shape: circle(x, y, r),
+  material: 'ornament',
+  role: 'ornament',
+  level,
+  along: 'x',
+  ornament: design,
+  group,
+});
+const cloth = (
+  shape: Shape,
+  role: Part['role'],
+  level: number,
+  color: string,
+  puff: number,
+): Part => ({
+  shape,
+  material: 'cloth',
+  role,
+  level,
+  along: 'x',
+  cloth: color,
+  puff,
+});
+
+/** What covers a high seat's or throne's seat, within the seat's box: a cushion, a cloth over its front edge, or nothing. */
+function seatCover(c: Chair, seat: Box, u: number): Part[] {
+  if (c.cover === 'none') {
+    return [];
+  }
+  if (c.cover === 'cloth') {
+    // A cloth lying flat over the seat, hanging a little over its front edge.
+    return [
+      cloth(
+        rect(seat.x + seat.w * 0.04, seat.y + seat.h * 0.04, seat.w * 0.92, seat.h * 1.0, 0.03 * u),
+        'cushion',
+        1.4,
+        c.cloth,
+        0.1,
+      ),
+    ];
+  }
+  return [
+    cloth(
+      rect(seat.x + seat.w * 0.08, seat.y + seat.h * 0.08, seat.w * 0.84, seat.h * 0.84, 0.12 * u),
+      'cushion',
+      1.5,
+      c.cloth,
+      0.8,
+    ),
+  ];
+}
+
+/** A wooden chair in the box: its seat, perhaps a cushion, and its back of slats, spindles or one solid rail. */
+function chairOnly(c: Chair, b: Box, rand: Random): Part[] {
+  const { x: X, y: Y, w: W, h: H } = b;
+  const u = Math.min(W, H);
   const parts: Part[] = [];
-  const wood = (shape: Shape, role: Part['role'], level: number, along: 'x' | 'y' = 'x'): Part => ({
-    shape,
-    material: 'wood',
-    role,
-    level,
-    along,
-  });
-  const knob = (x: number, y: number, r: number, level: number): Part => ({
-    shape: circle(x, y, r),
-    material: 'knob',
-    role: 'finial',
-    level,
-    along: 'x',
-  });
-  const cloth = (
-    shape: Shape,
-    role: Part['role'],
-    level: number,
-    color: string,
-    puff: number,
-  ): Part => ({
-    shape,
-    material: 'cloth',
-    role,
-    level,
-    along: 'x',
-    cloth: color,
-    puff,
-  });
   // A slat or spindle is missing now and then, the more the worn the chair.
   const missing = () => rand() < c.wear * 0.6;
-
-  switch (c.kind) {
-    case 'chair': {
-      parts.push(wood(rect(0.12 * W, 0.24 * H, 0.76 * W, 0.7 * H, 0.08 * u), 'seat', 1));
-      if (c.cushion) {
-        parts.push(
-          cloth(
-            rect(0.18 * W, 0.3 * H, 0.64 * W, 0.58 * H, 0.14 * u),
-            'cushion',
-            1.5,
-            c.cloth,
-            0.8,
-          ),
-        );
-      }
-      if (c.back === 'solid') {
-        parts.push(wood(rect(0.06 * W, 0.06 * H, 0.88 * W, 0.17 * H, 0.06 * u), 'back', 3));
-      } else {
-        const slats = c.back === 'slats';
-        const count = slats ? 3 : 6;
-        for (let i = 0; i < count; i++) {
-          if (missing()) {
-            continue;
-          }
-          const x = 0.18 * W + ((i + 0.5) / count) * 0.64 * W;
-          const w = slats ? 0.1 * W : 0.045 * W;
-          parts.push(wood(rect(x - w / 2, 0.12 * H, w, 0.16 * H, w * 0.3), 'slat', 2, 'y'));
-        }
-        parts.push(
-          wood(rect(0.06 * W, 0.06 * H, 0.88 * W, (slats ? 0.1 : 0.08) * H, 0.05 * u), 'back', 3),
-        );
-      }
-      break;
-    }
-    case 'stool': {
-      const legs = c.round ? 3 : 4;
-      const turn = rand() * Math.PI * 2;
-      for (let i = 0; i < legs; i++) {
-        // A leg's foot shows beyond the seat, splayed out; a broken stool has lost one.
-        if (c.wear >= 0.8 && i === 0) {
-          continue;
-        }
-        const a = c.round
-          ? turn + (i / legs) * Math.PI * 2
-          : Math.PI / 4 + (i / legs) * Math.PI * 2;
-        const reach = c.round ? 0.44 * u : 0.47 * u;
-        parts.push(
-          wood(
-            circle(W / 2 + Math.cos(a) * reach, H / 2 + Math.sin(a) * reach, 0.05 * u),
-            'leg',
-            0,
-          ),
-        );
-      }
-      const seat = c.round
-        ? circle(W / 2, H / 2, 0.4 * u)
-        : rect(W / 2 - 0.37 * u, H / 2 - 0.37 * u, 0.74 * u, 0.74 * u, 0.08 * u);
-      parts.push(wood(seat, 'seat', 1));
-      if (c.cushion) {
-        const cushion = c.round
-          ? circle(W / 2, H / 2, 0.32 * u)
-          : rect(W / 2 - 0.3 * u, H / 2 - 0.3 * u, 0.6 * u, 0.6 * u, 0.14 * u);
-        parts.push(cloth(cushion, 'cushion', 1.5, c.cloth, 0.8));
-      }
-      break;
-    }
-    case 'armchair': {
-      const body = shade(c.cloth, -0.18);
-      parts.push(
-        cloth(rect(0.04 * W, 0.05 * H, 0.92 * W, 0.9 * H, 0.12 * u), 'body', 1, body, 0.3),
-      );
-      parts.push(
-        cloth(rect(0.2 * W, 0.3 * H, 0.6 * W, 0.62 * H, 0.1 * u), 'cushion', 2, c.cloth, 0.8),
-      );
-      for (const x of [0.04 * W, 0.8 * W]) {
-        parts.push(cloth(rect(x, 0.12 * H, 0.16 * W, 0.82 * H, 0.08 * u), 'arm', 3, body, 0.8));
-      }
-      parts.push(
-        cloth(rect(0.04 * W, 0.05 * H, 0.92 * W, 0.22 * H, 0.1 * u), 'back', 4, body, 0.9),
-      );
-      break;
-    }
-    case 'highSeat': {
-      parts.push(wood(rect(0.12 * W, 0.22 * H, 0.76 * W, 0.72 * H, 0.06 * u), 'seat', 1));
-      parts.push(
-        cloth(rect(0.18 * W, 0.28 * H, 0.64 * W, 0.6 * H, 0.12 * u), 'cushion', 1.5, c.cloth, 0.8),
-      );
-      for (const x of [0.06 * W, 0.84 * W]) {
-        parts.push(wood(rect(x, 0.2 * H, 0.1 * W, 0.64 * H, 0.04 * u), 'arm', 2.5, 'y'));
-        parts.push(knob(x + 0.05 * W, 0.86 * H, 0.07 * u, 3));
-      }
-      parts.push(wood(rect(0.03 * W, 0.05 * H, 0.94 * W, 0.17 * H, 0.05 * u), 'back', 3.5));
-      parts.push(knob(0.1 * W, 0.135 * H, 0.08 * u, 4));
-      parts.push(knob(0.9 * W, 0.135 * H, 0.08 * u, 4));
-      break;
-    }
-    case 'throne': {
-      parts.push(wood(rect(0.1 * W, 0.25 * H, 0.8 * W, 0.7 * H, 0.05 * u), 'seat', 1));
-      parts.push(
-        cloth(rect(0.17 * W, 0.31 * H, 0.66 * W, 0.56 * H, 0.1 * u), 'cushion', 1.5, c.cloth, 0.7),
-      );
-      for (const x of [0.02 * W, 0.84 * W]) {
-        parts.push(wood(rect(x, 0.2 * H, 0.14 * W, 0.72 * H, 0.05 * u), 'arm', 2.5, 'y'));
-        parts.push(knob(x + 0.07 * W, 0.9 * H, 0.085 * u, 3));
-      }
-      // The crest of its tall back, wider than the seat, peaked in the middle.
-      parts.push(
-        wood(
-          {
-            type: 'poly',
-            points: [
-              { x: 0.01 * W, y: 0.23 * H },
-              { x: 0.01 * W, y: 0.09 * H },
-              { x: 0.35 * W, y: 0.07 * H },
-              { x: 0.5 * W, y: 0.02 * H },
-              { x: 0.65 * W, y: 0.07 * H },
-              { x: 0.99 * W, y: 0.09 * H },
-              { x: 0.99 * W, y: 0.23 * H },
-            ],
-          },
-          'back',
-          3.5,
-        ),
-      );
-      parts.push(knob(0.08 * W, 0.15 * H, 0.07 * u, 4));
-      parts.push(knob(0.92 * W, 0.15 * H, 0.07 * u, 4));
-      // A stone set in the crest, in the cloth's colour.
-      parts.push(cloth(circle(0.5 * W, 0.14 * H, 0.05 * u), 'finial', 4.5, c.cloth, 1));
-      break;
-    }
+  parts.push(wood(rect(X + 0.12 * W, Y + 0.24 * H, 0.76 * W, 0.7 * H, 0.08 * u), 'seat', 1));
+  if (c.cushion) {
+    parts.push(
+      cloth(
+        rect(X + 0.18 * W, Y + 0.3 * H, 0.64 * W, 0.58 * H, 0.14 * u),
+        'cushion',
+        1.5,
+        c.cloth,
+        0.8,
+      ),
+    );
   }
-  return broken(c, parts, rand, u);
+  if (c.back === 'solid') {
+    parts.push(
+      wood(rect(X + 0.06 * W, Y + 0.06 * H, 0.88 * W, 0.17 * H, 0.06 * u), 'back', 3, 'x', 'back'),
+    );
+    if (c.ornaments) {
+      // At the ends, in the middle, or both; the middle one never smaller than those at the ends.
+      const where = Math.floor(rand() * 3);
+      const design: Ornament = rand() < 0.5 ? 'dot' : 'square';
+      const side = u * between(rand, 0.025, 0.035);
+      const middle = side * between(rand, 1, 1.5);
+      const y = Y + 0.145 * H;
+      if (where !== 1) {
+        parts.push(ornament(X + 0.16 * W, y, side, design, 3.5, 'back'));
+        parts.push(ornament(X + 0.84 * W, y, side, design, 3.5, 'back'));
+      }
+      if (where !== 0) {
+        parts.push(ornament(X + 0.5 * W, y, middle, design, 3.5, 'back'));
+      }
+    }
+  } else if (c.back === 'slats') {
+    for (let i = 0; i < 3; i++) {
+      if (missing()) {
+        continue;
+      }
+      const x = X + 0.18 * W + ((i + 0.5) / 3) * 0.64 * W;
+      const w = 0.1 * W;
+      parts.push(wood(rect(x - w / 2, Y + 0.12 * H, w, 0.16 * H, w * 0.3), 'slat', 2, 'y'));
+    }
+    parts.push(
+      wood(rect(X + 0.06 * W, Y + 0.06 * H, 0.88 * W, 0.1 * H, 0.05 * u), 'back', 3, 'x', 'back'),
+    );
+  } else {
+    // Spindles under a rail bent round the sitter, from straight to a quarter of a circle.
+    const { rail, spindles } = arcBack(
+      { x: X + 0.1 * W, y: Y + 0.1 * H },
+      { x: X + 0.9 * W, y: Y + 0.1 * H },
+      c.bend,
+      6,
+    );
+    const lift = Math.min(...rail.map((p) => p.y)) - (Y + 0.05 * H);
+    const raised = rail.map((p) => ({ x: p.x, y: p.y - lift }));
+    for (const s of spindles) {
+      if (missing()) {
+        continue;
+      }
+      const from = { x: s.at.x, y: s.at.y - lift };
+      const to = { x: from.x + s.inward.x * 0.17 * H, y: from.y + s.inward.y * 0.17 * H };
+      parts.push(wood(bar(from, to, 0.045 * W), 'slat', 2, 'y'));
+    }
+    parts.push(wood(band(raised, 0.07 * H), 'back', 3, 'x', 'back'));
+  }
+  return parts;
+}
+
+/** A stool: its seat, the feet of its splayed legs showing beyond it, perhaps a cushion. */
+function stool(c: Chair, W: number, H: number, rand: Random): Part[] {
+  const u = Math.min(W, H);
+  const parts: Part[] = [];
+  const legs = c.round ? 3 : 4;
+  const turn = rand() * Math.PI * 2;
+  for (let i = 0; i < legs; i++) {
+    // A broken stool has lost one.
+    if (c.wear >= 0.8 && i === 0) {
+      continue;
+    }
+    const a = c.round ? turn + (i / legs) * Math.PI * 2 : Math.PI / 4 + (i / legs) * Math.PI * 2;
+    const reach = c.round ? 0.44 * u : 0.47 * u;
+    parts.push(
+      wood(circle(W / 2 + Math.cos(a) * reach, H / 2 + Math.sin(a) * reach, 0.05 * u), 'leg', 0),
+    );
+  }
+  parts.push(
+    wood(
+      c.round
+        ? circle(W / 2, H / 2, 0.4 * u)
+        : rect(W / 2 - 0.37 * u, H / 2 - 0.37 * u, 0.74 * u, 0.74 * u, 0.08 * u),
+      'seat',
+      1,
+    ),
+  );
+  if (c.cushion) {
+    parts.push(
+      cloth(
+        c.round
+          ? circle(W / 2, H / 2, 0.32 * u)
+          : rect(W / 2 - 0.3 * u, H / 2 - 0.3 * u, 0.6 * u, 0.6 * u, 0.14 * u),
+        'cushion',
+        1.5,
+        c.cloth,
+        0.8,
+      ),
+    );
+  }
+  return parts;
 }
 
 /**
- * The parts of a chair nearly broken (wear 0.8 and over) moved as they lie: its back broken off and pushed aside, an
- * arm snapped and turned, a finial fallen next to it, a cushion pushed off its place. A chair less worn keeps them all
- * in place.
+ * A high seat in the box: its seat and what covers it, arms with knobs at their fronts, a tall rail with finials, and
+ * with ornaments, a rosette in the middle of the back and smaller ones where the arms meet it.
+ */
+function highSeat(c: Chair, b: Box, rand: Random): Part[] {
+  const { x: X, y: Y, w: W, h: H } = b;
+  const u = Math.min(W, H);
+  const parts: Part[] = [
+    wood(rect(X + 0.12 * W, Y + 0.22 * H, 0.76 * W, 0.72 * H, 0.06 * u), 'seat', 1),
+  ];
+  parts.push(...seatCover(c, { x: X + 0.12 * W, y: Y + 0.22 * H, w: 0.76 * W, h: 0.72 * H }, u));
+  for (const [i, x] of [X + 0.06 * W, X + 0.84 * W].entries()) {
+    parts.push(wood(rect(x, Y + 0.2 * H, 0.1 * W, 0.64 * H, 0.04 * u), 'arm', 2.5, 'y', `arm${i}`));
+    parts.push(knob(x + 0.05 * W, Y + 0.86 * H, 0.07 * u, 3, `arm${i}`));
+  }
+  parts.push(
+    wood(rect(X + 0.03 * W, Y + 0.05 * H, 0.94 * W, 0.17 * H, 0.05 * u), 'back', 3.5, 'x', 'back'),
+  );
+  parts.push(knob(X + 0.1 * W, Y + 0.135 * H, 0.08 * u, 4, 'back'));
+  parts.push(knob(X + 0.9 * W, Y + 0.135 * H, 0.08 * u, 4, 'back'));
+  if (c.ornaments) {
+    const middle = u * between(rand, 0.06, 0.075);
+    const side = Math.min(middle, u * between(rand, 0.035, 0.05));
+    const designs: Ornament[] = ['rosette', 'diamond'];
+    parts.push(ornament(X + 0.5 * W, Y + 0.135 * H, middle, 'rosette', 4, 'back'));
+    const sideDesign = designs[Math.floor(rand() * designs.length)];
+    // Where each arm leaves the back, a smaller one, on the arm.
+    for (const [i, x] of [X + 0.11 * W, X + 0.89 * W].entries()) {
+      parts.push(ornament(x, Y + 0.28 * H, side, sideDesign, 3, `arm${i}`));
+    }
+  }
+  return parts;
+}
+
+/**
+ * A throne: steps up to it in front, none to two, and about half the time a platform reaching out to its sides; on
+ * them the throne, laid out as a grander high seat: wide arms with knobs, a peaked crest wider than the seat with
+ * finials and a stone set in it, and what covers its seat.
+ */
+function throne(c: Chair, W: number, H: number, rand: Random): Part[] {
+  const u = Math.min(W, H);
+  const parts: Part[] = [];
+  const step = 0.12 * H;
+  const steps = Math.max(0, Math.min(2, Math.round(c.steps)));
+  const platform = steps > 0 && rand() < 0.5;
+  // The throne's own box: above the steps, narrower when a platform reaches out to its sides.
+  const tw = platform ? 0.76 * W : W;
+  const box = { x: (W - tw) / 2, y: 0, w: tw, h: H - steps * step };
+  if (steps > 0) {
+    // The lowest step first, the widest and furthest forward; then the one above it; then the dais.
+    for (let k = steps; k >= 1; k--) {
+      const inset = (steps - k) * 0.04 * W;
+      const top = box.h - 0.02 * H;
+      parts.push({
+        shape: rect(inset, top, W - 2 * inset, k * step + 0.02 * H, 0.01 * u),
+        material: 'step',
+        role: 'step',
+        level: -3 + (steps - k) * 0.5,
+        along: 'x',
+      });
+    }
+    parts.push({
+      shape: rect(platform ? 0 : box.x, 0.04 * H, platform ? W : box.w, box.h - 0.04 * H, 0.01 * u),
+      material: 'step',
+      role: 'step',
+      level: -1,
+      along: 'x',
+    });
+  }
+  const { x: X, y: Y, w: TW, h: TH } = box;
+  const seat = { x: X + 0.12 * TW, y: Y + 0.26 * TH, w: 0.76 * TW, h: 0.64 * TH };
+  parts.push(wood(rect(seat.x, seat.y, seat.w, seat.h, 0.05 * u), 'seat', 1));
+  parts.push(...seatCover(c, seat, u));
+  for (const [i, x] of [X + 0.03 * TW, X + 0.83 * TW].entries()) {
+    parts.push(
+      wood(rect(x, Y + 0.2 * TH, 0.14 * TW, 0.7 * TH, 0.05 * u), 'arm', 2.5, 'y', `arm${i}`),
+    );
+    parts.push(knob(x + 0.07 * TW, Y + 0.88 * TH, 0.085 * u, 3, `arm${i}`));
+  }
+  // The crest of its tall back, wider than the seat, peaked in the middle.
+  parts.push(
+    wood(
+      {
+        type: 'poly',
+        points: [
+          { x: X + 0.01 * TW, y: Y + 0.24 * TH },
+          { x: X + 0.01 * TW, y: Y + 0.1 * TH },
+          { x: X + 0.35 * TW, y: Y + 0.08 * TH },
+          { x: X + 0.5 * TW, y: Y + 0.03 * TH },
+          { x: X + 0.65 * TW, y: Y + 0.08 * TH },
+          { x: X + 0.99 * TW, y: Y + 0.1 * TH },
+          { x: X + 0.99 * TW, y: Y + 0.24 * TH },
+        ],
+      },
+      'back',
+      3.5,
+      'x',
+      'back',
+    ),
+  );
+  parts.push(knob(X + 0.08 * TW, Y + 0.16 * TH, 0.07 * u, 4, 'back'));
+  parts.push(knob(X + 0.92 * TW, Y + 0.16 * TH, 0.07 * u, 4, 'back'));
+  // A stone set in the crest, in the cloth's colour.
+  parts.push({
+    ...cloth(circle(X + 0.5 * TW, Y + 0.15 * TH, 0.05 * u), 'finial', 4.5, c.cloth, 1),
+    group: 'back',
+  });
+  return parts;
+}
+
+/**
+ * The parts of a chair nearly broken (wear 0.8 and over) moved as they lie: its back broken off and pushed aside with
+ * all on it, an arm snapped and turned with its knob and ornament, a knob of the other arm fallen next to it, a cushion
+ * pushed off its place. A chair less worn keeps them all in place.
  */
 function broken(c: Chair, parts: Part[], rand: Random, u: number): Part[] {
   if (c.wear < 0.8) {
@@ -347,42 +584,55 @@ function broken(c: Chair, parts: Part[], rand: Random, u: number): Part[] {
   }
   const side = rand() < 0.5 ? -1 : 1;
   const arm = rand() < 0.5 ? 0 : 1;
-  let arms = 0;
-  let finials = 0;
+  /** Each group's move, about the middle of its first part. */
+  const pivotOf = (group: string) => middleOf(parts.find((p) => p.group === group)!.shape);
+  const moves: Record<string, Part['move']> = {
+    back: parts.some((p) => p.group === 'back')
+      ? {
+          dx: side * u * 0.05,
+          dy: u * 0.02,
+          turn: side * between(rand, 0.12, 0.3),
+          pivot: pivotOf('back'),
+        }
+      : undefined,
+  };
+  if (parts.some((p) => p.group === `arm${arm}`)) {
+    const sign = arm ? 1 : -1;
+    moves[`arm${arm}`] = {
+      dx: sign * u * 0.02,
+      dy: u * 0.04,
+      turn: sign * between(rand, 0.2, 0.45),
+      pivot: pivotOf(`arm${arm}`),
+    };
+  }
+  const fallen = parts.find((p) => p.material === 'knob' && p.group === `arm${1 - arm}`);
   return parts.map((part) => {
-    switch (part.role) {
-      case 'back':
-        return {
-          ...part,
-          move: { dx: side * u * 0.05, dy: u * 0.02, turn: side * between(rand, 0.12, 0.3) },
-        };
-      case 'arm':
-        return arms++ === arm
-          ? {
-              ...part,
-              move: {
-                dx: (arm ? 1 : -1) * u * 0.02,
-                dy: u * 0.04,
-                turn: (arm ? 1 : -1) * between(rand, 0.2, 0.45),
-              },
-            }
-          : part;
-      case 'finial':
-        return finials++ === 0 && part.material === 'knob'
-          ? { ...part, move: { dx: between(rand, -1, 1) * u * 0.08, dy: u * 0.06, turn: 0 } }
-          : part;
-      case 'cushion':
-        return {
-          ...part,
-          move: {
-            dx: between(rand, -1, 1) * u * 0.06,
-            dy: between(rand, 0, 1) * u * 0.05,
-            turn: between(rand, -0.4, 0.4),
-          },
-        };
-      default:
-        return part;
+    if (part === fallen) {
+      return {
+        ...part,
+        move: {
+          dx: between(rand, -1, 1) * u * 0.06,
+          dy: u * 0.05,
+          turn: 0,
+          pivot: middleOf(part.shape),
+        },
+      };
     }
+    if (part.group && moves[part.group]) {
+      return { ...part, move: moves[part.group] };
+    }
+    if (part.role === 'cushion') {
+      return {
+        ...part,
+        move: {
+          dx: between(rand, -1, 1) * u * 0.06,
+          dy: between(rand, 0, 1) * u * 0.05,
+          turn: between(rand, -0.4, 0.4),
+          pivot: middleOf(part.shape),
+        },
+      };
+    }
+    return part;
   });
 }
 
@@ -502,12 +752,17 @@ export function drawChair(ctx: CanvasRenderingContext2D, c: Chair): void {
     const middle = middleOf(part.shape);
     ctx.save();
     if (part.move) {
-      ctx.translate(middle.x + part.move.dx, middle.y + part.move.dy);
-      ctx.rotate(part.move.turn);
-      ctx.translate(-middle.x, -middle.y);
+      const { pivot, dx, dy, turn } = part.move;
+      ctx.translate(pivot.x + dx, pivot.y + dy);
+      ctx.rotate(turn);
+      ctx.translate(-pivot.x, -pivot.y);
     }
     if (part.material === 'cloth') {
       drawCarpet(ctx, cushionOf(c, part, index), box.x, box.y);
+    } else if (part.material === 'ornament') {
+      drawOrnament(ctx, part, c, u);
+    } else if (part.material === 'step') {
+      drawStep(ctx, part.shape, c, u, ink);
     } else {
       const base = surface(c);
       withCastShadow(ctx, u * (part.level > 1 ? 0.035 : 0.05), () => {
@@ -556,43 +811,97 @@ export function drawChair(ctx: CanvasRenderingContext2D, c: Chair): void {
     }
     ctx.restore();
   }
-  if (c.tufted && c.kind === 'armchair') {
-    drawButtons(ctx, c, parts, u);
-  }
   if (c.wear > 0.6) {
     drawStuffing(ctx, c, parts, u);
   }
 }
 
-/** A buttoned back: a row of buttons along it, each a little dimple in the cloth. */
-function drawButtons(ctx: CanvasRenderingContext2D, c: Chair, parts: Part[], u: number): void {
-  const back = parts.find((p) => p.role === 'back' && p.material === 'cloth');
-  if (!back) {
-    return;
-  }
-  const box = boxOf(back.shape);
-  const middle = middleOf(back.shape);
+/**
+ * An ornament carved or set into the wood: a dot or a square, a diamond, or a rosette of petals round a boss; darker
+ * than the wood (gold where the chair is trimmed), lit from the top left.
+ */
+function drawOrnament(ctx: CanvasRenderingContext2D, part: Part, c: Chair, u: number): void {
+  const { x, y, w } = boxOf(part.shape);
+  const r = w / 2;
+  const cx = x + r;
+  const cy = y + r;
+  const color = c.trim ? GOLD : shade(surface(c), -0.4);
   ctx.save();
-  if (back.move) {
-    ctx.translate(middle.x + back.move.dx, middle.y + back.move.dy);
-    ctx.rotate(back.move.turn);
-    ctx.translate(-middle.x, -middle.y);
+  ctx.fillStyle = color;
+  ctx.strokeStyle = softInk(shade(color, -0.5), 0.6);
+  ctx.lineWidth = Math.max(0.6, u * 0.006);
+  ctx.beginPath();
+  switch (part.ornament) {
+    case 'square':
+      ctx.rect(cx - r * 0.8, cy - r * 0.8, r * 1.6, r * 1.6);
+      break;
+    case 'diamond':
+      ctx.moveTo(cx, cy - r);
+      ctx.lineTo(cx + r * 0.75, cy);
+      ctx.lineTo(cx, cy + r);
+      ctx.lineTo(cx - r * 0.75, cy);
+      ctx.closePath();
+      break;
+    case 'rosette':
+      // Eight petals round a boss.
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        ctx.moveTo(cx, cy);
+        ctx.ellipse(
+          cx + Math.cos(a) * r * 0.55,
+          cy + Math.sin(a) * r * 0.55,
+          r * 0.42,
+          r * 0.22,
+          a,
+          0,
+          Math.PI * 2,
+        );
+      }
+      break;
+    default:
+      ctx.ellipse(cx, cy, r, r, 0, 0, Math.PI * 2);
   }
-  const count = 5;
-  for (let i = 0; i < count; i++) {
-    const x = box.x + box.w * (0.2 + (0.6 * i) / (count - 1));
-    const y = box.y + box.h * 0.5;
-    const r = u * 0.018;
+  ctx.fill();
+  ctx.stroke();
+  if (part.ornament === 'rosette' || part.ornament === 'diamond') {
     ctx.beginPath();
-    ctx.ellipse(x, y, r, r, 0, 0, Math.PI * 2);
-    ctx.fillStyle = shade(c.cloth, -0.45);
+    ctx.ellipse(cx, cy, r * 0.3, r * 0.3, 0, 0, Math.PI * 2);
+    ctx.fillStyle = shade(color, 0.35);
     ctx.fill();
-    ctx.beginPath();
-    ctx.ellipse(x - r * 0.3, y - r * 0.3, r * 0.4, r * 0.4, 0, 0, Math.PI * 2);
-    ctx.fillStyle = rgba(shade(c.cloth, 0.4), 0.6);
-    ctx.fill();
+    ctx.stroke();
   }
+  // A glint on its top left.
+  ctx.beginPath();
+  ctx.ellipse(cx - r * 0.3, cy - r * 0.3, r * 0.25, r * 0.25, 0, 0, Math.PI * 2);
+  ctx.fillStyle = rgba(shade(color, 0.6), 0.5);
+  ctx.fill();
   ctx.restore();
+}
+
+/** A step up to a throne, or the dais it stands on: stone, or the throne's wood; its front edge lit, its shadow below. */
+function drawStep(
+  ctx: CanvasRenderingContext2D,
+  shape: Shape,
+  c: Chair,
+  u: number,
+  ink: number,
+): void {
+  const color = c.gilt || c.stone ? STEP_STONE : c.material;
+  const box = boxOf(shape);
+  withCastShadow(ctx, u * 0.03, () => {
+    trace(ctx, shape);
+    ctx.fillStyle = color;
+    ctx.fill();
+  });
+  const light = ctx.createLinearGradient(box.x, box.y, box.x + box.w * 0.3, box.y + box.h);
+  light.addColorStop(0, 'rgba(255, 255, 255, 0.1)');
+  light.addColorStop(1, 'rgba(0, 0, 0, 0.12)');
+  trace(ctx, shape);
+  ctx.fillStyle = light;
+  ctx.fill();
+  ctx.strokeStyle = softInk(shade(color, -0.55), 0.55);
+  ctx.lineWidth = ink;
+  ctx.stroke();
 }
 
 /** A cloth part as a carpet: no fringe, swelling as its part does, frayed and rumpled the more worn the chair. */
@@ -616,6 +925,8 @@ function cushionOf(c: Chair, part: Part, index: number): Carpet {
     grain: c.grain,
     corner: part.shape.type === 'rect' ? part.shape.r : 0,
     puff: part.puff ?? 0.6,
+    // A cloth lying over a seat rumples more than a cushion does.
+    ...(part.puff !== undefined && part.puff < 0.3 ? { unevenness: 0.45 + c.wear * 0.4 } : {}),
     seed: (c.seed + index * 7919) >>> 0,
   };
 }

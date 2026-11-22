@@ -16,7 +16,7 @@ export * from './carpets';
 
 /**
  * Furniture seen from above, for maps, one kind at a time on the Furniture tab: carpets (carpets.ts), and chairs,
- * stools, armchairs, high seats and thrones (chairs.ts).
+ * stools, high seats and thrones (chairs.ts).
  */
 
 const CLOTH_OPTIONS = Object.entries(CLOTH).map(([value, c]) => ({ value, label: c.label }));
@@ -31,16 +31,20 @@ const isRect = (s: Settings) => isCarpet(s) && !isRound(s);
 const hasPattern = (s: Settings) => isCarpet(s) && text(s, 'pattern', 'border') !== 'plain';
 const hasBorder = (s: Settings) => isCarpet(s) && ['border', 'both'].includes(text(s, 'pattern'));
 const hasBand = (s: Settings) => isCarpet(s) && ['band', 'both'].includes(text(s, 'pattern'));
-/** Whether a chair of the settings has cloth: always, but a plain chair or stool only with a cushion. */
+/** Whether a chair of the settings has cloth: a chair or stool with a cushion, a high seat or throne with a cover. */
 const hasCloth = (s: Settings) =>
-  isChair(s) && (!['chair', 'stool'].includes(kindOf(s)) || flag(s, 'cushion'));
-/** Whether a chair is of wood (or stone, or gilding): all but the armchair, which is cloth all over. */
-const isWooden = (s: Settings) => isChair(s) && kindOf(s) !== 'armchair';
+  ['chair', 'stool'].includes(kindOf(s))
+    ? flag(s, 'cushion')
+    : isChair(s) && text(s, 'cover', 'cushion') !== 'none';
+/** Whether a chair is of wood (or stone, or gilding): every kind of chair is. */
+const isWooden = isChair;
+const isGrand = (s: Settings) => ['highSeat', 'throne'].includes(kindOf(s));
 
 export const FURNITURE: ObjectGenerator = {
   id: 'furniture',
   label: 'Furniture',
   randomizable: true,
+  previewSquares: 5,
   fields: [
     {
       key: 'kind',
@@ -120,10 +124,50 @@ export const FURNITURE: ObjectGenerator = {
       showIf: (s) => ['chair', 'stool'].includes(kindOf(s)),
     },
     {
-      key: 'tufted',
-      label: 'Buttoned back',
+      key: 'bend',
+      label: 'Back bend',
+      title:
+        'How much the spindle back bends round the sitter: from straight to a quarter of a circle',
+      type: 'slider',
+      min: 0,
+      max: 1,
+      bottom: 'Straight',
+      top: 'Curved',
+      showIf: (s) => kindOf(s) === 'chair' && text(s, 'back') === 'spindles',
+    },
+    {
+      key: 'ornaments',
+      label: 'Ornaments',
+      title:
+        'A solid back with dots or squares at its ends or middle; a high seat with a rosette and carved arms',
       type: 'checkbox',
-      showIf: (s) => kindOf(s) === 'armchair',
+      showIf: (s) =>
+        (kindOf(s) === 'chair' && text(s, 'back') === 'solid') || kindOf(s) === 'highSeat',
+    },
+    {
+      key: 'cover',
+      label: 'Seat',
+      title: 'What lies on the seat',
+      type: 'select',
+      options: [
+        { value: 'cushion', label: 'Cushion' },
+        { value: 'cloth', label: 'Cloth' },
+        { value: 'none', label: 'Nothing' },
+      ],
+      showIf: isGrand,
+    },
+    {
+      key: 'steps',
+      label: 'Steps',
+      title:
+        'Steps up to the throne; with steps, about half the thrones also stand on a platform reaching to their sides',
+      type: 'select',
+      options: [
+        { value: 'none', label: 'None' },
+        { value: 'one', label: 'One' },
+        { value: 'two', label: 'Two' },
+      ],
+      showIf: (s) => kindOf(s) === 'throne',
     },
     {
       key: 'trim',
@@ -266,7 +310,10 @@ export const FURNITURE: ObjectGenerator = {
     paint: 'chance',
     back: 'slats',
     cushion: false,
-    tufted: false,
+    bend: 0.5,
+    ornaments: false,
+    cover: 'cushion',
+    steps: 'one',
     trim: true,
     wear: 0.2,
   },
@@ -379,7 +426,12 @@ export function chairOf(settings: Settings, seed: number): Chair {
     cushion: flag(settings, 'cushion'),
     cloth: clothOf(settings, 'color', 'red'),
     grain: n('grain'),
-    tufted: flag(settings, 'tufted'),
+    bend: n('bend'),
+    cover: (['cushion', 'cloth', 'none'].includes(text(settings, 'cover'))
+      ? text(settings, 'cover')
+      : 'cushion') as Chair['cover'],
+    ornaments: flag(settings, 'ornaments'),
+    steps: { none: 0, one: 1, two: 2 }[text(settings, 'steps', 'one')] ?? 1,
     trim: ['highSeat', 'throne'].includes(kind) && flag(settings, 'trim'),
     wear,
     seed,

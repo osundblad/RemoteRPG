@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { recordingContext } from '../../testing/recording-context';
 import {
+  arcBack,
   boxOf,
   Chair,
   CHAIR_KINDS,
@@ -26,8 +27,8 @@ const chair = (kind: ChairKind, more: Settings = {}, seed = 3): Chair =>
   chairOf(settingsOf(kind, more), seed);
 
 describe('chairs', () => {
-  it('come in five kinds, each sized to fit when picked', () => {
-    expect(Object.keys(CHAIR_KINDS)).toEqual(['chair', 'stool', 'armchair', 'highSeat', 'throne']);
+  it('come in four kinds, each sized to fit when picked', () => {
+    expect(Object.keys(CHAIR_KINDS)).toEqual(['chair', 'stool', 'highSeat', 'throne']);
     for (const [kind, k] of Object.entries(CHAIR_KINDS)) {
       const spec = FURNITURE.spec(settingsOf(kind as ChairKind));
       expect(spec).toMatchObject({
@@ -75,11 +76,25 @@ describe('chairs', () => {
     expect(shown('chair', { cushion: true })).toEqual(expect.arrayContaining(['color', 'grain']));
     expect(shown('chair')).not.toContain('pattern');
     expect(shown('stool')).toEqual(expect.arrayContaining(['shape', 'cushion']));
-    expect(shown('armchair')).toEqual(expect.arrayContaining(['color', 'tufted', 'wear']));
-    expect(shown('armchair')).not.toContain('material');
     expect(shown('throne')).toEqual(expect.arrayContaining(['material', 'trim', 'color']));
     expect(shown('throne')).not.toContain('paint');
     expect(shown('carpet')).not.toContain('wear');
+    expect(shown('chair', { back: 'spindles' })).toContain('bend');
+    expect(shown('chair', { back: 'slats' })).not.toContain('bend');
+    expect(shown('chair', { back: 'solid' })).toContain('ornaments');
+    expect(shown('chair', { back: 'slats' })).not.toContain('ornaments');
+    expect(shown('highSeat')).toEqual(expect.arrayContaining(['ornaments', 'cover']));
+    expect(shown('throne')).toEqual(expect.arrayContaining(['cover', 'steps']));
+    expect(shown('throne')).not.toContain('ornaments');
+    expect(shown('highSeat', { cover: 'none' })).not.toContain('color');
+    const kinds = FURNITURE.fields.find((f) => f.key === 'kind');
+    expect(kinds?.type === 'select' ? kinds.options.map((o) => o.value) : []).toEqual([
+      'carpet',
+      'chair',
+      'stool',
+      'highSeat',
+      'throne',
+    ]);
   });
 
   it('are painted half the time when neat, falling off exponentially to one in ten when broken', () => {
@@ -140,18 +155,111 @@ describe('chairs', () => {
     expect(lines(strokes('chair', 0.9))).toBeGreaterThan(lines(strokes('chair', 0.2)));
     const stuffing = (calls: { name: string; args: unknown[] }[]) =>
       calls.filter((c) => c.name === 'set fillStyle' && c.args[0] === '#e3d9c1').length;
-    expect(stuffing(strokes('armchair', 0.95))).toBeGreaterThan(0);
-    expect(stuffing(strokes('armchair', 0.3))).toBe(0);
+    expect(stuffing(strokes('highSeat', 0.78))).toBeGreaterThan(0);
+    expect(stuffing(strokes('highSeat', 0.3))).toBe(0);
   });
 
-  it('draw a buttoned back on an armchair when asked', () => {
-    const count = (tufted: boolean) => {
-      const c = chair('armchair', { tufted });
-      const { ctx, calls } = recordingContext(c.width, c.height);
-      drawChair(ctx, c);
-      return calls.filter((call) => call.name === 'ellipse').length;
-    };
-    expect(count(true)).toBe(count(false) + 10);
+  it('bend a spindle back round the sitter, from straight to a quarter of a circle', () => {
+    const straight = arcBack({ x: 0, y: 10 }, { x: 100, y: 10 }, 0, 6);
+    // Straight within a hair (a bend of nothing would divide by nothing).
+    for (const p of straight.rail) {
+      expect(p.y).toBeCloseTo(10, 1);
+    }
+    for (const s of straight.spindles) {
+      expect(s.inward.y).toBeCloseTo(1, 3);
+    }
+    const quarter = arcBack({ x: 0, y: 10 }, { x: 100, y: 10 }, 1, 6);
+    // Its ends where the chord's are, its middle bowed back (up) by the sagitta of a quarter circle.
+    expect(quarter.rail[0].x).toBeCloseTo(0, 6);
+    expect(quarter.rail[0].y).toBeCloseTo(10, 6);
+    expect(quarter.rail.at(-1)!.x).toBeCloseTo(100, 6);
+    const radius = 100 / (2 * Math.sin(Math.PI / 4));
+    expect(quarter.rail[8].y).toBeCloseTo(10 - radius * (1 - Math.cos(Math.PI / 4)), 6);
+    // The spindles fan in towards the seat.
+    expect(quarter.spindles[0].inward.x).toBeGreaterThan(0.2);
+    expect(quarter.spindles.at(-1)!.inward.x).toBeLessThan(-0.2);
+    // A chair's spindles follow the bend: the outer ones lean, so their boxes widen.
+    const spindles = (bend: number) =>
+      chairParts(chair('chair', { back: 'spindles', bend, wear: 0 })).filter(
+        (p) => p.role === 'slat',
+      );
+    expect(spindles(0)).toHaveLength(6);
+    expect(boxOf(spindles(1)[0].shape).w).toBeGreaterThan(boxOf(spindles(0)[0].shape).w);
+  });
+
+  it('carry ornaments when asked: the middle one never smaller than those at the sides', () => {
+    for (const seed of SEEDS.slice(0, 40)) {
+      for (const kind of ['chair', 'highSeat'] as const) {
+        const c = chair(kind, { ornaments: true, back: 'solid', wear: 0 }, seed);
+        const ornaments = chairParts(c).filter((p) => p.role === 'ornament');
+        expect(ornaments.length, `${kind} ${seed}`).toBeGreaterThan(0);
+        const atMiddle = (o: (typeof ornaments)[number]) =>
+          Math.abs(boxOf(o.shape).x + boxOf(o.shape).w / 2 - c.width / 2) < 1;
+        for (const middle of ornaments.filter(atMiddle)) {
+          for (const side of ornaments.filter((o) => !atMiddle(o))) {
+            expect(boxOf(middle.shape).w).toBeGreaterThanOrEqual(boxOf(side.shape).w);
+          }
+        }
+      }
+    }
+    const high = chairParts(chair('highSeat', { ornaments: true }));
+    expect(high.find((p) => p.role === 'ornament')?.ornament).toBe('rosette');
+    // On the arms, where they meet the back.
+    expect(high.filter((p) => p.role === 'ornament' && p.group?.startsWith('arm'))).toHaveLength(2);
+    expect(
+      chairParts(chair('chair', { ornaments: false, back: 'solid' })).some(
+        (p) => p.role === 'ornament',
+      ),
+    ).toBe(false);
+    expect(
+      chairParts(chair('chair', { ornaments: true, back: 'slats' })).some(
+        (p) => p.role === 'ornament',
+      ),
+    ).toBe(false);
+  });
+
+  it('cover a high seat or throne with a cushion, a cloth lying flat, or nothing', () => {
+    for (const kind of ['highSeat', 'throne'] as const) {
+      const covers = (cover: string) =>
+        chairParts(chair(kind, { cover })).filter((p) => p.role === 'cushion');
+      expect(covers('cushion')).toHaveLength(1);
+      expect(covers('cushion')[0].puff).toBeGreaterThan(0.5);
+      expect(covers('cloth')).toHaveLength(1);
+      expect(covers('cloth')[0].puff).toBeLessThan(0.3);
+      expect(covers('none')).toHaveLength(0);
+    }
+  });
+
+  it('put a throne on steps, none to two, half the time on a platform reaching to its sides, within its picture', () => {
+    for (const [steps, count] of [
+      ['none', 0],
+      ['one', 1],
+      ['two', 2],
+    ] as const) {
+      const c = chair('throne', { steps });
+      const parts = chairParts(c);
+      expect(parts.filter((p) => p.role === 'step')).toHaveLength(count === 0 ? 0 : count + 1);
+      for (const part of parts) {
+        const box = boxOf(part.shape);
+        expect(box.y + box.h).toBeLessThanOrEqual(c.height + 0.5);
+        expect(box.x + box.w).toBeLessThanOrEqual(c.width + 0.5);
+      }
+    }
+    // On a platform reaching to its sides, the throne itself is narrower than the picture.
+    const platforms = SEEDS.filter((seed) => {
+      const c = chair('throne', { steps: 'one' }, seed);
+      const crest = chairParts(c).find((p) => p.role === 'back')!;
+      return boxOf(crest.shape).w < c.width * 0.9;
+    }).length;
+    expect(platforms / SEEDS.length).toBeGreaterThan(0.35);
+    expect(platforms / SEEDS.length).toBeLessThan(0.65);
+  });
+
+  it('break off a back with everything on it, turning together', () => {
+    const parts = chairParts(chair('highSeat', { ornaments: true, wear: 0.9 }));
+    const back = parts.filter((p) => p.group === 'back');
+    expect(back.length).toBeGreaterThan(3);
+    expect(new Set(back.map((p) => JSON.stringify(p.move))).size).toBe(1);
   });
 });
 

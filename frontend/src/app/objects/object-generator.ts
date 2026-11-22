@@ -132,6 +132,12 @@ export interface ObjectGenerator {
    */
   adjust?(key: string, settings: Settings): Settings;
   /**
+   * The fewest squares across the preview shows (at its first zoom), so a small object is seen at its size among the
+   * board's squares rather than filling the preview; a ×2 zoom then shows half as many. Left out, the preview fits the
+   * object.
+   */
+  previewSquares?: number;
+  /**
    * Whether the page offers Randomize for it: every setting not {@link FieldBase.fixed fixed} and not locked by the
    * person making it picked at random. Left out by generators without it.
    */

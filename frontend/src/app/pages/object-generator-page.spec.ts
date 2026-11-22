@@ -172,6 +172,23 @@ describe('ObjectGeneratorPage', () => {
       expect(control<HTMLSelectElement>('pattern')!.value).toBe('both');
     });
 
+    it('shows furniture among five squares at least, with a zoom of two', () => {
+      const { el, click, renderer } = render();
+      const zoom = () =>
+        [...el.querySelectorAll<HTMLButtonElement>('button')].find(
+          (b) => b.textContent?.trim() === 'Zoom ×2',
+        );
+      expect(zoom()).toBeUndefined();
+      click('Furniture');
+      expect(zoom()!.getAttribute('aria-pressed')).toBe('false');
+      expect((renderer.preview.mock.calls.at(-1) as unknown[])[2]).toBe(1);
+      click('Zoom ×2');
+      expect(zoom()!.getAttribute('aria-pressed')).toBe('true');
+      expect((renderer.preview.mock.calls.at(-1) as unknown[])[2]).toBe(2);
+      click('Zoom ×2');
+      expect((renderer.preview.mock.calls.at(-1) as unknown[])[2]).toBe(1);
+    });
+
     it('remembers the locks', () => {
       const first = render();
       first.click('Furniture');

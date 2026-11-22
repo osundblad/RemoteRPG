@@ -3,6 +3,24 @@ import { drawPart, GeneratorId, PicturePart, PX_PER_SQUARE } from './object-gene
 import { generatorOf, SetItem, specOf } from './objects-archive';
 
 /**
+ * How many pixels a square takes in a preview {@code width} × {@code height}: the object fitted with a margin, but never
+ * fewer than {@code squares} squares across (when given), halved by each step of {@code zoom}, so a small object shows
+ * at its size among the squares.
+ */
+export function previewScale(
+  spec: { width: number; height: number },
+  width: number,
+  height: number,
+  squares: number | undefined,
+  zoom = 1,
+): number {
+  const fewest = squares ? squares / zoom : 0;
+  return (
+    Math.min(width / Math.max(spec.width, fewest), height / Math.max(spec.height, fewest)) * 0.9
+  );
+}
+
+/**
  * Draws the generated objects on canvases: the full-size picture, as a PNG for the archive, and a preview fitted into
  * a smaller canvas. A service of its own so the page's tests can stand in for it (jsdom has no canvas).
  */
@@ -62,13 +80,19 @@ export class ObjectRenderer {
    * A darkness, which has no picture, is drawn as the dark disc the board shows; the picture over the tokens, if any,
    * is drawn over the one beneath them. Returns whether it could draw.
    */
-  preview(target: HTMLCanvasElement, item: SetItem): boolean {
+  preview(target: HTMLCanvasElement, item: SetItem, zoom = 1): boolean {
     const ctx = target.getContext('2d');
     if (!ctx) {
       return false;
     }
     const spec = specOf(item);
-    const scale = Math.min(target.width / spec.width, target.height / spec.height) * 0.9;
+    const scale = previewScale(
+      spec,
+      target.width,
+      target.height,
+      generatorOf(item.generator).previewSquares,
+      zoom,
+    );
     const left = (target.width - spec.width * scale) / 2;
     const top = (target.height - spec.height * scale) / 2;
     ctx.clearRect(0, 0, target.width, target.height);

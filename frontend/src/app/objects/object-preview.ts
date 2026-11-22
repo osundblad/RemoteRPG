@@ -29,6 +29,8 @@ export class ObjectPreview {
   readonly item = input.required<SetItem>();
   /** Pixels across. */
   readonly size = input(360);
+  /** How far it is zoomed in: 1, or 2 for twice as close (for generators that show a few squares at least). */
+  readonly zoom = input(1);
   private readonly canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('canvas');
   private readonly renderer = inject(ObjectRenderer);
 
@@ -41,13 +43,14 @@ export class ObjectPreview {
     afterRenderEffect(() => {
       const canvas = this.canvas().nativeElement;
       const item = this.item();
-      this.renderer.preview(canvas, item);
+      const zoom = this.zoom();
+      this.renderer.preview(canvas, item, zoom);
       // Drawn again once the generator has loaded what it draws with, unless another item is shown by then. What could
       // not be loaded stays left out of the preview; a download says so.
       this.renderer.ready(item)?.then(
         () => {
           if (this.item() === item) {
-            this.renderer.preview(canvas, item);
+            this.renderer.preview(canvas, item, zoom);
           }
         },
         () => undefined,

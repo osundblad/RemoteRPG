@@ -371,8 +371,19 @@ export function usable(saved: Partial<Saved>): Partial<Saved> {
                 </div>
               }
               <div class="picture">
-                <app-object-preview [item]="current()" [size]="360" />
+                <app-object-preview [item]="current()" [size]="360" [zoom]="zoom()" />
                 <p class="hint">{{ sizeText(current()) }}</p>
+                @if (generator().previewSquares) {
+                  <button
+                    type="button"
+                    class="zoom"
+                    [attr.aria-pressed]="zoom() === 2"
+                    title="Shows the object twice as close: half as many squares"
+                    (click)="zoom.set(zoom() === 2 ? 1 : 2)"
+                  >
+                    Zoom ×2
+                  </button>
+                }
               </div>
             </div>
 
@@ -574,6 +585,10 @@ export function usable(saved: Partial<Saved>): Partial<Saved> {
         align-items: center;
         gap: var(--space-xs);
       }
+      .zoom[aria-pressed='true'] {
+        background: var(--panel-strong);
+        border-color: var(--border-strong);
+      }
       hr.divider {
         border: 0;
         border-top: 1px solid var(--border);
@@ -660,6 +675,8 @@ export class ObjectGeneratorPage {
   );
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
+  /** How far the preview is zoomed in, for generators that show a few squares at least: 1, or 2. */
+  protected readonly zoom = signal(1);
   /** The settings locked against Randomize, by generator: their keys. */
   protected readonly locks = signal<Partial<Record<GeneratorId, string[]>>>(this.saved.locks ?? {});
   /** Whether the About dialog, crediting the projects the objects are ported from, is open. */

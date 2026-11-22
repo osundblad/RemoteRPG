@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ObjectRenderer } from './object-renderer';
+import { ObjectRenderer, previewScale } from './object-renderer';
 import { SetItem } from './objects-archive';
 import { STATUES } from './statues';
 import { TREES } from './trees';
@@ -76,5 +76,27 @@ describe('ObjectRenderer', () => {
     expect(ground).not.toHaveBeenCalled();
     renderer.draw(item('tree'));
     expect(ground).toHaveBeenCalledWith(context, {}, 1);
+  });
+});
+
+describe('previewScale', () => {
+  it('fits the object with a margin when the generator asks for no squares', () => {
+    expect(previewScale({ width: 2, height: 1 }, 360, 360, undefined)).toBeCloseTo(
+      (360 / 2) * 0.9,
+      9,
+    );
+  });
+
+  it('shows at least the squares asked for, so a small object stays small among them', () => {
+    // A chair of 0.6 squares among at least five.
+    expect(previewScale({ width: 0.6, height: 0.6 }, 360, 360, 5)).toBeCloseTo((360 / 5) * 0.9, 9);
+    // Zoomed in twice, half as many: two and a half.
+    expect(previewScale({ width: 0.6, height: 0.6 }, 360, 360, 5, 2)).toBeCloseTo(
+      (360 / 2.5) * 0.9,
+      9,
+    );
+    // An object larger than that still fits.
+    expect(previewScale({ width: 8, height: 3 }, 360, 360, 5)).toBeCloseTo((360 / 8) * 0.9, 9);
+    expect(previewScale({ width: 4, height: 4 }, 360, 360, 5, 2)).toBeCloseTo((360 / 4) * 0.9, 9);
   });
 });
