@@ -8,10 +8,13 @@ import {
   bedPatternChance,
   drawBed,
   FURS,
+  hairLength,
+  peltHairs,
   strawHeap,
   withinPicture,
 } from './beds';
-import { boxOf } from './chairs';
+import { peltInside } from './carpets';
+import { boxOf, drawParts, Part, Strand } from './chairs';
 import { bedOf, CLOTH, FURNITURE } from './furniture';
 import { PX_PER_SQUARE, Settings } from './object-generator';
 
@@ -24,6 +27,8 @@ const settingsOf = (kind: BedKind, more: Settings = {}): Settings => ({
 });
 const bed = (kind: BedKind, more: Settings = {}, seed = 3): Bed =>
   bedOf(settingsOf(kind, more), seed);
+/** Whether a part is of the fur: its skin, or its hairs. */
+const ofFur = (p: Part) => p.outline === 'pelt' || p.material === 'fur';
 
 describe('beds', () => {
   it('come in seven kinds, each sized to fit when picked', () => {
@@ -62,7 +67,7 @@ describe('beds', () => {
         expect(box.x + box.w).toBeLessThanOrEqual(b.width + 0.5);
         expect(box.y + box.h).toBeLessThanOrEqual(b.height + 0.5);
         // Only the fur lies turned, wherever it was thrown; no cloth of a bed has a fringe.
-        expect(part.move === undefined || part.outline === 'pelt').toBe(true);
+        expect(part.move === undefined || ofFur(part)).toBe(true);
         expect(part.fringe).toBeUndefined();
       }
     },
@@ -92,6 +97,12 @@ describe('beds', () => {
     expect(shown('pallet')).not.toContain('sheet');
     expect(shown('bedroll')).not.toContain('pillows');
     expect(shown('bedroll')).not.toContain('fur');
+    // The fur's length, once there is a fur; a bed's linen has no grain to choose.
+    expect(shown('doubleBed')).not.toContain('furLength');
+    expect(shown('doubleBed', { fur: true })).toContain('furLength');
+    expect(shown('bedroll', { fur: true })).not.toContain('furLength');
+    expect(shown('doubleBed')).not.toContain('grain');
+    expect(shown('carpet')).toContain('grain');
     expect(shown('chair')).not.toContain('messiness');
   });
 
@@ -105,7 +116,11 @@ describe('beds', () => {
     expect(parts.filter((p) => p.role === 'pillow')).toHaveLength(2);
     // The turned-down sheet over the blanket's top, and the sheet under all.
     expect(parts.filter((p) => p.cloth === '#e6e1d4' && p.role === 'bedding')).toHaveLength(2);
-    expect(parts.some((p) => p.outline === 'pelt' && FURS.includes(p.cloth!))).toBe(true);
+    // The fur: its skin and undercoat, and thousands of hairs of its pelt's colour over it.
+    expect(parts.some((p) => p.outline === 'pelt')).toBe(true);
+    const fur = parts.find((p) => p.material === 'fur');
+    expect(FURS).toContain(fur?.cloth);
+    expect(fur?.strands?.length).toBeGreaterThan(1000);
     // Pillows shaped as pillows are, with a seam inside the edge.
     const pillows = parts.filter((p) => p.role === 'pillow');
     expect(pillows.every((p) => p.outline === 'pillow' && p.pattern?.pattern === 'band')).toBe(
@@ -114,7 +129,7 @@ describe('beds', () => {
     const plain = bedParts(bed('doubleBed', { pillows: 'none', sheet: false, fur: false }));
     expect(plain.filter((p) => p.role === 'pillow')).toHaveLength(0);
     expect(plain.some((p) => p.cloth === '#e6e1d4')).toBe(false);
-    expect(plain.some((p) => p.outline === 'pelt')).toBe(false);
+    expect(plain.some((p) => p.outline === 'pelt' || p.material === 'fur')).toBe(false);
   });
 
   it('puts two pillows side by side on a wide bed, one on the other on a narrow one', () => {
@@ -134,7 +149,7 @@ describe('beds', () => {
         return (
           sum +
           parts
-            .filter((p) => p.outline !== 'pelt')
+            .filter((p) => !ofFur(p))
             .reduce(
               (s, p) =>
                 s + (p.move ? Math.hypot(p.move.dx, p.move.dy) + Math.abs(p.move.turn) * 50 : 0),
@@ -200,7 +215,7 @@ describe('beds', () => {
   it('lays a straw pallet as a heap of straws, no cloth under them', () => {
     const parts = bedParts(bed('pallet', { messiness: 0 }));
     const heap = parts.find((p) => p.material === 'straw');
-    expect(heap?.straws?.length).toBeGreaterThan(300);
+    expect(heap?.strands?.length).toBeGreaterThan(300);
     expect(parts.some((p) => p.material === 'cloth' && p.level < 1)).toBe(false);
   });
 
@@ -268,7 +283,7 @@ describe('beds', () => {
 
   it('draws each straw after its shadow, the lower ones darker', () => {
     const b = bed('pallet', { pillows: 'none', messiness: 0 }, 4);
-    const heap = bedParts(b).find((p) => p.material === 'straw')!.straws!;
+    const heap = bedParts(b).find((p) => p.material === 'straw')!.strands!;
     const { ctx, calls } = recordingContext(b.width, b.height);
     drawBed(ctx, b);
     const strokes = calls.filter((c) => c.name === 'set strokeStyle').map((c) => String(c.args[0]));
@@ -305,6 +320,135 @@ describe('beds', () => {
       400,
     );
     expect(free).toMatchObject({ dx: 5, dy: 5, turn: 0.05 });
+  });
+
+  it('keeps its linen smooth, as a tablecloth is, whatever the grain; a sacking pillow is coarse', () => {
+    expect(bed('doubleBed', { grain: 1 }).grain).toBe(0);
+    const pillows = (kind: BedKind) =>
+      bedParts(bed(kind, { grain: 1, pillows: 'one' })).filter((p) => p.role === 'pillow');
+    expect(pillows('doubleBed').every((p) => p.grain === undefined)).toBe(true);
+    expect(pillows('pallet').every((p) => p.grain! > 0.4)).toBe(true);
+  });
+
+  /** A hair's length, along its bend. */
+  const lengthOf = (h: Strand) =>
+    Math.hypot(h.bend!.x - h.from.x, h.bend!.y - h.from.y) +
+    Math.hypot(h.to.x - h.bend!.x, h.to.y - h.bend!.y);
+  const PELT = { x: 20, y: 20, w: 130, h: 150 };
+  const PELT_MIDDLE = { x: 85, y: 95 };
+  const inPelt = (p: { x: number; y: number }) =>
+    peltInside(p.x - PELT_MIDDLE.x, p.y - PELT_MIDDLE.y, PELT.w / 2, PELT.h / 2);
+
+  it("grows a pelt's hairs as a coat lies: down the back from the neck, out over the flanks, shaggy at the rim", () => {
+    const hairs = peltHairs(PELT, FURS[0], 1, 0, 0, 5);
+    expect(hairs.length).toBeGreaterThan(2500);
+    expect(hairs.every((h) => inPelt(h.from) > 0)).toBe(true);
+    // Some tips reach past the pelt's edge, so its rim is soft.
+    expect(hairs.filter((h) => inPelt(h.to) < 0).length).toBeGreaterThan(hairs.length * 0.03);
+    const way = (h: Strand) => ({ x: h.to.x - h.from.x, y: h.to.y - h.from.y });
+    const mean = (list: Strand[], f: (h: Strand) => number) =>
+      list.reduce((sum, h) => sum + f(h), 0) / list.length;
+    const deep = hairs.filter((h) => inPelt(h.from) > 12);
+    const left = deep.filter((h) => h.from.x < PELT_MIDDLE.x - 30);
+    const right = deep.filter((h) => h.from.x > PELT_MIDDLE.x + 30);
+    const spine = deep.filter((h) => Math.abs(h.from.x - PELT_MIDDLE.x) < 6);
+    expect(mean(left, (h) => way(h).x)).toBeLessThan(-1);
+    expect(mean(right, (h) => way(h).x)).toBeGreaterThan(1);
+    expect(mean(spine, (h) => way(h).y)).toBeGreaterThan(
+      Math.abs(mean(spine, (h) => way(h).x)) + 1,
+    );
+    // The later, the higher, and lower at the rim; each its own shade of the pelt's colour.
+    expect(mean(hairs.slice(-500), (h) => h.height!)).toBeGreaterThan(
+      mean(hairs.slice(0, 500), (h) => h.height!) + 0.5,
+    );
+    expect(new Set(hairs.map((h) => h.color)).size).toBeGreaterThan(50);
+    expect(peltHairs(PELT, FURS[0], 1, 0, 0, 5)).toEqual(hairs);
+  });
+
+  it('grows shorter hairs, and more of them, the shorter the fur', () => {
+    expect(hairLength(0)).toBeCloseTo(hairLength(1) / 3);
+    expect(hairLength(0.5)).toBeCloseTo((hairLength(0) + hairLength(1)) / 2);
+    const long = peltHairs(PELT, FURS[1], 1, 0, 0, 7);
+    const short = peltHairs(PELT, FURS[1], 0, 0, 0, 7);
+    for (const [hairs, length] of [
+      [long, hairLength(1)],
+      [short, hairLength(0)],
+    ] as const) {
+      const lengths = hairs.map(lengthOf);
+      expect(Math.min(...lengths)).toBeGreaterThanOrEqual(length * 0.75 - 1e-6);
+      expect(Math.max(...lengths)).toBeLessThanOrEqual(length * 1.25 + 1e-6);
+    }
+    expect(short.length).toBeGreaterThan(long.length * 1.8);
+    expect(bed('doubleBed', { fur: true, furLength: 0.3 }).furLength).toBe(0.3);
+    expect(FURNITURE.defaults['furLength']).toBe(1);
+  });
+
+  it('thins a worn fur to bald patches, and ruffles it the messier the bed', () => {
+    const whole = peltHairs(PELT, FURS[2], 1, 0, 0, 9);
+    expect(peltHairs(PELT, FURS[2], 1, 0.95, 0, 9).length).toBeLessThan(whole.length * 0.6);
+    // How far the hairs' ways differ, from 0 (all alike) to 1.
+    const spread = (hairs: Strand[]) => {
+      const units = hairs.map((h) => {
+        const x = h.bend!.x - h.from.x;
+        const y = h.bend!.y - h.from.y;
+        return { x: x / Math.hypot(x, y), y: y / Math.hypot(x, y) };
+      });
+      const sum = units.reduce((s, u) => ({ x: s.x + u.x, y: s.y + u.y }), { x: 0, y: 0 });
+      return 1 - Math.hypot(sum.x, sum.y) / units.length;
+    };
+    const spineOf = (hairs: Strand[]) =>
+      hairs.filter((h) => Math.abs(h.from.x - PELT_MIDDLE.x) < 10 && inPelt(h.from) > 12);
+    expect(spread(spineOf(peltHairs(PELT, FURS[2], 1, 0, 1, 9)))).toBeGreaterThan(
+      spread(spineOf(whole)) + 0.05,
+    );
+  });
+
+  it('draws each hair after its shadow, from root to middle and on, finer, to its tip', () => {
+    const hairs = peltHairs(PELT, FURS[0], 1, 0, 0, 5).slice(0, 40);
+    const fur: Part = {
+      shape: { type: 'rect', ...PELT, r: 0 },
+      material: 'fur',
+      role: 'bedding',
+      level: 1,
+      along: 'x',
+      cloth: FURS[0],
+      strands: hairs,
+    };
+    const { ctx, calls } = recordingContext(200, 200);
+    drawParts(ctx, bed('doubleBed', { wear: 0 }), [fur]);
+    expect(calls.filter((c) => c.name === 'stroke')).toHaveLength(hairs.length * 3);
+    const widths = calls.filter((c) => c.name === 'set lineWidth').map((c) => c.args[0] as number);
+    expect(widths[0]).toBeCloseTo(hairs[0].width + 0.6);
+    expect(widths[1]).toBeCloseTo(hairs[0].width);
+    expect(widths[2]).toBeCloseTo(hairs[0].width * 0.6);
+  });
+
+  it('keeps the whole fur, hairs and all, on the bed however it lies', () => {
+    for (const kind of ['singleBed', 'doubleBed', 'cot'] as BedKind[]) {
+      for (const seed of SEEDS.slice(0, 8)) {
+        for (const messiness of [0, 1]) {
+          const b = bed(kind, { fur: true, messiness, furLength: 1 }, seed);
+          const parts = bedParts(b);
+          const skin = parts.find((p) => p.outline === 'pelt')!;
+          const fur = parts.find((p) => p.material === 'fur')!;
+          expect(fur.move).toEqual(skin.move);
+          const { dx, dy, turn, pivot } = fur.move!;
+          let outside = 0;
+          for (const h of fur.strands!) {
+            for (const p of [h.from, h.to]) {
+              const ox = p.x - pivot.x;
+              const oy = p.y - pivot.y;
+              const x = pivot.x + dx + ox * Math.cos(turn) - oy * Math.sin(turn);
+              const y = pivot.y + dy + ox * Math.sin(turn) + oy * Math.cos(turn);
+              if (x < 0 || y < 0 || x > b.width || y > b.height) {
+                outside++;
+              }
+            }
+          }
+          expect(outside, `${kind} ${seed} ${messiness}`).toBe(0);
+        }
+      }
+    }
   });
 
   it('has a fur pelt and paint that come with the design', () => {

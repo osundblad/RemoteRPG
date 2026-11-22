@@ -130,7 +130,7 @@ export type Ornament = 'dot' | 'square' | 'diamond' | 'rosette';
  */
 export interface Part {
   shape: Shape;
-  material: 'wood' | 'cloth' | 'knob' | 'ornament' | 'step' | 'straw';
+  material: 'wood' | 'cloth' | 'knob' | 'ornament' | 'step' | 'straw' | 'fur';
   /** Which part it is, for wear: the seat, the back, an arm, a finial, a leg, a cushion, a slat, a step. */
   role:
     | 'seat'
@@ -170,14 +170,14 @@ export interface Part {
   fringe?: string;
   /** For cloth: an outline of its own, an animal's pelt or a pillow's (see {@link Carpet.shape}). */
   outline?: 'pelt' | 'pillow';
-  /** For straw: its straws, each from a point to a point, bent at another on the way now and then. */
-  straws?: Straw[];
+  /** For straw and fur: its straws or hairs, each from a point to a point, bent at another on the way now and then. */
+  strands?: Strand[];
   /** Moved and turned about {@code pivot}, as a broken part lies. */
   move?: { dx: number; dy: number; turn: number; pivot: Point };
 }
 
-/** A straw: from one end to the other, perhaps bent at a point between, its width in pixels and its shade (-1 to 1). */
-export interface Straw {
+/** A straw or a hair: from one end to the other, perhaps bent at a point between, its width in pixels and its shade (-1 to 1). */
+export interface Strand {
   from: Point;
   bend: Point | null;
   to: Point;
@@ -818,6 +818,11 @@ export function drawParts(ctx: CanvasRenderingContext2D, c: PartLook, unsorted: 
   const parts = [...unsorted].sort((a, b) => a.level - b.level);
   const textured = { x: woodTexture(c, 'x'), y: woodTexture(c, 'y') };
   const ink = Math.max(0.8, u * 0.012);
+  // Stains from a little worn, tears showing the stuffing from more: each drawn just after its cloth.
+  const marks = [
+    ...(c.wear > 0.4 ? stainsOf(c, parts, u) : []),
+    ...(c.wear > 0.6 ? tearsOf(c, parts, u) : []),
+  ];
   for (const [index, part] of parts.entries()) {
     const box = boxOf(part.shape);
     const middle = middleOf(part.shape);
@@ -835,7 +840,9 @@ export function drawParts(ctx: CanvasRenderingContext2D, c: PartLook, unsorted: 
     } else if (part.material === 'step') {
       drawStep(ctx, part.shape, c, u, ink);
     } else if (part.material === 'straw') {
-      drawStraws(ctx, part.straws ?? [], part.cloth ?? '#d9be6c');
+      drawStraws(ctx, part.strands ?? [], part.cloth ?? '#d9be6c');
+    } else if (part.material === 'fur') {
+      drawHairs(ctx, part.strands ?? [], part.cloth ?? '#8a7a68');
     } else {
       const base = surface(c);
       withCastShadow(ctx, u * (part.level > 1 ? 0.035 : 0.05), () => {
@@ -883,43 +890,58 @@ export function drawParts(ctx: CanvasRenderingContext2D, c: PartLook, unsorted: 
       }
     }
     ctx.restore();
+    for (const mark of marks) {
+      if (mark.on === part) {
+        mark.draw(ctx);
+      }
+    }
   }
-  if (c.wear > 0.4) {
-    drawStains(ctx, c, parts, u);
-  }
-  if (c.wear > 0.6) {
-    drawStuffing(ctx, c, parts, u);
-  }
+}
+
+/** A mark on a cloth (a stain, a tear), drawn just after the cloth, so whatever lies over the cloth covers it. */
+interface Mark {
+  on: Part;
+  draw: (ctx: CanvasRenderingContext2D) => void;
 }
 
 /**
  * Stains on worn cloth: soft blots on its larger cloths, more the more worn, multiplied in so they are always darker than
  * the cloth they are on.
  */
-function drawStains(ctx: CanvasRenderingContext2D, c: PartLook, parts: Part[], u: number): void {
+function stainsOf(c: PartLook, parts: Part[], u: number): Mark[] {
   const rand = random(c.seed ^ 0x3b9aca07);
   const cloth = parts.filter(
     (p) => p.material === 'cloth' && !p.move && boxOf(p.shape).w * boxOf(p.shape).h > u * u * 0.15,
   );
   const stains = Math.round((c.wear - 0.4) * 8);
+  const marks: Mark[] = [];
   for (let i = 0; i < stains && cloth.length > 0; i++) {
-    const box = boxOf(cloth[Math.floor(rand() * cloth.length)].shape);
+    const on = cloth[Math.floor(rand() * cloth.length)];
+    const box = boxOf(on.shape);
     const x = box.x + box.w * between(rand, 0.2, 0.8);
     const y = box.y + box.h * between(rand, 0.2, 0.8);
     const r = u * between(rand, 0.04, 0.09);
-    // Multiplied into the cloth, a brownish shade: always darker than the cloth, whatever its colour.
-    const stain = ctx.createRadialGradient(x, y, r * 0.1, x, y, r);
-    stain.addColorStop(0, 'rgba(120, 90, 60, 0.55)');
-    stain.addColorStop(0.7, 'rgba(120, 90, 60, 0.3)');
-    stain.addColorStop(1, 'rgba(120, 90, 60, 0)');
-    ctx.save();
-    ctx.globalCompositeOperation = 'multiply';
-    ctx.beginPath();
-    ctx.ellipse(x, y, r, r * between(rand, 0.6, 1), rand() * Math.PI, 0, Math.PI * 2);
-    ctx.fillStyle = stain;
-    ctx.fill();
-    ctx.restore();
+    const squash = between(rand, 0.6, 1);
+    const turn = rand() * Math.PI;
+    marks.push({
+      on,
+      draw: (ctx) => {
+        // Multiplied into the cloth, a brownish shade: always darker than the cloth, whatever its colour.
+        const stain = ctx.createRadialGradient(x, y, r * 0.1, x, y, r);
+        stain.addColorStop(0, 'rgba(120, 90, 60, 0.55)');
+        stain.addColorStop(0.7, 'rgba(120, 90, 60, 0.3)');
+        stain.addColorStop(1, 'rgba(120, 90, 60, 0)');
+        ctx.save();
+        ctx.globalCompositeOperation = 'multiply';
+        ctx.beginPath();
+        ctx.ellipse(x, y, r, r * squash, turn, 0, Math.PI * 2);
+        ctx.fillStyle = stain;
+        ctx.fill();
+        ctx.restore();
+      },
+    });
   }
+  return marks;
 }
 
 /**
@@ -989,11 +1011,11 @@ function drawOrnament(ctx: CanvasRenderingContext2D, part: Part, c: PartLook, u:
  * other stay apart. With a height, each first casts its shadow down to the right onto the straws already below it (never
  * on those over it, which are drawn later), and the lower it lies, the darker it is.
  */
-function drawStraws(ctx: CanvasRenderingContext2D, straws: readonly Straw[], color: string): void {
+function drawStraws(ctx: CanvasRenderingContext2D, straws: readonly Strand[], color: string): void {
   ctx.save();
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  const trace = (s: Straw, dx = 0, dy = 0) => {
+  const trace = (s: Strand, dx = 0, dy = 0) => {
     ctx.beginPath();
     ctx.moveTo(s.from.x + dx, s.from.y + dy);
     if (s.bend) {
@@ -1020,6 +1042,44 @@ function drawStraws(ctx: CanvasRenderingContext2D, straws: readonly Straw[], col
     trace(s);
     ctx.strokeStyle = shade(own, Math.max(-1, Math.min(1, s.shade * 0.15 + depth)));
     ctx.lineWidth = s.width;
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/**
+ * A pelt's hairs, in the order they lie, the lowest first: each casts its shadow down to the right onto the hairs under
+ * it, then is drawn from its root to its middle, and on, finer and lighter, to its tip, which catches the light. The
+ * lower a hair lies, the darker it is.
+ */
+function drawHairs(ctx: CanvasRenderingContext2D, hairs: readonly Strand[], color: string): void {
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  const clamp = (t: number) => Math.max(-1, Math.min(1, t));
+  for (const s of hairs) {
+    const own = s.color ?? color;
+    const middle = s.bend ?? { x: (s.from.x + s.to.x) / 2, y: (s.from.y + s.to.y) / 2 };
+    const depth = s.height === undefined ? 0 : -0.4 + 0.45 * s.height ** 0.8;
+    const tone = s.shade * 0.15 + depth;
+    ctx.beginPath();
+    ctx.moveTo(s.from.x + 0.6, s.from.y + 0.8);
+    ctx.lineTo(middle.x + 0.6, middle.y + 0.8);
+    ctx.lineTo(s.to.x + 0.6, s.to.y + 0.8);
+    ctx.strokeStyle = rgba(shade(own, -0.7), 0.15);
+    ctx.lineWidth = s.width + 0.6;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(s.from.x, s.from.y);
+    ctx.lineTo(middle.x, middle.y);
+    ctx.strokeStyle = shade(own, clamp(tone));
+    ctx.lineWidth = s.width;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(middle.x, middle.y);
+    ctx.lineTo(s.to.x, s.to.y);
+    ctx.strokeStyle = shade(own, clamp(tone + 0.1));
+    ctx.lineWidth = s.width * 0.6;
     ctx.stroke();
   }
   ctx.restore();
@@ -1137,21 +1197,31 @@ function drawCrack(
 }
 
 /** Stuffing showing through tears in a worn chair's cloth: pale tufts on its cloth parts, more the more worn. */
-function drawStuffing(ctx: CanvasRenderingContext2D, c: PartLook, parts: Part[], u: number): void {
+function tearsOf(c: PartLook, parts: Part[], u: number): Mark[] {
   const rand = random(c.seed ^ 0x7a3c5e91);
   const cloth = parts.filter((p) => p.material === 'cloth' && p.role !== 'finial' && !p.move);
   const tears = Math.round((c.wear - 0.6) * 10);
+  const marks: Mark[] = [];
   for (let i = 0; i < tears && cloth.length > 0; i++) {
-    const box = boxOf(cloth[Math.floor(rand() * cloth.length)].shape);
+    const on = cloth[Math.floor(rand() * cloth.length)];
+    const box = boxOf(on.shape);
     const x = box.x + box.w * between(rand, 0.25, 0.75);
     const y = box.y + box.h * between(rand, 0.25, 0.75);
     const r = u * between(rand, 0.025, 0.05);
-    ctx.beginPath();
-    ctx.ellipse(x, y, r, r * between(rand, 0.5, 0.9), rand() * Math.PI, 0, Math.PI * 2);
-    ctx.fillStyle = STUFFING;
-    ctx.fill();
-    ctx.strokeStyle = softInk(shade(c.cloth, -0.5), 0.6);
-    ctx.lineWidth = Math.max(0.6, u * 0.008);
-    ctx.stroke();
+    const squash = between(rand, 0.5, 0.9);
+    const turn = rand() * Math.PI;
+    marks.push({
+      on,
+      draw: (ctx) => {
+        ctx.beginPath();
+        ctx.ellipse(x, y, r, r * squash, turn, 0, Math.PI * 2);
+        ctx.fillStyle = STUFFING;
+        ctx.fill();
+        ctx.strokeStyle = softInk(shade(c.cloth, -0.5), 0.6);
+        ctx.lineWidth = Math.max(0.6, u * 0.008);
+        ctx.stroke();
+      },
+    });
   }
+  return marks;
 }

@@ -8,6 +8,8 @@ import {
   ChairKind,
   chairParts,
   drawChair,
+  drawParts,
+  Part,
   MATERIALS,
   paintChance,
   PAINTS,
@@ -153,6 +155,35 @@ describe('chairs', () => {
       calls.filter((c) => c.name === 'set fillStyle' && c.args[0] === '#e3d9c1').length;
     expect(stuffing(strokes('highSeat', 0.78))).toBeGreaterThan(0);
     expect(stuffing(strokes('highSeat', 0.3))).toBe(0);
+  });
+
+  it('draws a stain or a tear on a cloth just after the cloth, so a part lying over it covers it', () => {
+    const look = { ...chair('chair', { wear: 0.95 }, 5), material: '#123456', paint: null };
+    const cloth: Part = {
+      shape: { type: 'rect', x: 10, y: 10, w: look.width - 20, h: look.height - 20, r: 0 },
+      material: 'cloth',
+      role: 'bedding',
+      level: 1,
+      along: 'x',
+      puff: 0.3,
+    };
+    const board: Part = {
+      shape: { type: 'rect', x: 0, y: 0, w: look.width, h: look.height, r: 0 },
+      material: 'wood',
+      role: 'frame',
+      level: 2,
+      along: 'x',
+    };
+    const { ctx, calls } = recordingContext(look.width, look.height);
+    drawParts(ctx, look, [board, cloth]);
+    const at = (test: (c: { name: string; args: unknown[] }) => boolean) =>
+      calls.flatMap((c, i) => (test(c) ? [i] : []));
+    const tears = at((c) => c.name === 'set fillStyle' && c.args[0] === '#e3d9c1');
+    const stains = at((c) => c.name === 'set globalCompositeOperation' && c.args[0] === 'multiply');
+    const wood = at((c) => c.name === 'set fillStyle' && c.args[0] === '#123456');
+    expect(tears.length).toBeGreaterThan(0);
+    expect(stains.length).toBeGreaterThan(0);
+    expect(Math.max(...tears, ...stains)).toBeLessThan(Math.min(...wood));
   });
 
   it('bend a spindle back round the sitter, from straight to a quarter of a circle', () => {

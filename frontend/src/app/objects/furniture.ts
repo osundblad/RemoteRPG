@@ -299,6 +299,17 @@ export const FURNITURE: ObjectGenerator = {
       showIf: hasPillows,
     },
     {
+      key: 'furLength',
+      label: 'Fur length',
+      title: "How long the fur's hairs are: from short and sleek to long and shaggy",
+      type: 'slider',
+      min: 0,
+      max: 1,
+      bottom: 'Short',
+      top: 'Long',
+      showIf: (s) => hasPillows(s) && flag(s, 'fur'),
+    },
+    {
       key: 'canopy',
       label: 'Canopy',
       title: 'A frame from post to post',
@@ -360,7 +371,8 @@ export const FURNITURE: ObjectGenerator = {
       max: 1,
       bottom: 'Smooth',
       top: 'Coarse',
-      showIf: (s) => isCarpet(s) || hasCloth(s) || isBed(s),
+      // Not for a bed, whose linen is always smooth.
+      showIf: (s) => isCarpet(s) || hasCloth(s),
     },
   ],
   defaults: {
@@ -393,6 +405,7 @@ export const FURNITURE: ObjectGenerator = {
     blanketPattern: 'chance',
     sheet: true,
     fur: false,
+    furLength: 1,
     canopy: true,
     messiness: 0.2,
   },
@@ -570,7 +583,8 @@ export function bedOf(settings: Settings, seed: number): Bed {
     gilt: materialKey === 'gilt',
     paint: paintOf(settings, seed, framed && !['gilt', 'stone'].includes(materialKey)),
     cloth: main,
-    grain: n('grain'),
+    // Bed linen is always smooth, as a tablecloth is: fine cloth, no grain.
+    grain: 0,
     trim: false,
     wear: n('wear'),
     seed,
@@ -585,6 +599,7 @@ export function bedOf(settings: Settings, seed: number): Bed {
     sheet: framed && flag(settings, 'sheet'),
     fur: flag(settings, 'fur'),
     furColor: FURS[Math.floor(random(seed ^ 0x1234567)() * FURS.length)],
+    furLength: n('furLength'),
     canopy: flag(settings, 'canopy'),
     messiness: n('messiness'),
   };

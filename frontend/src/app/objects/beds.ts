@@ -1,14 +1,14 @@
-import { CarpetPattern } from './carpets';
-import { boxOf, drawParts, middleOf, Part, PartLook, Shape, Straw } from './chairs';
-import { between, random, Random } from './noise';
+import { CarpetPattern, peltInside } from './carpets';
+import { boxOf, drawParts, middleOf, Part, PartLook, Shape, Strand } from './chairs';
+import { between, perlin, random, Random } from './noise';
 import { mixColors, PX_PER_SQUARE, shade } from './object-generator';
 import { Point } from './shapes';
 
 /**
  * Beds seen from above, for maps: a single and a double bed, a four-poster, a bunk bed (its top bunk and ladder), a
  * cot, a straw pallet (a heap of straws) and a bedroll. They are drawn as the chairs are (chairs.ts): wooden parts with
- * their grain, cloth parts (mattress, sheet, blanket, pillows, a fur) as carpets, each at its height; no cloth of a bed
- * has a fringe. Two sliders: how messy the bed is
+ * their grain, cloth parts (mattress, sheet, blanket, pillows) as carpets, each at its height, and a fur as thousands of hairs
+ * over its skin; no cloth of a bed has a fringe. Two sliders: how messy the bed is
  * (made, or the blanket rumpled and pulled aside, the pillows askew, the fur slipping) and how worn (scuffed and
  * stained, then torn, and at the end a broken frame).
  */
@@ -69,6 +69,8 @@ export interface Bed extends PartLook {
   /** A fur throw across the foot, and its pelt. */
   fur: boolean;
   furColor: string;
+  /** How long its hairs are, from 0 (short and sleek) to 1 (long and shaggy). */
+  furLength: number;
   /** A four-poster's canopy frame between its posts. */
   canopy: boolean;
   /** From made (0) to messy (1). */
@@ -193,7 +195,7 @@ export function bedParts(b: Bed): Part[] {
         level: 0.5,
         along: 'x',
         cloth: STRAW,
-        straws: strawHeap(area, W, H, b.seed),
+        strands: strawHeap(area, W, H, b.seed),
       });
       break;
     }
@@ -392,6 +394,8 @@ export function bedParts(b: Bed): Part[] {
         },
         ragged: 0,
         rumple: 0.2 + 0.4 * m,
+        // Sacking is coarse; linen smooth, as all a bed's linen is.
+        grain: b.kind === 'pallet' ? 0.6 : undefined,
         move:
           m > 0.05
             ? {
@@ -405,31 +409,65 @@ export function bedParts(b: Bed): Part[] {
     );
   }
   if (b.fur && b.kind !== 'bedroll') {
-    // A pelt laid anywhere on the foot half of the bed, turned any way, its neck pointing wherever.
+    // A pelt laid anywhere on the foot half of the bed, turned any way, its neck pointing wherever; its hairs reach a
+    // little past it, and it is made smaller where, turned, it would not fit across the bed.
     const place = random(b.seed ^ 0x51f15e3d);
-    const w = area.w * between(place, 0.7, 0.95);
-    const h = Math.min(area.h * 0.55, w * 1.3);
-    const cx = area.x + area.w * between(place, 0.35, 0.65);
-    // Its middle on the foot half, its box within the bed.
-    const lowest = area.y + area.h - h / 2;
+    // How far past its pelt a hair may reach.
+    const reach = hairLength(b.furLength) * 1.25;
+    let w = area.w * between(place, 0.7, 0.95);
+    let h = Math.min(area.h * 0.55, w * 1.3);
+    const lying = between(place, -1, 1) * Math.PI;
+    const cos = Math.abs(Math.cos(lying));
+    const sin = Math.abs(Math.sin(lying));
+    const fits = Math.min(
+      1,
+      (area.w / 2 - reach) / ((w / 2) * cos + (h / 2) * sin),
+      (area.h * 0.42 - reach) / ((w / 2) * sin + (h / 2) * cos),
+    );
+    w *= fits;
+    h *= fits;
+    // Its turned bounds, hairs and all.
+    const ex = (w / 2) * cos + (h / 2) * sin + reach;
+    const ey = (w / 2) * sin + (h / 2) * cos + reach;
+    const cx = area.x + ex + (area.w - 2 * ex) * place();
+    // Its middle on the foot half, all of it within the bed.
+    const lowest = area.y + area.h - ey;
     const highest = Math.min(lowest, area.y + area.h * 0.55);
     const cy = highest + (lowest - highest) * place();
     const box = { x: cx - w / 2, y: cy - h / 2, w, h };
-    const lying = between(place, -1, 1) * Math.PI;
-    const slip = moved(furSwing, box, 0.1);
+    const slip = moved(furSwing, { x: cx - ex, y: cy - ey, w: 2 * ex, h: 2 * ey }, 0.1);
+    const move = {
+      dx: slip?.dx ?? 0,
+      dy: slip?.dy ?? 0,
+      turn: lying + (slip?.turn ?? 0),
+      pivot: { x: cx, y: cy },
+    };
+    // The skin and the fur's dark undercoat, then the hairs over it.
     parts.push(
-      cloth(rect(box.x, box.y, box.w, box.h, 0), 'bedding', 2.5, b.furColor, 0.35, {
-        outline: 'pelt',
-        grain: 1,
-        ragged: 0.9,
-        rumple: 0.6,
-        move: {
-          dx: slip?.dx ?? 0,
-          dy: slip?.dy ?? 0,
-          turn: lying + (slip?.turn ?? 0),
-          pivot: { x: cx, y: cy },
+      cloth(
+        rect(box.x, box.y, box.w, box.h, 0),
+        'bedding',
+        2.5,
+        shade(b.furColor, -0.2 - 0.15 * b.furLength),
+        0.35,
+        {
+          outline: 'pelt',
+          grain: 0.3,
+          ragged: 0.3,
+          rumple: 0.3,
+          move,
         },
-      }),
+      ),
+      {
+        shape: rect(box.x, box.y, box.w, box.h, 0),
+        material: 'fur',
+        role: 'bedding',
+        level: 2.6,
+        along: 'x',
+        cloth: b.furColor,
+        strands: peltHairs(box, b.furColor, b.furLength, b.wear, m, b.seed),
+        move: { ...move },
+      },
     );
   }
   return brokenBed(b, parts, rand, u);
@@ -494,6 +532,101 @@ function brokenBed(b: Bed, parts: Part[], rand: Random, u: number): Part[] {
   );
 }
 
+/**
+ * A pelt's hairs at their longest, a little over a twentieth of a square, and their shortest, a third of that; at their
+ * longest about one for every 3.5 square pixels of the pelt, more the shorter they are, so short fur covers it too.
+ */
+const HAIR_LONGEST = 0.055 * PX_PER_SQUARE;
+const HAIR_SHORTEST = HAIR_LONGEST / 3;
+const HAIRS_PER_PIXEL = 1 / 3.5;
+
+/** How long a pelt's hairs are, at a fur length from 0 (short) to 1 (long). */
+export const hairLength = (furLength: number) =>
+  HAIR_SHORTEST + (HAIR_LONGEST - HAIR_SHORTEST) * Math.max(0, Math.min(1, furLength));
+
+/**
+ * The hairs of a pelt laid flat in the box, its neck at the top, as long as the fur length says (see
+ * {@link hairLength}): each rooted in the pelt and lying as an animal's coat lies, from the neck down the back, out over the flanks and along the legs, parted along the spine; at the rim they
+ * turn outwards, so the pelt's edge is soft and shaggy. Each is bent a little at its middle, neighbours alike, so the
+ * hairs curl in locks; neighbours are alike in shade too, in tufts, and the pelt is lit from the top left. The messier
+ * the bed, the more the coat is ruffled; the more worn, the thinner it is, bald in patches at the end. The hairs lie in
+ * the order they come, the first lowest; those at the rim lie lower.
+ */
+export function peltHairs(
+  box: { x: number; y: number; w: number; h: number },
+  color: string,
+  furLength: number,
+  wear: number,
+  messiness: number,
+  seed: number,
+): Strand[] {
+  const rand = random(seed ^ 0x2545f491);
+  const longest = hairLength(furLength);
+  // Shorter hairs, more of them, to cover the pelt still.
+  const thicker = Math.min(2.5, (HAIR_LONGEST / longest) ** 0.75);
+  const cx = box.x + box.w / 2;
+  const cy = box.y + box.h / 2;
+  const hw = box.w / 2;
+  const hh = box.h / 2;
+  const depthOf = (x: number, y: number) => peltInside(x - cx, y - cy, hw, hh);
+  const tints = [shade(color, 0.3), shade(color, -0.25)];
+  const bald = Math.max(0, (wear - 0.35) / 0.65);
+  const attempts = Math.round(box.w * box.h * HAIRS_PER_PIXEL * thicker * (1 - 0.3 * wear));
+  const hairs: Strand[] = [];
+  for (let i = 0; i < attempts; i++) {
+    const x = box.x + rand() * box.w;
+    const y = box.y + rand() * box.h;
+    const length = longest * between(rand, 0.75, 1.25);
+    const width = between(rand, 0.8, 1.3);
+    const jitter = between(rand, -1, 1);
+    const tint = tints[Math.floor(rand() * tints.length)];
+    const mix = between(rand, 0, 0.5);
+    const depth = depthOf(x, y);
+    if (depth < 0.5 || (bald > 0 && perlin(x, y, 16, seed + 11) < -0.8 + bald * 0.8)) {
+      continue;
+    }
+    // The coat's flow: down the back, out over the flanks, parted along a spine not quite straight.
+    const lx = (x - cx) / hw + perlin(cx, y, 30, seed + 29) * 0.12;
+    let fx = lx * 1.3;
+    let fy = 0.8;
+    // At the rim, outwards across the pelt's edge, where the coat flows that way (over the flanks, the legs and the
+    // rump), hardly at all where it flows the other way (at the neck).
+    const rim = 1 - Math.min(1, depth / (longest * 1.2));
+    if (rim > 0) {
+      const gx = depthOf(x - 1, y) - depthOf(x + 1, y);
+      const gy = depthOf(x, y - 1) - depthOf(x, y + 1);
+      const g = Math.hypot(gx, gy) || 1;
+      const f = Math.hypot(fx, fy);
+      const along = Math.max(0, (fx * gx + fy * gy) / (f * g));
+      const out = rim * 0.7 * (0.3 + 0.7 * along);
+      fx = (fx / f) * (1 - out) + (gx / g) * out;
+      fy = (fy / f) * (1 - out) + (gy / g) * out;
+    }
+    const angle =
+      Math.atan2(fy, fx) +
+      perlin(x, y, 22, seed + 13) * (0.3 + 1.1 * messiness) +
+      perlin(x, y, 7, seed + 17) * 0.25;
+    const curl = perlin(x, y, 10, seed + 19) * 0.7 + jitter * 0.15;
+    const bend = { x: x + Math.cos(angle) * length * 0.5, y: y + Math.sin(angle) * length * 0.5 };
+    const to = {
+      x: bend.x + Math.cos(angle + curl) * length * 0.5,
+      y: bend.y + Math.sin(angle + curl) * length * 0.5,
+    };
+    // Lighter in tufts and towards the top left, a little each its own.
+    const lit = -(lx * 0.55 + ((y - cy) / hh) * 0.65) * 0.6;
+    hairs.push({
+      from: { x, y },
+      bend,
+      to,
+      width,
+      shade: Math.max(-1, Math.min(1, perlin(x, y, 9, seed + 23) * 0.8 + lit + jitter * 0.2)),
+      color: mixColors(color, tint, mix),
+      height: Math.max(0, Math.min(1, i / attempts - rim * 0.3)),
+    });
+  }
+  return hairs;
+}
+
 /** The straws of a heap: about one for every 30 square pixels of it. */
 const STRAWS_PER_PIXEL = 1 / 30;
 
@@ -508,11 +641,11 @@ export function strawHeap(
   W: number,
   H: number,
   seed: number,
-): Straw[] {
+): Strand[] {
   const rand = random(seed ^ 0x7b3c9e21);
   const count = Math.round(area.w * area.h * STRAWS_PER_PIXEL);
   const inside = (p: Point) => p.x >= 1 && p.y >= 1 && p.x <= W - 1 && p.y <= H - 1;
-  const straws: Straw[] = [];
+  const straws: Strand[] = [];
   for (let i = 0; i < count; i++) {
     const from = { x: area.x + rand() * area.w, y: area.y + rand() * area.h };
     const length = between(rand, 0.2, 0.25) * PX_PER_SQUARE;
