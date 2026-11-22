@@ -55,6 +55,9 @@ export function usageHtml(markdown: string): string {
   selector: 'app-help-page',
   template: `
     <main class="page">
+      <p class="about">
+        <a href="#/about">About RemoteRPG</a>: who made it, and the open source it is made with.
+      </p>
       <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -- it handles clicks on the links in the guide, which are focusable -->
       <article class="guide" [innerHTML]="html" (click)="onClick($event)"></article>
     </main>
@@ -63,6 +66,11 @@ export function usageHtml(markdown: string): string {
     main {
       --page-width: 56rem;
       line-height: 1.5;
+    }
+    .about {
+      float: right;
+      margin: 0 0 var(--space-sm) var(--space-md);
+      font-size: var(--text-sm);
     }
     .guide ::ng-deep h2 {
       margin-top: 2.5rem;

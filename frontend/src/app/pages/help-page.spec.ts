@@ -61,7 +61,10 @@ describe('HelpPage', () => {
     expect(root.textContent).not.toContain('This file');
     expect(root.textContent).not.toContain('README.md');
     // Every link of the contents finds its section on the page, named as the section is.
-    const contents = [...root.querySelectorAll<HTMLAnchorElement>('a[href^="#"]')].slice(0, 6);
+    const contents = [...root.querySelectorAll<HTMLAnchorElement>('.guide a[href^="#"]')].slice(
+      0,
+      6,
+    );
     expect(contents.length).toBe(6);
     for (const link of contents) {
       const section = root.querySelector(link.getAttribute('href')!);
@@ -84,6 +87,14 @@ describe('HelpPage', () => {
     expect(click.defaultPrevented).toBe(true);
     expect(scroll).toHaveBeenCalled();
     fixture.nativeElement.remove();
+  });
+
+  it('links to the about page', () => {
+    const fixture = TestBed.createComponent(HelpPage);
+    fixture.detectChanges();
+    const link = (fixture.nativeElement as HTMLElement).querySelector('.about a');
+    expect(link?.getAttribute('href')).toBe('#/about');
+    expect(link?.textContent).toBe('About RemoteRPG');
   });
 
   it('is open to everybody, without a guard', () => {

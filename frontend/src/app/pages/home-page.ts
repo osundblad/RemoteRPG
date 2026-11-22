@@ -261,6 +261,7 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
         <a routerLink="/objects">Object generator</a>: trees, ponds, pools, tables, statues,
         buildings and effects for your maps. <a routerLink="/library">Image library</a>: ready-made
         pictures for objects, tokens and backgrounds, once you are signed in or in a campaign.
+        <a routerLink="/about">About</a>: who made it, and the open source it is made with.
       </p>
     </main>
 

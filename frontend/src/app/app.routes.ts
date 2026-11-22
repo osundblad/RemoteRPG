@@ -125,6 +125,8 @@ export const routes: Routes = [
   },
   // Open to everybody: the user guide, which says nothing that is not in the source.
   { path: 'help', loadComponent: () => import('./pages/help-page').then((m) => m.HelpPage) },
+  // Open to everybody: who made it, and the open source it is made with.
+  { path: 'about', loadComponent: () => import('./pages/about-page').then((m) => m.AboutPage) },
   {
     path: 'generator/:projectId',
     loadComponent: () =>
