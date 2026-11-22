@@ -897,8 +897,9 @@ stores nothing on the server. Its settings and the set being made are remembered
     the chairs are: a wooden frame (painted, perhaps) with a headboard and footboard, or a cot's poles and canvas, a
     pallet's heap of straw (many straws lying every way, a few bent, some reaching out past it, each a little
     different in colour, the lower straws darker and shaded by those over them), a bedroll's mat of oiled leather rolled at its head, two leather straps round the roll;
-    then a mattress, a sheet, the blanket in a colour of the carpets' and with a **Blanket pattern** (left to chance,
-    most four-posters' blankets have one, hardly any other bed's; or pick one), **Pillows** (none to two, shaped as
+    then a mattress, a sheet, the blanket in a colour of the carpets' and with a pattern chosen under **Blanket** (left to
+    chance, most four-posters' blankets have one, hardly any other bed's; or pick one), or **No blanket** (a framed
+    bed then shows its sheet over the mattress), **Pillows** (none to two, shaped as
     pillows are, their corners pointed: side by side on a wide bed, one on the other on a narrow one), a
     **Turned-down sheet** over the blanket's top, and a **Fur throw**: an animal's pelt thrown anywhere on the foot half
     of the bed, turned any way, its coat thousands of hairs lying from the neck down the back and out over the flanks,

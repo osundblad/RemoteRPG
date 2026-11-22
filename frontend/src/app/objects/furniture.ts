@@ -42,7 +42,9 @@ const patternOf = (s: Settings) =>
     : isBed(s)
       ? text(s, 'blanketPattern', 'chance')
       : 'plain';
-const hasPattern = (s: Settings) => !['plain', 'chance'].includes(patternOf(s));
+const hasPattern = (s: Settings) => !['plain', 'chance', 'none'].includes(patternOf(s));
+/** Whether a bed has a blanket: unless it was chosen to have none. */
+const hasBlanket = (s: Settings) => isBed(s) && text(s, 'blanketPattern', 'chance') !== 'none';
 const hasBorder = (s: Settings) => ['border', 'both'].includes(patternOf(s));
 const hasBand = (s: Settings) => ['band', 'both'].includes(patternOf(s));
 /** Whether a chair of the settings has cloth: a chair or stool with a cushion, a high seat or throne with a cover. */
@@ -209,7 +211,9 @@ export const FURNITURE: ObjectGenerator = {
       title: "A carpet's, a cushion's or a blanket's",
       type: 'select',
       options: CLOTH_OPTIONS,
-      showIf: (s) => isCarpet(s) || (hasCloth(s) && !isLeather(s)) || isBed(s),
+      // A bed's is its blanket's, or a bedroll's roll's.
+      showIf: (s) =>
+        isCarpet(s) || (hasCloth(s) && !isLeather(s)) || hasBlanket(s) || kindOf(s) === 'bedroll',
     },
     {
       key: 'leatherColor',
@@ -233,15 +237,18 @@ export const FURNITURE: ObjectGenerator = {
     },
     {
       key: 'blanketPattern',
-      label: 'Blanket pattern',
-      title: 'Left to chance, most four-posters have a patterned blanket, hardly any other bed',
+      label: 'Blanket',
+      title:
+        'The blanket and its pattern (left to chance, most four-posters have a patterned blanket, hardly any other ' +
+        'bed), or no blanket',
       type: 'select',
       options: [
-        { value: 'chance', label: 'By chance' },
+        { value: 'chance', label: 'Pattern by chance' },
         { value: 'plain', label: 'One colour' },
         { value: 'border', label: 'Border' },
         { value: 'band', label: 'Band inside the edge' },
         { value: 'both', label: 'Border and band' },
+        { value: 'none', label: 'No blanket' },
       ],
       showIf: isBed,
     },
@@ -311,7 +318,7 @@ export const FURNITURE: ObjectGenerator = {
       label: 'Turned-down sheet',
       title: 'The sheet folded back over the top of the blanket',
       type: 'checkbox',
-      showIf: (s) => isFramedBed(s),
+      showIf: (s) => isFramedBed(s) && hasBlanket(s),
     },
     {
       key: 'fur',
@@ -624,6 +631,7 @@ export function bedOf(settings: Settings, seed: number): Bed {
     bandInset: chance ? 0.08 + pick() * 0.08 : n('bandInset'),
     bandWidth: chance ? 0.02 + pick() * 0.03 : n('bandWidth'),
     pillows: { none: 0, one: 1, two: 2 }[text(settings, 'pillows', 'two')] ?? 2,
+    blanket: chosen !== 'none',
     sheet: framed && flag(settings, 'sheet'),
     fur: flag(settings, 'fur'),
     furColor: FURS[Math.floor(random(seed ^ 0x1234567)() * FURS.length)],

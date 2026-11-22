@@ -66,7 +66,12 @@ export interface Bed extends PartLook {
   bandWidth: number;
   /** How many pillows (0 to 2). */
   pillows: number;
-  /** Whether the sheet is turned down over the blanket's top edge. */
+  /** Whether it has a blanket. */
+  blanket: boolean;
+  /**
+   * Whether the sheet is turned down over the blanket's top edge (and lies under all). With no blanket, a framed bed's
+   * sheet lies over its mattress whatever this is.
+   */
   sheet: boolean;
   /** A fur throw across the foot, and its pelt. */
   fur: boolean;
@@ -297,10 +302,10 @@ export function bedParts(b: Bed): Part[] {
     }
   }
 
-  // The bedding: a sheet under all, the blanket over the lower part, the sheet turned down over its top, pillows at the
-  // head and a fur across the foot; pulled about the messier the bed.
+  // The bedding: a sheet under all, the blanket over the lower part (if it has one), the sheet turned down over its
+  // top, pillows at the head and a fur across the foot; pulled about the messier the bed.
   const framed = !['pallet', 'bedroll'].includes(b.kind);
-  if (framed && b.sheet) {
+  if (framed && (b.sheet || !b.blanket)) {
     parts.push(
       cloth(
         rect(area.x + 0.01 * W, area.y, area.w - 0.02 * W, area.h, 0.03 * u),
@@ -339,28 +344,30 @@ export function bedParts(b: Bed): Part[] {
         )
       : undefined;
   const blanketMove = moved(blanketSwing, blanketBox, 0.12);
-  parts.push(
-    cloth(
-      rect(blanketBox.x, blanketBox.y, blanketBox.w, blanketBox.h, 0.03 * u),
-      'bedding',
-      2,
-      b.cloth,
-      0.12,
-      {
-        rumple: 0.25 + 0.6 * m,
-        pattern: {
-          pattern: b.pattern,
-          color: b.patternColor,
-          borderWidth: b.borderWidth,
-          bandInset: b.bandInset,
-          bandWidth: b.bandWidth,
+  if (b.blanket) {
+    parts.push(
+      cloth(
+        rect(blanketBox.x, blanketBox.y, blanketBox.w, blanketBox.h, 0.03 * u),
+        'bedding',
+        2,
+        b.cloth,
+        0.12,
+        {
+          rumple: 0.25 + 0.6 * m,
+          pattern: {
+            pattern: b.pattern,
+            color: b.patternColor,
+            borderWidth: b.borderWidth,
+            bandInset: b.bandInset,
+            bandWidth: b.bandWidth,
+          },
+          group: 'blanket',
+          move: blanketMove,
         },
-        group: 'blanket',
-        move: blanketMove,
-      },
-    ),
-  );
-  if (b.sheet && framed) {
+      ),
+    );
+  }
+  if (b.blanket && b.sheet && framed) {
     parts.push(
       cloth(
         rect(blanketBox.x, blanketBox.y - 0.015 * H, blanketBox.w, 0.07 * H, 0.02 * u),

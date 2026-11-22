@@ -132,6 +132,43 @@ describe('beds', () => {
     expect(plain.some((p) => p.outline === 'pelt' || p.material === 'fur')).toBe(false);
   });
 
+  it("may have no blanket: then a framed bed shows its sheet, and the blanket's settings are put away", () => {
+    const field = FURNITURE.fields.find((f) => f.key === 'blanketPattern')!;
+    expect(field.label).toBe('Blanket');
+    expect(field.type === 'select' && field.options.at(-1)).toEqual({
+      value: 'none',
+      label: 'No blanket',
+    });
+    const shown = (kind: string, more: Settings = {}) =>
+      FURNITURE.fields
+        .filter((f) => !f.showIf || f.showIf({ ...FURNITURE.defaults, kind, ...more }))
+        .map((f) => f.key);
+    const bare = shown('doubleBed', { blanketPattern: 'none' });
+    for (const key of ['color', 'sheet', 'patternColor', 'borderWidth', 'bandInset', 'bandWidth']) {
+      expect(bare).not.toContain(key);
+    }
+    expect(bare).toContain('blanketPattern');
+    // A bedroll's roll keeps its colour.
+    expect(shown('bedroll', { blanketPattern: 'none' })).toContain('color');
+
+    for (const kind of Object.keys(BED_KINDS) as BedKind[]) {
+      const b = bed(kind, { blanketPattern: 'none', sheet: false, messiness: 0.5 });
+      expect(b.blanket).toBe(false);
+      const parts = bedParts(b);
+      expect(
+        parts.some((p) => p.group === 'blanket'),
+        kind,
+      ).toBe(false);
+      // A framed bed's sheet over its mattress, ticked or not.
+      const framed = !['pallet', 'bedroll'].includes(kind);
+      expect(
+        parts.some((p) => p.cloth === '#e6e1d4' && p.role === 'bedding'),
+        kind,
+      ).toBe(framed);
+    }
+    expect(bed('doubleBed').blanket).toBe(true);
+  });
+
   it('puts two pillows side by side on a wide bed, one on the other on a narrow one', () => {
     const pillowsOf = (kind: BedKind) =>
       bedParts(bed(kind, { pillows: 'two', messiness: 0 })).filter((p) => p.role === 'pillow');
