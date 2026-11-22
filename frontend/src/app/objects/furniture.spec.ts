@@ -7,10 +7,23 @@ import {
   carpetOf,
   carpetPixels,
   CLOTH,
+  cornerFold,
+  Fold,
+  foldCorner,
+  foldsAt,
+  foldWithin,
   fringeStrands,
   FURNITURE,
+  heapBend,
+  heapLayers,
+  heapOf,
+  heapStrands,
+  heapTop,
   inside,
+  pastFold,
+  turnedOver,
 } from './furniture';
+import { random } from './noise';
 
 const carpet = (more: Settings = {}, seed = 3): Carpet =>
   carpetOf({ ...FURNITURE.defaults, ...more }, seed);
@@ -86,14 +99,17 @@ describe('the Furniture generator', () => {
     }
   });
 
-  it('keeps its kind, shape and size above the line, and picks the rest at Randomize', () => {
+  it('keeps its kind, shape, size and how a carpet lies above the line, and picks the rest at Randomize', () => {
     expect(FURNITURE.randomizable).toBe(true);
     expect(FURNITURE.fields.filter((f) => f.fixed).map((f) => f.key)).toEqual([
       'kind',
       'shape',
       'width',
       'length',
+      'lies',
     ]);
+    // All of them first, so the line falls after them.
+    expect(FURNITURE.fields.slice(0, 5).every((f) => f.fixed)).toBe(true);
   });
 
   it('draws its shape where it cannot draw pixel by pixel', () => {
@@ -418,5 +434,460 @@ describe('a carpet', () => {
       (c) => c.name === 'set fillStyle' && c.args[0] === CLOTH['red'].color,
     );
     expect(firstCurve).toBeLessThan(cloth);
+  });
+});
+
+describe('a messy cloth', () => {
+  /** A plain blanket as a single bed's is. */
+  const blanket = (more: Partial<Carpet> = {}): Carpet => ({
+    round: false,
+    width: 136,
+    height: 172,
+    main: CLOTH['blue'].color,
+    pattern: 'plain',
+    patternColor: CLOTH['gold'].color,
+    borderWidth: 0.08,
+    bandInset: 0.14,
+    bandWidth: 0.03,
+    fringe: false,
+    fringeColor: CLOTH['cream'].color,
+    unevenness: 0.85,
+    ragged: 0.1,
+    grain: 0,
+    corner: 4,
+    puff: 0.12,
+    seed: 3,
+    ...more,
+  });
+  /** Each pixel's brightness (red, green and blue added) and place, well inside the cloth. */
+  const pixelsOf = (c: Carpet) => {
+    const p = carpetPixels(c, c.width, c.height);
+    const found: { x: number; y: number; bright: number }[] = [];
+    for (let y = Math.floor(c.height * 0.15); y < c.height * 0.85; y++) {
+      for (let x = Math.floor(c.width * 0.15); x < c.width * 0.85; x++) {
+        const k = (y * c.width + x) * 4;
+        if (p[k + 3] === 255) {
+          found.push({ x, y, bright: p[k] + p[k + 1] + p[k + 2] });
+        }
+      }
+    }
+    return found.sort((a, b) => a.bright - b.bright);
+  };
+  const share = <T>(values: T[], at: number) => values[Math.floor(values.length * at)];
+
+  describe('crumpled', () => {
+    it('has deep folds: far more light and shade across it than a cloth lying flat', () => {
+      for (const seed of [3, 5, 8]) {
+        const spread = (crumple: number) => {
+          const values = pixelsOf(blanket({ crumple, seed }));
+          return share(values, 0.95).bright - share(values, 0.05).bright;
+        };
+        expect(spread(1), `seed ${seed}`).toBeGreaterThan(spread(0) * 3);
+        expect(spread(0.5), `seed ${seed}`).toBeGreaterThan(spread(0) * 1.5);
+      }
+    });
+
+    it('is darkest beside its folds, in their shade and hollows, not where it lies flat', () => {
+      for (const seed of [3, 5, 8]) {
+        const c = blanket({ crumple: 1, seed });
+        const body = carpetBody(c);
+        const short = Math.min(body.hw, body.hh) * 2;
+        const values = pixelsOf(c);
+        const darkest = values.slice(0, Math.floor(values.length * 0.03));
+        // Is there a fold's top within a fold's width?
+        const nearFold = (x: number, y: number) => {
+          for (let dy = -8; dy <= 8; dy += 2) {
+            for (let dx = -8; dx <= 8; dx += 2) {
+              if (foldsAt(c, x + dx, y + dy, short) > 0.3) {
+                return true;
+              }
+            }
+          }
+          return false;
+        };
+        const beside = darkest.filter((p) => nearFold(p.x, p.y)).length;
+        expect(beside / darkest.length, `seed ${seed}`).toBeGreaterThan(0.9);
+      }
+    });
+
+    it('gathers its outline where its folds reach the edge, never past its picture', () => {
+      const wobble = (crumple: number) => {
+        const c = blanket({ crumple, seed: 5 });
+        const body = carpetBody(c);
+        // Along the left edge, how far in from the straight line the outline lies, and how much that varies.
+        const depths = Array.from({ length: 60 }, (_, i) =>
+          inside(
+            c,
+            body,
+            body.cx - body.hw + 2,
+            body.cy - body.hh * 0.8 + (i / 60) * body.hh * 1.6,
+          ),
+        );
+        return Math.max(...depths) - Math.min(...depths);
+      };
+      expect(wobble(1)).toBeGreaterThan(wobble(0) * 1.5);
+      for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+        for (const c of [
+          blanket({ crumple: 1, seed }),
+          blanket({ crumple: 1, seed, ragged: 1, width: 60, height: 300 }),
+          carpet({ unevenness: 1, ragged: 1, fringe: false }, seed),
+        ]) {
+          const body = carpetBody(c);
+          for (let t = 0; t <= 1; t += 0.01) {
+            for (const [x, y] of [
+              [t * c.width, 0],
+              [t * c.width, c.height],
+              [0, t * c.height],
+              [c.width, t * c.height],
+            ]) {
+              expect(inside(c, body, x, y), `seed ${seed}`).toBeLessThan(0);
+            }
+          }
+        }
+      }
+    });
+
+    it('lies as before when not crumpled', () => {
+      expect(carpetPixels(blanket({ crumple: 0 }), 68, 86)).toEqual(
+        carpetPixels(blanket(), 68, 86),
+      );
+    });
+
+    it('comes on a carpet past half way to Rumpled', () => {
+      expect(carpet({ unevenness: 0.4 }).crumple).toBe(0);
+      expect(carpet({ unevenness: 0.5 }).crumple).toBe(0);
+      expect(carpet({ unevenness: 0.75 }).crumple).toBeCloseTo(0.5 ** 1.3, 9);
+      expect(carpet({ unevenness: 1 }).crumple).toBe(1);
+      expect(FURNITURE.fields.find((f) => f.key === 'unevenness')?.title).toContain(
+        'crumpled in deep folds',
+      );
+    });
+  });
+
+  describe('turned back', () => {
+    const LINEN = '#e6e1d4';
+    /** The blanket with its top right corner thrown back, its underside linen (as a bed's with a sheet is). */
+    const thrown = (more: Partial<Carpet> = {}, fold: Partial<Fold> = {}): Carpet => {
+      const c = blanket(more);
+      return {
+        ...c,
+        fold: { ...foldCorner(1, c.width * 0.8, 0, c.width, c.height), underside: LINEN, ...fold },
+      };
+    };
+    const pixel = (c: Carpet, p: Uint8ClampedArray, x: number, y: number) => {
+      const k = (Math.round(y) * c.width + Math.round(x)) * 4;
+      return [...p.slice(k, k + 4)];
+    };
+    /** Points well inside the part turned over: within the cloth, past the fold's line. */
+    const turnedPart = (c: Carpet) => {
+      const body = carpetBody(c);
+      const found: { x: number; y: number }[] = [];
+      for (let y = 0; y < c.height; y += 3) {
+        for (let x = 0; x < c.width; x += 3) {
+          if (pastFold(c.fold!, x, y) > 6 && inside(c, body, x, y) > 6) {
+            found.push({ x, y });
+          }
+        }
+      }
+      return found;
+    };
+
+    it('leaves nothing where the cloth was turned from, and lays it over the rest, underside up', () => {
+      for (const crumple of [0, 1]) {
+        const c = thrown({ crumple });
+        const p = carpetPixels(c, c.width, c.height);
+        // Blue, or the neutral linen (however lit, its blue no stronger than its red).
+        const blueness = (color: number[]) => color[2] - color[0];
+        const part = turnedPart(c);
+        expect(part.length).toBeGreaterThan(100);
+        for (const { x, y } of part) {
+          expect(pixel(c, p, x, y)[3]).toBe(0);
+          // Turned over: the flap there, linen.
+          const over = turnedOver(c.fold!, x, y);
+          const color = pixel(c, p, over.x, over.y);
+          expect(color[3]).toBe(255);
+          expect(blueness(color)).toBeLessThan(10);
+        }
+        // Below the flap, the blanket as it is.
+        expect(blueness(pixel(c, p, c.width / 2, c.height * 0.9))).toBeGreaterThan(30);
+      }
+    });
+
+    it("shows the cloth's own underside, a little darker, its pattern through it, with no color of its own", () => {
+      const c = thrown(
+        { unevenness: 0, puff: 0, pattern: 'border', borderWidth: 0.12, ragged: 0 },
+        { underside: undefined },
+      );
+      const p = carpetPixels(c, c.width, c.height);
+      const body = carpetBody(c);
+      const short = Math.min(body.hw, body.hh) * 2;
+      const gold = channels(CLOTH['gold'].color);
+      const blue = channels(CLOTH['blue'].color);
+      const bright = (color: number[]) => color[0] + color[1] + color[2];
+      let flap = 0;
+      let flapCount = 0;
+      for (const point of turnedPart(c)) {
+        const d = inside(c, body, point.x, point.y);
+        const over = turnedOver(c.fold!, point.x, point.y);
+        const color = pixel(c, p, over.x, over.y);
+        if (d < short * 0.08) {
+          // Its border, turned over with it.
+          expect(apart(color, gold)).toBeLessThan(apart(color, blue));
+        } else if (d > short * 0.16) {
+          flap += bright(color);
+          flapCount++;
+        }
+      }
+      // The blanket below the flap (and above its border), lying as it is.
+      const flat = bright(pixel(c, p, c.width / 2, c.height * 0.82));
+      expect(flapCount).toBeGreaterThan(20);
+      expect(flap / flapCount).toBeLessThan(flat * 0.95);
+      expect(flap / flapCount).toBeGreaterThan(flat * 0.7);
+    });
+
+    it("shades the cloth beside the flap's edge, away from the light", () => {
+      const c = thrown({ unevenness: 0, puff: 0 }, { underside: undefined });
+      const p = carpetPixels(c, c.width, c.height);
+      const body = carpetBody(c);
+      const bright = (x: number, y: number) => {
+        const color = pixel(c, p, x, y);
+        return color[0] + color[1] + color[2];
+      };
+      /** Whether the flap lies at (x, y): on this side of the line, turned over from the cloth. */
+      const onFlap = (x: number, y: number) => {
+        const from = turnedOver(c.fold!, x, y);
+        return pastFold(c.fold!, x, y) <= 0 && inside(c, body, from.x, from.y) > 0;
+      };
+      // The cloth just past the flap's edge, the flap between it and the light; and the same further on.
+      let beside = 0;
+      let away = 0;
+      let count = 0;
+      for (let y = 0; y < c.height - 30; y++) {
+        for (let x = 0; x < c.width; x++) {
+          const shaded = !onFlap(x, y) && onFlap(x - 1.4, y - 2) && inside(c, body, x, y) > 8;
+          if (shaded && !onFlap(x, y + 20) && inside(c, body, x, y + 20) > 8) {
+            beside += bright(x, y);
+            away += bright(x, y + 20);
+            count++;
+          }
+        }
+      }
+      expect(count).toBeGreaterThan(20);
+      expect(beside).toBeLessThan(away * 0.9);
+    });
+
+    it('turned under another cloth, is only cut along its line', () => {
+      const c = thrown({}, { hidden: true, underside: undefined });
+      const p = carpetPixels(c, c.width, c.height);
+      const blue = channels(CLOTH['blue'].color);
+      for (const { x, y } of turnedPart(c)) {
+        expect(pixel(c, p, x, y)[3]).toBe(0);
+        const over = turnedOver(c.fold!, x, y);
+        const color = pixel(c, p, over.x, over.y);
+        expect(apart(color, blue)).toBeLessThan(40);
+      }
+    });
+
+    it('keeps what it turns over within the picture, turning less and then less of it', () => {
+      const rand = random(17);
+      const w = 120;
+      const h = 170;
+      for (let i = 0; i < 200; i++) {
+        const fold = foldWithin(
+          { x: rand() * w, y: rand() * h, angle: (rand() * 2 - 1) * Math.PI },
+          w,
+          h,
+        );
+        for (const [x, y] of [
+          [0, 0],
+          [w, 0],
+          [0, h],
+          [w, h],
+        ]) {
+          if (pastFold(fold, x, y) > 0) {
+            const over = turnedOver(fold, x, y);
+            expect(over.x).toBeGreaterThanOrEqual(-0.5);
+            expect(over.x).toBeLessThanOrEqual(w + 0.5);
+            expect(over.y).toBeGreaterThanOrEqual(-0.5);
+            expect(over.y).toBeLessThanOrEqual(h + 0.5);
+          }
+        }
+      }
+      // One that fits is kept as it is; one that would not is turned less first.
+      const fits = { x: 60, y: 30, angle: -Math.PI / 2 };
+      expect(foldWithin(fits, w, h)).toEqual(fits);
+      const tilted = foldWithin({ x: 60, y: 70, angle: -Math.PI / 2 + 0.8 }, w, h, -Math.PI / 2);
+      expect(Math.abs(tilted.angle + Math.PI / 2)).toBeLessThan(0.8);
+    });
+
+    it('turns over a corner on a carpet that lies so, its fringe with it, on top', () => {
+      expect(carpet().fold).toBeUndefined();
+      const field = FURNITURE.fields.find((f) => f.key === 'lies')!;
+      expect(field.type === 'select' && field.options.map((o) => o.label)).toEqual([
+        'Flat',
+        'Corner turned over',
+        'Thrown in a heap',
+      ]);
+      expect(FURNITURE.defaults['lies']).toBe('flat');
+      for (const seed of [1, 2, 3, 4, 5, 6]) {
+        const c = carpet({ lies: 'corner' }, seed);
+        expect(c.fold).toEqual(cornerFold(false, c.width, c.height, seed));
+        // One corner of the picture turned over, landing within it.
+        const turned = [
+          [0, 0],
+          [c.width, 0],
+          [0, c.height],
+          [c.width, c.height],
+        ].filter(([x, y]) => pastFold(c.fold!, x, y) > 0);
+        expect(turned).toHaveLength(1);
+        const round = carpet({ lies: 'corner', shape: 'round' }, seed);
+        expect(round.fold).toEqual(cornerFold(true, round.width, round.height, seed));
+      }
+      // The strands of the corner turned over drawn after the cloth, turned over onto it.
+      const c = carpet({ lies: 'corner', fringe: true }, 2);
+      const { ctx, calls } = recordingContext(3 * PX_PER_SQUARE, 5 * PX_PER_SQUARE);
+      FURNITURE.draw(ctx, { ...FURNITURE.defaults, lies: 'corner', fringe: true }, 2);
+      const strands = fringeStrands(c, carpetBody(c));
+      const turnedStrands = strands.filter((s) => pastFold(c.fold!, s.from.x, s.from.y) > 0);
+      expect(turnedStrands.length).toBeGreaterThan(5);
+      const cloth = calls.findIndex(
+        (call) => call.name === 'set fillStyle' && call.args[0] === CLOTH['red'].color,
+      );
+      const after = calls.slice(cloth).filter((call) => call.name === 'quadraticCurveTo');
+      expect(after).toHaveLength(turnedStrands.length * 2);
+      for (const call of after) {
+        const [, , x, y] = call.args as number[];
+        expect(pastFold(c.fold!, x, y)).toBeLessThanOrEqual(c.width * 0.02);
+      }
+    });
+  });
+
+  describe('in a heap', () => {
+    const heaped = (more: Settings = {}, seed = 3) =>
+      carpet({ lies: 'heap', width: 2, length: 2.5, ...more }, seed);
+    const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8];
+
+    it('is the carpet, half as large again, folded over itself until it lies within its picture', () => {
+      for (const seed of SEEDS) {
+        const c = heaped({}, seed);
+        expect(c.heap).toBe(true);
+        const heap = heapOf(c);
+        expect(heap.rug.width, `seed ${seed}`).toBeGreaterThan(c.width * 1.15);
+        expect(heap.folds.length, `seed ${seed}`).toBeGreaterThanOrEqual(3);
+        // Each corner of the flat carpet, folded as the heap is, lies well within the picture.
+        const b = heap.body;
+        for (const [cx, cy] of [
+          [b.cx - b.hw, b.cy - b.hh],
+          [b.cx + b.hw, b.cy - b.hh],
+          [b.cx - b.hw, b.cy + b.hh],
+          [b.cx + b.hw, b.cy + b.hh],
+        ]) {
+          let p = { x: cx + heap.x, y: cy + heap.y };
+          for (const fold of heap.folds) {
+            if (pastFold(fold, p.x, p.y) > 0) {
+              p = turnedOver(fold, p.x, p.y);
+            }
+          }
+          expect(p.x).toBeGreaterThan(0);
+          expect(p.x).toBeLessThan(c.width);
+          expect(p.y).toBeGreaterThan(0);
+          expect(p.y).toBeLessThan(c.height);
+        }
+      }
+      expect(carpet().heap).toBeUndefined();
+    });
+
+    it('shows layers of the carpet over each other, some face down, its border among them; none at the edge', () => {
+      const gold = channels(CLOTH['gold'].color);
+      const red = channels(CLOTH['red'].color);
+      let faceDown = 0;
+      for (const seed of SEEDS) {
+        const c = heaped({}, seed);
+        const heap = heapOf(c);
+        const w = Math.round(c.width / 2);
+        const h = Math.round(c.height / 2);
+        const p = carpetPixels(c, w, h);
+        let covered = 0;
+        let border = 0;
+        const layers = new Set<number>();
+        // Cloth all round a pixel, three pixels each way: well inside the heap, away from its outline.
+        const within = (i: number, j: number) =>
+          [-3, 0, 3].every((dj) =>
+            [-3, 0, 3].every((di) => {
+              const q = ((j + dj) * w + i + di) * 4 + 3;
+              return i + di >= 0 && j + dj >= 0 && i + di < w && j + dj < h && p[q] === 255;
+            }),
+          );
+        for (let j = 0; j < h; j++) {
+          for (let i = 0; i < w; i++) {
+            const k = (j * w + i) * 4;
+            if (i === 0 || j === 0 || i === w - 1 || j === h - 1) {
+              expect(p[k + 3], `seed ${seed}`).toBe(0);
+            }
+            if (p[k + 3] < 255) {
+              continue;
+            }
+            covered++;
+            const color = [p[k], p[k + 1], p[k + 2]];
+            if (apart(color, gold) < apart(color, red) && within(i, j)) {
+              border++;
+            }
+            const at = heapBend(c, (i + 0.5) * 2, (j + 0.5) * 2);
+            const hit = heapTop(heap, at.x, at.y);
+            if (hit) {
+              layers.add(hit.layer);
+              faceDown += hit.up ? 0 : 1;
+            }
+          }
+        }
+        // Most of its picture, the rest round it bare.
+        expect(covered / (w * h), `seed ${seed}`).toBeGreaterThan(0.25);
+        expect(covered / (w * h), `seed ${seed}`).toBeLessThan(0.8);
+        expect(layers.size, `seed ${seed}`).toBeGreaterThanOrEqual(3);
+        // Its border: on layers well inside it here and there, not only round it.
+        expect(border / covered, `seed ${seed}`).toBeGreaterThan(0.02);
+      }
+      expect(faceDown).toBeGreaterThan(0);
+    });
+
+    it('finds its cloth as quickly as it can, but the same as looking everywhere', () => {
+      for (const seed of [3, 9, 11]) {
+        const c = heaped({}, seed);
+        const heap = heapOf(c);
+        const open = {
+          ...heap,
+          bounds: heap.bounds.map(() => ({ left: -1e9, top: -1e9, right: 1e9, bottom: 1e9 })),
+        };
+        for (let y = 1; y < c.height; y += 3) {
+          for (let x = 1; x < c.width; x += 3) {
+            expect(heapTop(heap, x, y)).toEqual(heapTop(open, x, y));
+            expect(heapLayers(heap, x, y)).toBe(heapLayers(open, x, y));
+          }
+        }
+      }
+    });
+
+    it('carries its fringe where its ends are folded, only where they lie on top; and casts a longer shadow', () => {
+      const c = heaped({ fringe: true }, 4);
+      const heap = heapOf(c);
+      const all = fringeStrands(heap.rug, heap.body);
+      const shown = heapStrands(c);
+      expect(shown.length).toBeGreaterThan(10);
+      expect(shown.length).toBeLessThan(all.length);
+      for (const strand of shown) {
+        for (const point of [strand.from, strand.to]) {
+          expect(point.x).toBeGreaterThan(0);
+          expect(point.x).toBeLessThan(c.width);
+          expect(point.y).toBeGreaterThan(0);
+          expect(point.y).toBeLessThan(c.height);
+        }
+      }
+      const blur = (more: Settings) => {
+        const { ctx, calls } = recordingContext(3 * PX_PER_SQUARE, 5 * PX_PER_SQUARE);
+        FURNITURE.draw(ctx, { ...FURNITURE.defaults, ...more }, 4);
+        return calls.find((call) => call.name === 'set shadowBlur')!.args[0] as number;
+      };
+      expect(blur({ lies: 'heap' })).toBeCloseTo(blur({}) * 4, 6);
+    });
   });
 });

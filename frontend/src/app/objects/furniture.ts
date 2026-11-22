@@ -8,7 +8,7 @@ import {
   Settings,
   text,
 } from './object-generator';
-import { Carpet, CarpetPattern, CLOTH, drawCarpet, LEATHERS } from './carpets';
+import { Carpet, CarpetPattern, CLOTH, cornerFold, drawCarpet, LEATHERS } from './carpets';
 import { Chair, CHAIR_KINDS, ChairKind, drawChair, MATERIALS, paintChance, PAINTS } from './chairs';
 import { random } from './noise';
 import {
@@ -31,6 +31,12 @@ export * from './carpets';
 
 const CLOTH_OPTIONS = Object.entries(CLOTH).map(([value, c]) => ({ value, label: c.label }));
 const LEATHER_OPTIONS = Object.entries(LEATHERS).map(([value, c]) => ({ value, label: c.label }));
+/** How a carpet may lie: flat, a corner turned over, or thrown down in a heap. */
+const LIES = [
+  { value: 'flat', label: 'Flat' },
+  { value: 'corner', label: 'Corner turned over' },
+  { value: 'heap', label: 'Thrown in a heap' },
+];
 
 const kindOf = (s: Settings) => text(s, 'kind', 'carpet');
 const isCarpet = (s: Settings) => kindOf(s) === 'carpet';
@@ -114,6 +120,15 @@ export const FURNITURE: ObjectGenerator = {
       max: 12,
       step: 0.1,
       showIf: (s) => !isRound(s),
+    },
+    {
+      key: 'lies',
+      label: 'Lies',
+      fixed: true,
+      title: 'How the carpet lies: flat, a corner turned over, or thrown down in a heap',
+      type: 'select',
+      options: LIES,
+      showIf: isCarpet,
     },
     {
       key: 'material',
@@ -381,7 +396,8 @@ export const FURNITURE: ObjectGenerator = {
     {
       key: 'unevenness',
       label: 'Unevenness',
-      title: 'From lying flat to rumpled, with folds and creases',
+      title:
+        'From lying flat to rumpled, with folds and creases, and at the end crumpled in deep folds',
       type: 'slider',
       min: 0,
       max: 1,
@@ -404,7 +420,7 @@ export const FURNITURE: ObjectGenerator = {
       key: 'messiness',
       label: 'Messiness',
       title:
-        'From a made bed to a messy one: the blanket rumpled and pulled aside, the pillows askew, the fur slipping',
+        'From a made bed to a messy one: the blanket crumpled, pulled aside and a corner thrown back, the sheet wrinkled, the pillows askew, the fur slipping',
       type: 'slider',
       min: 0,
       max: 1,
@@ -474,6 +490,7 @@ export const FURNITURE: ObjectGenerator = {
     leatherColor: 'saddle',
     canopy: true,
     messiness: 0.2,
+    lies: 'flat',
   },
 
   /** Picking a kind gives it its own size: a carpet of three by five squares, a chair of a little over half a square. */
@@ -537,6 +554,7 @@ export function carpetOf(settings: Settings, seed: number): Carpet {
   const width = n('width') * PX_PER_SQUARE;
   const height = (round ? n('width') : n('length')) * PX_PER_SQUARE;
   const pattern = text(settings, 'pattern', 'border');
+  const lies = text(settings, 'lies', 'flat');
   return {
     round,
     width,
@@ -554,6 +572,11 @@ export function carpetOf(settings: Settings, seed: number): Carpet {
     unevenness: n('unevenness'),
     ragged: n('ragged'),
     grain: n('grain'),
+    // Past half way, more and more crumpled in deep folds.
+    crumple: Math.max(0, (n('unevenness') - 0.5) / 0.5) ** 1.3,
+    // As it lies: a corner turned over, or thrown in a heap.
+    fold: lies === 'corner' ? cornerFold(round, width, height, seed) : undefined,
+    heap: lies === 'heap' || undefined,
     seed,
   };
 }

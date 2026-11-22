@@ -14,7 +14,7 @@ import {
   strawHeap,
   withinPicture,
 } from './beds';
-import { peltInside } from './carpets';
+import { pastFold, peltInside } from './carpets';
 import { boxOf, cushionOf, drawParts, Part, Strand } from './chairs';
 import { bedOf, CLOTH, FURNITURE } from './furniture';
 import { PX_PER_SQUARE, Settings } from './object-generator';
@@ -205,6 +205,84 @@ describe('beds', () => {
     const blanket = parts.filter((p) => p.group === 'blanket');
     expect(blanket).toHaveLength(2);
     expect(JSON.stringify(blanket[0].move)).toBe(JSON.stringify(blanket[1].move));
+  });
+
+  it('crumples the bedding the messier the bed: the blanket in deep folds from a little messy, the linen less', () => {
+    const crumpleOf = (messiness: number) => {
+      const b = bed('doubleBed', { messiness, sheet: true, pillows: 'two' });
+      const parts = bedParts(b);
+      const linen = parts.filter((p) => p.cloth === '#e6e1d4' && p.role === 'bedding');
+      const blanket = parts.find((p) => p.group === 'blanket' && p.pattern)!;
+      // The blanket's picture is drawn crumpled as its part is.
+      expect(cushionOf(b, blanket, 0).crumple).toBe(blanket.crumple);
+      return {
+        blanket: blanket.crumple,
+        sheet: linen.find((p) => p.group !== 'blanket')!.crumple,
+        turnedDown: linen.find((p) => p.group === 'blanket')!.crumple,
+        pillows: parts.filter((p) => p.role === 'pillow').map((p) => p.crumple),
+      };
+    };
+    expect(crumpleOf(0)).toEqual({ blanket: 0, sheet: 0, turnedDown: 0, pillows: [0, 0] });
+    // Hardly at all at the default, a little messy.
+    expect(crumpleOf(0.15).blanket).toBe(0);
+    expect(crumpleOf(FURNITURE.defaults['messiness'] as number).blanket).toBeLessThan(0.02);
+    expect(crumpleOf(1)).toEqual({ blanket: 1, sheet: 0.35, turnedDown: 0.3, pillows: [0.2, 0.2] });
+    let last = 0;
+    for (let messiness = 0; messiness <= 1; messiness += 0.1) {
+      const now = crumpleOf(messiness).blanket!;
+      expect(now).toBeGreaterThanOrEqual(last);
+      last = now;
+    }
+  });
+
+  it('throws a top corner of the blanket back from a little past half messy, the more the messier, the top sheet with it', () => {
+    const H = BED_KINDS.doubleBed.length * PX_PER_SQUARE;
+    for (const seed of SEEDS.slice(0, 12)) {
+      const thrown = (messiness: number, sheet = true) => {
+        const parts = bedParts(bed('doubleBed', { messiness, sheet }, seed));
+        const blanket = parts.find((p) => p.group === 'blanket' && p.pattern)!;
+        const turnedDown = parts.find((p) => p.group === 'blanket' && !p.pattern);
+        return { blanket, turnedDown, box: boxOf(blanket.shape) };
+      };
+      expect(thrown(0).blanket.fold).toBeUndefined();
+      expect(thrown(0.35).blanket.fold).toBeUndefined();
+      const messy = thrown(1);
+      const fold = messy.blanket.fold!;
+      // The sheet's underside up; without a sheet, the blanket's own.
+      expect(fold.underside).toBe('#e6e1d4');
+      expect(thrown(1, false).blanket.fold!.underside).toBeUndefined();
+      // A top corner of its picture turned over, landing within it.
+      const { w, h } = messy.box;
+      const corners = [
+        [0, 0],
+        [w, 0],
+        [0, h],
+        [w, h],
+      ].filter(([x, y]) => pastFold(fold, x, y) > 0);
+      expect(corners.length).toBeGreaterThanOrEqual(1);
+      expect(corners.every(([, y]) => y === 0)).toBe(true);
+      // The sheet turned down over the blanket's top: cut along the same line, under the blanket's flap.
+      expect(messy.turnedDown!.fold).toEqual({
+        x: fold.x,
+        y: fold.y + 0.015 * H,
+        angle: fold.angle,
+        hidden: true,
+      });
+      // The messier, the more of it thrown back.
+      const deepest = (messiness: number) => {
+        const f = thrown(messiness).blanket.fold;
+        return f ? Math.max(pastFold(f, 0, 0), pastFold(f, w, 0)) : 0;
+      };
+      let last = 0;
+      for (let messiness = 0.4; messiness <= 1; messiness += 0.1) {
+        expect(deepest(messiness)).toBeGreaterThan(last);
+        last = deepest(messiness);
+      }
+    }
+    // Its picture: turned back as its part is.
+    const b = bed('doubleBed', { messiness: 1 });
+    const blanket = bedParts(b).find((p) => p.group === 'blanket' && p.pattern)!;
+    expect(cushionOf(b, blanket, 0).fold).toEqual(blanket.fold);
   });
 
   it('breaks when nearly broken: the headboard and footboard knocked off, a four-poster losing its canopy', () => {

@@ -1,4 +1,4 @@
-import { CarpetPattern, peltInside } from './carpets';
+import { CarpetPattern, Fold, foldBack, foldCorner, pastFold, peltInside } from './carpets';
 import { boxOf, drawParts, middleOf, Part, PartLook, Shape, Strand } from './chairs';
 import { between, perlin, random, Random } from './noise';
 import { mixColors, PX_PER_SQUARE, shade } from './object-generator';
@@ -148,6 +148,12 @@ const post = (x: number, y: number, r: number, level: number, group: string): Pa
   along: 'x',
   group,
 });
+/** 0 up to {@code a}, 1 from {@code b}, and a smooth step between. */
+const step = (a: number, b: number, t: number) => {
+  const u = Math.max(0, Math.min(1, (t - a) / (b - a)));
+  return u * u * (3 - 2 * u);
+};
+
 const cloth = (
   shape: Shape,
   role: Part['role'],
@@ -313,8 +319,10 @@ export function bedParts(b: Bed): Part[] {
   }
 
   // The bedding: a sheet under all, the blanket over the lower part (if it has one), the sheet turned down over its
-  // top, pillows at the head and a fur across the foot; pulled about the messier the bed.
+  // top, pillows at the head and a fur across the foot; pulled about and crumpled the messier the bed (the blanket
+  // most, from a little messy; the linen wrinkled less).
   const framed = !['pallet', 'bedroll'].includes(b.kind);
+  const crumpled = step(0.15, 1, m);
   if (framed && (b.sheet || !b.blanket)) {
     parts.push(
       cloth(
@@ -323,6 +331,7 @@ export function bedParts(b: Bed): Part[] {
         1,
         LINEN,
         0.1,
+        { crumple: 0.35 * m },
       ),
     );
   }
@@ -354,6 +363,36 @@ export function bedParts(b: Bed): Part[] {
         )
       : undefined;
   const blanketMove = moved(blanketSwing, blanketBox, 0.12);
+  // From a little past half messy, a top corner of the blanket thrown back towards the foot, the more of it the messier;
+  // the top sheet, turned down over the blanket, thrown back with it, its underside up. Its own numbers, so the rest of
+  // the bedding lies as it would without it.
+  // As far as it is thrown at the messiest (kept within the blanket's picture), and as much of that as the bed is messy.
+  const throwing = random(b.seed ^ 0x6c8e9cf5);
+  const thrownCorner = throwing() < 0.5 ? 0 : 1;
+  const thrownShare = between(throwing, 0.75, 1);
+  const thrownTilt = between(throwing, -0.25, 0.25);
+  // Fitted to the blanket at its shortest (the messiest pulls it furthest down), so it fits it however messy.
+  const shortest = blanketBox.h - (1 - m) * area.h * 0.1 * blanketSwing.down;
+  const throwOf = (reach: number) =>
+    foldCorner(thrownCorner, reach, thrownTilt, blanketBox.w, shortest);
+  // Only the top corner: less of it on a short blanket, where its line would reach past a corner of the foot.
+  let reach = thrownShare * blanketBox.w;
+  let furthest = throwOf(reach);
+  const pastFoot = (f: Fold) =>
+    Math.max(pastFold(f, 0, shortest), pastFold(f, blanketBox.w, shortest)) > 0;
+  while (reach > 1 && pastFoot(furthest)) {
+    reach *= 0.9;
+    furthest = throwOf(reach);
+  }
+  const thrownMost = Math.max(pastFold(furthest, 0, 0), pastFold(furthest, blanketBox.w, 0));
+  const thrown = step(0.35, 1, m) * thrownMost;
+  const blanketFold: Fold | undefined =
+    thrown > 0
+      ? {
+          ...foldBack(furthest, thrownMost - thrown),
+          underside: b.sheet && framed ? LINEN : undefined,
+        }
+      : undefined;
   if (b.blanket) {
     parts.push(
       cloth(
@@ -364,6 +403,8 @@ export function bedParts(b: Bed): Part[] {
         0.12,
         {
           rumple: 0.25 + 0.6 * m,
+          crumple: crumpled,
+          fold: blanketFold,
           pattern: {
             pattern: b.pattern,
             color: b.patternColor,
@@ -387,6 +428,14 @@ export function bedParts(b: Bed): Part[] {
         0.15,
         {
           rumple: 0.2 + 0.5 * m,
+          crumple: 0.3 * crumpled,
+          // Its corner thrown back with the blanket's, under the blanket's flap; in its own box, a little higher.
+          fold: blanketFold && {
+            x: blanketFold.x,
+            y: blanketFold.y + 0.015 * H,
+            angle: blanketFold.angle,
+            hidden: true,
+          },
           group: 'blanket',
           move: blanketMove,
         },
@@ -416,6 +465,7 @@ export function bedParts(b: Bed): Part[] {
         },
         ragged: 0,
         rumple: 0.2 + 0.4 * m,
+        crumple: 0.2 * m,
         // Sacking is coarse; linen smooth, as all a bed's linen is.
         grain: b.kind === 'pallet' ? 0.6 : undefined,
         move:

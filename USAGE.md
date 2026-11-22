@@ -909,15 +909,22 @@ stores nothing on the server. Its settings and the set being made are remembered
     past the picture), its **Fur length** from **Short** (sleek) to **Long** (shaggy). A bed's linen
     is smooth, as a tablecloth is (no **Grain** to choose; a pallet's sacking pillow is coarse), and no cloth of a bed
     has a fringe. A four-poster has posts at its corners and may have a **Canopy** frame; a bunk bed shows its top
-    bunk, its guard rail and its ladder. **Messiness** runs from **Made** to **Messy**: the blanket rumpled and pulled
-    aside (never past the picture's edge), the pillows askew, the fur slipping and ruffled. **Wear** runs from **Neat**
+    bunk, its guard rail and its ladder. **Messiness** runs from **Made** to **Messy**: the blanket crumpled in deep folds
+    and pulled aside (never past the picture's edge), from a little past half way a top corner thrown back towards the
+    foot (the more the messier; with a turned-down sheet the sheet goes with it, its white underside up), the sheet and
+    pillows wrinkled, the pillows askew, the fur slipping and ruffled. **Wear** runs from **Neat**
     to **Broken**: scuffed wood and stained bedding (the stains always darker than the cloth, and hidden under whatever
     lies over it), then tears, the fur thinning to bald patches, and at the end the headboard and footboard knocked
     off, a four-poster's canopy down, a bunk's ladder askew.
     **Carpets** are drawn from above as matte cloth whose color varies with its soft folds and weave.
     Rectangular or round (width and length in squares; a round one's width is its size), its outline uneven, more so
-    towards **Worn** on the **Edges** slider; **Unevenness** from **Flat** to **Rumpled**; **Grain** from **Smooth**
-    (fine cloth) to **Coarse** (a rough weave). A color (red, wine, rust,
+    towards **Worn** on the **Edges** slider; **Unevenness** from **Flat** to **Rumpled** (past half way crumpled in
+    deep folds, shaded in their hollows, its edge gathered); **Grain** from **Smooth**
+    (fine cloth) to **Coarse** (a rough weave). **Lies** says how it lies: **Flat**; **Corner turned over** (a corner,
+    or a round one's edge, folded back over it, its underside a little darker with the pattern showing through, its
+    fringe turned over with it, a shadow by the flap's edge); or **Thrown in a heap** (the carpet, half as large again
+    as its width and length, folded over itself until it lies within them: layers face up and face down, its border
+    running across them, its fringe where its ends lie on top, and a longer shadow). A color (red, wine, rust,
     ochre, gold, olive, green, teal, blue, navy, purple, brown, grey, cream or black), and a pattern that follows the
     carpet's shape: one color, a **border** at the edge (its width wavers a little), a **band** a little inside the
     edge, or both, in a color of their own. A rectangular one may have a **fringe** on its two short ends: many thin

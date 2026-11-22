@@ -119,6 +119,7 @@ describe('ObjectGeneratorPage', () => {
         'shape',
         'width',
         'length',
+        'lies',
       ]);
       expect(above.querySelector('app-lock-toggle')).toBeNull();
       const locks = [...el.querySelectorAll<HTMLButtonElement>('app-lock-toggle button')];
