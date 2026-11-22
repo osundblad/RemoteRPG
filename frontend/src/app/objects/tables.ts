@@ -201,6 +201,19 @@ export const TABLES: ObjectGenerator = {
   },
 };
 
+/** The widest a plank is meant to be, in squares; each design picks a width between half this and this. */
+const WIDEST_PLANK = 0.33;
+
+/**
+ * How many planks lie side by side across a top `breadth` pixels wide: at least two, each about as wide as the width
+ * the design picks, between half {@link WIDEST_PLANK} and all of it. The width comes from a stream of its own, so the
+ * rest of the design stays as the seed makes it.
+ */
+export function plankCount(breadth: number, seed: number): number {
+  const width = between(random(seed ^ 0x27d4eb2f), WIDEST_PLANK / 2, WIDEST_PLANK) * PX_PER_SQUARE;
+  return Math.max(2, Math.round(breadth / width));
+}
+
 /** Planks along the table's length, each a little different, with wavy grain, a knot or two, and gaps. */
 function planks(
   ctx: CanvasRenderingContext2D,
@@ -215,7 +228,7 @@ function planks(
   const across = w >= h;
   const length = across ? w : h;
   const breadth = across ? h : w;
-  const count = Math.max(2, Math.round(breadth / (PX_PER_SQUARE * 0.33)));
+  const count = plankCount(breadth, seed);
   const plank = breadth / count;
   // Draws in plank coordinates: u along the planks, v across them.
   const at = (u: number, v: number): [number, number] => (across ? [u, v] : [v, u]);
