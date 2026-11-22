@@ -1,15 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { baseSpec, detailLevel, numberSetting, ObjectGenerator } from './object-generator';
 
-/** A generator with a number field, a checkbox and two levels of detail; it draws nothing. */
+/** A generator with a number field, a checkbox, a slider and two levels of detail; it draws nothing. */
 const GENERATOR: ObjectGenerator = {
   id: 'table',
   label: 'Test',
   fields: [
     { key: 'width', label: 'Width', type: 'number', min: 0.5, max: 8, step: 0.5 },
     { key: 'chairs', label: 'Chairs', type: 'checkbox' },
+    { key: 'mess', label: 'Mess', type: 'slider', min: 0, max: 1, bottom: 'Neat', top: 'Messy' },
   ],
-  defaults: { width: 2, chairs: false },
+  defaults: { width: 2, chairs: false, mess: 0.5 },
   detailLevels: 2,
   spec: () => baseSpec({ name: 'test', width: 1, height: 1, color: '#000000' }),
   draw: () => undefined,
@@ -28,6 +29,13 @@ describe('numberSetting', () => {
     expect(numberSetting(GENERATOR, 'width', { width: 'wide' })).toBe(2);
     expect(numberSetting(GENERATOR, 'width', { width: NaN })).toBe(2);
     expect(numberSetting(GENERATOR, 'width', { width: Infinity })).toBe(2);
+  });
+
+  it('takes a slider setting as it is, anywhere between the ends', () => {
+    expect(numberSetting(GENERATOR, 'mess', { mess: 0.731 })).toBe(0.731);
+    expect(numberSetting(GENERATOR, 'mess', { mess: -1 })).toBe(0);
+    expect(numberSetting(GENERATOR, 'mess', { mess: 7 })).toBe(1);
+    expect(numberSetting(GENERATOR, 'mess', {})).toBe(0.5);
   });
 
   it('fails for a setting without a number field', () => {

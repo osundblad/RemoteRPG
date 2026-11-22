@@ -25,12 +25,22 @@ export const WOODS: Record<string, { label: string; color: string }> = {
   weathered: { label: 'Weathered', color: '#8d8577' },
 };
 
-export const CLOTHS: Record<string, { label: string; color: string | null }> = {
-  none: { label: 'None', color: null },
-  red: { label: 'Red', color: '#9b2a2a' },
-  green: { label: 'Green', color: '#2f6b3a' },
-  blue: { label: 'Blue', color: '#2d4f8c' },
-  white: { label: 'White', color: '#ece8dc' },
+/** The colors a cloth may be, white first: no white cloth on a table more than a little messy. */
+export const CLOTH_COLORS = ['#ece8dc', '#9b2a2a', '#2f6b3a', '#2d4f8c', '#b08a3a', '#5b3a6b'];
+
+/**
+ * The cloth of a table {@code mess} messy, {@code pick} (from 0 to 1) choosing its color: any up to 0.3, past that any
+ * but white; darker the messier.
+ */
+export function clothColor(mess: number, pick: number): string {
+  const colors = mess > 0.3 ? CLOTH_COLORS.slice(1) : CLOTH_COLORS;
+  return shade(colors[Math.floor(pick * colors.length)], -0.5 * mess);
+}
+
+/** Whether the table has a cloth: ticked, or (as tables were once saved) a cloth color named. */
+const hasCloth = (settings: Settings) => {
+  const cloth = settings['cloth'];
+  return cloth === true || (typeof cloth === 'string' && cloth !== 'none');
 };
 
 /** The lights on or over a table. */
@@ -53,6 +63,8 @@ const CHAIR_SPACING = 0.75;
  * others' (the plates).
  */
 const CHAIR_STREAM = 0x5f3759df;
+const BENCH_STREAM = 0x3c6ef372;
+const TOP_STREAM = 0x7f4a7c15;
 const DISH_STREAM = 0x2545f491;
 const DRESSING_STREAM = 0x68e31da4;
 const LIGHT_STREAM = 0x1b873593;
@@ -89,8 +101,8 @@ export const TABLES: ObjectGenerator = {
     {
       key: 'cloth',
       label: 'Cloth',
-      type: 'select',
-      options: Object.entries(CLOTHS).map(([value, c]) => ({ value, label: c.label })),
+      title: 'Its color comes with the design: darker the messier the table',
+      type: 'checkbox',
     },
     { key: 'things', label: 'Plates, mugs and cutlery', type: 'checkbox' },
     {
@@ -105,16 +117,27 @@ export const TABLES: ObjectGenerator = {
       title: 'Outside the size: the top keeps its width and depth, the object grows to make room',
       type: 'checkbox',
     },
+    {
+      key: 'messiness',
+      label: 'Messiness',
+      title: 'From neat, everything in order, to messy, everything anywhere',
+      type: 'slider',
+      min: 0,
+      max: 1,
+      bottom: 'Neat',
+      top: 'Messy',
+    },
   ],
   defaults: {
     shape: 'rectangle',
     width: 2,
     height: 1,
     wood: 'oak',
-    cloth: 'none',
+    cloth: false,
     things: false,
     lighting: 'none',
     chairs: false,
+    messiness: 0.5,
   },
 
   spec(settings: Settings): ObjectSpec {
@@ -136,9 +159,12 @@ export const TABLES: ObjectGenerator = {
     const { w, h, top, size, margin, ink } = layout;
     const rand = random(seed);
     const wood = TABLES.spec(settings).color;
-    // Every chair first, so the top covers those pushed in under it.
+    // Every chair and bench first, so the top covers those pushed in under it.
     for (const seat of layout.seats) {
       drawChair(ctx, seat, wood, ink);
+    }
+    for (const bench of layout.benches) {
+      drawBench(ctx, bench, wood, ink);
     }
     const outline = (dx = 0, dy = 0, inset = 0) => {
       ctx.beginPath();
@@ -150,7 +176,7 @@ export const TABLES: ObjectGenerator = {
           margin + inset + dy,
           w - 2 * (margin + inset),
           h - 2 * (margin + inset),
-          size * 0.05,
+          Math.max(0, layout.corner - inset),
         );
       }
     };
@@ -187,7 +213,7 @@ export const TABLES: ObjectGenerator = {
     ctx.lineWidth = ink * 0.7;
     ctx.stroke();
 
-    const cloth = (CLOTHS[text(settings, 'cloth')] ?? CLOTHS['none']).color;
+    const cloth = layout.cloth;
     if (cloth) {
       withCastShadow(
         ctx,
@@ -218,6 +244,8 @@ export const TABLES: ObjectGenerator = {
     for (const thing of layout.things) {
       if (thing.kind === 'plate') {
         drawPlate(ctx, thing, ink);
+      } else if (thing.kind === 'bowl') {
+        drawBowl(ctx, thing, ink);
       } else if (thing.kind === 'mug') {
         drawMug(ctx, thing, ink);
       }
@@ -235,14 +263,36 @@ export const TABLES: ObjectGenerator = {
   },
 };
 
-/** A chair: its middle and the way it faces (towards the table, a little askew), and whether it is pushed in. */
+/** How a chair is: standing ready, pushed in under the top, knocked over, or broken to pieces. */
+export type ChairState = 'standing' | 'pushed' | 'fallen' | 'broken';
+
+/** A chair: its middle, the way it faces (towards the table, more askew the messier it is), and how it is. */
 export interface Seat {
   x: number;
   y: number;
-  /** In radians. */
+  /** In radians. A fallen or broken chair lies across this way, along the table's edge. */
   facing: number;
-  /** Pushed in under the top, no one sitting on it: only its back shows past the edge. */
-  pushed: boolean;
+  state: ChairState;
+  /** Where the pieces of a broken chair lie. */
+  seed: number;
+}
+
+/** A place at the table, facing the top: where a chair stands, and in front of it, on the top, a place setting. */
+export interface Place {
+  x: number;
+  y: number;
+  /** Towards the table, in radians. */
+  facing: number;
+  /** Which side of a rectangular table it is at (0 to 3); a round table's places are all at side 0. */
+  side: number;
+}
+
+/** A bench in place of two or three chairs side by side: its middle, the way it faces, and its length in pixels. */
+export interface Bench {
+  x: number;
+  y: number;
+  facing: number;
+  length: number;
 }
 
 /** A knife, fork or spoon, at its middle, pointing from its handle to its head (in radians). */
@@ -267,7 +317,14 @@ export interface Food {
  * (a plate's includes the cutlery beside it, a mug's its handle).
  */
 export type Thing = { x: number; y: number; r: number; room: number } & (
-  | { kind: 'plate'; food: Food[]; cutlery: Cutlery[] }
+  | { kind: 'plate'; color: string; food: Food[]; cutlery: Cutlery[] }
+  | {
+      kind: 'bowl';
+      color: string;
+      /** The color of what is in it, or null when it is empty. */
+      contents: string | null;
+      cutlery: Cutlery[];
+    }
   | {
       kind: 'mug';
       /** How full it is: 1 to the brim, 0 empty. */
@@ -299,17 +356,51 @@ export interface TableLayout {
   /** From the picture's edge to the top's edge. */
   margin: number;
   ink: number;
+  /** From neat (0) to messy (1). */
+  mess: number;
+  /** The rounding of a rectangular top's corners, in pixels; 0 for square corners. */
+  corner: number;
+  /** The cloth's color, or null for no cloth. */
+  cloth: string | null;
+  places: Place[];
   seats: Seat[];
-  /** The dishes and the candles or lanterns, the lights first. */
+  benches: Bench[];
+  /** The candles or lanterns, then the dishes. */
   things: Thing[];
   chandelier: Chandelier | null;
 }
 
-/** The table the settings and seed describe, laid out: the same settings and seed always give the same layout. */
+/** What can be in a bowl: stew, porridge, a red soup and a green one. */
+export const BOWL_FILLINGS = ['#7a4a26', '#d8c08a', '#a8452a', '#8a9a3a'];
+
+/** The plates' and bowls' colors: a neat table has the first only, a messy one all of them. */
+const PLATE_COLORS = ['#ece9df', '#d6dfe8', '#e8dcc0', '#d5e0cc', '#e6cfc2'];
+
+/**
+ * The color of a plate or bowl on a table {@code mess} messy, {@code pick} (from 0 to 1) choosing among those in use:
+ * one up to 0.4, then more up to all five at 1; lighter the neater the table, much darker the messier.
+ */
+export function plateColor(mess: number, pick: number): string {
+  const kinds = mess <= 0.4 ? 1 : 1 + Math.round(((mess - 0.4) / 0.6) * (PLATE_COLORS.length - 1));
+  const color = PLATE_COLORS[Math.min(kinds - 1, Math.floor(pick * kinds))];
+  return shade(color, 0.15 - 0.7 * mess);
+}
+
+/** The radii of a plate, a bowl and a mug, in pixels. */
+const PLATE = PX_PER_SQUARE * 0.16;
+const BOWL = PX_PER_SQUARE * 0.12;
+const MUG = PX_PER_SQUARE * 0.09;
+
+/**
+ * The table the settings and seed describe, laid out: the same settings and seed always give the same layout. Neat,
+ * everything is in order: a place setting at every place, lights in rows along the middle. The messier, the more of
+ * it is moved, turned, or put anywhere at all.
+ */
 export function tableLayout(settings: Settings, seed: number): TableLayout {
   const round = isRound(settings);
   const width = numberSetting(TABLES, 'width', settings);
   const depth = round ? width : numberSetting(TABLES, 'height', settings);
+  const mess = numberSetting(TABLES, 'messiness', settings);
   const pad = hasChairs(settings) ? CHAIR * PX_PER_SQUARE : 0;
   const top = { x: pad, y: pad, w: width * PX_PER_SQUARE, h: depth * PX_PER_SQUARE };
   const w = top.w + 2 * pad;
@@ -318,19 +409,44 @@ export function tableLayout(settings: Settings, seed: number): TableLayout {
   const margin = pad + size * 0.07;
   const ink = Math.max(1.5, size * 0.015);
   const dishes = flag(settings, 'things');
-  const seats = pad > 0 ? chairSeats(w, h, margin, round, dishes, random(seed ^ CHAIR_STREAM)) : [];
+  const places = tablePlaces(w, h, margin, round);
+  const benched = pad > 0 && !round ? benchRuns(places, mess, random(seed ^ BENCH_STREAM)) : [];
+  const seats = (
+    pad > 0 ? chairSeats(places, dishes, mess, random(seed ^ CHAIR_STREAM)) : []
+  ).filter((_, i) => !benched.some((run) => run.includes(i)));
+  const benches = benched.map((run) =>
+    benchOver(
+      run.map((i) => places[i]),
+      mess,
+      random(seed ^ BENCH_STREAM ^ run[0]),
+    ),
+  );
+  // Neat, the corners may be rounded, less often and less the messier; from 0.2 on they are square.
+  const tops = random(seed ^ TOP_STREAM);
+  const neatness = Math.max(0, 1 - mess / 0.2);
+  const corner = tops() < neatness ? between(tops, 0.3, 1) * neatness * size * 0.12 : 0;
+  const cloth = hasCloth(settings) ? clothColor(mess, tops()) : null;
 
   const things: Thing[] = [];
   const edge = margin + size * 0.05;
-  /** A free spot for something keeping {@code room} round it, or null when none was found in so many tries. */
+  const within = (x: number, y: number, r: number, from: number) =>
+    round
+      ? Math.hypot(x - w / 2, y - h / 2) + r <= w / 2 - from
+      : x - r >= from && x + r <= w - from && y - r >= from && y + r <= h - from;
+  const clear = (x: number, y: number, r: number, keep: (t: Thing) => number) =>
+    things.every((t) => Math.hypot(t.x - x, t.y - y) >= keep(t) + r + ink);
+  /**
+   * Whether something of radius {@code r}, put in order, fits at (x, y): on the top and clear of what is there. Things
+   * in order know where their neighbours' cutlery lies, so they keep clear of the things themselves only.
+   */
+  const fits = (x: number, y: number, r: number) =>
+    within(x, y, r, margin + 1) && clear(x, y, r, (t) => t.r);
+  /** A free spot anywhere for something keeping {@code room} round it, or null when none was found in so many tries. */
   const spot = (rand: Random, room: number, tries: number): { x: number; y: number } | null => {
     for (let i = 0; i < tries; i++) {
       const x = between(rand, edge, w - edge);
       const y = between(rand, edge, h - edge);
-      const inside = round
-        ? Math.hypot(x - w / 2, y - h / 2) + room < w / 2 - edge
-        : x - room > edge && x + room < w - edge && y - room > edge && y + room < h - edge;
-      if (inside && things.every((t) => Math.hypot(t.x - x, t.y - y) >= t.room + room + ink)) {
+      if (within(x, y, room, edge) && clear(x, y, room, (t) => t.room)) {
         return { x, y };
       }
     }
@@ -341,65 +457,234 @@ export function tableLayout(settings: Settings, seed: number): TableLayout {
   const lights = random(seed ^ LIGHT_STREAM);
   let chandelier: Chandelier | null = null;
   if (lighting === 'chandelier') {
+    const dx = between(lights, -1, 1);
+    const dy = between(lights, -1, 1);
     chandelier = {
-      x: w / 2 + between(lights, -0.08, 0.08) * top.w,
-      y: h / 2 + between(lights, -0.08, 0.08) * top.h,
+      x: w / 2 + dx * 0.12 * mess * top.w,
+      y: h / 2 + dy * 0.12 * mess * top.h,
       r: Math.min(PX_PER_SQUARE * 0.6, Math.max(PX_PER_SQUARE * 0.2, size * 0.3)),
       arms: wholeBetween(lights, 5, 8),
-      angle: lights() * Math.PI * 2,
+      angle: lights() * Math.PI * 2 * mess,
     };
   } else if (lighting === 'candles' || lighting === 'lanterns') {
     const area = round ? Math.PI * (width / 2) ** 2 : width * depth;
-    const count = lightCount(lighting, area, lights);
-    for (let i = 0; i < count; i++) {
-      const candle = lighting === 'candles';
-      const r = PX_PER_SQUARE * (candle ? between(lights, 0.06, 0.08) : 0.1);
+    const candle = lighting === 'candles';
+    const loose: (() => void)[] = [];
+    for (const at of lightPlaces(lightCount(lighting, area, lights), w, h, top, round)) {
+      const r = PX_PER_SQUARE * (candle ? 0.07 + between(lights, -0.01, 0.01) * mess : 0.085);
       const room = r * (candle ? 1.3 : 1.5);
-      const at = spot(lights, room, 40);
-      if (at) {
-        things.push(
-          candle
-            ? { kind: 'candle', ...at, r, room }
-            : { kind: 'lantern', ...at, r, room, angle: lights() * Math.PI * 2 },
-        );
+      const scattered = lights() < mess;
+      const x = at.x + between(lights, -1, 1) * mess * 0.3 * PX_PER_SQUARE;
+      const y = at.y + between(lights, -1, 1) * mess * 0.3 * PX_PER_SQUARE;
+      const angle = lights() * Math.PI * 2 * mess;
+      const light = (x: number, y: number): Thing =>
+        candle ? { kind: 'candle', x, y, r, room } : { kind: 'lantern', x, y, r, room, angle };
+      if (!scattered && fits(x, y, r)) {
+        things.push(light(x, y));
+      } else if (mess > 0) {
+        loose.push(() => {
+          const free = spot(lights, room, 40);
+          if (free) {
+            things.push(light(free.x, free.y));
+          }
+        });
       }
     }
+    loose.forEach((place) => place());
   }
 
   if (dishes) {
     const rand = random(seed ^ DISH_STREAM);
     const dressing = random(seed ^ DRESSING_STREAM);
-    const count = Math.max(2, Math.round(((top.w * top.h) / PX_PER_SQUARE ** 2) * 2.5));
-    // Plates first, about half the dishes, while there are tries left for them: they need the most room, and
-    // mugs fill in between.
-    const plates = Math.ceil(count / 2);
-    for (let i = 0, placed = 0, platesPlaced = 0; i < count * 6 && placed < count; i++) {
-      const plate = platesPlaced < plates && i < count * 3;
-      const r = PX_PER_SQUARE * (plate ? 0.16 : 0.09);
-      const room = r * (plate ? 1.4 : 1.3);
-      const at = spot(rand, room, plate ? 4 : 1);
-      if (!at) {
-        continue;
+    // The neat table's meal: the same on every plate, or nothing on any; a spoon by every plate or by none.
+    const menu = dressing() < 0.7 ? foodOn(0, 0, PLATE, dressing) : [];
+    const spoons = dressing() < 0.4;
+    const filling = BOWL_FILLINGS[Math.floor(dressing() * BOWL_FILLINGS.length)];
+    type Dish = 'plate' | 'bowl' | 'mug';
+    const radius = (dish: Dish) => (dish === 'plate' ? PLATE : dish === 'bowl' ? BOWL : MUG);
+    const roomOf = (dish: Dish) => radius(dish) * (dish === 'mug' ? 1.3 : 1.45);
+    /** The dish at (x, y), its diner the way {@code diner} points; set in order, it is dressed like the others. */
+    const dressed = (dish: Dish, x: number, y: number, diner: number, neat: boolean): Thing => {
+      const r = radius(dish);
+      const room = roomOf(dish);
+      const own = !neat || dressing() < mess;
+      if (dish === 'mug') {
+        const fill = !own || dressing() < 0.45 ? 1 : between(dressing, 0, 0.9);
+        return { kind: 'mug', x, y, r, room, fill };
       }
-      placed++;
-      platesPlaced += plate ? 1 : 0;
-      if (plate) {
+      const color = plateColor(mess, dressing());
+      if (dish === 'bowl') {
+        const contents = !own
+          ? filling
+          : dressing() < 0.8
+            ? BOWL_FILLINGS[Math.floor(dressing() * BOWL_FILLINGS.length)]
+            : null;
+        const cutlery = own
+          ? spoonIn(x, y, r, dressing)
+          : laidCutlery(x, y, r, diner, ['spoon'], mess, dressing);
+        return { kind: 'bowl', x, y, r, room, color, contents, cutlery };
+      }
+      const food = own
+        ? dressing() < 0.75
+          ? foodOn(x, y, r, dressing)
+          : []
+        : served(menu, x, y, diner);
+      const cutlery = own
+        ? cutleryBy(x, y, r, diner, dressing)
+        : laidCutlery(
+            x,
+            y,
+            r,
+            diner,
+            spoons ? ['fork', 'knife', 'spoon'] : ['fork', 'knife'],
+            mess,
+            dressing,
+          );
+      return { kind: 'plate', x, y, r, room, color, food, cutlery };
+    };
+
+    const loose: Dish[] = [];
+    for (const place of places) {
+      const f = place.facing;
+      const right = f + Math.PI / 2;
+      // The top's edge in front of the place; the plate (or bowl) just inside it (clear of the edge by a little
+      // more than {@code fits} asks, against rounding), the mug to the diner's right.
+      const ex = place.x + Math.cos(f) * CHAIR * PX_PER_SQUARE * 0.5;
+      const ey = place.y + Math.sin(f) * CHAIR * PX_PER_SQUARE * 0.5;
+      const px = ex + Math.cos(f) * (PLATE + 2);
+      const py = ey + Math.sin(f) * (PLATE + 2);
+      const bowl = dressing() < Math.max(0, mess - 0.2) * 0.5;
+      const setting: [Dish, number, number][] = [
+        [bowl ? 'bowl' : 'plate', px, py],
+        [
+          'mug',
+          px + Math.cos(f) * 0.3 * PLATE + Math.cos(right) * 2.25 * PLATE,
+          py + Math.sin(f) * 0.3 * PLATE + Math.sin(right) * 2.25 * PLATE,
+        ],
+      ];
+      for (const [dish, x0, y0] of setting) {
+        const scattered = rand() < mess;
+        const x = x0 + between(rand, -1, 1) * mess * 0.6 * PLATE;
+        const y = y0 + between(rand, -1, 1) * mess * 0.6 * PLATE;
+        if (!scattered && fits(x, y, radius(dish))) {
+          things.push(dressed(dish, x, y, f + Math.PI, true));
+        } else if (mess > 0) {
+          loose.push(dish);
+        }
+      }
+    }
+    // A messy table has more on it than was laid.
+    for (let i = 0, extra = Math.round(mess * places.length * 0.5); i < extra; i++) {
+      loose.push(rand() < 0.6 ? 'mug' : 'plate');
+    }
+    for (const dish of loose) {
+      const at = spot(rand, roomOf(dish), 6);
+      if (at) {
         const diner = dinerSide(at.x, at.y, w, h, margin, round);
-        things.push({
-          kind: 'plate',
-          ...at,
-          r,
-          room,
-          food: foodOn(at.x, at.y, r, dressing),
-          cutlery: cutleryBy(at.x, at.y, r, diner, dressing),
-        });
-      } else {
-        const fill = dressing() < 0.45 ? 1 : between(dressing, 0, 0.9);
-        things.push({ kind: 'mug', ...at, r, room, fill });
+        things.push(dressed(dish, at.x, at.y, diner, false));
       }
     }
   }
-  return { w, h, round, top, size, margin, ink, seats, things, chandelier };
+  return {
+    w,
+    h,
+    round,
+    top,
+    size,
+    margin,
+    ink,
+    mess,
+    corner,
+    cloth,
+    places,
+    seats,
+    benches,
+    things,
+    chandelier,
+  };
+}
+
+/**
+ * The places round a table, evenly apart, in the band of {@code margin} round the top: round the rim of a round
+ * table, from the top; along the long sides of a rectangular one and at its ends, at least one a side.
+ */
+export function tablePlaces(w: number, h: number, margin: number, round: boolean): Place[] {
+  const depth = CHAIR * PX_PER_SQUARE;
+  const spacing = CHAIR_SPACING * PX_PER_SQUARE;
+  const places: Place[] = [];
+  const band = margin - depth / 2;
+  if (round) {
+    const r = w / 2 - band;
+    const count = Math.max(3, Math.floor((2 * Math.PI * (r - depth)) / spacing));
+    for (let i = 0; i < count; i++) {
+      const a = -Math.PI / 2 + (i / count) * Math.PI * 2;
+      places.push({
+        x: w / 2 + Math.cos(a) * r,
+        y: h / 2 + Math.sin(a) * r,
+        facing: a + Math.PI,
+        side: 0,
+      });
+    }
+  } else {
+    let sides = 0;
+    const side = (
+      length: number,
+      place: (t: number) => { x: number; y: number },
+      facing: number,
+    ) => {
+      const count = Math.max(1, Math.floor(length / spacing));
+      for (let i = 0; i < count; i++) {
+        places.push({ ...place((i + 0.5) / count), facing, side: sides });
+      }
+      sides++;
+    };
+    const across = w - 2 * margin;
+    const down = h - 2 * margin;
+    side(across, (t) => ({ x: margin + across * t, y: band }), Math.PI / 2);
+    side(across, (t) => ({ x: margin + across * t, y: h - band }), -Math.PI / 2);
+    side(down, (t) => ({ x: band, y: margin + down * t }), 0);
+    side(down, (t) => ({ x: w - band, y: margin + down * t }), Math.PI);
+  }
+  return places;
+}
+
+/**
+ * Where {@code count} lights stand on a neat table: evenly in rows along the middle of the top, as many rows as keep
+ * them well apart; round the middle of a round one, or in it when there is one.
+ */
+export function lightPlaces(
+  count: number,
+  w: number,
+  h: number,
+  top: { w: number; h: number },
+  round: boolean,
+): { x: number; y: number }[] {
+  const cx = w / 2;
+  const cy = h / 2;
+  if (round) {
+    if (count === 1) {
+      return [{ x: cx, y: cy }];
+    }
+    const ring = top.w * 0.2;
+    return Array.from({ length: count }, (_, i) => {
+      const a = -Math.PI / 2 + (i / count) * Math.PI * 2;
+      return { x: cx + Math.cos(a) * ring, y: cy + Math.sin(a) * ring };
+    });
+  }
+  const across = top.w >= top.h;
+  const length = across ? top.w : top.h;
+  const breadth = across ? top.h : top.w;
+  const rows = Math.max(1, Math.round(Math.sqrt((count * breadth) / length / 2)));
+  const at: { x: number; y: number }[] = [];
+  for (let j = 0; j < rows; j++) {
+    const inRow = Math.floor(count / rows) + (j < count % rows ? 1 : 0);
+    const v = rows === 1 ? 0 : (j / (rows - 1) - 0.5) * breadth * 0.45;
+    for (let i = 0; i < inRow; i++) {
+      const u = ((i + 0.5) / inRow - 0.5) * length * 0.8;
+      at.push(across ? { x: cx + u, y: cy + v } : { x: cx + v, y: cy + u });
+    }
+  }
+  return at;
 }
 
 /**
@@ -461,6 +746,61 @@ function foodOn(x: number, y: number, r: number, rand: Random): Food[] {
   return food;
 }
 
+/** The neat table's food, laid out round (0, 0), served on the plate at (x, y) as on every other: turned to its diner. */
+function served(menu: Food[], x: number, y: number, diner: number): Food[] {
+  const cos = Math.cos(diner);
+  const sin = Math.sin(diner);
+  return menu.map((f) => ({
+    ...f,
+    x: x + f.x * cos - f.y * sin,
+    y: y + f.x * sin + f.y * cos,
+    angle: f.angle + diner,
+  }));
+}
+
+/**
+ * The cutlery of a neat place, by a plate or bowl of radius {@code r} whose diner sits the way {@code diner} points:
+ * the fork on their left, the knife on their right, the spoon across the far side (by a bowl, on the right); askew the
+ * messier the table.
+ */
+function laidCutlery(
+  x: number,
+  y: number,
+  r: number,
+  diner: number,
+  kinds: Cutlery['kind'][],
+  mess: number,
+  rand: Random,
+): Cutlery[] {
+  const away = diner + Math.PI;
+  const left = away - Math.PI / 2;
+  const at = (angle: number) => ({
+    x: x + Math.cos(angle) * 1.15 * r,
+    y: y + Math.sin(angle) * 1.15 * r,
+  });
+  return kinds.map((kind) => {
+    const askew = between(rand, -1, 1) * mess * 0.12;
+    if (kind === 'fork') {
+      return { kind, ...at(left), angle: away + askew };
+    }
+    if (kind === 'knife' || kinds.length === 1) {
+      return { kind, ...at(left + Math.PI), angle: away + askew };
+    }
+    return { kind, ...at(away), angle: left + Math.PI + askew };
+  });
+}
+
+/** Perhaps a spoon left in a bowl of radius {@code r}: its head inside, its handle over the rim. */
+function spoonIn(x: number, y: number, r: number, rand: Random): Cutlery[] {
+  if (rand() >= 0.6) {
+    return [];
+  }
+  const angle = rand() * Math.PI * 2;
+  return [
+    { kind: 'spoon', x: x - Math.cos(angle) * 0.3 * r, y: y - Math.sin(angle) * 0.3 * r, angle },
+  ];
+}
+
 /**
  * The cutlery of a plate of radius {@code r} whose diner sits the way {@code diner} points: perhaps a fork on their
  * left, a knife on their right and a spoon across the far side, each now and then resting on the plate instead.
@@ -501,60 +841,93 @@ function cutleryBy(x: number, y: number, r: number, diner: number, rand: Random)
 }
 
 /**
- * Chairs in the band of {@code margin} round the top, facing it: round the rim of a round table, along the long sides
- * of a rectangular one and at its ends. Some are pushed in, no one using them: most of them when the table has no
- * dishes on it.
+ * The chairs at the places, facing the table. Neat, they are all out at a laid table and all pushed in under a bare
+ * one; the messier, the more they stand as they were left: pushed in or not as it happened (pushed in mostly when
+ * nothing is on the table), moved along the edge and turned, now and then knocked over (above half messy), even
+ * broken (from 0.8 on).
  */
-export function chairSeats(
-  w: number,
-  h: number,
-  margin: number,
-  round: boolean,
-  dishes: boolean,
-  rand: Random,
-): Seat[] {
+export function chairSeats(places: Place[], dishes: boolean, mess: number, rand: Random): Seat[] {
   const depth = CHAIR * PX_PER_SQUARE;
   const spacing = CHAIR_SPACING * PX_PER_SQUARE;
-  const places: { x: number; y: number; facing: number }[] = [];
-  const band = margin - depth / 2;
-  if (round) {
-    const r = w / 2 - band;
-    const count = Math.max(3, Math.floor((2 * Math.PI * (r - depth)) / spacing));
-    const start = rand() * Math.PI * 2;
-    for (let i = 0; i < count; i++) {
-      const a = start + (i / count) * Math.PI * 2;
-      places.push({ x: w / 2 + Math.cos(a) * r, y: h / 2 + Math.sin(a) * r, facing: a + Math.PI });
-    }
-  } else {
-    const side = (
-      length: number,
-      place: (t: number) => { x: number; y: number },
-      facing: number,
-    ) => {
-      const count = Math.max(1, Math.floor(length / spacing));
-      for (let i = 0; i < count; i++) {
-        places.push({ ...place((i + 0.5) / count), facing });
-      }
-    };
-    const across = w - 2 * margin;
-    const down = h - 2 * margin;
-    side(across, (t) => ({ x: margin + across * t, y: band }), Math.PI / 2);
-    side(across, (t) => ({ x: margin + across * t, y: h - band }), -Math.PI / 2);
-    side(down, (t) => ({ x: band, y: margin + down * t }), 0);
-    side(down, (t) => ({ x: w - band, y: margin + down * t }), Math.PI);
-  }
-  const pushedChance = dishes ? 0.3 : 0.85;
+  const pushedChance = (dishes ? 0 : 1) * (1 - mess) + (dishes ? 0.3 : 0.85) * mess;
+  const brokenChance = mess >= 0.8 ? (mess - 0.8) * 0.75 : 0;
+  const fallenChance = Math.max(0, mess - 0.5) * 0.4;
   return places.map(({ x, y, facing }) => {
-    const pushed = rand() < pushedChance;
+    // Every chair draws the same numbers whatever the messiness, so the slider moves the chairs smoothly.
+    const slide = between(rand, -1, 1) * mess * 0.12 * spacing;
+    const turn = between(rand, -1, 1) * mess;
+    const fate = rand();
+    const push = rand();
+    const flip = rand() < 0.5;
+    const pieces = Math.floor(rand() * 2 ** 32);
+    const state: ChairState =
+      fate < brokenChance
+        ? 'broken'
+        : fate < brokenChance + fallenChance
+          ? 'fallen'
+          : push < pushedChance
+            ? 'pushed'
+            : 'standing';
     // Pushed in, the seat goes under the top; its back stays just outside the edge.
-    const inward = pushed ? depth * 0.7 : 0;
+    const inward = state === 'pushed' ? depth * 0.7 : 0;
+    const along = facing + Math.PI / 2;
+    const down = state === 'fallen' || state === 'broken';
+    // A chair lying down reaches further along the edge, so it slides less, staying in the picture.
+    const shift = down ? slide * 0.3 : slide;
     return {
-      x: x + Math.cos(facing) * inward,
-      y: y + Math.sin(facing) * inward,
-      facing: facing + between(rand, -0.12, 0.12),
-      pushed,
+      x: x + Math.cos(facing) * inward + Math.cos(along) * shift,
+      y: y + Math.sin(facing) * inward + Math.sin(along) * shift,
+      // A chair lying down lies nearly along the edge, or its ends would reach past the picture.
+      facing: facing + turn * (down ? 0.1 : 0.35) + (down && flip ? Math.PI : 0),
+      state,
+      seed: pieces,
     };
   });
+}
+
+/**
+ * Which places get a bench in place of their chairs, as runs of two or three places side by side on a side of a
+ * rectangular table: none on a table less than half messy, more the messier.
+ */
+export function benchRuns(places: Place[], mess: number, rand: Random): number[][] {
+  const runs: number[][] = [];
+  if (mess < 0.5) {
+    return runs;
+  }
+  const chance = 0.15 + (mess - 0.5) * 0.9;
+  for (let i = 0; i < places.length;) {
+    const starts = rand() < chance;
+    const long = rand() < 0.5 ? 3 : 2;
+    const run = [i];
+    while (
+      run.length < long &&
+      i + run.length < places.length &&
+      places[i + run.length].side === places[i].side
+    ) {
+      run.push(i + run.length);
+    }
+    if (starts && run.length >= 2) {
+      runs.push(run);
+      i += run.length;
+    } else {
+      i++;
+    }
+  }
+  return runs;
+}
+
+/** The bench over a run of places: as long as they are, with a chair's width to spare, a little askew. */
+function benchOver(run: Place[], mess: number, rand: Random): Bench {
+  const first = run[0];
+  const last = run[run.length - 1];
+  const along = first.facing + Math.PI / 2;
+  const slide = between(rand, -1, 1) * mess * 0.06 * CHAIR_SPACING * PX_PER_SQUARE;
+  return {
+    x: (first.x + last.x) / 2 + Math.cos(along) * slide,
+    y: (first.y + last.y) / 2 + Math.sin(along) * slide,
+    facing: first.facing + between(rand, -1, 1) * mess * 0.03,
+    length: Math.hypot(last.x - first.x, last.y - first.y) + CHAIR * PX_PER_SQUARE * 0.9,
+  };
 }
 
 /** The widest a plank is meant to be, in squares; each design picks a width between half this and this. */
@@ -638,8 +1011,16 @@ function planks(
   }
 }
 
-/** A chair from above: the seat, and the back on the side away from the table. */
+/** A chair from above: standing, the seat with the back on the side away from the table; or knocked over, or broken. */
 function drawChair(ctx: CanvasRenderingContext2D, seat: Seat, wood: string, ink: number): void {
+  if (seat.state === 'fallen') {
+    drawFallenChair(ctx, seat, wood);
+    return;
+  }
+  if (seat.state === 'broken') {
+    drawBrokenChair(ctx, seat, wood, ink);
+    return;
+  }
   const depth = CHAIR * PX_PER_SQUARE;
   const half = depth * 0.45;
   ctx.save();
@@ -667,7 +1048,141 @@ function drawChair(ctx: CanvasRenderingContext2D, seat: Seat, wood: string, ink:
   ctx.restore();
 }
 
-/** A plate with its food, the cutlery resting on it over the food, and the cutlery beside it. */
+/** A bench from above: a seat of two planks along the table's edge, with a batten across near each end. */
+function drawBench(ctx: CanvasRenderingContext2D, bench: Bench, wood: string, ink: number): void {
+  const deep = CHAIR * PX_PER_SQUARE * 0.6;
+  const length = bench.length;
+  ctx.save();
+  ctx.translate(bench.x, bench.y);
+  ctx.rotate(bench.facing);
+  // Across the bench (towards the table) is x, along it y.
+  ctx.save();
+  ctx.shadowColor = 'rgba(20, 28, 40, 0.4)';
+  ctx.shadowBlur = deep * 0.2;
+  ctx.shadowOffsetX = deep * 0.2;
+  ctx.shadowOffsetY = deep * 0.27;
+  ctx.beginPath();
+  ctx.roundRect(-deep / 2, -length / 2, deep, length, deep * 0.15);
+  ctx.fillStyle = shade(wood, -0.2);
+  ctx.fill();
+  ctx.restore();
+  ctx.strokeStyle = softInk(shade(wood, -0.65), 0.5);
+  ctx.lineWidth = ink * 0.5;
+  ctx.stroke();
+  ctx.fillStyle = softInk(shade(wood, -0.7), 0.5);
+  ctx.fillRect(-ink * 0.3, -length / 2 + deep * 0.1, ink * 0.6, length - deep * 0.2);
+  ctx.fillStyle = shade(wood, -0.35);
+  for (const end of [-1, 1]) {
+    ctx.fillRect(
+      -deep * 0.4,
+      end * (length / 2 - deep * 0.3) - deep * 0.07,
+      deep * 0.8,
+      deep * 0.14,
+    );
+  }
+  ctx.restore();
+}
+
+/** Draws a bar of wood from one point to another, {@code width} thick, with round ends. */
+function bar(
+  ctx: CanvasRenderingContext2D,
+  from: [number, number],
+  to: [number, number],
+  width: number,
+  color: string,
+): void {
+  ctx.beginPath();
+  ctx.moveTo(...from);
+  ctx.lineTo(...to);
+  ctx.lineWidth = width;
+  ctx.strokeStyle = color;
+  ctx.stroke();
+}
+
+/**
+ * A chair knocked over, lying on its side along the table's edge: seen from above, its side, an "h" of the back with
+ * the back leg, the seat, and the front leg.
+ */
+function drawFallenChair(ctx: CanvasRenderingContext2D, seat: Seat, wood: string): void {
+  const d = CHAIR * PX_PER_SQUARE;
+  // u along the edge, v across it.
+  const p = turned(seat.x, seat.y, seat.facing + Math.PI / 2);
+  ctx.save();
+  ctx.lineCap = 'round';
+  withCastShadow(ctx, d * 0.1, () => {
+    bar(ctx, p(-0.8 * d, -0.35 * d), p(0.7 * d, -0.35 * d), d * 0.13, shade(wood, -0.35));
+    bar(ctx, p(0, -0.35 * d), p(0, 0.38 * d), d * 0.14, shade(wood, -0.2));
+    bar(ctx, p(0, 0.35 * d), p(0.7 * d, 0.35 * d), d * 0.1, shade(wood, -0.3));
+    bar(ctx, p(0.45 * d, -0.35 * d), p(0.45 * d, 0.35 * d), d * 0.05, shade(wood, -0.3));
+  });
+  ctx.restore();
+}
+
+/** A chair broken to pieces: the seat split from the rest, the back in two, a leg or two, and splinters. */
+function drawBrokenChair(
+  ctx: CanvasRenderingContext2D,
+  seat: Seat,
+  wood: string,
+  ink: number,
+): void {
+  const d = CHAIR * PX_PER_SQUARE;
+  const rand = random(seat.seed);
+  const base = seat.facing + Math.PI / 2;
+  // u along the edge, v across it.
+  const p = turned(seat.x, seat.y, base);
+  /** A piece's own turned coordinates, its middle at (u, v), turned by {@code turn} more. */
+  const piece = (u: number, v: number, turn: number) => turned(...p(u, v), base + turn);
+  ctx.save();
+  ctx.lineCap = 'round';
+  const seatAt = piece(
+    between(rand, -0.25, 0.25) * d,
+    between(rand, -0.06, 0.06) * d,
+    between(rand, -0.6, 0.6),
+  );
+  withCastShadow(ctx, d * 0.1, () => {
+    ctx.beginPath();
+    turnedRect(ctx, seatAt, -0.38 * d, -0.38 * d, 0.38 * d, 0.38 * d);
+    ctx.fillStyle = shade(wood, -0.2);
+    ctx.fill();
+  });
+  ctx.strokeStyle = softInk(shade(wood, -0.65), 0.5);
+  ctx.lineWidth = ink * 0.5;
+  ctx.stroke();
+  // The crack across the seat.
+  ctx.beginPath();
+  ctx.moveTo(...seatAt(-0.1 * d, -0.38 * d));
+  ctx.lineTo(...seatAt(0.06 * d, -0.05 * d));
+  ctx.lineTo(...seatAt(-0.04 * d, 0.38 * d));
+  ctx.strokeStyle = softInk(shade(wood, -0.7), 0.8);
+  ctx.stroke();
+  withCastShadow(ctx, d * 0.08, () => {
+    for (const side of [-1, 1]) {
+      const half = piece(side * 0.5 * d, between(rand, -0.2, 0) * d, between(rand, -0.8, 0.8));
+      bar(ctx, half(-0.22 * d, 0), half(0.22 * d, 0), d * 0.14, shade(wood, -0.35));
+    }
+    for (let i = 0, legs = wholeBetween(rand, 1, 2); i < legs; i++) {
+      const leg = piece(
+        between(rand, -0.7, 0.7) * d,
+        between(rand, -0.2, 0.2) * d,
+        rand() * Math.PI,
+      );
+      bar(ctx, leg(-0.25 * d, 0), leg(0.25 * d, 0), d * 0.08, shade(wood, -0.3));
+    }
+  });
+  ctx.lineWidth = Math.max(1, ink * 0.4);
+  for (let i = 0, splinters = wholeBetween(rand, 3, 5); i < splinters; i++) {
+    const splinter = piece(
+      between(rand, -0.6, 0.6) * d,
+      between(rand, -0.3, 0.3) * d,
+      rand() * Math.PI,
+    );
+    const half = between(rand, 0.04, 0.08) * d;
+    bar(ctx, splinter(-half, 0), splinter(half, 0), Math.max(1, ink * 0.4), shade(wood, 0.1));
+  }
+  ctx.restore();
+}
+
+/** A plate in its color with its food, the cutlery resting on it over the food, and the cutlery beside it. */
 function drawPlate(
   ctx: CanvasRenderingContext2D,
   plate: Extract<Thing, { kind: 'plate' }>,
@@ -678,7 +1193,7 @@ function drawPlate(
     ctx,
     r * 0.12,
     () => {
-      ctx.fillStyle = '#f1efe6';
+      ctx.fillStyle = plate.color;
       ctx.beginPath();
       ctx.arc(x, y, r, 0, Math.PI * 2);
       ctx.fill();
@@ -696,6 +1211,50 @@ function drawPlate(
     drawFood(ctx, food, ink);
   }
   for (const piece of plate.cutlery) {
+    drawCutlery(ctx, piece, r * 1.4, ink);
+  }
+}
+
+/** A bowl in its color: the rim, the shadowed inside, what is in it, and a spoon in it or beside it. */
+function drawBowl(
+  ctx: CanvasRenderingContext2D,
+  bowl: Extract<Thing, { kind: 'bowl' }>,
+  ink: number,
+): void {
+  const { x, y, r, color } = bowl;
+  withCastShadow(
+    ctx,
+    r * 0.25,
+    () => {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    },
+    0.7,
+  );
+  ctx.strokeStyle = softInk('#6f6a5c', 0.6);
+  ctx.lineWidth = ink * 0.4;
+  ctx.stroke();
+  // The inside, deeper and in shadow, lit from the top left.
+  const inside = ctx.createRadialGradient(x - r * 0.2, y - r * 0.2, r * 0.1, x, y, r * 0.8);
+  inside.addColorStop(0, shade(color, -0.05));
+  inside.addColorStop(1, shade(color, -0.35));
+  ctx.beginPath();
+  ctx.arc(x, y, r * 0.8, 0, Math.PI * 2);
+  ctx.fillStyle = inside;
+  ctx.fill();
+  if (bowl.contents) {
+    ctx.beginPath();
+    ctx.arc(x, y, r * 0.62, 0, Math.PI * 2);
+    ctx.fillStyle = bowl.contents;
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(x - r * 0.18, y - r * 0.2, r * 0.22, r * 0.1, -0.5, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
+    ctx.fill();
+  }
+  for (const piece of bowl.cutlery) {
     drawCutlery(ctx, piece, r * 1.4, ink);
   }
 }

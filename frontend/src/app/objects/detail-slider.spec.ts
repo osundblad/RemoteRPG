@@ -29,13 +29,13 @@ describe('DetailSlider', () => {
     expect(ends).toEqual(['Detailed', 'Simple']);
     // The chosen end is the one picked out; no extra name below.
     expect(el.querySelector('.end.active')?.textContent?.trim()).toBe('Simple');
-    expect(el.querySelector('.level')).toBeNull();
+    expect(el.querySelector('.note')).toBeNull();
   });
 
   it('names a level between the ends below the slider', () => {
     const { el } = setup(3, 2);
     expect(el.querySelector('.end.active')).toBeNull();
-    expect(el.querySelector('.level')?.textContent?.trim()).toBe('Detailed');
+    expect(el.querySelector('.note')?.textContent?.trim()).toBe('Detailed');
   });
 
   it('reports a level chosen, but not the one already shown', () => {

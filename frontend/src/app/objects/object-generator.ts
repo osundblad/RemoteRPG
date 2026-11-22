@@ -33,7 +33,19 @@ export interface CheckboxField extends FieldBase {
   type: 'checkbox';
 }
 
-export type Field = SelectField | NumberField | CheckboxField;
+/**
+ * A number from {@code min} to {@code max} chosen on a slider beside the preview, sliding freely between its two named
+ * ends, {@code bottom} the least and {@code top} the most.
+ */
+export interface SliderField extends FieldBase {
+  type: 'slider';
+  min: number;
+  max: number;
+  bottom: string;
+  top: string;
+}
+
+export type Field = SelectField | NumberField | CheckboxField | SliderField;
 
 /** A map object as the generator describes it; the fields of objects.json in the archive (see ObjectImportService). */
 export interface ObjectSpec {
@@ -158,7 +170,7 @@ export function flag(settings: Settings, key: string): boolean {
 export function numberSetting(generator: ObjectGenerator, key: string, settings: Settings): number {
   const field = generator.fields.find((f) => f.key === key);
   const otherwise = generator.defaults[key];
-  if (field?.type !== 'number' || typeof otherwise !== 'number') {
+  if ((field?.type !== 'number' && field?.type !== 'slider') || typeof otherwise !== 'number') {
     throw new Error(`The ${generator.id} generator has no number setting ${key}`);
   }
   return number(settings, key, otherwise, field.min, field.max);

@@ -240,7 +240,7 @@ describe('ObjectGeneratorPage', () => {
         fixture.componentInstance as { items: () => { settings: Record<string, unknown> }[] }
       ).items();
 
-    it('offers the levels beside the preview, the most detailed by default, and none for one-level generators', () => {
+    it('offers the levels beside the preview, the most detailed by default, and hides them for one-level generators', () => {
       const { el, control, click } = render();
       const detail = control<HTMLInputElement>('detail')!;
       expect(detail.type).toBe('range');
@@ -253,7 +253,10 @@ describe('ObjectGeneratorPage', () => {
       click('Ponds');
       expect(control<HTMLInputElement>('detail')!.disabled).toBe(false);
       click('Pools');
-      expect(control<HTMLInputElement>('detail')!.disabled).toBe(true);
+      expect(control<HTMLInputElement>('detail')).toBeNull();
+      expect(el.querySelector('app-detail-slider')).toBeNull();
+      click('Trees');
+      expect(control<HTMLInputElement>('detail')).not.toBeNull();
     });
 
     it('draws and adds trees at the chosen level, and leaves generators without levels alone', () => {
@@ -287,6 +290,49 @@ describe('ObjectGeneratorPage', () => {
       (again.rows()[0].querySelector('button[aria-label^="Open"]') as HTMLButtonElement).click();
       again.fixture.detectChanges();
       expect(again.control<HTMLInputElement>('detail')!.value).toBe('1');
+    });
+  });
+
+  describe('sliders of a generator', () => {
+    it("shows the tables' messiness beside the preview, sliding freely from neat to messy", () => {
+      const { el, control, click } = render();
+      expect(control('messiness')).toBeNull();
+      click('Tables');
+      const mess = control<HTMLInputElement>('messiness')!;
+      expect(mess.type).toBe('range');
+      expect(mess.closest('.preview')).not.toBeNull();
+      expect(mess.closest('.settings')).toBeNull();
+      expect(mess.min).toBe('0');
+      expect(mess.max).toBe('1');
+      expect(mess.step).toBe('any');
+      expect(mess.value).toBe('0.5');
+      const ends = [...el.querySelectorAll('app-upright-slider .end')].map((e) =>
+        e.textContent?.trim(),
+      );
+      expect(ends).toEqual(['Messy', 'Neat']);
+    });
+
+    it('draws and adds tables at the messiness chosen, and remembers it', () => {
+      const first = render();
+      first.click('Tables');
+      first.change('messiness', '0.83');
+      const previewed = first.renderer.preview.mock.calls.at(-1) as unknown as [
+        unknown,
+        { settings: Record<string, unknown> },
+      ];
+      expect(previewed[1].settings['messiness']).toBe(0.83);
+      first.click('Add to the set');
+      const item = (
+        first.fixture.componentInstance as unknown as {
+          items: () => { settings: Record<string, unknown> }[];
+        }
+      ).items()[0];
+      expect(item.settings['messiness']).toBe(0.83);
+      TestBed.resetTestingModule();
+
+      const again = render();
+      again.click('Tables');
+      expect(again.control<HTMLInputElement>('messiness')!.value).toBe('0.83');
     });
   });
 

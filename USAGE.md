@@ -818,8 +818,8 @@ stores nothing on the server. Its settings and the set being made are remembered
     under it.
   - **Level of detail** (trees and ponds, so far): the upright slider beside the preview, from **Simple** at the bottom
     (drawn as shapes and inked, a little like a cartoon) to **Detailed** at the top (the default: lifelike foliage,
-    feathery palm fronds, branching dead trees, ponds with soft shadows and textures). It is greyed out for objects
-    with one level. The choice is remembered, and each object in the set keeps the level it was made with.
+    feathery palm fronds, branching dead trees, ponds with soft shadows and textures). Objects with one level do not
+    show it. The choice is remembered, and each object in the set keeps the level it was made with.
   - **Ponds:** water, murky water, lava, acid, blood or ice; width and height; a smooth, natural or ragged shore;
     stones round the edge, of all sizes, now and then a larger one in the water, lily pads and reeds (water), bubbles
     (murky water, lava, acid, blood).
@@ -828,10 +828,19 @@ stores nothing on the server. Its settings and the set being made are remembered
     granite, sandstone, marble, basalt or red brick; clear or murky water, or dry; a fountain (a spout, tiered bowls
     or a statue); coins in the water.
   - **Tables:** rectangular or round (its planks run any way, their width differing from design to design), the
-    wood, a cloth; plates with food and cutlery on or beside them and mugs, some of them not full; lighting: candles
-    (from one to one a square), lanterns (one for every two squares) or a chandelier over the middle; and chairs round
-    it, outside its width and depth (the object grows to make room), some pushed in under it, most of them when
-    nothing is on the table.
+    wood, a cloth (its color comes with the design); plates with food and cutlery on or beside them and mugs;
+    lighting: candles (from one to one a square), lanterns (one for every two squares) or a chandelier; and chairs
+    round it, outside its width and depth (the object grows to make room). **Messiness**, a second upright slider
+    beside the preview, goes freely from **Neat** to **Messy** (half way by default):
+    - Neat, everything is in order: a place setting at every chair (a plate at the edge, fork and knife, a full
+      mug), the same food on every plate or none, the lights in rows along the middle, the chandelier right over
+      it, the chairs all out (at a laid table) or all pushed in (at a bare one), light plates of one color, and
+      perhaps rounded corners.
+    - The messier, the more is moved, turned or put anywhere: more on the table than was laid, mugs part drunk,
+      each plate served its own way, bowls among the plates (past 0.2), plates darker and of more colors (past 0.4,
+      up to five), cloths darker (and none white past 0.3), square corners (from 0.2), benches in place of two or
+      three chairs (from half way, at rectangular tables), chairs knocked over (past half way) and even broken
+      (from 0.8).
   - **Statues**, seen from above and facing down: figures standing up (a warrior with a sword, spear, mace or axe,
     chosen or at random, and a kite or round shield; a knight resting on a greatsword; a mage with a staff; a priest
     with a book; a king with crown and sceptre; an angel), a bust, a giant face or hooded face lying flat (sometimes

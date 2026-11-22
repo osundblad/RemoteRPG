@@ -1,8 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import { random } from './noise';
-import { PX_PER_SQUARE, Settings } from './object-generator';
-import { lightCount, mugInside, plankCount, TABLES, tableLayout, Thing } from './tables';
-import { recordingContext } from '../../testing/recording-context';
+import { PX_PER_SQUARE, Settings, shade } from './object-generator';
+import {
+  benchRuns,
+  BOWL_FILLINGS,
+  CLOTH_COLORS,
+  clothColor,
+  lightCount,
+  lightPlaces,
+  mugInside,
+  plankCount,
+  plateColor,
+  TableLayout,
+  TABLES,
+  tableLayout,
+  tablePlaces,
+  Thing,
+} from './tables';
+import { pathPoints, recordingContext } from '../../testing/recording-context';
 
 const SEEDS = Array.from({ length: 200 }, (_, i) => i * 7919 + 1);
 
@@ -10,6 +25,10 @@ const SEEDS = Array.from({ length: 200 }, (_, i) => i * 7919 + 1);
 const table = (changes: Settings = {}): Settings => ({ ...TABLES.defaults, ...changes });
 
 const kinds = (things: Thing[], kind: Thing['kind']) => things.filter((t) => t.kind === kind);
+
+/** The sum of a color's red, green and blue: higher the lighter. */
+const brightness = (color: string) =>
+  [1, 3, 5].reduce((sum, i) => sum + parseInt(color.slice(i, i + 2), 16), 0);
 
 describe('table planks', () => {
   /** A top wide enough that rounding to whole planks hardly moves the width they get. */
@@ -81,19 +100,20 @@ describe('table chairs', () => {
   });
 
   /** The share of chairs pushed in, over many designs. */
-  const pushedShare = (things: boolean) => {
+  const pushedShare = (things: boolean, messiness = 0.5) => {
     const seats = SEEDS.flatMap(
-      (seed) => tableLayout(table({ width: 3, height: 2, chairs: true, things }), seed).seats,
+      (seed) =>
+        tableLayout(table({ width: 3, height: 2, chairs: true, things, messiness }), seed).seats,
     );
-    return seats.filter((s) => s.pushed).length / seats.length;
+    return seats.filter((s) => s.state === 'pushed').length / seats.length;
   };
 
-  it('are now and then pushed in, very often when nothing is on the table', () => {
+  it('are pushed in now and then, very often when nothing is on the table', () => {
     const dressed = pushedShare(true);
     const bare = pushedShare(false);
-    expect(dressed).toBeGreaterThan(0.15);
-    expect(dressed).toBeLessThan(0.45);
-    expect(bare).toBeGreaterThan(0.75);
+    expect(dressed).toBeGreaterThan(0.08);
+    expect(dressed).toBeLessThan(0.25);
+    expect(bare).toBeGreaterThan(0.85);
   });
 
   it('pushed in, have their seat under the top and their back outside it', () => {
@@ -103,7 +123,7 @@ describe('table chairs', () => {
       for (const seat of layout.seats) {
         const under =
           seat.x > margin && seat.x < w - margin && seat.y > margin && seat.y < h - margin;
-        expect(under).toBe(seat.pushed);
+        expect(under).toBe(seat.state === 'pushed');
         // The back is on the side away from the table, 0.53 of a chair's depth from its middle.
         const back = 0.53 * 0.3 * PX_PER_SQUARE;
         const bx = seat.x - Math.cos(seat.facing) * back;
@@ -118,27 +138,55 @@ describe('table chairs', () => {
     const seats = tableLayout(settings, 1).seats;
     const { ctx, calls } = recordingContext(3.6 * PX_PER_SQUARE, 2.6 * PX_PER_SQUARE);
     TABLES.draw(ctx, settings, 1);
-    // Without dishes or lights, each chair is the only thing turned.
+    const { benches } = tableLayout(settings, 1);
+    // Without dishes or lights, each chair and bench is the only thing turned.
     const turns = calls.flatMap((c, i) => (c.name === 'rotate' ? [i] : []));
-    const firstPlank = calls.findIndex((c) => c.name === 'fillRect');
-    expect(turns).toHaveLength(seats.length);
+    const firstPlank = calls.findIndex(
+      (c) => c.name === 'fillRect' && c.args[2] === 3 * PX_PER_SQUARE,
+    );
+    expect(turns).toHaveLength(seats.length + benches.length);
     expect(Math.max(...turns)).toBeLessThan(firstPlank);
   });
 });
+
+/** The plates and bowls of the layouts. */
+const dishesOf = (layouts: TableLayout[]) =>
+  layouts.flatMap((l) =>
+    l.things.flatMap((t) => (t.kind === 'plate' || t.kind === 'bowl' ? [t] : [])),
+  );
+const platesOf = (layouts: TableLayout[]) =>
+  layouts.flatMap((l) => l.things.flatMap((t) => (t.kind === 'plate' ? [t] : [])));
 
 describe('table dishes', () => {
   const layouts = SEEDS.slice(0, 60).map((seed) =>
     tableLayout(table({ width: 3, height: 2, things: true }), seed),
   );
 
-  it('stay on the top without overlapping, cutlery and handles included', () => {
-    for (const layout of layouts) {
-      const { things, margin, w, h } = layout;
+  it('stay on the top without overlapping', () => {
+    for (const messiness of [0, 0.5, 1]) {
+      for (const seed of SEEDS.slice(0, 40)) {
+        const layout = tableLayout(table({ width: 3, height: 2, things: true, messiness }), seed);
+        const { things, margin, w, h } = layout;
+        for (const [i, t] of things.entries()) {
+          expect(t.x - t.r).toBeGreaterThan(margin);
+          expect(t.x + t.r).toBeLessThan(w - margin);
+          expect(t.y - t.r).toBeGreaterThan(margin);
+          expect(t.y + t.r).toBeLessThan(h - margin);
+          for (const other of things.slice(i + 1)) {
+            expect(Math.hypot(t.x - other.x, t.y - other.y)).toBeGreaterThan(t.r + other.r);
+          }
+        }
+      }
+    }
+  });
+
+  it('put anywhere, keep their cutlery and handles clear of the others too', () => {
+    for (const seed of SEEDS.slice(0, 40)) {
+      const { things } = tableLayout(
+        table({ width: 3, height: 2, things: true, messiness: 1 }),
+        seed,
+      );
       for (const [i, t] of things.entries()) {
-        expect(t.x - t.room).toBeGreaterThan(margin);
-        expect(t.x + t.room).toBeLessThan(w - margin);
-        expect(t.y - t.room).toBeGreaterThan(margin);
-        expect(t.y + t.room).toBeLessThan(h - margin);
         for (const other of things.slice(i + 1)) {
           expect(Math.hypot(t.x - other.x, t.y - other.y)).toBeGreaterThan(t.room + other.room);
         }
@@ -148,9 +196,8 @@ describe('table dishes', () => {
 
   it('are about as many plates as mugs, though plates need more room', () => {
     const all = layouts.flatMap((l) => l.things);
-    const plates = kinds(all, 'plate').length;
+    const plates = kinds(all, 'plate').length + kinds(all, 'bowl').length;
     const mugs = kinds(all, 'mug').length;
-    // Left to chance, plates were a quarter of the dishes: they rarely found room.
     expect(plates / (plates + mugs)).toBeGreaterThan(0.35);
     expect(mugs / (plates + mugs)).toBeGreaterThan(0.35);
   });
@@ -168,7 +215,7 @@ describe('table dishes', () => {
     );
     expect(fills.some((f) => f === 1)).toBe(true);
     expect(fills.some((f) => f < 0.3)).toBe(true);
-    expect(fills.filter((f) => f < 1).length).toBeGreaterThan(fills.length * 0.3);
+    expect(fills.filter((f) => f < 1).length).toBeGreaterThan(fills.length * 0.2);
     for (const fill of fills) {
       expect(fill).toBeGreaterThanOrEqual(0);
       expect(fill).toBeLessThanOrEqual(1);
@@ -176,8 +223,6 @@ describe('table dishes', () => {
   });
 
   it('show a mug darker inside the less there is in it', () => {
-    const brightness = (color: string) =>
-      [1, 3, 5].reduce((sum, i) => sum + parseInt(color.slice(i, i + 2), 16), 0);
     const levels = [1, 0.7, 0.4, 0.1].map((fill) => brightness(mugInside(fill)));
     for (let i = 1; i < levels.length; i++) {
       expect(levels[i]).toBeLessThan(levels[i - 1]);
@@ -186,36 +231,43 @@ describe('table dishes', () => {
     expect(mugInside(0)).not.toBe(mugInside(0.1));
   });
 
-  it('draw each mug with what is inside it', () => {
-    const settings = table({ width: 3, height: 2, things: true });
+  it('draw each mug with what is inside it, each plate and bowl in its color', () => {
+    const settings = table({ width: 3, height: 2, things: true, messiness: 0.9 });
     for (const seed of SEEDS.slice(0, 10)) {
-      const mugs = tableLayout(settings, seed).things.flatMap((t) =>
-        t.kind === 'mug' ? [t.fill] : [],
-      );
+      const { things } = tableLayout(settings, seed);
       const { ctx, calls } = recordingContext(3 * PX_PER_SQUARE, 2 * PX_PER_SQUARE);
       TABLES.draw(ctx, settings, seed);
       const colors = calls.filter((c) => c.name === 'set fillStyle').map((c) => c.args[0]);
-      for (const fill of mugs) {
-        expect(colors).toContain(mugInside(fill));
+      for (const t of things) {
+        if (t.kind === 'mug') {
+          expect(colors).toContain(mugInside(t.fill));
+        } else if (t.kind === 'plate' || t.kind === 'bowl') {
+          expect(colors).toContain(t.color);
+        }
+        if (t.kind === 'bowl' && t.contents) {
+          expect(colors).toContain(t.contents);
+        }
       }
     }
   });
 
-  it('have plates with food on them, and cutlery on or by some of them', () => {
-    const plates = layouts.flatMap((l) => l.things.flatMap((t) => (t.kind === 'plate' ? [t] : [])));
-    expect(plates.length).toBeGreaterThan(50);
+  it('have plates with food on them, and cutlery on or by them', () => {
+    const plates = platesOf(layouts);
+    expect(plates.length).toBeGreaterThan(200);
+    expect(plates.filter((p) => p.food.length > 0).length).toBeGreaterThan(plates.length / 2);
     for (const plate of plates) {
-      expect(plate.food.length).toBeGreaterThanOrEqual(1);
       expect(plate.food.length).toBeLessThanOrEqual(3);
       for (const food of plate.food) {
         expect(Math.hypot(food.x - plate.x, food.y - plate.y) + food.size).toBeLessThan(plate.r);
       }
-      for (const piece of plate.cutlery) {
-        // Half a piece's length is 0.7 of the plate's radius: both its ends stay within the room the plate keeps.
+    }
+    for (const dish of dishesOf(layouts)) {
+      for (const piece of dish.cutlery) {
+        // Half a piece's length is 0.7 of the dish's radius: both its ends stay within the room the dish keeps.
         for (const end of [-1, 1]) {
-          const ex = piece.x + Math.cos(piece.angle) * 0.7 * plate.r * end;
-          const ey = piece.y + Math.sin(piece.angle) * 0.7 * plate.r * end;
-          expect(Math.hypot(ex - plate.x, ey - plate.y)).toBeLessThanOrEqual(plate.room);
+          const ex = piece.x + Math.cos(piece.angle) * 0.7 * dish.r * end;
+          const ey = piece.y + Math.sin(piece.angle) * 0.7 * dish.r * end;
+          expect(Math.hypot(ex - dish.x, ey - dish.y)).toBeLessThanOrEqual(dish.room + 0.01);
         }
       }
     }
@@ -325,5 +377,390 @@ describe('table lighting', () => {
         expect(again.calls).toEqual(first.calls);
       }
     }
+  });
+});
+
+describe('table messiness', () => {
+  const at = (messiness: number, changes: Settings = {}, seed = 1) =>
+    tableLayout(
+      table({ width: 3, height: 2, things: true, chairs: true, messiness, ...changes }),
+      seed,
+    );
+  const many = (messiness: number, changes: Settings = {}) =>
+    SEEDS.map((seed) => at(messiness, changes, seed));
+
+  it('is a slider from neat to messy, half way by default', () => {
+    const field = TABLES.fields.find((f) => f.key === 'messiness');
+    expect(field).toMatchObject({ type: 'slider', min: 0, max: 1, bottom: 'Neat', top: 'Messy' });
+    expect(TABLES.defaults['messiness']).toBe(0.5);
+    expect(at(0.37).mess).toBe(0.37);
+  });
+
+  describe('neat', () => {
+    it('has every chair on its place, all out at a laid table and all pushed in at a bare one', () => {
+      for (const seed of SEEDS.slice(0, 10)) {
+        const laid = at(0, {}, seed);
+        expect(laid.seats.map(({ x, y, facing }) => ({ x, y, facing }))).toEqual(
+          laid.places.map(({ x, y, facing }) => ({ x, y, facing })),
+        );
+        expect(laid.benches).toEqual([]);
+        expect(laid.seats.every((s) => s.state === 'standing')).toBe(true);
+        expect(at(0, { things: false }, seed).seats.every((s) => s.state === 'pushed')).toBe(true);
+      }
+    });
+
+    it('lays a plate in front of every place, the same way, with a full mug', () => {
+      for (const seed of SEEDS.slice(0, 20)) {
+        const layout = at(0, {}, seed);
+        const plates = kinds(layout.things, 'plate');
+        expect(plates).toHaveLength(layout.places.length);
+        expect(kinds(layout.things, 'bowl')).toHaveLength(0);
+        // Each plate lies in front of a place: straight ahead of it, towards the table.
+        for (const place of layout.places) {
+          const ahead = plates.some((p) => {
+            const dx = p.x - place.x;
+            const dy = p.y - place.y;
+            const across = Math.abs(-Math.sin(place.facing) * dx + Math.cos(place.facing) * dy);
+            return across < 0.01 && Math.cos(place.facing) * dx + Math.sin(place.facing) * dy > 0;
+          });
+          expect(ahead).toBe(true);
+        }
+        const mugs = layout.things.flatMap((t) => (t.kind === 'mug' ? [t] : []));
+        expect(mugs.length).toBeGreaterThan(0);
+        expect(mugs.every((m) => m.fill === 1)).toBe(true);
+      }
+    });
+
+    it('serves every plate alike: one color, the same food or none, fork and knife (and a spoon by all or none)', () => {
+      const tables = SEEDS.slice(0, 40).map((seed) => kinds(at(0, {}, seed).things, 'plate'));
+      for (const plates of tables) {
+        const plate = (t: Thing) => t as Extract<Thing, { kind: 'plate' }>;
+        expect(new Set(plates.map((p) => plate(p).color)).size).toBe(1);
+        expect(
+          new Set(
+            plates.map((p) =>
+              plate(p)
+                .food.map((f) => f.kind)
+                .join(),
+            ),
+          ),
+        ).toHaveProperty('size', 1);
+        expect(
+          new Set(
+            plates.map((p) =>
+              plate(p)
+                .cutlery.map((c) => c.kind)
+                .join(),
+            ),
+          ),
+        ).toHaveProperty('size', 1);
+        expect(['fork,knife', 'fork,knife,spoon']).toContain(
+          plate(plates[0])
+            .cutlery.map((c) => c.kind)
+            .join(),
+        );
+      }
+      // Some tables have food on their plates, some none.
+      const served = tables.map(
+        (plates) => (plates[0] as Extract<Thing, { kind: 'plate' }>).food.length > 0,
+      );
+      expect(served).toContain(true);
+      expect(served).toContain(false);
+    });
+
+    it('is laid the same whatever the design, mirrored end to end', () => {
+      const one = at(0, {}, 1);
+      const other = at(0, {}, 2);
+      const spots = (l: TableLayout) =>
+        l.things.map((t) => [t.kind, t.x.toFixed(3), t.y.toFixed(3)].join());
+      expect(spots(other)).toEqual(spots(one));
+      // Turned half round about the middle, the plates are where plates were.
+      for (const p of kinds(one.things, 'plate')) {
+        const mirrored = kinds(one.things, 'plate').some(
+          (q) => Math.abs(q.x - (one.w - p.x)) < 0.01 && Math.abs(q.y - (one.h - p.y)) < 0.01,
+        );
+        expect(mirrored).toBe(true);
+      }
+    });
+
+    it('stands the lights evenly in a row along the middle, the lanterns square to the table', () => {
+      for (const seed of SEEDS.slice(0, 20)) {
+        const layout = at(0, { lighting: 'lanterns' }, seed);
+        const lanterns = layout.things.flatMap((t) => (t.kind === 'lantern' ? [t] : []));
+        expect(lanterns).toHaveLength(3);
+        expect(lanterns.every((l) => l.angle === 0 && Math.abs(l.y - layout.h / 2) < 0.01)).toBe(
+          true,
+        );
+        const xs = lanterns.map((l) => l.x).sort((a, b) => a - b);
+        expect(xs[1] - xs[0]).toBeCloseTo(xs[2] - xs[1]);
+        expect(xs[1]).toBeCloseTo(layout.w / 2);
+      }
+      // Many lights go in rows; a round table's go round its middle.
+      const rows = lightPlaces(32, 1120, 1120, { w: 1120, h: 1120 }, false);
+      expect(rows).toHaveLength(32);
+      expect(new Set(rows.map((p) => p.y.toFixed(1))).size).toBeGreaterThan(1);
+      const ring = lightPlaces(4, 420, 420, { w: 420, h: 420 }, true);
+      for (const p of ring) {
+        expect(Math.hypot(p.x - 210, p.y - 210)).toBeCloseTo(84);
+      }
+      expect(lightPlaces(1, 420, 420, { w: 420, h: 420 }, true)).toEqual([{ x: 210, y: 210 }]);
+    });
+
+    it('hangs the chandelier right over the middle, square to the table', () => {
+      for (const seed of SEEDS.slice(0, 20)) {
+        const layout = at(0, { lighting: 'chandelier' }, seed);
+        expect(layout.chandelier).toMatchObject({ x: layout.w / 2, y: layout.h / 2, angle: 0 });
+      }
+    });
+
+    it('has lighter plates the neater the table', () => {
+      const shades = [0, 0.3, 0.6, 1].map((mess) => brightness(plateColor(mess, 0)));
+      for (let i = 1; i < shades.length; i++) {
+        expect(shades[i]).toBeLessThan(shades[i - 1]);
+      }
+      // Much darker messy than neat.
+      expect(shades[3]).toBeLessThan(shades[0] * 0.6);
+    });
+  });
+
+  describe('messy', () => {
+    it('puts things anywhere, more of them the messier', () => {
+      /** The share of the plates that are not where a neat table has its plates, give or take their nudge. */
+      const strays = (messiness: number) => {
+        const neat = kinds(at(0).things, 'plate');
+        const nudge = 0.6 * 0.16 * PX_PER_SQUARE * messiness * Math.SQRT2 + 0.01;
+        const plates = many(messiness)
+          .slice(0, 60)
+          .flatMap((l) => kinds(l.things, 'plate'));
+        const laid = plates.filter((p) =>
+          neat.some((n) => Math.hypot(p.x - n.x, p.y - n.y) <= nudge),
+        );
+        return 1 - laid.length / plates.length;
+      };
+      const shares = [0, 0.3, 0.7, 1].map(strays);
+      expect(shares[0]).toBe(0);
+      expect(shares[1]).toBeLessThan(shares[2]);
+      expect(shares[2]).toBeLessThan(shares[3]);
+      expect(shares[3]).toBeGreaterThan(0.5);
+    });
+
+    it('moves and turns the chairs more the messier, smoothly', () => {
+      /** How far the standing chairs are from their places, on average. */
+      const drift = (messiness: number) => {
+        const seats = many(messiness, { things: false }).flatMap((l) =>
+          l.seats.map((s, i) => ({ s, place: l.places[i] })),
+        );
+        const standing = seats.filter(({ s }) => s.state === 'standing' || s.state === 'pushed');
+        return (
+          standing.reduce(
+            (sum, { s, place }) =>
+              sum +
+              Math.abs(s.facing - place.facing) +
+              (s.state === 'standing' ? Math.hypot(s.x - place.x, s.y - place.y) : 0) / 100,
+            0,
+          ) / standing.length
+        );
+      };
+      expect(drift(0)).toBe(0);
+      expect(drift(0.25)).toBeGreaterThan(0);
+      expect(drift(0.25)).toBeLessThan(drift(0.75));
+      // The same design a little messier: each chair a little further along the same way.
+      const a = at(0.6, {}, 9).seats;
+      const b = at(0.61, {}, 9).seats;
+      for (const [i, seat] of a.entries()) {
+        if (seat.state === b[i].state && seat.state === 'standing') {
+          expect(Math.hypot(seat.x - b[i].x, seat.y - b[i].y)).toBeLessThan(1);
+        }
+      }
+    });
+
+    it('knocks chairs over only past half way, and breaks them only from 0.8 on', () => {
+      const states = (messiness: number) =>
+        many(messiness).flatMap((l) => l.seats.map((s) => s.state));
+      expect(states(0.5)).not.toContain('fallen');
+      expect(states(0.79)).toContain('fallen');
+      expect(states(0.79)).not.toContain('broken');
+      expect(states(0.85)).toContain('broken');
+      const messy = states(1);
+      const share = (state: string) => messy.filter((s) => s === state).length / messy.length;
+      expect(share('fallen')).toBeGreaterThan(0.1);
+      expect(share('broken')).toBeGreaterThan(0.08);
+      expect(share('standing') + share('pushed')).toBeGreaterThan(0.5);
+    });
+
+    it('draws fallen and broken chairs within the picture', () => {
+      for (const shape of ['rectangle', 'round']) {
+        for (const width of [0.5, 3]) {
+          for (const seed of SEEDS.slice(0, 15)) {
+            const settings = table({ shape, width, height: width, chairs: true, messiness: 1 });
+            const spec = TABLES.spec(settings);
+            const w = spec.width * PX_PER_SQUARE;
+            const h = spec.height * PX_PER_SQUARE;
+            const { ctx, calls } = recordingContext(w, h);
+            TABLES.draw(ctx, settings, seed);
+            const off = pathPoints(calls).filter(
+              (p) => p.x < -1 || p.x > w + 1 || p.y < -1 || p.y > h + 1,
+            );
+            expect(off).toEqual([]);
+          }
+        }
+      }
+    });
+
+    it('has one plate color up to 0.4, then more, up to five', () => {
+      const picks = Array.from({ length: 100 }, (_, i) => i / 100);
+      const colors = (mess: number) => new Set(picks.map((pick) => plateColor(mess, pick))).size;
+      expect(colors(0)).toBe(1);
+      expect(colors(0.4)).toBe(1);
+      expect(colors(0.55)).toBe(2);
+      expect(colors(0.7)).toBe(3);
+      expect(colors(1)).toBe(5);
+      const onTables = new Set(dishesOf(many(1)).map((d) => d.color));
+      expect(onTables.size).toBe(5);
+      expect(new Set(dishesOf(many(0.3)).map((d) => d.color)).size).toBe(1);
+    });
+
+    it('has bowls among the plates only past 0.2, with something in most', () => {
+      expect(
+        kinds(
+          many(0.2).flatMap((l) => l.things),
+          'bowl',
+        ),
+      ).toHaveLength(0);
+      const bowls = many(0.8).flatMap((l) =>
+        l.things.flatMap((t) => (t.kind === 'bowl' ? [t] : [])),
+      );
+      expect(bowls.length).toBeGreaterThan(10);
+      expect(bowls.filter((b) => b.contents !== null).length).toBeGreaterThan(bowls.length / 2);
+      for (const bowl of bowls) {
+        expect(bowl.contents === null || BOWL_FILLINGS.includes(bowl.contents)).toBe(true);
+        expect(bowl.cutlery.every((c) => c.kind === 'spoon')).toBe(true);
+      }
+    });
+
+    it('serves each plate its own way, and leaves mugs part drunk', () => {
+      const plates = platesOf(many(1).slice(0, 60));
+      expect(new Set(plates.map((p) => p.food.map((f) => f.kind).join())).size).toBeGreaterThan(10);
+      const fills = many(1)
+        .slice(0, 60)
+        .flatMap((l) => l.things.flatMap((t) => (t.kind === 'mug' ? [t.fill] : [])));
+      expect(fills.filter((f) => f < 1).length).toBeGreaterThan(fills.length * 0.4);
+    });
+
+    it('puts more on the table than was laid', () => {
+      const count = (messiness: number) =>
+        many(messiness, { width: 6, height: 4 })
+          .slice(0, 30)
+          .reduce((n, l) => n + l.things.length, 0);
+      expect(count(1)).toBeGreaterThan(count(0));
+    });
+
+    it('moves the chandelier off the middle and turns it', () => {
+      const chandeliers = SEEDS.slice(0, 20).map((seed) => at(1, { lighting: 'chandelier' }, seed));
+      expect(chandeliers.some((l) => Math.abs(l.chandelier!.x - l.w / 2) > 5)).toBe(true);
+      expect(chandeliers.some((l) => l.chandelier!.angle > 0.5)).toBe(true);
+    });
+  });
+
+  describe('corners', () => {
+    const corners = (messiness: number) =>
+      SEEDS.map((seed) => tableLayout(table({ messiness }), seed).corner);
+
+    it('may be rounded on a neat table, less often and less the messier, and are square from 0.2 on', () => {
+      const neat = corners(0);
+      const tidy = corners(0.1);
+      expect(neat.every((c) => c > 0)).toBe(true);
+      expect(tidy.some((c) => c === 0)).toBe(true);
+      expect(tidy.some((c) => c > 0)).toBe(true);
+      expect(Math.max(...tidy)).toBeLessThan(Math.max(...neat));
+      expect(tidy.filter((c) => c > 0).length).toBeLessThan(neat.length);
+      for (const messiness of [0.2, 0.5, 1]) {
+        expect(corners(messiness).every((c) => c === 0)).toBe(true);
+      }
+    });
+
+    it('are drawn as the layout has them', () => {
+      for (const messiness of [0, 0.5]) {
+        const settings = table({ messiness });
+        const { ctx, calls } = recordingContext(2 * PX_PER_SQUARE, PX_PER_SQUARE);
+        TABLES.draw(ctx, settings, 5);
+        const radii = calls.filter((c) => c.name === 'roundRect').map((c) => c.args[4]);
+        expect(radii).toContain(tableLayout(settings, 5).corner);
+      }
+    });
+  });
+
+  describe('cloth', () => {
+    it('is a checkbox, off by default, and a cloth once saved by its color still shows', () => {
+      expect(TABLES.fields.find((f) => f.key === 'cloth')?.type).toBe('checkbox');
+      expect(TABLES.defaults['cloth']).toBe(false);
+      expect(tableLayout(table(), 1).cloth).toBeNull();
+      expect(tableLayout(table({ cloth: true }), 1).cloth).not.toBeNull();
+      expect(tableLayout(table({ cloth: 'red' }), 1).cloth).not.toBeNull();
+      expect(tableLayout(table({ cloth: 'none' }), 1).cloth).toBeNull();
+    });
+
+    it('comes in any color with the design, darker the messier, never white past 0.3', () => {
+      const picks = Array.from({ length: 60 }, (_, i) => i / 60);
+      const white = (mess: number) =>
+        picks.some((pick) => clothColor(mess, pick) === shade(CLOTH_COLORS[0], -0.5 * mess));
+      expect(white(0)).toBe(true);
+      expect(white(0.3)).toBe(true);
+      expect(white(0.31)).toBe(false);
+      expect(white(1)).toBe(false);
+      expect(brightness(clothColor(0.8, 0.5))).toBeLessThan(brightness(clothColor(0.4, 0.5)));
+      const colors = new Set(SEEDS.map((seed) => tableLayout(table({ cloth: true }), seed).cloth));
+      expect(colors.size).toBeGreaterThan(3);
+    });
+  });
+
+  describe('benches', () => {
+    it('take the place of two or three chairs on a side, only from half messy on', () => {
+      const layouts = (messiness: number) => many(messiness, { things: false });
+      expect(layouts(0.49).every((l) => l.benches.length === 0)).toBe(true);
+      const benched = layouts(0.8).filter((l) => l.benches.length > 0);
+      expect(benched.length).toBeGreaterThan(SEEDS.length / 2);
+      for (const l of benched) {
+        // The chairs and benches together take every place once.
+        const spans = l.benches.map((b) => Math.round((b.length - 0.9 * 0.3 * PX_PER_SQUARE) / 1));
+        expect(spans.every((s) => s > 0)).toBe(true);
+        expect(l.seats.length).toBeLessThan(l.places.length);
+      }
+      const lengths = new Set(benched.flatMap((l) => l.benches.map((b) => Math.round(b.length))));
+      expect(lengths.size).toBeGreaterThan(1);
+      expect(many(1).filter((l) => l.benches.length > 0).length).toBeGreaterThan(
+        many(0.55).filter((l) => l.benches.length > 0).length,
+      );
+    });
+
+    it('run along one side, two or three places long', () => {
+      const places = tablePlaces(
+        3.6 * PX_PER_SQUARE,
+        2.6 * PX_PER_SQUARE,
+        0.3 * PX_PER_SQUARE + 9.8,
+        false,
+      );
+      for (const seed of SEEDS) {
+        for (const run of benchRuns(places, 1, random(seed))) {
+          expect([2, 3]).toContain(run.length);
+          expect(new Set(run.map((i) => places[i].side)).size).toBe(1);
+          expect(run.every((i, k) => k === 0 || i === run[k - 1] + 1)).toBe(true);
+        }
+      }
+      expect(benchRuns(places, 0.4, random(1))).toEqual([]);
+    });
+
+    it('are not put at a round table', () => {
+      expect(many(1, { shape: 'round' }).every((l) => l.benches.length === 0)).toBe(true);
+    });
+  });
+
+  it('keeps the places the same for chairs and settings, round the rim of a round table', () => {
+    const places = tablePlaces(504, 504, 84 + 29.4, true);
+    expect(places.length).toBeGreaterThanOrEqual(3);
+    for (const p of places) {
+      expect(Math.hypot(p.x - 252, p.y - 252)).toBeCloseTo(252 - (84 + 29.4 - 21));
+    }
+    expect(places[0].y).toBeLessThan(252);
   });
 });

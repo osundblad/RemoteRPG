@@ -6,14 +6,17 @@ import { random } from '../objects/noise';
 import {
   Field,
   GeneratorId,
+  numberSetting,
   ObjectGenerator,
   SettingValue,
   Settings,
+  SliderField,
 } from '../objects/object-generator';
 import { BuildingDesign, designText, rooms } from '../objects/building-design';
 import { BuildingDesigner } from '../objects/building-designer';
 import { designFromGenerated, designOf, WALLS } from '../objects/buildings';
 import { DetailSlider } from '../objects/detail-slider';
+import { UprightSlider } from '../objects/upright-slider';
 import { ObjectPreview } from '../objects/object-preview';
 import { ObjectRenderer } from '../objects/object-renderer';
 import {
@@ -116,7 +119,15 @@ export function usable(saved: Partial<Saved>): Partial<Saved> {
  */
 @Component({
   selector: 'app-object-generator-page',
-  imports: [PageHeader, DetailSlider, ObjectPreview, Icon, RouterLink, BuildingDesigner],
+  imports: [
+    PageHeader,
+    DetailSlider,
+    UprightSlider,
+    ObjectPreview,
+    Icon,
+    RouterLink,
+    BuildingDesigner,
+  ],
   template: `
     <main class="page">
       <app-page-header
@@ -225,11 +236,26 @@ export function usable(saved: Partial<Saved>): Partial<Saved> {
             }
 
             <div class="preview">
-              <app-detail-slider
-                [levels]="generator().detailLevels ?? 1"
-                [value]="shownDetail()"
-                (valueChange)="setDetail($event)"
-              />
+              @if ((generator().detailLevels ?? 1) > 1) {
+                <app-detail-slider
+                  [levels]="generator().detailLevels ?? 1"
+                  [value]="shownDetail()"
+                  (valueChange)="setDetail($event)"
+                />
+              }
+              @for (field of sliderFields(); track field.key) {
+                <app-upright-slider
+                  [name]="field.key"
+                  [label]="field.label"
+                  [min]="field.min"
+                  [max]="field.max"
+                  [value]="sliderValue(field)"
+                  [top]="field.top"
+                  [bottom]="field.bottom"
+                  [hint]="field.title ?? ''"
+                  (valueChange)="set(field, $event)"
+                />
+              }
               <div class="picture">
                 <app-object-preview [item]="current()" [size]="360" />
                 <p class="hint">{{ sizeText(current()) }}</p>
@@ -460,6 +486,10 @@ export class ObjectGeneratorPage {
   protected readonly visibleFields = computed(() =>
     this.generator().fields.filter((field) => !field.showIf || field.showIf(this.settings())),
   );
+  /** The chosen generator's sliders, shown beside the preview rather than among the other settings. */
+  protected readonly sliderFields = computed(() =>
+    this.visibleFields().filter((field): field is SliderField => field.type === 'slider'),
+  );
   /** The building drawn in the designer, when the Buildings tab has one. */
   protected readonly design = computed(() =>
     this.generatorId() === 'building' ? designOf(this.settings()) : null,
@@ -627,6 +657,11 @@ export class ObjectGeneratorPage {
 
   protected options(field: Field) {
     return field.type === 'select' ? field.options : [];
+  }
+
+  /** Where a slider stands: its setting within its ends. */
+  protected sliderValue(field: SliderField): number {
+    return numberSetting(this.generator(), field.key, this.settings());
   }
 
   protected bounds(field: Field) {
