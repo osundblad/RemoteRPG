@@ -154,11 +154,11 @@ export function usable(saved: Partial<Saved>): Partial<Saved> {
             @for (credit of credits; track credit.name) {
               <li>
                 <a [href]="credit.url" target="_blank" rel="noopener">{{ credit.name }}</a>
-                <span class="licence">{{ credit.licence }}</span>
                 <p>{{ credit.use }}</p>
                 <a class="source" [href]="credit.url" target="_blank" rel="noopener">{{
                   credit.url
                 }}</a>
+                <span class="licence">{{ credit.licence }}</span>
               </li>
             }
           </ul>
@@ -480,12 +480,14 @@ export function usable(saved: Partial<Saved>): Partial<Saved> {
       .credits li p {
         margin: var(--space-2xs) 0;
       }
+      /* The name alone on the first line; the repository and, under it, the licence after the description. */
       .credits li a.source {
+        display: block;
         font-weight: normal;
         font-size: var(--text-sm);
       }
-      .licence {
-        margin-left: var(--space-sm);
+      .credits .licence {
+        display: block;
         font-size: var(--text-sm);
         color: var(--muted);
       }

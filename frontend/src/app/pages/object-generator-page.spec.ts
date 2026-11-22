@@ -119,6 +119,9 @@ describe('ObjectGeneratorPage', () => {
       ]);
       expect(sources.every((a) => a.target === '_blank' && a.rel === 'noopener')).toBe(true);
       expect(dialog.textContent).toContain('MIT, © 2024 Daniel Greenheck');
+      // Each entry: its name first, alone, and its licence last, under the repository.
+      const parts = [...dialog.querySelector('li')!.children].map((c) => c.className || c.tagName);
+      expect(parts).toEqual(['A', 'P', 'source', 'licence']);
       expect(dialog.textContent).toContain('MIT, Eric Arnebäck');
       expect(dialog.querySelector('a[href="#/about"]')).not.toBeNull();
 
