@@ -563,13 +563,14 @@ describe('beds', () => {
     expect(widths[2]).toBeCloseTo(hairs[0].width * 0.6);
   });
 
-  it('lets a fur reach past a framed bed by a fifteenth of a square at most, a pallet or bedroll as far as it falls', () => {
+  it("folds a fur over a framed bed's edge a fifteenth of a square past it, a pallet's or bedroll's lies as it falls", () => {
     /** How far past the bed the fur's hairs reach, at most, wherever it has slipped to and however turned. */
     const past = (b: Bed) => {
       const parts = bedParts(b);
       const skin = parts.find((p) => p.outline === 'pelt')!;
       const fur = parts.find((p) => p.material === 'fur')!;
       expect(fur.move).toEqual(skin.move);
+      expect(fur.clip).toEqual(skin.clip);
       const { dx, dy, turn, pivot } = fur.move!;
       let most = -Infinity;
       for (const h of fur.strands!) {
@@ -581,9 +582,9 @@ describe('beds', () => {
           most = Math.max(most, -x, -y, x - b.width, y - b.height);
         }
       }
-      return most;
+      return { most, clip: fur.clip };
     };
-    let reachesPast = false;
+    let folded = false;
     for (const kind of Object.keys(BED_KINDS) as BedKind[]) {
       for (const seed of SEEDS.slice(0, 6)) {
         for (const [messiness, furSize] of [
@@ -593,26 +594,55 @@ describe('beds', () => {
           [1, 2.4],
         ]) {
           const b = bed(kind, { fur: true, messiness, furLength: 1, furSize }, seed);
-          const most = past(b);
+          const { most, clip } = past(b);
           const label = `${kind} ${seed} ${messiness} ${furSize}`;
           if (FRAMED.includes(kind)) {
-            expect(most, label).toBeLessThanOrEqual(FUR_OVER);
+            // Seen no further than a little past the bed: beyond, it hangs down over the edge.
+            expect(clip, label).toEqual({
+              x: -FUR_OVER,
+              y: -FUR_OVER,
+              w: b.width + 2 * FUR_OVER,
+              h: b.height + 2 * FUR_OVER,
+            });
             expect(b.pad).toBe(FUR_OVER);
-            reachesPast ||= most > 1;
+            folded ||= most > FUR_OVER;
           } else {
-            // Within its picture, grown round it as far as it may reach.
+            // Lying round it as far as it reaches, within its picture, grown round it to hold it.
+            expect(clip, label).toBeUndefined();
             expect(most, label).toBeLessThanOrEqual(b.pad!);
           }
         }
       }
     }
-    // Over the edge here and there, its own shape, not its box, kept within.
-    expect(reachesPast).toBe(true);
-    // A bed without a fur keeps its picture.
+    // A large one folds over the edge.
+    expect(folded).toBe(true);
     expect(bed('doubleBed', { fur: false }).pad).toBe(0);
+    // Folded where the picture is, before it is turned.
+    const b = bed('singleBed', { fur: true, furSize: 2.4, messiness: 0.5 });
+    const { ctx, calls } = recordingContext(200, 400);
+    drawParts(
+      ctx,
+      b,
+      bedParts(b).filter((p) => p.material === 'fur'),
+    );
+    const clipAt = calls.findIndex((c) => c.name === 'clip');
+    expect(clipAt).toBeGreaterThan(-1);
+    expect(calls.findIndex((c) => c.name === 'rotate')).toBeGreaterThan(clipAt);
   });
 
-  it('grows the fur up to 2.4 times as long and wide: on a framed bed as far as it has room, on a pallet or bedroll all of it', () => {
+  it("turns a fur as it was thrown, whatever its size and the bed's", () => {
+    for (const kind of Object.keys(BED_KINDS) as BedKind[]) {
+      for (const seed of SEEDS.slice(0, 8)) {
+        const turn = (furSize: number) =>
+          bedParts(bed(kind, { fur: true, furSize, messiness: 0 }, seed)).find(
+            (p) => p.material === 'fur',
+          )!.move!.turn;
+        expect(turn(2.4), `${kind} ${seed}`).toBe(turn(1));
+      }
+    }
+  });
+
+  it('grows the fur up to 2.4 times as long and wide, on any bed', () => {
     const area = (kind: BedKind, furSize: number) =>
       SEEDS.slice(0, 12).reduce((sum, seed) => {
         const fur = bedParts(bed(kind, { fur: true, furSize }, seed)).find(
@@ -620,12 +650,8 @@ describe('beds', () => {
         )!;
         return sum + boxOf(fur.shape).w * boxOf(fur.shape).h;
       }, 0);
-    for (const kind of ['singleBed', 'doubleBed', 'fourPoster'] as BedKind[]) {
-      expect(area(kind, 1.5), kind).toBeGreaterThan(area(kind, 1) * 1.3);
-      expect(area(kind, 2), kind).toBeGreaterThan(area(kind, 1.5) * 1.2);
-      expect(area(kind, 2.4), kind).toBeLessThanOrEqual(area(kind, 1) * 2.4 ** 2);
-    }
-    for (const kind of ['pallet', 'bedroll'] as BedKind[]) {
+    // However large, on any bed: what reaches past a framed bed folds over its edge.
+    for (const kind of Object.keys(BED_KINDS) as BedKind[]) {
       expect(area(kind, 2.4) / area(kind, 1), kind).toBeCloseTo(2.4 ** 2, 6);
     }
     expect(FURNITURE.defaults['furSize']).toBe(1);

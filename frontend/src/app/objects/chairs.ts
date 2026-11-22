@@ -184,6 +184,11 @@ export interface Part {
   strands?: Strand[];
   /** Moved and turned about {@code pivot}, as a broken part lies. */
   move?: { dx: number; dy: number; turn: number; pivot: Point };
+  /**
+   * Seen only within this box of the picture, however it is moved: beyond it, it hangs down out of sight (as a fur
+   * folds over a bed's edge).
+   */
+  clip?: { x: number; y: number; w: number; h: number };
 }
 
 /** A straw or a hair: from one end to the other, perhaps bent at a point between, its width in pixels and its shade (-1 to 1). */
@@ -837,6 +842,11 @@ export function drawParts(ctx: CanvasRenderingContext2D, c: PartLook, unsorted: 
     const box = boxOf(part.shape);
     const middle = middleOf(part.shape);
     ctx.save();
+    if (part.clip) {
+      ctx.beginPath();
+      ctx.rect(part.clip.x, part.clip.y, part.clip.w, part.clip.h);
+      ctx.clip();
+    }
     if (part.move) {
       const { pivot, dx, dy, turn } = part.move;
       ctx.translate(pivot.x + dx, pivot.y + dy);

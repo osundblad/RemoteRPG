@@ -551,116 +551,60 @@ export function bedParts(b: Bed): Part[] {
     );
   }
   if (b.fur) {
-    // A pelt laid anywhere on the foot half of the bed, turned any way, its neck pointing wherever; its hairs reach a
-    // little past it. On a framed bed it may reach over the frame and past the bed's edge by a little (FUR_OVER), as
-    // far as its own shape (not its box) reaches turned as it lies: a larger one turns to lie along the bed where it
-    // would not fit, and is made smaller where it still would not. A pallet's or a bedroll's lies as it falls, the
-    // picture grown to hold it (see furPad).
+    // A pelt laid anywhere on the foot half of the bed, turned any way, its neck pointing wherever, as large as it is;
+    // its hairs reach a little past it. On a framed bed, what reaches further past its edge than a little (FUR_OVER)
+    // folds down over it, out of sight; a pallet's or a bedroll's lies on the floor round it, the picture grown to
+    // hold it (see furPad).
     const place = random(b.seed ^ 0x51f15e3d);
-    // How far past its pelt a hair may reach.
-    const reach = hairLength(b.furLength) * 1.25;
     const size = Math.max(1, Math.min(FUR_LARGEST, b.furSize));
-    const grow = size - 1;
-    let w = area.w * between(place, 0.7, 0.95);
-    let h = Math.min(area.h * 0.55, w * 1.3);
-    w *= size;
-    h *= size;
-    const turned = between(place, -1, 1) * Math.PI;
-    const limited = framed;
-    const over = FUR_OVER;
-    const outline = peltOutline(w / 2, h / 2);
-    // How far it reaches each way from its middle, turned so, at its full size (hairs aside).
-    const extent = (angle: number) => {
-      const cos = Math.cos(angle);
-      const sin = Math.sin(angle);
-      const xs = outline.map((p) => p.x * cos - p.y * sin);
-      const ys = outline.map((p) => p.x * sin + p.y * cos);
-      return {
-        left: -Math.min(...xs),
-        right: Math.max(...xs),
-        top: -Math.min(...ys),
-        bottom: Math.max(...ys),
-      };
-    };
-    // How much of its size fits on the bed and a little past it, turned so.
-    const fitsAt = (angle: number) => {
-      if (!limited) {
-        return 1;
-      }
-      const e = extent(angle);
-      return Math.min(
-        1,
-        (W + 2 * over - 2 * reach) / (e.left + e.right),
-        (H + 2 * over - 2 * reach) / (e.top + e.bottom),
-      );
-    };
-    // Turned towards lying along the bed (or across it, if that fits better), as far as its size lets it.
-    let lying = turned;
-    if (grow > 0 && fitsAt(turned) < 1) {
-      const along = Math.round(turned / Math.PI) * Math.PI;
-      const across = (Math.round(turned / Math.PI - 0.5) + 0.5) * Math.PI;
-      const toward = fitsAt(along) >= fitsAt(across) ? along : across;
-      let best = turned;
-      for (let t = 0.25; t <= grow + 1e-9; t += 0.25) {
-        const angle = turned + (toward - turned) * Math.min(1, t);
-        if (fitsAt(angle) > fitsAt(best)) {
-          best = angle;
-        }
-        if (fitsAt(angle) >= 1) {
-          break;
-        }
-      }
-      lying = best;
-    }
-    const fits = fitsAt(lying);
-    w *= fits;
-    h *= fits;
-    // Its turned reach each way, hairs and all.
-    const e = extent(lying);
-    const left = e.left * fits + reach;
-    const right = e.right * fits + reach;
-    const top = e.top * fits + reach;
-    const bottom = e.bottom * fits + reach;
+    const w = area.w * between(place, 0.7, 0.95) * size;
+    const h = Math.min(area.h * 0.55, (w / size) * 1.3) * size;
+    const lying = between(place, -1, 1) * Math.PI;
     let cx: number;
     let cy: number;
-    if (limited) {
-      // Anywhere across the bed, and its middle on the foot half (or as far down as it can be).
-      const lo = -over + left;
-      const hi = W + over - right;
-      cx = (lo + hi) / 2 + Math.max(0, (hi - lo) / 2) * (2 * place() - 1);
-      const lowest = H + over - bottom;
-      const highest = Math.min(lowest, Math.max(-over + top, area.y + area.h * 0.55));
+    if (framed) {
+      // Anywhere across the bed and on its foot half, as far as it lies on the bed (and the little past it).
+      const reach = hairLength(b.furLength) * 1.25;
+      const outline = peltOutline(w / 2, h / 2);
+      const cos = Math.cos(lying);
+      const sin = Math.sin(lying);
+      const xs = outline.map((p) => p.x * cos - p.y * sin);
+      const ys = outline.map((p) => p.x * sin + p.y * cos);
+      const lo = Math.max(area.x, -FUR_OVER - Math.min(...xs) + reach);
+      const hi = Math.min(area.x + area.w, W + FUR_OVER - Math.max(...xs) - reach);
+      cx =
+        lo <= hi
+          ? lo + (hi - lo) * place()
+          : area.x + area.w / 2 + (2 * place() - 1) * area.w * 0.1;
+      const highest = area.y + area.h * 0.55;
+      const lowest = Math.max(
+        highest,
+        Math.min(area.y + area.h, H + FUR_OVER - Math.max(...ys) - reach),
+      );
       cy = highest + (lowest - highest) * place();
     } else {
       cx = area.x + area.w / 2 + area.w * 0.1 * (2 * place() - 1);
       cy = area.y + area.h * FUR_DOWN;
     }
     const box = { x: cx - w / 2, y: cy - h / 2, w, h };
-    // Slipping the messier the bed: on a framed bed no further than it may reach.
-    const swung =
+    // Slipping the messier the bed.
+    const slip =
       m > 0.05
         ? {
             dx: furSwing.side * m * 0.1 * W,
             dy: furSwing.down * m * 0.1 * 0.6 * H,
             turn: furSwing.turn * m * 0.3,
-            pivot: { x: cx, y: cy },
           }
         : undefined;
-    const slip =
-      swung && limited
-        ? withinPicture(
-            swung,
-            { x: cx - left + over, y: cy - top + over, w: left + right, h: top + bottom },
-            W + 2 * over,
-            H + 2 * over,
-          )
-        : swung;
     const move = {
       dx: slip?.dx ?? 0,
       dy: slip?.dy ?? 0,
       turn: lying + (slip?.turn ?? 0),
       pivot: { x: cx, y: cy },
     };
+    const clip = framed
+      ? { x: -FUR_OVER, y: -FUR_OVER, w: W + 2 * FUR_OVER, h: H + 2 * FUR_OVER }
+      : undefined;
     // The skin and the fur's dark undercoat, then the hairs over it.
     parts.push(
       cloth(
@@ -675,6 +619,7 @@ export function bedParts(b: Bed): Part[] {
           ragged: 0.3,
           rumple: 0.3,
           move,
+          clip,
         },
       ),
       {
@@ -686,6 +631,7 @@ export function bedParts(b: Bed): Part[] {
         cloth: b.furColor,
         strands: peltHairs(box, b.furColor, b.furLength, b.wear, m, b.seed),
         move: { ...move },
+        clip,
       },
     );
   }
