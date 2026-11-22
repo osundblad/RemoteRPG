@@ -158,24 +158,37 @@ export function usable(saved: Partial<Saved>): Partial<Saved> {
       @if (aboutOpen()) {
         <app-modal
           heading="About the object generator"
-          width="34rem"
+          width="52rem"
           (cancelled)="aboutOpen.set(false)"
         >
           <p>
             Some of the objects are made with open-source projects, ported to draw them from above:
           </p>
-          <ul class="credits">
-            @for (credit of credits; track credit.name) {
-              <li>
-                <a [href]="credit.url" target="_blank" rel="noopener">{{ credit.name }}</a>
-                <p>{{ credit.use }}</p>
-                <a class="source" [href]="credit.url" target="_blank" rel="noopener">{{
-                  credit.url
-                }}</a>
-                <span class="licence">{{ credit.licence }}</span>
-              </li>
-            }
-          </ul>
+          <table class="credits">
+            <thead>
+              <tr>
+                <th scope="col">Project</th>
+                <th scope="col">Used for</th>
+                <th scope="col">Source and licence</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (credit of credits; track credit.name) {
+                <tr>
+                  <th scope="row">
+                    <a [href]="credit.url" target="_blank" rel="noopener">{{ credit.name }}</a>
+                  </th>
+                  <td>{{ credit.use }}</td>
+                  <td>
+                    <a class="source" [href]="credit.url" target="_blank" rel="noopener">{{
+                      credit.url
+                    }}</a>
+                    <span class="licence">{{ credit.licence }}</span>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
           <p class="hint">
             What else RemoteRPG is made with is on its <a routerLink="/about">About</a> page.
           </p>
@@ -544,27 +557,38 @@ export function usable(saved: Partial<Saved>): Partial<Saved> {
         align-items: center;
         gap: var(--space-xs);
       }
+      /* The credits as a table: each project's name on one line, its use, then its repository over its licence;
+         every cell read from its top left. */
       .credits {
-        list-style: none;
-        padding: 0;
-        display: grid;
-        gap: var(--space-md);
+        width: 100%;
+        border-collapse: collapse;
+        font-size: var(--text-sm);
       }
-      .credits li a {
+      .credits th,
+      .credits td {
+        text-align: left;
+        vertical-align: top;
+        padding: var(--space-xs) var(--space-sm) var(--space-xs) 0;
+      }
+      .credits thead th {
+        color: var(--muted);
+        font-weight: normal;
+      }
+      .credits tbody tr {
+        border-top: 1px solid var(--border);
+      }
+      .credits tbody th {
+        white-space: nowrap;
+      }
+      .credits tbody th a {
         font-weight: 600;
       }
-      .credits li p {
-        margin: var(--space-2xs) 0;
-      }
-      /* The name alone on the first line; the repository and, under it, the licence after the description. */
-      .credits li a.source {
+      .credits a.source {
         display: block;
-        font-weight: normal;
-        font-size: var(--text-sm);
+        overflow-wrap: anywhere;
       }
       .credits .licence {
         display: block;
-        font-size: var(--text-sm);
         color: var(--muted);
       }
       /* A color picker as wide as the other fields, tall enough to show its color. */

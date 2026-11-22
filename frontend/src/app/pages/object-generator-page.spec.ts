@@ -233,9 +233,7 @@ describe('ObjectGeneratorPage', () => {
       click('About');
       const dialog = el.querySelector('[role=dialog]')!;
       expect(dialog.querySelector('h2')?.textContent).toBe('About the object generator');
-      const names = [...dialog.querySelectorAll('li > a:not(.source)')].map((a) =>
-        a.textContent?.trim(),
-      );
+      const names = [...dialog.querySelectorAll('tbody th a')].map((a) => a.textContent?.trim());
       expect(names).toEqual(['EZ-Tree', 'gl-rock', 'Material Maker']);
       const sources = [...dialog.querySelectorAll<HTMLAnchorElement>('a.source')];
       expect(sources.map((a) => a.textContent?.trim())).toEqual([
@@ -245,9 +243,13 @@ describe('ObjectGeneratorPage', () => {
       ]);
       expect(sources.every((a) => a.target === '_blank' && a.rel === 'noopener')).toBe(true);
       expect(dialog.textContent).toContain('MIT, © 2024 Daniel Greenheck');
-      // Each entry: its name first, alone, and its licence last, under the repository.
-      const parts = [...dialog.querySelector('li')!.children].map((c) => c.className || c.tagName);
-      expect(parts).toEqual(['A', 'P', 'source', 'licence']);
+      // A table: each row its name, its use, and its repository over its licence.
+      const headings = [...dialog.querySelectorAll('thead th')].map((th) => th.textContent?.trim());
+      expect(headings).toEqual(['Project', 'Used for', 'Source and licence']);
+      const cells = [...dialog.querySelector('tbody tr')!.children];
+      expect(cells.map((c) => c.tagName)).toEqual(['TH', 'TD', 'TD']);
+      expect(cells[1].textContent).toContain('How the trees grow');
+      expect([...cells[2].children].map((c) => c.className)).toEqual(['source', 'licence']);
       expect(dialog.textContent).toContain('MIT, Eric Arnebäck');
       expect(dialog.textContent).toContain('© 2013 Inigo Quilez');
       expect(dialog.querySelector('a[href="#/about"]')).not.toBeNull();
