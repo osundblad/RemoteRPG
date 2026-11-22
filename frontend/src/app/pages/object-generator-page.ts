@@ -442,7 +442,7 @@ export function usable(saved: Partial<Saved>): Partial<Saved> {
       .set {
         flex: 1 1 300px;
       }
-      /* Nine tabs in a narrow column: smaller than elsewhere, to fit on one line (two in a wider font). */
+      /* Ten tabs in a narrow column: smaller than elsewhere, to fit on one line (two in a wider font). */
       .tabs {
         flex-wrap: wrap;
         margin-bottom: var(--space-md);

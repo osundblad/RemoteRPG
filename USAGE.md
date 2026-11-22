@@ -809,7 +809,7 @@ campaign. The players never see them.
 ## Object generator
 
 The **Object generator** page (linked at the bottom of the front page, and from the Objects panel) makes map objects
-at random: trees (also grown with EZ-Tree's controls), stones, ponds, pools, tables, statues, buildings and effects. Anyone can use it, in a campaign or not; it draws in the browser and
+at random: trees (also grown with EZ-Tree's controls), stones, ponds, pools, tables, furniture, statues, buildings and effects. Anyone can use it, in a campaign or not; it draws in the browser and
 stores nothing on the server. Its settings and the set being made are remembered in the browser. Its **About** button
 (top right) credits the open-source projects its trees and stones are ported from, EZ-Tree and gl-rock.
 
@@ -870,6 +870,13 @@ stores nothing on the server. Its settings and the set being made are remembered
       up to five), cloths darker (and none white past 0.3), square corners (from 0.2), benches in place of two or
       three chairs (from half way, at rectangular tables), chairs knocked over (past half way) and even broken
       (from 0.8).
+  - **Furniture:** so far carpets, drawn from above as matte cloth whose colour varies with its soft folds and weave.
+    Rectangular or round (width and length in squares; a round one's width is its size), its outline uneven, more so
+    towards **Worn** on the **Edges** slider; **Unevenness** from **Flat** to **Rumpled**. A colour (red, wine, rust,
+    ochre, gold, olive, green, teal, blue, navy, purple, brown, grey, cream or black), and a pattern that follows the
+    carpet's shape: one colour, a **border** at the edge (its width wavers a little), a **band** a little inside the
+    edge, or both, in a colour of their own. A rectangular one may have a **fringe** on its two short ends: many thin
+    strands, each bent its own way, crossing one another, in a colour of their own.
   - **Statues**, seen from above and facing down: figures standing up (a warrior with a sword, spear, mace or axe,
     chosen or at random, and a kite or round shield; a knight resting on a greatsword; a mage with a staff; a priest
     with a book; a king with crown and sceptre; an angel), a bust, a giant face or hooded face lying flat (sometimes
