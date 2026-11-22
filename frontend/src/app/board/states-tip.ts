@@ -145,7 +145,7 @@ export interface TipAnchor {
       white-space: nowrap;
     }
     /*
-     * The states' own colours, not the app's: their icons in the light purple of states (the badges on the board are
+     * The states' own colors, not the app's: their icons in the light purple of states (the badges on the board are
      * purple too), weapons in steel grey, and the turns left in the yellow of the badges' numbers.
      */
     app-icon {

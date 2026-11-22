@@ -203,7 +203,7 @@ const FIELDS: readonly Field[] = [
     key: 'leafColor',
     label: 'Leaves',
     type: 'color',
-    title: 'The colour of the leaves, lit and shaded from it',
+    title: 'The color of the leaves, lit and shaded from it',
     showIf: (s) => s['scheme'] === 'custom',
   },
   {
@@ -455,18 +455,18 @@ function thinned(options: TreeOptions): TreeOptions {
   };
 }
 
-/** The colours of a tree with the settings: a season's, or the leaves' and bark's own. */
+/** The colors of a tree with the settings: a season's, or the leaves' and bark's own. */
 export function ezScheme(settings: Settings): Scheme {
   const chosen = text(settings, 'scheme', 'summer');
   if (chosen === 'custom') {
-    const leaves = colour(settings, 'leafColor', '#4a7a32');
+    const leaves = color(settings, 'leafColor', '#4a7a32');
     return {
       dark: shade(leaves, -0.45),
       base: leaves,
       light: shade(leaves, 0.3),
       ink: shade(leaves, -0.65),
       accent: null,
-      bark: colour(settings, 'barkColor', '#6b5240'),
+      bark: color(settings, 'barkColor', '#6b5240'),
     };
   }
   const scheme = TREE_SCHEMES[chosen] ?? TREE_SCHEMES['summer'];
@@ -474,8 +474,8 @@ export function ezScheme(settings: Settings): Scheme {
   return schemeFor(scheme, text(settings, 'leafType') === 'pine' ? 'pine' : 'leafy');
 }
 
-/** The setting as a {@code #rrggbb} colour, or {@code otherwise}. */
-function colour(settings: Settings, key: string, otherwise: string): string {
+/** The setting as a {@code #rrggbb} color, or {@code otherwise}. */
+function color(settings: Settings, key: string, otherwise: string): string {
   const value = text(settings, key);
   return /^#[0-9a-f]{6}$/i.test(value) ? value : otherwise;
 }

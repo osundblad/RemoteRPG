@@ -22,7 +22,7 @@ export class BoardFollowing {
   private readonly store = inject(BoardStore);
   private readonly tableCommands = inject(TableCommands);
 
-  /** Maps pinged lately while another one was shown, with the pinger's colour; their tabs blink for a while. */
+  /** Maps pinged lately while another one was shown, with the pinger's color; their tabs blink for a while. */
   readonly pingedMaps = signal<ReadonlyMap<string, string>>(new Map());
   private readonly pingedTimers = new Map<string, ReturnType<typeof setTimeout>>();
 

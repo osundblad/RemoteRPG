@@ -11,7 +11,16 @@ import {
 import { Carpet, CarpetPattern, CLOTH, drawCarpet, LEATHERS } from './carpets';
 import { Chair, CHAIR_KINDS, ChairKind, drawChair, MATERIALS, paintChance, PAINTS } from './chairs';
 import { random } from './noise';
-import { Bed, BED_KINDS, BedKind, bedPatternChance, drawBed, FRAMED, FURS } from './beds';
+import {
+  Bed,
+  BED_KINDS,
+  BedKind,
+  bedPatternChance,
+  drawBed,
+  FRAMED,
+  FUR_COLORS,
+  FURS,
+} from './beds';
 
 export * from './carpets';
 
@@ -207,7 +216,7 @@ export const FURNITURE: ObjectGenerator = {
     },
     {
       key: 'color',
-      label: 'Colour',
+      label: 'Color',
       title: "A carpet's, a cushion's or a blanket's",
       type: 'select',
       options: CLOTH_OPTIONS,
@@ -218,7 +227,7 @@ export const FURNITURE: ObjectGenerator = {
     {
       key: 'leatherColor',
       label: 'Leather',
-      title: "The leather's colour",
+      title: "The leather's color",
       type: 'select',
       options: LEATHER_OPTIONS,
       showIf: isLeather,
@@ -228,7 +237,7 @@ export const FURNITURE: ObjectGenerator = {
       label: 'Pattern',
       type: 'select',
       options: [
-        { value: 'plain', label: 'One colour' },
+        { value: 'plain', label: 'One color' },
         { value: 'border', label: 'Border' },
         { value: 'band', label: 'Band inside the edge' },
         { value: 'both', label: 'Border and band' },
@@ -244,7 +253,7 @@ export const FURNITURE: ObjectGenerator = {
       type: 'select',
       options: [
         { value: 'chance', label: 'Pattern by chance' },
-        { value: 'plain', label: 'One colour' },
+        { value: 'plain', label: 'One color' },
         { value: 'border', label: 'Border' },
         { value: 'band', label: 'Band inside the edge' },
         { value: 'both', label: 'Border and band' },
@@ -254,7 +263,7 @@ export const FURNITURE: ObjectGenerator = {
     },
     {
       key: 'patternColor',
-      label: 'Pattern colour',
+      label: 'Pattern color',
       type: 'select',
       options: CLOTH_OPTIONS,
       showIf: hasPattern,
@@ -297,7 +306,7 @@ export const FURNITURE: ObjectGenerator = {
     },
     {
       key: 'fringeColor',
-      label: 'Fringe colour',
+      label: 'Fringe color',
       type: 'select',
       options: CLOTH_OPTIONS,
       showIf: (s) => isRect(s) && flag(s, 'fringe'),
@@ -326,6 +335,30 @@ export const FURNITURE: ObjectGenerator = {
       title: 'A pelt across the foot of the bed',
       type: 'checkbox',
       showIf: hasPillows,
+    },
+    {
+      key: 'furColor',
+      label: 'Fur color',
+      title:
+        "The pelt's color, its hairs each a little lighter or darker: left to chance, or chosen",
+      type: 'select',
+      options: [
+        { value: 'chance', label: 'By chance' },
+        ...Object.entries(FUR_COLORS).map(([value, f]) => ({ value, label: f.label })),
+      ],
+      showIf: (s) => hasPillows(s) && flag(s, 'fur'),
+    },
+    {
+      key: 'furSize',
+      label: 'Fur size',
+      title:
+        'How large the pelt is: as it lies on the foot half, up to twice as long and wide (room allowing)',
+      type: 'slider',
+      min: 1,
+      max: 2,
+      bottom: 'Normal',
+      top: 'Double',
+      showIf: (s) => hasPillows(s) && flag(s, 'fur'),
     },
     {
       key: 'furLength',
@@ -434,6 +467,8 @@ export const FURNITURE: ObjectGenerator = {
     blanketPattern: 'chance',
     sheet: true,
     fur: false,
+    furColor: 'chance',
+    furSize: 1,
     furLength: 1,
     upholstery: 'cloth',
     leatherColor: 'saddle',
@@ -593,10 +628,10 @@ export function bedOf(settings: Settings, seed: number): Bed {
   const framed = FRAMED.includes(kind);
   const main = clothOf(settings, 'color', 'red');
   const chosen = text(settings, 'blanketPattern', 'chance');
-  // Left to chance: a pattern now and then (see bedPatternChance), of a kind, colour and widths of its own.
+  // Left to chance: a pattern now and then (see bedPatternChance), of a kind, color and widths of its own.
   const pick = random(seed ^ 0x6a09e667);
   const patterns: CarpetPattern[] = ['border', 'band', 'both'];
-  const colours = Object.values(CLOTH)
+  const colors = Object.values(CLOTH)
     .map((c) => c.color)
     .filter((c) => c !== main);
   const byChance = pick() < bedPatternChance(kind);
@@ -625,7 +660,7 @@ export function bedOf(settings: Settings, seed: number): Bed {
     seed,
     pattern,
     patternColor: chance
-      ? colours[Math.floor(pick() * colours.length)]
+      ? colors[Math.floor(pick() * colors.length)]
       : clothOf(settings, 'patternColor', 'gold'),
     borderWidth: chance ? 0.04 + pick() * 0.06 : n('borderWidth'),
     bandInset: chance ? 0.08 + pick() * 0.08 : n('bandInset'),
@@ -634,7 +669,10 @@ export function bedOf(settings: Settings, seed: number): Bed {
     blanket: chosen !== 'none',
     sheet: framed && flag(settings, 'sheet'),
     fur: flag(settings, 'fur'),
-    furColor: FURS[Math.floor(random(seed ^ 0x1234567)() * FURS.length)],
+    furColor:
+      FUR_COLORS[text(settings, 'furColor', 'chance')]?.color ??
+      FURS[Math.floor(random(seed ^ 0x1234567)() * FURS.length)],
+    furSize: n('furSize'),
     furLength: n('furLength'),
     canopy: flag(settings, 'canopy'),
     messiness: n('messiness'),

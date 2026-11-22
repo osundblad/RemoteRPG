@@ -1,7 +1,7 @@
 import { between, random, wholeBetween } from './noise';
 import { mixColors, shade } from './object-generator';
 
-/** The colour schemes of trees and bushes, shared by both levels of detail (trees.ts, trees-classic.ts). */
+/** The color schemes of trees and bushes, shared by both levels of detail (trees.ts, trees-classic.ts). */
 
 /** The colors of a tree's leaves in a season or setting. */
 export interface Scheme {
@@ -60,7 +60,7 @@ export const TREE_SCHEMES: Record<string, Scheme> = {
   },
 };
 
-/** A colour of leaves with its shades: the shaded underside, the middle, and the lit tops. */
+/** A color of leaves with its shades: the shaded underside, the middle, and the lit tops. */
 export interface Tone {
   dark: string;
   base: string;
@@ -68,7 +68,7 @@ export interface Tone {
 }
 
 /**
- * The colours autumn leaves turn, as templates each tree varies: a green a little darker than summer's (leaves not
+ * The colors autumn leaves turn, as templates each tree varies: a green a little darker than summer's (leaves not
  * yet turned), yellow, orange and red.
  */
 export const AUTUMN_TONES: readonly Tone[] = [
@@ -78,14 +78,14 @@ export const AUTUMN_TONES: readonly Tone[] = [
   { dark: '#5c1610', base: '#9a2a1c', light: '#e0623c' },
 ];
 
-/** The green among {@link AUTUMN_TONES}: never a tree's only colour. */
+/** The green among {@link AUTUMN_TONES}: never a tree's only color. */
 const STILL_GREEN = 0;
 
 /** Each template's neighbours, which its nuances lean towards: green and yellow, yellow and orange, orange and red. */
 const NEIGHBOURS: readonly (readonly number[])[] = [[1], [0, 2], [1, 3], [2]];
 
 /**
- * The base colours of an autumn tree's leaves, as indexes into {@link AUTUMN_TONES}, by the tree's seed: one or two of
+ * The base colors of an autumn tree's leaves, as indexes into {@link AUTUMN_TONES}, by the tree's seed: one or two of
  * them, never the green alone.
  */
 export function autumnPicks(seed: number): number[] {
@@ -101,7 +101,7 @@ export function autumnPicks(seed: number): number[] {
 }
 
 /**
- * Matte leaves: the lit tops only a little brighter than the middle colour (bright tops looked like metal), the
+ * Matte leaves: the lit tops only a little brighter than the middle color (bright tops looked like metal), the
  * shaded hollows a little less dark.
  */
 const matte = (tone: Tone): Tone => ({
@@ -111,9 +111,9 @@ const matte = (tone: Tone): Tone => ({
 });
 
 /**
- * The nuances of an autumn tree's base colours (see {@link autumnPicks}): each base varied for the tree (a little
- * lighter or darker, leaning a little towards another colour), then one to four nuances of it, lighter or darker and
- * leaning towards a neighbouring colour; all matte.
+ * The nuances of an autumn tree's base colors (see {@link autumnPicks}): each base varied for the tree (a little
+ * lighter or darker, leaning a little towards another color), then one to four nuances of it, lighter or darker and
+ * leaning towards a neighbouring color; all matte.
  */
 export function autumnNuances(seed: number): Tone[][] {
   const rand = random(seed ^ 0x3c6ef372);
@@ -142,12 +142,12 @@ export function autumnNuances(seed: number): Tone[][] {
   });
 }
 
-/** Each base colour's share of the clumps, the same whatever its number of nuances: 12 is a multiple of 1 to 4. */
+/** Each base color's share of the clumps, the same whatever its number of nuances: 12 is a multiple of 1 to 4. */
 const SHARE = 12;
 
 /**
- * The colours an autumn tree's clumps of leaves take, one each (see {@link autumnNuances}): every nuance repeated so
- * that each base colour has as many clumps as the other, whatever its number of nuances.
+ * The colors an autumn tree's clumps of leaves take, one each (see {@link autumnNuances}): every nuance repeated so
+ * that each base color has as many clumps as the other, whatever its number of nuances.
  */
 export function autumnTones(seed: number): Tone[] {
   return autumnNuances(seed).flatMap((nuances) =>
@@ -156,7 +156,7 @@ export function autumnTones(seed: number): Tone[] {
 }
 
 /**
- * The colours a tree's clumps of leaves take, one each: several in autumn (see {@link autumnTones}), otherwise none
+ * The colors a tree's clumps of leaves take, one each: several in autumn (see {@link autumnTones}), otherwise none
  * apart from the scheme's own.
  */
 export function leafTones(scheme: Scheme, seed: number): Tone[] | null {
@@ -173,7 +173,7 @@ const AUTUMN_PINE: Scheme = {
   bark: TREE_SCHEMES['autumn'].bark,
 };
 
-/** The colours of a tree of {@code type} in a scheme: as the scheme has them, but an evergreen pine does not turn in autumn. */
+/** The colors of a tree of {@code type} in a scheme: as the scheme has them, but an evergreen pine does not turn in autumn. */
 export function schemeFor(scheme: Scheme, type: string): Scheme {
   return type === 'pine' && scheme === TREE_SCHEMES['autumn'] ? AUTUMN_PINE : scheme;
 }

@@ -83,7 +83,7 @@ export class Stepper {
   readonly more = input.required<string>();
   /** The name of the value shown when no content is given, e.g. "Experience in Dodge". */
   readonly label = input<string | null>(null);
-  /** Sets the value shown off in the accent colour, e.g. experience the GM holds back from the player. */
+  /** Sets the value shown off in the accent color, e.g. experience the GM holds back from the player. */
   readonly accent = input(false);
   /** The value asked for: one less or one more than {@link value}, within the range. */
   readonly valueChange = output<number>();

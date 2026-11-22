@@ -12,24 +12,24 @@ import { Tone } from './tree-schemes';
 /** How the foliage grows: a broadleaf crown, a bush of a few clumps, or a pine's spiky star of needles. */
 export type FoliageKind = 'leafy' | 'bush' | 'pine';
 
-/** The colours of the foliage, and what is sprinkled on it (blossoms, red leaves, snow), if anything. */
-export interface FoliageColours {
+/** The colors of the foliage, and what is sprinkled on it (blossoms, red leaves, snow), if anything. */
+export interface FoliageColors {
   dark: string;
   base: string;
   light: string;
   accent: string | null;
   /** Whether the accent is snow, lying on the lit tops rather than scattered. */
   snow?: boolean;
-  /** Colours for the clumps of leaves, one each (autumn's); when left out, all are {@code dark}, {@code base}, {@code light}. */
+  /** Colors for the clumps of leaves, one each (autumn's); when left out, all are {@code dark}, {@code base}, {@code light}. */
   tones?: readonly Tone[] | null;
 }
 
-/** The colour of a clump of leaves, by its pick (from 0 to 1): one of the tones, or the colours' own. */
-export function toneOf(pick: number, colours: FoliageColours): Tone {
-  const tones = colours.tones;
+/** The color of a clump of leaves, by its pick (from 0 to 1): one of the tones, or the colors' own. */
+export function toneOf(pick: number, colors: FoliageColors): Tone {
+  const tones = colors.tones;
   return tones && tones.length > 0
     ? tones[Math.min(tones.length - 1, Math.floor(pick * tones.length))]
-    : colours;
+    : colors;
 }
 
 /** One clump of a bush, in the picture's pixels. */
@@ -60,19 +60,19 @@ export function foliage(
   kind: FoliageKind,
   size: number,
   r: number,
-  colours: FoliageColours,
+  colors: FoliageColors,
   seed: number,
   clumps: readonly Clump[] = [],
 ): OffscreenCanvas | null {
   if (typeof OffscreenCanvas === 'undefined') {
     return null;
   }
-  const key = JSON.stringify([kind, size, r, colours, seed, clumps]);
+  const key = JSON.stringify([kind, size, r, colors, seed, clumps]);
   const cached = made.get(key);
   if (cached) {
     return cached;
   }
-  const canvas = render(kind, size, r, colours, seed, clumps);
+  const canvas = render(kind, size, r, colors, seed, clumps);
   if (canvas) {
     made.set(key, canvas);
     // Only the most recent few are kept: enough for a preview and a set's thumbnails.
@@ -108,7 +108,7 @@ function render(
   kind: FoliageKind,
   size: number,
   r: number,
-  colours: FoliageColours,
+  colors: FoliageColors,
   seed: number,
   clumps: readonly Clump[],
 ): OffscreenCanvas | null {
@@ -142,15 +142,15 @@ function render(
     }
   }
 
-  // Each clump's colour, as channels: the dark, middle and light shades of one of the tones, or of the colours.
-  const shades = (colours.tones?.length ? colours.tones : [colours]).map((tone) => ({
+  // Each clump's color, as channels: the dark, middle and light shades of one of the tones, or of the colors.
+  const shades = (colors.tones?.length ? colors.tones : [colors]).map((tone) => ({
     dark: channels(tone.dark),
     base: channels(tone.base),
     light: channels(tone.light),
   }));
   const shadesOf = (p: number) =>
     shades[Math.min(shades.length - 1, Math.floor(p * shades.length))];
-  const accent = colours.accent ? channels(colours.accent) : null;
+  const accent = colors.accent ? channels(colors.accent) : null;
   const image = ctx.createImageData(n, n);
   const steep = R * 0.9;
   for (let y = 0; y < n; y++) {
@@ -187,7 +187,7 @@ function render(
       let bb = b0;
       if (accent) {
         const patch = perlin(x, y, R * 0.5, seed + 31);
-        if (colours.snow) {
+        if (colors.snow) {
           // Snow lies on the lit tops, more where the patches are.
           const snow = clamp01((t - 0.55) * 3) * clamp01(patch * 2 + 0.6);
           rr += (accent[0] - rr) * snow * 0.85;
@@ -217,14 +217,14 @@ function mix(a: number[], b: number[], t: number): [number, number, number] {
 
 /**
  * A pixel of foliage: its height (0 at the ground), how much of it is covered (0 to 1), its clump's tone, and its
- * clump's pick (from 0 to 1) of the colours the clumps take.
+ * clump's pick (from 0 to 1) of the colors the clumps take.
  */
 export interface Sample {
   height: number;
   cover: number;
   cell: number;
   pick: number;
-  /** The pick of the neighbouring clump across the nearest border, and how much of its colour shows here (0 to 0.5). */
+  /** The pick of the neighbouring clump across the nearest border, and how much of its color shows here (0 to 0.5). */
   pick2: number;
   blend: number;
 }
@@ -232,8 +232,8 @@ export interface Sample {
 const NONE: Sample = { height: 0, cover: 0, cell: 0, pick: 0, pick2: 0, blend: 0 };
 
 /**
- * A clump's pick of the colours, the same over the whole clump, and its neighbour's across the nearest border: the
- * colours blend near the border, half and half on it, so a clump turned another colour has no hard edge.
+ * A clump's pick of the colors, the same over the whole clump, and its neighbour's across the nearest border: the
+ * colors blend near the border, half and half on it, so a clump turned another color has no hard edge.
  */
 function picksOf(cells: Cells, seed: number): Pick<Sample, 'pick' | 'pick2' | 'blend'> {
   const near = Math.min(1, (cells.f2 - cells.f1) / 0.3);
@@ -274,7 +274,7 @@ function leafy(x: number, y: number, c: number, R: number, seed: number): Sample
   const gap = d > edge * 0.93 && perlin(x, y, Math.max(2, R * 0.04), seed + 17) < -0.42 ? 0 : 1;
   const cover = clamp01((edge + 0.04 - d) * R * 0.5) * gap;
   const tone = (hash(big.cellX, big.cellY, seed + 5) / 4294967296 - 0.5) * 0.12;
-  // Each middling clump its own colour: a crown in autumn is many small patches turning.
+  // Each middling clump its own color: a crown in autumn is many small patches turning.
   return { height, cover, cell: tone, ...picksOf(mid, seed) };
 }
 

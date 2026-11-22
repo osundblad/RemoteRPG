@@ -6,13 +6,13 @@ import { voronoi } from './voronoi';
 /**
  * Carpets seen from above, and cloth drawn like them (a table's cloth, a chair's cushions). A carpet is matte cloth,
  * rectangular or round, its outline and surface uneven by Perlin noise (no carpet lies perfectly flat or square); one
- * colour, or with a border at its edge and/or a band a little inside it, both following its shape; a rectangular one
+ * color, or with a border at its edge and/or a band a little inside it, both following its shape; a rectangular one
  * may have a fringe on its two short ends. It is drawn pixel by pixel: a height field of folds and weave, lit from the
  * top left by its slope, as the trees' foliage and the stones are. Leather is drawn as cloth is, but pebbled and
  * creased rather than woven, and with a soft sheen (see {@link Carpet.leather}).
  */
 
-/** Leather's colours: tanned hides, from pale tan to black. */
+/** Leather's colors: tanned hides, from pale tan to black. */
 export const LEATHERS: Record<string, { label: string; color: string }> = {
   tan: { label: 'Tan', color: '#a8774a' },
   saddle: { label: 'Saddle', color: '#86552f' },
@@ -22,7 +22,7 @@ export const LEATHERS: Record<string, { label: string; color: string }> = {
   black: { label: 'Black', color: '#2a2422' },
 };
 
-/** Matte cloth colours: dyed wool and linen, never bright or shiny. */
+/** Matte cloth colors: dyed wool and linen, never bright or shiny. */
 export const CLOTH: Record<string, { label: string; color: string }> = {
   red: { label: 'Red', color: '#9a3a31' },
   wine: { label: 'Wine', color: '#6b2a34' },
@@ -44,7 +44,7 @@ export const CLOTH: Record<string, { label: string; color: string }> = {
 /** The patterns a carpet can have: none, a border at its edge, a band a little inside it, or both. */
 export type CarpetPattern = 'plain' | 'border' | 'band' | 'both';
 
-/** A carpet as drawn: its outline and size in pixels, its colours, pattern and how uneven it is. */
+/** A carpet as drawn: its outline and size in pixels, its colors, pattern and how uneven it is. */
 export interface Carpet {
   round: boolean;
   /**
@@ -249,7 +249,7 @@ const MAX_PIXELS = 900;
 
 /**
  * The carpet's pixels, RGBA, {@code w} × {@code h} (its picture scaled to that size): a height field of soft folds and
- * the weave's fine grain, lit by its slope; the cloth's colour, the pattern's where the pattern lies (measured in from
+ * the weave's fine grain, lit by its slope; the cloth's color, the pattern's where the pattern lies (measured in from
  * the uneven outline, so it follows the shape), faded a little in patches; and a darker hem along the edge. (A
  * rectangular one's fringe is drawn under it as strands, see {@link fringeStrands}.)
  */
@@ -391,7 +391,7 @@ export function carpetPixels(c: Carpet, w: number, h: number): Uint8ClampedArray
             return dark + (Math.min(255, dark * 1.4 + 30) - dark) * scuff + sheen;
           });
         } else {
-          // Matte: the light changes the colour only a little, and never past white.
+          // Matte: the light changes the color only a little, and never past white.
           const shade =
             (0.92 + (lit - 1) * 1.4 + fade) * (1 - hem * 0.32) * (1 - Math.min(1, seam) * 0.18);
           rgb = rgb.map((v) => v * shade);
@@ -416,7 +416,7 @@ export interface Strand {
   control: { x: number; y: number };
   to: { x: number; y: number };
   width: number;
-  /** Lighter or darker than the fringe's colour, from -1 to 1. */
+  /** Lighter or darker than the fringe's color, from -1 to 1. */
   shade: number;
 }
 

@@ -139,14 +139,14 @@ describe('a tree over the tokens', () => {
 });
 
 describe('autumn trees', () => {
-  /** The colours of the lit clumps drawn: each clump's fill is a gradient from its light colour. */
+  /** The colors of the lit clumps drawn: each clump's fill is a gradient from its light color. */
   const clumpLights = (type: string, seed: number, detail?: number) =>
     draw(type, 'autumn', 3, seed, detail)
       .calls.filter((c) => c.name === 'set fillStyle')
       .map((c) => c.args[0] as { stops?: [number, string][] })
       .flatMap((g) => (g.stops ? [g.stops[0][1]] : []));
 
-  it("colour each clump with one of the tree's colours, mixing them on a tree of several", () => {
+  it("color each clump with one of the tree's colors, mixing them on a tree of several", () => {
     const seeds = Array.from({ length: 30 }, (_, i) => i * 7919 + 1);
     for (const type of ['leafy', 'bush']) {
       for (const detail of [1, 2]) {

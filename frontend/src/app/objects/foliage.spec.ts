@@ -52,7 +52,7 @@ describe('foliage', () => {
   );
 
   it.each(KINDS)(
-    "%s gives each clump a pick of the colours, blending into its neighbour's near the border",
+    "%s gives each clump a pick of the colors, blending into its neighbour's near the border",
     (kind) => {
       const samples = Array.from({ length: 80 }, (_, i) =>
         sampleFoliage(kind, C - R * 0.7 + (R * 1.4 * i) / 79, C + 3, C, R, 3, CLUMPS),
@@ -70,18 +70,18 @@ describe('foliage', () => {
     },
   );
 
-  it("takes a clump's colour from the tones by its pick, or the colours' own without tones", () => {
+  it("takes a clump's color from the tones by its pick, or the colors' own without tones", () => {
     const tones = [
       { dark: '#000001', base: '#000002', light: '#000003' },
       { dark: '#000011', base: '#000012', light: '#000013' },
       { dark: '#000021', base: '#000022', light: '#000023' },
     ];
-    const colours = { dark: '#111111', base: '#222222', light: '#333333', accent: null };
-    expect(toneOf(0, { ...colours, tones })).toBe(tones[0]);
-    expect(toneOf(0.5, { ...colours, tones })).toBe(tones[1]);
-    expect(toneOf(0.999, { ...colours, tones })).toBe(tones[2]);
-    expect(toneOf(0.5, colours).base).toBe('#222222');
-    expect(toneOf(0.5, { ...colours, tones: [] }).base).toBe('#222222');
+    const colors = { dark: '#111111', base: '#222222', light: '#333333', accent: null };
+    expect(toneOf(0, { ...colors, tones })).toBe(tones[0]);
+    expect(toneOf(0.5, { ...colors, tones })).toBe(tones[1]);
+    expect(toneOf(0.999, { ...colors, tones })).toBe(tones[2]);
+    expect(toneOf(0.5, colors).base).toBe('#222222');
+    expect(toneOf(0.5, { ...colors, tones: [] }).base).toBe('#222222');
   });
 
   it('cannot be made where there is no offscreen canvas, so the tree is drawn as shapes', () => {

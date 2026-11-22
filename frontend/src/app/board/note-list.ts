@@ -100,7 +100,7 @@ const NOTE_ORDER = new Intl.Collator(undefined, { sensitivity: 'base', numeric: 
     .unpublished .note-title {
       color: var(--muted);
     }
-    /* Small and without a box, to fit the row; the trashcan keeps the colours of every trashcan. */
+    /* Small and without a box, to fit the row; the trashcan keeps the colors of every trashcan. */
     .note-action,
     .trash {
       display: inline-flex;

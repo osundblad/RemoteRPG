@@ -85,7 +85,7 @@ export function flagFloor(
   }
 }
 
-/** A woven carpet: a deep red ground with a lattice of lighter threads, of a colour drawn from {@code rand}. */
+/** A woven carpet: a deep red ground with a lattice of lighter threads, of a color drawn from {@code rand}. */
 export function carpetFloor(
   ctx: CanvasRenderingContext2D,
   a0: number,
@@ -298,7 +298,7 @@ export function closedDoor(
   ctx.fill();
 }
 
-/** A lump of rubble at {@code p}: a broken stone of the walls' colour, or a splintered beam. */
+/** A lump of rubble at {@code p}: a broken stone of the walls' color, or a splintered beam. */
 export function rubble(
   ctx: CanvasRenderingContext2D,
   p: Point,

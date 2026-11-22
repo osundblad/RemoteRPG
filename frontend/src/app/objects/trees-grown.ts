@@ -273,17 +273,17 @@ export function drawGrown(tree: Tree, options: TreeOptions, wood: string): void 
   parts.sort((a, b) => a.height - b.height);
 
   const sprig = SPRIGS[options.leaves.type];
-  const colours = new Colours();
+  const colors = new Colors();
   drawLayered(ctx, r * (bare ? 0.07 : 0.09), (g) => {
     g.lineJoin = 'round';
     g.lineCap = 'round';
     for (const part of parts) {
       if (part.kind === 'bark') {
-        bark(g, part, wood, scheme.accent, colours);
+        bark(g, part, wood, scheme.accent, colors);
       } else if (needles) {
-        needleTuft(g, part, scheme, colours);
+        needleTuft(g, part, scheme, colors);
       } else {
-        broadLeaf(g, part, scheme, colours, sprig);
+        broadLeaf(g, part, scheme, colors, sprig);
       }
     }
   });
@@ -320,7 +320,7 @@ function leafQuads(orientation: Quat, size: number, double: boolean) {
 }
 
 /**
- * The colour of each branch's leaves: the scheme's own, or in autumn one of the tree's colours for all the twigs of a
+ * The color of each branch's leaves: the scheme's own, or in autumn one of the tree's colors for all the twigs of a
  * branch (those growing from the same parent), so the crown turns in clumps.
  */
 export function clumpTones(
@@ -338,24 +338,24 @@ export function clumpTones(
   };
 }
 
-/** Colours made once each: a tone's shade at a few steps of light, as text for the canvas. */
-class Colours {
+/** Colors made once each: a tone's shade at a few steps of light, as text for the canvas. */
+class Colors {
   private readonly made = new Map<string, string>();
 
   /** The tone at {@code t} from its dark (0) through its middle to its light (1), in 24 steps. */
   of(tone: Tone, t: number): string {
     const step = Math.round(Math.min(1, Math.max(0, t)) * 24);
     const key = `${tone.dark}${tone.base}${tone.light}${step}`;
-    let colour = this.made.get(key);
-    if (!colour) {
+    let color = this.made.get(key);
+    if (!color) {
       const s = step / 24;
-      colour =
+      color =
         s < 0.5
           ? mixColors(tone.dark, tone.base, s * 2)
           : mixColors(tone.base, tone.light, (s - 0.5) * 2);
-      this.made.set(key, colour);
+      this.made.set(key, color);
     }
-    return colour;
+    return color;
   }
 }
 
@@ -433,7 +433,7 @@ function broadLeaf(
   g: CanvasRenderingContext2D,
   p: Extract<Part, { kind: 'leaf' }>,
   scheme: Scheme,
-  colours: Colours,
+  colors: Colors,
   sprig: Sprig,
 ): void {
   const at = (u: number, v: number) => leafPoint(p, u, v);
@@ -454,11 +454,11 @@ function broadLeaf(
     g.quadraticCurveTo(side1.x, side1.y, tip.x, tip.y);
     g.quadraticCurveTo(side2.x, side2.y, base.x, base.y);
   }
-  let colour = colours.of(p.tone, p.shade);
+  let color = colors.of(p.tone, p.shade);
   if (p.accent && scheme.accent) {
-    colour = mixColors(colour, scheme.accent, scheme === TREE_SCHEMES['winter'] ? 0.55 : 0.85);
+    color = mixColors(color, scheme.accent, scheme === TREE_SCHEMES['winter'] ? 0.55 : 0.85);
   }
-  g.fillStyle = colour;
+  g.fillStyle = color;
   g.fill();
 }
 
@@ -467,14 +467,14 @@ function needleTuft(
   g: CanvasRenderingContext2D,
   p: Extract<Part, { kind: 'leaf' }>,
   scheme: Scheme,
-  colours: Colours,
+  colors: Colors,
 ): void {
   const width = Math.max(0.7, Math.hypot(p.across.x, p.across.y) * 0.08);
-  let colour = colours.of(p.tone, p.shade);
+  let color = colors.of(p.tone, p.shade);
   if (p.accent && scheme.accent) {
-    colour = mixColors(colour, scheme.accent, 0.7);
+    color = mixColors(color, scheme.accent, 0.7);
   }
-  g.strokeStyle = colour;
+  g.strokeStyle = color;
   g.lineWidth = width;
   g.beginPath();
   for (const u of [-0.45, -0.2, 0.05, 0.3, 0.5]) {
@@ -498,7 +498,7 @@ function bark(
   p: Extract<Part, { kind: 'bark' }>,
   wood: string,
   snow: string | null,
-  colours: Colours,
+  colors: Colors,
 ): void {
   // Even the thinnest twig shows.
   const r0 = Math.max(0.35, p.r0);
@@ -508,7 +508,7 @@ function bark(
   const len = Math.hypot(dx, dy);
   const tone = barkTone(wood, 0.15 + Math.exp(-p.depth) * 0.4 + p.lit * 0.25);
   if (len < 0.01) {
-    g.fillStyle = colours.of(tone, 0.5);
+    g.fillStyle = colors.of(tone, 0.5);
     g.beginPath();
     g.arc(p.to.x, p.to.y, Math.max(r0, r1), 0, Math.PI * 2);
     g.fill();
@@ -523,7 +523,7 @@ function bark(
     { x: p.from.x - nx * r0, y: p.from.y - ny * r0 },
   ];
   tracePolygon(g, outline);
-  g.fillStyle = colours.of(tone, 0.5);
+  g.fillStyle = colors.of(tone, 0.5);
   g.fill();
   if (p.end !== 'none') {
     g.beginPath();
@@ -533,25 +533,25 @@ function bark(
   // The side towards the light catches it; the other is in shade.
   const lit = nx * LIGHT.x + ny * LIGHT.z > 0 ? 1 : -1;
   if (r0 > 1.5) {
-    const edge = (side: number, inset: number, colour: string, width: number) => {
+    const edge = (side: number, inset: number, color: string, width: number) => {
       g.beginPath();
       g.moveTo(p.from.x + nx * r0 * side * inset, p.from.y + ny * r0 * side * inset);
       g.lineTo(p.to.x + nx * r1 * side * inset, p.to.y + ny * r1 * side * inset);
-      g.strokeStyle = colour;
+      g.strokeStyle = color;
       g.lineWidth = width;
       g.stroke();
     };
     edge(-lit, 0.55, rgba(shade(wood, -0.5), 0.5), Math.max(0.6, r1 * 0.5));
-    edge(lit, 0.5, rgba(colours.of(tone, 0.9), 0.55), Math.max(0.6, r1 * 0.35));
+    edge(lit, 0.5, rgba(colors.of(tone, 0.9), 0.55), Math.max(0.6, r1 * 0.35));
     if (p.snow > 0 && snow) {
       edge(lit, 0.35, rgba(snow, 0.85 * p.snow), Math.max(0.8, r1 * 0.6));
     }
   }
   if (p.end === 'broken') {
-    // Where it broke off: the branch's own colour, a little lighter, within a soft rim of its bark.
+    // Where it broke off: the branch's own color, a little lighter, within a soft rim of its bark.
     g.beginPath();
     g.arc(p.to.x, p.to.y, r1 * 0.85, 0, Math.PI * 2);
-    g.fillStyle = shade(colours.of(tone, 0.5), BROKEN_LIGHTER);
+    g.fillStyle = shade(colors.of(tone, 0.5), BROKEN_LIGHTER);
     g.fill();
     g.strokeStyle = softInk(shade(wood, -0.5), 0.3);
     g.lineWidth = 0.6;

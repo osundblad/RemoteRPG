@@ -143,7 +143,7 @@ describe('picking settings at random', () => {
     { key: 'c', label: 'C', type: 'color' },
   ];
 
-  it('keeps every value within its field: an option, a step, a bound, a colour', () => {
+  it('keeps every value within its field: an option, a step, a bound, a color', () => {
     const seen = new Map<string, Set<unknown>>();
     for (let i = 0; i < 300; i++) {
       for (const field of fields) {

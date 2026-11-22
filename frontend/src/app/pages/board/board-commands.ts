@@ -644,7 +644,7 @@ export class BoardCommands {
     }
     try {
       const imageId = await this.campaignImages.uploadImage(file);
-      // Read the token again after the upload: its label or colour may have changed meanwhile.
+      // Read the token again after the upload: its label or color may have changed meanwhile.
       this.changeToken(tokenId, { imageId });
     } catch (e) {
       this.store.lastError.set(uploadFailure('token image', e));

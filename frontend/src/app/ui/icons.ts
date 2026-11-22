@@ -2,8 +2,8 @@
  * Shared, inline SVG icon set. Icons are defined as plain data (path/circle/line primitives) and rendered by the
  * {@link Icon} component, so the same drawing can be reused across components without copying markup. All icons use
  * the Lucide/Feather convention the app already follows: a 24x24 viewBox, {@code fill="none"}, round caps/joins and a
- * stroke of {@code currentColor} (so they take the colour of the surrounding text). Individual shapes may override the
- * stroke or fill when an icon is intentionally multi-colour (see {@code update-fog}) or solid (see {@code admin}).
+ * stroke of {@code currentColor} (so they take the color of the surrounding text). Individual shapes may override the
+ * stroke or fill when an icon is intentionally multi-color (see {@code update-fog}) or solid (see {@code admin}).
  */
 
 /** A single {@code <path>}; {@code stroke}/{@code fill} override the inherited {@code currentColor}/{@code none}. */

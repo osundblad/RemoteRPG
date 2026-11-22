@@ -7,6 +7,7 @@ import {
   bedParts,
   bedPatternChance,
   drawBed,
+  FUR_COLORS,
   FURS,
   hairLength,
   peltHairs,
@@ -99,7 +100,10 @@ describe('beds', () => {
     expect(shown('bedroll')).not.toContain('fur');
     // The fur's length, once there is a fur; a bed's linen has no grain to choose.
     expect(shown('doubleBed')).not.toContain('furLength');
-    expect(shown('doubleBed', { fur: true })).toContain('furLength');
+    expect(shown('doubleBed', { fur: true })).toEqual(
+      expect.arrayContaining(['furColor', 'furSize', 'furLength']),
+    );
+    expect(shown('doubleBed')).not.toContain('furSize');
     expect(shown('bedroll', { fur: true })).not.toContain('furLength');
     expect(shown('doubleBed')).not.toContain('grain');
     expect(shown('carpet')).toContain('grain');
@@ -116,7 +120,7 @@ describe('beds', () => {
     expect(parts.filter((p) => p.role === 'pillow')).toHaveLength(2);
     // The turned-down sheet over the blanket's top, and the sheet under all.
     expect(parts.filter((p) => p.cloth === '#e6e1d4' && p.role === 'bedding')).toHaveLength(2);
-    // The fur: its skin and undercoat, and thousands of hairs of its pelt's colour over it.
+    // The fur: its skin and undercoat, and thousands of hairs of its pelt's color over it.
     expect(parts.some((p) => p.outline === 'pelt')).toBe(true);
     const fur = parts.find((p) => p.material === 'fur');
     expect(FURS).toContain(fur?.cloth);
@@ -148,7 +152,7 @@ describe('beds', () => {
       expect(bare).not.toContain(key);
     }
     expect(bare).toContain('blanketPattern');
-    // A bedroll's roll keeps its colour.
+    // A bedroll's roll keeps its color.
     expect(shown('bedroll', { blanketPattern: 'none' })).toContain('color');
 
     for (const kind of Object.keys(BED_KINDS) as BedKind[]) {
@@ -299,7 +303,7 @@ describe('beds', () => {
     const bent = straws.filter((s) => s.bend).length / straws.length;
     expect(bent).toBeGreaterThan(0.05);
     expect(bent).toBeLessThan(0.2);
-    // The straws vary a little in colour: many different shades among them.
+    // The straws vary a little in color: many different shades among them.
     expect(new Set(straws.map((s) => s.color)).size).toBeGreaterThan(40);
     expect(strawHeap(area, W, H, 4)).toEqual(straws);
   });
@@ -411,7 +415,7 @@ describe('beds', () => {
     expect(mean(spine, (h) => way(h).y)).toBeGreaterThan(
       Math.abs(mean(spine, (h) => way(h).x)) + 1,
     );
-    // The later, the higher, and lower at the rim; each its own shade of the pelt's colour.
+    // The later, the higher, and lower at the rim; each its own shade of the pelt's color.
     expect(mean(hairs.slice(-500), (h) => h.height!)).toBeGreaterThan(
       mean(hairs.slice(0, 500), (h) => h.height!) + 0.5,
     );
@@ -479,9 +483,14 @@ describe('beds', () => {
 
   it('keeps the whole fur, hairs and all, on the bed however it lies', () => {
     for (const kind of ['singleBed', 'doubleBed', 'cot'] as BedKind[]) {
-      for (const seed of SEEDS.slice(0, 8)) {
-        for (const messiness of [0, 1]) {
-          const b = bed(kind, { fur: true, messiness, furLength: 1 }, seed);
+      for (const seed of SEEDS.slice(0, 6)) {
+        for (const [messiness, furSize] of [
+          [0, 1],
+          [1, 1],
+          [0, 2],
+          [1, 2],
+        ]) {
+          const b = bed(kind, { fur: true, messiness, furLength: 1, furSize }, seed);
           const parts = bedParts(b);
           const skin = parts.find((p) => p.outline === 'pelt')!;
           const fur = parts.find((p) => p.material === 'fur')!;
@@ -499,10 +508,45 @@ describe('beds', () => {
               }
             }
           }
-          expect(outside, `${kind} ${seed} ${messiness}`).toBe(0);
+          expect(outside, `${kind} ${seed} ${messiness} ${furSize}`).toBe(0);
         }
       }
     }
+  });
+
+  it('grows the fur up to twice as long and wide, as far as the bed has room for it', () => {
+    const area = (kind: BedKind, furSize: number) =>
+      SEEDS.slice(0, 12).reduce((sum, seed) => {
+        const fur = bedParts(bed(kind, { fur: true, furSize }, seed)).find(
+          (p) => p.material === 'fur',
+        )!;
+        return sum + boxOf(fur.shape).w * boxOf(fur.shape).h;
+      }, 0);
+    for (const kind of ['singleBed', 'doubleBed', 'fourPoster'] as BedKind[]) {
+      expect(area(kind, 1.5), kind).toBeGreaterThan(area(kind, 1) * 1.2);
+      expect(area(kind, 2), kind).toBeGreaterThan(area(kind, 1.5) * 1.4);
+      // Never more than twice as long and wide.
+      expect(area(kind, 2), kind).toBeLessThanOrEqual(area(kind, 1) * 4);
+    }
+    // At its normal size, as it was: on the foot half, turned any way (see above).
+    expect(FURNITURE.defaults['furSize']).toBe(1);
+    expect(FURNITURE.fields.find((f) => f.key === 'furSize')).toMatchObject({
+      type: 'slider',
+      min: 1,
+      max: 2,
+    });
+  });
+
+  it("takes the fur's color as chosen, or by chance one of the pelts'", () => {
+    expect(bed('doubleBed', { fur: true, furColor: 'fox' }).furColor).toBe(FUR_COLORS['fox'].color);
+    const chance = SEEDS.map((seed) => bed('doubleBed', { fur: true, furColor: 'chance' }, seed));
+    expect(chance.every((b) => FURS.includes(b.furColor))).toBe(true);
+    expect(new Set(chance.map((b) => b.furColor)).size).toBe(FURS.length);
+    expect(FURNITURE.defaults['furColor']).toBe('chance');
+    const fur = bedParts(bed('doubleBed', { fur: true, furColor: 'cream' })).find(
+      (p) => p.material === 'fur',
+    )!;
+    expect(fur.cloth).toBe(FUR_COLORS['cream'].color);
   });
 
   it('has a fur pelt and paint that come with the design', () => {

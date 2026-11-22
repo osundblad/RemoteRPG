@@ -824,7 +824,7 @@ stores nothing on the server. Its settings and the set being made are remembered
   - **EZ-Tree:** a tree grown with the controls of [EZ-Tree](https://github.com/dgreenheck/ez-tree), drawn from
     above as at the trees' **Lifelike** level. **Preset** sets every value to one of EZ-Tree's (oak, ash, aspen or pine,
     small, medium or large, or one of three bushes), to change from there. **Colors** as for trees, or **Your own**
-    with a colour picker for the leaves and the bark; size, **Blocks vision** and **Over the tokens** as for trees. The
+    with a color picker for the leaves and the bark; size, **Blocks vision** and **Over the tokens** as for trees. The
     rest are folded away in groups, as in EZ-Tree: **Branches** (deciduous or evergreen, how many levels, a force
     they bend towards and its strength, and the chance a branch is broken off, which EZ-Tree has not), then for each
     level of branches its **Angle**, **Children**, **Gnarliness**, **Length**, **Radius**, **Sections**, **Start**,
@@ -839,15 +839,15 @@ stores nothing on the server. Its settings and the set being made are remembered
     top, for trees (the default: each tree grown branch by branch as [EZ-Tree](https://github.com/dgreenheck/ez-tree)
     grows one, and seen from above: an oak, ash or aspen, a pine, a bush, or a dead tree with grey limbs, some broken
     off; the leaves in sprigs lit by the way they face and shaded deep in the crown, the branches showing through the
-    gaps; in autumn each big branch's leaves turn a colour of their own; a palm is drawn as at Detailed). Objects with
+    gaps; in autumn each big branch's leaves turn a color of their own; a palm is drawn as at Detailed). Objects with
     one level do not show it. The choice is remembered, and each object in the set keeps the level it was made with.
   - **Stones:** boulders shaped as [gl-rock](https://github.com/Erkaman/gl-rock) shapes its rocks (a sphere scraped
     flat at random spots, then distorted by noise) and seen from above, lit from the top left with a soft shadow.
-    **Rock type** (granite, sandstone, basalt, limestone, slate or marble) sets the colours, to change from there;
+    **Rock type** (granite, sandstone, basalt, limestone, slate or marble) sets the colors, to change from there;
     **Boulders** lays one to five together, each a little different; size, **Blocks vision** and **Over the tokens**
     (off by default) as for trees. Folded away, as gl-rock's editor has them: **Shape** (noise scale and strength;
     scrape count, minimum distance, strength and radius; scale X, Y and Z, Y being its height, which lengthens its
-    shadow) and **Texture** (gl-rock's three palette colours, colour strength and cracks strength); then **Surface**:
+    shadow) and **Texture** (gl-rock's three palette colors, color strength and cracks strength); then **Surface**:
     moss (on the tops and shaded sides, in patches), lichen (pale and orange spots), snow (on the flattest tops first)
     and wet (darker, with a sheen).
   - **Ponds:** water, murky water, lava, acid, blood or ice; width and height; a smooth, natural or ragged shore;
@@ -879,8 +879,8 @@ stores nothing on the server. Its settings and the set being made are remembered
     shows at least five by five squares, so a chair is seen at its size; **Zoom ×2** shows it twice as close.
     **Chairs** (a chair, a stool, a high seat and a throne) are drawn from above: wood with its grain running along
     each part, in oak, walnut, pine, weathered wood, ebony, gilding or stone; cushions and cloths drawn as the carpets
-    are, in the carpets' colours and grain, a cushion swelling up from its edges, or (**Upholstery**: Leather) of
-    leather, in a **Leather** colour of its own (tan, saddle, brown, dark brown, oxblood or black): pebbled (its pebbles
+    are, in the carpets' colors and grain, a cushion swelling up from its edges, or (**Upholstery**: Leather) of
+    leather, in a **Leather** color of its own (tan, saddle, brown, dark brown, oxblood or black): pebbled (its pebbles
     larger the coarser the **Grain**), mottled, with a soft sheen where it tilts towards the light, and the more worn,
     the more creased, scuffed paler and duller. A chair's **Back** is slats, spindles
     (bent round the sitter by **Back bend**, from straight to a quarter of a circle) or solid; a chair or stool may have
@@ -896,14 +896,17 @@ stores nothing on the server. Its settings and the set being made are remembered
     **Beds** (a single and a double bed, a four-poster, a bunk bed, a cot, a straw pallet and a bedroll) are drawn as
     the chairs are: a wooden frame (painted, perhaps) with a headboard and footboard, or a cot's poles and canvas, a
     pallet's heap of straw (many straws lying every way, a few bent, some reaching out past it, each a little
-    different in colour, the lower straws darker and shaded by those over them), a bedroll's mat of oiled leather rolled at its head, two leather straps round the roll;
-    then a mattress, a sheet, the blanket in a colour of the carpets' and with a pattern chosen under **Blanket** (left to
+    different in color, the lower straws darker and shaded by those over them), a bedroll's mat of oiled leather rolled at its head, two leather straps round the roll;
+    then a mattress, a sheet, the blanket in a color of the carpets' and with a pattern chosen under **Blanket** (left to
     chance, most four-posters' blankets have one, hardly any other bed's; or pick one), or **No blanket** (a framed
     bed then shows its sheet over the mattress), **Pillows** (none to two, shaped as
     pillows are, their corners pointed: side by side on a wide bed, one on the other on a narrow one), a
     **Turned-down sheet** over the blanket's top, and a **Fur throw**: an animal's pelt thrown anywhere on the foot half
     of the bed, turned any way, its coat thousands of hairs lying from the neck down the back and out over the flanks,
-    curling in locks, shaggy at its edge, its **Fur length** from **Short** (sleek) to **Long** (shaggy). A bed's linen
+    curling in locks, shaggy at its edge: its **Fur color** left to chance or chosen (brown, grey, cream, dark or fox
+    red, each hair a little lighter or darker), its **Fur size** from **Normal** to **Double** (twice as long and wide:
+    a large one reaches up the bed and over its frame and turns to lie along the bed where it would not fit, never
+    past the picture), its **Fur length** from **Short** (sleek) to **Long** (shaggy). A bed's linen
     is smooth, as a tablecloth is (no **Grain** to choose; a pallet's sacking pillow is coarse), and no cloth of a bed
     has a fringe. A four-poster has posts at its corners and may have a **Canopy** frame; a bunk bed shows its top
     bunk, its guard rail and its ladder. **Messiness** runs from **Made** to **Messy**: the blanket rumpled and pulled
@@ -911,14 +914,14 @@ stores nothing on the server. Its settings and the set being made are remembered
     to **Broken**: scuffed wood and stained bedding (the stains always darker than the cloth, and hidden under whatever
     lies over it), then tears, the fur thinning to bald patches, and at the end the headboard and footboard knocked
     off, a four-poster's canopy down, a bunk's ladder askew.
-    **Carpets** are drawn from above as matte cloth whose colour varies with its soft folds and weave.
+    **Carpets** are drawn from above as matte cloth whose color varies with its soft folds and weave.
     Rectangular or round (width and length in squares; a round one's width is its size), its outline uneven, more so
     towards **Worn** on the **Edges** slider; **Unevenness** from **Flat** to **Rumpled**; **Grain** from **Smooth**
-    (fine cloth) to **Coarse** (a rough weave). A colour (red, wine, rust,
+    (fine cloth) to **Coarse** (a rough weave). A color (red, wine, rust,
     ochre, gold, olive, green, teal, blue, navy, purple, brown, grey, cream or black), and a pattern that follows the
-    carpet's shape: one colour, a **border** at the edge (its width wavers a little), a **band** a little inside the
-    edge, or both, in a colour of their own. A rectangular one may have a **fringe** on its two short ends: many thin
-    strands, each bent its own way, crossing one another, in a colour of their own; the more worn the carpet, the more
+    carpet's shape: one color, a **border** at the edge (its width wavers a little), a **band** a little inside the
+    edge, or both, in a color of their own. A rectangular one may have a **fringe** on its two short ends: many thin
+    strands, each bent its own way, crossing one another, in a color of their own; the more worn the carpet, the more
     strands are missing and the more are broken short.
     The kind, shape, width and length are above a line; every setting below it has a **lock** beside it, and
     **Randomize** (beside **New design**) picks every setting below the line at random, but the locked ones (the locks

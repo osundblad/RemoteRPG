@@ -40,8 +40,16 @@ export function bedPatternChance(kind: BedKind): number {
 /** The kinds with a wooden frame (painted, perhaps). */
 export const FRAMED: readonly BedKind[] = ['singleBed', 'doubleBed', 'fourPoster', 'bunk', 'cot'];
 
-/** The pelts a fur throw may be: by the seed. */
-export const FURS = ['#6b4f36', '#8a7a68', '#d9d2c4', '#3a302a', '#a0622f'];
+/** The pelts a fur throw may be, by their colors: chosen, or by the seed. */
+export const FUR_COLORS: Record<string, { label: string; color: string }> = {
+  brown: { label: 'Brown', color: '#6b4f36' },
+  grey: { label: 'Grey', color: '#8a7a68' },
+  cream: { label: 'Cream', color: '#d9d2c4' },
+  dark: { label: 'Dark', color: '#3a302a' },
+  fox: { label: 'Fox red', color: '#a0622f' },
+};
+/** The pelts' colors, one of which a fur left to chance is. */
+export const FURS = Object.values(FUR_COLORS).map((f) => f.color);
 
 /** The cloths of a bed: a mattress's ticking, linen for sheets and pillows, a pallet's sacking and its straw. */
 const TICKING = '#cfc6b0';
@@ -78,6 +86,8 @@ export interface Bed extends PartLook {
   furColor: string;
   /** How long its hairs are, from 0 (short and sleek) to 1 (long and shaggy). */
   furLength: number;
+  /** How large the pelt is, from 1 (as it lies on the foot half) to 2 (twice as long and wide, room allowing). */
+  furSize: number;
   /** A four-poster's canopy frame between its posts. */
   canopy: boolean;
   /** From made (0) to messy (1). */
@@ -422,27 +432,59 @@ export function bedParts(b: Bed): Part[] {
   }
   if (b.fur && b.kind !== 'bedroll') {
     // A pelt laid anywhere on the foot half of the bed, turned any way, its neck pointing wherever; its hairs reach a
-    // little past it, and it is made smaller where, turned, it would not fit across the bed.
+    // little past it. A larger one may reach over the frame and up the bed, and turns to lie along the bed where it
+    // would not fit as it lies; it is made smaller where it still would not fit: never past the picture.
     const place = random(b.seed ^ 0x51f15e3d);
     // How far past its pelt a hair may reach.
     const reach = hairLength(b.furLength) * 1.25;
+    const size = Math.max(1, Math.min(2, b.furSize));
+    const grow = size - 1;
     let w = area.w * between(place, 0.7, 0.95);
     let h = Math.min(area.h * 0.55, w * 1.3);
-    const lying = between(place, -1, 1) * Math.PI;
-    const cos = Math.abs(Math.cos(lying));
-    const sin = Math.abs(Math.sin(lying));
-    const fits = Math.min(
-      1,
-      (area.w / 2 - reach) / ((w / 2) * cos + (h / 2) * sin),
-      (area.h * 0.42 - reach) / ((w / 2) * sin + (h / 2) * cos),
-    );
+    w *= size;
+    h *= size;
+    const turned = between(place, -1, 1) * Math.PI;
+    // The room it has round the bed's middle, across and down, each half way: the bed, then as it grows the frame too,
+    // and from the foot half up to the whole bed.
+    const roomX = area.w / 2 + Math.min(area.x, W - area.x - area.w) * grow;
+    const roomY = area.h * (0.42 + 0.08 * grow);
+    const fitsAt = (angle: number) => {
+      const cos = Math.abs(Math.cos(angle));
+      const sin = Math.abs(Math.sin(angle));
+      return Math.min(
+        1,
+        (roomX - reach) / ((w / 2) * cos + (h / 2) * sin),
+        (roomY - reach) / ((w / 2) * sin + (h / 2) * cos),
+      );
+    };
+    // Turned towards lying along the bed (or across it, if that fits better), as far as its size lets it.
+    let lying = turned;
+    if (grow > 0 && fitsAt(turned) < 1) {
+      const along = Math.round(turned / Math.PI) * Math.PI;
+      const across = (Math.round(turned / Math.PI - 0.5) + 0.5) * Math.PI;
+      const toward = fitsAt(along) >= fitsAt(across) ? along : across;
+      let best = turned;
+      for (let t = 0.25; t <= grow + 1e-9; t += 0.25) {
+        const angle = turned + (toward - turned) * Math.min(1, t);
+        if (fitsAt(angle) > fitsAt(best)) {
+          best = angle;
+        }
+        if (fitsAt(angle) >= 1) {
+          break;
+        }
+      }
+      lying = best;
+    }
+    const fits = fitsAt(lying);
     w *= fits;
     h *= fits;
+    const cos = Math.abs(Math.cos(lying));
+    const sin = Math.abs(Math.sin(lying));
     // Its turned bounds, hairs and all.
     const ex = (w / 2) * cos + (h / 2) * sin + reach;
     const ey = (w / 2) * sin + (h / 2) * cos + reach;
-    const cx = area.x + ex + (area.w - 2 * ex) * place();
-    // Its middle on the foot half, all of it within the bed.
+    const cx = area.x + area.w / 2 + Math.max(0, roomX - ex) * (2 * place() - 1);
+    // Its middle on the foot half (or as far down as it can be), all of it within the bed.
     const lowest = area.y + area.h - ey;
     const highest = Math.min(lowest, area.y + area.h * 0.55);
     const cy = highest + (lowest - highest) * place();
@@ -682,7 +724,7 @@ export function strawHeap(
     if (!inside(laid.to) || (laid.bend && !inside(laid.bend))) {
       continue;
     }
-    // Each straw its own colour: leaning a little towards a tint, a little lighter or darker.
+    // Each straw its own color: leaning a little towards a tint, a little lighter or darker.
     const tint = STRAW_TINTS[Math.floor(rand() * STRAW_TINTS.length)];
     // How high it lies: the later drawn, the higher; lower near the heap's edge, where a heap is thin.
     const edge = Math.min(

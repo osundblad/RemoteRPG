@@ -62,7 +62,7 @@ describe('BoardFollowing', () => {
     vi.clearAllMocks();
   });
 
-  it('shows two pings that come in a row, both, in the colour of whoever pinged', () => {
+  it('shows two pings that come in a row, both, in the color of whoever pinged', () => {
     const { store } = setup();
 
     store.incomingPing.next({ mapId: 'm1', ping: ping(gwen.id, 1) });

@@ -18,7 +18,7 @@ export const GENERATOR_CREDITS: readonly Credit[] = [
     url: 'https://github.com/Erkaman/gl-rock',
     licence: 'MIT, Eric Arnebäck',
     use:
-      'How the boulders are shaped (a sphere scraped flat at random spots, distorted by noise) and coloured (a noise ' +
+      'How the boulders are shaped (a sphere scraped flat at random spots, distorted by noise) and colored (a noise ' +
       'palette with cracks): ported to TypeScript and drawn from above, for the Stones tab.',
   },
   {

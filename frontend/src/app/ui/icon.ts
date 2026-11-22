@@ -3,7 +3,7 @@ import { ICONS, IconDef, IconName, IconPath } from './icons';
 
 /**
  * Renders one of the shared {@link ICONS} by name, as an inline SVG. Keeping icons inline (rather than as image files)
- * means they inherit the surrounding text colour through {@code currentColor} and react to CSS such as {@code :hover}
+ * means they inherit the surrounding text color through {@code currentColor} and react to CSS such as {@code :hover}
  * and {@code :disabled}; this component only removes the per-use markup duplication.
  *
  * Usage: {@code <app-icon name="eraser" />} or {@code <app-icon name="trash" [size]="16" />}. The button (or other

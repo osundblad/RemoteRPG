@@ -125,7 +125,7 @@ describe('ObjectGeneratorPage', () => {
       const labels = locks.map((b) => b.getAttribute('aria-label'));
       expect(labels).toEqual(
         expect.arrayContaining([
-          'Lock Colour',
+          'Lock Color',
           'Lock Pattern',
           'Lock Fringe',
           'Lock Unevenness',
@@ -144,9 +144,9 @@ describe('ObjectGeneratorPage', () => {
         [...el.querySelectorAll<HTMLButtonElement>('app-lock-toggle button')].find(
           (b) => b.getAttribute('aria-label') === label,
         )!;
-      lockOf('Lock Colour').click();
+      lockOf('Lock Color').click();
       fixture.detectChanges();
-      expect(lockOf('Lock Colour').getAttribute('aria-pressed')).toBe('true');
+      expect(lockOf('Lock Color').getAttribute('aria-pressed')).toBe('true');
 
       // The last of each choice, the top of each range.
       const random = vi.spyOn(Math, 'random').mockReturnValue(0.999);
@@ -203,6 +203,15 @@ describe('ObjectGeneratorPage', () => {
       ].find((b) => b.getAttribute('aria-label') === 'Lock Pattern')!;
       expect(pattern.getAttribute('aria-pressed')).toBe('true');
     });
+  });
+
+  it('uses the whole width of the window, with room under the pointer to the library', () => {
+    const { el } = render();
+    const main = el.querySelector('main')!;
+    expect(getComputedStyle(main).getPropertyValue('--page-width').trim()).toBe('100vw');
+    const readyMade = el.querySelector('p.ready-made')!;
+    expect(readyMade.textContent).toContain('Looking for something ready-made?');
+    expect(getComputedStyle(readyMade).marginBottom).toBe('var(--space-xl)');
   });
 
   describe('the About dialog', () => {
@@ -297,7 +306,7 @@ describe('ObjectGeneratorPage', () => {
       });
     });
 
-    it('picks the colours of the leaves and bark when the colours are your own', () => {
+    it('picks the colors of the leaves and bark when the colors are your own', () => {
       const { click, control, change, renderer } = render();
       click('EZ-Tree');
       expect(control('leafColor')).toBeNull();

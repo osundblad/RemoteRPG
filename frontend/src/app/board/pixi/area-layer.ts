@@ -9,7 +9,7 @@ import {
 } from '../placement-areas';
 import { BoardContext } from './board-context';
 
-/** Each area's colour: PCs blue, NPCs red, objects amber, as tints over the map. */
+/** Each area's color: PCs blue, NPCs red, objects amber, as tints over the map. */
 const AREA_COLORS: Record<PlacementKind, number> = {
   pc: 0x4a90ff,
   npc: 0xff5a5a,

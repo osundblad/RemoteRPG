@@ -40,7 +40,7 @@ function litFill(
 }
 
 /**
- * The colour of each clump of leaves in turn: the scheme's own, or in autumn one of the tree's colours each, picked
+ * The color of each clump of leaves in turn: the scheme's own, or in autumn one of the tree's colors each, picked
  * from a stream of its own so the shapes stay as the seed makes them.
  */
 function clumpTones(scheme: Scheme, seed: number): () => Tone {

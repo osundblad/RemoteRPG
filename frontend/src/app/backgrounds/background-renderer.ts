@@ -54,7 +54,7 @@ export function backgroundSize(settings: BackgroundSettings): { width: number; h
 
 /**
  * Renders part of a background into {@code pixels}: {@code columns} by {@code rows} pixels starting at board position
- * (x0, y0), one pixel per {@code step} board pixels (1 for the real picture, more for a small overview). The colour of a
+ * (x0, y0), one pixel per {@code step} board pixels (1 for the real picture, more for a small overview). The color of a
  * pixel depends only on its board position, so any part rendered on its own matches the whole picture exactly.
  */
 export function renderArea(
@@ -73,7 +73,7 @@ export function renderArea(
   const amount = patch ? settings.patchAmount : 0;
   const seed = settings.seed >>> 0;
   const patchSeed = (seed + 0x9e3779b9) >>> 0;
-  const colour: Rgb = [0, 0, 0];
+  const color: Rgb = [0, 0, 0];
   const other: Rgb = [0, 0, 0];
   for (let row = firstRow; row < endRow; row++) {
     const y = y0 + row * step;
@@ -82,23 +82,23 @@ export function renderArea(
       const x = x0 + column * step;
       const cover = patch ? patchCover(x, y, amount, seed) : 0;
       if (cover < 1) {
-        main.pixel(x, y, seed, colour);
+        main.pixel(x, y, seed, color);
       }
       if (patch && cover > 0) {
         patch.pixel(x, y, patchSeed, other);
         if (cover >= 1) {
-          colour[0] = other[0];
-          colour[1] = other[1];
-          colour[2] = other[2];
+          color[0] = other[0];
+          color[1] = other[1];
+          color[2] = other[2];
         } else {
-          colour[0] += (other[0] - colour[0]) * cover;
-          colour[1] += (other[1] - colour[1]) * cover;
-          colour[2] += (other[2] - colour[2]) * cover;
+          color[0] += (other[0] - color[0]) * cover;
+          color[1] += (other[1] - color[1]) * cover;
+          color[2] += (other[2] - color[2]) * cover;
         }
       }
-      pixels[i] = colour[0];
-      pixels[i + 1] = colour[1];
-      pixels[i + 2] = colour[2];
+      pixels[i] = color[0];
+      pixels[i + 1] = color[1];
+      pixels[i + 2] = color[2];
       pixels[i + 3] = 255;
       i += 4;
     }

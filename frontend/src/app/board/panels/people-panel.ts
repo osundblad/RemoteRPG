@@ -189,7 +189,7 @@ import { ConfirmDialog } from '../confirm-dialog';
     .rejoin {
       grid-column: 2;
     }
-    /* Green while connected, gold when away, grey once disconnected; a faint ring of the same colour around it. */
+    /* Green while connected, gold when away, grey once disconnected; a faint ring of the same color around it. */
     .dot {
       grid-column: 3;
       justify-self: center;

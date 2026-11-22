@@ -136,7 +136,7 @@ describe('the EZ-Tree generator', () => {
     expect(EZ_TREES.fields.find((f) => f.key === 'preset')?.group).toBeUndefined();
   });
 
-  it("colours a tree by a season, or by the leaves' and bark's own colours", () => {
+  it("colors a tree by a season, or by the leaves' and bark's own colors", () => {
     expect(ezScheme({ ...EZ_TREES.defaults, scheme: 'dark' })).toBe(TREE_SCHEMES['dark']);
     expect(ezScheme({ ...EZ_TREES.defaults, scheme: 'x' })).toBe(TREE_SCHEMES['summer']);
     // Needles stay green in autumn.

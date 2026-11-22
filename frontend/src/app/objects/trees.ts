@@ -145,10 +145,10 @@ function scheme(settings: Settings): Scheme {
 }
 
 /**
- * The colours the pixel-drawn foliage takes from a scheme: snow lies on the lit tops in winter, and in autumn each
- * clump of leaves turns a colour of its own.
+ * The colors the pixel-drawn foliage takes from a scheme: snow lies on the lit tops in winter, and in autumn each
+ * clump of leaves turns a color of its own.
  */
-const foliageColours = (scheme: Scheme, seed: number) => ({
+const foliageColors = (scheme: Scheme, seed: number) => ({
   ...scheme,
   snow: scheme === TREE_SCHEMES['winter'],
   tones: leafTones(scheme, seed),
@@ -178,7 +178,7 @@ function drawFoliage(
 function leafy(tree: Tree): void {
   const { ctx, c, r, scheme, seed } = tree;
   if (
-    !drawFoliage(ctx, foliage('leafy', c * 2, r * 0.95, foliageColours(scheme, seed), seed), c, r)
+    !drawFoliage(ctx, foliage('leafy', c * 2, r * 0.95, foliageColors(scheme, seed), seed), c, r)
   ) {
     classic.leafy(tree);
   }
@@ -188,7 +188,7 @@ function leafy(tree: Tree): void {
 function pine(tree: Tree): void {
   const { ctx, c, r, scheme, seed } = tree;
   if (
-    !drawFoliage(ctx, foliage('pine', c * 2, r * 0.97, foliageColours(scheme, seed), seed), c, r)
+    !drawFoliage(ctx, foliage('pine', c * 2, r * 0.97, foliageColors(scheme, seed), seed), c, r)
   ) {
     classic.pine(tree);
   }
@@ -199,7 +199,7 @@ function bush(tree: Tree): void {
   const { ctx, c, r, scheme, seed, rand } = tree;
   const clumps = classic.bushClumps(c, r, rand);
   if (
-    !drawFoliage(ctx, foliage('bush', c * 2, r, foliageColours(scheme, seed), seed, clumps), c, r)
+    !drawFoliage(ctx, foliage('bush', c * 2, r, foliageColors(scheme, seed), seed, clumps), c, r)
   ) {
     classic.bush(tree, clumps);
   }

@@ -298,7 +298,7 @@ import { anyModalOpen } from '../ui/modal';
       width: 14px;
       height: 14px;
       border-radius: var(--radius-sm);
-      /* As strong as a field's edge, so the box of a dark colour still shows on the bar. */
+      /* As strong as a field's edge, so the box of a dark color still shows on the bar. */
       border: 1px solid var(--field-border);
     }
     /* Amber, not the accent of a pressed button: a mode the GM must not forget they are in (seeing what players see). */

@@ -5,7 +5,7 @@ import { Icon } from './icon';
  * A small padlock button beside a setting: locked, Randomize leaves the setting as it is; open, Randomize may change
  * it. A first version, to be improved.
  *
- * Usage: {@code <app-lock-toggle [locked]="isLocked" label="Colour" (toggled)="flip()" />}.
+ * Usage: {@code <app-lock-toggle [locked]="isLocked" label="Color" (toggled)="flip()" />}.
  */
 @Component({
   selector: 'app-lock-toggle',

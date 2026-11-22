@@ -5,7 +5,7 @@ import { LockToggle } from './lock-toggle';
 function setup(locked: boolean) {
   const fixture = TestBed.createComponent(LockToggle);
   fixture.componentRef.setInput('locked', locked);
-  fixture.componentRef.setInput('label', 'Colour');
+  fixture.componentRef.setInput('label', 'Color');
   fixture.detectChanges();
   const toggled: number[] = [];
   fixture.componentInstance.toggled.subscribe(() => toggled.push(1));
@@ -17,15 +17,15 @@ describe('LockToggle', () => {
   it('shows an open padlock, not pressed, when the setting is open', () => {
     const { button } = setup(false);
     expect(button.getAttribute('aria-pressed')).toBe('false');
-    expect(button.getAttribute('aria-label')).toBe('Lock Colour');
-    expect(button.title).toContain('Click to lock Colour');
+    expect(button.getAttribute('aria-label')).toBe('Lock Color');
+    expect(button.title).toContain('Click to lock Color');
     expect(button.classList.contains('locked')).toBe(false);
   });
 
   it('shows a closed padlock, pressed, when the setting is locked', () => {
     const { button } = setup(true);
     expect(button.getAttribute('aria-pressed')).toBe('true');
-    expect(button.title).toContain('Colour is locked');
+    expect(button.title).toContain('Color is locked');
     expect(button.classList.contains('locked')).toBe(true);
   });
 

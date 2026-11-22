@@ -1,23 +1,23 @@
 import { cellular, fbm, hash, perlin, warp } from '../objects/noise';
 
 /**
- * The materials a map background can be made of. Each one gives the colour of any board pixel from its position and a
+ * The materials a map background can be made of. Each one gives the color of any board pixel from its position and a
  * seed alone, so a background of any size is one continuous picture: no tiles, no seams and nothing that repeats.
  * Positions are board pixels, 70 to a square, so stones, bricks and planks keep their size on every map.
  */
 
-/** A colour as red, green and blue from 0 to 255; materials write into one to avoid allocating per pixel. */
+/** A color as red, green and blue from 0 to 255; materials write into one to avoid allocating per pixel. */
 export type Rgb = [number, number, number];
 
 /** What kind of ground a material is; the background dialog groups the materials by it. */
 export type MaterialGroup = 'ground' | 'floor' | 'liquid';
 
-/** One material: its name and the colour it has at each board pixel. */
+/** One material: its name and the color it has at each board pixel. */
 export interface Material {
   readonly id: string;
   readonly label: string;
   readonly group: MaterialGroup;
-  /** Writes the colour at board pixel (x, y) into {@code out}; the same position and seed always give the same colour. */
+  /** Writes the color at board pixel (x, y) into {@code out}; the same position and seed always give the same color. */
   pixel(x: number, y: number, seed: number, out: Rgb): void;
 }
 
@@ -32,13 +32,13 @@ export function smoothstep(edge0: number, edge1: number, t: number): number {
   return u * u * (3 - 2 * u);
 }
 
-/** A #rrggbb colour as numbers. */
+/** A #rrggbb color as numbers. */
 export function rgb(hex: string): Rgb {
   const n = parseInt(hex.slice(1), 16);
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
-/** The colour {@code t} (0 to 1) of the way along evenly spaced colour stops. */
+/** The color {@code t} (0 to 1) of the way along evenly spaced color stops. */
 function ramp(stops: readonly Rgb[], t: number, out: Rgb): void {
   const scaled = clamp01(t) * (stops.length - 1);
   const i = Math.min(Math.floor(scaled), stops.length - 2);
@@ -50,11 +50,11 @@ function ramp(stops: readonly Rgb[], t: number, out: Rgb): void {
   out[2] = a[2] + (b[2] - a[2]) * f;
 }
 
-/** Mixes {@code colour} into {@code out} by {@code t} (0 keeps out, 1 is the colour). */
-function blend(out: Rgb, colour: Rgb, t: number): void {
-  out[0] += (colour[0] - out[0]) * t;
-  out[1] += (colour[1] - out[1]) * t;
-  out[2] += (colour[2] - out[2]) * t;
+/** Mixes {@code color} into {@code out} by {@code t} (0 keeps out, 1 is the color). */
+function blend(out: Rgb, color: Rgb, t: number): void {
+  out[0] += (color[0] - out[0]) * t;
+  out[1] += (color[1] - out[1]) * t;
+  out[2] += (color[2] - out[2]) * t;
 }
 
 /** Makes {@code out} lighter (positive) or darker (negative) by a fraction of itself. */
@@ -65,7 +65,7 @@ function brighten(out: Rgb, amount: number): void {
   out[2] *= f;
 }
 
-/** A number in [0, 1) fixed by a lattice point and a seed: per-pixel grain, or a colour per stone or plank. */
+/** A number in [0, 1) fixed by a lattice point and a seed: per-pixel grain, or a color per stone or plank. */
 function unit(x: number, y: number, seed: number): number {
   return hash(x, y, seed) / 4294967296;
 }
@@ -75,13 +75,13 @@ function grain(x: number, y: number, size: number, seed: number): number {
   return unit(Math.floor(x / size), Math.floor(y / size), seed) * 2 - 1;
 }
 
-/** Settings of a natural ground: colour stops from low to high noise and how its texture looks. */
+/** Settings of a natural ground: color stops from low to high noise and how its texture looks. */
 interface GroundLook {
-  /** Colours along the noise, from its low to its high values. */
+  /** Colors along the noise, from its low to its high values. */
   colors: readonly string[];
-  /** Wavelength of the colour variation, in pixels. */
+  /** Wavelength of the color variation, in pixels. */
   scale: number;
-  /** How strongly the noise spreads over the colours. */
+  /** How strongly the noise spreads over the colors. */
   contrast: number;
   /** Strength of the per-speck grain. */
   grain: number;
@@ -91,7 +91,7 @@ interface GroundLook {
   detail: number;
 }
 
-/** A natural ground: warped fractal noise over a colour ramp, with mottling and grain. */
+/** A natural ground: warped fractal noise over a color ramp, with mottling and grain. */
 function ground(
   id: string,
   label: string,
@@ -218,7 +218,7 @@ const SNOW = ground(
   },
 );
 
-/** Gravel: small stones of mixed colours, packed tight with dark gaps. */
+/** Gravel: small stones of mixed colors, packed tight with dark gaps. */
 const GRAVEL: Material = {
   id: 'gravel',
   label: 'Gravel',
@@ -260,7 +260,7 @@ const ROCK = ground(
   },
 );
 
-/** Settings of a floor of laid stones: the stone colours, mortar, and how big and how irregular the stones are. */
+/** Settings of a floor of laid stones: the stone colors, mortar, and how big and how irregular the stones are. */
 interface StoneLook {
   colors: readonly string[];
   mortar: string;
@@ -274,7 +274,7 @@ interface StoneLook {
   dome: number;
 }
 
-/** A floor of laid stones: one colour per stone, worn texture, and mortar where two stones meet. */
+/** A floor of laid stones: one color per stone, worn texture, and mortar where two stones meet. */
 function stones(id: string, label: string, look: StoneLook): Material {
   const palette = look.colors.map(rgb);
   const mortar = rgb(look.mortar);
@@ -365,7 +365,7 @@ function pieceAt(
   return { start, end: jointAt(index + 1), index };
 }
 
-/** A floor of courses: bricks or planks in rows, one colour per piece, with dark gaps between. */
+/** A floor of courses: bricks or planks in rows, one color per piece, with dark gaps between. */
 function courses(id: string, label: string, look: CourseLook): Material {
   const palette = look.colors.map(rgb);
   const gap = rgb(look.gap);
@@ -377,10 +377,10 @@ function courses(id: string, label: string, look: CourseLook): Material {
       const row = Math.floor(y / look.height);
       const piece = pieceAt(x, row, look, seed + 111);
       const tone = unit(piece.index, row, seed + 113);
-      const colour = palette[Math.floor(tone * palette.length)];
-      out[0] = colour[0];
-      out[1] = colour[1];
-      out[2] = colour[2];
+      const color = palette[Math.floor(tone * palette.length)];
+      out[0] = color[0];
+      out[1] = color[1];
+      out[2] = color[2];
       if (look.wood) {
         const along = x + piece.index * 97;
         const across = y + perlin(along, row * 31, 60, seed + 115) * 4;
@@ -420,12 +420,12 @@ const PLANKS = courses('planks', 'Wooden planks', {
   wood: true,
 });
 
-/** Settings of a liquid: its colours and how it glows or glitters. */
+/** Settings of a liquid: its colors and how it glows or glitters. */
 interface LiquidLook {
   colors: readonly string[];
-  /** The colour of the bright lines (light on water, glowing cracks in lava). */
+  /** The color of the bright lines (light on water, glowing cracks in lava). */
   glint: string;
-  /** Wavelength of the colour variation, in pixels. */
+  /** Wavelength of the color variation, in pixels. */
   scale: number;
   /** Wavelength of the bright lines, in pixels. */
   lines: number;
@@ -434,7 +434,7 @@ interface LiquidLook {
   sharpness: number;
 }
 
-/** A liquid: slow colour swirls with a net of bright ridged lines. */
+/** A liquid: slow color swirls with a net of bright ridged lines. */
 function liquid(id: string, label: string, look: LiquidLook): Material {
   const stops = look.colors.map(rgb);
   const glint = rgb(look.glint);

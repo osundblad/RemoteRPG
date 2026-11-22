@@ -164,7 +164,7 @@ function sector(from: number, to: number): string {
     /*
      * The ring lies on the map picture, so its edges are strong ones that show on any picture. The purple of a state
      * that is on (and of a turn number picked) is the purple of the state badges on the board's tokens, and the yellow
-     * of the turns left their numbers': they are the states' own colours, not the app's.
+     * of the turns left their numbers': they are the states' own colors, not the app's.
      */
     .slice {
       pointer-events: auto;

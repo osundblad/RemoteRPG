@@ -25,7 +25,7 @@ export interface StatuePart {
   pivot: PartPoint;
   /** Joints other parts attach to, by name: neck, shoulderR, hand and so on. */
   sockets?: Readonly<Record<string, PartPoint>>;
-  /** False for a part whose colours stay as painted (gold inlay, painted cloth); true or left out to take the material. */
+  /** False for a part whose colors stay as painted (gold inlay, painted cloth); true or left out to take the material. */
   tint?: boolean;
   /** For a held thing that can snap: the stretch along it (in y, its units) where it may break. */
   snap?: readonly [number, number];

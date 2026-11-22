@@ -71,7 +71,7 @@ describe('grown trees', () => {
         .calls.filter((c) => c.name === name)
         .map((c) => String(c.args[0]));
     expect(skeletonOf('dead', 3).branches.some((b) => b.broken)).toBe(true);
-    // Each break is drawn as a disc filled straight after it is traced: a little lighter than a branch's own colour.
+    // Each break is drawn as a disc filled straight after it is traced: a little lighter than a branch's own color.
     const calls = draw('dead', 'summer', 3, 3).calls;
     const branches = new Set(
       calls.filter((c, i) => c.name === 'set fillStyle' && calls[i - 1]?.name === 'closePath'),
@@ -136,8 +136,8 @@ describe('the species', () => {
   });
 });
 
-describe('autumn colours', () => {
-  it("give each big branch's twigs one of the tree's colours, and the tree several where it has two", () => {
+describe('autumn colors', () => {
+  it("give each big branch's twigs one of the tree's colors, and the tree several where it has two", () => {
     const seed = Array.from({ length: 50 }, (_, i) => i).find((s) => autumnPicks(s).length === 2)!;
     const skeleton = skeletonOf('leafy', seed);
     const tones = clumpTones(TREE_SCHEMES['autumn'], seed, skeleton);
@@ -145,7 +145,7 @@ describe('autumn colours', () => {
     const used = new Set(skeleton.leaves.map((l) => tones(l.branch).light));
     expect([...used].every((t) => allowed.has(t))).toBe(true);
     expect(used.size).toBeGreaterThan(1);
-    // The leaves of one twig, and of its siblings on the same branch, share a colour.
+    // The leaves of one twig, and of its siblings on the same branch, share a color.
     for (const leaf of skeleton.leaves.slice(0, 200)) {
       const sibling = skeleton.leaves.find(
         (l) =>

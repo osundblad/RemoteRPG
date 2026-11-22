@@ -8,8 +8,8 @@ import { TreeOptions } from './skeleton';
 
 /**
  * EZ-Tree's presets, as the options {@link grow} takes: the species of broadleaf trees, pines and bushes its author
- * tuned by eye. Each value is given per level of branches, from the trunk; the textures and colours they name are left
- * out (the trees are coloured by their scheme here).
+ * tuned by eye. Each value is given per level of branches, from the trunk; the textures and colors they name are left
+ * out (the trees are colored by their scheme here).
  */
 
 const UP = { x: 0, y: 1, z: 0 };

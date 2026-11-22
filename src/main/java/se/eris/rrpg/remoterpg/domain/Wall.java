@@ -38,7 +38,7 @@ public class Wall {
     /** Secret doors only: the GM has revealed it, so it now works as an ordinary (closed or open) door. */
     private boolean revealed;
 
-    /** The colour the GM drew it in ({@code #rrggbb}); null for the default look. */
+    /** The color the GM drew it in ({@code #rrggbb}); null for the default look. */
     private String color;
 
     /**

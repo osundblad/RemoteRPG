@@ -478,7 +478,7 @@ interface SheetSource {
       white-space: nowrap;
     }
 
-    /* The player view: framed in the colour of its strip above the board. */
+    /* The player view: framed in the color of its strip above the board. */
     .body.previewing {
       border: 3px solid var(--warning);
       border-top: none;

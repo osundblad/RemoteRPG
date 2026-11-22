@@ -4,14 +4,14 @@ import { rgba } from './object-generator';
 /**
  * What makes the generated objects look like real things seen from above rather than cartoons: light from the top left,
  * shadows falling softly to the bottom right, edges shown by light and shade instead of black ink, and surfaces with a
- * texture rather than flat colour.
+ * texture rather than flat color.
  */
 
-/** The colour of cast shadows: a cool, deep grey-blue rather than black. */
+/** The color of cast shadows: a cool, deep grey-blue rather than black. */
 const SHADOW_RGB = '20, 28, 40';
 
 /**
- * A soft edge line: the object's own dark colour, partly see-through, where an edge still needs a line. Never the
+ * A soft edge line: the object's own dark color, partly see-through, where an edge still needs a line. Never the
  * near-black ink of a drawing.
  */
 export function softInk(color: string, alpha = 0.4): string {
@@ -52,7 +52,7 @@ export interface Mottling {
   /** How strongly the light and dark patches show, from 0 to 255 (alpha). */
   light?: number;
   dark?: number;
-  /** Patches of another colour where a second noise is high (moss, stains), with how much of the surface they cover. */
+  /** Patches of another color where a second noise is high (moss, stains), with how much of the surface they cover. */
   stain?: { color: [number, number, number]; cover: number; alpha?: number };
 }
 

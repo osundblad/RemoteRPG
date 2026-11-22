@@ -346,7 +346,7 @@ class FogOfWarTests {
     }
 
     @Test
-    void wallsKeepTheirColourAndASecretDoorShownAsAWallKeepsItsOwn() {
+    void wallsKeepTheirColorAndASecretDoorShownAsAWallKeepsItsOwn() {
         settings(true, true);
         BoardEvent wall = wallCommands.addWall(gm, sessionId, mapId,
                 new AddWallCommand(280, 0, 280, 150, WallKind.WALL, "#8B8680"));

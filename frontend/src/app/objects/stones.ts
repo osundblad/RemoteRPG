@@ -18,11 +18,11 @@ import { withCastShadow } from './realism';
 /**
  * Boulders, shaped as gl-rock shapes its rocks (gl-rock/rock-mesh.ts) and seen from straight above: the mesh is
  * rasterized looking down, keeping the highest surface at each pixel (four samples a pixel, for smooth edges), and each
- * pixel is coloured as gl-rock's shader colours a rock (a palette of three colours picked by fractal noise, with ridged
+ * pixel is colored as gl-rock's shader colors a rock (a palette of three colors picked by fractal noise, with ridged
  * noise for cracks), lit from the top left, darker near the ground; moss, lichen, snow and a wet sheen on top.
  */
 
-/** The kinds of rock, by the colours of gl-rock's palette they give, and how strong its colour noise and cracks are. */
+/** The kinds of rock, by the colors of gl-rock's palette they give, and how strong its color noise and cracks are. */
 export const ROCK_TYPES: Record<
   string,
   { label: string; a: string; b: string; c: string; colorStrength: number; cracksStrength: number }
@@ -189,7 +189,7 @@ const FIELDS: readonly Field[] = [
   {
     key: 'aColor',
     label: 'Color A',
-    title: "The palette's darkest colour (gl-rock's aColor)",
+    title: "The palette's darkest color (gl-rock's aColor)",
     type: 'color',
     group: 'Texture',
   },
@@ -197,7 +197,7 @@ const FIELDS: readonly Field[] = [
   {
     key: 'cColor',
     label: 'Color C',
-    title: "The palette's lightest colour",
+    title: "The palette's lightest color",
     type: 'color',
     group: 'Texture',
   },
@@ -285,8 +285,8 @@ export interface RockLook {
   wet: boolean;
 }
 
-/** The setting as a {@code #rrggbb} colour, or {@code otherwise}. */
-function colour(settings: Settings, key: string, otherwise: string): string {
+/** The setting as a {@code #rrggbb} color, or {@code otherwise}. */
+function color(settings: Settings, key: string, otherwise: string): string {
   const value = text(settings, key);
   return /^#[0-9a-f]{6}$/i.test(value) ? value : otherwise;
 }
@@ -298,9 +298,9 @@ export function lookOf(settings: Settings): RockLook {
   const n = (key: string) => numberSetting(STONES, key, settings);
   const type = ROCK_TYPES[text(settings, 'rockType')] ?? ROCK_TYPES['granite'];
   return {
-    a: unit(colour(settings, 'aColor', type.a)),
-    b: unit(colour(settings, 'bColor', type.b)),
-    c: unit(colour(settings, 'cColor', type.c)),
+    a: unit(color(settings, 'aColor', type.a)),
+    b: unit(color(settings, 'bColor', type.b)),
+    c: unit(color(settings, 'cColor', type.c)),
     colorStrength: n('colorStrength'),
     cracksStrength: n('cracksStrength'),
     moss: n('moss'),
@@ -479,7 +479,7 @@ function ridge(
   return sum / total;
 }
 
-/** gl-rock's palette: black below a quarter, then from colour A to B, and from B to C. */
+/** gl-rock's palette: black below a quarter, then from color A to B, and from B to C. */
 function palette(t: number, look: RockLook): [number, number, number] {
   if (t < 0.25) {
     return [0, 0, 0];
@@ -507,7 +507,7 @@ const mix = (a: readonly number[], b: readonly number[], t: number): Vec3 => [
 
 /**
  * The rock's pixels from above, {@code size} × {@code size} RGBA: four samples of its {@link topView} a pixel (the
- * share covered is the pixel's alpha), each pixel coloured as gl-rock's shader colours it and lit from the top left.
+ * share covered is the pixel's alpha), each pixel colored as gl-rock's shader colors it and lit from the top left.
  */
 export function rockPixels(
   mesh: RockMesh,
@@ -554,14 +554,14 @@ export function rockPixels(
       const nz = n[2] / length;
       const [px, py, pz] = [p[0] / count, p[1] / count, p[2] / count];
 
-      // gl-rock's colour: the palette by fractal noise, then cracks added and taken away by two ridged noises.
+      // gl-rock's color: the palette by fractal noise, then cracks added and taken away by two ridged noises.
       const t = fbm3(px * 10, py * 10, pz * 10, 5, 0.8, seed);
-      let colour = palette(t, look).map((c) => c * look.colorStrength) as Vec3;
+      let color = palette(t, look).map((c) => c * look.colorStrength) as Vec3;
       const cracks =
         look.cracksStrength *
         (ridge(px, py, pz, 4, 0.8, seed + 7) -
           ridge(px + 4343.3, py + 4343.3, pz + 4343.3, 4, 0.8, seed + 11));
-      colour = colour.map((c) => c + cracks) as Vec3;
+      color = color.map((c) => c + cracks) as Vec3;
 
       const lit = nx * LIGHT[0] + ny * LIGHT[1] + nz * LIGHT[2];
       const up = clamp01(ny);
@@ -571,8 +571,8 @@ export function rockPixels(
         // In patches: a little moss covers a few, much covers most; the shaded sides first.
         const grows = (patches - 0.5) * 8 + (look.moss * 2 - 1.2) * 2 + (0.2 - lit);
         const moss = smooth(grows * 0.5 + 0.5) * smooth(ny * 2.5 + 0.3);
-        colour = mix(
-          colour,
+        color = mix(
+          color,
           mix(MOSS_DARK, MOSS_LIGHT, perlin3(px * 20, py * 20, pz * 20, seed + 29) * 0.5 + 0.5),
           moss,
         );
@@ -581,8 +581,8 @@ export function rockPixels(
         const spot = perlin3(px * 9, py * 9, pz * 9, seed + 31);
         if (spot > 0.55 - look.lichen * 0.45 && lit > -0.1) {
           const orange = perlin3(px * 2, py * 2, pz * 2, seed + 37) > 0.25;
-          colour = mix(
-            colour,
+          color = mix(
+            color,
             orange ? LICHEN_ORANGE : LICHEN_PALE,
             smooth((spot - 0.55 + look.lichen * 0.45) * 8) * 0.85,
           );
@@ -592,10 +592,10 @@ export function rockPixels(
       if (look.snow > 0) {
         // On the flattest tops first, its edge ragged; much snow reaches down the sides.
         snowy = smooth((up - (1 - look.snow * 0.45)) * 6 + (patches - 0.5) * 2.5);
-        colour = mix(colour, SNOW, snowy);
+        color = mix(color, SNOW, snowy);
       }
       if (look.wet) {
-        colour = colour.map((c) => c * 0.62) as Vec3;
+        color = color.map((c) => c * 0.62) as Vec3;
       }
 
       // Lit as gl-rock lights it, an ambient part and one by the light, darker near the ground.
@@ -604,7 +604,7 @@ export function rockPixels(
       if (snowy > 0) {
         shadeOf = shadeOf * (1 - snowy * 0.4) + snowy * 0.4 * near;
       }
-      let rgb = colour.map((c) => c * shadeOf) as Vec3;
+      let rgb = color.map((c) => c * shadeOf) as Vec3;
       if (look.wet) {
         // A sheen where the light glances off towards the eye above.
         const hx = LIGHT[0];
@@ -719,7 +719,7 @@ export function layout(
 
 /**
  * Where there is no offscreen canvas (tests): the boulder as its outline from above (the hull of its mesh's footprint),
- * filled with its middle colour lit from the top left.
+ * filled with its middle color lit from the top left.
  */
 function drawOutline(ctx: CanvasRenderingContext2D, boulder: Boulder, look: RockLook): void {
   const mesh = makeRock(boulder.shape, boulder.seed);
@@ -828,7 +828,7 @@ export const STONES: ObjectGenerator = {
       width: size,
       height: size,
       round: true,
-      color: colour(settings, 'bColor', ROCK_TYPES['granite'].b),
+      color: color(settings, 'bColor', ROCK_TYPES['granite'].b),
       blocksVision: flag(settings, 'blocksVision'),
       image: !flag(settings, 'overhead'),
       overhead: flag(settings, 'overhead'),

@@ -13,14 +13,14 @@ import {
 const SEEDS = Array.from({ length: 300 }, (_, i) => i * 7919 + 1);
 const GREEN = 0;
 
-/** How far apart two colours are, channel by channel, at most. */
+/** How far apart two colors are, channel by channel, at most. */
 const distance = (a: string, b: string) =>
   Math.max(...channels(a).map((c, i) => Math.abs(c - channels(b)[i])));
 
-describe('autumn colours', () => {
+describe('autumn colors', () => {
   const picks = SEEDS.map(autumnPicks);
 
-  it('are one or two base colours of green, yellow, orange and red for each tree', () => {
+  it('are one or two base colors of green, yellow, orange and red for each tree', () => {
     for (const p of picks) {
       expect(p.length).toBeGreaterThanOrEqual(1);
       expect(p.length).toBeLessThanOrEqual(2);
@@ -36,11 +36,11 @@ describe('autumn colours', () => {
     expect(single.length).toBeGreaterThan(30);
     expect(single.some((p) => p[0] === GREEN)).toBe(false);
     expect(new Set(single.map((p) => p[0]))).toEqual(new Set([1, 2, 3]));
-    // Alongside another colour, the green does turn up.
+    // Alongside another color, the green does turn up.
     expect(picks.some((p) => p.length > 1 && p.includes(GREEN))).toBe(true);
   });
 
-  it('come in one to four nuances of each base colour, near its template', () => {
+  it('come in one to four nuances of each base color, near its template', () => {
     const nuances = SEEDS.map(autumnNuances);
     for (const [k, tree] of nuances.entries()) {
       expect(tree).toHaveLength(picks[k].length);
@@ -62,7 +62,7 @@ describe('autumn colours', () => {
     expect(autumnNuances(42)).toEqual(autumnNuances(42));
   });
 
-  it('give each base colour as many clumps as the other, however many nuances it has', () => {
+  it('give each base color as many clumps as the other, however many nuances it has', () => {
     for (const seed of SEEDS.slice(0, 60)) {
       const groups = autumnNuances(seed);
       const bases = autumnTones(seed).map((t) => t.base);
@@ -77,7 +77,7 @@ describe('autumn colours', () => {
     }
   });
 
-  it('are matte: the lit tops only a little brighter than the middle colour', () => {
+  it('are matte: the lit tops only a little brighter than the middle color', () => {
     for (const tone of autumnNuances(5).flat()) {
       const lift = (c: string) => channels(c).reduce((a, v) => a + v, 0);
       expect(lift(tone.light)).toBeGreaterThanOrEqual(lift(tone.base));

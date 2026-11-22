@@ -367,7 +367,7 @@ export interface StatueDrawing {
   u: number;
   /** The kind of statue: one of {@link FIGURES}. */
   figure: string;
-  /** The material's colour, which the grey parts take. */
+  /** The material's color, which the grey parts take. */
   color: string;
   /** Moss, verdigris or tarnish, for a weathered or broken statue. */
   weathered: string;
@@ -442,7 +442,7 @@ function drawParts(ctx: Context, placed: readonly Placed[], toPicture: Matrix): 
 }
 
 /**
- * Moss, verdigris or tarnish over the statue: the weathering colour where fractal noise is high, more of it on a
+ * Moss, verdigris or tarnish over the statue: the weathering color where fractal noise is high, more of it on a
  * broken statue than on a weathered one.
  */
 function weathering(
@@ -507,7 +507,7 @@ export function drawStatue(ctx: CanvasRenderingContext2D, s: StatueDrawing): voi
   } else {
     drawParts(grey, placed, toPicture);
     // The material: multiplied over the greys, kept to the statue's shape. The parts' middle greys are about 0.8, so
-    // the colour is lightened to match: they come out as the material itself, black stays ink.
+    // the color is lightened to match: they come out as the material itself, black stays ink.
     tinted.drawImage(grey.canvas, 0, 0);
     tinted.globalCompositeOperation = 'multiply';
     tinted.fillStyle = shade(s.color, 0.25);

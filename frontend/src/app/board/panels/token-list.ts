@@ -482,7 +482,7 @@ let nextListId = 0;
       .row.acted .pick {
         opacity: 0.45;
       }
-      /* The states' and wounds' own colours, used nowhere else: lilac states, and a pale red for wounds, lighter
+      /* The states' and wounds' own colors, used nowhere else: lilac states, and a pale red for wounds, lighter
          than the strong red of a PC/NPC that is down. */
       .states {
         display: inline-flex;

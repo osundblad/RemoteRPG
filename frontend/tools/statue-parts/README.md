@@ -9,8 +9,8 @@ they hold. Each part is a picture in `frontend/public/statue-parts/`; where it a
 - Seen from straight above, the figure facing down (south), lit from the top left.
 - A transparent background, with the ink outline in the picture itself.
 - In greys when the part takes the statue's material: white for lit stone, middle grey (about 80%) for the
-  material's own colour, darker greys for shadow, black for ink. The generator multiplies the material's colour
-  over it. A part painted in its own colours (gold inlay, painted cloth) is marked `tint: false`.
+  material's own color, darker greys for shadow, black for ink. The generator multiplies the material's color
+  over it. A part painted in its own colors (gold inlay, painted cloth) is marked `tint: false`.
 - No shadow on the ground: the generator draws one under the whole statue.
 - SVG, PNG or WebP. The picture is stretched to the part's size in units, whatever its pixel size, so draw it large
   enough to stay sharp (a 200-unit figure part is drawn up to about 600 pixels across).
@@ -54,7 +54,7 @@ cut from a bought asset pack usually may not be published in the repository). To
    on the ground**. A size of 600 to 1000 pixels across is plenty.
 2. Save it as WebP or PNG in `frontend/public/statue-parts/` and change the part's `file` in `statue-parts.ts` (its
    `width` and `height` stay in units, whatever the pixel size).
-3. Check its greys: the material's colour is multiplied over them, so the stone's middle grey (about 80%) becomes the
+3. Check its greys: the material's color is multiplied over them, so the stone's middle grey (about 80%) becomes the
    material itself; a darker picture makes a darker statue.
 4. Add the file to `FILES` in `statue-parts.spec.ts`, imported with `loader: 'binary'`.
 

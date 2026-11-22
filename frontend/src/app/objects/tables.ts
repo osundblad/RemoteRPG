@@ -50,7 +50,7 @@ export function clothPatternChance(mess: number): number {
  * A table's cloth, drawn as a carpet without a fringe: the table's shape (its corners rounded as the top's are), a
  * little smaller than its top by a margin
  * that differs from design to design, its edges as worn as the table is messy, now and then with a pattern (see
- * {@link clothPatternChance}) in a colour of the carpets' cloths.
+ * {@link clothPatternChance}) in a color of the carpets' cloths.
  */
 export function tableCloth(
   color: string,

@@ -89,7 +89,7 @@ export interface Chair extends PartLook {
   /** The picture's size, in pixels. */
   width: number;
   height: number;
-  /** The wood's (or stone's, or gilding's) colour. */
+  /** The wood's (or stone's, or gilding's) color. */
   material: string;
   stone: boolean;
   gilt: boolean;
@@ -103,7 +103,7 @@ export interface Chair extends PartLook {
   cushion: boolean;
   /** What lies on a high seat's or throne's seat: a cushion, a cloth, or nothing. */
   cover: 'cushion' | 'cloth' | 'none';
-  /** The cloth's colour and grain. */
+  /** The cloth's color and grain. */
   cloth: string;
   grain: number;
   /** A gilded line along a high seat's or throne's rails and arms. */
@@ -153,12 +153,12 @@ export interface Part {
   along: 'x' | 'y';
   /** The parts that break off together share a group: the back, each arm. */
   group?: string;
-  /** For cloth: its colour, how much it swells, and whether it is a cloth lying flat rather than a cushion. */
+  /** For cloth: its color, how much it swells, and whether it is a cloth lying flat rather than a cushion. */
   cloth?: string;
   puff?: number;
   /** An ornament's design. */
   ornament?: Ornament;
-  /** For cloth: a pattern of its own (a blanket's), how rumpled and frayed it is, its grain, and a fringe's colour. */
+  /** For cloth: a pattern of its own (a blanket's), how rumpled and frayed it is, its grain, and a fringe's color. */
   pattern?: {
     pattern: CarpetPattern;
     color: string;
@@ -187,7 +187,7 @@ export interface Strand {
   to: Point;
   width: number;
   shade: number;
-  /** Its own colour, when it differs from the heap's. */
+  /** Its own color, when it differs from the heap's. */
   color?: string;
   /**
    * How high in its heap it lies, from 0 (the bottom) to 1 (the top): lower straws are darker, and each casts a little
@@ -631,7 +631,7 @@ function throne(c: Chair, W: number, H: number, rand: Random): Part[] {
   );
   parts.push(knob(X + 0.08 * TW, Y + 0.16 * TH, 0.07 * u, 4, 'back'));
   parts.push(knob(X + 0.92 * TW, Y + 0.16 * TH, 0.07 * u, 4, 'back'));
-  // A stone set in the crest, in the cloth's colour.
+  // A stone set in the crest, in the cloth's color.
   parts.push({
     ...cloth(circle(X + 0.5 * TW, Y + 0.15 * TH, 0.05 * u), 'finial', 4.5, c.cloth, 1),
     group: 'back',
@@ -800,7 +800,7 @@ function trace(ctx: CanvasRenderingContext2D, shape: Shape): void {
   }
 }
 
-/** The colour a wooden part shows where there is no texture: its paint, or its material. */
+/** The color a wooden part shows where there is no texture: its paint, or its material. */
 const surface = (c: PartLook) => c.paint ?? c.material;
 
 /**
@@ -930,7 +930,7 @@ function stainsOf(c: PartLook, parts: Part[], u: number): Mark[] {
     marks.push({
       on,
       draw: (ctx) => {
-        // Multiplied into the cloth, a brownish shade: always darker than the cloth, whatever its colour.
+        // Multiplied into the cloth, a brownish shade: always darker than the cloth, whatever its color.
         const stain = ctx.createRadialGradient(x, y, r * 0.1, x, y, r);
         stain.addColorStop(0, 'rgba(120, 90, 60, 0.55)');
         stain.addColorStop(0.7, 'rgba(120, 90, 60, 0.3)');

@@ -58,7 +58,7 @@ describe('Stepper', () => {
     expect(asked).toEqual([]);
   });
 
-  it('names the value it shows, set off in the accent colour when asked', () => {
+  it('names the value it shows, set off in the accent color when asked', () => {
     const { root, set } = setup({ value: 3, label: 'Experience in Dodge' });
     expect(root.querySelector('[aria-label="Experience in Dodge"]')?.textContent).toBe('3');
     expect(root.classList).not.toContain('accent');

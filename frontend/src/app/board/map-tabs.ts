@@ -133,7 +133,7 @@ import { checkedOf } from '../ui/dom-events';
         var(--field);
       color: var(--text);
     }
-    /* Someone pinged the map: an edge as strong as a field's, beside the blinking dot in the pinger's colour. */
+    /* Someone pinged the map: an edge as strong as a field's, beside the blinking dot in the pinger's color. */
     .tab.pinged {
       border-color: var(--field-border);
     }
@@ -196,7 +196,7 @@ export class MapTabs {
   readonly maps = input.required<readonly MapInfo[]>();
   readonly activeId = input<string | null>(null);
   readonly isGm = input(false);
-  /** Maps someone pinged lately while another map was shown, with the pinger's colour. */
+  /** Maps someone pinged lately while another map was shown, with the pinger's color. */
   readonly pinged = input<ReadonlyMap<string, string>>(new Map());
 
   readonly selected = output<string>();

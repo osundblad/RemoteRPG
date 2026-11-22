@@ -52,7 +52,7 @@ describe('MapLayer', () => {
     expect(map.grid.alpha).toBeCloseTo(1 / 26);
   });
 
-  it('paints the board in its colour, and the window around it the same', () => {
+  it('paints the board in its color, and the window around it the same', () => {
     const { map, board } = layer();
 
     map.sync(renderState({ backgroundColor: '#336699' }));

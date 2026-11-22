@@ -184,7 +184,7 @@ export function usable(saved: Partial<Saved>): Partial<Saved> {
           </div>
         </app-modal>
       }
-      <p class="hint">
+      <p class="hint ready-made">
         Looking for something ready-made? Signed in or in a campaign, browse the
         <a routerLink="/library">image library</a>.
       </p>
@@ -491,6 +491,14 @@ export function usable(saved: Partial<Saved>): Partial<Saved> {
   styles: [
     SECTION_HEADING_STYLES,
     `
+      /* As wide as the window: room for the settings, the preview and the set side by side. */
+      main {
+        --page-width: 100vw;
+      }
+      /* Some room between the pointer to the library and the generator under it. */
+      .ready-made {
+        margin-bottom: var(--space-xl);
+      }
       .layout {
         display: flex;
         flex-wrap: wrap;
@@ -559,7 +567,7 @@ export function usable(saved: Partial<Saved>): Partial<Saved> {
         font-size: var(--text-sm);
         color: var(--muted);
       }
-      /* A colour picker as wide as the other fields, tall enough to show its colour. */
+      /* A color picker as wide as the other fields, tall enough to show its color. */
       input[type='color'] {
         width: 100%;
         height: 2.1rem;

@@ -236,7 +236,7 @@ export function roofPicture(
   return { width, height, data };
 }
 
-/** A colour channel lighter (amount > 0) or darker (amount < 0), by up to 1. */
+/** A color channel lighter (amount > 0) or darker (amount < 0), by up to 1. */
 function tone(channel: number, amount: number): number {
   return amount >= 0 ? channel + (255 - channel) * amount : channel * (1 + amount);
 }

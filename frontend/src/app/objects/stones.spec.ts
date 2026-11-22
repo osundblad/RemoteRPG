@@ -83,7 +83,7 @@ describe('the pixels of a rock', () => {
     expect(at(12, 12)).toBeGreaterThan(at(28, 28));
   });
 
-  it('take their colours from the palette', () => {
+  it('take their colors from the palette', () => {
     const red = rockPixels(
       sphere,
       look({ a: [0.6, 0, 0], b: [0.8, 0.1, 0.1], c: [1, 0.2, 0.2], cracksStrength: 0 }),

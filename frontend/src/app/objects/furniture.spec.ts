@@ -27,7 +27,7 @@ const at = (p: { w: number; pixels: Uint8ClampedArray }, x: number, y: number) =
   return [...p.pixels.slice(k, k + 4)];
 };
 
-/** How far apart two colours are, channel by channel at most. */
+/** How far apart two colors are, channel by channel at most. */
 const apart = (a: number[], b: number[]) =>
   Math.max(...[0, 1, 2].map((i) => Math.abs(a[i] - b[i])));
 
@@ -79,7 +79,7 @@ describe('the Furniture generator', () => {
     expect(shown('both')).toEqual(expect.arrayContaining(['borderWidth', 'bandInset']));
   });
 
-  it('keeps every colour matte: never bright', () => {
+  it('keeps every color matte: never bright', () => {
     for (const cloth of Object.values(CLOTH)) {
       const [r, g, b] = channels(cloth.color);
       expect(Math.max(r, g, b), cloth.label).toBeLessThan(225);
@@ -136,7 +136,7 @@ describe('a carpet', () => {
     expect(wobble(1)).toBeGreaterThan(wobble(0) * 2);
   });
 
-  it('is transparent beyond it, its cloth colour in the middle, the same for the same seed', () => {
+  it('is transparent beyond it, its cloth color in the middle, the same for the same seed', () => {
     const c = carpet({ pattern: 'plain', fringe: false });
     const p = small(c);
     expect(at(p, 0, 0)[3]).toBe(0);
@@ -149,15 +149,15 @@ describe('a carpet', () => {
     );
   });
 
-  it('is not one flat colour: the light and the weave vary it', () => {
+  it('is not one flat color: the light and the weave vary it', () => {
     const p = small(carpet({ pattern: 'plain', fringe: false, unevenness: 1 }));
-    const colours = new Set<string>();
+    const colors = new Set<string>();
     for (let y = Math.floor(p.h * 0.3); y < p.h * 0.7; y++) {
       for (let x = Math.floor(p.w * 0.3); x < p.w * 0.7; x++) {
-        colours.add(at(p, x, y).slice(0, 3).join());
+        colors.add(at(p, x, y).slice(0, 3).join());
       }
     }
-    expect(colours.size).toBeGreaterThan(50);
+    expect(colors.size).toBeGreaterThan(50);
   });
 
   it("has its border's inner edge about as uneven as its outline, however wide the border", () => {
@@ -180,7 +180,7 @@ describe('a carpet', () => {
       const h = Math.round(c.height);
       const p = { w, pixels: carpetPixels(c, w, h) };
       // Along each row in the middle: where the cloth starts, and where the border gives way to the middle (found
-      // from the middle out, so the darker hem at the outline is not taken for the middle's colour).
+      // from the middle out, so the darker hem at the outline is not taken for the middle's color).
       const outer: number[] = [];
       const inner: number[] = [];
       for (let y = Math.floor(h * 0.3); y < h * 0.7; y++) {
@@ -201,7 +201,7 @@ describe('a carpet', () => {
   });
 
   describe('leather', () => {
-    /** A cushion of saddle leather, or of cloth of the same colour. */
+    /** A cushion of saddle leather, or of cloth of the same color. */
     const cushion = (more: Partial<Carpet> = {}): Carpet => ({
       round: false,
       width: 80,
@@ -246,7 +246,7 @@ describe('a carpet', () => {
       expect(highlight(cushion({ ragged: 0.9 }))).toBeLessThan(highlight(cushion()));
     });
 
-    it('is creased the more worn: more of it darker than its own colour, in its wrinkles', () => {
+    it('is creased the more worn: more of it darker than its own color, in its wrinkles', () => {
       // In its middle, away from the shaded slopes of its edges.
       const creased = (c: Carpet) => {
         const p = carpetPixels(c, c.width, c.height);
@@ -288,7 +288,7 @@ describe('a carpet', () => {
     });
   });
 
-  it('is grainier the coarser: its colour varies more from pixel to pixel', () => {
+  it('is grainier the coarser: its color varies more from pixel to pixel', () => {
     /** How much each pixel differs from the next, on average, in the middle of the cloth. */
     const roughness = (grain: number) => {
       const p = small(carpet({ pattern: 'plain', fringe: false, unevenness: 0, grain }));
@@ -312,7 +312,7 @@ describe('a carpet', () => {
     });
   });
 
-  it('has its border at the edge and its band a little inside, in the pattern colour', () => {
+  it('has its border at the edge and its band a little inside, in the pattern color', () => {
     const gold = channels(CLOTH['gold'].color);
     const red = channels(CLOTH['red'].color);
     const across = (pattern: string) => {

@@ -67,7 +67,7 @@ describe('chairs', () => {
     }
   });
 
-  it("upholsters a cushion or a seat's cover in cloth or in leather, of leather's own colours", () => {
+  it("upholsters a cushion or a seat's cover in cloth or in leather, of leather's own colors", () => {
     const shown = (kind: string, more: Settings = {}) =>
       FURNITURE.fields
         .filter((f) => !f.showIf || f.showIf({ ...FURNITURE.defaults, kind, ...more }))

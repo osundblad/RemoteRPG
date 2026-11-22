@@ -416,7 +416,7 @@ function hearthBlock(
   const size = PX_PER_SQUARE;
   const x0 = (h.x - box.left) * HALF_PX;
   const y0 = (h.y - box.top) * HALF_PX;
-  const colour = look.walls.chimney;
+  const color = look.walls.chimney;
   ctx.save();
   ctx.shadowColor = 'rgba(20, 28, 40, 0.4)';
   ctx.shadowBlur = size * 0.06;
@@ -424,11 +424,11 @@ function hearthBlock(
   ctx.shadowOffsetY = size * 0.07;
   ctx.beginPath();
   ctx.rect(x0, y0, size, size);
-  ctx.fillStyle = colour;
+  ctx.fillStyle = color;
   ctx.fill();
   ctx.restore();
   // Its courses: joints across, and staggered ones between them.
-  ctx.strokeStyle = softInk(shade(colour, -0.55), 0.5);
+  ctx.strokeStyle = softInk(shade(color, -0.55), 0.5);
   ctx.lineWidth = ink * 0.45;
   const courses = 4;
   for (let i = 0; i < courses; i++) {
@@ -443,7 +443,7 @@ function hearthBlock(
   }
   ctx.beginPath();
   ctx.rect(x0, y0, size, size);
-  ctx.strokeStyle = softInk(shade(colour, -0.65), 0.6);
+  ctx.strokeStyle = softInk(shade(color, -0.65), 0.6);
   ctx.lineWidth = ink * 0.6;
   ctx.stroke();
   // A fireplace in each side with a fire: an opening in the block, sooty, with the fire in it.

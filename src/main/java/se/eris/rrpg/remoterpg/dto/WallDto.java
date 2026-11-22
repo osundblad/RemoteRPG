@@ -8,7 +8,7 @@ import java.util.UUID;
 
 /**
  * {@code revealed} only matters for secret doors. Players never receive a secret door before it is revealed; they
- * get it disguised as a plain wall instead. {@code color} is the colour the GM drew it in, or null for the default
+ * get it disguised as a plain wall instead. {@code color} is the color the GM drew it in, or null for the default
  * look.
  */
 public record WallDto(UUID id, double x1, double y1, double x2, double y2, WallKind kind, boolean doorOpen,
@@ -20,8 +20,8 @@ public record WallDto(UUID id, double x1, double y1, double x2, double y2, WallK
     }
 
     /**
-     * The same segment as a closed plain wall, giving away nothing about what it really is. It keeps its colour: the
-     * GM draws a secret door in the colour of the wall around it to hide it.
+     * The same segment as a closed plain wall, giving away nothing about what it really is. It keeps its color: the
+     * GM draws a secret door in the color of the wall around it to hide it.
      */
     public WallDto asPlainWall() {
         return new WallDto(id, x1, y1, x2, y2, WallKind.WALL, false, false, color);

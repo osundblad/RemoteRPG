@@ -39,7 +39,7 @@ describe('PeoplePanel', () => {
     ) as HTMLButtonElement[];
   }
 
-  it('shows a connection dot for everyone except self, coloured by presence', () => {
+  it('shows a connection dot for everyone except self, colored by presence', () => {
     const fixture = create({ selfId: 'a', isGm: false, rejoinLink: async (p) => link(p) });
     const root = fixture.nativeElement as HTMLElement;
 

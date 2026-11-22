@@ -54,7 +54,7 @@ describe('SettingsService stored settings', () => {
     },
   );
 
-  it('leaves out stored shortcuts and colours that are not text', () => {
+  it('leaves out stored shortcuts and colors that are not text', () => {
     localStorage.setItem(
       'rrpg.settings',
       JSON.stringify({

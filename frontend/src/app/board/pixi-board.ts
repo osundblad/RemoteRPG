@@ -339,7 +339,7 @@ export class PixiBoard {
   }
 
   /**
-   * Shows a pulse at a map point, in the pinger's colour with their name. A ping for a map that is not shown yet (a pull
+   * Shows a pulse at a map point, in the pinger's color with their name. A ping for a map that is not shown yet (a pull
    * that switches maps) waits for it. Outside the view an arrow at the window edge points the way. For a viewer who
    * asked for less motion it is a still ring for the same time instead.
    */

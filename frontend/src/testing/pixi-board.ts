@@ -172,7 +172,7 @@ export function stroke(fields: Partial<Stroke> & { id: string; points: number[] 
   return { color: '#000000', width: 4, playerDrawn: false, authorParticipantId: null, ...fields };
 }
 
-/** A wall (or door, or window) as the server sends it, with these fields: a plain wall in the old colours. */
+/** A wall (or door, or window) as the server sends it, with these fields: a plain wall in the old colors. */
 export function wall(fields: Partial<Wall> & { id: string }): Wall {
   return {
     x1: 0,

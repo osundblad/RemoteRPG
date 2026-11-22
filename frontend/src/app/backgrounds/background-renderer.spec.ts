@@ -49,16 +49,16 @@ describe('renderArea', () => {
   it('shows only the main material without patches, and only the patch material when they cover everything', () => {
     const main = materialById('grass');
     const patch = materialById('dirt');
-    const colour: Rgb = [0, 0, 0];
+    const color: Rgb = [0, 0, 0];
     const at = (pixels: Uint8ClampedArray, i: number) =>
       Array.from(pixels.subarray(i * 4, i * 4 + 3));
     const none = render(settings({ patchAmount: 0 }), 100, 50, 10, 1);
     const all = render(settings({ patchAmount: 1 }), 100, 50, 10, 1);
     for (let i = 0; i < 10; i++) {
-      main.pixel(100 + i, 50, 1234, colour);
-      expect(at(none, i)).toEqual(Array.from(new Uint8ClampedArray(colour)));
-      patch.pixel(100 + i, 50, (1234 + 0x9e3779b9) >>> 0, colour);
-      expect(at(all, i)).toEqual(Array.from(new Uint8ClampedArray(colour)));
+      main.pixel(100 + i, 50, 1234, color);
+      expect(at(none, i)).toEqual(Array.from(new Uint8ClampedArray(color)));
+      patch.pixel(100 + i, 50, (1234 + 0x9e3779b9) >>> 0, color);
+      expect(at(all, i)).toEqual(Array.from(new Uint8ClampedArray(color)));
     }
   });
 

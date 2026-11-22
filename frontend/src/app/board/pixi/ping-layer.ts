@@ -24,7 +24,7 @@ interface ActivePing {
 }
 
 /**
- * The pings shown: pulses at map points, in the pinger's colour with their name. They are drawn in screen space,
+ * The pings shown: pulses at map points, in the pinger's color with their name. They are drawn in screen space,
  * above the board, so they keep their size at any zoom; frame after frame while they move, and with the board only
  * when they stand still (see {@link pingLook}).
  */
@@ -46,7 +46,7 @@ export class PingLayer {
   }
 
   /**
-   * Shows a pulse at a map point, in the pinger's colour with their name. A ping for a map that is not shown yet (a pull
+   * Shows a pulse at a map point, in the pinger's color with their name. A ping for a map that is not shown yet (a pull
    * that switches maps) waits for it. Outside the view an arrow at the window edge points the way. For a viewer who
    * asked for less motion it is a still ring for the same time instead (see {@link pingLook}).
    */

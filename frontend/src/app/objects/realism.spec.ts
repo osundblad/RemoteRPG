@@ -3,7 +3,7 @@ import { recordingContext } from '../../testing/recording-context';
 import { drawLayered, mottle, softInk, withCastShadow } from './realism';
 
 describe('realism', () => {
-  it('makes a soft ink of the colour, partly see-through', () => {
+  it('makes a soft ink of the color, partly see-through', () => {
     expect(softInk('#102030')).toBe('rgba(16, 32, 48, 0.4)');
     expect(softInk('#102030', 0.7)).toBe('rgba(16, 32, 48, 0.7)');
   });

@@ -297,7 +297,7 @@ describe('campaign settings files', () => {
         '  tables:',
         '    Beast:',
         '      die: 6',
-        '      colour: red',
+        '      color: red',
         '      locations:',
         '        1: { name: Legs, rolls: 1-3 }',
         '        2: { name: Head, rolls: 5-9 }',
@@ -324,7 +324,7 @@ describe('campaign settings files', () => {
     ]);
     expect(read.ignored).toEqual([
       'hit points die',
-      'Beast colour',
+      'Beast color',
       'location 2 Head 5-9',
       'table beast',
       'table Bird',
@@ -373,7 +373,7 @@ describe('campaign settings files', () => {
         '  Burning:',
         '    icon: fire',
         '    turns: maybe',
-        '    colour: red',
+        '    color: red',
         '  prone:',
         '    icon: dead',
         'hit points:',
@@ -437,7 +437,7 @@ describe('campaign settings files', () => {
         'stat POW Strength',
         'stat TOOLONGABBR Wisdom',
         'stat CON 12',
-        'Burning colour',
+        'Burning color',
         'Burning icon fire',
         'Burning turns maybe',
         'state prone',
@@ -499,7 +499,7 @@ describe('campaign settings files', () => {
         '    Head:',
         '      rolls: 20',
         '      box: 13,9,2,1',
-        '      colour: red',
+        '      color: red',
         '    Tail:',
         '      rolls: 13',
         '      box: left',
@@ -517,7 +517,7 @@ describe('campaign settings files', () => {
     ]);
     expect(read.ignored).toEqual([
       'Arms box 1,1,1,1',
-      'Head colour',
+      'Head color',
       'Head box 13,9,2,1',
       'Tail box left',
     ]);

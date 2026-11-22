@@ -55,7 +55,7 @@ export interface SliderField extends FieldBase {
   top: string;
 }
 
-/** A colour, as {@code #rrggbb}. */
+/** A color, as {@code #rrggbb}. */
 export interface ColorField extends FieldBase {
   type: 'color';
 }
