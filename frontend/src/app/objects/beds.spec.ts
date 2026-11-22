@@ -9,6 +9,7 @@ import {
   drawBed,
   FURS,
   strawHeap,
+  withinPicture,
 } from './beds';
 import { boxOf } from './chairs';
 import { bedOf, CLOTH, FURNITURE } from './furniture';
@@ -249,6 +250,61 @@ describe('beds', () => {
     // The straws vary a little in colour: many different shades among them.
     expect(new Set(straws.map((s) => s.color)).size).toBeGreaterThan(40);
     expect(strawHeap(area, W, H, 4)).toEqual(straws);
+  });
+
+  it("lays its straws lowest first: higher the later, lower near the heap's edge", () => {
+    const area = { x: 20, y: 20, w: 90, h: 220 };
+    const straws = strawHeap(area, 126, 266, 6);
+    expect(straws.every((s) => s.height! >= 0 && s.height! <= 1)).toBe(true);
+    const mean = (list: typeof straws) => list.reduce((sum, s) => sum + s.height!, 0) / list.length;
+    const third = Math.floor(straws.length / 3);
+    expect(mean(straws.slice(-third))).toBeGreaterThan(mean(straws.slice(0, third)) + 0.4);
+    // Of the straws laid in the middle half, those starting near the heap's edge lie lower.
+    const middle = straws.slice(third, 2 * third);
+    const nearEdge = middle.filter((s) => s.from.x - area.x < 8 || area.x + area.w - s.from.x < 8);
+    const inner = middle.filter((s) => s.from.x - area.x > 30 && area.x + area.w - s.from.x > 30);
+    expect(mean(nearEdge)).toBeLessThan(mean(inner) - 0.1);
+  });
+
+  it('draws each straw after its shadow, the lower ones darker', () => {
+    const b = bed('pallet', { pillows: 'none', messiness: 0 }, 4);
+    const heap = bedParts(b).find((p) => p.material === 'straw')!.straws!;
+    const { ctx, calls } = recordingContext(b.width, b.height);
+    drawBed(ctx, b);
+    const strokes = calls.filter((c) => c.name === 'set strokeStyle').map((c) => String(c.args[0]));
+    // Three strokes a straw: its shadow (see-through), its edge, the straw itself.
+    expect(strokes.length).toBeGreaterThanOrEqual(heap.length * 3);
+    expect(strokes[0]).toMatch(/^rgba\(.*, 0\.25\)$/);
+    const brightness = (hex: string) =>
+      parseInt(hex.slice(1, 3), 16) + parseInt(hex.slice(3, 5), 16);
+    const straws = strokes.filter((c) => c.startsWith('#')).slice(0, heap.length);
+    const firstTenth = straws.slice(0, 50).map(brightness);
+    const lastTenth = straws.slice(-50).map(brightness);
+    const avg = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+    expect(avg(lastTenth)).toBeGreaterThan(avg(firstTenth) + 20);
+  });
+
+  it('keeps a messy blanket within the picture, turning it less where there is no room', () => {
+    const box = { x: 10, y: 50, w: 100, h: 140 };
+    const kept = withinPicture(
+      { dx: 80, dy: 90, turn: 0.4, pivot: { x: 60, y: 120 } },
+      box,
+      120,
+      200,
+    );
+    expect(kept.turn).toBeLessThan(0.4);
+    const reachX =
+      (box.w / 2) * Math.cos(kept.turn) + (box.h / 2) * Math.sin(kept.turn) - box.w / 2;
+    expect(box.x + box.w + kept.dx + reachX).toBeLessThanOrEqual(120 + 1e-6);
+    expect(box.y + box.h + kept.dy).toBeLessThanOrEqual(200 + 1e-6);
+    // With room enough, it moves as it would.
+    const free = withinPicture(
+      { dx: 5, dy: 5, turn: 0.05, pivot: { x: 60, y: 120 } },
+      box,
+      400,
+      400,
+    );
+    expect(free).toMatchObject({ dx: 5, dy: 5, turn: 0.05 });
   });
 
   it('has a fur pelt and paint that come with the design', () => {

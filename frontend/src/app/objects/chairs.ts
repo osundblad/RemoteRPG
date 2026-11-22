@@ -185,6 +185,11 @@ export interface Straw {
   shade: number;
   /** Its own colour, when it differs from the heap's. */
   color?: string;
+  /**
+   * How high in its heap it lies, from 0 (the bottom) to 1 (the top): lower straws are darker, and each casts a little
+   * shadow on those below it. Left out, all are lit alike.
+   */
+  height?: number;
 }
 
 /** The middle of a shape. */
@@ -979,27 +984,41 @@ function drawOrnament(ctx: CanvasRenderingContext2D, part: Part, c: PartLook, u:
   ctx.restore();
 }
 
-/** Straws: each a thin stroke with a darker edge, so straws lying across each other stay apart. */
+/**
+ * Straws, in the order they lie, the lowest first: each a thin stroke with a darker edge, so straws lying across each
+ * other stay apart. With a height, each first casts its shadow down to the right onto the straws already below it (never
+ * on those over it, which are drawn later), and the lower it lies, the darker it is.
+ */
 function drawStraws(ctx: CanvasRenderingContext2D, straws: readonly Straw[], color: string): void {
   ctx.save();
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  const trace = (s: Straw) => {
+  const trace = (s: Straw, dx = 0, dy = 0) => {
     ctx.beginPath();
-    ctx.moveTo(s.from.x, s.from.y);
+    ctx.moveTo(s.from.x + dx, s.from.y + dy);
     if (s.bend) {
-      ctx.lineTo(s.bend.x, s.bend.y);
+      ctx.lineTo(s.bend.x + dx, s.bend.y + dy);
     }
-    ctx.lineTo(s.to.x, s.to.y);
+    ctx.lineTo(s.to.x + dx, s.to.y + dy);
   };
   for (const s of straws) {
-    trace(s);
     const own = s.color ?? color;
-    ctx.strokeStyle = rgba(shade(own, -0.5), 0.55);
+    if (s.height !== undefined) {
+      // The shadow: further from the straw the lower what it falls on lies.
+      const off = 1 + (1 - s.height);
+      trace(s, off * 0.7, off);
+      ctx.strokeStyle = rgba(shade(own, -0.75), 0.25);
+      ctx.lineWidth = s.width + 1.2;
+      ctx.stroke();
+    }
+    // Lower straws are in the shade of those over them.
+    const depth = s.height === undefined ? 0 : -0.35 + 0.4 * s.height ** 0.7;
+    trace(s);
+    ctx.strokeStyle = rgba(shade(own, -0.5 + depth * 0.5), 0.55);
     ctx.lineWidth = s.width + 0.8;
     ctx.stroke();
     trace(s);
-    ctx.strokeStyle = shade(own, s.shade * 0.15);
+    ctx.strokeStyle = shade(own, Math.max(-1, Math.min(1, s.shade * 0.15 + depth)));
     ctx.lineWidth = s.width;
     ctx.stroke();
   }

@@ -319,12 +319,17 @@ export function bedParts(b: Bed): Part[] {
     reach: number,
   ) =>
     m > 0.05
-      ? {
-          dx: swingOf.side * m * reach * W,
-          dy: swingOf.down * m * reach * 0.6 * H,
-          turn: swingOf.turn * m * 0.3,
-          pivot: { x: box.x + box.w / 2, y: box.y + box.h / 2 },
-        }
+      ? withinPicture(
+          {
+            dx: swingOf.side * m * reach * W,
+            dy: swingOf.down * m * reach * 0.6 * H,
+            turn: swingOf.turn * m * 0.3,
+            pivot: { x: box.x + box.w / 2, y: box.y + box.h / 2 },
+          },
+          box,
+          W,
+          H,
+        )
       : undefined;
   const blanketMove = moved(blanketSwing, blanketBox, 0.12);
   parts.push(
@@ -431,6 +436,37 @@ export function bedParts(b: Bed): Part[] {
 }
 
 /**
+ * A move of a cloth that keeps it within the picture, so a messy blanket is pulled about but never cut off at the
+ * picture's edge: turned less where turned it would reach past an edge, then slid no further than there is room.
+ */
+export function withinPicture(
+  move: { dx: number; dy: number; turn: number; pivot: Point },
+  box: { x: number; y: number; w: number; h: number },
+  W: number,
+  H: number,
+): { dx: number; dy: number; turn: number; pivot: Point } {
+  // How far past its own box a turned box reaches, across and down.
+  const reach = (turn: number) => ({
+    x: (box.w / 2) * Math.abs(Math.cos(turn)) + (box.h / 2) * Math.abs(Math.sin(turn)) - box.w / 2,
+    y: (box.w / 2) * Math.abs(Math.sin(turn)) + (box.h / 2) * Math.abs(Math.cos(turn)) - box.h / 2,
+  });
+  const room = { x: Math.min(box.x, W - box.x - box.w), y: Math.min(box.y, H - box.y - box.h) };
+  let turn = move.turn;
+  for (let i = 0; i < 8 && (reach(turn).x > room.x || reach(turn).y > room.y); i++) {
+    turn /= 2;
+  }
+  const r = reach(turn);
+  const clamp = (v: number, lo: number, hi: number) =>
+    lo > hi ? 0 : Math.max(lo, Math.min(hi, v));
+  return {
+    ...move,
+    turn,
+    dx: clamp(move.dx, -(box.x - r.x), W - box.x - box.w - r.x),
+    dy: clamp(move.dy, -(box.y - r.y), H - box.y - box.h - r.y),
+  };
+}
+
+/**
  * The parts of a bed nearly broken (wear 0.8 and over) moved as they lie: its headboard cracked off and turned, its
  * footboard fallen, a four-poster's foot post and canopy down, a bunk's ladder askew, a cot's pole snapped. A bed less
  * worn keeps them in place.
@@ -464,7 +500,8 @@ const STRAWS_PER_PIXEL = 1 / 30;
 /**
  * A heap of straw over the area: each straw from a point at random inside it, lying a way at random, between a fifth and
  * a quarter of a square long, so some reach out past the heap; a straw that would leave the picture lies the other way.
- * Now and then one is bent, somewhere between 30 and 70% of its length.
+ * Now and then one is bent, somewhere between 30 and 70% of its length. The straws lie in the order they come, the
+ * first at the bottom: each one's height in the heap is how late it comes, less near the heap's edge.
  */
 export function strawHeap(
   area: { x: number; y: number; w: number; h: number },
@@ -502,12 +539,22 @@ export function strawHeap(
     }
     // Each straw its own colour: leaning a little towards a tint, a little lighter or darker.
     const tint = STRAW_TINTS[Math.floor(rand() * STRAW_TINTS.length)];
+    // How high it lies: the later drawn, the higher; lower near the heap's edge, where a heap is thin.
+    const edge = Math.min(
+      from.x - area.x,
+      area.x + area.w - from.x,
+      from.y - area.y,
+      area.y + area.h - from.y,
+    );
+    const thin = 1 - Math.min(1, edge / (Math.min(area.w, area.h) * 0.25));
+    const height = Math.max(0, Math.min(1, i / count - thin * 0.3));
     straws.push({
       from,
       ...laid,
       width: between(rand, 1, 1.7),
       shade: between(rand, -1, 1),
       color: mixColors(STRAW, tint, between(rand, 0, 0.7)),
+      height,
     });
   }
   return straws;
