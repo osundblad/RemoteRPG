@@ -1,0 +1,440 @@
+import { CarpetPattern } from './carpets';
+import { boxOf, drawParts, middleOf, Part, PartLook, Shape } from './chairs';
+import { between, random, Random } from './noise';
+import { Point } from './shapes';
+
+/**
+ * Beds seen from above, for maps: a single and a double bed, a four-poster, a bunk bed (its top bunk and ladder), a
+ * cot, a straw pallet and a bedroll. They are drawn as the chairs are (chairs.ts): wooden parts with their grain, cloth
+ * parts (mattress, sheet, blanket, pillows, a fur) as carpets, each at its height. Two sliders: how messy the bed is
+ * (made, or the blanket rumpled and pulled aside, the pillows askew, the fur slipping) and how worn (scuffed and
+ * stained, then torn, and at the end a broken frame).
+ */
+
+export type BedKind =
+  'singleBed' | 'doubleBed' | 'fourPoster' | 'bunk' | 'cot' | 'pallet' | 'bedroll';
+
+export const BED_KINDS: Record<
+  BedKind,
+  { label: string; name: string; width: number; length: number }
+> = {
+  singleBed: { label: 'Single bed', name: 'Bed', width: 1, length: 2 },
+  doubleBed: { label: 'Double bed', name: 'Double bed', width: 1.6, length: 2 },
+  fourPoster: { label: 'Four-poster', name: 'Four-poster bed', width: 1.8, length: 2.2 },
+  bunk: { label: 'Bunk bed', name: 'Bunk bed', width: 1.2, length: 2 },
+  cot: { label: 'Cot', name: 'Cot', width: 0.8, length: 1.9 },
+  pallet: { label: 'Straw pallet', name: 'Straw pallet', width: 0.9, length: 1.9 },
+  bedroll: { label: 'Bedroll', name: 'Bedroll', width: 0.7, length: 1.8 },
+};
+
+/** The kinds with a wooden frame (painted, perhaps). */
+export const FRAMED: readonly BedKind[] = ['singleBed', 'doubleBed', 'fourPoster', 'bunk', 'cot'];
+
+/** The pelts a fur throw may be: by the seed. */
+export const FURS = ['#6b4f36', '#8a7a68', '#d9d2c4', '#3a302a', '#a0622f'];
+
+/** The cloths of a bed: a mattress's ticking, linen for sheets and pillows, a pallet's sacking and its straw. */
+const TICKING = '#cfc6b0';
+const LINEN = '#e6e1d4';
+const SACKING = '#a8915f';
+const STRAW = '#d9be6c';
+const CANVAS = '#9c8f6e';
+const LEATHER = '#5a3e28';
+
+/** A bed as drawn: how it looks (its wood and cloth), its kind, bedding, and how messy and worn it is. */
+export interface Bed extends PartLook {
+  kind: BedKind;
+  /** The blanket's pattern. */
+  pattern: CarpetPattern;
+  patternColor: string;
+  borderWidth: number;
+  bandInset: number;
+  bandWidth: number;
+  /** How many pillows (0 to 2). */
+  pillows: number;
+  /** Whether the sheet is turned down over the blanket's top edge. */
+  sheet: boolean;
+  /** A fur throw across the foot, and its pelt. */
+  fur: boolean;
+  furColor: string;
+  /** A four-poster's canopy frame between its posts. */
+  canopy: boolean;
+  /** From made (0) to messy (1). */
+  messiness: number;
+}
+
+const rect = (x: number, y: number, w: number, h: number, r: number): Shape => ({
+  type: 'rect',
+  x,
+  y,
+  w,
+  h,
+  r,
+});
+const circle = (x: number, y: number, r: number): Shape => ({
+  type: 'ellipse',
+  x,
+  y,
+  rx: r,
+  ry: r,
+});
+
+/** A bar from p to q, {@code width} wide. */
+function bar(p: Point, q: Point, width: number): Shape {
+  const len = Math.hypot(q.x - p.x, q.y - p.y) || 1;
+  const nx = (-(q.y - p.y) / len) * (width / 2);
+  const ny = ((q.x - p.x) / len) * (width / 2);
+  return {
+    type: 'poly',
+    points: [
+      { x: p.x + nx, y: p.y + ny },
+      { x: q.x + nx, y: q.y + ny },
+      { x: q.x - nx, y: q.y - ny },
+      { x: p.x - nx, y: p.y - ny },
+    ],
+  };
+}
+
+const wood = (
+  shape: Shape,
+  role: Part['role'],
+  level: number,
+  along: 'x' | 'y',
+  group?: string,
+): Part => ({
+  shape,
+  material: 'wood',
+  role,
+  level,
+  along,
+  group,
+});
+const post = (x: number, y: number, r: number, level: number, group: string): Part => ({
+  shape: circle(x, y, r),
+  material: 'knob',
+  role: 'finial',
+  level,
+  along: 'x',
+  group,
+});
+const cloth = (
+  shape: Shape,
+  role: Part['role'],
+  level: number,
+  color: string,
+  puff: number,
+  more: Partial<Part> = {},
+): Part => ({ shape, material: 'cloth', role, level, along: 'x', cloth: color, puff, ...more });
+
+/**
+ * The bed's parts, laid out for its kind within its picture (its head at the top), messy and worn as it is: the
+ * bedding pulled about the messier it is, and when nearly broken, its headboard, footboard, a post or the canopy
+ * broken off and lying aside.
+ */
+export function bedParts(b: Bed): Part[] {
+  const W = b.width;
+  const H = b.height;
+  const u = Math.min(W, H);
+  const rand = random(b.seed ^ 0x2f6b3d17);
+  const m = b.messiness;
+  const parts: Part[] = [];
+  // Every move the bedding makes comes from the same numbers whatever the messiness, so the slider moves it smoothly.
+  const swing = () => ({ side: between(rand, -1, 1), down: rand(), turn: between(rand, -1, 1) });
+  const blanketSwing = swing();
+  const pillowSwings = [swing(), swing()];
+  const furSwing = swing();
+
+  /** The bed's sleeping area: inside its frame, or the whole of a framed-less bed. */
+  let area: { x: number; y: number; w: number; h: number };
+  switch (b.kind) {
+    case 'cot': {
+      // Two poles along its sides, bars across its ends, canvas slung between.
+      for (const [i, x] of [0.06 * W, 0.94 * W].entries()) {
+        parts.push(
+          wood(
+            bar({ x, y: 0.01 * H }, { x, y: 0.99 * H }, 0.07 * W),
+            'frame',
+            2.6,
+            'y',
+            `pole${i}`,
+          ),
+        );
+      }
+      for (const y of [0.04 * H, 0.96 * H]) {
+        parts.push(wood(bar({ x: 0.03 * W, y }, { x: 0.97 * W, y }, 0.04 * H), 'frame', 2.5, 'x'));
+      }
+      area = { x: 0.1 * W, y: 0.05 * H, w: 0.8 * W, h: 0.9 * H };
+      parts.push(
+        cloth(rect(area.x, area.y, area.w, area.h, 0.02 * u), 'bedding', 0.5, CANVAS, 0.05, {
+          rumple: 0.3,
+        }),
+      );
+      break;
+    }
+    case 'pallet': {
+      // A sack of straw, the straw sticking out at its ends.
+      area = { x: 0.03 * W, y: 0.05 * H, w: 0.94 * W, h: 0.9 * H };
+      parts.push(
+        cloth(rect(area.x, area.y, area.w, area.h, 0.1 * u), 'bedding', 0.5, SACKING, 0.35, {
+          fringe: STRAW,
+          grain: 0.9,
+          rumple: 0.5,
+        }),
+      );
+      break;
+    }
+    case 'bedroll': {
+      // A thin mat, rolled at its head, two straps round the roll.
+      area = { x: 0.1 * W, y: 0.13 * H, w: 0.8 * W, h: 0.85 * H };
+      parts.push(
+        cloth(rect(area.x, area.y, area.w, area.h, 0.04 * u), 'bedding', 0.5, '#7d6a4c', 0.05, {
+          rumple: 0.4,
+        }),
+      );
+      parts.push(
+        cloth(rect(0.05 * W, 0.02 * H, 0.9 * W, 0.13 * H, 0.06 * u), 'pillow', 3, b.cloth, 1, {
+          rumple: 0.2,
+        }),
+      );
+      for (const x of [0.28 * W, 0.68 * W]) {
+        parts.push({
+          shape: rect(x, 0.015 * H, 0.05 * W, 0.14 * H, 0.01 * u),
+          material: 'cloth',
+          role: 'bedding',
+          level: 3.2,
+          along: 'x',
+          cloth: LEATHER,
+          puff: 0.2,
+          grain: 0.2,
+        });
+      }
+      break;
+    }
+    default: {
+      // A wooden frame, its headboard and footboard; a bunk bed leaves room on the right for its ladder.
+      const fw = b.kind === 'bunk' ? 0.84 * W : W;
+      parts.push(
+        wood(rect(0.01 * W, 0.02 * H, fw - 0.02 * W, 0.96 * H, 0.02 * u), 'frame', 0.2, 'y'),
+      );
+      area = { x: 0.06 * W, y: 0.07 * H, w: fw - 0.12 * W, h: 0.88 * H };
+      parts.push(
+        cloth(rect(area.x, area.y, area.w, area.h, 0.04 * u), 'bedding', 0.5, TICKING, 0.25, {
+          rumple: 0.2,
+        }),
+      );
+      parts.push(wood(rect(0, 0, fw, 0.07 * H, 0.02 * u), 'back', 3.4, 'x', 'head'));
+      parts.push(wood(rect(0, 0.95 * H, fw, 0.05 * H, 0.015 * u), 'back', 3.3, 'x', 'foot'));
+      if (b.kind === 'fourPoster') {
+        const r = 0.055 * u;
+        const corners: [number, number, string][] = [
+          [r, r, 'head'],
+          [fw - r, r, 'head'],
+          [r, H - r, 'foot'],
+          [fw - r, H - r, 'foot'],
+        ];
+        for (const [x, y, group] of corners) {
+          parts.push(post(x, y, r, 3.6, group));
+        }
+        if (b.canopy) {
+          // The canopy's frame from post to post, above everything.
+          const t = 0.025 * u;
+          parts.push(wood(bar({ x: r, y: r }, { x: fw - r, y: r }, t), 'frame', 4, 'x', 'canopy'));
+          parts.push(
+            wood(bar({ x: r, y: H - r }, { x: fw - r, y: H - r }, t), 'frame', 4, 'x', 'canopy'),
+          );
+          parts.push(wood(bar({ x: r, y: r }, { x: r, y: H - r }, t), 'frame', 4, 'y', 'canopy'));
+          parts.push(
+            wood(bar({ x: fw - r, y: r }, { x: fw - r, y: H - r }, t), 'frame', 4, 'y', 'canopy'),
+          );
+        }
+      }
+      if (b.kind === 'bunk') {
+        // The top bunk's guard rail along its left side, and the ladder up on its right.
+        parts.push(
+          wood(rect(0.015 * W, 0.08 * H, 0.05 * W, 0.55 * H, 0.01 * u), 'frame', 3, 'y', 'rail'),
+        );
+        const x0 = 0.86 * W;
+        const x1 = 0.98 * W;
+        for (const x of [x0, x1]) {
+          parts.push(
+            wood(
+              bar({ x, y: 0.3 * H }, { x, y: 0.72 * H }, 0.025 * W),
+              'frame',
+              2.2,
+              'y',
+              'ladder',
+            ),
+          );
+        }
+        for (let y = 0.34 * H; y < 0.7 * H; y += 0.075 * H) {
+          if (rand() < b.wear * 0.5) {
+            continue; // a rung gone
+          }
+          parts.push(wood(bar({ x: x0, y }, { x: x1, y }, 0.018 * H), 'slat', 2.1, 'x', 'ladder'));
+        }
+      }
+    }
+  }
+
+  // The bedding: a sheet under all, the blanket over the lower part, the sheet turned down over its top, pillows at the
+  // head and a fur across the foot; pulled about the messier the bed.
+  const framed = !['pallet', 'bedroll'].includes(b.kind);
+  if (framed && b.sheet) {
+    parts.push(
+      cloth(
+        rect(area.x + 0.01 * W, area.y, area.w - 0.02 * W, area.h, 0.03 * u),
+        'bedding',
+        1,
+        LINEN,
+        0.1,
+      ),
+    );
+  }
+  const top =
+    area.y + area.h * (b.kind === 'bedroll' ? 0.18 : 0.3) + m * area.h * 0.1 * blanketSwing.down;
+  const overhang = framed && b.kind !== 'cot' ? 0.03 * W : 0;
+  const blanketBox = {
+    x: area.x - overhang,
+    y: top,
+    w: area.w + 2 * overhang,
+    h: area.y + area.h - top + (b.kind === 'bedroll' ? 0 : 0.01 * H),
+  };
+  const moved = (
+    swingOf: { side: number; down: number; turn: number },
+    box: { x: number; y: number; w: number; h: number },
+    reach: number,
+  ) =>
+    m > 0.05
+      ? {
+          dx: swingOf.side * m * reach * W,
+          dy: swingOf.down * m * reach * 0.6 * H,
+          turn: swingOf.turn * m * 0.3,
+          pivot: { x: box.x + box.w / 2, y: box.y + box.h / 2 },
+        }
+      : undefined;
+  const blanketMove = moved(blanketSwing, blanketBox, 0.12);
+  parts.push(
+    cloth(
+      rect(blanketBox.x, blanketBox.y, blanketBox.w, blanketBox.h, 0.03 * u),
+      'bedding',
+      2,
+      b.cloth,
+      0.12,
+      {
+        rumple: 0.25 + 0.6 * m,
+        pattern: {
+          pattern: b.pattern,
+          color: b.patternColor,
+          borderWidth: b.borderWidth,
+          bandInset: b.bandInset,
+          bandWidth: b.bandWidth,
+        },
+        group: 'blanket',
+        move: blanketMove,
+      },
+    ),
+  );
+  if (b.sheet && framed) {
+    parts.push(
+      cloth(
+        rect(blanketBox.x, blanketBox.y - 0.015 * H, blanketBox.w, 0.07 * H, 0.02 * u),
+        'bedding',
+        2.2,
+        LINEN,
+        0.15,
+        {
+          rumple: 0.2 + 0.5 * m,
+          group: 'blanket',
+          move: blanketMove,
+        },
+      ),
+    );
+  }
+  const pillows = b.kind === 'bedroll' ? 0 : Math.max(0, Math.min(2, Math.round(b.pillows)));
+  const wide = area.w > 1.2 * 140;
+  for (let i = 0; i < pillows; i++) {
+    const pw = wide ? area.w * 0.42 : area.w * 0.78;
+    const px = wide ? area.x + area.w * (i === 0 ? 0.05 : 0.53) : area.x + area.w * 0.11;
+    // On a narrow bed a second pillow lies on the first, a little lower.
+    const py = area.y + 0.015 * H + (wide ? 0 : i * 0.035 * H);
+    const box = { x: px, y: py, w: pw, h: area.h * 0.17 };
+    const swingOf = pillowSwings[i];
+    parts.push(
+      cloth(
+        rect(box.x, box.y, box.w, box.h, 0.08 * u),
+        'pillow',
+        2.6 + i * 0.1,
+        b.kind === 'pallet' ? SACKING : LINEN,
+        0.9,
+        {
+          rumple: 0.2 + 0.4 * m,
+          move:
+            m > 0.05
+              ? {
+                  dx: swingOf.side * m * 0.08 * W,
+                  dy: swingOf.down * m * 0.05 * H,
+                  turn: swingOf.turn * m * 0.5,
+                  pivot: { x: box.x + box.w / 2, y: box.y + box.h / 2 },
+                }
+              : undefined,
+        },
+      ),
+    );
+  }
+  if (b.fur && b.kind !== 'bedroll') {
+    const box = {
+      x: area.x + area.w * 0.04,
+      y: area.y + area.h * 0.72,
+      w: area.w * 0.92,
+      h: area.h * 0.22,
+    };
+    parts.push(
+      cloth(rect(box.x, box.y, box.w, box.h, 0.06 * u), 'bedding', 2.5, b.furColor, 0.3, {
+        grain: 1,
+        ragged: 0.95,
+        rumple: 0.6,
+        move: moved(furSwing, box, 0.1),
+      }),
+    );
+  }
+  return brokenBed(b, parts, rand, u);
+}
+
+/**
+ * The parts of a bed nearly broken (wear 0.8 and over) moved as they lie: its headboard cracked off and turned, its
+ * footboard fallen, a four-poster's foot post and canopy down, a bunk's ladder askew, a cot's pole snapped. A bed less
+ * worn keeps them in place.
+ */
+function brokenBed(b: Bed, parts: Part[], rand: Random, u: number): Part[] {
+  if (b.wear < 0.8) {
+    return parts;
+  }
+  const side = rand() < 0.5 ? -1 : 1;
+  const pivotOf = (group: string) => middleOf(parts.find((p) => p.group === group)!.shape);
+  const moves: Record<string, Part['move']> = {};
+  const add = (group: string, dx: number, dy: number, turn: number) => {
+    if (parts.some((p) => p.group === group)) {
+      moves[group] = { dx: dx * u, dy: dy * u, turn, pivot: pivotOf(group) };
+    }
+  };
+  add('head', side * 0.03, 0.02, side * between(rand, 0.06, 0.14));
+  add('foot', -side * 0.04, -0.03, -side * between(rand, 0.08, 0.2));
+  add('canopy', side * 0.05, 0.04, side * between(rand, 0.05, 0.12));
+  add('ladder', 0, 0.04, between(rand, 0.1, 0.25));
+  add('rail', -0.02, 0.03, -between(rand, 0.1, 0.25));
+  add(`pole${rand() < 0.5 ? 0 : 1}`, side * 0.03, 0.02, side * between(rand, 0.05, 0.12));
+  return parts.map((part) =>
+    part.group && moves[part.group] ? { ...part, move: moves[part.group] } : part,
+  );
+}
+
+/** Draws the bed. */
+export function drawBed(ctx: CanvasRenderingContext2D, b: Bed): void {
+  drawParts(ctx, b, bedParts(b));
+}
+
+/** For tests: the box of a part, wherever it has moved to (its middle moved; its turn left out). */
+export function placeOf(part: Part): { x: number; y: number; w: number; h: number } {
+  const box = boxOf(part.shape);
+  return part.move ? { ...box, x: box.x + part.move.dx, y: box.y + part.move.dy } : box;
+}

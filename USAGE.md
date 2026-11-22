@@ -872,8 +872,9 @@ stores nothing on the server. Its settings and the set being made are remembered
       up to five), cloths darker (and none white past 0.3), square corners (from 0.2), benches in place of two or
       three chairs (from half way, at rectangular tables), chairs knocked over (past half way) and even broken
       (from 0.8).
-  - **Furniture:** carpets and chairs. Picking a **Kind** gives it a size of its own (a carpet three by five squares,
-    a chair a little over half a square, a throne about one and a half by two), to change from there. The preview
+  - **Furniture:** carpets, chairs and beds. Picking a **Kind** gives it a size of its own (a carpet three by five
+    squares, a chair a little over half a square, a throne about one and a half by two, a bed one by two), to change
+    from there. The preview
     shows at least five by five squares, so a chair is seen at its size; **Zoom ×2** shows it twice as close.
     **Chairs** (a chair, a stool, a high seat and a throne) are drawn from above: wood with its grain running along
     each part, in oak, walnut, pine, weathered wood, ebony, gilding or stone; cushions and cloths drawn as the carpets
@@ -888,6 +889,15 @@ stores nothing on the server. Its settings and the set being made are remembered
     **Neat** to **Broken**: scuffed wood, chipped paint and frayed cloth, then missing slats and spindles, a cracked
     seat and stuffing through torn cloth, and at the end the back broken off and lying aside with all on it, an arm
     snapped, a knob fallen, a cushion pushed off, a stool's leg gone.
+    **Beds** (a single and a double bed, a four-poster, a bunk bed, a cot, a straw pallet and a bedroll) are drawn as
+    the chairs are: a wooden frame (painted, perhaps) with a headboard and footboard, or a cot's poles and canvas, a
+    pallet's sack with straw sticking out of its ends, a bedroll's mat rolled at its head; then a mattress, a sheet,
+    the blanket (a colour and a pattern, as the carpets'), **Pillows** (none to two: side by side on a wide bed, one on
+    the other on a narrow one), a **Turned-down sheet** over the blanket's top and a **Fur throw** across the foot. A
+    four-poster has posts at its corners and may have a **Canopy** frame; a bunk bed shows its top bunk, its guard rail
+    and its ladder. **Messiness** runs from **Made** to **Messy**: the blanket rumpled and pulled aside, the pillows
+    askew, the fur slipping. **Wear** runs from **Neat** to **Broken**: scuffed wood and stained bedding, then tears,
+    and at the end the headboard and footboard knocked off, a four-poster's canopy down, a bunk's ladder askew.
     **Carpets** are drawn from above as matte cloth whose colour varies with its soft folds and weave.
     Rectangular or round (width and length in squares; a round one's width is its size), its outline uneven, more so
     towards **Worn** on the **Edges** slider; **Unevenness** from **Flat** to **Rumpled**; **Grain** from **Smooth**

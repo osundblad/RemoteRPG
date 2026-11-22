@@ -88,13 +88,9 @@ describe('chairs', () => {
     expect(shown('throne')).not.toContain('ornaments');
     expect(shown('highSeat', { cover: 'none' })).not.toContain('color');
     const kinds = FURNITURE.fields.find((f) => f.key === 'kind');
-    expect(kinds?.type === 'select' ? kinds.options.map((o) => o.value) : []).toEqual([
-      'carpet',
-      'chair',
-      'stool',
-      'highSeat',
-      'throne',
-    ]);
+    expect(kinds?.type === 'select' ? kinds.options.map((o) => o.value) : []).toEqual(
+      expect.arrayContaining(['carpet', 'chair', 'stool', 'highSeat', 'throne']),
+    );
   });
 
   it('are painted half the time when neat, falling off exponentially to one in ten when broken', () => {

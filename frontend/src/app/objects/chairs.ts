@@ -61,8 +61,26 @@ export function paintChance(wear: number): number {
   return 0.5 * 0.2 ** wear;
 }
 
+/**
+ * How the parts of a piece of furniture look, whatever the piece: its picture's size, its wood (or stone, or gilding)
+ * and paint, its cloth, and how worn it is. A chair is one, and so is a bed.
+ */
+export interface PartLook {
+  width: number;
+  height: number;
+  material: string;
+  stone: boolean;
+  gilt: boolean;
+  paint: string | null;
+  cloth: string;
+  grain: number;
+  trim: boolean;
+  wear: number;
+  seed: number;
+}
+
 /** A chair as drawn. */
-export interface Chair {
+export interface Chair extends PartLook {
   kind: ChairKind;
   /** A stool's seat: round or square. */
   round: boolean;
@@ -114,7 +132,19 @@ export interface Part {
   shape: Shape;
   material: 'wood' | 'cloth' | 'knob' | 'ornament' | 'step';
   /** Which part it is, for wear: the seat, the back, an arm, a finial, a leg, a cushion, a slat, a step. */
-  role: 'seat' | 'back' | 'arm' | 'finial' | 'leg' | 'cushion' | 'slat' | 'step' | 'ornament';
+  role:
+    | 'seat'
+    | 'back'
+    | 'arm'
+    | 'finial'
+    | 'leg'
+    | 'cushion'
+    | 'slat'
+    | 'step'
+    | 'ornament'
+    | 'frame'
+    | 'bedding'
+    | 'pillow';
   /** How high it lies: the higher, the later it is drawn. */
   level: number;
   /** Along x or y: the way a wooden part's grain runs. */
@@ -126,6 +156,18 @@ export interface Part {
   puff?: number;
   /** An ornament's design. */
   ornament?: Ornament;
+  /** For cloth: a pattern of its own (a blanket's), how rumpled and frayed it is, its grain, and a fringe's colour. */
+  pattern?: {
+    pattern: CarpetPattern;
+    color: string;
+    borderWidth: number;
+    bandInset: number;
+    bandWidth: number;
+  };
+  rumple?: number;
+  ragged?: number;
+  grain?: number;
+  fringe?: string;
   /** Moved and turned about {@code pivot}, as a broken part lies. */
   move?: { dx: number; dy: number; turn: number; pivot: Point };
 }
@@ -696,7 +738,7 @@ export function woodPixels(
 const textures = new Map<string, OffscreenCanvas>();
 
 /** The chair's wood as a picture the size of the chair's, its grain along x or y; null with no offscreen canvas. */
-function woodTexture(c: Chair, along: 'x' | 'y'): OffscreenCanvas | null {
+function woodTexture(c: PartLook, along: 'x' | 'y'): OffscreenCanvas | null {
   if (typeof OffscreenCanvas === 'undefined') {
     return null;
   }
@@ -735,7 +777,7 @@ function trace(ctx: CanvasRenderingContext2D, shape: Shape): void {
 }
 
 /** The colour a wooden part shows where there is no texture: its paint, or its material. */
-const surface = (c: Chair) => c.paint ?? c.material;
+const surface = (c: PartLook) => c.paint ?? c.material;
 
 /**
  * Draws the chair: each part in turn, the lowest first, casting a little shadow on what is below; wood textured and lit
@@ -743,8 +785,17 @@ const surface = (c: Chair) => c.paint ?? c.material;
  * through torn cloth.
  */
 export function drawChair(ctx: CanvasRenderingContext2D, c: Chair): void {
+  drawParts(ctx, c, chairParts(c));
+}
+
+/**
+ * Draws a piece of furniture's parts: each in turn, the lowest first, casting a little shadow on what is below; wood
+ * textured and lit from the top left, cloth as cushions and blankets are, knobs as balls; then the cracks a worn seat or
+ * frame has, and on worn cloth stains and the stuffing showing through tears.
+ */
+export function drawParts(ctx: CanvasRenderingContext2D, c: PartLook, unsorted: Part[]): void {
   const u = Math.min(c.width, c.height);
-  const parts = chairParts(c).sort((a, b) => a.level - b.level);
+  const parts = [...unsorted].sort((a, b) => a.level - b.level);
   const textured = { x: woodTexture(c, 'x'), y: woodTexture(c, 'y') };
   const ink = Math.max(0.8, u * 0.012);
   for (const [index, part] of parts.entries()) {
@@ -811,8 +862,34 @@ export function drawChair(ctx: CanvasRenderingContext2D, c: Chair): void {
     }
     ctx.restore();
   }
+  if (c.wear > 0.4) {
+    drawStains(ctx, c, parts, u);
+  }
   if (c.wear > 0.6) {
     drawStuffing(ctx, c, parts, u);
+  }
+}
+
+/** Stains on worn cloth: soft, dark, see-through blots on its larger cloths, more the more worn. */
+function drawStains(ctx: CanvasRenderingContext2D, c: PartLook, parts: Part[], u: number): void {
+  const rand = random(c.seed ^ 0x3b9aca07);
+  const cloth = parts.filter(
+    (p) => p.material === 'cloth' && !p.move && boxOf(p.shape).w * boxOf(p.shape).h > u * u * 0.15,
+  );
+  const stains = Math.round((c.wear - 0.4) * 8);
+  for (let i = 0; i < stains && cloth.length > 0; i++) {
+    const box = boxOf(cloth[Math.floor(rand() * cloth.length)].shape);
+    const x = box.x + box.w * between(rand, 0.2, 0.8);
+    const y = box.y + box.h * between(rand, 0.2, 0.8);
+    const r = u * between(rand, 0.04, 0.09);
+    const stain = ctx.createRadialGradient(x, y, r * 0.1, x, y, r);
+    stain.addColorStop(0, 'rgba(70, 50, 30, 0.28)');
+    stain.addColorStop(0.7, 'rgba(70, 50, 30, 0.16)');
+    stain.addColorStop(1, 'rgba(70, 50, 30, 0)');
+    ctx.beginPath();
+    ctx.ellipse(x, y, r, r * between(rand, 0.6, 1), rand() * Math.PI, 0, Math.PI * 2);
+    ctx.fillStyle = stain;
+    ctx.fill();
   }
 }
 
@@ -820,7 +897,7 @@ export function drawChair(ctx: CanvasRenderingContext2D, c: Chair): void {
  * An ornament carved or set into the wood: a dot or a square, a diamond, or a rosette of petals round a boss; darker
  * than the wood (gold where the chair is trimmed), lit from the top left.
  */
-function drawOrnament(ctx: CanvasRenderingContext2D, part: Part, c: Chair, u: number): void {
+function drawOrnament(ctx: CanvasRenderingContext2D, part: Part, c: PartLook, u: number): void {
   const { x, y, w } = boxOf(part.shape);
   const r = w / 2;
   const cx = x + r;
@@ -882,7 +959,7 @@ function drawOrnament(ctx: CanvasRenderingContext2D, part: Part, c: Chair, u: nu
 function drawStep(
   ctx: CanvasRenderingContext2D,
   shape: Shape,
-  c: Chair,
+  c: PartLook,
   u: number,
   ink: number,
 ): void {
@@ -905,28 +982,31 @@ function drawStep(
 }
 
 /** A cloth part as a carpet: no fringe, swelling as its part does, frayed and rumpled the more worn the chair. */
-function cushionOf(c: Chair, part: Part, index: number): Carpet {
+function cushionOf(c: PartLook, part: Part, index: number): Carpet {
   const box = boxOf(part.shape);
-  const pattern: CarpetPattern = c.trim && part.role === 'cushion' ? 'border' : 'plain';
+  const own = part.pattern;
+  // A trimmed chair's cushion has a gilded border; a blanket its own pattern; anything else none.
+  const pattern: CarpetPattern =
+    own?.pattern ?? (c.trim && part.role === 'cushion' ? 'border' : 'plain');
+  // A cloth lying flat (a seat's cloth, a blanket) rumples more than a cushion does.
+  const flat = part.puff !== undefined && part.puff < 0.3;
   return {
     round: part.shape.type === 'ellipse',
     width: box.w,
     height: box.h,
     main: part.cloth ?? c.cloth,
     pattern,
-    patternColor: GOLD,
-    borderWidth: 0.05,
-    bandInset: 0.1,
-    bandWidth: 0.03,
-    fringe: false,
-    fringeColor: c.cloth,
-    unevenness: 0.15 + c.wear * 0.5,
-    ragged: c.wear * 0.5,
-    grain: c.grain,
+    patternColor: own?.color ?? GOLD,
+    borderWidth: own?.borderWidth ?? 0.05,
+    bandInset: own?.bandInset ?? 0.1,
+    bandWidth: own?.bandWidth ?? 0.03,
+    fringe: part.fringe !== undefined,
+    fringeColor: part.fringe ?? c.cloth,
+    unevenness: part.rumple ?? (flat ? 0.45 + c.wear * 0.4 : 0.15 + c.wear * 0.5),
+    ragged: part.ragged ?? c.wear * 0.5,
+    grain: part.grain ?? c.grain,
     corner: part.shape.type === 'rect' ? part.shape.r : 0,
     puff: part.puff ?? 0.6,
-    // A cloth lying over a seat rumples more than a cushion does.
-    ...(part.puff !== undefined && part.puff < 0.3 ? { unevenness: 0.45 + c.wear * 0.4 } : {}),
     seed: (c.seed + index * 7919) >>> 0,
   };
 }
@@ -966,7 +1046,7 @@ function drawTrim(ctx: CanvasRenderingContext2D, shape: Shape, u: number): void 
 function drawCrack(
   ctx: CanvasRenderingContext2D,
   box: { x: number; y: number; w: number; h: number },
-  c: Chair,
+  c: PartLook,
   u: number,
   ink: number,
 ): void {
@@ -986,7 +1066,7 @@ function drawCrack(
 }
 
 /** Stuffing showing through tears in a worn chair's cloth: pale tufts on its cloth parts, more the more worn. */
-function drawStuffing(ctx: CanvasRenderingContext2D, c: Chair, parts: Part[], u: number): void {
+function drawStuffing(ctx: CanvasRenderingContext2D, c: PartLook, parts: Part[], u: number): void {
   const rand = random(c.seed ^ 0x7a3c5e91);
   const cloth = parts.filter((p) => p.material === 'cloth' && p.role !== 'finial' && !p.move);
   const tears = Math.round((c.wear - 0.6) * 10);
