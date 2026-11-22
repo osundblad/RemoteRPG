@@ -891,7 +891,8 @@ stores nothing on the server. Its settings and the set being made are remembered
     snapped, a knob fallen, a cushion pushed off, a stool's leg gone.
     **Beds** (a single and a double bed, a four-poster, a bunk bed, a cot, a straw pallet and a bedroll) are drawn as
     the chairs are: a wooden frame (painted, perhaps) with a headboard and footboard, or a cot's poles and canvas, a
-    pallet's sack of straw, a bedroll's mat rolled at its head (no cloth of a bed has a fringe); then a mattress, a
+    pallet's heap of straw (many straws lying every way, a few bent, some reaching out past it, each a little
+    different in colour), a bedroll's mat rolled at its head (no cloth of a bed has a fringe); then a mattress, a
     sheet, the blanket in a colour of the carpets' and with a **Blanket pattern** (left to chance, most four-posters'
     blankets have one, hardly any other bed's; or pick one), **Pillows** (none to two, shaped as pillows are, their
     corners pointed: side by side on a wide bed, one on the other on a narrow one), a **Turned-down sheet** over the

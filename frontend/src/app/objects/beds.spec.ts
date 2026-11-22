@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { recordingContext } from '../../testing/recording-context';
-import { Bed, BED_KINDS, BedKind, bedParts, bedPatternChance, drawBed, FURS } from './beds';
+import {
+  Bed,
+  BED_KINDS,
+  BedKind,
+  bedParts,
+  bedPatternChance,
+  drawBed,
+  FURS,
+  strawHeap,
+} from './beds';
 import { boxOf } from './chairs';
 import { bedOf, CLOTH, FURNITURE } from './furniture';
 import { PX_PER_SQUARE, Settings } from './object-generator';
@@ -185,6 +194,61 @@ describe('beds', () => {
     expect(
       calls.some((c) => c.name === 'set globalCompositeOperation' && c.args[0] === 'multiply'),
     ).toBe(true);
+  });
+
+  it('lays a straw pallet as a heap of straws, no cloth under them', () => {
+    const parts = bedParts(bed('pallet', { messiness: 0 }));
+    const heap = parts.find((p) => p.material === 'straw');
+    expect(heap?.straws?.length).toBeGreaterThan(300);
+    expect(parts.some((p) => p.material === 'cloth' && p.level < 1)).toBe(false);
+  });
+
+  it('heaps straws from points inside the heap, a fifth to a quarter of a square long, some bent, some reaching out', () => {
+    const area = { x: 20, y: 20, w: 90, h: 220 };
+    const W = 126;
+    const H = 266;
+    const straws = strawHeap(area, W, H, 4);
+    expect(straws.length).toBeGreaterThan(area.w * area.h * 0.025);
+    let out = 0;
+    for (const s of straws) {
+      expect(s.from.x).toBeGreaterThanOrEqual(area.x);
+      expect(s.from.x).toBeLessThanOrEqual(area.x + area.w);
+      expect(s.from.y).toBeGreaterThanOrEqual(area.y);
+      expect(s.from.y).toBeLessThanOrEqual(area.y + area.h);
+      // Within the picture, though not always within the heap.
+      for (const p of [s.to, ...(s.bend ? [s.bend] : [])]) {
+        expect(p.x).toBeGreaterThanOrEqual(0);
+        expect(p.x).toBeLessThanOrEqual(W);
+        expect(p.y).toBeGreaterThanOrEqual(0);
+        expect(p.y).toBeLessThanOrEqual(H);
+      }
+      if (
+        s.to.x < area.x ||
+        s.to.x > area.x + area.w ||
+        s.to.y < area.y ||
+        s.to.y > area.y + area.h
+      ) {
+        out++;
+      }
+      const length = s.bend
+        ? Math.hypot(s.bend.x - s.from.x, s.bend.y - s.from.y) +
+          Math.hypot(s.to.x - s.bend.x, s.to.y - s.bend.y)
+        : Math.hypot(s.to.x - s.from.x, s.to.y - s.from.y);
+      expect(length).toBeGreaterThanOrEqual(0.2 * PX_PER_SQUARE - 1e-6);
+      expect(length).toBeLessThanOrEqual(0.25 * PX_PER_SQUARE + 1e-6);
+      if (s.bend) {
+        const share = Math.hypot(s.bend.x - s.from.x, s.bend.y - s.from.y) / length;
+        expect(share).toBeGreaterThanOrEqual(0.3 - 1e-6);
+        expect(share).toBeLessThanOrEqual(0.7 + 1e-6);
+      }
+    }
+    expect(out).toBeGreaterThan(0);
+    const bent = straws.filter((s) => s.bend).length / straws.length;
+    expect(bent).toBeGreaterThan(0.05);
+    expect(bent).toBeLessThan(0.2);
+    // The straws vary a little in colour: many different shades among them.
+    expect(new Set(straws.map((s) => s.color)).size).toBeGreaterThan(40);
+    expect(strawHeap(area, W, H, 4)).toEqual(straws);
   });
 
   it('has a fur pelt and paint that come with the design', () => {

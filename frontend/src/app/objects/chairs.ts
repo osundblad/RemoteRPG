@@ -130,7 +130,7 @@ export type Ornament = 'dot' | 'square' | 'diamond' | 'rosette';
  */
 export interface Part {
   shape: Shape;
-  material: 'wood' | 'cloth' | 'knob' | 'ornament' | 'step';
+  material: 'wood' | 'cloth' | 'knob' | 'ornament' | 'step' | 'straw';
   /** Which part it is, for wear: the seat, the back, an arm, a finial, a leg, a cushion, a slat, a step. */
   role:
     | 'seat'
@@ -170,8 +170,21 @@ export interface Part {
   fringe?: string;
   /** For cloth: an outline of its own, an animal's pelt or a pillow's (see {@link Carpet.shape}). */
   outline?: 'pelt' | 'pillow';
+  /** For straw: its straws, each from a point to a point, bent at another on the way now and then. */
+  straws?: Straw[];
   /** Moved and turned about {@code pivot}, as a broken part lies. */
   move?: { dx: number; dy: number; turn: number; pivot: Point };
+}
+
+/** A straw: from one end to the other, perhaps bent at a point between, its width in pixels and its shade (-1 to 1). */
+export interface Straw {
+  from: Point;
+  bend: Point | null;
+  to: Point;
+  width: number;
+  shade: number;
+  /** Its own colour, when it differs from the heap's. */
+  color?: string;
 }
 
 /** The middle of a shape. */
@@ -816,6 +829,8 @@ export function drawParts(ctx: CanvasRenderingContext2D, c: PartLook, unsorted: 
       drawOrnament(ctx, part, c, u);
     } else if (part.material === 'step') {
       drawStep(ctx, part.shape, c, u, ink);
+    } else if (part.material === 'straw') {
+      drawStraws(ctx, part.straws ?? [], part.cloth ?? '#d9be6c');
     } else {
       const base = surface(c);
       withCastShadow(ctx, u * (part.level > 1 ? 0.035 : 0.05), () => {
@@ -961,6 +976,33 @@ function drawOrnament(ctx: CanvasRenderingContext2D, part: Part, c: PartLook, u:
   ctx.ellipse(cx - r * 0.3, cy - r * 0.3, r * 0.25, r * 0.25, 0, 0, Math.PI * 2);
   ctx.fillStyle = rgba(shade(color, 0.6), 0.5);
   ctx.fill();
+  ctx.restore();
+}
+
+/** Straws: each a thin stroke with a darker edge, so straws lying across each other stay apart. */
+function drawStraws(ctx: CanvasRenderingContext2D, straws: readonly Straw[], color: string): void {
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  const trace = (s: Straw) => {
+    ctx.beginPath();
+    ctx.moveTo(s.from.x, s.from.y);
+    if (s.bend) {
+      ctx.lineTo(s.bend.x, s.bend.y);
+    }
+    ctx.lineTo(s.to.x, s.to.y);
+  };
+  for (const s of straws) {
+    trace(s);
+    const own = s.color ?? color;
+    ctx.strokeStyle = rgba(shade(own, -0.5), 0.55);
+    ctx.lineWidth = s.width + 0.8;
+    ctx.stroke();
+    trace(s);
+    ctx.strokeStyle = shade(own, s.shade * 0.15);
+    ctx.lineWidth = s.width;
+    ctx.stroke();
+  }
   ctx.restore();
 }
 

@@ -1,13 +1,14 @@
 import { CarpetPattern } from './carpets';
-import { boxOf, drawParts, middleOf, Part, PartLook, Shape } from './chairs';
+import { boxOf, drawParts, middleOf, Part, PartLook, Shape, Straw } from './chairs';
 import { between, random, Random } from './noise';
-import { shade } from './object-generator';
+import { mixColors, PX_PER_SQUARE, shade } from './object-generator';
 import { Point } from './shapes';
 
 /**
  * Beds seen from above, for maps: a single and a double bed, a four-poster, a bunk bed (its top bunk and ladder), a
- * cot, a straw pallet and a bedroll. No cloth of a bed has a fringe. They are drawn as the chairs are (chairs.ts): wooden parts with their grain, cloth
- * parts (mattress, sheet, blanket, pillows, a fur) as carpets, each at its height. Two sliders: how messy the bed is
+ * cot, a straw pallet (a heap of straws) and a bedroll. They are drawn as the chairs are (chairs.ts): wooden parts with
+ * their grain, cloth parts (mattress, sheet, blanket, pillows, a fur) as carpets, each at its height; no cloth of a bed
+ * has a fringe. Two sliders: how messy the bed is
  * (made, or the blanket rumpled and pulled aside, the pillows askew, the fur slipping) and how worn (scuffed and
  * stained, then torn, and at the end a broken frame).
  */
@@ -46,6 +47,9 @@ export const FURS = ['#6b4f36', '#8a7a68', '#d9d2c4', '#3a302a', '#a0622f'];
 const TICKING = '#cfc6b0';
 const LINEN = '#e6e1d4';
 const SACKING = '#a8915f';
+const STRAW = '#d9be6c';
+/** The tints a straw may lean towards: yellower, paler, browner. */
+const STRAW_TINTS = ['#c9a94e', '#e6d590', '#b39858'];
 const CANVAS = '#9c8f6e';
 const LEATHER = '#5a3e28';
 
@@ -180,14 +184,17 @@ export function bedParts(b: Bed): Part[] {
       break;
     }
     case 'pallet': {
-      // A sack of straw.
-      area = { x: 0.03 * W, y: 0.05 * H, w: 0.94 * W, h: 0.9 * H };
-      parts.push(
-        cloth(rect(area.x, area.y, area.w, area.h, 0.1 * u), 'bedding', 0.5, SACKING, 0.35, {
-          grain: 0.9,
-          rumple: 0.5,
-        }),
-      );
+      // A heap of straw: many straws lying every way, some reaching out past the heap.
+      area = { x: 0.1 * W, y: 0.08 * H, w: 0.8 * W, h: 0.84 * H };
+      parts.push({
+        shape: rect(area.x, area.y, area.w, area.h, 0),
+        material: 'straw',
+        role: 'bedding',
+        level: 0.5,
+        along: 'x',
+        cloth: STRAW,
+        straws: strawHeap(area, W, H, b.seed),
+      });
       break;
     }
     case 'bedroll': {
@@ -449,6 +456,61 @@ function brokenBed(b: Bed, parts: Part[], rand: Random, u: number): Part[] {
   return parts.map((part) =>
     part.group && moves[part.group] ? { ...part, move: moves[part.group] } : part,
   );
+}
+
+/** The straws of a heap: about one for every 30 square pixels of it. */
+const STRAWS_PER_PIXEL = 1 / 30;
+
+/**
+ * A heap of straw over the area: each straw from a point at random inside it, lying a way at random, between a fifth and
+ * a quarter of a square long, so some reach out past the heap; a straw that would leave the picture lies the other way.
+ * Now and then one is bent, somewhere between 30 and 70% of its length.
+ */
+export function strawHeap(
+  area: { x: number; y: number; w: number; h: number },
+  W: number,
+  H: number,
+  seed: number,
+): Straw[] {
+  const rand = random(seed ^ 0x7b3c9e21);
+  const count = Math.round(area.w * area.h * STRAWS_PER_PIXEL);
+  const inside = (p: Point) => p.x >= 1 && p.y >= 1 && p.x <= W - 1 && p.y <= H - 1;
+  const straws: Straw[] = [];
+  for (let i = 0; i < count; i++) {
+    const from = { x: area.x + rand() * area.w, y: area.y + rand() * area.h };
+    const length = between(rand, 0.2, 0.25) * PX_PER_SQUARE;
+    let angle = rand() * Math.PI * 2;
+    const bent = rand() < 0.12;
+    const at = between(rand, 0.3, 0.7);
+    const turn = between(rand, 0.3, 0.9) * (rand() < 0.5 ? -1 : 1);
+    const lay = (a: number) => {
+      const bend = bent
+        ? { x: from.x + Math.cos(a) * length * at, y: from.y + Math.sin(a) * length * at }
+        : null;
+      const rest = length * (bent ? 1 - at : 1);
+      const start = bend ?? from;
+      const b = bent ? a + turn : a;
+      return { bend, to: { x: start.x + Math.cos(b) * rest, y: start.y + Math.sin(b) * rest } };
+    };
+    let laid = lay(angle);
+    if (!inside(laid.to) || (laid.bend && !inside(laid.bend))) {
+      angle += Math.PI;
+      laid = lay(angle);
+    }
+    if (!inside(laid.to) || (laid.bend && !inside(laid.bend))) {
+      continue;
+    }
+    // Each straw its own colour: leaning a little towards a tint, a little lighter or darker.
+    const tint = STRAW_TINTS[Math.floor(rand() * STRAW_TINTS.length)];
+    straws.push({
+      from,
+      ...laid,
+      width: between(rand, 1, 1.7),
+      shade: between(rand, -1, 1),
+      color: mixColors(STRAW, tint, between(rand, 0, 0.7)),
+    });
+  }
+  return straws;
 }
 
 /** Draws the bed. */
