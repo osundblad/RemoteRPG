@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { between, cellular, fbm, hash, perlin, random, warp, wholeBetween } from './noise';
+import { between, cellular, fbm, hash, perlin, perlin3, random, warp, wholeBetween } from './noise';
 
 describe('random', () => {
   it('gives the same numbers for the same seed, in [0, 1), and others for another seed', () => {
@@ -111,5 +111,27 @@ describe('cellular', () => {
     expect(c.f1).toBeCloseTo(0);
     expect(c.f2).toBeCloseTo(1);
     expect(c).toMatchObject({ cellX: 5, cellY: 5 });
+  });
+});
+
+describe('perlin3', () => {
+  it('is the same for the same point and seed, and nothing on the lattice', () => {
+    expect(perlin3(1.3, 2.7, -0.4, 5)).toBe(perlin3(1.3, 2.7, -0.4, 5));
+    expect(perlin3(1.3, 2.7, -0.4, 5)).not.toBe(perlin3(1.3, 2.7, -0.4, 6));
+    expect(perlin3(2, -3, 4, 9)).toBe(0);
+  });
+
+  it('stays within [-1, 1], varies, and changes smoothly', () => {
+    const rand = random(3);
+    const values = Array.from({ length: 2000 }, () =>
+      perlin3(rand() * 20 - 10, rand() * 20 - 10, rand() * 20 - 10, 1),
+    );
+    expect(Math.min(...values)).toBeGreaterThanOrEqual(-1);
+    expect(Math.max(...values)).toBeLessThanOrEqual(1);
+    expect(Math.max(...values) - Math.min(...values)).toBeGreaterThan(0.8);
+    for (let i = 0; i < 100; i++) {
+      const [x, y, z] = [rand() * 10, rand() * 10, rand() * 10];
+      expect(Math.abs(perlin3(x, y, z, 2) - perlin3(x + 0.001, y, z, 2))).toBeLessThan(0.01);
+    }
   });
 });

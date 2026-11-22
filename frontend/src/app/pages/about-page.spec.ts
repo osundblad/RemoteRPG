@@ -3,7 +3,7 @@ import { provideRouter, withHashLocation } from '@angular/router';
 import { describe, expect, it } from 'vitest';
 import packageJson from '../../../package.json';
 import { routes } from '../app.routes';
-import { AboutPage, AUTHOR, IMPORTANT, STANDARD } from './about-page';
+import { AboutPage, AUTHOR, STANDARD } from './about-page';
 
 function render() {
   TestBed.configureTestingModule({ providers: [provideRouter([], withHashLocation())] });
@@ -12,8 +12,7 @@ function render() {
   return fixture.nativeElement as HTMLElement;
 }
 
-const names = (el: Element) =>
-  [...el.querySelectorAll('li > a:not(.source)')].map((a) => a.textContent?.trim());
+const names = (el: Element) => [...el.querySelectorAll('li > a')].map((a) => a.textContent?.trim());
 
 describe('AboutPage', () => {
   it('names who made it', () => {
@@ -21,18 +20,11 @@ describe('AboutPage', () => {
     expect(render().querySelector('.author')?.textContent).toContain('Made by Olle Sundblad');
   });
 
-  it('credits EZ-Tree as built upon, with its licence, apart from what it runs on', () => {
+  it('lists what it runs on, by where it is used, and points to the generator for the ported projects', () => {
     const el = render();
-    const [important, standard] = [...el.querySelectorAll('section')];
-    expect(important.querySelector('h2')?.textContent).toBe('Built upon');
-    expect(names(important)).toEqual(['EZ-Tree']);
-    expect(important.textContent).toContain('MIT, © 2024 Daniel Greenheck');
-    // Its GitHub repository, shown as well as linked.
-    const source = important.querySelector<HTMLAnchorElement>('a.source')!;
-    expect(source.textContent?.trim()).toBe('https://github.com/dgreenheck/ez-tree');
-    expect(source.getAttribute('href')).toBe('https://github.com/dgreenheck/ez-tree');
-    expect(source.target).toBe('_blank');
-    expect(standard.querySelector('a.source')).toBeNull();
+    const sections = [...el.querySelectorAll('section')];
+    expect(sections).toHaveLength(1);
+    const [standard] = sections;
     expect(standard.querySelector('h2')?.textContent).toBe('Runs on');
     expect([...standard.querySelectorAll('h3')].map((h) => h.textContent)).toEqual([
       'Server',
@@ -43,12 +35,14 @@ describe('AboutPage', () => {
     expect(names(standard)).toEqual(
       expect.arrayContaining(['Spring Boot', 'PostgreSQL', 'Angular', 'PixiJS']),
     );
+    expect(names(el)).not.toContain('EZ-Tree');
+    expect(el.querySelector('a[href="#/objects"]')).not.toBeNull();
   });
 
   it('links to every project, in a new tab, with its licence and what it does here', () => {
     const el = render();
-    const links = [...el.querySelectorAll<HTMLAnchorElement>('li > a:not(.source)')];
-    const credits = [...IMPORTANT, ...STANDARD.flatMap((g) => g.credits)];
+    const links = [...el.querySelectorAll<HTMLAnchorElement>('li > a')];
+    const credits = STANDARD.flatMap((g) => g.credits);
     expect(links).toHaveLength(credits.length);
     for (const link of links) {
       expect(link.getAttribute('href')).toMatch(/^https:\/\//);
@@ -64,7 +58,7 @@ describe('AboutPage', () => {
 
   it('credits every library the browser app depends on', () => {
     const dependencies = Object.keys(packageJson.dependencies);
-    const urls = [...IMPORTANT, ...STANDARD.flatMap((g) => g.credits)]
+    const urls = STANDARD.flatMap((g) => g.credits)
       .map((c) => `${c.name} ${c.url}`.toLowerCase())
       .join(' ');
     // A package by the name its project is known by (Angular's packages are all Angular).

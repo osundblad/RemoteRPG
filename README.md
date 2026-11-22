@@ -12,9 +12,10 @@ Stack: Spring Boot 4.1 (Java 25), WebSocket/STOMP, Postgres, Angular 22 and Pixi
 
 This file contains setup instructions for RemoteRPG, if you want information on how to use it go to [USAGE.md](USAGE.md).
 
-Made by Olle Sundblad. The app's **About** page (`/#/about`) credits the open source it is made with; the code ported
-from [EZ-Tree](https://github.com/dgreenheck/ez-tree) (MIT, © 2024 Daniel Greenheck) keeps its licence notice in
-`frontend/src/app/objects/ez-tree/`.
+Made by Olle Sundblad. The app's **About** page (`/#/about`) credits the open source it is made with, and the object
+generator's About dialog the projects its objects are ported from: [EZ-Tree](https://github.com/dgreenheck/ez-tree)
+(MIT, © 2024 Daniel Greenheck) and [gl-rock](https://github.com/Erkaman/gl-rock) (MIT, Eric Arnebäck), whose licence
+notices are kept in `frontend/src/app/objects/ez-tree/` and `frontend/src/app/objects/gl-rock/`.
 
 ## Contents
 

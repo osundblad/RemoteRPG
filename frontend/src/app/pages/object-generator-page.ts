@@ -29,6 +29,8 @@ import {
   wallsOf,
 } from '../objects/objects-archive';
 import { Icon } from '../ui/icon';
+import { Modal } from '../ui/modal';
+import { GENERATOR_CREDITS } from '../objects/generator-credits';
 import { PageHeader } from '../ui/page-header';
 import { SECTION_HEADING_STYLES } from './page-styles';
 import { tabKeyTarget } from './tab-keys';
@@ -129,13 +131,45 @@ export function usable(saved: Partial<Saved>): Partial<Saved> {
     RouterLink,
     BuildingDesigner,
     NgTemplateOutlet,
+    Modal,
   ],
   template: `
     <main class="page">
       <app-page-header
         heading="Object generator"
-        subtitle="Trees, ponds, pools, tables, statues, buildings and effects for your maps, made at random. Download them as a zip and import it in a campaign's Objects panel."
-      />
+        subtitle="Trees, stones, ponds, pools, tables, statues, buildings and effects for your maps, made at random. Download them as a zip and import it in a campaign's Objects panel."
+      >
+        <button type="button" class="about" (click)="aboutOpen.set(true)">About</button>
+      </app-page-header>
+      @if (aboutOpen()) {
+        <app-modal
+          heading="About the object generator"
+          width="34rem"
+          (cancelled)="aboutOpen.set(false)"
+        >
+          <p>
+            Some of the objects are made with open-source projects, ported to draw them from above:
+          </p>
+          <ul class="credits">
+            @for (credit of credits; track credit.name) {
+              <li>
+                <a [href]="credit.url" target="_blank" rel="noopener">{{ credit.name }}</a>
+                <span class="licence">{{ credit.licence }}</span>
+                <p>{{ credit.use }}</p>
+                <a class="source" [href]="credit.url" target="_blank" rel="noopener">{{
+                  credit.url
+                }}</a>
+              </li>
+            }
+          </ul>
+          <p class="hint">
+            What else RemoteRPG is made with is on its <a routerLink="/about">About</a> page.
+          </p>
+          <div class="buttons">
+            <button type="button" (click)="aboutOpen.set(false)">Close</button>
+          </div>
+        </app-modal>
+      }
       <p class="hint">
         Looking for something ready-made? Signed in or in a campaign, browse the
         <a routerLink="/library">image library</a>.
@@ -408,7 +442,7 @@ export function usable(saved: Partial<Saved>): Partial<Saved> {
       .set {
         flex: 1 1 300px;
       }
-      /* Eight tabs in a narrow column: smaller than elsewhere, to fit on one line (two in a wider font). */
+      /* Nine tabs in a narrow column: smaller than elsewhere, to fit on one line (two in a wider font). */
       .tabs {
         flex-wrap: wrap;
         margin-bottom: var(--space-md);
@@ -433,6 +467,34 @@ export function usable(saved: Partial<Saved>): Partial<Saved> {
         flex-direction: row;
         align-items: center;
         gap: var(--space-xs);
+      }
+      .credits {
+        list-style: none;
+        padding: 0;
+        display: grid;
+        gap: var(--space-md);
+      }
+      .credits li a {
+        font-weight: 600;
+      }
+      .credits li p {
+        margin: var(--space-2xs) 0;
+      }
+      .credits li a.source {
+        font-weight: normal;
+        font-size: var(--text-sm);
+      }
+      .licence {
+        margin-left: var(--space-sm);
+        font-size: var(--text-sm);
+        color: var(--muted);
+      }
+      /* A colour picker as wide as the other fields, tall enough to show its colour. */
+      input[type='color'] {
+        width: 100%;
+        height: 2.1rem;
+        padding: 2px;
+        cursor: pointer;
       }
       /* A group of settings, folded away until opened, across the whole width. */
       details.group {
@@ -515,6 +577,9 @@ export class ObjectGeneratorPage {
   );
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
+  /** Whether the About dialog, crediting the projects the objects are ported from, is open. */
+  protected readonly aboutOpen = signal(false);
+  protected readonly credits = GENERATOR_CREDITS;
   private counter = 0;
 
   protected readonly generator = computed<ObjectGenerator>(() => generatorOf(this.generatorId()));

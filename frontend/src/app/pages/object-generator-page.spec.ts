@@ -101,6 +101,36 @@ describe('ObjectGeneratorPage', () => {
     expect(control('blocksVision')).not.toBeNull();
   });
 
+  describe('the About dialog', () => {
+    it('credits the projects the objects are ported from, with their licences and repositories', () => {
+      const { el, click, fixture } = render();
+      expect(el.querySelector('[role=dialog]')).toBeNull();
+      click('About');
+      const dialog = el.querySelector('[role=dialog]')!;
+      expect(dialog.querySelector('h2')?.textContent).toBe('About the object generator');
+      const names = [...dialog.querySelectorAll('li > a:not(.source)')].map((a) =>
+        a.textContent?.trim(),
+      );
+      expect(names).toEqual(['EZ-Tree', 'gl-rock']);
+      const sources = [...dialog.querySelectorAll<HTMLAnchorElement>('a.source')];
+      expect(sources.map((a) => a.textContent?.trim())).toEqual([
+        'https://github.com/dgreenheck/ez-tree',
+        'https://github.com/Erkaman/gl-rock',
+      ]);
+      expect(sources.every((a) => a.target === '_blank' && a.rel === 'noopener')).toBe(true);
+      expect(dialog.textContent).toContain('MIT, © 2024 Daniel Greenheck');
+      expect(dialog.textContent).toContain('MIT, Eric Arnebäck');
+      expect(dialog.querySelector('a[href="#/about"]')).not.toBeNull();
+
+      click('Close');
+      expect(el.querySelector('[role=dialog]')).toBeNull();
+      click('About');
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      fixture.detectChanges();
+      expect(el.querySelector('[role=dialog]')).toBeNull();
+    });
+  });
+
   describe('the EZ-Tree tab', () => {
     it("shows EZ-Tree's settings in groups folded away, those of the levels the tree has", () => {
       const { el, click, control, change } = render();
@@ -189,7 +219,7 @@ describe('ObjectGeneratorPage', () => {
       const panel = el.querySelector('[role=tabpanel]')!;
       expect(panel.getAttribute('aria-labelledby')).toBe(tab(el, 'Trees').id);
       expect(tabs(el).every((t) => t.getAttribute('aria-controls') === panel.id)).toBe(true);
-      expect(tabs(el).map((t) => t.tabIndex)).toEqual([0, -1, -1, -1, -1, -1, -1, -1]);
+      expect(tabs(el).map((t) => t.tabIndex)).toEqual([0, -1, -1, -1, -1, -1, -1, -1, -1]);
       expect(panel.querySelector('[name="type"]')).not.toBeNull();
     });
 
@@ -205,6 +235,8 @@ describe('ObjectGeneratorPage', () => {
 
       press('ArrowRight');
       expect(selected(el)).toBe('EZ-Tree');
+      press('ArrowRight');
+      expect(selected(el)).toBe('Stones');
       press('ArrowRight');
       expect(selected(el)).toBe('Ponds');
       expect(document.activeElement).toBe(tab(el, 'Ponds'));

@@ -14,12 +14,14 @@ import { STONE_POOLS } from './stone-pools';
 import { TABLES } from './tables';
 import { TREES } from './trees';
 import { EZ_TREES } from './ez-trees';
+import { STONES } from './stones';
 import { zip, ZipFile } from './zip-writer';
 
 /** The kinds of objects the page makes, in the order of its tabs. */
 export const GENERATORS: readonly ObjectGenerator[] = [
   TREES,
   EZ_TREES,
+  STONES,
   PONDS,
   STONE_POOLS,
   TABLES,

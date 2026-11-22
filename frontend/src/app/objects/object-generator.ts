@@ -97,7 +97,7 @@ export interface ObjectWall {
 }
 
 export type GeneratorId =
-  'tree' | 'ezTree' | 'pond' | 'stonePool' | 'table' | 'statue' | 'building' | 'effect';
+  'tree' | 'ezTree' | 'stone' | 'pond' | 'stonePool' | 'table' | 'statue' | 'building' | 'effect';
 
 export interface ObjectGenerator {
   id: GeneratorId;

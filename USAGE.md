@@ -809,8 +809,9 @@ campaign. The players never see them.
 ## Object generator
 
 The **Object generator** page (linked at the bottom of the front page, and from the Objects panel) makes map objects
-at random: trees (also grown with EZ-Tree's controls), ponds, pools, tables, statues, buildings and effects. Anyone can use it, in a campaign or not; it draws in the browser and
-stores nothing on the server. Its settings and the set being made are remembered in the browser.
+at random: trees (also grown with EZ-Tree's controls), stones, ponds, pools, tables, statues, buildings and effects. Anyone can use it, in a campaign or not; it draws in the browser and
+stores nothing on the server. Its settings and the set being made are remembered in the browser. Its **About** button
+(top right) credits the open-source projects its trees and stones are ported from, EZ-Tree and gl-rock.
 
 - Pick a kind in the tabs and set it up; the preview shows the object over the board's squares, at its size.
   - **Trees:** a leafy tree, pine, palm, dead tree or bush; summer, spring (in bloom), autumn, winter (snowy) or dark
@@ -839,6 +840,15 @@ stores nothing on the server. Its settings and the set being made are remembered
     off; the leaves in sprigs lit by the way they face and shaded deep in the crown, the branches showing through the
     gaps; in autumn each big branch's leaves turn a colour of their own; a palm is drawn as at Detailed). Objects with
     one level do not show it. The choice is remembered, and each object in the set keeps the level it was made with.
+  - **Stones:** boulders shaped as [gl-rock](https://github.com/Erkaman/gl-rock) shapes its rocks (a sphere scraped
+    flat at random spots, then distorted by noise) and seen from above, lit from the top left with a soft shadow.
+    **Rock type** (granite, sandstone, basalt, limestone, slate or marble) sets the colours, to change from there;
+    **Boulders** lays one to five together, each a little different; size, **Blocks vision** and **Over the tokens**
+    (off by default) as for trees. Folded away, as gl-rock's editor has them: **Shape** (noise scale and strength;
+    scrape count, minimum distance, strength and radius; scale X, Y and Z, Y being its height, which lengthens its
+    shadow) and **Texture** (gl-rock's three palette colours, colour strength and cracks strength); then **Surface**:
+    moss (on the tops and shaded sides, in patches), lichen (pale and orange spots), snow (on the flattest tops first)
+    and wet (darker, with a sheen).
   - **Ponds:** water, murky water, lava, acid, blood or ice; width and height; a smooth, natural or ragged shore;
     stones round the edge, of all sizes, now and then a larger one in the water, lily pads and reeds (water), bubbles
     (murky water, lava, acid, blood).

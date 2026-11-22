@@ -1,14 +1,6 @@
-import { NgTemplateOutlet } from '@angular/common';
 import { Component } from '@angular/core';
 import { RouterLink } from '@angular/router';
-
-/** An open-source project RemoteRPG uses: its name, where it lives, its licence, and what it does here. */
-export interface Credit {
-  name: string;
-  url: string;
-  licence: string;
-  use: string;
-}
+import { Credit } from '../core/credits';
 
 /** Projects grouped by where they are used. */
 export interface CreditGroup {
@@ -18,18 +10,6 @@ export interface CreditGroup {
 
 /** Who made RemoteRPG. */
 export const AUTHOR = 'Olle Sundblad';
-
-/** Projects whose code or designs are taken into RemoteRPG itself, ported or built upon. */
-export const IMPORTANT: readonly Credit[] = [
-  {
-    name: 'EZ-Tree',
-    url: 'https://github.com/dgreenheck/ez-tree',
-    licence: 'MIT, © 2024 Daniel Greenheck',
-    use:
-      "How the object generator's trees grow, branch by branch, and its tree presets: ported to TypeScript and drawn " +
-      'from above, for the Lifelike trees and the EZ-Tree tab.',
-  },
-];
 
 /** The frameworks, libraries and services RemoteRPG runs on, by where they are used. */
 export const STANDARD: readonly CreditGroup[] = [
@@ -188,12 +168,12 @@ export const STANDARD: readonly CreditGroup[] = [
 ];
 
 /**
- * Who made RemoteRPG, and the open source it is made with: the projects whose code or designs it takes in, and the
- * frameworks, libraries and services it runs on. Open to everybody, linked from the home page and the help.
+ * Who made RemoteRPG, and the open source it is made with: the frameworks, libraries and services it runs on (the
+ * projects the object generator's objects are ported from are credited on that page). Open to everybody, linked from the home page and the help.
  */
 @Component({
   selector: 'app-about-page',
-  imports: [NgTemplateOutlet, RouterLink],
+  imports: [RouterLink],
   template: `
     <main class="page">
       <h1>About RemoteRPG</h1>
@@ -202,18 +182,10 @@ export const STANDARD: readonly CreditGroup[] = [
         RemoteRPG is made with open source. Thank you to everybody behind these projects.
         <a routerLink="/help">The help</a> tells how everything works.
       </p>
-
-      <section aria-labelledby="important-heading">
-        <h2 id="important-heading">Built upon</h2>
-        <p class="hint">Projects whose code or designs are taken into RemoteRPG itself.</p>
-        <ul class="credits important">
-          @for (credit of important; track credit.name) {
-            <ng-container
-              *ngTemplateOutlet="entry; context: { $implicit: credit, showUrl: true }"
-            />
-          }
-        </ul>
-      </section>
+      <p>
+        The projects the <a routerLink="/objects">object generator</a>'s trees and stones are ported
+        from are credited in its own <strong>About</strong>.
+      </p>
 
       <section aria-labelledby="standard-heading">
         <h2 id="standard-heading">Runs on</h2>
@@ -222,25 +194,15 @@ export const STANDARD: readonly CreditGroup[] = [
           <h3>{{ group.heading }}</h3>
           <ul class="credits standard">
             @for (credit of group.credits; track credit.name) {
-              <ng-container *ngTemplateOutlet="entry; context: { $implicit: credit }" />
+              <li>
+                <a [href]="credit.url" target="_blank" rel="noopener">{{ credit.name }}</a>
+                <span class="licence">{{ credit.licence }}</span>
+                <p>{{ credit.use }}</p>
+              </li>
             }
           </ul>
         }
       </section>
-
-      <!-- The projects built upon show where their source is, not only link to it. -->
-      <ng-template #entry let-credit let-showUrl="showUrl">
-        <li>
-          <a [href]="credit.url" target="_blank" rel="noopener">{{ credit.name }}</a>
-          <span class="licence">{{ credit.licence }}</span>
-          <p>{{ credit.use }}</p>
-          @if (showUrl) {
-            <a class="source" [href]="credit.url" target="_blank" rel="noopener">{{
-              credit.url
-            }}</a>
-          }
-        </li>
-      </ng-template>
     </main>
   `,
   styles: `
@@ -265,10 +227,6 @@ export const STANDARD: readonly CreditGroup[] = [
     .credits li a {
       font-weight: 600;
     }
-    .credits li a.source {
-      font-weight: normal;
-      font-size: var(--text-sm);
-    }
     .licence {
       margin-left: var(--space-sm);
       font-size: var(--text-sm);
@@ -277,16 +235,9 @@ export const STANDARD: readonly CreditGroup[] = [
     .credits li p {
       margin: 0;
     }
-    .important li {
-      padding: var(--space-sm) var(--space-md);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      background: var(--panel);
-    }
   `,
 })
 export class AboutPage {
   protected readonly author = AUTHOR;
-  protected readonly important = IMPORTANT;
   protected readonly standard = STANDARD;
 }

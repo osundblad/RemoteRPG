@@ -165,3 +165,61 @@ export function cellular(x: number, y: number, size: number, seed: number, jitte
   }
   return { f1, f2, cellX, cellY, cell2X, cell2Y };
 }
+
+/** The twelve gradients of 3D Perlin noise: the directions to the edges of a cube. */
+const GRADIENTS_3D: readonly (readonly [number, number, number])[] = [
+  [1, 1, 0],
+  [-1, 1, 0],
+  [1, -1, 0],
+  [-1, -1, 0],
+  [1, 0, 1],
+  [-1, 0, 1],
+  [1, 0, -1],
+  [-1, 0, -1],
+  [0, 1, 1],
+  [0, -1, 1],
+  [0, 1, -1],
+  [0, -1, -1],
+];
+
+function gradientDot3(
+  gx: number,
+  gy: number,
+  gz: number,
+  ox: number,
+  oy: number,
+  oz: number,
+  seed: number,
+): number {
+  const g = GRADIENTS_3D[hash(gx, gy, seed ^ Math.imul(gz, 0x5bd1e995)) % 12];
+  return g[0] * ox + g[1] * oy + g[2] * oz;
+}
+
+/**
+ * Perlin noise in about [-1, 1] at (x, y, z), its wavelength 1: for what is shaped or textured in 3D, such as a rock,
+ * whose surface then shows the noise as one solid would.
+ */
+export function perlin3(x: number, y: number, z: number, seed: number): number {
+  const x0 = Math.floor(x);
+  const y0 = Math.floor(y);
+  const z0 = Math.floor(z);
+  const ox = x - x0;
+  const oy = y - y0;
+  const oz = z - z0;
+  const u = fade(ox);
+  const v = fade(oy);
+  const w = fade(oz);
+  const corner = (dx: number, dy: number, dz: number) =>
+    gradientDot3(x0 + dx, y0 + dy, z0 + dz, ox - dx, oy - dy, oz - dz, seed);
+  const near = lerp(
+    lerp(corner(0, 0, 0), corner(1, 0, 0), u),
+    lerp(corner(0, 1, 0), corner(1, 1, 0), u),
+    v,
+  );
+  const far = lerp(
+    lerp(corner(0, 0, 1), corner(1, 0, 1), u),
+    lerp(corner(0, 1, 1), corner(1, 1, 1), u),
+    v,
+  );
+  return Math.max(-1, Math.min(1, lerp(near, far, w)));
+}
