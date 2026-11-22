@@ -16,7 +16,7 @@ import {
 import { foliage } from './foliage';
 import * as classic from './trees-classic';
 import { Tree } from './trees-classic';
-import { Scheme, TREE_SCHEMES } from './tree-schemes';
+import { leafTones, Scheme, schemeFor, TREE_SCHEMES } from './tree-schemes';
 import { drawLayered, softInk, withCastShadow } from './realism';
 import { Point, tracePolygon } from './shapes';
 
@@ -131,13 +131,18 @@ export const TREES: ObjectGenerator = {
 };
 
 function scheme(settings: Settings): Scheme {
-  return TREE_SCHEMES[text(settings, 'scheme', 'summer')] ?? TREE_SCHEMES['summer'];
+  const chosen = TREE_SCHEMES[text(settings, 'scheme', 'summer')] ?? TREE_SCHEMES['summer'];
+  return schemeFor(chosen, text(settings, 'type', 'leafy'));
 }
 
-/** The colours the pixel-drawn foliage takes from a scheme; snow lies on the lit tops in winter. */
-const foliageColours = (scheme: Scheme) => ({
+/**
+ * The colours the pixel-drawn foliage takes from a scheme: snow lies on the lit tops in winter, and in autumn each
+ * clump of leaves turns a colour of its own.
+ */
+const foliageColours = (scheme: Scheme, seed: number) => ({
   ...scheme,
   snow: scheme === TREE_SCHEMES['winter'],
+  tones: leafTones(scheme, seed),
 });
 
 /**
@@ -163,7 +168,9 @@ function drawFoliage(
  */
 function leafy(tree: Tree): void {
   const { ctx, c, r, scheme, seed } = tree;
-  if (!drawFoliage(ctx, foliage('leafy', c * 2, r * 0.95, foliageColours(scheme), seed), c, r)) {
+  if (
+    !drawFoliage(ctx, foliage('leafy', c * 2, r * 0.95, foliageColours(scheme, seed), seed), c, r)
+  ) {
     classic.leafy(tree);
   }
 }
@@ -171,7 +178,9 @@ function leafy(tree: Tree): void {
 /** A pine: a dense star of branch tips drawn pixel by pixel; as shapes where that cannot be done. */
 function pine(tree: Tree): void {
   const { ctx, c, r, scheme, seed } = tree;
-  if (!drawFoliage(ctx, foliage('pine', c * 2, r * 0.97, foliageColours(scheme), seed), c, r)) {
+  if (
+    !drawFoliage(ctx, foliage('pine', c * 2, r * 0.97, foliageColours(scheme, seed), seed), c, r)
+  ) {
     classic.pine(tree);
   }
 }
@@ -180,7 +189,9 @@ function pine(tree: Tree): void {
 function bush(tree: Tree): void {
   const { ctx, c, r, scheme, seed, rand } = tree;
   const clumps = classic.bushClumps(c, r, rand);
-  if (!drawFoliage(ctx, foliage('bush', c * 2, r, foliageColours(scheme), seed, clumps), c, r)) {
+  if (
+    !drawFoliage(ctx, foliage('bush', c * 2, r, foliageColours(scheme, seed), seed, clumps), c, r)
+  ) {
     classic.bush(tree, clumps);
   }
 }

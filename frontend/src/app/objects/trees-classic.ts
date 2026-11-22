@@ -2,7 +2,7 @@ import { between, perlin, random, Random, wholeBetween } from './noise';
 import { rgba, shade } from './object-generator';
 import { mottle, softInk, withCastShadow } from './realism';
 import { cloud, Point, traceLobed, tracePolygon } from './shapes';
-import { Scheme, TREE_SCHEMES } from './tree-schemes';
+import { leafTones, Scheme, Tone, TREE_SCHEMES } from './tree-schemes';
 
 /**
  * Trees at the first level of detail: drawn as shapes, a little like a cartoon (lobed crowns of lit clumps, pines as
@@ -30,13 +30,23 @@ function litFill(
   x: number,
   y: number,
   r: number,
-  scheme: Scheme,
+  scheme: Tone,
 ): CanvasGradient {
   const gradient = ctx.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.1, x, y, r * 1.15);
   gradient.addColorStop(0, scheme.light);
   gradient.addColorStop(0.5, scheme.base);
   gradient.addColorStop(1, scheme.dark);
   return gradient;
+}
+
+/**
+ * The colour of each clump of leaves in turn: the scheme's own, or in autumn one of the tree's colours each, picked
+ * from a stream of its own so the shapes stay as the seed makes them.
+ */
+function clumpTones(scheme: Scheme, seed: number): () => Tone {
+  const tones = leafTones(scheme, seed);
+  const pick = random(seed ^ 0x510e527f);
+  return () => (tones ? tones[Math.floor(pick() * tones.length)] : scheme);
 }
 
 /** A broadleaf crown: a lobed outline full of lit clumps of leaves, speckled with leaves, inked round the edge. */
@@ -63,14 +73,16 @@ export function leafy({ ctx, c, r, scheme, seed, rand }: Tree): void {
     };
   }).sort((a, b) => a.y - b.y || a.x - b.x);
   // Each clump of leaves stands out by the shadow it casts on those under it, not by an outline.
+  const toneOf = clumpTones(scheme, seed);
   for (const clump of clumps) {
     const shape = cloud(clump.x, clump.y, clump.r, wholeBetween(rand, 6, 9), 1.05, rand);
+    const tone = toneOf();
     withCastShadow(
       ctx,
       r * 0.05,
       () => {
         traceLobed(ctx, shape);
-        ctx.fillStyle = litFill(ctx, clump.x, clump.y, clump.r, scheme);
+        ctx.fillStyle = litFill(ctx, clump.x, clump.y, clump.r, tone);
         ctx.fill();
       },
       0.7,
@@ -146,14 +158,16 @@ export function pine({ ctx, c, r, scheme, seed, rand }: Tree): void {
       return { x: c + dx + Math.cos(angle) * rr, y: c + dy + Math.sin(angle) * rr };
     });
   };
+  const toneOf = clumpTones(scheme, seed);
   for (let tier = 0; tier < tiers; tier++) {
     const radius = r * 0.95 * (1 - tier * 0.23);
     const spikes = wholeBetween(rand, 13, 17) - tier * 2;
     const points = star(radius, spikes, 0, 0, rand);
+    const tone = toneOf();
     const lit = {
-      ...scheme,
-      base: shade(scheme.base, tier * 0.05),
-      light: shade(scheme.light, tier * 0.05),
+      ...tone,
+      base: shade(tone.base, tier * 0.05),
+      light: shade(tone.light, tier * 0.05),
     };
     // The lowest tier casts its shadow on the ground, each higher one on the tier under it.
     withCastShadow(
@@ -371,11 +385,13 @@ export function bush(
   { ctx, r, scheme, seed, rand }: Tree,
   clumps: readonly { x: number; y: number; r: number }[],
 ): void {
+  const toneOf = clumpTones(scheme, seed);
   for (const clump of clumps) {
     const shape = cloud(clump.x, clump.y, clump.r, wholeBetween(rand, 7, 10), 1, rand);
+    const tone = toneOf();
     withCastShadow(ctx, r * 0.08, () => {
       traceLobed(ctx, shape);
-      ctx.fillStyle = litFill(ctx, clump.x, clump.y, clump.r, scheme);
+      ctx.fillStyle = litFill(ctx, clump.x, clump.y, clump.r, tone);
       ctx.fill();
     });
     traceLobed(ctx, shape);

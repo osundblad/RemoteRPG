@@ -120,6 +120,9 @@ export interface Cells {
   /** The lattice cell whose feature point is the nearest: the same for every point inside one cell shape. */
   cellX: number;
   cellY: number;
+  /** The lattice cell whose feature point is the second nearest: the neighbour across the nearest border. */
+  cell2X: number;
+  cell2Y: number;
 }
 
 /**
@@ -136,6 +139,8 @@ export function cellular(x: number, y: number, size: number, seed: number, jitte
   let f2 = Infinity;
   let cellX = x0;
   let cellY = y0;
+  let cell2X = x0;
+  let cell2Y = y0;
   for (let dy = -1; dy <= 1; dy++) {
     for (let dx = -1; dx <= 1; dx++) {
       const cx = x0 + dx;
@@ -146,13 +151,17 @@ export function cellular(x: number, y: number, size: number, seed: number, jitte
       const d = Math.hypot(px - sx, py - sy);
       if (d < f1) {
         f2 = f1;
+        cell2X = cellX;
+        cell2Y = cellY;
         f1 = d;
         cellX = cx;
         cellY = cy;
       } else if (d < f2) {
         f2 = d;
+        cell2X = cx;
+        cell2Y = cy;
       }
     }
   }
-  return { f1, f2, cellX, cellY };
+  return { f1, f2, cellX, cellY, cell2X, cell2Y };
 }

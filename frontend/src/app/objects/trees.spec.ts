@@ -4,6 +4,7 @@ import { pathPoints, recordingContext } from '../../testing/recording-context';
 import { random } from './noise';
 import * as classic from './trees-classic';
 import { TREE_SCHEMES, TREES } from './trees';
+import { autumnPicks, autumnTones, schemeFor } from './tree-schemes';
 
 function draw(type: string, scheme: string, size: number, seed: number, detail?: number) {
   const px = size * PX_PER_SQUARE;
@@ -107,5 +108,45 @@ describe('a tree over the tokens', () => {
     TREES.drawOverhead!(over.ctx, TREES.defaults, 4);
     expect(over.calls.length).toBeGreaterThan(0);
     expect(over.calls).toEqual(draw('leafy', 'summer', 3, 4).calls);
+  });
+});
+
+describe('autumn trees', () => {
+  /** The colours of the lit clumps drawn: each clump's fill is a gradient from its light colour. */
+  const clumpLights = (type: string, seed: number, detail?: number) =>
+    draw(type, 'autumn', 3, seed, detail)
+      .calls.filter((c) => c.name === 'set fillStyle')
+      .map((c) => c.args[0] as { stops?: [number, string][] })
+      .flatMap((g) => (g.stops ? [g.stops[0][1]] : []));
+
+  it("colour each clump with one of the tree's colours, mixing them on a tree of several", () => {
+    const seeds = Array.from({ length: 30 }, (_, i) => i * 7919 + 1);
+    for (const type of ['leafy', 'bush']) {
+      for (const detail of [1, 2]) {
+        for (const seed of seeds) {
+          const lights = new Set(autumnTones(seed).map((t) => t.light));
+          const drawn = clumpLights(type, seed, detail);
+          expect(drawn.length).toBeGreaterThan(0);
+          expect(drawn.every((c) => lights.has(c))).toBe(true);
+        }
+        const several = seeds.find((seed) => autumnPicks(seed).length === 3)!;
+        expect(new Set(clumpLights(type, several, detail)).size).toBeGreaterThan(1);
+      }
+    }
+  });
+
+  it('keep a pine green', () => {
+    const green = schemeFor(TREE_SCHEMES['autumn'], 'pine');
+    expect(TREES.spec({ ...TREES.defaults, type: 'pine', scheme: 'autumn' }).color).toBe(
+      green.base,
+    );
+    const fills = draw('pine', 'autumn', 3, 5)
+      .calls.filter((c) => c.name === 'set fillStyle')
+      .map((c) => c.args[0] as { stops?: [number, string][] })
+      .flatMap((g) => (g.stops ? g.stops.map((s) => s[1]) : []));
+    expect(fills.length).toBeGreaterThan(0);
+    for (const tone of autumnTones(5)) {
+      expect(fills).not.toContain(tone.light);
+    }
   });
 });

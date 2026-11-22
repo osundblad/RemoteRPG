@@ -94,6 +94,18 @@ describe('cellular', () => {
     expect(cellular(75, 55, 10, 0, 0).cellX).not.toBe(centre.cellX);
   });
 
+  it('names the second nearest cell: the neighbour across the nearest border', () => {
+    // Without jitter the feature points sit on the cell centres: just right of a centre, the next cell right is second.
+    const c = cellular(56, 55, 10, 7, 0);
+    expect(c).toMatchObject({ cellX: 5, cellY: 5, cell2X: 6, cell2Y: 5 });
+    for (let i = 0; i < 300; i++) {
+      const d = cellular(i * 3.7, i * 1.9, 10, 3);
+      expect([d.cell2X, d.cell2Y]).not.toEqual([d.cellX, d.cellY]);
+      expect(Math.abs(d.cell2X - d.cellX)).toBeLessThanOrEqual(2);
+      expect(Math.abs(d.cell2Y - d.cellY)).toBeLessThanOrEqual(2);
+    }
+  });
+
   it('lays the feature points on the cell centres without jitter', () => {
     const c = cellular(55, 55, 10, 7, 0);
     expect(c.f1).toBeCloseTo(0);
