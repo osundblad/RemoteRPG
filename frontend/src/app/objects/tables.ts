@@ -12,7 +12,7 @@ import {
   text,
 } from './object-generator';
 import { mottle, softInk, withCastShadow } from './realism';
-import { Carpet, CarpetPattern, CLOTH, drawCarpet } from './furniture';
+import { Carpet, CarpetPattern, CLOTH, drawCarpet } from './carpets';
 
 /**
  * Wooden tables seen from above: planks with grain and knots, and perhaps a cloth, plates with food and cutlery, mugs,

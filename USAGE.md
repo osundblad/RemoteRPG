@@ -872,7 +872,18 @@ stores nothing on the server. Its settings and the set being made are remembered
       up to five), cloths darker (and none white past 0.3), square corners (from 0.2), benches in place of two or
       three chairs (from half way, at rectangular tables), chairs knocked over (past half way) and even broken
       (from 0.8).
-  - **Furniture:** so far carpets, drawn from above as matte cloth whose colour varies with its soft folds and weave.
+  - **Furniture:** carpets and chairs. Picking a **Kind** gives it a size of its own (a carpet three by five squares,
+    a chair a little over half a square, a throne one and a half), to change from there.
+    **Chairs** (a chair, a stool, an armchair, a high seat and a throne) are drawn from above: wood with its grain
+    running along each part, in oak, walnut, pine, weathered wood, ebony, gilding or stone; cushions and an armchair's
+    upholstery drawn as the carpets are, swelling up from their edges, in the carpets' colours and grain. A chair's
+    **Back** is slats, spindles or solid; a chair or stool may have a **Cushion**; an armchair a **Buttoned back**; a
+    high seat or throne a **Gilded trim**. A wooden chair, stool or high seat may be **Painted** (left to chance, half
+    of the neat ones are, falling off to one in ten of the broken; or pick a paint, or none). **Wear** runs from
+    **Neat** to **Broken**: scuffed wood, chipped paint and frayed cloth, then missing slats and spindles, a cracked
+    seat and stuffing through torn cloth, and at the end the back broken off and lying aside, an arm snapped, a finial
+    fallen, a cushion pushed off, a stool's leg gone.
+    **Carpets** are drawn from above as matte cloth whose colour varies with its soft folds and weave.
     Rectangular or round (width and length in squares; a round one's width is its size), its outline uneven, more so
     towards **Worn** on the **Edges** slider; **Unevenness** from **Flat** to **Rumpled**; **Grain** from **Smooth**
     (fine cloth) to **Coarse** (a rough weave). A colour (red, wine, rust,

@@ -6,6 +6,7 @@ import {
   PicturePart,
   PX_PER_SQUARE,
   Settings,
+  SettingValue,
   shade,
   mixColors,
 } from './object-generator';
@@ -43,38 +44,46 @@ function combinations(generator: ObjectGenerator): Settings[] {
     ...(generator.id === 'effect' ? { size: 1 } : {}),
     ...heavy?.defaults,
   };
-  let all: Settings[] = [defaults];
   const singles: Settings[] = [];
   const extremes: Settings[] = [];
+  /** The choices of each select and checkbox. */
+  const choices: { key: string; values: SettingValue[] }[] = [];
   for (const field of generator.fields) {
     if (field.type === 'select') {
       singles.push(...field.options.map((o) => ({ ...defaults, [field.key]: o.value })));
+      choices.push({ key: field.key, values: field.options.map((o) => o.value) });
     } else if (field.type === 'checkbox') {
       singles.push({ ...defaults, [field.key]: !defaults[field.key] });
+      choices.push({ key: field.key, values: [true, false] });
     } else if (field.type !== 'color') {
       extremes.push(
         { ...defaults, [field.key]: field.min },
         { ...defaults, [field.key]: field.max },
       );
     }
-    if (field.type === 'select') {
-      all = all.flatMap((s) => field.options.map((o) => ({ ...s, [field.key]: o.value })));
-    } else if (field.type === 'checkbox') {
-      all = all.flatMap((s) => [
-        { ...s, [field.key]: true },
-        { ...s, [field.key]: false },
-      ]);
-    }
   }
   const most = heavy?.combinations ?? MAX_COMBINATIONS;
-  if (all.length <= most) {
+  const count = choices.reduce((n, c) => n * c.values.length, 1);
+  if (count <= most) {
+    let all: Settings[] = [defaults];
+    for (const { key, values } of choices) {
+      all = all.flatMap((s) => values.map((value) => ({ ...s, [key]: value })));
+    }
     return [...all, ...extremes];
   }
+  // Too many to list: a fixed spread of them, each choice picked at random (listing them all would not fit in memory).
   const pick = random(1);
   return [
     ...singles,
     ...extremes,
-    ...Array.from({ length: most }, () => all[Math.floor(pick() * all.length)]),
+    ...Array.from(
+      { length: most },
+      () =>
+        Object.fromEntries([
+          ...Object.entries(defaults),
+          ...choices.map(({ key, values }) => [key, values[Math.floor(pick() * values.length)]]),
+        ]) as Settings,
+    ),
   ];
 }
 
@@ -153,7 +162,8 @@ describe.each(GENERATORS.map((g) => [g.label, g] as const))('the %s generator', 
 
   it('keeps sizes within its bounds whatever is stored', () => {
     const spec = generator.spec({ ...generator.defaults, size: 999, width: -3, height: 'x' });
-    expect(spec.width).toBeGreaterThanOrEqual(0.5);
+    // The smallest a generator makes: a stool of under a third of a square.
+    expect(spec.width).toBeGreaterThanOrEqual(0.3);
     expect(spec.width).toBeLessThanOrEqual(30);
     expect(spec.height).toBeLessThanOrEqual(30);
   });
