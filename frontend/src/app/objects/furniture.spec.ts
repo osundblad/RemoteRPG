@@ -160,6 +160,46 @@ describe('a carpet', () => {
     expect(colours.size).toBeGreaterThan(50);
   });
 
+  it("has its border's inner edge about as uneven as its outline, however wide the border", () => {
+    const black = channels(CLOTH['black'].color);
+    const wine = channels(CLOTH['wine'].color);
+    for (const seed of [3, 5, 8]) {
+      // A neat carpet with a wide wine border round a black middle, at full size.
+      const c = carpet(
+        {
+          pattern: 'border',
+          borderWidth: 0.3,
+          fringe: false,
+          ragged: 0.1,
+          color: 'black',
+          patternColor: 'wine',
+        },
+        seed,
+      );
+      const w = Math.round(c.width);
+      const h = Math.round(c.height);
+      const p = { w, pixels: carpetPixels(c, w, h) };
+      // Along each row in the middle: where the cloth starts, and where the border gives way to the middle (found
+      // from the middle out, so the darker hem at the outline is not taken for the middle's colour).
+      const outer: number[] = [];
+      const inner: number[] = [];
+      for (let y = Math.floor(h * 0.3); y < h * 0.7; y++) {
+        let o = 0;
+        while (o < w / 2 && at(p, o, y)[3] <= 128) {
+          o++;
+        }
+        let x = Math.floor(w / 2);
+        while (x > 0 && apart(at(p, x, y), black) < apart(at(p, x, y), wine)) {
+          x--;
+        }
+        outer.push(o);
+        inner.push(x);
+      }
+      const spread = (xs: number[]) => Math.max(...xs) - Math.min(...xs);
+      expect(spread(inner), `seed ${seed}`).toBeLessThanOrEqual(spread(outer) * 1.5 + 1);
+    }
+  });
+
   it('is grainier the coarser: its colour varies more from pixel to pixel', () => {
     /** How much each pixel differs from the next, on average, in the middle of the cloth. */
     const roughness = (grain: number) => {

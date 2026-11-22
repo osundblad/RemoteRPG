@@ -88,8 +88,8 @@ export function tableCloth(
       fringeColor: color,
       unevenness: 0.15 + 0.5 * mess,
       ragged: mess,
-      // Woven finer than a carpet.
-      grain: 0.35,
+      // A tablecloth is always smooth: fine cloth, no grain.
+      grain: 0,
       // Rounded as the top's corners are, less by as much as it is smaller.
       corner: Math.max(0, corner - Math.min(insetX, insetY)),
       seed: (seed ^ CLOTH_STREAM) >>> 0,

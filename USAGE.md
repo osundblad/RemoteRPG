@@ -858,7 +858,7 @@ stores nothing on the server. Its settings and the set being made are remembered
     or a statue); coins in the water.
   - **Tables:** rectangular or round (its planks run any way, their width differing from design to design), the
     wood, a cloth (made as the carpets are, without a fringe: the table's shape, a little smaller than its top, its
-    color and size coming with the design, as worn as the table is messy, with a pattern half the time on a neat table
+    color and size coming with the design, always smooth, as worn as the table is messy, with a pattern half the time on a neat table
     and hardly ever on a messy one); plates with food and cutlery on or beside them and mugs;
     lighting: candles (from one to one a square), lanterns (one for every two squares) or a chandelier; and chairs
     round it, outside its width and depth (the object grows to make room). **Messiness**, a second upright slider

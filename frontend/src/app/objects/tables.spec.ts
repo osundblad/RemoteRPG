@@ -754,6 +754,8 @@ describe('table messiness', () => {
       for (const mess of [0, 0.4, 1]) {
         const laid = tableLayout(table({ cloth: true, messiness: mess }), 3).tableCloth!;
         expect(laid.carpet.ragged).toBe(mess);
+        // Always smooth cloth, however messy.
+        expect(laid.carpet.grain).toBe(0);
       }
     });
 

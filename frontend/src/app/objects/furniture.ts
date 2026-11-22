@@ -446,10 +446,11 @@ export function carpetPixels(c: Carpet, w: number, h: number): Uint8ClampedArray
       let rgb: number[] | null = null;
       let alpha = 0;
       if (cover > 0) {
-        // The pattern's share here: a border whose width wavers a little, a band inside it.
+        // The pattern's share here: a border whose inner edge wavers as its outer one does, a band inside it.
         let share = 0;
         if (showBorder) {
-          const wavers = border * (1 + perlin(x, y, short * 0.3, c.seed + 29) * 0.12);
+          // Its inner edge wavers as much as the carpet's outline does, however wide the border.
+          const wavers = border + perlin(x, y, short * 0.3, c.seed + 29) * body.wobble * 0.5;
           share = Math.max(share, 1 - smooth(wavers - 0.7 / k, wavers + 0.7 / k, d));
         }
         if (showBand) {
