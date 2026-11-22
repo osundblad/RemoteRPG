@@ -9,7 +9,9 @@ import {
   clothColor,
   lightCount,
   lightPlaces,
+  mugFill,
   mugInside,
+  rimShadow,
   plankCount,
   plateColor,
   TableLayout,
@@ -251,6 +253,30 @@ describe('table dishes', () => {
       expect(fill).toBeGreaterThanOrEqual(0);
       expect(fill).toBeLessThanOrEqual(1);
     }
+  });
+
+  it('leave a drunk-from mug at any level, most often nearly full or nearly empty', () => {
+    const fills = Array.from({ length: 1000 }, (_, i) => mugFill((i + 0.5) / 1000));
+    const share = (from: number, to: number) =>
+      fills.filter((f) => f >= from && f < to).length / fills.length;
+    // Every tenth of the way between empty and full has some.
+    for (let tenth = 0; tenth < 10; tenth++) {
+      expect(share(tenth / 10, (tenth + 1) / 10)).toBeGreaterThan(0);
+    }
+    // A U: more at either end than in the middle; to the brim and empty both happen.
+    expect(share(0, 0.2)).toBeGreaterThan(2 * share(0.4, 0.6));
+    expect(share(0.8, 1.01)).toBeGreaterThan(2 * share(0.4, 0.6));
+    expect(fills.filter((f) => f === 1).length).toBeGreaterThan(50);
+    expect(fills.filter((f) => f === 0).length).toBeGreaterThan(50);
+  });
+
+  it("show how low a mug's drink is by the rim's shadow across it", () => {
+    expect(rimShadow(1)).toBe(0);
+    const levels = [0.9, 0.6, 0.3, 0].map(rimShadow);
+    for (let i = 1; i < levels.length; i++) {
+      expect(levels[i]).toBeGreaterThan(levels[i - 1]);
+    }
+    expect(rimShadow(0)).toBeLessThan(1);
   });
 
   it('show a mug darker inside the less there is in it', () => {

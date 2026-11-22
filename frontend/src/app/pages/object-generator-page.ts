@@ -921,10 +921,12 @@ export class ObjectGeneratorPage {
   }
 
   protected sizeText(item: SetItem): string {
+    // Sizes in squares to one decimal: a bed is 0.9 × 2 squares, not 0.9333… × 2.0333….
+    const squares = (n: number) => String(Math.round(n * 10) / 10);
     const spec = specOf(item);
     const size = spec.round
-      ? `${spec.width} squares across`
-      : `${spec.width} × ${spec.height} squares`;
+      ? `${squares(spec.width)} squares across`
+      : `${squares(spec.width)} × ${squares(spec.height)} squares`;
     if (spec.visionLimit !== null) {
       return `${size}, darkness: sees ${spec.visionLimit} ${spec.visionLimit === 1 ? 'square' : 'squares'} in`;
     }

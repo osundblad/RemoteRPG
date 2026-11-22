@@ -54,6 +54,8 @@ export const FURS = Object.values(FUR_COLORS).map((f) => f.color);
 /** The cloths of a bed: a mattress's ticking, linen for sheets and pillows, a pallet's sacking and its straw. */
 const TICKING = '#cfc6b0';
 const LINEN = '#e6e1d4';
+/** A pillowcase's linen: a little paler and warmer than the sheets', so the pillows stand out from them. */
+const PILLOWCASE = '#f0e9d6';
 const SACKING = '#a8915f';
 const STRAW = '#d9be6c';
 /** The tints a straw may lean towards: yellower, paler, browner. */
@@ -521,7 +523,7 @@ export function bedParts(b: Bed): Part[] {
     const py = area.y + 0.015 * H + (wide ? 0 : i * 0.035 * H);
     const box = { x: px, y: py, w: pw, h: area.h * 0.19 };
     const swingOf = pillowSwings[i];
-    const linen = b.kind === 'pallet' ? SACKING : LINEN;
+    const linen = b.kind === 'pallet' ? SACKING : PILLOWCASE;
     parts.push(
       cloth(rect(box.x, box.y, box.w, box.h, 0.02 * u), 'pillow', 2.6 + i * 0.1, linen, 1, {
         // A pillow's shape: its sides drawn in, its corners pointed, a seam a little inside its edge.

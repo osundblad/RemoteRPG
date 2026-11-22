@@ -190,6 +190,17 @@ describe('ObjectGeneratorPage', () => {
       expect((renderer.preview.mock.calls.at(-1) as unknown[])[2]).toBe(1);
     });
 
+    it('gives a size in squares to one decimal', () => {
+      const { el, click, change } = render();
+      click('Furniture');
+      // A framed bed grows by its fur's fold-over, a fifteenth of a square on each side: 1.1333… × 2.1333….
+      change('kind', 'singleBed');
+      change('fur', true);
+      const size = el.querySelector('.preview')?.textContent ?? '';
+      expect(size).toMatch(/\d × \d/);
+      expect(size).not.toMatch(/\d\.\d\d/);
+    });
+
     it('remembers the locks', () => {
       const first = render();
       first.click('Furniture');

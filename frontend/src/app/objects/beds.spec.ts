@@ -134,6 +134,8 @@ describe('beds', () => {
     expect(pillows.every((p) => p.outline === 'pillow' && p.pattern?.pattern === 'band')).toBe(
       true,
     );
+    // In linen a little different from the sheets', so they stand out on them.
+    expect(pillows.every((p) => p.cloth !== '#e6e1d4' && p.cloth === pillows[0].cloth)).toBe(true);
     const plain = bedParts(bed('doubleBed', { pillows: 'none', sheet: false, fur: false }));
     expect(plain.filter((p) => p.role === 'pillow')).toHaveLength(0);
     expect(plain.some((p) => p.cloth === '#e6e1d4')).toBe(false);

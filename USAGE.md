@@ -870,7 +870,8 @@ stores nothing on the server. Its settings and the set being made are remembered
       mug), the same food on every plate or none, the lights in rows along the middle, the chandelier right over
       it, the chairs all out (at a laid table) or all pushed in (at a bare one), light plates of one color, and
       perhaps rounded corners.
-    - The messier, the more is moved, turned or put anywhere: more on the table than was laid, mugs part drunk,
+    - The messier, the more is moved, turned or put anywhere: more on the table than was laid, mugs drunk from
+      (at any level, most often nearly full or nearly empty, the rim's shadow across the drink showing how low it is),
       each plate served its own way, bowls among the plates (past 0.2), plates darker and of more colors (past 0.4,
       up to five), cloths darker (and none white past 0.3), square corners (from 0.2), benches in place of two or
       three chairs (from half way, at rectangular tables), chairs knocked over (past half way) and even broken

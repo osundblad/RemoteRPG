@@ -631,7 +631,7 @@ export function tableLayout(settings: Settings, seed: number): TableLayout {
       const room = roomOf(dish);
       const own = !neat || dressing() < mess;
       if (dish === 'mug') {
-        const fill = !own || dressing() < 0.45 ? 1 : between(dressing, 0, 0.9);
+        const fill = own ? mugFill(dressing()) : 1;
         return { kind: 'mug', x, y, r, room, fill };
       }
       const color = plateColor(mess, dressing());
@@ -1580,7 +1580,25 @@ export function mugInside(fill: number): string {
   return fill < 0.05 ? shade(CLAY, -0.55) : shade(DRINK, -0.75 * (1 - fill));
 }
 
-/** A mug and its handle; the less there is in it, the darker the drink deep inside. */
+/**
+ * How full a mug is that someone has drunk from, for a {@code u} evenly between 0 and 1: anything from brim-full to
+ * empty, but most often nearly full (just poured) or nearly empty (drunk), as an arcsine spread is; the last few
+ * hundredths at each end are to the brim and empty.
+ */
+export function mugFill(u: number): number {
+  const fill = (1 - Math.cos(Math.PI * u)) / 2;
+  return fill > 0.97 ? 1 : fill < 0.03 ? 0 : fill;
+}
+
+/**
+ * How far, in parts of the mug's inside radius, the rim's shadow reaches across the drink from the side the light comes
+ * from: nothing when full to the brim, more the deeper the drink lies.
+ */
+export function rimShadow(fill: number): number {
+  return 0.55 * (1 - fill);
+}
+
+/** A mug and its handle; the less there is in it, the darker the drink deep inside and the wider the rim's shadow. */
 function drawMug(
   ctx: CanvasRenderingContext2D,
   mug: Extract<Thing, { kind: 'mug' }>,
@@ -1605,7 +1623,20 @@ function drawMug(
   ctx.arc(x, y, r * 0.7, 0, Math.PI * 2);
   ctx.fill();
   if (fill < 1) {
-    // The rim's shadow inside, deeper the emptier it is.
+    // The rim's shadow inside: a crescent on the side the light comes from (the top left), wider the deeper the
+    // drink lies, so every level shows; and a soft ring all round, darker the emptier it is.
+    const inner = r * 0.7;
+    const reach = rimShadow(fill) * inner;
+    ctx.save();
+    ctx.clip();
+    ctx.beginPath();
+    ctx.rect(x - inner, y - inner, 2 * inner, 2 * inner);
+    ctx.arc(x + reach * 0.6, y + reach * 0.8, inner, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(20, 12, 6, ${(0.25 + 0.3 * (1 - fill)).toFixed(3)})`;
+    ctx.fill('evenodd');
+    ctx.restore();
+    ctx.beginPath();
+    ctx.arc(x, y, inner, 0, Math.PI * 2);
     ctx.strokeStyle = `rgba(20, 12, 6, ${(0.45 * (1 - fill)).toFixed(3)})`;
     ctx.lineWidth = r * 0.12;
     ctx.stroke();
