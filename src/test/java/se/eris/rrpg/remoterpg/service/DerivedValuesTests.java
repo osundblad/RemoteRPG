@@ -22,6 +22,10 @@ class DerivedValuesTests {
     private static final String SKADEBONUS =
             "$STY + $STO <= 16 ? '-T4' : $STY + $STO <= 25 ? '' : $STY + $STO <= 30 ? '+T4' : '+T6'";
 
+    /** The test copy of the bundled Drakar & Demoner system. */
+    private static final java.nio.file.Path DRAKAR =
+            java.nio.file.Path.of("src", "test", "resources", "data", "Drakar & Demoner");
+
     private final UUID session = UUID.randomUUID();
     private final CampaignStat sty = new CampaignStat(session, "Styrka", "STY", 0);
     private final CampaignStat sto = new CampaignStat(session, "Storlek", "STO", 1);
@@ -155,14 +159,45 @@ class DerivedValuesTests {
         @CsvSource(value = {"13|13|''", "14|13|+1", "15|14|+1", "15|15|+T2", "40|40|+2T6", "50|51|+4T6", "70|71|+5T6"},
                 delimiter = '|')
         void theBundledSkadebonus(int styValue, int stoValue, String expected) throws Exception {
-            java.nio.file.Path system = java.nio.file.Path.of("src", "test", "resources", "data", "Drakar & Demoner");
-            String table = java.nio.file.Files.readString(system.resolve("tables").resolve("skadebonus.json"));
-            List<se.eris.rrpg.remoterpg.generator.engine.table.Table> bundled = List.of(
-                    tools.jackson.databind.json.JsonMapper.builder().build()
-                            .readValue(table, se.eris.rrpg.remoterpg.generator.TableJson.File.class).table().toModel());
+            assertThat(DerivedValues.of(List.of(derived("Skadebonus", bundledFormula(DRAKAR, "skadebonus"))),
+                    stats, sheet(styValue, 0, stoValue), () -> bundledTable(DRAKAR, "skadebonus")).getFirst().value())
+                    .isEqualTo(expected);
+        }
 
-            assertThat(DerivedValues.of(List.of(derived("Skadebonus", bundledFormula(system, "skadebonus"))),
-                    stats, sheet(styValue, 0, stoValue), () -> bundled).getFirst().value()).isEqualTo(expected);
+        /**
+         * Drakar & Demoner's förflyttning, with the formula of its campaign settings: SMI + FYS + STO looked up in the
+         * table, then the race's adjustment from the sheet's {@code ras} field (none, or a race without one: 0).
+         */
+        @ParameterizedTest(name = "SMI {0} + FYS {1} + STO {2}, ras [{3}] gives {4}")
+        @CsvSource(value = {"10|10|10||10", "10|10|10|Alv|11", "10|10|10|Dvärg|8", "4|4|3|Människa|7",
+                "7|7|6|Anka|6", "31|31|31|Halvlängdsman|15", "34|34|34||18"}, delimiter = '|')
+        void theBundledFörflyttning(int smiValue, int fysValue, int stoValue, String ras, String expected)
+                throws Exception {
+            CampaignStat smi = new CampaignStat(session, "Smidighet", "SMI", 3);
+            CampaignStat fys = new CampaignStat(session, "Fysik", "FYS", 4);
+            CharacterSheet sheet = new CharacterSheet(UUID.randomUUID(), session);
+            sheet.getStats().add(new CharacterSheet.StatValue(smi.getId(), smiValue, 0));
+            sheet.getStats().add(new CharacterSheet.StatValue(fys.getId(), fysValue, 0));
+            sheet.getStats().add(new CharacterSheet.StatValue(sto.getId(), stoValue, 0));
+            if (ras != null) {
+                sheet.setData(se.eris.rrpg.remoterpg.domain.SheetData.EMPTY.withFields(java.util.Map.of("ras", ras)));
+            }
+
+            assertThat(DerivedValues.of(List.of(derived("Förflyttning", bundledFormula(DRAKAR, "förflyttning"))),
+                    List.of(smi, fys, sto), sheet, () -> bundledTable(DRAKAR, "förflyttning")).getFirst().value())
+                    .isEqualTo(expected);
+        }
+
+        /** A system's bundled table, from its file in the system's {@code tables} folder. */
+        private static List<se.eris.rrpg.remoterpg.generator.engine.table.Table> bundledTable(
+                java.nio.file.Path system, String name) {
+            try {
+                String table = java.nio.file.Files.readString(system.resolve("tables").resolve(name + ".json"));
+                return List.of(tools.jackson.databind.json.JsonMapper.builder().build()
+                        .readValue(table, se.eris.rrpg.remoterpg.generator.TableJson.File.class).table().toModel());
+            } catch (java.io.IOException e) {
+                throw new java.io.UncheckedIOException(e);
+            }
         }
 
         /** The formula of a derived value in a system's campaign settings file. */
