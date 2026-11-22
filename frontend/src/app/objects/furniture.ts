@@ -19,6 +19,8 @@ import {
   drawBed,
   FRAMED,
   FUR_COLORS,
+  FUR_LARGEST,
+  furPad,
   FURS,
 } from './beds';
 
@@ -44,7 +46,7 @@ const isChair = (s: Settings) => kindOf(s) in CHAIR_KINDS;
 const isBed = (s: Settings) => kindOf(s) in BED_KINDS;
 /** Whether a bed has a wooden frame: all but a straw pallet and a bedroll. */
 const isFramedBed = (s: Settings) => FRAMED.includes(kindOf(s) as BedKind);
-/** Whether a bed has pillows and a fur: all but a bedroll, whose roll is its pillow. */
+/** Whether a bed has pillows: all but a bedroll, whose roll is its pillow. */
 const hasPillows = (s: Settings) => isBed(s) && kindOf(s) !== 'bedroll';
 /** Whether the kind comes in a rectangular or a round shape: a carpet or a stool. */
 const hasShape = (s: Settings) => isCarpet(s) || kindOf(s) === 'stool';
@@ -349,7 +351,7 @@ export const FURNITURE: ObjectGenerator = {
       label: 'Fur throw',
       title: 'A pelt across the foot of the bed',
       type: 'checkbox',
-      showIf: hasPillows,
+      showIf: isBed,
     },
     {
       key: 'furColor',
@@ -361,19 +363,19 @@ export const FURNITURE: ObjectGenerator = {
         { value: 'chance', label: 'By chance' },
         ...Object.entries(FUR_COLORS).map(([value, f]) => ({ value, label: f.label })),
       ],
-      showIf: (s) => hasPillows(s) && flag(s, 'fur'),
+      showIf: (s) => isBed(s) && flag(s, 'fur'),
     },
     {
       key: 'furSize',
       label: 'Fur size',
       title:
-        'How large the pelt is: as it lies on the foot half, up to twice as long and wide (room allowing)',
+        'How large the pelt is: as it lies on the foot half, up to 2.4 times as long and wide (on a framed bed, room allowing: a little past its edge at most)',
       type: 'slider',
       min: 1,
-      max: 2,
+      max: FUR_LARGEST,
       bottom: 'Normal',
-      top: 'Double',
-      showIf: (s) => hasPillows(s) && flag(s, 'fur'),
+      top: 'Huge',
+      showIf: (s) => isBed(s) && flag(s, 'fur'),
     },
     {
       key: 'furLength',
@@ -384,7 +386,7 @@ export const FURNITURE: ObjectGenerator = {
       max: 1,
       bottom: 'Short',
       top: 'Long',
-      showIf: (s) => hasPillows(s) && flag(s, 'fur'),
+      showIf: (s) => isBed(s) && flag(s, 'fur'),
     },
     {
       key: 'canopy',
@@ -511,6 +513,8 @@ export const FURNITURE: ObjectGenerator = {
     const length = round ? width : numberSetting(FURNITURE, 'length', settings);
     const chair = CHAIR_KINDS[kindOf(settings) as ChairKind];
     const bed = BED_KINDS[kindOf(settings) as BedKind];
+    // A bed's picture grown round it for a fur reaching past it.
+    const pad = bed ? (bedPadOf(settings, kindOf(settings) as BedKind) * 2) / PX_PER_SQUARE : 0;
     return baseSpec({
       name: bed
         ? bed.name
@@ -521,8 +525,8 @@ export const FURNITURE: ObjectGenerator = {
           : round
             ? 'Round carpet'
             : 'Carpet',
-      width,
-      height: length,
+      width: width + pad,
+      height: length + pad,
       round,
       color: bed
         ? clothOf(settings, 'color', 'red')
@@ -542,6 +546,19 @@ export const FURNITURE: ObjectGenerator = {
     }
   },
 };
+
+/** How much a bed's picture is grown each way past it, in pixels, for its fur (see furPad). */
+function bedPadOf(settings: Settings, kind: BedKind): number {
+  const n = (key: string) => numberSetting(FURNITURE, key, settings);
+  return furPad(
+    kind,
+    n('width') * PX_PER_SQUARE,
+    n('length') * PX_PER_SQUARE,
+    flag(settings, 'fur'),
+    n('furSize'),
+    n('furLength'),
+  );
+}
 
 function clothOf(settings: Settings, key: string, otherwise: string): string {
   return (CLOTH[text(settings, key, otherwise)] ?? CLOTH[otherwise]).color;
@@ -671,6 +688,7 @@ export function bedOf(settings: Settings, seed: number): Bed {
     kind,
     width: n('width') * PX_PER_SQUARE,
     height: n('length') * PX_PER_SQUARE,
+    pad: bedPadOf(settings, kind),
     material: material.color,
     stone: materialKey === 'stone',
     gilt: materialKey === 'gilt',

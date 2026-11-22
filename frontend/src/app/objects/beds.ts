@@ -86,12 +86,79 @@ export interface Bed extends PartLook {
   furColor: string;
   /** How long its hairs are, from 0 (short and sleek) to 1 (long and shaggy). */
   furLength: number;
-  /** How large the pelt is, from 1 (as it lies on the foot half) to 2 (twice as long and wide, room allowing). */
+  /** How large the pelt is, from 1 (as it lies on the foot half) to 2.4 (as much longer and wider, room allowing). */
   furSize: number;
+  /** How much its picture is grown each way past the bed, for a fur reaching past it (see furPad), in pixels. */
+  pad?: number;
   /** A four-poster's canopy frame between its posts. */
   canopy: boolean;
   /** From made (0) to messy (1). */
   messiness: number;
+}
+
+/** The sleeping area of a straw pallet and of a bedroll, as shares of their bed's size. */
+const PALLET_AREA = { x: 0.1, y: 0.08, w: 0.8, h: 0.84 };
+const BEDROLL_AREA = { x: 0.1, y: 0.13, w: 0.8, h: 0.85 };
+const shareOf = (a: typeof PALLET_AREA, W: number, H: number) => ({
+  x: a.x * W,
+  y: a.y * H,
+  w: a.w * W,
+  h: a.h * H,
+});
+
+/** How much larger a fur may be made than as it lies on the foot half: 2.4 times as long and wide. */
+export const FUR_LARGEST = 2.4;
+/** How far past a framed bed's edge a fur may reach, hairs and all: a fifteenth of a square. */
+export const FUR_OVER = PX_PER_SQUARE / 15;
+/** Where a pallet's or a bedroll's fur lies, down its area. */
+const FUR_DOWN = 0.6;
+
+/**
+ * The outline of a pelt of half sizes hw and hh round its middle: its furthest point along each of many rays (a little
+ * past it rather than short of it).
+ */
+export function peltOutline(hw: number, hh: number): Point[] {
+  const far = Math.hypot(hw, hh);
+  const step = Math.max(hw, hh) / 60;
+  return Array.from({ length: 180 }, (_, i) => {
+    const t = (i / 180) * Math.PI * 2;
+    let r = far;
+    while (r > 0 && peltInside(Math.cos(t) * r, Math.sin(t) * r, hw, hh) <= 0) {
+      r -= step;
+    }
+    r = Math.min(far, r + step);
+    return { x: Math.cos(t) * r, y: Math.sin(t) * r };
+  });
+}
+
+/**
+ * How much a bed's picture is grown each way, in pixels, for a fur reaching past the bed: on a framed bed as far as it
+ * may reach ({@link FUR_OVER}); on a straw pallet or a bedroll as far as the largest pelt of its size could reach,
+ * turned any way and slipped as far as a messy bed slips it; none without a fur.
+ */
+export function furPad(
+  kind: BedKind,
+  W: number,
+  H: number,
+  fur: boolean,
+  furSize: number,
+  furLength: number,
+): number {
+  if (!fur) {
+    return 0;
+  }
+  if (FRAMED.includes(kind)) {
+    return FUR_OVER;
+  }
+  const area = shareOf(kind === 'pallet' ? PALLET_AREA : BEDROLL_AREA, W, H);
+  const size = Math.max(1, Math.min(FUR_LARGEST, furSize));
+  const w = area.w * 0.95;
+  const h = Math.min(area.h * 0.55, w * 1.3);
+  const r =
+    Math.max(...peltOutline((w * size) / 2, (h * size) / 2).map((p) => Math.hypot(p.x, p.y))) +
+    hairLength(furLength) * 1.25;
+  const cy = area.y + area.h * FUR_DOWN;
+  return Math.ceil(Math.max(0, r + area.w * 0.1 + 0.1 * W - W / 2, r + 0.06 * H + cy - H, r - cy));
 }
 
 const rect = (x: number, y: number, w: number, h: number, r: number): Shape => ({
@@ -210,7 +277,7 @@ export function bedParts(b: Bed): Part[] {
     }
     case 'pallet': {
       // A heap of straw: many straws lying every way, some reaching out past the heap.
-      area = { x: 0.1 * W, y: 0.08 * H, w: 0.8 * W, h: 0.84 * H };
+      area = shareOf(PALLET_AREA, W, H);
       parts.push({
         shape: rect(area.x, area.y, area.w, area.h, 0),
         material: 'straw',
@@ -224,7 +291,7 @@ export function bedParts(b: Bed): Part[] {
     }
     case 'bedroll': {
       // A thin mat of oiled leather, rolled at its head, two leather straps round the roll.
-      area = { x: 0.1 * W, y: 0.13 * H, w: 0.8 * W, h: 0.85 * H };
+      area = shareOf(BEDROLL_AREA, W, H);
       parts.push(
         cloth(rect(area.x, area.y, area.w, area.h, 0.04 * u), 'bedding', 0.5, HIDE, 0.05, {
           rumple: 0.4,
@@ -480,31 +547,48 @@ export function bedParts(b: Bed): Part[] {
       }),
     );
   }
-  if (b.fur && b.kind !== 'bedroll') {
+  if (b.fur) {
     // A pelt laid anywhere on the foot half of the bed, turned any way, its neck pointing wherever; its hairs reach a
-    // little past it. A larger one may reach over the frame and up the bed, and turns to lie along the bed where it
-    // would not fit as it lies; it is made smaller where it still would not fit: never past the picture.
+    // little past it. On a framed bed it may reach over the frame and past the bed's edge by a little (FUR_OVER), as
+    // far as its own shape (not its box) reaches turned as it lies: a larger one turns to lie along the bed where it
+    // would not fit, and is made smaller where it still would not. A pallet's or a bedroll's lies as it falls, the
+    // picture grown to hold it (see furPad).
     const place = random(b.seed ^ 0x51f15e3d);
     // How far past its pelt a hair may reach.
     const reach = hairLength(b.furLength) * 1.25;
-    const size = Math.max(1, Math.min(2, b.furSize));
+    const size = Math.max(1, Math.min(FUR_LARGEST, b.furSize));
     const grow = size - 1;
     let w = area.w * between(place, 0.7, 0.95);
     let h = Math.min(area.h * 0.55, w * 1.3);
     w *= size;
     h *= size;
     const turned = between(place, -1, 1) * Math.PI;
-    // The room it has round the bed's middle, across and down, each half way: the bed, then as it grows the frame too,
-    // and from the foot half up to the whole bed.
-    const roomX = area.w / 2 + Math.min(area.x, W - area.x - area.w) * grow;
-    const roomY = area.h * (0.42 + 0.08 * grow);
+    const limited = framed;
+    const over = FUR_OVER;
+    const outline = peltOutline(w / 2, h / 2);
+    // How far it reaches each way from its middle, turned so, at its full size (hairs aside).
+    const extent = (angle: number) => {
+      const cos = Math.cos(angle);
+      const sin = Math.sin(angle);
+      const xs = outline.map((p) => p.x * cos - p.y * sin);
+      const ys = outline.map((p) => p.x * sin + p.y * cos);
+      return {
+        left: -Math.min(...xs),
+        right: Math.max(...xs),
+        top: -Math.min(...ys),
+        bottom: Math.max(...ys),
+      };
+    };
+    // How much of its size fits on the bed and a little past it, turned so.
     const fitsAt = (angle: number) => {
-      const cos = Math.abs(Math.cos(angle));
-      const sin = Math.abs(Math.sin(angle));
+      if (!limited) {
+        return 1;
+      }
+      const e = extent(angle);
       return Math.min(
         1,
-        (roomX - reach) / ((w / 2) * cos + (h / 2) * sin),
-        (roomY - reach) / ((w / 2) * sin + (h / 2) * cos),
+        (W + 2 * over - 2 * reach) / (e.left + e.right),
+        (H + 2 * over - 2 * reach) / (e.top + e.bottom),
       );
     };
     // Turned towards lying along the bed (or across it, if that fits better), as far as its size lets it.
@@ -528,18 +612,46 @@ export function bedParts(b: Bed): Part[] {
     const fits = fitsAt(lying);
     w *= fits;
     h *= fits;
-    const cos = Math.abs(Math.cos(lying));
-    const sin = Math.abs(Math.sin(lying));
-    // Its turned bounds, hairs and all.
-    const ex = (w / 2) * cos + (h / 2) * sin + reach;
-    const ey = (w / 2) * sin + (h / 2) * cos + reach;
-    const cx = area.x + area.w / 2 + Math.max(0, roomX - ex) * (2 * place() - 1);
-    // Its middle on the foot half (or as far down as it can be), all of it within the bed.
-    const lowest = area.y + area.h - ey;
-    const highest = Math.min(lowest, area.y + area.h * 0.55);
-    const cy = highest + (lowest - highest) * place();
+    // Its turned reach each way, hairs and all.
+    const e = extent(lying);
+    const left = e.left * fits + reach;
+    const right = e.right * fits + reach;
+    const top = e.top * fits + reach;
+    const bottom = e.bottom * fits + reach;
+    let cx: number;
+    let cy: number;
+    if (limited) {
+      // Anywhere across the bed, and its middle on the foot half (or as far down as it can be).
+      const lo = -over + left;
+      const hi = W + over - right;
+      cx = (lo + hi) / 2 + Math.max(0, (hi - lo) / 2) * (2 * place() - 1);
+      const lowest = H + over - bottom;
+      const highest = Math.min(lowest, Math.max(-over + top, area.y + area.h * 0.55));
+      cy = highest + (lowest - highest) * place();
+    } else {
+      cx = area.x + area.w / 2 + area.w * 0.1 * (2 * place() - 1);
+      cy = area.y + area.h * FUR_DOWN;
+    }
     const box = { x: cx - w / 2, y: cy - h / 2, w, h };
-    const slip = moved(furSwing, { x: cx - ex, y: cy - ey, w: 2 * ex, h: 2 * ey }, 0.1);
+    // Slipping the messier the bed: on a framed bed no further than it may reach.
+    const swung =
+      m > 0.05
+        ? {
+            dx: furSwing.side * m * 0.1 * W,
+            dy: furSwing.down * m * 0.1 * 0.6 * H,
+            turn: furSwing.turn * m * 0.3,
+            pivot: { x: cx, y: cy },
+          }
+        : undefined;
+    const slip =
+      swung && limited
+        ? withinPicture(
+            swung,
+            { x: cx - left + over, y: cy - top + over, w: left + right, h: top + bottom },
+            W + 2 * over,
+            H + 2 * over,
+          )
+        : swung;
     const move = {
       dx: slip?.dx ?? 0,
       dy: slip?.dy ?? 0,
@@ -799,7 +911,10 @@ export function strawHeap(
 
 /** Draws the bed. */
 export function drawBed(ctx: CanvasRenderingContext2D, b: Bed): void {
+  ctx.save();
+  ctx.translate(b.pad ?? 0, b.pad ?? 0);
   drawParts(ctx, b, bedParts(b));
+  ctx.restore();
 }
 
 /** For tests: the box of a part, wherever it has moved to (its middle moved; its turn left out). */

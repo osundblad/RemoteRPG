@@ -7,7 +7,10 @@ import {
   bedParts,
   bedPatternChance,
   drawBed,
+  FRAMED,
   FUR_COLORS,
+  FUR_LARGEST,
+  FUR_OVER,
   FURS,
   hairLength,
   peltHairs,
@@ -61,7 +64,8 @@ describe('beds', () => {
       const b = bed(kind as BedKind, { messiness: 0, wear: 0, fur: true });
       const parts = bedParts(b);
       expect(parts.length).toBeGreaterThan(2);
-      for (const part of parts) {
+      // The fur may reach past the bed (see below).
+      for (const part of parts.filter((p) => !ofFur(p))) {
         const box = boxOf(part.shape);
         expect(box.x, `${kind} ${part.role}`).toBeGreaterThanOrEqual(-0.5);
         expect(box.y).toBeGreaterThanOrEqual(-0.5);
@@ -97,14 +101,14 @@ describe('beds', () => {
     expect(shown('pallet')).not.toContain('material');
     expect(shown('pallet')).not.toContain('sheet');
     expect(shown('bedroll')).not.toContain('pillows');
-    expect(shown('bedroll')).not.toContain('fur');
+    expect(shown('bedroll')).toContain('fur');
     // The fur's length, once there is a fur; a bed's linen has no grain to choose.
     expect(shown('doubleBed')).not.toContain('furLength');
     expect(shown('doubleBed', { fur: true })).toEqual(
       expect.arrayContaining(['furColor', 'furSize', 'furLength']),
     );
     expect(shown('doubleBed')).not.toContain('furSize');
-    expect(shown('bedroll', { fur: true })).not.toContain('furLength');
+    expect(shown('bedroll', { fur: true })).toContain('furLength');
     expect(shown('doubleBed')).not.toContain('grain');
     expect(shown('carpet')).toContain('grain');
     expect(shown('chair')).not.toContain('messiness');
@@ -559,40 +563,56 @@ describe('beds', () => {
     expect(widths[2]).toBeCloseTo(hairs[0].width * 0.6);
   });
 
-  it('keeps the whole fur, hairs and all, on the bed however it lies', () => {
-    for (const kind of ['singleBed', 'doubleBed', 'cot'] as BedKind[]) {
+  it('lets a fur reach past a framed bed by a fifteenth of a square at most, a pallet or bedroll as far as it falls', () => {
+    /** How far past the bed the fur's hairs reach, at most, wherever it has slipped to and however turned. */
+    const past = (b: Bed) => {
+      const parts = bedParts(b);
+      const skin = parts.find((p) => p.outline === 'pelt')!;
+      const fur = parts.find((p) => p.material === 'fur')!;
+      expect(fur.move).toEqual(skin.move);
+      const { dx, dy, turn, pivot } = fur.move!;
+      let most = -Infinity;
+      for (const h of fur.strands!) {
+        for (const p of [h.from, h.to]) {
+          const ox = p.x - pivot.x;
+          const oy = p.y - pivot.y;
+          const x = pivot.x + dx + ox * Math.cos(turn) - oy * Math.sin(turn);
+          const y = pivot.y + dy + ox * Math.sin(turn) + oy * Math.cos(turn);
+          most = Math.max(most, -x, -y, x - b.width, y - b.height);
+        }
+      }
+      return most;
+    };
+    let reachesPast = false;
+    for (const kind of Object.keys(BED_KINDS) as BedKind[]) {
       for (const seed of SEEDS.slice(0, 6)) {
         for (const [messiness, furSize] of [
           [0, 1],
           [1, 1],
-          [0, 2],
-          [1, 2],
+          [0, 2.4],
+          [1, 2.4],
         ]) {
           const b = bed(kind, { fur: true, messiness, furLength: 1, furSize }, seed);
-          const parts = bedParts(b);
-          const skin = parts.find((p) => p.outline === 'pelt')!;
-          const fur = parts.find((p) => p.material === 'fur')!;
-          expect(fur.move).toEqual(skin.move);
-          const { dx, dy, turn, pivot } = fur.move!;
-          let outside = 0;
-          for (const h of fur.strands!) {
-            for (const p of [h.from, h.to]) {
-              const ox = p.x - pivot.x;
-              const oy = p.y - pivot.y;
-              const x = pivot.x + dx + ox * Math.cos(turn) - oy * Math.sin(turn);
-              const y = pivot.y + dy + ox * Math.sin(turn) + oy * Math.cos(turn);
-              if (x < 0 || y < 0 || x > b.width || y > b.height) {
-                outside++;
-              }
-            }
+          const most = past(b);
+          const label = `${kind} ${seed} ${messiness} ${furSize}`;
+          if (FRAMED.includes(kind)) {
+            expect(most, label).toBeLessThanOrEqual(FUR_OVER);
+            expect(b.pad).toBe(FUR_OVER);
+            reachesPast ||= most > 1;
+          } else {
+            // Within its picture, grown round it as far as it may reach.
+            expect(most, label).toBeLessThanOrEqual(b.pad!);
           }
-          expect(outside, `${kind} ${seed} ${messiness} ${furSize}`).toBe(0);
         }
       }
     }
+    // Over the edge here and there, its own shape, not its box, kept within.
+    expect(reachesPast).toBe(true);
+    // A bed without a fur keeps its picture.
+    expect(bed('doubleBed', { fur: false }).pad).toBe(0);
   });
 
-  it('grows the fur up to twice as long and wide, as far as the bed has room for it', () => {
+  it('grows the fur up to 2.4 times as long and wide: on a framed bed as far as it has room, on a pallet or bedroll all of it', () => {
     const area = (kind: BedKind, furSize: number) =>
       SEEDS.slice(0, 12).reduce((sum, seed) => {
         const fur = bedParts(bed(kind, { fur: true, furSize }, seed)).find(
@@ -601,18 +621,40 @@ describe('beds', () => {
         return sum + boxOf(fur.shape).w * boxOf(fur.shape).h;
       }, 0);
     for (const kind of ['singleBed', 'doubleBed', 'fourPoster'] as BedKind[]) {
-      expect(area(kind, 1.5), kind).toBeGreaterThan(area(kind, 1) * 1.2);
-      expect(area(kind, 2), kind).toBeGreaterThan(area(kind, 1.5) * 1.4);
-      // Never more than twice as long and wide.
-      expect(area(kind, 2), kind).toBeLessThanOrEqual(area(kind, 1) * 4);
+      expect(area(kind, 1.5), kind).toBeGreaterThan(area(kind, 1) * 1.3);
+      expect(area(kind, 2), kind).toBeGreaterThan(area(kind, 1.5) * 1.2);
+      expect(area(kind, 2.4), kind).toBeLessThanOrEqual(area(kind, 1) * 2.4 ** 2);
     }
-    // At its normal size, as it was: on the foot half, turned any way (see above).
+    for (const kind of ['pallet', 'bedroll'] as BedKind[]) {
+      expect(area(kind, 2.4) / area(kind, 1), kind).toBeCloseTo(2.4 ** 2, 6);
+    }
     expect(FURNITURE.defaults['furSize']).toBe(1);
     expect(FURNITURE.fields.find((f) => f.key === 'furSize')).toMatchObject({
       type: 'slider',
       min: 1,
-      max: 2,
+      max: FUR_LARGEST,
     });
+    expect(FUR_LARGEST).toBe(2.4);
+  });
+
+  it('grows its picture round the bed for a fur, and draws the bed within it', () => {
+    const settings = (kind: BedKind, more: Settings) => settingsOf(kind, { fur: true, ...more });
+    const grown = FURNITURE.spec(settings('doubleBed', {}));
+    expect(grown.width).toBeCloseTo(BED_KINDS.doubleBed.width + 2 / 15, 9);
+    expect(grown.height).toBeCloseTo(BED_KINDS.doubleBed.length + 2 / 15, 9);
+    expect(FURNITURE.spec(settingsOf('doubleBed')).width).toBe(BED_KINDS.doubleBed.width);
+    // A pallet's grows with its fur.
+    const small = FURNITURE.spec(settings('pallet', { furSize: 1 })).width;
+    const large = FURNITURE.spec(settings('pallet', { furSize: 2.4 })).width;
+    expect(large).toBeGreaterThan(small);
+    const b = bed('pallet', { fur: true, furSize: 2.4 });
+    expect(FURNITURE.spec(settings('pallet', { furSize: 2.4 })).width).toBeCloseTo(
+      BED_KINDS.pallet.width + (2 * b.pad!) / PX_PER_SQUARE,
+      9,
+    );
+    const { ctx, calls } = recordingContext(200, 400);
+    drawBed(ctx, b);
+    expect(calls.find((c) => c.name === 'translate')?.args).toEqual([b.pad, b.pad]);
   });
 
   it("takes the fur's color as chosen, or by chance one of the pelts'", () => {

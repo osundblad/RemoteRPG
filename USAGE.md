@@ -904,9 +904,11 @@ stores nothing on the server. Its settings and the set being made are remembered
     **Turned-down sheet** over the blanket's top, and a **Fur throw**: an animal's pelt thrown anywhere on the foot half
     of the bed, turned any way, its coat thousands of hairs lying from the neck down the back and out over the flanks,
     curling in locks, shaggy at its edge: its **Fur color** left to chance or chosen (brown, grey, cream, dark or fox
-    red, each hair a little lighter or darker), its **Fur size** from **Normal** to **Double** (twice as long and wide:
-    a large one reaches up the bed and over its frame and turns to lie along the bed where it would not fit, never
-    past the picture), its **Fur length** from **Short** (sleek) to **Long** (shaggy). A bed's linen
+    red, each hair a little lighter or darker), its **Fur size** from **Normal** to **Huge** (2.4 times as long and
+    wide: on a framed bed a large one reaches up the bed and over its frame, at most a fifteenth of a square past the
+    bed's edge, as far as its own shape reaches turned as it lies, and turns to lie along the bed where it would not
+    fit; on a straw pallet or a bedroll it lies as it falls, however large. A bed with a fur grows its picture to
+    hold it), its **Fur length** from **Short** (sleek) to **Long** (shaggy). A bed's linen
     is smooth, as a tablecloth is (no **Grain** to choose; a pallet's sacking pillow is coarse), and no cloth of a bed
     has a fringe. A four-poster has posts at its corners and may have a **Canopy** frame; a bunk bed shows its top
     bunk, its guard rail and its ladder. **Messiness** runs from **Made** to **Messy**: the blanket crumpled in deep folds
