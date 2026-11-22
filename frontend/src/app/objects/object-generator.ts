@@ -20,6 +20,11 @@ interface FieldBase {
    * fields shown as they are, in no group.
    */
   group?: string;
+  /**
+   * Whether it is one of the settings that say what is made (its kind, shape and size), shown above the others and
+   * never picked at random, in a generator that offers {@link ObjectGenerator.randomizable Randomize}.
+   */
+  fixed?: boolean;
 }
 
 export interface SelectField extends FieldBase {
@@ -126,6 +131,11 @@ export interface ObjectGenerator {
    * alone.
    */
   adjust?(key: string, settings: Settings): Settings;
+  /**
+   * Whether the page offers Randomize for it: every setting not {@link FieldBase.fixed fixed} and not locked by the
+   * person making it picked at random. Left out by generators without it.
+   */
+  randomizable?: boolean;
   /**
    * How many levels of detail it draws, chosen on the generator page and given as the "detail" setting (1 the
    * simplest); left out for one.
@@ -270,4 +280,48 @@ export function mixColors(a: string, b: string, t: number): string {
         .padStart(2, '0'),
     )
     .join('')}`;
+}
+
+/** A value for the field picked at random within its bounds and choices, by {@code rand} (from 0 to 1). */
+export function randomSetting(field: Field, rand: () => number): SettingValue {
+  switch (field.type) {
+    case 'select':
+      return field.options[
+        Math.min(field.options.length - 1, Math.floor(rand() * field.options.length))
+      ].value;
+    case 'checkbox':
+      return rand() < 0.5;
+    case 'number': {
+      const steps = Math.round((field.max - field.min) / field.step);
+      const value = field.min + Math.min(steps, Math.floor(rand() * (steps + 1))) * field.step;
+      // Rounded to the step's decimals, so 0.1 steps give 0.3 and not 0.30000000000000004.
+      const decimals = (String(field.step).split('.')[1] ?? '').length;
+      return Number(value.toFixed(decimals));
+    }
+    case 'slider':
+      return Number((field.min + rand() * (field.max - field.min)).toFixed(2));
+    case 'color':
+      return `#${Math.floor(rand() * 0x1000000)
+        .toString(16)
+        .padStart(6, '0')}`;
+  }
+}
+
+/**
+ * The settings with every field of the generator picked at random, but those that are {@link FieldBase.fixed fixed}
+ * and those {@code locked} (by key).
+ */
+export function randomized(
+  generator: ObjectGenerator,
+  settings: Settings,
+  locked: ReadonlySet<string>,
+  rand: () => number,
+): Settings {
+  const next = { ...settings };
+  for (const field of generator.fields) {
+    if (!field.fixed && !locked.has(field.key)) {
+      next[field.key] = randomSetting(field, rand);
+    }
+  }
+  return next;
 }

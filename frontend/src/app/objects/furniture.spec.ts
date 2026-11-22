@@ -86,6 +86,16 @@ describe('the Furniture generator', () => {
     }
   });
 
+  it('keeps its kind, shape and size above the line, and picks the rest at Randomize', () => {
+    expect(FURNITURE.randomizable).toBe(true);
+    expect(FURNITURE.fields.filter((f) => f.fixed).map((f) => f.key)).toEqual([
+      'kind',
+      'shape',
+      'width',
+      'length',
+    ]);
+  });
+
   it('draws its shape where it cannot draw pixel by pixel', () => {
     const settings = FURNITURE.defaults;
     const { ctx, calls } = recordingContext(3 * PX_PER_SQUARE, 5 * PX_PER_SQUARE);
@@ -225,6 +235,24 @@ describe('a carpet', () => {
     );
     const round = carpet({ shape: 'round' });
     expect(fringeStrands(round, carpetBody(round))).toEqual([]);
+  });
+
+  it('has fewer strands, and more of them short, the more worn the carpet', () => {
+    const strands = (ragged: number) => {
+      const c = carpet({ width: 3, length: 5, ragged }, 8);
+      const body = carpetBody(c);
+      const list = fringeStrands(c, body);
+      // How far each reaches past the cloth's end.
+      const reach = list.map((s) => Math.abs(s.to.y - body.cy) - body.hh);
+      return {
+        count: list.length,
+        short: reach.filter((r) => r < body.fringe * 0.5).length / list.length,
+      };
+    };
+    const neat = strands(0);
+    const worn = strands(1);
+    expect(worn.count).toBeLessThan(neat.count * 0.8);
+    expect(worn.short).toBeGreaterThan(neat.short + 0.15);
   });
 
   it('draws the fringe under the cloth: its strands first, each with a darker edge', () => {

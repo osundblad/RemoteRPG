@@ -101,6 +101,92 @@ describe('ObjectGeneratorPage', () => {
     expect(control('blocksVision')).not.toBeNull();
   });
 
+  describe('locks and Randomize', () => {
+    it('shows what is made above a line, and a lock beside every other setting, sliders too', () => {
+      const { el, click } = render();
+      expect(el.querySelector('hr.divider')).toBeNull();
+      expect(el.querySelector('app-lock-toggle')).toBeNull();
+      expect(
+        [...el.querySelectorAll('button')].some((b) => b.textContent?.trim() === 'Randomize'),
+      ).toBe(false);
+
+      click('Furniture');
+      const divider = el.querySelector('hr.divider')!;
+      expect(divider).not.toBeNull();
+      const above = divider.previousElementSibling!;
+      expect([...above.querySelectorAll('[name]')].map((c) => c.getAttribute('name'))).toEqual([
+        'kind',
+        'shape',
+        'width',
+        'length',
+      ]);
+      expect(above.querySelector('app-lock-toggle')).toBeNull();
+      const locks = [...el.querySelectorAll<HTMLButtonElement>('app-lock-toggle button')];
+      const labels = locks.map((b) => b.getAttribute('aria-label'));
+      expect(labels).toEqual(
+        expect.arrayContaining([
+          'Lock Colour',
+          'Lock Pattern',
+          'Lock Fringe',
+          'Lock Unevenness',
+          'Lock Edges',
+        ]),
+      );
+      expect(labels).not.toContain('Lock Width (squares)');
+    });
+
+    it('picks every open setting at random, keeping the locked ones and those above the line', () => {
+      const { el, click, change, control, renderer, fixture } = render();
+      click('Furniture');
+      change('width', '2');
+      const lockOf = (label: string) =>
+        [...el.querySelectorAll<HTMLButtonElement>('app-lock-toggle button')].find(
+          (b) => b.getAttribute('aria-label') === label,
+        )!;
+      lockOf('Lock Colour').click();
+      fixture.detectChanges();
+      expect(lockOf('Lock Colour').getAttribute('aria-pressed')).toBe('true');
+
+      // The last of each choice, the top of each range.
+      const random = vi.spyOn(Math, 'random').mockReturnValue(0.999);
+      click('Randomize');
+      random.mockRestore();
+      const settings = (
+        renderer.preview.mock.calls.at(-1) as unknown as [
+          unknown,
+          { settings: Record<string, unknown> },
+        ]
+      )[1].settings;
+      expect(settings).toMatchObject({
+        kind: 'carpet',
+        shape: 'rectangle',
+        width: 2,
+        length: 5,
+        color: 'red',
+        pattern: 'both',
+        patternColor: 'black',
+        borderWidth: 0.3,
+        unevenness: 1,
+      });
+      expect(control<HTMLSelectElement>('pattern')!.value).toBe('both');
+    });
+
+    it('remembers the locks', () => {
+      const first = render();
+      first.click('Furniture');
+      [...first.el.querySelectorAll<HTMLButtonElement>('app-lock-toggle button')]
+        .find((b) => b.getAttribute('aria-label') === 'Lock Pattern')!
+        .click();
+      TestBed.resetTestingModule();
+
+      const again = render();
+      const pattern = [
+        ...again.el.querySelectorAll<HTMLButtonElement>('app-lock-toggle button'),
+      ].find((b) => b.getAttribute('aria-label') === 'Lock Pattern')!;
+      expect(pattern.getAttribute('aria-pressed')).toBe('true');
+    });
+  });
+
   describe('the About dialog', () => {
     it('credits the projects the objects are ported from, with their licences and repositories', () => {
       const { el, click, fixture } = render();

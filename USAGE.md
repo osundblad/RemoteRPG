@@ -876,7 +876,11 @@ stores nothing on the server. Its settings and the set being made are remembered
     ochre, gold, olive, green, teal, blue, navy, purple, brown, grey, cream or black), and a pattern that follows the
     carpet's shape: one colour, a **border** at the edge (its width wavers a little), a **band** a little inside the
     edge, or both, in a colour of their own. A rectangular one may have a **fringe** on its two short ends: many thin
-    strands, each bent its own way, crossing one another, in a colour of their own.
+    strands, each bent its own way, crossing one another, in a colour of their own; the more worn the carpet, the more
+    strands are missing and the more are broken short.
+    The kind, shape, width and length are above a line; every setting below it has a **lock** beside it, and
+    **Randomize** (beside **New design**) picks every setting below the line at random, but the locked ones (the locks
+    are remembered in the browser).
   - **Statues**, seen from above and facing down: figures standing up (a warrior with a sword, spear, mace or axe,
     chosen or at random, and a kite or round shield; a knight resting on a greatsword; a mage with a staff; a priest
     with a book; a king with crown and sceptre; an angel), a bust, a giant face or hooded face lying flat (sometimes

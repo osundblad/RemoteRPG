@@ -77,16 +77,19 @@ const hasBand = (s: Settings) => isCarpet(s) && ['band', 'both'].includes(text(s
 export const FURNITURE: ObjectGenerator = {
   id: 'furniture',
   label: 'Furniture',
+  randomizable: true,
   fields: [
     {
       key: 'kind',
       label: 'Kind',
+      fixed: true,
       type: 'select',
       options: [{ value: 'carpet', label: 'Carpet' }],
     },
     {
       key: 'shape',
       label: 'Shape',
+      fixed: true,
       type: 'select',
       options: [
         { value: 'rectangle', label: 'Rectangular' },
@@ -97,6 +100,7 @@ export const FURNITURE: ObjectGenerator = {
     {
       key: 'width',
       label: 'Width (squares)',
+      fixed: true,
       title: 'Across; for a round carpet, its size',
       type: 'number',
       min: 0.5,
@@ -106,6 +110,7 @@ export const FURNITURE: ObjectGenerator = {
     {
       key: 'length',
       label: 'Length (squares)',
+      fixed: true,
       type: 'number',
       min: 0.5,
       max: 12,
@@ -471,7 +476,8 @@ export interface Strand {
 
 /**
  * The fringe's strands along the two short ends: many thin ones close together, each rooted under the cloth's edge
- * and bent its own way, often across its neighbours, of lengths of their own; none reaching past the picture.
+ * and bent its own way, often across its neighbours, of lengths of their own; none reaching past the picture. The more
+ * worn the carpet ({@link Carpet.ragged}), the more strands are missing and the more are broken short.
  */
 export function fringeStrands(c: Carpet, body: CarpetBody): Strand[] {
   if (!c.fringe || body.fringe <= 0) {
@@ -479,7 +485,8 @@ export function fringeStrands(c: Carpet, body: CarpetBody): Strand[] {
   }
   const rand = random(c.seed ^ 0x7f4a7c15);
   const short = Math.min(body.hw, body.hh) * 2;
-  const spacing = Math.max(1.2, short * 0.008);
+  // Half as many again as the strands' own width would space them.
+  const spacing = Math.max(0.8, (short * 0.008) / 1.5);
   const span = body.fringeAcross ? body.hh : body.hw;
   const strands: Strand[] = [];
   for (const side of [-1, 1]) {
@@ -489,7 +496,12 @@ export function fringeStrands(c: Carpet, body: CarpetBody): Strand[] {
         body.fringeAcross
           ? { x: body.cx + side * (body.hw + u), y: body.cy + along }
           : { x: body.cx + along, y: body.cy + side * (body.hh + u) };
-      const length = body.fringe * between(rand, 0.55, 1.05);
+      // The more worn the carpet, the more strands are gone, and the more are broken short.
+      if (rand() < c.ragged * 0.35) {
+        continue;
+      }
+      const broken = rand() < c.ragged * 0.45 ? between(rand, 0.25, 0.6) : 1;
+      const length = body.fringe * between(rand, 0.55, 1.05) * broken;
       // Bent strongly its own way: its tip swung aside, its middle bowed, sometimes the other way.
       const swing = between(rand, -1, 1) * length * 0.75;
       const bow = between(rand, -1, 1) * length * 0.55;
@@ -502,7 +514,7 @@ export function fringeStrands(c: Carpet, body: CarpetBody): Strand[] {
         from: point(root, v),
         control: point(tipU * 0.5, (v + tipV) / 2 + bow),
         to: point(tipU, tipV),
-        width: Math.max(0.6, spacing * between(rand, 0.35, 0.55)),
+        width: Math.max(0.6, spacing * 1.5 * between(rand, 0.35, 0.55)),
         shade: between(rand, -1, 1),
       });
     }

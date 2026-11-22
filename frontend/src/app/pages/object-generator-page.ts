@@ -9,6 +9,7 @@ import {
   GeneratorId,
   numberSetting,
   ObjectGenerator,
+  randomized,
   SettingValue,
   Settings,
   SliderField,
@@ -30,6 +31,7 @@ import {
 } from '../objects/objects-archive';
 import { Icon } from '../ui/icon';
 import { Modal } from '../ui/modal';
+import { LockToggle } from '../ui/lock-toggle';
 import { GENERATOR_CREDITS } from '../objects/generator-credits';
 import { PageHeader } from '../ui/page-header';
 import { SECTION_HEADING_STYLES } from './page-styles';
@@ -48,6 +50,8 @@ export interface Saved {
   fileName: string;
   /** The level of detail chosen for the generators that have more than one. */
   detail?: number;
+  /** The settings locked against Randomize, by generator: their keys. */
+  locks?: Partial<Record<GeneratorId, string[]>>;
 }
 
 /** The level of detail chosen when none has been: the most detailed the generators draw so far. */
@@ -112,6 +116,15 @@ export function usable(saved: Partial<Saved>): Partial<Saved> {
     ...(items ? { items } : {}),
     ...(typeof saved.fileName === 'string' ? { fileName: saved.fileName } : {}),
     ...(Number.isInteger(saved.detail) ? { detail: saved.detail } : {}),
+    ...(isRecord(saved.locks)
+      ? {
+          locks: Object.fromEntries(
+            Object.entries(saved.locks)
+              .filter(([id, keys]) => known(id) && Array.isArray(keys))
+              .map(([id, keys]) => [id, (keys as unknown[]).filter((k) => typeof k === 'string')]),
+          ),
+        }
+      : {}),
   };
 }
 
@@ -132,6 +145,7 @@ export function usable(saved: Partial<Saved>): Partial<Saved> {
     BuildingDesigner,
     NgTemplateOutlet,
     Modal,
+    LockToggle,
   ],
   template: `
     <main class="page">
@@ -204,6 +218,15 @@ export function usable(saved: Partial<Saved>): Partial<Saved> {
             id="object-panel"
             [attr.aria-labelledby]="'object-tab-' + generatorId()"
           >
+            @if (fixedFields().length) {
+              <!-- What is made, its kind, shape and size: above the line, never picked at random. -->
+              <div class="settings">
+                @for (field of fixedFields(); track field.key) {
+                  <ng-container *ngTemplateOutlet="fieldControl; context: { $implicit: field }" />
+                }
+              </div>
+              <hr class="divider" />
+            }
             <div class="settings">
               @for (group of fieldGroups(); track group.name) {
                 @if (group.name) {
@@ -225,7 +248,23 @@ export function usable(saved: Partial<Saved>): Partial<Saved> {
               }
             </div>
 
+            <!-- A setting, with its lock beside it where Randomize may change it. -->
             <ng-template #fieldControl let-field>
+              @if (lockable(field)) {
+                <div class="lockable">
+                  <ng-container *ngTemplateOutlet="control; context: { $implicit: field }" />
+                  <app-lock-toggle
+                    [locked]="isLocked(field)"
+                    [label]="field.label"
+                    (toggled)="toggleLock(field)"
+                  />
+                </div>
+              } @else {
+                <ng-container *ngTemplateOutlet="control; context: { $implicit: field }" />
+              }
+            </ng-template>
+
+            <ng-template #control let-field>
               @switch (field.type) {
                 @case ('select') {
                   <label [title]="field.title ?? ''">
@@ -310,17 +349,26 @@ export function usable(saved: Partial<Saved>): Partial<Saved> {
                 />
               }
               @for (field of sliderFields(); track field.key) {
-                <app-upright-slider
-                  [name]="field.key"
-                  [label]="field.label"
-                  [min]="field.min"
-                  [max]="field.max"
-                  [value]="sliderValue(field)"
-                  [top]="field.top"
-                  [bottom]="field.bottom"
-                  [hint]="field.title ?? ''"
-                  (valueChange)="set(field, $event)"
-                />
+                <div class="slider">
+                  <app-upright-slider
+                    [name]="field.key"
+                    [label]="field.label"
+                    [min]="field.min"
+                    [max]="field.max"
+                    [value]="sliderValue(field)"
+                    [top]="field.top"
+                    [bottom]="field.bottom"
+                    [hint]="field.title ?? ''"
+                    (valueChange)="set(field, $event)"
+                  />
+                  @if (lockable(field)) {
+                    <app-lock-toggle
+                      [locked]="isLocked(field)"
+                      [label]="field.label"
+                      (toggled)="toggleLock(field)"
+                    />
+                  }
+                </div>
               }
               <div class="picture">
                 <app-object-preview [item]="current()" [size]="360" />
@@ -336,6 +384,15 @@ export function usable(saved: Partial<Saved>): Partial<Saved> {
               >
                 <app-icon name="dice" [size]="16" /> New design
               </button>
+              @if (generator().randomizable) {
+                <button
+                  type="button"
+                  title="Picks every setting below the line at random, but those locked"
+                  (click)="randomize()"
+                >
+                  <app-icon name="swap" [size]="16" /> Randomize
+                </button>
+              }
               <button
                 type="button"
                 class="primary"
@@ -498,6 +555,30 @@ export function usable(saved: Partial<Saved>): Partial<Saved> {
         padding: 2px;
         cursor: pointer;
       }
+      /* A setting with its lock beside it. */
+      .lockable {
+        display: flex;
+        align-items: flex-end;
+        gap: var(--space-2xs);
+      }
+      .lockable > label {
+        flex: 1;
+        min-width: 0;
+      }
+      .lockable > label.check {
+        align-self: center;
+      }
+      .slider {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: var(--space-xs);
+      }
+      hr.divider {
+        border: 0;
+        border-top: 1px solid var(--border);
+        margin: 0 0 var(--space-md);
+      }
       /* A group of settings, folded away until opened, across the whole width. */
       details.group {
         grid-column: 1 / -1;
@@ -579,6 +660,8 @@ export class ObjectGeneratorPage {
   );
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
+  /** The settings locked against Randomize, by generator: their keys. */
+  protected readonly locks = signal<Partial<Record<GeneratorId, string[]>>>(this.saved.locks ?? {});
   /** Whether the About dialog, crediting the projects the objects are ported from, is open. */
   protected readonly aboutOpen = signal(false);
   protected readonly credits = GENERATOR_CREDITS;
@@ -604,14 +687,24 @@ export class ObjectGeneratorPage {
    */
   protected readonly fieldGroups = computed(() => {
     const groups = new Map<string, Field[]>();
+    const fixedApart = this.generator().randomizable;
     for (const field of this.visibleFields()) {
-      if (field.type !== 'slider') {
+      if (field.type !== 'slider' && !(fixedApart && field.fixed)) {
         const name = field.group ?? '';
         groups.set(name, [...(groups.get(name) ?? []), field]);
       }
     }
     return [...groups].map(([name, fields]) => ({ name, fields }));
   });
+  /**
+   * The settings that say what is made (kind, shape, size), above a line, in a generator that offers Randomize; none
+   * in the others, which show their settings as they are.
+   */
+  protected readonly fixedFields = computed(() =>
+    this.generator().randomizable
+      ? this.visibleFields().filter((field) => field.fixed && field.type !== 'slider')
+      : [],
+  );
   /** The chosen generator's sliders, shown beside the preview rather than among the other settings. */
   protected readonly sliderFields = computed(() =>
     this.visibleFields().filter((field): field is SliderField => field.type === 'slider'),
@@ -695,6 +788,40 @@ export class ObjectGeneratorPage {
     if (field.type === 'number' && Number.isFinite(value)) {
       this.set(field, Math.max(field.min, Math.min(field.max, value)));
     }
+  }
+
+  /** Whether Randomize may change the field, so it has a lock: in a generator with Randomize, and not fixed. */
+  protected lockable(field: Field): boolean {
+    return !!this.generator().randomizable && !field.fixed;
+  }
+
+  protected isLocked(field: Field): boolean {
+    return (this.locks()[this.generatorId()] ?? []).includes(field.key);
+  }
+
+  /** Locks the field against Randomize, or opens it again. */
+  protected toggleLock(field: Field): void {
+    const id = this.generatorId();
+    this.locks.update((all) => {
+      const keys = all[id] ?? [];
+      return {
+        ...all,
+        [id]: keys.includes(field.key) ? keys.filter((k) => k !== field.key) : [...keys, field.key],
+      };
+    });
+    this.save();
+  }
+
+  /** Picks every setting below the line at random, but those locked; the design (seed) stays. */
+  protected randomize(): void {
+    const id = this.generatorId();
+    const generator = this.generator();
+    const locked = new Set(this.locks()[id] ?? []);
+    this.settingsBy.update((all) => ({
+      ...all,
+      [id]: randomized(generator, { ...generator.defaults, ...all[id] }, locked, Math.random),
+    }));
+    this.save();
   }
 
   /** A seed for the next design: random, but never the same as the current one. */
@@ -818,6 +945,7 @@ export class ObjectGeneratorPage {
       items: this.items(),
       fileName: this.fileName(),
       detail: this.detail(),
+      locks: this.locks(),
     };
     writeJson(STORAGE_KEY, saved);
   }
