@@ -12,6 +12,7 @@ import {
   text,
 } from './object-generator';
 import { mottle, softInk, withCastShadow } from './realism';
+import { Carpet, CarpetPattern, CLOTH, drawCarpet } from './furniture';
 
 /**
  * Wooden tables seen from above: planks with grain and knots, and perhaps a cloth, plates with food and cutlery, mugs,
@@ -35,6 +36,65 @@ export const CLOTH_COLORS = ['#ece8dc', '#9b2a2a', '#2f6b3a', '#2d4f8c', '#b08a3
 export function clothColor(mess: number, pick: number): string {
   const colors = mess > 0.3 ? CLOTH_COLORS.slice(1) : CLOTH_COLORS;
   return shade(colors[Math.floor(pick * colors.length)], -0.5 * mess);
+}
+
+/**
+ * The chance that a table's cloth has a pattern (a border, a band inside the edge, or both): half on a neat table
+ * ({@code mess} 0), falling off exponentially to one in fifty on a messy one (1).
+ */
+export function clothPatternChance(mess: number): number {
+  return 0.5 * 0.04 ** mess;
+}
+
+/**
+ * A table's cloth, drawn as a carpet without a fringe: the table's shape (its corners rounded as the top's are), a
+ * little smaller than its top by a margin
+ * that differs from design to design, its edges as worn as the table is messy, now and then with a pattern (see
+ * {@link clothPatternChance}) in a colour of the carpets' cloths.
+ */
+export function tableCloth(
+  color: string,
+  mess: number,
+  round: boolean,
+  topWidth: number,
+  topHeight: number,
+  corner: number,
+  seed: number,
+): { carpet: Carpet; x: number; y: number } {
+  const rand = random(seed ^ CLOTH_STREAM);
+  const size = Math.min(topWidth, topHeight);
+  const insetX = size * between(rand, 0.08, 0.2);
+  const insetY = round ? insetX : size * between(rand, 0.08, 0.2);
+  const patterned = rand() < clothPatternChance(mess);
+  const patterns: CarpetPattern[] = ['border', 'band', 'both'];
+  const pattern = patterned ? patterns[Math.floor(rand() * patterns.length)] : 'plain';
+  const colors = Object.values(CLOTH)
+    .map((c) => c.color)
+    .filter((c) => c !== color);
+  return {
+    x: insetX,
+    y: insetY,
+    carpet: {
+      round,
+      width: topWidth - 2 * insetX,
+      height: topHeight - 2 * insetY,
+      main: color,
+      pattern,
+      patternColor: colors[Math.floor(rand() * colors.length)],
+      borderWidth: between(rand, 0.04, 0.12),
+      bandInset: between(rand, 0.08, 0.18),
+      bandWidth: between(rand, 0.02, 0.05),
+      fringe: false,
+      fringeColor: color,
+      unevenness: 0.15 + 0.5 * mess,
+      ragged: mess,
+      // Woven finer than a carpet.
+      grain: 0.35,
+      // Rounded as the top's corners are, less by as much as it is smaller.
+      corner: Math.max(0, corner - Math.min(insetX, insetY)),
+      seed: (seed ^ CLOTH_STREAM) >>> 0,
+    },
+  };
 }
 
 /** Whether the table has a cloth: ticked, or (as tables were once saved) a cloth color named. */
@@ -68,6 +128,7 @@ const TOP_STREAM = 0x7f4a7c15;
 const DISH_STREAM = 0x2545f491;
 const DRESSING_STREAM = 0x68e31da4;
 const LIGHT_STREAM = 0x1b873593;
+const CLOTH_STREAM = 0x2c1b3c6d;
 
 export const TABLES: ObjectGenerator = {
   id: 'table',
@@ -213,32 +274,9 @@ export const TABLES: ObjectGenerator = {
     ctx.lineWidth = ink * 0.7;
     ctx.stroke();
 
-    const cloth = layout.cloth;
-    if (cloth) {
-      withCastShadow(
-        ctx,
-        size * 0.015,
-        () => {
-          outline(0, 0, size * 0.14);
-          const lit = ctx.createRadialGradient(
-            w * 0.35,
-            h * 0.3,
-            size * 0.05,
-            w / 2,
-            h / 2,
-            Math.max(w, h) * 0.6,
-          );
-          lit.addColorStop(0, shade(cloth, 0.25));
-          lit.addColorStop(1, shade(cloth, -0.15));
-          ctx.fillStyle = lit;
-          ctx.fill();
-        },
-        0.6,
-      );
-      outline(0, 0, size * 0.14);
-      ctx.strokeStyle = softInk(shade(cloth, -0.45), 0.5);
-      ctx.lineWidth = ink * 0.5;
-      ctx.stroke();
+    if (layout.tableCloth) {
+      const { carpet, x, y } = layout.tableCloth;
+      drawCarpet(ctx, carpet, x, y);
     }
     // The dishes, then the lights, whose glow falls over them; a chandelier hangs over everything.
     for (const thing of layout.things) {
@@ -362,6 +400,8 @@ export interface TableLayout {
   corner: number;
   /** The cloth's color, or null for no cloth. */
   cloth: string | null;
+  /** The cloth as drawn, a carpet without a fringe, and where its picture's top left lies; null for no cloth. */
+  tableCloth: { carpet: Carpet; x: number; y: number } | null;
   places: Place[];
   seats: Seat[];
   benches: Bench[];
@@ -596,6 +636,12 @@ export function tableLayout(settings: Settings, seed: number): TableLayout {
     mess,
     corner,
     cloth,
+    tableCloth: cloth
+      ? (() => {
+          const laid = tableCloth(cloth, mess, round, w - 2 * margin, h - 2 * margin, corner, seed);
+          return { ...laid, x: laid.x + margin, y: laid.y + margin };
+        })()
+      : null,
     places,
     seats,
     benches,

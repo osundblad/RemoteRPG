@@ -65,6 +65,13 @@ export interface Carpet {
   unevenness: number;
   /** How ragged the outline is, from 0 (neat) to 1. */
   ragged: number;
+  /**
+   * How grainy the cloth's surface is, from 0 (smooth) to 1 (coarse): the strength of the weave's fine noise and its
+   * speckle, the weave's noise also a little wider the coarser; 0.5 is a woollen carpet's.
+   */
+  grain: number;
+  /** How rounded a rectangular one's corners are, in pixels; a little, when left out. */
+  corner?: number;
   seed: number;
 }
 
@@ -202,6 +209,17 @@ export const FURNITURE: ObjectGenerator = {
       top: 'Worn',
       showIf: isCarpet,
     },
+    {
+      key: 'grain',
+      label: 'Grain',
+      title: 'From smooth, fine cloth to a coarse, rough weave',
+      type: 'slider',
+      min: 0,
+      max: 1,
+      bottom: 'Smooth',
+      top: 'Coarse',
+      showIf: isCarpet,
+    },
   ],
   defaults: {
     kind: 'carpet',
@@ -218,6 +236,7 @@ export const FURNITURE: ObjectGenerator = {
     fringeColor: 'cream',
     unevenness: 0.4,
     ragged: 0.4,
+    grain: 0.5,
   },
 
   spec(settings: Settings): ObjectSpec {
@@ -234,25 +253,38 @@ export const FURNITURE: ObjectGenerator = {
   },
 
   draw(ctx: CanvasRenderingContext2D, settings: Settings, seed: number): void {
-    const carpet = carpetOf(settings, seed);
-    const picture = carpetCanvas(carpet);
-    // Cloth lies flat: hardly a shadow, just enough to lift it off the floor.
-    withCastShadow(
-      ctx,
-      Math.min(carpet.width, carpet.height) * 0.012,
-      () => {
-        // The fringe first: its roots lie under the cloth.
-        drawFringe(ctx, carpet, fringeStrands(carpet, carpetBody(carpet)));
-        if (picture) {
-          ctx.drawImage(picture, 0, 0, carpet.width, carpet.height);
-        } else {
-          drawCarpetShape(ctx, carpet);
-        }
-      },
-      0.6,
-    );
+    drawCarpet(ctx, carpetOf(settings, seed), 0, 0);
   },
 };
+
+/**
+ * Draws a carpet (or a cloth like one, such as a tablecloth) with its picture's top left at (x, y): its fringe, then
+ * the cloth over the fringe's roots, with hardly a shadow, as cloth lies flat.
+ */
+export function drawCarpet(
+  ctx: CanvasRenderingContext2D,
+  carpet: Carpet,
+  x: number,
+  y: number,
+): void {
+  const picture = carpetCanvas(carpet);
+  ctx.save();
+  ctx.translate(x, y);
+  withCastShadow(
+    ctx,
+    Math.min(carpet.width, carpet.height) * 0.012,
+    () => {
+      drawFringe(ctx, carpet, fringeStrands(carpet, carpetBody(carpet)));
+      if (picture) {
+        ctx.drawImage(picture, 0, 0, carpet.width, carpet.height);
+      } else {
+        drawCarpetShape(ctx, carpet);
+      }
+    },
+    0.6,
+  );
+  ctx.restore();
+}
 
 function clothOf(settings: Settings, key: string, otherwise: string): string {
   return (CLOTH[text(settings, key, otherwise)] ?? CLOTH[otherwise]).color;
@@ -281,6 +313,7 @@ export function carpetOf(settings: Settings, seed: number): Carpet {
     fringeColor: clothOf(settings, 'fringeColor', 'cream'),
     unevenness: n('unevenness'),
     ragged: n('ragged'),
+    grain: n('grain'),
     seed,
   };
 }
@@ -329,7 +362,7 @@ export function inside(c: Carpet, body: CarpetBody, x: number, y: number): numbe
   if (c.round) {
     distance = Math.min(body.hw, body.hh) - Math.hypot(p.x, p.y);
   } else {
-    const r = short * 0.025;
+    const r = Math.min(Math.min(body.hw, body.hh), Math.max(short * 0.025, c.corner ?? 0));
     const qx = Math.abs(p.x) - (body.hw - r);
     const qy = Math.abs(p.y) - (body.hh - r);
     const outside = Math.hypot(Math.max(qx, 0), Math.max(qy, 0));
@@ -370,6 +403,9 @@ export function carpetPixels(c: Carpet, w: number, h: number): Uint8ClampedArray
   const body = carpetBody(c);
   const short = Math.min(body.hw, body.hh) * 2;
   const n = w * h;
+  // The weave's grain: its strength (1 at 0.5) and its noise's wavelength, in pixels, wider the coarser.
+  const grainy = c.grain * 2;
+  const weave = 1.4 + 1.6 * c.grain;
   const height = new Float32Array(n);
   const depth = new Float32Array(n);
   for (let j = 0; j < h; j++) {
@@ -384,8 +420,9 @@ export function carpetPixels(c: Carpet, w: number, h: number): Uint8ClampedArray
       const crease = Math.abs(perlin(x * 0.5, y, short * 0.22, c.seed + 17)) ** 0.5;
       height[j * w + i] =
         (swell - crease * 0.18) * c.unevenness * short * 0.012 +
-        perlin(x, y, 2.2, c.seed + 19) * 0.25 +
-        (hash(Math.floor(x), Math.floor(y), c.seed + 23) / 4294967296 - 0.5) * 0.18;
+        (perlin(x, y, weave, c.seed + 19) * 0.25 +
+          (hash(Math.floor(x), Math.floor(y), c.seed + 23) / 4294967296 - 0.5) * 0.18) *
+          grainy;
     }
   }
 

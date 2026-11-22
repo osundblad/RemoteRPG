@@ -130,6 +130,7 @@ describe('ObjectGeneratorPage', () => {
           'Lock Fringe',
           'Lock Unevenness',
           'Lock Edges',
+          'Lock Grain',
         ]),
       );
       expect(labels).not.toContain('Lock Width (squares)');

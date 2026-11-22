@@ -160,6 +160,30 @@ describe('a carpet', () => {
     expect(colours.size).toBeGreaterThan(50);
   });
 
+  it('is grainier the coarser: its colour varies more from pixel to pixel', () => {
+    /** How much each pixel differs from the next, on average, in the middle of the cloth. */
+    const roughness = (grain: number) => {
+      const p = small(carpet({ pattern: 'plain', fringe: false, unevenness: 0, grain }));
+      let sum = 0;
+      let count = 0;
+      for (let y = Math.floor(p.h * 0.3); y < p.h * 0.7; y++) {
+        for (let x = Math.floor(p.w * 0.3); x < p.w * 0.7; x++) {
+          sum += Math.abs(at(p, x, y)[0] - at(p, x + 1, y)[0]);
+          count++;
+        }
+      }
+      return sum / count;
+    };
+    expect(roughness(0)).toBeLessThan(roughness(0.5));
+    expect(roughness(0.5)).toBeLessThan(roughness(1));
+    expect(FURNITURE.defaults['grain']).toBe(0.5);
+    expect(FURNITURE.fields.find((f) => f.key === 'grain')).toMatchObject({
+      type: 'slider',
+      bottom: 'Smooth',
+      top: 'Coarse',
+    });
+  });
+
   it('has its border at the edge and its band a little inside, in the pattern colour', () => {
     const gold = channels(CLOTH['gold'].color);
     const red = channels(CLOTH['red'].color);

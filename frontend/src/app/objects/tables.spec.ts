@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { random } from './noise';
 import { PX_PER_SQUARE, Settings, shade } from './object-generator';
 import {
+  clothPatternChance,
   benchRuns,
   BOWL_FILLINGS,
   CLOTH_COLORS,
@@ -711,6 +712,76 @@ describe('table messiness', () => {
       expect(brightness(clothColor(0.8, 0.5))).toBeLessThan(brightness(clothColor(0.4, 0.5)));
       const colors = new Set(SEEDS.map((seed) => tableLayout(table({ cloth: true }), seed).cloth));
       expect(colors.size).toBeGreaterThan(3);
+    });
+  });
+
+  describe('cloth as a carpet', () => {
+    const cloths = (changes: Settings) =>
+      SEEDS.map((seed) => ({
+        seed,
+        layout: tableLayout(table({ cloth: true, ...changes }), seed),
+      }));
+
+    it('is a carpet without a fringe, the shape of the table, inside its top, a little smaller by a margin of its own', () => {
+      for (const round of [false, true]) {
+        const sizes = new Set<number>();
+        for (const { layout } of cloths({
+          shape: round ? 'round' : 'rectangle',
+          width: 3,
+          height: 2,
+        }).slice(0, 40)) {
+          const laid = layout.tableCloth!;
+          expect(laid.carpet.round).toBe(round);
+          expect(laid.carpet.fringe).toBe(false);
+          expect(laid.carpet.main).toBe(layout.cloth);
+          // Inside the top, which lies within the table's margin.
+          expect(laid.x).toBeGreaterThan(layout.margin);
+          expect(laid.y).toBeGreaterThan(layout.margin);
+          expect(laid.x + laid.carpet.width).toBeLessThan(layout.w - layout.margin);
+          expect(laid.y + laid.carpet.height).toBeLessThan(layout.h - layout.margin);
+          if (round) {
+            expect(laid.carpet.width).toBe(laid.carpet.height);
+          }
+          sizes.add(Math.round(laid.carpet.width));
+        }
+        // Slightly different from design to design.
+        expect(sizes.size).toBeGreaterThan(5);
+      }
+      expect(tableLayout(table(), 1).tableCloth).toBeNull();
+    });
+
+    it('is as worn as the table is messy: neat on a neat table, ragged on a messy one', () => {
+      for (const mess of [0, 0.4, 1]) {
+        const laid = tableLayout(table({ cloth: true, messiness: mess }), 3).tableCloth!;
+        expect(laid.carpet.ragged).toBe(mess);
+      }
+    });
+
+    it('has a pattern half the time on a neat table, falling off exponentially to one in fifty on a messy one', () => {
+      expect(clothPatternChance(0)).toBe(0.5);
+      expect(clothPatternChance(1)).toBeCloseTo(0.02, 9);
+      // Exponentially: the same share lost over every equal step.
+      expect(clothPatternChance(0.5) / clothPatternChance(0)).toBeCloseTo(
+        clothPatternChance(1) / clothPatternChance(0.5),
+        9,
+      );
+      const patterned = (mess: number) =>
+        cloths({ messiness: mess }).filter(
+          ({ layout }) => layout.tableCloth!.carpet.pattern !== 'plain',
+        ).length / SEEDS.length;
+      expect(patterned(0)).toBeGreaterThan(0.38);
+      expect(patterned(0)).toBeLessThan(0.62);
+      expect(patterned(1)).toBeLessThan(0.07);
+      const patterns = new Set(
+        cloths({ messiness: 0 }).map(({ layout }) => layout.tableCloth!.carpet.pattern),
+      );
+      expect(patterns).toEqual(new Set(['plain', 'border', 'band', 'both']));
+    });
+
+    it('rounds its corners as the table top does', () => {
+      const rounded = cloths({ messiness: 0 }).find(({ layout }) => layout.corner > 0)!.layout;
+      expect(rounded.tableCloth!.carpet.corner).toBeGreaterThanOrEqual(0);
+      expect(rounded.tableCloth!.carpet.corner).toBeLessThan(rounded.corner);
     });
   });
 
