@@ -81,13 +81,16 @@ export const AUTUMN_TONES: readonly Tone[] = [
 /** The green among {@link AUTUMN_TONES}: never a tree's only colour. */
 const STILL_GREEN = 0;
 
+/** Each template's neighbours, which its nuances lean towards: green and yellow, yellow and orange, orange and red. */
+const NEIGHBOURS: readonly (readonly number[])[] = [[1], [0, 2], [1, 3], [2]];
+
 /**
- * Which of {@link AUTUMN_TONES} an autumn tree's leaves have, by the tree's seed: one to three of them, never the
- * green alone.
+ * The base colours of an autumn tree's leaves, as indexes into {@link AUTUMN_TONES}, by the tree's seed: one or two of
+ * them, never the green alone.
  */
 export function autumnPicks(seed: number): number[] {
   const rand = random(seed ^ 0x6a09e667);
-  const count = wholeBetween(rand, 1, 3);
+  const count = wholeBetween(rand, 1, 2);
   const order = AUTUMN_TONES.map((_, i) => i);
   for (let i = order.length - 1; i > 0; i--) {
     const j = Math.floor(rand() * (i + 1));
@@ -98,23 +101,58 @@ export function autumnPicks(seed: number): number[] {
 }
 
 /**
- * The colours of an autumn tree's leaves (see {@link autumnPicks}), each varied for the tree: a little lighter or
- * darker, and leaning a little towards another of the colours.
+ * Matte leaves: the lit tops only a little brighter than the middle colour (bright tops looked like metal), the
+ * shaded hollows a little less dark.
  */
-export function autumnTones(seed: number): Tone[] {
+const matte = (tone: Tone): Tone => ({
+  dark: mixColors(tone.dark, tone.base, 0.2),
+  base: tone.base,
+  light: mixColors(tone.light, tone.base, 0.75),
+});
+
+/**
+ * The nuances of an autumn tree's base colours (see {@link autumnPicks}): each base varied for the tree (a little
+ * lighter or darker, leaning a little towards another colour), then one to four nuances of it, lighter or darker and
+ * leaning towards a neighbouring colour; all matte.
+ */
+export function autumnNuances(seed: number): Tone[][] {
   const rand = random(seed ^ 0x3c6ef372);
   return autumnPicks(seed).map((pick) => {
-    const tone = AUTUMN_TONES[pick];
+    const template = AUTUMN_TONES[pick];
     const towards = AUTUMN_TONES[Math.floor(rand() * AUTUMN_TONES.length)];
     const lean = between(rand, 0, 0.2);
     const lighter = between(rand, -0.12, 0.12);
-    const vary = (a: string, b: string) => shade(mixColors(a, b, lean), lighter);
-    return {
-      dark: vary(tone.dark, towards.dark),
-      base: vary(tone.base, towards.base),
-      light: vary(tone.light, towards.light),
-    };
+    const each = (f: (key: keyof Tone) => string): Tone => ({
+      dark: f('dark'),
+      base: f('base'),
+      light: f('light'),
+    });
+    const base = each((key) => shade(mixColors(template[key], towards[key], lean), lighter));
+    const count = wholeBetween(rand, 1, 4);
+    return Array.from({ length: count }, (_, k) => {
+      if (k === 0) {
+        return matte(base);
+      }
+      const near = NEIGHBOURS[pick];
+      const neighbour = AUTUMN_TONES[near[Math.floor(rand() * near.length)]];
+      const hue = between(rand, 0, 0.3);
+      const light = between(rand, -0.16, 0.16);
+      return matte(each((key) => shade(mixColors(base[key], neighbour[key], hue), light)));
+    });
   });
+}
+
+/** Each base colour's share of the clumps, the same whatever its number of nuances: 12 is a multiple of 1 to 4. */
+const SHARE = 12;
+
+/**
+ * The colours an autumn tree's clumps of leaves take, one each (see {@link autumnNuances}): every nuance repeated so
+ * that each base colour has as many clumps as the other, whatever its number of nuances.
+ */
+export function autumnTones(seed: number): Tone[] {
+  return autumnNuances(seed).flatMap((nuances) =>
+    nuances.flatMap((tone) => Array.from({ length: SHARE / nuances.length }, () => tone)),
+  );
 }
 
 /**

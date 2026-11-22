@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { channels } from './object-generator';
 import {
   AUTUMN_TONES,
+  autumnNuances,
   autumnPicks,
   autumnTones,
   leafTones,
@@ -19,14 +20,14 @@ const distance = (a: string, b: string) =>
 describe('autumn colours', () => {
   const picks = SEEDS.map(autumnPicks);
 
-  it('are one to three of green, yellow, orange and red for each tree, each at most once', () => {
+  it('are one or two base colours of green, yellow, orange and red for each tree', () => {
     for (const p of picks) {
       expect(p.length).toBeGreaterThanOrEqual(1);
-      expect(p.length).toBeLessThanOrEqual(3);
+      expect(p.length).toBeLessThanOrEqual(2);
       expect(new Set(p).size).toBe(p.length);
       expect(p.every((i) => i >= 0 && i < AUTUMN_TONES.length)).toBe(true);
     }
-    expect(new Set(picks.map((p) => p.length))).toEqual(new Set([1, 2, 3]));
+    expect(new Set(picks.map((p) => p.length))).toEqual(new Set([1, 2]));
     expect(new Set(picks.flat())).toEqual(new Set([0, 1, 2, 3]));
   });
 
@@ -35,25 +36,54 @@ describe('autumn colours', () => {
     expect(single.length).toBeGreaterThan(30);
     expect(single.some((p) => p[0] === GREEN)).toBe(false);
     expect(new Set(single.map((p) => p[0]))).toEqual(new Set([1, 2, 3]));
-    // Alongside other colours, the green does turn up.
+    // Alongside another colour, the green does turn up.
     expect(picks.some((p) => p.length > 1 && p.includes(GREEN))).toBe(true);
   });
 
-  it('are varied for each tree, staying near their template', () => {
-    const tones = SEEDS.map(autumnTones);
-    for (const [k, seedTones] of tones.entries()) {
-      expect(seedTones).toHaveLength(picks[k].length);
-      for (const [j, tone] of seedTones.entries()) {
-        const template = AUTUMN_TONES[picks[k][j]];
-        expect(distance(tone.base, template.base)).toBeLessThan(80);
+  it('come in one to four nuances of each base colour, near its template', () => {
+    const nuances = SEEDS.map(autumnNuances);
+    for (const [k, tree] of nuances.entries()) {
+      expect(tree).toHaveLength(picks[k].length);
+      for (const [j, group] of tree.entries()) {
+        expect(group.length).toBeGreaterThanOrEqual(1);
+        expect(group.length).toBeLessThanOrEqual(4);
+        expect(new Set(group.map((t) => t.base)).size).toBe(group.length);
+        for (const tone of group) {
+          expect(distance(tone.base, AUTUMN_TONES[picks[k][j]].base)).toBeLessThan(90);
+        }
       }
     }
+    expect(new Set(nuances.flat().map((g) => g.length))).toEqual(new Set([1, 2, 3, 4]));
     // The same template comes out differently on different trees.
-    const oranges = tones.flatMap((t, k) =>
-      t.filter((_, j) => picks[k][j] === 2).map((o) => o.base),
+    const oranges = nuances.flatMap((t, k) =>
+      t.filter((_, j) => picks[k][j] === 2).map((g) => g[0].base),
     );
     expect(new Set(oranges).size).toBeGreaterThan(10);
-    expect(autumnTones(42)).toEqual(autumnTones(42));
+    expect(autumnNuances(42)).toEqual(autumnNuances(42));
+  });
+
+  it('give each base colour as many clumps as the other, however many nuances it has', () => {
+    for (const seed of SEEDS.slice(0, 60)) {
+      const groups = autumnNuances(seed);
+      const bases = autumnTones(seed).map((t) => t.base);
+      expect(bases).toHaveLength(12 * groups.length);
+      for (const group of groups) {
+        const own = group.map((t) => t.base);
+        expect(bases.filter((b) => own.includes(b))).toHaveLength(12);
+        for (const nuance of own) {
+          expect(bases.filter((b) => b === nuance)).toHaveLength(12 / group.length);
+        }
+      }
+    }
+  });
+
+  it('are matte: the lit tops only a little brighter than the middle colour', () => {
+    for (const tone of autumnNuances(5).flat()) {
+      const lift = (c: string) => channels(c).reduce((a, v) => a + v, 0);
+      expect(lift(tone.light)).toBeGreaterThanOrEqual(lift(tone.base));
+      expect(distance(tone.light, tone.base)).toBeLessThan(40);
+      expect(distance(tone.dark, tone.base)).toBeGreaterThan(distance(tone.light, tone.base));
+    }
   });
 
   it('are what the clumps take in autumn only', () => {

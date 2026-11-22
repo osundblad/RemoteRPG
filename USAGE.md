@@ -813,8 +813,9 @@ stores nothing on the server. Its settings and the set being made are remembered
 
 - Pick a kind in the tabs and set it up; the preview shows the object over the board's squares, at its size.
   - **Trees:** a leafy tree, pine, palm, dead tree or bush; summer, spring (in bloom), autumn, winter (snowy) or dark
-    forest colors (in autumn each tree has one to three of green, yellow, orange and red, varied a little, a clump of
-    leaves each, never green alone; a pine stays green, a little darker than in summer); size in squares across. **Blocks vision** makes it block the PCs' view with fog of war. **Over the
+    forest colors (in autumn each tree has one or two of green, yellow, orange and red, never green alone, each in
+    one to four nuances, a clump of leaves each, matte; a pine stays green, a little darker than in summer); size in
+    squares across. **Blocks vision** makes it block the PCs' view with fog of war. **Over the
     tokens** (on by default) draws the whole tree [over the tokens](#the-objects-panel), see-through while one is
     under it.
   - **Level of detail** (trees and ponds, so far): the upright slider beside the preview, from **Simple** at the bottom

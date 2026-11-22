@@ -129,7 +129,7 @@ describe('autumn trees', () => {
           expect(drawn.length).toBeGreaterThan(0);
           expect(drawn.every((c) => lights.has(c))).toBe(true);
         }
-        const several = seeds.find((seed) => autumnPicks(seed).length === 3)!;
+        const several = seeds.find((seed) => autumnPicks(seed).length === 2)!;
         expect(new Set(clumpLights(type, several, detail)).size).toBeGreaterThan(1);
       }
     }
