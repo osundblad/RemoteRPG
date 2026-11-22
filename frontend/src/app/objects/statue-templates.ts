@@ -83,6 +83,12 @@ export interface Composition {
 /** The weapons a warrior may hold, by the weapon setting's values. */
 const WEAPON_PARTS = { sword: 'sword', spear: 'spear', mace: 'mace', axe: 'axe' };
 
+/**
+ * The wings' layer, over every other: a statue is seen from above, so wings rising from the back lie over the body
+ * and head, not under them.
+ */
+const WINGS = 7;
+
 const plateArms = (part: string): Slot[] => [
   { name: 'armR', socket: 'shoulderR', parts: [part], rotate: 4, layer: 3 },
   { name: 'armL', socket: 'shoulderL', parts: [part], mirror: true, rotate: 4, layer: 3 },
@@ -227,7 +233,7 @@ export const STATUE_TEMPLATES: readonly StatueTemplate[] = [
         angle: 18,
         rotate: 5,
         scale: 0.05,
-        layer: 0,
+        layer: WINGS,
       },
       {
         name: 'wingL',
@@ -237,7 +243,7 @@ export const STATUE_TEMPLATES: readonly StatueTemplate[] = [
         angle: 18,
         rotate: 5,
         scale: 0.05,
-        layer: 0,
+        layer: WINGS,
       },
       { name: 'armR', socket: 'shoulderR', parts: ['arm-sleeve-in'], rotate: 3, layer: 3 },
       {
@@ -313,7 +319,7 @@ export const STATUE_TEMPLATES: readonly StatueTemplate[] = [
         size: 0.8,
         angle: 22,
         rotate: 6,
-        layer: 0,
+        layer: WINGS,
       },
       {
         name: 'wingL',
@@ -323,7 +329,7 @@ export const STATUE_TEMPLATES: readonly StatueTemplate[] = [
         size: 0.8,
         angle: 22,
         rotate: 6,
-        layer: 0,
+        layer: WINGS,
       },
       {
         name: 'head',
@@ -355,7 +361,7 @@ export const STATUE_TEMPLATES: readonly StatueTemplate[] = [
         size: 1.05,
         angle: 6,
         rotate: 6,
-        layer: 0,
+        layer: WINGS,
       },
       {
         name: 'wingL',
@@ -365,7 +371,7 @@ export const STATUE_TEMPLATES: readonly StatueTemplate[] = [
         size: 1.05,
         angle: 6,
         rotate: 6,
-        layer: 0,
+        layer: WINGS,
       },
       {
         name: 'head',

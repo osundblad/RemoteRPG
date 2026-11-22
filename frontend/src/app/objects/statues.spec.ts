@@ -3,7 +3,7 @@ import { recordingContext } from '../../testing/recording-context';
 import { useStatuePartImages } from '../../testing/statue-part-images';
 import { STATUE_PARTS } from './statue-parts';
 import { composeStatue } from './statue-templates';
-import { STONE_POOLS } from './stone-pools';
+import { fountainFigureOf, STONE_POOLS } from './stone-pools';
 import { drawStatue, FIGURES, STATUES } from './statues';
 import { STATUE_TEMPLATES } from './statue-templates';
 
@@ -42,7 +42,7 @@ describe('drawStatue', () => {
     expect(calls.filter((c) => c.name === 'setTransform')).toHaveLength(composition.parts.length);
   });
 
-  it('draws the pieces of a broken statue first, clips what snapped, and cracks it', () => {
+  it('draws the pieces of a broken statue last, clips what snapped, and cracks it', () => {
     for (const seed of [1, 2, 3, 4, 5, 6]) {
       const calls = draw('ruined', 'warrior', seed);
       const composition = composeStatue(
@@ -51,7 +51,7 @@ describe('drawStatue', () => {
         seed,
       );
       expect(drawnParts(calls)).toEqual(
-        [...composition.fallen, ...composition.parts].map((p) => p.part),
+        [...composition.parts, ...composition.fallen].map((p) => p.part),
       );
       const cut = [...composition.fallen, ...composition.parts].filter((p) => p.cut).length;
       expect(calls.filter((c) => c.name === 'clip')).toHaveLength(cut);
@@ -105,9 +105,28 @@ describe('the Statues generator', () => {
     });
   });
 
-  it('offers only figures standing up for a fountain', () => {
+  it('offers only figures standing up for a fountain, or any of them at random by default', () => {
     const field = STONE_POOLS.fields.find((f) => f.key === 'figure');
     const offered = field && field.type === 'select' ? field.options.map((o) => o.value) : [];
-    expect(offered).toEqual(['warrior', 'knight', 'mage', 'priest', 'king', 'angel']);
+    expect(offered).toEqual(['any', 'warrior', 'knight', 'mage', 'priest', 'king', 'angel']);
+    expect(STONE_POOLS.defaults['figure']).toBe('any');
+  });
+
+  it("puts a fountain's statue of any standing figure, as the design picks, unless one is chosen", () => {
+    const seeds = Array.from({ length: 60 }, (_, i) => i * 7919 + 1);
+    const settings = { ...STONE_POOLS.defaults, fountain: 'statue' };
+    const picked = seeds.map((seed) => fountainFigureOf(settings, seed));
+    expect(new Set(picked)).toEqual(
+      new Set(['warrior', 'knight', 'mage', 'priest', 'king', 'angel']),
+    );
+    expect(seeds.map((seed) => fountainFigureOf(settings, seed))).toEqual(picked);
+    expect(fountainFigureOf({ ...settings, figure: 'mage' }, 3)).toBe('mage');
+    // A figure that makes no fountain, or one no longer known, is any at random too.
+    expect(fountainFigureOf({ ...settings, figure: 'bust' }, 3)).toBe(
+      fountainFigureOf(settings, 3),
+    );
+    expect(fountainFigureOf({ ...settings, figure: 'gone' }, 3)).toBe(
+      fountainFigureOf(settings, 3),
+    );
   });
 });

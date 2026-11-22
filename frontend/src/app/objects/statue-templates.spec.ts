@@ -47,6 +47,21 @@ describe('composeStatue', () => {
     },
   );
 
+  it('draws wings last, over the back, on every statue that has them', () => {
+    const winged = STATUES.filter((kind) =>
+      statueTemplate(kind).slots.some((s) => s.name.startsWith('wing')),
+    );
+    expect(winged).toEqual(expect.arrayContaining(['angel', 'gargoyle', 'dragon']));
+    for (const kind of winged) {
+      for (const seed of SEEDS) {
+        const slots = composeStatue(kind, { condition: 'kept' }, seed).parts.map((p) => p.slot);
+        const wings = slots.filter((slot) => slot.startsWith('wing'));
+        expect(wings.length).toBeGreaterThan(0);
+        expect(slots.slice(-wings.length)).toEqual(wings);
+      }
+    }
+  });
+
   it.each(STATUES)(
     'fills the slots of a kept %s, in drawing order, with nothing fallen',
     (kind) => {

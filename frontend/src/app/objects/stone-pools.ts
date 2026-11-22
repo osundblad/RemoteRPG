@@ -62,9 +62,20 @@ const CONCRETE = '#a7a39b';
 const RIM_WIDTHS: Record<string, number> = { narrow: 0.18, medium: 0.3, wide: 0.45 };
 const waterOf = (s: Settings) =>
   text(s, 'water') in POOL_WATERS ? POOL_WATERS[text(s, 'water')] : POOL_WATERS['clear'];
-/** The fountain's statue: a figure standing up, an angel for anything else. */
-const fountainFigureOf = (s: Settings) =>
-  FIGURES[text(s, 'figure')]?.standing ? text(s, 'figure') : 'angel';
+/** The figures standing up, the only ones that make a fountain (a bust or a face lying flat does not). */
+const STANDING_FIGURES = Object.keys(FIGURES).filter((figure) => FIGURES[figure].standing);
+
+/**
+ * The fountain's statue: the figure chosen, when it is one standing up; otherwise (any, at random) one of those the
+ * design picks, from a stream of its own so the rest of the design stays as the seed makes it.
+ */
+export function fountainFigureOf(s: Settings, seed: number): string {
+  const chosen = text(s, 'figure');
+  if (FIGURES[chosen]?.standing) {
+    return chosen;
+  }
+  return STANDING_FIGURES[Math.floor(random(seed ^ 0x2c1b3c6d)() * STANDING_FIGURES.length)];
+}
 const fountainOf = (s: Settings) =>
   ['spout', 'tiered', 'statue'].includes(text(s, 'fountain')) ? text(s, 'fountain') : 'none';
 const conditionOf = (s: Settings) =>
@@ -138,9 +149,10 @@ export const STONE_POOLS: ObjectGenerator = {
       label: 'Statue',
       type: 'select',
       // Only figures standing up: a bust or a face lying flat makes no fountain.
-      options: Object.entries(FIGURES)
-        .filter(([, f]) => f.standing)
-        .map(([value, f]) => ({ value, label: f.label })),
+      options: [
+        { value: 'any', label: 'Any, at random' },
+        ...STANDING_FIGURES.map((value) => ({ value, label: FIGURES[value].label })),
+      ],
       showIf: (s) => fountainOf(s) === 'statue',
     },
     { key: 'condition', label: 'Condition', type: 'select', options: CONDITION_OPTIONS },
@@ -160,7 +172,7 @@ export const STONE_POOLS: ObjectGenerator = {
     stone: 'granite',
     water: 'clear',
     fountain: 'none',
-    figure: 'angel',
+    figure: 'any',
     condition: 'kept',
     coins: false,
   },
@@ -245,7 +257,7 @@ export const STONE_POOLS: ObjectGenerator = {
 
     const fountain = fountainOf(settings);
     if (fountain !== 'none') {
-      drawFountain(pool, inner, fountain, fountainFigureOf(settings));
+      drawFountain(pool, inner, fountain, fountainFigureOf(settings, seed));
     }
     if (pool.condition === 'ruined') {
       rubble(pool, inner);

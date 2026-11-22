@@ -478,7 +478,7 @@ function weathering(
 /**
  * A statue put together from parts (see statue-templates.ts), facing down: the parts are drawn in grey, then the whole
  * statue is tinted to its material and, when weathered or broken, mottled with moss, verdigris or tarnish. A broken one
- * also has cracks. Without an offscreen canvas (tests) the parts are drawn untinted, straight onto the picture.
+ * also has cracks, and the pieces broken off it are drawn after the rest. Without an offscreen canvas (tests) the parts are drawn untinted, straight onto the picture.
  */
 export function drawStatue(ctx: CanvasRenderingContext2D, s: StatueDrawing): void {
   const scale = s.u / FIGURE_UNITS;
@@ -488,7 +488,8 @@ export function drawStatue(ctx: CanvasRenderingContext2D, s: StatueDrawing): voi
     { settings: { weapon: s.weapon ?? 'any' }, condition: s.condition, bound: reach / scale },
     s.seed,
   );
-  const placed = [...composition.fallen, ...composition.parts];
+  // The pieces lying about last: they lie on the ground, over the plinth's shadow, never under the statue's parts.
+  const placed = [...composition.parts, ...composition.fallen];
   const width = ctx.canvas.width;
   const height = ctx.canvas.height;
   const toPicture: Matrix = [

@@ -848,7 +848,8 @@ stores nothing on the server. Its settings and the set being made are remembered
     fallen head or helmet, a hand, a foot, a forearm and rubble); stone, marble, bronze or gold; on a square or round
     plinth, with or without a bronze plaque at the front, or none; size; optionally blocking vision. They are put
     together from drawn parts (bodies, heads, arms, weapons, wings, tails) varied a little by each design. A
-    fountain's statue is one of the figures standing up.
+    fountain's statue is one of the figures standing up: the one chosen, or (by default) any of them, as the design
+    picks.
   - **Buildings:** a cottage, house or hall (by its size) with wooden, stone or timber-framed walls and a roof of
     thatch, wooden shingles, slate or clay tiles; 0 to 4 chimneys (at the gable ends first, then on the long walls);
     seen from outside (blocking vision; smoke from the chimneys, snow on the roof), inside without the roof (floor,
