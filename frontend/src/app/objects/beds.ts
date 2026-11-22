@@ -90,6 +90,8 @@ export interface Bed extends PartLook {
   furSize: number;
   /** How much its picture is grown each way past the bed, for a fur reaching past it (see furPad), in pixels. */
   pad?: number;
+  /** How thick and fluffy the blanket's pile is, from 0 (a flat weave) to 1 (thick wool). */
+  pile?: number;
   /** A four-poster's canopy frame between its posts. */
   canopy: boolean;
   /** From made (0) to messy (1). */
@@ -472,6 +474,7 @@ export function bedParts(b: Bed): Part[] {
           rumple: 0.25 + 0.6 * m,
           crumple: crumpled,
           fold: blanketFold,
+          pile: b.pile || undefined,
           pattern: {
             pattern: b.pattern,
             color: b.patternColor,

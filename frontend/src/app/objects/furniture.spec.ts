@@ -890,4 +890,50 @@ describe('a messy cloth', () => {
       expect(blur({ lies: 'heap' })).toBeCloseTo(blur({}) * 4, 6);
     });
   });
+
+  describe('fluffy', () => {
+    it("frays its edge into fibres: more of its outline's pixels partly there", () => {
+      const fraying = (pile: number) => {
+        const c = blanket({ pile, crumple: 0 });
+        const p = carpetPixels(c, c.width, c.height);
+        let partly = 0;
+        for (let k = 3; k < p.length; k += 4) {
+          partly += p[k] > 10 && p[k] < 245 ? 1 : 0;
+        }
+        return partly;
+      };
+      expect(fraying(1)).toBeGreaterThan(fraying(0) * 2);
+      expect(fraying(0.5)).toBeGreaterThan(fraying(0));
+    });
+
+    it('softens its folds and the light on them', () => {
+      for (const seed of [3, 5, 8]) {
+        const spread = (pile: number) => {
+          const values = pixelsOf(blanket({ crumple: 0.8, pile, seed }));
+          return share(values, 0.95).bright - share(values, 0.05).bright;
+        };
+        expect(spread(1), `seed ${seed}`).toBeLessThan(spread(0) * 0.85);
+      }
+    });
+
+    it('is a flat weave as before with no pile; carpets and blankets have the slider', () => {
+      expect(carpetPixels(blanket({ pile: 0 }), 68, 86)).toEqual(carpetPixels(blanket(), 68, 86));
+      expect(FURNITURE.fields.find((f) => f.key === 'pile')).toMatchObject({
+        type: 'slider',
+        bottom: 'Flat-woven',
+        top: 'Fluffy',
+      });
+      expect(FURNITURE.defaults['pile']).toBe(0);
+      const shown = (kind: string, more: Settings = {}) => {
+        const field = FURNITURE.fields.find((f) => f.key === 'pile')!;
+        return field.showIf!({ ...FURNITURE.defaults, kind, ...more });
+      };
+      expect(shown('carpet')).toBe(true);
+      expect(shown('doubleBed')).toBe(true);
+      expect(shown('doubleBed', { blanketPattern: 'none' })).toBe(false);
+      expect(shown('chair')).toBe(false);
+      expect(carpet({ pile: 0.6 }).pile).toBe(0.6);
+      expect(carpet().pile).toBeUndefined();
+    });
+  });
 });

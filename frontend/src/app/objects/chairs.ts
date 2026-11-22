@@ -178,6 +178,8 @@ export interface Part {
   crumple?: number;
   /** For cloth: turned back along a line, in its own box's pixels (see {@link Fold}). */
   fold?: Fold;
+  /** For cloth: how thick and fluffy its pile is, from 0 to 1 (see {@link Carpet.pile}). */
+  pile?: number;
   /** For straw and fur: its straws or hairs, each from a point to a point, bent at another on the way now and then. */
   strands?: Strand[];
   /** Moved and turned about {@code pivot}, as a broken part lies. */
@@ -1149,6 +1151,7 @@ export function cushionOf(c: PartLook, part: Part, index: number): Carpet {
     puff: part.puff ?? 0.6,
     crumple: part.crumple,
     fold: part.fold,
+    pile: part.pile,
     seed: (c.seed + index * 7919) >>> 0,
   };
 }

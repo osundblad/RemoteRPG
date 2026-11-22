@@ -922,7 +922,8 @@ stores nothing on the server. Its settings and the set being made are remembered
     Rectangular or round (width and length in squares; a round one's width is its size), its outline uneven, more so
     towards **Worn** on the **Edges** slider; **Unevenness** from **Flat** to **Rumpled** (past half way crumpled in
     deep folds, shaded in their hollows, its edge gathered); **Grain** from **Smooth**
-    (fine cloth) to **Coarse** (a rough weave). **Lies** says how it lies: **Flat**; **Corner turned over** (a corner,
+    (fine cloth) to **Coarse** (a rough weave); **Pile** from **Flat-woven** to **Fluffy** (thick wool: softer folds,
+    a soft fluff for its weave, gentler light, its edge fraying into fibres; a bed's blanket has it too). **Lies** says how it lies: **Flat**; **Corner turned over** (a corner,
     or a round one's edge, folded back over it, its underside a little darker with the pattern showing through, its
     fringe turned over with it, a shadow by the flap's edge); or **Thrown in a heap** (the carpet, half as large again
     as its width and length, folded over itself until it lies within them: layers face up and face down, its border

@@ -419,6 +419,17 @@ export const FURNITURE: ObjectGenerator = {
       showIf: isCarpet,
     },
     {
+      key: 'pile',
+      label: 'Pile',
+      title: 'From a thin, flat weave to thick, fluffy wool',
+      type: 'slider',
+      min: 0,
+      max: 1,
+      bottom: 'Flat-woven',
+      top: 'Fluffy',
+      showIf: (s) => isCarpet(s) || hasBlanket(s),
+    },
+    {
       key: 'messiness',
       label: 'Messiness',
       title:
@@ -493,6 +504,7 @@ export const FURNITURE: ObjectGenerator = {
     canopy: true,
     messiness: 0.2,
     lies: 'flat',
+    pile: 0,
   },
 
   /** Picking a kind gives it its own size: a carpet of three by five squares, a chair of a little over half a square. */
@@ -594,6 +606,7 @@ export function carpetOf(settings: Settings, seed: number): Carpet {
     // As it lies: a corner turned over, or thrown in a heap.
     fold: lies === 'corner' ? cornerFold(round, width, height, seed) : undefined,
     heap: lies === 'heap' || undefined,
+    pile: n('pile') || undefined,
     seed,
   };
 }
@@ -689,6 +702,7 @@ export function bedOf(settings: Settings, seed: number): Bed {
     width: n('width') * PX_PER_SQUARE,
     height: n('length') * PX_PER_SQUARE,
     pad: bedPadOf(settings, kind),
+    pile: n('pile'),
     material: material.color,
     stone: materialKey === 'stone',
     gilt: materialKey === 'gilt',

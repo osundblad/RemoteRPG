@@ -637,6 +637,19 @@ describe('beds', () => {
     expect(FUR_LARGEST).toBe(2.4);
   });
 
+  it('gives the blanket its pile, and no other cloth of the bed', () => {
+    const parts = bedParts(bed('doubleBed', { pile: 0.7, sheet: true, messiness: 0.5 }));
+    const blanket = parts.find((p) => p.group === 'blanket' && p.pattern)!;
+    expect(blanket.pile).toBe(0.7);
+    expect(parts.filter((p) => p.material === 'cloth' && p !== blanket).every((p) => !p.pile)).toBe(
+      true,
+    );
+    const flat = bedParts(bed('doubleBed', { pile: 0 })).find(
+      (p) => p.group === 'blanket' && p.pattern,
+    )!;
+    expect(flat.pile).toBeUndefined();
+  });
+
   it('grows its picture round the bed for a fur, and draws the bed within it', () => {
     const settings = (kind: BedKind, more: Settings) => settingsOf(kind, { fur: true, ...more });
     const grown = FURNITURE.spec(settings('doubleBed', {}));

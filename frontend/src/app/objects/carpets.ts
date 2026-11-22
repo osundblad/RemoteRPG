@@ -100,6 +100,11 @@ export interface Carpet {
    * below; crumpled at least half way, and casting a longer shadow.
    */
   heap?: boolean;
+  /**
+   * How thick and fluffy its pile is, from 0 (a flat weave) to 1 (thick wool): its folds and creases softer, its weave
+   * a soft fluff, the light on it gentler with a faint sheen on its slopes, and its edge fraying into fibres.
+   */
+  pile?: number;
   seed: number;
 }
 
@@ -560,7 +565,7 @@ export function carpetBody(c: Carpet): CarpetBody {
   const fringe = c.fringe ? short * 0.075 : 0;
   const fringeAcross = c.width >= c.height;
   // Room for the outline's wobble, and for a crumpled cloth's edge pushed out at its folds.
-  const margin = wobble * 1.6 + 1 + crumpleOf(c) * short * 0.035;
+  const margin = wobble * 1.6 + 1 + crumpleOf(c) * short * 0.035 + (c.pile ?? 0) * 4;
   return {
     cx: c.width / 2,
     cy: c.height / 2,
@@ -750,6 +755,11 @@ function surfaceAt(c: Carpet, body: CarpetBody, x: number, y: number, out: Surfa
       (perlin(x, y, 1.4 + 1.6 * c.grain, c.seed + 19) * 0.25 +
         (hash(Math.floor(x), Math.floor(y), c.seed + 23) / 4294967296 - 0.5) * 0.18) *
       (c.grain * 2);
+    const pile = c.pile ?? 0;
+    if (pile > 0) {
+      // A thick pile: the weave lost in a soft fluff.
+      fine = fine * (1 - 0.8 * pile) + pile * 0.35 * perlin(x, y, 1.6, c.seed + 97);
+    }
   }
   let shape = swollen + (swell - crease * 0.18) * c.unevenness * short * 0.012;
   if (crumple > 0) {
@@ -939,6 +949,14 @@ export function carpetPixels(c: Carpet, w: number, h: number): Uint8ClampedArray
   const deep = crumpleOf(c) > 0 || !!fold;
   const hollows = deep ? hollowsOf(height, blurOf(height, w, h, around)) : null;
   const hollowDepth = short * 0.035;
+  // A thick pile: lit as if its folds and creases were softer, the light gentler on it.
+  const pile = c.pile ?? 0;
+  const soft = Math.max(1, Math.round((2 + 4 * pile) * k));
+  const lighted =
+    pile > 0
+      ? blurOf(height, w, h, soft).map((b, at) => height[at] + (b - height[at]) * 0.6 * pile)
+      : height;
+  const contrast = 1.4 - 0.6 * pile;
 
   const main = channels(c.main);
   const patternColor = channels(c.patternColor);
@@ -987,6 +1005,7 @@ export function carpetPixels(c: Carpet, w: number, h: number): Uint8ClampedArray
     at: number,
     lit: number,
     hollow: number,
+    velvet = 0,
   ): number[] => {
     let rgb = own;
     let seam = 0;
@@ -1050,7 +1069,7 @@ export function carpetPixels(c: Carpet, w: number, h: number): Uint8ClampedArray
     }
     // Matte: the light changes the color only a little, and never past white.
     const shade =
-      (0.92 + (deep ? softLight((lit - 1) * 1.4) : (lit - 1) * 1.4) + fade) *
+      (0.92 + (deep ? softLight((lit - 1) * contrast) : (lit - 1) * contrast) + fade + velvet) *
       (1 - hem * 0.32) *
       (1 - Math.min(1, seam) * 0.18) *
       hollow;
@@ -1063,14 +1082,22 @@ export function carpetPixels(c: Carpet, w: number, h: number): Uint8ClampedArray
       const x = (i + 0.5) / k;
       const y = (j + 0.5) / k;
       // Antialiased by a pixel of the picture; a cloth turned back is cut at its fold, its flap lying over it.
-      const cover = clamp01((cut ? cut[at] : depth[at]) * k + 0.5);
-      const over = flaps ? clamp01(flaps[at] * k + 0.5) : 0;
+      // A thick pile's edge frays into fibres: softer, and uneven from pixel to pixel.
+      const fuzz =
+        pile > 0
+          ? pile *
+            1.5 *
+            (perlin(x, y, 1.3, c.seed + 99) + (hash(i, j, c.seed + 101) / 4294967296 - 0.5) * 1.2)
+          : 0;
+      const frayed = 1 + 2.5 * pile;
+      const cover = clamp01((((cut ? cut[at] : depth[at]) + fuzz) * k) / frayed + 0.5);
+      const over = flaps ? clamp01(((flaps[at] + fuzz) * k) / frayed + 0.5) : 0;
       if (cover <= 0 && over <= 0) {
         continue;
       }
       // The slope of the height field gives the light.
-      const hx = height[j * w + Math.min(w - 1, i + 1)] - height[j * w + Math.max(0, i - 1)];
-      const hy = height[Math.min(h - 1, j + 1) * w + i] - height[Math.max(0, j - 1) * w + i];
+      const hx = lighted[j * w + Math.min(w - 1, i + 1)] - lighted[j * w + Math.max(0, i - 1)];
+      const hy = lighted[Math.min(h - 1, j + 1) * w + i] - lighted[Math.max(0, j - 1) * w + i];
       let nx = -hx * k * 0.5;
       let ny = -hy * k * 0.5;
       let nz = 1;
@@ -1079,6 +1106,8 @@ export function carpetPixels(c: Carpet, w: number, h: number): Uint8ClampedArray
       ny /= len;
       nz /= len;
       const lit = (nx * LIGHT[0] + ny * LIGHT[1] + nz * LIGHT[2]) / flat;
+      // A pile's fibres catch the light on its slopes.
+      const velvet = pile > 0 ? pile * 0.12 * (1 - nz) : 0;
       // Darker in a deep fold's hollow.
       const hollow = hollows ? 1 - (heap ? 0.2 : 0.35) * clamp01(hollows[at] / hollowDepth) : 1;
       // Its color where it lies on the carpet (in a heap, where on the flat carpet, face up or down).
@@ -1094,6 +1123,7 @@ export function carpetPixels(c: Carpet, w: number, h: number): Uint8ClampedArray
               at,
               lit,
               hollow,
+              velvet,
             )
           : null;
       if (rgb && stacks) {
@@ -1113,7 +1143,17 @@ export function carpetPixels(c: Carpet, w: number, h: number): Uint8ClampedArray
           rgb = rgb.map((v) => v * (1 - 0.35 * shadow));
         }
         if (over > 0) {
-          const top = clothColor(undersideMain, undersidePattern, flaps[at], x, y, at, lit, hollow);
+          const top = clothColor(
+            undersideMain,
+            undersidePattern,
+            flaps[at],
+            x,
+            y,
+            at,
+            lit,
+            hollow,
+            velvet,
+          );
           alpha = over + cover * (1 - over);
           const under = rgb;
           rgb = under
