@@ -827,8 +827,11 @@ stores nothing on the server. Its settings and the set being made are remembered
     from design to design), of small stones in courses, or of concrete cast in one piece; narrow, medium or wide;
     granite, sandstone, marble, basalt or red brick; clear or murky water, or dry; a fountain (a spout, tiered bowls
     or a statue); coins in the water.
-  - **Tables:** rectangular or round (its planks run any way), the wood, a cloth, plates, mugs and a candle on top,
-    and chairs round it (within its size, for tables at least a square across).
+  - **Tables:** rectangular or round (its planks run any way, their width differing from design to design), the
+    wood, a cloth; plates with food and cutlery on or beside them and mugs, some of them not full; lighting: candles
+    (from one to one a square), lanterns (one for every two squares) or a chandelier over the middle; and chairs round
+    it, outside its width and depth (the object grows to make room), some pushed in under it, most of them when
+    nothing is on the table.
   - **Statues**, seen from above and facing down: figures standing up (a warrior with a sword, spear, mace or axe,
     chosen or at random, and a kite or round shield; a knight resting on a greatsword; a mage with a staff; a priest
     with a book; a king with crown and sceptre; an angel), a bust, a giant face or hooded face lying flat (sometimes
