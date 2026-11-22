@@ -13,6 +13,7 @@ import {
 } from './object-generator';
 import { mottle, softInk, withCastShadow } from './realism';
 import { Carpet, CarpetPattern, CLOTH, drawCarpet } from './carpets';
+import { Chair, drawChair as drawWoodenChair } from './chairs';
 
 /**
  * Wooden tables seen from above: planks with grain and knots, and perhaps a cloth, plates with food and cutlery, mugs,
@@ -221,8 +222,9 @@ export const TABLES: ObjectGenerator = {
     const rand = random(seed);
     const wood = TABLES.spec(settings).color;
     // Every chair and bench first, so the top covers those pushed in under it.
+    const chair = tableChair(wood, numberSetting(TABLES, 'messiness', settings), seed);
     for (const seat of layout.seats) {
-      drawChair(ctx, seat, wood, ink);
+      drawChair(ctx, seat, chair, wood);
     }
     for (const bench of layout.benches) {
       drawBench(ctx, bench, wood, ink);
@@ -277,6 +279,17 @@ export const TABLES: ObjectGenerator = {
     if (layout.tableCloth) {
       const { carpet, x, y } = layout.tableCloth;
       drawCarpet(ctx, carpet, x, y);
+    }
+    // Stains on the top or its cloth, under the dishes: multiplied in, so always darker than what they are on.
+    if (layout.stains.length) {
+      ctx.save();
+      outline();
+      ctx.clip();
+      ctx.globalCompositeOperation = 'multiply';
+      for (const stain of layout.stains) {
+        drawStain(ctx, stain);
+      }
+      ctx.restore();
     }
     // The dishes, then the lights, whose glow falls over them; a chandelier hangs over everything.
     for (const thing of layout.things) {
@@ -408,6 +421,75 @@ export interface TableLayout {
   /** The candles or lanterns, then the dishes. */
   things: Thing[];
   chandelier: Chandelier | null;
+  /** Stains on the top (on its cloth, if it has one), darker than whatever they are on. */
+  stains: Stain[];
+}
+
+/** A stain on a table: a soft blot round (x, y), r across, squashed and turned, of something spilt. */
+export interface Stain {
+  x: number;
+  y: number;
+  r: number;
+  /** How much shorter it is one way than the other (1: round), and which way that is, in radians. */
+  squash: number;
+  turn: number;
+  /** What was spilt, as its color: multiplied into what it is on, so always darker. */
+  color: string;
+}
+
+/** What may be spilt on a table: wine, grease, ale and soup, as stains. */
+export const STAIN_COLORS = ['#7a3040', '#8a6a48', '#a8823a', '#7a6a3a'];
+
+/** The most stains a table has, the messiest. */
+const MOST_STAINS = 6;
+
+/**
+ * The chance that a table this messy is stained: none up to 0.4, a small risk just past it, growing to four in five at
+ * the messiest.
+ */
+export function stainChance(mess: number): number {
+  return mess <= 0.4 ? 0 : 0.8 * ((mess - 0.4) / 0.6) ** 1.5;
+}
+
+/**
+ * A table's stains, if it is stained: from one to more the messier (up to six), anywhere on the top, each its own size,
+ * shape and spill. Every table draws the same numbers whatever the messiness (from a stream of its own, so the rest of
+ * the design is as the seed makes it), so the slider adds stains where they would be, rather than moving them.
+ */
+export function tableStains(
+  mess: number,
+  round: boolean,
+  top: { x: number; y: number; w: number; h: number },
+  seed: number,
+): Stain[] {
+  const rand = random(seed ^ 0x1b873593);
+  const stained = rand() < stainChance(mess);
+  const count = 1 + Math.floor(rand() * (1 + (MOST_STAINS - 1) * Math.max(0, (mess - 0.4) / 0.6)));
+  const size = Math.min(top.w, top.h);
+  const all: Stain[] = Array.from({ length: MOST_STAINS }, () => {
+    const r = size * between(rand, 0.04, 0.1);
+    let x: number;
+    let y: number;
+    if (round) {
+      // Within the disc, clear of its edge.
+      const a = rand() * Math.PI * 2;
+      const d = Math.sqrt(rand()) * (top.w / 2 - r);
+      x = top.x + top.w / 2 + Math.cos(a) * d;
+      y = top.y + top.h / 2 + Math.sin(a) * d;
+    } else {
+      x = top.x + r + rand() * (top.w - 2 * r);
+      y = top.y + r + rand() * (top.h - 2 * r);
+    }
+    return {
+      x,
+      y,
+      r,
+      squash: between(rand, 0.55, 1),
+      turn: rand() * Math.PI,
+      color: STAIN_COLORS[Math.floor(rand() * STAIN_COLORS.length)],
+    };
+  });
+  return stained ? all.slice(0, Math.min(MOST_STAINS, count)) : [];
 }
 
 /** What can be in a bowl: stew, porridge, a red soup and a green one. */
@@ -647,6 +729,7 @@ export function tableLayout(settings: Settings, seed: number): TableLayout {
     benches,
     things,
     chandelier,
+    stains: tableStains(mess, round, top, seed),
   };
 }
 
@@ -1057,41 +1140,73 @@ function planks(
   }
 }
 
-/** A chair from above: standing, the seat with the back on the side away from the table; or knocked over, or broken. */
-function drawChair(ctx: CanvasRenderingContext2D, seat: Seat, wood: string, ink: number): void {
+/**
+ * The chairs at a table, all alike: wooden chairs (see chairs.ts) of the table's wood, their backs slats, spindles or a
+ * solid rail as the design rolls, scuffed a little the messier the table.
+ */
+export function tableChair(wood: string, mess: number, seed: number): Chair {
+  const rand = random(seed ^ 0x2c1b3c6d);
+  const backs: Chair['back'][] = ['slats', 'spindles', 'solid'];
+  const d = CHAIR * PX_PER_SQUARE;
+  return {
+    kind: 'chair',
+    round: false,
+    width: d,
+    height: d,
+    material: wood,
+    stone: false,
+    gilt: false,
+    paint: null,
+    back: backs[Math.floor(rand() * backs.length)],
+    bend: rand(),
+    cushion: false,
+    cover: 'none',
+    cloth: CLOTH['red'].color,
+    grain: 0.5,
+    trim: false,
+    ornaments: false,
+    steps: 0,
+    wear: mess * 0.3,
+    seed,
+  };
+}
+
+/**
+ * A chair from above, as the chairs of the Furniture tab are drawn, facing the table (its back on the side away from
+ * it): standing or pushed in, or broken (its back snapped off and pushed aside, as a chair nearly broken is); or
+ * knocked over, lying on its side.
+ */
+function drawChair(ctx: CanvasRenderingContext2D, seat: Seat, chair: Chair, wood: string): void {
   if (seat.state === 'fallen') {
     drawFallenChair(ctx, seat, wood);
     return;
   }
-  if (seat.state === 'broken') {
-    drawBrokenChair(ctx, seat, wood, ink);
-    return;
-  }
-  const depth = CHAIR * PX_PER_SQUARE;
-  const half = depth * 0.45;
+  const d = chair.width;
   ctx.save();
   ctx.translate(seat.x, seat.y);
-  ctx.rotate(seat.facing);
-  // The chair's soft shadow; shadow offsets ignore the rotation, so it falls to the bottom right anyway.
-  ctx.save();
-  ctx.shadowColor = 'rgba(20, 28, 40, 0.4)';
-  ctx.shadowBlur = depth * 0.12;
-  ctx.shadowOffsetX = depth * 0.12;
-  ctx.shadowOffsetY = depth * 0.16;
-  ctx.beginPath();
-  ctx.roundRect(-half, -half, half * 2, half * 2, half * 0.25);
-  ctx.fillStyle = shade(wood, -0.2);
-  ctx.fill();
+  // A chair is drawn with its back at the top and its front at the bottom: its front turned towards the table.
+  ctx.rotate(seat.facing - Math.PI / 2);
+  ctx.translate(-d / 2, -d / 2);
+  drawWoodenChair(ctx, {
+    ...chair,
+    wear: seat.state === 'broken' ? 1 : chair.wear,
+    seed: seat.seed,
+  });
   ctx.restore();
-  ctx.strokeStyle = softInk(shade(wood, -0.65), 0.5);
-  ctx.lineWidth = ink * 0.5;
-  ctx.stroke();
+}
+
+/** A stain: a soft blot, darkest in its middle and at a ring near its edge (where a spill dries), fading out. */
+function drawStain(ctx: CanvasRenderingContext2D, stain: Stain): void {
+  const { x, y, r } = stain;
+  const blot = ctx.createRadialGradient(x, y, r * 0.05, x, y, r);
+  blot.addColorStop(0, rgba(stain.color, 0.45));
+  blot.addColorStop(0.6, rgba(stain.color, 0.3));
+  blot.addColorStop(0.85, rgba(stain.color, 0.45));
+  blot.addColorStop(1, rgba(stain.color, 0));
   ctx.beginPath();
-  ctx.roundRect(-half - depth * 0.08, -half, depth * 0.16, half * 2, depth * 0.05);
-  ctx.fillStyle = shade(wood, -0.35);
+  ctx.ellipse(x, y, r, r * stain.squash, stain.turn, 0, Math.PI * 2);
+  ctx.fillStyle = blot;
   ctx.fill();
-  ctx.stroke();
-  ctx.restore();
 }
 
 /** A bench from above: a seat of two planks along the table's edge, with a batten across near each end. */
@@ -1161,70 +1276,6 @@ function drawFallenChair(ctx: CanvasRenderingContext2D, seat: Seat, wood: string
     bar(ctx, p(0, 0.35 * d), p(0.7 * d, 0.35 * d), d * 0.1, shade(wood, -0.3));
     bar(ctx, p(0.45 * d, -0.35 * d), p(0.45 * d, 0.35 * d), d * 0.05, shade(wood, -0.3));
   });
-  ctx.restore();
-}
-
-/** A chair broken to pieces: the seat split from the rest, the back in two, a leg or two, and splinters. */
-function drawBrokenChair(
-  ctx: CanvasRenderingContext2D,
-  seat: Seat,
-  wood: string,
-  ink: number,
-): void {
-  const d = CHAIR * PX_PER_SQUARE;
-  const rand = random(seat.seed);
-  const base = seat.facing + Math.PI / 2;
-  // u along the edge, v across it.
-  const p = turned(seat.x, seat.y, base);
-  /** A piece's own turned coordinates, its middle at (u, v), turned by {@code turn} more. */
-  const piece = (u: number, v: number, turn: number) => turned(...p(u, v), base + turn);
-  ctx.save();
-  ctx.lineCap = 'round';
-  const seatAt = piece(
-    between(rand, -0.25, 0.25) * d,
-    between(rand, -0.06, 0.06) * d,
-    between(rand, -0.6, 0.6),
-  );
-  withCastShadow(ctx, d * 0.1, () => {
-    ctx.beginPath();
-    turnedRect(ctx, seatAt, -0.38 * d, -0.38 * d, 0.38 * d, 0.38 * d);
-    ctx.fillStyle = shade(wood, -0.2);
-    ctx.fill();
-  });
-  ctx.strokeStyle = softInk(shade(wood, -0.65), 0.5);
-  ctx.lineWidth = ink * 0.5;
-  ctx.stroke();
-  // The crack across the seat.
-  ctx.beginPath();
-  ctx.moveTo(...seatAt(-0.1 * d, -0.38 * d));
-  ctx.lineTo(...seatAt(0.06 * d, -0.05 * d));
-  ctx.lineTo(...seatAt(-0.04 * d, 0.38 * d));
-  ctx.strokeStyle = softInk(shade(wood, -0.7), 0.8);
-  ctx.stroke();
-  withCastShadow(ctx, d * 0.08, () => {
-    for (const side of [-1, 1]) {
-      const half = piece(side * 0.5 * d, between(rand, -0.2, 0) * d, between(rand, -0.8, 0.8));
-      bar(ctx, half(-0.22 * d, 0), half(0.22 * d, 0), d * 0.14, shade(wood, -0.35));
-    }
-    for (let i = 0, legs = wholeBetween(rand, 1, 2); i < legs; i++) {
-      const leg = piece(
-        between(rand, -0.7, 0.7) * d,
-        between(rand, -0.2, 0.2) * d,
-        rand() * Math.PI,
-      );
-      bar(ctx, leg(-0.25 * d, 0), leg(0.25 * d, 0), d * 0.08, shade(wood, -0.3));
-    }
-  });
-  ctx.lineWidth = Math.max(1, ink * 0.4);
-  for (let i = 0, splinters = wholeBetween(rand, 3, 5); i < splinters; i++) {
-    const splinter = piece(
-      between(rand, -0.6, 0.6) * d,
-      between(rand, -0.3, 0.3) * d,
-      rand() * Math.PI,
-    );
-    const half = between(rand, 0.04, 0.08) * d;
-    bar(ctx, splinter(-half, 0), splinter(half, 0), Math.max(1, ink * 0.4), shade(wood, 0.1));
-  }
   ctx.restore();
 }
 

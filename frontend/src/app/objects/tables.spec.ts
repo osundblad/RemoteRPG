@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { random } from './noise';
-import { PX_PER_SQUARE, Settings, shade } from './object-generator';
+import { channels, PX_PER_SQUARE, Settings, shade } from './object-generator';
 import {
   clothPatternChance,
   benchRuns,
@@ -13,11 +13,15 @@ import {
   plankCount,
   plateColor,
   TableLayout,
+  STAIN_COLORS,
+  stainChance,
   TABLES,
+  tableChair,
   tableLayout,
   tablePlaces,
   Thing,
 } from './tables';
+import { chairParts } from './chairs';
 import { pathPoints, recordingContext } from '../../testing/recording-context';
 
 const SEEDS = Array.from({ length: 200 }, (_, i) => i * 7919 + 1);
@@ -147,6 +151,32 @@ describe('table chairs', () => {
     );
     expect(turns).toHaveLength(seats.length + benches.length);
     expect(Math.max(...turns)).toBeLessThan(firstPlank);
+  });
+
+  it("are the Furniture tab's wooden chairs, all alike, of the table's wood, each turned to face the table", () => {
+    const settings = table({ width: 3, height: 2, chairs: true, messiness: 0.3 });
+    const wood = TABLES.spec(settings).color;
+    const chair = tableChair(wood, 0.3, 4);
+    expect(chair).toMatchObject({ kind: 'chair', material: wood, paint: null, cushion: false });
+    expect(chair.wear).toBeCloseTo(0.09, 9);
+    expect(chair.width).toBe(0.3 * PX_PER_SQUARE);
+    // Their backs come with the design.
+    expect(new Set(SEEDS.slice(0, 40).map((seed) => tableChair(wood, 0, seed).back))).toEqual(
+      new Set(['slats', 'spindles', 'solid']),
+    );
+    const { ctx, calls } = recordingContext(3.6 * PX_PER_SQUARE, 2.6 * PX_PER_SQUARE);
+    TABLES.draw(ctx, settings, 4);
+    const turns = calls.filter((c) => c.name === 'rotate').map((c) => c.args[0] as number);
+    // Drawn with its back at the top: turned a quarter less than the way it faces.
+    for (const seat of tableLayout(settings, 4).seats.filter((s) => s.state !== 'fallen')) {
+      expect(turns.some((t) => Math.abs(t - (seat.facing - Math.PI / 2)) < 1e-9)).toBe(true);
+    }
+  });
+
+  it('breaks a broken chair as a chair nearly broken is: parts snapped off and lying aside', () => {
+    const chair = tableChair('#a8743f', 1, 7);
+    expect(chairParts(chair).some((p) => p.move)).toBe(false);
+    expect(chairParts({ ...chair, wear: 1 }).some((p) => p.move)).toBe(true);
   });
 });
 
@@ -587,6 +617,96 @@ describe('table messiness', () => {
       expect(share('fallen')).toBeGreaterThan(0.1);
       expect(share('broken')).toBeGreaterThan(0.08);
       expect(share('standing') + share('pushed')).toBeGreaterThan(0.5);
+    });
+
+    it('stains a table only past 0.4, a small risk at first, four in five at the messiest; more stains the messier', () => {
+      const stainedShare = (messiness: number) =>
+        SEEDS.filter((seed) => tableLayout(table({ messiness }), seed).stains.length > 0).length /
+        SEEDS.length;
+      expect(stainedShare(0)).toBe(0);
+      expect(stainedShare(0.4)).toBe(0);
+      expect(stainedShare(0.5)).toBeGreaterThan(0);
+      expect(stainedShare(0.5)).toBeLessThan(0.15);
+      expect(stainedShare(1)).toBeGreaterThan(0.7);
+      expect(stainedShare(1)).toBeLessThan(0.9);
+      expect(stainChance(1)).toBeCloseTo(0.8, 9);
+      const count = (messiness: number) =>
+        SEEDS.reduce(
+          (sum, seed) => sum + tableLayout(table({ messiness }), seed).stains.length,
+          0,
+        ) /
+        Math.max(
+          1,
+          SEEDS.filter((seed) => tableLayout(table({ messiness }), seed).stains.length > 0).length,
+        );
+      expect(count(1)).toBeGreaterThan(count(0.6));
+      expect(
+        Math.max(...SEEDS.map((seed) => tableLayout(table({ messiness: 1 }), seed).stains.length)),
+      ).toBeLessThanOrEqual(6);
+    });
+
+    it('keeps its stains on the top, where they are as the slider moves', () => {
+      for (const shape of ['rectangle', 'round']) {
+        for (const seed of SEEDS.slice(0, 60)) {
+          const layout = tableLayout(
+            table({ shape, width: 2, height: 2, messiness: 1, chairs: true }),
+            seed,
+          );
+          const { top } = layout;
+          for (const stain of layout.stains) {
+            if (shape === 'round') {
+              const off = Math.hypot(stain.x - top.x - top.w / 2, stain.y - top.y - top.h / 2);
+              expect(off + stain.r).toBeLessThanOrEqual(top.w / 2 + 1e-9);
+            } else {
+              expect(stain.x - stain.r).toBeGreaterThanOrEqual(top.x - 1e-9);
+              expect(stain.x + stain.r).toBeLessThanOrEqual(top.x + top.w + 1e-9);
+              expect(stain.y - stain.r).toBeGreaterThanOrEqual(top.y - 1e-9);
+              expect(stain.y + stain.r).toBeLessThanOrEqual(top.y + top.h + 1e-9);
+            }
+          }
+          // Messier, the stains it had are still there, as they were.
+          const fewer = tableLayout(
+            table({ shape, width: 2, height: 2, messiness: 0.8, chairs: true }),
+            seed,
+          );
+          expect(layout.stains.slice(0, fewer.stains.length)).toEqual(fewer.stains);
+        }
+      }
+    });
+
+    it('multiplies its stains in, always darker, over the cloth and under the dishes', () => {
+      const seed = SEEDS.find(
+        (s) => tableLayout(table({ messiness: 1, cloth: true, things: true }), s).stains.length > 1,
+      )!;
+      const settings = table({ messiness: 1, cloth: true, things: true });
+      const layout = tableLayout(settings, seed);
+      const { ctx, calls } = recordingContext(2 * PX_PER_SQUARE, PX_PER_SQUARE);
+      TABLES.draw(ctx, settings, seed);
+      const multiply = calls.findIndex(
+        (c) => c.name === 'set globalCompositeOperation' && c.args[0] === 'multiply',
+      );
+      expect(multiply).toBeGreaterThan(0);
+      const stainFills = calls
+        .slice(multiply)
+        .filter((c) => c.name === 'ellipse')
+        .slice(0, layout.stains.length);
+      expect(stainFills.map((c) => c.args[0])).toEqual(layout.stains.map((st) => st.x));
+      // Every spill's color is darker than white in every channel: multiplied in, it can only darken.
+      for (const color of STAIN_COLORS) {
+        expect(Math.max(...channels(color))).toBeLessThan(200);
+      }
+      // After the cloth, before the first plate.
+      const cloth = calls.findIndex(
+        (c) => c.name === 'drawImage' || (c.name === 'set fillStyle' && c.args[0] === layout.cloth),
+      );
+      expect(multiply).toBeGreaterThan(cloth);
+      const firstPlate = layout.things.find((t) => t.kind === 'plate');
+      if (firstPlate) {
+        const plate = calls.findIndex(
+          (c) => c.name === 'arc' && c.args[0] === firstPlate.x && c.args[1] === firstPlate.y,
+        );
+        expect(plate).toBeGreaterThan(multiply);
+      }
     });
 
     it('draws fallen and broken chairs within the picture', () => {

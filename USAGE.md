@@ -862,7 +862,9 @@ stores nothing on the server. Its settings and the set being made are remembered
     color and size coming with the design, always smooth, as worn as the table is messy, with a pattern half the time on a neat table
     and hardly ever on a messy one); plates with food and cutlery on or beside them and mugs;
     lighting: candles (from one to one a square), lanterns (one for every two squares) or a chandelier; and chairs
-    round it, outside its width and depth (the object grows to make room). **Messiness**, a second upright slider
+    round it, outside its width and depth (the object grows to make room): wooden chairs drawn as the **Furniture**
+    tab's are, all alike, of the table's wood, their backs slats, spindles or solid as the design rolls, scuffed a
+    little the messier the table. **Messiness**, a second upright slider
     beside the preview, goes freely from **Neat** to **Messy** (half way by default):
     - Neat, everything is in order: a place setting at every chair (a plate at the edge, fork and knife, a full
       mug), the same food on every plate or none, the lights in rows along the middle, the chandelier right over
@@ -872,7 +874,9 @@ stores nothing on the server. Its settings and the set being made are remembered
       each plate served its own way, bowls among the plates (past 0.2), plates darker and of more colors (past 0.4,
       up to five), cloths darker (and none white past 0.3), square corners (from 0.2), benches in place of two or
       three chairs (from half way, at rectangular tables), chairs knocked over (past half way) and even broken
-      (from 0.8).
+      (from 0.8: the back snapped off and pushed aside, as a chair nearly broken is), and stains on the top or its
+      cloth (past 0.4 a small risk, growing to four tables in five at the messiest; from one stain up to six, more the
+      messier; wine, grease, ale or soup, always darker than what they are on, under the dishes).
   - **Furniture:** carpets, chairs and beds. Picking a **Kind** gives it a size of its own (a carpet three by five
     squares, a chair a little over half a square, a throne about one and a half by two, a bed one by two), to change
     from there. The preview
