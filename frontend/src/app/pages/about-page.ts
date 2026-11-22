@@ -1,175 +1,53 @@
 import { Component } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Credit } from '../core/credits';
 
-/** Projects grouped by where they are used. */
-export interface CreditGroup {
-  heading: string;
-  credits: readonly Credit[];
+/** An open-source project RemoteRPG is made with: its name, where it lives, and its licence. */
+export interface Project {
+  name: string;
+  url: string;
+  licence: string;
 }
 
 /** Who made RemoteRPG. */
 export const AUTHOR = 'Olle Sundblad';
 
-/** The frameworks, libraries and services RemoteRPG runs on, by where they are used. */
-export const STANDARD: readonly CreditGroup[] = [
+/** The open-source projects RemoteRPG is made with: the server, the browser app, the hosting, building and testing. */
+export const OPEN_SOURCE: readonly Project[] = [
+  { name: 'Spring Boot', url: 'https://spring.io/projects/spring-boot', licence: 'Apache-2.0' },
+  { name: 'Hibernate ORM', url: 'https://hibernate.org/orm/', licence: 'Apache-2.0' },
+  { name: 'PostgreSQL', url: 'https://www.postgresql.org', licence: 'PostgreSQL License' },
+  { name: 'Flyway', url: 'https://github.com/flyway/flyway', licence: 'Apache-2.0' },
+  { name: 'Project Lombok', url: 'https://projectlombok.org', licence: 'MIT' },
   {
-    heading: 'Server',
-    credits: [
-      {
-        name: 'Spring Boot',
-        url: 'https://spring.io/projects/spring-boot',
-        licence: 'Apache-2.0',
-        use: 'The server: web, WebSocket (STOMP), security, sign-in (OAuth2), sessions and data access.',
-      },
-      {
-        name: 'Hibernate ORM',
-        url: 'https://hibernate.org/orm/',
-        licence: 'Apache-2.0',
-        use: 'Reading and writing the database (JPA).',
-      },
-      {
-        name: 'PostgreSQL',
-        url: 'https://www.postgresql.org',
-        licence: 'PostgreSQL License',
-        use: 'The database, and its JDBC driver.',
-      },
-      {
-        name: 'Flyway',
-        url: 'https://github.com/flyway/flyway',
-        licence: 'Apache-2.0',
-        use: "The database's migrations.",
-      },
-      {
-        name: 'Project Lombok',
-        url: 'https://projectlombok.org',
-        licence: 'MIT',
-        use: 'Shorter Java, when the server is built.',
-      },
-      {
-        name: 'Eclipse Temurin (OpenJDK)',
-        url: 'https://adoptium.net',
-        licence: 'GPL-2.0 with the Classpath Exception',
-        use: 'The Java the server runs on.',
-      },
-    ],
+    name: 'Eclipse Temurin (OpenJDK)',
+    url: 'https://adoptium.net',
+    licence: 'GPL-2.0 with the Classpath Exception',
   },
+  { name: 'Angular', url: 'https://angular.dev', licence: 'MIT' },
+  { name: 'RxJS', url: 'https://rxjs.dev', licence: 'Apache-2.0' },
+  { name: 'tslib', url: 'https://github.com/microsoft/tslib', licence: '0BSD' },
+  { name: 'PixiJS', url: 'https://pixijs.com', licence: 'MIT' },
+  { name: 'STOMP.js', url: 'https://github.com/stomp-js/stompjs', licence: 'Apache-2.0' },
+  { name: 'marked', url: 'https://marked.js.org', licence: 'MIT' },
   {
-    heading: 'Browser',
-    credits: [
-      {
-        name: 'Angular',
-        url: 'https://angular.dev',
-        licence: 'MIT',
-        use: 'The app in the browser.',
-      },
-      {
-        name: 'RxJS',
-        url: 'https://rxjs.dev',
-        licence: 'Apache-2.0',
-        use: 'Streams of events and replies from the server.',
-      },
-      {
-        name: 'tslib',
-        url: 'https://github.com/microsoft/tslib',
-        licence: '0BSD',
-        use: "TypeScript's helpers in the built app.",
-      },
-      {
-        name: 'PixiJS',
-        url: 'https://pixijs.com',
-        licence: 'MIT',
-        use: 'Draws the board: maps, tokens, walls, drawings and fog.',
-      },
-      {
-        name: 'STOMP.js',
-        url: 'https://github.com/stomp-js/stompjs',
-        licence: 'Apache-2.0',
-        use: 'The live connection to the server.',
-      },
-      {
-        name: 'marked',
-        url: 'https://marked.js.org',
-        licence: 'MIT',
-        use: 'Markdown in notes, descriptions and the help.',
-      },
-      {
-        name: 'DOMPurify',
-        url: 'https://github.com/cure53/DOMPurify',
-        licence: 'Apache-2.0 or MPL-2.0',
-        use: 'Makes that Markdown safe to show.',
-      },
-      {
-        name: 'JSON5',
-        url: 'https://json5.org',
-        licence: 'MIT',
-        use: 'Reading hand-written tables and forms.',
-      },
-      {
-        name: 'YAML',
-        url: 'https://eemeli.org/yaml/',
-        licence: 'ISC',
-        use: 'Reading and writing tables, forms and gear as YAML.',
-      },
-    ],
+    name: 'DOMPurify',
+    url: 'https://github.com/cure53/DOMPurify',
+    licence: 'Apache-2.0 or MPL-2.0',
   },
-  {
-    heading: 'Hosting',
-    credits: [
-      {
-        name: 'Caddy',
-        url: 'https://caddyserver.com',
-        licence: 'Apache-2.0',
-        use: 'The web server in front: HTTPS and its certificates.',
-      },
-      {
-        name: 'Docker',
-        url: 'https://www.docker.com',
-        licence: 'Apache-2.0',
-        use: 'Runs the server, the database, Caddy and the backups as containers.',
-      },
-    ],
-  },
-  {
-    heading: 'Building and testing',
-    credits: [
-      {
-        name: 'TypeScript',
-        url: 'https://www.typescriptlang.org',
-        licence: 'Apache-2.0',
-        use: 'The language of the browser app.',
-      },
-      {
-        name: 'Apache Maven',
-        url: 'https://maven.apache.org',
-        licence: 'Apache-2.0',
-        use: 'Builds the server.',
-      },
-      {
-        name: 'JUnit',
-        url: 'https://junit.org',
-        licence: 'EPL-2.0',
-        use: "The server's tests.",
-      },
-      {
-        name: 'Testcontainers',
-        url: 'https://testcontainers.com',
-        licence: 'MIT',
-        use: 'A real database for each test run.',
-      },
-      {
-        name: 'Vitest',
-        url: 'https://vitest.dev',
-        licence: 'MIT',
-        use: "The browser app's tests.",
-      },
-    ],
-  },
+  { name: 'JSON5', url: 'https://json5.org', licence: 'MIT' },
+  { name: 'YAML', url: 'https://eemeli.org/yaml/', licence: 'ISC' },
+  { name: 'Caddy', url: 'https://caddyserver.com', licence: 'Apache-2.0' },
+  { name: 'Docker', url: 'https://www.docker.com', licence: 'Apache-2.0' },
+  { name: 'TypeScript', url: 'https://www.typescriptlang.org', licence: 'Apache-2.0' },
+  { name: 'Apache Maven', url: 'https://maven.apache.org', licence: 'Apache-2.0' },
+  { name: 'JUnit', url: 'https://junit.org', licence: 'EPL-2.0' },
+  { name: 'Testcontainers', url: 'https://testcontainers.com', licence: 'MIT' },
+  { name: 'Vitest', url: 'https://vitest.dev', licence: 'MIT' },
 ];
 
 /**
- * Who made RemoteRPG, and the open source it is made with: the frameworks, libraries and services it runs on (the
- * projects the object generator's objects are ported from are credited on that page). Open to everybody, linked from the home page and the help.
+ * Who made RemoteRPG, and the open-source projects it is made with, as a list (the projects the object generator's
+ * objects are ported from are credited on that page). Open to everybody, linked from the home page and the help.
  */
 @Component({
   selector: 'app-about-page',
@@ -179,30 +57,21 @@ export const STANDARD: readonly CreditGroup[] = [
       <h1>About RemoteRPG</h1>
       <p class="author">Made by {{ author }}.</p>
       <p>
-        RemoteRPG is made with open source. Thank you to everybody behind these projects.
-        <a routerLink="/help">The help</a> tells how everything works.
-      </p>
-      <p>
-        The projects the <a routerLink="/objects">object generator</a>'s trees and stones are ported
-        from are credited in its own <strong>About</strong>.
+        RemoteRPG is made with these open-source projects. Thank you to everybody behind them.
+        <a routerLink="/help">The help</a> tells how everything works; the
+        <a routerLink="/objects">object generator</a>'s own <strong>About</strong> credits the
+        projects its trees and stones are ported from.
       </p>
 
-      <section aria-labelledby="standard-heading">
-        <h2 id="standard-heading">Runs on</h2>
-        <p class="hint">The frameworks, libraries and services RemoteRPG uses.</p>
-        @for (group of standard; track group.heading) {
-          <h3>{{ group.heading }}</h3>
-          <ul class="credits standard">
-            @for (credit of group.credits; track credit.name) {
-              <li>
-                <a [href]="credit.url" target="_blank" rel="noopener">{{ credit.name }}</a>
-                <span class="licence">{{ credit.licence }}</span>
-                <p>{{ credit.use }}</p>
-              </li>
-            }
-          </ul>
+      <h2>Open source</h2>
+      <ul class="projects">
+        @for (project of projects; track project.name) {
+          <li>
+            <a [href]="project.url" target="_blank" rel="noopener">{{ project.name }}</a>
+            <span class="licence">{{ project.licence }}</span>
+          </li>
         }
-      </section>
+      </ul>
     </main>
   `,
   styles: `
@@ -218,13 +87,10 @@ export const STANDARD: readonly CreditGroup[] = [
       padding-bottom: var(--space-xs);
       border-bottom: 1px solid var(--border);
     }
-    .credits {
-      list-style: none;
-      padding: 0;
-      display: grid;
-      gap: var(--space-sm);
+    .projects {
+      padding-left: var(--space-lg);
     }
-    .credits li a {
+    .projects a {
       font-weight: 600;
     }
     .licence {
@@ -232,12 +98,9 @@ export const STANDARD: readonly CreditGroup[] = [
       font-size: var(--text-sm);
       color: var(--muted);
     }
-    .credits li p {
-      margin: 0;
-    }
   `,
 })
 export class AboutPage {
   protected readonly author = AUTHOR;
-  protected readonly standard = STANDARD;
+  protected readonly projects = OPEN_SOURCE;
 }

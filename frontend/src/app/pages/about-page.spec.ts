@@ -3,7 +3,7 @@ import { provideRouter, withHashLocation } from '@angular/router';
 import { describe, expect, it } from 'vitest';
 import packageJson from '../../../package.json';
 import { routes } from '../app.routes';
-import { AboutPage, AUTHOR, STANDARD } from './about-page';
+import { AboutPage, AUTHOR, OPEN_SOURCE } from './about-page';
 
 function render() {
   TestBed.configureTestingModule({ providers: [provideRouter([], withHashLocation())] });
@@ -12,55 +12,39 @@ function render() {
   return fixture.nativeElement as HTMLElement;
 }
 
-const names = (el: Element) => [...el.querySelectorAll('li > a')].map((a) => a.textContent?.trim());
-
 describe('AboutPage', () => {
   it('names who made it', () => {
     expect(AUTHOR).toBe('Olle Sundblad');
     expect(render().querySelector('.author')?.textContent).toContain('Made by Olle Sundblad');
   });
 
-  it('lists what it runs on, by where it is used, and points to the generator for the ported projects', () => {
+  it('lists the open-source projects, each a link in a new tab with its licence, and nothing more', () => {
     const el = render();
-    const sections = [...el.querySelectorAll('section')];
-    expect(sections).toHaveLength(1);
-    const [standard] = sections;
-    expect(standard.querySelector('h2')?.textContent).toBe('Runs on');
-    expect([...standard.querySelectorAll('h3')].map((h) => h.textContent)).toEqual([
-      'Server',
-      'Browser',
-      'Hosting',
-      'Building and testing',
-    ]);
-    expect(names(standard)).toEqual(
-      expect.arrayContaining(['Spring Boot', 'PostgreSQL', 'Angular', 'PixiJS']),
-    );
-    expect(names(el)).not.toContain('EZ-Tree');
-    expect(el.querySelector('a[href="#/objects"]')).not.toBeNull();
-  });
-
-  it('links to every project, in a new tab, with its licence and what it does here', () => {
-    const el = render();
-    const links = [...el.querySelectorAll<HTMLAnchorElement>('li > a')];
-    const credits = STANDARD.flatMap((g) => g.credits);
-    expect(links).toHaveLength(credits.length);
-    for (const link of links) {
+    const items = [...el.querySelectorAll('.projects li')];
+    expect(items).toHaveLength(OPEN_SOURCE.length);
+    items.forEach((item, i) => {
+      const link = item.querySelector('a')!;
+      expect(link.textContent?.trim()).toBe(OPEN_SOURCE[i].name);
+      expect(link.getAttribute('href')).toBe(OPEN_SOURCE[i].url);
       expect(link.getAttribute('href')).toMatch(/^https:\/\//);
       expect(link.target).toBe('_blank');
       expect(link.rel).toBe('noopener');
-    }
-    for (const credit of credits) {
-      expect(credit.licence.length, credit.name).toBeGreaterThan(0);
-      expect(credit.use.length, credit.name).toBeGreaterThan(0);
-    }
-    expect(new Set(credits.map((c) => c.name)).size).toBe(credits.length);
+      expect(item.querySelector('.licence')?.textContent?.trim()).toBe(OPEN_SOURCE[i].licence);
+      // Only its name and licence: no description.
+      expect(item.children).toHaveLength(2);
+    });
+    expect(items.map((i) => i.querySelector('a')?.textContent?.trim())).toEqual(
+      expect.arrayContaining(['Spring Boot', 'PostgreSQL', 'Angular', 'PixiJS']),
+    );
+    expect(new Set(OPEN_SOURCE.map((p) => p.name)).size).toBe(OPEN_SOURCE.length);
+    // The projects the generator's objects are ported from are credited there.
+    expect(el.textContent).not.toContain('EZ-Tree');
+    expect(el.querySelector('a[href="#/objects"]')).not.toBeNull();
   });
 
-  it('credits every library the browser app depends on', () => {
+  it('lists every library the browser app depends on', () => {
     const dependencies = Object.keys(packageJson.dependencies);
-    const urls = STANDARD.flatMap((g) => g.credits)
-      .map((c) => `${c.name} ${c.url}`.toLowerCase())
-      .join(' ');
+    const listed = OPEN_SOURCE.map((p) => `${p.name} ${p.url}`.toLowerCase()).join(' ');
     // A package by the name its project is known by (Angular's packages are all Angular).
     const known: Record<string, string> = {
       '@stomp/stompjs': 'stompjs',
@@ -70,7 +54,7 @@ describe('AboutPage', () => {
       const name = dependency.startsWith('@angular/')
         ? 'angular'
         : (known[dependency] ?? dependency);
-      expect(urls, dependency).toContain(name.toLowerCase());
+      expect(listed, dependency).toContain(name.toLowerCase());
     }
   });
 
