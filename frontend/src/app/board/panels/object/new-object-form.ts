@@ -1,10 +1,11 @@
-import { Component, computed, inject, input, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { ImageInfo } from '../../../core/models';
+import { MAX_OBJECT_SIZE, MIN_OBJECT_SIZE, ObjectDraft } from '../../../core/object-yaml';
 import { SettingsService } from '../../../core/settings.service';
 import { BoardActions } from '../../../pages/board/board-actions';
 import { ImageColorSelector } from '../../image-color-selector';
 import { OBJECT_COLOR_TITLE } from './object-editor';
-import { MAX_OBJECT_SIZE, MIN_OBJECT_SIZE, ObjectShapeFields } from './object-shape-fields';
+import { ObjectShapeFields } from './object-shape-fields';
 import { valueOf } from '../../../ui/dom-events';
 
 /** What the add-object form produces; the page uploads the picture if needed and places the object. */
@@ -19,12 +20,14 @@ export interface NewObject {
   imageId: string | null;
   /** As #rrggbb; the object is drawn in it when it has no image. */
   color: string;
+  /** Markdown; none when missing. */
+  description?: string;
 }
 
 /**
- * The GM's form for placing a new object: a name, a picture or a color, the shape and the size. Shown while
- * {@link open}; what was filled in stays for the next time it opens. After an object is added the name and the
- * picture are cleared, and the shape, size and color stay for the next one.
+ * The GM's form for placing a new object: a name, a picture or a color, the shape, the size and a description. Shown while
+ * {@link open}; what was filled in stays for the next time it opens. After an object is added the name, the
+ * picture and the description are cleared, and the shape, size and color stay for the next one.
  */
 @Component({
   selector: 'app-new-object-form',
@@ -62,6 +65,15 @@ export interface NewObject {
           [(width)]="width"
           [(height)]="height"
         />
+        <label class="field"
+          >Description
+          <textarea
+            rows="4"
+            maxlength="2000"
+            [value]="description()"
+            (input)="description.set(valueOf($event))"
+          ></textarea>
+        </label>
         <p class="hint">New objects are hidden from the players until you reveal them.</p>
         <button type="button" [disabled]="!canAdd()" (click)="submit()">Add to board</button>
       </fieldset>
@@ -81,10 +93,13 @@ export interface NewObject {
 export class NewObjectForm {
   /** Shows the form. */
   readonly open = input(false);
+  /** Fills the form in, e.g. with an object rolled on a table. */
+  readonly start = input<ObjectDraft | null>(null);
   /** Places the new object (the page uploads its picture first), and searches the object images for one to reuse. */
   protected readonly actions = inject(BoardActions);
 
   protected readonly name = signal('');
+  protected readonly description = signal('');
   protected readonly width = signal(1);
   protected readonly height = signal(1);
   protected readonly round = signal(false);
@@ -95,6 +110,24 @@ export class NewObjectForm {
   private readonly imageId = signal<string | null>(null);
   /** Bumped after each add, so the image selector forgets the name it was showing. */
   protected readonly resetKey = signal(0);
+
+  constructor() {
+    effect(() => {
+      const start = this.start();
+      untracked(() => {
+        if (start) {
+          this.name.set((start.name ?? '').slice(0, 50));
+          this.description.set(start.description ?? '');
+          this.width.set(start.width);
+          this.height.set(start.height);
+          this.round.set(start.round);
+          if (start.color) {
+            this.color.set(start.color);
+          }
+        }
+      });
+    });
+  }
 
   protected readonly canAdd = computed(
     () =>
@@ -130,8 +163,10 @@ export class NewObjectForm {
       image: this.image(),
       imageId: this.imageId(),
       color: this.color(),
+      description: this.description().trim() || undefined,
     });
     this.name.set('');
+    this.description.set('');
     this.image.set(null);
     this.imageId.set(null);
     this.resetKey.update((n) => n + 1);

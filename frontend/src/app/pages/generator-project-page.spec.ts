@@ -1,9 +1,11 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
 import { Observable, of, Subject, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { provideBoardStore } from '../../testing/board-store';
 import {
   GeneratorForm,
   GeneratorProject,
@@ -13,9 +15,21 @@ import {
   RandomTable,
 } from '../core/generator';
 import { GeneratorApiService } from '../core/generator-api.service';
-import { PendingSheetImport } from '../core/pending-sheet-import';
+import { MapState } from '../core/models';
 import { GeneratorProjectHeader } from './generator-project-header';
 import { GeneratorProjectPage } from './generator-project-page';
+
+/** The map shown on the board. */
+const town = {
+  id: 'm1',
+  name: 'Town',
+  originX: 0,
+  originY: 0,
+  worldWidth: 2100,
+  worldHeight: 1400,
+  tokens: [],
+  objects: [],
+} as unknown as MapState;
 
 const project: GeneratorProject = {
   id: 'p1',
@@ -77,6 +91,12 @@ async function render(mine = true, overrides: Record<string, unknown> = {}) {
     addSamples: vi.fn(() => of<GeneratorUploadResult | null>(null)),
   };
   Object.assign(api, overrides);
+  const board = {
+    activeMap: signal(town),
+    lastError: signal(null),
+    dismissError: vi.fn(),
+    addToken: vi.fn(),
+  };
   TestBed.configureTestingModule({
     providers: [
       provideRouter([]),
@@ -85,6 +105,7 @@ async function render(mine = true, overrides: Record<string, unknown> = {}) {
         useValue: { snapshot: { paramMap: convertToParamMap({ projectId: 'p1' }) } },
       },
       { provide: GeneratorApiService, useValue: api },
+      ...provideBoardStore(board),
     ],
   });
   const router = TestBed.inject(Router);
@@ -100,7 +121,7 @@ async function render(mine = true, overrides: Record<string, unknown> = {}) {
   const button = (label: string) =>
     [...root.querySelectorAll('button')].find((b) => b.textContent?.trim() === label) as
       HTMLButtonElement | undefined;
-  return { fixture, root, api, router, button, settle };
+  return { fixture, root, api, board, router, button, settle };
 }
 
 async function openOrc(page: { root: HTMLElement; settle: () => Promise<void> }) {
@@ -975,9 +996,9 @@ describe('GeneratorProjectPage', () => {
     expect(root.querySelector('ul.warnings')).toBeNull();
   });
 
-  it('rolls a form and hands a filled-in sheet to the board', async () => {
+  it('rolls a form and adds the filled-in sheets to the map', async () => {
     const page = await render();
-    const { root, api, router, button, settle } = page;
+    const { root, api, board, router, button, settle } = page;
     await openOrc(page);
 
     expect(root.querySelector('input[aria-label="Parameters"]')).toBeNull();
@@ -989,13 +1010,9 @@ describe('GeneratorProjectPage', () => {
     const results = [...root.querySelectorAll('.form-results pre')].map((p) => p.textContent);
     expect(results).toEqual(['type: NPC\nname: Grak\n', 'type: NPC\nname: Urg\n']);
 
-    [...root.querySelectorAll('button')]
-      .filter((b) => b.textContent?.trim() === 'Add as PC/NPC')[1]
-      .click();
-    expect(router.navigate).toHaveBeenCalledWith(['/board']);
-    const file = TestBed.inject(PendingSheetImport).take();
-    expect(file?.name).toBe('orc-2.yaml');
-    expect(await file?.text()).toBe('type: NPC\nname: Urg\n');
+    button('Add to Map')!.click();
+    expect(board.addToken.mock.calls.map(([t]) => t.label)).toEqual(['Grak', 'Urg']);
+    expect(router.navigate).not.toHaveBeenCalled();
     expect(button('Copy')).toBeDefined();
   });
 

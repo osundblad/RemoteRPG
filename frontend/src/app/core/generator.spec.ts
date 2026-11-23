@@ -5,8 +5,8 @@ import {
   formatAttributes,
   formatPairs,
   isFormName,
-  isSheetForm,
   isTableName,
+  madeKind,
   nextRange,
   parseAttributes,
   parsePairs,
@@ -183,11 +183,14 @@ describe('generator table helpers', () => {
     expect(toFormName('a/b.md')).toBe('a_b.md');
     expect(toFormName('.hidden')).toBe('hidden.txt');
 
-    expect(isSheetForm('orc.yaml', '# An orc\n---\ntype: NPC\nname: Grak\n')).toBe(true);
-    expect(isSheetForm('pc.YML', 'type: "PC"\n')).toBe(true);
-    expect(isSheetForm('orc.yaml', 'name: Grak\ntype: NPC\n')).toBe(false);
-    expect(isSheetForm('orc.txt', 'type: NPC\n')).toBe(false);
-    expect(isSheetForm('orc.yaml', 'type: Object\n')).toBe(false);
+    expect(madeKind('orc.yaml', '# An orc\n---\ntype: NPC\nname: Grak\n')).toBe('NPC');
+    expect(madeKind('pc.YML', 'type: "PC"\n')).toBe('PC');
+    expect(madeKind('orc.yaml', 'name: Grak\ntype: NPC\n')).toBeNull();
+    expect(madeKind('orc.txt', 'type: NPC\n')).toBeNull();
+    expect(madeKind('chest.yaml', 'type: Object\n')).toBe('OBJECT');
+    expect(madeKind('chest.yaml', 'type: object\n')).toBe('OBJECT');
+    expect(madeKind('trap.yaml', 'type: Trap\n')).toBeNull();
+    expect(madeKind('empty.yaml', '')).toBeNull();
   });
 
   it('gives each row its share of the weight', () => {

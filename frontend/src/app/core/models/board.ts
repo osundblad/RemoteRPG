@@ -356,6 +356,8 @@ export interface AddObjectCommand {
   height: number;
   round: boolean;
   color: string;
+  /** Markdown; none when missing or null. */
+  description?: string | null;
 }
 
 /**

@@ -7,7 +7,6 @@ import { MapObject, MapState, NewToken, Token } from '../../core/models';
 import { NewObject } from '../../board/panels/object-panel';
 import {
   BoardCommands,
-  expandRange,
   importableTokens,
   placedText,
   tokenUpdate,
@@ -35,25 +34,6 @@ const base: Token = {
   states: [],
   wounds: [],
 };
-
-describe('expandRange', () => {
-  it('expands an ascending [n-m] range into one name per number', () => {
-    expect(expandRange('Orc [2-5]')).toEqual(['Orc 2', 'Orc 3', 'Orc 4', 'Orc 5']);
-  });
-
-  it('keeps text around the range and trims the result', () => {
-    expect(expandRange('Guard [1-2] (north)')).toEqual(['Guard 1 (north)', 'Guard 2 (north)']);
-  });
-
-  it('leaves a plain name alone', () => {
-    expect(expandRange('Goblin')).toEqual(['Goblin']);
-  });
-
-  it('ignores a descending or absurdly large range', () => {
-    expect(expandRange('Orc [5-2]')).toEqual(['Orc [5-2]']);
-    expect(expandRange('Orc [1-9999]')).toEqual(['Orc [1-9999]']);
-  });
-});
 
 describe('importableTokens', () => {
   const token = (id: string, label: string, characterId: string): Token => ({
@@ -325,9 +305,11 @@ describe('BoardCommands', () => {
       height: 1,
       round: false,
       color: '#808080',
+      description: 'Creaks',
     } as unknown as NewObject);
 
     // The objects area is the right half of the bottom two rows.
+    expect(store.addObject.mock.calls[0][0].description).toBe('Creaks');
     expect(store.addObject.mock.calls.map(([o]) => [o.name, o.x, o.y])).toEqual([
       ['Chair 1', 15 * 70 + 35, 18 * 70 + 35],
       ['Chair 2', 16 * 70 + 35, 18 * 70 + 35],

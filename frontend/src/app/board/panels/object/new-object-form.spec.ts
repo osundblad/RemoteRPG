@@ -42,6 +42,59 @@ describe('NewObjectForm', () => {
     expect(field('Width').value).toBe('3');
   });
 
+  it('is filled in with an object to start with, and adds its description', () => {
+    const { fixture, el, added, field, add } = setup();
+    fixture.componentRef.setInput('start', {
+      name: 'Well',
+      description: 'Deep',
+      width: 2,
+      height: 2,
+      round: true,
+      color: '#112233',
+    });
+    fixture.detectChanges();
+    expect(field('Name').value).toBe('Well');
+    expect(field('Diameter').value).toBe('2');
+    const description = el.querySelector('textarea')!;
+    expect(description.value).toBe('Deep');
+    description.value = ' Deep and dark ';
+    description.dispatchEvent(new Event('input'));
+    add().click();
+    fixture.detectChanges();
+
+    expect(added).toEqual([
+      expect.objectContaining({
+        name: 'Well',
+        width: 2,
+        height: 2,
+        round: true,
+        color: '#112233',
+        description: 'Deep and dark',
+      }),
+    ]);
+    expect(description.value).toBe('');
+  });
+
+  it('keeps the color of new objects when the one to start with has none', () => {
+    const { fixture, added, add } = setup();
+    fixture.componentRef.setInput('start', {
+      name: null,
+      description: null,
+      width: 1,
+      height: 3,
+      round: false,
+      color: null,
+    });
+    fixture.detectChanges();
+    expect(add().disabled).toBe(true); // it has no name yet
+    fixture.componentInstance['name'].set('Bench');
+    fixture.detectChanges();
+    add().click();
+
+    expect(added[0]).toMatchObject({ height: 3, color: '#808080' });
+    expect(added[0].description).toBeUndefined();
+  });
+
   it('refuses a size outside the sizes allowed, and clears only the name after adding', () => {
     const { fixture, added, field, type, add } = setup();
     type(field('Name'), 'Crate');

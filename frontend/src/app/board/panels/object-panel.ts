@@ -10,6 +10,7 @@ import {
 } from '@angular/core';
 import { THUMBNAIL_SIZE } from '../../core/api.service';
 import { MapObject } from '../../core/models';
+import { PendingNewOnMap } from '../../core/pending-new-on-map';
 import { BoardActions } from '../../pages/board/board-actions';
 import { Icon } from '../../ui/icon';
 import { ReorderHandle, ReorderRow, RowReorder } from '../../ui/row-reorder';
@@ -257,7 +258,7 @@ export type { NewObject } from './object/new-object-form';
       }
     }
 
-    <app-new-object-form [open]="adding()" />
+    <app-new-object-form [open]="adding() && !readOnly()" [start]="start" />
   `,
   styles: [
     ENTITY_ROW_STYLES,
@@ -379,8 +380,10 @@ export class ObjectPanel {
     return { object, group, ...ends };
   });
 
+  /** An object rolled on a table, to fill the form for a new one in with. */
+  protected readonly start = inject(PendingNewOnMap).takeObject();
   /** The form for placing a new object is open. */
-  protected readonly adding = signal(false);
+  protected readonly adding = signal(this.start !== null);
 
   protected onImport(event: Event): void {
     const input = event.target as HTMLInputElement;

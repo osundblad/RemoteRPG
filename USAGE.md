@@ -437,7 +437,8 @@ The buttons at the end of a row:
 
 Below the list the GM also finds:
 
-- **+ Object:** clears the selection and opens the add form. The button stays pressed while its form is open; press
+- **+ Object:** clears the selection and opens the add form (a name, a picture or a color, the shape, the size and a
+  description). The button stays pressed while its form is open; press
   it again to close the form. Selecting an object also closes it.
   New objects go side by side in the map's **Objects** placement area, not on top of the objects there.
 - **Add several Objects at once:** put a range like `[1-12]` in an object name, for example `Chair [2-5]`, to add
@@ -751,6 +752,23 @@ campaign. The players never see them.
 - **Roll** (right) rolls a table 1-100 times, with optional starting parameters, and shows the results as text,
   each with the attributes collected along the way under it; tick **JSON** to see them as the server sends them
   (remembered in your browser). **Copy** copies them as shown. It rolls the saved tables.
+- A **form** in YAML whose first line is `type: PC`, `type: NPC` or `type: Object` makes a PC, an NPC (its text is a
+  sheet file) or an object each time it is rolled. **Add to Map** adds all that was made to the map shown on the
+  board, in its placement areas (see **Placement areas** under [Maps](#maps)), and says what it added; you stay on the
+  page. PCs are controlled by nobody until you give them to a player. When one was made, **New on Map...** opens the
+  board with it filled in in the form for a new PC, NPC or object instead, to change before it is added. An object has
+  a `name`, a Markdown `description`, a `width` and `height` in squares (1 unless given), `round: true` for a disc
+  `width` squares across, and a `color` in quotes:
+
+```yaml
+type: Object
+name: $[material] chest
+description: Holds ${nd(2,6)} coins
+width: 2
+height: 1
+color: "#8b4513"
+```
+
 
 ### The table format
 

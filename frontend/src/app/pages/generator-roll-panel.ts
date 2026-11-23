@@ -1,6 +1,8 @@
 import { Component, computed, inject, input, model, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
+import { AddedToMap, addedText, AddToMap } from '../board/add-to-map';
+import { BoardStore } from '../core/board.store';
 import {
   attributeLines,
   displayTableName,
@@ -9,13 +11,14 @@ import {
   GeneratorRollResult,
   GeneratorTableSummary,
   isFormName,
-  isSheetForm,
+  madeKind,
   MAX_ROLLS,
   splitList,
 } from '../core/generator';
 import { errorText } from '../core/api-error';
 import { GeneratorApiService } from '../core/generator-api.service';
-import { PendingSheetImport } from '../core/pending-sheet-import';
+import { objectFromYaml } from '../core/object-yaml';
+import { PendingNewOnMap } from '../core/pending-new-on-map';
 import { readString, write } from '../core/storage';
 import { checkedOf, valueOf } from '../ui/dom-events';
 import { SECTION_HEADING_STYLES } from './page-styles';
@@ -30,7 +33,8 @@ function loadAsJson(): boolean {
 /**
  * Rolling on a random table project's tables and forms, beside its editor: what to roll, how many times and (for a
  * table) with which parameters and variables; then a table's results as text or as the JSON the server sends, or a
- * form's filled-in texts, each to copy, download or (a sheet) add to the board as a PC/NPC. It rolls what is saved.
+ * form's filled-in texts, each to copy or download. Texts that make PCs, NPCs or objects can all be added to the map
+ * shown on the board, and a single one opened there in the form for a new one. It rolls what is saved.
  */
 @Component({
   selector: 'app-generator-roll-panel',
@@ -140,7 +144,42 @@ function loadAsJson(): boolean {
     @if (formResults(); as r) {
       <div class="results-head">
         <span>{{ r.texts.length }} {{ r.texts.length === 1 ? 'result' : 'results' }}</span>
+        @if (made().length; as count) {
+          <div class="map-actions">
+            @if (count === 1) {
+              <button
+                type="button"
+                class="small"
+                title="Open the board with this in the form for a new PC, NPC or object"
+                (click)="newOnMap()"
+              >
+                New on Map...
+              </button>
+            }
+            <button
+              type="button"
+              class="small"
+              [disabled]="!map()"
+              [title]="addTitle()"
+              (click)="addAllToMap()"
+            >
+              Add to Map
+            </button>
+          </div>
+        }
       </div>
+      @if (added(); as a) {
+        @if (store.lastError(); as message) {
+          <p class="problem" role="alert">{{ message }}</p>
+        } @else {
+          <p class="hint" role="status">{{ addedText(a) }}</p>
+        }
+        @for (p of a.problems; track p.index) {
+          <p [class]="p.added ? 'hint' : 'problem'" [attr.role]="p.added ? null : 'alert'">
+            {{ problemText(p) }}
+          </p>
+        }
+      }
       <ol class="form-results" aria-label="Results">
         @for (text of r.texts; track $index) {
           <li>
@@ -156,16 +195,6 @@ function loadAsJson(): boolean {
               >
                 Download
               </button>
-              @if (isSheet(r.form, text)) {
-                <button
-                  type="button"
-                  class="small"
-                  title="Open the board with this sheet in the token form"
-                  (click)="addAsToken(r.form, text, $index)"
-                >
-                  Add as PC/NPC
-                </button>
-              }
             </div>
             <pre class="results">{{ text }}</pre>
           </li>
@@ -193,6 +222,16 @@ function loadAsJson(): boolean {
         display: flex;
         flex-direction: column;
         gap: var(--space-sm);
+      }
+      .map-actions {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: var(--space-xs);
+      }
+      /* Not the heading's muted color, which looks disabled. */
+      .map-actions button:not(:disabled) {
+        color: var(--text);
       }
       .results-head {
         display: flex;
@@ -232,7 +271,9 @@ function loadAsJson(): boolean {
 export class GeneratorRollPanel {
   private readonly router = inject(Router);
   private readonly api = inject(GeneratorApiService);
-  private readonly pendingSheet = inject(PendingSheetImport);
+  private readonly pendingNew = inject(PendingNewOnMap);
+  private readonly adder = inject(AddToMap);
+  protected readonly store = inject(BoardStore);
 
   /** The project whose tables and forms are rolled. */
   readonly projectId = input.required<string>();
@@ -277,16 +318,33 @@ export class GeneratorRollPanel {
   /** The filled-in texts of a form. */
   protected readonly formResults = signal<{ form: string; texts: string[] } | null>(null);
   protected readonly copiedIndex = signal<number | null>(null);
+  /** The filled-in texts that make a PC, NPC or object, and which result each is. */
+  protected readonly made = computed(() => {
+    const results = this.formResults();
+    return (results?.texts ?? []).flatMap((text, index) => {
+      const kind = madeKind(results!.form, text);
+      return kind ? [{ kind, text, index }] : [];
+    });
+  });
+  /** The map shown on the board, which Add to Map adds to; null while the board is loading. */
+  protected readonly map = this.store.activeMap;
+  protected readonly addTitle = computed(() => {
+    const map = this.map();
+    if (!map) {
+      return 'The board is still loading';
+    }
+    const count = this.made().length;
+    return `Add ${count === 1 ? 'it' : `all ${count}`} to ${map.name}, the map shown on the board`;
+  });
+  /** What the last Add to Map added. */
+  protected readonly added = signal<AddedToMap | null>(null);
+  protected readonly addedText = addedText;
 
   protected readonly valueOf = valueOf;
 
   /** Table names with spaces for underscores; form names are file names and stay as they are. */
   protected shown(name: string): string {
     return isFormName(name) ? name : displayTableName(name);
-  }
-
-  protected isSheet(form: string, text: string): boolean {
-    return isSheetForm(form, text);
   }
 
   protected async copyText(text: string, index: number): Promise<void> {
@@ -303,12 +361,40 @@ export class GeneratorRollPanel {
     downloadBlob(this.resultFileName(form, index), new Blob([text], { type: 'text/plain' }));
   }
 
-  /** Opens the board with the filled-in sheet in the token form, as its Import button would. */
-  protected addAsToken(form: string, text: string, index: number): void {
-    this.pendingSheet.set(
-      new File([text], this.resultFileName(form, index), { type: 'text/yaml' }),
-    );
+  /** Opens the board with what was made in the form for a new PC, NPC or object. */
+  protected newOnMap(): void {
+    const form = this.formResults()!.form;
+    const { kind, text, index } = this.made()[0];
+    if (kind !== 'OBJECT') {
+      this.pendingNew.setSheet(
+        new File([text], this.resultFileName(form, index), { type: 'text/yaml' }),
+      );
+    } else {
+      const read = objectFromYaml(text);
+      if (!read.ok) {
+        this.rollError.set(read.problems.join('\n'));
+        return;
+      }
+      this.pendingNew.setObject(read.object);
+    }
     void this.router.navigate(['/board']);
+  }
+
+  /** Adds everything made to the map shown on the board, and stays here. */
+  protected addAllToMap(): void {
+    const form = this.formResults()!.form;
+    const fallbackName = displayTableName(form.slice(0, form.lastIndexOf('.')));
+    this.store.dismissError(); // what comes now is about this
+    this.added.set(this.adder.add(this.made().map((m) => ({ ...m, fallbackName }))));
+  }
+
+  /** Why a result was not added, or what of it was left out; with several results, which one. */
+  protected problemText(problem: AddedToMap['problems'][number]): string {
+    const which = this.made()[problem.index];
+    const prefix = (this.formResults()?.texts.length ?? 0) > 1 ? `Result ${which.index + 1}: ` : '';
+    return problem.added
+      ? `${prefix}left out ${problem.details.join(', ')}.`
+      : `${prefix}not added. ${problem.details.join(' ')}`;
   }
 
   /** orc.yaml's third result is orc-3.yaml; with one result it keeps the form's name. */
@@ -335,6 +421,7 @@ export class GeneratorRollPanel {
     const projectId = this.projectId();
     this.rolling.set(true);
     this.rollError.set(null);
+    this.added.set(null);
     try {
       if (isFormName(table)) {
         const texts = await firstValueFrom(this.api.rollForm(projectId, table, this.times()));

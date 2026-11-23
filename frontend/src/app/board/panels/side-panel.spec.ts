@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { BoardState } from '../../core/board-state';
 import { MapInfo, MapObject, MapState, Roll, SessionInfo, Token } from '../../core/models';
-import { PendingSheetImport } from '../../core/pending-sheet-import';
+import { PendingNewOnMap } from '../../core/pending-new-on-map';
 import { SelectionFollow, SettingsService } from '../../core/settings.service';
 import { provideBoardActions, providedBoardActions } from '../../../testing/board-actions';
 import { SidePanel } from './side-panel';
@@ -225,7 +225,7 @@ describe('SidePanel new token form', () => {
 
   it('opens with a sheet handed over from a table project form', async () => {
     localStorage.setItem('rrpg.sidePanelSection', '');
-    TestBed.inject(PendingSheetImport).set(
+    TestBed.inject(PendingNewOnMap).setSheet(
       new File(['type: NPC\nname: Grak\n'], 'orc.yaml', { type: 'text/yaml' }),
     );
     const { fixture, root } = setup('GM');
@@ -236,8 +236,32 @@ describe('SidePanel new token form', () => {
     expect(root.querySelector('app-add-token-panel')).not.toBeNull();
     const inputs = [...root.querySelectorAll<HTMLInputElement>('app-add-token-panel input')];
     expect(inputs.some((i) => i.value === 'Grak')).toBe(true);
-    expect(TestBed.inject(PendingSheetImport).take()).toBeNull();
+    expect(TestBed.inject(PendingNewOnMap).takeSheet()).toBeNull();
     expect(setup('GM').root.querySelector('app-add-token-panel')).toBeNull();
+  });
+
+  it('opens with an object handed over from a table project form', () => {
+    localStorage.setItem('rrpg.sidePanelSection', '');
+    const chest = {
+      name: 'Oak chest',
+      description: 'Locked',
+      width: 2,
+      height: 1,
+      round: false,
+      color: '#8b4513',
+    };
+    TestBed.inject(PendingNewOnMap).setObject(chest);
+    const { root } = setup('GM');
+
+    expect(shownTitle(root)).toBe('Objects');
+    const form = root.querySelector('app-new-object-form')!;
+    expect(form.querySelector<HTMLInputElement>('input[aria-label="Name"]')?.value).toBe(
+      'Oak chest',
+    );
+    expect(form.querySelector('textarea')?.value).toBe('Locked');
+    expect(TestBed.inject(PendingNewOnMap).hasObject()).toBe(false);
+    // Only once
+    expect(setup('GM').root.querySelector('app-new-object-form fieldset')).toBeNull();
   });
 });
 

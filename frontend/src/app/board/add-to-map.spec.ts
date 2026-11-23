@@ -1,0 +1,166 @@
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { provideBoardStore } from '../../testing/board-store';
+import { mapObject, token } from '../../testing/pixi-board';
+import { MapState } from '../core/models';
+import { SettingsService } from '../core/settings.service';
+import { addedText, AddToMap, MadeText } from './add-to-map';
+
+/** A board of 30 by 20 squares: PCs go top left, NPCs bottom left, objects bottom right. */
+const town = {
+  id: 'm1',
+  name: 'Town',
+  originX: 0,
+  originY: 0,
+  worldWidth: 30 * 70,
+  worldHeight: 20 * 70,
+  tokens: [token({ id: 'orc', x: 35, y: 18 * 70 + 35 })],
+  objects: [mapObject({ id: 'chest', x: 15 * 70 + 35, y: 18 * 70 + 35 })],
+} as unknown as MapState;
+
+function made(kind: MadeText['kind'], text: string): MadeText {
+  return { kind, text, fallbackName: 'from form' };
+}
+
+describe('AddToMap', () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => localStorage.clear());
+
+  function setup(map: MapState | null = town) {
+    const store = { activeMap: signal(map), addToken: vi.fn(), addObject: vi.fn() };
+    TestBed.configureTestingModule({ providers: provideBoardStore(store) });
+    return { adder: TestBed.inject(AddToMap), store };
+  }
+
+  it('adds each PC and NPC with its sheet, on free squares of their areas', () => {
+    const { adder, store } = setup();
+    const color = TestBed.inject(SettingsService).tokenPaletteColors()[0];
+
+    const added = adder.add([
+      made('NPC', 'type: NPC\nname: Grak\ndescription: Mean\nstats:\n  STR: 13\n'),
+      made('PC', 'type: PC\nname: Pip\n'),
+      made('NPC', 'type: NPC\n'),
+    ])!;
+
+    expect(
+      store.addToken.mock.calls.map(([t, mapId]) => [t.type, t.label, t.x, t.y, mapId]),
+    ).toEqual([
+      ['PC', 'Pip', 35, 35, 'm1'],
+      ['NPC', 'Grak', 70 + 35, 18 * 70 + 35, 'm1'], // the first square is taken
+      ['NPC', 'from form', 2 * 70 + 35, 18 * 70 + 35, 'm1'],
+    ]);
+    expect(store.addToken.mock.calls[1][0]).toMatchObject({
+      description: 'Mean',
+      color,
+      ownerParticipantId: null,
+      imageId: null,
+      sheet: { stats: { STR: 13 } },
+    });
+    expect(added.names).toEqual(['Pip', 'Grak', 'from form']);
+    expect(added.counts).toEqual({ PC: 1, NPC: 2, OBJECT: 0 });
+    expect(added.problems).toEqual([]);
+  });
+
+  it('adds objects side by side, in their own color or that of new objects', () => {
+    const { adder, store } = setup();
+    const color = TestBed.inject(SettingsService).objectPaletteColors()[0];
+
+    adder.add([
+      made('OBJECT', 'type: Object\nname: Table\nwidth: 2\ndescription: Set\ncolor: "#112233"\n'),
+      made('OBJECT', 'type: Object\nround: true\n'),
+    ]);
+
+    expect(store.addObject.mock.calls).toEqual([
+      [
+        {
+          name: 'Table',
+          imageId: null,
+          x: 17 * 70,
+          y: 18 * 70 + 35,
+          width: 2,
+          height: 1,
+          round: false,
+          color: '#112233',
+          description: 'Set',
+        },
+        'm1',
+      ],
+      [
+        expect.objectContaining({
+          name: 'from form',
+          x: 18 * 70 + 35,
+          round: true,
+          color,
+          description: null,
+        }),
+        'm1',
+      ],
+    ]);
+  });
+
+  it('adds one per number of a range in the name of an NPC or object, and cuts long names', () => {
+    const { adder, store } = setup();
+
+    adder.add([
+      made('NPC', 'type: NPC\nname: Orc [1-2]\n'),
+      made('PC', 'type: PC\nname: Pip [1-2]\n'),
+      made('OBJECT', 'type: Object\nname: Chair [1-3]\n'),
+      made('OBJECT', `type: Object\nname: ${'x'.repeat(60)}\n`),
+    ]);
+
+    expect(store.addToken.mock.calls.map(([t]) => t.label)).toEqual([
+      'Pip [1-2]',
+      'Orc 1',
+      'Orc 2',
+    ]);
+    expect(store.addObject.mock.calls.map(([o]) => o.name)).toEqual([
+      'Chair 1',
+      'Chair 2',
+      'Chair 3',
+      'x'.repeat(50),
+    ]);
+  });
+
+  it('adds what it can, and tells what it left out', () => {
+    const { adder, store } = setup();
+
+    const added = adder.add([
+      made('NPC', 'type: NPC\nname: "Grak\n'),
+      made('NPC', 'type: NPC\nname: Urg\nmood: bad\n'),
+      made('OBJECT', 'type: Object\nname: [\n'),
+      made('OBJECT', 'type: Object\nname: Chest\nwidth: 99\n'),
+    ])!;
+
+    expect(store.addToken).toHaveBeenCalledTimes(1);
+    expect(store.addObject).toHaveBeenCalledTimes(1);
+    expect(added.names).toEqual(['Urg', 'Chest']);
+    expect(added.problems.map((p) => [p.index, p.added])).toEqual([
+      [0, false],
+      [1, true],
+      [2, false],
+      [3, true],
+    ]);
+    expect(added.problems[1].details).toEqual(['mood']);
+    expect(added.problems[3].details).toEqual(['width 99']);
+  });
+
+  it('adds nothing while no map is loaded', () => {
+    const { adder, store } = setup(null);
+
+    expect(adder.add([made('NPC', 'type: NPC\nname: Grak\n')])).toBeNull();
+    expect(store.addToken).not.toHaveBeenCalled();
+  });
+});
+
+describe('addedText', () => {
+  const text = (names: string[], PC = 0, NPC = 0, OBJECT = 0) =>
+    addedText({ mapName: 'Town', names, counts: { PC, NPC, OBJECT }, problems: [] });
+
+  it('names one thing, and counts several by kind', () => {
+    expect(text(['Grak'], 0, 1)).toBe('Added Grak to Town.');
+    expect(text(['a', 'b'], 0, 2)).toBe('Added 2 NPCs to Town.');
+    expect(text(['a', 'b', 'c', 'd'], 1, 1, 2)).toBe('Added 1 PC, 1 NPC and 2 objects to Town.');
+    expect(text([])).toBe('Nothing was added to Town.');
+  });
+});

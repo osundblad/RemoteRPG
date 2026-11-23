@@ -1,11 +1,7 @@
 import { booleanAttribute, Component, input, output } from '@angular/core';
+import { MAX_OBJECT_SIZE, MIN_OBJECT_SIZE } from '../../../core/object-yaml';
 import { readNumberField } from '../../../core/number-field';
 import { valueOf } from '../../../ui/dom-events';
-
-/** The smallest size of an object, in squares. */
-export const MIN_OBJECT_SIZE = 0.1;
-/** The largest size of an object, in squares. */
-export const MAX_OBJECT_SIZE = 50;
 
 /**
  * The shape of an object, Rectangle or Circle, and its size in squares: width and height, or the diameter of a circle

@@ -169,19 +169,23 @@ export function toFormName(text: string): string {
   return !name || isFormName(name) ? name : `${name}.txt`;
 }
 
+/** What a filled-in form makes for the map: a PC or NPC (its text is a character sheet), or an object. */
+export type MadeKind = 'PC' | 'NPC' | 'OBJECT';
+
 /**
- * A filled-in form that is a character sheet: YAML whose first line is {@code type: PC} or {@code type: NPC}
- * (blank lines, comments and a {@code ---} before it aside).
+ * What a filled-in form makes, or null for none: YAML whose first line is {@code type: PC}, {@code type: NPC} or
+ * {@code type: Object} (blank lines, comments and a {@code ---} before it aside).
  */
-export function isSheetForm(name: string, text: string): boolean {
+export function madeKind(name: string, text: string): MadeKind | null {
   if (!/\.ya?ml$/i.test(name)) {
-    return false;
+    return null;
   }
   const first = text
     .split('\n')
     .map((line) => line.trim())
     .find((line) => line && line !== '---' && !line.startsWith('#'));
-  return /^type:\s*["']?(PC|NPC)["']?$/.test(first ?? '');
+  const type = /^type:\s*["']?(PC|NPC|Object|OBJECT|object)["']?$/.exec(first ?? '')?.[1];
+  return (type?.toUpperCase() as MadeKind | undefined) ?? null;
 }
 
 /** The server rolls a table at most this many times at once. */

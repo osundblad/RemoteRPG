@@ -10,7 +10,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { Campaign } from '../../core/board-state';
-import { PendingSheetImport } from '../../core/pending-sheet-import';
+import { PendingNewOnMap } from '../../core/pending-new-on-map';
 import { SettingsService } from '../../core/settings.service';
 import {
   CharacterSheet,
@@ -439,10 +439,13 @@ export class SidePanel {
         }
       });
     });
-    const pending = inject(PendingSheetImport).take();
-    if (pending) {
+    const pending = inject(PendingNewOnMap);
+    const sheet = pending.takeSheet();
+    if (sheet) {
       this.dock.show('Tokens');
-      this.newTokenStart.set({ mode: 'IMPORT', file: pending });
+      this.newTokenStart.set({ mode: 'IMPORT', file: sheet });
+    } else if (pending.hasObject()) {
+      this.dock.show('Objects'); // the panel there takes it
     }
     // Selecting a token closes the token form, so clearing the selection later does not bring it back.
     effect(() => {

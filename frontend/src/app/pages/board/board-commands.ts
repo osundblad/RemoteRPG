@@ -28,6 +28,7 @@ import { NoteCommands } from '../../core/commands/note-commands';
 import { ObjectCommands } from '../../core/commands/object-commands';
 import { TokenCommands } from '../../core/commands/token-commands';
 import { WallCommands } from '../../core/commands/wall-commands';
+import { expandRange } from '../../core/range-names';
 import {
   ImportableToken,
   MapObject,
@@ -278,6 +279,7 @@ export class BoardCommands {
           height: object.height,
           round: object.round,
           color: object.color,
+          description: object.description ?? null,
         },
         mapId,
       );
@@ -742,32 +744,6 @@ export function importableTokens(maps: MapState[], activeMapId: string): Importa
     }
   }
   return result;
-}
-
-/**
- * Expands a name like "Orc [2-5]" into ["Orc 2", "Orc 3", "Orc 4", "Orc 5"]. Returns the original label (trimmed)
- * when there is no valid ascending range. The count is capped so a huge range cannot flood the board.
- */
-export function expandRange(label: string): string[] {
-  const match = label.match(/^(.*?)\[(!)?(\d+)-(\d+)](.*)$/);
-  if (!match) {
-    return [label.trim()];
-  }
-  const [, before, hideRange, fromText, toText, after] = match;
-  const from = Number(fromText);
-  const to = Number(toText);
-  if (to < from || to - from >= 50) {
-    return [label.trim()];
-  }
-  const names: string[] = [];
-  for (let n = from; n <= to; n++) {
-    if (hideRange === '!') {
-      names.push(`${before}${after}`.trim());
-    } else {
-      names.push(`${before}${n}${after}`.trim());
-    }
-  }
-  return names;
 }
 
 /** Why an image upload failed, in the server's words when it gave any, e.g. that the file is not a supported image. */
