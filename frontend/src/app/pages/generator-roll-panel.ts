@@ -1,7 +1,7 @@
 import {
   Component,
   computed,
-  ElementRef,
+  effect,
   inject,
   input,
   model,
@@ -30,15 +30,13 @@ import {
   madeKind,
   MAX_ROLLS,
   splitList,
-  variablesHint,
-  variablesNote,
 } from '../core/generator';
 import { errorText } from '../core/api-error';
 import { GeneratorApiService } from '../core/generator-api.service';
 import { PendingNewOnMap } from '../core/pending-new-on-map';
 import { readString, write } from '../core/storage';
-import { tableVariables } from '../core/table-variables';
 import { checkedOf, valueOf } from '../ui/dom-events';
+import { TableVariablesField } from '../ui/table-variables-field';
 import { SECTION_HEADING_STYLES } from './page-styles';
 
 /** Keeps in this browser whether table results show as JSON. */
@@ -56,6 +54,7 @@ function loadAsJson(): boolean {
  */
 @Component({
   selector: 'app-generator-roll-panel',
+  imports: [TableVariablesField],
   template: `
     <h2>Roll</h2>
     <form (submit)="roll($event)">
@@ -112,22 +111,13 @@ function loadAsJson(): boolean {
             (input)="parameters.set(valueOf($event))"
           />
         </label>
-        <label class="field">
-          Variables
-          <input
-            #variablesBox
-            type="text"
-            aria-label="Variables"
-            [attr.aria-describedby]="variablesNote() ? 'roll-variables-note' : null"
-            [placeholder]="variablesHint()"
-            [value]="variables()"
-            (input)="variables.set(valueOf($event))"
-          />
-        </label>
-        @if (variablesNote(); as note) {
-          <p class="hint variables-note" id="roll-variables-note">{{ note }}</p>
-        }
       }
+      <app-table-variables
+        [projectId]="projectId()"
+        [table]="rollingForm() ? null : rollTable()"
+        [version]="tables()"
+        [always]="true"
+      />
       <button type="submit" [disabled]="!rollTable() || rolling()">
         {{ rolling() ? 'Rolling...' : 'Roll' }}
       </button>
@@ -246,9 +236,6 @@ function loadAsJson(): boolean {
         flex-direction: column;
         gap: var(--space-sm);
       }
-      .variables-note {
-        margin: 0;
-      }
       .map-actions {
         display: flex;
         flex-wrap: wrap;
@@ -316,22 +303,8 @@ export class GeneratorRollPanel {
   protected readonly rollingForm = computed(() => isFormName(this.rollTable()));
   protected readonly times = signal(1);
   protected readonly parameters = signal('');
-  /** {@code name=expression, ...}: the variables ({@code $name}) the table reads, the same values for every roll. */
-  protected readonly variables = signal('');
-  /** The variables the table to roll reads; asked for again when the tables change. */
-  private readonly read = tableVariables(() => {
-    this.tables();
-    const table = this.rollTable();
-    return table && !isFormName(table) ? { projectId: this.projectId(), table } : null;
-  });
-  /** The variables the table reads, as they are written; an example while they are not known. */
-  protected readonly variablesHint = computed(() => {
-    const read = this.read();
-    return read ? variablesHint(read) || 'none used' : 'value=31, STO=nd(3,6)';
-  });
-  /** Which variables a roll needs, shown under the box so that it stays while one types. */
-  protected readonly variablesNote = computed(() => variablesNote(this.read() ?? []));
-  private readonly variablesBox = viewChild<ElementRef<HTMLInputElement>>('variablesBox');
+  /** The variables ({@code $name}) the table reads, the same values for every roll. */
+  private readonly variables = viewChild.required(TableVariablesField);
   protected readonly rolling = signal(false);
   protected readonly rollError = signal<string | null>(null);
   protected readonly results = signal<GeneratorRollResult[] | null>(null);
@@ -344,6 +317,14 @@ export class GeneratorRollPanel {
   );
   /** Whether the table results show as the server's JSON (for checking attributes) rather than as text. */
   protected readonly asJson = signal(loadAsJson());
+
+  constructor() {
+    // What went wrong with another table or form is not about the one chosen now
+    effect(() => {
+      this.rollTable();
+      this.rollError.set(null);
+    });
+  }
 
   protected setAsJson(event: Event): void {
     const on = checkedOf(event);
@@ -451,6 +432,7 @@ export class GeneratorRollPanel {
     const projectId = this.projectId();
     this.rolling.set(true);
     this.rollError.set(null);
+    this.variables().clearError();
     this.added.set(null);
     try {
       if (isFormName(table)) {
@@ -465,7 +447,7 @@ export class GeneratorRollPanel {
               table,
               this.times(),
               splitList(this.parameters()),
-              this.variables().trim(),
+              this.variables().text(),
             ),
           ),
         );
@@ -474,11 +456,13 @@ export class GeneratorRollPanel {
     } catch (e) {
       this.results.set(null);
       this.formResults.set(null);
-      this.rollError.set(
-        errorText(e, isFormName(table) ? 'Could not roll the form.' : 'Could not roll the table.'),
-      );
-      if (!this.variables().trim() && this.read()?.some((v) => v.required)) {
-        this.variablesBox()?.nativeElement.focus();
+      if (!this.variables().takeError(e, projectId, table)) {
+        this.rollError.set(
+          errorText(
+            e,
+            isFormName(table) ? 'Could not roll the form.' : 'Could not roll the table.',
+          ),
+        );
       }
     } finally {
       this.rolling.set(false);

@@ -9,6 +9,7 @@ describe('apiError', () => {
     expect(apiError(refused)).toEqual({
       status: 400,
       message: 'No such skill.',
+      field: null,
       unreachable: false,
       tooLarge: false,
     });
@@ -25,6 +26,15 @@ describe('apiError', () => {
     expect(
       apiError(new HttpErrorResponse({ status: 502, error: 'Bad gateway' }))?.message,
     ).toBeNull();
+  });
+
+  it('names the field of the request at fault, when the server does', () => {
+    const at = (field: unknown) =>
+      apiError(new HttpErrorResponse({ status: 400, error: { message: 'no', field } }))?.field;
+    expect(at('variables')).toBe('variables');
+    expect(at('')).toBeNull();
+    expect(at(3)).toBeNull();
+    expect(apiError(new HttpErrorResponse({ status: 0 }))?.field).toBeNull();
   });
 
   it('tells an unreachable server and a too large upload', () => {

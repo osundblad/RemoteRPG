@@ -3,6 +3,8 @@ package se.eris.rrpg.remoterpg;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -28,6 +30,7 @@ import se.eris.rrpg.remoterpg.generator.EntryJson;
 import se.eris.rrpg.remoterpg.generator.TableJson;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.GeneratorService;
+import se.eris.rrpg.remoterpg.service.RollVariablesException;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.generator.engine.RollBudget;
 
@@ -307,6 +310,27 @@ class GeneratorTests {
                     .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
             assertThatThrownBy(() -> generator.tableVariables(aliceGm, alice, hidden, "nope"))
                     .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.NOT_FOUND));
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"", "ras='Alv'", "31", "value=$nope", "value=(", "value=1/"})
+        void thatAreMissingOrCannotBeReadAreTheFieldAtFault(String variables) {
+            UUID id = uploadMoves("Faulty variables " + variables, false).id();
+
+            assertThatThrownBy(() -> generator.roll(aliceGm, alice, id,
+                    new GeneratorRollRequest("moves", 1, null, variables)))
+                    .isInstanceOf(RollVariablesException.class)
+                    .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST));
+        }
+
+        @Test
+        void areNotAtFaultForOtherErrors() {
+            UUID id = uploadMoves("Other errors", false).id();
+
+            assertThatThrownBy(() -> generator.roll(aliceGm, alice, id, new GeneratorRollRequest("broken", 1, null)))
+                    .isNotInstanceOf(RollVariablesException.class);
+            assertThatThrownBy(() -> generator.roll(aliceGm, alice, id, new GeneratorRollRequest("journey", 1, null,
+                    "value=1"))).isNotInstanceOf(RollVariablesException.class);
         }
 
         @Test

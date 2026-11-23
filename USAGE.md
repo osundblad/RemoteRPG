@@ -626,7 +626,7 @@ a restart. You can roll a few times a second at most.
 
 The GM can also roll the random tables (see [Random tables](#random-tables-gm)) without leaving the board: open
 **Random tables** at the bottom of the Dice section, pick one of your tables or forms (grouped by project) and press
-**Roll**. A table that reads variables has a box for them, with a hint of which (see
+**Roll**. A table that reads variables has a **Variables** field, as on the Tables page, with a hint of which (see
 [the table format](#the-table-format)). The result shows below it as text, with the attributes collected along the
 way, the newest first (the last five); only the GM sees it. A form that makes a PC, NPC or object has the buttons
 **New on Map...** and **Add to Map** above its result, as on the Tables page. The table picked is remembered in your
@@ -827,9 +827,10 @@ color: "#8b4513"
   nothing else is set for them, so a table that looks up `STO` can use `$value` for something else. A sum is worked
   out where the table is rolled: `$[skadebonus value=$STY+$STO]`. When rolling a range table on its own, give the
   variable under **Variables**, e.g. `value=31`.
-- The **Variables** box hints at what the saved table, and the tables it rolls, read: `value=?, ras='?'`, a text in
+- The **Variables** field hints at what the saved table, and the tables it rolls, read: `value=?, ras='?'`, a text in
   quotes. Under it stands what a roll needs and what it can do without (*Needs value. Can use ras.*); one it can do
-  without may still be needed by a row that comes up. A roll that lacks one says which variable and which table.
+  without may still be needed by a row that comes up. A roll that lacks one says which variable and which table,
+  under the field; what is typed is kept for each table while the page is open.
 - Variables (`$name`, case-sensitive; a letter of any language, then letters, digits and `_`, e.g. `$styrka_å`) come
   from forms: a table rolled from a form reads the form's variables (`${STO=nd(3,6)}` makes `$STO`), and
   `$[skadebonus value=$STO+$STY]` gives the roll a variable of its own. What a table sets stays in its roll. A tag whose variable is set later in the form waits for it.

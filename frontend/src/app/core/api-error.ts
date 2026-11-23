@@ -6,6 +6,8 @@ export interface ApiError {
   readonly status: number;
   /** The server's reason for refusing the call (e.g. which row of a table is wrong); null when it gave none. */
   readonly message: string | null;
+  /** The field of the request that is at fault, when the server names one (a roll's {@code variables}); else null. */
+  readonly field: string | null;
   /** Whether the server could not be reached: the call never got an answer. */
   readonly unreachable: boolean;
   /** Whether the server refused an upload as too large (its limit is 100 MB). */
@@ -18,9 +20,11 @@ export function apiError(error: unknown): ApiError | null {
     return null;
   }
   const message: unknown = error.error?.message;
+  const field: unknown = error.error?.field;
   return {
     status: error.status,
     message: typeof message === 'string' && message ? message : null,
+    field: typeof field === 'string' && field ? field : null,
     unreachable: error.status === 0,
     tooLarge: error.status === 413,
   };

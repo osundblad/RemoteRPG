@@ -947,7 +947,7 @@ describe('GeneratorProjectPage', () => {
     await settle();
 
     expect(api.tableVariables).toHaveBeenCalledTimes(asked + 1);
-    expect(root.querySelector('.variables-note')?.textContent).toBe('Can use STO.');
+    expect(root.querySelector('app-table-variables .hint')?.textContent).toBe('Can use STO.');
   });
 
   it('rolls and shows the results as text, or as JSON on request', async () => {

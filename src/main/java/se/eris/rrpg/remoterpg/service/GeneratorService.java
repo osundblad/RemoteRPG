@@ -490,7 +490,7 @@ public class GeneratorService {
         try {
             FormFiller.assignVariables(request.variables(), variables, output.timed(evaluator)::evalExpression);
         } catch (IllegalArgumentException | IllegalStateException e) {
-            throw Errors.badRequest(e.getMessage());
+            throw new RollVariablesException(e.getMessage());
         }
         List<GeneratorRollResultDto> results = new ArrayList<>(times);
         for (int i = 0; i < times; i++) {
@@ -501,7 +501,7 @@ public class GeneratorService {
                         .roll(request.table());
                 results.add(new GeneratorRollResultDto(result.string(), result.attributes().attributes()));
             } catch (VariableNotInContextException e) {
-                throw Errors.badRequest("%s. Enter it under Variables, e.g. %s".formatted(e.getMessage(),
+                throw new RollVariablesException("%s. Enter it under Variables, e.g. %s".formatted(e.getMessage(),
                         example(projectId, request.table(), e.getVariable())));
             } catch (IllegalArgumentException | IllegalStateException e) {
                 throw Errors.badRequest(e.getMessage());
