@@ -345,4 +345,82 @@ describe('GeneratorTableEditor', () => {
     expect(labels).not.toContain('Add row');
     expect(root.querySelector('button.trash')).toBeNull();
   });
+
+  describe('the forms to fill in', () => {
+    const band: RandomTable = {
+      name: 'band',
+      entries: [{ weight: 1, forms: { 'orc.yaml': '$1', 'gone.yaml': '2' } }],
+      subTables: [{ name: 'more', entries: [{ result: 'x' }] }],
+    };
+    const opened = (table = band, readOnly = false) => {
+      const editor = render(table, readOnly);
+      editor.fixture.componentRef.setInput('formNames', ['orc.yaml', 'wolf.yaml', 'a.yaml']);
+      editor.fixture.detectChanges();
+      editor.button('More of row 1').click();
+      editor.fixture.detectChanges();
+      return editor;
+    };
+    const add = 'select[aria-label="Add a form to row 1"]';
+
+    it('are listed with how many, those the project does not have marked, and counted under More', () => {
+      const { root } = opened();
+      const names = [...root.querySelectorAll('.form-name')];
+      expect(names.map((n) => n.textContent?.trim())).toEqual(['orc.yaml', 'gone.yaml']);
+      expect(names.map((n) => n.classList.contains('unknown'))).toEqual([false, true]);
+      expect(
+        [...root.querySelectorAll<HTMLInputElement>('.form-count')].map((i) => i.value),
+      ).toEqual(['$1', '2']);
+      expect(root.querySelector('.rows .more')?.textContent?.trim()).toBe('More (2)');
+      expect(root.querySelector<HTMLInputElement>('input.result')!.placeholder).toBe(
+        'forms: orc.yaml, gone.yaml',
+      );
+    });
+
+    it('are added once from the project, changed and removed', () => {
+      const { root, changes, type, button } = opened();
+      const options = [...root.querySelector(add)!.querySelectorAll('option')];
+      expect(options.map((o) => o.textContent)).toEqual(['Add form...', 'wolf.yaml', 'a.yaml']);
+
+      type(add, 'wolf.yaml', 'change');
+      type('input[aria-label="How many of orc.yaml in row 1"]', 'd(4) ? 1 : 2');
+      button('Remove form gone.yaml').click();
+      type(add, '', 'change');
+
+      expect(changes.map((c) => c!.entries![0].forms)).toEqual([
+        { 'orc.yaml': '$1', 'gone.yaml': '2', 'wolf.yaml': '1' },
+        { 'orc.yaml': 'd(4) ? 1 : 2', 'gone.yaml': '2' },
+        { 'orc.yaml': '$1' },
+      ]);
+      expect(root.querySelector<HTMLSelectElement>(add)!.value).toBe('');
+    });
+
+    it('are no more of a row when the last is removed', () => {
+      const { changes, button } = opened({
+        name: 'band',
+        entries: [{ weight: 1, result: 'x', forms: { 'orc.yaml': '1' } }],
+      });
+      button('Remove form orc.yaml').click();
+      expect(changes[0]!.entries![0]).toEqual({ weight: 1, result: 'x' });
+    });
+
+    it('are offered in sub-tables too, and cannot be changed read only', () => {
+      const { root, fixture } = opened();
+      const sub = root.querySelector('app-generator-table-editor')!;
+      (sub.querySelector('.rows .more') as HTMLButtonElement).click();
+      fixture.detectChanges();
+      expect(sub.querySelectorAll(`${add} option`)).toHaveLength(4);
+      TestBed.resetTestingModule();
+
+      const readOnly = opened(band, true).root;
+      expect(readOnly.querySelector(add)).toBeNull();
+      expect(readOnly.querySelector<HTMLInputElement>('.form-count')!.readOnly).toBe(true);
+    });
+
+    it('tells when the project has none', () => {
+      const editor = render();
+      editor.button('More of row 1').click();
+      editor.fixture.detectChanges();
+      expect(editor.root.textContent).toContain('The project has no forms yet.');
+    });
+  });
 });

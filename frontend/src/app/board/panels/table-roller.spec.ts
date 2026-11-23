@@ -1,8 +1,10 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
+import { signal } from '@angular/core';
 import { of, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { provideBoardActions } from '../../../testing/board-actions';
+import { provideBoardStore } from '../../../testing/board-store';
 import { GeneratorApiService } from '../../core/generator-api.service';
 import { attributeLines } from '../../core/generator';
 import { PendingNewOnMap } from '../../core/pending-new-on-map';
@@ -21,10 +23,12 @@ describe('TableRoller', () => {
   afterEach(() => localStorage.clear());
 
   function setup(api: Partial<Record<keyof GeneratorApiService, unknown>> = {}) {
+    const map = signal<unknown>({ id: 'm1', name: 'Town' });
     const roll = vi.fn(() => of([{ result: 'turns left 300m', attributes: { kind: ['path'] } }]));
     const rollForm = vi.fn(() => of(['name: Grishak\nSTR: 14']));
     TestBed.configureTestingModule({
       providers: [
+        ...provideBoardStore({ activeMap: map, lastError: signal(null) }),
         {
           provide: GeneratorApiService,
           useValue: {
@@ -95,6 +99,7 @@ describe('TableRoller', () => {
       rollForm,
       button,
       click,
+      map,
     };
   }
 
@@ -211,10 +216,15 @@ describe('TableRoller', () => {
       expect(root.querySelector('.results [role=alert]')).not.toBeNull();
     });
 
-    it('says nothing while there is no map', async () => {
-      const { root, click } = await rolled('type: PC\n');
-      click('Add to Map');
+    it('waits while there is no map', async () => {
+      const { fixture, map, root, actions, button, click } = await rolled('type: PC\n');
+      click('Add to Map'); // the stand-in adds nothing
       expect(root.querySelector('.results p')).toBeNull();
+      expect(actions.addMade).toHaveBeenCalledTimes(1);
+
+      map.set(null);
+      fixture.detectChanges();
+      expect(button('Add to Map')!.disabled).toBe(true);
     });
 
     it('is opened in the form for a new PC, NPC or object', async () => {
@@ -241,6 +251,26 @@ describe('TableRoller', () => {
       expect(button('New on Map...')).toBeUndefined();
       expect(button('Add to Map')).toBeUndefined();
     });
+  });
+
+  it('adds together what the rows of a table have filled in, shown folded under the result', async () => {
+    const made = [1, 2].map((n) => ({
+      form: 'orc.yaml',
+      text: `type: NPC\nname: Orc\nhp: ${n}\n`,
+    }));
+    const { root, open, rollNow, actions, button, click, results } = setup({
+      roll: () => of([{ result: '2 orcs', attributes: {}, made }]),
+    });
+    await open();
+    await rollNow();
+
+    expect(results()[0]).toEqual(['paths', '2 orcs']);
+    expect(root.querySelector('.results summary')?.textContent).toBe('2 forms');
+    expect(button('New on Map...')).toBeUndefined();
+    click('Add to Map');
+    expect(actions.addMade).toHaveBeenCalledWith(
+      made.map(({ text }) => ({ kind: 'NPC', text, fallbackName: 'orc' })),
+    );
   });
 
   it('points to the Tables page when there are no tables yet', async () => {

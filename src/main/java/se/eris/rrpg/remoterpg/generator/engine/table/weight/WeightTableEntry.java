@@ -11,6 +11,7 @@ import se.eris.rrpg.remoterpg.generator.engine.VariableNotInContextException;
 import se.eris.rrpg.remoterpg.generator.engine.WeightMods;
 import se.eris.rrpg.remoterpg.generator.engine.table.TableEntryBase;
 
+import java.util.Map;
 import java.util.Set;
 
 public class WeightTableEntry extends TableEntryBase {
@@ -23,47 +24,54 @@ public class WeightTableEntry extends TableEntryBase {
 
     /** The table's fallback row: it has no weight, weight mods or limits, as it is never drawn. */
     public static WeightTableEntry fallback(String id, EvaluatableString result, Attributes attributes,
-                                            Set<Parameter> parameters, Expressions expressions) {
+                                            Set<Parameter> parameters, Expressions expressions,
+                                            Map<String, String> forms) {
         return new WeightTableEntry(id, 0, result, attributes, WeightMods.empty(), parameters, expressions,
-                Limits.empty(), true);
+                Limits.empty(), forms, true);
     }
 
     public static WeightTableEntry fallback(EvaluatableString result) {
-        return fallback(null, result, Attributes.empty(), Set.of(), Expressions.empty());
+        return fallback(null, result, Attributes.empty(), Set.of(), Expressions.empty(), Map.of());
     }
 
     public static WeightTableEntry from(int weight, EvaluatableString result, Attributes attributes) {
         return new WeightTableEntry(null, weight, result, attributes, WeightMods.empty(), Set.of(),
-                Expressions.empty(), Limits.empty(), false);
+                Expressions.empty(), Limits.empty(), Map.of(), false);
     }
 
     public static WeightTableEntry from(int weight, EvaluatableString result, Attributes attributes, WeightMods weightMods) {
         return new WeightTableEntry(null, weight, result, attributes, weightMods, Set.of(),
-                Expressions.empty(), Limits.empty(), false);
+                Expressions.empty(), Limits.empty(), Map.of(), false);
     }
 
     public static WeightTableEntry from(int weight, EvaluatableString evaluatableString) {
         return new WeightTableEntry(null, weight, evaluatableString, Attributes.empty(), WeightMods.empty(),
-                Set.of(), Expressions.empty(), Limits.empty(), false);
+                Set.of(), Expressions.empty(), Limits.empty(), Map.of(), false);
     }
 
     public static WeightTableEntry from(int weight, EvaluatableString evaluatableString, Attributes attributes,
                                         WeightMods weightMods, Set<Parameter> parameters) {
         return new WeightTableEntry(null, weight, evaluatableString, attributes, weightMods, parameters,
-                Expressions.empty(), Limits.empty(), false);
+                Expressions.empty(), Limits.empty(), Map.of(), false);
     }
 
     public static WeightTableEntry from(String id, int weight, EvaluatableString evaluatableString, Attributes attributes,
                                         WeightMods weightMods, Set<Parameter> parameters, Expressions expressions,
                                         Limits limits) {
+        return from(id, weight, evaluatableString, attributes, weightMods, parameters, expressions, limits, Map.of());
+    }
+
+    public static WeightTableEntry from(String id, int weight, EvaluatableString evaluatableString, Attributes attributes,
+                                        WeightMods weightMods, Set<Parameter> parameters, Expressions expressions,
+                                        Limits limits, Map<String, String> forms) {
         return new WeightTableEntry(id, weight, evaluatableString, attributes, weightMods, parameters, expressions,
-                limits, false);
+                limits, forms, false);
     }
 
     private WeightTableEntry(String id, int baseWeight, EvaluatableString result, Attributes attributes,
                              WeightMods weightMods, Set<Parameter> parameters, Expressions expressions, Limits limits,
-                             boolean fallback) {
-        super(id, result, parameters, attributes, expressions, limits);
+                             Map<String, String> forms, boolean fallback) {
+        super(id, result, parameters, attributes, expressions, limits, forms);
         this.baseWeight = baseWeight;
         this.weightMods = weightMods;
         this.fallback = fallback;

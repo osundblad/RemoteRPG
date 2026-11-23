@@ -628,9 +628,9 @@ The GM can also roll the random tables (see [Random tables](#random-tables-gm)) 
 **Random tables** at the bottom of the Dice section, pick one of your tables or forms (grouped by project) and press
 **Roll**. A table that reads variables has a **Variables** field, as on the Tables page, with a hint of which (see
 [the table format](#the-table-format)). The result shows below it as text, with the attributes collected along the
-way, the newest first (the last five); only the GM sees it. A form that makes a PC, NPC or object has the buttons
-**New on Map...** and **Add to Map** above its result, as on the Tables page. The table picked is remembered in your
-browser.
+way, the newest first (the last five); only the GM sees it. A form that makes a PC, NPC or object, or a table whose rows
+have such forms filled in (see [the table format](#the-table-format)), has the buttons **New on Map...** and **Add to
+Map** with its result, as on the Tables page. The table picked is remembered in your browser.
 
 ## Maps
 
@@ -758,8 +758,11 @@ campaign. The players never see them.
 - A **form** in YAML whose first line is `type: PC`, `type: NPC` or `type: Object` makes a PC, an NPC (its text is a
   sheet file) or an object each time it is rolled. **Add to Map** adds all that was made to the map shown on the
   board, in its placement areas (see **Placement areas** under [Maps](#maps)), and says what it added; you stay on the
-  page. PCs are controlled by nobody until you give them to a player. When one was made, **New on Map...** opens the
-  board with it filled in in the form for a new PC, NPC or object instead, to change before it is added. An object has
+  page. NPCs and objects of the same name are numbered, going on from those of the map: three `Orc` become `Orc 1` to
+  `Orc 3`, or `Orc 5` to `Orc 7` when there is an `Orc 4`; a name with a range (`Orc [1-3]`) or with a number of its
+  own stays as it is, and so do PCs' names. PCs are controlled by nobody until you give them to a player. When one was
+  made, **New on Map...** opens the board with it filled in in the form for a new PC, NPC or object instead, to change
+  before it is added. An object has
   a `name`, a Markdown `description`, a `width` and `height` in squares (1 unless given), `round: true` for a disc
   `width` squares across, and a `color` in quotes:
 
@@ -834,6 +837,13 @@ color: "#8b4513"
 - Variables (`$name`, case-sensitive; a letter of any language, then letters, digits and `_`, e.g. `$styrka_å`) come
   from forms: a table rolled from a form reads the form's variables (`${STO=nd(3,6)}` makes `$STO`), and
   `$[skadebonus value=$STO+$STY]` gives the roll a variable of its own. What a table sets stays in its roll. A tag whose variable is set later in the form waits for it.
+- `forms` are the project's forms that are filled in when the row is rolled, each with how many times: a number or an
+  expression, in which `$1` is the first expression's value. Each is filled in with rolls of its own, and the PCs, NPCs
+  and objects they make can all be added to the map with **Add to Map**, with the table's result (the forms' texts are
+  folded under it). So a random encounter: `{"result": "$1 orcs and a leader", "expressions": ["nd(2,6)+2"], "forms":
+  {"orc.yaml": "$1", "leader.yaml": "1"}}`. Rows of the tables rolled along the way count too; forms filled in this way
+  have no further forms filled in, and one roll fills in at most 100. In the editor they are under **More**; renaming
+  a form renames it in the rows as well. The sample tables for Drakar & Demoner have such a table, `orchmöte`.
 - `limit` caps how often the row comes up in one roll; `limits` share a cap between rows: `{"a": 1}` (or `t:a`)
   within the table, `{"g:a": 1}` across all tables.
 

@@ -123,6 +123,8 @@ class DerivedValuesTests {
                 se.eris.rrpg.remoterpg.generator.TableJson.class.cast(json("""
                         {"name": "bonus", "entries": [{"result": "+T4"}]}""")).toModel(),
                 se.eris.rrpg.remoterpg.generator.TableJson.class.cast(json("""
+                        {"name": "band", "entries": [{"result": "a band", "forms": {"orc.yaml": "d4()"}}]}""")).toModel(),
+                se.eris.rrpg.remoterpg.generator.TableJson.class.cast(json("""
                         {"name": "enda", "entries": [{"result": "no", "weight": 0}, {"result": "yes", "weight": 3}]}"""))
                         .toModel(),
                 se.eris.rrpg.remoterpg.generator.TableJson.class.cast(json("""
@@ -149,6 +151,11 @@ class DerivedValuesTests {
         void aRangeTableGivesTheValue(int styValue, int stoValue, String expected) {
             assertThat(of(sheet(styValue, 0, stoValue), "$[skadebonus value=$STY+$STO]").getFirst().value())
                     .isEqualTo(expected);
+        }
+
+        @Test
+        void theFormsOfARowAreLeftAlone() {
+            assertThat(of(sheet(13, 0, 12), "$[band]").getFirst().value()).isEqualTo("a band");
         }
 
         @Test

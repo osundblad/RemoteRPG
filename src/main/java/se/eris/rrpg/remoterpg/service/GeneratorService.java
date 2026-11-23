@@ -12,6 +12,7 @@ import se.eris.rrpg.remoterpg.dto.GeneratorFormDto;
 import se.eris.rrpg.remoterpg.dto.GeneratorFormRequest;
 import se.eris.rrpg.remoterpg.dto.GeneratorFormRollRequest;
 import se.eris.rrpg.remoterpg.dto.GeneratorFormSummaryDto;
+import se.eris.rrpg.remoterpg.dto.GeneratorMadeDto;
 import se.eris.rrpg.remoterpg.dto.GeneratorProjectDto;
 import se.eris.rrpg.remoterpg.dto.GeneratorProjectRequest;
 import se.eris.rrpg.remoterpg.dto.GeneratorProjectsDto;
@@ -29,6 +30,7 @@ import se.eris.rrpg.remoterpg.generator.TableVariables;
 import se.eris.rrpg.remoterpg.generator.VariableContext;
 import se.eris.rrpg.remoterpg.generator.engine.BasicEvaluator;
 import se.eris.rrpg.remoterpg.generator.engine.Evaluator;
+import se.eris.rrpg.remoterpg.generator.engine.FormsToRoll;
 import se.eris.rrpg.remoterpg.generator.engine.Parameters;
 import se.eris.rrpg.remoterpg.generator.engine.RollResult;
 import se.eris.rrpg.remoterpg.generator.engine.VariableNotInContextException;
@@ -52,6 +54,7 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -73,6 +76,8 @@ import java.util.zip.ZipOutputStream;
 public class GeneratorService {
 
     public static final int MAX_ROLLS = 100;
+    /** The most forms that the rows of the tables rolled by one request have filled in. */
+    public static final int MAX_MADE = 100;
     private static final int SEARCH_LIMIT = 50;
     private static final int MAX_FILE_BYTES = 5 * 1024 * 1024;
     /** A ZIP is read up to this many table and form files, and this many bytes of them unpacked in all. */
@@ -192,7 +197,7 @@ public class GeneratorService {
         }
         TableJson content = parse(table);
         return new GeneratorTableDto(table.getName(), content,
-                TableValidator.validate(content, tableNames(projectId)).warnings(), table.getUpdatedAt());
+                TableValidator.validate(content, tableNames(projectId), formNames(projectId)).warnings(), table.getUpdatedAt());
     }
 
     /**
@@ -204,7 +209,7 @@ public class GeneratorService {
         String trimmed = TableJson.tableName(name);
         TableJson content = new TableJson(trimmed,
                 List.of(new EntryJson(1, null, "", null, null, null, null, null, null)), List.of());
-        requireValid(content, tableNames(projectId));
+        requireValid(projectId, content, tableNames(projectId));
         if (tables.findByProjectIdAndName(projectId, trimmed).isPresent()) {
             throw Errors.badRequest("There is already a table called " + trimmed);
         }
@@ -233,7 +238,7 @@ public class GeneratorService {
         Set<String> names = tableNames(projectId);
         names.remove(name);
         names.add(newName);
-        List<String> warnings = requireValid(named, names);
+        List<String> warnings = requireValid(projectId, named, names);
         table.setName(newName);
         table.setContent(write(named));
         table.setProblem(null);
@@ -281,7 +286,8 @@ public class GeneratorService {
     }
 
     /**
-     * Saves the form called {@code name}; another name in the request renames it.
+     * Saves the form called {@code name}; another name in the request renames it, also in the rows of the project's
+     * tables that have it filled in.
      */
     @Transactional
     public GeneratorFormDto saveForm(ParticipantPrincipal actor, String owner, UUID projectId, String name,
@@ -292,11 +298,25 @@ public class GeneratorService {
         if (!newName.equals(name) && forms.findByProjectIdAndName(projectId, newName).isPresent()) {
             throw Errors.badRequest("There is already a form called " + newName);
         }
+        if (!newName.equals(name)) {
+            renameInTables(projectId, name, newName);
+        }
         form.setName(newName);
         form.setContent(formContent(request.content()));
         form.setUpdatedAt(Instant.now());
         touch(actor, project);
         return toDto(form);
+    }
+
+    /** The form's new name in the rows that have it filled in; a table that cannot be read is left as it is. */
+    private void renameInTables(UUID projectId, String from, String to) {
+        for (GeneratorTable table : tables.findByProjectIdOrderByNameAsc(projectId)) {
+            TableJson content = readTable(table);
+            if (content != null && content.rollsForm(from)) {
+                table.setContent(write(content.withFormRenamed(from, to)));
+                table.setUpdatedAt(Instant.now());
+            }
+        }
     }
 
     @Transactional
@@ -370,12 +390,14 @@ public class GeneratorService {
         Set<String> names = tableNames(projectId);
         names.addAll(found.tables.keySet());
         names.addAll(found.toFix.keySet());
+        Set<String> formNames = formNames(projectId);
+        formNames.addAll(found.forms.keySet());
         List<String> added = new ArrayList<>();
         List<String> replaced = new ArrayList<>();
         List<String> conflicts = new ArrayList<>();
         List<String> toFix = new ArrayList<>();
         found.tables.forEach((name, content) -> {
-            TableValidator.Result result = TableValidator.validate(content, names);
+            TableValidator.Result result = TableValidator.validate(content, names, formNames);
             if (!result.errors().isEmpty()) {
                 // Kept as it was uploaded, so it can be fixed in the Raw tab.
                 found.toFix.put(name, new ToFix(json.writerWithDefaultPrettyPrinter().writeValueAsString(content),
@@ -493,13 +515,22 @@ public class GeneratorService {
             throw new RollVariablesException(e.getMessage());
         }
         List<GeneratorRollResultDto> results = new ArrayList<>(times);
+        Map<String, String> formTexts = new HashMap<>();
+        int made = 0;
         for (int i = 0; i < times; i++) {
             try {
+                FormsToRoll toRoll = FormsToRoll.upTo(MAX_MADE);
                 RollResult result = TableEvaluation
-                        .fromTables(RollContext.of(evaluator, Parameters.from(parameters), variables.child(), output),
-                                models)
+                        .fromTables(RollContext.of(evaluator, Parameters.from(parameters), variables.child(), output,
+                                toRoll), models)
                         .roll(request.table());
-                results.add(new GeneratorRollResultDto(result.string(), result.attributes().attributes()));
+                made += toRoll.forms().stream().mapToInt(FormsToRoll.FormToRoll::count).sum();
+                if (made > MAX_MADE) {
+                    throw new IllegalStateException("The rolls fill in more than %d forms; roll fewer times"
+                            .formatted(MAX_MADE));
+                }
+                results.add(new GeneratorRollResultDto(result.string(), result.attributes().attributes(),
+                        fillIn(projectId, toRoll.forms(), formTexts, models, output)));
             } catch (VariableNotInContextException e) {
                 throw new RollVariablesException("%s. Enter it under Variables, e.g. %s".formatted(e.getMessage(),
                         example(projectId, request.table(), e.getVariable())));
@@ -508,6 +539,28 @@ public class GeneratorService {
             }
         }
         return results;
+    }
+
+    /**
+     * The forms that a roll's rows have filled in, each time with rolls of its own.
+     *
+     * @param formTexts the forms read already in this request, by name
+     */
+    private List<GeneratorMadeDto> fillIn(UUID projectId, List<FormsToRoll.FormToRoll> toRoll,
+                                          Map<String, String> formTexts, List<Table> models, RollBudget.Output output) {
+        List<GeneratorMadeDto> made = new ArrayList<>();
+        for (FormsToRoll.FormToRoll roll : toRoll) {
+            String text = formTexts.computeIfAbsent(roll.form(), name -> forms.findByProjectIdAndName(projectId, name)
+                    .map(GeneratorForm::getContent)
+                    .orElseThrow(() -> new IllegalArgumentException(
+                            "Table %s rolls the form %s, which the project does not have".formatted(roll.table(), name))));
+            for (int i = 0; i < roll.count(); i++) {
+                String filled = FormFiller.fill(text, models, evaluator, output);
+                output.spend(roll.form(), filled.length());
+                made.add(new GeneratorMadeDto(roll.form(), filled));
+            }
+        }
+        return made;
     }
 
     /**
@@ -779,8 +832,14 @@ public class GeneratorService {
                 .collect(Collectors.toCollection(HashSet::new));
     }
 
-    private List<String> requireValid(TableJson content, Set<String> projectTables) {
-        TableValidator.Result result = TableValidator.validate(content, projectTables);
+    private Set<String> formNames(UUID projectId) {
+        return forms.findByProjectIdOrderByNameAsc(projectId).stream()
+                .map(GeneratorForm::getName)
+                .collect(Collectors.toCollection(HashSet::new));
+    }
+
+    private List<String> requireValid(UUID projectId, TableJson content, Set<String> projectTables) {
+        TableValidator.Result result = TableValidator.validate(content, projectTables, formNames(projectId));
         if (!result.errors().isEmpty()) {
             throw Errors.badRequest(String.join("\n", result.errors()));
         }

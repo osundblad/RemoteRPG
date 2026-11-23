@@ -1,0 +1,56 @@
+type: NPC
+name: Orc leader
+stats:
+  STY: ${sty=nd(4,6)+3}
+  SMI: ${smi=nd(2,6)+3}
+  FYS: ${fys=nd(3,6)+3}
+  STO: ${sto=nd(3,6)}
+  INT: ${nd(3,6)}
+  PSY: ${nd(3,6)}
+  KAR: ${nd(3,6)+2}
+skills:
+  # Uppfattning
+  Finna Ting:
+  Lyssna: ${nd(2,6)+2}
+  Upptäcka fara: ${ndl(2,4,6)}
+  # Tjuvfärdigheter
+  Smyga:
+  Smyga Osedd:
+  Gömma Sig:
+  # Vapen
+  $[närstridsvapen.result ras:orch]: ${round($sty/3)+nd(2,6)+3}
+  $[avståndsvapen.result ras:orch]: ${round($smi/3)+nd(2,6)+3}
+hp:
+  total: ${hp=ceil(($fys+$sto)/2)}
+  locations:
+    1:
+      name: Höger ben
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+    2:
+      name: Vänster ben
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+    3:
+      name: Mage
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+    4:
+      name: Bröstkorg
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 3}
+      ap:
+    5:
+      name: Höger arm
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 1}
+      ap:
+    6:
+      name: Vänster arm
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 1}
+      ap:
+    7:
+      name: Huvud
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+weapons:
+  $[närstridsvapen.gear ras:orch]
+  $[avståndsvapen.gear ras:orch]

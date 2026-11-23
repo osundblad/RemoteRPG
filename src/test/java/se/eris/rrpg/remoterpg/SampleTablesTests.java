@@ -55,9 +55,9 @@ class SampleTablesTests {
 
     @Test
     void listsTheSampleSetsOfTheSystemsThatHaveTables() {
-        // systems/Drakar & Demoner/tables: five tables (.json) and two forms (.yaml, in its forms folder); RuneQuest has
+        // systems/Drakar & Demoner/tables: six tables (.json) and three forms (.yaml, in its forms folder); RuneQuest has
         // none yet.
-        assertThat(samples.list(gm)).containsExactly(new SampleSetDto(DND, 5, 2));
+        assertThat(samples.list(gm)).containsExactly(new SampleSetDto(DND, 6, 3));
     }
 
     @Test
@@ -70,11 +70,20 @@ class SampleTablesTests {
         assertThat(result.toFix()).isEmpty();
         assertThat(result.undecided()).isEmpty();
         List<GeneratorTableSummaryDto> tables = generator.tables(gm, OWNER, project);
-        assertThat(tables).hasSize(5).allSatisfy(t -> assertThat(t.problem()).isNull());
+        assertThat(tables).hasSize(6).allSatisfy(t -> assertThat(t.problem()).isNull());
         assertThat(generator.forms(gm, OWNER, project)).extracting(GeneratorFormSummaryDto::name)
-                .containsExactlyInAnyOrder("krokodil.yaml", "orch normal.yaml");
+                .containsExactlyInAnyOrder("krokodil.yaml", "orch ledare.yaml", "orch normal.yaml");
         assertThat(generator.roll(gm, OWNER, project, new GeneratorRollRequest(tables.getFirst().name(), 1, List.of(),
                 "value=20"))).hasSize(1);
+        assertThat(generator.table(gm, OWNER, project, "orchmöte").warnings()).isEmpty();
+        assertThat(generator.roll(gm, OWNER, project, new GeneratorRollRequest("orchmöte", 10, List.of())))
+                .allSatisfy(roll -> {
+                    long orcs = roll.made().stream().filter(m -> m.form().equals("orch normal.yaml")).count();
+                    assertThat(roll.result()).startsWith(orcs + " orcher");
+                    assertThat(roll.made()).allSatisfy(m -> assertThat(m.text()).startsWith("type: NPC\nname: Orc")
+                            .doesNotContain("${", "$["));
+                    assertThat(roll.made()).hasSize((int) orcs + (roll.result().endsWith("och en ledare") ? 1 : 0));
+                });
     }
 
     @Test

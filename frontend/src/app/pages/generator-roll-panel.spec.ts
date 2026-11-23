@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { provideBoardStore } from '../../testing/board-store';
 import {
   GeneratorFormSummary,
+  GeneratorRollResult,
   GeneratorTableSummary,
   MAX_ROLLS,
   TableVariable,
@@ -43,7 +44,9 @@ function render(
 ) {
   const api = {
     tableVariables: vi.fn(variables),
-    roll: vi.fn(() => of([{ result: 'turns left', attributes: { kind: ['path'] } }])),
+    roll: vi.fn(() =>
+      of<GeneratorRollResult[]>([{ result: 'turns left', attributes: { kind: ['path'] } }]),
+    ),
     rollForm: vi.fn(() => of(['type: NPC\nname: Grak\n'])),
   };
   const board = {
@@ -235,6 +238,49 @@ describe('GeneratorRollPanel', () => {
     expect(TestBed.inject(PendingNewOnMap).takeSheet()?.name).toBe('orc.yaml');
   });
 
+  describe('what the rows of a table have filled in', () => {
+    const orc = { form: 'orc.yaml', text: 'type: NPC\nname: Orc\n' };
+    const note = { form: 'note.txt', text: 'Beware' };
+
+    async function rolled(...made: { form: string; text: string }[][]) {
+      const panel = render('weather');
+      panel.api.roll.mockReturnValue(
+        of(made.map((m) => ({ result: 'orcs', attributes: {}, made: m }))),
+      );
+      await panel.roll();
+      return panel;
+    }
+
+    it('is added to the map together, from every result, and shown folded', async () => {
+      const { root, board, navigate, button, click } = await rolled([orc, note], [orc]);
+      expect(button('New on Map...')).toBeUndefined();
+      click('Add to Map');
+
+      expect(board.addToken.mock.calls.map(([t]) => t.label)).toEqual(['Orc 1', 'Orc 2']);
+      expect(root.querySelector('[role=status]')?.textContent?.trim()).toBe(
+        'Added 2 NPCs to Town.',
+      );
+      expect(navigate).not.toHaveBeenCalled();
+      expect(root.querySelector('details summary')?.textContent).toBe('3 forms');
+      expect(root.querySelectorAll('details pre')).toHaveLength(3);
+      expect(root.querySelectorAll('.table-results li')).toHaveLength(2);
+    });
+
+    it('is opened in the form for a new one when it is a single one', async () => {
+      const { navigate, click } = await rolled([orc, note]);
+      click('New on Map...');
+
+      expect(navigate).toHaveBeenCalledWith(['/board']);
+      expect(TestBed.inject(PendingNewOnMap).hasSheet()).toBe(true);
+    });
+
+    it('is nothing for most tables', async () => {
+      const { root, button } = await rolled([]);
+      expect(button('Add to Map')).toBeUndefined();
+      expect(root.querySelector('details')).toBeNull();
+    });
+  });
+
   describe('what a form makes', () => {
     const chest = 'type: Object\nname: Chest\nwidth: 2\n';
 
@@ -277,7 +323,7 @@ describe('GeneratorRollPanel', () => {
       expect(board.addToken.mock.calls.map(([t]) => t.label)).toEqual(['Grak', 'Urg']);
       expect(board.addObject.mock.calls.map(([o]) => o.name)).toEqual(['Chest']);
       expect(navigate).not.toHaveBeenCalled();
-      expect(root.querySelector('[role=status]')?.textContent).toBe(
+      expect(root.querySelector('[role=status]')?.textContent?.trim()).toBe(
         'Added 2 NPCs and 1 object to Town.',
       );
     });
@@ -295,15 +341,15 @@ describe('GeneratorRollPanel', () => {
       click('Add to Map');
 
       expect(board.addToken).toHaveBeenCalledTimes(1);
-      expect(root.textContent).toContain('Result 2: Left out mood.');
+      expect(root.textContent).toContain('orc.yaml 2: Left out mood.');
     });
 
     it('says which result could not be added', async () => {
       const { root, click } = await rolled('type: NPC\nname: Grak\n', 'type: NPC\nname: "U\n');
       click('Add to Map');
 
-      expect(root.querySelector('[role=status]')?.textContent).toBe('Added Grak to Town.');
-      expect(root.querySelector('[role=alert]')?.textContent).toContain('Result 2: Not added.');
+      expect(root.querySelector('[role=status]')?.textContent?.trim()).toBe('Added Grak to Town.');
+      expect(root.querySelector('[role=alert]')?.textContent).toContain('orc.yaml 2: Not added.');
     });
 
     it("says the server's words instead when it refuses, forgetting what it said before", async () => {
@@ -328,6 +374,13 @@ describe('GeneratorRollPanel', () => {
 
       await roll();
       expect(root.querySelector('[role=status]')).toBeNull();
+    });
+
+    it('keeps the number of its result in the name of its file', async () => {
+      const { click } = await rolled('just text', 'type: NPC\nname: Urg\n');
+      click('New on Map...');
+
+      expect(TestBed.inject(PendingNewOnMap).takeSheet()?.name).toBe('orc-2.yaml');
     });
 
     it('offers nothing for texts that make nothing', async () => {

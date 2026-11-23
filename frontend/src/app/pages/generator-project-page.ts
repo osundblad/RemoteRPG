@@ -289,6 +289,7 @@ const NOTICE_MS = 2500;
               @if (tableTab() === 'design') {
                 <app-generator-table-editor
                   [table]="table"
+                  [formNames]="formNames()"
                   [readOnly]="!mine()"
                   (changed)="draft.set($event ?? table)"
                 />
@@ -589,6 +590,8 @@ export class GeneratorProjectPage implements OnInit, HasUnsavedChanges {
   protected readonly newForm = signal('');
   protected readonly newFormName = computed(() => toFormName(this.newForm()));
   protected readonly uploading = signal(false);
+
+  protected readonly formNames = computed(() => this.forms().map((f) => f.name));
 
   /** The table or form to roll. */
   protected readonly rollTable = signal('');

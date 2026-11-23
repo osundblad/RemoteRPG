@@ -16,6 +16,7 @@ import se.eris.rrpg.remoterpg.dto.GeneratorFormDto;
 import se.eris.rrpg.remoterpg.dto.GeneratorFormRequest;
 import se.eris.rrpg.remoterpg.dto.GeneratorFormRollRequest;
 import se.eris.rrpg.remoterpg.dto.GeneratorFormSummaryDto;
+import se.eris.rrpg.remoterpg.dto.GeneratorMadeDto;
 import se.eris.rrpg.remoterpg.dto.GeneratorProjectDto;
 import se.eris.rrpg.remoterpg.dto.GeneratorProjectRequest;
 import se.eris.rrpg.remoterpg.dto.GeneratorRollRequest;
@@ -342,6 +343,118 @@ class GeneratorTests {
                             "The table kind needs the variable ras. Enter it under Variables, e.g. ras='...'"));
             assertThat(generator.roll(aliceGm, alice, id, new GeneratorRollRequest("kind", 1, null, "ras='Alv'")))
                     .extracting(GeneratorRollResultDto::result).containsExactly("1");
+        }
+    }
+
+    @Nested
+    class FormsOfRows {
+
+        private static final String BAND = """
+                {table: {name: 'band', entries: [
+                  {result: '$1 orcs$[more]', expressions: ['1 + 1'], forms: {'orc.yaml': '$1', 'note.txt': '1'}},
+                ], subTables: [{name: 'more', entries: [{result: ' and a wolf', forms: {'wolf.yaml': '1'}}]}]}}
+                """;
+
+        private UUID uploadBand(String name) {
+            UUID id = project(name, true).id();
+            generator.upload(aliceGm, alice, id, files("band.json5", BAND, "paths.json", PATHS,
+                    "orc.yaml", "type: NPC\nname: Orc ${d(1)} $[direction_of]\n",
+                    "wolf.yaml", "type: NPC\nname: Wolf $[band]\n", "note.txt", "Beware",
+                    "direction_of.json", "{\"table\": {\"name\": \"direction_of\", \"entries\": [{\"result\": \"north\"}]}}"),
+                    false);
+            return id;
+        }
+
+        private List<GeneratorRollResultDto> roll(UUID id, String table, int times, String variables) {
+            return generator.roll(aliceGm, alice, id, new GeneratorRollRequest(table, times, null, variables));
+        }
+
+        private void count(UUID id, String count) {
+            generator.saveTable(aliceGm, alice, id, "band", new TableJson("band", List.of(new EntryJson(1, null, "x",
+                    null, null, null, null, null, null, null, Map.of("orc.yaml", count))), List.of()));
+        }
+
+        @Test
+        void areFilledIn_eachTimeAnew_withoutFormsOfTheirOwn() {
+            UUID id = uploadBand("Band");
+
+            assertThat(generator.table(aliceGm, alice, id, "band").warnings()).isEmpty();
+            GeneratorRollResultDto rolled = roll(id, "band", 1, "").getFirst();
+            assertThat(rolled.result()).isEqualTo("2 orcs and a wolf");
+            // The wolf's form rolls the band too, whose forms are left alone
+            assertThat(rolled.made()).containsExactly(
+                    new GeneratorMadeDto("orc.yaml", "type: NPC\nname: Orc 1 north\n"),
+                    new GeneratorMadeDto("orc.yaml", "type: NPC\nname: Orc 1 north\n"),
+                    new GeneratorMadeDto("note.txt", "Beware"),
+                    new GeneratorMadeDto("wolf.yaml", "type: NPC\nname: Wolf 2 orcs and a wolf\n"));
+            assertThat(generator.rollForm(aliceGm, alice, id, "wolf.yaml", null)).hasSize(1);
+            assertThat(roll(id, "paths", 1, "").getFirst().made()).isEmpty();
+        }
+
+        @Test
+        void belongToTheirRoll_andAreLimitedOverAllOfThem() {
+            UUID id = uploadBand("Bands");
+
+            assertThat(roll(id, "band", 25, "")).hasSize(25).allSatisfy(r -> assertThat(r.made()).hasSize(4));
+            assertThatThrownBy(() -> roll(id, "band", 26, ""))
+                    .satisfies(e -> assertThat(((ResponseStatusException) e).getReason())
+                            .isEqualTo("The rolls fill in more than 100 forms; roll fewer times"));
+        }
+
+        @Test
+        void readTheRollsVariables_whichAreHintedAtAndAskedFor() {
+            UUID id = uploadBand("Counted");
+            count(id, "$n");
+
+            assertThat(roll(id, "band", 1, "n=3").getFirst().made()).hasSize(3);
+            assertThat(roll(id, "band", 1, "n=0").getFirst().made()).isEmpty();
+            assertThat(generator.tableVariables(aliceGm, alice, id, "band"))
+                    .containsExactly(new GeneratorVariableDto("n", false, false));
+            assertThatThrownBy(() -> roll(id, "band", 1, "")).isInstanceOf(RollVariablesException.class);
+        }
+
+        @Test
+        void thatCannotBeFilledInSayWhy() {
+            UUID id = uploadBand("Wrong");
+            count(id, "101");
+            assertThatThrownBy(() -> roll(id, "band", 1, "")).satisfies(e -> {
+                assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST);
+                assertThat(e.getMessage()).contains("one roll fills in at most 100 forms");
+            });
+            count(id, "1.5");
+            assertThatThrownBy(() -> roll(id, "band", 1, "")).hasMessageContaining("not a whole number");
+            count(id, "1");
+            generator.deleteForm(aliceGm, alice, id, "orc.yaml");
+            assertThat(generator.table(aliceGm, alice, id, "band").warnings())
+                    .containsExactly("band, row 1: no form called orc.yaml");
+            assertThatThrownBy(() -> roll(id, "band", 1, "")).satisfies(e -> {
+                assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST);
+                assertThat(e.getMessage()).contains("Table band rolls the form orc.yaml, which the project does not have");
+            });
+        }
+
+        @Test
+        void keepTheirFormWhenItIsRenamed_alsoNextToATableToFix() {
+            UUID id = uploadBand("Renamed");
+            generator.upload(aliceGm, alice, id, files("broken.json5", "{table: {name: 'broken', entries: [}"), false);
+
+            generator.saveForm(aliceGm, alice, id, "wolf.yaml", new GeneratorFormRequest("warg.yaml", "type: NPC\nname: Warg\n"));
+
+            assertThat(generator.table(aliceGm, alice, id, "band").warnings()).isEmpty();
+            assertThat(roll(id, "band", 1, "").getFirst().made()).extracting(GeneratorMadeDto::form)
+                    .containsExactly("orc.yaml", "orc.yaml", "note.txt", "warg.yaml");
+        }
+
+        @Test
+        void comeWithTheProjectsDownload() throws Exception {
+            UUID id = uploadBand("Down");
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            generator.download(aliceGm, alice, id, out);
+            UUID copy = project("Up", false).id();
+            generator.upload(aliceGm, alice, copy, Map.of("all.zip", out.toByteArray()), false);
+
+            assertThat(generator.table(aliceGm, alice, copy, "band").warnings()).isEmpty();
+            assertThat(roll(copy, "band", 1, "").getFirst().made()).hasSize(4);
         }
     }
 

@@ -7,6 +7,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import tools.jackson.databind.json.JsonMapper;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -25,7 +26,7 @@ class TableValidatorTests {
     }
 
     private static TableValidator.Result validate(TableJson table) {
-        return TableValidator.validate(table, Set.of("metal"));
+        return TableValidator.validate(table, Set.of("metal"), Set.of("orc.yaml"));
     }
 
     private static EntryJson fallbackRow(String result, Integer weight) {
@@ -58,6 +59,46 @@ class TableValidatorTests {
                     List.of(), null);
             assertThat(validate(table).errors())
                     .containsExactly("r: a range table has no fallback row; a row with the range * takes the rest");
+        }
+    }
+
+    @Nested
+    class Forms {
+
+        private static TableValidator.Result check(Map<String, String> forms) {
+            return validate(weight(new EntryJson(1, null, "x", null, null, null, List.of("d(6)"), null, null, null, forms)));
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"1", "$1", "nd(2, 6) + 2", "$n + 1", "$[metal] * 2"})
+        void aKnownFormWithACountHasNoProblems(String count) {
+            TableValidator.Result checked = check(Map.of("orc.yaml", count));
+
+            assertThat(checked.errors()).isEmpty();
+            assertThat(checked.warnings()).isEmpty();
+        }
+
+        @Test
+        void aFormNeedsANameAndACount() {
+            assertThat(check(Collections.singletonMap("orc.yaml", null)).errors())
+                    .containsExactly("t, row 1: form orc.yaml needs a name and how many of it");
+            assertThat(check(Map.of("orc.yaml", " ")).errors()).hasSize(1);
+            assertThat(check(Map.of(" ", "1")).errors()).hasSize(1);
+        }
+
+        @Test
+        void aFormThereIsNoneOfIsWarnedAbout() {
+            TableValidator.Result checked = check(Map.of("troll.yaml", "1"));
+
+            assertThat(checked.errors()).isEmpty();
+            assertThat(checked.warnings()).containsExactly("t, row 1: no form called troll.yaml");
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"$2", "d(6", "many", "$[gold]"})
+        void aCountThatCannotBeWorkedOutIsWarnedAbout(String count) {
+            assertThat(check(Map.of("orc.yaml", count)).warnings()).hasSize(1).first().asString()
+                    .startsWith("t, row 1: the number of the form orc.yaml: ");
         }
     }
 

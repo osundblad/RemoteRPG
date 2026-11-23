@@ -28,8 +28,8 @@ import { valueOf } from '../ui/dom-events';
 
 /**
  * Edits one random table: its name and type, the parameters and attributes of the table itself, its rows (weight, or
- * range in a range table, result and, behind More, expressions, attributes, parameters,
- * weight mods and limits) and its sub-tables, each edited by a nested editor. Every change is sent up as a new
+ * range in a range table, result and, behind More, expressions, attributes, forms to
+ * fill in, parameters, weight mods and limits) and its sub-tables, each edited by a nested editor. Every change is sent up as a new
  * table; {@code null} when a sub-table is removed.
  */
 @Component({
@@ -225,8 +225,8 @@ import { valueOf } from '../ui/dom-events';
               [attr.aria-label]="'More of row ' + (i + 1)"
               [title]="
                 range()
-                  ? 'Expressions, attributes, parameters and limits'
-                  : 'Expressions, attributes, parameters, weight mods and limits'
+                  ? 'Expressions, attributes, forms, parameters and limits'
+                  : 'Expressions, attributes, forms, parameters, weight mods and limits'
               "
               (click)="toggle(i)"
             >
@@ -301,6 +301,56 @@ import { valueOf } from '../ui/dom-events';
                   goes in double quotes: "1d6, fire". Collected along the tables rolled.</span
                 >
               </label>
+              <div class="extra expressions">
+                <span class="label">Forms to fill in</span>
+                @for (form of formsOf(entry); track form.name) {
+                  <div class="expression">
+                    <span class="form-name" [class.unknown]="!formNames().includes(form.name)">
+                      {{ form.name }}
+                    </span>
+                    <input
+                      type="text"
+                      class="form-count"
+                      [attr.aria-label]="'How many of ' + form.name + ' in row ' + (i + 1)"
+                      title="How many: a number or an expression, such as $1 or nd(2, 6)"
+                      placeholder="1"
+                      [class.invalid]="!form.count.trim()"
+                      [value]="form.count"
+                      [readOnly]="readOnly()"
+                      (input)="setForm(i, form.name, valueOf($event))"
+                    />
+                    @if (!readOnly()) {
+                      <button
+                        type="button"
+                        class="trash"
+                        [attr.aria-label]="'Remove form ' + form.name"
+                        title="Remove the form"
+                        (click)="removeForm(i, form.name)"
+                      >
+                        <app-icon name="trash" [size]="16" />
+                      </button>
+                    }
+                  </div>
+                }
+                @if (!readOnly() && formsToAdd(entry).length) {
+                  <select
+                    [attr.aria-label]="'Add a form to row ' + (i + 1)"
+                    (change)="addForm(i, $event)"
+                  >
+                    <option value="">Add form...</option>
+                    @for (name of formsToAdd(entry); track name) {
+                      <option [value]="name">{{ name }}</option>
+                    }
+                  </select>
+                }
+                <p class="hint">
+                  Filled in when the row is rolled, that many times, each with rolls of its own: the
+                  PCs, NPCs and objects they make can be added to the map.
+                  @if (!formNames().length) {
+                    The project has no forms yet.
+                  }
+                </p>
+              </div>
               <label class="extra">
                 <span class="label">Set parameters</span>
                 <input
@@ -407,6 +457,7 @@ import { valueOf } from '../ui/dom-events';
         <app-generator-table-editor
           [table]="sub"
           [root]="false"
+          [formNames]="formNames()"
           [readOnly]="readOnly()"
           (changed)="setSubTable(j, $event)"
         />
@@ -557,6 +608,17 @@ import { valueOf } from '../ui/dom-events';
     .expression input {
       flex: 1;
     }
+    .form-name {
+      flex: 1;
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    .form-name.unknown {
+      color: var(--error);
+    }
+    .expression input.form-count {
+      flex: 0 0 8rem;
+    }
     .limits label {
       display: flex;
       flex-direction: column;
@@ -598,6 +660,8 @@ export class GeneratorTableEditor {
   /** The table itself rather than one of its sub-tables. */
   readonly root = input(true);
   readonly readOnly = input(false);
+  /** The names of the project's forms, which rows can have filled in. */
+  readonly formNames = input<readonly string[]>([]);
   readonly changed = output<RandomTable | null>();
 
   protected readonly entries = computed(() => this.table().entries ?? []);
@@ -659,7 +723,7 @@ export class GeneratorTableEditor {
     return mods ? `Weight ${weightOf(entry)}, changed while set: ${mods}` : '';
   }
 
-  /** Shown while the result is empty: what the row adds instead, its attributes or else its parameters. */
+  /** Shown while the result is empty: what the row adds instead, its attributes, or else its parameters or forms. */
   protected placeholderOf(entry: TableEntry): string {
     const attributes = Object.entries(entry.attributes ?? {});
     if (attributes.length) {
@@ -667,6 +731,10 @@ export class GeneratorTableEditor {
     }
     if (entry.parameters?.length) {
       return `parameters: ${entry.parameters.join(', ')}`;
+    }
+    const forms = Object.keys(entry.forms ?? {});
+    if (forms.length) {
+      return `forms: ${forms.join(', ')}`;
     }
     return 'Result';
   }
@@ -786,6 +854,37 @@ export class GeneratorTableEditor {
     const expressions = (this.entries()[index].expressions ?? []).slice();
     expressions.splice(expression, 1);
     this.setEntry(index, { expressions });
+  }
+
+  /** The forms the row has filled in, and how many of each. */
+  protected formsOf(entry: TableEntry): { name: string; count: string }[] {
+    return Object.entries(entry.forms ?? {}).map(([name, count]) => ({
+      name,
+      count: String(count ?? ''),
+    }));
+  }
+
+  /** The project's forms that the row does not have filled in yet. */
+  protected formsToAdd(entry: TableEntry): string[] {
+    return this.formNames().filter((name) => !(name in (entry.forms ?? {})));
+  }
+
+  /** Has the form picked filled in once, and puts the list back to its first line. */
+  protected addForm(index: number, event: Event): void {
+    const name = valueOf(event);
+    (event.target as HTMLSelectElement).value = '';
+    if (name) {
+      this.setForm(index, name, '1');
+    }
+  }
+
+  protected setForm(index: number, name: string, count: string): void {
+    this.setEntry(index, { forms: { ...this.entries()[index].forms, [name]: count } });
+  }
+
+  protected removeForm(index: number, name: string): void {
+    const { [name]: _, ...forms } = this.entries()[index].forms ?? {};
+    this.setEntry(index, { forms });
   }
 
   protected addEntry(): void {

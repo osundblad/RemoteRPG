@@ -116,11 +116,8 @@ public final class ResultTemplate {
             switch (part) {
                 case Text(String literal) -> text.append(literal);
                 case Ref(int n) -> text.append(ref(n, values, "$" + n));
-                case Inline(String expression) -> {
-                    String withRefs = replaceRefs(expression, n -> literal(ref(n, values, "$" + n)));
-                    // a VariableNotInContextException is passed on: a form waits for the variable and rolls again
-                    text.append(evaluator.evalExpression(withRefs, variables));
-                }
+                // a VariableNotInContextException is passed on: a form waits for the variable and rolls again
+                case Inline(String expression) -> text.append(evaluate(expression, values, evaluator, variables));
                 case Roll roll -> {
                     flush(text, filled);
                     filled.add(roll);
@@ -129,6 +126,11 @@ public final class ResultTemplate {
         }
         flush(text, filled);
         return filled;
+    }
+
+    /** The value of an expression of an entry, in which {@code $1} is the value of the entry's first expression. */
+    static String evaluate(String expression, List<String> values, Evaluator evaluator, VariableContext variables) {
+        return evaluator.evalExpression(replaceRefs(expression, n -> literal(ref(n, values, "$" + n))), variables);
     }
 
     /** The text with its references and inline expressions filled in; a {@code $[table]} stays as it is written. */
@@ -153,10 +155,15 @@ public final class ResultTemplate {
             if (part instanceof Ref(int n)) {
                 refs.add(n);
             } else if (part instanceof Inline(String expression)) {
-                REF.matcher(expression).results().forEach(m -> refs.add(Integer.parseInt(m.group(1))));
+                refs.addAll(refsOf(expression));
             }
         }
         return refs;
+    }
+
+    /** The expression numbers an expression refers to as {@code $n}. */
+    public static List<Integer> refsOf(String expression) {
+        return REF.matcher(expression).results().map(m -> Integer.parseInt(m.group(1))).toList();
     }
 
     /** A value as it is written in an expression: numbers as they are, anything else quoted. */

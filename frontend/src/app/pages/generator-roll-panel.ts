@@ -10,30 +10,23 @@ import {
 } from '@angular/core';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
-import {
-  AddedToMap,
-  addedText,
-  AddProblem,
-  addProblemText,
-  AddToMap,
-  nameFromForm,
-} from '../board/add-to-map';
-import { BoardStore } from '../core/board.store';
+import { AddedToMap, AddToMap, MadeText } from '../board/add-to-map';
+import { MadeOnMap } from '../board/made-on-map';
 import {
   attributeLines,
   displayTableName,
   downloadBlob,
+  FilledForm,
+  filledFileName,
   GeneratorFormSummary,
   GeneratorRollResult,
   GeneratorTableSummary,
   isFormName,
-  madeKind,
   MAX_ROLLS,
   splitList,
 } from '../core/generator';
 import { errorText } from '../core/api-error';
 import { GeneratorApiService } from '../core/generator-api.service';
-import { PendingNewOnMap } from '../core/pending-new-on-map';
 import { readString, write } from '../core/storage';
 import { checkedOf, valueOf } from '../ui/dom-events';
 import { TableVariablesField } from '../ui/table-variables-field';
@@ -54,7 +47,7 @@ function loadAsJson(): boolean {
  */
 @Component({
   selector: 'app-generator-roll-panel',
-  imports: [TableVariablesField],
+  imports: [MadeOnMap, TableVariablesField],
   template: `
     <h2>Roll</h2>
     <form (submit)="roll($event)">
@@ -139,6 +132,15 @@ function loadAsJson(): boolean {
           {{ copied() ? 'Copied' : 'Copy' }}
         </button>
       </div>
+      @if (filled().length) {
+        <app-made-on-map
+          [filled]="filled()"
+          [texts]="true"
+          [tellErrors]="true"
+          [add]="addMade"
+          (opened)="toBoard()"
+        />
+      }
       @if (asJson()) {
         <pre class="results" aria-label="Results">{{ resultsJson() }}</pre>
       } @else {
@@ -157,42 +159,13 @@ function loadAsJson(): boolean {
     @if (formResults(); as r) {
       <div class="results-head">
         <span>{{ r.texts.length }} {{ r.texts.length === 1 ? 'result' : 'results' }}</span>
-        @if (made().length; as count) {
-          <div class="map-actions">
-            @if (count === 1) {
-              <button
-                type="button"
-                class="small"
-                title="Open the board with this in the form for a new PC, NPC or object"
-                (click)="newOnMap()"
-              >
-                New on Map...
-              </button>
-            }
-            <button
-              type="button"
-              class="small"
-              [disabled]="!map()"
-              [title]="addTitle()"
-              (click)="addAllToMap()"
-            >
-              Add to Map
-            </button>
-          </div>
-        }
       </div>
-      @if (added(); as a) {
-        @if (store.lastError(); as message) {
-          <p class="problem" role="alert">{{ message }}</p>
-        } @else {
-          <p class="hint" role="status">{{ addedText(a) }}</p>
-        }
-        @for (p of a.problems; track p.index) {
-          <p [class]="p.added ? 'hint' : 'problem'" [attr.role]="p.added ? null : 'alert'">
-            {{ problemText(p) }}
-          </p>
-        }
-      }
+      <app-made-on-map
+        [filled]="filled()"
+        [tellErrors]="true"
+        [add]="addMade"
+        (opened)="toBoard()"
+      />
       <ol class="form-results" aria-label="Results">
         @for (text of r.texts; track $index) {
           <li>
@@ -236,15 +209,8 @@ function loadAsJson(): boolean {
         flex-direction: column;
         gap: var(--space-sm);
       }
-      .map-actions {
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: flex-end;
-        gap: var(--space-xs);
-      }
-      /* Not the heading's muted color, which looks disabled. */
-      .map-actions button:not(:disabled) {
-        color: var(--text);
+      app-made-on-map {
+        margin-bottom: 0.4rem;
       }
       .results-head {
         display: flex;
@@ -284,9 +250,7 @@ function loadAsJson(): boolean {
 export class GeneratorRollPanel {
   private readonly router = inject(Router);
   private readonly api = inject(GeneratorApiService);
-  private readonly pendingNew = inject(PendingNewOnMap);
   private readonly adder = inject(AddToMap);
-  protected readonly store = inject(BoardStore);
 
   /** The project whose tables and forms are rolled. */
   readonly projectId = input.required<string>();
@@ -339,27 +303,13 @@ export class GeneratorRollPanel {
   /** The filled-in texts of a form. */
   protected readonly formResults = signal<{ form: string; texts: string[] } | null>(null);
   protected readonly copiedIndex = signal<number | null>(null);
-  /** The filled-in texts that make a PC, NPC or object, and which result each is. */
-  protected readonly made = computed(() => {
-    const results = this.formResults();
-    return (results?.texts ?? []).flatMap((text, index) => {
-      const kind = madeKind(results!.form, text);
-      return kind ? [{ kind, text, index }] : [];
-    });
+  /** The forms filled in: the one rolled, or those that the rows of the table rolled had filled in. */
+  protected readonly filled = computed<FilledForm[]>(() => {
+    const rolled = this.formResults();
+    return rolled
+      ? rolled.texts.map((text) => ({ form: rolled.form, text }))
+      : (this.results() ?? []).flatMap((r) => r.made ?? []);
   });
-  /** The map shown on the board, which Add to Map adds to; null while the board is loading. */
-  protected readonly map = this.store.activeMap;
-  protected readonly addTitle = computed(() => {
-    const map = this.map();
-    if (!map) {
-      return 'The board is still loading';
-    }
-    const count = this.made().length;
-    return `Add ${count === 1 ? 'it' : `all ${count}`} to ${map.name}, the map shown on the board`;
-  });
-  /** What the last Add to Map added. */
-  protected readonly added = signal<AddedToMap | null>(null);
-  protected readonly addedText = addedText;
 
   protected readonly valueOf = valueOf;
 
@@ -379,43 +329,17 @@ export class GeneratorRollPanel {
   }
 
   protected downloadResult(form: string, text: string, index: number): void {
-    downloadBlob(this.resultFileName(form, index), new Blob([text], { type: 'text/plain' }));
-  }
-
-  /** Opens the board with what was made in the form for a new PC, NPC or object. */
-  protected newOnMap(): void {
-    const form = this.formResults()!.form;
-    const { kind, text, index } = this.made()[0];
-    const problems = this.pendingNew.setMade(kind, text, this.resultFileName(form, index));
-    if (problems.length) {
-      this.rollError.set(problems.join('\n'));
-      return;
-    }
-    void this.router.navigate(['/board']);
-  }
-
-  /** Adds everything made to the map shown on the board, and stays here. */
-  protected addAllToMap(): void {
-    const fallbackName = nameFromForm(this.formResults()!.form);
-    this.store.dismissError(); // what comes now is about this
-    this.added.set(this.adder.add(this.made().map((m) => ({ ...m, fallbackName }))));
-  }
-
-  /** Why a result was not added, or what of it was left out; with several results, which one. */
-  protected problemText(problem: AddProblem): string {
-    const text = addProblemText(problem);
-    const several = (this.formResults()?.texts.length ?? 0) > 1;
-    return several ? `Result ${this.made()[problem.index].index + 1}: ${text}` : text;
-  }
-
-  /** orc.yaml's third result is orc-3.yaml; with one result it keeps the form's name. */
-  private resultFileName(form: string, index: number): string {
     const count = this.formResults()?.texts.length ?? 1;
-    if (count <= 1) {
-      return form;
-    }
-    const dot = form.lastIndexOf('.');
-    return `${form.slice(0, dot)}-${index + 1}${form.slice(dot)}`;
+    downloadBlob(filledFileName(form, index, count), new Blob([text], { type: 'text/plain' }));
+  }
+
+  /** Adds what was made to the map shown on the board; the page stays. */
+  protected readonly addMade = (made: readonly MadeText[]): AddedToMap | null =>
+    this.adder.add(made);
+
+  /** To the board, where what was made waits in the form for a new one. */
+  protected toBoard(): void {
+    void this.router.navigate(['/board']);
   }
 
   protected setTimes(event: Event): void {
@@ -433,7 +357,6 @@ export class GeneratorRollPanel {
     this.rolling.set(true);
     this.rollError.set(null);
     this.variables().clearError();
-    this.added.set(null);
     try {
       if (isFormName(table)) {
         const texts = await firstValueFrom(this.api.rollForm(projectId, table, this.times()));

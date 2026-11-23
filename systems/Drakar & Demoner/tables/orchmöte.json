@@ -1,0 +1,38 @@
+{
+  "table": {
+    "name": "orchmöte",
+    "entries": [
+      {
+        "weight": 5,
+        "result": "$1 orcher",
+        "expressions": [
+          "d4()"
+        ],
+        "forms": {
+          "orch normal.yaml": "$1"
+        }
+      },
+      {
+        "weight": 4,
+        "result": "$1 orcher",
+        "expressions": [
+          "nd(2,6)"
+        ],
+        "forms": {
+          "orch normal.yaml": "$1"
+        }
+      },
+      {
+        "weight": 1,
+        "result": "$1 orcher och en ledare",
+        "expressions": [
+          "nd(2,6)+2"
+        ],
+        "forms": {
+          "orch normal.yaml": "$1",
+          "orch ledare.yaml": "1"
+        }
+      }
+    ]
+  }
+}

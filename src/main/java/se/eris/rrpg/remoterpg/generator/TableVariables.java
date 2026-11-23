@@ -154,6 +154,9 @@ public final class TableVariables {
         if (entry.expressions() != null) {
             entry.expressions().stream().filter(Objects::nonNull).forEach(expressions::add);
         }
+        if (entry.forms() != null) {
+            entry.forms().values().stream().filter(Objects::nonNull).forEach(expressions::add);
+        }
         addTemplate(entry.result(), expressions, scope, true);
         if (entry.attributes() != null) {
             entry.attributes().values().stream()

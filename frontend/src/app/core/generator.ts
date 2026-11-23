@@ -57,6 +57,8 @@ export interface TableEntry {
   limit?: number;
   limits?: Record<string, number>;
   fallback?: boolean;
+  /** The forms filled in when the row is rolled: by name, an expression for how many times. */
+  forms?: Record<string, string>;
 }
 
 /** How a table picks its row: by weight (the default), or the row whose range holds the table's {@code value}. */
@@ -94,6 +96,23 @@ export interface GeneratorTable {
 export interface GeneratorRollResult {
   result: string;
   attributes: Record<string, string[]>;
+  /** The forms that the rows rolled had filled in, in order. */
+  made?: FilledForm[];
+}
+
+/** A form that was filled in: its name, and its text. */
+export interface FilledForm {
+  form: string;
+  text: string;
+}
+
+/** The file name of one of several filled-in forms: orc.yaml's third is orc-3.yaml; a single one keeps the name. */
+export function filledFileName(form: string, index: number, count: number): string {
+  if (count <= 1) {
+    return form;
+  }
+  const dot = form.lastIndexOf('.');
+  return dot < 0 ? `${form}-${index + 1}` : `${form.slice(0, dot)}-${index + 1}${form.slice(dot)}`;
 }
 
 /**
@@ -408,7 +427,8 @@ export function extrasOf(entry: TableEntry): number {
     (entry.parameters?.length ?? 0) +
     Object.keys(entry.weightMods ?? {}).length +
     (entry.limit !== undefined ? 1 : 0) +
-    Object.keys(entry.limits ?? {}).length
+    Object.keys(entry.limits ?? {}).length +
+    Object.keys(entry.forms ?? {}).length
   );
 }
 
@@ -679,7 +699,8 @@ function rowShapeError(row: Record<string, unknown>): string | null {
     textListError(row, 'expressions') ??
     wholeNumberError(row, 'limit') ??
     mapError(row, 'limits', isWholeNumber, 'a whole number') ??
-    booleanError(row, 'fallback')
+    booleanError(row, 'fallback') ??
+    mapError(row, 'forms', (v) => typeof v === 'string' || typeof v === 'number', 'text')
   );
 }
 

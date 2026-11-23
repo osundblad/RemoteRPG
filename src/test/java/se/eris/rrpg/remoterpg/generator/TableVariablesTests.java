@@ -118,6 +118,15 @@ class TableVariablesTests {
         }
 
         @Test
+        void readsInTheCountsOfItsForms() {
+            EntryJson row = new EntryJson(1, null, "x", null, null, null, null, null, null, null,
+                    Map.of("orc.yaml", "$n + $[more]"));
+
+            assertThat(of(weights("t", row), weights("more", row("${$m}"))))
+                    .containsExactly(optional("m"), optional("n"));
+        }
+
+        @Test
         void readsNothingInPlainText() {
             assertThat(of(weights("t", row("costs $a, $$b and $1", "d(6)")))).isEmpty();
         }

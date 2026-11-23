@@ -3,8 +3,9 @@ import { BoardStore } from '../core/board.store';
 import { ObjectCommands } from '../core/commands/object-commands';
 import { TokenCommands } from '../core/commands/token-commands';
 import { displayTableName, MadeKind } from '../core/generator';
-import { AddObjectCommand, AddTokenCommand } from '../core/models';
+import { AddObjectCommand, AddTokenCommand, MapState } from '../core/models';
 import { objectFromYaml } from '../core/object-yaml';
+import { numberNames } from '../core/number-names';
 import { expandRange } from '../core/range-names';
 import { SettingsService } from '../core/settings.service';
 import { sheetFromYaml } from '../core/sheet-yaml';
@@ -50,6 +51,12 @@ export interface AddProblem {
 /** What is to be placed: every token or object, before it has a place. */
 type Placeless<T> = Omit<T, 'x' | 'y'>;
 
+/** What was made, to be placed; {@code asGiven}: its name is kept, also when another has it. */
+type Made<T> = Placeless<T> & { asGiven: boolean };
+
+/** How long what was added counts as on the map without the server having told of it. */
+const LATELY_MS = 10_000;
+
 /**
  * Adds PCs, NPCs and objects made by a table project's form to the shown map of the campaign this tab is in, as
  * pressing Add to board in the forms for new ones would, without opening them. They go to free squares of the map's
@@ -61,6 +68,8 @@ export class AddToMap {
   private readonly tokenCommands = inject(TokenCommands);
   private readonly objectCommands = inject(ObjectCommands);
   private readonly settings = inject(SettingsService);
+  /** What was added lately, which the map may not show yet: the server has still to tell of it. */
+  private lately: { mapId: string; token: boolean; name: string; at: number }[] = [];
 
   /** Adds them all, or null while no map is loaded. What cannot be read is left out, and said. */
   add(texts: readonly MadeText[]): AddedToMap | null {
@@ -68,8 +77,8 @@ export class AddToMap {
     if (!map) {
       return null;
     }
-    const tokens: Placeless<AddTokenCommand>[] = [];
-    const objects: Placeless<AddObjectCommand>[] = [];
+    const tokens: Made<AddTokenCommand>[] = [];
+    const objects: Made<AddObjectCommand>[] = [];
     const added: AddedToMap = {
       mapName: map.name,
       names: [],
@@ -87,6 +96,7 @@ export class AddToMap {
       }
     });
 
+    this.nameAll(map, tokens, objects);
     const areas = placementAreas(map);
     const occupied = map.tokens.map(tokenRect);
     for (const type of ['PC', 'NPC'] as const) {
@@ -98,14 +108,16 @@ export class AddToMap {
         occupied,
       );
       occupied.push(...spots.map(tokenRect)); // the areas may overlap
-      ofType.forEach((token, i) => this.tokenCommands.addToken({ ...token, ...spots[i] }, map.id));
+      ofType.forEach(({ asGiven: _, ...token }, i) =>
+        this.tokenCommands.addToken({ ...token, ...spots[i] }, map.id),
+      );
       added.counts[type] = ofType.length;
       const names = ofType.map((t) => t.label);
       added.names.push(...names);
       added.placed.push({ kind: tokenKind(type), names, spots });
     }
     const spots = areaSpots(areas.object, map, objects, map.objects.map(objectRect));
-    objects.forEach((object, i) =>
+    objects.forEach(({ asGiven: _, ...object }, i) =>
       this.objectCommands.addObject({ ...object, ...spots[i] }, map.id),
     );
     added.counts.OBJECT = objects.length;
@@ -115,12 +127,43 @@ export class AddToMap {
     return added;
   }
 
+  /**
+   * Numbers the NPCs and objects that would have the same name as another, going on from those of the map
+   * (see {@link numberNames}).
+   */
+  private nameAll(
+    map: MapState,
+    tokens: Made<AddTokenCommand>[],
+    objects: Made<AddObjectCommand>[],
+  ): void {
+    const now = Date.now();
+    this.lately = this.lately.filter((l) => now - l.at < LATELY_MS);
+    const lately = (token: boolean) =>
+      this.lately.filter((l) => l.mapId === map.id && l.token === token).map((l) => l.name);
+    const tokenNames = numberNames(
+      tokens.map((t) => ({ name: t.label, asGiven: t.asGiven })),
+      [...map.tokens.flatMap((t) => t.label ?? []), ...lately(true)],
+      MAX_NAME,
+    );
+    tokens.forEach((t, i) => (t.label = tokenNames[i]));
+    const objectNames = numberNames(
+      objects.map((o) => ({ name: o.name, asGiven: o.asGiven })),
+      [...map.objects.flatMap((o) => o.name ?? []), ...lately(false)],
+      MAX_NAME,
+    );
+    objects.forEach((o, i) => (o.name = objectNames[i]));
+    const add = (token: boolean) => (name: string) =>
+      this.lately.push({ mapId: map.id, token, name, at: now });
+    tokenNames.forEach(add(true));
+    objectNames.forEach(add(false));
+  }
+
   /** Reads a sheet into tokens: one, or of an NPC named like "Orc [2-5]" one per number. */
   private readToken(
     kind: 'PC' | 'NPC',
     text: string,
     fallbackName: string,
-    tokens: Placeless<AddTokenCommand>[],
+    tokens: Made<AddTokenCommand>[],
   ): { added: boolean; details: string[] } {
     const read = sheetFromYaml(text);
     if (!read.ok) {
@@ -128,10 +171,13 @@ export class AddToMap {
     }
     const type = read.type ?? kind;
     const name = read.name ?? fallbackName;
-    for (const label of type === 'NPC' ? expandRange(name) : [name]) {
+    const labels = type === 'NPC' ? expandRange(name) : [name];
+    const asGiven = type === 'PC' || isRange(labels, name);
+    for (const label of labels) {
       tokens.push({
+        asGiven,
         type,
-        label: label.slice(0, MAX_NAME),
+        label,
         description: read.sheet.description || null,
         color: this.settings.tokenPaletteColors()[0],
         ownerParticipantId: null,
@@ -146,16 +192,19 @@ export class AddToMap {
   private readObject(
     text: string,
     fallbackName: string,
-    objects: Placeless<AddObjectCommand>[],
+    objects: Made<AddObjectCommand>[],
   ): { added: boolean; details: string[] } {
     const read = objectFromYaml(text);
     if (!read.ok) {
       return { added: false, details: read.problems };
     }
     const { name, description, width, height, round, color } = read.object;
-    for (const one of expandRange(name ?? fallbackName)) {
+    const names = expandRange(name ?? fallbackName);
+    const asGiven = isRange(names, name ?? fallbackName);
+    for (const one of names) {
       objects.push({
-        name: one.slice(0, MAX_NAME),
+        asGiven,
+        name: one,
         imageId: null,
         width,
         height,
@@ -166,6 +215,11 @@ export class AddToMap {
     }
     return { added: true, details: read.ignored };
   }
+}
+
+/** Whether the names are those of a range such as "Orc [2-5]", rather than the one name given. */
+function isRange(names: readonly string[], given: string): boolean {
+  return names.length > 1 || names[0] !== given.trim();
 }
 
 /** What something made by a form is called when it has no name: the form's name, without its ending. */

@@ -127,6 +127,64 @@ describe('AddToMap', () => {
     ]);
   });
 
+  describe('names', () => {
+    const withNames = (...labels: string[]) =>
+      ({
+        ...town,
+        tokens: labels.map((label, i) => token({ id: `t${i}`, label })),
+        objects: [mapObject({ id: 'o', name: 'Chest 2' })],
+      }) as unknown as MapState;
+    const orc = made('NPC', 'type: NPC\nname: Orc\n');
+    const chest = made('OBJECT', 'type: Object\nname: Chest\n');
+    const labels = (store: { addToken: { mock: { calls: { label: string }[][] } } }) =>
+      store.addToken.mock.calls.map(([t]) => t.label);
+
+    it('are numbered on from those of the map, NPCs and objects apart', () => {
+      const { adder, store } = setup(withNames('Orc 4', 'Chest 9'));
+      const added = adder.add([orc, chest, orc])!;
+
+      expect(labels(store)).toEqual(['Orc 5', 'Orc 6']);
+      expect(store.addObject.mock.calls.map(([o]) => o.name)).toEqual(['Chest 3']);
+      expect(added.names).toEqual(['Orc 5', 'Orc 6', 'Chest 3']);
+      expect(added.placed.map((p) => p.names)).toEqual([[], ['Orc 5', 'Orc 6'], ['Chest 3']]);
+    });
+
+    it('of PCs and of ranges stay as given', () => {
+      const { adder, store } = setup(withNames('Pip', 'Orc 1', 'Wolf'));
+      adder.add([
+        made('PC', 'type: PC\nname: Pip\n'),
+        made('NPC', 'type: NPC\nname: Orc [1-2]\n'),
+        made('NPC', 'type: NPC\nname: Wolf [!1-2]\n'),
+      ]);
+      expect(labels(store)).toEqual(['Pip', 'Orc 1', 'Orc 2', 'Wolf', 'Wolf']);
+    });
+
+    it('go on from what was added just before, though the map does not show it yet', () => {
+      vi.useFakeTimers();
+      try {
+        const { adder, store } = setup(withNames());
+        adder.add([orc, orc]);
+        adder.add([orc, chest]);
+        expect(labels(store)).toEqual(['Orc 1', 'Orc 2', 'Orc 3']);
+        adder.add([chest]);
+        expect(store.addObject.mock.calls.map(([o]) => o.name)).toEqual(['Chest 3', 'Chest 4']);
+
+        vi.advanceTimersByTime(10_000); // by now the map shows what was added, or it was refused
+        adder.add([orc]);
+        expect(labels(store).at(-1)).toBe('Orc');
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('are not sent with how they were given', () => {
+      const { adder, store } = setup(withNames());
+      adder.add([orc, chest]);
+      expect(store.addToken.mock.calls[0][0]).not.toHaveProperty('asGiven');
+      expect(store.addObject.mock.calls[0][0]).not.toHaveProperty('asGiven');
+    });
+  });
+
   it('adds what it can, and tells what it left out', () => {
     const { adder, store } = setup();
 

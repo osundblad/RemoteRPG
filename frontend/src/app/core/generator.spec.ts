@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   displayTableName,
   extrasOf,
+  filledFileName,
   formatAttributes,
   formatPairs,
   isFormName,
@@ -346,5 +347,21 @@ describe("a table's variables", () => {
     expect(variablesNote([value])).toBe('Needs value.');
     expect(variablesNote([sty])).toBe('Can use sty.');
     expect(variablesNote([])).toBe('');
+  });
+});
+
+describe('the forms of a row', () => {
+  it('count as extras, and are read as text', () => {
+    expect(extrasOf({ forms: { 'orc.yaml': '$1', 'wolf.yaml': '1' } })).toBe(2);
+    const row = (forms: unknown) => JSON.stringify({ name: 't', entries: [{ forms }] });
+    expect(parseTableJson(row({ 'orc.yaml': '$1', 'wolf.yaml': 2 }))).toHaveProperty('table');
+    expect(parseTableJson(row({ 'orc.yaml': ['1'] }))).toHaveProperty('error');
+    expect(parseTableJson(row('orc.yaml'))).toHaveProperty('error');
+  });
+
+  it('are files of their own when there are several', () => {
+    expect(filledFileName('orc.yaml', 2, 3)).toBe('orc-3.yaml');
+    expect(filledFileName('orc.yaml', 0, 1)).toBe('orc.yaml');
+    expect(filledFileName('orc', 1, 2)).toBe('orc-2');
   });
 });

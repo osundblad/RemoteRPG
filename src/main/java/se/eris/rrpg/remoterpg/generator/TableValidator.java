@@ -27,17 +27,22 @@ public final class TableValidator {
     }
 
     private final Set<String> projectTables;
+    private final Set<String> projectForms;
     private final List<String> errors = new ArrayList<>();
     private final List<String> warnings = new ArrayList<>();
     private final Deque<Set<String>> scopes = new ArrayDeque<>();
 
-    private TableValidator(Set<String> projectTables) {
+    private TableValidator(Set<String> projectTables, Set<String> projectForms) {
         this.projectTables = projectTables;
+        this.projectForms = projectForms;
     }
 
-    /** @param projectTables the names of the project's tables, which {@code [name]} may also refer to */
-    public static Result validate(TableJson table, Set<String> projectTables) {
-        TableValidator validator = new TableValidator(projectTables);
+    /**
+     * @param projectTables the names of the project's tables, which {@code [name]} may also refer to
+     * @param projectForms  the names of the project's forms, which rows may have filled in
+     */
+    public static Result validate(TableJson table, Set<String> projectTables, Set<String> projectForms) {
+        TableValidator validator = new TableValidator(projectTables, projectForms);
         validator.check(table, table.name() == null ? "" : table.name());
         return new Result(List.copyOf(validator.errors), List.copyOf(validator.warnings));
     }
@@ -137,6 +142,30 @@ public final class TableValidator {
         }
         checkParameters(entry.parameters(), where);
         checkAttributes(entry.attributes(), expressionCount, where);
+        checkForms(entry.forms(), expressionCount, where);
+    }
+
+    /** A form filled in has a name and how many times; one the project does not have is only warned about. */
+    private void checkForms(Map<String, String> forms, int expressionCount, String where) {
+        if (forms == null) {
+            return;
+        }
+        forms.forEach((form, count) -> {
+            if (form.isBlank() || count == null || count.isBlank()) {
+                errors.add("%s: form %s needs a name and how many of it".formatted(where, form));
+                return;
+            }
+            if (!projectForms.contains(form)) {
+                warnings.add("%s: no form called %s".formatted(where, form));
+            }
+            String of = "%s: the number of the form %s".formatted(where, form);
+            for (int n : ResultTemplate.refsOf(count)) {
+                if (n < 1 || n > expressionCount) {
+                    warnings.add("%s: there is no expression %d for $%d".formatted(of, n, n));
+                }
+            }
+            checkExpression(count, of);
+        });
     }
 
     /** A parameter may be blank (it is left out) but not null, which reading it into a roll cannot take. */

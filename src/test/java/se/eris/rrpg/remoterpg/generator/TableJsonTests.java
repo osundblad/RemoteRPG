@@ -12,6 +12,7 @@ import tools.jackson.databind.json.JsonMapper;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.entry;
 
 class TableJsonTests {
 
@@ -66,5 +67,39 @@ class TableJsonTests {
         String written = json.writeValueAsString(read);
         assertThat(written).contains("\"fallback\":true").doesNotContain("fallsBack");
         assertThat(written.indexOf("fallback")).isEqualTo(written.lastIndexOf("fallback"));
+    }
+
+    @Test
+    void theFormsOfARowAreReadAndWritten_andOtherRowsDoNotMentionThem() {
+        JsonMapper json = JsonMapper.builder().build();
+        TableJson read = json.readValue("""
+                {"name": "t", "entries": [{"result": "a"}, {"result": "b", "forms": {"orc.yaml": "$1", "a.yaml": 2}}]}
+                """, TableJson.class);
+
+        assertThat(read.entries().get(1).forms()).containsExactly(entry("orc.yaml", "$1"), entry("a.yaml", "2"));
+        String written = json.writeValueAsString(read);
+        assertThat(written).contains("\"forms\":{\"orc.yaml\":\"$1\",\"a.yaml\":\"2\"}");
+        assertThat(written.indexOf("forms")).isEqualTo(written.lastIndexOf("forms"));
+    }
+
+    @Test
+    void aFormIsRenamedInTheRowsThatHaveItFilledIn_alsoInSubTables() {
+        TableJson table = JsonMapper.builder().build().readValue("""
+                {"name": "t", "attributes": {"orc.yaml": ["orc.yaml"]}, "entries": [
+                  {"result": "orc.yaml", "forms": {"wolf.yaml": "1", "orc.yaml": "$1"}}, {"result": "x"}, null],
+                 "subTables": [{"name": "s", "entries": [{"forms": {"orc.yaml": "1", "orch.yaml": "2"}}]}, null]}
+                """, TableJson.class);
+
+        assertThat(table.rollsForm("orc.yaml")).isTrue();
+        assertThat(table.rollsForm("orch.yaml")).isTrue();
+        assertThat(table.rollsForm("bear.yaml")).isFalse();
+        TableJson renamed = table.withFormRenamed("orc.yaml", "orch.yaml");
+        assertThat(renamed.rollsForm("orc.yaml")).isFalse();
+        assertThat(renamed.attributes()).isEqualTo(table.attributes());
+        assertThat(renamed.entries().getFirst().result()).isEqualTo("orc.yaml");
+        assertThat(renamed.entries().getFirst().forms()).containsExactly(entry("wolf.yaml", "1"), entry("orch.yaml", "$1"));
+        assertThat(renamed.entries().get(1)).isEqualTo(table.entries().get(1));
+        assertThat(renamed.subTables().getFirst().entries().getFirst().forms())
+                .containsExactly(entry("orch.yaml", "(1) + (2)"));
     }
 }

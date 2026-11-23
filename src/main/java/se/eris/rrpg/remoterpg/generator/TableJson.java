@@ -69,6 +69,19 @@ public record TableJson(String name,
                 subTables.stream().map(sub -> sub == null ? null : sub.withTableNames()).toList(), value);
     }
 
+    /** Whether a row of the table, or of one of its sub-tables, has the form filled in. */
+    public boolean rollsForm(String form) {
+        return entries.stream().anyMatch(e -> e != null && e.forms() != null && e.forms().containsKey(form))
+                || subTables.stream().anyMatch(sub -> sub != null && sub.rollsForm(form));
+    }
+
+    /** The table with a form that its rows, or its sub-tables', have filled in under another name. */
+    public TableJson withFormRenamed(String from, String to) {
+        return new TableJson(name, type, parameters, attributes,
+                entries.stream().map(e -> e == null ? null : e.withFormRenamed(from, to)).toList(),
+                subTables.stream().map(sub -> sub == null ? null : sub.withFormRenamed(from, to)).toList(), value);
+    }
+
     public Table toModel() {
         String tableId = UUID.randomUUID().toString();
         final List<Table> subTables = this.subTables.stream().map(TableJson::toModel).toList();
