@@ -79,7 +79,10 @@ class SampleTablesTests {
         assertThat(generator.roll(gm, OWNER, project, new GeneratorRollRequest("orchmöte", 10, List.of())))
                 .allSatisfy(roll -> {
                     long orcs = roll.made().stream().filter(m -> m.form().equals("orch normal.yaml")).count();
-                    assertThat(roll.result()).startsWith(orcs + " orcher");
+                    assertThat(roll.result()).isIn(orcs == 1
+                            ? List.of("En ensam vilsen orch")
+                            : List.of(orcs + " orch scouter", orcs + " orch krigare",
+                                    orcs + " orch krigare och en ledare"));
                     assertThat(roll.made()).allSatisfy(m -> assertThat(m.text()).startsWith("type: NPC\nname: Orc")
                             .doesNotContain("${", "$["));
                     assertThat(roll.made()).hasSize((int) orcs + (roll.result().endsWith("och en ledare") ? 1 : 0));
