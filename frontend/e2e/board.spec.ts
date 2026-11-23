@@ -1370,7 +1370,7 @@ test('an object needs no image: it is a plain shape', async ({ page }) => {
   expect(await object()).toMatchObject({ imageId: null, round: true });
 });
 
-test('Alt pressed while dragging snaps tokens and objects to the grid; held from the press it pings', async ({
+test('Alt snaps tokens and objects being dragged to the grid, held from the press or pressed later', async ({
   page,
 }) => {
   await page.goto('/');
@@ -1389,27 +1389,38 @@ test('Alt pressed while dragging snaps tokens and objects to the grid; held from
   const { x: cx, y: cy } = await centreOn(page, 'Goblin');
   const start = await goblin();
 
-  // Alt held from the press is an Alt+click: it pings and leaves the token where it is.
+  // Alt+click without moving pings, and leaves the token where it is.
   await page.mouse.move(cx, cy);
   await page.keyboard.down('Alt');
   await page.mouse.down();
-  await page.mouse.move(cx + 90, cy + 70, { steps: 6 });
   await page.mouse.up();
   await page.keyboard.up('Alt');
   await page.waitForTimeout(300);
   expect(await goblin()).toMatchObject({ x: start.x, y: start.y });
 
-  await page.mouse.move(cx, cy);
-  await page.mouse.down();
-  await page.mouse.move(cx + 100, cy + 60, { steps: 6 });
+  // Held from the press, Alt snaps the drag: tokens snap to half squares, like walls and grid lines.
   await page.keyboard.down('Alt');
-  await page.mouse.move(cx + 113, cy + 71, { steps: 3 });
+  await page.mouse.down();
+  await page.mouse.move(cx + 90, cy + 73, { steps: 6 });
   await page.mouse.up();
   await page.keyboard.up('Alt');
-  // Tokens snap to half squares, like walls and grid lines.
+  await expect.poll(async () => (await goblin()).x).toBeGreaterThan(start.x);
+  expect(offGrid((await goblin()).x, 0, 35)).toBe(0);
+  expect(offGrid((await goblin()).y, 0, 35)).toBe(0);
+
+  // Pressed once the drag is under way, too.
+  const before = await goblin();
+  const at = await centreOn(page, 'Goblin');
+  await page.mouse.move(at.x, at.y);
+  await page.mouse.down();
+  await page.mouse.move(at.x + 100, at.y + 60, { steps: 6 });
+  await page.keyboard.down('Alt');
+  await page.mouse.move(at.x + 113, at.y + 71, { steps: 3 });
+  await page.mouse.up();
+  await page.keyboard.up('Alt');
+  await expect.poll(async () => (await goblin()).x).toBeGreaterThan(before.x);
   await expect.poll(async () => offGrid((await goblin()).x, 0, 35)).toBe(0);
   expect(offGrid((await goblin()).y, 0, 35)).toBe(0);
-  expect((await goblin()).x).toBeGreaterThan(start.x);
 
   // A 2 by 1 object snaps with its edges on grid lines or halfway between them, so its centre is on half squares.
   await show(page, 'Objects');
@@ -1458,11 +1469,15 @@ test('pings on another map make its tab blink, and the GM can pull everybody the
   await expect(player.getByRole('tab')).toHaveText(['Map 1', 'Map 2']);
   await expect(player.getByRole('tab', { name: 'Map 1' })).toHaveAttribute('aria-selected', 'true');
 
-  // Alt+click pings: the player's tab for that map blinks.
+  // A drag with Alt held pings nobody; an Alt+click does: the player's tab for that map blinks.
   await dismissGettingStarted(gm);
   const gmBox = (await gm.locator('.canvas canvas').boundingBox())!;
-  await gm.mouse.move(gmBox.x + gmBox.width / 2, gmBox.y + gmBox.height / 2);
+  const gmCentre = { x: gmBox.x + gmBox.width / 2, y: gmBox.y + gmBox.height / 2 };
   await gm.keyboard.down('Alt');
+  await drag(gm, gmCentre, { x: gmCentre.x + 60, y: gmCentre.y + 40 });
+  await player.waitForTimeout(500);
+  await expect(player.locator('.tab.pinged')).toHaveCount(0);
+  await gm.mouse.move(gmCentre.x, gmCentre.y);
   await gm.mouse.down();
   await gm.mouse.up();
   await gm.keyboard.up('Alt');

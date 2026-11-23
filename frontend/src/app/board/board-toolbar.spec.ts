@@ -176,7 +176,7 @@ describe('BoardToolbar', () => {
       for (const isGm of [true, false]) {
         const { fixture } = create(isGm, false);
         const root = fixture.nativeElement as HTMLElement;
-        expect(moveButton(root).title).toContain('Press Alt while dragging to snap to the grid.');
+        expect(moveButton(root).title).toContain('Hold Alt while dragging to snap to the grid.');
 
         fixture.componentRef.setInput('tokenSnap', 'HALF');
         fixture.detectChanges();

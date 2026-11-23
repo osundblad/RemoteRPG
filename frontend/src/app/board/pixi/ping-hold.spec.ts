@@ -25,7 +25,7 @@ describe('PingHold', () => {
     ping = vi.fn();
     held = vi.fn();
     board = {
-      viewer: { tool: 'select' },
+      viewer: { tool: 'select', shiftHeld: false },
       view: {
         toBoard: (p: Point) => new Point(p.x / 2, p.y / 2),
         clampX: (x: number) => Math.max(0, x),
@@ -39,20 +39,71 @@ describe('PingHold', () => {
   afterEach(() => vi.useRealTimers());
 
   describe('Alt+click', () => {
-    it('pings at once at the board point, kept on the board; Shift pulls the views along', () => {
-      expect(hold.pingAtOnce(press(101, -40, { altKey: true }))).toBe(true);
+    let begin: Mock;
+
+    beforeEach(() => (begin = vi.fn()));
+
+    it('pings when released where it was pressed, kept on the board; Shift pulls the views along', () => {
+      expect(hold.altPress(press(101, -40, { altKey: true }), begin)).toBe(true);
+      expect(ping).not.toHaveBeenCalled();
+      expect(hold.released()).toBe(true);
       expect(ping).toHaveBeenCalledWith(51, 0, false);
-      hold.pingAtOnce(press(10, 10, { altKey: true, shiftKey: true }));
+      hold.altPress(press(10, 10, { altKey: true, shiftKey: true }), begin);
+      hold.released();
       expect(ping).toHaveBeenLastCalledWith(5, 5, true);
+      expect(begin).not.toHaveBeenCalled();
+    });
+
+    it('may wander a little, and picks up Shift until it is released', () => {
+      hold.altPress(press(100, 60, { altKey: true }), begin);
+      expect(hold.stillHeld(press(104, 63, { altKey: true, shiftKey: true }))).toBe(true);
+      hold.released();
+      expect(ping).toHaveBeenCalledWith(50, 30, true);
+
+      hold.altPress(press(100, 60, { altKey: true }), begin);
+      board.viewer.shiftHeld = true;
+      hold.released();
+      expect(ping).toHaveBeenLastCalledWith(50, 30, true);
+    });
+
+    it('becomes the drag it would have been without Alt once it has clearly moved, and no ping', () => {
+      const event = press(100, 60, { altKey: true, shiftKey: true });
+      hold.altPress(event, begin);
+      event.global.set(0, 0); // Pixi uses its events again
+      expect(hold.stillHeld(press(110, 60, { altKey: true }))).toBe(false);
+      expect(begin).toHaveBeenCalledTimes(1);
+      expect(begin.mock.calls[0][0].global).toMatchObject({ x: 100, y: 60 });
+      expect(begin.mock.calls[0][0].shiftKey).toBe(true);
+
+      expect(hold.stillHeld(press(120, 60, { altKey: true }))).toBe(false);
+      expect(hold.released()).toBe(false);
+      expect(begin).toHaveBeenCalledTimes(1);
+      expect(ping).not.toHaveBeenCalled();
+    });
+
+    it('does not ping by staying put, only by being released', () => {
+      hold.altPress(press(100, 60, { altKey: true }), begin);
+      vi.advanceTimersByTime(2000);
+      expect(held).not.toHaveBeenCalled();
+      expect(ping).not.toHaveBeenCalled();
+    });
+
+    it('is nothing once cancelled', () => {
+      hold.altPress(press(100, 60, { altKey: true }), begin);
+      hold.cancel();
+      expect(hold.stillHeld(press(200, 60))).toBe(false);
+      expect(hold.released()).toBe(false);
+      expect(begin).not.toHaveBeenCalled();
+      expect(ping).not.toHaveBeenCalled();
     });
 
     it('does nothing without Alt, with another button or with another tool', () => {
-      expect(hold.pingAtOnce(press(10, 10))).toBe(false);
-      expect(hold.pingAtOnce({ ...press(10, 10, { altKey: true }), button: 2 } as never)).toBe(
-        false,
-      );
+      expect(hold.altPress(press(10, 10), begin)).toBe(false);
+      const right = { ...press(10, 10, { altKey: true }), button: 2 } as never;
+      expect(hold.altPress(right, begin)).toBe(false);
       board.viewer.tool = 'pen';
-      expect(hold.pingAtOnce(press(10, 10, { altKey: true }))).toBe(false);
+      expect(hold.altPress(press(10, 10, { altKey: true }), begin)).toBe(false);
+      expect(hold.released()).toBe(false);
       expect(ping).not.toHaveBeenCalled();
     });
   });
@@ -79,6 +130,14 @@ describe('PingHold', () => {
       expect(hold.stillHeld(press(100, 60))).toBe(false);
       vi.advanceTimersByTime(1000);
       expect(held).not.toHaveBeenCalled();
+    });
+
+    it('is no ping once released', () => {
+      hold.start(press(100, 60));
+      expect(hold.released()).toBe(false);
+      vi.advanceTimersByTime(1000);
+      expect(held).not.toHaveBeenCalled();
+      expect(ping).not.toHaveBeenCalled();
     });
 
     it('is no ping once cancelled', () => {

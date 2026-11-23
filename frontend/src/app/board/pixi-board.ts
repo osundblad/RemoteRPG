@@ -23,7 +23,7 @@ import { MapLayer } from './pixi/map-layer';
 import { ModifierKeys } from './pixi/modifier-keys';
 import { NoteLayer } from './pixi/note-layer';
 import { ObjectLayer } from './pixi/object-layer';
-import { HeldPress, PING_HOLD_SLOP_PX, PingHold } from './pixi/ping-hold';
+import { HeldPress, PING_HOLD_SLOP_PX, PingHold, Press } from './pixi/ping-hold';
 import { PingLayer } from './pixi/ping-layer';
 import { circleOf, WALL_SNAP } from './pixi/segment-points';
 import { SegmentTool } from './pixi/segment-tool';
@@ -585,6 +585,7 @@ export class PixiBoard {
         this.strokes.cancel();
         this.mode = 'none';
       }
+      this.pingHold.cancel();
       this.onPointerUp();
       this.mode = 'pinch';
       this.requestRender();
@@ -635,28 +636,18 @@ export class PixiBoard {
       return;
     }
     const panButton = e.button === 1 || e.button === 2;
-    if (this.pingHold.pingAtOnce(e)) {
+    if (this.pingHold.altPress(e, (press) => this.grabBoard(press))) {
       return;
     }
     if (this.clickDoor(e)) {
       return;
     }
     const { tool, canDraw, isGm } = this.viewer;
-    if (tool === 'select' && e.button === 0 && e.shiftKey && isGm) {
-      // A box, once it moves; held still, it is still a ping that pulls the views along.
+    if (tool === 'select' && e.button === 0) {
       this.pingHold.start(e);
-      const start = this.view.toBoard(e.global);
-      this.box = { start, end: start, grown: false, add: e.ctrlKey || e.metaKey };
-      this.mode = 'box';
-      this.updateCursor();
-    } else if (panButton || (tool === 'select' && e.button === 0)) {
-      if (tool === 'select' && e.button === 0) {
-        this.callbacks.selectToken(null);
-        this.pingHold.start(e);
-      }
-      this.mode = 'pan';
-      this.view.startPan(e.global);
-      this.updateCursor();
+      this.grabBoard(e);
+    } else if (panButton) {
+      this.startPan(e);
     } else if (e.button === 0 && tool === 'pen' && canDraw) {
       this.mode = 'draw';
       this.strokes.start(this.view.toBoard(e.global));
@@ -691,6 +682,26 @@ export class PixiBoard {
     }
     this.requestRender();
   };
+
+  /** A left press on the empty board with the select tool: pans, or draws the GM's box with Shift. */
+  private grabBoard(press: Press): void {
+    if (press.shiftKey && this.viewer.isGm) {
+      // A box, once it moves; held still, it is still a ping that pulls the views along.
+      const start = this.view.toBoard(press.global);
+      this.box = { start, end: start, grown: false, add: press.ctrlKey || press.metaKey };
+      this.mode = 'box';
+      this.updateCursor();
+    } else {
+      this.callbacks.selectToken(null);
+      this.startPan(press);
+    }
+  }
+
+  private startPan(press: Press): void {
+    this.mode = 'pan';
+    this.view.startPan(press.global);
+    this.updateCursor();
+  }
 
   private readonly onPointerMove = (e: FederatedPointerEvent): void => {
     if (this.mode === 'pinch') {
@@ -756,7 +767,9 @@ export class PixiBoard {
     if (this.mode === 'pinch') {
       return; // ends once every finger has left (onTouchUp)
     }
-    this.pingHold.cancel();
+    if (this.pingHold.released()) {
+      this.lockedPress = null; // an Alt+click on a locked object pings, and does not select it
+    }
     if (this.objectMenuPress) {
       const { id, start } = this.objectMenuPress;
       this.objectMenuPress = null;
@@ -899,8 +912,8 @@ export class PixiBoard {
 
   /**
    * Alt snaps a token or object being dragged (and turns an object in steps): pressing or releasing it takes effect
-   * without moving the pointer. Holding it from the press would ping instead, so it only counts mid-drag. Returns
-   * whether it did.
+   * without moving the pointer. Held from the press, it counts from when the press has moved enough to be a drag (a
+   * press that has not is an Alt+click, which pings). Returns whether it did.
    */
   private altChanged(alt: boolean): boolean {
     if (this.dragPointer && this.isDragging()) {
@@ -969,13 +982,20 @@ export class PixiBoard {
       this.startTurn(target, e);
       return;
     }
-    if (this.pingHold.pingAtOnce(e)) {
+    if (this.pingHold.altPress(e, (press) => this.grabToken(id, container, press))) {
       return;
     }
     this.pingHold.start(e);
+    this.grabToken(id, container, e);
+  }
+
+  private grabToken(id: string, container: Container, press: Press): void {
+    if (container.destroyed) {
+      return; // gone, or drawn anew, since the Alt press
+    }
     this.mode = 'drag';
     this.dragPointer = null;
-    this.tokens.startDrag(id, container, e);
+    this.tokens.startDrag(id, container, press);
     this.callbacks.selectToken(id);
     this.app.canvas.style.cursor = 'grabbing';
   }
@@ -1005,13 +1025,23 @@ export class PixiBoard {
       return;
     }
     // Doors are drawn above objects, so a door over an object still opens with a click.
-    if (this.pingHold.pingAtOnce(e) || this.clickDoor(e)) {
+    if (
+      this.pingHold.altPress(e, (press) => this.grabObject(id, container, press)) ||
+      this.clickDoor(e)
+    ) {
       return;
     }
     this.pingHold.start(e);
+    this.grabObject(id, container, e);
+  }
+
+  private grabObject(id: string, container: Container, press: Press): void {
+    if (container.destroyed) {
+      return; // gone, or drawn anew, since the Alt press
+    }
     this.mode = 'objectDrag';
     this.dragPointer = null;
-    this.objects.startDrag(id, container, e);
+    this.objects.startDrag(id, container, press);
     const { selectedObjectIds } = this.viewer;
     if (selectedObjectIds.size > 1 && selectedObjectIds.has(id)) {
       this.groupPressId = id; // a drag moves them all; a click, on release, selects just it
@@ -1026,13 +1056,20 @@ export class PixiBoard {
       return; // let right/middle button bubble up so the board can still be panned
     }
     e.stopPropagation();
-    if (this.pingHold.pingAtOnce(e)) {
+    if (this.pingHold.altPress(e, (press) => this.grabNote(id, container, press))) {
       return;
     }
     this.pingHold.start(e);
+    this.grabNote(id, container, e);
+  }
+
+  private grabNote(id: string, container: Container, press: Press): void {
+    if (container.destroyed) {
+      return; // gone, or drawn anew, since the Alt press
+    }
     if (this.viewer.isGm) {
       this.mode = 'noteDrag';
-      this.notes.startDrag(id, container, e);
+      this.notes.startDrag(id, container, press);
       this.app.canvas.style.cursor = 'grabbing';
     } else {
       this.mode = 'notePress';

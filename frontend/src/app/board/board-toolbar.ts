@@ -198,7 +198,7 @@ export function heldEraserFor(tool: Tool, canDraw: boolean, seesAsGm: boolean): 
 
 /** What the Move button's title says of where tokens go, for each token snap. */
 const SNAP_HINTS: Record<TokenSnap, string> = {
-  FREE: 'Press Alt while dragging to snap to the grid.',
+  FREE: 'Hold Alt while dragging to snap to the grid.',
   HALF: 'Tokens snap to half squares, as the GM set it.',
   GRID: 'Tokens snap to the middle of squares, as the GM set it.',
 };

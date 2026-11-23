@@ -17,6 +17,7 @@ import { objectAlpha, overheadAlpha } from '../object-alpha';
 import type { ObjectPlacement, RenderState } from './board-api';
 import { BoardContext, DRAG_SEND_INTERVAL_MS, GRID_SIZE, SELECTION_COLOR } from './board-context';
 import { coverFrame } from './fog-cover';
+import type { Press } from './ping-hold';
 import type { Turnable } from './turning';
 
 /** An object's picture over the tokens (a crown, a roof). */
@@ -331,7 +332,7 @@ export class ObjectLayer {
    * An object is pressed to be dragged: it follows the pointer from where it was grabbed. When it is one of several
    * selected, the others the viewer may move come along, keeping their places around it.
    */
-  startDrag(id: string, container: Container, e: FederatedPointerEvent): void {
+  startDrag(id: string, container: Container, e: Press): void {
     const pointer = this.board.view.toBoard(e.global);
     const selected = this.board.viewer.selectedObjectIds;
     const followers: Follower[] = [];

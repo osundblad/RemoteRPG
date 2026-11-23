@@ -2,6 +2,7 @@ import { Container, FederatedPointerEvent, Graphics, Point, Rectangle } from 'pi
 import { Note } from '../../core/models';
 import type { RenderState } from './board-api';
 import { BoardContext, DRAG_SEND_INTERVAL_MS, NOTE_HEIGHT, NOTE_WIDTH } from './board-context';
+import type { Press } from './ping-hold';
 
 /** How far (board pixels) the pointer must travel before a note press counts as a drag rather than a click. */
 const NOTE_DRAG_THRESHOLD = 4;
@@ -77,7 +78,7 @@ export class NoteLayer {
    * The game master pressed a booklet: it comes to the front and follows the pointer, or opens if released before it
    * has really moved.
    */
-  startDrag(id: string, container: Container, e: FederatedPointerEvent): void {
+  startDrag(id: string, container: Container, e: Press): void {
     const pointer = this.board.view.toBoard(e.global);
     this.drag = {
       id,

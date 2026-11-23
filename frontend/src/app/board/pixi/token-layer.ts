@@ -22,6 +22,7 @@ import {
   SELECTION_COLOR,
   TOKEN_RADIUS,
 } from './board-context';
+import type { Press } from './ping-hold';
 import type { Turnable } from './turning';
 
 /** How a token that has acted this turn is shown: its face dimmed, a tick in the corner. */
@@ -184,7 +185,7 @@ export class TokenLayer {
   }
 
   /** A token is pressed to be dragged: it comes to the front, and follows the pointer from where it was grabbed. */
-  startDrag(id: string, container: Container, e: FederatedPointerEvent): void {
+  startDrag(id: string, container: Container, e: Press): void {
     const pointer = this.board.view.toBoard(e.global);
     this.drag = {
       id,

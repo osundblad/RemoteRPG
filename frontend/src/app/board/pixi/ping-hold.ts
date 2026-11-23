@@ -1,9 +1,15 @@
-import { FederatedPointerEvent, Point } from 'pixi.js';
+import { FederatedPointerEvent } from 'pixi.js';
 import type { BoardContext } from './board-context';
 
 /** How long a press must stay put to become a ping, and how far (screen pixels) it may wander meanwhile. */
 const PING_HOLD_MS = 500;
 export const PING_HOLD_SLOP_PX = 6;
+
+/**
+ * What a drag needs to know of the press that started it. Kept apart from Pixi's event, which is used again for later
+ * ones, so a press can be acted on after it.
+ */
+export type Press = Pick<FederatedPointerEvent, 'global' | 'shiftKey' | 'ctrlKey' | 'metaKey'>;
 
 /** Where a held press would ping, and with which modifier. */
 export interface HeldPress {
@@ -12,19 +18,21 @@ export interface HeldPress {
   shift: boolean;
 }
 
+/** A press that may become a ping, until it moves or is let go. */
+interface Waiting extends HeldPress {
+  press: Press;
+}
+
 /**
- * Pinging with the select tool: Alt+click pings at once, and a left press that stays put long enough becomes a ping.
- * Shift (also pressed during the hold) asks to pull the others' views along.
+ * Pinging with the select tool: an Alt press pings when released without having moved (one that moves is a drag, which
+ * Alt snaps), and a left press that stays put long enough becomes a ping. Shift (also pressed during the hold) asks to
+ * pull the others' views along.
  */
 export class PingHold {
   /** A left press with the select tool that becomes a ping if it stays put long enough. */
-  private hold: {
-    timer: ReturnType<typeof setTimeout>;
-    start: Point;
-    x: number;
-    y: number;
-    shift: boolean;
-  } | null = null;
+  private hold: (Waiting & { timer: ReturnType<typeof setTimeout> }) | null = null;
+  /** An Alt press that has not clearly moved yet, and what it starts should it move. */
+  private alt: (Waiting & { begin: (press: Press) => void }) | null = null;
 
   /**
    * @param held called when a press has stayed put long enough: the board drops whatever the press started and
@@ -35,60 +43,77 @@ export class PingHold {
     private readonly held: (press: HeldPress) => void,
   ) {}
 
-  /** Alt+click with the select tool pings right away (Shift+Alt also pulls). Returns whether it did. */
-  pingAtOnce(e: FederatedPointerEvent): boolean {
+  /**
+   * An Alt press with the select tool waits: released where it is, it pings ({@link released}); once it has clearly
+   * moved, {@code begin} starts what the press would have started at once without Alt. However long it stays put, it
+   * does not ping before it is released. Returns whether it was such a press.
+   */
+  altPress(e: FederatedPointerEvent, begin: (press: Press) => void): boolean {
     if (e.button !== 0 || this.board.viewer.tool !== 'select' || !e.altKey) {
       return false;
     }
-    const view = this.board.view;
-    const p = view.toBoard(e.global);
-    this.board.callbacks.ping(
-      Math.round(view.clampX(p.x)),
-      Math.round(view.clampY(p.y)),
-      e.shiftKey,
-    );
+    this.cancel();
+    this.alt = { ...this.waiting(e), begin };
     return true;
   }
 
   /** A press that becomes a ping should it stay put. */
   start(e: FederatedPointerEvent): void {
     this.cancel();
-    const view = this.board.view;
-    const p = view.toBoard(e.global);
-    this.hold = {
-      timer: setTimeout(() => this.fire(), PING_HOLD_MS),
-      start: e.global.clone(),
-      x: Math.round(view.clampX(p.x)),
-      y: Math.round(view.clampY(p.y)),
-      shift: e.shiftKey,
-    };
+    this.hold = { ...this.waiting(e), timer: setTimeout(() => this.fire(), PING_HOLD_MS) };
   }
 
   /**
    * The pointer moved: whether the press may still become a ping, as it has not clearly moved yet (it then neither
-   * pans nor drags). One that has moved is no longer a ping.
+   * pans nor drags). One that has moved is no longer a ping; an Alt press starts its drag.
    */
   stillHeld(e: FederatedPointerEvent): boolean {
-    if (!this.hold) {
+    const held = this.alt ?? this.hold;
+    if (!held) {
       return false;
     }
-    if (
-      Math.hypot(e.global.x - this.hold.start.x, e.global.y - this.hold.start.y) <=
-      PING_HOLD_SLOP_PX
-    ) {
-      this.hold.shift ||= e.shiftKey;
+    const { x, y } = held.press.global;
+    if (Math.hypot(e.global.x - x, e.global.y - y) <= PING_HOLD_SLOP_PX) {
+      held.shift ||= e.shiftKey;
       return true;
     }
+    const alt = this.alt;
     this.cancel();
+    alt?.begin(alt.press);
     return false;
+  }
+
+  /** The press was let go: an Alt press that has not moved pings, others no longer do. Returns whether it pinged. */
+  released(): boolean {
+    const alt = this.alt;
+    this.cancel();
+    if (!alt) {
+      return false;
+    }
+    this.board.callbacks.ping(alt.x, alt.y, alt.shift || this.board.viewer.shiftHeld);
+    return true;
   }
 
   /** The press is over, or turned into something else: it no longer pings. */
   cancel(): void {
+    this.alt = null;
     if (this.hold) {
       clearTimeout(this.hold.timer);
       this.hold = null;
     }
+  }
+
+  /** The press, copied from its event, and where on the board it would ping. */
+  private waiting(e: FederatedPointerEvent): Waiting {
+    const view = this.board.view;
+    const p = view.toBoard(e.global);
+    const { shiftKey, ctrlKey, metaKey } = e;
+    return {
+      press: { global: e.global.clone(), shiftKey, ctrlKey, metaKey },
+      x: Math.round(view.clampX(p.x)),
+      y: Math.round(view.clampY(p.y)),
+      shift: e.shiftKey,
+    };
   }
 
   private fire(): void {

@@ -7,8 +7,10 @@ import {
   note,
   renderState,
   token,
+  wall,
 } from '../../testing/pixi-board';
 import type { BoardCallbacks } from './pixi/board-api';
+import { GRID_SIZE } from './pixi/board-context';
 import type { NoteLayer } from './pixi/note-layer';
 import type { ObjectLayer } from './pixi/object-layer';
 import type { TokenLayer } from './pixi/token-layer';
@@ -163,6 +165,129 @@ describe('PixiBoard', () => {
 
     expect(callbacks.selectToken).toHaveBeenCalledWith('orc');
     expect(callbacks.moveToken).toHaveBeenLastCalledWith('orc', 240, 260, 0, true, 'm1');
+  });
+
+  describe('Alt held from the press', () => {
+    const crate = mapObject({ id: 'crate', x: 200, y: 200 });
+    const statue = mapObject({ id: 'statue', x: 600, y: 400, locked: true });
+    const clue = note({ id: 'clue', x: 400, y: 100 });
+    const door = wall({ id: 'door', kind: 'DOOR', x1: 100, y1: 500, x2: 200, y2: 500 });
+    const alt = { altKey: true };
+
+    async function boardWithAll() {
+      const made = await makeBoard();
+      made.board.render(
+        renderState({ tokens: [orc], objects: [crate, statue], notes: [clue], walls: [door] }),
+      );
+      made.naturalSize();
+      return made;
+    }
+
+    const orcOf = (board: PixiBoard) => tokensOf(board).views.get('orc')!.container;
+
+    it('drags a token or object snapped to the grid, pinging nothing', async () => {
+      const { board, app, callbacks } = await boardWithAll();
+
+      orcOf(board).emit('pointerdown', pointer(140, 210, alt));
+      expect(callbacks.selectToken).not.toHaveBeenCalled();
+      app.stage.emit('globalpointermove', pointer(243, 264, alt));
+      app.stage.emit('pointerup', pointer(243, 264, alt));
+      expect(callbacks.selectToken).toHaveBeenCalledWith('orc');
+      const [id, x, y, , final] = callbacks.moveToken.mock.lastCall!;
+      expect([id, x % (GRID_SIZE / 2), y % (GRID_SIZE / 2), final]).toEqual(['orc', 0, 0, true]);
+
+      objectContainer(board, 'crate').emit('pointerdown', pointer(200, 200, alt));
+      expect(callbacks.selectObject).not.toHaveBeenCalledWith('crate');
+      app.stage.emit('globalpointermove', pointer(303, 254));
+      const free = callbacks.moveObject.mock.lastCall!.slice(0, 3);
+      app.stage.emit('globalpointermove', pointer(303, 254, alt));
+      app.stage.emit('pointerup', pointer(303, 254, alt));
+      expect(callbacks.selectObject).toHaveBeenCalledWith('crate');
+      expect(free).toEqual(['crate', 303, 254]);
+      expect(callbacks.moveObject.mock.lastCall!.slice(0, 3)).not.toEqual(free);
+      expect(callbacks.ping).not.toHaveBeenCalled();
+    });
+
+    it('pings when let go without moving, selecting, moving and opening nothing', async () => {
+      const { board, app, callbacks } = await boardWithAll();
+      const presses: [Container, number, number][] = [
+        [orcOf(board), 140, 210],
+        [objectContainer(board, 'crate'), 200, 200],
+        [noteContainer(board, 'clue'), 400, 100],
+        [app.stage, 700, 550],
+        [app.stage, 150, 500], // the door
+      ];
+      for (const [target, x, y] of presses) {
+        target.emit('pointerdown', pointer(x, y, alt));
+        app.stage.emit('globalpointermove', pointer(x + 2, y, alt));
+        app.stage.emit('pointerup', pointer(x + 2, y, alt));
+        expect(callbacks.ping).toHaveBeenLastCalledWith(x, y, false);
+      }
+      // A locked object leaves the press to the board.
+      objectContainer(board, 'statue').emit('pointerdown', pointer(600, 400, alt));
+      app.stage.emit('pointerdown', pointer(600, 400, alt));
+      app.stage.emit('pointerup', pointer(600, 400, alt));
+
+      expect(callbacks.ping).toHaveBeenCalledTimes(6);
+      expect(callbacks.selectToken).not.toHaveBeenCalled();
+      expect(callbacks.selectObject).not.toHaveBeenCalled();
+      expect(callbacks.moveToken).not.toHaveBeenCalled();
+      expect(callbacks.moveObject).not.toHaveBeenCalled();
+      expect(callbacks.moveNote).not.toHaveBeenCalled();
+      expect(callbacks.openNote).not.toHaveBeenCalled();
+      expect(callbacks.toggleDoor).not.toHaveBeenCalled();
+    });
+
+    it('drags a note, and pans the empty board', async () => {
+      const { board, app, callbacks } = await boardWithAll();
+      noteContainer(board, 'clue').emit('pointerdown', pointer(400, 100, alt));
+      app.stage.emit('globalpointermove', pointer(450, 150, alt));
+      app.stage.emit('pointerup', pointer(450, 150, alt));
+      expect(callbacks.moveNote).toHaveBeenLastCalledWith('clue', 450, 150, true, 'm1');
+
+      const before = board.getView();
+      app.stage.emit('pointerdown', pointer(700, 550, alt));
+      app.stage.emit('globalpointermove', pointer(650, 530, alt));
+      app.stage.emit('pointerup', pointer(650, 530, alt));
+      expect(board.getView().centerX).toBeCloseTo(before.centerX + 50);
+      expect(board.getView().centerY).toBeCloseTo(before.centerY + 20);
+      expect(callbacks.ping).not.toHaveBeenCalled();
+    });
+
+    it("draws the GM's box with Shift, which pings and pulls when let go without moving", async () => {
+      const { app, callbacks } = await boardWithAll();
+      const both = { altKey: true, shiftKey: true };
+      app.stage.emit('pointerdown', pointer(150, 150, both));
+      app.stage.emit('globalpointermove', pointer(250, 250, both));
+      app.stage.emit('pointerup', pointer(250, 250, both));
+      expect(callbacks.selectObjects).toHaveBeenLastCalledWith(['crate'], false);
+      expect(callbacks.ping).not.toHaveBeenCalled();
+
+      app.stage.emit('pointerdown', pointer(700, 550, both));
+      app.stage.emit('pointerup', pointer(700, 550, both));
+      expect(callbacks.ping).toHaveBeenLastCalledWith(700, 550, true);
+      expect(callbacks.selectObjects).toHaveBeenCalledTimes(1);
+    });
+
+    it('drags nothing when what was pressed is gone before it moves', async () => {
+      const { board, app, callbacks } = await boardWithAll();
+      const containers: [Container, number, number][] = [
+        [orcOf(board), 140, 210],
+        [objectContainer(board, 'crate'), 200, 200],
+        [noteContainer(board, 'clue'), 400, 100],
+      ];
+      for (const [container, x, y] of containers) {
+        container.emit('pointerdown', pointer(x, y, alt));
+        board.render(renderState());
+        app.stage.emit('globalpointermove', pointer(x + 50, y + 50, alt));
+        app.stage.emit('pointerup', pointer(x + 50, y + 50, alt));
+        board.render(renderState({ tokens: [orc], objects: [crate], notes: [clue] }));
+      }
+      expect(callbacks.moveToken).not.toHaveBeenCalled();
+      expect(callbacks.moveObject).not.toHaveBeenCalled();
+      expect(callbacks.moveNote).not.toHaveBeenCalled();
+      expect(callbacks.ping).not.toHaveBeenCalled();
+    });
   });
 
   describe('a locked object', () => {
