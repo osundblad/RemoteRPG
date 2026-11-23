@@ -22,7 +22,16 @@ import { gearLibraryToYaml } from '../core/campaign-settings-yaml';
 import { CampaignStat, Gear, GearArmor, HitLocation } from '../core/models';
 import { downloadText, sheetFileName } from '../core/sheet-yaml';
 import { Icon } from './icon';
-import { checkedOf, valueOf } from './dom-events';
+import { checkedOf, numberOf, valueOf } from './dom-events';
+
+/**
+ * Whether a number field's input event comes from its arrows or the arrow keys, not from typing: a plain event, or
+ * (in Firefox) the replacing of its text.
+ */
+function isStep(event: Event): boolean {
+  const type = (event as InputEvent).inputType;
+  return !type || type === 'insertReplacementText';
+}
 
 /** The server takes at most this many pieces of gear, in the library and on a sheet. */
 export const MAX_GEAR = 100;
@@ -51,7 +60,7 @@ export function gearProblem(list: readonly Gear[]): string | null {
 
 /**
  * The gear with its names trimmed, for saving: a stat or skill changed twice keeps the first change, and stats the
- * campaign no longer has, and armor of 0 points, are left out.
+ * campaign no longer has, armor of 0 points and modifiers of 0 are left out.
  */
 export function cleanGear(list: readonly Gear[], stats: readonly CampaignStat[]): Gear[] {
   const statIds = new Set(stats.map((s) => s.id));
@@ -60,10 +69,13 @@ export function cleanGear(list: readonly Gear[], stats: readonly CampaignStat[])
     name: g.name.trim(),
     ...(g.weapon ? { damage: g.damage?.trim() || null, skill: g.skill?.trim() || null } : {}),
     armor: g.armor.filter((a) => a.ap),
-    stats: g.stats.filter(
-      (s, i, all) => statIds.has(s.statId) && all.findIndex((o) => o.statId === s.statId) === i,
-    ),
+    stats: g.stats
+      .filter((s) => s.change)
+      .filter(
+        (s, i, all) => statIds.has(s.statId) && all.findIndex((o) => o.statId === s.statId) === i,
+      ),
     skills: g.skills
+      .filter((s) => s.change)
       .map((s) => ({ ...s, name: s.name.trim() }))
       .filter(
         (s, i, all) => all.findIndex((o) => o.name.toLowerCase() === s.name.toLowerCase()) === i,
@@ -245,9 +257,13 @@ export function cleanGear(list: readonly Gear[], stats: readonly CampaignStat[])
                         type="number"
                         [min]="-maxChange"
                         [max]="maxChange"
+                        required
                         [attr.aria-label]="'Modifier of the stat by ' + (g.name || 'the gear')"
                         [value]="s.change"
-                        (input)="setNumber($event, (change) => editStat(i, j, { change }))"
+                        (input)="
+                          setModifier($event, s.change, (change) => editStat(i, j, { change }))
+                        "
+                        (blur)="showNumber($event, s.change)"
                       />
                     </span>
                     <button
@@ -263,13 +279,10 @@ export function cleanGear(list: readonly Gear[], stats: readonly CampaignStat[])
                 }
                 @if (g.skills.length) {
                   <!-- the fields below are named for screen readers one by one -->
-                  <li class="skill-modifier caption" aria-hidden="true">
-                    <span>Skill</span>
-                    <span>Modifier</span>
-                  </li>
+                  <li class="caption" aria-hidden="true">Skill modifiers</li>
                 }
                 @for (s of g.skills; track $index; let j = $index) {
-                  <li class="skill-modifier">
+                  <li>
                     <input
                       type="text"
                       class="skill"
@@ -284,11 +297,15 @@ export function cleanGear(list: readonly Gear[], stats: readonly CampaignStat[])
                         type="number"
                         [min]="-maxChange"
                         [max]="maxChange"
+                        required
                         [attr.aria-label]="
                           'Modifier of ' + (s.name || 'the skill') + ' by ' + (g.name || 'the gear')
                         "
                         [value]="s.change"
-                        (input)="setNumber($event, (change) => editSkill(i, j, { change }))"
+                        (input)="
+                          setModifier($event, s.change, (change) => editSkill(i, j, { change }))
+                        "
+                        (blur)="showNumber($event, s.change)"
                       />
                     </span>
                     <button
@@ -515,12 +532,9 @@ export function cleanGear(list: readonly Gear[], stats: readonly CampaignStat[])
     .weapon input {
       min-width: 0;
     }
-    .name {
-      flex: 1;
-      min-width: 0;
-    }
+    .name,
     .skill {
-      width: 100%;
+      flex: 1;
       min-width: 0;
     }
     input[type='number'] {
@@ -535,20 +549,12 @@ export function cleanGear(list: readonly Gear[], stats: readonly CampaignStat[])
       font-size: var(--text-sm);
       color: var(--muted);
     }
-    /* The columns (name, modifier, trashcan) of the skills and their header; other rows are as wide as they need. */
     .changes {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) max-content max-content;
+      display: flex;
+      flex-direction: column;
       gap: var(--space-xs);
       padding-left: var(--space-md);
       font-size: var(--text-sm);
-    }
-    .changes li {
-      grid-column: 1 / -1;
-    }
-    .changes .skill-modifier {
-      display: grid;
-      grid-template-columns: subgrid;
     }
     .changes .caption {
       margin-bottom: calc(var(--space-2xs) - var(--space-xs));
@@ -771,6 +777,26 @@ export class GearEditor {
     }
   }
 
+  /**
+   * Takes a modifier typed or stepped to, never 0, as 0 modifies nothing: stepping onto 0 goes on to the other side of
+   * it, and while 0 or nothing is typed the modifier stays what it was (see {@link showNumber}).
+   */
+  protected setModifier(event: Event, before: number, set: (value: number) => void): void {
+    const value = numberOf(event);
+    if (value !== 0) {
+      if (Number.isInteger(value) && Math.abs(value) <= MAX_GEAR_CHANGE) {
+        set(value);
+      }
+    } else if (isStep(event)) {
+      set(before > 0 ? -1 : 1);
+    }
+  }
+
+  /** Shows the number kept, in place of what was typed and not taken, when the field is left. */
+  protected showNumber(event: Event, value: number): void {
+    (event.target as HTMLInputElement).value = String(value);
+  }
+
   protected edit(index: number, change: Partial<Gear>): void {
     this.gear.update((list) => list.map((g, i) => (i === index ? { ...g, ...change } : g)));
   }
@@ -855,7 +881,7 @@ export class GearEditor {
     const g = this.gear()[index];
     const unused =
       this.stats().find((s) => !g.stats.some((c) => c.statId === s.id)) ?? this.stats()[0];
-    this.edit(index, { stats: [...g.stats, { statId: unused.id!, change: 0 }] });
+    this.edit(index, { stats: [...g.stats, { statId: unused.id!, change: 1 }] });
   }
 
   protected editStat(index: number, j: number, change: Partial<Gear['stats'][number]>): void {
@@ -869,7 +895,7 @@ export class GearEditor {
 
   protected addSkill(index: number): void {
     const g = this.gear()[index];
-    this.edit(index, { skills: [...g.skills, { name: '', change: 0 }] });
+    this.edit(index, { skills: [...g.skills, { name: '', change: 1 }] });
   }
 
   protected editSkill(index: number, j: number, change: Partial<Gear['skills'][number]>): void {
