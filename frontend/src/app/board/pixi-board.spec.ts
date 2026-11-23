@@ -1,5 +1,5 @@
 import { Container, FederatedPointerEvent, Point } from 'pixi.js';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, Mock, vi } from 'vitest';
 import {
   drawlessApp,
   mapObject,
@@ -232,27 +232,29 @@ describe('PixiBoard', () => {
       expect(callbacks.ping).not.toHaveBeenCalled();
     });
 
-    it('pings when let go without moving, selecting, moving and opening nothing', async () => {
+    /** An Alt press on everything there is to press, let go after {@code ms} without moving, checked each time. */
+    async function pressEverything(ms: number, check: (ping: Mock, x: number, y: number) => void) {
       const { board, app, callbacks } = await boardWithAll();
-      const presses: [Container, number, number][] = [
-        [orcOf(board), 140, 210],
-        [objectContainer(board, 'crate'), 200, 200],
-        [noteContainer(board, 'clue'), 400, 100],
-        [app.stage, 700, 550],
-        [app.stage, 150, 500], // the door
+      const presses: [Container[], number, number][] = [
+        [[orcOf(board)], 140, 210],
+        [[objectContainer(board, 'crate')], 200, 200],
+        [[noteContainer(board, 'clue')], 400, 100],
+        [[app.stage], 700, 550],
+        [[app.stage], 150, 500], // the door
+        [[objectContainer(board, 'statue'), app.stage], 600, 400], // locked: it leaves the press to the board
       ];
-      for (const [target, x, y] of presses) {
-        target.emit('pointerdown', pointer(x, y, alt));
-        app.stage.emit('globalpointermove', pointer(x + 2, y, alt));
-        app.stage.emit('pointerup', pointer(x + 2, y, alt));
-        expect(callbacks.ping).toHaveBeenLastCalledWith(x, y, false);
+      vi.useFakeTimers();
+      try {
+        for (const [targets, x, y] of presses) {
+          targets.forEach((target) => target.emit('pointerdown', pointer(x, y, alt)));
+          app.stage.emit('globalpointermove', pointer(x + 2, y, alt));
+          vi.advanceTimersByTime(ms);
+          app.stage.emit('pointerup', pointer(x + 2, y, alt));
+          check(callbacks.ping, x, y);
+        }
+      } finally {
+        vi.useRealTimers();
       }
-      // A locked object leaves the press to the board.
-      objectContainer(board, 'statue').emit('pointerdown', pointer(600, 400, alt));
-      app.stage.emit('pointerdown', pointer(600, 400, alt));
-      app.stage.emit('pointerup', pointer(600, 400, alt));
-
-      expect(callbacks.ping).toHaveBeenCalledTimes(6);
       expect(callbacks.selectToken).not.toHaveBeenCalled();
       expect(callbacks.selectObject).not.toHaveBeenCalled();
       expect(callbacks.moveToken).not.toHaveBeenCalled();
@@ -260,6 +262,35 @@ describe('PixiBoard', () => {
       expect(callbacks.moveNote).not.toHaveBeenCalled();
       expect(callbacks.openNote).not.toHaveBeenCalled();
       expect(callbacks.toggleDoor).not.toHaveBeenCalled();
+      return callbacks.ping;
+    }
+
+    it('pings when soon let go without moving, selecting, moving and opening nothing', async () => {
+      const ping = await pressEverything(150, (mock, x, y) =>
+        expect(mock).toHaveBeenLastCalledWith(x, y, false),
+      );
+      expect(ping).toHaveBeenCalledTimes(6);
+    });
+
+    it('does nothing at all when let go later without moving: the drag was thought better of', async () => {
+      const ping = await pressEverything(600, () => undefined);
+      expect(ping).not.toHaveBeenCalled();
+    });
+
+    it('still drags, snapped, when it moves later', async () => {
+      const { board, app, callbacks } = await boardWithAll();
+      vi.useFakeTimers();
+      try {
+        orcOf(board).emit('pointerdown', pointer(140, 210, alt));
+        vi.advanceTimersByTime(600);
+        app.stage.emit('globalpointermove', pointer(243, 264, alt));
+        app.stage.emit('pointerup', pointer(243, 264, alt));
+      } finally {
+        vi.useRealTimers();
+      }
+      const [id, x, y, , final] = callbacks.moveToken.mock.lastCall!;
+      expect([id, x % (GRID_SIZE / 2), y % (GRID_SIZE / 2), final]).toEqual(['orc', 0, 0, true]);
+      expect(callbacks.ping).not.toHaveBeenCalled();
     });
 
     it('drags a note, and pans the empty board', async () => {

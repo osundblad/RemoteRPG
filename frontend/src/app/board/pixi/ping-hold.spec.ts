@@ -81,11 +81,31 @@ describe('PingHold', () => {
       expect(ping).not.toHaveBeenCalled();
     });
 
-    it('does not ping by staying put, only by being released', () => {
+    it('pings only as a short click: held longer and let go, it does nothing', () => {
+      hold.altPress(press(100, 60, { altKey: true }), begin);
+      vi.advanceTimersByTime(499);
+      expect(hold.released()).toBe(true);
+      expect(ping).toHaveBeenCalledTimes(1);
+
+      for (const shiftKey of [false, true]) {
+        hold.altPress(press(100, 60, { altKey: true, shiftKey }), begin);
+        vi.advanceTimersByTime(500);
+        expect(hold.released()).toBe(true); // an Alt press all the same, so nothing else comes of it
+      }
+      expect(ping).toHaveBeenCalledTimes(1);
+      expect(held).not.toHaveBeenCalled();
+      expect(begin).not.toHaveBeenCalled();
+
+      hold.altPress(press(100, 60, { altKey: true }), begin);
+      hold.released();
+      expect(ping).toHaveBeenCalledTimes(2);
+    });
+
+    it('becomes the drag however long it was held before it moved', () => {
       hold.altPress(press(100, 60, { altKey: true }), begin);
       vi.advanceTimersByTime(2000);
-      expect(held).not.toHaveBeenCalled();
-      expect(ping).not.toHaveBeenCalled();
+      expect(hold.stillHeld(press(110, 60, { altKey: true }))).toBe(false);
+      expect(begin).toHaveBeenCalledTimes(1);
     });
 
     it('is nothing once cancelled', () => {

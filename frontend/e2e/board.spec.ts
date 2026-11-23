@@ -1478,6 +1478,12 @@ test('pings on another map make its tab blink, and the GM can pull everybody the
   await player.waitForTimeout(500);
   await expect(player.locator('.tab.pinged')).toHaveCount(0);
   await gm.mouse.move(gmCentre.x, gmCentre.y);
+  // Nor does an Alt press held for longer than a click, then let go.
+  await gm.mouse.down();
+  await gm.waitForTimeout(800);
+  await gm.mouse.up();
+  await player.waitForTimeout(500);
+  await expect(player.locator('.tab.pinged')).toHaveCount(0);
   await gm.mouse.down();
   await gm.mouse.up();
   await gm.keyboard.up('Alt');

@@ -774,7 +774,7 @@ export class PixiBoard {
       return; // ends once every finger has left (onTouchUp)
     }
     if (this.pingHold.released()) {
-      this.lockedPress = null; // an Alt+click on a locked object pings, and does not select it
+      this.lockedPress = null; // an Alt press on a locked object may ping, but does not select it
     }
     if (this.objectMenuPress) {
       const { id, start } = this.objectMenuPress;
@@ -919,7 +919,7 @@ export class PixiBoard {
   /**
    * Alt snaps a token or object being dragged (and turns an object in steps): pressing or releasing it takes effect
    * without moving the pointer. Held from the press, it counts from when the press has moved enough to be a drag (a
-   * press that has not is an Alt+click, which pings). Returns whether it did.
+   * press that has not is an Alt+click, which pings if short). Returns whether it did.
    */
   private altChanged(alt: boolean): boolean {
     if (this.dragPointer && this.isDragging()) {
