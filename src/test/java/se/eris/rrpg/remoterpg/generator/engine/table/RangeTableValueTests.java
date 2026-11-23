@@ -13,6 +13,7 @@ import se.eris.rrpg.remoterpg.generator.engine.RollContext;
 import se.eris.rrpg.remoterpg.generator.engine.VariableNotInContextException;
 import se.eris.rrpg.remoterpg.generator.engine.table.range.IntRange;
 import se.eris.rrpg.remoterpg.generator.engine.table.range.RangeTableEntry;
+import se.eris.rrpg.remoterpg.generator.engine.table.weight.WeightTableEntry;
 
 import java.util.List;
 import java.util.Set;
@@ -107,7 +108,22 @@ class RangeTableValueTests {
     void aMissingVariableIsToldAsSuch() {
         assertThatThrownBy(() -> roll(skadebonus("STO"), Parameters.empty(), VariableContext.newInstance()))
                 .isInstanceOf(VariableNotInContextException.class)
-                .hasMessageContaining("STO");
+                .hasMessage("The table skadebonus needs the variable STO");
+    }
+
+    @Test
+    void aVariableMissingInATableRolledIsToldWithThatTable() {
+        WeightTable strike = WeightTable.from("strike", Set.of(
+                WeightTableEntry.from(1, EvaluatableString.from("hits for $[skadebonus]"))));
+
+        assertThatThrownBy(() -> TableEvaluation
+                .fromTables(RollContext.of(evaluator, Parameters.empty()), List.of(strike, skadebonus("STO")))
+                .roll("strike"))
+                .isInstanceOfSatisfying(VariableNotInContextException.class, e -> {
+                    assertThat(e.getVariable()).isEqualTo("STO");
+                    assertThat(e.getTable()).isEqualTo("skadebonus");
+                })
+                .hasMessage("The table skadebonus needs the variable STO");
     }
 
     @ParameterizedTest

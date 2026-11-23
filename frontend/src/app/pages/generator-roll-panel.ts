@@ -1,4 +1,13 @@
-import { Component, computed, inject, input, model, signal } from '@angular/core';
+import {
+  Component,
+  computed,
+  ElementRef,
+  inject,
+  input,
+  model,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { AddedToMap, addedText, AddToMap } from '../board/add-to-map';
@@ -14,12 +23,15 @@ import {
   madeKind,
   MAX_ROLLS,
   splitList,
+  variablesHint,
+  variablesNote,
 } from '../core/generator';
 import { errorText } from '../core/api-error';
 import { GeneratorApiService } from '../core/generator-api.service';
 import { objectFromYaml } from '../core/object-yaml';
 import { PendingNewOnMap } from '../core/pending-new-on-map';
 import { readString, write } from '../core/storage';
+import { tableVariables } from '../core/table-variables';
 import { checkedOf, valueOf } from '../ui/dom-events';
 import { SECTION_HEADING_STYLES } from './page-styles';
 
@@ -97,13 +109,18 @@ function loadAsJson(): boolean {
         <label class="field">
           Variables
           <input
+            #variablesBox
             type="text"
             aria-label="Variables"
-            placeholder="value=31, STO=nd(3,6)"
+            [attr.aria-describedby]="variablesNote() ? 'roll-variables-note' : null"
+            [placeholder]="variablesHint()"
             [value]="variables()"
             (input)="variables.set(valueOf($event))"
           />
         </label>
+        @if (variablesNote(); as note) {
+          <p class="hint variables-note" id="roll-variables-note">{{ note }}</p>
+        }
       }
       <button type="submit" [disabled]="!rollTable() || rolling()">
         {{ rolling() ? 'Rolling...' : 'Roll' }}
@@ -223,6 +240,9 @@ function loadAsJson(): boolean {
         flex-direction: column;
         gap: var(--space-sm);
       }
+      .variables-note {
+        margin: 0;
+      }
       .map-actions {
         display: flex;
         flex-wrap: wrap;
@@ -292,6 +312,20 @@ export class GeneratorRollPanel {
   protected readonly parameters = signal('');
   /** {@code name=expression, ...}: the variables ({@code $name}) the table reads, the same values for every roll. */
   protected readonly variables = signal('');
+  /** The variables the table to roll reads; asked for again when the tables change. */
+  private readonly read = tableVariables(() => {
+    this.tables();
+    const table = this.rollTable();
+    return table && !isFormName(table) ? { projectId: this.projectId(), table } : null;
+  });
+  /** The variables the table reads, as they are written; an example while they are not known. */
+  protected readonly variablesHint = computed(() => {
+    const read = this.read();
+    return read ? variablesHint(read) || 'none used' : 'value=31, STO=nd(3,6)';
+  });
+  /** Which variables a roll needs, shown under the box so that it stays while one types. */
+  protected readonly variablesNote = computed(() => variablesNote(this.read() ?? []));
+  private readonly variablesBox = viewChild<ElementRef<HTMLInputElement>>('variablesBox');
   protected readonly rolling = signal(false);
   protected readonly rollError = signal<string | null>(null);
   protected readonly results = signal<GeneratorRollResult[] | null>(null);
@@ -447,6 +481,9 @@ export class GeneratorRollPanel {
       this.rollError.set(
         errorText(e, isFormName(table) ? 'Could not roll the form.' : 'Could not roll the table.'),
       );
+      if (!this.variables().trim() && this.read()?.some((v) => v.required)) {
+        this.variablesBox()?.nativeElement.focus();
+      }
     } finally {
       this.rolling.set(false);
     }

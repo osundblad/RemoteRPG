@@ -348,7 +348,8 @@ class WeightTableTests {
                 new EvaluatableString("${$n}"))));
 
         assertThatThrownBy(() -> TableEvaluation.fromTables(RollContext.of(random, Parameters.empty()), List.of(reader)).roll("reader"))
-                .isInstanceOf(se.eris.rrpg.remoterpg.generator.engine.VariableNotInContextException.class);
+                .isInstanceOf(se.eris.rrpg.remoterpg.generator.engine.VariableNotInContextException.class)
+                .hasMessage("The table reader needs the variable n");
     }
 
     @Test

@@ -45,7 +45,7 @@ class FormFillerTests {
         }
         if (roll.table().equals("needs_x")) {
             return new RollResult("x is " + variables.get("x")
-                    .orElseThrow(() -> new VariableNotInContextException("x", variables)), Attributes.empty());
+                    .orElseThrow(() -> new VariableNotInContextException("x")), Attributes.empty());
         }
         if (roll.table().equals("sets_y")) {
             variables.put("y", 7);

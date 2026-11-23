@@ -300,6 +300,7 @@ class DiceExpressionTests {
     @Test
     void missingVariable() {
         assertThatThrownBy(() -> eval("${foo}")).isInstanceOf(VariableNotInContextException.class);
+        assertThatThrownBy(() -> eval("$foo + 1")).hasMessage("The variable foo is not set");
     }
 
     @Test

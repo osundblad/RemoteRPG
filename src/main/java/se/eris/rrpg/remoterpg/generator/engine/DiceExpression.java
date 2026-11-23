@@ -328,7 +328,7 @@ public final class DiceExpression {
                 // still read, so validation sees the name, but a branch not taken needs no value
                 return context.get(variable).orElse(0.0);
             }
-            return context.get(variable).orElseThrow(() -> new VariableNotInContextException(variable, context));
+            return context.get(variable).orElseThrow(() -> new VariableNotInContextException(variable));
         }
         if (Character.isDigit(c) || c == '.') {
             return numberLiteral();

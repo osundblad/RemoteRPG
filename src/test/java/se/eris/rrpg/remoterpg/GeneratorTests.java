@@ -21,6 +21,7 @@ import se.eris.rrpg.remoterpg.dto.GeneratorRollResultDto;
 import se.eris.rrpg.remoterpg.dto.GeneratorTableDto;
 import se.eris.rrpg.remoterpg.dto.GeneratorTableSummaryDto;
 import se.eris.rrpg.remoterpg.dto.GeneratorUploadResult;
+import se.eris.rrpg.remoterpg.dto.GeneratorVariableDto;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.generator.EntryJson;
@@ -254,6 +255,73 @@ class GeneratorTests {
     }
 
     @Nested
+    class Variables {
+
+        private static final String MOVES = """
+                {table: {name: 'moves', type: 'range', entries: [
+                  {range: '*', result: '${$value + $[race]}'},
+                ], subTables: [{name: 'race', entries: [
+                  {result: '1', weight: 0, weightMods: {"${$ras == 'Alv'}": '=1'}},
+                  {result: '0', fallback: true},
+                ]}]}}
+                """;
+
+        private GeneratorProjectDto uploadMoves(String name, boolean isPublic) {
+            GeneratorProjectDto p = project(name, isPublic);
+            generator.upload(aliceGm, alice, p.id(), files("moves.json5", MOVES, "paths.json", PATHS,
+                    "journey.json", "{\"table\": {\"name\": \"journey\", \"entries\": ["
+                            + "{\"result\": \"$[moves] by $[paths] $[broken]\"}]}}",
+                    "broken.json5", "{table: {name: 'broken', entries: [{weight: -1, result: '${$x}'}]}}", "kind.json",
+                    "{\"table\": {\"name\": \"kind\", \"entries\": ["
+                            + "{\"result\": \"${$ras == 'Alv' ? 1 : 2}\"}]}}"), false);
+            return p;
+        }
+
+        @Test
+        void areListedWithWhetherARollNeedsThem() {
+            UUID id = uploadMoves("Listed variables", false).id();
+
+            assertThat(generator.tableVariables(aliceGm, alice, id, "moves")).containsExactly(
+                    new GeneratorVariableDto("value", true, false), new GeneratorVariableDto("ras", false, true));
+            assertThat(generator.tableVariables(aliceGm, alice, id, "paths")).isEmpty();
+        }
+
+        @Test
+        void ofTheTablesRolledAreListedToo_butNotOfOnesToFix() {
+            UUID id = uploadMoves("Rolled variables", false).id();
+
+            assertThat(generator.tableVariables(aliceGm, alice, id, "journey")).containsExactly(
+                    new GeneratorVariableDto("ras", false, true), new GeneratorVariableDto("value", false, false));
+            assertThat(generator.tableVariables(aliceGm, alice, id, "broken")).isEmpty();
+        }
+
+        @Test
+        void areListedToThoseWhoMayReadTheProject() {
+            UUID hidden = uploadMoves("Hidden variables", false).id();
+            UUID shared = uploadMoves("Shared variables", true).id();
+
+            assertThat(generator.tableVariables(bobGm, bob, shared, "moves")).hasSize(2);
+            assertThatThrownBy(() -> generator.tableVariables(bobGm, bob, hidden, "moves"))
+                    .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.NOT_FOUND));
+            assertThatThrownBy(() -> generator.tableVariables(player, alice, shared, "moves"))
+                    .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
+            assertThatThrownBy(() -> generator.tableVariables(aliceGm, alice, hidden, "nope"))
+                    .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.NOT_FOUND));
+        }
+
+        @Test
+        void aMissingTextIsExemplifiedInQuotes() {
+            UUID id = uploadMoves("Text variables", false).id();
+
+            assertThatThrownBy(() -> generator.roll(aliceGm, alice, id, new GeneratorRollRequest("kind", 1, null)))
+                    .satisfies(e -> assertThat(((ResponseStatusException) e).getReason()).isEqualTo(
+                            "The table kind needs the variable ras. Enter it under Variables, e.g. ras='...'"));
+            assertThat(generator.roll(aliceGm, alice, id, new GeneratorRollRequest("kind", 1, null, "ras='Alv'")))
+                    .extracting(GeneratorRollResultDto::result).containsExactly("1");
+        }
+    }
+
+    @Nested
     class TablesToFix {
 
         private final String broken = "{table: {name: 'loot', entries: [{result: 'gold'}}  // missing ]";
@@ -470,7 +538,8 @@ class GeneratorTests {
         assertThatThrownBy(() -> generator.roll(aliceGm, alice, p.id(), new GeneratorRollRequest("bonus", 1, null)))
                 .satisfies(e -> {
                     assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST);
-                    assertThat(e.getMessage()).contains("Variable [value] not found");
+                    assertThat(((ResponseStatusException) e).getReason()).isEqualTo(
+                            "The table bonus needs the variable value. Enter it under Variables, e.g. value=10");
                 });
 
         assertThatThrownBy(() -> generator.saveTable(aliceGm, alice, p.id(), "bonus", new TableJson("bonus", "range",

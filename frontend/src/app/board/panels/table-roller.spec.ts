@@ -43,6 +43,7 @@ describe('TableRoller', () => {
                   : [],
               ),
             forms: (id: string) => of(id === 'p2' ? [{ name: 'orc', updatedAt: '' }] : []),
+            tableVariables: () => of([]),
             roll,
             rollForm,
             ...api,
@@ -99,7 +100,7 @@ describe('TableRoller', () => {
     await rollNow();
     await rollNow();
 
-    expect(roll).toHaveBeenCalledWith('p1', 'paths', 1, []);
+    expect(roll).toHaveBeenCalledWith('p1', 'paths', 1, [], '');
     expect(results()).toEqual([
       ['paths', 'turns left 300m', 'kind: path'],
       ['paths', 'turns left 300m', 'kind: path'],
@@ -135,6 +136,109 @@ describe('TableRoller', () => {
     const { root, open } = setup({ myProjects: () => of({ canOwn: true, projects: [] }) });
     await open();
     expect(root.textContent).toContain('No tables yet.');
+  });
+
+  describe('a table that reads variables', () => {
+    const variables = (id: string, name: string) =>
+      of(
+        name === 'moves'
+          ? [
+              { name: 'value', required: true, text: false },
+              { name: 'ras', required: false, text: true },
+            ]
+          : name === 'weapons'
+            ? [{ name: 'sty', required: false, text: false }]
+            : [],
+      );
+    const tables = (id: string) =>
+      of(
+        id === 'p1'
+          ? ['moves', 'weapons', 'paths'].map((name) => ({ name, updatedAt: '', problem: null }))
+          : [],
+      );
+
+    async function opened(api: Partial<Record<keyof GeneratorApiService, unknown>> = {}) {
+      const made = setup({ tables, tableVariables: variables, ...api });
+      await made.open();
+      made.fixture.detectChanges();
+      const box = () => made.root.querySelector<HTMLInputElement>('input[aria-label="Variables"]');
+      const type = (text: string) => {
+        box()!.value = text;
+        box()!.dispatchEvent(new Event('input'));
+        made.fixture.detectChanges();
+      };
+      const choose = (name: string) => {
+        made.select().value = choiceKey({ projectId: 'p1', kind: 'table', name });
+        made.select().dispatchEvent(new Event('change'));
+        made.fixture.detectChanges();
+        made.fixture.detectChanges();
+      };
+      return { ...made, box, type, choose };
+    }
+
+    it('has a box for them that says which, and is rolled with what is typed', async () => {
+      const { root, box, type, rollNow, roll } = await opened();
+      expect(box()!.placeholder).toBe("value=?, ras='?'");
+      const note = root.querySelector(`#${box()!.getAttribute('aria-describedby')}`);
+      expect(note?.textContent).toBe('Needs value. Can use ras.');
+
+      type(" value=50, ras='Alv' ");
+      await rollNow();
+
+      expect(roll).toHaveBeenCalledWith('p1', 'moves', 1, [], "value=50, ras='Alv'");
+    });
+
+    it('is rolled with Enter in the box, once at a time', async () => {
+      const { fixture, box, roll } = await opened();
+      box()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+      box()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+      await fixture.whenStable();
+
+      expect(roll).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps what is typed for itself', async () => {
+      const { box, type, choose, rollNow, roll } = await opened();
+      type('value=50');
+      choose('weapons');
+      expect(box()!.value).toBe('');
+      expect(box()!.placeholder).toBe('sty=?');
+      await rollNow();
+      expect(roll).toHaveBeenLastCalledWith('p1', 'weapons', 1, [], '');
+
+      choose('moves');
+      expect(box()!.value).toBe('value=50');
+    });
+
+    it('is told from one that reads none, and from a form, which have no box', async () => {
+      const { box, choose, select, fixture } = await opened();
+      choose('paths');
+      expect(box()).toBeNull();
+
+      select().value = choiceKey({ projectId: 'p2', kind: 'form', name: 'orc' });
+      select().dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+      expect(box()).toBeNull();
+    });
+
+    it('puts the cursor in the box when a roll without the needed ones fails', async () => {
+      const { root, fixture, box, choose, type, rollNow } = await opened({
+        roll: () => throwError(() => new Error('down')),
+      });
+      document.body.append(fixture.nativeElement);
+      await rollNow();
+      expect(document.activeElement).toBe(box());
+
+      box()!.blur();
+      type('value=x');
+      await rollNow();
+      expect(document.activeElement).not.toBe(box());
+
+      choose('weapons');
+      await rollNow();
+      expect(document.activeElement).not.toBe(box());
+      root.remove();
+    });
   });
 
   it('says when a roll fails', async () => {

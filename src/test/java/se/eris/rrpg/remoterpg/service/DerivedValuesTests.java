@@ -151,6 +151,12 @@ class DerivedValuesTests {
                     .isEqualTo(expected);
         }
 
+        @Test
+        void aVariableTheTableNeedsAndIsNotGivenIsToldWithTheTable() {
+            assertThat(of(sheet(13, 0, 12), "$[skadebonus]").getFirst().error())
+                    .isEqualTo("The table skadebonus needs the variable value");
+        }
+
         /**
          * Drakar & Demoner's skadebonus, with the formula of its campaign settings: in {@code text(...)} a modifier
          * keeps its sign, so a sheet's {@code 1T8+2{skadebonus}} reads 1T8+2+1.

@@ -75,10 +75,12 @@ describe('GeneratorApiService', () => {
   it('searches the public projects, rolls a table with its parameters and variables, and adds samples', () => {
     const { api, http } = setup();
 
+    api.tableVariables('p1', 'å b').subscribe();
     api.searchPublic('elf names').subscribe();
     api.roll('p1', 'Names', 5, ['race:elf'], 'sto=12').subscribe();
     api.addSamples('p1', 'Fantasy').subscribe();
 
+    http.expectOne('/api/generator/projects/p1/tables/%C3%A5%20b/variables').flush([]);
     const search = http.expectOne((r) => r.url === '/api/generator/projects/public');
     expect(search.request.params.get('q')).toBe('elf names');
     search.flush([]);

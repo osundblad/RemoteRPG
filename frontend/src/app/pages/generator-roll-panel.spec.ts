@@ -2,10 +2,15 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
-import { of, throwError } from 'rxjs';
+import { Observable, of, Subject, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { provideBoardStore } from '../../testing/board-store';
-import { GeneratorFormSummary, GeneratorTableSummary, MAX_ROLLS } from '../core/generator';
+import {
+  GeneratorFormSummary,
+  GeneratorTableSummary,
+  MAX_ROLLS,
+  TableVariable,
+} from '../core/generator';
 import { GeneratorApiService } from '../core/generator-api.service';
 import { MapState } from '../core/models';
 import { PendingNewOnMap } from '../core/pending-new-on-map';
@@ -29,8 +34,16 @@ const town = {
   objects: [],
 } as unknown as MapState;
 
-function render(rollTable = 'winding_paths', withForms = true) {
+const value: TableVariable = { name: 'value', required: true, text: false };
+const ras: TableVariable = { name: 'ras', required: false, text: true };
+
+function render(
+  rollTable = 'winding_paths',
+  withForms = true,
+  variables: (projectId: string, table: string) => Observable<TableVariable[]> = () => of([]),
+) {
   const api = {
+    tableVariables: vi.fn(variables),
     roll: vi.fn(() => of([{ result: 'turns left', attributes: { kind: ['path'] } }])),
     rollForm: vi.fn(() => of(['type: NPC\nname: Grak\n'])),
   };
@@ -122,6 +135,86 @@ describe('GeneratorRollPanel', () => {
     expect(
       [...root.querySelectorAll('.table-results li div')].map((d) => d.textContent?.trim()),
     ).toEqual(['turns left', 'kind: path']);
+  });
+
+  describe('the Variables box', () => {
+    const note = (root: HTMLElement) => root.querySelector('.variables-note')?.textContent;
+
+    it('hints at the variables the table reads, and tells which are needed', () => {
+      const { root, api, fixture, field } = render('winding_paths', true, (_, table) =>
+        of(table === 'weather' ? [] : [value, ras]),
+      );
+      expect(api.tableVariables).toHaveBeenCalledWith('p1', 'winding_paths');
+      fixture.detectChanges();
+      expect(field('Variables').placeholder).toBe("value=?, ras='?'");
+      expect(note(root)).toBe('Needs value. Can use ras.');
+      expect(field('Variables').getAttribute('aria-describedby')).toBe(
+        root.querySelector('.variables-note')!.id,
+      );
+
+      fixture.componentRef.setInput('rollTable', 'weather');
+      fixture.detectChanges();
+      fixture.detectChanges();
+      expect(field('Variables').placeholder).toBe('none used');
+      expect(field('Variables').hasAttribute('aria-describedby')).toBe(false);
+      expect(note(root)).toBeUndefined();
+    });
+
+    it('asks for them again when the tables change, keeping the hint meanwhile', () => {
+      const answers = [of([value]), new Subject<TableVariable[]>()];
+      let asked = 0;
+      const { root, fixture } = render('winding_paths', true, () => answers[asked++]);
+      fixture.detectChanges();
+      fixture.componentRef.setInput('tables', [...tables]);
+      fixture.detectChanges();
+      fixture.detectChanges();
+      expect(asked).toBe(2);
+      expect(note(root)).toBe('Needs value.');
+
+      (answers[1] as Subject<TableVariable[]>).next([ras]);
+      fixture.detectChanges();
+      expect(note(root)).toBe('Can use ras.');
+    });
+
+    it('drops a late answer about another table', () => {
+      const late = new Subject<TableVariable[]>();
+      const { root, fixture, field } = render('winding_paths', true, (_, table) =>
+        table === 'weather' ? of([]) : late,
+      );
+      expect(field('Variables').placeholder).toBe('value=31, STO=nd(3,6)');
+      fixture.componentRef.setInput('rollTable', 'weather');
+      fixture.detectChanges();
+      late.next([value]);
+      fixture.detectChanges();
+
+      expect(field('Variables').placeholder).toBe('none used');
+      expect(note(root)).toBeUndefined();
+    });
+
+    it('shows an example when they cannot be loaded, and asks for none of a form', () => {
+      const failed = render('weather', true, () => throwError(() => new Error('down')));
+      failed.fixture.detectChanges();
+      expect(failed.field('Variables').placeholder).toBe('value=31, STO=nd(3,6)');
+      expect(failed.root.querySelector('[role=alert]')).toBeNull();
+
+      TestBed.resetTestingModule();
+      expect(render('orc.yaml').api.tableVariables).not.toHaveBeenCalled();
+    });
+
+    it('gets the cursor when a roll without the needed ones fails', async () => {
+      const { root, api, fixture, field, type, roll } = render('weather', true, () => of([value]));
+      document.body.append(root);
+      fixture.detectChanges();
+      api.roll.mockReturnValue(throwError(() => new Error('down')));
+      await roll();
+      expect(document.activeElement).toBe(field('Variables'));
+
+      field('Variables').blur();
+      type('Variables', 'value=x');
+      await roll();
+      expect(document.activeElement).not.toBe(field('Variables'));
+      root.remove();
+    });
   });
 
   it('keeps Times between 1 and the most rolls the server makes', async () => {

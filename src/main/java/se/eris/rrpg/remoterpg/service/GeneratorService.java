@@ -20,15 +20,18 @@ import se.eris.rrpg.remoterpg.dto.GeneratorRollResultDto;
 import se.eris.rrpg.remoterpg.dto.GeneratorTableDto;
 import se.eris.rrpg.remoterpg.dto.GeneratorTableSummaryDto;
 import se.eris.rrpg.remoterpg.dto.GeneratorUploadResult;
+import se.eris.rrpg.remoterpg.dto.GeneratorVariableDto;
 import se.eris.rrpg.remoterpg.generator.EntryJson;
 import se.eris.rrpg.remoterpg.generator.FormFiller;
 import se.eris.rrpg.remoterpg.generator.TableJson;
 import se.eris.rrpg.remoterpg.generator.TableValidator;
+import se.eris.rrpg.remoterpg.generator.TableVariables;
 import se.eris.rrpg.remoterpg.generator.VariableContext;
 import se.eris.rrpg.remoterpg.generator.engine.BasicEvaluator;
 import se.eris.rrpg.remoterpg.generator.engine.Evaluator;
 import se.eris.rrpg.remoterpg.generator.engine.Parameters;
 import se.eris.rrpg.remoterpg.generator.engine.RollResult;
+import se.eris.rrpg.remoterpg.generator.engine.VariableNotInContextException;
 import se.eris.rrpg.remoterpg.generator.engine.table.Table;
 import se.eris.rrpg.remoterpg.generator.engine.RollBudget;
 import se.eris.rrpg.remoterpg.generator.engine.RollContext;
@@ -497,11 +500,54 @@ public class GeneratorService {
                                 models)
                         .roll(request.table());
                 results.add(new GeneratorRollResultDto(result.string(), result.attributes().attributes()));
+            } catch (VariableNotInContextException e) {
+                throw Errors.badRequest("%s. Enter it under Variables, e.g. %s".formatted(e.getMessage(),
+                        example(projectId, request.table(), e.getVariable())));
             } catch (IllegalArgumentException | IllegalStateException e) {
                 throw Errors.badRequest(e.getMessage());
             }
         }
         return results;
+    }
+
+    /**
+     * The variables the table and those it rolls read, as it is saved: what may be given when rolling it. None for a
+     * table still to be fixed, which cannot be rolled.
+     */
+    @Transactional(readOnly = true)
+    public List<GeneratorVariableDto> tableVariables(ParticipantPrincipal actor, String owner, UUID projectId,
+                                                     String name) {
+        readable(actor, owner, projectId);
+        if (tables.findByProjectIdAndName(projectId, name).isEmpty()) {
+            throw Errors.notFound("No table called " + name);
+        }
+        return variablesOf(projectId, name).stream()
+                .map(v -> new GeneratorVariableDto(v.name(), v.required(), v.text()))
+                .toList();
+    }
+
+    private List<TableVariables.Variable> variablesOf(UUID projectId, String table) {
+        return TableVariables.of(table, name -> tables.findByProjectIdAndName(projectId, name)
+                .map(this::readTable)
+                .orElse(null));
+    }
+
+    /** How a value is given to a variable the table reads: a text in quotes, or a number. */
+    private String example(UUID projectId, String table, String variable) {
+        boolean text = variablesOf(projectId, table).stream().anyMatch(v -> v.name().equals(variable) && v.text());
+        return variable + (text ? "='...'" : "=10");
+    }
+
+    /** The table's content, or null when it cannot be read: to be fixed, or saved before it was checked. */
+    private TableJson readTable(GeneratorTable table) {
+        if (table.getProblem() != null) {
+            return null;
+        }
+        try {
+            return parse(table);
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 
     private static int rollTimes(Integer requested) {

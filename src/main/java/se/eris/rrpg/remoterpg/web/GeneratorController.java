@@ -29,6 +29,7 @@ import se.eris.rrpg.remoterpg.dto.GeneratorRollResultDto;
 import se.eris.rrpg.remoterpg.dto.GeneratorTableDto;
 import se.eris.rrpg.remoterpg.dto.GeneratorTableSummaryDto;
 import se.eris.rrpg.remoterpg.dto.GeneratorUploadResult;
+import se.eris.rrpg.remoterpg.dto.GeneratorVariableDto;
 import se.eris.rrpg.remoterpg.dto.SampleSetDto;
 import se.eris.rrpg.remoterpg.dto.SampleSetRequest;
 import se.eris.rrpg.remoterpg.generator.TableJson;
@@ -144,6 +145,13 @@ public class GeneratorController {
     public GeneratorTableDto table(@PathVariable UUID projectId, @PathVariable String name, Principal principal,
                                    HttpServletRequest request) {
         return generator.table(Principals.from(principal), owners.of(request), projectId, name);
+    }
+
+    /** The variables a roll of the table reads, to be given with it. */
+    @GetMapping("/projects/{projectId}/tables/{name}/variables")
+    public List<GeneratorVariableDto> tableVariables(@PathVariable UUID projectId, @PathVariable String name,
+                                                     Principal principal, HttpServletRequest request) {
+        return generator.tableVariables(Principals.from(principal), owners.of(request), projectId, name);
     }
 
     @PutMapping("/projects/{projectId}/tables/{name}")

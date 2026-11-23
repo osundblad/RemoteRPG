@@ -17,6 +17,8 @@ import {
   sameTable,
   shareOf,
   withFallback,
+  variablesHint,
+  variablesNote,
   storedTableName,
   tableFileText,
   toFormName,
@@ -326,5 +328,23 @@ describe('generator table helpers', () => {
     expect(JSON.parse(tableFileText({ name: 't', entries: [{ result: 'a' }] }))).toEqual({
       table: { name: 't', entries: [{ result: 'a' }] },
     });
+  });
+});
+
+describe("a table's variables", () => {
+  const value = { name: 'value', required: true, text: false };
+  const ras = { name: 'ras', required: false, text: true };
+  const sty = { name: 'sty', required: false, text: false };
+
+  it('are hinted at as they are written, texts in quotes', () => {
+    expect(variablesHint([value, ras, sty])).toBe("value=?, ras='?', sty=?");
+    expect(variablesHint([])).toBe('');
+  });
+
+  it('are told by whether a roll needs them', () => {
+    expect(variablesNote([value, ras, sty])).toBe('Needs value. Can use ras, sty.');
+    expect(variablesNote([value])).toBe('Needs value.');
+    expect(variablesNote([sty])).toBe('Can use sty.');
+    expect(variablesNote([])).toBe('');
   });
 });

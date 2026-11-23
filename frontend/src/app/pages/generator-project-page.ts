@@ -736,6 +736,13 @@ export class GeneratorProjectPage implements OnInit, HasUnsavedChanges {
           this.rollTable.set(saved.name);
         }
         await this.loadTables();
+      } else {
+        // A new list, so that what is shown of a table's content (the variables it reads) is asked for again
+        this.tables.update((tables) =>
+          tables.map((t) =>
+            t.name === name ? { ...t, updatedAt: saved.updatedAt, problem: null } : t,
+          ),
+        );
       }
     } catch (e) {
       if (this.saved() === opened) {

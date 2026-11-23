@@ -1,9 +1,10 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { attributeLines } from '../../core/generator';
+import { attributeLines, variablesHint, variablesNote } from '../../core/generator';
 import { errorText } from '../../core/api-error';
 import { GeneratorApiService } from '../../core/generator-api.service';
 import { readString, write } from '../../core/storage';
+import { tableVariables } from '../../core/table-variables';
 import { valueOf } from '../../ui/dom-events';
 
 /** A table or form of one of the GM's projects that can be rolled from the board. */
@@ -35,8 +36,8 @@ export function choiceKey(choice: Pick<RollableChoice, 'projectId' | 'kind' | 'n
 
 /**
  * GM: rolls one of their random tables or forms from the board, without leaving the game for the Tables page. Folded
- * at first; opening it loads the projects' tables and forms. The results are shown here, to the GM only, the newest
- * first.
+ * at first; opening it loads the projects' tables and forms. A table that reads variables has a box for them. The
+ * results are shown here, to the GM only, the newest first.
  */
 @Component({
   selector: 'app-table-roller',
@@ -62,6 +63,21 @@ export function choiceKey(choice: Pick<RollableChoice, 'projectId' | 'kind' | 'n
           </select>
           <button type="button" class="small" [disabled]="rolling()" (click)="roll()">Roll</button>
         </div>
+        @if (variablesNote(); as note) {
+          <input
+            #variablesBox
+            type="text"
+            class="variables"
+            aria-label="Variables"
+            aria-describedby="table-roller-variables-note"
+            title="The variables the table reads"
+            [placeholder]="variablesHint()"
+            [value]="variables()"
+            (input)="setVariables(valueOf($event))"
+            (keydown.enter)="roll()"
+          />
+          <p class="hint" id="table-roller-variables-note">{{ note }}</p>
+        }
       }
       @if (error(); as text) {
         <p class="problem" role="alert">{{ text }}</p>
@@ -99,6 +115,11 @@ export function choiceKey(choice: Pick<RollableChoice, 'projectId' | 'kind' | 'n
     select {
       flex: 1;
       min-width: 0;
+    }
+    .variables {
+      width: 100%;
+      box-sizing: border-box;
+      margin-top: var(--space-xs);
     }
     .hint,
     .problem {
@@ -161,6 +182,22 @@ export class TableRoller {
     }
     return groups;
   });
+  private readonly choice = computed(() => {
+    const key = this.chosenKey();
+    return this.choices().find((c) => choiceKey(c) === key) ?? null;
+  });
+  /** The variables the table chosen reads. */
+  private readonly read = tableVariables(() => {
+    const choice = this.choice();
+    return choice?.kind === 'table' ? { projectId: choice.projectId, table: choice.name } : null;
+  });
+  protected readonly variablesHint = computed(() => variablesHint(this.read() ?? []));
+  /** Which variables a roll needs; empty when the table reads none, and then there is no box for them. */
+  protected readonly variablesNote = computed(() => variablesNote(this.read() ?? []));
+  /** What was typed as variables, by the key of the table it is for. */
+  private readonly typed = signal<Readonly<Record<string, string>>>({});
+  protected readonly variables = computed(() => this.typed()[this.chosenKey() ?? ''] ?? '');
+  private readonly variablesBox = viewChild<ElementRef<HTMLInputElement>>('variablesBox');
   private nextId = 1;
 
   protected key(choice: RollableChoice): string {
@@ -214,14 +251,18 @@ export class TableRoller {
     }
   }
 
+  protected setVariables(text: string): void {
+    const key = this.chosenKey()!;
+    this.typed.update((typed) => ({ ...typed, [key]: text }));
+  }
+
   /** Rolls the chosen table or form once and puts the result first. */
   async roll(): Promise<void> {
-    const key = this.chosenKey();
-    const choice = this.choices().find((c) => choiceKey(c) === key);
-    if (!choice) {
+    const choice = this.choice();
+    if (!choice || this.rolling()) {
       return;
     }
-    saveChoice(key!);
+    saveChoice(choiceKey(choice));
     this.rolling.set(true);
     this.error.set(null);
     try {
@@ -239,13 +280,18 @@ export class TableRoller {
       this.rolls.update((rolls) => [shown, ...rolls].slice(0, KEPT));
     } catch (e) {
       this.error.set(errorText(e, `Could not roll ${choice.name}.`));
+      if (!this.variables().trim() && this.read()?.some((v) => v.required)) {
+        this.variablesBox()?.nativeElement.focus();
+      }
     } finally {
       this.rolling.set(false);
     }
   }
 
   private async rollTable(choice: RollableChoice): Promise<TableRollShown> {
-    const [result] = await firstValueFrom(this.api.roll(choice.projectId, choice.name, 1, []));
+    const [result] = await firstValueFrom(
+      this.api.roll(choice.projectId, choice.name, 1, [], this.variables().trim()),
+    );
     return {
       id: this.nextId++,
       label: choice.name,

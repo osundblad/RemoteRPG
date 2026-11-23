@@ -13,6 +13,7 @@ import {
   GeneratorUploadResult,
   SampleSet,
   RandomTable,
+  TableVariable,
 } from '../core/generator';
 import { GeneratorApiService } from '../core/generator-api.service';
 import { MapState } from '../core/models';
@@ -67,6 +68,7 @@ async function render(mine = true, overrides: Record<string, unknown> = {}) {
       ]),
     ),
     table: vi.fn(() => of(paths)),
+    tableVariables: vi.fn(() => of<TableVariable[]>([])),
     saveTable: vi.fn((_: string, __: string, table: RandomTable) =>
       of({ ...paths, table, warnings: [] }),
     ),
@@ -877,7 +879,8 @@ describe('GeneratorProjectPage', () => {
     });
 
     it('is saved as a table once fixed in the Raw tab, JSON5 and all', async () => {
-      const { api, fixture, button, settle } = await openBroken();
+      const { root, api, fixture, button, settle } = await openBroken();
+      expect(root.querySelector('.to-fix')).not.toBeNull();
       expect(button('Save')?.disabled).toBe(true);
 
       (fixture.componentInstance as unknown as { editRaw(text: string): void }).editRaw(
@@ -891,6 +894,7 @@ describe('GeneratorProjectPage', () => {
         name: 'paths',
         entries: [{ result: 'left' }],
       });
+      expect(root.querySelector('.to-fix')).toBeNull();
     });
   });
 
@@ -925,6 +929,25 @@ describe('GeneratorProjectPage', () => {
     window.dispatchEvent(new Event('focus'));
     await settle();
     expect(root.querySelector('ul.warnings')).toBeNull();
+  });
+
+  it('asks for the variables of the table to roll again when it is saved', async () => {
+    const { api, root, fixture, button, settle } = await render();
+    expect(api.tableVariables).toHaveBeenLastCalledWith('p1', 'paths');
+    const asked = api.tableVariables.mock.calls.length;
+    api.tableVariables.mockReturnValue(of([{ name: 'STO', required: false, text: false }]));
+
+    const result = root.querySelector('input.result') as HTMLInputElement;
+    result.value = 'turns ${$STO}';
+    result.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(api.tableVariables).toHaveBeenCalledTimes(asked);
+    button('Save')!.click();
+    await settle();
+    await settle();
+
+    expect(api.tableVariables).toHaveBeenCalledTimes(asked + 1);
+    expect(root.querySelector('.variables-note')?.textContent).toBe('Can use STO.');
   });
 
   it('rolls and shows the results as text, or as JSON on request', async () => {

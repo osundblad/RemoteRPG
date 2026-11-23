@@ -96,6 +96,37 @@ export interface GeneratorRollResult {
   attributes: Record<string, string[]>;
 }
 
+/**
+ * A variable a table, or one it rolls, reads. {@code required}: no roll works without it; {@code text}: it is compared
+ * with texts, so a value is written in quotes.
+ */
+export interface TableVariable {
+  name: string;
+  required: boolean;
+  text: boolean;
+}
+
+/** How the variables are written in a roll's Variables box, with ? for the values: {@code value=?, ras='?'}. */
+export function variablesHint(variables: readonly TableVariable[]): string {
+  return variables.map((v) => `${v.name}=${v.text ? "'?'" : '?'}`).join(', ');
+}
+
+/** What a roll needs and what it can do without: "Needs value. Can use ras."; empty without variables. */
+export function variablesNote(variables: readonly TableVariable[]): string {
+  const names = (required: boolean) =>
+    variables
+      .filter((v) => v.required === required)
+      .map((v) => v.name)
+      .join(', ');
+  return [
+    ['Needs', names(true)],
+    ['Can use', names(false)],
+  ]
+    .filter(([, list]) => list)
+    .map(([what, list]) => `${what} ${list}.`)
+    .join(' ');
+}
+
 /** "kind: path, road" lines for the attributes a table roll collected, in name order, leaving out empty ones. */
 export function attributeLines(attributes: Record<string, string[]>): string[] {
   return Object.keys(attributes)

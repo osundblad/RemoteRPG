@@ -6,6 +6,7 @@ import se.eris.rrpg.remoterpg.generator.engine.MissingTableException;
 import se.eris.rrpg.remoterpg.generator.engine.RollResult;
 import se.eris.rrpg.remoterpg.generator.engine.TableDepthException;
 import se.eris.rrpg.remoterpg.generator.engine.RollContext;
+import se.eris.rrpg.remoterpg.generator.engine.VariableNotInContextException;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -93,6 +94,8 @@ public class TableEvaluation {
         } catch (MissingTableException e) {
             throw new IllegalStateException("Missing referred table [%s] in table [%s]"
                     .formatted(e.getTableName(), table.getName()));
+        } catch (VariableNotInContextException e) {
+            throw e.in(table.getName());
         }
     }
 

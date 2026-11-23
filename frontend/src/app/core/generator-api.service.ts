@@ -14,6 +14,7 @@ import {
   UploadFileKind,
   RandomTable,
   SampleSet,
+  TableVariable,
 } from './generator';
 
 /** REST API of the random table projects. Every call needs a game master login; changes need the project's owner. */
@@ -55,6 +56,13 @@ export class GeneratorApiService {
   table(projectId: string, name: string): Observable<GeneratorTable> {
     return this.http.get<GeneratorTable>(
       `/api/generator/projects/${projectId}/tables/${encodeURIComponent(name)}`,
+    );
+  }
+
+  /** The variables a roll of the table, as it is saved, reads. */
+  tableVariables(projectId: string, name: string): Observable<TableVariable[]> {
+    return this.http.get<TableVariable[]>(
+      `/api/generator/projects/${projectId}/tables/${encodeURIComponent(name)}/variables`,
     );
   }
 
