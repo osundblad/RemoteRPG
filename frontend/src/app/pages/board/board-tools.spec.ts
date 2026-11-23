@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
 import { BoardTools, mayHold } from './board-tools';
 import { BoardUndo } from './board-undo';
+import { TokenSnap } from '../../core/models';
 
 describe('mayHold', () => {
   it('lets only those who may draw hold a drawing tool, and only the GM view a wall or note tool', () => {
@@ -18,11 +19,12 @@ describe('mayHold', () => {
 describe('BoardTools', () => {
   function setup(isGm: boolean) {
     const playersDraw = signal(true);
+    const tokenSnap = signal<TokenSnap>('FREE');
     const viewAsPlayers = signal(false);
     const store = {
       isGm: signal(isGm),
       seesAsGm: computed(() => isGm && !viewAsPlayers()),
-      board: computed(() => ({ settings: { playersDraw: playersDraw() } })),
+      board: computed(() => ({ settings: { playersDraw: playersDraw(), tokenSnap: tokenSnap() } })),
       activeMap: signal(null),
       me: signal(null),
       clearStrokes: vi.fn(),
@@ -34,8 +36,21 @@ describe('BoardTools', () => {
       providers: [...provideBoardStore(store), { provide: BoardUndo, useValue: undo }],
     });
     const tools = TestBed.runInInjectionContext(() => new BoardTools());
-    return { tools, store, undo, playersDraw, viewAsPlayers };
+    return { tools, store, undo, playersDraw, tokenSnap, viewAsPlayers };
   }
+
+  it('tells the top bar where tokens snap while Move is in hand, and only then', () => {
+    const { tools, tokenSnap } = setup(false);
+    expect(tools.toolSnap()).toBeNull();
+
+    tokenSnap.set('GRID');
+    expect(tools.toolSnap()).toBe('GRID');
+    tokenSnap.set('HALF');
+    expect(tools.toolSnap()).toBe('HALF');
+
+    tools.tool.set('pen');
+    expect(tools.toolSnap()).toBeNull();
+  });
 
   it("puts a player's pen down when the GM stops players drawing", () => {
     const { tools, playersDraw } = setup(false);

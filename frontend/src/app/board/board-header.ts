@@ -10,7 +10,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { ConnectionState } from '../core/board-socket.service';
-import { Participant } from '../core/models';
+import { Participant, TokenSnap } from '../core/models';
 import { CopyButton } from '../ui/copy-button';
 import { Icon } from '../ui/icon';
 import { ToolDisplay } from './board-toolbar';
@@ -20,9 +20,16 @@ import { inviteLink } from './invite-link';
 import { PeoplePanel } from './panels/people-panel';
 import { anyModalOpen } from '../ui/modal';
 
+/** How the top bar's tooltip words where tokens snap while Move is in hand. */
+const SNAP_TEXT: Record<TokenSnap, string> = {
+  FREE: 'tokens go anywhere',
+  HALF: 'tokens snap to half squares',
+  GRID: 'tokens snap to the middle of squares',
+};
+
 /**
  * Top bar: campaign (the GM renames it with a double-click), who you are, People (how many are connected; a box with
- * who is in the game, and for the GM the invite link and join code above them), the tool in hand with its color, the player view switch (GM), connection status (a dot while connected,
+ * who is in the game, and for the GM the invite link and join code above them), the tool in hand with its color (with Move, a grid while tokens snap), the player view switch (GM), connection status (a dot while connected,
  * spelled out while not), leave, and the GM's pages, settings and help, each with an icon and a word.
  */
 @Component({
@@ -136,6 +143,9 @@ import { anyModalOpen } from '../ui/modal';
     @if (tool(); as t) {
       <span class="tool" role="status" [attr.aria-label]="toolText()" [title]="toolText()">
         <app-icon [name]="t.icon" [size]="16" />
+        @if (toolSnap()) {
+          <app-icon class="tool-snap" name="grid" [size]="16" />
+        }
         @if (toolColor(); as color) {
           <span
             class="tool-color color-box"
@@ -400,10 +410,16 @@ export class BoardHeader {
   readonly tool = input<ToolDisplay | null>(null);
   /** The color the tool puts on the board, or null when it puts none. */
   readonly toolColor = input<string | null>(null);
+  /** Where tokens snap while Move is in hand, shown as a grid after its icon; null when they go anywhere. */
+  readonly toolSnap = input<TokenSnap | null>(null);
   protected readonly toolText = computed(() => {
     const tool = this.tool();
     const color = this.toolColor();
-    return tool ? `Tool: ${tool.label}${color ? `, color ${color}` : ''}` : '';
+    const snap = this.toolSnap();
+    if (!tool) {
+      return '';
+    }
+    return `Tool: ${tool.label}${snap ? `, ${SNAP_TEXT[snap]}` : ''}${color ? `, color ${color}` : ''}`;
   });
   /** GM only: the board is shown as the players see it. */
   readonly viewAsPlayers = input(false);

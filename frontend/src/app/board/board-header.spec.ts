@@ -1,9 +1,11 @@
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { describe, expect, it, vi } from 'vitest';
 import { Participant } from '../core/models';
 import { provideBoardActions } from '../../testing/board-actions';
 import { BoardHeader } from './board-header';
 import { toolDisplay } from './board-toolbar';
+import { Icon } from '../ui/icon';
 
 const people: Participant[] = [
   { id: 'gm', displayName: 'Gina', role: 'GM', presence: 'CONNECTED' },
@@ -38,6 +40,34 @@ describe('BoardHeader tool', () => {
     fixture.detectChanges();
     expect(root.querySelector('.tool')!.getAttribute('aria-label')).toBe('Tool: Move');
     expect(root.querySelector('.tool-color')).toBeNull();
+  });
+
+  it('shows a grid after Move while tokens snap, saying how in the tooltip', () => {
+    const { fixture, root } = render(false);
+    fixture.componentRef.setInput('tool', toolDisplay('select'));
+    fixture.detectChanges();
+    const grid = () =>
+      (
+        fixture.debugElement.query(By.css('.tool app-icon.tool-snap'))?.componentInstance as
+          Icon | undefined
+      )?.name() ?? null;
+    expect(grid()).toBeNull();
+
+    fixture.componentRef.setInput('toolSnap', 'GRID');
+    fixture.detectChanges();
+    expect(grid()).toBe('grid');
+    const icons = [...root.querySelectorAll('.tool app-icon')];
+    expect(icons.indexOf(root.querySelector('.tool app-icon.tool-snap')!)).toBe(1);
+    expect(root.querySelector('.tool')!.getAttribute('aria-label')).toBe(
+      'Tool: Move, tokens snap to the middle of squares',
+    );
+
+    fixture.componentRef.setInput('toolSnap', 'HALF');
+    fixture.detectChanges();
+    expect(grid()).toBe('grid');
+    expect(root.querySelector('.tool')!.getAttribute('title')).toBe(
+      'Tool: Move, tokens snap to half squares',
+    );
   });
 
   it('shows players the tool after their People button too', () => {

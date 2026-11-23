@@ -88,6 +88,11 @@ export class BoardTools {
     const color = this.toolShown().color;
     return color === 'pen' ? this.penColor() : color === 'wall' ? this.wallColor() : null;
   });
+  /** Where tokens snap while Move is in hand, for the top bar; null when they go anywhere or another tool is in hand. */
+  readonly toolSnap = computed(() => {
+    const snap = this.store.board()?.settings.tokenSnap ?? 'FREE';
+    return this.tool() === 'select' && snap !== 'FREE' ? snap : null;
+  });
 
   readonly hasDrawings = computed(() => (this.store.activeMap()?.strokes.length ?? 0) > 0);
   readonly hasPlayerDrawings = computed(

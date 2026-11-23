@@ -132,6 +132,7 @@ interface SheetSource {
       [connection]="store.connection()"
       [tool]="tools.toolShown()"
       [toolColor]="tools.toolColor()"
+      [toolSnap]="tools.toolSnap()"
       [viewAsPlayers]="store.viewAsPlayers()"
       (viewAsPlayersChange)="store.setViewAsPlayers($event)"
       (renamed)="renameCampaign($event)"

@@ -57,6 +57,9 @@ const SMALL_TRASH: readonly IconPath[] = [
   'M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2',
 ].map((d) => ({ d, transform: `scale(${CLEAR_SCALE})`, width: 2 / CLEAR_SCALE }));
 
+/** A grid of thin lines over the whole icon: the board's squares. */
+const GRID_LINES = 'M1 6h22M1 12h22M1 18h22M6 1v22M12 1v22M18 1v22';
+
 /** A crown: the game master. */
 const CROWN: readonly string[] = ['M2 5l5.5 5.5L12 3l4.5 7.5L22 5l-1.5 12h-17Z', 'M4 21h16'];
 
@@ -88,10 +91,14 @@ export const ICONS = {
   line: {
     paths: ['M12 20h9', 'M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z'],
   },
+  /** The board's grid, as behind the Grid line pen: tokens snap to the grid. */
+  grid: {
+    paths: [{ d: GRID_LINES, width: 1 }],
+  },
   /** The straight-line pen over a faint grid: straight lines that snap to the grid. */
   'grid-line': {
     paths: [
-      { d: 'M1 6h22M1 12h22M1 18h22M6 1v22M12 1v22M18 1v22', width: 1, opacity: 0.4 },
+      { d: GRID_LINES, width: 1, opacity: 0.4 },
       'M12 20h9',
       'M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z',
     ],

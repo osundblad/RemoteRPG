@@ -455,15 +455,12 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
       <div class="tools view-tools">
         <button
           type="button"
-          class="grow move"
+          class="grow"
           [class.active]="tool() === 'select'"
           (click)="tool.set('select')"
           [title]="moveTitle()"
         >
           Move
-          @if (snapShown(); as snap) {
-            <app-icon class="snap-shown" [name]="snap.icon" [size]="14" />
-          }
         </button>
         <button
           type="button"
@@ -664,13 +661,6 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
       flex: 1;
     }
 
-    .move {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: var(--space-xs);
-    }
-
     .fow-tools button {
       flex: 1;
       min-width: 0;
@@ -854,13 +844,6 @@ export class BoardToolbar {
   );
 
   protected readonly snapButtons = SNAP_BUTTONS;
-
-  /** The icon of the token snap in the Move button, for everybody, while Move is in hand and tokens snap. */
-  protected readonly snapShown = computed(() =>
-    this.tool() === 'select' && this.tokenSnap() !== 'FREE'
-      ? SNAP_BUTTONS.find((b) => b.snap === this.tokenSnap())
-      : undefined,
-  );
 
   /** GM: sets where everybody's tokens may be put down. */
   protected setTokenSnap(tokenSnap: TokenSnap): void {

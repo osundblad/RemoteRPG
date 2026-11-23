@@ -10,7 +10,6 @@ import {
 } from './board-toolbar';
 import { SIDE_SECTIONS } from './panels/side-panel';
 import { ColorPalette } from './color-palette';
-import { Icon } from '../ui/icon';
 import { BoardState } from '../core/board-state';
 import { Note, Token } from '../core/models';
 import { provideBoardActions, providedBoardActions } from '../../testing/board-actions';
@@ -173,31 +172,19 @@ describe('BoardToolbar', () => {
       expect(snapButtons(fixture.nativeElement)).toEqual([]);
     });
 
-    it('shows everybody the grid icon in Move while tokens snap and Move is in hand', () => {
+    it('says in the Move tooltip where tokens snap, for everybody', () => {
       for (const isGm of [true, false]) {
         const { fixture } = create(isGm, false);
         const root = fixture.nativeElement as HTMLElement;
-        /** The name of the icon in the Move button, or null when there is none. */
-        const icon = () =>
-          (
-            fixture.debugElement.query(By.css('.view-tools app-icon.snap-shown'))
-              ?.componentInstance as Icon | undefined
-          )?.name() ?? null;
-        expect(icon()).toBeNull();
+        expect(moveButton(root).title).toContain('Press Alt while dragging to snap to the grid.');
 
         fixture.componentRef.setInput('tokenSnap', 'HALF');
         fixture.detectChanges();
-        expect(icon()).toBe('snap-half');
         expect(moveButton(root).title).toContain('Tokens snap to half squares');
 
         fixture.componentRef.setInput('tokenSnap', 'GRID');
         fixture.detectChanges();
-        expect(icon()).toBe('snap-grid');
         expect(moveButton(root).title).toContain('Tokens snap to the middle of squares');
-
-        fixture.componentInstance.tool.set('pen');
-        fixture.detectChanges();
-        expect(icon()).toBeNull();
       }
     });
   });
