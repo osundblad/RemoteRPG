@@ -149,27 +149,29 @@ export function cleanGear(list: readonly Gear[], stats: readonly CampaignStat[])
               }
               @if (weapons()) {
                 <div class="weapon">
-                  <input
-                    type="text"
-                    class="damage"
-                    placeholder="Damage"
-                    [attr.aria-label]="'Damage of ' + (g.name || 'the weapon')"
-                    [maxLength]="maxDamage"
-                    [value]="g.damage ?? ''"
-                    (input)="edit(i, { damage: valueOf($event) })"
-                  />
-                  <input
-                    type="text"
-                    class="skill"
-                    placeholder="Skill"
-                    [attr.list]="skillNames().length ? 'gear-skill-names' : null"
-                    [attr.aria-label]="'Skill of ' + (g.name || 'the weapon')"
-                    [maxLength]="maxSkill"
-                    [value]="g.skill ?? ''"
-                    (input)="edit(i, { skill: valueOf($event) })"
-                  />
-                  <label class="unit">
-                    Durability
+                  <label>
+                    <span class="caption">Damage</span>
+                    <input
+                      type="text"
+                      [attr.aria-label]="'Damage of ' + (g.name || 'the weapon')"
+                      [maxLength]="maxDamage"
+                      [value]="g.damage ?? ''"
+                      (input)="edit(i, { damage: valueOf($event) })"
+                    />
+                  </label>
+                  <label>
+                    <span class="caption">Skill</span>
+                    <input
+                      type="text"
+                      [attr.list]="skillNames().length ? 'gear-skill-names' : null"
+                      [attr.aria-label]="'Skill of ' + (g.name || 'the weapon')"
+                      [maxLength]="maxSkill"
+                      [value]="g.skill ?? ''"
+                      (input)="edit(i, { skill: valueOf($event) })"
+                    />
+                  </label>
+                  <label title="Max durability">
+                    <span class="caption">Durability</span>
                     <input
                       type="number"
                       min="0"
@@ -471,7 +473,6 @@ export function cleanGear(list: readonly Gear[], stats: readonly CampaignStat[])
       font-size: var(--text-sm);
     }
     .head,
-    .weapon,
     .changes li,
     .add-change {
       display: flex;
@@ -479,12 +480,27 @@ export function cleanGear(list: readonly Gear[], stats: readonly CampaignStat[])
       gap: var(--space-xs);
     }
     .weapon {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) max-content;
+      gap: var(--space-xs);
       padding-left: var(--space-md);
       font-size: var(--text-sm);
     }
+    .weapon label {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-2xs);
+    }
+    /* Small and muted on its own, as the field next to it inherits its text's size and color from the label. */
+    .weapon .caption {
+      color: var(--muted);
+      font-size: var(--text-xs);
+    }
+    .weapon input {
+      min-width: 0;
+    }
     .name,
-    .skill,
-    .damage {
+    .skill {
       flex: 1;
       min-width: 0;
     }

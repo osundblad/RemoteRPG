@@ -70,4 +70,74 @@ describe('GearEditor', () => {
 
     expect(fixture.componentInstance.gear().map((g) => g.name)).toEqual(['Rope']);
   });
+
+  describe("a weapon's fields", () => {
+    const SWORD: Gear = {
+      ...SHIELD,
+      name: 'Sword',
+      weapon: true,
+      damage: '1D8',
+      skill: 'Blades',
+      durability: null,
+      durabilityMax: 12,
+    };
+
+    function create(piece: Gear, weapons: boolean) {
+      const fixture = TestBed.createComponent(GearEditor);
+      fixture.componentRef.setInput('gear', [piece]);
+      fixture.componentRef.setInput('stats', [STR]);
+      fixture.componentRef.setInput('weapons', weapons);
+      fixture.detectChanges();
+      const el: HTMLElement = fixture.nativeElement;
+      return { fixture, labels: [...el.querySelectorAll<HTMLLabelElement>('.weapon label')] };
+    }
+
+    it('have a caption each, over the field it labels', () => {
+      const { labels } = create(SWORD, true);
+
+      expect(
+        labels.map((l) => [
+          l.querySelector('.caption')?.textContent,
+          (l.control as HTMLInputElement).value,
+          l.control?.getAttribute('aria-label'),
+        ]),
+      ).toEqual([
+        ['Damage', '1D8', 'Damage of Sword'],
+        ['Skill', 'Blades', 'Skill of Sword'],
+        ['Durability', '12', 'Durability of Sword'],
+      ]);
+      expect(labels.every((l) => l.firstElementChild?.classList.contains('caption'))).toBe(true);
+      expect(labels[2].title).toBe('Max durability');
+    });
+
+    it('have no placeholders repeating the captions when empty', () => {
+      const { labels } = create({ ...SWORD, damage: null, skill: null, durabilityMax: null }, true);
+
+      expect(labels.map((l) => (l.control as HTMLInputElement).placeholder)).toEqual(['', '', '']);
+    });
+
+    it('change the weapon', () => {
+      const { fixture, labels } = create(SWORD, true);
+      const type = (label: HTMLLabelElement, value: string) => {
+        const field = label.control as HTMLInputElement;
+        field.value = value;
+        field.dispatchEvent(new Event('input'));
+        fixture.detectChanges();
+      };
+
+      type(labels[0], '2D6');
+      type(labels[1], 'Swords');
+      type(labels[2], '9');
+
+      expect(fixture.componentInstance.gear()[0]).toMatchObject({
+        damage: '2D6',
+        skill: 'Swords',
+        durabilityMax: 9,
+      });
+    });
+
+    it('are not shown for gear', () => {
+      expect(create(SHIELD, false).labels).toEqual([]);
+    });
+  });
 });
