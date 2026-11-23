@@ -35,7 +35,7 @@ import java.util.UUID;
 public class SheetLayouts {
 
     /**
-     * The sections every campaign's sheet has ({@code fields}: its sheet fields, such as a race); skill groups add
+     * The sections every campaign's sheet has ({@code fields}: its attributes, such as a race); skill groups add
      * {@code skills:<name>}.
      */
     public static final List<String> SECTIONS =
@@ -43,7 +43,7 @@ public class SheetLayouts {
     public static final String GROUP_PREFIX = "skills:";
     /**
      * A single stat by abbreviation, a derived value by name, Total HP ({@code hp:total}) or a hit location by name, or
-     * a sheet field by key.
+     * an attribute by key.
      */
     public static final String STAT_PREFIX = "stat:";
     public static final String VALUE_PREFIX = "value:";

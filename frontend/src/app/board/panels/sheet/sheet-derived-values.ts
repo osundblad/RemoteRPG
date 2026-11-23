@@ -6,7 +6,10 @@ import { SheetValue } from '../../../core/models';
   selector: 'app-sheet-derived-values',
   template: `
     @if (values().length) {
-      <dl class="derived-values" [attr.aria-label]="'Derived values: ' + section()">
+      <dl
+        class="derived-values"
+        [attr.aria-label]="section() === 'none' ? 'Derived values' : 'Derived values: ' + section()"
+      >
         @for (v of values(); track v.name) {
           <div>
             <dt>{{ v.name }}</dt>

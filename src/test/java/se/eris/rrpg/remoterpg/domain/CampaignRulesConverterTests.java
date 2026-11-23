@@ -28,6 +28,17 @@ class CampaignRulesConverterTests {
     }
 
     @Test
+    void anAttributeSavedBeforeTheyHadATypeIsText() {
+        CampaignRules rules = converter.convertToEntityAttribute(
+                "{\"fields\":[{\"key\":\"ras\",\"label\":\"Ras\",\"choices\":[\"Alv\"]}]}");
+        assertThat(rules.fields()).containsExactly(
+                new SheetField("ras", "Ras", java.util.List.of("Alv"), SheetField.Type.TEXT));
+        CampaignRules numbers = CampaignRules.DEFAULT.withFields(java.util.List.of(
+                new SheetField("syn", null, null, SheetField.Type.NUMBER)));
+        assertThat(converter.convertToEntityAttribute(converter.convertToDatabaseColumn(numbers))).isEqualTo(numbers);
+    }
+
+    @Test
     void rulesAreKeptWithEveryOption() {
         CampaignRules rules = CampaignRules.DEFAULT.withTrackExperience(true).withDoorThickness(24)
                 .withStatModifierStyle(StatModifierStyle.DELTA).withTokenSnap(TokenSnap.HALF)

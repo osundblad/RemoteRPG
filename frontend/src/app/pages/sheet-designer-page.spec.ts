@@ -109,7 +109,7 @@ describe('SheetDesignerPage', () => {
     expect(root.querySelector<HTMLElement>('.sheet')!.style.width).toBe('960px');
     // Each tab draws its layout as wide as where it is used: no buttons for the width.
     expect(root.querySelector('[aria-label="Width"]')).toBeNull();
-    // the sheet, and its seven sections, Fields first
+    // the sheet, and its seven sections, Attributes first
     expect(root.querySelectorAll('app-designer-outline [role=treeitem]')).toHaveLength(8);
     expect(ensureSheets).toHaveBeenCalledWith(['t1', 't2']);
   });

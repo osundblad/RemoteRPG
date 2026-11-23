@@ -26,7 +26,7 @@ record SheetCampaign(GameSession session, List<CampaignStat> stats, Tables table
         return session.getRules();
     }
 
-    /** The campaign's sheet fields, which a sheet's values are kept against. */
+    /** The campaign's attributes, which a sheet's values are kept against. */
     List<SheetField> fields() {
         return session.getRules().fields();
     }

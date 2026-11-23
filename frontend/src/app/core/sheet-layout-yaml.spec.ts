@@ -84,6 +84,37 @@ describe('sheet layouts in settings files', () => {
     ).toEqual(shape(column([part('hp'), part('skills:Combat'), part('stat:CON')])));
   });
 
+  it('call the fields attributes, and read what older files call them', () => {
+    const placed = column([part('fields'), part('field:ras')]);
+    expect(sheetLayoutToFile(placed)).toEqual(['attributes', 'attribute:ras']);
+
+    for (const file of [
+      ['attributes', 'attribute:ras'],
+      ['Attributes', 'Attribute: ras'],
+      ['fields', 'field:ras'],
+    ]) {
+      const ignored: string[] = [];
+      expect(shape(sheetLayoutFromFile(file, names, ignored))).toEqual(shape(placed));
+      expect(ignored).toEqual([]);
+    }
+    // the same part under both names is placed once
+    const ignored: string[] = [];
+    sheetLayoutFromFile(
+      ['attribute:ras', 'field:ras', 'fields', 'attributes', 'attribute:'],
+      names,
+      ignored,
+    );
+    expect(ignored).toEqual([
+      'sheet layout field:ras',
+      'sheet layout attributes',
+      'sheet layout attribute:',
+    ]);
+  });
+
+  it('write a skill group called Attributes with skills: before it', () => {
+    expect(sheetLayoutToFile(column([part('skills:Attributes')]))).toEqual(['skills:Attributes']);
+  });
+
   it('read the first layouts: a width as a share, auto as the content', () => {
     expect(
       shape(

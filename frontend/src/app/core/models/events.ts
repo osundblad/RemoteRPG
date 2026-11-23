@@ -42,7 +42,7 @@ export interface BoardSnapshot {
    * one of the project highest up counts (missing: none).
    */
   tablesProjectIds?: string[];
-  /** The campaign's sheet fields, such as a race (missing: none). */
+  /** The campaign's attributes, such as a race (missing: none). */
   fields?: SheetField[];
   /** The campaign's recent rolls the viewer may see, oldest first (missing: none). */
   rolls?: Roll[];
@@ -159,7 +159,7 @@ export interface BoardEvent {
   derivedValues?: DerivedValue[] | null;
   /** Set for STATS_CHANGED: the generator projects whose tables they may roll on, the one highest up first. */
   tablesProjectIds?: string[] | null;
-  /** Set for STATS_CHANGED: the campaign's sheet fields. */
+  /** Set for STATS_CHANGED: the campaign's attributes. */
   fields?: SheetField[] | null;
   /** Set for SKILLS_CHANGED: the campaign's new list of skills. */
   skills?: CampaignSkill[] | null;

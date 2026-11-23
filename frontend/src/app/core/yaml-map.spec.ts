@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readYamlMap } from './yaml-map';
+import { entryAsWritten, readYamlMap } from './yaml-map';
 
 describe('readYamlMap', () => {
   it('reads a map, a key given twice keeping its last value, with the document for its comments', () => {
@@ -41,5 +41,38 @@ describe('readYamlMap', () => {
       ok: false,
       problems: ['The file uses its aliases (*name) too often to be read.'],
     });
+  });
+});
+
+describe('entryAsWritten', () => {
+  function entry(text: string, key = 'a'): unknown {
+    const read = readYamlMap(text, 'A map.');
+    return read.ok ? entryAsWritten(read.doc, key) : read.problems;
+  }
+
+  it.each([
+    ['+2', '+2'],
+    ['-1.50', '-1.50'],
+    ['007', '007'],
+    ['True', 'True'],
+    ['"+2"', '+2'],
+    ['höger', 'höger'],
+    ['', null],
+  ])('gives the value %s as the text the file has', (written, value) => {
+    expect(entry(`a:\n  x: ${written}\n`)).toEqual({ x: value });
+  });
+
+  it('reads lists, aliases and the last of a key given twice', () => {
+    expect(entry('b: &b +2\na: 1\na:\n  x: *b\n  l: [+1, n]\n  x2: 1\n  x2: +3\n')).toEqual({
+      x: '+2',
+      l: ['+1', 'n'],
+      x2: '+3',
+    });
+    expect(entry('b: &b { x: +2 }\na: *b\n')).toEqual({ x: 2 });
+  });
+
+  it('is undefined for a key the map does not have, and null for an empty one', () => {
+    expect(entry('b: 1\n')).toBeUndefined();
+    expect(entry('a:\n')).toBeNull();
   });
 });

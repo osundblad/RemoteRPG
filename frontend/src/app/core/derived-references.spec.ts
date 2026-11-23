@@ -4,6 +4,7 @@ import { SheetValue } from './models';
 const VALUES: SheetValue[] = [
   { name: 'skadebonus', section: 'weapons', value: '+T4' },
   { name: 'Förflyttning', section: 'stats', value: '10' },
+  { name: 'dold', section: 'none', value: '+T6' },
   { name: 'ingen', section: 'weapons', value: '' },
   { name: 'trasig', section: 'weapons', value: null, error: 'There is no stat STY' },
 ];
@@ -11,6 +12,7 @@ const VALUES: SheetValue[] = [
 describe('fillDerived', () => {
   it.each([
     ['1T8+2{skadebonus}', '1T8+2+T4'],
+    ['1T8+2{dold}', '1T8+2+T6'],
     ['1T8+2{ingen}', '1T8+2'],
     ['{ SKADEBONUS } och {förflyttning}', '+T4 och 10'],
     ['1T8{okänd}', '1T8{okänd}'],

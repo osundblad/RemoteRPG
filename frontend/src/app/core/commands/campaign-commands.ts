@@ -68,7 +68,7 @@ export class CampaignCommands {
   }
 
   /**
-   * GM: saves the campaign's list of stats, and what is given with them ({@code fields}: the sheet fields; undefined
+   * GM: saves the campaign's list of stats, and what is given with them ({@code fields}: the attributes; undefined
    * leaves them as they are). Rejects with the server's error when the list is not accepted.
    */
   async saveCampaignStats(

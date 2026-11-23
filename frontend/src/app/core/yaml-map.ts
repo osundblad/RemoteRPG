@@ -1,4 +1,4 @@
-import { Document, isMap, parseDocument } from 'yaml';
+import { Document, isAlias, isMap, isScalar, isSeq, parseDocument, ScalarTag } from 'yaml';
 
 /**
  * A YAML file read as a map: the document (for its comments and nodes) and its entries as plain values; or, when it
@@ -35,3 +35,56 @@ export function readYamlMap(text: string, notAMap: string): YamlMap {
     };
   }
 }
+
+/**
+ * The entry {@code key} of the document's map (of one given twice, the last) as plain values, with its numbers and
+ * booleans as the text the file has: {@code syn: +2} is "+2", where YAML reads the number 2. Undefined without the key.
+ */
+export function entryAsWritten(doc: Document, key: string): unknown {
+  if (!isMap(doc.contents)) {
+    return undefined;
+  }
+  const pair = doc.contents.items.filter((p) => keyText(p.key) === key).at(-1);
+  return pair ? asWritten(doc, pair.value) : undefined;
+}
+
+function asWritten(doc: Document, node: unknown): unknown {
+  if (isAlias(node)) {
+    const anchored = node.resolve(doc);
+    // A map or list is not walked: it may hold the alias itself.
+    return isScalar(anchored) ? asWritten(doc, anchored) : node.toJS(doc);
+  }
+  if (isMap(node)) {
+    return Object.fromEntries(
+      node.items.map((p) => [keyText(p.key), asWritten(doc, p.value)] as const),
+    );
+  }
+  if (isSeq(node)) {
+    return node.items.map((item) => asWritten(doc, item));
+  }
+  if (isScalar(node)) {
+    return typeof node.value === 'number' || typeof node.value === 'boolean'
+      ? (node.source ?? String(node.value))
+      : node.value;
+  }
+  return node ?? null;
+}
+
+/** A map's key as plain values have it. */
+function keyText(key: unknown): string {
+  return String(isScalar(key) ? key.value : key);
+}
+
+/** A number written in a file as it is, without quotes: {@code +2} (see {@link WRITTEN_NUMBERS}). */
+export class WrittenNumber {
+  constructor(readonly text: string) {}
+}
+
+/** The tag a document needs to write {@link WrittenNumber}s. */
+export const WRITTEN_NUMBERS: ScalarTag = {
+  tag: 'tag:yaml.org,2002:float',
+  default: true,
+  identify: (value) => value instanceof WrittenNumber,
+  resolve: (text) => text,
+  stringify: ({ value }) => (value as WrittenNumber).text,
+};

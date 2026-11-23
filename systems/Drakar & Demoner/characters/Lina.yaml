@@ -8,6 +8,10 @@ stats:
   INT: 11
   PSY: 15
   KAR: 17
+attributes:
+  svärdshand: höger
+  syn: +2
+  hörsel: +3
 skills:
   # Uppfattning
   Finna Ting: 14

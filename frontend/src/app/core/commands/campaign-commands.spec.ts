@@ -102,7 +102,7 @@ describe('CampaignCommands', () => {
       undefined,
     );
 
-    // the sheet fields likewise: kept unless given
+    // the attributes likewise: kept unless given
     const fields = [{ key: 'ras', choices: ['Alv'] }];
     await campaign.saveCampaignStats(stats, undefined, undefined, undefined, fields);
     expect(store.board()?.fields).toEqual(fields);

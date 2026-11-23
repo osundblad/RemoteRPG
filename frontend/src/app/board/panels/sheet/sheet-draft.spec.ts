@@ -187,7 +187,7 @@ describe('inputOf', () => {
   });
 });
 
-describe('sheet fields', () => {
+describe('attributes', () => {
   const fields = [
     { key: 'ras', label: 'Ras', choices: ['Alv', 'Dvärg'] },
     { key: 'titel', choices: [] },
@@ -209,6 +209,17 @@ describe('sheet fields', () => {
     expect(inputOf({ ...d, fields: { ras: '' } }, saved, withFields).fields).toEqual({});
     // a campaign without fields leaves the sheet's as they are
     expect(inputOf(d, saved, context).fields).toBeUndefined();
+  });
+
+  it('leave out what is no number where the values are numbers, and keep a number as typed', () => {
+    const saved = sheet({ fields: { syn: '+2' } });
+    const numbers: DraftContext = { ...context, fields: [{ key: 'syn', type: 'NUMBER' }] };
+    const typed = (syn: string) =>
+      inputOf({ ...draftOfSheet(saved), fields: { syn } }, saved, numbers).fields;
+
+    expect(typed(' +3 ')).toEqual({ syn: '+3' });
+    expect(typed('0')).toEqual({ syn: '0' });
+    expect(typed('bra')).toEqual({});
   });
 
   it("are taken from a file by the campaign's keys, ignoring case, or kept when the file has none", () => {

@@ -1,8 +1,11 @@
 /** How a sheet shows a stat with a modifier, 16 lowered to 12: "12 (-4)", "16 12" with 16 struck, or "16 ▼ 12". */
 export type StatModifierStyle = 'DELTA' | 'STRUCK' | 'CHEVRON';
 
-/** The sheet sections a derived value can be shown in, in the sheet's order. */
-export const DERIVED_SECTIONS = ['stats', 'skills', 'hp', 'gear', 'weapons'] as const;
+/**
+ * The sheet sections a derived value can be shown in, in the sheet's order; {@code none}: in none of them (text can use
+ * it by {@code {name}}, and a layout can place it on its own).
+ */
+export const DERIVED_SECTIONS = ['stats', 'skills', 'hp', 'gear', 'weapons', 'none'] as const;
 export type DerivedSection = (typeof DERIVED_SECTIONS)[number];
 
 /**
@@ -17,25 +20,28 @@ export interface DerivedValue {
 }
 
 /**
- * A field of the campaign's sheets, such as a race: each sheet can have a value for it, which formulas read by the key
- * as text ({@code $ras}). With {@code choices} a value is one of them; without, any short text.
+ * An attribute of the campaign's sheets, such as a race (files and pages call it an attribute, the code a field): each
+ * sheet can have a value for it, which formulas read by the key ({@code $ras}), as text or as a number by its
+ * {@code type}. With {@code choices} a value is one of them; without, any short text or any number.
  */
 export interface SheetField {
   key: string;
   /** What sheets call it (missing: the key). */
   label?: string | null;
-  /** The values it can have, in the order offered (missing or empty: any text). */
+  /** The values it can have, in the order offered (missing or empty: any). */
   choices?: string[];
+  /** What its values are (missing: text); a number is kept and shown as written (+2). */
+  type?: 'TEXT' | 'NUMBER' | null;
 }
 
-/** The most fields a campaign has, and the longest key, label and value the server takes. */
-export const MAX_SHEET_FIELDS = 10;
+/** The most attributes a campaign has, and the longest key, label and value the server takes. */
+export const MAX_SHEET_FIELDS = 30;
 export const MAX_FIELD_KEY = 20;
 export const MAX_FIELD_LABEL = 40;
 export const MAX_FIELD_CHOICES = 30;
 export const MAX_FIELD_VALUE = 40;
 
-/** What sheets call a field: its label, or its key without one. */
+/** What sheets call an attribute: its label, or its key without one. */
 export function fieldLabel(field: SheetField): string {
   return field.label?.trim() || field.key;
 }
@@ -93,7 +99,7 @@ export interface CharacterSheet {
   description?: string | null;
   /** The campaign's derived values worked out for this sheet, in the campaign's order (missing: none). */
   values?: SheetValue[];
-  /** The values of the campaign's sheet fields by key, only those the sheet has (missing: none). */
+  /** The values of the campaign's attributes by key, only those the sheet has (missing: none). */
   fields?: Record<string, string>;
 }
 
@@ -171,7 +177,7 @@ export interface SheetInput {
   weapons?: GearInput[] | null;
   /** Replaces the description of all the character's tokens (missing: they keep it). */
   description?: string | null;
-  /** The sheet field values by key; they replace the sheet's (missing: it keeps its own). */
+  /** The attributes' values by key; they replace the sheet's (missing: it keeps its own). */
   fields?: Record<string, string> | null;
 }
 

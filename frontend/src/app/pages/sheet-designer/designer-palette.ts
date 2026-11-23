@@ -59,7 +59,7 @@ export function paletteOf(catalog: SheetCatalog): PaletteGroup[] {
     },
     { heading: 'Hit points', items: hpPartsOf(catalog.hitPoints).map(partItem) },
     {
-      heading: 'Fields',
+      heading: 'Attributes',
       items: (catalog.fields ?? []).map((f) => ({
         ...partItem(FIELD_PREFIX + f.key),
         ...(f.label?.trim() ? { hint: f.label.trim() } : {}),

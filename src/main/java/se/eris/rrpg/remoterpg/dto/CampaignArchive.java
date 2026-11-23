@@ -32,8 +32,8 @@ import java.util.UUID;
  * {@code derivedValues} is missing from archives made before sheets had values worked out from their stats; those
  * get none. {@code sheetLayout} is how the sheets are laid out, missing (the default layout) from archives made before
  * sheets had layouts and from campaigns using the default; {@code sheetPanelLayout}, the Sheet panel's,
- * is missing (as the full sheet) from those made before it had one of its own. {@code fields} are the campaign's sheet
- * fields, missing (none) from archives made before sheets had fields.
+ * is missing (as the full sheet) from those made before it had one of its own. {@code fields} are the campaign's
+ * attributes, missing (none) from archives made before sheets had fields.
  */
 public record CampaignArchive(
         int formatVersion,

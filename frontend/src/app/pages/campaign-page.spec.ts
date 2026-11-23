@@ -69,7 +69,7 @@ describe('CampaignPage', () => {
       'PC/NPC states',
       'Hit points',
       'Stats',
-      'Sheet fields',
+      'Attributes',
       'Derived values',
       'Skills',
       'Gear',

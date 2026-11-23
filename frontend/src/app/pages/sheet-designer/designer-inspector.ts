@@ -24,7 +24,7 @@ function bounded(typed: string, min: number, max: number): number | null {
 }
 
 /**
- * The sheet designer's attributes of the chosen component, as in Android Studio: its layout (width, weight, minimum
+ * The sheet designer's properties of the chosen component, as in Android Studio: its layout (width, weight, minimum
  * width, height), a box's own (orientation, name, title, frame, gap, alignment, wrapping), a part's (item columns, its
  * title, the stats' order) and a text's. Only what applies is shown, with a word where a value does nothing where the
  * component is. Each change goes to the page as the attributes to set (null: back to the default).
@@ -287,7 +287,7 @@ function bounded(typed: string, min: number, max: number): number | null {
         </fieldset>
       }
     } @else {
-      <p class="hint">Choose a component on the sheet or in the outline to see its attributes.</p>
+      <p class="hint">Choose a component on the sheet or in the outline to see its properties.</p>
     }
   `,
   styles: `

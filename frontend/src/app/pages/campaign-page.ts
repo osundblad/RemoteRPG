@@ -138,12 +138,12 @@ function storeOpen(open: readonly Fold[]): void {
         </details>
         <details class="fold" [open]="open().has('fields')" (toggle)="setOpen('fields', $event)">
           <summary class="heading">
-            <h2>Sheet fields</h2>
+            <h2>Attributes</h2>
             <app-info-tip
               (click)="$event.preventDefault()"
-              tipId="sheet-fields-info"
-              label="About sheet fields"
-              text="What each PC and NPC sheet can say besides its stats, such as a race: set on the sheet, shown where the sheet layout puts it, and read by derived value formulas by key."
+              tipId="attributes-info"
+              label="About attributes"
+              text="What each PC and NPC sheet can say besides its stats, such as a race: text or a number, with the values allowed if you list them. Set on the sheet, shown where the sheet layout puts it, and read by derived value formulas by key."
             />
           </summary>
           <app-campaign-fields-editor />

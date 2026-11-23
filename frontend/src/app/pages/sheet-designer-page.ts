@@ -127,7 +127,7 @@ interface Resize {
  * palette (the sheet's sections and skill groups, single stats, derived values and HP rows, texts, boxes, spacers and
  * dividers) and the outline (the tree of the sheet's components); in the middle the work area, which draws the real
  * sheet of a made-up character (or of a PC/NPC) as wide as the Sheet panel, the sheet window or the page; on the right
- * the attributes of the chosen component.
+ * the properties of the chosen component.
  *
  * Components are dragged from the palette or within the sheet onto a component's edge (beside, above or below it) or
  * into a box; chosen by a click (Shift or Ctrl for several, to group them in a box); resized by the handles on the
@@ -434,8 +434,8 @@ interface Resize {
           </app-save-bar>
         </section>
 
-        <aside class="pane right" aria-labelledby="attributes-heading">
-          <h2 id="attributes-heading">Attributes</h2>
+        <aside class="pane right" aria-labelledby="properties-heading">
+          <h2 id="properties-heading">Properties</h2>
           @if (selectedNode(); as n) {
             <p class="chosen">{{ selectedName() }}</p>
           }

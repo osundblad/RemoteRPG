@@ -204,7 +204,7 @@ public class SheetProjection {
     private List<CharacterSheetDto.Value> derivedValues(CampaignRules rules, List<CampaignStat> campaignStats,
                                                          CharacterSheet sheet) {
         List<UUID> projects = rules.tablesProjectIds();
-        return DerivedValues.of(rules.derivedValues(), campaignStats, sheet, () -> {
+        return DerivedValues.of(rules.derivedValues(), campaignStats, rules.fields(), sheet, () -> {
             if (projects.isEmpty()) {
                 throw new IllegalArgumentException("The campaign has no tables project");
             }

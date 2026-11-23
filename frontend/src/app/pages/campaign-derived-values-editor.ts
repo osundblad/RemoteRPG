@@ -28,6 +28,7 @@ const SECTION_LABELS: Record<DerivedSection, string> = {
   hp: 'Hit points',
   gear: 'Gear',
   weapons: 'Weapons',
+  none: 'None (not shown)',
 };
 
 /**
@@ -39,12 +40,13 @@ const SECTION_LABELS: Record<DerivedSection, string> = {
   imports: [ReorderRow, ReorderHandle, SaveBar, Icon],
   template: `
     <p class="hint">
-      Shown on every sheet, at the end of a section, worked out from the sheet's stats as they are
-      now (with temporary changes and gear): <code>{{ example }}</code
-      >. Read stats as <code>$ABBR</code>; <code>cond ? a : b</code> chooses, and
-      <code>$[table value=$STY+$STO]</code> rolls a table of the projects below as forms do (a range
-      table: a sheet's values roll no dice). Of tables with the same name, the one of the project
-      highest up counts.
+      Shown on every sheet, at the end of a section (with None only where a text says
+      <code>{{ reference }}</code> or the sheet layout places it), worked out from the sheet's stats
+      as they are now (with temporary changes and gear): <code>{{ example }}</code
+      >. Read stats as <code>$ABBR</code> and attributes by their key;
+      <code>cond ? a : b</code> chooses, and <code>$[table value=$STY+$STO]</code> rolls a table of
+      the projects below as forms do (a range table: a sheet's values roll no dice). Of tables with
+      the same name, the one of the project highest up counts.
     </p>
     <div class="tables" role="group" aria-label="Tables from">
       <span>Tables from</span>
@@ -228,6 +230,7 @@ export class CampaignDerivedValuesEditor {
   protected readonly maxDerived = MAX_DERIVED_VALUES;
   protected readonly sections = DERIVED_SECTIONS;
   protected readonly sectionLabels = SECTION_LABELS;
+  protected readonly reference = '{name}';
   protected readonly example = "Skadebonus: $STY + $STO > 25 ? '+T6' : ''";
 
   /** The derived values as saved and as edited. */

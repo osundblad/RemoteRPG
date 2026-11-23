@@ -11,7 +11,7 @@ import java.util.TreeMap;
  * What a sheet keeps as JSON in one column ({@code character_sheet.data}): everything that needs no index or foreign
  * key. What is missing (null) is empty, so none is ever null.
  *
- * @param fields the values of the campaign's {@link SheetField}s by key ({@code ras: Alv}); a field without a value is
+ * @param fields the values of the campaign's attributes ({@link SheetField}) by key ({@code ras: Alv}); one without a value is
  *               not in it
  * @param skills the skills in the sheet's order
  * @param gear        the gear and weapons in the sheet's order

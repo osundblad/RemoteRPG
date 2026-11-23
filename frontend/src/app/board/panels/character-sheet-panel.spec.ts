@@ -1553,7 +1553,7 @@ describe('CharacterSheetPanel', () => {
       expect(root.querySelectorAll('[data-kind="box"]')).toHaveLength(1);
     });
 
-    it('shows the sheet fields it has a value for, together or where the layout places one', async () => {
+    it('shows the attributes it has a value for, together or where the layout places one', async () => {
       loadSheet.mockResolvedValue(sheet({ fields: { ras: 'Alv' } }));
       const { root, fixture, settle } = await create();
       const fieldsOf = (where: Element) =>
@@ -1576,8 +1576,46 @@ describe('CharacterSheetPanel', () => {
       );
       await settle();
       expect(fieldsOf(node(root, 'p-field:ras'))).toEqual(['Ras Alv']);
-      // the Fields section leaves out the one placed on its own, and so has nothing to show
+      // the Attributes section leaves out the one placed on its own, and so has nothing to show
       expect(root.querySelector('[data-node-id="p-fields"]')).toBeNull();
+    });
+
+    it('shows a sheet that has nothing but attributes', async () => {
+      loadSheet.mockResolvedValue(
+        sheet({ stats: [], skills: [], total: null, locations: [], fields: { syn: '+2' } }),
+      );
+      const { root, fixture, settle } = await create();
+      fixture.componentRef.setInput('fields', [{ key: 'syn', type: 'NUMBER' }]);
+      await settle();
+
+      expect(root.querySelector('.sheet-fields dd')?.textContent?.trim()).toBe('+2');
+    });
+
+    it('lists a derived value of no section nowhere, unless the layout places it on its own', async () => {
+      loadSheet.mockResolvedValue(
+        sheet({
+          gear: [{ ...sword, damage: '1D8{Bonus}' }],
+          values: [
+            { name: 'Bonus', section: 'none', value: '+1D4' },
+            { name: 'Move', section: 'stats', value: '8' },
+          ],
+        }),
+      );
+      const { root, fixture, settle } = await create();
+      const listed = () =>
+        [...root.querySelectorAll('.derived-values dt')].map((d) => d.textContent?.trim());
+      expect(listed()).toEqual(['Move']);
+      expect(root.textContent).toContain('1D8+1D4'); // still filled in
+
+      fixture.componentRef.setInput(
+        'layout',
+        box('column', [piece('value:bonus'), piece('stats')]),
+      );
+      await settle();
+      expect(listed()).toEqual(['Bonus', 'Move']);
+      expect(node(root, 'p-value:bonus').querySelector('dl')?.getAttribute('aria-label')).toBe(
+        'Derived values',
+      );
     });
 
     it("puts the parts in the campaign's boxes, with their widths, and what it leaves out below", async () => {

@@ -224,16 +224,16 @@ public class ArchiveService {
                 .collect(Collectors.toSet());
     }
 
-    /** The archive's sheet fields, checked as the GM's are (none in older archives). */
+    /** The archive's attributes, checked as the GM's are (none in older archives). */
     private static List<SheetField> fields(CampaignArchive archive) {
         try {
             return SheetFields.checked(listOf(archive.fields()), abbreviations(archive));
         } catch (IllegalArgumentException e) {
-            throw Errors.badRequest("Sheet fields: " + e.getMessage());
+            throw Errors.badRequest("Attributes: " + e.getMessage());
         }
     }
 
-    /** The archive's derived values, checked against its stats (the defaults when it has none) and sheet fields. */
+    /** The archive's derived values, checked against its stats (the defaults when it has none) and attributes. */
     private static List<DerivedValue> derivedValues(CampaignArchive archive) {
         List<DerivedValue> derived = listOf(archive.derivedValues());
         if (derived.isEmpty()) {

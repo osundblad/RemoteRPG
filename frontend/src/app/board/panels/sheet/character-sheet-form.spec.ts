@@ -254,7 +254,7 @@ describe('CharacterSheetForm', () => {
       expect(value.querySelector('input')).toBeNull();
     });
 
-    it('edits the sheet fields: a list of choices or text, together or where the layout places one', () => {
+    it('edits the attributes: a list of choices or text, together or where the layout places one', () => {
       const fields = [
         { key: 'ras', label: 'Ras', choices: ['Alv', 'Dvärg'] },
         { key: 'titel', choices: [] },
@@ -272,7 +272,7 @@ describe('CharacterSheetForm', () => {
         'Alv',
         'Dvärg',
       ]);
-      // the Fields section leaves out the one placed on its own
+      // the Attributes section leaves out the one placed on its own
       expect(node('fs').querySelector('select')).toBeNull();
       const title = node('fs').querySelector<HTMLInputElement>('input[aria-label="titel"]')!;
 
@@ -284,6 +284,28 @@ describe('CharacterSheetForm', () => {
 
       expect(drafts.at(-1)?.fields).toEqual({ ras: 'Dvärg', titel: 'Hövding' });
       expect(el.querySelector('[data-node-id="fs"]')).not.toBeNull();
+    });
+
+    it('edits a number attribute as text, marking what is no number', () => {
+      const { fixture, el } = laidOut(column([part('fields', { id: 'fs' })], { id: 'sheet' }), {
+        fields: [{ key: 'syn', type: 'NUMBER' }, { key: 'titel' }],
+      });
+      const input = (label: string) =>
+        el.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
+      const type = (label: string, value: string) => {
+        input(label).value = value;
+        input(label).dispatchEvent(new Event('input'));
+        fixture.detectChanges();
+      };
+
+      type('syn', '+2');
+      expect(input('syn').type).toBe('text'); // a number field would drop the +
+      expect(input('syn').getAttribute('aria-invalid')).toBeNull();
+      type('syn', 'bra');
+      expect(input('syn').getAttribute('aria-invalid')).toBe('true');
+      expect(input('syn').title).toContain('A number');
+      type('titel', 'bra');
+      expect(input('titel').getAttribute('aria-invalid')).toBeNull();
     });
 
     it('edits every skill in Skills, a placed skill group pointing there', () => {

@@ -1,5 +1,6 @@
 import { SheetLayoutBase, SheetLayoutSize } from './models';
 import {
+  FIELD_PREFIX,
   fieldOfPart,
   groupPart,
   hasColumns,
@@ -24,9 +25,12 @@ export interface LayoutFileNames {
   stats: readonly string[];
 }
 
-/** The sections as files name them; {@code hit points} for hp. */
+/** An attribute's part in files; {@code field:} as older files have it is read too. */
+export const ATTRIBUTE_PREFIX = 'attribute:';
+
+/** The sections as files name them; {@code attributes} for fields and {@code hit points} for hp. */
 export const FILE_NAMES: Record<string, string> = {
-  fields: 'fields',
+  fields: 'attributes',
   description: 'description',
   stats: 'stats',
   skills: 'skills',
@@ -37,6 +41,8 @@ export const FILE_NAMES: Record<string, string> = {
 export const SECTION_OF_NAME = new Map<string, string>([
   ...Object.entries(FILE_NAMES).map(([section, name]) => [name, section] as const),
   ['hp', 'hp'],
+  // what files called the attributes before
+  ['fields', 'fields'],
 ]);
 export const FRAMES = ['none', 'line', 'filled'];
 export const GAPS = ['none', 'small', 'normal', 'large'];
@@ -78,8 +84,8 @@ export class LayoutChecks {
   }
 
   /**
-   * The part a name places (a section's file name, a skill group's name, {@code stat:}, {@code value:} or
-   * {@code hp:}), counted and taken as placed; null (and named as left out) for one the campaign does not have, one
+   * The part a name places (a section's file name, a skill group's name, {@code stat:}, {@code value:},
+   * {@code hp:} or {@code attribute:}), counted and taken as placed; null (and named as left out) for one the campaign does not have, one
    * placed already, or one beyond the limit.
    */
   protected takePart(name: string): string | null {
@@ -105,6 +111,10 @@ export class LayoutChecks {
     if (stat !== null) {
       const known = this.stats.get(stat.trim());
       return known ? STAT_PREFIX + known : null;
+    }
+    if (lower.startsWith(ATTRIBUTE_PREFIX)) {
+      const key = name.slice(ATTRIBUTE_PREFIX.length).trim();
+      return key && key.length <= 40 ? FIELD_PREFIX + key : null;
     }
     for (const named of [valueOfPart(name), hpOfPart(name), fieldOfPart(name)]) {
       if (named !== null) {

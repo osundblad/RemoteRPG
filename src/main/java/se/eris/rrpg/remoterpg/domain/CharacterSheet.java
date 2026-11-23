@@ -46,7 +46,7 @@ public class CharacterSheet {
 
     /**
      * What needs no index or foreign key, as JSON in one column: the description, the skills, the gear and the
-     * values of the campaign's sheet fields (see {@link SheetData}).
+     * values of the campaign's attributes (see {@link SheetData}).
      */
     private SheetData data = SheetData.EMPTY;
 

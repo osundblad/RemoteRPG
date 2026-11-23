@@ -44,15 +44,15 @@ describe('CampaignFieldsEditor', () => {
     return { root, field, type, click, button, problem };
   }
 
-  it('adds a field with a label and choices, one per line, and saves it with the stats as they are', async () => {
+  it('adds an attribute with a label and choices, one per line, and saves it with the stats as they are', async () => {
     const { root, field, type, click, problem } = create();
-    expect(root.textContent).toContain('No sheet fields.');
+    expect(root.textContent).toContain('No attributes.');
 
-    await click('Add field');
-    expect(problem()).toContain('Every field needs a key');
-    type(field('Field key'), ' ras ');
-    type(field('Field label'), ' Ras ');
-    type(field('Field choices'), 'Alv\n\n Dvärg \n');
+    await click('Add attribute');
+    expect(problem()).toContain('Every attribute needs a key');
+    type(field('Attribute key'), ' ras ');
+    type(field('Attribute label'), ' Ras ');
+    type(field('Allowed values'), 'Alv\n\n Dvärg \n');
     await click('Save');
 
     expect(saveCampaignStats).toHaveBeenCalledWith([str], undefined, undefined, undefined, [
@@ -60,23 +60,53 @@ describe('CampaignFieldsEditor', () => {
     ]);
   });
 
-  it('shows the fields as saved, and says what the server would refuse', async () => {
+  it('shows the attributes as saved, and says what the server would refuse', async () => {
     const { field, type, click, problem, button } = create([
       { key: 'ras', label: 'Ras', choices: ['Alv', 'Dvärg'] },
     ]);
-    expect((field('Field choices') as HTMLTextAreaElement).value).toBe('Alv\nDvärg');
+    expect((field('Allowed values') as HTMLTextAreaElement).value).toBe('Alv\nDvärg');
 
-    type(field('Field key'), 'my race');
+    type(field('Attribute key'), 'my race');
     expect(problem()).toContain('a key is a letter, then letters, digits and _');
-    type(field('Field key'), 'str');
+    type(field('Attribute key'), 'str');
     expect(problem()).toContain('str is the name of a stat');
-    type(field('Field key'), 'ras');
-    type(field('Field choices'), 'Alv\nalv');
+    type(field('Attribute key'), 'ras');
+    type(field('Allowed values'), 'Alv\nalv');
     expect(problem()).toContain('alv is a choice twice');
-    type(field('Field choices'), 'Alv');
-    await click('Add field');
-    type(field('Field key', 1), 'RAS');
-    expect(problem()).toContain('two fields called RAS');
+    type(field('Allowed values'), 'Alv');
+    await click('Add attribute');
+    type(field('Attribute key', 1), 'RAS');
+    expect(problem()).toContain('two attributes called RAS');
     expect(button('Save').disabled).toBe(true);
+  });
+
+  it('saves a number, with allowed values that are numbers, each once by value', async () => {
+    const { root, field, type, click, problem } = create([{ key: 'ras', choices: [] }]);
+    const select = root.querySelector<HTMLSelectElement>('[aria-label="Attribute type"]')!;
+    expect(select.value).toBe('TEXT');
+    type(field('Attribute key'), 'syn');
+    type(field('Allowed values'), '-1\n+1\nbra');
+    select.value = 'NUMBER';
+    select.dispatchEvent(new Event('change'));
+    type(field('Allowed values'), '-1\n+1\nbra');
+    expect(problem()).toContain('syn: the choice bra is not a number');
+    type(field('Allowed values'), '1\n+1');
+    expect(problem()).toContain('syn: +1 is a choice twice');
+    type(field('Allowed values'), '-1\n+1');
+    await click('Save');
+
+    expect(saveCampaignStats).toHaveBeenCalledWith([str], undefined, undefined, undefined, [
+      { key: 'syn', choices: ['-1', '+1'], type: 'NUMBER' },
+    ]);
+  });
+
+  it('shows a number as one', () => {
+    const { root } = create([{ key: 'syn', type: 'NUMBER' }]);
+    expect(root.querySelector<HTMLSelectElement>('[aria-label="Attribute type"]')?.value).toBe(
+      'NUMBER',
+    );
+    expect(
+      root.querySelector<HTMLTextAreaElement>('[aria-label="Allowed values"]')?.placeholder,
+    ).toContain('none: any number');
   });
 });

@@ -1,4 +1,5 @@
 import { Document, isMap, isPair } from 'yaml';
+import { attributeValue, holdsNumbers, isAttributeNumber } from './attributes';
 import {
   gearOfKind,
   gearToInput,
@@ -15,12 +16,13 @@ import {
   GearInput,
   HitLocationTable,
   HitPoints,
+  MAX_FIELD_VALUE,
   SheetField,
   SheetInput,
   TokenType,
 } from './models';
 import { groupComments } from './skill-groups';
-import { readYamlMap } from './yaml-map';
+import { entryAsWritten, readYamlMap, WRITTEN_NUMBERS, WrittenNumber } from './yaml-map';
 
 /** The highest stat, skill or max HP value a sheet may have. */
 export const MAX_SHEET_VALUE = 999;
@@ -35,7 +37,19 @@ export type SheetFile =
   | { ok: true; type: TokenType | null; name: string | null; sheet: SheetInput; ignored: string[] }
   | { ok: false; problems: string[] };
 
-const KEYS = ['type', 'name', 'description', 'fields', 'stats', 'skills', 'hp', 'gear', 'weapons'];
+/** {@code fields} is what files called the attributes before. */
+const KEYS = [
+  'type',
+  'name',
+  'description',
+  'attributes',
+  'fields',
+  'stats',
+  'skills',
+  'hp',
+  'gear',
+  'weapons',
+];
 const HP_KEYS = ['table', 'total', 'locations', 'ap'];
 const SKILL_KEYS = ['value', 'experience', 'held'];
 const LOCATION_KEYS = ['name', 'hp', 'ap'];
@@ -53,6 +67,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * type: NPC
  * name: Orc
  * description: Guards the **gate**
+ * attributes:
+ *   hand: left
+ *   sight: +2
  * stats:
  *   STR: 13
  * skills:
@@ -89,6 +106,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * set), so the file is also a template to fill in. The campaign's skills come first, in its order with its groups as
  * comments, then the sheet's other skills. A skill with experience has its value and experience, and the experience
  * the GM holds back (only in the GM's sheets). The description (Markdown) is the one the character's tokens share.
+ * The campaign's attributes are listed likewise, by key, a number as it is written (+2).
  */
 export function sheetToYaml(
   type: TokenType,
@@ -103,8 +121,16 @@ export function sheetToYaml(
   const locationMax = new Map(sheet.locations.map((l) => [l.locationId, l.max]));
   const file: Record<string, unknown> = { type, name, description: sheet.description || null };
   if (fields.length) {
-    // Every field of the campaign, empty when the sheet has no value, as the stats are: the file is a template too.
-    file['fields'] = new Map(fields.map((f) => [f.key, sheet.fields?.[f.key] ?? null]));
+    // Every attribute of the campaign, empty when the sheet has no value, as the stats are: the file is a template too.
+    file['attributes'] = new Map(
+      fields.map((f) => {
+        const value = sheet.fields?.[f.key] ?? null;
+        return [
+          f.key,
+          value && holdsNumbers(f) && isAttributeNumber(value) ? new WrittenNumber(value) : value,
+        ];
+      }),
+    );
   }
   file['stats'] = orEmpty(
     stats.map((s) => [s.abbreviation, (s.id && statValues.get(s.id)) ?? null]),
@@ -171,7 +197,7 @@ export function sheetToYaml(
       file[what] = new Map(list.map((g) => gearEntry(gearToInput(g, stats, true))));
     }
   }
-  const doc = new Document(file);
+  const doc = new Document(file, { customTags: (tags) => [...tags, WRITTEN_NUMBERS] });
   flowEntries(doc, 'gear');
   flowEntries(doc, 'weapons');
   const skillsNode = doc.get('skills', true);
@@ -289,17 +315,20 @@ export function sheetFromYaml(text: string): SheetFile {
 
   const stats = values('stats', file['stats']);
   let fieldValues: Record<string, string> | null = null;
-  if (file['fields'] !== undefined && file['fields'] !== null) {
-    if (!isRecord(file['fields'])) {
-      ignored.push('fields');
+  const attributesKey = attributesKeyOf(file, ignored);
+  // As written: YAML reads +2 as the number 2.
+  const attributes = entryAsWritten(read.doc, attributesKey);
+  if (attributes !== undefined && attributes !== null) {
+    if (!isRecord(attributes)) {
+      ignored.push(attributesKey);
     } else {
       fieldValues = {};
-      for (const [key, value] of Object.entries(file['fields'])) {
+      for (const [key, value] of Object.entries(attributes)) {
         if (value === null || value === undefined) {
           continue;
         }
-        if (['string', 'number', 'boolean'].includes(typeof value) && String(value).trim()) {
-          fieldValues[key] = String(value).trim();
+        if (typeof value === 'string' && value.trim()) {
+          fieldValues[key] = value.trim();
         } else {
           ignored.push(`${key} ${shown(value)}`);
         }
@@ -366,6 +395,23 @@ export function sheetFromYaml(text: string): SheetFile {
     },
     ignored,
   };
+}
+
+/**
+ * The key a sheet or settings file has its attributes under: {@code attributes}, or {@code fields} as older files call
+ * them; of both, the older is left out.
+ */
+export function attributesKeyOf(
+  file: Record<string, unknown>,
+  ignored: string[],
+): 'attributes' | 'fields' {
+  if (!('attributes' in file)) {
+    return 'fields';
+  }
+  if ('fields' in file) {
+    ignored.push('fields');
+  }
+  return 'attributes';
 }
 
 export type GearFile =
@@ -722,17 +768,15 @@ export function withoutUnknownNames(
   };
   const gear = sheet.gear?.map(known);
   const weapons = sheet.weapons?.map(known);
-  // The fields by the campaign's keys, a choice as the campaign writes it; without the campaign's fields, as they are.
+  // The attributes by the campaign's keys, a choice as the campaign writes it; without the campaign's, as they are.
   let fieldValues = sheet.fields ?? null;
   if (fieldValues && fields) {
     const kept: Record<string, string> = {};
     for (const [name, value] of Object.entries(fieldValues)) {
       const field = fields.find((f) => key(f.key) === key(name));
-      const choice = field?.choices?.length
-        ? field.choices.find((c) => key(c) === key(value))
-        : value.trim();
-      if (field && choice && choice.length <= 40) {
-        kept[field.key] = choice;
+      const keptValue = field ? attributeValue(field, value, MAX_FIELD_VALUE) : null;
+      if (field && keptValue !== null) {
+        kept[field.key] = keptValue;
       } else {
         ignored.push(field ? `${name} ${value}` : name);
       }

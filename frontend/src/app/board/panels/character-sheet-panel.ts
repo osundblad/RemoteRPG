@@ -322,7 +322,7 @@ interface PendingHp {
           }
         </ng-template>
         <ng-template #fieldsView let-rows>
-          <dl class="sheet-fields" aria-label="Fields">
+          <dl class="sheet-fields" aria-label="Attributes">
             @for (row of rows; track row.key) {
               <div>
                 <dt>{{ row.label }}</dt>
@@ -473,7 +473,7 @@ interface PendingHp {
   `,
   styles: `
     ${CARD_CORNER_STYLES}
-    /* The sheet's field values, such as its race: label and value on a line each. */
+    /* The sheet's attributes, such as its race: label and value on a line each. */
     .sheet-fields {
       display: flex;
       flex-wrap: wrap;
@@ -549,7 +549,7 @@ export class CharacterSheetPanel {
   /** The campaign's skills, which the downloaded file lists whether the sheet has them or not. */
   readonly skills = input<readonly CampaignSkill[]>([]);
   readonly hitPoints = input.required<HitPoints>();
-  /** The campaign's sheet fields, such as a race (missing: none). */
+  /** The campaign's attributes, such as a race (missing: none). */
   readonly fields = input<readonly SheetField[]>([]);
   /** The campaign tracks experience in skills: each has + and - buttons. */
   readonly trackExperience = input(false);
@@ -652,7 +652,8 @@ export class CharacterSheetPanel {
         s.skills.length > 0 ||
         !!s.total ||
         s.locations.length > 0 ||
-        !!s.gear?.length)
+        !!s.gear?.length ||
+        Object.keys(s.fields ?? {}).length > 0)
     );
   });
 
@@ -690,20 +691,20 @@ export class CharacterSheetPanel {
   /** What the layout places on its own, which the sections then leave out. */
   private readonly placed = computed(() => placedItems(this.tree()));
 
-  /** The campaign's fields that the sheet has a value for, in the campaign's order. */
+  /** The campaign's attributes that the sheet has a value for, in the campaign's order. */
   private readonly fieldRows = computed(() => {
     const values = this.sheet()?.fields ?? {};
     return this.fields()
       .filter((f) => values[f.key])
       .map((f) => ({ key: f.key, label: fieldLabel(f), value: values[f.key] }));
   });
-  /** The fields the Fields section shows: those not placed on their own. */
+  /** The attributes the Attributes section shows: those not placed on their own. */
   protected readonly sectionFields = computed(() => {
     const placed = this.placed().fields;
     return this.fieldRows().filter((r) => !placed.has(r.key.toLowerCase()));
   });
 
-  /** A field placed on its own, or null when the sheet has no value for it. */
+  /** An attribute placed on its own, or null when the sheet has no value for it. */
   protected fieldOf(part: string): { key: string; label: string; value: string } | null {
     const key = fieldOfPart(part)?.toLowerCase();
     return this.fieldRows().find((r) => r.key.toLowerCase() === key) ?? null;

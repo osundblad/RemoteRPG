@@ -336,7 +336,7 @@ class CharacterSheetTests {
         @Test
         void twoFieldsOfOneKey_orAChoiceTwice_areRefused() {
             assertThatThrownBy(() -> saveFields(race, new se.eris.rrpg.remoterpg.domain.SheetField("RAS", null, null)))
-                    .hasMessageContaining("two sheet fields called RAS");
+                    .hasMessageContaining("two attributes called RAS");
             assertThatThrownBy(() -> saveFields(new se.eris.rrpg.remoterpg.domain.SheetField("ras", null,
                     List.of("Alv", "alv")))).hasMessageContaining("alv is a choice twice");
         }
@@ -357,6 +357,66 @@ class CharacterSheetTests {
             sheets.replace(gm, sessionId, orc, withFields(map("ras", "Alv")));
             assertThat(sheets.replace(gm, sessionId, orc, orcSheet(5)).sheet().sheet().fields())
                     .isEqualTo(map("ras", "Alv"));
+        }
+
+        @Test
+        void aNumberIsKeptAsWritten_andWhatIsNoNumberIsLeftOut() {
+            saveFields(number("syn"), number("lukt", "+1", "+2"), new se.eris.rrpg.remoterpg.domain.SheetField(
+                    "hand", null, List.of("höger", "dubbelhänt")));
+
+            assertThat(sheets.replace(gm, sessionId, orc, withFields(map("syn", "+2", "lukt", "2", "hand", "HÖGER")))
+                    .sheet().sheet().fields()).isEqualTo(map("syn", "+2", "lukt", "+2", "hand", "höger"));
+            assertThat(sheets.replace(gm, sessionId, orc, withFields(map("syn", "bra", "lukt", "3", "hand", "fot")))
+                    .sheet().sheet().fields()).isEmpty();
+            for (String odd : List.of("NaN", "1e3", "0x1", "2d", "+", "1.", "- 2")) {
+                assertThat(sheets.replace(gm, sessionId, orc, withFields(map("syn", odd))).sheet().sheet().fields())
+                        .as(odd).isEmpty();
+            }
+        }
+
+        @Test
+        void theChoicesOfANumberAreNumbers_eachOnceByValue() {
+            assertThatThrownBy(() -> saveFields(number("syn", "bra")))
+                    .hasMessageContaining("the choice bra is not a number");
+            assertThatThrownBy(() -> saveFields(number("syn", "2", "+2")))
+                    .hasMessageContaining("+2 is a choice twice");
+            assertThat(saveFields(number("syn", "-1", "+1")).fields()).containsExactly(number("syn", "-1", "+1"));
+        }
+
+        @Test
+        void aTextThatIsNoNumberGoesWhenItsAttributeBecomesOne_andComesBack() {
+            saveFields(title);
+            sheets.replace(gm, sessionId, orc, withFields(map("titel", "Hövding")));
+
+            saveFields(number("titel"));
+            sheets.refreshSheets(sessionId);
+            assertThat(sheets.get(gm, sessionId, orc).fields()).isEmpty();
+
+            saveFields(title);
+            sheets.refreshSheets(sessionId);
+            assertThat(sheets.get(gm, sessionId, orc).fields()).isEqualTo(map("titel", "Hövding"));
+        }
+
+        @Test
+        void aDerivedValueInNoSectionCalculatesWithANumber_andIsSentAndFilledIn() {
+            List<CampaignStatDto> stats = sessions.snapshot(gm, sessionId).stats();
+            campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(stats, null,
+                    List.of(new DerivedValue("bonus", DerivedValue.NO_SECTION, "1 + ($syn ?? 0)")), null,
+                    List.of(number("syn"))));
+            SheetInput sheet = orcSheet(5);
+
+            BoardEvent token = sheets.replace(gm, sessionId, orc, new SheetInput(sheet.stats(), sheet.skills(),
+                    sheet.hp(), null, null, null, List.of(new SheetInput.Gear("Axe", null, null, null, null, null,
+                    "1D8+{bonus}", null, null)), null, map("syn", "+2"))).tokens().getFirst();
+
+            assertThat(sheets.get(gm, sessionId, orc).values()).containsExactly(
+                    new CharacterSheetDto.Value("bonus", "none", "3", null));
+            assertThat(token.token().weapons().getFirst().damage()).isEqualTo("1D8+3");
+        }
+
+        private se.eris.rrpg.remoterpg.domain.SheetField number(String key, String... choices) {
+            return new se.eris.rrpg.remoterpg.domain.SheetField(key, null, List.of(choices),
+                    se.eris.rrpg.remoterpg.domain.SheetField.Type.NUMBER);
         }
 
         @Test
@@ -393,7 +453,7 @@ class CharacterSheetTests {
             assertThat(sheets.replace(gm, sessionId, hero, orcSheet(5)).sheet().sheet().values())
                     .extracting(CharacterSheetDto.Value::value).containsExactly("Hej främling");
             // taking the field away while a derived value reads it is refused
-            assertThatThrownBy(() -> saveFields()).hasMessageContaining("there is no stat or field ras");
+            assertThatThrownBy(() -> saveFields()).hasMessageContaining("there is no stat or attribute ras");
         }
 
         @Test

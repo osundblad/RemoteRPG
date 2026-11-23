@@ -17,7 +17,7 @@ import java.util.UUID;
  * projects whose tables they may roll on, the one highest up first. {@code rolls} are the campaign's recent rolls
  * the viewer may see, oldest first. {@code sheetLayout} is how the campaign's sheets are laid out, null for the
  * default layout, and {@code sheetPanelLayout} how the Sheet panel shows them, null for as the full sheet.
- * {@code fields} are the campaign's sheet fields, such as a race, which each sheet can have a value for.
+ * {@code fields} are the campaign's attributes, such as a race, which each sheet can have a value for.
  */
 public record BoardSnapshot(UUID sessionId, String sessionName, String joinCode, SessionSettings settings,
                             List<MapBoardDto> maps, List<ParticipantDto> participants,

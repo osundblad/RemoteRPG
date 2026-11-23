@@ -13,7 +13,7 @@ import {
   SheetField,
 } from './models';
 
-/** The sections every sheet has, in the default layout's order; {@code fields} are the campaign's sheet fields. */
+/** The sections every sheet has, in the default layout's order; {@code fields} are the campaign's attributes. */
 export const SHEET_SECTIONS = [
   'fields',
   'description',
@@ -57,7 +57,7 @@ export interface SheetCatalog {
   derivedValues?: readonly DerivedValue[];
   /** The hit points; missing: not known here, so the parts of HP rows are kept as they are. */
   hitPoints?: HitPoints;
-  /** The sheet fields; missing: not known here, so their parts are kept as they are. */
+  /** The attributes; missing: not known here, so their parts are kept as they are. */
   fields?: readonly SheetField[];
 }
 
@@ -88,7 +88,7 @@ export function valueOfPart(part: string): string | null {
   return part.startsWith(VALUE_PREFIX) ? part.slice(VALUE_PREFIX.length) : null;
 }
 
-/** The key of a single sheet field's part, or null. */
+/** The key of a single attribute's part, or null. */
 export function fieldOfPart(part: string): string | null {
   return part.startsWith(FIELD_PREFIX) ? part.slice(FIELD_PREFIX.length) : null;
 }
@@ -127,7 +127,7 @@ export function hasColumns(part: string): boolean {
 }
 
 const LABELS: Record<SheetSectionPart, string> = {
-  fields: 'Fields',
+  fields: 'Attributes',
   description: 'Description',
   stats: 'Stats',
   skills: 'Skills',
@@ -343,7 +343,7 @@ export interface PlacedItems {
   stats: Set<string>;
   values: Set<string>;
   hp: Set<string>;
-  /** The sheet fields' keys. */
+  /** The attributes' keys. */
   fields: Set<string>;
 }
 

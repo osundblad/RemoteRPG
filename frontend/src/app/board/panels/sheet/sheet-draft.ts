@@ -1,3 +1,4 @@
+import { attributeValue } from '../../../core/attributes';
 import { gearFromInput, gearOfKind, gearToInput } from '../../../core/gear';
 import { tableOf } from '../../../core/hit-tables';
 import {
@@ -7,6 +8,7 @@ import {
   HitLocation,
   HitLocationTable,
   HitPoints,
+  MAX_FIELD_VALUE,
   SheetField,
   SheetInput,
 } from '../../../core/models';
@@ -28,7 +30,7 @@ export interface SheetDraft {
   /** The hit location table chosen; null: the campaign's first. */
   tableId: string | null;
   description: string;
-  /** The sheet field values by key, as typed or chosen; empty means not set. */
+  /** The attributes' values by key, as typed or chosen; empty means not set. */
   fields: Record<string, string>;
 }
 
@@ -38,7 +40,7 @@ export interface DraftContext {
   hitPoints: HitPoints;
   /** The GM's form says what experience is held back from the player. */
   isGm: boolean;
-  /** The campaign's sheet fields (missing: none). */
+  /** The campaign's attributes (missing: none). */
   fields?: readonly SheetField[];
 }
 
@@ -171,13 +173,15 @@ export function inputOf(
   return {
     ...input,
     description: d.description.trim(),
-    // Every field the campaign has, so one emptied in the form is taken away; none when it has none.
+    // Every attribute the campaign has, so one emptied in the form is taken away; none when it has none.
     ...(fields.length
       ? {
           fields: Object.fromEntries(
             fields
-              .map((f) => [f.key, (d.fields[f.key] ?? '').trim()] as const)
-              .filter(([, value]) => value),
+              .map(
+                (f) => [f.key, attributeValue(f, d.fields[f.key] ?? '', MAX_FIELD_VALUE)] as const,
+              )
+              .filter((entry): entry is readonly [string, string] => entry[1] !== null),
           ),
         }
       : {}),

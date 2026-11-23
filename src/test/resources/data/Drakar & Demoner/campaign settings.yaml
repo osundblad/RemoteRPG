@@ -17,7 +17,7 @@ skills:
   - Smyga Osedd
   - Gömma Sig
   # Vapen
-fields:
+attributes:
   ras:
     label: Ras
     choices:
@@ -26,6 +26,19 @@ fields:
       - Dvärg
       - Halvlängdsman
       - Människa
+  svärdshand:
+    label: Svärdshand
+    choices:
+      - höger
+      - vänster
+      - dubbelhänt
+      - ambidextriös
+  syn:
+    label: Syn
+    type: number
+  hörsel:
+    label: Hörsel
+    type: number
 track experience: true
 states:
   Bedövad:

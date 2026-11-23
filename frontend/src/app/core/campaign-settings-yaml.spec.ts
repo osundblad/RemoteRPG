@@ -717,6 +717,7 @@ describe('campaign settings files', () => {
     const derived: DerivedValue[] = [
       { name: 'Skadebonus', section: 'weapons', formula: "$STY + $STO > 25 ? '+T6' : ''" },
       { name: 'Movement', section: 'stats', formula: '$SMI / 2' },
+      { name: 'Hidden', section: 'none', formula: '$STO' },
     ];
     const text = campaignSettingsToYaml([], [], [], hitPoints, false, 'CHEVRON', [], derived);
     expect(text).toContain('derived values:\n  Skadebonus:\n    section: weapons\n');
@@ -728,9 +729,11 @@ describe('campaign settings files', () => {
     expect(campaignSettingsToYaml([], [], [], hitPoints)).not.toContain('derived values');
   });
 
-  it('write and read the sheet fields, a field without label or choices as its key alone', () => {
+  it('write and read the attributes, one without label, type or choices as its key alone', () => {
     const fields = [
       { key: 'ras', label: 'Ras', choices: ['Alv', 'Dvärg'] },
+      { key: 'syn', choices: [], type: 'NUMBER' as const },
+      { key: 'lukt', choices: ['-1', '+1', '+2.50'], type: 'NUMBER' as const },
       { key: 'titel', choices: [] },
     ];
     const text = campaignSettingsToYaml(
@@ -747,16 +750,27 @@ describe('campaign settings files', () => {
       fields,
     );
     expect(text).toContain(
-      'fields:\n  ras:\n    label: Ras\n    choices:\n      - Alv\n      - Dvärg\n  titel:\n',
+      'attributes:\n  ras:\n    label: Ras\n    choices:\n      - Alv\n      - Dvärg\n  syn:\n    type: number\n' +
+        '  lukt:\n    type: number\n    choices:\n      - -1\n      - +1\n      - +2.50\n  titel:\n',
     );
     expect(campaignSettingsFromYaml(text, ICONS)).toMatchObject({ ok: true, fields, ignored: [] });
-    expect(campaignSettingsToYaml([], [], [], hitPoints)).not.toContain('fields');
+    expect(campaignSettingsToYaml([], [], [], hitPoints)).not.toContain('attributes');
+    // a file from before they were called attributes
+    expect(campaignSettingsFromYaml(text.replace('attributes:', 'fields:'), ICONS)).toMatchObject({
+      ok: true,
+      fields,
+      ignored: [],
+    });
+    // of both, the older is left out
+    expect(campaignSettingsFromYaml('fields:\n  ras:\nattributes:\n  syn:\n', ICONS)).toMatchObject(
+      { fields: [{ key: 'syn' }], ignored: ['fields'] },
+    );
   });
 
-  it('leave out sheet fields that cannot be used', () => {
+  it('leave out attributes that cannot be used', () => {
     const read = campaignSettingsFromYaml(
       [
-        'fields:',
+        'attributes:',
         '  ras:',
         '    label: Ras',
         '    choices: [Alv, alv, Dvärg]',
@@ -765,22 +779,39 @@ describe('campaign settings files', () => {
         '  my field:',
         '  RAS:',
         '  yrke: 3',
+        '  syn:',
+        '    type: number',
+        '    choices: [+1, 1, bra]',
+        '  lukt:',
+        '    type: date',
+        '    choices: 3',
         '',
       ].join('\n'),
       ICONS,
     );
     expect(read).toMatchObject({
       ok: true,
-      fields: [{ key: 'ras', label: 'Ras', choices: ['Alv', 'Dvärg'] }],
+      fields: [
+        { key: 'ras', label: 'Ras', choices: ['Alv', 'Dvärg'] },
+        { key: 'syn', type: 'NUMBER', choices: ['+1'] },
+        { key: 'lukt', choices: [] },
+      ],
+    });
+    expect(campaignSettingsFromYaml('attributes: 3\n', ICONS)).toMatchObject({
+      ignored: ['attributes'],
     });
     if (read.ok) {
       expect(read.ignored).toEqual([
-        'field ras color',
-        'field ras choice alv',
-        'field 1st',
-        'field my field',
-        'field RAS',
-        'field yrke 3',
+        'attribute ras color',
+        'attribute ras choice alv',
+        'attribute 1st',
+        'attribute my field',
+        'attribute RAS',
+        'attribute yrke 3',
+        'attribute syn choice 1',
+        'attribute syn choice bra',
+        'attribute lukt type date',
+        'attribute lukt choices',
       ]);
     }
   });

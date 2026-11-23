@@ -1,4 +1,5 @@
 import { Component, computed, DestroyRef, inject, input, model, output } from '@angular/core';
+import { holdsNumbers, isAttributeNumber } from '../../../core/attributes';
 import { fillDerived } from '../../../core/derived-references';
 import { describeGear, gearOfKind, MAX_GEAR_NAME } from '../../../core/gear';
 import { fileData, readGearFiles } from '../../../core/gear-files';
@@ -291,6 +292,13 @@ const GEAR_SECTIONS = [
                 <span>{{ fieldLabel(field) }}</span>
                 <input
                   type="text"
+                  [class.invalid]="invalidNumber(field, d.fields[field.key])"
+                  [attr.aria-invalid]="invalidNumber(field, d.fields[field.key]) || null"
+                  [attr.title]="
+                    invalidNumber(field, d.fields[field.key])
+                      ? 'A number, such as 2, +2 or -1.5; not kept as it is'
+                      : null
+                  "
                   [maxLength]="maxFieldValue"
                   [attr.aria-label]="fieldLabel(field)"
                   [value]="d.fields[field.key] ?? ''"
@@ -534,6 +542,9 @@ const GEAR_SECTIONS = [
         gap: var(--space-xs);
         font-size: var(--text-sm);
       }
+      .fields input.invalid {
+        border-color: var(--error);
+      }
       .fields label span {
         color: var(--muted);
       }
@@ -571,7 +582,7 @@ export class CharacterSheetForm {
   readonly sheet = input<CharacterSheet | null>(null);
   /** The GM also edits the experience held back from the player. */
   readonly isGm = input(false);
-  /** The campaign's sheet fields, such as a race (missing: none). */
+  /** The campaign's attributes, such as a race (missing: none). */
   readonly fields = input<readonly SheetField[]>([]);
   /**
    * The full sheet's layout (as {@code effectiveLayout} completes it), which places the form's sections as it places
@@ -826,19 +837,24 @@ export class CharacterSheetForm {
 
   protected readonly fieldLabel = fieldLabel;
   protected readonly maxFieldValue = MAX_FIELD_VALUE;
-  /** The fields edited in the Fields section: those not placed on their own. */
+  /** The attributes edited in the Attributes section: those not placed on their own. */
   protected readonly sectionFields = computed(() => {
     const placed = this.placed().fields;
     return this.fields().filter((f) => !placed.has(f.key.toLowerCase()));
   });
 
-  /** The campaign's field a field's part places, or null when it has none of that key. */
+  /** The campaign's attribute an attribute's part places, or null when it has none of that key. */
   protected campaignField(part: string): SheetField | null {
     const key = fieldOfPart(part)?.toLowerCase();
     return this.fields().find((f) => f.key.toLowerCase() === key) ?? null;
   }
 
-  /** A field chosen or typed; empty takes the value away. */
+  /** Whether what is typed is no number where the attribute's values are: it is left out when the form is saved. */
+  protected invalidNumber(field: SheetField, typed: string | undefined): boolean {
+    return holdsNumbers(field) && !!typed?.trim() && !isAttributeNumber(typed.trim());
+  }
+
+  /** An attribute chosen or typed; empty takes the value away. */
   protected editField(key: string, event: Event): void {
     const value = valueOf(event);
     this.draft.update((d) => ({ ...d, fields: { ...d.fields, [key]: value } }));

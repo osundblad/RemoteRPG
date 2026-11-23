@@ -16,7 +16,7 @@ import java.util.UUID;
  * {@code states} is the campaign's new list of PC/NPC states, {@code hitPoints} its new hit point settings,
  * {@code stats} its new list of stats (and {@code statModifierStyle} how modified stats are shown, {@code derivedValues}
  * the values sheets work out from them, {@code tablesProjectIds} the projects whose tables those may roll on, and
- * {@code fields} its sheet fields), {@code skills} its
+ * {@code fields} its attributes), {@code skills} its
  * new list of skills (and {@code trackExperience} whether PCs/NPCs collect experience in them), {@code gear} its
  * library of gear, {@code sheetLayout} how its sheets are laid out (null: the default) and
  * {@code sheetPanelLayout} its Sheet panel (null: as the full sheet). {@code roll} is a roll of

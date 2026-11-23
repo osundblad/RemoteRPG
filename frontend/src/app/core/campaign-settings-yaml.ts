@@ -1,8 +1,9 @@
 import { Document, isMap, isNode, isScalar, isSeq } from 'yaml';
+import { holdsNumbers, isAttributeNumber, sameAttributeValue } from './attributes';
 import { gearOfKind, gearToInput } from './gear';
 import { inGrid, overlap } from './hit-figure';
 import { DEFAULT_TABLE_NAME } from './hit-tables';
-import { flowEntries, gearEntry, gearValues } from './sheet-yaml';
+import { attributesKeyOf, flowEntries, gearEntry, gearValues } from './sheet-yaml';
 import {
   CampaignSkill,
   CampaignStat,
@@ -27,7 +28,7 @@ import {
 } from './models';
 import { sheetLayoutFromFile, sheetLayoutToFile } from './sheet-layout-yaml';
 import { groupComments, skillsWithGroups } from './skill-groups';
-import { readYamlMap } from './yaml-map';
+import { entryAsWritten, readYamlMap, WRITTEN_NUMBERS, WrittenNumber } from './yaml-map';
 
 /** The server's limits on the campaign's states and hit points. */
 const MAX_STATS = 24;
@@ -51,6 +52,8 @@ const KEYS = [
   'stats',
   'stat modifier style',
   'skills',
+  'attributes',
+  // what files called the attributes before
   'fields',
   'track experience',
   'states',
@@ -204,14 +207,21 @@ export function campaignSettingsToYaml(
       ? { 'stat modifier style': statModifierStyle.toLowerCase() }
       : {}),
     skills: skills.length ? skills.filter((s) => !s.group).map((s) => s.name) : null,
-    // Each field by key: its label and choices, when it has them.
+    // Each attribute by key: its label, type and choices, when it has them.
     ...(fields.length
       ? {
-          fields: new Map(
+          attributes: new Map(
             fields.map((f) => {
               const entry = {
                 ...(f.label?.trim() ? { label: f.label.trim() } : {}),
-                ...(f.choices?.length ? { choices: [...f.choices] } : {}),
+                ...(holdsNumbers(f) ? { type: 'number' } : {}),
+                ...(f.choices?.length
+                  ? {
+                      choices: f.choices.map((c) =>
+                        holdsNumbers(f) && isAttributeNumber(c) ? new WrittenNumber(c) : c,
+                      ),
+                    }
+                  : {}),
               };
               return [f.key, Object.keys(entry).length ? entry : null];
             }),
@@ -249,7 +259,7 @@ export function campaignSettingsToYaml(
   if (sheetPanelLayout?.children.length) {
     (file as Record<string, unknown>)['sheet panel layout'] = sheetLayoutToFile(sheetPanelLayout);
   }
-  const doc = new Document(file);
+  const doc = new Document(file, { customTags: (tags) => [...tags, WRITTEN_NUMBERS] });
   groupComments(doc.get('skills', true), skills);
   flowEntries(doc, 'gear');
   flowEntries(doc, 'weapons');
@@ -405,6 +415,7 @@ export function campaignSettingsFromYaml(
     };
   }
   const ignored: string[] = Object.keys(file).filter((k) => !KEYS.includes(k));
+  const attributesKey = attributesKeyOf(file, ignored);
   const gearNames = new Set<string>();
   const skills = readSkills(doc, text, ignored);
   const stats = readStats(file['stats'], ignored);
@@ -423,7 +434,7 @@ export function campaignSettingsFromYaml(
     gear: readGear(file['gear'], ignored, gearNames),
     weapons: readGear(file['weapons'], ignored, gearNames, true),
     derivedValues: readDerivedValues(file['derived values'], ignored),
-    fields: readFields(file['fields'], ignored),
+    fields: readAttributes(entryAsWritten(doc, attributesKey), attributesKey, ignored),
     sheetLayout: sheetLayoutFromFile(file['sheet layout'], names, ignored),
     sheetPanelLayout: sheetLayoutFromFile(file['sheet panel layout'], names, ignored),
     ignored,
@@ -481,16 +492,17 @@ function readDerivedValues(value: unknown, ignored: string[]): DerivedValue[] {
 }
 
 /**
- * Key: { label, choices }, or just the key. A key that is not a variable name, too long or used twice (ignoring case),
- * fields beyond the server's limit, and choices that are too long or repeated are left out. The server checks that no
- * stat has the key.
+ * The campaign's attributes, as written (see {@link entryAsWritten}) under {@code what}: Key: { label, type, choices },
+ * or just the key; the type is text (when missing) or number. A key that is not a variable name, too long or used twice
+ * (ignoring case), attributes beyond the server's limit, an unknown type, and choices that are too long, repeated or
+ * not numbers when the type is, are left out. The server checks that no stat has the key.
  */
-function readFields(value: unknown, ignored: string[]): SheetField[] {
+function readAttributes(value: unknown, what: string, ignored: string[]): SheetField[] {
   if (value === undefined || value === null) {
     return [];
   }
   if (!isRecord(value)) {
-    ignored.push('fields');
+    ignored.push(what);
     return [];
   }
   const keys = new Set<string>();
@@ -503,46 +515,50 @@ function readFields(value: unknown, ignored: string[]): SheetField[] {
       keys.has(key.toLowerCase()) ||
       result.length >= MAX_SHEET_FIELDS
     ) {
-      ignored.push(`field ${name}`);
+      ignored.push(`attribute ${name}`);
       continue;
     }
     if (entry !== null && entry !== undefined && !isRecord(entry)) {
-      ignored.push(`field ${key} ${shown(entry)}`);
+      ignored.push(`attribute ${key} ${shown(entry)}`);
       continue;
     }
     const field: SheetField = { key, choices: [] };
     if (isRecord(entry)) {
       ignored.push(
         ...Object.keys(entry)
-          .filter((k) => k !== 'label' && k !== 'choices')
-          .map((k) => `field ${key} ${k}`),
+          .filter((k) => k !== 'label' && k !== 'type' && k !== 'choices')
+          .map((k) => `attribute ${key} ${k}`),
       );
       const label = entry['label'];
       if (typeof label === 'string' && label.trim() && label.trim().length <= MAX_FIELD_LABEL) {
         field.label = label.trim();
       } else if (label !== undefined && label !== null) {
-        ignored.push(`field ${key} label ${shown(label)}`);
+        ignored.push(`attribute ${key} label ${shown(label)}`);
+      }
+      const type = entry['type'];
+      if (type === 'number') {
+        field.type = 'NUMBER';
+      } else if (type !== undefined && type !== null && type !== 'text') {
+        ignored.push(`attribute ${key} type ${shown(type)}`);
       }
       const choices = entry['choices'];
       if (Array.isArray(choices)) {
-        const seen = new Set<string>();
         for (const choice of choices) {
-          const text =
-            typeof choice === 'string' || typeof choice === 'number' ? String(choice).trim() : '';
+          const text = typeof choice === 'string' ? choice.trim() : '';
           if (
             !text ||
             text.length > MAX_FIELD_VALUE ||
-            seen.has(text.toLowerCase()) ||
+            (holdsNumbers(field) && !isAttributeNumber(text)) ||
+            field.choices!.some((c) => sameAttributeValue(field, c, text)) ||
             field.choices!.length >= MAX_FIELD_CHOICES
           ) {
-            ignored.push(`field ${key} choice ${shown(choice)}`);
+            ignored.push(`attribute ${key} choice ${shown(choice)}`);
             continue;
           }
-          seen.add(text.toLowerCase());
           field.choices!.push(text);
         }
       } else if (choices !== undefined && choices !== null) {
-        ignored.push(`field ${key} choices`);
+        ignored.push(`attribute ${key} choices`);
       }
     }
     keys.add(key.toLowerCase());

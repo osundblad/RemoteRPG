@@ -930,24 +930,26 @@ class ArchiveTests {
     void sheetFieldsAndTheirValuesGoWithTheCampaign() throws IOException {
         se.eris.rrpg.remoterpg.domain.SheetField race = new se.eris.rrpg.remoterpg.domain.SheetField("ras", "Ras",
                 List.of("Alv", "Dvärg"));
+        se.eris.rrpg.remoterpg.domain.SheetField sight = new se.eris.rrpg.remoterpg.domain.SheetField("syn", null,
+                null, se.eris.rrpg.remoterpg.domain.SheetField.Type.NUMBER);
         List<CampaignStatDto> stats = sessions.snapshot(gm, sessionId).stats();
         campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(stats, null,
                 List.of(new se.eris.rrpg.remoterpg.domain.DerivedValue("Folk", "stats", "$ras ?? '-'")), null,
-                List.of(race)));
+                List.of(race, sight)));
         UUID elf = tokenCommands.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.PC, "Elf", null, 105,
                 105, "#ff0000", null, null)).token().id();
         characterSheets.replace(gm, sessionId, elf, new SheetInput(Map.of(), Map.of(), null, null, null, null, null,
-                null, Map.of("ras", "Alv")));
+                null, Map.of("ras", "Alv", "syn", "+2")));
 
         SessionInfo imported = importArchive(new ByteArrayInputStream(export(sessionId)));
 
         ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
         var snapshot = sessions.snapshot(newGm, imported.sessionId());
-        assertThat(snapshot.fields()).containsExactly(race);
+        assertThat(snapshot.fields()).containsExactly(race, sight);
         TokenDto copy = snapshot.maps().stream().flatMap(m -> m.tokens().stream())
                 .filter(t -> t.label().equals("Elf")).findFirst().orElseThrow();
         CharacterSheetDto sheet = characterSheets.get(newGm, imported.sessionId(), copy.id());
-        assertThat(sheet.fields()).isEqualTo(Map.of("ras", "Alv"));
+        assertThat(sheet.fields()).isEqualTo(Map.of("ras", "Alv", "syn", "+2"));
         assertThat(sheet.values()).extracting(CharacterSheetDto.Value::value).containsExactly("Alv");
     }
 

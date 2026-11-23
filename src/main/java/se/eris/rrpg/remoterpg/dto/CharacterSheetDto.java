@@ -11,7 +11,7 @@ import java.util.UUID;
  * to. {@code tableId} is the hit location table the character uses (the campaign's first unless the sheet names
  * another; null when the campaign has none), and {@code locations} are those of that table. {@code description} is the
  * Markdown description the character's tokens share, which everybody who sees one of them sees ("" for none).
- * {@code fields} are the values of the campaign's sheet fields by key, only those the sheet has.
+ * {@code fields} are the values of the campaign's attributes by key, only those the sheet has.
  */
 public record CharacterSheetDto(UUID characterId, List<UUID> tokenIds, List<StatValue> stats, List<Skill> skills,
                                 Hp total, List<LocationHp> locations, int totalAp, List<GearDto> gear, UUID tableId,
@@ -24,8 +24,9 @@ public record CharacterSheetDto(UUID characterId, List<UUID> tokenIds, List<Stat
     }
 
     /**
-     * A campaign's derived value worked out for the sheet, shown at the end of its {@code section}: the {@code value},
-     * or null with the {@code error} when it cannot be worked out (e.g. the sheet has no value for a stat it reads).
+     * A campaign's derived value worked out for the sheet, shown at the end of its {@code section} ("none": in no
+     * section): the {@code value}, or null with the {@code error} when it cannot be worked out (e.g. the sheet has no
+     * value for a stat it reads).
      */
     public record Value(String name, String section, String value, String error) {
     }

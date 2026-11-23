@@ -6,6 +6,7 @@ import {
   HitLocation,
   HitLocationTable,
   HitPoints,
+  SheetField,
 } from './models';
 import {
   gearFromYaml,
@@ -293,7 +294,7 @@ describe('sheet files', () => {
     expect(gearFromYaml(bomb, [])).toEqual(refused);
   });
 
-  it("write every field of the campaign, empty when the sheet has none, and read them back by the campaign's keys", () => {
+  it("write every attribute of the campaign, empty when the sheet has none, and read them back by the campaign's keys", () => {
     const fields = [
       { key: 'ras', label: 'Ras', choices: ['Alv', 'Dvärg'] },
       { key: 'titel', choices: [] },
@@ -308,10 +309,10 @@ describe('sheet files', () => {
       fields: { ras: 'Alv' },
     };
     const text = sheetToYaml('PC', 'Elf', pc, [], [], hitPoints, fields);
-    expect(text).toContain('fields:\n  ras: Alv\n  titel:\n');
+    expect(text).toContain('attributes:\n  ras: Alv\n  titel:\n');
     const read = sheetFromYaml(text);
     expect(read.ok && read.sheet.fields).toEqual({ ras: 'Alv' });
-    expect(sheetToYaml('PC', 'Elf', pc, [], [], hitPoints)).not.toContain('fields');
+    expect(sheetToYaml('PC', 'Elf', pc, [], [], hitPoints)).not.toContain('attributes');
 
     const odd = sheetFromYaml('fields:\n  RAS: dvärg\n  titel: [a]\n  yrke: Smed\n  ras2: Troll\n');
     expect(odd.ok && odd.ignored).toEqual(['titel ["a"]']);
@@ -327,6 +328,47 @@ describe('sheet files', () => {
     expect(sheetFromYaml('fields: 3\n').ok && sheetFromYaml('fields: 3\n')).toMatchObject({
       ignored: ['fields'],
     });
+  });
+
+  it('keep a number attribute as it is written, and leave out what is no number or no choice', () => {
+    const fields: SheetField[] = [
+      { key: 'svärdshand', choices: ['höger', 'vänster', 'dubbelhänt', 'ambidextriös'] },
+      { key: 'syn', type: 'NUMBER' },
+      { key: 'hörsel', type: 'NUMBER' },
+      { key: 'lukt', type: 'NUMBER', choices: ['-1', '+1'] },
+      { key: 'titel' },
+    ];
+    const lina = 'attributes:\n  svärdshand: höger\n  syn: +2\n  hörsel: +3\n';
+    const read = sheetFromYaml('type: PC\nname: Lina\n' + lina);
+    expect(read).toMatchObject({
+      ok: true,
+      ignored: [],
+      sheet: { fields: { svärdshand: 'höger', syn: '+2', hörsel: '+3' } },
+    });
+    const values = { svärdshand: 'höger', syn: '+2', hörsel: '0', lukt: '-1', titel: '+2' };
+    const pc = {
+      characterId: 'c',
+      tokenIds: ['t'],
+      stats: [],
+      skills: [],
+      total: null,
+      locations: [],
+      fields: values,
+    };
+    const text = sheetToYaml('PC', 'Lina', pc, [], [], hitPoints, fields);
+    expect(text).toContain(
+      'attributes:\n  svärdshand: höger\n  syn: +2\n  hörsel: 0\n  lukt: -1\n  titel: "+2"\n',
+    );
+    const again = sheetFromYaml(text);
+    expect(again.ok && again.sheet.fields).toEqual(values);
+
+    const odd = sheetFromYaml(
+      'attributes:\n  svärdshand: fot\n  syn: bra\n  hörsel: 1.50\n  lukt: 1\n  titel: 007\nfields:\n  syn: 1\n',
+    );
+    expect(odd.ok && odd.ignored).toEqual(['fields']);
+    const known = withoutUnknownNames(odd.ok ? odd.sheet : ({} as never), [], [], fields);
+    expect(known.sheet.fields).toEqual({ hörsel: '1.50', lukt: '+1', titel: '007' });
+    expect(known.ignored).toEqual(['svärdshand fot', 'syn bra']);
   });
 
   it('leave out the stats and hit locations the campaign does not have', () => {

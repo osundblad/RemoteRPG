@@ -123,7 +123,7 @@ public class CampaignStats {
         } catch (IllegalArgumentException e) {
             throw Errors.badRequest(e.getMessage());
         }
-        // what formulas read: the stats and the sheet fields
+        // what formulas read: the stats and the attributes
         Set<String> readable = new HashSet<>(abbreviations);
         readable.addAll(SheetFields.keys(fields));
         List<UUID> tablesProjects = request.derivedValues() == null

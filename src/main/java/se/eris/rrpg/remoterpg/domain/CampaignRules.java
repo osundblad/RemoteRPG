@@ -28,8 +28,8 @@ import java.util.UUID;
  *                             of tables with the same name the one of the project highest up counts (default none)
  * @param hitRollsInLog        a hit location rolled with the roll button of the hit point figure is rolled in the
  *                             campaign's dice log, for all to see; when not, only in the figure (default true)
- * @param fields               what each sheet can say besides its stats, such as a race: formulas read a sheet's
- *                             value by the field's key ({@code $ras}) (default none)
+ * @param fields               the attributes, what each sheet can say besides its stats, such as a race: formulas read a
+ *                             sheet's value by the attribute's key ({@code $ras}) (default none)
  * @param tokenSnap            where tokens may be put down, for everyone (default {@link TokenSnap#FREE})
  */
 @With

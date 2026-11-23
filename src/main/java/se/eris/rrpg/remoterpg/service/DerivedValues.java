@@ -4,6 +4,7 @@ import se.eris.rrpg.remoterpg.domain.CampaignStat;
 import se.eris.rrpg.remoterpg.domain.CharacterSheet;
 import se.eris.rrpg.remoterpg.domain.DerivedValue;
 import se.eris.rrpg.remoterpg.domain.GearEffects;
+import se.eris.rrpg.remoterpg.domain.SheetField;
 import se.eris.rrpg.remoterpg.domain.SheetGear;
 import se.eris.rrpg.remoterpg.dto.CharacterSheetDto;
 import se.eris.rrpg.remoterpg.generator.ValidatingVariableContext;
@@ -94,8 +95,8 @@ public final class DerivedValues {
 
     /** Without tables: a formula that rolls one gets an error. */
     public static List<CharacterSheetDto.Value> of(List<DerivedValue> derived, List<CampaignStat> stats,
-                                                   CharacterSheet sheet) {
-        return of(derived, stats, sheet, () -> {
+                                                   List<SheetField> fields, CharacterSheet sheet) {
+        return of(derived, stats, fields, sheet, () -> {
             throw new IllegalArgumentException("The campaign has no tables project");
         });
     }
@@ -107,21 +108,22 @@ public final class DerivedValues {
      *               {@link IllegalArgumentException} when there are none
      */
     public static List<CharacterSheetDto.Value> of(List<DerivedValue> derived, List<CampaignStat> stats,
-                                                   CharacterSheet sheet, Supplier<List<Table>> tables) {
-        return of(derived, stats, sheet, tables, new RollBudget.Output());
+                                                   List<SheetField> fields, CharacterSheet sheet,
+                                                   Supplier<List<Table>> tables) {
+        return of(derived, stats, fields, sheet, tables, new RollBudget.Output());
     }
 
     /**
-     * {@link #of(List, List, CharacterSheet, Supplier)} with every roll the sheet's values make sharing {@code output}
+     * {@link #of(List, List, List, CharacterSheet, Supplier)} with every roll the sheet's values make sharing {@code output}
      * (another time limit or clock, for tests).
      */
     static List<CharacterSheetDto.Value> of(List<DerivedValue> derived, List<CampaignStat> stats,
-                                            CharacterSheet sheet, Supplier<List<Table>> tables,
-                                            RollBudget.Output output) {
+                                            List<SheetField> fields, CharacterSheet sheet,
+                                            Supplier<List<Table>> tables, RollBudget.Output output) {
         if (derived.isEmpty()) {
             return List.of();
         }
-        VariableContext variables = variables(stats, sheet);
+        VariableContext variables = variables(stats, fields, sheet);
         DiceExpression.TableRoller roller = roller(memoized(tables), output);
         List<CharacterSheetDto.Value> values = new ArrayList<>(derived.size());
         for (DerivedValue d : derived) {
@@ -200,10 +202,10 @@ public final class DerivedValues {
     }
 
     /**
-     * The sheet's stats by abbreviation as it shows them now, and its field values by key as text; stats and fields it
-     * has no value for are not set.
+     * The sheet's stats by abbreviation as it shows them now, and the values of its attributes ({@code fields}) by key,
+     * as numbers for those that hold numbers, else as text; stats and attributes it has no value for are not set.
      */
-    static VariableContext variables(List<CampaignStat> stats, CharacterSheet sheet) {
+    static VariableContext variables(List<CampaignStat> stats, List<SheetField> fields, CharacterSheet sheet) {
         Map<UUID, Integer> gear = new HashMap<>();
         for (SheetGear g : sheet.getGear()) {
             if (g.active()) {
@@ -215,8 +217,11 @@ public final class DerivedValues {
         Map<UUID, String> abbreviations = new HashMap<>();
         stats.forEach(s -> abbreviations.put(s.getId(), s.getAbbreviation()));
         VariableContext variables = VariableContext.newInstance();
-        // the sheet's field values as text, by the field's key ($ras); a field without a value is not set
-        sheet.getData().fields().forEach(variables::put);
+        Set<String> numbers = new HashSet<>();
+        fields.stream().filter(SheetField::holdsNumbers).forEach(f -> numbers.add(f.key()));
+        // a number as one, or $INT + $syn would join them as text
+        sheet.getData().fields().forEach((key, value) -> variables.put(key,
+                numbers.contains(key) && SheetField.isNumber(value) ? (Object) Double.parseDouble(value) : value));
         for (CharacterSheet.StatValue v : sheet.getStats()) {
             String abbreviation = abbreviations.get(v.getStatId());
             if (abbreviation != null) {
@@ -237,7 +242,7 @@ public final class DerivedValues {
 
     /**
      * Checks the campaign's derived values against the names their formulas may read (its stats' abbreviations and its
-     * sheet fields' keys) and the names of the tables they may roll on (null: no tables project).
+     * attributes' keys) and the names of the tables they may roll on (null: no tables project).
      *
      * @throws IllegalArgumentException with what is wrong
      */
@@ -282,7 +287,7 @@ public final class DerivedValues {
             // read with a fallback ($ras ?? ''): it need not be set, but a name no sheet has is still a mistake
             for (String variable : context.optionalVariables()) {
                 if (!abbreviations.contains(variable)) {
-                    throw new IllegalArgumentException("%s: there is no stat or field %s".formatted(name, variable));
+                    throw new IllegalArgumentException("%s: there is no stat or attribute %s".formatted(name, variable));
                 }
             }
         }

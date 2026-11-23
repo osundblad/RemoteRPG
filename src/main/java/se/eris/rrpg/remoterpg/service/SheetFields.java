@@ -12,14 +12,14 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * The campaign's sheet fields (see {@link SheetField}): checking the GM's list, and which of a sheet's values it
- * keeps. A value is kept under its field's key, and a choice as the campaign writes it, both matched without regard to
- * case; anything else (an unknown field, a value that is not one of the choices, too long) is left out, as an unknown
- * stat is.
+ * The campaign's attributes (see {@link SheetField}): checking the GM's list, and which of a sheet's values it keeps. A
+ * value is kept under its attribute's key, and a choice as the campaign writes it, both matched without regard to case
+ * (a number's by value); anything else (an unknown attribute, a value that is not one of the choices or not a number,
+ * too long) is left out, as an unknown stat is.
  */
 public final class SheetFields {
 
-    public static final int MAX_FIELDS = 10;
+    public static final int MAX_FIELDS = 30;
     public static final int MAX_KEY = 20;
     public static final int MAX_LABEL = 40;
     public static final int MAX_CHOICES = 30;
@@ -37,7 +37,7 @@ public final class SheetFields {
      */
     public static List<SheetField> checked(List<SheetField> fields, Set<String> abbreviations) {
         if (fields.size() > MAX_FIELDS) {
-            throw new IllegalArgumentException("A campaign can have at most " + MAX_FIELDS + " sheet fields");
+            throw new IllegalArgumentException("A campaign can have at most " + MAX_FIELDS + " attributes");
         }
         Set<String> stats = new HashSet<>();
         abbreviations.forEach(a -> stats.add(a.strip().toLowerCase(Locale.ROOT)));
@@ -46,15 +46,15 @@ public final class SheetFields {
         for (SheetField field : fields) {
             String key = field == null || field.key() == null ? "" : field.key().strip();
             if (!key.matches(EvaluatableString.VARIABLE_NAME) || key.length() > MAX_KEY) {
-                throw new IllegalArgumentException(("A sheet field's key is a letter, then letters, digits and _, at"
+                throw new IllegalArgumentException(("An attribute's key is a letter, then letters, digits and _, at"
                         + " most %d characters, not '%s'").formatted(MAX_KEY, key));
             }
             String lower = key.toLowerCase(Locale.ROOT);
             if (!keys.add(lower)) {
-                throw new IllegalArgumentException("There are two sheet fields called " + key);
+                throw new IllegalArgumentException("There are two attributes called " + key);
             }
             if (stats.contains(lower)) {
-                throw new IllegalArgumentException("The sheet field %s has the name of a stat".formatted(key));
+                throw new IllegalArgumentException("The attribute %s has the name of a stat".formatted(key));
             }
             String label = field.label() == null || field.label().isBlank() ? null : field.label().strip();
             if (label != null && label.length() > MAX_LABEL) {
@@ -63,7 +63,6 @@ public final class SheetFields {
             if (field.choices().size() > MAX_CHOICES) {
                 throw new IllegalArgumentException("%s: at most %d choices".formatted(key, MAX_CHOICES));
             }
-            Set<String> seen = new HashSet<>();
             List<String> choices = new ArrayList<>();
             for (String choice : field.choices()) {
                 String c = choice == null ? "" : choice.strip();
@@ -71,17 +70,20 @@ public final class SheetFields {
                     throw new IllegalArgumentException(
                             "%s: a choice is 1 to %d characters".formatted(key, MAX_VALUE));
                 }
-                if (!seen.add(c.toLowerCase(Locale.ROOT))) {
+                if (field.holdsNumbers() && !SheetField.isNumber(c)) {
+                    throw new IllegalArgumentException("%s: the choice %s is not a number".formatted(key, c));
+                }
+                if (choices.stream().anyMatch(other -> field.sameValue(other, c))) {
                     throw new IllegalArgumentException("%s: %s is a choice twice".formatted(key, c));
                 }
                 choices.add(c);
             }
-            checked.add(new SheetField(key, label, choices));
+            checked.add(new SheetField(key, label, choices, field.type()));
         }
         return List.copyOf(checked);
     }
 
-    /** The keys of the fields, which formulas read beside the stats. */
+    /** The keys of the attributes, which formulas read beside the stats. */
     public static Set<String> keys(List<SheetField> fields) {
         Set<String> keys = new HashSet<>();
         fields.forEach(f -> keys.add(f.key()));
@@ -89,9 +91,9 @@ public final class SheetFields {
     }
 
     /**
-     * The values a sheet keeps of {@code values}: by the campaign's field (its key), trimmed, at most
-     * {@link #MAX_VALUE} characters, and one of the field's choices when it has any (as the campaign writes it); the
-     * rest, and empty values, are left out.
+     * The values a sheet keeps of {@code values}: by the campaign's attribute (its key), trimmed, at most
+     * {@link #MAX_VALUE} characters, a number (as written) when the attribute holds those, and one of its choices when
+     * it has any (as the campaign writes it); the rest, and empty values, are left out.
      */
     public static Map<String, String> kept(Map<String, String> values, List<SheetField> fields) {
         Map<String, String> kept = new LinkedHashMap<>();
@@ -109,10 +111,13 @@ public final class SheetFields {
             if (field == null || value.isEmpty() || value.length() > MAX_VALUE || kept.containsKey(field.key())) {
                 continue;
             }
+            if (field.holdsNumbers() && !SheetField.isNumber(value)) {
+                continue;
+            }
             if (field.choices().isEmpty()) {
                 kept.put(field.key(), value);
             } else {
-                field.choices().stream().filter(c -> c.equalsIgnoreCase(value)).findFirst()
+                field.choices().stream().filter(c -> field.sameValue(c, value)).findFirst()
                         .ifPresent(choice -> kept.put(field.key(), choice));
             }
         }

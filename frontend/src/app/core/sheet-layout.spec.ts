@@ -196,7 +196,7 @@ describe('sheet layouts', () => {
         'fields',
         'field:ras',
       ].map(partLabel),
-    ).toEqual(['Hit points', 'Lore', 'STR', 'Bonus', 'Total HP', 'Head', 'Fields', 'ras']);
+    ).toEqual(['Hit points', 'Lore', 'STR', 'Bonus', 'Total HP', 'Head', 'Attributes', 'ras']);
     expect(
       ['skills:Lore', 'stat:STR', 'value:B', 'hp:Head', 'gear', 'field:ras', 'fields'].map(
         sectionOf,

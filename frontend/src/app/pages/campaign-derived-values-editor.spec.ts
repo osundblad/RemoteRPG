@@ -100,6 +100,27 @@ describe('CampaignDerivedValuesEditor', () => {
     );
   });
 
+  it('saves a derived value in no section', async () => {
+    const { root, fixture, click } = createWith([
+      { name: 'Bonus', section: 'stats', formula: '$STR' },
+    ]);
+    const section = root.querySelector(
+      'select[aria-label="Derived value section"]',
+    ) as HTMLSelectElement;
+    expect([...section.options].at(-1)?.textContent?.trim()).toBe('None (not shown)');
+    section.value = 'none';
+    section.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    await click('Save');
+
+    expect(saveCampaignStats).toHaveBeenCalledWith(
+      [str, pow],
+      undefined,
+      [{ name: 'Bonus', section: 'none', formula: '$STR' }],
+      [],
+    );
+  });
+
   it('refuses two derived values of the same name, and reverts them', async () => {
     const { root, button, inputs, type, click } = create();
     for (let i = 0; i < 2; i++) {

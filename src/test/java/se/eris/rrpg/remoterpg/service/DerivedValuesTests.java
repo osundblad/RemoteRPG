@@ -7,6 +7,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import se.eris.rrpg.remoterpg.domain.CampaignStat;
 import se.eris.rrpg.remoterpg.domain.CharacterSheet;
 import se.eris.rrpg.remoterpg.domain.DerivedValue;
+import se.eris.rrpg.remoterpg.domain.SheetField;
 import se.eris.rrpg.remoterpg.domain.GearEffects;
 import se.eris.rrpg.remoterpg.dto.CharacterSheetDto;
 
@@ -44,7 +45,7 @@ class DerivedValuesTests {
     }
 
     private List<CharacterSheetDto.Value> of(CharacterSheet sheet, DerivedValue... derived) {
-        return DerivedValues.of(List.of(derived), stats, sheet);
+        return DerivedValues.of(List.of(derived), stats, List.of(), sheet);
     }
 
     @Nested
@@ -103,7 +104,7 @@ class DerivedValuesTests {
 
         @Test
         void noDerivedValuesGiveNone() {
-            assertThat(DerivedValues.of(List.of(), stats, sheet(1, 0, 1))).isEmpty();
+            assertThat(DerivedValues.of(List.of(), stats, List.of(), sheet(1, 0, 1))).isEmpty();
         }
     }
 
@@ -143,7 +144,7 @@ class DerivedValuesTests {
         }
 
         private List<CharacterSheetDto.Value> of(CharacterSheet sheet, String formula) {
-            return DerivedValues.of(List.of(derived("Skadebonus", formula)), stats, sheet, () -> tables);
+            return DerivedValues.of(List.of(derived("Skadebonus", formula)), stats, List.of(), sheet, () -> tables);
         }
 
         @ParameterizedTest(name = "STY {0} + STO {1} gives [{2}]")
@@ -173,7 +174,7 @@ class DerivedValuesTests {
                 delimiter = '|')
         void theBundledSkadebonus(int styValue, int stoValue, String expected) throws Exception {
             assertThat(DerivedValues.of(List.of(derived("Skadebonus", bundledFormula(DRAKAR, "skadebonus"))),
-                    stats, sheet(styValue, 0, stoValue), () -> bundledTable(DRAKAR, "skadebonus")).getFirst().value())
+                    stats, List.of(), sheet(styValue, 0, stoValue), () -> bundledTable(DRAKAR, "skadebonus")).getFirst().value())
                     .isEqualTo(expected);
         }
 
@@ -197,7 +198,7 @@ class DerivedValuesTests {
             }
 
             assertThat(DerivedValues.of(List.of(derived("Förflyttning", bundledFormula(DRAKAR, "förflyttning"))),
-                    List.of(smi, fys, sto), sheet, () -> bundledTable(DRAKAR, "förflyttning")).getFirst().value())
+                    List.of(smi, fys, sto), List.of(), sheet, () -> bundledTable(DRAKAR, "förflyttning")).getFirst().value())
                     .isEqualTo(expected);
         }
 
@@ -263,6 +264,31 @@ class DerivedValuesTests {
             assertThat(of(none, "$ras").getFirst().error()).contains("ras");
         }
 
+        @ParameterizedTest(name = "syn {0}: {1} gives {2}")
+        @CsvSource(value = {"+2|$STY + $syn|15", "-3|$STY + $syn|10", "1.5|$syn * 2|3", "+2|$syn ?? 0|2",
+                "|$STY + ($syn ?? 0)|13", "+2|$syn == 2 ? 'sharp' : 'dull'|sharp",
+                "+2|$[rörlig value=$syn + 3]|7"}, delimiter = '|')
+        void aNumberAttributeIsANumber(String syn, String formula, String expected) {
+            SheetField number = new SheetField("syn", null, null, SheetField.Type.NUMBER);
+            CharacterSheet sheet = sheet(13, 0, 13);
+            if (syn != null) {
+                sheet.setData(se.eris.rrpg.remoterpg.domain.SheetData.EMPTY.withFields(java.util.Map.of("syn", syn)));
+            }
+
+            assertThat(DerivedValues.of(List.of(derived("Syn", formula)), stats, List.of(number), sheet, () -> tables)
+                    .getFirst().value()).isEqualTo(expected);
+        }
+
+        @Test
+        void aTextAttributeOfDigitsIsText() {
+            CharacterSheet sheet = sheet(13, 0, 13);
+            sheet.setData(se.eris.rrpg.remoterpg.domain.SheetData.EMPTY.withFields(java.util.Map.of("syn", "+2")));
+
+            assertThat(DerivedValues.of(List.of(derived("Syn", "$STY + $syn")), stats,
+                    List.of(new SheetField("syn", null, null)), sheet, () -> tables).getFirst().value())
+                    .isEqualTo("13+2");
+        }
+
         @Test
         void aTableThatRollsDiceIsAnError() {
             assertThat(of(sheet(13, 0, 13), "$[slump]").getFirst().error()).isEqualTo("A derived value cannot roll dice");
@@ -283,10 +309,10 @@ class DerivedValuesTests {
                     .mapToObj(i -> "v" + i + "=" + i).collect(java.util.stream.Collectors.joining(", ")) + "]";
             java.util.concurrent.atomic.AtomicLong clock = new java.util.concurrent.atomic.AtomicLong();
 
-            List<CharacterSheetDto.Value> stopped = DerivedValues.of(List.of(derived("B", manyVariables)), stats,
+            List<CharacterSheetDto.Value> stopped = DerivedValues.of(List.of(derived("B", manyVariables)), stats, List.of(),
                     sheet(1, 0, 1), () -> tables, new se.eris.rrpg.remoterpg.generator.engine.RollBudget.Output(
                             java.time.Duration.ofNanos(10), clock::incrementAndGet));
-            List<CharacterSheetDto.Value> inTime = DerivedValues.of(List.of(derived("B", manyVariables)), stats,
+            List<CharacterSheetDto.Value> inTime = DerivedValues.of(List.of(derived("B", manyVariables)), stats, List.of(),
                     sheet(1, 0, 1), () -> tables, new se.eris.rrpg.remoterpg.generator.engine.RollBudget.Output(
                             java.time.Duration.ofNanos(1_000), clock::incrementAndGet));
 
@@ -297,7 +323,7 @@ class DerivedValuesTests {
 
         @Test
         void withoutTablesARollIsAnError() {
-            assertThat(DerivedValues.of(List.of(derived("B", "$[skadebonus value=1]")), stats, sheet(1, 0, 1))
+            assertThat(DerivedValues.of(List.of(derived("B", "$[skadebonus value=1]")), stats, List.of(), sheet(1, 0, 1))
                     .getFirst().error()).isEqualTo("The campaign has no tables project");
         }
 
@@ -305,12 +331,12 @@ class DerivedValuesTests {
         void theTablesAreOnlyAskedForWhenAFormulaRollsOne() {
             int[] asked = {0};
             DerivedValues.of(List.of(derived("A", "$STY"), derived("B", "$[skadebonus value=$STY]"),
-                    derived("C", "$[skadebonus value=$STO]")), stats, sheet(10, 0, 10), () -> {
+                    derived("C", "$[skadebonus value=$STO]")), stats, List.of(), sheet(10, 0, 10), () -> {
                 asked[0]++;
                 return tables;
             });
             assertThat(asked[0]).isEqualTo(1);
-            DerivedValues.of(List.of(derived("A", "$STY")), stats, sheet(10, 0, 10), () -> {
+            DerivedValues.of(List.of(derived("A", "$STY")), stats, List.of(), sheet(10, 0, 10), () -> {
                 throw new AssertionError("not asked");
             });
         }
@@ -337,7 +363,7 @@ class DerivedValuesTests {
             DerivedValues.validate(List.of(derived("A", "$ras"), derived("B", "$ras ?? 'Människa'"),
                     derived("C", "$[skadebonus value=$STY, ras=$ras ?? '']")), readable, Set.of("skadebonus"));
             assertThatThrownBy(() -> DerivedValues.validate(List.of(derived("D", "$rsa ?? ''")), readable, null))
-                    .hasMessage("D: there is no stat or field rsa");
+                    .hasMessage("D: there is no stat or attribute rsa");
         }
     }
 
@@ -349,13 +375,14 @@ class DerivedValuesTests {
         @Test
         void goodValuesPass() {
             DerivedValues.validate(List.of(derived("Skadebonus", SKADEBONUS),
-                    new DerivedValue("Half STO", "stats", "1 / $STO")), abbreviations);
+                    new DerivedValue("Half STO", "stats", "1 / $STO"),
+                    new DerivedValue("Hidden", DerivedValue.NO_SECTION, "$STO")), abbreviations);
         }
 
         @ParameterizedTest(name = "{0}")
         @CsvSource(value = {
                 "no name|| weapons|$STY|Every derived value needs a name",
-                "bad section|A|armor|$STY|the section is one of stats, skills, hp, gear, weapons, not armor",
+                "bad section|A|armor|$STY|the section is one of stats, skills, hp, gear, weapons, none, not armor",
                 "no formula|A|weapons| |A needs a formula",
                 "bad formula|A|weapons|$STY +|A: ",
                 "unknown stat|A|weapons|$STY + $KAR|A: there is no stat KAR",
@@ -396,6 +423,7 @@ class DerivedValuesTests {
         private final List<CharacterSheetDto.Value> values = List.of(
                 new CharacterSheetDto.Value("skadebonus", "weapons", "+T4", null),
                 new CharacterSheetDto.Value("Förflyttning", "stats", "10", null),
+                new CharacterSheetDto.Value("dold", "none", "+T6", null),
                 new CharacterSheetDto.Value("ingen", "weapons", "", null),
                 new CharacterSheetDto.Value("trasig", "weapons", null, "There is no stat STY"),
                 new CharacterSheetDto.Value("dollar", "weapons", "$1\\", null));
@@ -403,6 +431,7 @@ class DerivedValuesTests {
         @ParameterizedTest
         @CsvSource(delimiter = '|', quoteCharacter = '"', value = {
                 "1T8+2{skadebonus}                  | 1T8+2+T4",
+                "1T8+2{dold}                        | 1T8+2+T6",
                 "1T8+2{ingen}                       | 1T8+2",
                 "{ SKADEBONUS } och {förflyttning}  | +T4 och 10",
                 "1T8{okänd}                         | 1T8{okänd}",

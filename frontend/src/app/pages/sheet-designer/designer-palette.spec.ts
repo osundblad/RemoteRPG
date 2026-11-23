@@ -38,7 +38,7 @@ describe('DesignerPalette', () => {
     expect(paletteOf(catalog).map((g) => [g.heading, g.items.map((i) => i.label)])).toEqual([
       [
         'Sections',
-        ['Fields', 'Description', 'Stats', 'Skills', 'Hit points', 'Gear/Effects', 'Weapons'],
+        ['Attributes', 'Description', 'Stats', 'Skills', 'Hit points', 'Gear/Effects', 'Weapons'],
       ],
       ['Skill groups', ['Combat']],
       ['Stats', ['STR']],
@@ -64,12 +64,12 @@ describe('DesignerPalette', () => {
     expect(new Set(made.map((n) => n.id)).size).toBe(4);
   });
 
-  it("offers the campaign's sheet fields one by one, with their labels", () => {
+  it("offers the campaign's attributes one by one, with their labels", () => {
     const groups = paletteOf({
       ...catalog,
       fields: [{ key: 'ras', label: 'Ras' }, { key: 'titel' }],
     });
-    const fields = groups.find((g) => g.heading === 'Fields')!;
+    const fields = groups.find((g) => g.heading === 'Attributes')!;
     expect(fields.items.map((i) => [i.label, i.part, i.hint])).toEqual([
       ['ras', 'field:ras', 'Ras'],
       ['titel', 'field:titel', undefined],

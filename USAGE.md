@@ -186,8 +186,8 @@ and **Panel** choose which layout is designed (each at the width it has on the b
 sheet's layout until something is changed there, and **Follow the full sheet** goes back to that. The page has three
 columns:
 
-- **Components** (left): the sheet's sections (Fields, Description, Stats, Skills, Hit points, Gear/Effects, Weapons),
-  the skill groups, each stat, derived value, hit point row and sheet field on its own, texts (**Heading**, **Label**,
+- **Components** (left): the sheet's sections (Attributes, Description, Stats, Skills, Hit points, Gear/Effects, Weapons),
+  the skill groups, each stat, derived value, hit point row and attribute on its own, texts (**Heading**, **Label**,
   **Note**), presets (**Two columns**, **Three columns**, **Wide and narrow** (2 + 1), **Narrow and wide** (1 + 2),
   **Framed box**, **Stats beside weapons**, **Hit points beside gear**), and **Row box**, **Column box**, **Spacer**
   and **Divider**. Drag one onto the sheet, or double-click it (or press Enter) to put it after the chosen component
@@ -206,10 +206,10 @@ columns:
   the middle of a box to put it in that box; a bar or a tint shows where it goes. Click a component to choose it
   (Shift- or Ctrl-click to choose several). The chosen one has a handle on its right edge and one at the bottom: drag
   them for a fixed width or height, double-click them to go back to filling the room, or to the content's height.
-- **Attributes** (right), for the chosen component:
+- **Properties** (right), for the chosen component:
   - **Width**: **Fill** (as wide as its place, the usual), **As its content**, or **Fixed** pixels. In a row,
     **Weight** shares out the row's room among the parts that fill it (2 is as wide as two of 1 and the gap between
-    them, so a row of 2 + 1 lines up with a row of 1 + 1 + 1 below it; the Attributes say the share, e.g. *2 of the
+    them, so a row of 2 + 1 lines up with a row of 1 + 1 + 1 below it; the Properties say the share, e.g. *2 of the
     row's 3 shares (67%)*), and **Wraps below**
     is how narrow a part gets before the row puts it on the next line (220 pixels unless set), which keeps the narrow
     Sheet section working.
@@ -224,7 +224,7 @@ columns:
   - A text: its **Style** and its words.
 
 Several components in the same box are put in a box of their own with **Group in box** (Ctrl+G), which goes the
-same way, so nothing moves; then give that box its attributes. The toolbar and the keys: **Undo** (Ctrl+Z), **Redo**
+same way, so nothing moves; then give that box its properties. The toolbar and the keys: **Undo** (Ctrl+Z), **Redo**
 (Ctrl+Shift+Z or Ctrl+Y), **Group in box**, **Ungroup** (Ctrl+Shift+G), **Duplicate** (Ctrl+D, texts, spacers,
 dividers and boxes of them), **Delete** (Delete), Alt+arrow keys to move the chosen component in its box (and out of
 it at either end), Escape to choose nothing. **Save** keeps the layout for everybody, **Revert** goes back to what is
@@ -248,7 +248,7 @@ How the sheets show it:
 
 - A row puts its components side by side and wraps them when they do not fit, so the narrow Sheet section shows them
   one below the other and the sheet window side by side.
-- A stat, derived value, hit point row or sheet field placed on its own is no longer shown in its section, and neither
+- A stat, derived value, hit point row or attribute placed on its own is no longer shown in its section, and neither
   are the skills of a skill group placed on its own; a section left with nothing is not shown. Heal stays with Hit
   points.
 - Whatever the layout leaves out is shown below it, in the usual order, so nothing is ever hidden: a section deleted
@@ -275,9 +275,9 @@ sheet layout:
   - row: [stat:STR, "value:Damage bonus", hp:Head, spacer]
 ```
 
-A part is a section's name (`description`, `stats`, `skills`, `hit points`, `gear`, `weapons`), a skill group's name
-(`skills:` and the name for a group called like a section), or one stat, derived value or hit point row
-(`stat:STR`, `value:Damage bonus`, `hp:total`, `hp:Head`), with its options when it has any: `columns`, the stats'
+A part is a section's name (`attributes`, `description`, `stats`, `skills`, `hit points`, `gear`, `weapons`), a skill group's name
+(`skills:` and the name for a group called like a section), or one stat, derived value, hit point row
+or attribute (`stat:STR`, `value:Damage bonus`, `hp:total`, `hp:Head`, `attribute:ras`), with its options when it has any: `columns`, the stats'
 `order` (abbreviations; those not in it come after them) and `hide title: true`. Any component can have `width`
 (`content` or pixels such as `240px`), `weight`, `min width` and `height` (`fill` or pixels). A box is its `row:` or
 `column:` list with its `name`, `title`, `frame` (`line`, `filled`), `gap` (`none`, `small`, `large`), `align` (`center`,
@@ -287,31 +287,48 @@ without a `sheet panel layout` the panel shows the full sheet's.
 
 Rules files start with `version: 1`: a file from a newer version of RemoteRPG is refused rather than read wrongly.
 
-### Sheet fields (GM)
+### Attributes (GM)
 
-A campaign can give every PC/NPC sheet fields besides its stats, such as a race. On the **Campaign** page, open
-**Sheet fields** (it has its own Save), **Add field** and give it a **key**, what formulas read it as (a letter, then
-letters, digits and `_`, and not a stat's abbreviation), a **label** for the sheet, and its **choices**, one per line;
-without choices a sheet takes any short text (up to 40 characters). In the rules file:
+A campaign can give every PC/NPC sheet attributes besides its stats, such as a race, the sword hand or how well it sees.
+On the **Campaign** page, open **Attributes** (it has its own Save), **Add attribute** and give it a **key**, what
+formulas read it as (a letter, then letters, digits and `_`, and not a stat's abbreviation), a **label** for the sheet,
+whether it is **Text** or a **Number**, and its **allowed values**, one per line; without them a sheet takes any short
+text (up to 40 characters) or any number. A campaign has at most 30. In the rules file (text unless it says
+`type: number`):
 
 ```yaml
-fields:
+attributes:
   ras:
     label: Ras
     choices: [Alv, Anka, Dvärg, Halvlängdsman, Människa]
+  svärdshand:
+    choices: [höger, vänster, dubbelhänt, ambidextriös]
+  syn:
+    type: number
 ```
 
-A sheet's value is set in **Edit sheet** (a list of the choices, or a text field) and shown in the **Fields** section
-of the sheet, or where the [sheet layout](#sheet-layout-gm) places it on its own (`field:ras`). Sheet files have them
-under `fields:`; a key the campaign does not have, or a value that is not one of the choices, is left out (and comes
-back when the campaign gets the field or the choice again). Formulas read a sheet's value as text by the key: `$ras`,
-or `$ras ?? ''` for a sheet without one (see below). Fields go with the rules file and the campaign archive.
+A sheet's value is set in **Edit sheet** (a list of the allowed values, or a text field) and shown in the **Attributes**
+section of the sheet, or where the [sheet layout](#sheet-layout-gm) places it on its own (`attribute:ras`). Sheet files
+have them under `attributes:`:
+
+```yaml
+attributes:
+  svärdshand: höger
+  syn: +2
+```
+
+A number is kept and shown as it is written (`+2`, `-1.5`). A key the campaign does not have, a value that is not one of
+those allowed, or not a number where one is wanted, is left out (and comes back when the campaign allows it again).
+Allowed values match ignoring case, numbers by value (`2` is `+2`), and are kept as the campaign writes them. Formulas
+read a sheet's value by the key, text as text (`$ras`) and a number as a number (`$INT + $syn`), or with a fallback for
+sheets without one: `$ras ?? ''`, `$INT + ($syn ?? 0)` (see below). Attributes go with the rules file and the campaign
+archive. Attributes were called sheet fields before: files with `fields:`, `fields` and `field:ras` are still read.
 
 ### Derived values (GM)
 
 A campaign can give every PC/NPC sheet values worked out from its stats, such as a damage bonus. On the **Campaign**
 page, open **Derived values** (it has its own Save; leaving the page with a section unsaved asks first), **Add derived value** and give it a name, the sheet section it
-is shown at the end of (stats, skills, hit points, gear or weapons) and a formula. The formula reads the stats by
+is shown at the end of (stats, skills, hit points, gear, weapons, or **None**) and a formula. The formula reads the stats by
 abbreviation (case-sensitive), with `+ - * /`, `floor`, `min`, `max`, … and `cond ? a : b` to choose:
 
 ```yaml
@@ -333,8 +350,8 @@ formula: "text($[skadebonus value=$STY+$STO])"
 
 `$[table.attribute]` gives an attribute of the roll instead, and a result that is a number counts as one
 (`$[bonus] + 1`), so `+1` would show as `1`. Inside `text(...)` the results stay as they are written: skadebonus keeps
-its sign, and `text($[a] + $[b])` joins two results rather than adding them. A formula reads the [sheet fields](#sheet-fields-gm) too, by key, as text: `$ras == 'Alv'`. A sheet
-without a value for a field has no such variable, so give a fallback with `??`: `$ras ?? 'Människa'` is the race, or
+its sign, and `text($[a] + $[b])` joins two results rather than adding them. A formula reads the [attributes](#attributes-gm) too, by key: `$ras == 'Alv'`. A sheet
+without a value for an attribute has no such variable, so give a fallback with `??`: `$ras ?? 'Människa'` is the race, or
 Människa when the sheet has none. Drakar & Demoner's movement passes the race on to its table this way:
 `$[förflyttning value=$SMI+$FYS+$STO, ras=$ras ?? '']`.
 
@@ -344,6 +361,10 @@ or a table of one row, rolls none), so a sheet shows the same value every time. 
 reads shows `–`; rest the pointer on it to see why. Derived values go with the campaign settings file and the
 campaign archive; the tables projects do not (add them again after importing an archive). Changing a table of one
 of the projects sends the sheets, and the weapons their tokens show, again with the new values.
+
+A derived value whose section is **None** (`section: none`) is shown in no section. It is still worked out: text can use
+it by `{name}` (see below), and a sheet layout that places it on its own shows it. It is left off the sheet, not kept
+secret from the players.
 
 Text on a sheet can use a derived value with `{name}`: a weapon's damage, the name of a skill, weapon or piece of
 gear, or the description. The sheet shows that character's value in its place, worked out each time it is shown, so

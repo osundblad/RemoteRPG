@@ -1,7 +1,8 @@
 import { SheetLayout, SheetLayoutBox, SheetLayoutNode } from './models';
-import { groupOfPart, MAX_LAYOUT_DEPTH, MAX_LAYOUT_TEXT } from './sheet-layout';
+import { fieldOfPart, groupOfPart, MAX_LAYOUT_DEPTH, MAX_LAYOUT_TEXT } from './sheet-layout';
 import {
   ALIGNS,
+  ATTRIBUTE_PREFIX,
   FILE_NAMES,
   fixedSize,
   FRAMES,
@@ -41,9 +42,10 @@ const PART_OPTION_KEYS = ['columns', 'order', 'hide title', ...LAYOUT_KEYS];
  *   - row: [stat:STR, "value:Damage bonus", hp:Head, spacer]
  * </pre>
  *
- * A part is a section's name (description, stats, skills, hit points, gear, weapons), a skill group's name
- * ({@code skills:} and the name for a group called like a section or a component), or one stat, derived value or hit
- * point row ({@code stat:STR}, {@code value:Damage bonus}, {@code hp:total}, {@code hp:Head}), with its options when it
+ * A part is a section's name (attributes, description, stats, skills, hit points, gear, weapons), a skill group's name
+ * ({@code skills:} and the name for a group called like a section or a component), or one stat, derived value, hit
+ * point row or attribute ({@code stat:STR}, {@code value:Damage bonus}, {@code hp:total}, {@code hp:Head},
+ * {@code attribute:ras}), with its options when it
  * has any: {@code columns} and the stats' {@code order}, and {@code hide title}. Any component has {@code width}
  * ({@code content} or pixels; filling is left out), {@code weight}, {@code min width} and {@code height}
  * ({@code fill} or pixels). A box is its {@code row} or {@code column} list with its {@code name} (for the designer's
@@ -84,6 +86,10 @@ function entryOf(node: SheetLayoutNode): unknown {
 }
 
 function partName(part: string): string {
+  const attribute = fieldOfPart(part);
+  if (attribute !== null) {
+    return ATTRIBUTE_PREFIX + attribute;
+  }
   const group = groupOfPart(part);
   if (group === null) {
     return FILE_NAMES[part] ?? part;
