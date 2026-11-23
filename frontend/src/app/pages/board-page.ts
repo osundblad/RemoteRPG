@@ -250,6 +250,7 @@ interface SheetSource {
         (objectsMoved)="commands.moveObjects($event)"
         (strokeDrawn)="commands.addStroke($event)"
         (strokeErased)="commands.eraseStroke($event)"
+        (strokePartsErased)="commands.eraseAlong($event)"
         (wallDrawn)="commands.addWall($event, tools.wallColor())"
         (wallsDrawn)="commands.addWalls($event.kind, $event.segments, tools.wallColor())"
         (doorToggled)="wallCommands.toggleDoor($event)"

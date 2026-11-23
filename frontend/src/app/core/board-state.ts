@@ -53,6 +53,14 @@ function upsert<T extends { id: string }>(list: readonly T[], item: T): T[] {
   return copy;
 }
 
+/** The drawings with {@code left}, what is left of the one with this id, in its place (at the end, if it is not there). */
+function split(strokes: readonly Stroke[], id: string | null, left: readonly Stroke[]): Stroke[] {
+  const index = strokes.findIndex((s) => s.id === id);
+  return index === -1
+    ? left.reduce<Stroke[]>((all, piece) => upsert(all, piece), [...strokes])
+    : [...strokes.slice(0, index), ...left, ...strokes.slice(index + 1)];
+}
+
 /** Objects in drawing order, the bottom one first; equal stack orders keep their current order. */
 function stacked(objects: MapObject[]): MapObject[] {
   return objects.sort((a, b) => a.stackOrder - b.stackOrder);
@@ -266,6 +274,8 @@ function applyMapContentEvent(map: MapState, event: BoardEvent): MapState {
       return event.stroke ? { ...map, strokes: upsert<Stroke>(map.strokes, event.stroke) } : map;
     case 'STROKE_ERASED':
       return { ...map, strokes: map.strokes.filter((s) => s.id !== event.strokeId) };
+    case 'STROKE_SPLIT':
+      return { ...map, strokes: split(map.strokes, event.strokeId, event.strokes ?? []) };
     case 'STROKES_CLEARED':
       return { ...map, strokes: [] };
     case 'PLAYER_STROKES_CLEARED':

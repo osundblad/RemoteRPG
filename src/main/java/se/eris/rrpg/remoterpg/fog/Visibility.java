@@ -264,27 +264,13 @@ public final class Visibility {
 
     /** The part of the segment within the circle, or null if none of it is. */
     private static Segment insideCircle(Segment s, double cx, double cy, double radius) {
-        double dx = s.x2() - s.x1();
-        double dy = s.y2() - s.y1();
-        double fx = s.x1() - cx;
-        double fy = s.y1() - cy;
-        double a = dx * dx + dy * dy;
-        double b = 2 * (fx * dx + fy * dy);
-        double c = fx * fx + fy * fy - radius * radius;
-        if (a == 0) {
-            return c <= 0 ? s : null;
-        }
-        double discriminant = b * b - 4 * a * c;
-        if (discriminant < 0) {
+        double[] stretch = s.insideCircle(cx, cy, radius);
+        if (stretch == null) {
             return null;
         }
-        double root = Math.sqrt(discriminant);
-        double from = Math.max(0, (-b - root) / (2 * a));
-        double to = Math.min(1, (-b + root) / (2 * a));
-        if (from > to) {
-            return null;
-        }
-        return new Segment(s.x1() + dx * from, s.y1() + dy * from, s.x1() + dx * to, s.y1() + dy * to);
+        double[] start = s.pointAt(stretch[0]);
+        double[] end = s.pointAt(stretch[1]);
+        return new Segment(start[0], start[1], end[0], end[1]);
     }
 
     /** Even-odd test of a point against a flat polygon. */

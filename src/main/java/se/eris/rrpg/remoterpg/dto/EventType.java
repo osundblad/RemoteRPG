@@ -7,6 +7,8 @@ public enum EventType {
     TOKEN_REMOVED,
     STROKE_ADDED,
     STROKE_ERASED,
+    /** A drawing was erased in part: what is left of it takes its place. */
+    STROKE_SPLIT,
     STROKES_CLEARED,
     PLAYER_STROKES_CLEARED,
     WALL_ADDED,

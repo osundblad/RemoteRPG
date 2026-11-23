@@ -59,6 +59,7 @@ export type BoardEventType =
   | 'TOKEN_REMOVED'
   | 'STROKE_ADDED'
   | 'STROKE_ERASED'
+  | 'STROKE_SPLIT'
   | 'STROKES_CLEARED'
   | 'PLAYER_STROKES_CLEARED'
   | 'WALL_ADDED'
@@ -122,6 +123,8 @@ export interface BoardEvent {
   settled: boolean;
   stroke: Stroke | null;
   strokeId: string | null;
+  /** Set for STROKE_SPLIT: what is left of the drawing {@code strokeId}, in its place. */
+  strokes?: Stroke[] | null;
   participant: Participant | null;
   /** Set for SETTINGS_CHANGED. */
   settings: SessionSettings | null;

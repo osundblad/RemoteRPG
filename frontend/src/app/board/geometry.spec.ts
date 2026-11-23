@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   circleSegments,
+  cutPolyline,
   distanceToPolyline,
   distanceToSegment,
   initials,
@@ -16,6 +17,86 @@ import {
 } from './geometry';
 
 describe('geometry', () => {
+  // The cases are those of the server's StrokePieces, which this mirrors.
+  describe('cutPolyline', () => {
+    const line = [0, 0, 100, 0];
+
+    function expectKept(points: number[], path: number[], reach: number, ...kept: number[][]) {
+      const cut = cutPolyline(points, path, reach);
+      expect(cut?.kept.map((piece) => piece.map((v) => +v.toFixed(6)))).toEqual(kept);
+    }
+
+    it('leaves both sides of a click in the middle, and tells what goes', () => {
+      expectKept(line, [50, 0], 10, [0, 0, 40, 0], [60, 0, 100, 0]);
+      expectKept(line, [50, 6], 10, [0, 0, 42, 0], [58, 0, 100, 0]);
+      expect(cutPolyline(line, [50, 0], 10)?.removed).toEqual([[40, 0, 60, 0]]);
+    });
+
+    it('shortens a line clicked at an end', () => {
+      expectKept(line, [0, 0], 10, [10, 0, 100, 0]);
+      expectKept(line, [100, 0], 10, [0, 0, 90, 0]);
+    });
+
+    it('takes what is within reach whole', () => {
+      expectKept(line, [50, 0], 60);
+      expectKept(line, [0, 0, 100, 0], 5);
+    });
+
+    it('leaves alone what it does not touch', () => {
+      expect(cutPolyline(line, [50, 11], 10)).toBeNull();
+      expect(cutPolyline(line, [50, 10], 10)).toBeNull(); // only grazed
+      expect(cutPolyline(line, [115, 0], 10)).toBeNull();
+      // Within the box around the path, but not near the path
+      expect(cutPolyline([90, 0, 100, 10], [0, 0, 100, 100], 5)).toBeNull();
+      expect(cutPolyline([], [0, 0], 10)).toBeNull();
+    });
+
+    it('takes a dot whole', () => {
+      expect(cutPolyline([50, 50], [57, 50], 10)).toEqual({ kept: [], removed: [[50, 50]] });
+      expectKept([50, 50], [0, 45, 100, 45], 10);
+      expect(cutPolyline([50, 50], [61, 50], 10)).toBeNull();
+      expectKept([50, 50, 50, 50], [57, 50], 10);
+    });
+
+    it('cuts between the points of a fast sweep', () => {
+      expectKept(line, [50, -200, 50, 200], 10, [0, 0, 40, 0], [60, 0, 100, 0]);
+      const half = +(10 * Math.SQRT2).toFixed(6);
+      expectKept(line, [-50, -100, 150, 100], 10, [0, 0, 50 - half, 0], [50 + half, 0, 100, 0]);
+    });
+
+    it('cuts one segment in several places', () => {
+      expectKept(
+        line,
+        [20, -50, 20, 50, 80, 50, 80, -50],
+        5,
+        [0, 0, 15, 0],
+        [25, 0, 75, 0],
+        [85, 0, 100, 0],
+      );
+    });
+
+    it('keeps the corners outside the cut', () => {
+      const bent = [0, 0, 100, 0, 100, 100];
+      expectKept(bent, [50, 0], 10, [0, 0, 40, 0], [60, 0, 100, 0, 100, 100]);
+      expectKept(bent, [100, 0], 10, [0, 0, 90, 0], [100, 10, 100, 100]);
+    });
+
+    it('does not break a line at points drawn twice', () => {
+      expectKept(
+        [0, 0, 20, 0, 20, 0, 100, 0],
+        [60, 0],
+        10,
+        [0, 0, 20, 0, 20, 0, 50, 0],
+        [70, 0, 100, 0],
+      );
+    });
+
+    it('takes crumbs too', () => {
+      expectKept(line, [10.5, 0], 10, [20.5, 0, 100, 0]);
+      expectKept(line, [11, 0], 10, [0, 0, 1, 0], [21, 0, 100, 0]);
+    });
+  });
+
   describe('circleSegments', () => {
     it('is a closed ring of segments on the circle', () => {
       const ring = circleSegments(100, 200, 140, 35);

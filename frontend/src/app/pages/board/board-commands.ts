@@ -1,5 +1,11 @@
 import { DestroyRef, inject, Injectable, signal } from '@angular/core';
-import { NoteMove, ObjectMove, StrokeDraft, TokenMove } from '../../board/board-canvas';
+import {
+  EraserSweep,
+  NoteMove,
+  ObjectMove,
+  StrokeDraft,
+  TokenMove,
+} from '../../board/board-canvas';
 import { freeSpots, Spot } from '../../board/free-spots';
 import {
   areaSpots,
@@ -464,6 +470,10 @@ export class BoardCommands {
 
   eraseStroke(strokeId: string): void {
     this.drawingCommands.eraseStroke(strokeId, this.undo.eraseUndoId());
+  }
+
+  eraseAlong(sweep: EraserSweep): void {
+    this.drawingCommands.eraseAlong(sweep.path, sweep.radius, this.undo.eraseUndoId());
   }
 
   eraseWall(wallId: string): void {

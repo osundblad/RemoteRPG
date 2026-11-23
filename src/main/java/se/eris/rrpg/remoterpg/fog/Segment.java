@@ -1,5 +1,35 @@
 package se.eris.rrpg.remoterpg.fog;
 
-/** A line segment that blocks vision. */
+/** A line segment: a wall that blocks vision, or a stretch of a line. */
 public record Segment(double x1, double y1, double x2, double y2) {
+
+    /** The point {@code t} of the way along it. */
+    public double[] pointAt(double t) {
+        return new double[]{x1 + (x2 - x1) * t, y1 + (y2 - y1) * t};
+    }
+
+    /**
+     * The stretch of it within the circle, as fractions along it: {@code [from, to]} with 0 at its start and 1 at its
+     * end; null if none of it is.
+     */
+    public double[] insideCircle(double cx, double cy, double radius) {
+        double dx = x2 - x1;
+        double dy = y2 - y1;
+        double fx = x1 - cx;
+        double fy = y1 - cy;
+        double a = dx * dx + dy * dy;
+        double b = 2 * (fx * dx + fy * dy);
+        double c = fx * fx + fy * fy - radius * radius;
+        if (a == 0) {
+            return c <= 0 ? new double[]{0, 1} : null;
+        }
+        double discriminant = b * b - 4 * a * c;
+        if (discriminant < 0) {
+            return null;
+        }
+        double root = Math.sqrt(discriminant);
+        double from = Math.max(0, (-b - root) / (2 * a));
+        double to = Math.min(1, (-b + root) / (2 * a));
+        return from > to ? null : new double[]{from, to};
+    }
 }

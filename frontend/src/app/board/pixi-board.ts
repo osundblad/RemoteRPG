@@ -245,6 +245,7 @@ export class PixiBoard {
     this.viewer.tool = tool;
     // An erase drag keeps reading the tool to know what to erase; releasing a held eraser must not hand it a pen.
     if (changed && this.mode === 'erase') {
+      this.eraser.finish();
       this.mode = 'none';
     }
     if (changed || !isChainTool(tool)) {
@@ -407,7 +408,7 @@ export class PixiBoard {
     }
     this.map.sync(state);
     this.strokes.sync(state);
-    this.eraser.draw();
+    this.eraser.strokesChanged();
     this.fog.sync(state);
     this.objects.sync(state, this.fog.mask, this.fog.picture, this.turning.id);
     if (this.walls.sync(state)) {
@@ -680,11 +681,13 @@ export class PixiBoard {
       );
     } else if (
       e.button === 0 &&
-      ((tool === 'eraser' && canDraw) || (tool === 'wall-eraser' && isGm))
+      (((tool === 'eraser' || tool === 'part-eraser') && canDraw) ||
+        (tool === 'wall-eraser' && isGm))
     ) {
       this.mode = 'erase';
       this.viewer.shiftHeld = e.shiftKey;
-      this.eraser.eraseAt(this.view.toBoard(e.global));
+      this.eraser.pointerOnBoard = this.view.toBoard(e.global);
+      this.eraser.press(this.eraser.pointerOnBoard);
     }
     this.requestRender();
   };
@@ -793,6 +796,8 @@ export class PixiBoard {
     }
     if (this.mode === 'draw') {
       this.strokes.finish();
+    } else if (this.mode === 'erase') {
+      this.eraser.finish();
     } else if (this.mode === 'drag') {
       this.tokens.endDrag();
     } else if (this.mode === 'noteDrag') {

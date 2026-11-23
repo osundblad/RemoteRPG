@@ -47,6 +47,9 @@ export interface BoardCallbacks {
 
   eraseStroke(id: string): void;
 
+  /** Erase the parts of drawings within {@code radius} of the path (x and y of each point in turn). */
+  eraseAlong(path: number[], radius: number): void;
+
   selectToken(id: string | null): void;
 
   /** An object was pressed (selected), or the selected one disappeared (null). */

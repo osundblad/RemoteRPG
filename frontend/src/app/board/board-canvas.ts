@@ -43,6 +43,12 @@ export interface StrokeDraft {
   points: number[];
 }
 
+/** A sweep of the eraser that erases the parts of drawings within {@code radius} of its path. */
+export interface EraserSweep {
+  path: number[];
+  radius: number;
+}
+
 export interface WallDraft {
   kind: WallKind;
   x1: number;
@@ -184,6 +190,7 @@ export class BoardCanvas implements OnDestroy {
   readonly objectsMoved = output<ObjectMove[]>();
   readonly strokeDrawn = output<StrokeDraft>();
   readonly strokeErased = output<string>();
+  readonly strokePartsErased = output<EraserSweep>();
   readonly tokenSelected = output<string | null>();
   readonly wallDrawn = output<WallDraft>();
   readonly wallsDrawn = output<WallsDraft>();
@@ -419,6 +426,7 @@ export class BoardCanvas implements OnDestroy {
         addStroke: (points) =>
           this.strokeDrawn.emit({ color: this.penColor(), width: this.penWidth(), points }),
         eraseStroke: (id) => this.strokeErased.emit(id),
+        eraseAlong: (path, radius) => this.strokePartsErased.emit({ path, radius }),
         selectToken: (id) => this.tokenSelected.emit(id),
         selectObject: (id) => this.objectSelected.emit(id),
         toggleObject: (id) => this.objectToggled.emit(id),

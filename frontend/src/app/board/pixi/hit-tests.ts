@@ -41,6 +41,11 @@ export function wallsToErase(
   return [{ wall: nearest, segment: wallPieceAt(nearest, others, p.x, p.y) }];
 }
 
+/** Whether the eraser may take a drawing, or parts of it: players only erase drawings made by players. */
+export function mayErase(stroke: Stroke, isGm: boolean): boolean {
+  return isGm || stroke.playerDrawn;
+}
+
 /**
  * The drawings the eraser takes at {@code p}: those a ring of {@code radius} around it touches, of those
  * {@code erasable} allows. Players only erase drawings made by players.
@@ -55,7 +60,7 @@ export function strokesToErase(
   return strokes.filter(
     (stroke) =>
       erasable(stroke.id) &&
-      (isGm || stroke.playerDrawn) &&
+      mayErase(stroke, isGm) &&
       distanceToPolyline(p.x, p.y, stroke.points) <= stroke.width / 2 + radius,
   );
 }

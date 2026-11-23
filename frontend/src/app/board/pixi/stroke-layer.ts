@@ -1,11 +1,15 @@
 import { Container, Graphics } from 'pixi.js';
-import { parseColor } from '../geometry';
+import { Stroke } from '../../core/models';
+import { cutPolyline, parseColor } from '../geometry';
 import { Point2 } from '../pinch';
 import type { RenderState } from './board-api';
 import type { BoardContext } from './board-context';
 
 /** A line drawn with the pen is sent in pieces of at most this many points. */
 const MAX_STROKE_POINTS = 1800;
+
+/** How long a change waits for the server before what it did here is taken back, in milliseconds. */
+const ANSWER_MS = 2500;
 
 /** Adds a drawing to {@code g}: a dot for a single point, else a line through the points, rounded at the joins. */
 export function paintStroke(
@@ -38,6 +42,8 @@ export class StrokeLayer {
   private readonly pending = new Set<Graphics>();
   /** Drawings asked to be erased and not yet gone; hidden meanwhile. */
   private readonly erasing = new Set<string>();
+  /** What is left of drawings being erased in part, until the server's pieces of them arrive. */
+  private readonly cuts = new Map<string, number[][]>();
   /** The line being drawn: x and y of each point in turn, in board pixels. */
   private drawing: number[] = [];
 
@@ -47,9 +53,62 @@ export class StrokeLayer {
     private readonly preview: Graphics,
   ) {}
 
-  /** Whether the eraser may take the drawing: it is on the board and not being erased already. */
+  /** Whether the eraser may take the drawing whole: it is on the board and not being erased already, even in part. */
   erasable(id: string): boolean {
+    return this.cuttable(id) && !this.cuts.has(id);
+  }
+
+  /** Whether the eraser may take parts of the drawing: it is on the board and not being erased whole. */
+  cuttable(id: string): boolean {
     return this.views.has(id) && !this.erasing.has(id);
+  }
+
+  /** The lines a drawing is shown as: itself, or what is left of it while it is being erased in part. */
+  partsOf(stroke: Stroke): readonly (readonly number[])[] {
+    return this.cuts.get(stroke.id) ?? [stroke.points];
+  }
+
+  /**
+   * Shows the drawings without what lies within {@code radius} of the path; returns whether it touched any. The
+   * server is not told: see {@link awaitCuts}.
+   */
+  cut(strokes: readonly Stroke[], path: readonly number[], radius: number): boolean {
+    let touched = false;
+    for (const stroke of strokes) {
+      const reach = radius + stroke.width / 2;
+      let changed = false;
+      const left = this.partsOf(stroke).flatMap((part) => {
+        const cut = cutPolyline(part, path, reach);
+        changed ||= cut !== null;
+        return cut ? cut.kept : [[...part]];
+      });
+      if (changed) {
+        touched = true;
+        this.cuts.set(stroke.id, left);
+        this.paint(stroke);
+      }
+    }
+    if (touched) {
+      this.board.requestRender();
+    }
+    return touched;
+  }
+
+  /** The cuts made so far were sent: a drawing the server has not cut after a while is shown whole again. */
+  awaitCuts(): void {
+    const sent = [...this.cuts];
+    setTimeout(() => {
+      for (const [id, left] of sent) {
+        if (this.cuts.get(id) === left) {
+          this.restore(id);
+        }
+      }
+    }, ANSWER_MS);
+  }
+
+  /** Shows everything whole that was cut here and not yet by the server: the sweep is given up. */
+  dropCuts(): void {
+    [...this.cuts.keys()].forEach((id) => this.restore(id));
   }
 
   sync(state: RenderState): void {
@@ -70,9 +129,17 @@ export class StrokeLayer {
         view.destroy();
         this.views.delete(id);
         this.erasing.delete(id);
+        this.cuts.delete(id);
       }
     }
     if (added) {
+      // What is left of a drawing erased in part goes where the drawing was in the stack.
+      state.strokes.forEach((stroke, i) => {
+        const view = this.views.get(stroke.id)!;
+        if (this.layer.children[i] !== view) {
+          this.layer.setChildIndex(view, i);
+        }
+      });
       // The authoritative strokes have arrived; drop the local stand-ins.
       [...this.pending].forEach((g) => this.dropPending(g));
     }
@@ -142,7 +209,7 @@ export class StrokeLayer {
         existing.visible = true;
         this.board.requestRender();
       }
-    }, 2500);
+    }, ANSWER_MS);
   }
 
   /** Another map is shown: the line being drawn, the stand-ins and the erases under way are dropped. */
@@ -150,6 +217,27 @@ export class StrokeLayer {
     this.drawing = [];
     [...this.pending].forEach((g) => this.dropPending(g));
     this.erasing.clear();
+    this.dropCuts();
+  }
+
+  /** Draws a drawing anew, as what is left of it. */
+  private paint(stroke: Stroke): void {
+    const view = this.views.get(stroke.id);
+    if (view) {
+      view.clear();
+      for (const part of this.partsOf(stroke)) {
+        paintStroke(view, stroke.color, stroke.width, part);
+      }
+    }
+  }
+
+  private restore(id: string): void {
+    this.cuts.delete(id);
+    const stroke = this.board.state()?.strokes.find((s) => s.id === id);
+    if (stroke) {
+      this.paint(stroke);
+      this.board.requestRender();
+    }
   }
 
   private drawPreview(): void {

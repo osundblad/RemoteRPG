@@ -46,7 +46,7 @@ export function modifierHint(tool: Tool, plural: string): string {
     : `(hold Alt to snap to the grid, Shift for ${angle}, ${ctrl})`;
 }
 
-/** The tools that draw; the eraser is added after them. */
+/** The tools that draw; the erasers are added after them. */
 const DRAW_BUTTONS: readonly ToolButton[] = [
   {
     tool: 'pen',
@@ -174,6 +174,9 @@ const MOVE_DISPLAY: ToolDisplay = { label: 'Move', icon: 'pointer', color: null 
 export function toolDisplay(tool: Tool): ToolDisplay {
   if (tool === 'eraser') {
     return { label: 'Erase drawings', icon: 'eraser', color: null };
+  }
+  if (tool === 'part-eraser') {
+    return { label: 'Erase parts', icon: 'part-eraser', color: null };
   }
   const button = [...DRAW_BUTTONS, ...WALL_BUTTONS, WALL_ERASER, NOTE_BUTTON].find(
     (b) => b.tool === tool,
@@ -803,8 +806,20 @@ export class BoardToolbar {
         (this.isGm()
           ? 'Click a drawing to erase it'
           : 'Click a drawing made by a player to erase it') +
-        '. While drawing, hold your end-line key (Space by default) to erase until you let go',
+        '; hold Shift to erase only the parts you drag over. While drawing, hold your end-line key (Space by default) to erase until you let go, with or without Shift',
       hint: this.isGm() ? 'click a drawing to erase it.' : "click a player's drawing to erase it.",
+    },
+    {
+      tool: 'part-eraser',
+      label: 'Erase parts',
+      icon: 'part-eraser',
+      title:
+        'Drag over the parts of ' +
+        (this.isGm() ? 'drawings' : "players' drawings") +
+        ' to erase; the rest of them stays. Lines are cut across their whole width',
+      hint: this.isGm()
+        ? 'drag over the parts of drawings to erase.'
+        : "drag over the parts of players' drawings to erase.",
     },
   ]);
   /**

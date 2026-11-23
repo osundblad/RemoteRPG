@@ -57,6 +57,11 @@ describe('toolDisplay', () => {
       color: 'wall',
     });
     expect(toolDisplay('eraser').color).toBeNull();
+    expect(toolDisplay('part-eraser')).toEqual({
+      label: 'Erase parts',
+      icon: 'part-eraser',
+      color: null,
+    });
     expect(toolDisplay('wall-eraser').color).toBeNull();
     expect(toolDisplay('note')).toEqual({ label: 'Add note', icon: 'note', color: null });
   });
@@ -73,7 +78,7 @@ describe('heldEraserFor', () => {
   });
 
   it('does nothing outside the draw and wall tools, or without the right to use them', () => {
-    for (const tool of ['select', 'note', 'eraser', 'wall-eraser'] as const) {
+    for (const tool of ['select', 'note', 'eraser', 'part-eraser', 'wall-eraser'] as const) {
       expect(heldEraserFor(tool, true, true)).toBeNull();
     }
     expect(heldEraserFor('pen', false, true)).toBeNull();
@@ -650,7 +655,7 @@ describe('BoardToolbar', () => {
     const drawTools = [...content().querySelectorAll('.compact button')].map((b) =>
       b.getAttribute('aria-label'),
     );
-    expect(drawTools).toEqual(['Draw', 'Line', 'Grid line', 'Erase drawings']);
+    expect(drawTools).toEqual(['Draw', 'Line', 'Grid line', 'Erase drawings', 'Erase parts']);
     // The clear buttons say in words what they clear.
     const clear = [...content().querySelectorAll('.clear-row button')];
     expect(clear.map((b) => [b.getAttribute('aria-label'), b.textContent?.trim()])).toEqual([
@@ -724,6 +729,7 @@ describe('BoardToolbar', () => {
     expect(labels).toContain('Move');
     expect(labels).toContain('Draw');
     expect(labels).toContain('Erase drawings');
+    expect(labels).toContain('Erase parts');
     expect(labels).toContain('Clear my drawings');
     expect(labels).toContain('Clear player drawings');
     expect(labels).not.toContain('Clear all drawings');
@@ -900,10 +906,15 @@ describe('BoardToolbar', () => {
       expect(toolbar.arrowKey(1, 0, false)).toBe(true);
       expect(toolbar.tool()).toBe('line');
       toolbar.tool.set('eraser');
+      toolbar.arrowKey(1, 0, false);
+      expect(toolbar.tool()).toBe('part-eraser');
       toolbar.arrowKey(1, 0, false); // the clear buttons follow; nothing to take
-      expect(toolbar.tool()).toBe('eraser');
+      expect(toolbar.tool()).toBe('part-eraser');
       toolbar.arrowKey(0, 1, false); // the row below has only clear buttons
-      expect(toolbar.tool()).toBe('eraser');
+      expect(toolbar.tool()).toBe('part-eraser');
+      toolbar.arrowKey(0, -1, false); // it is first in its row
+      expect(toolbar.tool()).toBe('pen');
+      toolbar.tool.set('eraser');
       toolbar.arrowKey(-1, 0, false);
       expect(toolbar.tool()).toBe('grid-line');
     });
@@ -1039,8 +1050,8 @@ describe('BoardToolbar', () => {
       noDrawing.buttons.map((b) => b.getAttribute('aria-label') ?? b.textContent?.trim()),
     ).toEqual(['Move', 'Fit view']);
 
-    // Draw, Line, Grid line, Erase, Clear my drawings, Clear player drawings, the color picker, five preset swatches
+    // Draw, Line, Grid line, Erase drawings, Erase parts, Clear my drawings, Clear player drawings, the color picker, five preset swatches
     // and the seeded starting-color swatch.
-    expect(create(false, false, { all: false, players: false }, true).buttons).toHaveLength(13);
+    expect(create(false, false, { all: false, players: false }, true).buttons).toHaveLength(14);
   });
 });

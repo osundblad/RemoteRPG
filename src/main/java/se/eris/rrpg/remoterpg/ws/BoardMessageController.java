@@ -27,6 +27,7 @@ import se.eris.rrpg.remoterpg.dto.AddWallCommand;
 import se.eris.rrpg.remoterpg.dto.AddWallsCommand;
 import se.eris.rrpg.remoterpg.dto.AssignOwnerCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
+import se.eris.rrpg.remoterpg.dto.EraseAlongCommand;
 import se.eris.rrpg.remoterpg.dto.EraseStrokeCommand;
 import se.eris.rrpg.remoterpg.dto.MoveNoteCommand;
 import se.eris.rrpg.remoterpg.dto.RemoveNoteCommand;
@@ -379,6 +380,13 @@ public class BoardMessageController {
                             Principal principal) {
         ParticipantPrincipal actor = Principals.from(principal);
         publisher.publish(sessionId, drawingCommands.eraseStroke(actor, sessionId, mapId, cmd));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/stroke/erase-along")
+    public void eraseAlong(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                           @Payload EraseAlongCommand cmd, Principal principal) {
+        drawingCommands.eraseAlong(Principals.from(principal), sessionId, mapId, cmd)
+                .forEach(event -> publisher.publish(sessionId, event));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/stroke/clear")

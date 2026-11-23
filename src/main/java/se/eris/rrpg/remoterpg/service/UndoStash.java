@@ -56,6 +56,8 @@ public class UndoStash {
         final List<MapObject> objects = new CopyOnWriteArrayList<>();
         final List<Note> notes = new CopyOnWriteArrayList<>();
         final List<Stroke> strokes = new CopyOnWriteArrayList<>();
+        /** Drawings made by the deletion (what was left of one erased in part), removed again when it is undone. */
+        final List<UUID> addedStrokes = new CopyOnWriteArrayList<>();
         final List<Wall> walls = new CopyOnWriteArrayList<>();
         /** Walls made by the deletion (what was left of a wall erased in part), removed again when it is undone. */
         final List<UUID> addedWalls = new CopyOnWriteArrayList<>();
@@ -89,7 +91,8 @@ public class UndoStash {
             for (Stroke stroke : strokes) {
                 size += 100 + length(stroke.getPoints());
             }
-            return size + 300L * objects.size() + 100L * walls.size() + 50L * addedWalls.size();
+            return size + 300L * objects.size() + 100L * walls.size() + 50L * addedWalls.size()
+                    + 50L * addedStrokes.size();
         }
 
         private static long length(String text) {

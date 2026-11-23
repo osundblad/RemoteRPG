@@ -327,6 +327,23 @@ describe('applyEvent', () => {
     expect(town(state).strokes).toHaveLength(1);
     state = applyEvent(state, event({ type: 'STROKE_ERASED', strokeId: 's1' }));
     expect(town(state).strokes).toHaveLength(0);
+    // Erased in part, what is left takes its place in the stack.
+    for (const id of ['a', 'b', 'c']) {
+      state = applyEvent(state, event({ type: 'STROKE_ADDED', stroke: { ...stroke, id } }));
+    }
+    const ids = () => town(state).strokes.map((s) => s.id);
+    const left = (...pieces: string[]) => pieces.map((id) => ({ ...stroke, id }));
+    state = applyEvent(
+      state,
+      event({ type: 'STROKE_SPLIT', strokeId: 'b', strokes: left('b1', 'b2') }),
+    );
+    expect(ids()).toEqual(['a', 'b1', 'b2', 'c']);
+    state = applyEvent(state, event({ type: 'STROKE_SPLIT', strokeId: 'b1', strokes: [] }));
+    expect(ids()).toEqual(['a', 'b2', 'c']);
+    // A player may get to know a piece of a drawing the fog hid until then.
+    state = applyEvent(state, event({ type: 'STROKE_SPLIT', strokeId: 'x', strokes: left('x1') }));
+    expect(ids()).toEqual(['a', 'b2', 'c', 'x1']);
+    state = applyEvent(state, event({ type: 'STROKES_CLEARED' }));
     state = applyEvent(
       applyEvent(state, event({ type: 'STROKE_ADDED', stroke })),
       event({ type: 'STROKES_CLEARED' }),

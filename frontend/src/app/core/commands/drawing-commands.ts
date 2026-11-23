@@ -23,6 +23,16 @@ export class DrawingCommands {
     this.store.sendToMap('stroke/erase', { strokeId, undoId });
   }
 
+  /** Erases the parts of drawings within {@code radius} of the path; as the players, only of player drawings. */
+  eraseAlong(path: number[], radius: number, undoId: string | null = null): void {
+    this.store.sendToMap('stroke/erase-along', {
+      path,
+      radius,
+      asPlayer: this.store.isGm() && this.store.viewAsPlayers(),
+      undoId,
+    });
+  }
+
   clearStrokes(undoId: string | null = null): void {
     this.store.sendToMap('stroke/clear', { undoId });
   }

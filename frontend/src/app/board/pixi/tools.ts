@@ -6,6 +6,7 @@ export type Tool =
   | 'line'
   | 'grid-line'
   | 'eraser'
+  | 'part-eraser'
   | 'wall'
   | 'circle-wall'
   | 'door'

@@ -31,6 +31,26 @@ describe('DrawingCommands', () => {
     expect(last()?.body).toMatchObject({ id: null, asPlayer: true });
   });
 
+  it('erases parts of lines, in the player view only of the players’', async () => {
+    const { store, sent } = await boardSession();
+    const drawing = TestBed.inject(DrawingCommands);
+
+    drawing.eraseAlong([0, 0, 10, 10], 8, 'u1');
+    store.setViewAsPlayers(true);
+    drawing.eraseAlong([5, 5], 4);
+
+    expect(sent.filter((m) => m.destination === 'map/m1/stroke/erase-along')).toEqual([
+      {
+        destination: 'map/m1/stroke/erase-along',
+        body: { path: [0, 0, 10, 10], radius: 8, asPlayer: false, undoId: 'u1' },
+      },
+      {
+        destination: 'map/m1/stroke/erase-along',
+        body: { path: [5, 5], radius: 4, asPlayer: true, undoId: null },
+      },
+    ]);
+  });
+
   it('erases a line, and clears all lines, the players’ or the viewer’s own, each to be undone', async () => {
     const { sent } = await boardSession();
     const drawing = TestBed.inject(DrawingCommands);

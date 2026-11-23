@@ -6,6 +6,7 @@ import {
   mockCallbacks,
   note,
   renderState,
+  stroke,
   token,
   wall,
 } from '../../testing/pixi-board';
@@ -122,6 +123,69 @@ describe('PixiBoard', () => {
     expect(callbacks.selectToken).toHaveBeenCalledWith(null);
     expect(board.getView().centerX).toBeCloseTo(before.centerX - 60);
     expect(board.getView().centerY).toBeCloseTo(before.centerY - 40);
+  });
+
+  describe('erasing parts of drawings', () => {
+    const line = stroke({ id: 's1', points: [100, 100, 300, 100] });
+
+    async function sweep(tool: 'eraser' | 'part-eraser', shiftKey = false) {
+      const made = await makeBoard();
+      made.board.render(renderState({ strokes: [line] }));
+      made.naturalSize();
+      made.board.setTool(tool);
+      made.app.stage.emit('pointerdown', pointer(200, 60, { shiftKey }));
+      made.app.stage.emit('globalpointermove', pointer(200, 140, { shiftKey }));
+      expect(made.callbacks.eraseAlong).not.toHaveBeenCalled();
+      return made;
+    }
+
+    it.each([
+      ['the part eraser', 'part-eraser', false],
+      ['the drawing eraser with Shift', 'eraser', true],
+    ] as const)('sends where %s went, once let go', async (_, tool, shiftKey) => {
+      const { app, callbacks } = await sweep(tool, shiftKey);
+
+      app.stage.emit('pointerup', pointer(200, 140, { shiftKey }));
+
+      expect(callbacks.eraseAlong).toHaveBeenCalledTimes(1);
+      const [path, radius] = callbacks.eraseAlong.mock.calls[0];
+      expect(path).toHaveLength(4);
+      expect(radius).toBeCloseTo(8);
+      expect(callbacks.eraseStroke).not.toHaveBeenCalled();
+    });
+
+    it('sends it when the held eraser is let go before the button', async () => {
+      const { board, app, callbacks } = await sweep('eraser', true);
+
+      board.setTool('pen');
+      expect(callbacks.eraseAlong).toHaveBeenCalledTimes(1);
+
+      app.stage.emit('globalpointermove', pointer(250, 140));
+      app.stage.emit('pointerup', pointer(250, 140));
+      expect(callbacks.eraseAlong).toHaveBeenCalledTimes(1);
+      expect(callbacks.addStroke).not.toHaveBeenCalled();
+    });
+
+    it('gives it up when another map is shown', async () => {
+      const { board, app, callbacks } = await sweep('part-eraser');
+
+      board.render(renderState({ mapId: 'm2' }));
+      app.stage.emit('pointerup', pointer(200, 140));
+
+      expect(callbacks.eraseAlong).not.toHaveBeenCalled();
+    });
+
+    it('does nothing for one who may not draw', async () => {
+      const { board, app, callbacks, naturalSize } = await makeBoard();
+      board.render(renderState({ strokes: [line], isGm: false, playersDraw: false }));
+      naturalSize();
+      board.setTool('part-eraser');
+
+      app.stage.emit('pointerdown', pointer(200, 100));
+      app.stage.emit('pointerup', pointer(200, 100));
+
+      expect(callbacks.eraseAlong).not.toHaveBeenCalled();
+    });
   });
 
   it('draws a line with the pen: what the pointer went through, once let go', async () => {

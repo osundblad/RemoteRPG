@@ -140,6 +140,222 @@ export function distanceToPolyline(px: number, py: number, points: readonly numb
   return best;
 }
 
+/** Shorter pieces of a cut line (in board pixels) are erased too. */
+const MIN_CUT_PIECE_PX = 1;
+/** A stretch shorter than this (in board pixels) is not cut out: the eraser only grazed the line. */
+const MIN_CUT_PX = 0.01;
+
+/** A line cut by the eraser: what is left of it and what goes, each as lines of their own. */
+export interface PolylineCut {
+  kept: number[][];
+  removed: number[][];
+}
+
+/** A stretch of a segment, as fractions along it: 0 at its start, 1 at its end. */
+type Span = readonly [from: number, to: number];
+
+/**
+ * Cuts everything within {@code reach} of the path out of a line, or null when the path does not touch it. Line and
+ * path are flat lists x0, y0, x1, y1, ...; a line of a single point is a dot, which goes whole. Mirrors the server's
+ * StrokePieces, which decides what is erased; this one only shows it.
+ */
+export function cutPolyline(
+  points: readonly number[],
+  path: readonly number[],
+  reach: number,
+): PolylineCut | null {
+  if (points.length < 2) {
+    return null;
+  }
+  const line = boxOf(points, 0, points.length);
+  const bands = stepsOf(path).filter((band) => boxesNear(line, boxOf(band, 0, 4), reach));
+  if (!bands.length) {
+    return null;
+  }
+  if (line.minX === line.maxX && line.minY === line.maxY) {
+    const dot = { x1: points[0], y1: points[1], x2: points[0], y2: points[1] };
+    return bands.some((band) => insideBand(dot, band, reach))
+      ? { kept: [], removed: [[points[0], points[1]]] }
+      : null;
+  }
+  const kept: number[][] = [];
+  const removed: number[][] = [];
+  let piece: number[] = [];
+  const endPiece = () => {
+    if (lengthOf(piece) >= MIN_CUT_PIECE_PX) {
+      kept.push(piece);
+    }
+    piece = [];
+  };
+  for (let i = 0; i + 3 < points.length; i += 2) {
+    const s = { x1: points[i], y1: points[i + 1], x2: points[i + 2], y2: points[i + 3] };
+    const keep = (from: number, to: number) => {
+      if (!piece.length) {
+        piece.push(...pointAlong(s, from));
+      }
+      piece.push(...pointAlong(s, to));
+    };
+    let at = 0;
+    for (const [from, to] of cutsOf(s, bands, reach)) {
+      if (from > at) {
+        keep(at, from);
+      }
+      endPiece();
+      if (to > at) {
+        removed.push([...pointAlong(s, Math.max(at, from)), ...pointAlong(s, to)]);
+        at = to;
+      }
+    }
+    if (at < 1) {
+      keep(at, 1);
+    }
+  }
+  endPiece();
+  return removed.length ? { kept, removed } : null;
+}
+
+/** The steps of a path, each as x1, y1, x2, y2; a path of one point is one step. */
+function stepsOf(path: readonly number[]): number[][] {
+  if (path.length === 2) {
+    return [[...path, ...path]];
+  }
+  const steps: number[][] = [];
+  for (let i = 0; i + 3 < path.length; i += 2) {
+    steps.push(path.slice(i, i + 4));
+  }
+  return steps;
+}
+
+/** The stretches of the segment within reach of the bands, in order. */
+function cutsOf(s: Segment, bands: readonly number[][], reach: number): Span[] {
+  const length = Math.hypot(s.x2 - s.x1, s.y2 - s.y1);
+  const box = boxOf([s.x1, s.y1, s.x2, s.y2], 0, 4);
+  return bands
+    .filter((band) => boxesNear(box, boxOf(band, 0, 4), reach))
+    .map((band) => insideBand(s, band, reach))
+    .filter((span) => span !== null)
+    .filter(([from, to]) => (to - from) * length >= MIN_CUT_PX)
+    .sort((a, b) => a[0] - b[0]);
+}
+
+/**
+ * The stretch of the segment within reach of a step of the path, or null. All that is within reach of the step (a
+ * circle around each end, and the rectangle between) is convex, so the segment is in it over a single stretch.
+ */
+function insideBand(s: Segment, [x1, y1, x2, y2]: readonly number[], reach: number): Span | null {
+  const start = insideCircle(s, x1, y1, reach);
+  if (x1 === x2 && y1 === y2) {
+    return start;
+  }
+  const spans = [
+    start,
+    insideCircle(s, x2, y2, reach),
+    insideRectangle(s, x1, y1, x2, y2, reach),
+  ].filter((span) => span !== null);
+  return spans.length
+    ? [Math.min(...spans.map((span) => span[0])), Math.max(...spans.map((span) => span[1]))]
+    : null;
+}
+
+function insideCircle(s: Segment, cx: number, cy: number, radius: number): Span | null {
+  const dx = s.x2 - s.x1;
+  const dy = s.y2 - s.y1;
+  const fx = s.x1 - cx;
+  const fy = s.y1 - cy;
+  const a = dx * dx + dy * dy;
+  const b = 2 * (fx * dx + fy * dy);
+  const c = fx * fx + fy * fy - radius * radius;
+  if (a === 0) {
+    return c <= 0 ? [0, 1] : null;
+  }
+  const discriminant = b * b - 4 * a * c;
+  if (discriminant < 0) {
+    return null;
+  }
+  const root = Math.sqrt(discriminant);
+  const from = Math.max(0, (-b - root) / (2 * a));
+  const to = Math.min(1, (-b + root) / (2 * a));
+  return from > to ? null : [from, to];
+}
+
+/** The stretch of the segment beside the step, at most reach from it on either side (Liang-Barsky). */
+function insideRectangle(
+  s: Segment,
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  reach: number,
+): Span | null {
+  const length = Math.hypot(x2 - x1, y2 - y1);
+  const ux = (x2 - x1) / length;
+  const uy = (y2 - y1) / length;
+  // The segment's start and direction, along the step and across it
+  const along = (s.x1 - x1) * ux + (s.y1 - y1) * uy;
+  const across = (s.y1 - y1) * ux - (s.x1 - x1) * uy;
+  const dAlong = (s.x2 - s.x1) * ux + (s.y2 - s.y1) * uy;
+  const dAcross = (s.y2 - s.y1) * ux - (s.x2 - s.x1) * uy;
+  let from = 0;
+  let to = 1;
+  for (const [p, q] of [
+    [-dAlong, along],
+    [dAlong, length - along],
+    [-dAcross, across + reach],
+    [dAcross, reach - across],
+  ]) {
+    if (p === 0) {
+      if (q < 0) {
+        return null;
+      }
+    } else if (p < 0) {
+      from = Math.max(from, q / p);
+    } else {
+      to = Math.min(to, q / p);
+    }
+  }
+  return from > to ? null : [from, to];
+}
+
+function pointAlong(s: Segment, t: number): [number, number] {
+  return [s.x1 + (s.x2 - s.x1) * t, s.y1 + (s.y2 - s.y1) * t];
+}
+
+function lengthOf(points: readonly number[]): number {
+  let length = 0;
+  for (let i = 0; i + 3 < points.length; i += 2) {
+    length += Math.hypot(points[i + 2] - points[i], points[i + 3] - points[i + 1]);
+  }
+  return length;
+}
+
+interface Box {
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
+}
+
+/** The box around the points of a flat list from index {@code from} up to {@code to}. */
+function boxOf(points: readonly number[], from: number, to: number): Box {
+  const box = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
+  for (let i = from; i + 1 < to; i += 2) {
+    box.minX = Math.min(box.minX, points[i]);
+    box.maxX = Math.max(box.maxX, points[i]);
+    box.minY = Math.min(box.minY, points[i + 1]);
+    box.maxY = Math.max(box.maxY, points[i + 1]);
+  }
+  return box;
+}
+
+function boxesNear(a: Box, b: Box, reach: number): boolean {
+  return (
+    b.minX <= a.maxX + reach &&
+    b.maxX >= a.minX - reach &&
+    b.minY <= a.maxY + reach &&
+    b.maxY >= a.minY - reach
+  );
+}
+
 /** Parses "#rrggbb" or "#rrggbbaa" into a numeric color and an alpha in 0..1. */
 export function parseColor(hex: string): { color: number; alpha: number } {
   const match = /^#([0-9a-fA-F]{6})([0-9a-fA-F]{2})?$/.exec(hex);

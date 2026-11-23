@@ -52,6 +52,7 @@ class FakeCanvas {
   readonly objectsMoved = output<unknown>();
   readonly strokeDrawn = output<unknown>();
   readonly strokeErased = output<unknown>();
+  readonly strokePartsErased = output<unknown>();
   readonly wallDrawn = output<unknown>();
   readonly wallsDrawn = output<unknown>();
   readonly doorToggled = output<unknown>();

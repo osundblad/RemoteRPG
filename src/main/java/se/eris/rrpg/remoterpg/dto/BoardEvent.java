@@ -29,7 +29,7 @@ import java.util.UUID;
  */
 @Builder
 public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenId, boolean settled, StrokeDto stroke,
-                         UUID strokeId, ParticipantDto participant, SessionSettings settings, WallDto wall,
+                         UUID strokeId, List<StrokeDto> strokes, ParticipantDto participant, SessionSettings settings, WallDto wall,
                          UUID wallId, FogUpdate fogUpdate, MapDto map, GmView gmView,
                          NoteDto note, UUID noteId, PingDto ping, MapObjectDto object, UUID objectId,
                          List<CampaignStateDto> states, HitPointsDto hitPoints, List<CampaignStatDto> stats,
@@ -67,6 +67,11 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
 
     public static BoardEvent strokeErased(UUID mapId, UUID strokeId) {
         return of(EventType.STROKE_ERASED, mapId).strokeId(strokeId).build();
+    }
+
+    /** The drawing {@code strokeId} was erased in part: {@code left}, what is left of it (may be none), replaces it. */
+    public static BoardEvent strokeSplit(UUID mapId, UUID strokeId, List<StrokeDto> left) {
+        return of(EventType.STROKE_SPLIT, mapId).strokeId(strokeId).strokes(left).build();
     }
 
     public static BoardEvent strokesCleared(UUID mapId) {

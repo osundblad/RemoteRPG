@@ -83,11 +83,11 @@ public class UndoService {
     /**
      * Puts back what the actor deleted with an undo id (see {@link UndoStash}), as it was and with its own ids: PCs
      * and NPCs with the sheets that went with them, objects, notes, drawings and walls (removing again what was left
-     * of a wall erased in part). Refused once it is no longer kept, when its map is gone, when the actor may no
-     * longer make such changes, or when putting it back would pass a limit that adding it would (tokens, per player
-     * too, objects, notes, walls, drawings); the events are those of adding each thing again. What is refused stays
-     * kept, to be put back once there is room, and so does what fails to be saved: it is forgotten only once it is
-     * back. What the campaign deleted meanwhile is left out of it, as deleting it did on the board: states the
+     * of a drawing or wall erased in part). Refused once it is no longer kept, when its map is gone, when the actor
+     * may no longer make such changes, or when putting it back would pass a limit that adding it would (tokens, per
+     * player too, objects, notes, walls, drawings); the events are those of adding each thing again. What is refused
+     * stays kept, to be put back once there is room, and so does what fails to be saved: it is forgotten only once it
+     * is back. What the campaign deleted meanwhile is left out of it, as deleting it did on the board: states the
      * campaign no longer has, the owner of a token who has left (the token is then the GM's), and on a sheet what
      * {@link CharacterSheets#restore} leaves out.
      * <p>
@@ -101,18 +101,22 @@ public class UndoService {
         if (!kept.objects.isEmpty() || !kept.notes.isEmpty() || !kept.walls.isEmpty()) {
             access.gmMap(actor, sessionId, mapId);
         }
-        if (!kept.strokes.isEmpty()) {
+        if (!kept.strokes.isEmpty() || !kept.addedStrokes.isEmpty()) {
             access.requireMayDraw(actor, sessionId, mapId);
         }
-        // What is still gone: the rest was put back some other way, or is there again
+        // What is still gone: the rest was put back some other way, or is there again. A piece of a drawing or
+        // wall that was itself erased by the same deletion stays gone: what it was cut from comes back.
         List<Token> backTokens = kept.tokens.stream().filter(t -> !tokens.existsById(t.getId())).toList();
         List<MapObject> backObjects = kept.objects.stream().filter(o -> !objects.existsById(o.getId())).toList();
         List<Note> backNotes = kept.notes.stream().filter(n -> !notes.existsById(n.getId())).toList();
-        List<Wall> backWalls = kept.walls.stream().filter(w -> !walls.existsById(w.getId())).toList();
-        List<Stroke> backStrokes = kept.strokes.stream().filter(st -> !strokes.existsById(st.getId())).toList();
+        List<Wall> backWalls = kept.walls.stream()
+                .filter(w -> !kept.addedWalls.contains(w.getId()) && !walls.existsById(w.getId())).toList();
+        List<Stroke> backStrokes = kept.strokes.stream()
+                .filter(st -> !kept.addedStrokes.contains(st.getId()) && !strokes.existsById(st.getId())).toList();
+        List<Stroke> piecesLeft = strokes.findAllById(kept.addedStrokes);
         long removedWalls = kept.addedWalls.stream().filter(id -> walls.findByIdAndMapId(id, mapId).isPresent()).count();
         requireRoomFor(actor, sessionId, mapId, backTokens, backObjects.size(), backNotes.size(),
-                backWalls.size() - removedWalls, backStrokes);
+                backWalls.size() - removedWalls, backStrokes, piecesLeft);
         forgetOnceSaved(cmd.undoId(), kept);
 
         List<BoardEvent> events = new ArrayList<>();
@@ -142,6 +146,10 @@ public class UndoService {
         for (Wall wall : backWalls) {
             walls.insert(wall);
             events.add(BoardEvent.wallAdded(mapId, WallDto.from(wall)));
+        }
+        for (Stroke piece : piecesLeft) {
+            strokes.delete(piece);
+            events.add(BoardEvent.strokeErased(mapId, piece.getId()));
         }
         for (Stroke stroke : backStrokes) {
             strokes.insert(stroke);
@@ -202,7 +210,8 @@ public class UndoService {
      * not add tokens, or past their own limit; and any limit of the map.
      */
     private void requireRoomFor(ParticipantPrincipal actor, UUID sessionId, UUID mapId, List<Token> backTokens,
-                                long backObjects, long backNotes, long moreWalls, List<Stroke> backStrokes) {
+                                long backObjects, long backNotes, long moreWalls, List<Stroke> backStrokes,
+                                List<Stroke> piecesLeft) {
         if (!backTokens.isEmpty()) {
             if (!actor.isGm()) {
                 boolean allowed = sessions.findById(sessionId).map(s -> s.getRules().playersAddTokens())
@@ -231,10 +240,12 @@ public class UndoService {
             throw Errors.badRequest("Too many walls");
         }
         if (!backStrokes.isEmpty()) {
-            if (strokes.countByMapId(mapId) + backStrokes.size() > MAX_STROKES_PER_MAP) {
+            long more = backStrokes.size() - piecesLeft.size();
+            if (more > 0 && strokes.countByMapId(mapId) + more > MAX_STROKES_PER_MAP) {
                 throw Errors.badRequest("Too many strokes; clear the drawing first");
             }
-            long playerDrawn = backStrokes.stream().filter(Stroke::isPlayerDrawn).count();
+            long playerDrawn = backStrokes.stream().filter(Stroke::isPlayerDrawn).count()
+                    - piecesLeft.stream().filter(Stroke::isPlayerDrawn).count();
             if (playerDrawn > 0
                     && strokes.countByMapIdAndPlayerDrawnTrue(mapId) + playerDrawn > MAX_PLAYER_STROKES_PER_MAP) {
                 throw Errors.badRequest("Too many player drawings; clear them first");

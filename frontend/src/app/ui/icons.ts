@@ -135,6 +135,14 @@ export const ICONS = {
       'm5 11 9 9',
     ],
   },
+  /** The eraser in a gap of a line: erases parts of drawings. */
+  'part-eraser': {
+    paths: [
+      'm9.5 16-3-3c-.8-.8-.8-1.9 0-2.6l6.9-6.9c.8-.8 1.9-.8 2.6 0l3.5 3.5c.8.8.8 1.9 0 2.6L13 16H9.5Z',
+      'm8.7 8.2 6.4 6.4',
+      'M2 21h5M17 21h5',
+    ],
+  },
   /** Eye with radar waves: recalculate fog of war ("Update FoW"). The waves are in the accent blue. */
   'update-fog': {
     paths: [

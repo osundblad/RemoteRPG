@@ -186,6 +186,7 @@ describe('BoardCommands', () => {
       removeToken: vi.fn(),
       updateToken: vi.fn(),
       updateObject: vi.fn(),
+      eraseAlong: vi.fn(),
     };
     // The view shows the middle of the board, away from the placement areas along its edges.
     const viewRect = signal({ x: 700, y: 350, width: 700, height: 700 });
@@ -194,7 +195,12 @@ describe('BoardCommands', () => {
       viewRect: vi.fn(() => viewRect()),
       centerOn: vi.fn(),
     };
-    const undo = { deleted: vi.fn(), moving: vi.fn(), moved: vi.fn() };
+    const undo = {
+      deleted: vi.fn(),
+      moving: vi.fn(),
+      moved: vi.fn(),
+      eraseUndoId: vi.fn(() => 'u1'),
+    };
     TestBed.configureTestingModule({
       providers: [
         BoardCommands,
@@ -230,6 +236,14 @@ describe('BoardCommands', () => {
     image: new File(['x'], 'orc.png'),
     imageId: null,
   };
+
+  it('erases parts of drawings under the undo id of the sweep', () => {
+    const { commands, store } = setup();
+
+    commands.eraseAlong({ path: [0, 0, 10, 10], radius: 8 });
+
+    expect(store.eraseAlong).toHaveBeenCalledWith([0, 0, 10, 10], 8, 'u1');
+  });
 
   it('puts new tokens where the view was when asked, on that map, even when another one is shown by the time the picture is up', async () => {
     const { commands, store, shownMap, upload } = setup();

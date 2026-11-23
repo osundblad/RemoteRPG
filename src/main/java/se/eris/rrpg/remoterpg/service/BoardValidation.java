@@ -21,6 +21,12 @@ public final class BoardValidation {
     /** The widest stroke, in map pixels: about fourteen squares, as wide as the pen's widest setting. */
     public static final double MAX_STROKE_WIDTH = 1_000;
 
+    /** The most points of one sweep of the eraser that erases parts of drawings; a longer one is sent in pieces. */
+    static final int MAX_ERASE_POINTS = 256;
+
+    /** The farthest that eraser reaches, in map pixels. */
+    static final double MAX_ERASE_RADIUS = 1_000;
+
     static final int MAX_STROKES_PER_MAP = 5_000;
 
     public static final int MAX_PLAYER_STROKES_PER_MAP = 1_000;

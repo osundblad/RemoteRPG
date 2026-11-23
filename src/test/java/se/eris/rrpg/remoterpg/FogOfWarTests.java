@@ -11,6 +11,7 @@ import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.WallKind;
+import se.eris.rrpg.remoterpg.dto.AddMapCommand;
 import se.eris.rrpg.remoterpg.dto.AddStrokeCommand;
 import se.eris.rrpg.remoterpg.dto.AddTokenCommand;
 import se.eris.rrpg.remoterpg.dto.AddWallCommand;
@@ -20,6 +21,7 @@ import se.eris.rrpg.remoterpg.dto.FogUpdate;
 import se.eris.rrpg.remoterpg.dto.MapBoardDto;
 import se.eris.rrpg.remoterpg.dto.RevealMapCommand;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
+import se.eris.rrpg.remoterpg.dto.EraseAlongCommand;
 import se.eris.rrpg.remoterpg.dto.EventType;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.MoveTokenCommand;
@@ -279,6 +281,29 @@ class FogOfWarTests {
         assertThat(filter.forPlayers(far)).isNull();
         assertThat(mapOf(player).strokes()).isEmpty();
         assertThat(mapOf(gm).strokes()).hasSize(1);
+    }
+
+    @Test
+    void ofADrawingErasedInPartPlayersGetThePiecesInExploredAreas() {
+        settings(true, false);
+        drawingCommands.addStroke(gm, sessionId, mapId, new AddStrokeCommand("#000000", 4,
+                List.of(210.0, 250.0, 1600.0, 250.0)));
+
+        BoardEvent split = drawingCommands.eraseAlong(gm, sessionId, mapId,
+                new EraseAlongCommand(List.of(1000.0, 250.0), 8)).getFirst();
+
+        assertThat(split.strokes()).hasSize(2);
+        BoardEvent known = filter.forPlayers(split);
+        assertThat(known.strokeId()).isEqualTo(split.strokeId());
+        assertThat(known.strokes()).singleElement().satisfies(s -> assertThat(s.points()[0]).isEqualTo(210));
+        assertThat(mapOf(player).strokes()).isEqualTo(known.strokes());
+    }
+
+    @Test
+    void ofADrawingErasedInPartOnAHiddenMapPlayersHearNothing() {
+        UUID hidden = maps.addMap(gm, sessionId, new AddMapCommand("Cellar")).map().id();
+
+        assertThat(filter.forPlayers(BoardEvent.strokeSplit(hidden, UUID.randomUUID(), List.of()))).isNull();
     }
 
     @Test

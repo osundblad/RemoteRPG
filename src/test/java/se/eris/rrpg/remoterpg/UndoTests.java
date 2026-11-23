@@ -552,6 +552,26 @@ class UndoTests {
             assertThat(map().walls()).extracting(WallDto::id).contains(wall);
         }
 
+        /** A sweep with Shift over several stretches of one wall erases a piece of what it left itself. */
+        @Test
+        void putsBackOnlyTheWallWhenASweepErasedItsOwnPiecesToo() {
+            UUID wall = wallCommands.addWall(gm, sessionId, mapId,
+                    new AddWallCommand(0, 0, 700, 0, WallKind.WALL)).wall().id();
+            UUID left = wallCommands.addWall(gm, sessionId, mapId,
+                    new AddWallCommand(210, -70, 210, 70, WallKind.WALL)).wall().id();
+            UUID right = wallCommands.addWall(gm, sessionId, mapId,
+                    new AddWallCommand(490, -70, 490, 70, WallKind.WALL)).wall().id();
+            UUID undoId = UUID.randomUUID();
+            wallCommands.eraseWallPiece(gm, sessionId, mapId, new EraseWallPieceCommand(wall, 600, 0, undoId));
+            UUID rest = map().walls().stream().map(WallDto::id)
+                    .filter(id -> !id.equals(left) && !id.equals(right)).findFirst().orElseThrow();
+            wallCommands.eraseWallPiece(gm, sessionId, mapId, new EraseWallPieceCommand(rest, 100, 0, undoId));
+
+            restore(gm, undoId);
+
+            assertThat(map().walls()).extracting(WallDto::id).containsExactlyInAnyOrder(wall, left, right);
+        }
+
         @Test
         void areOnlyPutBackForTheGm() {
             UUID wall = wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(0, 0, 70, 0, WallKind.WALL))

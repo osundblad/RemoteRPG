@@ -103,6 +103,12 @@ public class PlayerFilter {
             }
             case STROKE_ADDED:
                 return fog.context(mapId).strokeVisible(event.stroke().playerDrawn(), event.stroke().points()) ? event : null;
+            case STROKE_SPLIT: {
+                // Each piece is a drawing of its own: one that lies wholly in unexplored territory is not known.
+                FogContext context = fog.context(mapId);
+                return BoardEvent.strokeSplit(mapId, event.strokeId(), event.strokes().stream()
+                        .filter(s -> context.strokeVisible(s.playerDrawn(), s.points())).toList());
+            }
             case NOTE_ADDED:
                 // A hidden note does not exist for players; a revealed one arrives without its GM section.
                 return event.note().revealed() ? BoardEvent.noteAdded(mapId, event.note().redacted()) : null;
