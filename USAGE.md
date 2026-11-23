@@ -370,7 +370,8 @@ scrolls. Tick the boxes of the pieces to delete several at once with **Delete**;
 search shows. **Download library** saves the gear and weapons as one file (as `gear:` and `weapons:`, a line
 per piece) to edit in a text editor; uploading it again with **Upload gear** updates the pieces by name. An open
 piece's first line is its name, with a button to download just that piece as a file (named after it) to upload to
-another library or sheet.
+another library or sheet. **Add stat modifier** and **Add skill modifier** make it raise (`+5`) or lower (`-5`) a stat
+or skill while it is on.
 
 On a sheet, **Edit sheet** (the pencil on the sheet) has a search box under Gear/Effects and Weapons to add a copy from the library: type part of
 a name, damage or skill and click a match, or pick it with the arrow keys and Enter. **Upload gear** and **Upload

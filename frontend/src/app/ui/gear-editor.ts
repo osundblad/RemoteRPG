@@ -40,7 +40,7 @@ export function gearProblem(list: readonly Gear[]): string | null {
     }
     names.add(name);
     if (g.skills.some((s) => !s.name.trim())) {
-      return `A skill change of ${g.name.trim()} needs the skill's name.`;
+      return `A skill modifier of ${g.name.trim()} needs the skill's name.`;
     }
     if (new Set(g.armor.map((a) => a.location)).size < g.armor.length) {
       return `${g.name.trim()} has armor points at the same place twice.`;
@@ -73,7 +73,7 @@ export function cleanGear(list: readonly Gear[], stats: readonly CampaignStat[])
 
 /**
  * Edits a list of gear: each piece's name, armor points (with armor) at every location or at chosen hit locations,
- * and changes to stats and skills. With {@code showActive} each piece has an On box too (a sheet's gear). With
+ * and modifiers of stats and skills. With {@code showActive} each piece has an On box too (a sheet's gear). With
  * {@code weapons} the pieces are weapons, which also have damage, the skill they are used with and a max durability.
  */
 @Component({
@@ -231,7 +231,7 @@ export function cleanGear(list: readonly Gear[], stats: readonly CampaignStat[])
                 @for (s of g.stats; track $index; let j = $index) {
                   <li>
                     <select
-                      [attr.aria-label]="'Stat changed by ' + (g.name || 'the gear')"
+                      [attr.aria-label]="'Stat modified by ' + (g.name || 'the gear')"
                       (change)="editStat(i, j, { statId: valueOf($event) })"
                     >
                       @for (stat of stats(); track stat.id) {
@@ -240,52 +240,62 @@ export function cleanGear(list: readonly Gear[], stats: readonly CampaignStat[])
                         </option>
                       }
                     </select>
-                    <input
-                      type="number"
-                      [min]="-maxChange"
-                      [max]="maxChange"
-                      [attr.aria-label]="'Change of the stat by ' + (g.name || 'the gear')"
-                      [value]="s.change"
-                      (input)="setNumber($event, (change) => editStat(i, j, { change }))"
-                    />
+                    <span class="modifier" [class.plus]="s.change > 0">
+                      <input
+                        type="number"
+                        [min]="-maxChange"
+                        [max]="maxChange"
+                        [attr.aria-label]="'Modifier of the stat by ' + (g.name || 'the gear')"
+                        [value]="s.change"
+                        (input)="setNumber($event, (change) => editStat(i, j, { change }))"
+                      />
+                    </span>
                     <button
                       type="button"
                       class="trash"
-                      aria-label="Remove the stat change"
-                      title="Remove the stat change"
+                      aria-label="Remove the stat modifier"
+                      title="Remove the stat modifier"
                       (click)="removeStat(i, j)"
                     >
                       <app-icon name="trash" [size]="16" />
                     </button>
                   </li>
                 }
+                @if (g.skills.length) {
+                  <!-- the fields below are named for screen readers one by one -->
+                  <li class="skill-modifier caption" aria-hidden="true">
+                    <span>Skill</span>
+                    <span>Modifier</span>
+                  </li>
+                }
                 @for (s of g.skills; track $index; let j = $index) {
-                  <li>
+                  <li class="skill-modifier">
                     <input
                       type="text"
                       class="skill"
-                      placeholder="Skill"
                       [attr.list]="skillNames().length ? 'gear-skill-names' : null"
-                      [attr.aria-label]="'Skill changed by ' + (g.name || 'the gear')"
+                      [attr.aria-label]="'Skill modified by ' + (g.name || 'the gear')"
                       [maxLength]="maxName"
                       [value]="s.name"
                       (input)="editSkill(i, j, { name: valueOf($event) })"
                     />
-                    <input
-                      type="number"
-                      [min]="-maxChange"
-                      [max]="maxChange"
-                      [attr.aria-label]="
-                        'Change of ' + (s.name || 'the skill') + ' by ' + (g.name || 'the gear')
-                      "
-                      [value]="s.change"
-                      (input)="setNumber($event, (change) => editSkill(i, j, { change }))"
-                    />
+                    <span class="modifier" [class.plus]="s.change > 0">
+                      <input
+                        type="number"
+                        [min]="-maxChange"
+                        [max]="maxChange"
+                        [attr.aria-label]="
+                          'Modifier of ' + (s.name || 'the skill') + ' by ' + (g.name || 'the gear')
+                        "
+                        [value]="s.change"
+                        (input)="setNumber($event, (change) => editSkill(i, j, { change }))"
+                      />
+                    </span>
                     <button
                       type="button"
                       class="trash"
-                      aria-label="Remove the skill change"
-                      title="Remove the skill change"
+                      aria-label="Remove the skill modifier"
+                      title="Remove the skill modifier"
                       (click)="removeSkill(i, j)"
                     >
                       <app-icon name="trash" [size]="16" />
@@ -305,9 +315,13 @@ export function cleanGear(list: readonly Gear[], stats: readonly CampaignStat[])
                   </button>
                 }
                 @if (stats().length) {
-                  <button type="button" class="small" (click)="addStat(i)">Add stat change</button>
+                  <button type="button" class="small" (click)="addStat(i)">
+                    Add stat modifier
+                  </button>
                 }
-                <button type="button" class="small" (click)="addSkill(i)">Add skill change</button>
+                <button type="button" class="small" (click)="addSkill(i)">
+                  Add skill modifier
+                </button>
               </div>
             }
           </li>
@@ -390,6 +404,8 @@ export function cleanGear(list: readonly Gear[], stats: readonly CampaignStat[])
       list-style: none;
       margin: 0;
       padding: 0;
+    }
+    .gear {
       display: flex;
       flex-direction: column;
       gap: var(--space-xs);
@@ -491,17 +507,20 @@ export function cleanGear(list: readonly Gear[], stats: readonly CampaignStat[])
       flex-direction: column;
       gap: var(--space-2xs);
     }
-    /* Small and muted on its own, as the field next to it inherits its text's size and color from the label. */
-    .weapon .caption {
+    /* Small and muted on its own: a field in a label inherits the label's text size and color. */
+    .caption {
       color: var(--muted);
       font-size: var(--text-xs);
     }
     .weapon input {
       min-width: 0;
     }
-    .name,
-    .skill {
+    .name {
       flex: 1;
+      min-width: 0;
+    }
+    .skill {
+      width: 100%;
       min-width: 0;
     }
     input[type='number'] {
@@ -516,9 +535,42 @@ export function cleanGear(list: readonly Gear[], stats: readonly CampaignStat[])
       font-size: var(--text-sm);
       color: var(--muted);
     }
+    /* The columns (name, modifier, trashcan) of the skills and their header; other rows are as wide as they need. */
     .changes {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) max-content max-content;
+      gap: var(--space-xs);
       padding-left: var(--space-md);
       font-size: var(--text-sm);
+    }
+    .changes li {
+      grid-column: 1 / -1;
+    }
+    .changes .skill-modifier {
+      display: grid;
+      grid-template-columns: subgrid;
+    }
+    .changes .caption {
+      margin-bottom: calc(var(--space-2xs) - var(--space-xs));
+    }
+    /* A number field cannot hold a "+", so it is drawn in front of the number, where a "-" would be. */
+    .modifier {
+      position: relative;
+    }
+    .modifier.plus:not(:has(:invalid))::before {
+      content: '+' / '';
+      position: absolute;
+      top: 50%;
+      left: var(--space-md);
+      transform: translateY(-50%);
+      pointer-events: none;
+    }
+    /* Room for three digits, their sign and the browser's arrows. */
+    .modifier input {
+      width: 4.8rem;
+    }
+    .modifier.plus:not(:has(:invalid)) input {
+      padding-left: calc(var(--space-md) + 0.65em);
     }
     .add {
       display: flex;
@@ -705,13 +757,16 @@ export class GearEditor {
   protected readonly checkedOf = checkedOf;
   protected readonly valueOf = valueOf;
 
-  /** Takes a typed whole number within the limits; anything else (e.g. a lone minus sign) is still being typed. */
+  /**
+   * Takes a typed whole number within the limits, empty being 0; anything else is still being typed. That includes a
+   * lone minus sign, for which a number field's value is empty too: storing 0 would write it over the minus.
+   */
   protected setNumber(event: Event, set: (value: number) => void): void {
     const text = valueOf(event).trim();
     const value = Number(text);
     if (text && Number.isInteger(value) && Math.abs(value) <= MAX_GEAR_CHANGE) {
       set(value);
-    } else if (!text) {
+    } else if (!text && !(event.target as HTMLInputElement).validity.badInput) {
       set(0);
     }
   }

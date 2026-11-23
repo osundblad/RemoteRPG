@@ -106,7 +106,7 @@ describe('CampaignGearEditor', () => {
     return { root, settle, button, type, upload, titles, toggle };
   }
 
-  it('adds gear with armor points everywhere and at chosen locations, and a stat change', async () => {
+  it('adds gear with armor points everywhere and at chosen locations, and a stat modifier', async () => {
     const { root, settle, button, type } = await create();
     expect(root.querySelector('input[aria-label="Gear name"]')).toBeNull();
     button('Add gear')[0].click();
@@ -137,9 +137,9 @@ describe('CampaignGearEditor', () => {
     await settle();
     expect(root.querySelector('.problem')).toBeNull();
 
-    button('Add stat change')[0].click();
+    button('Add stat modifier')[0].click();
     await settle();
-    type(root.querySelector('input[aria-label="Change of the stat by Dragonskin"]')!, '-4');
+    type(root.querySelector('input[aria-label="Modifier of the stat by Dragonskin"]')!, '-4');
     button('Save')[0].click();
     await settle();
     expect(saveCampaignGear).toHaveBeenCalledWith([
