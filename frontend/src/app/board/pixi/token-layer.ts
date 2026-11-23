@@ -11,7 +11,7 @@ import {
 import { Token } from '../../core/models';
 import { iconSvg, stateIcon } from '../../ui/icons';
 import { FogMask } from '../fog-mask';
-import { initials, parseColor, snapToHalfSquares } from '../geometry';
+import { initials, parseColor, tokenDrop } from '../geometry';
 import { StateBadge, stateBadges, stateBadgesSignature, statesById } from '../state-badges';
 import { TOKEN_NAME_FONT_SIZE, tokenNameScale } from '../token-name';
 import type { RenderState } from './board-api';
@@ -199,7 +199,10 @@ export class TokenLayer {
     this.board.requestRender();
   }
 
-  /** Moves the dragged token under the pointer; with {@code snap}, to the nearest half square like walls and lines. */
+  /**
+   * Moves the dragged token under the pointer, to where the GM's token snap lets it go; when tokens go anywhere, with
+   * {@code snap} (Alt held) to the nearest half square like walls and lines.
+   */
   dragTo(screen: Point, snap: boolean): void {
     if (!this.drag) {
       return;
@@ -210,10 +213,13 @@ export class TokenLayer {
     }
     const { view: boardView, callbacks } = this.board;
     const pointer = boardView.toBoard(screen);
-    let target = { x: pointer.x + this.drag.offset.x, y: pointer.y + this.drag.offset.y };
-    if (snap) {
-      target = snapToHalfSquares(target.x, target.y, GRID_SIZE);
-    }
+    const target = tokenDrop(
+      pointer.x + this.drag.offset.x,
+      pointer.y + this.drag.offset.y,
+      this.board.viewer.tokenSnap,
+      snap,
+      GRID_SIZE,
+    );
     const x = Math.round(boardView.clampX(target.x));
     const y = Math.round(boardView.clampY(target.y));
     if (x === this.drag.x && y === this.drag.y) {

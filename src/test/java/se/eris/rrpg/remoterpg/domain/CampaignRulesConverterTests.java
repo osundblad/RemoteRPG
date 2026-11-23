@@ -23,13 +23,14 @@ class CampaignRulesConverterTests {
         assertThat(rules.trackExperience()).isFalse();
         assertThat(rules.statModifierStyle()).isEqualTo(StatModifierStyle.CHEVRON);
         assertThat(rules.derivedValues()).isEmpty();
+        assertThat(rules.tokenSnap()).isEqualTo(TokenSnap.FREE);
         assertThat(converter.convertToEntityAttribute(null)).isEqualTo(CampaignRules.DEFAULT);
     }
 
     @Test
     void rulesAreKeptWithEveryOption() {
         CampaignRules rules = CampaignRules.DEFAULT.withTrackExperience(true).withDoorThickness(24)
-                .withStatModifierStyle(StatModifierStyle.DELTA)
+                .withStatModifierStyle(StatModifierStyle.DELTA).withTokenSnap(TokenSnap.HALF)
                 .withDerivedValues(java.util.List.of(new DerivedValue("Skadebonus", "weapons", "$STY + $STO > 25 ? '+T6' : ''")));
         assertThat(converter.convertToEntityAttribute(converter.convertToDatabaseColumn(rules))).isEqualTo(rules);
         assertThat(converter.convertToDatabaseColumn(CampaignRules.DEFAULT)).contains("\"hitLocationsUsed\":true");

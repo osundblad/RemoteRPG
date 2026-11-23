@@ -6,6 +6,7 @@ import {
   PlacementArea,
   Stroke,
   Token,
+  TokenSnap,
   Wall,
   WallKind,
 } from '../../core/models';
@@ -172,6 +173,8 @@ export interface RenderState {
   playersMoveAnyPc: boolean;
   /** GM option: how thick (board pixels) doors are drawn as rectangles. */
   doorThickness: number;
+  /** GM option: where tokens may be put down. */
+  tokenSnap: TokenSnap;
   /** Whether the map tracks turns, so tokens that have acted are dimmed and ticked. */
   turnsEnabled: boolean;
   /** Whether the map shows the PCs' and NPCs' states, as badges on the tokens. */

@@ -97,6 +97,7 @@ export class PixiBoard {
     playersMoveAnyPc: false,
     myParticipantId: '',
     doorThickness: 16,
+    tokenSnap: 'FREE',
     selectedId: null,
     selectedObjectIds: new Set(),
     rotateHeld: false,
@@ -388,6 +389,7 @@ export class PixiBoard {
     viewer.canMoveAnyToken = state.isGm;
     viewer.playersMoveAnyPc = state.playersMoveAnyPc;
     viewer.doorThickness = state.doorThickness;
+    viewer.tokenSnap = state.tokenSnap;
     viewer.myParticipantId = state.myParticipantId;
     if (state.mapId !== this.mapId) {
       this.switchMap(state.mapId);

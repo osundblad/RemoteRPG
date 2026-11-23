@@ -16,7 +16,8 @@ import java.util.UUID;
 import static se.eris.rrpg.remoterpg.service.BoardValidation.*;
 
 /**
- * The campaign's board rules the GM sets: who may move PCs, add tokens and draw, and how thick doors are.
+ * The campaign's board rules the GM sets: who may move PCs, add tokens and draw, how thick doors are, and where tokens
+ * may be put down.
  */
 @Service
 @Transactional
@@ -59,6 +60,9 @@ public class BoardSettings {
         if (thickness != null) {
             rules = rules.withDoorThickness(thickness);
         }
+        if (change.tokenSnap() != null) {
+            rules = rules.withTokenSnap(change.tokenSnap());
+        }
         session.setRules(rules);
         return BoardEvent.settingsChanged(settingsOf(session));
     }
@@ -66,6 +70,6 @@ public class BoardSettings {
     public static SessionSettings settingsOf(GameSession session) {
         CampaignRules rules = session.getRules();
         return new SessionSettings(rules.playersMoveAnyPc(), rules.playersAddTokens(), rules.playersDraw(),
-                rules.doorThickness());
+                rules.doorThickness(), rules.tokenSnap());
     }
 }

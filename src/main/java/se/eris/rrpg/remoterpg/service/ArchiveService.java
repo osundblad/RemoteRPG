@@ -436,7 +436,7 @@ public class ArchiveService {
                 hitPoints == null ? null : hitPoints.locationsReduceTotal(),
                 hitPointsEnabled && Boolean.TRUE.equals(hitPoints.armorEnabled()),
                 archive.trackExperience(), archive.statModifierStyle(), derivedValues(archive), null,
-                hitPoints == null ? null : hitPoints.hitRollsInLog(), fields(archive)));
+                hitPoints == null ? null : hitPoints.hitRollsInLog(), fields(archive), null));
         List<HitLocationTableDto> tableList = hitLocationTables(hitPoints);
         session.setOwnerUserId(userId);
         sessions.save(session);

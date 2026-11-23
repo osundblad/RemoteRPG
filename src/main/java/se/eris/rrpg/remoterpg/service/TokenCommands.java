@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg.service;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.Token;
+import se.eris.rrpg.remoterpg.domain.TokenSnap;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.TokenWeapon;
 import se.eris.rrpg.remoterpg.domain.TokenWound;
@@ -35,7 +36,7 @@ import static se.eris.rrpg.remoterpg.service.BoardValidation.*;
 
 /**
  * Tokens on a map: adding and copying them, moving, editing, owning, revealing and removing them, and what
- * they see.
+ * they see. Wherever a token is put, it lands where the campaign's {@link TokenSnap} lets it.
  */
 @Service
 @Transactional
@@ -111,7 +112,9 @@ public class TokenCommands {
         if (tokens.countByMapId(mapId) >= MAX_TOKENS_PER_MAP) {
             throw Errors.badRequest("Too many tokens");
         }
-        Token token = new Token(sessionId, mapId, type, label, cmd.x(), cmd.y(), cmd.color(), owner, imageId);
+        TokenSnap snap = snapOf(sessionId);
+        Token token = new Token(sessionId, mapId, type, label, snap.snap(cmd.x()), snap.snap(cmd.y()), cmd.color(),
+                owner, imageId);
         token.setDescription(sheets.create(actor, sessionId, token.getCharacterId(), cmd.sheet(), cmd.description()));
         token.getWeapons().addAll(sheets.weapons(token.getCharacterId()));
         token = tokens.save(token);
@@ -173,13 +176,14 @@ public class TokenCommands {
         if (here.size() + sources.size() > MAX_TOKENS_PER_MAP) {
             throw Errors.badRequest("Too many tokens");
         }
+        TokenSnap snap = snapOf(sessionId);
         List<BoardEvent> events = new ArrayList<>();
         for (int i = 0; i < sources.size(); i++) {
             Token source = sources.get(i);
             SpotDto spot = positions == null ? spread(cmd.x(), cmd.y(), i, sources.size())
                     : positions.get(ids.indexOf(source.getId()));
-            Token copy = new Token(sessionId, mapId, source.getType(), source.getLabel(), spot.x(), spot.y(),
-                    source.getColor(), source.getOwnerParticipantId(), source.getImageId());
+            Token copy = new Token(sessionId, mapId, source.getType(), source.getLabel(), snap.snap(spot.x()),
+                    snap.snap(spot.y()), source.getColor(), source.getOwnerParticipantId(), source.getImageId());
             copy.setCharacterId(source.getCharacterId());
             copy.setDescription(source.getDescription());
             copy.setRotation(source.getRotation());
@@ -211,10 +215,13 @@ public class TokenCommands {
             throw Errors.forbidden("You can only move your own PC token");
         }
         double rotation = cmd.rotation() == null ? token.getRotation() : rotation(cmd.rotation());
+        TokenSnap snap = snapOf(sessionId);
+        double x = snap.snap(cmd.x());
+        double y = snap.snap(cmd.y());
         if (cmd.done()) {
-            boolean moved = token.getX() != cmd.x() || token.getY() != cmd.y();
-            token.setX(cmd.x());
-            token.setY(cmd.y());
+            boolean moved = token.getX() != x || token.getY() != y;
+            token.setX(x);
+            token.setY(y);
             token.setRotation(rotation);
             tokens.save(token);
             // Vision is all round, so only moving a PC changes what the players see, not turning it.
@@ -230,7 +237,12 @@ public class TokenCommands {
             // The rest of the drag is relayed from this, without the database (see DragSnapshots).
             drags.remember(actor, sessionId, mapId, token.getId(), checked);
         }
-        return BoardEvent.tokenMoved(mapId, checked.placed(cmd.x(), cmd.y(), rotation), cmd.done());
+        return BoardEvent.tokenMoved(mapId, checked.placed(x, y, rotation), cmd.done());
+    }
+
+    /** Where the campaign lets tokens be put down; anywhere when the campaign is not found. */
+    private TokenSnap snapOf(UUID sessionId) {
+        return sessions.findById(sessionId).map(s -> s.getRules().tokenSnap()).orElse(TokenSnap.FREE);
     }
 
     /**

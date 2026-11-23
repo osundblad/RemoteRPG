@@ -9,6 +9,7 @@ import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.StatModifierStyle;
+import se.eris.rrpg.remoterpg.domain.TokenSnap;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.WallKind;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
@@ -178,7 +179,7 @@ class ArchiveTests {
 
     @Test
     void export_anExportedCampaignComesBackAsANewCampaignWithEverythingOnIt() throws IOException {
-        boardSettings.updateSettings(gm, sessionId, new SessionSettings(false, false, true, 24));
+        boardSettings.updateSettings(gm, sessionId, new SessionSettings(false, false, true, 24, TokenSnap.FREE));
         UUID background = TestImages.storeBackground(images, gm, sessionId);
         maps.setImage(gm, sessionId, mapId, background, 1400, 1050);
         maps.setBackgroundColor(gm, sessionId, mapId, new BackgroundColorCommand("#123abc"));

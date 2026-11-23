@@ -28,6 +28,7 @@ const settings = {
   playersDraw: false,
   playersMoveAnyPc: false,
   doorThickness: 4,
+  tokenSnap: 'FREE',
 } as unknown as SessionSettings;
 const me = { participantId: 'p1', role: 'PLAYER' } as SessionInfo;
 

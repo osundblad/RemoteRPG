@@ -30,6 +30,7 @@ import java.util.UUID;
  *                             campaign's dice log, for all to see; when not, only in the figure (default true)
  * @param fields               what each sheet can say besides its stats, such as a race: formulas read a sheet's
  *                             value by the field's key ({@code $ras}) (default none)
+ * @param tokenSnap            where tokens may be put down, for everyone (default {@link TokenSnap#FREE})
  */
 @With
 @JsonIgnoreProperties(ignoreUnknown = true)
@@ -38,12 +39,12 @@ public record CampaignRules(Boolean playersMoveAnyPc, Boolean playersAddTokens, 
                             Boolean hitLocationsUsed, Boolean locationsReduceTotal, Boolean armorEnabled,
                             Boolean trackExperience, StatModifierStyle statModifierStyle,
                             List<DerivedValue> derivedValues, List<UUID> tablesProjectIds,
-                            Boolean hitRollsInLog, List<SheetField> fields) {
+                            Boolean hitRollsInLog, List<SheetField> fields, TokenSnap tokenSnap) {
 
     public static final int DEFAULT_DOOR_THICKNESS = 16;
 
     public static final CampaignRules DEFAULT = new CampaignRules(null, null, null, null, null, null, null, null, null,
-            null, null, null, null, null, null);
+            null, null, null, null, null, null, null);
 
     public CampaignRules {
         playersMoveAnyPc = playersMoveAnyPc == null || playersMoveAnyPc;
@@ -61,5 +62,6 @@ public record CampaignRules(Boolean playersMoveAnyPc, Boolean playersAddTokens, 
         tablesProjectIds = tablesProjectIds == null ? List.of() : List.copyOf(tablesProjectIds);
         hitRollsInLog = hitRollsInLog == null || hitRollsInLog;
         fields = fields == null ? List.of() : List.copyOf(fields);
+        tokenSnap = tokenSnap == null ? TokenSnap.FREE : tokenSnap;
     }
 }

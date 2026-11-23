@@ -10,6 +10,7 @@ import {
 } from './board-toolbar';
 import { SIDE_SECTIONS } from './panels/side-panel';
 import { ColorPalette } from './color-palette';
+import { Icon } from '../ui/icon';
 import { BoardState } from '../core/board-state';
 import { Note, Token } from '../core/models';
 import { provideBoardActions, providedBoardActions } from '../../testing/board-actions';
@@ -130,6 +131,76 @@ describe('BoardToolbar', () => {
     fixture.detectChanges();
     return [...root.querySelectorAll('.content button:not(.pin)')] as HTMLButtonElement[];
   }
+
+  describe('token movement', () => {
+    const snapButtons = (root: HTMLElement) =>
+      [...root.querySelectorAll('[aria-label="Token movement"] button')] as HTMLButtonElement[];
+    const moveButton = (root: HTMLElement) =>
+      [...root.querySelectorAll<HTMLButtonElement>('.view-tools button')].find((b) =>
+        b.textContent?.includes('Move'),
+      )!;
+
+    it('gives the GM free, half grid and grid under Move, free picked until the GM picks another', () => {
+      const { fixture } = create(true, false);
+      const root = fixture.nativeElement as HTMLElement;
+      const actions = providedBoardActions();
+
+      const buttons = snapButtons(root);
+      expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual([
+        'Free movement',
+        'Half grid',
+        'Grid',
+      ]);
+      expect(buttons.map((b) => b.getAttribute('aria-pressed'))).toEqual([
+        'true',
+        'false',
+        'false',
+      ]);
+
+      buttons[2].click();
+      expect(actions.updateSettings).toHaveBeenCalledWith({ tokenSnap: 'GRID' });
+
+      // The rule comes back from the server; picking it again sends nothing.
+      fixture.componentRef.setInput('tokenSnap', 'GRID');
+      fixture.detectChanges();
+      expect(snapButtons(root)[2].getAttribute('aria-pressed')).toBe('true');
+      snapButtons(root)[2].click();
+      expect(actions.updateSettings).toHaveBeenCalledTimes(1);
+    });
+
+    it('has no snap buttons for players', () => {
+      const { fixture } = create(false, false);
+      expect(snapButtons(fixture.nativeElement)).toEqual([]);
+    });
+
+    it('shows everybody the grid icon in Move while tokens snap and Move is in hand', () => {
+      for (const isGm of [true, false]) {
+        const { fixture } = create(isGm, false);
+        const root = fixture.nativeElement as HTMLElement;
+        /** The name of the icon in the Move button, or null when there is none. */
+        const icon = () =>
+          (
+            fixture.debugElement.query(By.css('.view-tools app-icon.snap-shown'))
+              ?.componentInstance as Icon | undefined
+          )?.name() ?? null;
+        expect(icon()).toBeNull();
+
+        fixture.componentRef.setInput('tokenSnap', 'HALF');
+        fixture.detectChanges();
+        expect(icon()).toBe('snap-half');
+        expect(moveButton(root).title).toContain('Tokens snap to half squares');
+
+        fixture.componentRef.setInput('tokenSnap', 'GRID');
+        fixture.detectChanges();
+        expect(icon()).toBe('snap-grid');
+        expect(moveButton(root).title).toContain('Tokens snap to the middle of squares');
+
+        fixture.componentInstance.tool.set('pen');
+        fixture.detectChanges();
+        expect(icon()).toBeNull();
+      }
+    });
+  });
 
   describe('pinning Play', () => {
     it('has Play pinned in a browser that never chose, and keeps it unpinned where it was unpinned', () => {
@@ -509,12 +580,13 @@ describe('BoardToolbar', () => {
   const labelled = (buttons: HTMLButtonElement[], text: string) =>
     buttons.find((b) => (b.getAttribute('aria-label') ?? b.textContent?.trim()) === text);
 
-  it('puts the recalculate button right below Move, and only for the GM', () => {
+  it('puts the token movement right below Move, then the recalculate button, only for the GM', () => {
     const { buttons } = create(true, true);
     expect(buttons[0].textContent).toContain('Move');
-    // Move and its Fit-view icon share the first row; Update FoW follows.
+    // Move and its Fit-view icon share the first row; the token movement and Update FoW follow.
     expect(buttons[1].getAttribute('aria-label')).toBe('Fit view');
-    expect(buttons[2].getAttribute('aria-label')).toBe('Update FoW');
+    expect(buttons[2].getAttribute('aria-label')).toBe('Free movement');
+    expect(buttons[5].getAttribute('aria-label')).toBe('Update FoW');
     expect(
       create(false, true).buttons.some((b) => b.getAttribute('aria-label') === 'Update FoW'),
     ).toBe(false);
@@ -543,6 +615,9 @@ describe('BoardToolbar', () => {
     expect(buttons.map((b) => b.getAttribute('aria-label') ?? b.textContent?.trim())).toEqual([
       'Move',
       'Fit view',
+      'Free movement',
+      'Half grid',
+      'Grid',
       'Update FoW',
     ]);
     expect(labelled(buttons, 'Reset FoW')).toBeUndefined();

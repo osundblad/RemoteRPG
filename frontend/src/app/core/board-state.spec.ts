@@ -105,6 +105,7 @@ const empty: BoardState = {
     playersAddTokens: false,
     playersDraw: false,
     doorThickness: 16,
+    tokenSnap: 'FREE',
   },
   maps: [emptyMap],
   participants: [],
@@ -196,6 +197,7 @@ describe('applyEvent', () => {
           playersAddTokens: true,
           playersDraw: false,
           doorThickness: 24,
+          tokenSnap: 'GRID',
         },
       }),
     );
@@ -204,6 +206,7 @@ describe('applyEvent', () => {
       playersAddTokens: true,
       playersDraw: false,
       doorThickness: 24,
+      tokenSnap: 'GRID',
     });
   });
 

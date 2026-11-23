@@ -1,3 +1,5 @@
+import type { TokenSnap } from '../core/models';
+
 /** Distance from point (px, py) to the segment (ax, ay)-(bx, by). */
 export function distanceToSegment(
   px: number,
@@ -166,6 +168,32 @@ export function initials(label: string): string {
 export function snapToHalfSquares(x: number, y: number, square: number): { x: number; y: number } {
   const half = square / 2;
   return { x: Math.round(x / half) * half, y: Math.round(y / half) * half };
+}
+
+/** The middle of the square (x, y) lies in, squares starting at 0. */
+export function snapToSquareCentres(
+  x: number,
+  y: number,
+  square: number,
+): { x: number; y: number } {
+  return { x: (Math.floor(x / square) + 0.5) * square, y: (Math.floor(y / square) + 0.5) * square };
+}
+
+/**
+ * Where a token dragged to (x, y) is put down: where the GM's {@code snap} lets it, as the server does; when tokens go
+ * anywhere, on the half-square grid while Alt is held.
+ */
+export function tokenDrop(
+  x: number,
+  y: number,
+  snap: TokenSnap,
+  alt: boolean,
+  square: number,
+): { x: number; y: number } {
+  if (snap === 'GRID') {
+    return snapToSquareCentres(x, y, square);
+  }
+  return snap === 'HALF' || alt ? snapToHalfSquares(x, y, square) : { x, y };
 }
 
 /**

@@ -1,4 +1,5 @@
 import type { Application, Texture } from 'pixi.js';
+import type { TokenSnap } from '../../core/models';
 import type { TextureCache } from '../texture-cache';
 import type { BoardCallbacks, RenderState } from './board-api';
 import type { Tool } from './tools';
@@ -33,6 +34,8 @@ export interface Viewer {
   myParticipantId: string;
   /** GM option: how thick (board pixels) doors are drawn as rectangles. */
   doorThickness: number;
+  /** GM option: where tokens may be put down. */
+  tokenSnap: TokenSnap;
   /** The selected token or object (ids never clash); of several objects, the primary one. */
   selectedId: string | null;
   /** Every selected object (the GM may select several); empty while a token is selected. */

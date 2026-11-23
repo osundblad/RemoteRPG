@@ -14,6 +14,7 @@ const rules: SessionSettings = {
   playersAddTokens: true,
   playersDraw: true,
   doorThickness: 16,
+  tokenSnap: 'FREE',
 };
 
 describe('SettingsPage', () => {

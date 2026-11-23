@@ -163,6 +163,18 @@ describe('TokenLayer', () => {
     expect(view.container.y).toBe(0);
   });
 
+  it('drops a dragged token where the GM lets tokens go, Alt or not', () => {
+    const { tokens } = layer({ tokenSnap: 'GRID' });
+    tokens.sync(renderState({ tokens: [orc] }), null, null);
+    const view = tokens.views.get('orc')!;
+
+    tokens.startDrag('orc', view.container, press(140, 210));
+    tokens.dragTo(new Point(150, 228), false);
+    expect(view.container.position).toMatchObject({ x: 175, y: 245 });
+    tokens.dragTo(new Point(150, 228), true);
+    expect(view.container.position).toMatchObject({ x: 175, y: 245 });
+  });
+
   it('opens the states of a token pressed with Shift and let go without moving it', () => {
     const { tokens, callbacks } = layer();
     tokens.sync(renderState({ tokens: [orc] }), null, null);

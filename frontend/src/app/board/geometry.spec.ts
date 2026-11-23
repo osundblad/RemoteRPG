@@ -10,6 +10,8 @@ import {
   nextRotationStep,
   snapObjectCentre,
   snapToHalfSquares,
+  snapToSquareCentres,
+  tokenDrop,
   wallPieceAt,
 } from './geometry';
 
@@ -70,6 +72,21 @@ describe('geometry', () => {
     expect(snapToHalfSquares(50, 20, 70)).toEqual({ x: 35, y: 35 });
     expect(snapToHalfSquares(60, 110, 70)).toEqual({ x: 70, y: 105 });
     expect(snapToHalfSquares(-20, -60, 70)).toEqual({ x: -35, y: -70 });
+  });
+
+  it('snaps to the middle of the square a point lies in, also left of and above the origin', () => {
+    expect(snapToSquareCentres(0, 69.9, 70)).toEqual({ x: 35, y: 35 });
+    expect(snapToSquareCentres(70, 139, 70)).toEqual({ x: 105, y: 105 });
+    expect(snapToSquareCentres(-1, -71, 70)).toEqual({ x: -35, y: -105 });
+  });
+
+  it('drops a token where the token snap lets it, Alt snapping to half squares only when tokens go anywhere', () => {
+    expect(tokenDrop(50, 20, 'FREE', false, 70)).toEqual({ x: 50, y: 20 });
+    expect(tokenDrop(50, 20, 'FREE', true, 70)).toEqual({ x: 35, y: 35 });
+    expect(tokenDrop(50, 20, 'HALF', false, 70)).toEqual({ x: 35, y: 35 });
+    expect(tokenDrop(50, 20, 'GRID', false, 70)).toEqual({ x: 35, y: 35 });
+    expect(tokenDrop(80, 100, 'HALF', true, 70)).toEqual({ x: 70, y: 105 });
+    expect(tokenDrop(80, 100, 'GRID', true, 70)).toEqual({ x: 105, y: 105 });
   });
 
   it('turns to the next whole step, from an odd angle or from a step', () => {

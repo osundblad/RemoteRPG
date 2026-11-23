@@ -302,6 +302,7 @@ export class BoardCanvas implements OnDestroy {
         playersDraw: settings.playersDraw,
         playersMoveAnyPc: settings.playersMoveAnyPc,
         doorThickness: settings.doorThickness,
+        tokenSnap: settings.tokenSnap,
         turnsEnabled: map.turnsEnabled,
         statesEnabled: map.statesEnabled,
         campaignStates,

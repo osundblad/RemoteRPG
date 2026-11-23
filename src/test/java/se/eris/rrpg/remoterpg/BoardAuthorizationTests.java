@@ -7,6 +7,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.Role;
+import se.eris.rrpg.remoterpg.domain.TokenSnap;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.WallKind;
 import se.eris.rrpg.remoterpg.dto.AddStrokeCommand;
@@ -197,16 +198,16 @@ class BoardAuthorizationTests {
     void gmSetsTheDoorThicknessWithinRangeAndItReachesEverybody() {
         assertThat(sessions.snapshot(player, sessionId).settings().doorThickness()).isEqualTo(16); // the default
 
-        BoardEvent event = boardSettings.updateSettings(gm, sessionId, new SessionSettings(true, true, true, 28));
+        BoardEvent event = boardSettings.updateSettings(gm, sessionId, new SessionSettings(true, true, true, 28, TokenSnap.FREE));
         assertThat(event.settings().doorThickness()).isEqualTo(28);
         assertThat(sessions.snapshot(player, sessionId).settings().doorThickness()).isEqualTo(28);
 
         // Out-of-range values are refused, and only the GM may change the rules at all.
-        assertThatThrownBy(() -> boardSettings.updateSettings(gm, sessionId, new SessionSettings(true, true, true, 1)))
+        assertThatThrownBy(() -> boardSettings.updateSettings(gm, sessionId, new SessionSettings(true, true, true, 1, TokenSnap.FREE)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
-        assertThatThrownBy(() -> boardSettings.updateSettings(gm, sessionId, new SessionSettings(true, true, true, 41)))
+        assertThatThrownBy(() -> boardSettings.updateSettings(gm, sessionId, new SessionSettings(true, true, true, 41, TokenSnap.FREE)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
-        assertThatThrownBy(() -> boardSettings.updateSettings(player, sessionId, new SessionSettings(true, true, true, 20)))
+        assertThatThrownBy(() -> boardSettings.updateSettings(player, sessionId, new SessionSettings(true, true, true, 20, TokenSnap.FREE)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
     }
 
@@ -216,14 +217,14 @@ class BoardAuthorizationTests {
      */
     @Test
     void aChangeOfOneRuleKeepsTheOthers() {
-        boardSettings.updateSettings(gm, sessionId, new SessionSettings(true, true, true, 20));
+        boardSettings.updateSettings(gm, sessionId, new SessionSettings(true, true, true, 20, TokenSnap.FREE));
 
-        boardSettings.updateSettings(gm, sessionId, new SettingsChange(false, null, null, null));
-        boardSettings.updateSettings(gm, sessionId, new SettingsChange(null, false, null, null));
-        BoardEvent last = boardSettings.updateSettings(gm, sessionId, new SettingsChange(null, null, null, 30));
+        boardSettings.updateSettings(gm, sessionId, new SettingsChange(false, null, null, null, null));
+        boardSettings.updateSettings(gm, sessionId, new SettingsChange(null, false, null, null, null));
+        BoardEvent last = boardSettings.updateSettings(gm, sessionId, new SettingsChange(null, null, null, 30, null));
 
-        assertThat(last.settings()).isEqualTo(new SessionSettings(false, false, true, 30));
-        assertThatThrownBy(() -> boardSettings.updateSettings(gm, sessionId, new SettingsChange(null, null, null, 2)))
+        assertThat(last.settings()).isEqualTo(new SessionSettings(false, false, true, 30, TokenSnap.FREE));
+        assertThatThrownBy(() -> boardSettings.updateSettings(gm, sessionId, new SettingsChange(null, null, null, 2, null)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
     }
 

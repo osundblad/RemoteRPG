@@ -65,6 +65,12 @@ export type SignInProvider = 'GOOGLE' | 'DISCORD' | 'TELEGRAM';
 /** A signed-in user waiting for approval, an approved one, an admin, or a superadmin named in configuration. */
 export type ServerRole = 'PENDING' | 'USER' | 'ADMIN' | 'SUPERADMIN';
 
+/**
+ * Where the GM lets tokens be put down, for everyone: anywhere, on half squares (square centres, corners and edge
+ * midpoints) or in the middle of squares.
+ */
+export type TokenSnap = 'FREE' | 'HALF' | 'GRID';
+
 /** GM controlled rules of the whole campaign. Fog of war is configured per map. */
 export interface SessionSettings {
   /** Every player may move every PC token, not just their own. */
@@ -75,6 +81,8 @@ export interface SessionSettings {
   playersDraw: boolean;
   /** How thick (in world pixels) doors are drawn as rectangles. */
   doorThickness: number;
+  /** Where tokens may be put down; the server puts them there whatever a client sends. */
+  tokenSnap: TokenSnap;
 }
 
 export interface ServerError {

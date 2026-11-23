@@ -12,7 +12,7 @@ import {
   untracked,
 } from '@angular/core';
 import { Campaign } from '../core/board-state';
-import { Note, Token } from '../core/models';
+import { Note, Token, TokenSnap } from '../core/models';
 import { BoardActions } from '../pages/board/board-actions';
 import { DEFAULT_WALL_PALETTE } from '../core/settings.service';
 import { Icon } from '../ui/icon';
@@ -128,6 +128,37 @@ const NOTE_BUTTON: ToolButton = {
   hint: 'click the board to drop a note; players see it once you reveal it.',
 };
 
+/** A button that sets where tokens may be put down. */
+interface SnapButton {
+  snap: TokenSnap;
+  label: string;
+  icon: IconName;
+  title: string;
+}
+
+/** The GM's choices of where everybody's tokens may be put down, shown under Move. */
+export const SNAP_BUTTONS: readonly SnapButton[] = [
+  {
+    snap: 'FREE',
+    label: 'Free movement',
+    icon: 'snap-free',
+    title: 'Free movement: tokens are put down anywhere (Alt while dragging snaps to half squares)',
+  },
+  {
+    snap: 'HALF',
+    label: 'Half grid',
+    icon: 'snap-half',
+    title:
+      "Half grid: everybody's tokens are put down on half squares, on the middle, a corner or an edge of a square",
+  },
+  {
+    snap: 'GRID',
+    label: 'Grid',
+    icon: 'snap-grid',
+    title: "Grid: everybody's tokens are put down in the middle of a square",
+  },
+];
+
 const DRAW_TOOLS: readonly Tool[] = DRAW_BUTTONS.map((b) => b.tool);
 const WALL_TOOLS: readonly Tool[] = WALL_BUTTONS.map((b) => b.tool);
 
@@ -164,6 +195,13 @@ export function heldEraserFor(tool: Tool, canDraw: boolean, seesAsGm: boolean): 
   }
   return null;
 }
+
+/** What the Move button's title says of where tokens go, for each token snap. */
+const SNAP_HINTS: Record<TokenSnap, string> = {
+  FREE: 'Press Alt while dragging to snap to the grid.',
+  HALF: 'Tokens snap to half squares, as the GM set it.',
+  GRID: 'Tokens snap to the middle of squares, as the GM set it.',
+};
 
 /** The tool grids have four buttons a row (see {@code .compact button}). */
 const TOOL_COLUMNS = 4;
@@ -417,12 +455,15 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
       <div class="tools view-tools">
         <button
           type="button"
-          class="grow"
+          class="grow move"
           [class.active]="tool() === 'select'"
           (click)="tool.set('select')"
           [title]="moveTitle()"
         >
           Move
+          @if (snapShown(); as snap) {
+            <app-icon class="snap-shown" [name]="snap.icon" [size]="14" />
+          }
         </button>
         <button
           type="button"
@@ -434,6 +475,23 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
           <app-icon name="fit-view" />
         </button>
       </div>
+      @if (isGm()) {
+        <div class="tools compact snap-tools" role="group" aria-label="Token movement">
+          @for (b of snapButtons; track b.snap) {
+            <button
+              type="button"
+              class="icon"
+              [attr.aria-label]="b.label"
+              [attr.aria-pressed]="tokenSnap() === b.snap"
+              [class.active]="tokenSnap() === b.snap"
+              [title]="b.title"
+              (click)="setTokenSnap(b.snap)"
+            >
+              <app-icon [name]="b.icon" />
+            </button>
+          }
+        </div>
+      }
       @if (isGm() && fogEnabled() && !autoRecalculateFog()) {
         <div class="tools fow-tools">
           <button
@@ -606,6 +664,13 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
       flex: 1;
     }
 
+    .move {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: var(--space-xs);
+    }
+
     .fow-tools button {
       flex: 1;
       min-width: 0;
@@ -682,6 +747,8 @@ export class BoardToolbar {
   readonly clearPlayerDrawings = output<void>();
   readonly clearAllDrawings = output<void>();
   readonly fitView = output<void>();
+  /** Where the GM lets tokens be put down; the GM sets it with the buttons under Move. */
+  readonly tokenSnap = input<TokenSnap>('FREE');
   readonly recalculateFog = output<void>();
   /** The PC/NPC whose sheet the Sheet section shows; null until one is selected. */
   readonly sheetToken = input<Token | null>(null);
@@ -776,7 +843,7 @@ export class BoardToolbar {
    */
   protected readonly moveTitle = computed(() =>
     [
-      'Move tokens. Press Alt while dragging to snap to the grid.',
+      `Move tokens. ${SNAP_HINTS[this.tokenSnap()]}`,
       this.isGm()
         ? 'Hold or Alt+click to ping; add Shift to pull everyone there.'
         : 'Hold or Alt+click to ping.',
@@ -785,6 +852,22 @@ export class BoardToolbar {
         : 'Scroll to zoom; drag the background (or use the right mouse button) to pan. Ctrl+Z (Cmd+Z on a Mac) undoes what you did last.',
     ].join(' '),
   );
+
+  protected readonly snapButtons = SNAP_BUTTONS;
+
+  /** The icon of the token snap in the Move button, for everybody, while Move is in hand and tokens snap. */
+  protected readonly snapShown = computed(() =>
+    this.tool() === 'select' && this.tokenSnap() !== 'FREE'
+      ? SNAP_BUTTONS.find((b) => b.snap === this.tokenSnap())
+      : undefined,
+  );
+
+  /** GM: sets where everybody's tokens may be put down. */
+  protected setTokenSnap(tokenSnap: TokenSnap): void {
+    if (tokenSnap !== this.tokenSnap()) {
+      this.actions.updateSettings({ tokenSnap });
+    }
+  }
 
   /** A touch screen (a tablet or phone), where the hints speak of fingers rather than the mouse and keys. */
   protected readonly touchScreen =

@@ -13,6 +13,7 @@ describe('RulesPanel', () => {
       playersAddTokens: false,
       playersDraw: false,
       doorThickness: 16,
+      tokenSnap: 'FREE',
     } satisfies SessionSettings);
     fixture.detectChanges();
     const emitted: Partial<SessionSettings>[] = [];
@@ -38,6 +39,7 @@ describe('RulesPanel', () => {
       playersAddTokens: false,
       playersDraw: false,
       doorThickness: 16,
+      tokenSnap: 'FREE',
     } satisfies SessionSettings);
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
@@ -55,6 +57,7 @@ describe('RulesPanel', () => {
       playersAddTokens: false,
       playersDraw: false,
       doorThickness: 16,
+      tokenSnap: 'FREE',
     } satisfies SessionSettings);
     fixture.detectChanges();
     const emitted: Partial<SessionSettings>[] = [];
