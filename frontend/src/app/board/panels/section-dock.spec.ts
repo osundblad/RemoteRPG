@@ -82,14 +82,16 @@ describe('SectionDock', () => {
       expect(dock.shown()).toBe('Draw');
     });
 
-    it('keeps the panel open when the pinned icon is picked', () => {
+    it('keeps the panel open when the pinned icon is picked, the pinned section alone in it', () => {
       const { dock } = pinned();
       dock.pick('Play');
       expect(dock.shown()).toBeNull();
       expect(dock.open()).toBe(true);
       dock.pick('Notes');
       dock.pick('Play');
-      expect(dock.shown()).toBe('Notes');
+      expect(dock.shown()).toBeNull();
+      expect(dock.open()).toBe(true);
+      expect(localStorage.getItem(keys.section)).toBe('');
     });
 
     it('pinned from its own section, it stays alone; unpinned with nothing else shown, it is the section again', () => {

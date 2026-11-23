@@ -386,14 +386,14 @@ export class SidePanel {
   }
 
   /**
-   * Shows the section of the clicked icon; clicking the shown one hides the panel. Pinned Dice in view already puts
-   * the cursor in its field, ready to roll.
+   * Shows the section of the clicked icon; clicking the shown one hides the panel. Pinned Dice's icon leaves Dice
+   * alone in the panel, and when it was in view already puts the cursor in its field, ready to roll.
    */
   protected pick(id: string): void {
-    if (id === 'Dice' && this.dock.pinned() && this.dock.open()) {
+    const focusDice = id === 'Dice' && this.dock.pinned() && this.dock.open();
+    this.dock.pick(id);
+    if (focusDice) {
       this.dicePanel()?.focusField();
-    } else {
-      this.dock.pick(id);
     }
   }
 

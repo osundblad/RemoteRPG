@@ -80,12 +80,12 @@ export class SectionDock<T extends string> {
   }
 
   /**
-   * Shows the section of the clicked icon; clicking the shown one hides the panel. The pinned section is in view
-   * already: its icon only brings back a panel that was put away.
+   * Shows the section of the clicked icon; clicking the shown one hides the panel. The pinned section's icon leaves it
+   * alone in the panel, the section shown beside it hidden, and brings back a panel that was put away.
    */
   pick(id: string): void {
     if (id === this.options.pinnable && this.pinned()) {
-      this.stowed.set(false);
+      this.show(null);
       return;
     }
     this.show(this.shown() === id ? null : (id as T));

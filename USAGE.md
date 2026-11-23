@@ -73,11 +73,13 @@ the new rolls until you show it.
 
 Dice is pinned at first, to keep the rolls in view all the time: it stays at the bottom of the right panel, under
 whichever section you pick (alone, it fills the panel), and its icon stays lit. Clicking the Dice
-icon then puts the cursor in the dice field. Press **Unpin** to make Dice a section like the others. The pin is
+icon then hides the section shown above it, leaving Dice alone in the panel, and puts the cursor in the dice field.
+Press **Unpin** to make Dice a section like the others. The pin is
 remembered in your browser.
 
 **Play** on the left is pinned the same way, at the top: Move, Fit view and **Update FoW** stay in view above
-whichever left section you pick (a PC's sheet, say, which selecting a PC brings up below it); **Unpin** by its
+whichever left section you pick (a PC's sheet, say, which selecting a PC brings up below it), and clicking its icon
+hides that section again, leaving Play alone; **Unpin** by its
 heading makes it a section like the others. On a narrow screen, where a panel lies over the board, opening one panel
 puts the other away, pinned sections too, until you click one of its icons (or the window gets wide again). Move's
 tooltip says how to zoom, pan and undo.

@@ -248,6 +248,21 @@ describe('BoardToolbar', () => {
       expect(regions(root)).toEqual(['Play']);
     });
 
+    it('leaves pinned Play alone when its icon is clicked, hiding the section shown under it', () => {
+      const { fixture } = create(true, true);
+      const root = fixture.nativeElement as HTMLElement;
+      pin(fixture);
+      open(fixture, 'Walls');
+      expect(regions(root)).toEqual(['Play', 'Walls']);
+
+      open(fixture, 'Play');
+
+      expect(regions(root)).toEqual(['Play']);
+      expect(root.querySelector('[aria-label="Walls section"]')?.getAttribute('aria-pressed')).toBe(
+        'false',
+      );
+    });
+
     it('remembers the pin, and unpinning makes Play a section again', () => {
       const first = create(true, false).fixture;
       pin(first);

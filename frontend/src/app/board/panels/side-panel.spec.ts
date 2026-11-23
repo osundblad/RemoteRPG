@@ -577,14 +577,15 @@ describe('SidePanel pinned Dice', () => {
     expect(root.querySelectorAll('app-dice-panel')).toHaveLength(1);
   });
 
-  it('puts the cursor in the dice field when the pinned Dice icon is clicked, keeping the section shown', () => {
+  it('leaves pinned Dice alone when its icon is clicked, with the cursor in the dice field', () => {
     localStorage.setItem('rrpg.dicePinned', 'true');
     const { fixture, root } = setup('PLAYER');
     document.body.appendChild(root);
 
     press(fixture, diceIcon(root));
 
-    expect(shownTitle(root)).toBe(section_PCNPC);
+    expect(shownTitle(root)).toBeNull();
+    expect(dock(root)).not.toBeNull();
     expect(document.activeElement).toBe(dock(root)!.querySelector('input[aria-label="Dice"]'));
     root.remove();
   });
