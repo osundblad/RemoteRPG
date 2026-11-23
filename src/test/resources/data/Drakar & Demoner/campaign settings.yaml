@@ -109,7 +109,7 @@ hit points:
           box: 3,0,2,2
 derived values:
   skadebonus:
-    section: weapons
+    section: none
     formula: text($[skadebonus value=$STY+$STO])
   förflyttning:
     section: stats
