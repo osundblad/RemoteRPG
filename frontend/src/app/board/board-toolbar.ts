@@ -739,6 +739,8 @@ export class BoardToolbar {
   readonly fitView = output<void>();
   /** Where the GM lets tokens be put down; the GM sets it with the buttons under Move. */
   readonly tokenSnap = input<TokenSnap>('FREE');
+  /** Whether pressing and holding on the board pings, as the user chose on the settings page. */
+  readonly pingOnHold = input(true);
   readonly recalculateFog = output<void>();
   /** The PC/NPC whose sheet the Sheet section shows; null until one is selected. */
   readonly sheetToken = input<Token | null>(null);
@@ -834,9 +836,9 @@ export class BoardToolbar {
   protected readonly moveTitle = computed(() =>
     [
       `Move tokens. ${SNAP_HINTS[this.tokenSnap()]}`,
-      this.isGm()
-        ? 'Hold or Alt+click to ping; add Shift to pull everyone there.'
-        : 'Hold or Alt+click to ping.',
+      `${this.pingOnHold() ? 'Hold or Alt+click' : 'Alt+click'} to ping${
+        this.isGm() ? '; add Shift to pull everyone there' : ''
+      }.`,
       this.touchScreen
         ? 'Pinch with two fingers to zoom, and drag the background to pan.'
         : 'Scroll to zoom; drag the background (or use the right mouse button) to pan. Ctrl+Z (Cmd+Z on a Mac) undoes what you did last.',

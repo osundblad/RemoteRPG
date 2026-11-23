@@ -593,6 +593,9 @@ rings pulse at that spot for a few seconds, in your color (the GM is always gold
 outside someone's view, an arrow at the edge of their window points to it. Anyone may ping, a few times a second at
 most. With **Reduce motion** turned on in your system's settings, a ping is a still ring instead of a pulsing one.
 
+To stop pressing and holding from pinging, turn off **Ping on long click** on the **Misc** tab of the settings page (on
+by default; kept in your browser). Alt+click still pings; on a touch screen there is then no way to ping.
+
 The GM can also **Shift+hold** or **Shift+Alt+click** to ping and pull: everybody else's view jumps to the spot (on that
 map, if they may see it). The GM's own view stays put. A player's Shift ping is an ordinary ping.
 

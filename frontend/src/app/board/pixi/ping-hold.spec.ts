@@ -25,7 +25,7 @@ describe('PingHold', () => {
     ping = vi.fn();
     held = vi.fn();
     board = {
-      viewer: { tool: 'select', shiftHeld: false },
+      viewer: { tool: 'select', pingOnHold: true, shiftHeld: false },
       view: {
         toBoard: (p: Point) => new Point(p.x / 2, p.y / 2),
         clampX: (x: number) => Math.max(0, x),
@@ -130,6 +130,19 @@ describe('PingHold', () => {
       expect(hold.stillHeld(press(100, 60))).toBe(false);
       vi.advanceTimersByTime(1000);
       expect(held).not.toHaveBeenCalled();
+    });
+
+    it('is no ping when that is turned off, but still has to clearly move; Alt+click still pings', () => {
+      board.viewer.pingOnHold = false;
+      hold.start(press(100, 60));
+      vi.advanceTimersByTime(2000);
+      expect(held).not.toHaveBeenCalled();
+      expect(hold.stillHeld(press(104, 63))).toBe(true);
+      expect(hold.stillHeld(press(110, 60))).toBe(false);
+
+      hold.altPress(press(100, 60, { altKey: true }), vi.fn());
+      hold.released();
+      expect(ping).toHaveBeenCalledWith(50, 30, false);
     });
 
     it('is no ping once released', () => {

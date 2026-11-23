@@ -14,6 +14,7 @@ import { MapTabs } from '../board/map-tabs';
 import { ApiService } from '../core/api.service';
 import { BoardSocketService, ConnectionState, SocketHandlers } from '../core/board-socket.service';
 import { BoardStore } from '../core/board.store';
+import { SettingsService } from '../core/settings.service';
 import { BoardEvent, BoardSnapshot, SessionInfo } from '../core/models';
 import { setTabParticipant } from '../core/tab-login';
 import { BoardPage } from './board-page';
@@ -34,6 +35,7 @@ class FakeCanvas {
   readonly penColor = input<unknown>();
   readonly penWidth = input<unknown>();
   readonly wallColor = input<unknown>();
+  readonly pingOnHold = input<unknown>();
   readonly selectedTokenId = input<unknown>();
   readonly selectedObjectId = input<unknown>();
   readonly selectedObjectIds = input<unknown>();
@@ -266,6 +268,15 @@ describe('BoardPage wiring', () => {
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
     fixture.detectChanges();
     expect(canvas.placementAreas()).toBeNull();
+  });
+
+  it('tells the board and its tools whether a long click pings, as the user chose', async () => {
+    const { fixture, canvas, child } = await setup();
+    expect([canvas.pingOnHold(), child(BoardToolbar).pingOnHold()]).toEqual([true, true]);
+
+    TestBed.inject(SettingsService).setPingOnHold(false);
+    fixture.detectChanges();
+    expect([canvas.pingOnHold(), child(BoardToolbar).pingOnHold()]).toEqual([false, false]);
   });
 
   it('shows two pings that come in a row, both', async () => {

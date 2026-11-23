@@ -172,6 +172,22 @@ describe('BoardToolbar', () => {
       expect(snapButtons(fixture.nativeElement)).toEqual([]);
     });
 
+    it('says in the Move tooltip how to ping, leaving out the long click when that is off', () => {
+      for (const [isGm, rest] of [
+        [true, ' to ping; add Shift to pull everyone there.'],
+        [false, ' to ping.'],
+      ] as const) {
+        const { fixture } = create(isGm, false);
+        const root = fixture.nativeElement as HTMLElement;
+        expect(moveButton(root).title).toContain(`Hold or Alt+click${rest}`);
+
+        fixture.componentRef.setInput('pingOnHold', false);
+        fixture.detectChanges();
+        expect(moveButton(root).title).toContain(` Alt+click${rest}`);
+        expect(moveButton(root).title).not.toContain('Hold or');
+      }
+    });
+
     it('says in the Move tooltip where tokens snap, for everybody', () => {
       for (const isGm of [true, false]) {
         const { fixture } = create(isGm, false);

@@ -101,6 +101,7 @@ export class PixiBoard {
     selectedId: null,
     selectedObjectIds: new Set(),
     rotateHeld: false,
+    pingOnHold: true,
     shiftHeld: false,
   };
   private readonly textures = new TextureCache();
@@ -277,6 +278,11 @@ export class PixiBoard {
 
   setWallColor(color: string): void {
     this.viewer.wallColor = color;
+  }
+
+  /** Whether a press held still pings; an Alt+click does either way. */
+  setPingOnHold(ping: boolean): void {
+    this.viewer.pingOnHold = ping;
   }
 
   /**

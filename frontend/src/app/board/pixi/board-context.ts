@@ -42,6 +42,8 @@ export interface Viewer {
   selectedObjectIds: ReadonlySet<string>;
   /** The turn key is held: the selected token or object shows its rotate handle, and pressing one turns it. */
   rotateHeld: boolean;
+  /** The user's choice: a press held still pings. */
+  pingOnHold: boolean;
   /** Shift is held: the wall eraser takes only the stretch between crossings, and a held press pulls views along. */
   shiftHeld: boolean;
 }

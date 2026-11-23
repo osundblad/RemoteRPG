@@ -103,6 +103,7 @@ export function fakeBoard(
       selectedId: null,
       selectedObjectIds: new Set(),
       rotateHeld: false,
+      pingOnHold: true,
       shiftHeld: false,
       ...viewer,
     },

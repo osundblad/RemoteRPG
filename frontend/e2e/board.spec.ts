@@ -1494,6 +1494,29 @@ test('pings on another map make its tab blink, and the GM can pull everybody the
   await player.mouse.up();
   await expect(gm.locator('.tab.pinged')).toHaveText(/Map 1/);
 
+  // Not with Ping on long click turned off on the settings page; Alt+click still does.
+  await gm.getByRole('tab', { name: 'Map 1' }).click();
+  await gm.getByRole('tab', { name: 'Map 2' }).click();
+  await expect(gm.locator('.tab.pinged')).toHaveCount(0);
+  await player.goto('/#/settings');
+  await player.getByRole('tab', { name: 'Misc' }).click();
+  await player.getByLabel('Ping on long click', { exact: true }).uncheck();
+  await player.goBack();
+  await expect(player.getByRole('tab', { name: 'Map 1' })).toHaveAttribute('aria-selected', 'true');
+  await expect(player.locator('.canvas canvas')).toBeVisible();
+  await player.waitForTimeout(500); // the board is drawn anew
+  await player.mouse.move(playerBox.x + playerBox.width / 2, playerBox.y + playerBox.height / 2);
+  await player.mouse.down();
+  await player.waitForTimeout(800);
+  await player.mouse.up();
+  await gm.waitForTimeout(300);
+  await expect(gm.locator('.tab.pinged')).toHaveCount(0);
+  await player.keyboard.down('Alt');
+  await player.mouse.down();
+  await player.mouse.up();
+  await player.keyboard.up('Alt');
+  await expect(gm.locator('.tab.pinged')).toHaveText(/Map 1/);
+
   // Shift+Alt+click pulls the player over to the GM's map.
   await gm.mouse.move(gmBox.x + gmBox.width / 3, gmBox.y + gmBox.height / 3);
   await gm.keyboard.down('Shift');

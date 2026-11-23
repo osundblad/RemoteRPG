@@ -167,6 +167,30 @@ describe('PixiBoard', () => {
     expect(callbacks.moveToken).toHaveBeenLastCalledWith('orc', 240, 260, 0, true, 'm1');
   });
 
+  it('pings where a press is held still, dropping the drag, unless that is turned off', async () => {
+    const { board, callbacks, app, naturalSize } = await makeBoard();
+    board.render(renderState({ tokens: [orc] }));
+    naturalSize();
+    vi.useFakeTimers();
+    try {
+      const container = tokensOf(board).views.get('orc')!.container;
+      container.emit('pointerdown', pointer(140, 210));
+      vi.advanceTimersByTime(600);
+      expect(callbacks.ping).toHaveBeenCalledWith(140, 210, false);
+      app.stage.emit('pointerup', pointer(140, 210));
+
+      board.setPingOnHold(false);
+      container.emit('pointerdown', pointer(140, 210));
+      vi.advanceTimersByTime(600);
+      app.stage.emit('globalpointermove', pointer(240, 260));
+      app.stage.emit('pointerup', pointer(240, 260));
+      expect(callbacks.ping).toHaveBeenCalledTimes(1);
+      expect(callbacks.moveToken).toHaveBeenLastCalledWith('orc', 240, 260, 0, true, 'm1');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   describe('Alt held from the press', () => {
     const crate = mapObject({ id: 'crate', x: 200, y: 200 });
     const statue = mapObject({ id: 'statue', x: 600, y: 400, locked: true });

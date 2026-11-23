@@ -16,7 +16,7 @@ import {
   SHORTCUT_ACTIONS,
 } from '../core/settings.service';
 import { isRecord, readJson, writeJson } from '../core/storage';
-import { numberOf } from '../ui/dom-events';
+import { checkedOf, numberOf } from '../ui/dom-events';
 import { PageHeader } from '../ui/page-header';
 import { InfoTip } from '../ui/info-tip';
 import { SECTION_HEADING_STYLES } from './page-styles';
@@ -86,8 +86,8 @@ const PALETTES: Record<PaletteId, { title: string; info: string | null; reset: s
 };
 
 /**
- * The user's own preferences (shortcuts, the palettes offered in the color pickers, pencil width, what selecting does),
- * kept in this browser, and for the GM the door thickness, which is the campaign's. What else the campaign shares with
+ * The user's own preferences (shortcuts, the palettes offered in the color pickers, pencil width, what selecting does,
+ * whether a long click pings), kept in this browser, and for the GM the door thickness, which is the campaign's. What else the campaign shares with
  * everybody in it is on the Campaign page.
  */
 @Component({
@@ -252,6 +252,25 @@ const PALETTES: Record<PaletteId, { title: string; info: string | null; reset: s
               }
             </fieldset>
           </section>
+
+          <section>
+            <label class="field check">
+              <input
+                type="checkbox"
+                aria-label="Ping on long click"
+                aria-describedby="ping-on-hold-info"
+                [checked]="settings.pingOnHold()"
+                (change)="settings.setPingOnHold(checkedOf($event))"
+              />
+              <span
+                >Ping on long click
+                <app-info-tip
+                  tipId="ping-on-hold-info"
+                  label="About ping on long click"
+                  text="Pressing and holding on the map for half a second pings the spot. When this is off, Alt+click still pings; a touch screen then has no way to ping."
+              /></span>
+            </label>
+          </section>
         }
       </div>
     </main>
@@ -344,6 +363,7 @@ export class SettingsPage {
   }
 
   protected readonly numberOf = numberOf;
+  protected readonly checkedOf = checkedOf;
   protected readonly palettes = PALETTES;
   protected readonly selectionFollowOptions = SELECTION_FOLLOW_OPTIONS;
   protected readonly defaults = DEFAULT_PALETTES;

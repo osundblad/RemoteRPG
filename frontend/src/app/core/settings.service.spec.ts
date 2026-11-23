@@ -72,6 +72,29 @@ describe('SettingsService stored settings', () => {
   });
 });
 
+describe('SettingsService ping on long click', () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => localStorage.clear());
+
+  it('is on until turned off, which is remembered', () => {
+    const settings = TestBed.inject(SettingsService);
+    expect(settings.pingOnHold()).toBe(true);
+    settings.setPingOnHold(false);
+    expect(settings.pingOnHold()).toBe(false);
+
+    TestBed.resetTestingModule();
+    const later = TestBed.inject(SettingsService);
+    expect(later.pingOnHold()).toBe(false);
+    later.setPingOnHold(true);
+    expect(JSON.parse(localStorage.getItem('rrpg.settings')!).pingOnHold).toBe(true);
+  });
+
+  it.each([{}, { pingOnHold: 'no' }, { pingOnHold: null }])('is on when %o is stored', (stored) => {
+    localStorage.setItem('rrpg.settings', JSON.stringify(stored));
+    expect(TestBed.inject(SettingsService).pingOnHold()).toBe(true);
+  });
+});
+
 describe('SettingsService maximum pencil width', () => {
   beforeEach(() => localStorage.clear());
   afterEach(() => localStorage.clear());

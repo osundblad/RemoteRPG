@@ -15,6 +15,7 @@ function fakePixi() {
     setWallColor: vi.fn(),
     setSelected: vi.fn(),
     setTool: vi.fn(),
+    setPingOnHold: vi.fn(),
     setPlacementAreas: vi.fn(),
     setRotateHeld: vi.fn(),
     endWallChain: vi.fn(),
@@ -66,6 +67,14 @@ describe('BoardCanvas', () => {
     const alert = (fixture.nativeElement as HTMLElement).querySelector('[role=alert]');
     expect(alert?.textContent).toContain('could not start WebGL');
     expect(error).toHaveBeenCalled();
+  });
+
+  it('tells the board whether a press held still pings, as it does unless turned off', async () => {
+    const { fixture, pixi } = await render();
+    expect(pixi.setPingOnHold).toHaveBeenLastCalledWith(true);
+    fixture.componentRef.setInput('pingOnHold', false);
+    fixture.detectChanges();
+    expect(pixi.setPingOnHold).toHaveBeenLastCalledWith(false);
   });
 
   it('draws the map it is given', async () => {

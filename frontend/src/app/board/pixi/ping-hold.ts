@@ -25,12 +25,12 @@ interface Waiting extends HeldPress {
 
 /**
  * Pinging with the select tool: an Alt press pings when released without having moved (one that moves is a drag, which
- * Alt snaps), and a left press that stays put long enough becomes a ping. Shift (also pressed during the hold) asks to
+ * Alt snaps), and a left press that stays put long enough becomes a ping, unless the user turned that off. Shift (also pressed during the hold) asks to
  * pull the others' views along.
  */
 export class PingHold {
-  /** A left press with the select tool that becomes a ping if it stays put long enough. */
-  private hold: (Waiting & { timer: ReturnType<typeof setTimeout> }) | null = null;
+  /** A left press with the select tool; becomes a ping if it stays put long enough (its timer, when that is on). */
+  private hold: (Waiting & { timer: ReturnType<typeof setTimeout> | undefined }) | null = null;
   /** An Alt press that has not clearly moved yet, and what it starts should it move. */
   private alt: (Waiting & { begin: (press: Press) => void }) | null = null;
 
@@ -57,10 +57,16 @@ export class PingHold {
     return true;
   }
 
-  /** A press that becomes a ping should it stay put. */
+  /**
+   * A press that becomes a ping should it stay put. With that turned off it never does, but still has to clearly move
+   * to be a pan or drag.
+   */
   start(e: FederatedPointerEvent): void {
     this.cancel();
-    this.hold = { ...this.waiting(e), timer: setTimeout(() => this.fire(), PING_HOLD_MS) };
+    const timer = this.board.viewer.pingOnHold
+      ? setTimeout(() => this.fire(), PING_HOLD_MS)
+      : undefined;
+    this.hold = { ...this.waiting(e), timer };
   }
 
   /**

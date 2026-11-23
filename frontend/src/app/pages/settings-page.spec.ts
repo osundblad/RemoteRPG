@@ -148,6 +148,25 @@ describe('SettingsPage', () => {
     expect(JSON.parse(localStorage.getItem('rrpg.settings')!).selectionFollow).toBe('never');
   });
 
+  it('turns ping on long click off and on again on the misc tab, for players too; on by default', () => {
+    for (const isGm of [true, false]) {
+      const { fixture, root, open, settings } = create(isGm);
+      open('Misc');
+      const box = root.querySelector<HTMLInputElement>('[aria-label="Ping on long click"]')!;
+      expect(box.checked).toBe(true);
+
+      box.click();
+      fixture.detectChanges();
+      expect(settings.pingOnHold()).toBe(false);
+      expect(JSON.parse(localStorage.getItem('rrpg.settings')!).pingOnHold).toBe(false);
+
+      box.click();
+      fixture.detectChanges();
+      expect(settings.pingOnHold()).toBe(true);
+      TestBed.resetTestingModule();
+    }
+  });
+
   it('puts the background and grid palettes on the maps tab', () => {
     const { fixture, root, open, settings } = create(true);
     open('Maps');

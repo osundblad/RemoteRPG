@@ -134,6 +134,7 @@ const SELECTION_FOLLOWS: readonly SelectionFollow[] = ['open', 'ifOpen', 'never'
 interface StoredSettings {
   shortcuts?: Partial<Record<ActionId, string>>;
   selectionFollow?: SelectionFollow;
+  pingOnHold?: boolean;
   paletteColors?: string[];
   wallPaletteColors?: string[];
   backgroundPaletteColors?: string[];
@@ -163,8 +164,8 @@ function storedShortcuts(stored: unknown): Partial<Record<ActionId, string>> {
 }
 
 /**
- * Remembers the user's keyboard shortcuts, palette colors, pencil width and what selecting on the board does to the
- * side panel, across page loads.
+ * Remembers the user's keyboard shortcuts, palette colors, pencil width, what selecting on the board does to the side
+ * panel and whether a long click pings, across page loads.
  */
 @Injectable({ providedIn: 'root' })
 export class SettingsService {
@@ -197,6 +198,7 @@ export class SettingsService {
       ? (this.stored.selectionFollow as SelectionFollow)
       : 'open',
   );
+  private readonly pingOnHoldState = signal(this.stored.pingOnHold !== false);
 
   readonly shortcuts = this.shortcutState.asReadonly();
   readonly paletteColors = this.paletteStates.draw.asReadonly();
@@ -211,6 +213,8 @@ export class SettingsService {
   readonly objectPaletteColors = this.paletteStates.object.asReadonly();
   readonly maxPenWidth = this.maxPenWidthState.asReadonly();
   readonly selectionFollow = this.selectionFollowState.asReadonly();
+  /** Whether pressing and holding on the board pings; Alt+click does either way. */
+  readonly pingOnHold = this.pingOnHoldState.asReadonly();
   /** The dice the GM added as buttons to the Dice section, in the order added. */
   readonly customDice = this.customDiceState.asReadonly();
 
@@ -293,6 +297,11 @@ export class SettingsService {
     this.persist();
   }
 
+  setPingOnHold(ping: boolean): void {
+    this.pingOnHoldState.set(ping);
+    this.persist();
+  }
+
   /** Remembering preferences is a convenience only: without storage they last until the page is left. */
   private persist(): void {
     writeJson(STORAGE_KEY, {
@@ -306,6 +315,7 @@ export class SettingsService {
       maxPenWidth: this.maxPenWidthState(),
       customDice: [...this.customDiceState()],
       selectionFollow: this.selectionFollowState(),
+      pingOnHold: this.pingOnHoldState(),
     } satisfies StoredSettings);
   }
 }

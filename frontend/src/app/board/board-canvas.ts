@@ -162,6 +162,8 @@ export class BoardCanvas implements OnDestroy {
   readonly selectedObjectId = input<string | null>(null);
   /** Every selected object, the primary {@link selectedObjectId} among them. */
   readonly selectedObjectIds = input<ReadonlySet<string>>(new Set());
+  /** Whether pressing and holding pings, as the user chose on the settings page. */
+  readonly pingOnHold = input(true);
   /** The campaign's states, for the badges on the tokens. */
   readonly campaignStates = input<readonly CampaignState[]>([]);
   /** Whether the badges show how many turns the states have left. */
@@ -321,6 +323,13 @@ export class BoardCanvas implements OnDestroy {
         this.selectedTokenId() ? new Set() : this.selectedObjectIds(),
       );
       this.pixi.setTool(this.tool());
+    });
+
+    effect(() => {
+      const pingOnHold = this.pingOnHold();
+      if (this.ready() && this.pixi) {
+        this.pixi.setPingOnHold(pingOnHold);
+      }
     });
 
     effect(() => {
