@@ -28,6 +28,21 @@ describe('PendingNewOnMap', () => {
     expect(pending.takeObject()).toBeNull();
   });
 
+  it('reads what a form made: a sheet as a file of its own, an object at once', async () => {
+    const pending = new PendingNewOnMap();
+    expect(pending.setMade('NPC', 'type: NPC\n', 'orc.yaml')).toEqual([]);
+    expect(pending.hasSheet()).toBe(true);
+    const sheet = pending.takeSheet();
+    expect(sheet?.name).toBe('orc.yaml');
+    expect(await sheet?.text()).toBe('type: NPC\n');
+
+    expect(pending.setMade('OBJECT', 'type: Object\nname: Chest\n', 'chest.yaml')).toEqual([]);
+    expect(pending.takeObject()?.name).toBe('Chest');
+
+    expect(pending.setMade('OBJECT', 'type: "Object', 'chest.yaml')).not.toEqual([]);
+    expect(pending.hasObject()).toBe(false);
+  });
+
   it('keeps only the latest, whichever it is', () => {
     const pending = new PendingNewOnMap();
     pending.setSheet(file);

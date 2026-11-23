@@ -10,7 +10,14 @@ import {
 } from '@angular/core';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
-import { AddedToMap, addedText, AddToMap } from '../board/add-to-map';
+import {
+  AddedToMap,
+  addedText,
+  AddProblem,
+  addProblemText,
+  AddToMap,
+  nameFromForm,
+} from '../board/add-to-map';
 import { BoardStore } from '../core/board.store';
 import {
   attributeLines,
@@ -28,7 +35,6 @@ import {
 } from '../core/generator';
 import { errorText } from '../core/api-error';
 import { GeneratorApiService } from '../core/generator-api.service';
-import { objectFromYaml } from '../core/object-yaml';
 import { PendingNewOnMap } from '../core/pending-new-on-map';
 import { readString, write } from '../core/storage';
 import { tableVariables } from '../core/table-variables';
@@ -399,36 +405,26 @@ export class GeneratorRollPanel {
   protected newOnMap(): void {
     const form = this.formResults()!.form;
     const { kind, text, index } = this.made()[0];
-    if (kind !== 'OBJECT') {
-      this.pendingNew.setSheet(
-        new File([text], this.resultFileName(form, index), { type: 'text/yaml' }),
-      );
-    } else {
-      const read = objectFromYaml(text);
-      if (!read.ok) {
-        this.rollError.set(read.problems.join('\n'));
-        return;
-      }
-      this.pendingNew.setObject(read.object);
+    const problems = this.pendingNew.setMade(kind, text, this.resultFileName(form, index));
+    if (problems.length) {
+      this.rollError.set(problems.join('\n'));
+      return;
     }
     void this.router.navigate(['/board']);
   }
 
   /** Adds everything made to the map shown on the board, and stays here. */
   protected addAllToMap(): void {
-    const form = this.formResults()!.form;
-    const fallbackName = displayTableName(form.slice(0, form.lastIndexOf('.')));
+    const fallbackName = nameFromForm(this.formResults()!.form);
     this.store.dismissError(); // what comes now is about this
     this.added.set(this.adder.add(this.made().map((m) => ({ ...m, fallbackName }))));
   }
 
   /** Why a result was not added, or what of it was left out; with several results, which one. */
-  protected problemText(problem: AddedToMap['problems'][number]): string {
-    const which = this.made()[problem.index];
-    const prefix = (this.formResults()?.texts.length ?? 0) > 1 ? `Result ${which.index + 1}: ` : '';
-    return problem.added
-      ? `${prefix}left out ${problem.details.join(', ')}.`
-      : `${prefix}not added. ${problem.details.join(' ')}`;
+  protected problemText(problem: AddProblem): string {
+    const text = addProblemText(problem);
+    const several = (this.formResults()?.texts.length ?? 0) > 1;
+    return several ? `Result ${this.made()[problem.index].index + 1}: ${text}` : text;
   }
 
   /** orc.yaml's third result is orc-3.yaml; with one result it keeps the form's name. */

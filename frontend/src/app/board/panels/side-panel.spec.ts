@@ -240,6 +240,30 @@ describe('SidePanel new token form', () => {
     expect(setup('GM').root.querySelector('app-add-token-panel')).toBeNull();
   });
 
+  it('opens the forms for what is handed over while it is shown, letting go of what is selected', async () => {
+    const { fixture, root } = setup('GM');
+    const pending = TestBed.inject(PendingNewOnMap);
+    pending.setMade('OBJECT', 'type: Object\nname: Chest\n', 'chest.yaml');
+    fixture.detectChanges();
+    expect(shownTitle(root)).toBe('Objects');
+    const name = () => root.querySelector<HTMLInputElement>('.content input[aria-label="Name"]');
+    expect(name()?.value).toBe('Chest');
+    expect(providedBoardActions().selectObject).toHaveBeenCalledWith(null);
+
+    // Another one, with the form open
+    pending.setMade('OBJECT', 'type: Object\nname: Well\n', 'well.yaml');
+    fixture.detectChanges();
+    expect(name()?.value).toBe('Well');
+
+    pending.setMade('NPC', 'type: NPC\nname: Grak\n', 'orc.yaml');
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    fixture.detectChanges();
+    expect(shownTitle(root)).toBe(section_PCNPC);
+    expect(name()?.value).toBe('Grak');
+    expect(providedBoardActions().pickToken).toHaveBeenCalledWith(null);
+  });
+
   it('opens with an object handed over from a table project form', () => {
     localStorage.setItem('rrpg.sidePanelSection', '');
     const chest = {

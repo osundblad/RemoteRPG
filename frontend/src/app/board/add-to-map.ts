@@ -2,13 +2,21 @@ import { inject, Injectable } from '@angular/core';
 import { BoardStore } from '../core/board.store';
 import { ObjectCommands } from '../core/commands/object-commands';
 import { TokenCommands } from '../core/commands/token-commands';
-import { MadeKind } from '../core/generator';
+import { displayTableName, MadeKind } from '../core/generator';
 import { AddObjectCommand, AddTokenCommand } from '../core/models';
 import { objectFromYaml } from '../core/object-yaml';
 import { expandRange } from '../core/range-names';
 import { SettingsService } from '../core/settings.service';
 import { sheetFromYaml } from '../core/sheet-yaml';
-import { areaSpots, objectRect, placementAreas, tokenKind, tokenRect } from './placement-areas';
+import { Spot } from './free-spots';
+import {
+  areaSpots,
+  objectRect,
+  PlacementKind,
+  placementAreas,
+  tokenKind,
+  tokenRect,
+} from './placement-areas';
 
 /** The longest name of a PC, NPC or object. */
 const MAX_NAME = 50;
@@ -26,8 +34,17 @@ export interface AddedToMap {
   /** The names of all that was added. */
   names: string[];
   counts: Record<MadeKind, number>;
+  /** Where they went, by placement area. */
+  placed: { kind: PlacementKind; names: string[]; spots: Spot[] }[];
   /** What was left out: per text (counted from 0), why it was not added or the entries of it that were not used. */
-  problems: { index: number; added: boolean; details: string[] }[];
+  problems: AddProblem[];
+}
+
+/** What was left out of one of the texts: all of it (not {@code added}), or entries of it. */
+export interface AddProblem {
+  index: number;
+  added: boolean;
+  details: string[];
 }
 
 /** What is to be placed: every token or object, before it has a place. */
@@ -57,6 +74,7 @@ export class AddToMap {
       mapName: map.name,
       names: [],
       counts: { PC: 0, NPC: 0, OBJECT: 0 },
+      placed: [],
       problems: [],
     };
     texts.forEach(({ kind, text, fallbackName }, index) => {
@@ -82,14 +100,18 @@ export class AddToMap {
       occupied.push(...spots.map(tokenRect)); // the areas may overlap
       ofType.forEach((token, i) => this.tokenCommands.addToken({ ...token, ...spots[i] }, map.id));
       added.counts[type] = ofType.length;
-      added.names.push(...ofType.map((t) => t.label));
+      const names = ofType.map((t) => t.label);
+      added.names.push(...names);
+      added.placed.push({ kind: tokenKind(type), names, spots });
     }
     const spots = areaSpots(areas.object, map, objects, map.objects.map(objectRect));
     objects.forEach((object, i) =>
       this.objectCommands.addObject({ ...object, ...spots[i] }, map.id),
     );
     added.counts.OBJECT = objects.length;
-    added.names.push(...objects.map((o) => o.name));
+    const names = objects.map((o) => o.name);
+    added.names.push(...names);
+    added.placed.push({ kind: 'object', names, spots });
     return added;
   }
 
@@ -144,6 +166,16 @@ export class AddToMap {
     }
     return { added: true, details: read.ignored };
   }
+}
+
+/** What something made by a form is called when it has no name: the form's name, without its ending. */
+export function nameFromForm(form: string): string {
+  return displayTableName(form.replace(/\.[^.]+$/, ''));
+}
+
+/** Why a text was not added, or what of it was left out, in words. */
+export function addProblemText({ added, details }: AddProblem): string {
+  return added ? `Left out ${details.join(', ')}.` : `Not added. ${details.join(' ')}`;
 }
 
 /** What was added, in words: by name for one thing, else how many of each kind. */

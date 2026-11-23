@@ -5,7 +5,7 @@ import { provideBoardStore } from '../../testing/board-store';
 import { mapObject, token } from '../../testing/pixi-board';
 import { MapState } from '../core/models';
 import { SettingsService } from '../core/settings.service';
-import { addedText, AddToMap, MadeText } from './add-to-map';
+import { addedText, addProblemText, AddToMap, MadeText, nameFromForm } from './add-to-map';
 
 /** A board of 30 by 20 squares: PCs go top left, NPCs bottom left, objects bottom right. */
 const town = {
@@ -60,6 +60,11 @@ describe('AddToMap', () => {
     expect(added.names).toEqual(['Pip', 'Grak', 'from form']);
     expect(added.counts).toEqual({ PC: 1, NPC: 2, OBJECT: 0 });
     expect(added.problems).toEqual([]);
+    expect(added.placed.map((p) => [p.kind, p.names, p.spots[0]])).toEqual([
+      ['pc', ['Pip'], { x: 35, y: 35 }],
+      ['npc', ['Grak', 'from form'], { x: 70 + 35, y: 18 * 70 + 35 }],
+      ['object', [], undefined],
+    ]);
   });
 
   it('adds objects side by side, in their own color or that of new objects', () => {
@@ -155,12 +160,30 @@ describe('AddToMap', () => {
 
 describe('addedText', () => {
   const text = (names: string[], PC = 0, NPC = 0, OBJECT = 0) =>
-    addedText({ mapName: 'Town', names, counts: { PC, NPC, OBJECT }, problems: [] });
+    addedText({ mapName: 'Town', names, counts: { PC, NPC, OBJECT }, placed: [], problems: [] });
 
   it('names one thing, and counts several by kind', () => {
     expect(text(['Grak'], 0, 1)).toBe('Added Grak to Town.');
     expect(text(['a', 'b'], 0, 2)).toBe('Added 2 NPCs to Town.');
     expect(text(['a', 'b', 'c', 'd'], 1, 1, 2)).toBe('Added 1 PC, 1 NPC and 2 objects to Town.');
     expect(text([])).toBe('Nothing was added to Town.');
+  });
+});
+
+describe('nameFromForm', () => {
+  it('is the form without its ending, with spaces for underscores', () => {
+    expect(nameFromForm('forest_orc.yaml')).toBe('forest orc');
+    expect(nameFromForm('orc')).toBe('orc');
+  });
+});
+
+describe('addProblemText', () => {
+  it('tells what was left out, or why nothing was added', () => {
+    expect(addProblemText({ index: 0, added: true, details: ['mood', 'age'] })).toBe(
+      'Left out mood, age.',
+    );
+    expect(addProblemText({ index: 0, added: false, details: ['Bad line.'] })).toBe(
+      'Not added. Bad line.',
+    );
   });
 });

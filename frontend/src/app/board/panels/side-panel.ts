@@ -440,13 +440,16 @@ export class SidePanel {
       });
     });
     const pending = inject(PendingNewOnMap);
-    const sheet = pending.takeSheet();
-    if (sheet) {
-      this.dock.show('Tokens');
-      this.newTokenStart.set({ mode: 'IMPORT', file: sheet });
-    } else if (pending.hasObject()) {
-      this.dock.show('Objects'); // the panel there takes it
-    }
+    effect(() => {
+      if (pending.hasSheet()) {
+        untracked(() => {
+          this.dock.show('Tokens');
+          this.startImport(pending.takeSheet()!);
+        });
+      } else if (pending.hasObject()) {
+        untracked(() => this.dock.show('Objects')); // the panel there takes it
+      }
+    });
     // Selecting a token closes the token form, so clearing the selection later does not bring it back.
     effect(() => {
       if (this.selectedToken()) {

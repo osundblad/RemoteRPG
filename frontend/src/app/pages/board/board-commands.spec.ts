@@ -317,6 +317,22 @@ describe('BoardCommands', () => {
     expect(commands.placedNotice()?.text).toBe('2 new objects are in the object area.');
   });
 
+  it('adds what a form made, and tells where it went when that is out of view', () => {
+    const { commands, store } = setup();
+
+    const added = commands.addMade([
+      { kind: 'NPC', text: 'type: NPC\nname: Grak\n', fallbackName: 'orc' },
+      { kind: 'OBJECT', text: 'type: Object\nname: Chest\n', fallbackName: 'chest' },
+    ]);
+
+    expect(added?.names).toEqual(['Grak', 'Chest']);
+    expect(store.addToken).toHaveBeenCalledTimes(1);
+    expect(store.addObject).toHaveBeenCalledTimes(1);
+    expect(commands.placedNotice()?.text).toBe(
+      '1 new NPC and 1 new object are in their placement areas.',
+    );
+  });
+
   it('sets an uploaded picture beneath the tokens or over them, keeping the other one', async () => {
     const { commands, store, maps, upload } = setup();
     const house = { id: 'inn', name: 'Inn', imageId: 'inside', overheadImageId: 'roof' };

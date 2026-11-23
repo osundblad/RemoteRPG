@@ -324,7 +324,7 @@ describe('GeneratorRollPanel', () => {
       click('Add to Map');
 
       expect(board.addToken).toHaveBeenCalledTimes(1);
-      expect(root.textContent).toContain('Result 2: left out mood.');
+      expect(root.textContent).toContain('Result 2: Left out mood.');
     });
 
     it('says which result could not be added', async () => {
@@ -332,7 +332,7 @@ describe('GeneratorRollPanel', () => {
       click('Add to Map');
 
       expect(root.querySelector('[role=status]')?.textContent).toBe('Added Grak to Town.');
-      expect(root.querySelector('[role=alert]')?.textContent).toContain('Result 2: not added.');
+      expect(root.querySelector('[role=alert]')?.textContent).toContain('Result 2: Not added.');
     });
 
     it("says the server's words instead when it refuses, forgetting what it said before", async () => {

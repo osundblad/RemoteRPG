@@ -6,6 +6,7 @@ import {
   StrokeDraft,
   TokenMove,
 } from '../../board/board-canvas';
+import { AddedToMap, AddToMap, MadeText } from '../../board/add-to-map';
 import { freeSpots, Spot } from '../../board/free-spots';
 import {
   areaSpots,
@@ -101,6 +102,7 @@ export interface PlacedNotice {
 @Injectable()
 export class BoardCommands {
   private readonly store = inject(BoardStore);
+  private readonly adder = inject(AddToMap);
   private readonly campaignImages = inject(CampaignImages);
   private readonly drawingCommands = inject(DrawingCommands);
   private readonly mapCommands = inject(MapCommands);
@@ -285,6 +287,13 @@ export class BoardCommands {
       );
     });
     this.announce('object', names, spots);
+  }
+
+  /** Adds what forms of table projects made to the shown map; null while there is none. */
+  addMade(texts: readonly MadeText[]): AddedToMap | null {
+    const added = this.adder.add(texts);
+    added?.placed.forEach(({ kind, names, spots }) => this.announce(kind, names, spots));
+    return added;
   }
 
   /**

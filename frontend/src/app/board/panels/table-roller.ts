@@ -1,11 +1,14 @@
 import { Component, computed, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { attributeLines, variablesHint, variablesNote } from '../../core/generator';
+import { attributeLines, madeKind, variablesHint, variablesNote } from '../../core/generator';
 import { errorText } from '../../core/api-error';
 import { GeneratorApiService } from '../../core/generator-api.service';
+import { PendingNewOnMap } from '../../core/pending-new-on-map';
 import { readString, write } from '../../core/storage';
 import { tableVariables } from '../../core/table-variables';
+import { BoardActions } from '../../pages/board/board-actions';
 import { valueOf } from '../../ui/dom-events';
+import { addedText, addProblemText, MadeText, nameFromForm } from '../add-to-map';
 
 /** A table or form of one of the GM's projects that can be rolled from the board. */
 export interface RollableChoice {
@@ -22,6 +25,16 @@ export interface TableRollShown {
   text: string;
   /** The attributes collected along the way, as "name: value, value" lines (tables only). */
   attributes: string[];
+  /** The PC, NPC or object the form rolled makes, if it makes one. */
+  made: MadeText | null;
+  /** What Add to Map or New on Map... said last about it. */
+  notes: readonly MadeNote[];
+}
+
+/** Something said about what a roll made; a problem is shown as one. */
+interface MadeNote {
+  text: string;
+  problem: boolean;
 }
 
 /** Keeps the choice last rolled in this browser, so the next session starts with it. */
@@ -37,7 +50,8 @@ export function choiceKey(choice: Pick<RollableChoice, 'projectId' | 'kind' | 'n
 /**
  * GM: rolls one of their random tables or forms from the board, without leaving the game for the Tables page. Folded
  * at first; opening it loads the projects' tables and forms. A table that reads variables has a box for them. The
- * results are shown here, to the GM only, the newest first.
+ * results are shown here, to the GM only, the newest first. A form that makes a PC, NPC or object can be
+ * added to the map shown, or opened in the form for a new one.
  */
 @Component({
   selector: 'app-table-roller',
@@ -87,6 +101,34 @@ export function choiceKey(choice: Pick<RollableChoice, 'projectId' | 'kind' | 'n
           @for (r of rolls(); track r.id) {
             <li>
               <span class="label">{{ r.label }}</span>
+              @if (r.made) {
+                <div class="made">
+                  <button
+                    type="button"
+                    class="small"
+                    title="Open this in the form for a new PC, NPC or object"
+                    (click)="newOnMap(r)"
+                  >
+                    New on Map...
+                  </button>
+                  <button
+                    type="button"
+                    class="small"
+                    title="Add it to the map shown"
+                    (click)="addToMap(r)"
+                  >
+                    Add to Map
+                  </button>
+                </div>
+                @for (note of r.notes; track $index) {
+                  <p
+                    [class]="note.problem ? 'problem' : 'hint'"
+                    [attr.role]="note.problem ? 'alert' : 'status'"
+                  >
+                    {{ note.text }}
+                  </p>
+                }
+              }
               <span class="text">{{ r.text }}</span>
               @for (line of r.attributes; track $index) {
                 <span class="attribute">{{ line }}</span>
@@ -142,6 +184,12 @@ export function choiceKey(choice: Pick<RollableChoice, 'projectId' | 'kind' | 'n
       border-radius: var(--radius);
       background: var(--field);
     }
+    .made {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-xs);
+      margin: var(--space-xs) 0;
+    }
     .label,
     .attribute {
       color: var(--muted);
@@ -155,6 +203,8 @@ export function choiceKey(choice: Pick<RollableChoice, 'projectId' | 'kind' | 'n
 })
 export class TableRoller {
   private readonly api = inject(GeneratorApiService);
+  private readonly actions = inject(BoardActions);
+  private readonly pendingNew = inject(PendingNewOnMap);
 
   protected readonly choices = signal<readonly RollableChoice[]>([]);
   protected readonly loading = signal(false);
@@ -267,16 +317,7 @@ export class TableRoller {
     this.error.set(null);
     try {
       const shown: TableRollShown =
-        choice.kind === 'table'
-          ? await this.rollTable(choice)
-          : {
-              id: this.nextId++,
-              label: choice.name,
-              text:
-                (await firstValueFrom(this.api.rollForm(choice.projectId, choice.name, 1)))[0] ??
-                '',
-              attributes: [],
-            };
+        choice.kind === 'table' ? await this.rollTable(choice) : await this.rollForm(choice);
       this.rolls.update((rolls) => [shown, ...rolls].slice(0, KEPT));
     } catch (e) {
       this.error.set(errorText(e, `Could not roll ${choice.name}.`));
@@ -288,6 +329,45 @@ export class TableRoller {
     }
   }
 
+  /** Opens what was made in the form for a new PC, NPC or object. */
+  protected newOnMap({ id, label, made }: TableRollShown): void {
+    const problems = this.pendingNew.setMade(made!.kind, made!.text, label);
+    this.note(
+      id,
+      problems.map((text) => ({ text, problem: true })),
+    );
+  }
+
+  /** Adds what was made to the map shown. */
+  protected addToMap({ id, made }: TableRollShown): void {
+    const added = this.actions.addMade([made!]);
+    if (!added) {
+      return;
+    }
+    const problems = added.problems.map((p) => ({ text: addProblemText(p), problem: !p.added }));
+    this.note(
+      id,
+      added.names.length ? [{ text: addedText(added), problem: false }, ...problems] : problems,
+    );
+  }
+
+  private note(id: number, notes: readonly MadeNote[]): void {
+    this.rolls.update((rolls) => rolls.map((r) => (r.id === id ? { ...r, notes } : r)));
+  }
+
+  private async rollForm({ projectId, name }: RollableChoice): Promise<TableRollShown> {
+    const [text = ''] = await firstValueFrom(this.api.rollForm(projectId, name, 1));
+    const kind = madeKind(name, text);
+    return {
+      id: this.nextId++,
+      label: name,
+      text,
+      attributes: [],
+      made: kind && { kind, text, fallbackName: nameFromForm(name) },
+      notes: [],
+    };
+  }
+
   private async rollTable(choice: RollableChoice): Promise<TableRollShown> {
     const [result] = await firstValueFrom(
       this.api.roll(choice.projectId, choice.name, 1, [], this.variables().trim()),
@@ -297,6 +377,8 @@ export class TableRoller {
       label: choice.name,
       text: result?.result || '(the row has no text)',
       attributes: attributeLines(result?.attributes ?? {}),
+      made: null,
+      notes: [],
     };
   }
 }

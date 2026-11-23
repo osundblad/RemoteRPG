@@ -628,7 +628,9 @@ The GM can also roll the random tables (see [Random tables](#random-tables-gm)) 
 **Random tables** at the bottom of the Dice section, pick one of your tables or forms (grouped by project) and press
 **Roll**. A table that reads variables has a box for them, with a hint of which (see
 [the table format](#the-table-format)). The result shows below it as text, with the attributes collected along the
-way, the newest first (the last five); only the GM sees it. The table picked is remembered in your browser.
+way, the newest first (the last five); only the GM sees it. A form that makes a PC, NPC or object has the buttons
+**New on Map...** and **Add to Map** above its result, as on the Tables page. The table picked is remembered in your
+browser.
 
 ## Maps
 

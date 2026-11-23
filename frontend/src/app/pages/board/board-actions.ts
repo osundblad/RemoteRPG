@@ -1,6 +1,7 @@
 import { computed, inject, Injectable, Signal, signal } from '@angular/core';
 import { Bounds } from '../../board/board-growth';
 import { StackPlace } from '../../board/object-menu';
+import { AddedToMap, MadeText } from '../../board/add-to-map';
 import { NewObject, ObjectPictureFile } from '../../board/panels/object-panel';
 import { PlacementKind } from '../../board/placement-areas';
 import { BoardStore } from '../../core/board.store';
@@ -317,6 +318,11 @@ export class BoardActions {
   /** Uploads the image if a new one was chosen, then places the object in the middle of the view. */
   addObject(object: NewObject): Promise<void> {
     return this.commands.addObject(object);
+  }
+
+  /** Adds what forms of table projects made (PCs, NPCs, objects) to the shown map; null while there is none. */
+  addMade(texts: readonly MadeText[]): AddedToMap | null {
+    return this.commands.addMade(texts);
   }
 
   /** A zip from the object generator page, to put on the map. */

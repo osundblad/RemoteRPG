@@ -1,8 +1,10 @@
 import { TestBed } from '@angular/core/testing';
 import { of, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { provideBoardActions } from '../../../testing/board-actions';
 import { GeneratorApiService } from '../../core/generator-api.service';
 import { attributeLines } from '../../core/generator';
+import { PendingNewOnMap } from '../../core/pending-new-on-map';
 import { choiceKey, TableRoller } from './table-roller';
 
 describe('attributeLines', () => {
@@ -51,6 +53,7 @@ describe('TableRoller', () => {
         },
       ],
     });
+    const actions = provideBoardActions();
     const fixture = TestBed.createComponent(TableRoller);
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
@@ -73,7 +76,25 @@ describe('TableRoller', () => {
       await fixture.whenStable();
       fixture.detectChanges();
     };
-    return { fixture, root, open, select, results, rollNow, roll, rollForm };
+    const button = (label: string) =>
+      [...root.querySelectorAll('button')].find((b) => b.textContent?.trim() === label);
+    const click = (label: string) => {
+      button(label)!.click();
+      fixture.detectChanges();
+    };
+    return {
+      fixture,
+      root,
+      actions,
+      open,
+      select,
+      results,
+      rollNow,
+      roll,
+      rollForm,
+      button,
+      click,
+    };
   }
 
   it('loads nothing until opened, then offers the tables that can be rolled and the forms, by project', async () => {
@@ -130,6 +151,95 @@ describe('TableRoller', () => {
     const again = setup();
     await again.open();
     expect(again.select().value).toBe('p2/form/orc');
+  });
+
+  describe('a form that makes something', () => {
+    async function rolled(text: string, form = 'orc.yaml') {
+      const made = setup({
+        tables: () => of([]),
+        forms: (id: string) => of(id === 'p2' ? [{ name: form, updatedAt: '' }] : []),
+        rollForm: () => of([text]),
+      });
+      await made.open();
+      await made.rollNow();
+      return made;
+    }
+
+    it('is added to the map, saying what was added and what was left out', async () => {
+      const { root, actions, click } = await rolled('type: NPC\nname: Grak\nmood: bad\n');
+      actions.addMade.mockReturnValue({
+        mapName: 'Town',
+        names: ['Grak'],
+        counts: { PC: 0, NPC: 1, OBJECT: 0 },
+        placed: [],
+        problems: [{ index: 0, added: true, details: ['mood'] }],
+      });
+      click('Add to Map');
+
+      expect(actions.addMade).toHaveBeenCalledWith([
+        { kind: 'NPC', text: 'type: NPC\nname: Grak\nmood: bad\n', fallbackName: 'orc' },
+      ]);
+      expect([...root.querySelectorAll('.results p')].map((p) => p.textContent?.trim())).toEqual([
+        'Added Grak to Town.',
+        'Left out mood.',
+      ]);
+    });
+
+    it('has its buttons above its text, which may be long', async () => {
+      const { root, button } = await rolled('type: NPC\nname: Grak\n');
+      const text = root.querySelector('.results .text')!;
+      expect(
+        button('Add to Map')!.compareDocumentPosition(text) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    });
+
+    it('says why it was not added', async () => {
+      const { root, actions, click } = await rolled('type: NPC\nname: "Grak\n');
+      actions.addMade.mockReturnValue({
+        mapName: 'Town',
+        names: [],
+        counts: { PC: 0, NPC: 0, OBJECT: 0 },
+        placed: [],
+        problems: [{ index: 0, added: false, details: ['Missing quote'] }],
+      });
+      click('Add to Map');
+
+      expect([...root.querySelectorAll('.results p')].map((p) => p.textContent?.trim())).toEqual([
+        'Not added. Missing quote',
+      ]);
+      expect(root.querySelector('.results [role=alert]')).not.toBeNull();
+    });
+
+    it('says nothing while there is no map', async () => {
+      const { root, click } = await rolled('type: PC\n');
+      click('Add to Map');
+      expect(root.querySelector('.results p')).toBeNull();
+    });
+
+    it('is opened in the form for a new PC, NPC or object', async () => {
+      const { actions, click } = await rolled('type: NPC\nname: Grak\n');
+      click('New on Map...');
+
+      expect(TestBed.inject(PendingNewOnMap).takeSheet()?.name).toBe('orc.yaml');
+      expect(actions.addMade).not.toHaveBeenCalled();
+    });
+
+    it('says why an object cannot be opened', async () => {
+      const { root, click } = await rolled('type: Object\nname: "Chest\n', 'chest.yaml');
+      click('New on Map...');
+
+      expect(root.querySelector('.results [role=alert]')).not.toBeNull();
+      expect(TestBed.inject(PendingNewOnMap).hasObject()).toBe(false);
+    });
+
+    it.each([
+      ['a text', 'just text', 'orc.yaml'],
+      ['a file that is not YAML', 'type: NPC\n', 'orc.txt'],
+    ])('offers nothing for %s', async (_, text, form) => {
+      const { button } = await rolled(text, form);
+      expect(button('New on Map...')).toBeUndefined();
+      expect(button('Add to Map')).toBeUndefined();
+    });
   });
 
   it('points to the Tables page when there are no tables yet', async () => {

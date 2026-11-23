@@ -7,9 +7,11 @@ import {
   input,
   output,
   signal,
+  untracked,
 } from '@angular/core';
 import { THUMBNAIL_SIZE } from '../../core/api.service';
 import { MapObject } from '../../core/models';
+import { ObjectDraft } from '../../core/object-yaml';
 import { PendingNewOnMap } from '../../core/pending-new-on-map';
 import { BoardActions } from '../../pages/board/board-actions';
 import { Icon } from '../../ui/icon';
@@ -258,7 +260,7 @@ export type { NewObject } from './object/new-object-form';
       }
     }
 
-    <app-new-object-form [open]="adding() && !readOnly()" [start]="start" />
+    <app-new-object-form [open]="adding() && !readOnly()" [start]="start()" />
   `,
   styles: [
     ENTITY_ROW_STYLES,
@@ -381,9 +383,9 @@ export class ObjectPanel {
   });
 
   /** An object rolled on a table, to fill the form for a new one in with. */
-  protected readonly start = inject(PendingNewOnMap).takeObject();
+  protected readonly start = signal<ObjectDraft | null>(null);
   /** The form for placing a new object is open. */
-  protected readonly adding = signal(this.start !== null);
+  protected readonly adding = signal(false);
 
   protected onImport(event: Event): void {
     const input = event.target as HTMLInputElement;
@@ -406,6 +408,16 @@ export class ObjectPanel {
     effect(() => {
       if (this.selected()) {
         this.adding.set(false);
+      }
+    });
+    const pending = inject(PendingNewOnMap);
+    effect(() => {
+      if (pending.hasObject()) {
+        untracked(() => {
+          this.actions.selectObject(null);
+          this.start.set(pending.takeObject());
+          this.adding.set(true);
+        });
       }
     });
   }
