@@ -3,10 +3,17 @@
     "name": "orchmöte",
     "entries": [
       {
+        "weight": 1,
+        "result": "En ensam vilsen orch",
+        "forms": {
+          "orch normal.yaml": "1"
+        }
+      },
+      {
         "weight": 5,
-        "result": "$1 orcher",
+        "result": "$1 orch scouter",
         "expressions": [
-          "d4()"
+          "d4()+1"
         ],
         "forms": {
           "orch normal.yaml": "$1"
@@ -14,7 +21,7 @@
       },
       {
         "weight": 4,
-        "result": "$1 orcher",
+        "result": "$1 orch krigare",
         "expressions": [
           "nd(2,6)"
         ],
@@ -24,7 +31,7 @@
       },
       {
         "weight": 1,
-        "result": "$1 orcher och en ledare",
+        "result": "$1 orch krigare och en ledare",
         "expressions": [
           "nd(2,6)+2"
         ],
