@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { recordingContext } from '../../testing/recording-context';
 import { ObjectRenderer, previewScale } from './object-renderer';
 import { SetItem } from './objects-archive';
 import { STATUES } from './statues';
@@ -62,6 +63,19 @@ describe('ObjectRenderer', () => {
     // jsdom cannot draw, so the PNG fails, but only after loading.
     await expect(renderer.png(item('statue'))).rejects.toThrow();
     expect(order).toEqual(['prepare', 'draw']);
+  });
+
+  it('draws the grid of a large preview as thick as it looks shown smaller, never thinner than a pixel', () => {
+    const renderer = TestBed.inject(ObjectRenderer);
+    const widthAt = (size: number) => {
+      const { ctx, calls } = recordingContext(size, size);
+      const target = { width: size, height: size, getContext: () => ctx };
+      renderer.preview(target as unknown as HTMLCanvasElement, item('effect'));
+      return calls.find((c) => c.name === 'set lineWidth')?.args[0];
+    };
+    expect(widthAt(720)).toBe(2);
+    expect(widthAt(360)).toBe(1);
+    expect(widthAt(64)).toBe(1);
   });
 
   it("draws the picture over the tokens with the generator's drawOverhead, and the one beneath with draw", () => {

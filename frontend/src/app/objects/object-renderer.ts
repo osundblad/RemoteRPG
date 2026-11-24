@@ -20,6 +20,9 @@ export function previewScale(
   );
 }
 
+/** How many pixels of a preview there are for each pixel of its grid's lines. */
+const GRID_PIXELS = 360;
+
 /**
  * Draws the generated objects on canvases: the full-size picture, as a PNG for the archive, and a preview fitted into
  * a smaller canvas. A service of its own so the page's tests can stand in for it (jsdom has no canvas).
@@ -97,7 +100,8 @@ export class ObjectRenderer {
     const top = (target.height - spec.height * scale) / 2;
     ctx.clearRect(0, 0, target.width, target.height);
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
-    ctx.lineWidth = 1;
+    // A pixel of a preview of 360, as it looks when a larger one is shown smaller.
+    ctx.lineWidth = Math.max(1, target.width / GRID_PIXELS);
     for (let x = left % scale; x < target.width; x += scale) {
       ctx.beginPath();
       ctx.moveTo(x + 0.5, 0);

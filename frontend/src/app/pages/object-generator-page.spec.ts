@@ -3,7 +3,7 @@ import { provideRouter, withHashLocation } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ObjectRenderer } from '../objects/object-renderer';
 import { unzip } from '../../testing/zip';
-import { migrated, ObjectGeneratorPage, Saved } from './object-generator-page';
+import { migrated, ObjectGeneratorPage, Saved, SET_WIDTH } from './object-generator-page';
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
 
@@ -262,6 +262,71 @@ describe('ObjectGeneratorPage', () => {
     const readyMade = el.querySelector('p.ready-made')!;
     expect(readyMade.textContent).toContain('Looking for something ready-made?');
     expect(getComputedStyle(readyMade).marginBottom).toBe('var(--space-xl)');
+  });
+
+  describe('the divider between the generator and the set', () => {
+    const KEY = 'rrpg.objectGenerator.setWidth';
+    const divider = (el: HTMLElement) => el.querySelector<HTMLElement>('app-panel-resizer')!;
+    const widthOf = (el: HTMLElement) =>
+      el.querySelector<HTMLElement>('.set')!.style.getPropertyValue('--set-width');
+
+    it('changes the width of the set, within bounds, and remembers it', () => {
+      const { el, fixture } = render();
+      expect(widthOf(el)).toBe('360px');
+      expect(divider(el).getAttribute('aria-label')).toBe('Resize the set');
+      expect(divider(el).getAttribute('aria-valuemin')).toBe('300');
+      expect(divider(el).getAttribute('aria-valuemax')).toBe('560');
+      const press = (key: string) => {
+        divider(el).dispatchEvent(new KeyboardEvent('keydown', { key }));
+        fixture.detectChanges();
+      };
+      // The set is on the right: the divider moved left makes it wider.
+      press('ArrowLeft');
+      expect(widthOf(el)).toBe('376px');
+      press('End');
+      expect(widthOf(el)).toBe('560px');
+      TestBed.resetTestingModule();
+
+      const again = render();
+      expect(widthOf(again.el)).toBe('560px');
+      divider(again.el).dispatchEvent(new MouseEvent('dblclick'));
+      again.fixture.detectChanges();
+      expect(widthOf(again.el)).toBe('360px');
+      // Kept apart from what is being made.
+      expect(localStorage.getItem(KEY)).toBe('360');
+      expect(localStorage.getItem('rrpg.objectGenerator') ?? '').not.toContain('idth":360');
+    });
+
+    it.each([
+      ['5000', SET_WIDTH.max],
+      ['10', SET_WIDTH.min],
+      ['"wide"', SET_WIDTH.default],
+      ['null', SET_WIDTH.default],
+      ['{', SET_WIDTH.default],
+    ])('starts at a usable width when %s is remembered', (stored, width) => {
+      localStorage.setItem(KEY, stored);
+      expect(widthOf(render().el)).toBe(`${width}px`);
+    });
+  });
+
+  it('keeps the settings apart from the object they make, to stand beside each other', () => {
+    const { el, click, control } = render();
+    const within = (part: string, child: Element | null) => child?.closest(part) !== null;
+    expect(within('.controls', control('scheme'))).toBe(true);
+    expect(within('.result', control('detail'))).toBe(true);
+    expect(within('.result', el.querySelector('.picture app-object-preview'))).toBe(true);
+    for (const label of ['New design', 'Add to the set']) {
+      const button = [...el.querySelectorAll('button')].find(
+        (b) => b.textContent?.trim() === label,
+      )!;
+      expect(within('.result', button), label).toBe(true);
+    }
+    expect(el.querySelector('#object-panel')!.classList).not.toContain('designing');
+    click('Buildings');
+    click('Design the building');
+    expect(within('.controls', el.querySelector('app-building-designer'))).toBe(true);
+    // The plan is given more of the room.
+    expect(el.querySelector('#object-panel')!.classList).toContain('designing');
   });
 
   describe('the About dialog', () => {

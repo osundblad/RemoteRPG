@@ -1,4 +1,4 @@
-import { Component, computed, inject, linkedSignal, signal } from '@angular/core';
+import { Component, computed, effect, inject, linkedSignal, signal } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { blockSpot, objectRect, placementAreas } from '../board/placement-areas';
@@ -41,12 +41,17 @@ import { LockToggle } from '../ui/lock-toggle';
 import { withRockPattern } from '../objects/rock-types';
 import { GENERATOR_CREDITS } from '../objects/generator-credits';
 import { PageHeader } from '../ui/page-header';
+import { PanelResizer } from '../ui/panel-resizer';
 import { SECTION_HEADING_STYLES } from './page-styles';
 import { tabKeyTarget } from './tab-keys';
 import { checkedOf, valueOf } from '../ui/dom-events';
 
 /** Where the page keeps its settings and the set being made, in this browser only. */
 const STORAGE_KEY = 'rrpg.objectGenerator';
+/** Where the set's width, as dragged, is kept: apart from what is being made, which is much to write at every move. */
+const SET_WIDTH_KEY = 'rrpg.objectGenerator.setWidth';
+/** The width, in pixels, the set starts at and may be dragged between; the generator has the rest of the window. */
+export const SET_WIDTH = { default: 360, min: 300, max: 560 } as const;
 /** A set holds at most as many objects as one import takes (ObjectImportService.MAX_OBJECTS). */
 export const MAX_SET = 200;
 
@@ -67,6 +72,13 @@ export const DEFAULT_DETAIL = 3;
 /** A new design's seed: any 32-bit number. */
 function newSeed(): number {
   return Math.floor(Math.random() * 2 ** 32);
+}
+
+function storedSetWidth(): number {
+  const width = readJson(SET_WIDTH_KEY, (v: unknown): v is number => typeof v === 'number', NaN);
+  return Number.isFinite(width)
+    ? Math.min(SET_WIDTH.max, Math.max(SET_WIDTH.min, width))
+    : SET_WIDTH.default;
 }
 
 function load(): Partial<Saved> {
@@ -202,6 +214,7 @@ export function usable(saved: Partial<Saved>): Partial<Saved> {
     RouterLink,
     BuildingDesigner,
     NgTemplateOutlet,
+    PanelResizer,
     Modal,
     LockToggle,
   ],
@@ -287,210 +300,230 @@ export function usable(saved: Partial<Saved>): Partial<Saved> {
           <div
             role="tabpanel"
             id="object-panel"
+            [class.designing]="design()"
             [attr.aria-labelledby]="'object-tab-' + generatorId()"
           >
-            @if (fixedLines().length) {
-              <!-- What is made, its kind, shape and size: above the line, never picked at random; its kind and
+            <!-- The settings, and the object they make: beside each other where there is room. -->
+            <div class="controls">
+              @if (fixedLines().length) {
+                <!-- What is made, its kind, shape and size: above the line, never picked at random; its kind and
                    type on a line of their own. -->
-              @for (line of fixedLines(); track $index) {
-                <div class="settings">
-                  @for (field of line; track field.key) {
-                    <ng-container *ngTemplateOutlet="fieldControl; context: { $implicit: field }" />
+                @for (line of fixedLines(); track $index) {
+                  <div class="settings">
+                    @for (field of line; track field.key) {
+                      <ng-container
+                        *ngTemplateOutlet="fieldControl; context: { $implicit: field }"
+                      />
+                    }
+                  </div>
+                }
+                <hr class="divider" />
+              }
+              <div class="settings">
+                @for (group of fieldGroups(); track group.name) {
+                  @if (group.name) {
+                    <details class="group">
+                      <summary>{{ group.name }}</summary>
+                      <div class="settings">
+                        @for (field of group.fields; track field.key) {
+                          <ng-container
+                            *ngTemplateOutlet="fieldControl; context: { $implicit: field }"
+                          />
+                        }
+                      </div>
+                    </details>
+                  } @else {
+                    @for (field of group.fields; track field.key) {
+                      <ng-container
+                        *ngTemplateOutlet="fieldControl; context: { $implicit: field }"
+                      />
+                    }
                   }
-                </div>
-              }
-              <hr class="divider" />
-            }
-            <div class="settings">
-              @for (group of fieldGroups(); track group.name) {
-                @if (group.name) {
-                  <details class="group">
-                    <summary>{{ group.name }}</summary>
-                    <div class="settings">
-                      @for (field of group.fields; track field.key) {
-                        <ng-container
-                          *ngTemplateOutlet="fieldControl; context: { $implicit: field }"
-                        />
-                      }
-                    </div>
-                  </details>
-                } @else {
-                  @for (field of group.fields; track field.key) {
-                    <ng-container *ngTemplateOutlet="fieldControl; context: { $implicit: field }" />
-                  }
                 }
-              }
-            </div>
+              </div>
 
-            <!-- A setting, with its lock beside it where Randomize may change it. -->
-            <ng-template #fieldControl let-field>
-              @if (lockable(field)) {
-                <div class="lockable">
-                  <ng-container *ngTemplateOutlet="control; context: { $implicit: field }" />
-                  <app-lock-toggle
-                    [locked]="isLocked(field)"
-                    [label]="field.label"
-                    (toggled)="toggleLock(field)"
-                  />
-                </div>
-              } @else {
-                <ng-container *ngTemplateOutlet="control; context: { $implicit: field }" />
-              }
-            </ng-template>
-
-            <ng-template #control let-field>
-              @switch (field.type) {
-                @case ('select') {
-                  <label [title]="field.title ?? ''">
-                    {{ field.label }}
-                    <select [name]="field.key" (change)="set(field, valueOf($event))">
-                      @for (option of options(field); track option.value) {
-                        <option
-                          [value]="option.value"
-                          [selected]="option.value === settings()[field.key]"
-                        >
-                          {{ option.label }}
-                        </option>
-                      }
-                    </select>
-                  </label>
-                }
-                @case ('number') {
-                  <label [title]="field.title ?? ''">
-                    {{ field.label }}
-                    <input
-                      type="number"
-                      [name]="field.key"
-                      [min]="bounds(field).min"
-                      [max]="bounds(field).max"
-                      [step]="bounds(field).step"
-                      [value]="settings()[field.key]"
-                      (change)="setNumber(field, $event)"
-                    />
-                  </label>
-                }
-                @case ('checkbox') {
-                  <label class="check" [title]="field.title ?? ''">
-                    <input
-                      type="checkbox"
-                      [name]="field.key"
-                      [checked]="settings()[field.key] === true"
-                      (change)="set(field, checkedOf($event))"
-                    />
-                    {{ field.label }}
-                  </label>
-                }
-                @case ('color') {
-                  <label [title]="field.title ?? ''">
-                    {{ field.label }}
-                    <input
-                      type="color"
-                      [name]="field.key"
-                      [value]="settings()[field.key]"
-                      (change)="set(field, valueOf($event))"
-                    />
-                  </label>
-                }
-              }
-            </ng-template>
-
-            @if (generatorId() === 'building') {
-              @if (design(); as d) {
-                <app-building-designer
-                  [design]="d"
-                  [wallFloor]="wallFloor()"
-                  (changed)="setDesign($event)"
-                  (dropped)="dropDesign()"
-                />
-              } @else {
-                <button
-                  type="button"
-                  class="design"
-                  title="Draw the building's shape, rooms, doors and windows yourself"
-                  (click)="startDesign()"
-                >
-                  <app-icon name="walls" [size]="16" /> Design the building
-                </button>
-              }
-            }
-
-            <div class="preview">
-              @if ((generator().detailLevels ?? 1) > 1) {
-                <app-detail-slider
-                  [levels]="generator().detailLevels ?? 1"
-                  [value]="shownDetail()"
-                  (valueChange)="setDetail($event)"
-                />
-              }
-              @for (field of sliderFields(); track field.key) {
-                <div class="slider">
-                  <app-upright-slider
-                    [name]="field.key"
-                    [label]="field.label"
-                    [min]="field.min"
-                    [max]="field.max"
-                    [value]="sliderValue(field)"
-                    [top]="field.top"
-                    [bottom]="field.bottom"
-                    [hint]="field.title ?? ''"
-                    (valueChange)="set(field, $event)"
-                  />
-                  @if (lockable(field)) {
+              <!-- A setting, with its lock beside it where Randomize may change it. -->
+              <ng-template #fieldControl let-field>
+                @if (lockable(field)) {
+                  <div class="lockable">
+                    <ng-container *ngTemplateOutlet="control; context: { $implicit: field }" />
                     <app-lock-toggle
                       [locked]="isLocked(field)"
                       [label]="field.label"
                       (toggled)="toggleLock(field)"
                     />
+                  </div>
+                } @else {
+                  <ng-container *ngTemplateOutlet="control; context: { $implicit: field }" />
+                }
+              </ng-template>
+
+              <ng-template #control let-field>
+                @switch (field.type) {
+                  @case ('select') {
+                    <label [title]="field.title ?? ''">
+                      {{ field.label }}
+                      <select [name]="field.key" (change)="set(field, valueOf($event))">
+                        @for (option of options(field); track option.value) {
+                          <option
+                            [value]="option.value"
+                            [selected]="option.value === settings()[field.key]"
+                          >
+                            {{ option.label }}
+                          </option>
+                        }
+                      </select>
+                    </label>
                   }
-                </div>
-              }
-              <div class="picture">
-                <app-object-preview [item]="current()" [size]="360" [zoom]="zoom()" />
-                <p class="hint">{{ sizeText(current()) }}</p>
-                @if (generator().previewSquares) {
+                  @case ('number') {
+                    <label [title]="field.title ?? ''">
+                      {{ field.label }}
+                      <input
+                        type="number"
+                        [name]="field.key"
+                        [min]="bounds(field).min"
+                        [max]="bounds(field).max"
+                        [step]="bounds(field).step"
+                        [value]="settings()[field.key]"
+                        (change)="setNumber(field, $event)"
+                      />
+                    </label>
+                  }
+                  @case ('checkbox') {
+                    <label class="check" [title]="field.title ?? ''">
+                      <input
+                        type="checkbox"
+                        [name]="field.key"
+                        [checked]="settings()[field.key] === true"
+                        (change)="set(field, checkedOf($event))"
+                      />
+                      {{ field.label }}
+                    </label>
+                  }
+                  @case ('color') {
+                    <label [title]="field.title ?? ''">
+                      {{ field.label }}
+                      <input
+                        type="color"
+                        [name]="field.key"
+                        [value]="settings()[field.key]"
+                        (change)="set(field, valueOf($event))"
+                      />
+                    </label>
+                  }
+                }
+              </ng-template>
+
+              @if (generatorId() === 'building') {
+                @if (design(); as d) {
+                  <app-building-designer
+                    [design]="d"
+                    [wallFloor]="wallFloor()"
+                    (changed)="setDesign($event)"
+                    (dropped)="dropDesign()"
+                  />
+                } @else {
                   <button
                     type="button"
-                    class="zoom"
-                    [attr.aria-pressed]="zoom() === 2"
-                    title="Shows the object twice as close: half as many squares"
-                    (click)="zoom.set(zoom() === 2 ? 1 : 2)"
+                    class="design"
+                    title="Draw the building's shape, rooms, doors and windows yourself"
+                    (click)="startDesign()"
                   >
-                    Zoom ×2
+                    <app-icon name="walls" [size]="16" /> Design the building
                   </button>
                 }
-              </div>
+              }
             </div>
+            <div class="result">
+              <div class="preview">
+                <div class="sliders">
+                  @if ((generator().detailLevels ?? 1) > 1) {
+                    <app-detail-slider
+                      [levels]="generator().detailLevels ?? 1"
+                      [value]="shownDetail()"
+                      (valueChange)="setDetail($event)"
+                    />
+                  }
+                  @for (field of sliderFields(); track field.key) {
+                    <div class="slider">
+                      <app-upright-slider
+                        [name]="field.key"
+                        [label]="field.label"
+                        [min]="field.min"
+                        [max]="field.max"
+                        [value]="sliderValue(field)"
+                        [top]="field.top"
+                        [bottom]="field.bottom"
+                        [hint]="field.title ?? ''"
+                        (valueChange)="set(field, $event)"
+                      />
+                      @if (lockable(field)) {
+                        <app-lock-toggle
+                          [locked]="isLocked(field)"
+                          [label]="field.label"
+                          (toggled)="toggleLock(field)"
+                        />
+                      }
+                    </div>
+                  }
+                </div>
+                <div class="picture">
+                  <app-object-preview [item]="current()" [size]="720" [zoom]="zoom()" />
+                  <p class="hint">{{ sizeText(current()) }}</p>
+                  @if (generator().previewSquares) {
+                    <button
+                      type="button"
+                      class="zoom"
+                      [attr.aria-pressed]="zoom() === 2"
+                      title="Shows the object twice as close: half as many squares"
+                      (click)="zoom.set(zoom() === 2 ? 1 : 2)"
+                    >
+                      Zoom ×2
+                    </button>
+                  }
+                </div>
+              </div>
 
-            <div class="buttons">
-              <button
-                type="button"
-                title="The same settings, drawn differently"
-                (click)="seed.set(nextSeed())"
-              >
-                <app-icon name="dice" [size]="16" /> New design
-              </button>
-              @if (generator().randomizable) {
+              <div class="buttons">
                 <button
                   type="button"
-                  title="Picks every setting below the line at random, but those locked"
-                  (click)="randomize()"
+                  title="The same settings, drawn differently"
+                  (click)="seed.set(nextSeed())"
                 >
-                  <app-icon name="swap" [size]="16" /> Randomize
+                  <app-icon name="dice" [size]="16" /> New design
                 </button>
-              }
-              <button
-                type="button"
-                class="primary"
-                [disabled]="items().length >= maxSet"
-                (click)="add()"
-              >
-                Add to the set
-              </button>
+                @if (generator().randomizable) {
+                  <button
+                    type="button"
+                    title="Picks every setting below the line at random, but those locked"
+                    (click)="randomize()"
+                  >
+                    <app-icon name="swap" [size]="16" /> Randomize
+                  </button>
+                }
+                <button
+                  type="button"
+                  class="primary"
+                  [disabled]="items().length >= maxSet"
+                  (click)="add()"
+                >
+                  Add to the set
+                </button>
+              </div>
             </div>
           </div>
         </section>
 
-        <section class="set" aria-labelledby="set-heading">
+        <app-panel-resizer
+          side="right"
+          label="Resize the set"
+          [(width)]="setWidth"
+          [min]="setWidths.min"
+          [max]="setWidths.max"
+          [defaultWidth]="setWidths.default"
+        />
+
+        <section class="set" aria-labelledby="set-heading" [style.--set-width.px]="setWidth()">
           <h2 id="set-heading">The set ({{ items().length }})</h2>
           @if (items().length === 0) {
             <p class="hint">
@@ -514,6 +547,7 @@ export function usable(saved: Partial<Saved>): Partial<Saved> {
                     <input
                       maxlength="50"
                       [attr.aria-label]="'Name of ' + item.name"
+                      [title]="item.name"
                       [value]="item.name"
                       (change)="rename(item, $event)"
                     />
@@ -584,7 +618,7 @@ export function usable(saved: Partial<Saved>): Partial<Saved> {
   styles: [
     SECTION_HEADING_STYLES,
     `
-      /* As wide as the window: room for the settings, the preview and the set side by side. */
+      /* As wide as the window: the set as wide as it was dragged, the generator the rest of it. */
       main {
         --page-width: 100vw;
       }
@@ -594,9 +628,12 @@ export function usable(saved: Partial<Saved>): Partial<Saved> {
       }
       .layout {
         display: flex;
-        flex-wrap: wrap;
-        gap: var(--space-xl);
         align-items: flex-start;
+      }
+      app-panel-resizer {
+        align-self: stretch;
+        margin: 0 var(--space-md);
+        border-radius: var(--radius-sm);
       }
       section {
         padding: var(--space-lg);
@@ -605,13 +642,58 @@ export function usable(saved: Partial<Saved>): Partial<Saved> {
         background: var(--panel);
       }
       .maker {
-        flex: 1 1 380px;
-        max-width: 520px;
+        flex: 1 1 0;
+        min-width: 520px;
       }
       .set {
-        flex: 1 1 300px;
+        box-sizing: border-box;
+        flex: 0 1 var(--set-width);
+        min-width: 300px;
       }
-      /* Nine tabs in a narrow column: smaller than elsewhere, to fit on one line (two in a wider font). */
+      /* A narrow window: the set under the generator, with nothing to drag. */
+      @media (max-width: 900px) {
+        .layout {
+          flex-direction: column;
+          align-items: stretch;
+          gap: var(--space-xl);
+        }
+        .maker {
+          flex: none;
+          min-width: 0;
+        }
+        .set {
+          flex: none;
+        }
+        app-panel-resizer {
+          display: none;
+        }
+      }
+      /* Wrapped by the room there is, which the divider changes as well as the window: side by side, or stacked. */
+      #object-panel {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-start;
+        gap: var(--space-md) var(--space-xl);
+      }
+      .controls {
+        flex: 2 1 320px;
+        min-width: 0;
+      }
+      /* Stays in sight while the settings beside it scroll. */
+      .result {
+        position: sticky;
+        top: var(--space-md);
+        flex: 3 1 380px;
+        min-width: 0;
+      }
+      /* More for the plan of a building being designed. */
+      .designing .controls {
+        flex-basis: 420px;
+      }
+      .designing .result {
+        flex-basis: 360px;
+      }
+      /* Nine tabs, smaller than elsewhere, to fit on one line of a narrow generator (two in a wider font). */
       .tabs {
         flex-wrap: wrap;
         margin-bottom: var(--space-md);
@@ -719,13 +801,30 @@ export function usable(saved: Partial<Saved>): Partial<Saved> {
         margin: var(--space-xs) 0 0;
         padding-left: var(--space-md);
       }
+      /* The sliders beside the picture, or under it where they would leave it little room. */
       .preview {
         display: flex;
+        flex-wrap: wrap-reverse;
         align-items: stretch;
         justify-content: center;
         gap: var(--space-md);
       }
+      .sliders {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: var(--space-md);
+      }
+      .sliders > * {
+        max-height: 360px;
+      }
+      .sliders:empty {
+        display: none;
+      }
+      /* As large as leaves room for the sliders under it and the buttons in the window. */
       .picture {
+        flex: 1 1 360px;
+        max-width: min(640px, max(320px, 100dvh - 30rem));
         text-align: center;
       }
       .design {
@@ -755,11 +854,15 @@ export function usable(saved: Partial<Saved>): Partial<Saved> {
         background: none;
         cursor: pointer;
       }
-      .about {
+      li .about {
         display: flex;
         flex: 1;
         flex-direction: column;
         gap: var(--space-2xs);
+        min-width: 0;
+      }
+      .set input {
+        min-width: 0;
       }
     `,
   ],
@@ -786,6 +889,10 @@ export class ObjectGeneratorPage {
       ? 'Add objects to the set first'
       : `Add ${count === 1 ? 'it' : `all ${count}`} to ${map.name}, the map shown on the board`;
   });
+
+  /** The set's width, as dragged; remembered in this browser. */
+  protected readonly setWidths = SET_WIDTH;
+  protected readonly setWidth = signal(storedSetWidth());
 
   protected readonly generatorId = signal<GeneratorId>(this.saved.generator ?? 'tree');
   private readonly settingsBy = signal<Partial<Record<GeneratorId, Settings>>>(
@@ -820,6 +927,7 @@ export class ObjectGeneratorPage {
   });
 
   constructor() {
+    effect(() => writeJson(SET_WIDTH_KEY, this.setWidth()));
     // This page is open to everybody, so nothing has restored the login after a reload; a tab in no campaign stays so.
     if (tabParticipant()) {
       void this.store.restore();

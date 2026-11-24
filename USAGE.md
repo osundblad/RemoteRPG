@@ -1079,6 +1079,9 @@ stores nothing on the server. Its settings and the set being made are remembered
 - **New design** draws the same settings differently; each object comes out different (shapes are made with noise,
   so they look hand-drawn rather than regular). **Add to the set** adds the object shown, and rolls a new design for
   the next.
+- The generator has the window's width but the set's: drag the divider between them (or focus it and press the left and
+  right arrows) to change the set's, remembered in the browser; a double-click sets it back. Where there is room, the
+  object stands beside its settings, and stays in sight while they scroll. In a narrow window the set is below.
 - In **The set**, rename an object, click its picture to bring it back to the generator (to make another like it),
   or remove it.
 - **Download zip** saves the set as `<File name>.objects.zip`: `objects.json` (each object's name, size, shape,
