@@ -943,9 +943,12 @@ stores nothing on the server. Its settings and the set being made are remembered
     the more creased, scuffed paler and duller. A chair's **Back** is slats, spindles
     (bent round the sitter by **Back bend**, from straight to a quarter of a circle) or solid; a chair or stool may have
     a **Cushion**; a high seat's or throne's **Seat** has a cushion, a cloth lying over it, or nothing; a high seat or
-    throne may have a **Gilded trim**, and is as decorated as the **Decoration** slider says, from **Plain** to **Kitschy**:
-    studs and carving, then gilding, gems, a row of balls and pearls, at the last hearts and crowns, on its back and the
-    rear of its sides first and only at the gaudiest along its arms. **Ornaments** put small dots or squares at the ends and/or the middle of a solid
+    throne may have a **Gilded trim**, and is as decorated as the **Decoration** slider says,
+    from **Plain** to **Kitschy**: carved in its own wood, on its back and the rear of its sides first, then along its
+    arms and on its corners, with a few gems. **Carvings** (once there are any) go from **Nice** (leaves, suns, fish) to
+    **Horrible** (skulls, claws, thorns). A seat's gems are all of one kind (rubies, emeralds, sapphires, amethysts or
+    topazes), often but not always matching its cushion. Its four corners are balls, blocks, octagons, pyramids or discs,
+    or left out, the front ones larger or smaller than the rear ones or the same, as the design comes. **Ornaments** put small dots or squares at the ends and/or the middle of a solid
     back, and on a high seat a rosette in the middle of its back and smaller ones where its arms meet it (the middle
     one never smaller than those at the sides). A throne may stand on one or two **Steps**, and about half the time on
     a platform reaching out to its sides. A wooden chair, stool or high seat may be **Painted** (left to chance, half

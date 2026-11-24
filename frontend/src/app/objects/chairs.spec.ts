@@ -179,7 +179,6 @@ describe('chairs', () => {
     const damage = (seed: number, more: Settings = {}) => {
       const whole = chairParts(chair(kind, { wear: 0.2, ...more }, seed));
       const parts = chairParts(chair(kind, { wear: 0.9, ...more }, seed));
-      const size = whole.find((p) => p.material === 'knob' && p.group === 'back')!;
       const back = parts.find((p) => p.role === 'back')!;
       const arms = ['arm0', 'arm1'].map((group, i) => {
         const arm = parts.find((p) => p.role === 'arm' && p.group === group)!;
@@ -187,11 +186,11 @@ describe('chairs', () => {
         const u = Math.min(chair(kind).width, chair(kind).height);
         return arm.splintered ? 'missing' : far > 0.05 * u ? 'off' : arm.move ? 'askew' : 'whole';
       });
-      const knobs = parts.filter((p) => p.material === 'knob');
-      const full = whole.filter((p) => p.material === 'knob').map((p) => boxOf(p.shape).w);
-      const pegs = knobs.filter((p) => boxOf(p.shape).w < Math.min(...full) * 0.6).length;
-      const rolled = knobs.filter((p) => p.level === 0.5).length;
-      return { parts, whole, size, back, arms, pegs, rolled };
+      const corners = parts.filter((p) => p.corner);
+      const least = Math.min(...whole.filter((p) => p.corner).map((p) => boxOf(p.shape).w));
+      const pegs = corners.filter((p) => boxOf(p.shape).w < least * 0.6).length;
+      const rolled = corners.filter((p) => p.level === 0.5).length;
+      return { parts, whole, back, arms, pegs, rolled };
     };
 
     it('is broken each its own way: every fate of its back, arms and knobs comes up', () => {
@@ -233,6 +232,7 @@ describe('chairs', () => {
         const d = damage(seed, { decoration: 1 });
         for (const group of ['arm0', 'arm1', 'back']) {
           const on = d.parts.filter((p) => p.group === group && p.level !== 0.5);
+          expect(on.length).toBeGreaterThan(0);
           expect(new Set(on.map((p) => JSON.stringify(p.move))).size, `${seed} ${group}`).toBe(1);
         }
         d.arms.forEach((arm, i) => {
@@ -245,7 +245,8 @@ describe('chairs', () => {
               expect(boxOf(o.shape).y + boxOf(o.shape).h).toBeLessThanOrEqual(stub.y + stub.h + 1);
             }
           } else {
-            expect(on).toHaveLength(all.length);
+            // All of it, but what was on a corner that is gone.
+            expect(on.length).toBeGreaterThanOrEqual(all.length - 1);
           }
         });
       }

@@ -7,7 +7,7 @@ const DARKER = 0.3;
 const GRIME = 0.1;
 const GRIME_PATCHES = 0.3;
 /** How much the patches come to over a whole piece, as a share of the darkest. */
-const PATCHED = 0.25;
+export const PATCHED = 0.25;
 
 /** How much darker wood bared by the most worn paint is than other worn wood. */
 export const BARED = 0.45;

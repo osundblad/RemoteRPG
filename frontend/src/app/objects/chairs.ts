@@ -1,11 +1,20 @@
 import { Carpet, CarpetPattern, drawCarpet, Fold } from './carpets';
+import { Carving, CARVINGS, drawCarving } from './carvings';
 import { between, hash, perlin, random, Random } from './noise';
 import { channels, rgba, shade } from './object-generator';
 import { drawStuffed, Stuffed } from './pillows';
-import { seatDecoration } from './seat-decoration';
+import {
+  Corner,
+  cornerParts,
+  Corners,
+  cornersOf,
+  jewelOf,
+  seatDecoration,
+  SeatLayout,
+} from './seat-decoration';
 import { softInk, withCastShadow } from './realism';
 import { Point } from './shapes';
-import { BARED, grimeAt, wornColor } from './worn-wood';
+import { BARED, grimeAt, PATCHED, wornColor } from './worn-wood';
 
 /**
  * Chairs seen from above, for maps: a wooden chair, a stool, a high seat (a lord's chair at the table) and a throne.
@@ -118,6 +127,8 @@ export interface Chair extends PartLook {
   ornaments: boolean;
   /** How decorated a high seat or throne is, from 0 (plain) to 1 (kitschy); see seat-decoration.ts. */
   decoration?: number;
+  /** What its carvings are, from 0 (nice: leaves, suns, fish) to 1 (horrible: skulls, claws). */
+  mood?: number;
   /** How many steps lead up to a throne (0 to 2). */
   steps: number;
   /** From neat (0) to broken (1). */
@@ -133,12 +144,8 @@ export type Shape =
   | { type: 'ellipse'; x: number; y: number; rx: number; ry: number }
   | { type: 'poly'; points: Point[] };
 
-/**
- * An ornament's design: a dot, a square, a diamond, a rosette of petals round a boss, a carved scroll, a cut gem, a heart
- * or a crown.
- */
-export type Ornament =
-  'dot' | 'square' | 'diamond' | 'rosette' | 'scroll' | 'gem' | 'heart' | 'crown';
+/** An ornament's design: a dot, a square, a diamond, a rosette of petals round a boss, a cut gem, or a carving. */
+export type Ornament = 'dot' | 'square' | 'diamond' | 'rosette' | 'gem' | Carving;
 
 /**
  * A part of a chair: its shape, what it is made of, how high it lies, which way its grain runs, the group it moves with
@@ -170,9 +177,13 @@ export interface Part {
   /** For cloth: its color, how much it swells, and whether it is a cloth lying flat rather than a cushion. */
   cloth?: string;
   puff?: number;
-  /** An ornament's design, and its color when it is not the piece's own (a gem's, a pearl's, gilding). */
+  /** An ornament's design, how it is turned and whether it is mirrored, and a gem's color. */
   ornament?: Ornament;
+  angle?: number;
+  mirrored?: boolean;
   tint?: string;
+  /** For a seat's corner: how it is finished. */
+  corner?: Corner;
   /** For cloth: a pattern of its own (a blanket's), how rumpled and frayed it is, its grain, and a fringe's color. */
   pattern?: {
     pattern: CarpetPattern;
@@ -426,14 +437,6 @@ const wood = (
   along,
   group,
 });
-const knob = (x: number, y: number, r: number, level: number, group?: string): Part => ({
-  shape: circle(x, y, r),
-  material: 'knob',
-  role: 'finial',
-  level,
-  along: 'x',
-  group,
-});
 const ornament = (
   x: number,
   y: number,
@@ -609,6 +612,28 @@ function stool(c: Chair, W: number, H: number, rand: Random): Part[] {
   return parts;
 }
 
+/** A seat's corner, {@code u} the shorter side of its picture. */
+const cornerAt = (
+  x: number,
+  y: number,
+  u: number,
+  { design, size }: Corners['rear'],
+  level: number,
+  group: string,
+) => cornerParts(x, y, u * size, design, level, group);
+
+/** The kind of gem a seat has: mostly as its cushion or cloth, when it has one. */
+const seatJewel = (c: Chair) => jewelOf(c.cover === 'none' ? null : c.cloth, c.seed);
+
+/** A high seat's or throne's decoration. */
+const decorated = (c: Chair, layout: SeatLayout) =>
+  seatDecoration(layout, {
+    level: c.decoration ?? 0,
+    mood: c.mood ?? 0,
+    jewel: seatJewel(c),
+    seed: c.seed,
+  });
+
 /**
  * A high seat in the box: its seat and what covers it, arms with knobs at their fronts, a tall rail with finials, and
  * with ornaments, a rosette in the middle of the back and smaller ones where the arms meet it.
@@ -616,19 +641,21 @@ function stool(c: Chair, W: number, H: number, rand: Random): Part[] {
 function highSeat(c: Chair, b: Box, rand: Random): Part[] {
   const { x: X, y: Y, w: W, h: H } = b;
   const u = Math.min(W, H);
+  const corners = cornersOf(c.seed);
   const parts: Part[] = [
     wood(rect(X + 0.12 * W, Y + 0.22 * H, 0.76 * W, 0.72 * H, 0.06 * u), 'seat', 1),
   ];
   parts.push(...seatCover(c, { x: X + 0.12 * W, y: Y + 0.22 * H, w: 0.76 * W, h: 0.72 * H }, u));
   for (const [i, x] of [X + 0.06 * W, X + 0.84 * W].entries()) {
     parts.push(wood(rect(x, Y + 0.2 * H, 0.1 * W, 0.64 * H, 0.04 * u), 'arm', 2.5, 'y', `arm${i}`));
-    parts.push(knob(x + 0.05 * W, Y + 0.86 * H, 0.07 * u, 3, `arm${i}`));
+    parts.push(...cornerAt(x + 0.05 * W, Y + 0.86 * H, u, corners.front, 3, `arm${i}`));
   }
   parts.push(
     wood(rect(X + 0.03 * W, Y + 0.05 * H, 0.94 * W, 0.17 * H, 0.05 * u), 'back', 3.5, 'x', 'back'),
   );
-  parts.push(knob(X + 0.1 * W, Y + 0.135 * H, 0.08 * u, 4, 'back'));
-  parts.push(knob(X + 0.9 * W, Y + 0.135 * H, 0.08 * u, 4, 'back'));
+  for (const x of [0.1, 0.9]) {
+    parts.push(...cornerAt(X + x * W, Y + 0.135 * H, u, corners.rear, 4, 'back'));
+  }
   if (c.ornaments) {
     const middle = u * between(rand, 0.06, 0.075);
     const side = Math.min(middle, u * between(rand, 0.035, 0.05));
@@ -656,11 +683,12 @@ function highSeat(c: Chair, b: Box, rand: Random): Part[] {
       rear: Y + 0.22 * H,
       front: Y + 0.84 * H,
     })),
-    finials: [0.1, 0.9].map((x) => ({ x: X + x * W, y: Y + 0.135 * H, r: 0.08 * u })),
+    rear: [0.1, 0.9].map((x) => ({ x: X + x * W, y: Y + 0.135 * H })),
+    fronts: [0.11, 0.89].map((x) => ({ x: X + x * W, y: Y + 0.86 * H })),
     middleTaken: c.ornaments,
     sidesTaken: c.ornaments,
   };
-  return [...parts, ...seatDecoration(layout, c.decoration ?? 0, c.seed)];
+  return [...parts, ...decorated(c, layout)];
 }
 
 /**
@@ -699,6 +727,7 @@ function throne(c: Chair, W: number, H: number, rand: Random): Part[] {
     });
   }
   const { x: X, y: Y, w: TW, h: TH } = box;
+  const corners = cornersOf(c.seed);
   const seat = { x: X + 0.12 * TW, y: Y + 0.26 * TH, w: 0.76 * TW, h: 0.64 * TH };
   parts.push(wood(rect(seat.x, seat.y, seat.w, seat.h, 0.05 * u), 'seat', 1));
   parts.push(...seatCover(c, seat, u));
@@ -706,7 +735,7 @@ function throne(c: Chair, W: number, H: number, rand: Random): Part[] {
     parts.push(
       wood(rect(x, Y + 0.2 * TH, 0.14 * TW, 0.7 * TH, 0.05 * u), 'arm', 2.5, 'y', `arm${i}`),
     );
-    parts.push(knob(x + 0.07 * TW, Y + 0.88 * TH, 0.085 * u, 3, `arm${i}`));
+    parts.push(...cornerAt(x + 0.07 * TW, Y + 0.88 * TH, u, corners.front, 3, `arm${i}`));
   }
   // The crest of its tall back, wider than the seat, peaked in the middle.
   parts.push(
@@ -729,12 +758,14 @@ function throne(c: Chair, W: number, H: number, rand: Random): Part[] {
       'back',
     ),
   );
-  parts.push(knob(X + 0.08 * TW, Y + 0.16 * TH, 0.07 * u, 4, 'back'));
-  parts.push(knob(X + 0.92 * TW, Y + 0.16 * TH, 0.07 * u, 4, 'back'));
-  // A stone set in the crest, in the cloth's color.
+  for (const x of [0.09, 0.91]) {
+    parts.push(...cornerAt(X + x * TW, Y + 0.16 * TH, u, corners.rear, 4, 'back'));
+  }
+  // A stone set in the crest, the seat's kind of gem.
   parts.push({
-    ...cloth(circle(X + 0.5 * TW, Y + 0.15 * TH, 0.05 * u), 'finial', 4.5, c.cloth, 1),
-    group: 'back',
+    ...ornament(X + 0.5 * TW, Y + 0.15 * TH, 0.045 * u, 'gem', 4.5, 'back'),
+    role: 'finial',
+    tint: seatJewel(c),
   });
   const layout = {
     u,
@@ -752,11 +783,12 @@ function throne(c: Chair, W: number, H: number, rand: Random): Part[] {
       rear: Y + 0.24 * TH,
       front: Y + 0.88 * TH,
     })),
-    finials: [0.08, 0.92].map((x) => ({ x: X + x * TW, y: Y + 0.16 * TH, r: 0.07 * u })),
+    rear: [0.09, 0.91].map((x) => ({ x: X + x * TW, y: Y + 0.16 * TH })),
+    fronts: [0.1, 0.9].map((x) => ({ x: X + x * TW, y: Y + 0.88 * TH })),
     middleTaken: true,
     sidesTaken: false,
   };
-  return [...parts, ...seatDecoration(layout, c.decoration ?? 0, c.seed)];
+  return [...parts, ...decorated(c, layout)];
 }
 
 /** What may have become of a seat's back, of an arm, and of a knob. */
@@ -783,7 +815,7 @@ function fate<T extends string>(rand: Random, weights: Record<T, number>): T {
  * place, rolled away, or gone, its peg left; what covers the seat pushed aside.
  */
 function brokenSeat(parts: Part[], rand: Random, u: number): Part[] {
-  const knobs = parts.filter((p) => p.material === 'knob');
+  const knobs = parts.filter((p) => p.corner);
   let back: BackDamage;
   let arms: ArmDamage[];
   let lost: KnobDamage[];
@@ -1097,6 +1129,11 @@ function trace(ctx: CanvasRenderingContext2D, shape: Shape): void {
 
 /** The color a wooden part shows where there is no texture: its paint, or its material. */
 const surface = (c: PartLook) => c.paint ?? c.material;
+/** A color of the piece drawn plain, as dark as the grime makes the rest. */
+const grimed = (c: PartLook, color: string) =>
+  shade(color, grimeAt(c.grime ?? c.wear, PATCHED) - 1);
+const isCarving = (design: Ornament | undefined): design is Carving =>
+  CARVINGS.includes(design as Carving);
 
 /**
  * Draws the chair: each part in turn, the lowest first, casting a little shadow on what is below; wood textured and lit
@@ -1198,6 +1235,9 @@ export function drawParts(ctx: CanvasRenderingContext2D, look: PartLook, unsorte
       ctx.strokeStyle = softInk(shade(base, -0.6), 0.55);
       ctx.lineWidth = ink;
       ctx.stroke();
+      if (part.corner) {
+        drawCornerCuts(ctx, part, base);
+      }
       if (
         c.trim &&
         !part.splintered &&
@@ -1270,18 +1310,19 @@ function stainsOf(c: PartLook, parts: Part[], u: number): Mark[] {
  * than the wood (gold where the chair is trimmed), lit from the top left.
  */
 function drawOrnament(ctx: CanvasRenderingContext2D, part: Part, c: PartLook, u: number): void {
-  const { x, y, w } = boxOf(part.shape);
+  const { x, y, w, h } = boxOf(part.shape);
   const r = w / 2;
   const cx = x + r;
-  const cy = y + r;
+  const cy = y + h / 2;
   // A tint is dirtied as the rest is.
   const color = part.tint
     ? wornColor(part.tint, c.grime ?? c.wear)
     : c.trim
       ? GOLD
       : shade(surface(c), -0.4);
-  if (part.ornament === 'scroll') {
-    drawScroll(ctx, cx, cy, r, part.along === 'y', color);
+  if (isCarving(part.ornament)) {
+    const at = { x: cx, y: cy, w, h, angle: part.angle ?? 0, mirrored: !!part.mirrored };
+    drawCarving(ctx, part.ornament, at, grimed(c, surface(c)));
     return;
   }
   ctx.save();
@@ -1323,28 +1364,16 @@ function drawOrnament(ctx: CanvasRenderingContext2D, part: Part, c: PartLook, u:
       }
       ctx.closePath();
       break;
-    case 'heart':
-      ctx.moveTo(cx, cy + r);
-      ctx.bezierCurveTo(cx - r * 1.5, cy, cx - r * 0.8, cy - r * 1.25, cx, cy - r * 0.4);
-      ctx.bezierCurveTo(cx + r * 0.8, cy - r * 1.25, cx + r * 1.5, cy, cx, cy + r);
-      ctx.closePath();
-      break;
-    case 'crown':
-      ctx.moveTo(cx - r, cy + r * 0.75);
-      ctx.lineTo(cx - r, cy - r * 0.6);
-      ctx.lineTo(cx - r * 0.5, cy);
-      ctx.lineTo(cx, cy - r);
-      ctx.lineTo(cx + r * 0.5, cy);
-      ctx.lineTo(cx + r, cy - r * 0.6);
-      ctx.lineTo(cx + r, cy + r * 0.75);
-      ctx.closePath();
-      break;
     default:
       ctx.ellipse(cx, cy, r, r, 0, 0, Math.PI * 2);
   }
   ctx.fill();
   ctx.stroke();
   if (part.ornament === 'gem') {
+    // Set in wood.
+    ctx.lineWidth = Math.max(1, r * 0.3);
+    ctx.strokeStyle = c.trim ? GOLD : shade(grimed(c, surface(c)), -0.45);
+    ctx.stroke();
     // Its table, cut flat on top, lighter; the facets at its top left catching the light.
     ctx.beginPath();
     ctx.ellipse(cx, cy, r * 0.5, r * 0.5, 0, 0, Math.PI * 2);
@@ -1363,43 +1392,6 @@ function drawOrnament(ctx: CanvasRenderingContext2D, part: Part, c: PartLook, u:
   ctx.ellipse(cx - r * 0.3, cy - r * 0.3, r * 0.25, r * 0.25, 0, 0, Math.PI * 2);
   ctx.fillStyle = rgba(shade(color, 0.6), 0.5);
   ctx.fill();
-  ctx.restore();
-}
-
-/** A scroll carved in relief: a spiral, curling the other way when {@code mirrored}, its shade down to the right. */
-function drawScroll(
-  ctx: CanvasRenderingContext2D,
-  cx: number,
-  cy: number,
-  r: number,
-  mirrored: boolean,
-  color: string,
-): void {
-  ctx.save();
-  ctx.lineCap = 'round';
-  const width = Math.max(0.9, r * 0.26);
-  for (const [off, style, wide] of [
-    [width * 0.45, softInk(shade(color, -0.75), 0.7), width * 1.25],
-    [0, color, width],
-    [-width * 0.22, rgba(shade(color, 0.5), 0.7), width * 0.35],
-  ] as const) {
-    ctx.beginPath();
-    for (let i = 0; i <= 28; i++) {
-      const t = i / 28;
-      const a = t * Math.PI * 3.4;
-      const far = (r - width * 0.7) * (1 - t * 0.85);
-      const x = cx + Math.cos(a) * far * (mirrored ? -1 : 1) + off * 0.7;
-      const y = cy + Math.sin(a) * far + off;
-      if (i) {
-        ctx.lineTo(x, y);
-      } else {
-        ctx.moveTo(x, y);
-      }
-    }
-    ctx.strokeStyle = style;
-    ctx.lineWidth = wide;
-    ctx.stroke();
-  }
   ctx.restore();
 }
 
@@ -1490,7 +1482,10 @@ function drawStep(
   u: number,
   ink: number,
 ): void {
-  const color = c.gilt || c.stone ? wornColor(STEP_STONE, c.grime ?? c.wear) : c.material;
+  const color = grimed(
+    c,
+    c.gilt || c.stone ? wornColor(STEP_STONE, c.grime ?? c.wear) : c.material,
+  );
   const box = boxOf(shape);
   withCastShadow(ctx, u * 0.03, () => {
     trace(ctx, shape);
@@ -1576,6 +1571,48 @@ export function cushionOf(c: PartLook, part: Part, index: number): Carpet {
     pile: part.pile,
     seed: (c.seed + index * 7919) >>> 0,
   };
+}
+
+/** What is cut into a seat's corner: a pyramid's and an octagon's edges, a disc's or block's inner line. */
+function drawCornerCuts(ctx: CanvasRenderingContext2D, part: Part, color: string): void {
+  const { x, y, w, h } = boxOf(part.shape);
+  const m = middleOf(part.shape);
+  ctx.save();
+  ctx.lineWidth = Math.max(0.6, w * 0.045);
+  ctx.strokeStyle = softInk(shade(color, -0.6), 0.6);
+  ctx.beginPath();
+  if (part.corner === 'pyramid') {
+    const inset = w * 0.06;
+    for (const [px, py] of [
+      [x + inset, y + inset],
+      [x + w - inset, y + inset],
+      [x + w - inset, y + h - inset],
+      [x + inset, y + h - inset],
+    ]) {
+      ctx.moveTo(m.x, m.y);
+      ctx.lineTo(px, py);
+    }
+  } else if (part.corner === 'octagon' && part.shape.type === 'poly') {
+    for (const p of part.shape.points) {
+      ctx.moveTo(m.x + (p.x - m.x) * 0.5, m.y + (p.y - m.y) * 0.5);
+      ctx.lineTo(p.x, p.y);
+    }
+    part.shape.points.forEach((p, i) => {
+      const at = [m.x + (p.x - m.x) * 0.5, m.y + (p.y - m.y) * 0.5] as const;
+      if (i) {
+        ctx.lineTo(...at);
+      } else {
+        ctx.moveTo(...at);
+      }
+    });
+    ctx.closePath();
+  } else if (part.corner === 'disc') {
+    ctx.ellipse(m.x, m.y, w * 0.32, w * 0.32, 0, 0, Math.PI * 2);
+  } else if (part.corner === 'block') {
+    ctx.rect(x + w * 0.17, y + h * 0.17, w * 0.66, h * 0.66);
+  }
+  ctx.stroke();
+  ctx.restore();
 }
 
 /** A gilded line just inside a part's edge. */
