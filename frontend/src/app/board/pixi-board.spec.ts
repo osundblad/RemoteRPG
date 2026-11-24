@@ -37,6 +37,9 @@ function pointer(
   } as unknown as FederatedPointerEvent;
 }
 
+/** The boards made by the test under way; they listen on the window, which other specs share, until destroyed. */
+const boards: PixiBoard[] = [];
+
 /** A whole board on the screen of the tests, drawing nothing, and the mocks of its callbacks. */
 async function makeBoard() {
   const host = document.createElement('div');
@@ -44,6 +47,7 @@ async function makeBoard() {
   const callbacks = mockCallbacks();
   const app = drawlessApp();
   const board = await PixiBoard.create(host, callbacks as unknown as BoardCallbacks, app);
+  boards.push(board);
   /** The board shown at its natural size from its top left corner, so screen and board points are the same. */
   const naturalSize = () => board.applyView(400, 300, 1);
   return { board, app, host, callbacks, naturalSize };
@@ -84,6 +88,7 @@ describe('PixiBoard', () => {
     } as unknown as typeof ResizeObserver;
   });
   afterEach(() => {
+    boards.splice(0).forEach((board) => board.destroy());
     document.body.innerHTML = '';
     vi.restoreAllMocks();
   });
