@@ -33,7 +33,8 @@ interface FieldBase {
 
 export interface SelectField extends FieldBase {
   type: 'select';
-  options: readonly { value: string; label: string }[];
+  /** The choices; {@code about} says what a choice is for, shown while it is the one chosen, under the picture. */
+  options: readonly { value: string; label: string; about?: string }[];
 }
 
 export interface NumberField extends FieldBase {
@@ -147,6 +148,8 @@ export interface ObjectGenerator {
    * object.
    */
   previewSquares?: number;
+  /** Whether the preview has a sample PC, to drag over the object (see sample-token.ts). */
+  sampleToken?: boolean;
   /**
    * Whether the page offers Randomize for it: every setting not {@link FieldBase.fixed fixed} and not locked by the
    * person making it picked at random. Left out by generators without it.

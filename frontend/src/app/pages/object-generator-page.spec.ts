@@ -926,8 +926,9 @@ describe('ObjectGeneratorPage', () => {
         expect(shown.nextElementSibling!.classList).toContain('preview');
       };
       aboveThePicture();
-      // A generated house fits the picture.
-      expect(frame()).toBeNull();
+      // A generated house of 4 by 3 squares, with room beside it.
+      const fitted = { squares: 7, left: -1.5, top: -2, x: 2, y: 1.5 };
+      expect(frame()).toEqual(fitted);
       expect(control('padding')).toBeNull();
       change('view', 'layered');
       expect(control('padding')!.closest('.controls')).not.toBeNull();
@@ -947,9 +948,44 @@ describe('ObjectGeneratorPage', () => {
       click('Back to a generated house');
       (el.querySelector('[role=dialog] button.danger') as HTMLButtonElement).click();
       fixture.detectChanges();
-      expect(frame()).toBeNull();
+      change('view', 'roof');
+      expect(frame()).toEqual(fitted);
       click('Design the building');
       expect(frame()).toMatchObject({ squares: 16 });
+    });
+
+    it('says what the view shown is for, and has a sample PC to try it, for buildings only', () => {
+      vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+      const { fixture, el, click, change, renderer } = render();
+      const about = () => el.querySelector('.about-shown')?.textContent?.trim();
+      const token = () => (renderer.preview.mock.calls.at(-1) as unknown[])[4];
+      expect(about()).toBeUndefined();
+      expect(token()).toBeNull();
+
+      click('Buildings');
+      expect(about()).toBe('Buildings nobody enters, such as the background of a town.');
+      expect(el.querySelector('.about-shown')!.getAttribute('aria-live')).toBe('polite');
+      expect(el.querySelector('.caption')!.textContent).toContain('Drag the PC');
+      // Beside the house, wherever its side is.
+      expect(token()).toEqual({ x: 2.75, y: 0 });
+      change('view', 'inside');
+      expect(about()).toBe('The indoor map itself, or a house whose inside should always show.');
+      change('view', 'layered');
+      expect(about()).toContain('Buildings the PCs can walk into during play.');
+      expect(about()).toContain('it fades only over tokens that viewer can see.');
+      expect(token()).toEqual({ x: 3.75, y: 0 });
+
+      // Moved, it stays where it was put, also in a design.
+      el.querySelector('.picture canvas')!.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowLeft', cancelable: true }),
+      );
+      fixture.detectChanges();
+      expect(token()).toEqual({ x: 3.5, y: 0 });
+      click('Design the building');
+      expect(token()).toEqual({ x: 3.5, y: 0 });
+      click('Ponds');
+      expect(token()).toBeNull();
+      expect(el.querySelector('.caption')!.textContent).not.toContain('Drag the PC');
     });
 
     it('keeps the design for a new design and in the set, and drops it on request', () => {

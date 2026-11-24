@@ -233,15 +233,16 @@ const OPENING_COLOR: Record<OpeningKind, string> = {
     </section>
   `,
   styles: `
-    /* The tools, the plan and what is under it, in three rows of the page's grid: the plan lines up with the picture. */
+    /* The tools, the plan and what is under it, in rows of the page's grid: the plan lines up with the picture. */
     :host,
     .designer {
       display: grid;
-      grid-row: span 3;
+      grid-row: span 4;
       grid-template-rows: subgrid;
       min-width: 0;
     }
     .foot {
+      grid-row: span 2;
       display: flex;
       flex-direction: column;
       gap: var(--space-sm);

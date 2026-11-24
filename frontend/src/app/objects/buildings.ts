@@ -123,6 +123,7 @@ const hasChimneys = (s: Settings) => {
 export const BUILDINGS: ObjectGenerator = {
   id: 'building',
   label: 'Buildings',
+  sampleToken: true,
   fields: [
     {
       key: 'walls',
@@ -170,9 +171,23 @@ export const BUILDINGS: ObjectGenerator = {
       abovePicture: true,
       type: 'select',
       options: [
-        { value: 'roof', label: 'From outside, with its roof' },
-        { value: 'inside', label: 'Inside, without the roof' },
-        { value: 'layered', label: 'Inside, with the roof over the tokens' },
+        {
+          value: 'roof',
+          label: 'From outside, with its roof',
+          about: 'Buildings nobody enters, such as the background of a town.',
+        },
+        {
+          value: 'inside',
+          label: 'Inside, without the roof',
+          about: 'The indoor map itself, or a house whose inside should always show.',
+        },
+        {
+          value: 'layered',
+          label: 'Inside, with the roof over the tokens',
+          about:
+            'Buildings the PCs can walk into during play. The roof hides the inside until someone comes close. For ' +
+            'each viewer it fades only over tokens that viewer can see.',
+        },
       ],
     },
     {

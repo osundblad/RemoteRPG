@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { recordingContext } from '../../testing/recording-context';
 import { ObjectRenderer, PreviewFrame, previewScale } from './object-renderer';
 import { SetItem } from './objects-archive';
+import { OVERHEAD_FADED_ALPHA } from '../board/object-alpha';
 import { STATUES } from './statues';
 import { TREES } from './trees';
 
@@ -114,6 +115,33 @@ describe('ObjectRenderer', () => {
     // Another item is.
     shown({ squares: 16, left: 0, top: 0, x: 8, y: 7.5 }, { ...house, seed: 2 });
     expect(draw).toHaveBeenCalledTimes(4);
+  });
+
+  it('has a sample token between its pictures, the one over it see-through while the token is over it', () => {
+    const renderer = TestBed.inject(ObjectRenderer);
+    vi.spyOn(renderer, 'draw').mockReturnValue({} as HTMLCanvasElement);
+    const frame: PreviewFrame = { squares: 10, left: 0, top: 0, x: 5, y: 5 };
+    const drawn = (view: string, token: { x: number; y: number } | null) => {
+      const { ctx, calls } = recordingContext(500, 500);
+      const target = { width: 500, height: 500, getContext: () => ctx };
+      const house = { ...item('building'), settings: { width: 4, height: 3, view, padding: 1 } };
+      renderer.preview(target as unknown as HTMLCanvasElement, house, 1, frame, token);
+      let alpha = 1;
+      return calls.flatMap((c): unknown[] => {
+        alpha = c.name === 'set globalAlpha' ? (c.args[0] as number) : alpha;
+        return c.name === 'drawImage'
+          ? [alpha]
+          : c.name === 'fillText'
+            ? [[c.args[1], Math.round(c.args[2] as number)]]
+            : [];
+      });
+    };
+    expect(drawn('layered', null)).toEqual([1, 1]);
+    expect(drawn('layered', { x: 3.5, y: 0 })).toEqual([1, [425, 251], 1]);
+    expect(drawn('layered', { x: 3, y: 0 })).toEqual([1, [400, 251], OVERHEAD_FADED_ALPHA]);
+    // With one picture, the token is on it: a roof seen from outside, or the inside.
+    expect(drawn('roof', { x: 0, y: 0 })).toEqual([1, [250, 251]]);
+    expect(drawn('inside', { x: 0, y: 0 })).toEqual([1, [250, 251]]);
   });
 
   it("draws the picture over the tokens with the generator's drawOverhead, and the one beneath with draw", () => {

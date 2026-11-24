@@ -22,6 +22,8 @@ import {
 import { furnitureOfTable, migratedFurniture } from '../objects/furniture';
 import { BuildingDesign, designText, rooms } from '../objects/building-design';
 import { BuildingDesigner, CANVAS_PX } from '../objects/building-designer';
+import { frameWithRoom, tokenStart, tokenWithin } from '../objects/sample-token';
+import { Point } from '../objects/shapes';
 import { FITTED, planFrame, PlanView } from '../objects/plan-view';
 import { designFromGenerated, designOf, WALLS } from '../objects/buildings';
 import { DetailSlider } from '../objects/detail-slider';
@@ -481,20 +483,30 @@ export function usable(saved: Partial<Saved>): Partial<Saved> {
                     [item]="current()"
                     [size]="720"
                     [zoom]="zoom()"
-                    [frame]="planFrame()"
+                    [frame]="frame()"
+                    [token]="token()"
+                    (tokenMoved)="tokenAt.set($event)"
                   />
-                  <p class="hint">{{ sizeText(current()) }}</p>
-                  @if (generator().previewSquares) {
-                    <button
-                      type="button"
-                      class="zoom"
-                      [attr.aria-pressed]="zoom() === 2"
-                      title="Shows the object twice as close: half as many squares"
-                      (click)="zoom.set(zoom() === 2 ? 1 : 2)"
-                    >
-                      Zoom ×2
-                    </button>
-                  }
+                  <div class="caption">
+                    <p class="hint">{{ sizeText(current()) }}</p>
+                    @if (aboutShown(); as about) {
+                      <p class="about-shown" aria-live="polite">{{ about }}</p>
+                    }
+                    @if (token()) {
+                      <p class="hint">Drag the PC over the building to try it.</p>
+                    }
+                    @if (generator().previewSquares) {
+                      <button
+                        type="button"
+                        class="zoom"
+                        [attr.aria-pressed]="zoom() === 2"
+                        title="Shows the object twice as close: half as many squares"
+                        (click)="zoom.set(zoom() === 2 ? 1 : 2)"
+                      >
+                        Zoom ×2
+                      </button>
+                    }
+                  </div>
                 </div>
               </div>
 
@@ -719,7 +731,7 @@ export function usable(saved: Partial<Saved>): Partial<Saved> {
       /*
        * A building being designed: its settings over both, then the plan and the picture as large as each other (twice
        * the plan's most, and the gap) and side by side where there is room. Their rows are shared: the tools and which
-       * view is shown; the plan and the picture; what is under them.
+       * view is shown; the plan and the picture; then what is under them.
        */
       #object-panel.designing {
         display: grid;
@@ -739,23 +751,23 @@ export function usable(saved: Partial<Saved>): Partial<Saved> {
       .designing .result {
         position: static;
         display: grid;
-        grid-row: span 3;
+        grid-row: span 4;
         grid-template-rows: subgrid;
         /* As large as the plan. */
         --picture-most: 512px;
       }
       .designing .shown,
-      .designing .result > .buttons {
+      .designing .buttons {
+        align-self: end;
         margin: 0;
       }
-      .designing .shown {
-        align-self: end;
+      .designing .preview,
+      .designing .picture {
+        display: contents;
       }
-      .designing .result > .buttons {
-        align-self: start;
-      }
-      .designing .preview {
-        display: block;
+      .designing app-object-preview,
+      .designing .caption {
+        max-width: var(--picture-most);
       }
       /* Nine tabs, smaller than elsewhere, to fit on one line of a narrow generator (two in a wider font). */
       .tabs {
@@ -889,6 +901,10 @@ export function usable(saved: Partial<Saved>): Partial<Saved> {
         flex: 1 1 360px;
         max-width: var(--picture-most);
         text-align: center;
+      }
+      .caption p {
+        margin: var(--space-2xs) 0;
+        font-size: var(--text-sm);
       }
       .design {
         margin-top: var(--space-md);
@@ -1053,10 +1069,35 @@ export class ObjectGeneratorPage {
   );
   /** How the designer's plan is zoomed and moved, and what the picture shows to match it. */
   protected readonly planView = signal<PlanView>(FITTED);
-  protected readonly planFrame = computed(() => {
+  /** What the picture shows: the designer's plan, room for a sample PC beside the object, or null to fit the object. */
+  protected readonly frame = computed(() => {
     const design = this.design();
-    return design ? planFrame(this.planView(), CANVAS_PX, design) : null;
+    return design
+      ? planFrame(this.planView(), CANVAS_PX, design)
+      : this.generator().sampleToken
+        ? frameWithRoom(specOf(this.current()))
+        : null;
   });
+  /** Where the sample PC was dragged, in squares from the object's middle; null until it is, beside the object. */
+  protected readonly tokenAt = signal<Point | null>(null);
+  /** Where the sample PC is, in sight; null in generators without one. */
+  protected readonly token = computed(() => {
+    const frame = this.frame();
+    return frame && this.generator().sampleToken
+      ? tokenWithin(this.tokenAt() ?? tokenStart(specOf(this.current())), frame)
+      : null;
+  });
+  /** What the view shown is for. */
+  protected readonly aboutShown = computed(() =>
+    this.pictureFields()
+      .flatMap((field) =>
+        (field.type === 'select' ? field.options : []).filter(
+          (option) => option.value === this.settings()[field.key],
+        ),
+      )
+      .map((option) => option.about)
+      .join(' '),
+  );
   /** The floor the chosen walls give rooms left "as the walls". */
   protected readonly wallFloor = computed(
     () => (WALLS[String(this.settings()['walls'])] ?? WALLS['wood']).floor,

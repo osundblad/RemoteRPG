@@ -1032,7 +1032,8 @@ stores nothing on the server. Its settings and the set being made are remembered
     [over the tokens](#the-objects-panel): two pictures of the same house, the roof see-through while a token is
     inside, or near it: **Padding** (a square unless changed, 0 to 5) makes the object reach that far past the house on
     every side, its pictures empty there, so the roof opens as a token comes that close. **Shown**, above the picture,
-    picks the view. Seen from inside, it brings [its walls](#the-objects-panel) as map walls along the middle of the walls
+    picks the view; under the picture is what it is for, and a sample **PC** to drag over the house (or move with the
+    arrow keys) to see what happens to it and to the roof. Seen from inside, it brings [its walls](#the-objects-panel) as map walls along the middle of the walls
     drawn: the door closed, the windows open (glass), and gaps where a ruin's walls have fallen (a ruin has no door).
   - **Design the building** (Buildings) turns the house shown into a design of your own, drawn on a plan of 16 by
     16 squares below the settings. It starts as that house: its rectangle, door and windows, and a hearth under each

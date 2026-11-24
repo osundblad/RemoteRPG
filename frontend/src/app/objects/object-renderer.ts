@@ -1,6 +1,9 @@
 import { Injectable } from '@angular/core';
 import { drawPart, GeneratorId, PicturePart, PX_PER_SQUARE } from './object-generator';
 import { generatorOf, SetItem, specOf } from './objects-archive';
+import { OVERHEAD_FADED_ALPHA } from '../board/object-alpha';
+import { TOKEN_RADIUS, tokenOver } from './sample-token';
+import { Point } from './shapes';
 
 /**
  * How many pixels a square takes in a preview {@code width} × {@code height}: the object fitted with a margin, but never
@@ -44,7 +47,11 @@ export class ObjectRenderer {
   /** The generators that have loaded what they draw with. */
   private readonly prepared = new Set<GeneratorId>();
   /** The pictures of the item shown last in a frame, which is moved and zoomed without drawing them again. */
-  private framed: { item: SetItem; pictures: HTMLCanvasElement[] } | null = null;
+  private framed: {
+    item: SetItem;
+    ground: HTMLCanvasElement | null;
+    overhead: HTMLCanvasElement | null;
+  } | null = null;
 
   /**
    * Waits until the item's generator has loaded what it draws with (such as the statue parts' pictures); rejects when
@@ -96,13 +103,15 @@ export class ObjectRenderer {
    * Draws the item into the preview canvas, fitted and centred, over a grid of the board's squares so its size shows.
    * A darkness, which has no picture, is drawn as the dark disc the board shows; the picture over the tokens, if any,
    * is drawn over the one beneath them. With {@code frame}, that part of its plan is shown instead, the object where it
-   * is in it. Returns whether it could draw.
+   * is in it. A sample {@code token} (where it is from the object's middle) stands between its two pictures, the one
+   * over the tokens see-through while it is over the object, as on the board. Returns whether it could draw.
    */
   preview(
     target: HTMLCanvasElement,
     item: SetItem,
     zoom = 1,
     frame: PreviewFrame | null = null,
+    token: Point | null = null,
   ): boolean {
     const ctx = target.getContext('2d');
     if (!ctx) {
@@ -160,38 +169,69 @@ export class ObjectRenderer {
       ctx.globalAlpha = 1;
       return true;
     }
-    const pictures =
+    const { ground, overhead } =
       frame && this.framed?.item === item
-        ? this.framed.pictures
-        : [
-            spec.image ? this.draw(item, 'ground') : null,
-            spec.overhead ? this.draw(item, 'overhead') : null,
-          ].filter((picture) => picture !== null);
+        ? this.framed
+        : {
+            ground: spec.image ? this.draw(item, 'ground') : null,
+            overhead: spec.overhead ? this.draw(item, 'overhead') : null,
+          };
     if (frame) {
-      this.framed = { item, pictures };
+      this.framed = { item, ground, overhead };
     }
-    if (pictures.length === 0) {
+    if (!ground && !overhead) {
       return false;
     }
-    ctx.save();
-    if (spec.round) {
-      // As the board shows a round object: its picture cut to a circle.
-      ctx.beginPath();
-      ctx.ellipse(
-        left + (spec.width * scale) / 2,
-        top + (spec.height * scale) / 2,
-        (spec.width * scale) / 2,
-        (spec.height * scale) / 2,
-        0,
-        0,
-        Math.PI * 2,
-      );
-      ctx.clip();
-    }
-    for (const picture of pictures) {
+    const middle = {
+      x: left + (spec.width * scale) / 2,
+      y: top + (spec.height * scale) / 2,
+    };
+    const show = (picture: HTMLCanvasElement | null, alpha: number) => {
+      if (!picture) {
+        return;
+      }
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      if (spec.round) {
+        // As the board shows a round object: its picture cut to a circle.
+        ctx.beginPath();
+        ctx.ellipse(
+          middle.x,
+          middle.y,
+          (spec.width * scale) / 2,
+          (spec.height * scale) / 2,
+          0,
+          0,
+          Math.PI * 2,
+        );
+        ctx.clip();
+      }
       ctx.drawImage(picture, left, top, spec.width * scale, spec.height * scale);
+      ctx.restore();
+    };
+    show(ground, 1);
+    if (token) {
+      drawToken(ctx, middle.x + token.x * scale, middle.y + token.y * scale, TOKEN_RADIUS * scale);
     }
-    ctx.restore();
+    show(overhead, token && tokenOver(token, spec) ? OVERHEAD_FADED_ALPHA : 1);
     return true;
   }
+}
+
+/** The sample PC: a disc with its name. */
+function drawToken(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): void {
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fillStyle = '#2f6fd0';
+  ctx.fill();
+  ctx.lineWidth = Math.max(1.5, r * 0.12);
+  ctx.strokeStyle = '#ffffff';
+  ctx.stroke();
+  ctx.fillStyle = '#ffffff';
+  ctx.font = `600 ${Math.round(r * 0.85)}px sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('PC', x, y + r * 0.05);
+  ctx.restore();
 }
