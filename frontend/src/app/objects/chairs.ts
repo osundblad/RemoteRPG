@@ -79,6 +79,8 @@ export interface PartLook {
   trim: boolean;
   wear: number;
   seed: number;
+  /** Whether its wood darkens with wear, grimy from use, rather than being rubbed paler. */
+  grimy?: boolean;
   /** Whether its cloth parts (a chair's cushion, a seat's cover) are leather rather than cloth. */
   leather?: boolean;
 }
@@ -771,13 +773,13 @@ function broken(c: Chair, parts: Part[], rand: Random, u: number): Part[] {
 
 /**
  * Wood seen from above, RGBA, {@code w} × {@code h}: streaks along the grain ({@code along}), a fine grain over them,
- * scuffs the more worn it is; painted, the paint over it, chipped to the wood the more worn. Stone is speckled instead
- * of grained; gilding is wood whose streaks shine.
+ * scuffs the more worn it is (pale, or dark and with patches of grime on a grimy one); painted, the paint over it,
+ * chipped to the wood the more worn. Stone is speckled instead of grained; gilding is wood whose streaks shine.
  */
 export function woodPixels(
   w: number,
   h: number,
-  c: Pick<Chair, 'material' | 'paint' | 'wear' | 'stone' | 'gilt' | 'seed'>,
+  c: Pick<Chair, 'material' | 'paint' | 'wear' | 'stone' | 'gilt' | 'seed' | 'grimy'>,
   along: 'x' | 'y',
 ): Uint8ClampedArray {
   const base = channels(c.material);
@@ -803,7 +805,13 @@ export function woodPixels(
       const rubbed =
         perlin(x, y, 7, c.seed + 13) > 0.7 - c.wear * 0.6 &&
         hash(x >> 1, y >> 1, c.seed + 17) % 100 < c.wear * 40;
-      if (rubbed) {
+      // What a grimy piece's paint and wood alike are darkened to.
+      let grime = 1;
+      if (c.grimy) {
+        const patch = Math.max(0, perlin(u * 0.5, v, 24, c.seed + 31) + 0.2);
+        grime = 1 - c.wear * (0.1 + 0.3 * patch) - (rubbed ? 0.1 : 0);
+        tone *= grime;
+      } else if (rubbed) {
         tone += 0.12;
       }
       let rgb = base.map((v0) => v0 * tone);
@@ -812,7 +820,7 @@ export function woodPixels(
         const chip = perlin(x, y, 8, c.seed + 19) * 0.7 + perlin(x, y, 2.5, c.seed + 23) * 0.3;
         if (chip < 0.62 - c.wear * 0.55) {
           const brush = 0.96 + perlin(u * 0.2, v, 3, c.seed + 29) * 0.04 + fine * 0.5;
-          rgb = paint.map((p) => p * brush * (rubbed ? 1.06 : 1));
+          rgb = paint.map((p) => p * brush * (c.grimy ? grime : rubbed ? 1.06 : 1));
         }
       }
       const k = (y * w + x) * 4;
@@ -835,7 +843,18 @@ export function woodTexture(c: PartLook, along: 'x' | 'y'): OffscreenCanvas | nu
   }
   const w = Math.max(4, Math.round(c.width));
   const h = Math.max(4, Math.round(c.height));
-  const key = JSON.stringify([c.material, c.paint, c.wear, c.stone, c.gilt, c.seed, along, w, h]);
+  const key = JSON.stringify([
+    c.material,
+    c.paint,
+    c.wear,
+    c.stone,
+    c.gilt,
+    c.seed,
+    !!c.grimy,
+    along,
+    w,
+    h,
+  ]);
   const cached = textures.get(key);
   if (cached) {
     return cached;

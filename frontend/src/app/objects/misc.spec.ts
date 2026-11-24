@@ -41,7 +41,8 @@ describe('the Misc generator', () => {
       ['firewood', 'logs', 'messiness', 'wear'],
     ],
     [{ kind: 'firewood', form: 'pile' }, ['form', 'pileSize'], ['firewood', 'logs', 'wear']],
-    [{ kind: 'sack' }, ['sacks'], ['sackColor', 'messiness']],
+    [{ kind: 'sack' }, ['sackState', 'sacks'], ['sackColor', 'messiness']],
+    [{ kind: 'sack', sackState: 'open' }, ['sackState', 'sacks'], ['sackColor', 'messiness']],
   ] as [Settings, string[], string[]][])(
     'shows what is made above the line and the rest below it: %o',
     (settings, above, below) => {
@@ -71,6 +72,10 @@ describe('the Misc generator', () => {
     [{ kind: 'firewood', form: 'pile' }, 'Pile of firewood'],
     [{ kind: 'sack', sacks: 1 }, 'Sack'],
     [{ kind: 'sack' }, 'Sacks'],
+    [{ kind: 'sack', sackState: 'standing', sacks: 1 }, 'Sack'],
+    [{ kind: 'sack', sackState: 'mixed' }, 'Sacks'],
+    [{ kind: 'sack', sackState: 'open', sacks: 1 }, 'Open sack'],
+    [{ kind: 'sack', sackState: 'open' }, 'Open sacks'],
   ] as [Settings, string][])('names %o', (settings, name) => {
     expect(MISC.spec(of(settings)).name).toBe(name);
   });
@@ -80,6 +85,7 @@ describe('the Misc generator', () => {
       of({ barrels: 5, barrelState: 'mixed' }),
       of({ kind: 'chest', chestState: 'broken' }),
       of({ kind: 'sack', sacks: 9, messiness: 1 }),
+      of({ kind: 'sack', sackState: 'mixed', sacks: 9, messiness: 1 }),
     ]) {
       expect(MISC.spec(settings, 1)).toEqual(MISC.spec(settings, 2));
     }
@@ -101,6 +107,8 @@ describe('the Misc generator', () => {
       { kind: 'firewood', form: 'pile', pileSize: 0.8 },
       { kind: 'sack', sacks: 12, messiness: 1 },
       { kind: 'sack', sacks: 2, messiness: 1 },
+      { kind: 'sack', sackState: 'mixed', sacks: 11, messiness: 1 },
+      { kind: 'sack', sackState: 'open', sacks: 1, messiness: 1 },
     ];
     for (const settings of sizes.map(of)) {
       for (let seed = 0; seed < 25; seed++) {
@@ -129,12 +137,21 @@ describe('the Misc generator', () => {
       { barrelState: name, hoops: name, wood: name },
       { kind: 'chest', chestState: name, wood: name, paint: name, fittings: name, contents: name },
       { kind: 'firewood', form: name, firewood: name, logs: name },
-      { kind: 'sack', sackColor: name },
+      { kind: 'sack', sackColor: name, sackState: name },
     ];
     for (const settings of stored.map(of)) {
       expect(MISC.spec(settings).color).toMatch(/^#[0-9a-f]{6}$/);
       expect(draw(settings, 1).calls.length).toBeGreaterThan(0);
     }
+  });
+
+  it('stacks the sacks of a set saved before they could stand, as it did', () => {
+    const { sackState, ...saved } = of({ kind: 'sack', sacks: 4 });
+    expect(sackState).toBe('stacked');
+    expect(MISC.spec(saved)).toEqual(MISC.spec(of({ kind: 'sack', sacks: 4 })));
+    expect(draw(saved, 3).calls).toEqual(draw(of({ kind: 'sack', sacks: 4 }), 3).calls);
+    const standing = of({ kind: 'sack', sacks: 4, sackState: 'standing' });
+    expect(draw(standing, 3).calls).not.toEqual(draw(saved, 3).calls);
   });
 
   it('paints a chest as chosen, or as comes with the design', () => {

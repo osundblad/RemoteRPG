@@ -1,7 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { recordingContext } from '../../testing/recording-context';
-import { bagScene } from './bag-picture';
-import { drawSacks, MAX_SACKS, sackBags, sackLayers, sackLayout, sacksSize } from './sacks';
+import { bagScene, bagsPixels } from './bag-picture';
+import {
+  drawSacks,
+  drawStandingSacks,
+  MAX_SACKS,
+  sackBags,
+  sackLayers,
+  sackLayout,
+  sacksSize,
+  standingBags,
+  standingLayout,
+  standingSize,
+} from './sacks';
 
 const S = 140;
 const COUNTS = Array.from({ length: MAX_SACKS }, (_, i) => i + 1);
@@ -137,5 +148,102 @@ describe('a stack of sacks', () => {
       // Without an offscreen canvas, a plain shape for each.
       expect(calls.filter((c) => c.name === 'roundRect')).toHaveLength(3);
     });
+  });
+});
+
+describe('standing sacks', () => {
+  const COLOR = '#a8915f';
+
+  it('are as many as asked, none over another and all within their picture, however messy', () => {
+    for (const count of COUNTS) {
+      const size = standingSize(count);
+      for (const messiness of [0, 1]) {
+        for (let seed = 0; seed < 20; seed++) {
+          const sacks = standingLayout('mixed', count, messiness, S, seed);
+          expect(sacks).toHaveLength(count);
+          for (const [i, a] of sacks.entries()) {
+            expect(a.x - a.width / 2).toBeGreaterThanOrEqual(0.1 * S);
+            expect(a.x + a.width / 2).toBeLessThanOrEqual(size.w * S - 0.1 * S);
+            expect(a.y - a.width / 2).toBeGreaterThanOrEqual(0.1 * S);
+            expect(a.y + a.width / 2).toBeLessThanOrEqual(size.h * S - 0.1 * S);
+            for (const b of sacks.slice(i + 1)) {
+              expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(
+                (a.width + b.width) / 2 - 0.5,
+              );
+            }
+          }
+        }
+      }
+    }
+  });
+
+  it('stand in rows when neat, less so the messier, the same for the same seed', () => {
+    const off = (messiness: number) => {
+      const ys = standingLayout('standing', 4, messiness, S, 3).map((s) => s.y);
+      return Math.abs(ys[0] - ys[1]) + Math.abs(ys[2] - ys[3]);
+    };
+    expect(off(0)).toBeLessThan(0.04 * S);
+    expect(off(1)).toBeGreaterThan(off(0) * 2);
+    expect(standingLayout('mixed', 5, 0.5, S, 3)).toEqual(standingLayout('mixed', 5, 0.5, S, 3));
+    expect(standingLayout('mixed', 5, 0.5, S, 4)).not.toEqual(
+      standingLayout('mixed', 5, 0.5, S, 3),
+    );
+  });
+
+  it('are tied, open, or mixed: then some of each, when there are two or more', () => {
+    const opened = (state: 'standing' | 'open' | 'mixed', count: number, seed: number) =>
+      standingLayout(state, count, 0.2, S, seed).filter((s) => s.open).length;
+    for (let seed = 0; seed < 30; seed++) {
+      expect(opened('standing', 6, seed)).toBe(0);
+      expect(opened('open', 6, seed)).toBe(6);
+      for (const count of COUNTS.slice(1)) {
+        expect(opened('mixed', count, seed)).toBeGreaterThan(0);
+        expect(opened('mixed', count, seed)).toBeLessThan(count);
+      }
+    }
+  });
+
+  it('have a cord when tied, and when open the same grain in all of a group', () => {
+    const grains = new Set<string | undefined>();
+    for (let seed = 0; seed < 30; seed++) {
+      const sacks = standingLayout('mixed', 9, 0.2, S, seed);
+      const bags = standingBags(sacks, COLOR, seed);
+      expect(bags.map((b) => b.cut.standing!.open)).toEqual(sacks.map((s) => s.open));
+      for (const b of bags) {
+        expect(b.look.cord !== undefined).toBe(!b.cut.standing!.open);
+        expect(b.look.grainColor !== undefined).toBe(b.cut.standing!.open);
+      }
+      const own = new Set(bags.filter((b) => b.cut.standing!.open).map((b) => b.look.grainColor));
+      expect(own.size).toBe(1);
+      grains.add([...own][0]);
+    }
+    expect(grains.size).toBe(4);
+  });
+
+  it('show the grain in the middle, cloth round it; a tied one only cloth', () => {
+    const [w, h] = [Math.ceil(standingSize(1).w * S), Math.ceil(standingSize(1).h * S)];
+    /** How yellow the sack is in its middle and near its edge: red against blue. */
+    const yellow = (state: 'standing' | 'open') => {
+      const bags = standingBags(standingLayout(state, 1, 0, S, 2), '#8b8b8b', 2);
+      const pixels = bagsPixels(bags, w, h, 1);
+      const at = (dx: number) => {
+        let sum = 0;
+        for (let dy = -2; dy <= 2; dy++) {
+          const p = (Math.round(bags[0].y + dy) * w + Math.round(bags[0].x + dx)) * 4;
+          sum += pixels[p] / Math.max(1, pixels[p + 2]);
+        }
+        return sum / 5;
+      };
+      return { middle: at(0), edge: at(-26) };
+    };
+    expect(yellow('open').middle).toBeGreaterThan(1.35);
+    expect(yellow('open').edge).toBeLessThan(1.2);
+    expect(yellow('standing').middle).toBeLessThan(1.2);
+  });
+
+  it('are drawn on a picture of their size', () => {
+    const { ctx, calls } = recordingContext(400, 400);
+    drawStandingSacks(ctx, standingLayout('mixed', 3, 0, S, 1), COLOR, S, 1);
+    expect(calls.filter((c) => c.name === 'roundRect')).toHaveLength(3);
   });
 });

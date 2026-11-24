@@ -19,8 +19,9 @@ export interface BagLook {
   rumpled: number;
   /** How faded and stained in patches, from 0 to 1. */
   wear: number;
-  /** A cord round its neck. */
+  /** A cord round its neck, and where its ends hang down, as shares across the cloth. */
   cord?: string;
+  cordEnds?: number[];
   /** Stitches along its ends, of this color: how far in they are. */
   stitches?: { color: string; inset: number };
   /** A cord along its seam, and how thick. */
@@ -29,6 +30,8 @@ export interface BagLook {
   hem?: number;
   /** Stripes woven along it, as shares of its width. */
   stripes?: { color: string; at: number[]; width: number };
+  /** The color of the grain in an open bag. */
+  grainColor?: string;
   /** Leather straps round it, as shares of its length. */
   straps?: { color: string; at: number[]; width: number };
   /** A piece of other cloth sewn on: its middle and size as shares of the cloth. */
@@ -501,7 +504,9 @@ interface Cloth {
   width: number;
   height: number;
   tie: number | null;
+  contents: number | null;
   color: number[];
+  grain: number[];
   cord: number[];
   stitches: number[];
   piping: number[];
@@ -518,7 +523,9 @@ function clothOf(bag: PlacedBag): Cloth {
     width: (bag.cut.width * bag.width) / 2 / shape.halfWidth,
     height: (bag.cut.height * bag.height) / 2 / shape.halfHeight,
     tie: shape.tie,
+    contents: shape.contents,
     color: channels(look.color),
+    grain: channels(look.grainColor ?? '#d2aa58'),
     cord: channels(look.cord ?? '#000000'),
     stitches: channels(look.stitches?.color ?? '#000000'),
     piping: channels(look.piping?.color ?? '#000000'),
@@ -528,9 +535,30 @@ function clothOf(bag: PlacedBag): Cloth {
   };
 }
 
-/** The cloth's surface at (u, v), its shares across and down the flat sheet. */
-function surfaceAt(cloth: Cloth, u: number, v: number, out: Surface): void {
+/** Grain at a place in the picture: kernels lying every way, each a little its own color, dark between. */
+function grainAt(cloth: Cloth, px: number, py: number, out: Surface): void {
+  const { seed } = cloth.look;
+  const bent = perlin(px, py, 5, seed + 73) * 1.2;
+  const kernel = voronoi((px + bent) / 2.5, (py - bent) / 1.9, seed + 71);
+  const up = smooth(0, 0.3, kernel.border);
+  const tone = (0.62 + 0.38 * up) * (0.82 + 0.34 * kernel.cell);
+  out.relief = up * 0.9;
+  out.r = cloth.grain[0] * tone;
+  out.g = cloth.grain[1] * tone;
+  out.b = cloth.grain[2] * tone * (0.9 + 0.15 * kernel.cell);
+  out.shine = 0;
+}
+
+/**
+ * The bag's surface at (u, v), its shares across and down the flat sheet, seen at (px, py) in the picture (in the bags'
+ * pixels, for what does not follow the cloth).
+ */
+function surfaceAt(cloth: Cloth, u: number, v: number, px: number, py: number, out: Surface): void {
   const { look, width, height } = cloth;
+  if (cloth.contents !== null && v >= 0 && v < cloth.contents) {
+    grainAt(cloth, px, py, out);
+    return;
+  }
   if (v < 0) {
     // The cord along the seam, its strands slanting round it.
     const strand = 0.5 + 0.5 * Math.sin(u * 2.4 + v * 3);
@@ -623,6 +651,24 @@ function surfaceAt(cloth: Cloth, u: number, v: number, out: Surface): void {
   }
   if (look.cord && cloth.tie !== null) {
     const off = (v - cloth.tie) * height;
+    const down = (v - cloth.tie) / 0.17;
+    if (look.cordEnds && down > 0 && down < 1) {
+      // The cloth is gathered at the neck, so what is as wide there takes more of it.
+      const gathered = width * Math.sin(Math.min(1, 0.08 + (v - cloth.tie) / 0.5) * (Math.PI / 2));
+      const side = Math.min(
+        ...look.cordEnds.map(
+          (end, i) => Math.abs(u - end - 0.05 * down * Math.sin(down * 5 + i * 2)) * gathered,
+        ),
+      );
+      const half = 1.05;
+      if (side < half) {
+        color = cloth.cord;
+        tone = 0.9 + 0.3 * Math.sin(v * height * 2.4) ** 2;
+        relief += 0.9 * Math.sqrt(1 - (side / half) ** 2);
+      } else {
+        tone *= 1 - 0.25 * (1 - smooth(half, half + 1.2, side));
+      }
+    }
     const r = 2.4;
     if (Math.abs(off) < r) {
       const strand = 0.5 + 0.5 * Math.sin((x + off * 2.2) * 1.5);
@@ -680,7 +726,14 @@ export function bagsPixels(
   const surface: Surface = { relief: 0, r: 0, g: 0, b: 0, shine: 0 };
   for (let at = 0; at < n; at++) {
     if (scene.bag[at] >= 0) {
-      surfaceAt(cloths[scene.bag[at]], scene.u[at], scene.v[at], surface);
+      surfaceAt(
+        cloths[scene.bag[at]],
+        scene.u[at],
+        scene.v[at],
+        (at % w) / k,
+        Math.floor(at / w) / k,
+        surface,
+      );
       relief[at] = surface.relief * k;
       shine[at] = surface.shine;
       colors[at * 3] = surface.r;

@@ -115,7 +115,23 @@ const inset = ({ x, y, w, h }: Box, by: number): Box => ({
   h: h - 2 * by,
 });
 
-export function drawChest(ctx: CanvasRenderingContext2D, c: Chest): void {
+/** How much darker the most worn chest's wood and paint are. */
+const WORN_DARKER = 0.3;
+
+/** A chest's wood as it shows: darker the more worn, its paint too, and grimy. */
+export function wornWood(wood: Wood): Wood {
+  const darker = (color: string) => shade(color, -WORN_DARKER * wood.wear);
+  return {
+    ...wood,
+    color: darker(wood.color),
+    paint: wood.paint && darker(wood.paint),
+    grimy: true,
+  };
+}
+
+/** Draws the chest. */
+export function drawChest(ctx: CanvasRenderingContext2D, chest: Chest): void {
+  const c = { ...chest, wood: wornWood(chest.wood) };
   const box = chestBox(c);
   if (c.state === 'closed') {
     drawLid(ctx, box, 0, c);

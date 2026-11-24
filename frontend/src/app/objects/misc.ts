@@ -39,12 +39,23 @@ import {
   Settings,
   text,
 } from './object-generator';
-import { drawSacks, MAX_SACKS, SACK_COLORS, sackLayout, sacksSize } from './sacks';
+import {
+  drawSacks,
+  drawStandingSacks,
+  MAX_SACKS,
+  SACK_COLORS,
+  SACK_STATES,
+  sackLayout,
+  sacksSize,
+  SackState,
+  standingLayout,
+  standingSize,
+} from './sacks';
 import { Wood } from './wood-pieces';
 
 /**
  * What lies about in store rooms, cellars and camps, seen from above, on the Misc tab by its kind: barrels (barrels.ts),
- * chests (chests.ts), firewood (firewood.ts) and stacks of sacks (sacks.ts).
+ * chests (chests.ts), firewood (firewood.ts) and sacks, stacked or standing (sacks.ts).
  */
 
 /** The kinds, in the order they are offered. */
@@ -72,6 +83,7 @@ const isSack = (s: Settings) => kindOf(s) === 'sack';
 const isPile = (s: Settings) => isFirewood(s) && text(s, 'form') === 'pile';
 const isStack = (s: Settings) => isFirewood(s) && !isPile(s);
 const barrelGroup = (s: Settings) => choice(s, 'barrelState', BARREL_GROUPS) as BarrelGroup;
+const sackState = (s: Settings) => choice(s, 'sackState', SACK_STATES) as SackState;
 const chestState = (s: Settings) => choice(s, 'chestState', CHEST_STATES) as ChestState;
 
 const options = (from: Record<string, { label: string }>) =>
@@ -104,6 +116,16 @@ const FIELDS: readonly Field[] = [
     type: 'select',
     options: options(CHEST_STATES),
     showIf: isChest,
+  },
+  {
+    key: 'sackState',
+    label: 'State',
+    title: 'Open: standing with grain in them. Mixed: standing, some of them open',
+    fixed: true,
+    leading: true,
+    type: 'select',
+    options: options(SACK_STATES),
+    showIf: isSack,
   },
   {
     key: 'form',
@@ -195,7 +217,7 @@ const FIELDS: readonly Field[] = [
   {
     key: 'sacks',
     label: 'Sacks',
-    title: 'How many lie in the stack',
+    title: 'How many lie or stand together',
     fixed: true,
     type: 'number',
     min: 1,
@@ -280,7 +302,7 @@ const FIELDS: readonly Field[] = [
   {
     key: 'messiness',
     label: 'Messiness',
-    title: 'From a neat stack to one thrown together',
+    title: 'From a neat stack or rows to one thrown together',
     type: 'slider',
     min: 0,
     max: 1,
@@ -291,7 +313,8 @@ const FIELDS: readonly Field[] = [
   {
     key: 'wear',
     label: 'Wear',
-    title: 'From neat to worn: scuffs and chipped paint; firewood greyed by the weather',
+    title:
+      'From neat to worn: scuffs and chipped paint, a chest darker and grimier; firewood greyed by the weather',
     type: 'slider',
     min: 0,
     max: 1,
@@ -322,6 +345,7 @@ export const MISC: ObjectGenerator = {
     stackLength: 2,
     rows: 1,
     pileSize: 1.8,
+    sackState: 'stacked',
     sacks: 5,
     wood: 'oak',
     hoops: 'iron',
@@ -362,9 +386,10 @@ export const MISC: ObjectGenerator = {
       }
       case 'sack': {
         const count = whole('sacks', settings);
-        const size = sacksSize(count);
+        const state = sackState(settings);
+        const size = state === 'stacked' ? sacksSize(count) : standingSize(count);
         return baseSpec({
-          name: count > 1 ? 'Sacks' : 'Sack',
+          name: (state === 'open' ? 'Open sack' : 'Sack') + (count > 1 ? 's' : ''),
           width: size.w,
           height: size.h,
           color: SACK_COLORS[choice(settings, 'sackColor', SACK_COLORS)].color,
@@ -418,12 +443,21 @@ export const MISC: ObjectGenerator = {
         break;
       }
       case 'sack': {
-        drawSacks(
-          ctx,
-          sackLayout(whole('sacks', settings), n('messiness', settings), PX_PER_SQUARE, seed),
-          SACK_COLORS[choice(settings, 'sackColor', SACK_COLORS)].color,
-          PX_PER_SQUARE,
-        );
+        const state = sackState(settings);
+        const count = whole('sacks', settings);
+        const messiness = n('messiness', settings);
+        const { color } = SACK_COLORS[choice(settings, 'sackColor', SACK_COLORS)];
+        if (state === 'stacked') {
+          drawSacks(ctx, sackLayout(count, messiness, PX_PER_SQUARE, seed), color, PX_PER_SQUARE);
+        } else {
+          drawStandingSacks(
+            ctx,
+            standingLayout(state, count, messiness, PX_PER_SQUARE, seed),
+            color,
+            PX_PER_SQUARE,
+            seed,
+          );
+        }
         break;
       }
       default: {

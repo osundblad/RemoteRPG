@@ -205,6 +205,22 @@ describe("a bag's picture", () => {
       expect(changed(cord, { cut: tied, width: 44, height: 70 })).toBeGreaterThan(0.005);
     });
 
+    it("has its cord's ends hanging down from its neck", () => {
+      const standing: BagCut = {
+        width: 1.5,
+        height: 1.4,
+        fill: 1,
+        standing: { open: false },
+        seed: 1,
+      };
+      const more = { cut: standing, width: 60, height: 60 };
+      const both = changed({ cord: '#101010', cordEnds: [0.08] }, more);
+      const cord = changed({ cord: '#101010' }, more);
+      expect(cord).toBeGreaterThan(0.005);
+      expect(both).toBeGreaterThan(cord + 0.002);
+      expect(both).toBeLessThan(cord + 0.05);
+    });
+
     it('has a cord along its seam, all round it and lit as the bag is', () => {
       const gold = '#d0b040';
       const pixels = picture([

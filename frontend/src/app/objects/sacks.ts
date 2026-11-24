@@ -3,7 +3,19 @@ import { BagCut } from './cloth-bag';
 import { between, random } from './noise';
 import { shade } from './object-generator';
 
-/** Stacks of sacks seen from above: swollen sackcloth tied at the neck, lying in layers, the upper ones over the lower. */
+/**
+ * Sacks seen from above: stacked, tied or sewn shut, lying in layers, the upper ones over the lower; or standing about,
+ * tied, or open with grain in them.
+ */
+
+/** How the sacks are: mixed, they stand, some of them open. */
+export type SackState = 'stacked' | 'standing' | 'open' | 'mixed';
+export const SACK_STATES: Record<SackState, { label: string }> = {
+  stacked: { label: 'Stacked' },
+  standing: { label: 'Standing' },
+  open: { label: 'Open' },
+  mixed: { label: 'Mixed' },
+};
 
 export const SACK_COLORS: Record<string, { label: string; color: string }> = {
   sacking: { label: 'Sacking', color: '#a8915f' },
@@ -210,6 +222,182 @@ export function sackBags(sacks: readonly Sack[], color: string, square: number):
       tall: 1.3,
     };
   });
+}
+
+/** How wide a standing sack is, how far apart they stand and the room round them for their shadows, in squares. */
+const STANDING_WIDTH = 0.46;
+const STANDING_PITCH = 0.53;
+const STANDING_MARGIN = 0.22;
+/** How many shapes there are of a standing sack, tied and open each, also seen in a mirror. */
+const STANDING_SHAPES = 6;
+/** How much of the sacks standing mixed are open, about. */
+const OPEN = 0.4;
+/** How many stand in each row, for every number of sacks. */
+const ROWS = [
+  [1],
+  [2],
+  [1, 2],
+  [2, 2],
+  [2, 3],
+  [3, 3],
+  [2, 3, 2],
+  [3, 2, 3],
+  [3, 3, 3],
+  [3, 4, 3],
+  [4, 3, 4],
+  [4, 4, 4],
+];
+/** Grain: barley, wheat, oats and millet. */
+const GRAINS = ['#d2aa58', '#c2914a', '#d8c48e', '#dcb948'];
+
+/** A standing sack: its middle and width in pixels, how it is turned, and whether it is open. */
+export interface StandingSack {
+  x: number;
+  y: number;
+  width: number;
+  turn: number;
+  open: boolean;
+  seed: number;
+}
+
+/** How large a group of standing sacks is, in squares, whatever the design. */
+export function standingSize(count: number): { w: number; h: number } {
+  const rows = ROWS[count - 1];
+  return {
+    w: (Math.max(...rows) - 1) * STANDING_PITCH + STANDING_WIDTH + 2 * STANDING_MARGIN,
+    h: (rows.length - 1) * STANDING_PITCH + STANDING_WIDTH + 2 * STANDING_MARGIN,
+  };
+}
+
+/** Where a group's sacks stand, the furthest up first; the messier, the less in rows, but never over each other. */
+export function standingLayout(
+  state: Exclude<SackState, 'stacked'>,
+  count: number,
+  messiness: number,
+  square: number,
+  seed: number,
+): StandingSack[] {
+  const rand = random(seed ^ 0x3956c25b);
+  const size = standingSize(count);
+  const rows = ROWS[count - 1];
+  const open = Array.from({ length: count }, () =>
+    state === 'mixed' ? rand() < OPEN : state === 'open',
+  );
+  if (state === 'mixed' && count > 1 && new Set(open).size === 1) {
+    // Of each at least one.
+    const other = Math.floor(rand() * count);
+    open[other] = !open[other];
+  }
+  const sacks: StandingSack[] = [];
+  rows.forEach((inRow, row) => {
+    for (let i = 0; i < inRow; i++) {
+      const stray = () => between(rand, -1, 1) * (0.008 + 0.06 * messiness);
+      sacks.push({
+        x: (size.w / 2 + (i - (inRow - 1) / 2) * STANDING_PITCH + stray()) * square,
+        y: (size.h / 2 + (row - (rows.length - 1) / 2) * STANDING_PITCH + stray()) * square,
+        width: STANDING_WIDTH * between(rand, 0.94, 1) * square,
+        turn: rand() * Math.PI * 2,
+        open: open[sacks.length],
+        seed: Math.floor(rand() * 2 ** 31),
+      });
+    }
+  });
+  return apart(sacks, STANDING_MARGIN * square, size.w * square, size.h * square);
+}
+
+/** The sacks pushed off each other until none stands over another, none nearer the picture's edge than the margin. */
+function apart(sacks: StandingSack[], margin: number, W: number, H: number): StandingSack[] {
+  const moved = sacks.map((s) => ({ ...s }));
+  for (let round = 0; round < 60; round++) {
+    for (let i = 0; i < moved.length; i++) {
+      for (let j = i + 1; j < moved.length; j++) {
+        const [a, b] = [moved[i], moved[j]];
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const far = Math.hypot(dx, dy) || 1;
+        const push = ((a.width + b.width) / 2 - far) / 2;
+        if (push > 0) {
+          a.x -= (dx / far) * push;
+          a.y -= (dy / far) * push;
+          b.x += (dx / far) * push;
+          b.y += (dy / far) * push;
+        }
+      }
+    }
+    for (const s of moved) {
+      const r = s.width / 2 + margin * 0.75;
+      s.x = Math.max(r, Math.min(W - r, s.x));
+      s.y = Math.max(r, Math.min(H - r, s.y));
+    }
+  }
+  return moved;
+}
+
+/** The standing sacks as bags: some patched, the open ones with the group's grain in them. */
+export function standingBags(
+  sacks: readonly StandingSack[],
+  color: string,
+  seed: number,
+): PlacedBag[] {
+  const grain = GRAINS[Math.floor(random(seed ^ 0x923f82a4)() * GRAINS.length)];
+  return sacks.map((sack) => {
+    const rand = random(sack.seed ^ 0x5851f42d);
+    const own = shade(color, between(rand, -0.1, 0.08));
+    const look: BagLook = {
+      color: own,
+      cloth: 'sacking',
+      grain: 0.65,
+      rumpled: 0.25,
+      wear: between(rand, 0.2, 0.6),
+      seed: sack.seed,
+    };
+    if (sack.open) {
+      look.grainColor = grain;
+    } else {
+      look.cord = shade(own, -0.55);
+      // By the seam of its halves, each of which has it: two ends hanging together.
+      look.cordEnds = [between(rand, 0.06, 0.1)];
+      if (rand() < 0.15) {
+        look.patch = {
+          color: shade(own, rand() < 0.5 ? -0.2 : 0.14),
+          x: between(rand, 0.3, 0.7),
+          y: between(rand, 0.55, 0.65),
+          w: between(rand, 0.18, 0.26),
+          h: between(rand, 0.1, 0.14),
+        };
+      }
+    }
+    return {
+      cut: {
+        // The cloth's own size, for its threads: half way round it, and down it.
+        width: 1.5,
+        height: 1.4,
+        fill: 1,
+        standing: { open: sack.open },
+        seed: Math.floor(rand() * STANDING_SHAPES),
+      },
+      look,
+      x: sack.x,
+      y: sack.y,
+      width: sack.width,
+      height: sack.width * between(rand, 0.94, 1),
+      turn: sack.turn,
+      mirrored: rand() < 0.5,
+      tall: 0.6,
+    };
+  });
+}
+
+/** Draws standing sacks on a picture {@link standingSize} large. */
+export function drawStandingSacks(
+  ctx: CanvasRenderingContext2D,
+  sacks: readonly StandingSack[],
+  color: string,
+  square: number,
+  seed: number,
+): void {
+  const size = standingSize(sacks.length);
+  drawBags(ctx, standingBags(sacks, color, seed), 0, 0, size.w * square, size.h * square);
 }
 
 /** Draws the sacks, the first at the bottom, on a picture {@link sacksSize} large. */

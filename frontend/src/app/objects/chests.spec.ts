@@ -10,7 +10,10 @@ import {
   CONTENTS,
   contentsOf,
   drawChest,
+  wornWood,
 } from './chests';
+import { woodPixels } from './chairs';
+import { channels } from './object-generator';
 
 const STATES = Object.keys(CHEST_STATES) as ChestState[];
 const ALL = Object.keys(CONTENTS) as Contents[];
@@ -32,6 +35,42 @@ function draw(c: Chest) {
   drawChest(recording.ctx, c);
   return { size, calls: recording.calls };
 }
+
+describe("a chest's wood", () => {
+  const light = (color: string) => channels(color).reduce((a, b) => a + b, 0);
+  const mean = (pixels: Uint8ClampedArray) => {
+    let sum = 0;
+    for (let i = 0; i < pixels.length; i += 4) {
+      sum += pixels[i] + pixels[i + 1] + pixels[i + 2];
+    }
+    return sum / (pixels.length / 4);
+  };
+
+  it.each([null, '#8d3a32'])('gets darker the more worn, never lighter (paint: %s)', (paint) => {
+    const look = [0, 0.25, 0.5, 0.75, 1].map((wear) =>
+      wornWood({ color: '#a8743f', paint, wear, seed: 3 }),
+    );
+    const drawn = look.map((wood) =>
+      mean(woodPixels(80, 80, { ...wood, material: wood.color, stone: false, gilt: false }, 'x')),
+    );
+    for (let i = 1; i < look.length; i++) {
+      expect(light(look[i].color)).toBeLessThan(light(look[i - 1].color));
+      expect(drawn[i]).toBeLessThan(drawn[i - 1] * 0.97);
+    }
+    expect(look.every((wood) => (wood.paint === null) === (paint === null))).toBe(true);
+    expect(look[0]).toMatchObject({ color: '#a8743f', paint });
+  });
+
+  it.each(STATES)('is drawn darker when worn: %s', (state) => {
+    const fills = (wear: number) =>
+      draw(chest({ state, wood: { color: '#a8743f', paint: null, wear, seed: 3 } }))
+        .calls.filter((c) => c.name === 'set fillStyle')
+        .map((c) => c.args[0]);
+    expect(fills(0)).toContain('#a8743f');
+    expect(fills(1)).not.toContain('#a8743f');
+    expect(fills(1)).toContain(wornWood({ color: '#a8743f', paint: null, wear: 1, seed: 3 }).color);
+  });
+});
 
 describe('a chest', () => {
   it.each(STATES)('%s: has its box within its picture, with room for the rest of it', (state) => {

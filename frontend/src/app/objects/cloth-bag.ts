@@ -1,4 +1,5 @@
 import { perlin, random } from './noise';
+import { standingSack } from './standing-sack';
 
 /**
  * Stuffed bags of cloth (pillows, cushions, sacks), shaped as real ones are: two sheets sewn together round their edge
@@ -41,6 +42,8 @@ export interface BagCut {
   button?: boolean;
   /** Not a bag but a mat rolled up, lying along x, drawn in by straps at these shares of its length. */
   rolled?: { straps: number[] };
+  /** A sack standing up, tied or open with grain in it (see standing-sack.ts). */
+  standing?: { open: boolean };
   /** How many cells the cloth's longer side is divided in. */
   cells?: number;
   seed: number;
@@ -61,6 +64,8 @@ export interface BagShape {
   tall: number;
   /** How far down the cloth the cord is, as a share of its height; null for a bag not tied. */
   tie: number | null;
+  /** How far down the cloth what is in an open bag is seen rather than the cloth; null for a closed one. */
+  contents: number | null;
 }
 
 /** The steps of the simulation, and how many times in each the cloth's lengths are put right. */
@@ -215,6 +220,7 @@ function rolledUp(cut: BagCut): BagShape {
     halfHeight: radius,
     tall: radius * 1.7,
     tie: null,
+    contents: null,
   };
 }
 
@@ -222,6 +228,9 @@ function rolledUp(cut: BagCut): BagShape {
 export function fillBag(cut: BagCut): BagShape {
   if (cut.rolled) {
     return rolledUp(cut);
+  }
+  if (cut.standing) {
+    return standingSack(cut);
   }
   const long = Math.max(cut.width, cut.height);
   const w = cut.width / long;
@@ -503,5 +512,6 @@ function shapeOf(
     halfHeight: ((high[1] - low[1]) / 2) * unit,
     tall: high[2] * unit,
     tie,
+    contents: null,
   };
 }

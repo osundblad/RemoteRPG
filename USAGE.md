@@ -1085,11 +1085,13 @@ stores nothing on the server. Its settings and the set being made are remembered
   - **Misc:** what lies about in store rooms, cellars and camps, its **Kind** on top: **Barrels**, one to six together,
     standing, on the side, broken or **Mixed** (most standing, some fallen, one broken now and then), of a wood and with
     iron, brass or willow hoops; **Chests**, closed, open (the lid standing back) or broken (the lid off, boards split),
-    with a flat or domed lid, paint, fittings and a lock, an open or broken one empty or with coins and treasure, cloth
+    with a flat or domed lid, paint, fittings and a lock, darker and grimier the more worn, an open or broken one empty or with coins and treasure, cloth
     or odds and ends (left to chance, the contents come with the design); **Firewood**, a neat stack in one to three
     rows or a round pile, higher and denser towards its middle, of birch, oak, pine or a mix, split or round; **Sacks**,
-    one to twelve, stacked in layers, neat to messy, each sagging over those it lies on: most tied with a cord at the
-    neck, folds running out from it and a ruff past it, some sewn shut, some with a stripe woven in or patched.
+    one to twelve, neat to messy: **Stacked** in layers, each sagging over those it lies on, most tied with a cord at
+    the neck, folds running out from it and a ruff past it, some sewn shut, some with a stripe woven in or patched;
+    **Standing** in rows (the messier, the less so), tied; **Open**, standing with the rim rolled down round the grain
+    in them, the same grain in all of a group; or **Mixed**, standing, some of them open.
     **Randomize** and the locks work as for Furniture: what is made, and
     its size, stays.
 - **New design** draws the same settings differently; each object comes out different (shapes are made with noise,

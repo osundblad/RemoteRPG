@@ -16,6 +16,8 @@ export interface Wood {
   /** From neat (0) to worn (1). */
   wear: number;
   seed: number;
+  /** Whether it darkens with wear, grimy from use, rather than being rubbed paler. */
+  grimy?: boolean;
 }
 
 /** Where the light comes from, on the picture. */
@@ -80,6 +82,7 @@ export function fillWood(
       trim: false,
       wear: wood.wear,
       seed: wood.seed % 3,
+      grimy: wood.grimy,
     },
     along,
   );

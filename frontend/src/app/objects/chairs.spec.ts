@@ -420,6 +420,20 @@ describe('wood seen from above', () => {
     );
   });
 
+  it('is darkened by wear where grimy, painted or not', () => {
+    for (const paint of [null, PAINTS['blue'].color]) {
+      const worn = [0, 0.5, 1].map((wear) =>
+        mean(woodPixels(60, 60, { ...base, paint, wear, grimy: true }, 'x')),
+      );
+      expect(worn[1]).toBeLessThan(worn[0]);
+      expect(worn[2]).toBeLessThan(worn[1]);
+    }
+    // Neat, it is as any other.
+    expect(woodPixels(40, 40, { ...base, wear: 0, grimy: true }, 'x')).toEqual(
+      woodPixels(40, 40, { ...base, wear: 0 }, 'x'),
+    );
+  });
+
   it('draws a chair of every kind in its picture', () => {
     for (const kind of Object.keys(CHAIR_KINDS) as ChairKind[]) {
       const settings = settingsOf(kind);
