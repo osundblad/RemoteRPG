@@ -86,10 +86,25 @@ describe('ObjectMenu', () => {
     expect(item('Bring 3 to front')).toBeDefined();
     expect(item('Send 3 to back')).toBeDefined();
     expect(item('Duplicate 3')).toBeDefined();
+    expect(item('Show 3 to players')).toBeDefined();
     expect(item('Lock 3 in place')).toBeDefined();
+    fixture.componentRef.setInput('revealed', true);
     fixture.componentRef.setInput('locked', true);
     fixture.detectChanges();
+    expect(item('Hide 3 from players')).toBeDefined();
     expect(item('Unlock 3')).toBeDefined();
+  });
+
+  it('shows a hidden object to the players and hides one they see', () => {
+    const { fixture, item, chosen, closed } = create();
+    expect(item('Hide from players')).toBeUndefined();
+    item('Show to players').click();
+    fixture.componentRef.setInput('revealed', true);
+    fixture.detectChanges();
+    expect(item('Show to players')).toBeUndefined();
+    item('Hide from players').click();
+    expect(chosen).toEqual(['reveal', 'reveal']);
+    expect(closed()).toBe(2);
   });
 
   it('locks an unlocked object in place and unlocks a locked one', () => {
@@ -137,7 +152,7 @@ describe('ObjectMenu', () => {
     fixture.componentRef.setInput('x', 990);
     fixture.componentRef.setInput('y', 590);
     fixture.detectChanges();
-    expect([menu.style.left, menu.style.top]).toEqual(['832px', '456px']);
+    expect([menu.style.left, menu.style.top]).toEqual(['810px', '429px']);
   });
 
   it('is named after the object', () => {

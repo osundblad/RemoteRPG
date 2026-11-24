@@ -495,6 +495,8 @@ describe('ObjectPanel', () => {
       const restacks = () =>
         actions.restackObjects.mock.calls.map(([os, place]) => [ids(os), place]);
       const duplicated = () => actions.duplicateObjects.mock.calls.map(([os]) => ids(os));
+      const reveals = () =>
+        actions.revealObjects.mock.calls.map(([os, revealed]) => [ids(os), revealed]);
       const locks = () => actions.lockObjects.mock.calls.map(([os, locked]) => [ids(os), locked]);
       const rightClick = (name: string) => {
         const row = [...el.querySelectorAll<HTMLElement>('.row')].find(
@@ -514,7 +516,18 @@ describe('ObjectPanel', () => {
         [...el.querySelectorAll<HTMLButtonElement>('app-object-menu [role=menuitem]')].find(
           (b) => b.textContent?.trim() === text,
         );
-      return { fixture, el, picked, restacks, duplicated, locks, rightClick, item, actions };
+      return {
+        fixture,
+        el,
+        picked,
+        restacks,
+        duplicated,
+        reveals,
+        locks,
+        rightClick,
+        item,
+        actions,
+      };
     }
 
     it('selects the object and brings it to the front or sends it to the back', () => {
@@ -576,6 +589,25 @@ describe('ObjectPanel', () => {
       expect(duplicated()).toEqual([['o1']]);
       expect(restacks()).toEqual([]);
       expect(item('Duplicate')).toBeUndefined();
+    });
+
+    it('shows a hidden object to the players, and hides one they see, with those selected with it', () => {
+      const seen: MapObject = { ...chair, revealed: true };
+      const { fixture, rightClick, item, reveals, actions } = setupMenu([table, seen, rug]);
+      rightClick('Table');
+      item('Show to players')!.click();
+      rightClick('Chair');
+      item('Hide from players')!.click();
+      // Of several, as the one right-clicked is not.
+      actions.selectedObjectIds.set(new Set(['o2', 'o3']));
+      fixture.detectChanges();
+      rightClick('Rug');
+      item('Show 2 to players')!.click();
+      expect(reveals()).toEqual([
+        [['o1'], true],
+        [['o2'], false],
+        [['o3', 'o2'], true],
+      ]);
     });
 
     it('locks the object in place, and unlocks a locked one', () => {
@@ -719,6 +751,11 @@ describe('ObjectPanel', () => {
         list
           .filter((o) => o.locked !== locked)
           .forEach((o) => changes.push({ objectId: o.id, locked } as UpdateObjectCommand)),
+      );
+      actions.revealObjects.mockImplementation((list, revealed) =>
+        list
+          .filter((o) => o.revealed !== revealed)
+          .forEach((o) => changes.push({ objectId: o.id, revealed } as UpdateObjectCommand)),
       );
       actions.updateObject.mockImplementation((c) => changes.push(c));
       actions.removeObjects.mockImplementation((list) => removed.push(list.map((o) => o.id)));

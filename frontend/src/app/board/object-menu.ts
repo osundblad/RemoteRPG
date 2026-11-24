@@ -13,8 +13,8 @@ import { closeFromBackdrop, suppressContextMenu } from './backdrop';
 /** Where an object goes in the stack: drawn over every other object, or under all of them. */
 export type StackPlace = 'front' | 'back';
 
-/** What the GM picked in the menu: a place in the stack, a copy of the object, or locking or unlocking it. */
-export type ObjectMenuChoice = StackPlace | 'duplicate' | 'lock';
+/** What the GM picked: a place in the stack, a copy of the object, showing or hiding it, or locking or unlocking it. */
+export type ObjectMenuChoice = StackPlace | 'duplicate' | 'reveal' | 'lock';
 
 /**
  * The map's objects, top first (as the GM's object list and {@code object/reorder} take them), with those in
@@ -44,14 +44,14 @@ export function stackEnds(
   };
 }
 
-const WIDTH = 168;
-const HEIGHT = 144;
+const WIDTH = 190;
+const HEIGHT = 171;
 
 /**
  * The GM's menu for an object right-clicked on the board or in the object list, or for the objects selected with it:
  * bring them to the front or send them to the back, as moving them to the top or the bottom of the object list does,
- * duplicate them, or lock them in place (or unlock them). Its items say how many it acts on, when more than one.
- * Escape or a press elsewhere closes it.
+ * duplicate them, show them to the players (or hide them), or lock them in place (or unlock them). Its items say how
+ * many it acts on, when more than one. Escape or a press elsewhere closes it.
  */
 @Component({
   selector: 'app-object-menu',
@@ -79,6 +79,9 @@ const HEIGHT = 144;
       </button>
       <button #item type="button" role="menuitem" (click)="choose('duplicate')">
         Duplicate{{ count() > 1 ? ' ' + count() : '' }}
+      </button>
+      <button #item type="button" role="menuitem" (click)="choose('reveal')">
+        {{ revealed() ? 'Hide ' + many() + 'from players' : 'Show ' + many() + 'to players' }}
       </button>
       <button #item type="button" role="menuitem" (click)="choose('lock')">
         {{
@@ -118,6 +121,8 @@ export class ObjectMenu {
   /** Whether the object is already drawn over all others, or under all of them. */
   readonly atFront = input(false);
   readonly atBack = input(false);
+  /** Whether the players see the object, so the menu offers to hide it (and the others with it). */
+  readonly revealed = input(false);
   /** Whether the object is locked in place, so the menu offers to unlock it (and the others with it). */
   readonly locked = input(false);
   /** How many objects the menu acts on: the one right-clicked and the others selected with it. */

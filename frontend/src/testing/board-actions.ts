@@ -114,6 +114,7 @@ export function boardActionsDouble(): BoardActionsDouble {
     reorderObjects: vi.fn(),
     restackObjects: vi.fn(),
     duplicateObjects: vi.fn(),
+    revealObjects: vi.fn(),
     lockObjects: vi.fn(),
     roll: vi.fn(),
     ensureSheets: vi.fn(done),

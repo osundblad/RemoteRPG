@@ -24,9 +24,9 @@ describe('BoardMenus', () => {
       stateTurnsGmOnly: true,
       tokens: [orc],
       objects: [
-        { id: 'chest', name: 'Chest', locked: false },
-        { id: 'rug', name: 'Rug', locked: false },
-        { id: 'lamp', name: 'Lamp', locked: true },
+        { id: 'chest', name: 'Chest', locked: false, revealed: true },
+        { id: 'rug', name: 'Rug', locked: false, revealed: false },
+        { id: 'lamp', name: 'Lamp', locked: true, revealed: true },
       ],
     } as unknown as MapState);
     const store = {
@@ -44,6 +44,7 @@ describe('BoardMenus', () => {
       mayMark: vi.fn(() => true),
       restackObjects: vi.fn(),
       duplicateObjects: vi.fn(),
+      revealObjects: vi.fn(),
       lockObjects: vi.fn(),
     };
     TestBed.configureTestingModule({
@@ -104,7 +105,7 @@ describe('BoardMenus', () => {
     );
   });
 
-  it('acts on the objects selected with the one right-clicked, locking them as it is not', () => {
+  it('acts on the objects selected with the one right-clicked, showing and locking them as it is not', () => {
     const { menus, selection, commands, map } = setup(true);
     selection.selectedObjectIds.set(new Set(['rug', 'lamp']));
     menus.openObjectMenu('rug', 1, 2);
@@ -113,13 +114,22 @@ describe('BoardMenus', () => {
     expect(target.group.map((o) => o.id)).toEqual(['rug', 'lamp']);
     expect(target).toMatchObject({ label: '2 objects', atFront: true, atBack: false });
 
+    menus.objectMenuChosen('reveal');
     menus.objectMenuChosen('lock');
     menus.objectMenuChosen('duplicate');
     menus.objectMenuChosen('back');
     const group = map().objects.slice(1);
+    expect(commands.revealObjects).toHaveBeenCalledWith(group, true);
     expect(commands.lockObjects).toHaveBeenCalledWith(group, true);
     expect(commands.duplicateObjects).toHaveBeenCalledWith(group);
     expect(commands.restackObjects).toHaveBeenCalledWith(group, 'back');
+  });
+
+  it('hides an object the players see', () => {
+    const { menus, commands, map } = setup(true);
+    menus.openObjectMenu('chest', 1, 2);
+    menus.objectMenuChosen('reveal');
+    expect(commands.revealObjects).toHaveBeenCalledWith([map().objects[0]], false);
   });
 
   it('selects just an object right-clicked outside the selection', () => {

@@ -355,6 +355,7 @@ interface SheetSource {
         [count]="target.group.length"
         [atFront]="target.atFront"
         [atBack]="target.atBack"
+        [revealed]="target.object.revealed"
         [locked]="target.object.locked"
         [x]="menus.objectMenu()!.x"
         [y]="menus.objectMenu()!.y"

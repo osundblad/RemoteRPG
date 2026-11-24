@@ -24,7 +24,7 @@ import { ObjectMenu, ObjectMenuChoice, stackEnds } from '../object-menu';
 import { CARD_CORNER_STYLES } from './card-corner-styles';
 import { ENTITY_ROW_STYLES, LIST_FILTER_FROM } from './entity-row-styles';
 import { NewObjectForm } from './object/new-object-form';
-import { objectCommand, ObjectEditor } from './object/object-editor';
+import { ObjectEditor } from './object/object-editor';
 import { valueOf } from '../../ui/dom-events';
 
 export type { ObjectPictureFile } from './object/object-editor';
@@ -57,6 +57,7 @@ export type { NewObject } from './object/new-object-form';
         [count]="target.group.length"
         [atFront]="target.atFront"
         [atBack]="target.atBack"
+        [revealed]="target.object.revealed"
         [locked]="target.object.locked"
         [x]="menu()!.x"
         [y]="menu()!.y"
@@ -468,12 +469,7 @@ export class ObjectPanel {
 
   /** Reveals the row's object, or hides it, with the others selected along with it. */
   protected reveal(o: MapObject): void {
-    const revealed = !o.revealed;
-    for (const target of this.targets(o)) {
-      if (target.revealed !== revealed) {
-        this.actions.updateObject(objectCommand(target, { revealed }));
-      }
-    }
+    this.actions.revealObjects(this.targets(o), !o.revealed);
   }
 
   protected toggleAdding(): void {
@@ -500,13 +496,18 @@ export class ObjectPanel {
     this.menu.set({ id: o.id, x: event.clientX, y: event.clientY });
   }
 
-  /** Restacks, duplicates, or locks or unlocks (as the object right-clicked is not) the objects of the menu. */
+  /**
+   * Restacks, duplicates, shows or hides, or locks or unlocks (as the object right-clicked is not) the objects of the
+   * menu.
+   */
   protected menuChosen(
     target: { object: MapObject; group: MapObject[] },
     choice: ObjectMenuChoice,
   ): void {
     if (choice === 'duplicate') {
       this.actions.duplicateObjects(target.group);
+    } else if (choice === 'reveal') {
+      this.actions.revealObjects(target.group, !target.object.revealed);
     } else if (choice === 'lock') {
       this.actions.lockObjects(target.group, !target.object.locked);
     } else {

@@ -364,6 +364,11 @@ export class BoardActions {
     this.commands.duplicateObjects(objects);
   }
 
+  /** Reveals objects to the players, or hides them. */
+  revealObjects(objects: readonly MapObject[], revealed: boolean): void {
+    this.commands.revealObjects(objects, revealed);
+  }
+
   /** Locks objects in place, or unlocks them. */
   lockObjects(objects: readonly MapObject[], locked: boolean): void {
     this.commands.lockObjects(objects, locked);

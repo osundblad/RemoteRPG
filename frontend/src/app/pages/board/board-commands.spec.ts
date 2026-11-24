@@ -415,6 +415,22 @@ describe('BoardCommands', () => {
       expect(store['reorderObjects']).toHaveBeenCalledTimes(1);
     });
 
+    it('reveals or hides those not already so', () => {
+      const { commands, store } = withObjects();
+      const [seen, hidden] = [
+        { ...chest, revealed: true },
+        { ...rug, revealed: false },
+      ];
+      const sent = () => store.updateObject.mock.calls.map(([c]) => [c.objectId, c.revealed]);
+      commands.revealObjects([seen, hidden], true);
+      expect(sent()).toEqual([['rug', true]]);
+      commands.revealObjects([seen, hidden], false);
+      expect(sent()).toEqual([
+        ['rug', true],
+        ['chest', false],
+      ]);
+    });
+
     it('locks or unlocks those not already so', () => {
       const { commands, store } = withObjects();
       commands.lockObjects([chest, rug, lamp], true);

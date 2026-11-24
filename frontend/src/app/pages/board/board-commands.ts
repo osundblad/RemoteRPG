@@ -384,6 +384,15 @@ export class BoardCommands {
     }
   }
 
+  /** Reveals the objects to the players, or hides them; only those not already so are sent. */
+  revealObjects(objects: readonly MapObject[], revealed: boolean): void {
+    for (const object of objects) {
+      if (object.revealed !== revealed) {
+        this.objectCommands.updateObject(objectCommand(object, { revealed }));
+      }
+    }
+  }
+
   /** Locks the objects in place, or unlocks them; only those not already so are sent. */
   lockObjects(objects: readonly MapObject[], locked: boolean): void {
     for (const object of objects) {

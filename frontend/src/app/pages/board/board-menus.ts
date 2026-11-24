@@ -130,7 +130,10 @@ export class BoardMenus {
     }
   }
 
-  /** Restacks, duplicates, or locks or unlocks (as the object right-clicked is not) the objects of the menu. */
+  /**
+   * Restacks, duplicates, shows or hides, or locks or unlocks (as the object right-clicked is not) the objects of the
+   * menu.
+   */
   objectMenuChosen(choice: ObjectMenuChoice): void {
     const target = this.objectMenuTarget();
     if (!target) {
@@ -138,6 +141,8 @@ export class BoardMenus {
     }
     if (choice === 'duplicate') {
       this.commands.duplicateObjects(target.group);
+    } else if (choice === 'reveal') {
+      this.commands.revealObjects(target.group, !target.object.revealed);
     } else if (choice === 'lock') {
       this.commands.lockObjects(target.group, !target.object.locked);
     } else {

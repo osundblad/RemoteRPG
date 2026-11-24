@@ -430,7 +430,8 @@ With several selected:
   for locking.
 - Right-clicking one of them, in the list or on the map, opens the menu for all of them: **Bring 3 to front** and
   **Send 3 to back** move them together, keeping their own order; **Duplicate 3** copies each one and selects the
-  copies, ready to be dragged away together; **Lock 3 in place** or **Unlock 3** goes by the one right-clicked.
+  copies, ready to be dragged away together; **Show 3 to players** or **Hide 3 from players**, and **Lock 3 in place** or
+  **Unlock 3**, go by the one right-clicked.
   Right-clicking an object outside the selection selects just it first.
 
 The buttons at the end of a row:
@@ -439,8 +440,8 @@ The buttons at the end of a row:
   or below others. The GM can also right-click a row, or the object on the map (without dragging, which pans), for
   **Bring to front** and **Send to back**, which move its row to the top or the bottom of the list, **Duplicate**,
   which puts a copy of it (everything but its place: one square right of and below it, on top) on the map, hidden from
-  the players and unlocked like any new object, and **Lock in place** or **Unlock** (see the padlock below). The copy
-  shows the same picture; nothing is uploaded again.
+  the players and unlocked like any new object, **Show to players** or **Hide from players** (see the eye below), and
+  **Lock in place** or **Unlock** (see the padlock below). The copy shows the same picture; nothing is uploaded again.
 - **Eye (GM):** reveal the object to the players, or hide it again (with several selected: all of them, as the one
   clicked). New objects start hidden.
 - **Padlock (GM):** lock the object in place, or unlock it (with several selected: all of them, as the one clicked),
