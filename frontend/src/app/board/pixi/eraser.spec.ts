@@ -250,20 +250,89 @@ describe('Eraser', () => {
       expect(callbacks.eraseWallParts.mock.calls[0][0].map(({ id }) => id)).toEqual(['down']);
     });
 
-    it('highlights the stretch before the press and while it is a click, then only what it went over', () => {
+    /** The stretches of walls marked when the eraser is next drawn: how strongly, and from where to where in x. */
+    function marks(e: Eraser, act: () => void) {
+      const marked: { alpha: number; from: number; to: number }[] = [];
+      let ends: number[] = [];
+      const g = e.highlight;
+      const move = vi.spyOn(g, 'moveTo').mockImplementation((x) => (ends.push(x), g));
+      const line = vi.spyOn(g, 'lineTo').mockImplementation((x) => (ends.push(x), g));
+      const stroke = vi.spyOn(g, 'stroke').mockImplementation((style) => {
+        for (let i = 0; i + 1 < ends.length; i += 2) {
+          marked.push({
+            alpha: (style as { alpha: number }).alpha,
+            from: Math.round(ends[i]),
+            to: Math.round(ends[i + 1]),
+          });
+        }
+        ends = [];
+        return g;
+      });
+      act();
+      [move, line, stroke].forEach((spy) => spy.mockRestore());
+      return marked;
+    }
+
+    const STRETCH = { alpha: 0.2, from: 0, to: 140 }; // up to the crossing
+
+    it('marks the part a drag begins with and faintly the stretch of a click, then only what it went over', () => {
       const { eraser: e } = wallParts();
-      const width = () => e.highlight.bounds.width;
+      const part = { alpha: 0.55, from: 42, to: 58 };
 
       e.pointerOnBoard = new Point(50, 0);
-      e.draw();
-      expect(width()).toBeGreaterThanOrEqual(140); // up to the crossing
-      expect(width()).toBeLessThan(200);
-      e.press(e.pointerOnBoard);
-      expect(width()).toBeGreaterThanOrEqual(140);
+      expect(marks(e, () => e.draw())).toEqual([STRETCH, part]);
+
+      // The press draws once as it ends any before it, and once for itself.
+      expect(marks(e, () => e.press(new Point(50, 0))).slice(-2)).toEqual([STRETCH, part]);
+
+      e.pointerOnBoard = new Point(54, 0); // still a click: it takes what it was pressed on
+      expect(marks(e, () => e.eraseAt(new Point(54, 0)))).toEqual([STRETCH, part]);
 
       e.pointerOnBoard = new Point(70, 0);
-      e.eraseAt(e.pointerOnBoard);
-      expect(width()).toBeLessThan(60);
+      expect(marks(e, () => e.eraseAt(new Point(70, 0)))).toEqual([
+        { alpha: 0.55, from: 42, to: 78 },
+      ]);
+    });
+
+    it('marks the part of every wall in reach, as a drag takes them all, but no door', () => {
+      const { eraser: e } = wallParts();
+
+      e.pointerOnBoard = new Point(140, 3);
+      const strong = marks(e, () => e.draw()).filter(({ alpha }) => alpha === 0.55);
+
+      expect(strong).toEqual([
+        { alpha: 0.55, from: 133, to: 147 },
+        { alpha: 0.55, from: 140, to: 140 },
+      ]);
+    });
+
+    it('marks the half square a drag begins with while Alt is held', () => {
+      const { eraser: e } = wallParts();
+      e.pointerOnBoard = new Point(50, 0);
+      e.draw();
+
+      expect(marks(e, () => expect(e.setAlt(true)).toBe(true))).toEqual([
+        STRETCH,
+        { alpha: 0.55, from: 35, to: 70 },
+      ]);
+      expect(marks(e, () => expect(e.setAlt(true)).toBe(false))).toEqual([]);
+      expect(marks(e, () => expect(e.setAlt(false)).toBe(true))).toEqual([
+        STRETCH,
+        { alpha: 0.55, from: 42, to: 58 },
+      ]);
+    });
+
+    it('marks nothing for Alt with another eraser, off the board or in a drag', () => {
+      const whole = wallParts({ tool: 'wall-eraser' }).eraser;
+      whole.pointerOnBoard = new Point(50, 0);
+      expect(whole.setAlt(true)).toBe(false);
+
+      const { eraser: e } = wallParts();
+      expect(e.setAlt(true)).toBe(false);
+      e.pointerOnBoard = new Point(50, 0);
+      e.press(e.pointerOnBoard);
+      e.eraseAt(new Point(70, 0));
+      expect(e.setAlt(true)).toBe(false);
     });
 
     it('keeps the reach it was pressed with when zoomed meanwhile', () => {

@@ -12,6 +12,7 @@ import {
 } from '../../testing/pixi-board';
 import type { BoardCallbacks } from './pixi/board-api';
 import { GRID_SIZE } from './pixi/board-context';
+import type { Eraser } from './pixi/eraser';
 import type { NoteLayer } from './pixi/note-layer';
 import type { ObjectLayer } from './pixi/object-layer';
 import type { TokenLayer } from './pixi/token-layer';
@@ -234,6 +235,36 @@ describe('PixiBoard', () => {
       expect(part.id).toBe('w1');
       expect(part.spans[0][0]).toBeCloseTo(40 / 210);
       expect(part.spans[0][1]).toBeCloseTo(75 / 210);
+    });
+
+    it('marks half squares while Alt is held, and keeps its release from the browser', async () => {
+      const { board, app } = await wallBoard('wall-part-eraser');
+      const eraser = (board as unknown as { eraser: Eraser }).eraser;
+      const alt = (type: 'keydown' | 'keyup') => {
+        const event = new KeyboardEvent(type, {
+          key: 'Alt',
+          altKey: type === 'keydown',
+          cancelable: true,
+        });
+        window.dispatchEvent(event);
+        return event.defaultPrevented;
+      };
+      const draw = vi.spyOn(eraser, 'draw');
+
+      alt('keydown'); // the pointer is not on the board yet
+      expect(draw).not.toHaveBeenCalled();
+      alt('keyup');
+
+      app.stage.emit('globalpointermove', pointer(200, 100));
+      draw.mockClear();
+      expect(alt('keydown')).toBe(true);
+      expect(draw).toHaveBeenCalledTimes(1);
+      expect(alt('keyup')).toBe(true);
+      expect(draw).toHaveBeenCalledTimes(2);
+
+      const setAlt = vi.spyOn(eraser, 'setAlt');
+      app.stage.emit('globalpointermove', pointer(205, 100, { altKey: true }));
+      expect(setAlt).toHaveBeenLastCalledWith(true);
     });
 
     it('removes whole walls with Shift', async () => {

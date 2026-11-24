@@ -719,6 +719,7 @@ export class PixiBoard {
     // Tracked with every tool, so a held eraser key shows what it would erase before the pointer moves again.
     this.eraser.pointerOnBoard = this.view.toBoard(e.global);
     this.viewer.shiftHeld = e.shiftKey;
+    this.eraser.setAlt(e.altKey);
     if (this.eraser.active() && this.mode !== 'erase') {
       this.eraser.draw();
     }
@@ -924,14 +925,16 @@ export class PixiBoard {
   /**
    * Alt snaps a token or object being dragged (and turns an object in steps): pressing or releasing it takes effect
    * without moving the pointer. Held from the press, it counts from when the press has moved enough to be a drag (a
-   * press that has not is an Alt+click, which pings if short). Returns whether it did.
+   * press that has not is an Alt+click, which pings if short). The wall part eraser marks half squares with it. Returns
+   * whether it took effect.
    */
   private altChanged(alt: boolean): boolean {
+    const marked = this.eraser.setAlt(alt);
     if (this.dragPointer && this.isDragging()) {
       this.dragOrTurn(this.dragPointer, alt);
       return true;
     }
-    return false;
+    return marked;
   }
 
   // ---- tokens, objects and notes ----

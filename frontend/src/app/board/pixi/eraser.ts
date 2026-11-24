@@ -21,6 +21,10 @@ import { EraserTool, isEraser, isWallEraser, otherEraser } from './tools';
 /** How far from the pointer, in screen pixels, the drawing and wall erasers reach. */
 const ERASE_RADIUS_PX = 8;
 const ERASE_HIGHLIGHT_COLOR = 0xff4d4d;
+/** How strongly the walls that would go are marked. */
+const WALL_HIGHLIGHT_ALPHA = 0.55;
+/** How strongly the stretch only a click would take is marked, under the part a drag would begin with. */
+const CLICK_HIGHLIGHT_ALPHA = 0.2;
 /** The drawings' highlight: the same color, see-through. */
 const DRAWING_HIGHLIGHT = '#ff4d4d8c';
 /** A sweep that erases parts of drawings is sent in pieces of at most this many points (the server takes 256). */
@@ -60,6 +64,8 @@ export class Eraser {
   readonly highlight = new Graphics();
   /** Where the pointer last was on the board, for drawing the highlight; null once it has left the canvas. */
   pointerOnBoard: Point | null = null;
+  /** Alt is held, so far as known: the wall part eraser marks whole half squares. */
+  private altHeld = false;
   /** Walls asked to be removed and not yet gone, so an erase drag does not ask the server twice. */
   private readonly erasingWalls = new Set<string>();
   /** The sweep over parts of drawings under way, if any: shown at once, and sent when it ends. */
@@ -106,15 +112,7 @@ export class Eraser {
     }
     const scale = this.board.view.scale;
     if (isWallEraser(eraser)) {
-      // Wide enough to cover a door, and at least 10 screen pixels when zoomed out.
-      const width = Math.max(this.board.viewer.doorThickness + 4, 10 / scale);
-      const sweeping = !!this.wallSweep?.last;
-      for (const segment of sweeping ? this.sweptWalls() : this.wallsUnder(p)) {
-        g.moveTo(segment.x1, segment.y1).lineTo(segment.x2, segment.y2);
-      }
-      // Parts gone over are cut off right where they end.
-      const cap = sweeping ? 'butt' : 'round';
-      g.stroke({ width, color: ERASE_HIGHLIGHT_COLOR, alpha: 0.55, cap });
+      this.highlightWalls(eraser, p);
     } else if (eraser === 'part-eraser') {
       this.highlightParts(p);
     } else {
@@ -133,6 +131,7 @@ export class Eraser {
    */
   press(p: Point2, alt = false): void {
     this.finish();
+    this.altHeld = alt;
     this.pressed = this.active();
     if (this.pressed === 'wall-part-eraser') {
       this.wallSweep = {
@@ -224,6 +223,22 @@ export class Eraser {
       this.strokes.erase(id);
     }
     this.draw();
+  }
+
+  /**
+   * Alt was pressed or let go, or the pointer moved with it held or not. Returns whether that changed what is marked
+   * where the pointer is.
+   */
+  setAlt(held: boolean): boolean {
+    if (this.altHeld === held) {
+      return false;
+    }
+    this.altHeld = held;
+    if (!this.pointerOnBoard || this.wallSweep?.last || this.active() !== 'wall-part-eraser') {
+      return false;
+    }
+    this.draw();
+    return true;
   }
 
   /** The pointer left the canvas: nothing is highlighted any more. */
@@ -324,8 +339,7 @@ export class Eraser {
     const path = [x, y, p.x, p.y];
     sweep.last = [p.x, p.y];
     for (const wall of this.plainWalls()) {
-      const steps = alt ? wallSteps(wall, path, radius, WALL_SNAP) : null;
-      const gone = alt ? (steps ? [steps] : []) : wallSpans(wall, path, radius);
+      const gone = spansAlong(wall, path, radius, alt);
       if (gone.length) {
         const before = sweep.spans.get(wall.id) ?? [];
         sweep.spans.set(wall.id, mergeSpans([...before, ...gone]));
@@ -365,10 +379,50 @@ export class Eraser {
     );
   }
 
-  /** What a wall eraser would take at {@code p}, or of a click under way where it was pressed. */
-  private wallsUnder(p: Point2): Segment[] {
-    const at = this.wallSweep?.start ?? p;
-    return this.wallsToErase(at, this.active() === 'wall-part-eraser').map((w) => w.segment);
+  /**
+   * Marks what a wall eraser would take at {@code p}. The part eraser marks what it went over, or before that what a
+   * drag from there begins with, and faintly the stretch a click would take.
+   */
+  private highlightWalls(eraser: EraserTool, p: Point2): void {
+    if (eraser === 'wall-eraser') {
+      this.markWalls(
+        this.wallsToErase(p, false).map((w) => w.segment),
+        WALL_HIGHLIGHT_ALPHA,
+        'round',
+      );
+    } else if (this.wallSweep?.last) {
+      this.markWalls(this.sweptWalls(), WALL_HIGHLIGHT_ALPHA, 'butt');
+    } else {
+      const at = this.wallSweep?.start ?? p;
+      this.markWalls(
+        this.wallsToErase(at, true).map((w) => w.segment),
+        CLICK_HIGHLIGHT_ALPHA,
+        'round',
+      );
+      this.markWalls(this.partsAt(at), WALL_HIGHLIGHT_ALPHA, 'butt');
+    }
+  }
+
+  /** Marks stretches of walls; parts ({@code cap} butt) are cut off right where they end. */
+  private markWalls(segments: readonly Segment[], alpha: number, cap: 'butt' | 'round'): void {
+    if (!segments.length) {
+      return;
+    }
+    const g = this.highlight;
+    // Wide enough to cover a door, and at least 10 screen pixels when zoomed out.
+    const width = Math.max(this.board.viewer.doorThickness + 4, 10 / this.board.view.scale);
+    for (const { x1, y1, x2, y2 } of segments) {
+      g.moveTo(x1, y1).lineTo(x2, y2);
+    }
+    g.stroke({ width, color: ERASE_HIGHLIGHT_COLOR, alpha, cap });
+  }
+
+  /** The parts of walls that a drag from {@code p} begins with. */
+  private partsAt(p: Point2): Segment[] {
+    const path = [p.x, p.y, p.x, p.y];
+    return this.plainWalls().flatMap((wall) =>
+      spansAlong(wall, path, this.eraseRadius(), this.altHeld).map((s) => segmentSpan(wall, s)),
+    );
   }
 
   private wallsToErase(p: Point2, piece: boolean): { wall: Wall; segment: Segment }[] {
@@ -388,6 +442,15 @@ export class Eraser {
     const { radius } = this.sweep ?? this.wallSweep ?? {};
     return radius ?? ERASE_RADIUS_PX / this.board.view.scale;
   }
+}
+
+/** What the part eraser takes of a wall along a step of its path: what is in reach, or whole half squares with Alt. */
+function spansAlong(wall: Wall, path: readonly number[], reach: number, alt: boolean): Span[] {
+  if (!alt) {
+    return wallSpans(wall, path, reach);
+  }
+  const steps = wallSteps(wall, path, reach, WALL_SNAP);
+  return steps ? [steps] : [];
 }
 
 /** The point as it is sent: x and y, to two decimals. */
