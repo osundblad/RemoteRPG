@@ -7,7 +7,7 @@ import { Point } from './shapes';
 /**
  * Beds seen from above, for maps: a single and a double bed, a four-poster, a bunk bed (its top bunk and ladder), a
  * cot, a straw pallet (a heap of straws) and a bedroll. They are drawn as the chairs are (chairs.ts): wooden parts with
- * their grain, cloth parts (mattress, sheet, blanket, pillows) as carpets, each at its height, and a fur as thousands of hairs
+ * their grain, cloth parts (mattress, sheet, blanket) as carpets, pillows as stuffed bags, each at its height, and a fur as thousands of hairs
  * over its skin; no cloth of a bed has a fringe. Two sliders: how messy the bed is
  * (made, or the blanket rumpled and pulled aside, the pillows askew, the fur slipping) and how worn (scuffed and
  * stained, then torn, and at the end a broken frame).
@@ -308,22 +308,10 @@ export function bedParts(b: Bed): Part[] {
       );
       parts.push(
         cloth(rect(0.05 * W, 0.02 * H, 0.9 * W, 0.13 * H, 0.06 * u), 'pillow', 3, b.cloth, 1, {
-          rumple: 0.2,
+          outline: 'roll',
+          straps: { at: [0.28, 0.72], color: LEATHER, width: 0.05 * W },
         }),
       );
-      for (const x of [0.28 * W, 0.68 * W]) {
-        parts.push({
-          shape: rect(x, 0.015 * H, 0.05 * W, 0.14 * H, 0.01 * u),
-          material: 'cloth',
-          role: 'bedding',
-          level: 3.2,
-          along: 'x',
-          cloth: LEATHER,
-          puff: 0.2,
-          grain: 0.2,
-          leather: true,
-        });
-      }
       break;
     }
     default: {
@@ -529,18 +517,9 @@ export function bedParts(b: Bed): Part[] {
     const linen = b.kind === 'pallet' ? SACKING : PILLOWCASE;
     parts.push(
       cloth(rect(box.x, box.y, box.w, box.h, 0.02 * u), 'pillow', 2.6 + i * 0.1, linen, 1, {
-        // A pillow's shape: its sides drawn in, its corners pointed, a seam a little inside its edge.
+        // A pillow, stuffed, not a cloth lying flat; a messy bed's slept on.
         outline: 'pillow',
-        pattern: {
-          pattern: 'band',
-          color: shade(linen, -0.12),
-          borderWidth: 0.05,
-          bandInset: 0.08,
-          bandWidth: 0.018,
-        },
-        ragged: 0,
-        rumple: 0.2 + 0.4 * m,
-        crumple: 0.2 * m,
+        crumple: m,
         // Sacking is coarse; linen smooth, as all a bed's linen is.
         grain: b.kind === 'pallet' ? 0.6 : undefined,
         move:

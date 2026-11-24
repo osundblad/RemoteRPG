@@ -935,8 +935,9 @@ stores nothing on the server. Its settings and the set being made are remembered
     from there. The preview
     shows at least five by five squares, so a chair is seen at its size; **Zoom ×2** shows it twice as close.
     **Chairs** (a chair, a stool, a high seat and a throne) are drawn from above: wood with its grain running along
-    each part, in oak, walnut, pine, weathered wood, ebony, gilding or stone; cushions and cloths drawn as the carpets
-    are, in the carpets' colors and grain, a cushion swelling up from its edges, or (**Upholstery**: Leather) of
+    each part, in oak, walnut, pine, weathered wood, ebony, gilding or stone; cloths drawn as the carpets
+    are and cushions as stuffed cloth, folding in towards its seams and the button in its middle (on a gilded chair, a
+    gold cord along its seam instead of the button), in the carpets' colors and grain, or (**Upholstery**: Leather) of
     leather, in a **Leather** color of its own (tan, saddle, brown, dark brown, oxblood or black): pebbled (its pebbles
     larger the coarser the **Grain**), mottled, with a soft sheen where it tilts towards the light, and the more worn,
     the more creased, scuffed paler and duller. A chair's **Back** is slats, spindles
@@ -954,11 +955,12 @@ stores nothing on the server. Its settings and the set being made are remembered
     **Beds** (a single and a double bed, a four-poster, a bunk bed, a cot, a straw pallet and a bedroll) are drawn as
     the chairs are: a wooden frame (painted, perhaps) with a headboard and footboard, or a cot's poles and canvas, a
     pallet's heap of straw (many straws lying every way, a few bent, some reaching out past it, each a little
-    different in color, the lower straws darker and shaded by those over them), a bedroll's mat of oiled leather rolled at its head, two leather straps round the roll;
+    different in color, the lower straws darker and shaded by those over them), a bedroll's mat of oiled leather rolled at its head, the roll drawn in by two leather straps;
     then a mattress, a sheet, the blanket in a color of the carpets' and with a pattern chosen under **Blanket** (left to
     chance, most four-posters' blankets have one, hardly any other bed's; or pick one), or **No blanket** (a framed
-    bed then shows its sheet over the mattress), **Pillows** (none to two, shaped as
-    pillows are, their corners pointed: side by side on a wide bed, one on the other on a narrow one), a
+    bed then shows its sheet over the mattress), **Pillows** (none to two, stuffed, their
+    sides drawn in between pointed corners and gathered in folds, a linen one with a hem at its open end: side by side
+    on a wide bed, one on the other on a narrow one), a
     **Turned-down sheet** over the blanket's top, and a **Fur throw**: an animal's pelt thrown anywhere on the foot half
     of the bed, turned any way, its coat thousands of hairs lying from the neck down the back and out over the flanks,
     curling in locks, shaggy at its edge: its **Fur color** left to chance or chosen (brown, grey, cream, dark or fox
@@ -970,8 +972,8 @@ stores nothing on the server. Its settings and the set being made are remembered
     has a fringe. A four-poster has posts at its corners and may have a **Canopy** frame; a bunk bed shows its top
     bunk, its guard rail and its ladder. **Messiness** runs from **Made** to **Messy**: the blanket crumpled in deep folds
     and pulled aside (never past the picture's edge), from a little past half way a top corner thrown back towards the
-    foot (the more the messier; with a turned-down sheet the sheet goes with it, its white underside up), the sheet and
-    pillows wrinkled, the pillows askew, the fur slipping and ruffled. **Wear** runs from **Neat**
+    foot (the more the messier; with a turned-down sheet the sheet goes with it, its white underside up), the sheet
+    wrinkled, the pillows slacker and askew, in a fairly messy bed with the hollow a head has left, the fur slipping and ruffled. **Wear** runs from **Neat**
     to **Broken**: scuffed wood and stained bedding (the stains always darker than the cloth, and hidden under whatever
     lies over it), then tears, the fur thinning to bald patches, and at the end the headboard and footboard knocked
     off, a four-poster's canopy down, a bunk's ladder askew.
@@ -1086,7 +1088,9 @@ stores nothing on the server. Its settings and the set being made are remembered
     with a flat or domed lid, paint, fittings and a lock, an open or broken one empty or with coins and treasure, cloth
     or odds and ends (left to chance, the contents come with the design); **Firewood**, a neat stack in one to three
     rows or a round pile, higher and denser towards its middle, of birch, oak, pine or a mix, split or round; **Sacks**,
-    one to twelve, stacked in layers, neat to messy. **Randomize** and the locks work as for Furniture: what is made, and
+    one to twelve, stacked in layers, neat to messy, each sagging over those it lies on: most tied with a cord at the
+    neck, folds running out from it and a ruff past it, some sewn shut, some with a stripe woven in or patched.
+    **Randomize** and the locks work as for Furniture: what is made, and
     its size, stays.
 - **New design** draws the same settings differently; each object comes out different (shapes are made with noise,
   so they look hand-drawn rather than regular). **Add to the set** adds the object shown, and rolls a new design for

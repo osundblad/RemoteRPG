@@ -19,7 +19,7 @@ import {
   withinPicture,
 } from './beds';
 import { pastFold, peltInside } from './carpets';
-import { boxOf, cushionOf, drawParts, Part, Strand } from './chairs';
+import { boxOf, cushionOf, drawParts, isStuffed, Part, Strand, stuffedOf } from './chairs';
 import { bedOf, CLOTH, FURNITURE } from './furniture';
 import { PX_PER_SQUARE, Settings } from './object-generator';
 
@@ -132,11 +132,10 @@ describe('beds', () => {
     const fur = parts.find((p) => p.material === 'fur');
     expect(FURS).toContain(fur?.cloth);
     expect(fur?.strands?.length).toBeGreaterThan(1000);
-    // Pillows shaped as pillows are, with a seam inside the edge.
+    // Pillows stuffed as pillows are, not cloth lying flat.
     const pillows = parts.filter((p) => p.role === 'pillow');
-    expect(pillows.every((p) => p.outline === 'pillow' && p.pattern?.pattern === 'band')).toBe(
-      true,
-    );
+    expect(pillows.every((p) => p.outline === 'pillow' && isStuffed(p))).toBe(true);
+    expect(parts.filter((p) => p.role === 'bedding').some(isStuffed)).toBe(false);
     // In linen a little different from the sheets', so they stand out on them.
     expect(pillows.every((p) => p.cloth !== '#e6e1d4' && p.cloth === pillows[0].cloth)).toBe(true);
     const plain = bedParts(bed('doubleBed', { pillows: 'none', sheet: false, fur: false }));
@@ -230,14 +229,14 @@ describe('beds', () => {
         blanket: blanket.crumple,
         sheet: linen.find((p) => p.group !== 'blanket')!.crumple,
         turnedDown: linen.find((p) => p.group === 'blanket')!.crumple,
-        pillows: parts.filter((p) => p.role === 'pillow').map((p) => p.crumple),
+        pillows: parts.filter((p) => p.role === 'pillow').map((p) => stuffedOf(b, p, 0).messiness),
       };
     };
     expect(crumpleOf(0)).toEqual({ blanket: 0, sheet: 0, turnedDown: 0, pillows: [0, 0] });
     // Hardly at all at the default, a little messy.
     expect(crumpleOf(0.15).blanket).toBe(0);
     expect(crumpleOf(FURNITURE.defaults['messiness'] as number).blanket).toBeLessThan(0.02);
-    expect(crumpleOf(1)).toEqual({ blanket: 1, sheet: 0.35, turnedDown: 0.3, pillows: [0.2, 0.2] });
+    expect(crumpleOf(1)).toEqual({ blanket: 1, sheet: 0.35, turnedDown: 0.3, pillows: [1, 1] });
     let last = 0;
     for (let messiness = 0; messiness <= 1; messiness += 0.1) {
       const now = crumpleOf(messiness).blanket!;
@@ -504,11 +503,15 @@ describe('beds', () => {
   });
 
   it("makes a bedroll's mat and straps of leather, and no other bed's cloth", () => {
+    const LEATHER = '#5a3e28';
     const b = bed('bedroll');
     const parts = bedParts(b);
     const leathern = parts.filter((p) => p.leather);
-    // The mat, and its two straps.
-    expect(leathern).toHaveLength(3);
+    // The mat; and the two straps round its roll.
+    expect(leathern).toHaveLength(1);
+    const roll = parts.find((p) => p.outline === 'roll')!;
+    expect(roll.straps).toMatchObject({ at: [0.28, 0.72], color: LEATHER });
+    expect(stuffedOf(b, roll, 0)).toMatchObject({ kind: 'roll', straps: roll.straps });
     expect(leathern.every((p, i) => cushionOf(b, p, i).leather)).toBe(true);
     expect(
       parts

@@ -48,10 +48,10 @@ export type CarpetPattern = 'plain' | 'border' | 'band' | 'both';
 export interface Carpet {
   round: boolean;
   /**
-   * An outline other than a rectangle or a circle: an animal's pelt (a body, four legs and a neck), or a pillow (its
-   * sides drawn in, its corners pulled out into points). Left out, {@link round} chooses.
+   * An outline other than a rectangle or a circle: an animal's pelt (a body, four legs and a neck). Left out,
+   * {@link round} chooses.
    */
-  shape?: 'pelt' | 'pillow';
+  shape?: 'pelt';
   /** The picture's size, in pixels. */
   width: number;
   height: number;
@@ -620,12 +620,6 @@ function insideWith(c: Carpet, body: CarpetBody, x: number, y: number, folds: nu
   let distance: number;
   if (c.shape === 'pelt') {
     distance = peltInside(p.x, p.y, body.hw, body.hh);
-  } else if (c.shape === 'pillow') {
-    // A rectangle whose sides are drawn in towards their middles, so its corners stand out as points.
-    const draw = Math.min(body.hw, body.hh) * 0.16;
-    const inX = body.hw - Math.abs(p.x) - draw * (1 - (p.y / body.hh) ** 2);
-    const inY = body.hh - Math.abs(p.y) - draw * (1 - (p.x / body.hw) ** 2);
-    distance = Math.min(inX, inY);
   } else if (c.round) {
     distance = Math.min(body.hw, body.hh) - Math.hypot(p.x, p.y);
   } else {

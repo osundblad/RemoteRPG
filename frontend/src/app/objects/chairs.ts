@@ -1,15 +1,17 @@
 import { Carpet, CarpetPattern, drawCarpet, Fold } from './carpets';
 import { between, hash, perlin, random, Random } from './noise';
 import { channels, rgba, shade } from './object-generator';
+import { drawStuffed, Stuffed } from './pillows';
 import { softInk, withCastShadow } from './realism';
 import { Point } from './shapes';
 
 /**
  * Chairs seen from above, for maps: a wooden chair, a stool, a high seat (a lord's chair at the table) and a throne.
  * Wooden parts are drawn with a texture of grain running along them (painted, perhaps, the paint chipped the more worn
- * the chair); cloth parts (cushions, a cloth over a seat) as the carpets are. Each part lies at a height: the higher
- * ones are drawn last and cast a little shadow on what is below. Wear goes from neat to broken: scuffs, chipped paint
- * and frayed cloth, then missing slats and cracks, and at the end parts broken off and fallen aside.
+ * the chair); cushions as the stuffed bags of cloth they are, other cloth (over a seat) as the carpets are. Each part
+ * lies at a height: the higher ones are drawn last and cast a little shadow on what is below. Wear goes from neat to
+ * broken: scuffs, chipped paint and frayed cloth, then missing slats and cracks, and at the end parts broken off and
+ * fallen aside.
  */
 
 export type ChairKind = 'chair' | 'stool' | 'highSeat' | 'throne';
@@ -172,11 +174,13 @@ export interface Part {
   ragged?: number;
   grain?: number;
   fringe?: string;
-  /** For cloth: an outline of its own, an animal's pelt or a pillow's (see {@link Carpet.shape}). */
-  outline?: 'pelt' | 'pillow';
+  /** For cloth: an animal's pelt, cut as it is (see {@link Carpet.shape}), or a pillow or a rolled-up mat (see pillows.ts). */
+  outline?: 'pelt' | 'pillow' | 'roll';
+  /** For a roll: its straps (see {@link Stuffed.straps}). */
+  straps?: Stuffed['straps'];
   /** For cloth: leather, or not, whatever the rest of the piece's cloth is (see {@link PartLook.leather}). */
   leather?: boolean;
-  /** For cloth: how crumpled in deep folds it is, from 0 to 1 (see {@link Carpet.crumple}). */
+  /** For cloth: how crumpled in deep folds it is, from 0 to 1 (see {@link Carpet.crumple}); for a pillow, how messy. */
   crumple?: number;
   /** For cloth: turned back along a line, in its own box's pixels (see {@link Fold}). */
   fold?: Fold;
@@ -908,7 +912,9 @@ export function drawParts(ctx: CanvasRenderingContext2D, c: PartLook, unsorted: 
       ctx.rotate(turn);
       ctx.translate(-pivot.x, -pivot.y);
     }
-    if (part.material === 'cloth') {
+    if (isStuffed(part)) {
+      drawStuffed(ctx, stuffedOf(c, part, index));
+    } else if (part.material === 'cloth') {
       drawCarpet(ctx, cushionOf(c, part, index), box.x, box.y);
     } else if (part.material === 'ornament') {
       drawOrnament(ctx, part, c, u);
@@ -1186,6 +1192,41 @@ function drawStep(
   ctx.stroke();
 }
 
+/** Whether a cloth part is stuffed (a pillow, a cushion) or rolled up rather than cloth lying flat. */
+export function isStuffed(part: Part): boolean {
+  return (
+    part.material === 'cloth' &&
+    (part.outline === 'pillow' ||
+      part.outline === 'roll' ||
+      (part.role === 'cushion' && (part.puff ?? 0.6) >= 0.3))
+  );
+}
+
+/** A stuffed part as a pillow or cushion: a trimmed chair's cushion with a gilded cord. */
+export function stuffedOf(c: PartLook, part: Part, index: number): Stuffed {
+  const box = boxOf(part.shape);
+  const pillow = part.role === 'pillow';
+  return {
+    kind: part.outline === 'roll' ? 'roll' : pillow ? 'pillow' : 'cushion',
+    x: box.x,
+    y: box.y,
+    w: box.w,
+    h: box.h,
+    turn: part.move?.turn ?? 0,
+    round: part.shape.type === 'ellipse',
+    corner: part.shape.type === 'rect' ? part.shape.r : 0,
+    color: part.cloth ?? c.cloth,
+    leather: part.leather ?? (!pillow && !!c.leather),
+    grain: part.grain ?? c.grain,
+    sacking: pillow && part.grain !== undefined,
+    wear: c.wear,
+    messiness: part.crumple ?? 0,
+    trim: c.trim && !pillow ? GOLD : null,
+    straps: part.straps,
+    seed: (c.seed + index * 7919) >>> 0,
+  };
+}
+
 /** A cloth part as a carpet: no fringe, swelling as its part does, frayed and rumpled the more worn the chair. */
 export function cushionOf(c: PartLook, part: Part, index: number): Carpet {
   const box = boxOf(part.shape);
@@ -1197,7 +1238,7 @@ export function cushionOf(c: PartLook, part: Part, index: number): Carpet {
   const flat = part.puff !== undefined && part.puff < 0.3;
   return {
     round: part.shape.type === 'ellipse',
-    shape: part.outline,
+    shape: part.outline === 'pelt' ? 'pelt' : undefined,
     width: box.w,
     height: box.h,
     main: part.cloth ?? c.cloth,

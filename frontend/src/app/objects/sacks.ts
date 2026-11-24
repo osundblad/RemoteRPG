@@ -1,7 +1,7 @@
-import { drawCarpet } from './carpets';
+import { BagLook, drawBags, PlacedBag } from './bag-picture';
+import { BagCut } from './cloth-bag';
 import { between, random } from './noise';
 import { shade } from './object-generator';
-import { softInk, withCastShadow } from './realism';
 
 /** Stacks of sacks seen from above: swollen sackcloth tied at the neck, lying in layers, the upper ones over the lower. */
 
@@ -117,134 +117,108 @@ export function sackLayout(count: number, messiness: number, square: number, see
   return sacks;
 }
 
-/** Draws the sacks, the first at the bottom. */
+/** How many shapes of sack there are, tied and sewn shut, each also seen in a mirror. */
+const TIED_SHAPES = 5;
+const SEWN_SHAPES = 3;
+/** How much of a design's sacks are sewn shut, with ears at their corners, rather than tied. */
+const SEWN = 0.3;
+/** How many stripes are woven in some sacks, and what they are dyed with. */
+const DYES = ['#7a3b2c', '#3f5568', '#4c4434'];
+
+/** The shape of a sack: one of a few, so a stack of many is drawn fast; tied ones' rumpled ruff and neck at the top. */
+function sackCut(sewn: boolean, which: number): BagCut {
+  const rand = random((which * 7919) ^ (sewn ? 0x2545f491 : 0x4f6cdd1d));
+  return sewn
+    ? {
+        width: 1,
+        height: 1.46,
+        fill: between(rand, 0.98, 1.06),
+        heavy: between(rand, 0.15, 0.4),
+        loose: between(rand, 0.3, 0.7),
+        stiff: between(rand, 0.15, 0.3),
+        cells: 28,
+        seed: which,
+      }
+    : {
+        width: 1,
+        height: 1.62,
+        fill: between(rand, 0.94, 1.06),
+        heavy: between(rand, 0.2, 0.6),
+        loose: between(rand, 0.3, 0.8),
+        stiff: between(rand, 0.15, 0.35),
+        corner: between(rand, 0.1, 0.3),
+        tied: 0.16,
+        cells: 28,
+        seed: which,
+      };
+}
+
+/** The sacks as bags, the first at the bottom: each tied or sewn shut, some striped or patched. */
+export function sackBags(sacks: readonly Sack[], color: string, square: number): PlacedBag[] {
+  const top = Math.max(0, ...sacks.map((s) => s.layer));
+  return sacks.map((sack) => {
+    const rand = random(sack.seed ^ 0x5851f42d);
+    const own = shade(color, between(rand, -0.1, 0.08) - (top - sack.layer) * 0.05);
+    const sewn = rand() < SEWN;
+    const cut = sackCut(sewn, Math.floor(rand() * (sewn ? SEWN_SHAPES : TIED_SHAPES)));
+    const mirrored = rand() < 0.5;
+    const striped = rand() < 0.25;
+    const patched = rand() < 0.12;
+    const dye = DYES[Math.floor(rand() * DYES.length)];
+    const look: BagLook = {
+      color: own,
+      cloth: 'sacking',
+      grain: 0.65,
+      rumpled: 0.3,
+      wear: between(rand, 0.2, 0.6),
+      stitches: { color: shade(own, -0.45), inset: 3.6 },
+      seed: sack.seed,
+    };
+    if (!sewn) {
+      look.cord = shade(own, -0.55);
+    }
+    if (striped) {
+      look.stripes = {
+        color: dye,
+        at: rand() < 0.5 ? [0.5] : [0.4, 0.5, 0.6],
+        width: between(rand, 1.4, 2.2),
+      };
+    }
+    if (patched) {
+      look.patch = {
+        color: shade(own, between(rand, 0, 1) < 0.5 ? -0.2 : 0.14),
+        x: between(rand, 0.3, 0.7),
+        y: between(rand, 0.5, 0.75),
+        w: between(rand, 0.18, 0.28),
+        h: between(rand, 0.13, 0.2),
+      };
+    }
+    // The neck lies past the sack's end, towards its start or end along its length.
+    const [width, length] = sack.along === 'y' ? [sack.w, sack.h] : [sack.h, sack.w];
+    const neck = sewn ? 0 : NECK * square;
+    const turn = sack.turn + (sack.along === 'y' ? 0 : Math.PI / 2) + (sack.neck < 0 ? 0 : Math.PI);
+    // Its own up is where its neck points.
+    return {
+      cut,
+      look,
+      x: sack.x + Math.sin(turn) * (neck / 2),
+      y: sack.y - Math.cos(turn) * (neck / 2),
+      width,
+      height: length + neck,
+      turn,
+      mirrored,
+      tall: 1.3,
+    };
+  });
+}
+
+/** Draws the sacks, the first at the bottom, on a picture {@link sacksSize} large. */
 export function drawSacks(
   ctx: CanvasRenderingContext2D,
   sacks: readonly Sack[],
   color: string,
-  messiness: number,
   square: number,
 ): void {
-  const top = Math.max(0, ...sacks.map((s) => s.layer));
-  for (const sack of sacks) {
-    const rand = random(sack.seed ^ 0x5851f42d);
-    const own = shade(color, between(rand, -0.1, 0.08) - (top - sack.layer) * 0.12);
-    ctx.save();
-    ctx.translate(sack.x, sack.y);
-    ctx.rotate(sack.turn);
-    withCastShadow(ctx, square * (0.05 + sack.layer * 0.02), () => {
-      ctx.beginPath();
-      ctx.roundRect(
-        -sack.w * 0.46,
-        -sack.h * 0.46,
-        sack.w * 0.92,
-        sack.h * 0.92,
-        Math.min(sack.w, sack.h) * 0.3,
-      );
-      ctx.fillStyle = own;
-      ctx.fill();
-    });
-    drawNeck(ctx, sack, own, square);
-    drawCarpet(
-      ctx,
-      {
-        round: false,
-        width: sack.w,
-        height: sack.h,
-        main: own,
-        pattern: 'plain',
-        patternColor: own,
-        borderWidth: 0,
-        bandInset: 0,
-        bandWidth: 0,
-        fringe: false,
-        fringeColor: own,
-        unevenness: 0.35,
-        ragged: 0.1,
-        grain: 0.4,
-        corner: Math.min(sack.w, sack.h) * 0.38,
-        puff: 1,
-        crumple: messiness * 0.12,
-        seed: sack.seed,
-      },
-      -sack.w / 2,
-      -sack.h / 2,
-    );
-    drawTie(ctx, sack, own, square);
-    ctx.restore();
-  }
-}
-
-/** Runs {@code draw} with x pointing out of the sack's neck from the sack's edge. */
-function atNeck(ctx: CanvasRenderingContext2D, sack: Sack, draw: () => void): void {
-  ctx.save();
-  if (sack.along === 'y') {
-    ctx.rotate(Math.PI / 2);
-  }
-  if (sack.neck < 0) {
-    ctx.rotate(Math.PI);
-  }
-  ctx.translate(Math.max(sack.w, sack.h) / 2, 0);
-  draw();
-  ctx.restore();
-}
-
-/** The cloth gathered past the tie, fanning out. */
-function drawNeck(ctx: CanvasRenderingContext2D, sack: Sack, color: string, square: number): void {
-  const n = NECK * square;
-  atNeck(ctx, sack, () => {
-    const trace = () => {
-      ctx.beginPath();
-      ctx.moveTo(-n * 0.6, -n * 0.75);
-      ctx.lineTo(n * 0.1, -n * 0.38);
-      ctx.lineTo(n * 0.85, -n * 0.85);
-      ctx.lineTo(n * 0.95, -n * 0.2);
-      ctx.lineTo(n * 0.8, n * 0.25);
-      ctx.lineTo(n * 0.9, n * 0.8);
-      ctx.lineTo(n * 0.1, n * 0.38);
-      ctx.lineTo(-n * 0.6, n * 0.75);
-      ctx.closePath();
-    };
-    withCastShadow(ctx, n * 0.3, () => {
-      trace();
-      ctx.fillStyle = shade(color, -0.06);
-      ctx.fill();
-    });
-    trace();
-    ctx.strokeStyle = softInk(shade(color, -0.6), 0.6);
-    ctx.lineWidth = Math.max(0.8, n * 0.08);
-    ctx.stroke();
-    for (const y of [-0.45, -0.1, 0.35]) {
-      ctx.beginPath();
-      ctx.moveTo(n * 0.1, n * y * 0.5);
-      ctx.lineTo(n * 0.8, n * y * 1.2);
-      ctx.stroke();
-    }
-  });
-}
-
-/** The cord round the neck, over the sack's edge, and the folds gathered to it. */
-function drawTie(ctx: CanvasRenderingContext2D, sack: Sack, color: string, square: number): void {
-  const n = NECK * square;
-  atNeck(ctx, sack, () => {
-    ctx.strokeStyle = softInk(shade(color, -0.6), 0.5);
-    ctx.lineWidth = Math.max(0.8, n * 0.09);
-    for (const y of [-1.1, -0.45, 0.4, 1.05]) {
-      ctx.beginPath();
-      ctx.moveTo(0, n * y * 0.3);
-      ctx.quadraticCurveTo(-n * 0.5, n * y * 0.6, -n * (1.3 + Math.abs(y) * 0.2), n * y);
-      ctx.stroke();
-    }
-    for (const [style, width] of [
-      [shade(color, -0.75), n * 0.34],
-      [shade(color, -0.35), n * 0.18],
-    ] as const) {
-      ctx.beginPath();
-      ctx.moveTo(n * 0.08, -n * 0.4);
-      ctx.lineTo(n * 0.08, n * 0.4);
-      ctx.strokeStyle = style;
-      ctx.lineWidth = width;
-      ctx.stroke();
-    }
-  });
+  const size = sacksSize(sacks.length);
+  drawBags(ctx, sackBags(sacks, color, square), 0, 0, size.w * square, size.h * square);
 }

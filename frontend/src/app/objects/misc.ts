@@ -418,12 +418,10 @@ export const MISC: ObjectGenerator = {
         break;
       }
       case 'sack': {
-        const messiness = n('messiness', settings);
         drawSacks(
           ctx,
-          sackLayout(whole('sacks', settings), messiness, PX_PER_SQUARE, seed),
+          sackLayout(whole('sacks', settings), n('messiness', settings), PX_PER_SQUARE, seed),
           SACK_COLORS[choice(settings, 'sackColor', SACK_COLORS)].color,
-          messiness,
           PX_PER_SQUARE,
         );
         break;
