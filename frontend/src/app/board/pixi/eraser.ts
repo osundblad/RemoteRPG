@@ -20,18 +20,12 @@ import { EraserTool, isEraser, isWallEraser, otherEraser } from './tools';
 
 /** How far from the pointer, in screen pixels, the drawing and wall erasers reach. */
 const ERASE_RADIUS_PX = 8;
-const ERASE_HIGHLIGHT_COLOR = 0xff4d4d;
-const WALL_HIGHLIGHT_ALPHA = 0.55;
-/**
- * The parts of walls a drag takes, marked over the red stretch a click takes: cyan is told from red by color-blind eyes
- * too, and is no color of walls, doors or selections. The dark edge shows it on light maps.
- */
-const PART_HIGHLIGHT_COLOR = 0x00e5ff;
+/** How strongly drawings and whole walls are marked: see-through, whatever color the user chose. */
+const HIGHLIGHT_ALPHA = 0.55;
+/** The parts of walls a drag takes, marked over the stretch a click takes. A dark edge shows them on light maps. */
 const PART_HIGHLIGHT_ALPHA = 0.9;
 const PART_EDGE_COLOR = 0x000000;
 const PART_EDGE_ALPHA = 0.6;
-/** The drawings' highlight: the same color, see-through. */
-const DRAWING_HIGHLIGHT = '#ff4d4d8c';
 /** A sweep that erases parts of drawings is sent in pieces of at most this many points (the server takes 256). */
 const MAX_SWEEP_POINTS = 256;
 
@@ -122,7 +116,7 @@ export class Eraser {
       this.highlightParts(p);
     } else {
       for (const stroke of this.strokesToErase(p)) {
-        paintStroke(g, DRAWING_HIGHLIGHT, stroke.width + 6 / scale, stroke.points);
+        paintStroke(g, this.drawingHighlight(), stroke.width + 6 / scale, stroke.points);
       }
     }
     const radius = this.eraseRadius();
@@ -293,9 +287,15 @@ export class Eraser {
     );
   }
 
+  /** The color drawings are marked in: the user's, see-through. */
+  private drawingHighlight(): string {
+    return this.board.viewer.eraseColors.whole + Math.round(HIGHLIGHT_ALPHA * 255).toString(16);
+  }
+
   /** Marks the parts of drawings the eraser would take at {@code p}. */
   private highlightParts(p: Point2): void {
-    const { color, alpha } = parseColor(DRAWING_HIGHLIGHT);
+    const highlight = this.drawingHighlight();
+    const { color, alpha } = parseColor(highlight);
     const wider = 6 / this.board.view.scale;
     for (const stroke of this.cuttable()) {
       const width = stroke.width + wider;
@@ -303,7 +303,7 @@ export class Eraser {
         const cut = cutPolyline(part, [p.x, p.y], this.eraseRadius() + stroke.width / 2);
         for (const removed of cut?.removed ?? []) {
           if (removed.length === 2) {
-            paintStroke(this.highlight, DRAWING_HIGHLIGHT, width, removed);
+            paintStroke(this.highlight, highlight, width, removed);
           } else {
             // Not rounded: what is left ends in round ends of its own.
             this.highlight
@@ -404,8 +404,8 @@ export class Eraser {
   private markWhole(segments: readonly Segment[]): void {
     this.markWalls(segments, {
       width: this.markWidth(),
-      color: ERASE_HIGHLIGHT_COLOR,
-      alpha: WALL_HIGHLIGHT_ALPHA,
+      color: parseColor(this.board.viewer.eraseColors.whole).color,
+      alpha: HIGHLIGHT_ALPHA,
       cap: 'round',
     });
   }
@@ -421,7 +421,7 @@ export class Eraser {
     });
     this.markWalls(segments, {
       width,
-      color: PART_HIGHLIGHT_COLOR,
+      color: parseColor(this.board.viewer.eraseColors.part).color,
       alpha: PART_HIGHLIGHT_ALPHA,
       cap: 'butt',
     });

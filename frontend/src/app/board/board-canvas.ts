@@ -20,6 +20,7 @@ import {
   WallKind,
   WallSegment,
 } from '../core/models';
+import { DEFAULT_ERASE_COLORS, EraseColors } from '../core/settings.service';
 import { Bounds } from './board-growth';
 import { PixiBoard, Tool, TOKEN_IMAGE_SIZE } from './pixi-board';
 import { WallPart } from './pixi/board-api';
@@ -166,6 +167,8 @@ export class BoardCanvas implements OnDestroy {
   readonly penWidth = input(4);
   /** The color walls being drawn are previewed in. */
   readonly wallColor = input('#000000');
+  /** The colors marking what the erasers would take, as the user chose on the settings page. */
+  readonly eraseColors = input<EraseColors>(DEFAULT_ERASE_COLORS);
   readonly selectedTokenId = input<string | null>(null);
   readonly selectedObjectId = input<string | null>(null);
   /** Every selected object, the primary {@link selectedObjectId} among them. */
@@ -336,6 +339,13 @@ export class BoardCanvas implements OnDestroy {
         this.selectedTokenId() ? new Set() : this.selectedObjectIds(),
       );
       this.pixi.setTool(this.tool());
+    });
+
+    effect(() => {
+      const eraseColors = this.eraseColors();
+      if (this.ready() && this.pixi) {
+        this.pixi.setEraseColors(eraseColors);
+      }
     });
 
     effect(() => {

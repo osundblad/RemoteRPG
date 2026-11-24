@@ -267,6 +267,18 @@ describe('PixiBoard', () => {
       expect(setAlt).toHaveBeenLastCalledWith(true);
     });
 
+    it('marks in the new eraser colors at once', async () => {
+      const { board, app } = await wallBoard('wall-part-eraser');
+      const eraser = (board as unknown as { eraser: Eraser }).eraser;
+      app.stage.emit('globalpointermove', pointer(200, 100));
+      const stroke = vi.spyOn(eraser.highlight, 'stroke');
+
+      board.setEraseColors({ whole: '#112233', part: '#445566' });
+
+      const colors = stroke.mock.calls.map(([style]) => (style as { color: number }).color);
+      expect(colors).toEqual(expect.arrayContaining([0x112233, 0x445566]));
+    });
+
     it('removes whole walls with Shift', async () => {
       const { app, callbacks } = await wallBoard('wall-part-eraser');
 

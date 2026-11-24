@@ -16,6 +16,7 @@ function fakePixi() {
     setSelected: vi.fn(),
     setTool: vi.fn(),
     setPingOnHold: vi.fn(),
+    setEraseColors: vi.fn(),
     setPlacementAreas: vi.fn(),
     setRotateHeld: vi.fn(),
     endWallChain: vi.fn(),
@@ -75,6 +76,16 @@ describe('BoardCanvas', () => {
     fixture.componentRef.setInput('pingOnHold', false);
     fixture.detectChanges();
     expect(pixi.setPingOnHold).toHaveBeenLastCalledWith(false);
+  });
+
+  it('hands the board the eraser colors, and again when the user changes them', async () => {
+    const { fixture, pixi } = await render();
+    expect(pixi.setEraseColors).toHaveBeenLastCalledWith({ whole: '#ff4d4d', part: '#00e5ff' });
+
+    const colors = { whole: '#112233', part: '#445566' };
+    fixture.componentRef.setInput('eraseColors', colors);
+    fixture.detectChanges();
+    expect(pixi.setEraseColors).toHaveBeenLastCalledWith(colors);
   });
 
   it('draws the map it is given', async () => {

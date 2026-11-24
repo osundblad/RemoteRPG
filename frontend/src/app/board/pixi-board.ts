@@ -7,6 +7,7 @@ import {
   PointData,
   Texture,
 } from 'pixi.js';
+import { DEFAULT_ERASE_COLORS, EraseColors } from '../core/settings.service';
 // Pixi compiles shader code with new Function unless this is loaded; the Content-Security-Policy forbids that.
 import 'pixi.js/unsafe-eval';
 import { AreaGrip } from './area-drag';
@@ -92,6 +93,7 @@ export class PixiBoard {
     penColor: '#ff3b30',
     penWidth: 4,
     wallColor: '#000000',
+    eraseColors: DEFAULT_ERASE_COLORS,
     isGm: false,
     canDraw: false,
     canMoveAnyToken: false,
@@ -280,6 +282,12 @@ export class PixiBoard {
 
   setWallColor(color: string): void {
     this.viewer.wallColor = color;
+  }
+
+  /** The colors marking what the erasers would take. */
+  setEraseColors(colors: EraseColors): void {
+    this.viewer.eraseColors = colors;
+    this.eraser.draw();
   }
 
   /** Whether a press held still pings; an Alt+click does either way. */

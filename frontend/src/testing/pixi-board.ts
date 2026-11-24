@@ -1,6 +1,7 @@
 import { Application, Container, FederatedPointerEvent, Point, Texture } from 'pixi.js';
 import { Mock, vi } from 'vitest';
 import { MapObject, Note, Stroke, Token, Wall } from '../app/core/models';
+import { DEFAULT_ERASE_COLORS } from '../app/core/settings.service';
 import type { BoardCallbacks, RenderState } from '../app/board/pixi/board-api';
 import type { BoardContext, Viewer } from '../app/board/pixi/board-context';
 import { Viewport } from '../app/board/pixi/viewport';
@@ -93,6 +94,7 @@ export function fakeBoard(
       penColor: '#000000',
       penWidth: 4,
       wallColor: '#000000',
+      eraseColors: DEFAULT_ERASE_COLORS,
       isGm: true,
       canDraw: true,
       canMoveAnyToken: true,

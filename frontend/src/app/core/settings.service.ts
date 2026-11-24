@@ -76,6 +76,14 @@ export const DEFAULT_GRID_PALETTE = ['#ffffff', '#000000', '#808080', '#facc15',
 export const DEFAULT_TOKEN_PALETTE = ['#3b82f6', '#ef4444', '#22c55e', '#eab308', '#a855f7'];
 /** Grey, wood, light stone, iron and ochre; new objects start with the first. */
 export const DEFAULT_OBJECT_PALETTE = ['#808080', '#8b5a2b', '#a8a29e', '#4a4f55', '#c19a49'];
+/**
+ * The colors marking what the erasers would take: {@code whole} for drawings and walls, and with the wall part eraser
+ * what a click would take; {@code part} for the parts of walls that a drag with it would take.
+ */
+export type EraseColorId = 'whole' | 'part';
+export type EraseColors = Readonly<Record<EraseColorId, string>>;
+/** Red, and a cyan that color-blind eyes tell from it and that is no color of walls, doors or selections. */
+export const DEFAULT_ERASE_COLORS: EraseColors = { whole: '#ff4d4d', part: '#00e5ff' };
 const DEFAULT_MAX_PEN_WIDTH = 100;
 /** The widest the pen can be set to; the server takes no wider stroke (BoardValidation.MAX_STROKE_WIDTH). */
 export const MAX_PEN_WIDTH = 1000;
@@ -141,6 +149,7 @@ interface StoredSettings {
   gridPaletteColors?: string[];
   tokenPaletteColors?: string[];
   objectPaletteColors?: string[];
+  eraseColors?: Partial<EraseColors>;
   maxPenWidth?: number;
   /** The GM's own dice buttons, e.g. "3d6" or "d20 d20". */
   customDice?: string[];
@@ -163,8 +172,20 @@ function storedShortcuts(stored: unknown): Partial<Record<ActionId, string>> {
   );
 }
 
+/** The stored eraser colors, the default for each that is not a solid color. */
+function storedEraseColors(stored: unknown): EraseColors {
+  const colors = isRecord(stored) ? stored : {};
+  const read = (id: EraseColorId): string => {
+    const color = colors[id];
+    return typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color)
+      ? color.toLowerCase()
+      : DEFAULT_ERASE_COLORS[id];
+  };
+  return { whole: read('whole'), part: read('part') };
+}
+
 /**
- * Remembers the user's keyboard shortcuts, palette colors, pencil width, what selecting on the board does to the side
+ * Remembers the user's keyboard shortcuts, palette colors, eraser colors, pencil width, what selecting on the board does to the side
  * panel and whether a long click pings, across page loads.
  */
 @Injectable({ providedIn: 'root' })
@@ -187,6 +208,7 @@ export class SettingsService {
       ];
     }),
   ) as Record<PaletteId, WritableSignal<string[]>>;
+  private readonly eraseColorState = signal(storedEraseColors(this.stored.eraseColors));
   private readonly maxPenWidthState = signal(
     normalizeMaxPenWidth(this.stored.maxPenWidth ?? DEFAULT_MAX_PEN_WIDTH),
   );
@@ -211,6 +233,8 @@ export class SettingsService {
   readonly tokenPaletteColors = this.paletteStates.token.asReadonly();
   /** The GM's colors for objects without an image. */
   readonly objectPaletteColors = this.paletteStates.object.asReadonly();
+  /** The colors marking what the erasers would take. */
+  readonly eraseColors = this.eraseColorState.asReadonly();
   readonly maxPenWidth = this.maxPenWidthState.asReadonly();
   readonly selectionFollow = this.selectionFollowState.asReadonly();
   /** Whether pressing and holding on the board pings; Alt+click does either way. */
@@ -259,6 +283,11 @@ export class SettingsService {
 
   resetPalette(palette: PaletteId): void {
     this.paletteStates[palette].set([...DEFAULT_PALETTES[palette]]);
+    this.persist();
+  }
+
+  setEraseColor(id: EraseColorId, color: string): void {
+    this.eraseColorState.update((current) => ({ ...current, [id]: color.toLowerCase() }));
     this.persist();
   }
 
@@ -312,6 +341,7 @@ export class SettingsService {
           this.paletteStates[id](),
         ]),
       ),
+      eraseColors: this.eraseColorState(),
       maxPenWidth: this.maxPenWidthState(),
       customDice: [...this.customDiceState()],
       selectionFollow: this.selectionFollowState(),

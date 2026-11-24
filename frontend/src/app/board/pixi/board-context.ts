@@ -1,5 +1,6 @@
 import type { Application, Texture } from 'pixi.js';
 import type { TokenSnap } from '../../core/models';
+import type { EraseColors } from '../../core/settings.service';
 import type { TextureCache } from '../texture-cache';
 import type { BoardCallbacks, RenderState } from './board-api';
 import type { Tool } from './tools';
@@ -27,6 +28,8 @@ export interface Viewer {
   penColor: string;
   penWidth: number;
   wallColor: string;
+  /** The user's colors marking what the erasers would take. */
+  eraseColors: EraseColors;
   isGm: boolean;
   canDraw: boolean;
   canMoveAnyToken: boolean;

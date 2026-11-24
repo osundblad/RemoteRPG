@@ -36,6 +36,7 @@ class FakeCanvas {
   readonly penWidth = input<unknown>();
   readonly wallColor = input<unknown>();
   readonly pingOnHold = input<unknown>();
+  readonly eraseColors = input<unknown>();
   readonly selectedTokenId = input<unknown>();
   readonly selectedObjectId = input<unknown>();
   readonly selectedObjectIds = input<unknown>();
@@ -280,6 +281,15 @@ describe('BoardPage wiring', () => {
     TestBed.inject(SettingsService).setPingOnHold(false);
     fixture.detectChanges();
     expect([canvas.pingOnHold(), child(BoardToolbar).pingOnHold()]).toEqual([false, false]);
+  });
+
+  it('tells the board the eraser colors, as the user chose', async () => {
+    const { fixture, canvas } = await setup();
+
+    TestBed.inject(SettingsService).setEraseColor('part', '#123456');
+    fixture.detectChanges();
+
+    expect(canvas.eraseColors()).toEqual({ whole: '#ff4d4d', part: '#123456' });
   });
 
   it('shows two pings that come in a row, both', async () => {

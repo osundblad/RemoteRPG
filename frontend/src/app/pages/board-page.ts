@@ -237,6 +237,7 @@ interface SheetSource {
         [penColor]="tools.penColor()"
         [penWidth]="tools.penWidth()"
         [wallColor]="tools.wallColor()"
+        [eraseColors]="settings.eraseColors()"
         [pingOnHold]="settings.pingOnHold()"
         [selectedTokenId]="selection.selectedId()"
         [selectedObjectId]="selection.selectedObjectId()"

@@ -263,10 +263,10 @@ describe('SettingsPage', () => {
     expect(settings.shortcuts().move).toBe('q');
   });
 
-  it('puts the draw palette, pencil width, wall palette and door thickness on the draw tab', () => {
+  it('puts the draw palette, pencil width, eraser colors, wall palette and door thickness on the draw tab', () => {
     const { root, open } = create(true);
     open('Draw');
-    expect(headings(root)).toEqual(['Draw palette', 'Wall palette']);
+    expect(headings(root)).toEqual(['Draw palette', 'Eraser colors', 'Wall palette']);
     expect(root.querySelector('input[type=number]')?.closest('label')?.textContent).toContain(
       'Maximum pencil width',
     );
@@ -274,10 +274,12 @@ describe('SettingsPage', () => {
     expect(rows(root)).toEqual([]);
   });
 
-  it('shows players only the draw palette and pencil width', () => {
+  it('shows players only the draw palette, pencil width and the color of what they can erase', () => {
     const { root, open } = create(false);
     open('Draw');
-    expect(headings(root)).toEqual(['Draw palette']);
+    expect(headings(root)).toEqual(['Draw palette', 'Eraser colors']);
+    expect(root.querySelector('[aria-label="What would be erased"]')).not.toBeNull();
+    expect(root.querySelector('[aria-label="Wall parts a drag would erase"]')).toBeNull();
     expect(root.querySelector('input[type=number]')).not.toBeNull();
     expect(doorInput(root)).toBeUndefined();
   });
@@ -302,6 +304,28 @@ describe('SettingsPage', () => {
     expect(settings.paletteColors()[2]).toBe('#123456');
     expect(settings.wallPaletteColors()[3]).toBe('#654321');
     expect(settings.maxPenWidth()).toBe(150);
+  });
+
+  it('changes each eraser color, solid only, and puts the default back', () => {
+    const { fixture, root, open, settings } = create(true);
+    open('Draw');
+    const button = (label: string) =>
+      root.querySelector(`[aria-label="${label}"]`) as HTMLButtonElement;
+    const reset = () => button('Reset color: Wall parts a drag would erase');
+    expect(reset().disabled).toBe(true);
+
+    pickColor(fixture, button('Wall parts a drag would erase'), '#12345680');
+    fixture.detectChanges();
+    expect(settings.eraseColors()).toEqual({ whole: '#ff4d4d', part: '#123456' });
+    expect(button('Reset color: What would be erased').disabled).toBe(true);
+
+    reset().click();
+    fixture.detectChanges();
+    expect(settings.eraseColors()).toEqual({ whole: '#ff4d4d', part: '#00e5ff' });
+    expect(reset().disabled).toBe(true);
+
+    pickColor(fixture, button('What would be erased'), '#654321');
+    expect(settings.eraseColors()).toEqual({ whole: '#654321', part: '#00e5ff' });
   });
 
   it('lets the draw palette hold see-through colors but keeps the wall palette solid', () => {

@@ -1,13 +1,16 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, effect, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { ColorPicker } from '../board/color-picker';
 import { PaletteEditor } from '../board/palette-editor';
 import { BoardStore } from '../core/board.store';
 import { CampaignCommands } from '../core/commands/campaign-commands';
 import {
   ActionId,
   ALPHA_PALETTES,
+  DEFAULT_ERASE_COLORS,
   DEFAULT_PALETTES,
+  EraseColorId,
   keyLabel,
   PaletteId,
   SelectionFollow,
@@ -17,6 +20,7 @@ import {
 } from '../core/settings.service';
 import { isRecord, readJson, writeJson } from '../core/storage';
 import { checkedOf, numberOf } from '../ui/dom-events';
+import { Icon } from '../ui/icon';
 import { PageHeader } from '../ui/page-header';
 import { InfoTip } from '../ui/info-tip';
 import { SECTION_HEADING_STYLES } from './page-styles';
@@ -85,14 +89,35 @@ const PALETTES: Record<PaletteId, { title: string; info: string | null; reset: s
   },
 };
 
+/** The colors marking what the erasers would take; only the GM erases walls. */
+const ERASE_COLORS: readonly {
+  id: EraseColorId;
+  label: string;
+  info: string;
+  gmOnly: boolean;
+}[] = [
+  {
+    id: 'whole',
+    label: 'What would be erased',
+    info: 'The color marking what an eraser would take on the board.',
+    gmOnly: false,
+  },
+  {
+    id: 'part',
+    label: 'Wall parts a drag would erase',
+    info: 'The color marking what dragging Erase wall parts would take; what a click would take has the color above.',
+    gmOnly: true,
+  },
+];
+
 /**
- * The user's own preferences (shortcuts, the palettes offered in the color pickers, pencil width, what selecting does,
+ * The user's own preferences (shortcuts, the palettes offered in the color pickers, eraser colors, pencil width, what selecting does,
  * whether a long click pings), kept in this browser, and for the GM the door thickness, which is the campaign's. What else the campaign shares with
  * everybody in it is on the Campaign page.
  */
 @Component({
   selector: 'app-settings-page',
-  imports: [PageHeader, InfoTip, NgTemplateOutlet, PaletteEditor, RouterLink],
+  imports: [PageHeader, InfoTip, ColorPicker, Icon, NgTemplateOutlet, PaletteEditor, RouterLink],
   host: { '(document:keydown.escape)': 'cancelRebind()' },
   template: `
     <main class="page">
@@ -196,6 +221,44 @@ const PALETTES: Record<PaletteId, { title: string; info: string | null; reset: s
                 px</span
               >
             </label>
+          </section>
+
+          <section>
+            <div class="heading"><h2>Eraser colors</h2></div>
+            <div class="erase-colors">
+              @for (row of eraseColors(); track row.id) {
+                @let color = settings.eraseColors()[row.id];
+                @let standard = defaultEraseColors[row.id];
+                <div class="setting-row">
+                  <span
+                    >{{ row.label }}
+                    <app-info-tip
+                      [tipId]="'erase-' + row.id + '-info'"
+                      [label]="'About the color of ' + row.label.toLowerCase()"
+                      [text]="row.info"
+                  /></span>
+                  <span class="color-choice">
+                    <app-color-picker
+                      class="color"
+                      [label]="row.label"
+                      [color]="color"
+                      [swatches]="[standard]"
+                      (colorChange)="settings.setEraseColor(row.id, $event)"
+                    />
+                    <button
+                      type="button"
+                      class="reset"
+                      [attr.aria-label]="'Reset color: ' + row.label"
+                      title="Back to the default color"
+                      [disabled]="color === standard"
+                      (click)="settings.setEraseColor(row.id, standard)"
+                    >
+                      <app-icon name="reset" />
+                    </button>
+                  </span>
+                </div>
+              }
+            </div>
           </section>
 
           @if (store.isGm()) {
@@ -324,6 +387,26 @@ const PALETTES: Record<PaletteId, { title: string; info: string | null; reset: s
         justify-content: space-between;
         gap: var(--space-lg);
       }
+      .erase-colors {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-sm);
+      }
+      .color-choice {
+        display: flex;
+        gap: var(--space-sm);
+      }
+      .color-choice .color {
+        width: 5rem;
+        height: 2.2rem;
+      }
+      .reset {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        height: 2.2rem;
+        padding: 0 var(--space-sm);
+      }
       .setting-row input[type='number'] {
         width: 5rem;
       }
@@ -368,6 +451,11 @@ export class SettingsPage {
   protected readonly selectionFollowOptions = SELECTION_FOLLOW_OPTIONS;
   protected readonly defaults = DEFAULT_PALETTES;
   protected readonly alphaPalettes = ALPHA_PALETTES;
+  protected readonly defaultEraseColors = DEFAULT_ERASE_COLORS;
+  /** The eraser colors offered to this user. */
+  protected readonly eraseColors = computed(() =>
+    ERASE_COLORS.filter((c) => !c.gmOnly || this.store.isGm()),
+  );
 
   /** The server accepts a door thickness in this range (world pixels). */
   protected readonly minDoorThickness = 4;

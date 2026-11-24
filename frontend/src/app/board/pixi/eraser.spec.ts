@@ -302,6 +302,15 @@ describe('Eraser', () => {
       expect(marks(e, () => e.eraseAt(new Point(70, 0)))).toEqual(part(42, 78));
     });
 
+    it('marks in the colors the user chose', () => {
+      const { eraser: e } = wallParts({ eraseColors: { whole: '#112233', part: '#445566' } });
+
+      e.pointerOnBoard = new Point(50, 0);
+      expect(marks(e, () => e.draw()).map(({ color }) => color)).toEqual([
+        0x112233, 0x000000, 0x445566,
+      ]);
+    });
+
     it('marks the part of every wall in reach, as a drag takes them all, but no door', () => {
       const { eraser: e } = wallParts();
 
@@ -555,6 +564,21 @@ describe('Eraser', () => {
       expect(strokes.partsOf(state.strokes[0])).toEqual([[0, 0, 0, 280]]);
     });
   });
+
+  it.each(['eraser', 'part-eraser'] as const)(
+    'marks drawings in the color the user chose, see-through, with the %s',
+    (tool) => {
+      const { eraser: e } = eraser({ tool, eraseColors: { whole: '#112233', part: '#445566' } });
+      const stroked = vi.spyOn(e.highlight, 'stroke');
+
+      e.pointerOnBoard = new Point(0, 100);
+      e.draw();
+
+      const style = stroked.mock.calls[0][0] as { color: number; alpha: number };
+      expect(style.color).toBe(0x112233);
+      expect(style.alpha).toBeCloseTo(0.55, 2);
+    },
+  );
 
   it('forgets the removals under way when another map is shown', () => {
     const { eraser: e, callbacks } = eraser({ tool: 'wall-eraser' });

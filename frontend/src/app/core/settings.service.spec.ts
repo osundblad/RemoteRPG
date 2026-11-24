@@ -95,6 +95,46 @@ describe('SettingsService ping on long click', () => {
   });
 });
 
+describe('SettingsService eraser colors', () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => localStorage.clear());
+
+  it('are red and cyan until changed, each by itself, which is remembered', () => {
+    const settings = TestBed.inject(SettingsService);
+    expect(settings.eraseColors()).toEqual({ whole: '#ff4d4d', part: '#00e5ff' });
+    settings.setEraseColor('part', '#ABCDEF');
+    expect(settings.eraseColors()).toEqual({ whole: '#ff4d4d', part: '#abcdef' });
+
+    TestBed.resetTestingModule();
+    expect(TestBed.inject(SettingsService).eraseColors()).toEqual({
+      whole: '#ff4d4d',
+      part: '#abcdef',
+    });
+  });
+
+  it.each([null, 'red', [], {}, { whole: 7, part: null }, { whole: 'red', part: '#12345680' }])(
+    'are the defaults when %o is stored',
+    (eraseColors) => {
+      localStorage.setItem('rrpg.settings', JSON.stringify({ eraseColors }));
+      expect(TestBed.inject(SettingsService).eraseColors()).toEqual({
+        whole: '#ff4d4d',
+        part: '#00e5ff',
+      });
+    },
+  );
+
+  it('keeps a stored color beside one that is not usable', () => {
+    localStorage.setItem(
+      'rrpg.settings',
+      JSON.stringify({ eraseColors: { whole: '#ABCDEF', part: 'x' } }),
+    );
+    expect(TestBed.inject(SettingsService).eraseColors()).toEqual({
+      whole: '#abcdef',
+      part: '#00e5ff',
+    });
+  });
+});
+
 describe('SettingsService maximum pencil width', () => {
   beforeEach(() => localStorage.clear());
   afterEach(() => localStorage.clear());
