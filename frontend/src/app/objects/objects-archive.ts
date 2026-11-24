@@ -45,7 +45,7 @@ export interface SetItem {
 
 /** The map object an item describes, under the name given to it. */
 export function specOf(item: SetItem): ObjectSpec {
-  const spec = generatorOf(item.generator).spec(item.settings);
+  const spec = generatorOf(item.generator).spec(item.settings, item.seed);
   return { ...spec, name: item.name.trim().slice(0, 50) || spec.name };
 }
 

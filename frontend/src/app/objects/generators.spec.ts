@@ -13,7 +13,7 @@ import {
 import { random } from './noise';
 import { GENERATORS } from './objects-archive';
 import { TABLES } from './tables';
-import { pathPoints, recordingContext } from '../../testing/recording-context';
+import { pathPoints, placedPoints, recordingContext } from '../../testing/recording-context';
 import { useStatuePartImages } from '../../testing/statue-part-images';
 import { STATUE_PARTS } from './statue-parts';
 
@@ -94,10 +94,23 @@ function draw(
   seed: number,
   part: PicturePart = 'ground',
 ) {
-  const spec = generator.spec(settings);
+  const spec = generator.spec(settings, seed);
   const recording = recordingContext(spec.width * PX_PER_SQUARE, spec.height * PX_PER_SQUARE);
   drawPart(generator, part, recording.ctx, settings, seed);
   return { spec, ...recording };
+}
+
+/**
+ * Where the drawing goes on its canvas, moved and turned as it is. A table's lights are left as they are in their own
+ * coordinates: their glow fades out past the table's edge.
+ */
+function pointsOf(
+  generator: ObjectGenerator,
+  settings: Settings,
+  calls: { name: string; args: unknown[] }[],
+): { x: number; y: number }[] {
+  const table = generator.id === 'table' || settings['kind'] === 'table';
+  return table && settings['lighting'] !== 'none' ? pathPoints(calls) : placedPoints(calls);
 }
 
 /** The pictures the object has: beneath the tokens, over them, or both. */
@@ -150,7 +163,7 @@ describe.each([...GENERATORS, TABLES].map((g) => [g.label, g] as const))(
           const w = first.spec.width * PX_PER_SQUARE;
           const h = first.spec.height * PX_PER_SQUARE;
           // Checked as one list, which is far quicker than an expectation per point.
-          const off = pathPoints(first.calls).filter(
+          const off = pointsOf(generator, settings, first.calls).filter(
             (p) => p.x < -1 || p.x > w + 1 || p.y < -1 || p.y > h + 1,
           );
           expect(off).toEqual([]);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { furniturePiece } from '../../testing/furniture-piece';
-import { recordingContext } from '../../testing/recording-context';
+import { placedPoints, recordingContext } from '../../testing/recording-context';
 import {
   Bed,
   BED_KINDS,
@@ -306,6 +306,57 @@ describe('beds', () => {
     expect(moved('doubleBed', 0.7, 'head')).toBe(false);
     expect(moved('fourPoster', 0.9, 'canopy')).toBe(true);
     expect(moved('bunk', 0.9, 'ladder')).toBe(true);
+  });
+
+  it.each(Object.keys(BED_KINDS) as BedKind[])(
+    'draws a broken %s within its picture, grown for what lies past it, the bed in the middle',
+    (kind) => {
+      const whole = BED_KINDS[kind];
+      let grown = 0;
+      for (const seed of Array.from({ length: 25 }, (_, i) => i * 7919 + 1)) {
+        for (const [wear, messiness] of [
+          [0.8, 0],
+          [1, 0],
+          [1, 1],
+        ]) {
+          const settings = settingsOf(kind, { wear, messiness, canopy: true });
+          const spec = FURNITURE.spec(settings, seed);
+          const w = spec.width * PX_PER_SQUARE;
+          const h = spec.height * PX_PER_SQUARE;
+          const pad = bedOf(settings, seed).pad ?? 0;
+          expect(w).toBeCloseTo(whole.width * PX_PER_SQUARE + 2 * pad, 6);
+          expect(h).toBeCloseTo(whole.length * PX_PER_SQUARE + 2 * pad, 6);
+          // All but a pallet's straws, which have specs of their own.
+          const parts = bedParts(bedOf(settings, seed)).filter((p) => p.material !== 'straw');
+          const { ctx, calls } = recordingContext(w, h);
+          ctx.translate(pad, pad);
+          drawParts(ctx, bedOf(settings, seed), parts);
+          const off = placedPoints(calls).filter(
+            (p) => p.x < -1 || p.x > w + 1 || p.y < -1 || p.y > h + 1,
+          );
+          expect(off, `${kind} ${seed} ${wear} ${messiness}`).toEqual([]);
+          grown = Math.max(grown, pad);
+        }
+      }
+      // A pallet and a bedroll have no frame to break.
+      expect(grown > 0).toBe(FRAMED.includes(kind));
+      expect(grown).toBeLessThan(0.3 * PX_PER_SQUARE);
+      expect(FURNITURE.spec(settingsOf(kind, { wear: 0.79 }), 3).width).toBe(whole.width);
+      expect(FURNITURE.spec(settingsOf(kind, { wear: 1 })).width).toBe(whole.width);
+    },
+  );
+
+  it('grows for the more of a fur and its broken parts', () => {
+    const pad = (more: Settings) => bed('fourPoster', { messiness: 0, ...more }).pad!;
+    expect(pad({ fur: true })).toBe(FUR_OVER);
+    expect(pad({ wear: 1 })).toBeGreaterThan(0);
+    expect(pad({ wear: 1, fur: true })).toBe(Math.max(FUR_OVER, pad({ wear: 1 })));
+    // The breaking is the same with and without the fur.
+    const moves = (fur: boolean) =>
+      bedParts(bed('bunk', { wear: 1, fur }))
+        .filter((p) => p.material === 'wood')
+        .map((p) => p.move);
+    expect(moves(true)).toEqual(moves(false));
   });
 
   it('has a patterned blanket left to chance: most four-posters, hardly any other bed', () => {

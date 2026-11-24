@@ -121,7 +121,11 @@ export interface ObjectGenerator {
   label: string;
   fields: readonly Field[];
   defaults: Settings;
-  spec(settings: Settings): ObjectSpec;
+  /**
+   * The map object the settings describe. The seed is the design's, for those whose size depends on it (a broken
+   * chair's parts lie past it, each design's its own way); without it, the size the object has whole.
+   */
+  spec(settings: Settings, seed?: number): ObjectSpec;
   /**
    * Loads what drawing needs before it can draw synchronously, such as the statue parts' pictures; left out when
    * nothing is needed. Drawing before it has finished leaves those things out. Rejects when something could not be

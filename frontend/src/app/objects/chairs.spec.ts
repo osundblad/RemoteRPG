@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { furniturePiece } from '../../testing/furniture-piece';
-import { recordingContext } from '../../testing/recording-context';
+import { placedPoints, recordingContext } from '../../testing/recording-context';
 import {
   arcBack,
   boxOf,
@@ -179,6 +179,46 @@ describe('chairs', () => {
       chairParts(chair('stool', { wear })).filter((p) => p.role === 'leg').length;
     expect(legs(0.9)).toBe(legs(0) - 1);
   });
+
+  it.each(Object.keys(CHAIR_KINDS) as ChairKind[])(
+    'draws a broken %s within its picture, grown for what lies past it, the chair in the middle',
+    (kind) => {
+      const whole = CHAIR_KINDS[kind];
+      let grown = 0;
+      for (const seed of SEEDS.slice(0, 40)) {
+        for (const wear of [0.8, 1]) {
+          for (const more of [{ steps: 'none' }, { steps: 'two' }] as Settings[]) {
+            const settings = settingsOf(kind, { wear, cushion: true, ornaments: true, ...more });
+            const spec = FURNITURE.spec(settings, seed);
+            const w = spec.width * PX_PER_SQUARE;
+            const h = spec.height * PX_PER_SQUARE;
+            const pad = chairOf(settings, seed).pad!;
+            // As much on every side, so its middle stays where it was.
+            expect(w).toBeCloseTo(whole.width * PX_PER_SQUARE + 2 * pad, 6);
+            expect(h).toBeCloseTo(whole.length * PX_PER_SQUARE + 2 * pad, 6);
+            const { ctx, calls } = recordingContext(w, h);
+            FURNITURE.draw(ctx, settings, seed);
+            expect(calls.find((c) => c.name === 'translate')?.args).toEqual([pad, pad]);
+            const off = placedPoints(calls).filter(
+              (p) => p.x < -1 || p.x > w + 1 || p.y < -1 || p.y > h + 1,
+            );
+            expect(off, `${kind} ${seed} ${wear}`).toEqual([]);
+            grown = Math.max(grown, pad);
+          }
+        }
+      }
+      // A stool has nothing to lie past it: it only loses a leg.
+      expect(grown > 0).toBe(kind !== 'stool');
+      // No more than it needs, and not before it breaks.
+      expect(grown).toBeLessThan(0.4 * PX_PER_SQUARE);
+      expect(FURNITURE.spec(settingsOf(kind, { wear: 0.79 }), 3)).toMatchObject({
+        width: whole.width,
+        height: whole.length,
+      });
+      // The size it has whole, where no design is asked for.
+      expect(FURNITURE.spec(settingsOf(kind, { wear: 1 })).width).toBe(whole.width);
+    },
+  );
 
   it('draw cracks across a worn seat, and stuffing through torn cloth', () => {
     const strokes = (kind: ChairKind, wear: number) => {

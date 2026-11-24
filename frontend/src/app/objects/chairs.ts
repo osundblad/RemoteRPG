@@ -115,6 +115,8 @@ export interface Chair extends PartLook {
   /** From neat (0) to broken (1). */
   wear: number;
   seed: number;
+  /** How much its picture is grown each way past it, for its broken parts (see {@link brokenPad}), in pixels. */
+  pad?: number;
 }
 
 /** A shape a part is drawn as, in the picture's pixels. */
@@ -229,6 +231,56 @@ export function boxOf(shape: Shape): { x: number; y: number; w: number; h: numbe
     w: Math.max(...xs) - Math.min(...xs),
     h: Math.max(...ys) - Math.min(...ys),
   };
+}
+
+/** From how worn a piece of furniture is broken, parts of it moved from their places. */
+export const BROKEN = 0.8;
+
+/**
+ * How much the picture of a piece of furniture is grown each way, in pixels, for its broken parts to fit: as far as the
+ * ones that have moved reach past it, with their shadows; none when they all lie within it.
+ */
+export function brokenPad(parts: readonly Part[], W: number, H: number): number {
+  const reach = Math.max(
+    0,
+    ...parts
+      .filter((part) => part.move && !part.clip)
+      .flatMap((part) => rimOf(part).flatMap((p) => [-p.x, -p.y, p.x - W, p.y - H])),
+  );
+  return reach < 0.5 ? 0 : Math.ceil(reach + 0.05 * Math.min(W, H));
+}
+
+/** Points round a part's rim, where it lies: its corners, or points all round an ellipse. */
+function rimOf(part: Part): Point[] {
+  const { shape, move } = part;
+  const box = boxOf(shape);
+  const points: Point[] =
+    shape.type === 'poly'
+      ? shape.points
+      : shape.type === 'ellipse'
+        ? Array.from({ length: 32 }, (_, i) => ({
+            x: shape.x + Math.cos((i / 16) * Math.PI) * shape.rx,
+            y: shape.y + Math.sin((i / 16) * Math.PI) * shape.ry,
+          }))
+        : [
+            { x: box.x, y: box.y },
+            { x: box.x + box.w, y: box.y },
+            { x: box.x + box.w, y: box.y + box.h },
+            { x: box.x, y: box.y + box.h },
+          ];
+  if (!move) {
+    return points;
+  }
+  const cos = Math.cos(move.turn);
+  const sin = Math.sin(move.turn);
+  return points.map((p) => {
+    const x = p.x - move.pivot.x;
+    const y = p.y - move.pivot.y;
+    return {
+      x: move.pivot.x + move.dx + x * cos - y * sin,
+      y: move.pivot.y + move.dy + x * sin + y * cos,
+    };
+  });
 }
 
 const rect = (x: number, y: number, w: number, h: number, r: number): Shape => ({
@@ -506,7 +558,7 @@ function stool(c: Chair, W: number, H: number, rand: Random): Part[] {
   const turn = rand() * Math.PI * 2;
   for (let i = 0; i < legs; i++) {
     // A broken stool has lost one.
-    if (c.wear >= 0.8 && i === 0) {
+    if (c.wear >= BROKEN && i === 0) {
       continue;
     }
     const a = c.round ? turn + (i / legs) * Math.PI * 2 : Math.PI / 4 + (i / legs) * Math.PI * 2;
@@ -656,7 +708,7 @@ function throne(c: Chair, W: number, H: number, rand: Random): Part[] {
  * pushed off its place. A chair less worn keeps them all in place.
  */
 function broken(c: Chair, parts: Part[], rand: Random, u: number): Part[] {
-  if (c.wear < 0.8) {
+  if (c.wear < BROKEN) {
     return parts;
   }
   const side = rand() < 0.5 ? -1 : 1;
@@ -820,7 +872,10 @@ const surface = (c: PartLook) => c.paint ?? c.material;
  * through torn cloth.
  */
 export function drawChair(ctx: CanvasRenderingContext2D, c: Chair): void {
+  ctx.save();
+  ctx.translate(c.pad ?? 0, c.pad ?? 0);
   drawParts(ctx, c, chairParts(c));
+  ctx.restore();
 }
 
 /**

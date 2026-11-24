@@ -10,13 +10,25 @@ import {
   text,
 } from './object-generator';
 import { Carpet, CarpetPattern, CLOTH, cornerFold, drawCarpet, LEATHERS } from './carpets';
-import { Chair, CHAIR_KINDS, ChairKind, drawChair, MATERIALS, paintChance, PAINTS } from './chairs';
+import {
+  BROKEN,
+  brokenPad,
+  Chair,
+  CHAIR_KINDS,
+  ChairKind,
+  chairParts,
+  drawChair,
+  MATERIALS,
+  paintChance,
+  PAINTS,
+} from './chairs';
 import { TABLES } from './tables';
 import { random } from './noise';
 import {
   Bed,
   BED_KINDS,
   BedKind,
+  bedParts,
   bedPatternChance,
   drawBed,
   FRAMED,
@@ -600,7 +612,7 @@ export const FURNITURE: ObjectGenerator = {
       : { ...settings, width: 3, length: 5 };
   },
 
-  spec(settings: Settings): ObjectSpec {
+  spec(settings: Settings, seed?: number): ObjectSpec {
     if (isTable(settings)) {
       return TABLES.spec(tableOf(settings));
     }
@@ -609,8 +621,15 @@ export const FURNITURE: ObjectGenerator = {
     const length = round ? width : numberSetting(FURNITURE, 'length', settings);
     const chair = isChair(settings) ? chairOrBed(settings) : undefined;
     const bed = isBed(settings) ? chairOrBed(settings) : undefined;
-    // A bed's picture grown round it for a fur reaching past it.
-    const pad = bed ? (bedPadOf(settings, typeOf(settings) as BedKind) * 2) / PX_PER_SQUARE : 0;
+    // Its picture grown round it for a fur or broken parts reaching past it: as it is drawn.
+    const drawn =
+      seed === undefined
+        ? undefined
+        : bed
+          ? bedOf(settings, seed)
+          : chair && chairOf(settings, seed);
+    const grown = drawn ? drawn.pad : bed && furPadOf(settings, typeOf(settings) as BedKind);
+    const pad = ((grown ?? 0) * 2) / PX_PER_SQUARE;
     return baseSpec({
       name: bed
         ? bed.name
@@ -676,7 +695,7 @@ export function furnitureOfTable(settings: Settings): Settings {
 }
 
 /** How much a bed's picture is grown each way past it, in pixels, for its fur (see furPad). */
-function bedPadOf(settings: Settings, kind: BedKind): number {
+function furPadOf(settings: Settings, kind: BedKind): number {
   const n = (key: string) => numberSetting(FURNITURE, key, settings);
   return furPad(
     kind,
@@ -747,7 +766,7 @@ export function chairOf(settings: Settings, seed: number): Chair {
   );
   const back = text(settings, 'back', 'slats');
   const leather = isLeather(settings);
-  return {
+  const chair: Chair = {
     kind,
     round,
     width,
@@ -773,6 +792,7 @@ export function chairOf(settings: Settings, seed: number): Chair {
     wear,
     seed,
   };
+  return wear < BROKEN ? chair : { ...chair, pad: brokenPad(chairParts(chair), width, height) };
 }
 
 /**
@@ -813,11 +833,11 @@ export function bedOf(settings: Settings, seed: number): Bed {
           ? chosen
           : 'plain') as CarpetPattern);
   const chance = chosen === 'chance';
-  return {
+  const bed: Bed = {
     kind,
     width: n('width') * PX_PER_SQUARE,
     height: n('length') * PX_PER_SQUARE,
-    pad: bedPadOf(settings, kind),
+    pad: furPadOf(settings, kind),
     pile: n('pile'),
     material: material.color,
     stone: materialKey === 'stone',
@@ -848,4 +868,10 @@ export function bedOf(settings: Settings, seed: number): Bed {
     canopy: flag(settings, 'canopy'),
     messiness: n('messiness'),
   };
+  if (!framed || bed.wear < BROKEN) {
+    return bed;
+  }
+  // The fur, whose hairs take long to lay, has no part in how the frame breaks; it has a pad of its own.
+  const broken = brokenPad(bedParts({ ...bed, fur: false }), bed.width, bed.height);
+  return { ...bed, pad: Math.max(bed.pad ?? 0, broken) };
 }

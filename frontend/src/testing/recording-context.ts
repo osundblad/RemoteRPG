@@ -61,3 +61,97 @@ export function pathPoints(calls: RecordingContext['calls']): { x: number; y: nu
   }
   return points;
 }
+
+/** A 2D transform as the canvas has it: x' = a x + c y + e, y' = b x + d y + f. */
+interface Transform {
+  a: number;
+  b: number;
+  c: number;
+  d: number;
+  e: number;
+  f: number;
+}
+
+/**
+ * Where the recorded paths go on the canvas itself, moved, turned and scaled as they are drawn, with the rims of the
+ * shapes in them (rectangles, circles, ellipses); without what is drawn clipped, which shows no further than its clip.
+ */
+export function placedPoints(calls: RecordingContext['calls']): { x: number; y: number }[] {
+  const points: { x: number; y: number }[] = [];
+  let at: Transform & { clipped: boolean } = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0, clipped: false };
+  const stack: (typeof at)[] = [];
+  const then = (t: Transform) => {
+    const { a, b, c, d, e, f } = at;
+    at = {
+      ...at,
+      a: a * t.a + c * t.b,
+      b: b * t.a + d * t.b,
+      c: a * t.c + c * t.d,
+      d: b * t.c + d * t.d,
+      e: a * t.e + c * t.f + e,
+      f: b * t.e + d * t.f + f,
+    };
+  };
+  const add = (x: number, y: number) => {
+    if (!at.clipped) {
+      points.push({ x: at.a * x + at.c * y + at.e, y: at.b * x + at.d * y + at.f });
+    }
+  };
+  for (const { name, args } of calls) {
+    const n = args as number[];
+    switch (name) {
+      case 'save':
+        stack.push(at);
+        break;
+      case 'restore':
+        at = stack.pop() ?? at;
+        break;
+      case 'translate':
+        then({ a: 1, b: 0, c: 0, d: 1, e: n[0], f: n[1] });
+        break;
+      case 'rotate': {
+        const [cos, sin] = [Math.cos(n[0]), Math.sin(n[0])];
+        then({ a: cos, b: sin, c: -sin, d: cos, e: 0, f: 0 });
+        break;
+      }
+      case 'scale':
+        then({ a: n[0], b: 0, c: 0, d: n[1], e: 0, f: 0 });
+        break;
+      case 'clip':
+        at = { ...at, clipped: true };
+        break;
+      case 'moveTo':
+      case 'lineTo':
+        add(n[0], n[1]);
+        break;
+      case 'quadraticCurveTo':
+        add(n[2], n[3]);
+        break;
+      case 'rect':
+      case 'roundRect':
+        for (const [x, y] of [
+          [n[0], n[1]],
+          [n[0] + n[2], n[1]],
+          [n[0], n[1] + n[3]],
+          [n[0] + n[2], n[1] + n[3]],
+        ]) {
+          add(x, y);
+        }
+        break;
+      case 'arc':
+      case 'ellipse': {
+        const [rx, ry, turn] = name === 'arc' ? [n[2], n[2], 0] : [n[2], n[3], n[4]];
+        for (let i = 0; i < 24; i++) {
+          const t = (i / 24) * Math.PI * 2;
+          const [x, y] = [Math.cos(t) * rx, Math.sin(t) * ry];
+          add(
+            n[0] + x * Math.cos(turn) - y * Math.sin(turn),
+            n[1] + x * Math.sin(turn) + y * Math.cos(turn),
+          );
+        }
+        break;
+      }
+    }
+  }
+  return points;
+}

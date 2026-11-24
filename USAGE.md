@@ -949,7 +949,8 @@ stores nothing on the server. Its settings and the set being made are remembered
     of the neat ones are, falling off to one in ten of the broken; or pick a paint, or none). **Wear** runs from
     **Neat** to **Broken**: scuffed wood, chipped paint and frayed cloth, then missing slats and spindles, a cracked
     seat and stuffing through torn cloth, and at the end the back broken off and lying aside with all on it, an arm
-    snapped, a knob fallen, a cushion pushed off, a stool's leg gone.
+    snapped, a knob fallen, a cushion pushed off, a stool's leg gone. A broken chair or bed grows as much as its parts
+    need where they lie past it, the same on every side.
     **Beds** (a single and a double bed, a four-poster, a bunk bed, a cot, a straw pallet and a bedroll) are drawn as
     the chairs are: a wooden frame (painted, perhaps) with a headboard and footboard, or a cot's poles and canvas, a
     pallet's heap of straw (many straws lying every way, a few bent, some reaching out past it, each a little

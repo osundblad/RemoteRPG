@@ -1,5 +1,5 @@
 import { CarpetPattern, Fold, foldBack, foldCorner, pastFold, peltInside } from './carpets';
-import { boxOf, drawParts, middleOf, Part, PartLook, Shape, Strand } from './chairs';
+import { boxOf, BROKEN, drawParts, middleOf, Part, PartLook, Shape, Strand } from './chairs';
 import { between, perlin, random, Random } from './noise';
 import { mixColors, PX_PER_SQUARE, shade } from './object-generator';
 import { Point } from './shapes';
@@ -90,7 +90,10 @@ export interface Bed extends PartLook {
   furLength: number;
   /** How large the pelt is, from 1 (as it lies on the foot half) to 2.4 (as much longer and wider, room allowing). */
   furSize: number;
-  /** How much its picture is grown each way past the bed, for a fur reaching past it (see furPad), in pixels. */
+  /**
+   * How much its picture is grown each way past the bed, for a fur or broken parts reaching past it (see furPad and
+   * brokenPad), in pixels.
+   */
   pad?: number;
   /** How thick and fluffy the blanket's pile is, from 0 (a flat weave) to 1 (thick wool). */
   pile?: number;
@@ -677,7 +680,7 @@ export function withinPicture(
  * worn keeps them in place.
  */
 function brokenBed(b: Bed, parts: Part[], rand: Random, u: number): Part[] {
-  if (b.wear < 0.8) {
+  if (b.wear < BROKEN) {
     return parts;
   }
   const side = rand() < 0.5 ? -1 : 1;
