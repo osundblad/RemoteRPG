@@ -1,5 +1,5 @@
 /**
- * What the object generator page knows about each kind of object it makes (trees, ponds, pools, tables, statues,
+ * What the object generator page knows about each kind of object it makes (trees, ponds, pools, furniture, statues,
  * buildings, effects): the settings it offers, the map object those settings describe, and how its picture is drawn.
  */
 
@@ -25,6 +25,8 @@ interface FieldBase {
    * never picked at random, in a generator that offers {@link ObjectGenerator.randomizable Randomize}.
    */
   fixed?: boolean;
+  /** Whether a {@link fixed} field stands on the first line, with the others that are, above the rest of them. */
+  leading?: boolean;
 }
 
 export interface SelectField extends FieldBase {
@@ -107,6 +109,7 @@ export type GeneratorId =
   | 'stone'
   | 'pond'
   | 'stonePool'
+  // Drawn within Furniture, without a tab of its own; saved data from before that has it.
   | 'table'
   | 'furniture'
   | 'statue'

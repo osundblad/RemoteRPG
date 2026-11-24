@@ -19,6 +19,7 @@ import {
   Settings,
   SliderField,
 } from '../objects/object-generator';
+import { furnitureOfTable, migratedFurniture } from '../objects/furniture';
 import { BuildingDesign, designText, rooms } from '../objects/building-design';
 import { BuildingDesigner } from '../objects/building-designer';
 import { designFromGenerated, designOf, WALLS } from '../objects/buildings';
@@ -73,11 +74,18 @@ function load(): Partial<Saved> {
 }
 
 /**
- * What was saved by an older version, as this one has it: before the natural pools were renamed ponds (and "pools"
- * became the stone ones), their generator id "pool" is "pond" now, in the chosen tab, the settings and the set; and
- * stones being made before there were patterns get one ({@link withRockPattern}), while those in the set stay plain.
+ * What was saved by an older version, as this one has it: in the chosen tab, the settings and the set.
  */
 export function migrated(saved: Partial<Saved>): Partial<Saved> {
+  return withFurniture(withPondsAndPatterns(saved));
+}
+
+/**
+ * Before the natural pools were renamed ponds (and "pools" became the stone ones), their generator id "pool" is "pond"
+ * now; and stones being made before there were patterns get one ({@link withRockPattern}), while those in the set stay
+ * plain.
+ */
+function withPondsAndPatterns(saved: Partial<Saved>): Partial<Saved> {
   const id = (generator: string | undefined) =>
     (generator === 'pool' ? 'pond' : generator) as GeneratorId;
   const settings = saved.settings as Record<string, Settings> | undefined;
@@ -98,6 +106,45 @@ export function migrated(saved: Partial<Saved>): Partial<Saved> {
         }
       : {}),
   };
+}
+
+/** Tables, which once had a tab of their own, and furniture from when every piece was a kind (see furniture.ts). */
+function withFurniture(saved: Partial<Saved>): Partial<Saved> {
+  const chosen = saved.generator === 'table';
+  const next = { ...saved, ...(chosen ? { generator: 'furniture' as const } : {}) };
+  const settings = saved.settings ?? {};
+  if (isRecord(settings)) {
+    const { table, furniture, ...others } = settings;
+    if (chosen || isRecord(table) || isRecord(furniture)) {
+      const own = isRecord(furniture) ? migratedFurniture(furniture) : {};
+      const {
+        kind: _,
+        shape,
+        ...dressing
+      } = isRecord(table) ? furnitureOfTable(table) : ({} as Settings);
+      next.settings = {
+        ...others,
+        furniture: {
+          ...own,
+          ...dressing,
+          // The furniture stays the piece it was, unless it was a table that was being made.
+          ...(chosen ? { kind: 'table', ...(shape === undefined ? {} : { shape }) } : {}),
+        },
+      };
+    }
+  }
+  if (Array.isArray(saved.items)) {
+    next.items = saved.items.map((item) =>
+      !isRecord(item) || !isRecord(item.settings)
+        ? item
+        : item.generator === 'table'
+          ? { ...item, generator: 'furniture', settings: furnitureOfTable(item.settings) }
+          : item.generator === 'furniture'
+            ? { ...item, settings: migratedFurniture(item.settings) }
+            : item,
+    );
+  }
+  return next;
 }
 
 /**
@@ -140,7 +187,7 @@ export function usable(saved: Partial<Saved>): Partial<Saved> {
 
 /**
  * Makes map objects at random, standing on its own like the random tables (anyone may use it; nothing is stored on
- * the server): trees, ponds, pools, tables, statues, buildings and effects, each with its settings and a design that "New design" rolls again.
+ * the server): trees, ponds, pools, furniture, statues, buildings and effects, each with its settings and a design that "New design" rolls again.
  * The objects collected in the set download as a zip, which a GM imports onto a map in the Objects panel; a GM whose
  * tab is in a campaign adds them straight to the map shown on the board.
  */
@@ -162,7 +209,7 @@ export function usable(saved: Partial<Saved>): Partial<Saved> {
     <main class="page">
       <app-page-header
         heading="Object generator"
-        subtitle="Trees, stones, ponds, pools, tables, statues, buildings and effects for your maps, made at random. Download them as a zip and import it in a campaign's Objects panel."
+        subtitle="Trees, stones, ponds, pools, furniture, statues, buildings and effects for your maps, made at random. Download them as a zip and import it in a campaign's Objects panel."
       >
         <button type="button" class="about" (click)="aboutOpen.set(true)">About</button>
       </app-page-header>
@@ -242,13 +289,16 @@ export function usable(saved: Partial<Saved>): Partial<Saved> {
             id="object-panel"
             [attr.aria-labelledby]="'object-tab-' + generatorId()"
           >
-            @if (fixedFields().length) {
-              <!-- What is made, its kind, shape and size: above the line, never picked at random. -->
-              <div class="settings">
-                @for (field of fixedFields(); track field.key) {
-                  <ng-container *ngTemplateOutlet="fieldControl; context: { $implicit: field }" />
-                }
-              </div>
+            @if (fixedLines().length) {
+              <!-- What is made, its kind, shape and size: above the line, never picked at random; its kind and
+                   type on a line of their own. -->
+              @for (line of fixedLines(); track $index) {
+                <div class="settings">
+                  @for (field of line; track field.key) {
+                    <ng-container *ngTemplateOutlet="fieldControl; context: { $implicit: field }" />
+                  }
+                </div>
+              }
               <hr class="divider" />
             }
             <div class="settings">
@@ -561,7 +611,7 @@ export function usable(saved: Partial<Saved>): Partial<Saved> {
       .set {
         flex: 1 1 300px;
       }
-      /* Ten tabs in a narrow column: smaller than elsewhere, to fit on one line (two in a wider font). */
+      /* Nine tabs in a narrow column: smaller than elsewhere, to fit on one line (two in a wider font). */
       .tabs {
         flex-wrap: wrap;
         margin-bottom: var(--space-md);
@@ -806,14 +856,18 @@ export class ObjectGeneratorPage {
     return [...groups].map(([name, fields]) => ({ name, fields }));
   });
   /**
-   * The settings that say what is made (kind, shape, size), above a line, in a generator that offers Randomize; none
-   * in the others, which show their settings as they are.
+   * The settings that say what is made (kind, shape, size), above a line, in a generator that offers Randomize, the
+   * leading ones (kind, type) apart from the rest; none in the others, which show their settings as they are.
    */
-  protected readonly fixedFields = computed(() =>
-    this.generator().randomizable
-      ? this.visibleFields().filter((field) => field.fixed && field.type !== 'slider')
-      : [],
-  );
+  protected readonly fixedLines = computed(() => {
+    if (!this.generator().randomizable) {
+      return [];
+    }
+    const fixed = this.visibleFields().filter((field) => field.fixed && field.type !== 'slider');
+    return [fixed.filter((field) => field.leading), fixed.filter((field) => !field.leading)].filter(
+      (line) => line.length > 0,
+    );
+  });
   /** The chosen generator's sliders, shown beside the preview rather than among the other settings. */
   protected readonly sliderFields = computed(() =>
     this.visibleFields().filter((field): field is SliderField => field.type === 'slider'),

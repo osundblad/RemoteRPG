@@ -12,6 +12,7 @@ import {
 } from './object-generator';
 import { random } from './noise';
 import { GENERATORS } from './objects-archive';
+import { TABLES } from './tables';
 import { pathPoints, recordingContext } from '../../testing/recording-context';
 import { useStatuePartImages } from '../../testing/statue-part-images';
 import { STATUE_PARTS } from './statue-parts';
@@ -108,66 +109,70 @@ function partsOf(generator: ObjectGenerator, settings: Settings): PicturePart[] 
   ];
 }
 
-describe.each(GENERATORS.map((g) => [g.label, g] as const))('the %s generator', (_, generator) => {
-  it('describes objects the server takes, for every choice of its options', () => {
-    for (const settings of combinations(generator)) {
-      const spec = generator.spec(settings);
-      expect(spec.name.length).toBeGreaterThan(0);
-      expect(spec.name.length).toBeLessThanOrEqual(50);
-      expect(spec.width).toBeGreaterThanOrEqual(0.1);
-      expect(spec.width).toBeLessThanOrEqual(50);
-      expect(spec.height).toBeGreaterThanOrEqual(0.1);
-      expect(spec.height).toBeLessThanOrEqual(50);
-      expect(spec.color).toMatch(/^#[0-9a-f]{6}$/);
-      expect(spec.opacity).toBeGreaterThanOrEqual(0.1);
-      expect(spec.opacity).toBeLessThanOrEqual(1);
-      if (spec.round) {
-        expect(spec.height).toBe(spec.width);
-      }
-      // Only a generator that draws a picture over the tokens says it has one.
-      expect(!spec.overhead || !!generator.drawOverhead).toBe(true);
-      expect(spec.visionLimit === null || (spec.visionLimit >= 0 && spec.visionLimit <= 10)).toBe(
-        true,
-      );
-    }
-  });
-
-  it('draws every choice of its options, each picture on its canvas, the same for the same seed', () => {
-    for (const settings of combinations(generator)) {
-      const parts = partsOf(generator, settings);
-      if (parts.length === 0) {
-        expect(draw(generator, settings, 11).calls).toEqual([]);
-        continue;
-      }
-      for (const part of parts) {
-        const first = draw(generator, settings, 11, part);
-        expect(first.calls.length).toBeGreaterThan(0);
-        expect(draw(generator, settings, 11, part).calls).toEqual(first.calls);
-        const w = first.spec.width * PX_PER_SQUARE;
-        const h = first.spec.height * PX_PER_SQUARE;
-        // Checked as one list, which is far quicker than an expectation per point.
-        const off = pathPoints(first.calls).filter(
-          (p) => p.x < -1 || p.x > w + 1 || p.y < -1 || p.y > h + 1,
+// The tables too, which the Furniture tab draws: every combination of theirs, rather than a spread of all furniture's.
+describe.each([...GENERATORS, TABLES].map((g) => [g.label, g] as const))(
+  'the %s generator',
+  (_, generator) => {
+    it('describes objects the server takes, for every choice of its options', () => {
+      for (const settings of combinations(generator)) {
+        const spec = generator.spec(settings);
+        expect(spec.name.length).toBeGreaterThan(0);
+        expect(spec.name.length).toBeLessThanOrEqual(50);
+        expect(spec.width).toBeGreaterThanOrEqual(0.1);
+        expect(spec.width).toBeLessThanOrEqual(50);
+        expect(spec.height).toBeGreaterThanOrEqual(0.1);
+        expect(spec.height).toBeLessThanOrEqual(50);
+        expect(spec.color).toMatch(/^#[0-9a-f]{6}$/);
+        expect(spec.opacity).toBeGreaterThanOrEqual(0.1);
+        expect(spec.opacity).toBeLessThanOrEqual(1);
+        if (spec.round) {
+          expect(spec.height).toBe(spec.width);
+        }
+        // Only a generator that draws a picture over the tokens says it has one.
+        expect(!spec.overhead || !!generator.drawOverhead).toBe(true);
+        expect(spec.visionLimit === null || (spec.visionLimit >= 0 && spec.visionLimit <= 10)).toBe(
+          true,
         );
-        expect(off).toEqual([]);
       }
-    }
-    // Every combination of a generator's options is drawn twice: some seconds on CI, slower still with coverage.
-  }, 60_000);
+    });
 
-  it('draws another design for another seed', () => {
-    const settings = { ...generator.defaults, effect: 'fog' };
-    expect(draw(generator, settings, 1).calls).not.toEqual(draw(generator, settings, 2).calls);
-  });
+    it('draws every choice of its options, each picture on its canvas, the same for the same seed', () => {
+      for (const settings of combinations(generator)) {
+        const parts = partsOf(generator, settings);
+        if (parts.length === 0) {
+          expect(draw(generator, settings, 11).calls).toEqual([]);
+          continue;
+        }
+        for (const part of parts) {
+          const first = draw(generator, settings, 11, part);
+          expect(first.calls.length).toBeGreaterThan(0);
+          expect(draw(generator, settings, 11, part).calls).toEqual(first.calls);
+          const w = first.spec.width * PX_PER_SQUARE;
+          const h = first.spec.height * PX_PER_SQUARE;
+          // Checked as one list, which is far quicker than an expectation per point.
+          const off = pathPoints(first.calls).filter(
+            (p) => p.x < -1 || p.x > w + 1 || p.y < -1 || p.y > h + 1,
+          );
+          expect(off).toEqual([]);
+        }
+      }
+      // Every combination of a generator's options is drawn twice: some seconds on CI, slower still with coverage.
+    }, 60_000);
 
-  it('keeps sizes within its bounds whatever is stored', () => {
-    const spec = generator.spec({ ...generator.defaults, size: 999, width: -3, height: 'x' });
-    // The smallest a generator makes: a stool of under a third of a square.
-    expect(spec.width).toBeGreaterThanOrEqual(0.3);
-    expect(spec.width).toBeLessThanOrEqual(30);
-    expect(spec.height).toBeLessThanOrEqual(30);
-  });
-});
+    it('draws another design for another seed', () => {
+      const settings = { ...generator.defaults, effect: 'fog' };
+      expect(draw(generator, settings, 1).calls).not.toEqual(draw(generator, settings, 2).calls);
+    });
+
+    it('keeps sizes within its bounds whatever is stored', () => {
+      const spec = generator.spec({ ...generator.defaults, size: 999, width: -3, height: 'x' });
+      // The smallest a generator makes: a stool of under a third of a square.
+      expect(spec.width).toBeGreaterThanOrEqual(0.3);
+      expect(spec.width).toBeLessThanOrEqual(30);
+      expect(spec.height).toBeLessThanOrEqual(30);
+    });
+  },
+);
 
 describe('effects', () => {
   it('makes darkness the board darkness: no picture, black, see-through, with the vision inside', () => {

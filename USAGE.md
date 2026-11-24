@@ -877,7 +877,7 @@ color: "#8b4513"
 ## Object generator
 
 The **Object generator** page (linked at the bottom of the front page, and from the Objects panel) makes map objects
-at random: trees (also grown with EZ-Tree's controls), stones, ponds, pools, tables, furniture, statues, buildings and effects. Anyone can use it, in a campaign or not; it draws in the browser and
+at random: trees (also grown with EZ-Tree's controls), stones, ponds, pools, furniture, statues, buildings and effects. Anyone can use it, in a campaign or not; it draws in the browser and
 stores nothing on the server. Its settings and the set being made are remembered in the browser. Its **About** button
 (top right) credits the open-source projects its trees, stones and leather are ported from, EZ-Tree, gl-rock and Material Maker
 (its Voronoi noise, after Inigo Quilez's).
@@ -928,28 +928,8 @@ stores nothing on the server. Its settings and the set being made are remembered
     from design to design), of small stones in courses, or of concrete cast in one piece; narrow, medium or wide;
     granite, sandstone, marble, basalt or red brick; clear or murky water, or dry; a fountain (a spout, tiered bowls
     or a statue); coins in the water.
-  - **Tables:** rectangular or round (its planks run any way, their width differing from design to design), the
-    wood, a cloth (made as the carpets are, without a fringe: the table's shape, a little smaller than its top, its
-    color and size coming with the design, always smooth, as worn as the table is messy, with a pattern half the time on a neat table
-    and hardly ever on a messy one); plates with food and cutlery on or beside them and mugs;
-    lighting: candles (from one to one a square), lanterns (one for every two squares) or a chandelier; and chairs
-    round it, outside its width and depth (the object grows to make room): wooden chairs drawn as the **Furniture**
-    tab's are, all alike, of the table's wood, their backs slats, spindles or solid as the design rolls, scuffed a
-    little the messier the table. **Messiness**, a second upright slider
-    beside the preview, goes freely from **Neat** to **Messy** (half way by default):
-    - Neat, everything is in order: a place setting at every chair (a plate at the edge, fork and knife, a full
-      mug), the same food on every plate or none, the lights in rows along the middle, the chandelier right over
-      it, the chairs all out (at a laid table) or all pushed in (at a bare one), light plates of one color, and
-      perhaps rounded corners.
-    - The messier, the more is moved, turned or put anywhere: more on the table than was laid, mugs drunk from
-      (at any level, most often nearly full or nearly empty, the rim's shadow across the drink showing how low it is),
-      each plate served its own way, bowls among the plates (past 0.2), plates darker and of more colors (past 0.4,
-      up to five), cloths darker (and none white past 0.3), square corners (from 0.2), benches in place of two or
-      three chairs (from half way, at rectangular tables), chairs knocked over (past half way) and even broken
-      (from 0.8: the back snapped off and pushed aside, as a chair nearly broken is), and stains on the top or its
-      cloth (past 0.4 a small risk, growing to four tables in five at the messiest; from one stain up to six, more the
-      messier; wine, grease, ale or soup, always darker than what they are on, under the dishes).
-  - **Furniture:** carpets, chairs and beds. Picking a **Kind** gives it a size of its own (a carpet three by five
+  - **Furniture:** picked by **Kind** (carpets, chairs, tables and beds) and, for chairs and beds, by **Type**, on a line
+    of their own; each kind keeps the type picked last. Picking one gives it a size of its own (a carpet three by five
     squares, a chair a little over half a square, a throne about one and a half by two, a bed one by two), to change
     from there. The preview
     shows at least five by five squares, so a chair is seen at its size; **Zoom ×2** shows it twice as close.
@@ -1008,7 +988,30 @@ stores nothing on the server. Its settings and the set being made are remembered
     edge, or both, in a color of their own. A rectangular one may have a **fringe** on its two short ends: many thin
     strands, each bent its own way, crossing one another, in a color of their own; the more worn the carpet, the more
     strands are missing and the more are broken short.
-    The kind, shape, width and length are above a line; every setting below it has a **lock** beside it, and
+    **Tables** are rectangular or round (a round one's planks run any way; the planks' width differs from design to
+    design), with a size of their own; the wood, a cloth (made as the carpets are, without a fringe: the table's shape, a little smaller than its top, its
+    color and size coming with the design, always smooth, as worn as the table is messy, with a pattern half the time on a neat table
+    and hardly ever on a messy one); plates with food and cutlery on or beside them and mugs;
+    lighting: candles (from one to one a square), lanterns (one for every two squares) or a chandelier; and chairs
+    round it, outside its width and depth (the object grows to make room): wooden chairs drawn as the **Chairs** are,
+    all alike, of the table's wood, their backs slats, spindles or solid as the design rolls, scuffed a
+    little the messier the table. **Messiness**, an upright slider
+    beside the preview, goes freely from **Neat** to **Messy** (half way by default):
+    - Neat, everything is in order: a place setting at every chair (a plate at the edge, fork and knife, a full
+      mug), the same food on every plate or none, the lights in rows along the middle, the chandelier right over
+      it, the chairs all out (at a laid table) or all pushed in (at a bare one), light plates of one color, and
+      perhaps rounded corners.
+    - The messier, the more is moved, turned or put anywhere: more on the table than was laid, mugs drunk from
+      (at any level, most often nearly full or nearly empty, the rim's shadow across the drink showing how low it is),
+      each plate served its own way, bowls among the plates (past 0.2), plates darker and of more colors (past 0.4,
+      up to five), cloths darker (and none white past 0.3), square corners (from 0.2), benches in place of two or
+      three chairs (from half way, at rectangular tables), chairs knocked over (past half way) and even broken
+      (from 0.8: the back snapped off and pushed aside, as a chair nearly broken is), and stains on the top or its
+      cloth (past 0.4 a small risk, growing to four tables in five at the messiest; from one stain up to six, more the
+      messier; wine, grease, ale or soup, always darker than what they are on, under the dishes).
+
+    The kind, type, shape and size (and how a carpet lies) are above a line; every setting below it has a **lock**
+    beside it, and
     **Randomize** (beside **New design**) picks every setting below the line at random, but the locked ones (the locks
     are remembered in the browser).
   - **Statues**, seen from above and facing down: figures standing up (a warrior with a sword, spear, mace or axe,

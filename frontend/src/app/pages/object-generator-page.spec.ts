@@ -3,7 +3,7 @@ import { provideRouter, withHashLocation } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ObjectRenderer } from '../objects/object-renderer';
 import { unzip } from '../../testing/zip';
-import { ObjectGeneratorPage } from './object-generator-page';
+import { migrated, ObjectGeneratorPage, Saved } from './object-generator-page';
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
 
@@ -115,7 +115,6 @@ describe('ObjectGeneratorPage', () => {
       expect(divider).not.toBeNull();
       const above = divider.previousElementSibling!;
       expect([...above.querySelectorAll('[name]')].map((c) => c.getAttribute('name'))).toEqual([
-        'kind',
         'shape',
         'width',
         'length',
@@ -135,6 +134,45 @@ describe('ObjectGeneratorPage', () => {
         ]),
       );
       expect(labels).not.toContain('Lock Width (squares)');
+    });
+
+    it('has the kind and type of furniture on a line of their own, above its shape and size', () => {
+      const { el, click, change } = render();
+      click('Furniture');
+      const lines = () => {
+        const all: (string | null)[][] = [];
+        for (
+          let line = el.querySelector('hr.divider')!.previousElementSibling;
+          line;
+          line = line.previousElementSibling
+        ) {
+          expect(line.className).toBe('settings');
+          all.unshift([...line.querySelectorAll('[name]')].map((c) => c.getAttribute('name')));
+        }
+        return all;
+      };
+      expect(lines()).toEqual([['kind'], ['shape', 'width', 'length', 'lies']]);
+      change('kind', 'chair');
+      expect(lines()).toEqual([
+        ['kind', 'chairType'],
+        ['width', 'length'],
+      ]);
+      change('chairType', 'stool');
+      expect(lines()).toEqual([
+        ['kind', 'chairType'],
+        ['shape', 'width', 'length'],
+      ]);
+      change('kind', 'table');
+      expect(lines()).toEqual([['kind'], ['shape', 'tableWidth', 'tableDepth']]);
+      change('kind', 'bed');
+      expect(lines()).toEqual([
+        ['kind', 'bedType'],
+        ['width', 'length'],
+      ]);
+      // A label of the types' own, and the type picked before when its kind is picked again.
+      expect(el.querySelector('[name="bedType"]')!.closest('label')!.textContent).toContain('Type');
+      change('kind', 'chair');
+      expect(el.querySelector<HTMLSelectElement>('[name="chairType"]')!.value).toBe('stool');
     });
 
     it('picks every open setting at random, keeping the locked ones and those above the line', () => {
@@ -194,7 +232,7 @@ describe('ObjectGeneratorPage', () => {
       const { el, click, change } = render();
       click('Furniture');
       // A framed bed grows by its fur's fold-over, a fifteenth of a square on each side: 1.1333… × 2.1333….
-      change('kind', 'singleBed');
+      change('kind', 'bed');
       change('fur', true);
       const size = el.querySelector('.preview')?.textContent ?? '';
       expect(size).toMatch(/\d × \d/);
@@ -351,7 +389,7 @@ describe('ObjectGeneratorPage', () => {
       const panel = el.querySelector('[role=tabpanel]')!;
       expect(panel.getAttribute('aria-labelledby')).toBe(tab(el, 'Trees').id);
       expect(tabs(el).every((t) => t.getAttribute('aria-controls') === panel.id)).toBe(true);
-      expect(tabs(el).map((t) => t.tabIndex)).toEqual([0, -1, -1, -1, -1, -1, -1, -1, -1, -1]);
+      expect(tabs(el).map((t) => t.tabIndex)).toEqual([0, -1, -1, -1, -1, -1, -1, -1, -1]);
       expect(panel.querySelector('[name="type"]')).not.toBeNull();
     });
 
@@ -539,10 +577,12 @@ describe('ObjectGeneratorPage', () => {
 
   describe('sliders of a generator', () => {
     it("shows the tables' messiness beside the preview, sliding freely from neat to messy", () => {
-      const { el, control, click } = render();
-      expect(control('messiness')).toBeNull();
-      click('Tables');
-      const mess = control<HTMLInputElement>('messiness')!;
+      const { el, control, click, change } = render();
+      expect(control('tableMessiness')).toBeNull();
+      click('Furniture');
+      expect(control('tableMessiness')).toBeNull();
+      change('kind', 'table');
+      const mess = control<HTMLInputElement>('tableMessiness')!;
       expect(mess.type).toBe('range');
       expect(mess.closest('.preview')).not.toBeNull();
       expect(mess.closest('.settings')).toBeNull();
@@ -558,25 +598,26 @@ describe('ObjectGeneratorPage', () => {
 
     it('draws and adds tables at the messiness chosen, and remembers it', () => {
       const first = render();
-      first.click('Tables');
-      first.change('messiness', '0.83');
+      first.click('Furniture');
+      first.change('kind', 'table');
+      first.change('tableMessiness', '0.83');
       const previewed = first.renderer.preview.mock.calls.at(-1) as unknown as [
         unknown,
         { settings: Record<string, unknown> },
       ];
-      expect(previewed[1].settings['messiness']).toBe(0.83);
+      expect(previewed[1].settings['tableMessiness']).toBe(0.83);
       first.click('Add to the set');
       const item = (
         first.fixture.componentInstance as unknown as {
           items: () => { settings: Record<string, unknown> }[];
         }
       ).items()[0];
-      expect(item.settings['messiness']).toBe(0.83);
+      expect(item.settings['tableMessiness']).toBe(0.83);
       TestBed.resetTestingModule();
 
       const again = render();
-      again.click('Tables');
-      expect(again.control<HTMLInputElement>('messiness')!.value).toBe('0.83');
+      again.click('Furniture');
+      expect(again.control<HTMLInputElement>('tableMessiness')!.value).toBe('0.83');
     });
   });
 
@@ -625,6 +666,89 @@ describe('ObjectGeneratorPage', () => {
     );
     expect(control<HTMLSelectElement>('liquid')?.value).toBe('lava');
     expect((rows()[0].querySelector('input') as HTMLInputElement).value).toBe('Lava pool');
+  });
+
+  describe('what was saved when tables had a tab, and every piece of furniture was a kind', () => {
+    const table = { shape: 'round', width: 4, messiness: 0.9, wood: 'pine' };
+    const old = (generator: string, settings: unknown) =>
+      ({
+        generator,
+        settings,
+        items: [
+          { id: '1', generator: 'table', settings: table, seed: 3, name: 'Round table' },
+          {
+            id: '2',
+            generator: 'furniture',
+            settings: { kind: 'throne' },
+            seed: 3,
+            name: 'Throne',
+          },
+          null,
+        ],
+      }) as unknown as Partial<Saved>;
+
+    it('opens as furniture, the chosen table as it was', () => {
+      localStorage.setItem(
+        'rrpg.objectGenerator',
+        JSON.stringify(old('table', { table, furniture: { kind: 'bunk', color: 'blue' } })),
+      );
+      const { el, control, rows, change, fixture } = render();
+      const tabs = [...el.querySelectorAll('[role="tab"]')].map((t) => t.textContent?.trim());
+      expect(tabs).toContain('Furniture');
+      expect(tabs).not.toContain('Tables');
+      expect(el.querySelector('[role="tab"][aria-selected="true"]')?.textContent?.trim()).toBe(
+        'Furniture',
+      );
+      const value = (name: string) => control<HTMLSelectElement>(name)?.value;
+      expect(value('kind')).toBe('table');
+      expect(value('shape')).toBe('round');
+      expect(value('tableWidth')).toBe('4');
+      expect(value('wood')).toBe('pine');
+      expect(value('tableMessiness')).toBe('0.9');
+      change('kind', 'bed');
+      expect(value('bedType')).toBe('bunk');
+      expect(value('color')).toBe('blue');
+
+      expect(rows().map((r) => r.querySelector('input')!.value)).toEqual(['Round table', 'Throne']);
+      expect(rows()[0].textContent).toContain('4 squares across');
+      rows()[1].querySelector<HTMLButtonElement>('.thumb')!.click();
+      fixture.detectChanges();
+      expect([value('kind'), value('chairType')]).toEqual(['chair', 'throne']);
+    });
+
+    it('keeps the piece of furniture that was being made, with the settings of the tables', () => {
+      const { settings, generator, items } = migrated(
+        old('furniture', { table, furniture: { kind: 'throne', shape: 'rectangle' } }),
+      );
+      expect(generator).toBe('furniture');
+      expect(settings).toEqual({
+        furniture: {
+          kind: 'chair',
+          chairType: 'throne',
+          shape: 'rectangle',
+          tableWidth: 4,
+          tableMessiness: 0.9,
+          wood: 'pine',
+        },
+      });
+      expect(items!.slice(0, 2).map((i) => i.settings)).toEqual([
+        { kind: 'table', shape: 'round', tableWidth: 4, tableMessiness: 0.9, wood: 'pine' },
+        { kind: 'chair', chairType: 'throne' },
+      ]);
+    });
+
+    it('opens on a table when the Tables tab was chosen with nothing changed on it', () => {
+      for (const settings of [undefined, {}, { tree: { type: 'pine' } }, 'not an object']) {
+        expect(migrated(old('table', settings)).settings?.furniture).toEqual({ kind: 'table' });
+      }
+    });
+
+    it('changes only once', () => {
+      for (const generator of ['table', 'furniture', 'tree']) {
+        const once = migrated(old(generator, { table, furniture: { kind: 'stool' } }));
+        expect(migrated(once)).toEqual(once);
+      }
+    });
   });
 
   it('shows the settings of a rock pattern unless the rock is plain', () => {

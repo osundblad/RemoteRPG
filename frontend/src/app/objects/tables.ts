@@ -17,7 +17,7 @@ import { Chair, drawChair as drawWoodenChair } from './chairs';
 
 /**
  * Wooden tables seen from above: planks with grain and knots, and perhaps a cloth, plates with food and cutlery, mugs,
- * lights, and chairs round it.
+ * lights, and chairs round it. One of the kinds on the Furniture tab (furniture.ts), which offers these settings.
  */
 
 export const WOODS: Record<string, { label: string; color: string }> = {

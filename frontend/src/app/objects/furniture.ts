@@ -1,5 +1,6 @@
 import {
   baseSpec,
+  Field,
   flag,
   numberSetting,
   ObjectGenerator,
@@ -10,6 +11,7 @@ import {
 } from './object-generator';
 import { Carpet, CarpetPattern, CLOTH, cornerFold, drawCarpet, LEATHERS } from './carpets';
 import { Chair, CHAIR_KINDS, ChairKind, drawChair, MATERIALS, paintChance, PAINTS } from './chairs';
+import { TABLES } from './tables';
 import { random } from './noise';
 import {
   Bed,
@@ -27,8 +29,9 @@ import {
 export * from './carpets';
 
 /**
- * Furniture seen from above, for maps, one kind at a time on the Furniture tab: carpets (carpets.ts), and chairs,
- * stools, high seats and thrones (chairs.ts), and beds, cots, pallets and bedrolls (beds.ts).
+ * Furniture seen from above, for maps, one piece at a time on the Furniture tab, by its kind and, for kinds with more
+ * than one, its type: carpets (carpets.ts), chairs (chairs, stools, high seats and thrones, chairs.ts), tables
+ * (tables.ts) and beds (beds, cots, pallets and bedrolls, beds.ts).
  */
 
 const CLOTH_OPTIONS = Object.entries(CLOTH).map(([value, c]) => ({ value, label: c.label }));
@@ -40,16 +43,33 @@ const LIES = [
   { value: 'heap', label: 'Thrown in a heap' },
 ];
 
+/** The kinds whose types are picked in a setting of their own (so each kind remembers its type), and the settings. */
+const TYPE_KEYS: Record<string, { key: string; first: string; types: Record<string, unknown> }> = {
+  chair: { key: 'chairType', first: 'chair', types: CHAIR_KINDS },
+  bed: { key: 'bedType', first: 'singleBed', types: BED_KINDS },
+};
+
 const kindOf = (s: Settings) => text(s, 'kind', 'carpet');
+/** The piece itself: the chair's or bed's type, or the kind where it has only one. */
+const typeOf = (s: Settings) => {
+  const kind = kindOf(s);
+  if (!Object.hasOwn(TYPE_KEYS, kind)) {
+    return kind;
+  }
+  const { key, first, types } = TYPE_KEYS[kind];
+  const type = text(s, key, first);
+  return Object.hasOwn(types, type) ? type : first;
+};
 const isCarpet = (s: Settings) => kindOf(s) === 'carpet';
-const isChair = (s: Settings) => kindOf(s) in CHAIR_KINDS;
-const isBed = (s: Settings) => kindOf(s) in BED_KINDS;
+const isChair = (s: Settings) => kindOf(s) === 'chair';
+const isTable = (s: Settings) => kindOf(s) === 'table';
+const isBed = (s: Settings) => kindOf(s) === 'bed';
 /** Whether a bed has a wooden frame: all but a straw pallet and a bedroll. */
-const isFramedBed = (s: Settings) => FRAMED.includes(kindOf(s) as BedKind);
+const isFramedBed = (s: Settings) => FRAMED.includes(typeOf(s) as BedKind);
 /** Whether a bed has pillows: all but a bedroll, whose roll is its pillow. */
-const hasPillows = (s: Settings) => isBed(s) && kindOf(s) !== 'bedroll';
-/** Whether the kind comes in a rectangular or a round shape: a carpet or a stool. */
-const hasShape = (s: Settings) => isCarpet(s) || kindOf(s) === 'stool';
+const hasPillows = (s: Settings) => isBed(s) && typeOf(s) !== 'bedroll';
+/** Whether the piece comes in a rectangular or a round shape: a carpet, a table or a stool. */
+const hasShape = (s: Settings) => isCarpet(s) || isTable(s) || typeOf(s) === 'stool';
 const isRound = (s: Settings) => hasShape(s) && text(s, 'shape', 'rectangle') === 'round';
 const isRect = (s: Settings) => isCarpet(s) && !isRound(s);
 /** The pattern chosen: a carpet's, or a bed's blanket's (which may be left to chance). */
@@ -66,14 +86,45 @@ const hasBorder = (s: Settings) => ['border', 'both'].includes(patternOf(s));
 const hasBand = (s: Settings) => ['band', 'both'].includes(patternOf(s));
 /** Whether a chair of the settings has cloth: a chair or stool with a cushion, a high seat or throne with a cover. */
 const hasCloth = (s: Settings) =>
-  ['chair', 'stool'].includes(kindOf(s))
+  ['chair', 'stool'].includes(typeOf(s))
     ? flag(s, 'cushion')
     : isChair(s) && text(s, 'cover', 'cushion') !== 'none';
 /** Whether a chair's cushion or cover is leather. */
 const isLeather = (s: Settings) => hasCloth(s) && text(s, 'upholstery', 'cloth') === 'leather';
 /** Whether a chair is of wood (or stone, or gilding): every kind of chair is. */
 const isWooden = (s: Settings) => isChair(s) || isFramedBed(s);
-const isGrand = (s: Settings) => ['highSeat', 'throne'].includes(kindOf(s));
+const isGrand = (s: Settings) => ['highSeat', 'throne'].includes(typeOf(s));
+
+/** The tables' settings that the other furniture has too, by other bounds, and what they are called here. */
+const TABLE_KEYS: Record<string, string> = {
+  width: 'tableWidth',
+  height: 'tableDepth',
+  messiness: 'tableMessiness',
+};
+/** What a setting of the tables is called here. */
+const tableKey = (key: string) => TABLE_KEYS[key] ?? key;
+
+/** The settings of the tables, as tables.ts takes them: its keys for those of the tables' settings there are. */
+export function tableOf(settings: Settings): Settings {
+  return Object.fromEntries(
+    Object.keys(TABLES.defaults)
+      .filter((key) => tableKey(key) in settings)
+      .map((key) => [key, settings[tableKey(key)]]),
+  );
+}
+
+/**
+ * The tables' own settings, shown for a table (its shape is the one the other furniture has): its size above the line,
+ * as the others' is.
+ */
+const TABLE_FIELDS: readonly Field[] = TABLES.fields
+  .filter((field) => field.key !== 'shape')
+  .map((field) => ({
+    ...field,
+    key: tableKey(field.key),
+    fixed: field.key === 'width' || field.key === 'height',
+    showIf: (s) => isTable(s) && (!field.showIf || field.showIf(tableOf(s))),
+  }));
 
 export const FURNITURE: ObjectGenerator = {
   id: 'furniture',
@@ -85,12 +136,32 @@ export const FURNITURE: ObjectGenerator = {
       key: 'kind',
       label: 'Kind',
       fixed: true,
+      leading: true,
       type: 'select',
       options: [
-        { value: 'carpet', label: 'Carpet' },
-        ...Object.entries(CHAIR_KINDS).map(([value, k]) => ({ value, label: k.label })),
-        ...Object.entries(BED_KINDS).map(([value, k]) => ({ value, label: k.label })),
+        { value: 'carpet', label: 'Carpets' },
+        { value: 'chair', label: 'Chairs' },
+        { value: 'table', label: 'Tables' },
+        { value: 'bed', label: 'Beds' },
       ],
+    },
+    {
+      key: 'chairType',
+      label: 'Type',
+      fixed: true,
+      leading: true,
+      type: 'select',
+      options: Object.entries(CHAIR_KINDS).map(([value, k]) => ({ value, label: k.label })),
+      showIf: isChair,
+    },
+    {
+      key: 'bedType',
+      label: 'Type',
+      fixed: true,
+      leading: true,
+      type: 'select',
+      options: Object.entries(BED_KINDS).map(([value, k]) => ({ value, label: k.label })),
+      showIf: isBed,
     },
     {
       key: 'shape',
@@ -112,6 +183,7 @@ export const FURNITURE: ObjectGenerator = {
       min: 0.3,
       max: 12,
       step: 0.1,
+      showIf: (s) => !isTable(s),
     },
     {
       key: 'length',
@@ -121,8 +193,9 @@ export const FURNITURE: ObjectGenerator = {
       min: 0.3,
       max: 12,
       step: 0.1,
-      showIf: (s) => !isRound(s),
+      showIf: (s) => !isTable(s) && !isRound(s),
     },
+    ...TABLE_FIELDS.filter((field) => field.fixed),
     {
       key: 'lies',
       label: 'Lies',
@@ -132,6 +205,7 @@ export const FURNITURE: ObjectGenerator = {
       options: LIES,
       showIf: isCarpet,
     },
+    ...TABLE_FIELDS.filter((field) => !field.fixed),
     {
       key: 'material',
       label: 'Material',
@@ -149,7 +223,7 @@ export const FURNITURE: ObjectGenerator = {
         { value: 'none', label: 'None' },
         ...Object.entries(PAINTS).map(([value, p]) => ({ value, label: p.label })),
       ],
-      showIf: (s) => ['chair', 'stool', 'highSeat'].includes(kindOf(s)) || isFramedBed(s),
+      showIf: (s) => ['chair', 'stool', 'highSeat'].includes(typeOf(s)) || isFramedBed(s),
     },
     {
       key: 'back',
@@ -160,13 +234,13 @@ export const FURNITURE: ObjectGenerator = {
         { value: 'spindles', label: 'Spindles' },
         { value: 'solid', label: 'Solid' },
       ],
-      showIf: (s) => kindOf(s) === 'chair',
+      showIf: (s) => typeOf(s) === 'chair',
     },
     {
       key: 'cushion',
       label: 'Cushion',
       type: 'checkbox',
-      showIf: (s) => ['chair', 'stool'].includes(kindOf(s)),
+      showIf: (s) => ['chair', 'stool'].includes(typeOf(s)),
     },
     {
       key: 'bend',
@@ -178,7 +252,7 @@ export const FURNITURE: ObjectGenerator = {
       max: 1,
       bottom: 'Straight',
       top: 'Curved',
-      showIf: (s) => kindOf(s) === 'chair' && text(s, 'back') === 'spindles',
+      showIf: (s) => typeOf(s) === 'chair' && text(s, 'back') === 'spindles',
     },
     {
       key: 'ornaments',
@@ -187,7 +261,7 @@ export const FURNITURE: ObjectGenerator = {
         'A solid back with dots or squares at its ends or middle; a high seat with a rosette and carved arms',
       type: 'checkbox',
       showIf: (s) =>
-        (kindOf(s) === 'chair' && text(s, 'back') === 'solid') || kindOf(s) === 'highSeat',
+        (typeOf(s) === 'chair' && text(s, 'back') === 'solid') || typeOf(s) === 'highSeat',
     },
     {
       key: 'cover',
@@ -212,13 +286,13 @@ export const FURNITURE: ObjectGenerator = {
         { value: 'one', label: 'One' },
         { value: 'two', label: 'Two' },
       ],
-      showIf: (s) => kindOf(s) === 'throne',
+      showIf: (s) => typeOf(s) === 'throne',
     },
     {
       key: 'trim',
       label: 'Gilded trim',
       type: 'checkbox',
-      showIf: (s) => ['highSeat', 'throne'].includes(kindOf(s)),
+      showIf: (s) => ['highSeat', 'throne'].includes(typeOf(s)),
     },
     {
       key: 'upholstery',
@@ -239,7 +313,7 @@ export const FURNITURE: ObjectGenerator = {
       options: CLOTH_OPTIONS,
       // A bed's is its blanket's, or a bedroll's roll's.
       showIf: (s) =>
-        isCarpet(s) || (hasCloth(s) && !isLeather(s)) || hasBlanket(s) || kindOf(s) === 'bedroll',
+        isCarpet(s) || (hasCloth(s) && !isLeather(s)) || hasBlanket(s) || typeOf(s) === 'bedroll',
     },
     {
       key: 'leatherColor',
@@ -393,7 +467,7 @@ export const FURNITURE: ObjectGenerator = {
       label: 'Canopy',
       title: 'A frame from post to post',
       type: 'checkbox',
-      showIf: (s) => kindOf(s) === 'fourPoster',
+      showIf: (s) => typeOf(s) === 'fourPoster',
     },
     {
       key: 'unevenness',
@@ -468,6 +542,11 @@ export const FURNITURE: ObjectGenerator = {
   ],
   defaults: {
     kind: 'carpet',
+    chairType: 'chair',
+    bedType: 'singleBed',
+    ...Object.fromEntries(
+      Object.entries(TABLES.defaults).map(([key, value]) => [tableKey(key), value]),
+    ),
     shape: 'rectangle',
     width: 3,
     length: 5,
@@ -507,26 +586,31 @@ export const FURNITURE: ObjectGenerator = {
     pile: 0,
   },
 
-  /** Picking a kind gives it its own size: a carpet of three by five squares, a chair of a little over half a square. */
+  /**
+   * Picking a kind or a type gives the piece its own size: a carpet of three by five squares, a chair of a little over
+   * half a square. (A table's size is its own, kept apart.)
+   */
   adjust(key: string, settings: Settings): Settings {
-    if (key !== 'kind') {
+    if (!['kind', 'chairType', 'bedType'].includes(key)) {
       return settings;
     }
-    const kind =
-      CHAIR_KINDS[kindOf(settings) as ChairKind] ?? BED_KINDS[kindOf(settings) as BedKind];
-    return kind
-      ? { ...settings, width: kind.width, length: kind.length }
+    const type = chairOrBed(settings);
+    return type
+      ? { ...settings, width: type.width, length: type.length }
       : { ...settings, width: 3, length: 5 };
   },
 
   spec(settings: Settings): ObjectSpec {
+    if (isTable(settings)) {
+      return TABLES.spec(tableOf(settings));
+    }
     const round = isRound(settings);
     const width = numberSetting(FURNITURE, 'width', settings);
     const length = round ? width : numberSetting(FURNITURE, 'length', settings);
-    const chair = CHAIR_KINDS[kindOf(settings) as ChairKind];
-    const bed = BED_KINDS[kindOf(settings) as BedKind];
+    const chair = isChair(settings) ? chairOrBed(settings) : undefined;
+    const bed = isBed(settings) ? chairOrBed(settings) : undefined;
     // A bed's picture grown round it for a fur reaching past it.
-    const pad = bed ? (bedPadOf(settings, kindOf(settings) as BedKind) * 2) / PX_PER_SQUARE : 0;
+    const pad = bed ? (bedPadOf(settings, typeOf(settings) as BedKind) * 2) / PX_PER_SQUARE : 0;
     return baseSpec({
       name: bed
         ? bed.name
@@ -551,6 +635,8 @@ export const FURNITURE: ObjectGenerator = {
   draw(ctx: CanvasRenderingContext2D, settings: Settings, seed: number): void {
     if (isChair(settings)) {
       drawChair(ctx, chairOf(settings, seed));
+    } else if (isTable(settings)) {
+      TABLES.draw(ctx, tableOf(settings), seed);
     } else if (isBed(settings)) {
       drawBed(ctx, bedOf(settings, seed));
     } else {
@@ -558,6 +644,36 @@ export const FURNITURE: ObjectGenerator = {
     }
   },
 };
+
+/** The chair's or bed's type, with its name and size; undefined for other kinds. */
+function chairOrBed(settings: Settings) {
+  return isChair(settings)
+    ? CHAIR_KINDS[typeOf(settings) as ChairKind]
+    : isBed(settings)
+      ? BED_KINDS[typeOf(settings) as BedKind]
+      : undefined;
+}
+
+/**
+ * Furniture settings saved when every piece was a kind ("throne", "bunk"): the piece is its kind's type now. Any other
+ * settings as they are.
+ */
+export function migratedFurniture(settings: Settings): Settings {
+  const piece = settings['kind'];
+  if (typeof piece !== 'string' || Object.hasOwn(TYPE_KEYS, piece)) {
+    return settings;
+  }
+  const found = Object.entries(TYPE_KEYS).find(([, own]) => Object.hasOwn(own.types, piece));
+  return found ? { ...settings, kind: found[0], [found[1].key]: piece } : settings;
+}
+
+/** The settings of a table saved when tables had a tab of their own, as furniture. */
+export function furnitureOfTable(settings: Settings): Settings {
+  return {
+    ...Object.fromEntries(Object.entries(settings).map(([key, value]) => [tableKey(key), value])),
+    kind: 'table',
+  };
+}
 
 /** How much a bed's picture is grown each way past it, in pixels, for its fur (see furPad). */
 function bedPadOf(settings: Settings, kind: BedKind): number {
@@ -617,7 +733,7 @@ export function carpetOf(settings: Settings, seed: number): Carpet {
  */
 export function chairOf(settings: Settings, seed: number): Chair {
   const n = (key: string) => numberSetting(FURNITURE, key, settings);
-  const kind = (kindOf(settings) in CHAIR_KINDS ? kindOf(settings) : 'chair') as ChairKind;
+  const kind = (typeOf(settings) in CHAIR_KINDS ? typeOf(settings) : 'chair') as ChairKind;
   const round = isRound(settings);
   const width = n('width') * PX_PER_SQUARE;
   const height = (round ? n('width') : n('length')) * PX_PER_SQUARE;
@@ -675,7 +791,7 @@ function paintOf(settings: Settings, seed: number, paintable: boolean): string |
 /** The bed the settings describe, with its seed: its fur's pelt comes with the design. */
 export function bedOf(settings: Settings, seed: number): Bed {
   const n = (key: string) => numberSetting(FURNITURE, key, settings);
-  const kind = (kindOf(settings) in BED_KINDS ? kindOf(settings) : 'singleBed') as BedKind;
+  const kind = (typeOf(settings) in BED_KINDS ? typeOf(settings) : 'singleBed') as BedKind;
   const materialKey = text(settings, 'material', 'oak');
   const material = MATERIALS[materialKey] ?? MATERIALS['oak'];
   const framed = FRAMED.includes(kind);

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { furniturePiece } from '../../testing/furniture-piece';
 import { recordingContext } from '../../testing/recording-context';
-import { channels, PX_PER_SQUARE, Settings } from './object-generator';
+import { channels, PX_PER_SQUARE, randomized, Settings } from './object-generator';
 import {
   Carpet,
   carpetBody,
@@ -14,16 +15,20 @@ import {
   foldWithin,
   fringeStrands,
   FURNITURE,
+  furnitureOfTable,
   heapBend,
   heapLayers,
   heapOf,
   heapStrands,
   heapTop,
   inside,
+  migratedFurniture,
   pastFold,
+  tableOf,
   turnedOver,
 } from './furniture';
 import { random } from './noise';
+import { TABLES } from './tables';
 
 const carpet = (more: Settings = {}, seed = 3): Carpet =>
   carpetOf({ ...FURNITURE.defaults, ...more }, seed);
@@ -103,13 +108,182 @@ describe('the Furniture generator', () => {
     expect(FURNITURE.randomizable).toBe(true);
     expect(FURNITURE.fields.filter((f) => f.fixed).map((f) => f.key)).toEqual([
       'kind',
+      'chairType',
+      'bedType',
       'shape',
       'width',
       'length',
+      'tableWidth',
+      'tableDepth',
       'lies',
     ]);
-    // All of them first, so the line falls after them.
-    expect(FURNITURE.fields.slice(0, 5).every((f) => f.fixed)).toBe(true);
+    // All of them first, so the line falls after them; the kind and its types before the rest.
+    expect(FURNITURE.fields.slice(0, 9).every((f) => f.fixed)).toBe(true);
+    expect(FURNITURE.fields.filter((f) => f.leading).map((f) => f.key)).toEqual([
+      'kind',
+      'chairType',
+      'bedType',
+    ]);
+    const picked = { ...FURNITURE.defaults, ...furniturePiece('throne'), tableWidth: 3 };
+    const next = randomized(FURNITURE, picked, new Set(), () => 0.999);
+    for (const { key } of FURNITURE.fields.filter((f) => f.fixed)) {
+      expect(next[key], key).toBe(picked[key as keyof typeof picked]);
+    }
+    expect(next['tableMessiness']).toBe(1);
+  });
+
+  it('is picked by kind, and by type where a kind has more than one', () => {
+    const labels = (key: string) => {
+      const field = FURNITURE.fields.find((f) => f.key === key);
+      return field?.type === 'select' ? field.options.map((o) => o.label) : [];
+    };
+    expect(labels('kind')).toEqual(['Carpets', 'Chairs', 'Tables', 'Beds']);
+    expect(labels('chairType')).toEqual(['Chair', 'Stool', 'High seat', 'Throne']);
+    expect(labels('bedType')).toEqual([
+      'Single bed',
+      'Double bed',
+      'Four-poster',
+      'Bunk bed',
+      'Cot',
+      'Straw pallet',
+      'Bedroll',
+    ]);
+    const types = (kind: string) =>
+      FURNITURE.fields
+        .filter((f) => f.label === 'Type' && f.showIf!({ ...FURNITURE.defaults, kind }))
+        .map((f) => f.key);
+    expect(types('carpet')).toEqual([]);
+    expect(types('chair')).toEqual(['chairType']);
+    expect(types('table')).toEqual([]);
+    expect(types('bed')).toEqual(['bedType']);
+  });
+
+  it('keeps the type of each kind, and gives the piece its size when its kind or type is picked', () => {
+    let s: Settings = { ...FURNITURE.defaults };
+    const pick = (key: string, value: string) => {
+      s = FURNITURE.adjust!(key, { ...s, [key]: value });
+      const { name, width, height } = FURNITURE.spec(s);
+      return [name, width, height];
+    };
+    expect(pick('kind', 'chair')).toEqual(['Chair', 0.6, 0.6]);
+    expect(pick('chairType', 'throne')).toEqual(['Throne', 1.6, 1.8]);
+    expect(pick('kind', 'bed')).toEqual(['Bed', 1, 2]);
+    expect(pick('bedType', 'bunk')).toEqual(['Bunk bed', 1.2, 2]);
+    expect(pick('kind', 'table')).toEqual(['Table', 2, 1]);
+    expect(pick('kind', 'chair')).toEqual(['Throne', 1.6, 1.8]);
+    expect(pick('kind', 'carpet')).toEqual(['Carpet', 3, 5]);
+    // A size changed stays when anything else is.
+    s = { ...s, width: 7 };
+    expect(pick('color', 'blue')).toEqual(['Carpet', 7, 5]);
+  });
+
+  it.each(['constructor', 'toString', 'sofa'])('draws something for a kind or type %s', (name) => {
+    for (const settings of [
+      { kind: name },
+      { kind: 'chair', chairType: name },
+      { kind: 'bed', bedType: name },
+    ]) {
+      const all: Settings = Object.assign({}, FURNITURE.defaults, settings);
+      const { ctx, calls } = recordingContext(5 * PX_PER_SQUARE, 5 * PX_PER_SQUARE);
+      FURNITURE.draw(ctx, all, 2);
+      expect(calls.length).toBeGreaterThan(0);
+      expect(['Carpet', 'Chair', 'Bed']).toContain(FURNITURE.spec(all).name);
+    }
+  });
+
+  describe('a table', () => {
+    const own = [
+      'tableWidth',
+      'tableDepth',
+      'wood',
+      'cloth',
+      'things',
+      'lighting',
+      'chairs',
+      'tableMessiness',
+    ];
+    const shown = (more: Settings) =>
+      FURNITURE.fields
+        .filter((f) => !f.showIf || f.showIf({ ...FURNITURE.defaults, ...more }))
+        .map((f) => f.key);
+
+    it('has the settings of the tables, with their limits, and none of the other furniture', () => {
+      expect(shown({ kind: 'table' })).toEqual(['kind', 'shape', ...own]);
+      expect(shown({ kind: 'table', shape: 'round' })).not.toContain('tableDepth');
+      for (const piece of ['carpet', 'throne', 'stool', 'fourPoster']) {
+        expect(shown(furniturePiece(piece)).filter((key) => own.includes(key))).toEqual([]);
+      }
+      expect(FURNITURE.fields.find((f) => f.key === 'tableWidth')).toMatchObject({
+        label: 'Width (squares)',
+        min: 0.5,
+        max: 8,
+        step: 0.5,
+      });
+      expect(FURNITURE.defaults).toMatchObject({ tableMessiness: 0.5, messiness: 0.2 });
+    });
+
+    it('is drawn as the tables are, the same design for the same seed', () => {
+      const table: Settings = {
+        ...TABLES.defaults,
+        shape: 'round',
+        width: 3,
+        wood: 'walnut',
+        cloth: true,
+        things: true,
+        lighting: 'candles',
+        chairs: true,
+        messiness: 0.7,
+      };
+      const settings = { ...FURNITURE.defaults, ...furnitureOfTable(table) };
+      expect(tableOf(settings)).toEqual(table);
+      const spec = TABLES.spec(table);
+      expect(FURNITURE.spec(settings)).toEqual(spec);
+      const drawn = (draw: typeof TABLES.draw, s: Settings) => {
+        const { ctx, calls } = recordingContext(
+          spec.width * PX_PER_SQUARE,
+          spec.height * PX_PER_SQUARE,
+        );
+        draw(ctx, s, 5);
+        return calls;
+      };
+      expect(drawn(FURNITURE.draw, settings)).toEqual(drawn(TABLES.draw, table));
+    });
+
+    it('comes as furniture from the settings of the tab the tables had', () => {
+      expect(
+        furnitureOfTable({ shape: 'round', width: 4, height: 2, messiness: 0.9, wood: 'pine' }),
+      ).toEqual({
+        kind: 'table',
+        shape: 'round',
+        tableWidth: 4,
+        tableDepth: 2,
+        tableMessiness: 0.9,
+        wood: 'pine',
+      });
+      // As tables without every setting were drawn: by their defaults.
+      expect(tableOf(furnitureOfTable({ width: 4 }))).toEqual({ width: 4 });
+    });
+  });
+
+  it('comes from settings saved when every piece was a kind', () => {
+    expect(migratedFurniture({ kind: 'throne', width: 2 })).toEqual({
+      kind: 'chair',
+      chairType: 'throne',
+      width: 2,
+    });
+    expect(migratedFurniture({ kind: 'bunk' })).toEqual({ kind: 'bed', bedType: 'bunk' });
+    // Those whose kind is one still, and any others, as they are.
+    for (const settings of [
+      { kind: 'chair' },
+      { kind: 'bed', bedType: 'cot' },
+      { kind: 'carpet' },
+      { kind: 'table' },
+      { kind: 'constructor' },
+      { kind: 3 },
+      {},
+    ] as Settings[]) {
+      expect(migratedFurniture(settings)).toEqual(settings);
+    }
   });
 
   it('draws its shape where it cannot draw pixel by pixel', () => {
@@ -926,7 +1100,7 @@ describe('a messy cloth', () => {
       expect(FURNITURE.defaults['pile']).toBe(0);
       const shown = (kind: string, more: Settings = {}) => {
         const field = FURNITURE.fields.find((f) => f.key === 'pile')!;
-        return field.showIf!({ ...FURNITURE.defaults, kind, ...more });
+        return field.showIf!({ ...FURNITURE.defaults, ...furniturePiece(kind), ...more });
       };
       expect(shown('carpet')).toBe(true);
       expect(shown('doubleBed')).toBe(true);

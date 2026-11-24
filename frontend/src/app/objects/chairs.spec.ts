@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { furniturePiece } from '../../testing/furniture-piece';
 import { recordingContext } from '../../testing/recording-context';
 import {
   arcBack,
@@ -21,16 +22,16 @@ import { PX_PER_SQUARE, Settings } from './object-generator';
 
 const SEEDS = Array.from({ length: 200 }, (_, i) => i * 7919 + 1);
 
-/** The settings of a chair of the kind, sized as picking the kind sizes it. */
+/** The settings of a chair of the type, sized as picking the type sizes it. */
 const settingsOf = (kind: ChairKind, more: Settings = {}): Settings => ({
-  ...FURNITURE.adjust!('kind', { ...FURNITURE.defaults, kind }),
+  ...FURNITURE.adjust!('chairType', { ...FURNITURE.defaults, ...furniturePiece(kind) }),
   ...more,
 });
 const chair = (kind: ChairKind, more: Settings = {}, seed = 3): Chair =>
   chairOf(settingsOf(kind, more), seed);
 
 describe('chairs', () => {
-  it('come in four kinds, each sized to fit when picked', () => {
+  it('come in four types, each sized to fit when picked', () => {
     expect(Object.keys(CHAIR_KINDS)).toEqual(['chair', 'stool', 'highSeat', 'throne']);
     for (const [kind, k] of Object.entries(CHAIR_KINDS)) {
       const spec = FURNITURE.spec(settingsOf(kind as ChairKind));
@@ -70,7 +71,9 @@ describe('chairs', () => {
   it("upholsters a cushion or a seat's cover in cloth or in leather, of leather's own colors", () => {
     const shown = (kind: string, more: Settings = {}) =>
       FURNITURE.fields
-        .filter((f) => !f.showIf || f.showIf({ ...FURNITURE.defaults, kind, ...more }))
+        .filter(
+          (f) => !f.showIf || f.showIf({ ...FURNITURE.defaults, ...furniturePiece(kind), ...more }),
+        )
         .map((f) => f.key);
     expect(shown('chair')).not.toContain('upholstery');
     expect(shown('chair', { cushion: true })).toEqual(
@@ -106,7 +109,9 @@ describe('chairs', () => {
   it('shows the settings each kind has', () => {
     const shown = (kind: string, more: Settings = {}) =>
       FURNITURE.fields
-        .filter((f) => !f.showIf || f.showIf({ ...FURNITURE.defaults, kind, ...more }))
+        .filter(
+          (f) => !f.showIf || f.showIf({ ...FURNITURE.defaults, ...furniturePiece(kind), ...more }),
+        )
         .map((f) => f.key);
     expect(shown('chair')).toEqual(
       expect.arrayContaining(['material', 'paint', 'back', 'cushion', 'wear']),
@@ -126,10 +131,6 @@ describe('chairs', () => {
     expect(shown('throne')).toEqual(expect.arrayContaining(['cover', 'steps']));
     expect(shown('throne')).not.toContain('ornaments');
     expect(shown('highSeat', { cover: 'none' })).not.toContain('color');
-    const kinds = FURNITURE.fields.find((f) => f.key === 'kind');
-    expect(kinds?.type === 'select' ? kinds.options.map((o) => o.value) : []).toEqual(
-      expect.arrayContaining(['carpet', 'chair', 'stool', 'highSeat', 'throne']),
-    );
   });
 
   it('are painted half the time when neat, falling off exponentially to one in ten when broken', () => {

@@ -11,7 +11,6 @@ import { BUILDINGS } from './buildings';
 import { PONDS } from './ponds';
 import { STATUES } from './statues';
 import { STONE_POOLS } from './stone-pools';
-import { TABLES } from './tables';
 import { FURNITURE } from './furniture';
 import { TREES } from './trees';
 import { EZ_TREES } from './ez-trees';
@@ -25,7 +24,6 @@ export const GENERATORS: readonly ObjectGenerator[] = [
   STONES,
   PONDS,
   STONE_POOLS,
-  TABLES,
   FURNITURE,
   STATUES,
   BUILDINGS,

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { furniturePiece } from '../../testing/furniture-piece';
 import { recordingContext } from '../../testing/recording-context';
 import {
   Bed,
@@ -24,9 +25,9 @@ import { PX_PER_SQUARE, Settings } from './object-generator';
 
 const SEEDS = Array.from({ length: 60 }, (_, i) => i * 7919 + 1);
 
-/** The settings of a bed of the kind, sized as picking the kind sizes it. */
+/** The settings of a bed of the type, sized as picking the type sizes it. */
 const settingsOf = (kind: BedKind, more: Settings = {}): Settings => ({
-  ...FURNITURE.adjust!('kind', { ...FURNITURE.defaults, kind }),
+  ...FURNITURE.adjust!('bedType', { ...FURNITURE.defaults, ...furniturePiece(kind) }),
   ...more,
 });
 const bed = (kind: BedKind, more: Settings = {}, seed = 3): Bed =>
@@ -35,7 +36,7 @@ const bed = (kind: BedKind, more: Settings = {}, seed = 3): Bed =>
 const ofFur = (p: Part) => p.outline === 'pelt' || p.material === 'fur';
 
 describe('beds', () => {
-  it('come in seven kinds, each sized to fit when picked', () => {
+  it('come in seven types, each sized to fit when picked', () => {
     expect(Object.keys(BED_KINDS)).toEqual([
       'singleBed',
       'doubleBed',
@@ -81,7 +82,9 @@ describe('beds', () => {
   it('shows the settings each kind has', () => {
     const shown = (kind: string, more: Settings = {}) =>
       FURNITURE.fields
-        .filter((f) => !f.showIf || f.showIf({ ...FURNITURE.defaults, kind, ...more }))
+        .filter(
+          (f) => !f.showIf || f.showIf({ ...FURNITURE.defaults, ...furniturePiece(kind), ...more }),
+        )
         .map((f) => f.key);
     expect(shown('doubleBed')).toEqual(
       expect.arrayContaining([
@@ -151,7 +154,9 @@ describe('beds', () => {
     });
     const shown = (kind: string, more: Settings = {}) =>
       FURNITURE.fields
-        .filter((f) => !f.showIf || f.showIf({ ...FURNITURE.defaults, kind, ...more }))
+        .filter(
+          (f) => !f.showIf || f.showIf({ ...FURNITURE.defaults, ...furniturePiece(kind), ...more }),
+        )
         .map((f) => f.key);
     const bare = shown('doubleBed', { blanketPattern: 'none' });
     for (const key of ['color', 'sheet', 'patternColor', 'borderWidth', 'bandInset', 'bandWidth']) {
