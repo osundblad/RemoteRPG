@@ -454,7 +454,7 @@ describe('ObjectGeneratorPage', () => {
       const panel = el.querySelector('[role=tabpanel]')!;
       expect(panel.getAttribute('aria-labelledby')).toBe(tab(el, 'Trees').id);
       expect(tabs(el).every((t) => t.getAttribute('aria-controls') === panel.id)).toBe(true);
-      expect(tabs(el).map((t) => t.tabIndex)).toEqual([0, -1, -1, -1, -1, -1, -1, -1, -1]);
+      expect(tabs(el).map((t) => t.tabIndex)).toEqual([0, -1, -1, -1, -1, -1, -1, -1, -1, -1]);
       expect(panel.querySelector('[name="type"]')).not.toBeNull();
     });
 
@@ -480,11 +480,11 @@ describe('ObjectGeneratorPage', () => {
       expect(control('liquid')).not.toBeNull();
 
       press('End');
-      expect(selected(el)).toBe('Effects');
+      expect(selected(el)).toBe('Misc');
       press('ArrowRight');
       expect(selected(el)).toBe('Trees');
       press('ArrowLeft');
-      expect(selected(el)).toBe('Effects');
+      expect(selected(el)).toBe('Misc');
       press('Home');
       expect(selected(el)).toBe('Trees');
       expect(document.activeElement).toBe(tab(el, 'Trees'));
@@ -501,7 +501,7 @@ describe('ObjectGeneratorPage', () => {
       first.fixture.detectChanges();
       TestBed.resetTestingModule();
 
-      expect(selected(render().el)).toBe('Effects');
+      expect(selected(render().el)).toBe('Misc');
     });
   });
 
@@ -814,6 +814,30 @@ describe('ObjectGeneratorPage', () => {
         expect(migrated(once)).toEqual(once);
       }
     });
+  });
+
+  it('makes odds and ends on the Misc tab, each kind with its settings', () => {
+    const { click, control, change, rows } = render();
+    click('Misc');
+    expect(control('barrelState')).not.toBeNull();
+    expect(control('hoops')).not.toBeNull();
+
+    change('kind', 'chest');
+    expect(control('hoops')).toBeNull();
+    expect(control('contents')).toBeNull();
+    change('chestState', 'open');
+    expect(control('contents')).not.toBeNull();
+
+    change('kind', 'firewood');
+    expect(control('rows')).not.toBeNull();
+    change('form', 'pile');
+    expect(control('rows')).toBeNull();
+    expect(control('pileSize')).not.toBeNull();
+
+    change('kind', 'sack');
+    expect(control('sackColor')).not.toBeNull();
+    click('Add to the set');
+    expect((rows()[0].querySelector('input') as HTMLInputElement).value).toBe('Sacks');
   });
 
   it('shows the settings of a rock pattern unless the rock is plain', () => {

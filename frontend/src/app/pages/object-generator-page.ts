@@ -200,7 +200,7 @@ export function usable(saved: Partial<Saved>): Partial<Saved> {
 
 /**
  * Makes map objects at random, standing on its own like the random tables (anyone may use it; nothing is stored on
- * the server): trees, ponds, pools, furniture, statues, buildings and effects, each with its settings and a design that "New design" rolls again.
+ * the server): trees, ponds, pools, furniture, statues, buildings, effects and odds and ends (barrels, chests, firewood, sacks), each with its settings and a design that "New design" rolls again.
  * The objects collected in the set download as a zip, which a GM imports onto a map in the Objects panel; a GM whose
  * tab is in a campaign adds them straight to the map shown on the board.
  */
@@ -223,7 +223,7 @@ export function usable(saved: Partial<Saved>): Partial<Saved> {
     <main class="page">
       <app-page-header
         heading="Object generator"
-        subtitle="Trees, stones, ponds, pools, furniture, statues, buildings and effects for your maps, made at random. Download them as a zip and import it in a campaign's Objects panel."
+        subtitle="Trees, stones, ponds, pools, furniture, statues, buildings, effects and barrels, chests, firewood and sacks for your maps, made at random. Download them as a zip and import it in a campaign's Objects panel."
       >
         <button type="button" class="about" (click)="aboutOpen.set(true)">About</button>
       </app-page-header>

@@ -824,8 +824,8 @@ export function woodPixels(
 /** Wood textures already made, by what they were made from. */
 const textures = new Map<string, OffscreenCanvas>();
 
-/** The chair's wood as a picture the size of the chair's, its grain along x or y; null with no offscreen canvas. */
-function woodTexture(c: PartLook, along: 'x' | 'y'): OffscreenCanvas | null {
+/** The piece's wood as a picture of its size, its grain along x or y; null with no offscreen canvas. */
+export function woodTexture(c: PartLook, along: 'x' | 'y'): OffscreenCanvas | null {
   if (typeof OffscreenCanvas === 'undefined') {
     return null;
   }

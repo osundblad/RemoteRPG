@@ -116,7 +116,8 @@ export type GeneratorId =
   | 'furniture'
   | 'statue'
   | 'building'
-  | 'effect';
+  | 'effect'
+  | 'misc';
 
 export interface ObjectGenerator {
   id: GeneratorId;

@@ -12,6 +12,7 @@ import { PONDS } from './ponds';
 import { STATUES } from './statues';
 import { STONE_POOLS } from './stone-pools';
 import { FURNITURE } from './furniture';
+import { MISC } from './misc';
 import { TREES } from './trees';
 import { EZ_TREES } from './ez-trees';
 import { STONES } from './stones';
@@ -28,6 +29,7 @@ export const GENERATORS: readonly ObjectGenerator[] = [
   STATUES,
   BUILDINGS,
   EFFECT_GENERATOR,
+  MISC,
 ];
 
 export function generatorOf(id: GeneratorId): ObjectGenerator {

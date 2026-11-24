@@ -878,7 +878,7 @@ color: "#8b4513"
 ## Object generator
 
 The **Object generator** page (linked at the bottom of the front page, and from the Objects panel) makes map objects
-at random: trees (also grown with EZ-Tree's controls), stones, ponds, pools, furniture, statues, buildings and effects. Anyone can use it, in a campaign or not; it draws in the browser and
+at random: trees (also grown with EZ-Tree's controls), stones, ponds, pools, furniture, statues, buildings, effects, and barrels, chests, firewood and sacks. Anyone can use it, in a campaign or not; it draws in the browser and
 stores nothing on the server. Its settings and the set being made are remembered in the browser. Its **About** button
 (top right) credits the open-source projects its trees, stones and leather are ported from, EZ-Tree, gl-rock and Material Maker
 (its Voronoi noise, after Inigo Quilez's).
@@ -1079,6 +1079,14 @@ stores nothing on the server. Its settings and the set being made are remembered
     ragged edges and the rafters, purlins and ridge beam showing, some snapped, and its walls broken, with rubble).
   - **Effects:** darkness (the board's own [darkness](#the-objects-panel), with how far the PCs see into it), fog,
     smoke, poison gas or fire.
+  - **Misc:** what lies about in store rooms, cellars and camps, its **Kind** on top: **Barrels**, one to six together,
+    standing, on the side, broken or **Mixed** (most standing, some fallen, one broken now and then), of a wood and with
+    iron, brass or willow hoops; **Chests**, closed, open (the lid standing back) or broken (the lid off, boards split),
+    with a flat or domed lid, paint, fittings and a lock, an open or broken one empty or with coins and treasure, cloth
+    or odds and ends (left to chance, the contents come with the design); **Firewood**, a neat stack in one to three
+    rows or a round pile, higher and denser towards its middle, of birch, oak, pine or a mix, split or round; **Sacks**,
+    one to twelve, stacked in layers, neat to messy. **Randomize** and the locks work as for Furniture: what is made, and
+    its size, stays.
 - **New design** draws the same settings differently; each object comes out different (shapes are made with noise,
   so they look hand-drawn rather than regular). **Add to the set** adds the object shown, and rolls a new design for
   the next.
