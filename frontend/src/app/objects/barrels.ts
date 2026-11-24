@@ -10,6 +10,7 @@ import {
   strokeBand,
   Wood,
   woodColor,
+  wornWood,
 } from './wood-pieces';
 
 /**
@@ -185,7 +186,7 @@ export function drawBarrels(
   hoop: string,
 ): void {
   for (const barrel of barrels) {
-    const own = { ...wood, seed: barrel.seed };
+    const own = { ...wornWood(wood), seed: barrel.seed };
     if (barrel.state === 'standing') {
       drawStanding(ctx, barrel, d, own, hoop);
     } else if (barrel.state === 'side') {

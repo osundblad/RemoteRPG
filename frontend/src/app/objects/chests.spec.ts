@@ -10,10 +10,10 @@ import {
   CONTENTS,
   contentsOf,
   drawChest,
-  wornWood,
 } from './chests';
 import { woodPixels } from './chairs';
 import { channels } from './object-generator';
+import { wornWood } from './wood-pieces';
 
 const STATES = Object.keys(CHEST_STATES) as ChestState[];
 const ALL = Object.keys(CONTENTS) as Contents[];

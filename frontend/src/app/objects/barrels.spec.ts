@@ -6,8 +6,11 @@ import {
   barrelLayout,
   barrelsSize,
   barrelStates,
+  drawBarrels,
   MAX_BARRELS,
 } from './barrels';
+import { recordingContext } from '../../testing/recording-context';
+import { wornColor } from './worn-wood';
 import { random } from './noise';
 
 const D = 100;
@@ -85,5 +88,25 @@ describe('a group of barrels', () => {
       }
     }
     expect(broken).toBeGreaterThan(20);
+  });
+});
+
+describe('a worn barrel', () => {
+  it.each(['standing', 'side', 'broken'] as BarrelGroup[])('is drawn darker: %s', (group) => {
+    const fills = (wear: number) => {
+      const size = barrelsSize(group, 1);
+      const { ctx, calls } = recordingContext(size.w * D, size.h * D);
+      const wood = { color: '#a8743f', paint: null, wear, seed: 2 };
+      drawBarrels(ctx, barrelLayout(group, 1, D, 2), D, wood, '#4b4d51');
+      return calls.filter((c) => c.name === 'set fillStyle').map((c) => c.args[0]);
+    };
+    const changed = fills(0).filter((fill, i) => fills(1)[i] !== fill);
+    expect(changed.length).toBeGreaterThan(0);
+    expect(fills(0)).toEqual(fills(0));
+    if (group !== 'broken') {
+      expect(fills(0)).toContain('#a8743f');
+      expect(fills(1)).toContain(wornColor('#a8743f', 1));
+    }
+    expect(fills(1)).not.toContain('#a8743f');
   });
 });

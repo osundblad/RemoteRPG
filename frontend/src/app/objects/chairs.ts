@@ -2,8 +2,10 @@ import { Carpet, CarpetPattern, drawCarpet, Fold } from './carpets';
 import { between, hash, perlin, random, Random } from './noise';
 import { channels, rgba, shade } from './object-generator';
 import { drawStuffed, Stuffed } from './pillows';
+import { seatDecoration } from './seat-decoration';
 import { softInk, withCastShadow } from './realism';
 import { Point } from './shapes';
+import { BARED, grimeAt, wornColor } from './worn-wood';
 
 /**
  * Chairs seen from above, for maps: a wooden chair, a stool, a high seat (a lord's chair at the table) and a throne.
@@ -79,8 +81,8 @@ export interface PartLook {
   trim: boolean;
   wear: number;
   seed: number;
-  /** Whether its wood darkens with wear, grimy from use, rather than being rubbed paler. */
-  grimy?: boolean;
+  /** How dark and grimy it is, from 0 to 1, when that is not as its wear is. */
+  grime?: number;
   /** Whether its cloth parts (a chair's cushion, a seat's cover) are leather rather than cloth. */
   leather?: boolean;
 }
@@ -114,6 +116,8 @@ export interface Chair extends PartLook {
   trim: boolean;
   /** Ornaments: on a solid back's rail, or a high seat's back and the backs of its arms. */
   ornaments: boolean;
+  /** How decorated a high seat or throne is, from 0 (plain) to 1 (kitschy); see seat-decoration.ts. */
+  decoration?: number;
   /** How many steps lead up to a throne (0 to 2). */
   steps: number;
   /** From neat (0) to broken (1). */
@@ -129,8 +133,12 @@ export type Shape =
   | { type: 'ellipse'; x: number; y: number; rx: number; ry: number }
   | { type: 'poly'; points: Point[] };
 
-/** An ornament's design: a dot, a square, a diamond, or a rosette of petals round a boss. */
-export type Ornament = 'dot' | 'square' | 'diamond' | 'rosette';
+/**
+ * An ornament's design: a dot, a square, a diamond, a rosette of petals round a boss, a carved scroll, a cut gem, a heart
+ * or a crown.
+ */
+export type Ornament =
+  'dot' | 'square' | 'diamond' | 'rosette' | 'scroll' | 'gem' | 'heart' | 'crown';
 
 /**
  * A part of a chair: its shape, what it is made of, how high it lies, which way its grain runs, the group it moves with
@@ -162,8 +170,9 @@ export interface Part {
   /** For cloth: its color, how much it swells, and whether it is a cloth lying flat rather than a cushion. */
   cloth?: string;
   puff?: number;
-  /** An ornament's design. */
+  /** An ornament's design, and its color when it is not the piece's own (a gem's, a pearl's, gilding). */
   ornament?: Ornament;
+  tint?: string;
   /** For cloth: a pattern of its own (a blanket's), how rumpled and frayed it is, its grain, and a fringe's color. */
   pattern?: {
     pattern: CarpetPattern;
@@ -190,6 +199,8 @@ export interface Part {
   pile?: number;
   /** For straw and fur: its straws or hairs, each from a point to a point, bent at another on the way now and then. */
   strands?: Strand[];
+  /** What is left of a part broken off: no gilded line follows its splinters. */
+  splintered?: boolean;
   /** Moved and turned about {@code pivot}, as a broken part lies. */
   move?: { dx: number; dy: number; turn: number; pivot: Point };
   /**
@@ -629,7 +640,27 @@ function highSeat(c: Chair, b: Box, rand: Random): Part[] {
       parts.push(ornament(x, Y + 0.28 * H, side, sideDesign, 3, `arm${i}`));
     }
   }
-  return parts;
+  const layout = {
+    u,
+    left: X,
+    right: X + W,
+    back: {
+      left: X + 0.17 * W,
+      right: X + 0.83 * W,
+      rear: Y + 0.05 * H,
+      front: Y + 0.22 * H,
+    },
+    arms: [0.06, 0.84].map((x) => ({
+      x: X + x * W,
+      w: 0.1 * W,
+      rear: Y + 0.22 * H,
+      front: Y + 0.84 * H,
+    })),
+    finials: [0.1, 0.9].map((x) => ({ x: X + x * W, y: Y + 0.135 * H, r: 0.08 * u })),
+    middleTaken: c.ornaments,
+    sidesTaken: c.ornaments,
+  };
+  return [...parts, ...seatDecoration(layout, c.decoration ?? 0, c.seed)];
 }
 
 /**
@@ -705,7 +736,185 @@ function throne(c: Chair, W: number, H: number, rand: Random): Part[] {
     ...cloth(circle(X + 0.5 * TW, Y + 0.15 * TH, 0.05 * u), 'finial', 4.5, c.cloth, 1),
     group: 'back',
   });
-  return parts;
+  const layout = {
+    u,
+    left: X,
+    right: X + TW,
+    back: {
+      left: X + 0.16 * TW,
+      right: X + 0.84 * TW,
+      rear: Y + 0.09 * TH,
+      front: Y + 0.23 * TH,
+    },
+    arms: [0.03, 0.83].map((x) => ({
+      x: X + x * TW,
+      w: 0.14 * TW,
+      rear: Y + 0.24 * TH,
+      front: Y + 0.88 * TH,
+    })),
+    finials: [0.08, 0.92].map((x) => ({ x: X + x * TW, y: Y + 0.16 * TH, r: 0.07 * u })),
+    middleTaken: true,
+    sidesTaken: false,
+  };
+  return [...parts, ...seatDecoration(layout, c.decoration ?? 0, c.seed)];
+}
+
+/** What may have become of a seat's back, of an arm, and of a knob. */
+type BackDamage = 'whole' | 'askew' | 'off';
+type ArmDamage = 'whole' | 'askew' | 'off' | 'missing';
+type KnobDamage = 'whole' | 'off' | 'missing';
+
+/** One of the fates, each as likely as its weight says. */
+function fate<T extends string>(rand: Random, weights: Record<T, number>): T {
+  const all = Object.entries(weights) as [T, number][];
+  let left = rand() * all.reduce((sum, [, weight]) => sum + weight, 0);
+  for (const [name, weight] of all) {
+    left -= weight;
+    if (left < 0) {
+      return name;
+    }
+  }
+  return all[0][0];
+}
+
+/**
+ * A high seat or throne nearly broken, each its own way: its back pushed askew or fallen off behind it, or still in
+ * place; each arm whole, snapped and turned, fallen off beside the seat, or gone but for a splintered stub; each knob in
+ * place, rolled away, or gone, its peg left; what covers the seat pushed aside.
+ */
+function brokenSeat(parts: Part[], rand: Random, u: number): Part[] {
+  const knobs = parts.filter((p) => p.material === 'knob');
+  let back: BackDamage;
+  let arms: ArmDamage[];
+  let lost: KnobDamage[];
+  do {
+    back = fate(rand, { whole: 45, askew: 35, off: 20 });
+    arms = [0, 1].map(() => fate(rand, { whole: 38, askew: 22, off: 22, missing: 18 }));
+    lost = knobs.map(() => fate(rand, { whole: 58, off: 18, missing: 24 }));
+    // Nearly broken: at least two things wrong, and not only with its knobs.
+  } while (
+    [back, ...arms, ...lost].filter((d) => d !== 'whole').length < 2 ||
+    [back, ...arms].every((d) => d === 'whole')
+  );
+  const firstOf = (group: string) => parts.find((p) => p.group === group)!;
+  const pivotOf = (group: string) => middleOf(firstOf(group).shape);
+  const side = rand() < 0.5 ? -1 : 1;
+  const moves: Record<string, Part['move']> = {};
+  if (back !== 'whole') {
+    moves['back'] = {
+      dx: side * u * (back === 'off' ? between(rand, 0, 0.1) : 0.05),
+      dy: back === 'off' ? -u * between(rand, 0.09, 0.14) : u * 0.02,
+      turn: side * between(rand, back === 'off' ? 0.05 : 0.1, back === 'off' ? 0.2 : 0.3),
+      pivot: pivotOf('back'),
+    };
+  }
+  const stubs: Record<string, Part> = {};
+  arms.forEach((damage, i) => {
+    const group = `arm${i}`;
+    const sign = i ? 1 : -1;
+    if (damage === 'askew') {
+      moves[group] = {
+        dx: sign * u * 0.02,
+        dy: u * 0.04,
+        turn: sign * between(rand, 0.2, 0.45),
+        pivot: pivotOf(group),
+      };
+    } else if (damage === 'off') {
+      moves[group] = {
+        dx: sign * u * between(rand, 0.09, 0.13),
+        dy: u * between(rand, 0, 0.05),
+        turn: between(rand, -0.2, 0.2),
+        pivot: pivotOf(group),
+      };
+    } else if (damage === 'missing') {
+      stubs[group] = stubOf(firstOf(group), rand);
+    }
+  });
+  const within = (part: Part, stub: Part) => {
+    const box = boxOf(stub.shape);
+    const m = middleOf(part.shape);
+    return m.y <= box.y + box.h - boxOf(part.shape).h / 2;
+  };
+  return parts.flatMap((part): Part[] => {
+    const group = part.group ?? '';
+    const gone = stubs[group];
+    const knobAt = knobs.indexOf(part);
+    if (knobAt >= 0 && lost[knobAt] === 'off') {
+      // Rolled away: what it was on no longer carries it.
+      const away = group === 'back' ? -1 : 1;
+      return [
+        {
+          ...part,
+          level: 0.5,
+          move: {
+            dx: between(rand, -1, 1) * u * 0.1,
+            dy: away * u * between(rand, 0.06, 0.13),
+            turn: 0,
+            pivot: middleOf(part.shape),
+          },
+        },
+      ];
+    }
+    if (gone) {
+      return part === firstOf(group)
+        ? [gone]
+        : part.role === 'ornament' && within(part, gone)
+          ? [part]
+          : [];
+    }
+    if (knobAt >= 0 && lost[knobAt] === 'missing') {
+      const m = middleOf(part.shape);
+      const peg: Part = { ...part, shape: circle(m.x, m.y, boxOf(part.shape).w * 0.19) };
+      return [moves[group] ? { ...peg, move: moves[group] } : peg];
+    }
+    if (part.role === 'ornament' && onLostKnob(part, knobs, lost)) {
+      return [];
+    }
+    if (moves[group]) {
+      const off = group.startsWith('arm') && arms[Number(group.slice(3))] === 'off';
+      // Fallen off, it lies on the floor, under what stands.
+      return [{ ...part, move: moves[group], level: off ? part.level - 2.4 : part.level }];
+    }
+    if (part.role === 'cushion') {
+      return [
+        {
+          ...part,
+          move: {
+            dx: between(rand, -1, 1) * u * 0.06,
+            dy: between(rand, 0, 1) * u * 0.05,
+            turn: between(rand, -0.4, 0.4),
+            pivot: middleOf(part.shape),
+          },
+        },
+      ];
+    }
+    return [part];
+  });
+}
+
+/** Whether an ornament sits on a knob that is not in its place. */
+function onLostKnob(part: Part, knobs: Part[], lost: KnobDamage[]): boolean {
+  const m = middleOf(part.shape);
+  return knobs.some((knob, i) => {
+    const k = middleOf(knob.shape);
+    return lost[i] !== 'whole' && Math.hypot(m.x - k.x, m.y - k.y) < boxOf(knob.shape).w * 0.25;
+  });
+}
+
+/** What is left of an arm broken off: its rear end, splintered. */
+function stubOf(arm: Part, rand: Random): Part {
+  const box = boxOf(arm.shape);
+  const left = box.h * between(rand, 0.22, 0.4);
+  const points: Point[] = [
+    { x: box.x, y: box.y },
+    { x: box.x + box.w, y: box.y },
+  ];
+  const splinters = 7;
+  for (let i = 0; i <= splinters; i++) {
+    const long = (i % 2 ? 0.72 : 1) * left + between(rand, -0.06, 0.06) * left;
+    points.push({ x: box.x + box.w * (1 - i / splinters), y: box.y + long });
+  }
+  return { ...arm, shape: { type: 'poly', points }, splintered: true };
 }
 
 /**
@@ -716,6 +925,9 @@ function throne(c: Chair, W: number, H: number, rand: Random): Part[] {
 function broken(c: Chair, parts: Part[], rand: Random, u: number): Part[] {
   if (c.wear < BROKEN) {
     return parts;
+  }
+  if (c.kind === 'highSeat' || c.kind === 'throne') {
+    return brokenSeat(parts, rand, u);
   }
   const side = rand() < 0.5 ? -1 : 1;
   const arm = rand() < 0.5 ? 0 : 1;
@@ -773,13 +985,12 @@ function broken(c: Chair, parts: Part[], rand: Random, u: number): Part[] {
 
 /**
  * Wood seen from above, RGBA, {@code w} × {@code h}: streaks along the grain ({@code along}), a fine grain over them,
- * scuffs the more worn it is (pale, or dark and with patches of grime on a grimy one); painted, the paint over it,
- * chipped to the wood the more worn. Stone is speckled instead of grained; gilding is wood whose streaks shine.
+ * dark scuffs and patches of grime the more worn it is; painted, the paint over it, chipped to the wood the more worn. Stone is speckled instead of grained; gilding is wood whose streaks shine.
  */
 export function woodPixels(
   w: number,
   h: number,
-  c: Pick<Chair, 'material' | 'paint' | 'wear' | 'stone' | 'gilt' | 'seed' | 'grimy'>,
+  c: Pick<Chair, 'material' | 'paint' | 'wear' | 'stone' | 'gilt' | 'seed' | 'grime'>,
   along: 'x' | 'y',
 ): Uint8ClampedArray {
   const base = channels(c.material);
@@ -801,26 +1012,24 @@ export function woodPixels(
           perlin(u * 0.12, v, 2.6, c.seed + 9) * 0.7 + perlin(u * 0.05, v, 7, c.seed + 11) * 0.3;
         tone = (c.gilt ? 0.86 + streak * 0.3 : 0.9 + streak * 0.16) + fine;
       }
-      // Scuffs: pale scratches and rubbed patches, more the more worn.
+      // Scuffs: scratches and rubbed patches, more the more worn.
       const rubbed =
         perlin(x, y, 7, c.seed + 13) > 0.7 - c.wear * 0.6 &&
         hash(x >> 1, y >> 1, c.seed + 17) % 100 < c.wear * 40;
-      // What a grimy piece's paint and wood alike are darkened to.
-      let grime = 1;
-      if (c.grimy) {
-        const patch = Math.max(0, perlin(u * 0.5, v, 24, c.seed + 31) + 0.2);
-        grime = 1 - c.wear * (0.1 + 0.3 * patch) - (rubbed ? 0.1 : 0);
-        tone *= grime;
-      } else if (rubbed) {
-        tone += 0.12;
-      }
+      // Grime darkens paint and wood alike, in the scuffs the most.
+      const patch = Math.max(0, perlin(u * 0.5, v, 24, c.seed + 31) + 0.2);
+      const grime = grimeAt(c.grime ?? c.wear, patch) - (rubbed ? 0.1 : 0);
+      tone *= grime;
       let rgb = base.map((v0) => v0 * tone);
       if (paint) {
         // Chipped where the noise is high; a neat chair has hardly a chip.
         const chip = perlin(x, y, 8, c.seed + 19) * 0.7 + perlin(x, y, 2.5, c.seed + 23) * 0.3;
         if (chip < 0.62 - c.wear * 0.55) {
           const brush = 0.96 + perlin(u * 0.2, v, 3, c.seed + 29) * 0.04 + fine * 0.5;
-          rgb = paint.map((p) => p * brush * (c.grimy ? grime : rubbed ? 1.06 : 1));
+          rgb = paint.map((p) => p * brush * grime);
+        } else {
+          // Bared by the paint's chipping, the wood is dirtier than the paint, so no chip makes a piece paler.
+          rgb = rgb.map((v0) => v0 * (1 - BARED * (c.grime ?? c.wear)));
         }
       }
       const k = (y * w + x) * 4;
@@ -850,7 +1059,7 @@ export function woodTexture(c: PartLook, along: 'x' | 'y'): OffscreenCanvas | nu
     c.stone,
     c.gilt,
     c.seed,
-    !!c.grimy,
+    c.grime ?? c.wear,
     along,
     w,
     h,
@@ -901,12 +1110,23 @@ export function drawChair(ctx: CanvasRenderingContext2D, c: Chair): void {
   ctx.restore();
 }
 
+/** A piece as it shows: its wood and paint darker the more worn. */
+function wornLook<T extends PartLook>(c: T): T {
+  const grime = c.grime ?? c.wear;
+  return {
+    ...c,
+    material: wornColor(c.material, grime),
+    paint: c.paint && wornColor(c.paint, grime),
+  };
+}
+
 /**
  * Draws a piece of furniture's parts: each in turn, the lowest first, casting a little shadow on what is below; wood
  * textured and lit from the top left, cloth as cushions and blankets are, knobs as balls; then the cracks a worn seat or
  * frame has, and on worn cloth stains and the stuffing showing through tears.
  */
-export function drawParts(ctx: CanvasRenderingContext2D, c: PartLook, unsorted: Part[]): void {
+export function drawParts(ctx: CanvasRenderingContext2D, look: PartLook, unsorted: Part[]): void {
+  const c = wornLook(look);
   const u = Math.min(c.width, c.height);
   const parts = [...unsorted].sort((a, b) => a.level - b.level);
   const textured = { x: woodTexture(c, 'x'), y: woodTexture(c, 'y') };
@@ -980,6 +1200,7 @@ export function drawParts(ctx: CanvasRenderingContext2D, c: PartLook, unsorted: 
       ctx.stroke();
       if (
         c.trim &&
+        !part.splintered &&
         (part.role === 'back' || part.role === 'arm') &&
         part.shape.type !== 'ellipse'
       ) {
@@ -1053,7 +1274,16 @@ function drawOrnament(ctx: CanvasRenderingContext2D, part: Part, c: PartLook, u:
   const r = w / 2;
   const cx = x + r;
   const cy = y + r;
-  const color = c.trim ? GOLD : shade(surface(c), -0.4);
+  // A tint is dirtied as the rest is.
+  const color = part.tint
+    ? wornColor(part.tint, c.grime ?? c.wear)
+    : c.trim
+      ? GOLD
+      : shade(surface(c), -0.4);
+  if (part.ornament === 'scroll') {
+    drawScroll(ctx, cx, cy, r, part.along === 'y', color);
+    return;
+  }
   ctx.save();
   ctx.fillStyle = color;
   ctx.strokeStyle = softInk(shade(color, -0.5), 0.6);
@@ -1086,11 +1316,41 @@ function drawOrnament(ctx: CanvasRenderingContext2D, part: Part, c: PartLook, u:
         );
       }
       break;
+    case 'gem':
+      for (let i = 0; i < 8; i++) {
+        const a = ((i + 0.5) / 8) * Math.PI * 2;
+        ctx.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+      }
+      ctx.closePath();
+      break;
+    case 'heart':
+      ctx.moveTo(cx, cy + r);
+      ctx.bezierCurveTo(cx - r * 1.5, cy, cx - r * 0.8, cy - r * 1.25, cx, cy - r * 0.4);
+      ctx.bezierCurveTo(cx + r * 0.8, cy - r * 1.25, cx + r * 1.5, cy, cx, cy + r);
+      ctx.closePath();
+      break;
+    case 'crown':
+      ctx.moveTo(cx - r, cy + r * 0.75);
+      ctx.lineTo(cx - r, cy - r * 0.6);
+      ctx.lineTo(cx - r * 0.5, cy);
+      ctx.lineTo(cx, cy - r);
+      ctx.lineTo(cx + r * 0.5, cy);
+      ctx.lineTo(cx + r, cy - r * 0.6);
+      ctx.lineTo(cx + r, cy + r * 0.75);
+      ctx.closePath();
+      break;
     default:
       ctx.ellipse(cx, cy, r, r, 0, 0, Math.PI * 2);
   }
   ctx.fill();
   ctx.stroke();
+  if (part.ornament === 'gem') {
+    // Its table, cut flat on top, lighter; the facets at its top left catching the light.
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, r * 0.5, r * 0.5, 0, 0, Math.PI * 2);
+    ctx.fillStyle = shade(color, 0.22);
+    ctx.fill();
+  }
   if (part.ornament === 'rosette' || part.ornament === 'diamond') {
     ctx.beginPath();
     ctx.ellipse(cx, cy, r * 0.3, r * 0.3, 0, 0, Math.PI * 2);
@@ -1103,6 +1363,43 @@ function drawOrnament(ctx: CanvasRenderingContext2D, part: Part, c: PartLook, u:
   ctx.ellipse(cx - r * 0.3, cy - r * 0.3, r * 0.25, r * 0.25, 0, 0, Math.PI * 2);
   ctx.fillStyle = rgba(shade(color, 0.6), 0.5);
   ctx.fill();
+  ctx.restore();
+}
+
+/** A scroll carved in relief: a spiral, curling the other way when {@code mirrored}, its shade down to the right. */
+function drawScroll(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  r: number,
+  mirrored: boolean,
+  color: string,
+): void {
+  ctx.save();
+  ctx.lineCap = 'round';
+  const width = Math.max(0.9, r * 0.26);
+  for (const [off, style, wide] of [
+    [width * 0.45, softInk(shade(color, -0.75), 0.7), width * 1.25],
+    [0, color, width],
+    [-width * 0.22, rgba(shade(color, 0.5), 0.7), width * 0.35],
+  ] as const) {
+    ctx.beginPath();
+    for (let i = 0; i <= 28; i++) {
+      const t = i / 28;
+      const a = t * Math.PI * 3.4;
+      const far = (r - width * 0.7) * (1 - t * 0.85);
+      const x = cx + Math.cos(a) * far * (mirrored ? -1 : 1) + off * 0.7;
+      const y = cy + Math.sin(a) * far + off;
+      if (i) {
+        ctx.lineTo(x, y);
+      } else {
+        ctx.moveTo(x, y);
+      }
+    }
+    ctx.strokeStyle = style;
+    ctx.lineWidth = wide;
+    ctx.stroke();
+  }
   ctx.restore();
 }
 
@@ -1193,7 +1490,7 @@ function drawStep(
   u: number,
   ink: number,
 ): void {
-  const color = c.gilt || c.stone ? STEP_STONE : c.material;
+  const color = c.gilt || c.stone ? wornColor(STEP_STONE, c.grime ?? c.wear) : c.material;
   const box = boxOf(shape);
   withCastShadow(ctx, u * 0.03, () => {
     trace(ctx, shape);

@@ -19,12 +19,14 @@ import {
   stainChance,
   TABLES,
   tableChair,
+  tableGrime,
   tableLayout,
   tablePlaces,
   Thing,
 } from './tables';
 import { chairParts } from './chairs';
 import { pathPoints, recordingContext } from '../../testing/recording-context';
+import { wornColor, wornPlain } from './worn-wood';
 
 const SEEDS = Array.from({ length: 200 }, (_, i) => i * 7919 + 1);
 
@@ -173,6 +175,27 @@ describe('table chairs', () => {
     for (const seat of tableLayout(settings, 4).seats.filter((s) => s.state !== 'fallen')) {
       expect(turns.some((t) => Math.abs(t - (seat.facing - Math.PI / 2)) < 1e-9)).toBe(true);
     }
+  });
+
+  it('are as dark as their table, darker the messier it is, a broken one no darker than the rest', () => {
+    expect([0, 0.5, 1].map(tableGrime)).toEqual([0, 0.25, 1]);
+    for (const mess of [0, 0.4, 1]) {
+      const chair = tableChair('#a8743f', mess, 7);
+      expect(chair.grime).toBe(tableGrime(mess));
+      expect({ ...chair, wear: 1 }.grime).toBe(chair.grime);
+    }
+    const oak = TABLES.spec(table({})).color;
+    const fills = (messiness: number) => {
+      const settings = table({ width: 3, height: 2, chairs: true, messiness });
+      const { ctx, calls } = recordingContext(3.6 * PX_PER_SQUARE, 2.6 * PX_PER_SQUARE);
+      TABLES.draw(ctx, settings, 4);
+      return calls.filter((c) => c.name === 'set fillStyle').map((c) => c.args[0]);
+    };
+    // Neat, of its own color; messy, the top and the chairs round it both darker.
+    expect(fills(0)).toContain(oak);
+    expect(fills(1)).not.toContain(oak);
+    expect(fills(1)).toContain(wornPlain(oak, 1));
+    expect(fills(1)).toContain(wornColor(oak, 1));
   });
 
   it('breaks a broken chair as a chair nearly broken is: parts snapped off and lying aside', () => {

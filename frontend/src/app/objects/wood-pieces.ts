@@ -3,6 +3,7 @@ import { between, random, Random } from './noise';
 import { rgba, shade } from './object-generator';
 import { softInk, withCastShadow } from './realism';
 import { Point } from './shapes';
+import { wornColor } from './worn-wood';
 
 /**
  * Pieces of wood that lie any way: planks, and round pieces (logs, barrels) lit as the cylinders they are. Each is drawn
@@ -16,8 +17,6 @@ export interface Wood {
   /** From neat (0) to worn (1). */
   wear: number;
   seed: number;
-  /** Whether it darkens with wear, grimy from use, rather than being rubbed paler. */
-  grimy?: boolean;
 }
 
 /** Where the light comes from, on the picture. */
@@ -28,6 +27,15 @@ export function lightOn(turn: number): Point {
   const cos = Math.cos(turn);
   const sin = Math.sin(turn);
   return { x: LIGHT.x * cos + LIGHT.y * sin, y: -LIGHT.x * sin + LIGHT.y * cos };
+}
+
+/** A piece's wood as it shows: darker the more worn, its paint too. */
+export function wornWood(wood: Wood): Wood {
+  return {
+    ...wood,
+    color: wornColor(wood.color, wood.wear),
+    paint: wood.paint && wornColor(wood.paint, wood.wear),
+  };
 }
 
 /** The color the wood shows: its paint's, or its own. */
@@ -82,7 +90,6 @@ export function fillWood(
       trim: false,
       wear: wood.wear,
       seed: wood.seed % 3,
-      grimy: wood.grimy,
     },
     along,
   );

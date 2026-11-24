@@ -516,6 +516,18 @@ export const FURNITURE: ObjectGenerator = {
       showIf: (s) => isCarpet(s) || hasBlanket(s),
     },
     {
+      key: 'decoration',
+      label: 'Decoration',
+      title:
+        'From plain to kitschy, on the back and the rear of the sides: studs and carving, then gilding, gems, pearls and hearts',
+      type: 'slider',
+      min: 0,
+      max: 1,
+      bottom: 'Plain',
+      top: 'Kitschy',
+      showIf: isGrand,
+    },
+    {
       key: 'messiness',
       label: 'Messiness',
       title:
@@ -531,7 +543,7 @@ export const FURNITURE: ObjectGenerator = {
       key: 'wear',
       label: 'Wear',
       title:
-        'From neat to broken: scuffs, chipped paint and frayed cloth, then missing slats and cracks, and at the end parts broken off',
+        'From neat to broken: darker wood, scuffs, chipped paint and faded cloth, then missing slats and cracks, and at the end parts broken off',
       type: 'slider',
       min: 0,
       max: 1,
@@ -579,6 +591,7 @@ export const FURNITURE: ObjectGenerator = {
     cushion: false,
     bend: 0.5,
     ornaments: false,
+    decoration: 0,
     cover: 'cushion',
     steps: 'one',
     trim: true,
@@ -787,6 +800,7 @@ export function chairOf(settings: Settings, seed: number): Chair {
       ? text(settings, 'cover')
       : 'cushion') as Chair['cover'],
     ornaments: flag(settings, 'ornaments'),
+    decoration: n('decoration'),
     steps: { none: 0, one: 1, two: 2 }[text(settings, 'steps', 'one')] ?? 1,
     trim: ['highSeat', 'throne'].includes(kind) && flag(settings, 'trim'),
     wear,

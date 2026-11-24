@@ -22,6 +22,7 @@ import { pastFold, peltInside } from './carpets';
 import { boxOf, cushionOf, drawParts, isStuffed, Part, Strand, stuffedOf } from './chairs';
 import { bedOf, CLOTH, FURNITURE } from './furniture';
 import { PX_PER_SQUARE, Settings } from './object-generator';
+import { wornColor } from './worn-wood';
 
 const SEEDS = Array.from({ length: 60 }, (_, i) => i * 7919 + 1);
 
@@ -501,6 +502,22 @@ describe('beds', () => {
     );
     expect(free).toMatchObject({ dx: 5, dy: 5, turn: 0.05 });
   });
+
+  it.each(['singleBed', 'fourPoster', 'bunk', 'cot'] as BedKind[])(
+    'darkens its frame with wear: %s',
+    (kind) => {
+      const fills = (wear: number) => {
+        const b = bed(kind, { wear, material: 'oak', paint: 'none' });
+        const { ctx, calls } = recordingContext(b.width, b.height);
+        drawParts(ctx, b, bedParts(b));
+        return calls.filter((c) => c.name === 'set fillStyle').map((c) => c.args[0]);
+      };
+      const oak = bed(kind, { material: 'oak', paint: 'none' }).material;
+      expect(fills(0)).toContain(oak);
+      expect(fills(0.7)).toContain(wornColor(oak, 0.7));
+      expect(fills(0.7)).not.toContain(oak);
+    },
+  );
 
   it("makes a bedroll's mat and straps of leather, and no other bed's cloth", () => {
     const LEATHER = '#5a3e28';

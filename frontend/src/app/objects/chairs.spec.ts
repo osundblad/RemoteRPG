@@ -19,6 +19,7 @@ import {
 } from './chairs';
 import { chairOf, FURNITURE, LEATHERS } from './furniture';
 import { PX_PER_SQUARE, Settings } from './object-generator';
+import { wornColor } from './worn-wood';
 
 const SEEDS = Array.from({ length: 200 }, (_, i) => i * 7919 + 1);
 
@@ -130,6 +131,11 @@ describe('chairs', () => {
     expect(shown('highSeat')).toEqual(expect.arrayContaining(['ornaments', 'cover']));
     expect(shown('throne')).toEqual(expect.arrayContaining(['cover', 'steps']));
     expect(shown('throne')).not.toContain('ornaments');
+    for (const kind of ['highSeat', 'throne']) {
+      expect(shown(kind)).toContain('decoration');
+    }
+    expect(shown('chair')).not.toContain('decoration');
+    expect(shown('stool')).not.toContain('decoration');
     expect(shown('highSeat', { cover: 'none' })).not.toContain('color');
   });
 
@@ -168,12 +174,102 @@ describe('chairs', () => {
     expect(slats(0.7)).toBeLessThan(slats(0.2));
   });
 
-  it('break when nearly broken: the back off and aside, an arm snapped, a cushion pushed off', () => {
-    const parts = chairParts(chair('highSeat', { wear: 0.9 }));
-    expect(parts.find((p) => p.role === 'back')?.move?.turn).not.toBe(0);
-    expect(parts.filter((p) => p.role === 'arm' && p.move)).toHaveLength(1);
-    expect(parts.find((p) => p.role === 'cushion')?.move).toBeDefined();
-    expect(chairParts(chair('highSeat', { wear: 0.7 })).some((p) => p.move)).toBe(false);
+  describe.each(['highSeat', 'throne'] as ChairKind[])('a broken %s', (kind) => {
+    /** What became of the seat of a design: its back, its arms and its four knobs. */
+    const damage = (seed: number, more: Settings = {}) => {
+      const whole = chairParts(chair(kind, { wear: 0.2, ...more }, seed));
+      const parts = chairParts(chair(kind, { wear: 0.9, ...more }, seed));
+      const size = whole.find((p) => p.material === 'knob' && p.group === 'back')!;
+      const back = parts.find((p) => p.role === 'back')!;
+      const arms = ['arm0', 'arm1'].map((group, i) => {
+        const arm = parts.find((p) => p.role === 'arm' && p.group === group)!;
+        const far = arm.move ? (i ? 1 : -1) * arm.move.dx : 0;
+        const u = Math.min(chair(kind).width, chair(kind).height);
+        return arm.splintered ? 'missing' : far > 0.05 * u ? 'off' : arm.move ? 'askew' : 'whole';
+      });
+      const knobs = parts.filter((p) => p.material === 'knob');
+      const full = whole.filter((p) => p.material === 'knob').map((p) => boxOf(p.shape).w);
+      const pegs = knobs.filter((p) => boxOf(p.shape).w < Math.min(...full) * 0.6).length;
+      const rolled = knobs.filter((p) => p.level === 0.5).length;
+      return { parts, whole, size, back, arms, pegs, rolled };
+    };
+
+    it('is broken each its own way: every fate of its back, arms and knobs comes up', () => {
+      const seen = { back: new Set<string>(), arms: new Set<string>(), ways: new Set<string>() };
+      let pegs = 0;
+      let rolled = 0;
+      for (const seed of SEEDS) {
+        const d = damage(seed);
+        const u = Math.min(chair(kind).width, chair(kind).height);
+        const back = !d.back.move ? 'whole' : d.back.move.dy < -0.05 * u ? 'off' : 'askew';
+        seen.back.add(back);
+        d.arms.forEach((arm) => seen.arms.add(arm));
+        seen.ways.add(`${back} ${d.arms.join(' ')} ${d.pegs} ${d.rolled}`);
+        pegs += d.pegs > 0 ? 1 : 0;
+        rolled += d.rolled > 0 ? 1 : 0;
+        // Nearly broken: something wrong with its back or arms, what covers it pushed aside.
+        expect(back !== 'whole' || d.arms.some((arm) => arm !== 'whole'), `${seed}`).toBe(true);
+        expect(d.parts.find((p) => p.role === 'cushion')?.move).toBeDefined();
+      }
+      expect([...seen.back].sort()).toEqual(['askew', 'off', 'whole']);
+      expect([...seen.arms].sort()).toEqual(['askew', 'missing', 'off', 'whole']);
+      expect(seen.ways.size).toBeGreaterThan(40);
+      expect(pegs).toBeGreaterThan(SEEDS.length * 0.3);
+      expect(rolled).toBeGreaterThan(SEEDS.length * 0.2);
+    });
+
+    it('is whole until nearly broken, and the same for the same design', () => {
+      for (const seed of SEEDS.slice(0, 30)) {
+        const parts = chairParts(chair(kind, { wear: 0.79 }, seed));
+        expect(parts.some((p) => p.move || p.splintered)).toBe(false);
+        expect(chairParts(chair(kind, { wear: 0.9 }, seed))).toEqual(
+          chairParts(chair(kind, { wear: 0.9 }, seed)),
+        );
+      }
+    });
+
+    it('takes what is on a part along with it, and away with it', () => {
+      for (const seed of SEEDS.slice(0, 80)) {
+        const d = damage(seed, { decoration: 1 });
+        for (const group of ['arm0', 'arm1', 'back']) {
+          const on = d.parts.filter((p) => p.group === group && p.level !== 0.5);
+          expect(new Set(on.map((p) => JSON.stringify(p.move))).size, `${seed} ${group}`).toBe(1);
+        }
+        d.arms.forEach((arm, i) => {
+          const on = d.parts.filter((p) => p.group === `arm${i}` && p.role === 'ornament');
+          const all = d.whole.filter((p) => p.group === `arm${i}` && p.role === 'ornament');
+          if (arm === 'missing') {
+            const stub = boxOf(d.parts.find((p) => p.group === `arm${i}`)!.shape);
+            expect(on.length).toBeLessThan(all.length);
+            for (const o of on) {
+              expect(boxOf(o.shape).y + boxOf(o.shape).h).toBeLessThanOrEqual(stub.y + stub.h + 1);
+            }
+          } else {
+            expect(on).toHaveLength(all.length);
+          }
+        });
+      }
+    });
+  });
+
+  it('keep a gilded line off the splinters of an arm broken off', () => {
+    const seed = SEEDS.find((s) =>
+      chairParts(chair('throne', { wear: 0.9 }, s)).some((p) => p.splintered),
+    )!;
+    const gold = (trim: boolean) => {
+      const c = chair('throne', { wear: 0.9, trim }, seed);
+      const { ctx, calls } = recordingContext(c.width, c.height);
+      drawParts(
+        ctx,
+        c,
+        chairParts(c).filter((p) => p.splintered),
+      );
+      return calls.length;
+    };
+    expect(gold(true)).toBe(gold(false));
+  });
+
+  it('break a stool', () => {
     // A broken stool has lost a leg.
     const legs = (wear: number) =>
       chairParts(chair('stool', { wear })).filter((p) => p.role === 'leg').length;
@@ -188,7 +284,13 @@ describe('chairs', () => {
       for (const seed of SEEDS.slice(0, 40)) {
         for (const wear of [0.8, 1]) {
           for (const more of [{ steps: 'none' }, { steps: 'two' }] as Settings[]) {
-            const settings = settingsOf(kind, { wear, cushion: true, ornaments: true, ...more });
+            const settings = settingsOf(kind, {
+              wear,
+              cushion: true,
+              ornaments: true,
+              decoration: 1,
+              ...more,
+            });
             const spec = FURNITURE.spec(settings, seed);
             const w = spec.width * PX_PER_SQUARE;
             const h = spec.height * PX_PER_SQUARE;
@@ -361,7 +463,11 @@ describe('chairs', () => {
   });
 
   it('break off a back with everything on it, turning together', () => {
-    const parts = chairParts(chair('highSeat', { ornaments: true, wear: 0.9 }));
+    const seed = SEEDS.find((s) => {
+      const all = chairParts(chair('highSeat', { ornaments: true, wear: 0.9 }, s));
+      return all.find((p) => p.role === 'back')!.move && !all.some((p) => p.level === 0.5);
+    })!;
+    const parts = chairParts(chair('highSeat', { ornaments: true, wear: 0.9 }, seed));
     const back = parts.filter((p) => p.group === 'back');
     expect(back.length).toBeGreaterThan(3);
     expect(new Set(back.map((p) => JSON.stringify(p.move))).size).toBe(1);
@@ -414,24 +520,56 @@ describe('wood seen from above', () => {
     expect(share(1)).toBeLessThan(share(0) - 0.2);
   });
 
-  it('is rubbed paler where worn', () => {
-    expect(mean(woodPixels(60, 60, { ...base, wear: 1 }, 'x'))).toBeGreaterThan(
-      mean(woodPixels(60, 60, base, 'x')),
+  it('is darkened by wear, never paler, painted or not, of stone or gilded', () => {
+    for (const more of [{}, { paint: PAINTS['blue'].color }, { stone: true }, { gilt: true }]) {
+      const worn = [0, 0.25, 0.5, 0.75, 1].map((wear) =>
+        mean(woodPixels(60, 60, { ...base, ...more, wear }, 'x')),
+      );
+      for (let i = 1; i < worn.length; i++) {
+        expect(worn[i], JSON.stringify(more)).toBeLessThan(worn[i - 1]);
+      }
+    }
+    // As dark as it is grimy, when that is told apart from its wear.
+    expect(mean(woodPixels(60, 60, { ...base, wear: 1, grime: 0 }, 'x'))).toBeGreaterThan(
+      mean(woodPixels(60, 60, { ...base, wear: 1 }, 'x')) * 1.05,
     );
   });
 
-  it('is darkened by wear where grimy, painted or not', () => {
-    for (const paint of [null, PAINTS['blue'].color]) {
-      const worn = [0, 0.5, 1].map((wear) =>
-        mean(woodPixels(60, 60, { ...base, paint, wear, grimy: true }, 'x')),
-      );
-      expect(worn[1]).toBeLessThan(worn[0]);
-      expect(worn[2]).toBeLessThan(worn[1]);
+  it('is darker worn than neat with any paint chipping off any wood', () => {
+    for (const [name, { color }] of Object.entries(MATERIALS)) {
+      for (const [paint, { color: painted }] of Object.entries(PAINTS)) {
+        const worn = [0, 0.5, 1].map((wear) =>
+          mean(
+            woodPixels(
+              60,
+              60,
+              {
+                ...base,
+                material: wornColor(color, wear),
+                paint: wornColor(painted, wear),
+                wear,
+              },
+              'x',
+            ),
+          ),
+        );
+        expect(worn[1], `${paint} on ${name}`).toBeLessThan(worn[0]);
+        expect(worn[2], `${paint} on ${name}`).toBeLessThan(worn[0]);
+      }
     }
-    // Neat, it is as any other.
-    expect(woodPixels(40, 40, { ...base, wear: 0, grimy: true }, 'x')).toEqual(
-      woodPixels(40, 40, { ...base, wear: 0 }, 'x'),
-    );
+  });
+
+  it.each(Object.keys(CHAIR_KINDS) as ChairKind[])('is drawn darker in a worn %s', (kind) => {
+    const fills = (wear: number) => {
+      const c = chair(kind, { wear, material: 'oak', paint: 'none', steps: 'one' });
+      const { ctx, calls } = recordingContext(c.width, c.height);
+      drawChair(ctx, c);
+      return calls.filter((call) => call.name === 'set fillStyle').map((call) => call.args[0]);
+    };
+    const oak = MATERIALS['oak'].color;
+    expect(fills(0)).toContain(oak);
+    expect(fills(0.5)).toContain(wornColor(oak, 0.5));
+    expect(fills(0.5)).not.toContain(oak);
   });
 
   it('draws a chair of every kind in its picture', () => {

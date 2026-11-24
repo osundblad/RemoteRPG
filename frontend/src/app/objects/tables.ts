@@ -14,6 +14,7 @@ import {
 import { mottle, softInk, withCastShadow } from './realism';
 import { Carpet, CarpetPattern, CLOTH, drawCarpet } from './carpets';
 import { Chair, drawChair as drawWoodenChair } from './chairs';
+import { wornPlain } from './worn-wood';
 
 /**
  * Wooden tables seen from above: planks with grain and knots, and perhaps a cloth, plates with food and cutlery, mugs,
@@ -220,9 +221,11 @@ export const TABLES: ObjectGenerator = {
     const layout = tableLayout(settings, seed);
     const { w, h, top, size, margin, ink } = layout;
     const rand = random(seed);
-    const wood = TABLES.spec(settings).color;
+    const bare = TABLES.spec(settings).color;
+    const grime = tableGrime(numberSetting(TABLES, 'messiness', settings));
+    const wood = wornPlain(bare, grime);
     // Every chair and bench first, so the top covers those pushed in under it.
-    const chair = tableChair(wood, numberSetting(TABLES, 'messiness', settings), seed);
+    const chair = tableChair(bare, numberSetting(TABLES, 'messiness', settings), seed);
     for (const seat of layout.seats) {
       drawChair(ctx, seat, chair, wood);
     }
@@ -1140,6 +1143,9 @@ function planks(
   }
 }
 
+/** How dark and grimy a table's wood is, as messy as it is: little up to half way, as worn as can be at the messiest. */
+export const tableGrime = (mess: number) => mess * mess;
+
 /**
  * The chairs at a table, all alike: wooden chairs (see chairs.ts) of the table's wood, their backs slats, spindles or a
  * solid rail as the design rolls, scuffed a little the messier the table.
@@ -1167,6 +1173,8 @@ export function tableChair(wood: string, mess: number, seed: number): Chair {
     ornaments: false,
     steps: 0,
     wear: mess * 0.3,
+    // As dark as the table, the broken among them too.
+    grime: tableGrime(mess),
     seed,
   };
 }

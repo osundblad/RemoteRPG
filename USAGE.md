@@ -943,14 +943,18 @@ stores nothing on the server. Its settings and the set being made are remembered
     the more creased, scuffed paler and duller. A chair's **Back** is slats, spindles
     (bent round the sitter by **Back bend**, from straight to a quarter of a circle) or solid; a chair or stool may have
     a **Cushion**; a high seat's or throne's **Seat** has a cushion, a cloth lying over it, or nothing; a high seat or
-    throne may have a **Gilded trim**. **Ornaments** put small dots or squares at the ends and/or the middle of a solid
+    throne may have a **Gilded trim**, and is as decorated as the **Decoration** slider says, from **Plain** to **Kitschy**:
+    studs and carving, then gilding, gems, a row of balls and pearls, at the last hearts and crowns, on its back and the
+    rear of its sides first and only at the gaudiest along its arms. **Ornaments** put small dots or squares at the ends and/or the middle of a solid
     back, and on a high seat a rosette in the middle of its back and smaller ones where its arms meet it (the middle
     one never smaller than those at the sides). A throne may stand on one or two **Steps**, and about half the time on
     a platform reaching out to its sides. A wooden chair, stool or high seat may be **Painted** (left to chance, half
     of the neat ones are, falling off to one in ten of the broken; or pick a paint, or none). **Wear** runs from
-    **Neat** to **Broken**: scuffed wood, chipped paint and frayed cloth, then missing slats and spindles, a cracked
+    **Neat** to **Broken**: wood (or stone, or gilding) ever darker, scuffed and grimy, chipped paint and faded cloth, then missing slats and spindles, a cracked
     seat and stuffing through torn cloth, and at the end the back broken off and lying aside with all on it, an arm
-    snapped, a knob fallen, a cushion pushed off, a stool's leg gone. A broken chair or bed grows as much as its parts
+    snapped, a knob fallen, a cushion pushed off, a stool's leg gone. A broken high seat or throne is broken each design its own way: its back
+    askew, fallen off behind it or still standing, each arm whole, askew, fallen off beside it or gone but for a
+    splintered stub, each knob in place, rolled away or missing, its peg left. A broken chair or bed grows as much as its parts
     need where they lie past it, the same on every side.
     **Beds** (a single and a double bed, a four-poster, a bunk bed, a cot, a straw pallet and a bedroll) are drawn as
     the chairs are: a wooden frame (painted, perhaps) with a headboard and footboard, or a cot's poles and canvas, a
@@ -974,7 +978,7 @@ stores nothing on the server. Its settings and the set being made are remembered
     and pulled aside (never past the picture's edge), from a little past half way a top corner thrown back towards the
     foot (the more the messier; with a turned-down sheet the sheet goes with it, its white underside up), the sheet
     wrinkled, the pillows slacker and askew, in a fairly messy bed with the hollow a head has left, the fur slipping and ruffled. **Wear** runs from **Neat**
-    to **Broken**: scuffed wood and stained bedding (the stains always darker than the cloth, and hidden under whatever
+    to **Broken**: a darker, scuffed frame and stained bedding (the stains always darker than the cloth, and hidden under whatever
     lies over it), then tears, the fur thinning to bald patches, and at the end the headboard and footboard knocked
     off, a four-poster's canopy down, a bunk's ladder askew.
     **Carpets** are drawn from above as matte cloth whose color varies with its soft folds and weave.
@@ -999,7 +1003,7 @@ stores nothing on the server. Its settings and the set being made are remembered
     lighting: candles (from one to one a square), lanterns (one for every two squares) or a chandelier; and chairs
     round it, outside its width and depth (the object grows to make room): wooden chairs drawn as the **Chairs** are,
     all alike, of the table's wood, their backs slats, spindles or solid as the design rolls, scuffed a
-    little the messier the table. **Messiness**, an upright slider
+    little the messier the table, whose wood and theirs is darker and grimier the messier it is (hardly up to half way). **Messiness**, an upright slider
     beside the preview, goes freely from **Neat** to **Messy** (half way by default):
     - Neat, everything is in order: a place setting at every chair (a plate at the edge, fork and knife, a full
       mug), the same food on every plate or none, the lights in rows along the middle, the chandelier right over
@@ -1084,7 +1088,7 @@ stores nothing on the server. Its settings and the set being made are remembered
     smoke, poison gas or fire.
   - **Misc:** what lies about in store rooms, cellars and camps, its **Kind** on top: **Barrels**, one to six together,
     standing, on the side, broken or **Mixed** (most standing, some fallen, one broken now and then), of a wood and with
-    iron, brass or willow hoops; **Chests**, closed, open (the lid standing back) or broken (the lid off, boards split),
+    iron, brass or willow hoops, darker and grimier the more worn; **Chests**, closed, open (the lid standing back) or broken (the lid off, boards split),
     with a flat or domed lid, paint, fittings and a lock, darker and grimier the more worn, an open or broken one empty or with coins and treasure, cloth
     or odds and ends (left to chance, the contents come with the design); **Firewood**, a neat stack in one to three
     rows or a round pile, higher and denser towards its middle, of birch, oak, pine or a mix, split or round; **Sacks**,
