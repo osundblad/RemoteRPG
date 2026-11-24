@@ -6,6 +6,7 @@ import {
   inject,
   input,
   linkedSignal,
+  model,
   output,
   signal,
   viewChild,
@@ -119,7 +120,7 @@ const TOOLS: readonly { id: Tool; icon: IconName; label: string; hint: string }[
 /** The canvas: the whole workspace, a square of it this many pixels. */
 const SQUARE_PX = 32;
 const HALF_PX = SQUARE_PX / 2;
-const CANVAS_PX = WORKSPACE * SQUARE_PX;
+export const CANVAS_PX = WORKSPACE * SQUARE_PX;
 
 /** How each floor is shown in the plan. */
 const FLOOR_TINT: Record<Exclude<Floor, 'a'>, string> = {
@@ -206,19 +207,21 @@ const OPENING_COLOR: Record<OpeningKind, string> = {
         (contextmenu)="onContextMenu($event)"
         (wheel)="onWheel($event)"
       ></canvas>
-      <div class="under">
-        @if (tool() === 'floor') {
-          <select aria-label="Floor for rooms" name="floor" (change)="floor.set(floorOf($event))">
-            @for (f of floors; track f.id) {
-              <option [value]="f.id" [selected]="f.id === floor()">{{ f.label }}</option>
-            }
-          </select>
-        }
-        <p class="hint" aria-live="polite">{{ message() ?? hint() }}</p>
+      <div class="foot">
+        <div class="under">
+          @if (tool() === 'floor') {
+            <select aria-label="Floor for rooms" name="floor" (change)="floor.set(floorOf($event))">
+              @for (f of floors; track f.id) {
+                <option [value]="f.id" [selected]="f.id === floor()">{{ f.label }}</option>
+              }
+            </select>
+          }
+          <p class="hint" aria-live="polite">{{ message() ?? hint() }}</p>
+        </div>
+        <button type="button" class="small" (click)="confirmingDrop.set(true)">
+          Back to a generated house
+        </button>
       </div>
-      <button type="button" class="small" (click)="confirmingDrop.set(true)">
-        Back to a generated house
-      </button>
       <app-confirm-dialog
         [open]="confirmingDrop()"
         heading="Back to a generated house?"
@@ -230,11 +233,18 @@ const OPENING_COLOR: Record<OpeningKind, string> = {
     </section>
   `,
   styles: `
+    /* The tools, the plan and what is under it, in three rows of the page's grid: the plan lines up with the picture. */
+    :host,
     .designer {
+      display: grid;
+      grid-row: span 3;
+      grid-template-rows: subgrid;
+      min-width: 0;
+    }
+    .foot {
       display: flex;
       flex-direction: column;
       gap: var(--space-sm);
-      margin-top: var(--space-md);
     }
     .toolbar {
       display: flex;
@@ -305,7 +315,7 @@ export class BuildingDesigner {
   protected readonly message = signal<string | null>(null);
   protected readonly confirmingDrop = signal(false);
   /** How far the plan is zoomed in, and which part of it shows. */
-  protected readonly view = signal<PlanView>(FITTED);
+  readonly view = model<PlanView>(FITTED);
   /** The fingers on the plan, by pointer id, where they are (canvas pixels): two of them pinch to zoom. */
   private readonly touches = new Map<number, Point2>();
   /** How the pinch under way began; null while fewer than two fingers are on the plan. */

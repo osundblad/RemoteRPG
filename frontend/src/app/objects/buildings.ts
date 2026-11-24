@@ -102,6 +102,8 @@ const showsRoof = (s: Settings) => text(s, 'view') !== 'inside';
 /** The roof is a picture of its own, over the tokens, and the inside the picture beneath them. */
 const layered = (s: Settings) => text(s, 'view') === 'layered';
 /** The size of a designed building comes from its squares. */
+/** How far the pictures reach past the building on every side, in squares: for a roof over the tokens only. */
+const paddingOf = (s: Settings) => (layered(s) ? numberSetting(BUILDINGS, 'padding', s) : 0);
 const notDesigned = (s: Settings) => designOf(s) === null;
 const lookOf = (s: Settings, seed: number): RoofLook => ({
   walls: wallsOf(s),
@@ -165,12 +167,24 @@ export const BUILDINGS: ObjectGenerator = {
     {
       key: 'view',
       label: 'Shown',
+      abovePicture: true,
       type: 'select',
       options: [
         { value: 'roof', label: 'From outside, with its roof' },
         { value: 'inside', label: 'Inside, without the roof' },
         { value: 'layered', label: 'Inside, with the roof over the tokens' },
       ],
+    },
+    {
+      key: 'padding',
+      label: 'Padding (squares)',
+      title:
+        'How close to the building a token makes its roof see-through, in squares from its sides; 0 for only inside it',
+      type: 'number',
+      min: 0,
+      max: 5,
+      step: 0.5,
+      showIf: layered,
     },
     { key: 'condition', label: 'Condition', type: 'select', options: CONDITION_OPTIONS },
     {
@@ -188,6 +202,7 @@ export const BUILDINGS: ObjectGenerator = {
     height: 3,
     chimneys: 1,
     view: 'roof',
+    padding: 1,
     condition: 'kept',
     smoke: false,
     snow: false,
@@ -195,6 +210,8 @@ export const BUILDINGS: ObjectGenerator = {
   },
 
   spec(settings: Settings): ObjectSpec {
+    // The object reaches past the building: while a token is over it, the roof is see-through.
+    const padding = 2 * paddingOf(settings);
     const design = designOf(settings);
     if (design) {
       const { width, height } = designSize(design);
@@ -204,8 +221,8 @@ export const BUILDINGS: ObjectGenerator = {
       const outside = showsRoof(settings) && !layered(settings);
       return baseSpec({
         name: `${ruined ? 'ruined ' : ''}${wallsOf(settings).name} ${kind}`,
-        width,
-        height,
+        width: width + padding,
+        height: height + padding,
         color: outside ? roofOf(settings).color : wallsOf(settings).color,
         // Its outer walls block the view, as map walls: only where it stands, whatever its shape.
         blocksVision: false,
@@ -220,8 +237,8 @@ export const BUILDINGS: ObjectGenerator = {
     const outside = showsRoof(settings) && !layered(settings);
     return baseSpec({
       name: `${ruined ? 'ruined ' : ''}${wallsOf(settings).name} ${kind}`,
-      width,
-      height,
+      width: width + padding,
+      height: height + padding,
       color: outside ? roofOf(settings).color : wallsOf(settings).color,
       // Seen from outside it is solid; inside, the walls are better drawn as walls on the map.
       blocksVision: outside,
@@ -230,39 +247,12 @@ export const BUILDINGS: ObjectGenerator = {
   },
 
   draw(ctx: CanvasRenderingContext2D, settings: Settings, seed: number): void {
-    const design = designOf(settings);
-    if (design) {
-      const look = lookOf(settings, seed);
-      if (!showsRoof(settings) || layered(settings) || look.condition === 'ruined') {
-        // A ruined roof shows the inside where it has fallen in.
-        drawDesignedInside(ctx, design, look);
-      }
-      if (showsRoof(settings) && !layered(settings)) {
-        drawDesignedRoof(ctx, design, look, flag(settings, 'smoke'));
-      }
-      return;
-    }
-    const house = houseOf(ctx, settings, seed);
-    shadow(house);
-    if (!showsRoof(settings) || layered(settings)) {
-      interior(house);
-      return;
-    }
-    if (house.condition === 'ruined') {
-      // The inside shows where the roof has fallen in.
-      interior(house);
-    }
-    roofTop(house, settings);
+    padded(ctx, settings, () => drawBuilding(ctx, settings, seed));
   },
 
   /** The roof of a layered house, over the tokens; its holes, when it has fallen in, show the inside beneath. */
   drawOverhead(ctx: CanvasRenderingContext2D, settings: Settings, seed: number): void {
-    const design = designOf(settings);
-    if (design) {
-      drawDesignedRoof(ctx, design, lookOf(settings, seed), flag(settings, 'smoke'));
-      return;
-    }
-    roofTop(houseOf(ctx, settings, seed), settings);
+    padded(ctx, settings, () => drawRoof(ctx, settings, seed));
   },
 
   /**
@@ -287,6 +277,52 @@ export const BUILDINGS: ObjectGenerator = {
     return mapWalls(house, floorPlan(house));
   },
 };
+
+/** Draws the building within its pictures' {@link paddingOf padding}. */
+function padded(ctx: CanvasRenderingContext2D, settings: Settings, draw: () => void): void {
+  const padding = paddingOf(settings) * PX_PER_SQUARE;
+  ctx.save();
+  ctx.translate(padding, padding);
+  draw();
+  ctx.restore();
+}
+
+/** The building beneath the tokens: as seen from outside, or its inside. */
+function drawBuilding(ctx: CanvasRenderingContext2D, settings: Settings, seed: number): void {
+  const design = designOf(settings);
+  if (design) {
+    const look = lookOf(settings, seed);
+    if (!showsRoof(settings) || layered(settings) || look.condition === 'ruined') {
+      // A ruined roof shows the inside where it has fallen in.
+      drawDesignedInside(ctx, design, look);
+    }
+    if (showsRoof(settings) && !layered(settings)) {
+      drawDesignedRoof(ctx, design, look, flag(settings, 'smoke'));
+    }
+    return;
+  }
+  const house = houseOf(ctx, settings, seed);
+  shadow(house);
+  if (!showsRoof(settings) || layered(settings)) {
+    interior(house);
+    return;
+  }
+  if (house.condition === 'ruined') {
+    // The inside shows where the roof has fallen in.
+    interior(house);
+  }
+  roofTop(house, settings);
+}
+
+/** The building's roof alone, as it is drawn over the tokens. */
+function drawRoof(ctx: CanvasRenderingContext2D, settings: Settings, seed: number): void {
+  const design = designOf(settings);
+  if (design) {
+    drawDesignedRoof(ctx, design, lookOf(settings, seed), flag(settings, 'smoke'));
+    return;
+  }
+  roofTop(houseOf(ctx, settings, seed), settings);
+}
 
 /** The roof with its chimneys, snow and smoke. */
 function roofTop(house: House, settings: Settings): void {

@@ -21,7 +21,8 @@ import {
 } from '../objects/object-generator';
 import { furnitureOfTable, migratedFurniture } from '../objects/furniture';
 import { BuildingDesign, designText, rooms } from '../objects/building-design';
-import { BuildingDesigner } from '../objects/building-designer';
+import { BuildingDesigner, CANVAS_PX } from '../objects/building-designer';
+import { FITTED, planFrame, PlanView } from '../objects/plan-view';
 import { designFromGenerated, designOf, WALLS } from '../objects/buildings';
 import { DetailSlider } from '../objects/detail-slider';
 import { UprightSlider } from '../objects/upright-slider';
@@ -419,6 +420,7 @@ export function usable(saved: Partial<Saved>): Partial<Saved> {
                   <app-building-designer
                     [design]="d"
                     [wallFloor]="wallFloor()"
+                    [(view)]="planView"
                     (changed)="setDesign($event)"
                     (dropped)="dropDesign()"
                   />
@@ -435,6 +437,13 @@ export function usable(saved: Partial<Saved>): Partial<Saved> {
               }
             </div>
             <div class="result">
+              @if (pictureFields().length) {
+                <div class="shown">
+                  @for (field of pictureFields(); track field.key) {
+                    <ng-container *ngTemplateOutlet="fieldControl; context: { $implicit: field }" />
+                  }
+                </div>
+              }
               <div class="preview">
                 <div class="sliders">
                   @if ((generator().detailLevels ?? 1) > 1) {
@@ -468,7 +477,12 @@ export function usable(saved: Partial<Saved>): Partial<Saved> {
                   }
                 </div>
                 <div class="picture">
-                  <app-object-preview [item]="current()" [size]="720" [zoom]="zoom()" />
+                  <app-object-preview
+                    [item]="current()"
+                    [size]="720"
+                    [zoom]="zoom()"
+                    [frame]="planFrame()"
+                  />
                   <p class="hint">{{ sizeText(current()) }}</p>
                   @if (generator().previewSquares) {
                     <button
@@ -685,13 +699,63 @@ export function usable(saved: Partial<Saved>): Partial<Saved> {
         top: var(--space-md);
         flex: 3 1 380px;
         min-width: 0;
+        /* As large as leaves room for the sliders under it and the buttons in the window. */
+        --picture-most: min(640px, max(320px, 100dvh - 30rem));
       }
-      /* More for the plan of a building being designed. */
+      /* Which view is shown, above the picture. */
+      .shown {
+        max-width: var(--picture-most);
+        margin: 0 auto var(--space-md);
+      }
+      .shown label {
+        flex-direction: row;
+        align-items: center;
+        gap: var(--space-sm);
+      }
+      .shown select {
+        flex: 1;
+        min-width: 0;
+      }
+      /*
+       * A building being designed: its settings over both, then the plan and the picture as large as each other (twice
+       * the plan's most, and the gap) and side by side where there is room. Their rows are shared: the tools and which
+       * view is shown; the plan and the picture; what is under them.
+       */
+      #object-panel.designing {
+        display: grid;
+        grid-template-columns: repeat(
+          auto-fit,
+          minmax(min(100%, max(360px, 50% - var(--space-xl))), 1fr)
+        );
+        max-width: calc(1024px + var(--space-xl));
+      }
       .designing .controls {
-        flex-basis: 420px;
+        display: contents;
+      }
+      .designing .controls > .settings {
+        grid-column: 1 / -1;
+        margin: 0;
       }
       .designing .result {
-        flex-basis: 360px;
+        position: static;
+        display: grid;
+        grid-row: span 3;
+        grid-template-rows: subgrid;
+        /* As large as the plan. */
+        --picture-most: 512px;
+      }
+      .designing .shown,
+      .designing .result > .buttons {
+        margin: 0;
+      }
+      .designing .shown {
+        align-self: end;
+      }
+      .designing .result > .buttons {
+        align-self: start;
+      }
+      .designing .preview {
+        display: block;
       }
       /* Nine tabs, smaller than elsewhere, to fit on one line of a narrow generator (two in a wider font). */
       .tabs {
@@ -821,10 +885,9 @@ export function usable(saved: Partial<Saved>): Partial<Saved> {
       .sliders:empty {
         display: none;
       }
-      /* As large as leaves room for the sliders under it and the buttons in the window. */
       .picture {
         flex: 1 1 360px;
-        max-width: min(640px, max(320px, 100dvh - 30rem));
+        max-width: var(--picture-most);
         text-align: center;
       }
       .design {
@@ -956,7 +1019,7 @@ export class ObjectGeneratorPage {
     const groups = new Map<string, Field[]>();
     const fixedApart = this.generator().randomizable;
     for (const field of this.visibleFields()) {
-      if (field.type !== 'slider' && !(fixedApart && field.fixed)) {
+      if (field.type !== 'slider' && !field.abovePicture && !(fixedApart && field.fixed)) {
         const name = field.group ?? '';
         groups.set(name, [...(groups.get(name) ?? []), field]);
       }
@@ -976,6 +1039,10 @@ export class ObjectGeneratorPage {
       (line) => line.length > 0,
     );
   });
+  /** The chosen generator's settings that say which view is shown, above the picture. */
+  protected readonly pictureFields = computed(() =>
+    this.visibleFields().filter((field) => field.abovePicture),
+  );
   /** The chosen generator's sliders, shown beside the preview rather than among the other settings. */
   protected readonly sliderFields = computed(() =>
     this.visibleFields().filter((field): field is SliderField => field.type === 'slider'),
@@ -984,6 +1051,12 @@ export class ObjectGeneratorPage {
   protected readonly design = computed(() =>
     this.generatorId() === 'building' ? designOf(this.settings()) : null,
   );
+  /** How the designer's plan is zoomed and moved, and what the picture shows to match it. */
+  protected readonly planView = signal<PlanView>(FITTED);
+  protected readonly planFrame = computed(() => {
+    const design = this.design();
+    return design ? planFrame(this.planView(), CANVAS_PX, design) : null;
+  });
   /** The floor the chosen walls give rooms left "as the walls". */
   protected readonly wallFloor = computed(
     () => (WALLS[String(this.settings()['walls'])] ?? WALLS['wood']).floor,
@@ -1052,6 +1125,7 @@ export class ObjectGeneratorPage {
   /** Back to a house drawn at random from its width and depth. */
   protected dropDesign(): void {
     this.setKey('design', '');
+    this.planView.set(FITTED);
   }
 
   protected setNumber(field: Field, event: Event): void {

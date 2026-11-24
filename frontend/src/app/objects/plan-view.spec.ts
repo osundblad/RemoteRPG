@@ -5,10 +5,12 @@ import {
   MAX_PLAN_ZOOM,
   pannedView,
   pinchedView,
+  planFrame,
   planPoint,
   wheeledView,
   zoomedView,
 } from './plan-view';
+import { rectangle } from './building-design';
 
 /** A canvas 100 pixels across. */
 const SIZE = 100;
@@ -45,6 +47,24 @@ describe('the view of the building plan', () => {
     expect(pannedView(view, 20, -10, SIZE)).toEqual({ scale: 2, x: -30, y: -60 });
     expect(pannedView(view, 500, -500, SIZE)).toEqual({ scale: 2, x: 0, y: -100 });
     expect(pannedView(FITTED, 20, 20, SIZE)).toEqual(FITTED);
+  });
+
+  it('is what a preview of the design shows, as zoomed and moved', () => {
+    // A house in the middle of the 16 squares.
+    expect(planFrame(FITTED, SIZE, rectangle(4, 3))).toEqual({
+      squares: 16,
+      left: -0,
+      top: -0,
+      x: 8,
+      y: 7.5,
+    });
+    expect(planFrame({ scale: 2, x: -50, y: -100 }, SIZE, rectangle(4, 3))).toEqual({
+      squares: 8,
+      left: 4,
+      top: 8,
+      x: 8,
+      y: 7.5,
+    });
   });
 
   it('follows a pinch within its limits', () => {

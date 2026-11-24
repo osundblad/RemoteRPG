@@ -1,3 +1,5 @@
+import { bounds, BuildingDesign, WORKSPACE } from './building-design';
+import type { PreviewFrame } from './object-renderer';
 import { PinchStart, pinchView, Point2 } from '../board/pinch';
 
 /**
@@ -75,6 +77,20 @@ export function pinchedView(
 /** The workspace point (canvas pixels of the fitted plan) shown at the canvas point. */
 export function planPoint(view: PlanView, px: number, py: number): Point2 {
   return { x: (px - view.x) / view.scale, y: (py - view.y) / view.scale };
+}
+
+/** What a preview shows to match the plan of the design, {@code size} canvas pixels across, in its view. */
+export function planFrame(view: PlanView, size: number, design: BuildingDesign): PreviewFrame {
+  const box = bounds(design)!;
+  const square = (size / WORKSPACE) * view.scale;
+  return {
+    squares: size / square,
+    left: -view.x / square,
+    top: -view.y / square,
+    // The design is in half squares.
+    x: (box.left + box.right) / 4,
+    y: (box.top + box.bottom) / 4,
+  };
 }
 
 /** Whether two views are the same. */

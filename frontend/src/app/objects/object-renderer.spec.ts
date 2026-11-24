@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { recordingContext } from '../../testing/recording-context';
-import { ObjectRenderer, previewScale } from './object-renderer';
+import { ObjectRenderer, PreviewFrame, previewScale } from './object-renderer';
 import { SetItem } from './objects-archive';
 import { STATUES } from './statues';
 import { TREES } from './trees';
@@ -76,6 +76,44 @@ describe('ObjectRenderer', () => {
     expect(widthAt(720)).toBe(2);
     expect(widthAt(360)).toBe(1);
     expect(widthAt(64)).toBe(1);
+  });
+
+  it('shows the part of a plan it is given, the object where it is in it, its pictures drawn once', () => {
+    const renderer = TestBed.inject(ObjectRenderer);
+    const picture = {} as HTMLCanvasElement;
+    const draw = vi.spyOn(renderer, 'draw').mockReturnValue(picture);
+    const house: SetItem = {
+      ...item('building'),
+      settings: { width: 4, height: 3, view: 'layered', padding: 1 },
+    };
+    const shown = (frame: PreviewFrame, shownItem = house) => {
+      const { ctx, calls } = recordingContext(720, 720);
+      const target = { width: 720, height: 720, getContext: () => ctx };
+      expect(renderer.preview(target as unknown as HTMLCanvasElement, shownItem, 1, frame)).toBe(
+        true,
+      );
+      return {
+        pictures: calls.filter((c) => c.name === 'drawImage').map((c) => c.args.slice(1)),
+        first: calls.find((c) => c.name === 'moveTo')!.args[0],
+      };
+    };
+    // 16 squares across 720 pixels, 45 each: the object of 6 by 5 squares round the plan's middle.
+    const whole = shown({ squares: 16, left: 0, top: 0, x: 8, y: 7.5 });
+    expect(whole.pictures).toEqual([
+      [225, 225, 270, 225],
+      [225, 225, 270, 225],
+    ]);
+    expect(whole.first).toBe(0.5);
+    expect(draw).toHaveBeenCalledTimes(2);
+
+    // Zoomed in twice and moved, a quarter of a square off the lines: no picture is drawn again.
+    const close = shown({ squares: 8, left: 3.75, top: 4, x: 8, y: 7.5 });
+    expect(close.pictures[0]).toEqual([(8 - 3 - 3.75) * 90, (7.5 - 2.5 - 4) * 90, 540, 450]);
+    expect(close.first).toBe(0.25 * 90 + 0.5);
+    expect(draw).toHaveBeenCalledTimes(2);
+    // Another item is.
+    shown({ squares: 16, left: 0, top: 0, x: 8, y: 7.5 }, { ...house, seed: 2 });
+    expect(draw).toHaveBeenCalledTimes(4);
   });
 
   it("draws the picture over the tokens with the generator's drawOverhead, and the one beneath with draw", () => {

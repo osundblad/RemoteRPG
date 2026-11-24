@@ -1030,7 +1030,9 @@ stores nothing on the server. Its settings and the set being made are remembered
     seen from outside (blocking vision; smoke from the chimneys, snow on the roof), inside without the roof (floor,
     walls with a door and windows, a fire in a hearth under each chimney), or inside with the roof
     [over the tokens](#the-objects-panel): two pictures of the same house, the roof see-through while a token is
-    inside. Seen from inside, it brings [its walls](#the-objects-panel) as map walls along the middle of the walls
+    inside, or near it: **Padding** (a square unless changed, 0 to 5) makes the object reach that far past the house on
+    every side, its pictures empty there, so the roof opens as a token comes that close. **Shown**, above the picture,
+    picks the view. Seen from inside, it brings [its walls](#the-objects-panel) as map walls along the middle of the walls
     drawn: the door closed, the windows open (glass), and gaps where a ruin's walls have fallen (a ruin has no door).
   - **Design the building** (Buildings) turns the house shown into a design of your own, drawn on a plan of 16 by
     16 squares below the settings. It starts as that house: its rectangle, door and windows, and a hearth under each
@@ -1055,7 +1057,8 @@ stores nothing on the server. Its settings and the set being made are remembered
 
     The walls, roof, view and condition still apply; the size comes from the squares (the caption counts the rooms)
     and the chimneys from the hearths, and **New design** keeps the design and draws its details anew. A drag shows
-    in the plan at once and in the picture when it ends. Starting a design shows the building from inside, where the
+    in the plan at once and in the picture when it ends. The picture is as large as the plan, beside it where there is
+    room, and shows the same part of it at the same zoom. Starting a design shows the building from inside, where the
     rooms show.
     - **Inside** (with or without the roof over the tokens): its walls drawn inside its squares, doors closed, the
       hearths with a fire in each fireplace (cold in a ruin); it brings all its walls as map walls: the doors closed,

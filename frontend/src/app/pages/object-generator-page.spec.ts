@@ -891,6 +891,43 @@ describe('ObjectGeneratorPage', () => {
       expect(settingsOf(again.fixture)['design']).toBe(design);
     });
 
+    it('has the view shown above the picture, which follows the plan', () => {
+      vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+      const { fixture, el, click, control, change, renderer } = render();
+      const frame = () => (renderer.preview.mock.calls.at(-1) as unknown[])[3];
+      click('Buildings');
+      const aboveThePicture = () => {
+        const shown = control('view')!.closest('.shown')!;
+        expect(shown.parentElement!.classList).toContain('result');
+        expect(shown.nextElementSibling!.classList).toContain('preview');
+      };
+      aboveThePicture();
+      // A generated house fits the picture.
+      expect(frame()).toBeNull();
+      expect(control('padding')).toBeNull();
+      change('view', 'layered');
+      expect(control('padding')!.closest('.controls')).not.toBeNull();
+
+      click('Design the building');
+      aboveThePicture();
+      expect(frame()).toEqual({ squares: 16, left: -0, top: -0, x: 8, y: 7.5 });
+      // Zoomed in round its corner, the plan has the picture zoomed in too.
+      const canvas = el.querySelector('app-building-designer canvas')!;
+      canvas.dispatchEvent(
+        new WheelEvent('wheel', { deltaY: -100_000, clientX: 0, clientY: 0, cancelable: true }),
+      );
+      fixture.detectChanges();
+      expect(frame()).toMatchObject({ squares: 8, x: 8, y: 7.5 });
+
+      // Back to a generated house, and to a design: the whole plan again.
+      click('Back to a generated house');
+      (el.querySelector('[role=dialog] button.danger') as HTMLButtonElement).click();
+      fixture.detectChanges();
+      expect(frame()).toBeNull();
+      click('Design the building');
+      expect(frame()).toMatchObject({ squares: 16 });
+    });
+
     it('keeps the design for a new design and in the set, and drops it on request', () => {
       vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
       const { fixture, el, click, rows } = render();

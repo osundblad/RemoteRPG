@@ -27,6 +27,8 @@ interface FieldBase {
   fixed?: boolean;
   /** Whether a {@link fixed} field stands on the first line, with the others that are, above the rest of them. */
   leading?: boolean;
+  /** Whether it stands above the picture, rather than among the settings: it says which view of the object is shown. */
+  abovePicture?: boolean;
 }
 
 export interface SelectField extends FieldBase {

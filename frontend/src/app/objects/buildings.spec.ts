@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { BUILDINGS, ROOFS, roofHoles } from './buildings';
-import { pathPoints, recordingContext } from '../../testing/recording-context';
+import { insideObject } from '../board/geometry';
+import { designText, rectangle } from './building-design';
+import { pathPoints, placedPoints, recordingContext } from '../../testing/recording-context';
 import { PX_PER_SQUARE, Settings } from './object-generator';
 
 const SEEDS = Array.from({ length: 40 }, (_, i) => i * 7919 + 1);
@@ -112,7 +114,7 @@ describe('a house with its roof over the tokens', () => {
   });
 
   it('draws the inside beneath the tokens, as the inside view does', () => {
-    expect(calls(BUILDINGS.draw, layered)).toEqual(
+    expect(calls(BUILDINGS.draw, { ...layered, padding: 0 })).toEqual(
       calls(BUILDINGS.draw, { ...layered, view: 'inside' }),
     );
   });
@@ -125,6 +127,88 @@ describe('a house with its roof over the tokens', () => {
     expect(roof).not.toEqual(calls(BUILDINGS.draw, layered));
     expect(calls(drawRoof, { ...layered, chimneys: 0 }).length).toBeLessThan(roof.length);
     expect(calls(drawRoof, { ...layered, smoke: true }).length).toBeGreaterThan(roof.length);
+  });
+});
+
+describe('the padding of a house with its roof over the tokens', () => {
+  const designed = { design: designText(rectangle(4, 3)) };
+  const house = (more: Settings = {}): Settings => ({
+    ...BUILDINGS.defaults,
+    view: 'layered',
+    ...more,
+  });
+
+  it('is a square unless changed, from none to five, and offered only for that view', () => {
+    const field = BUILDINGS.fields.find((f) => f.key === 'padding')!;
+    expect(field).toMatchObject({ type: 'number', min: 0, max: 5 });
+    expect(BUILDINGS.defaults['padding']).toBe(1);
+    for (const more of [{}, designed] as Settings[]) {
+      expect(field.showIf!(house(more))).toBe(true);
+      expect(field.showIf!(house({ ...more, view: 'inside' }))).toBe(false);
+      expect(field.showIf!(house({ ...more, view: 'roof' }))).toBe(false);
+    }
+  });
+
+  it.each([
+    ['generated', {}],
+    ['designed', designed],
+  ] as [string, Settings][])('makes a %s house reach that far past itself', (_, more) => {
+    for (const padding of [0, 0.5, 1, 5]) {
+      const settings = house({ ...more, padding });
+      const spec = BUILDINGS.spec(settings);
+      expect([spec.width, spec.height]).toEqual([4 + 2 * padding, 3 + 2 * padding]);
+      // Both pictures show it in the middle: none of it in the padding.
+      for (const draw of [BUILDINGS.draw, BUILDINGS.drawOverhead!]) {
+        const { ctx, calls } = recordingContext(
+          spec.width * PX_PER_SQUARE,
+          spec.height * PX_PER_SQUARE,
+        );
+        draw(ctx, settings, 3);
+        const points = placedPoints(calls);
+        const [left, top] = [padding * PX_PER_SQUARE, padding * PX_PER_SQUARE];
+        const off = points.filter(
+          (p) =>
+            p.x < left - 1 ||
+            p.y < top - 1 ||
+            p.x > left + 4 * PX_PER_SQUARE + 1 ||
+            p.y > top + 3 * PX_PER_SQUARE + 1,
+        );
+        expect(calls.find((c) => c.name === 'translate')!.args).toEqual([left, top]);
+        expect(off, `padding ${padding}`).toEqual([]);
+      }
+    }
+    // Kept within its bounds, and a square for a house saved before there was one.
+    expect(BUILDINGS.spec(house({ ...more, padding: 50 })).width).toBe(14);
+    const { padding: _padding, ...before } = house(more);
+    expect(BUILDINGS.spec(before).width).toBe(6);
+  });
+
+  it.each(['inside', 'roof'])(
+    'is none for the view %s, which has no roof to see through',
+    (view) => {
+      for (const more of [{}, designed] as Settings[]) {
+        expect(BUILDINGS.spec(house({ ...more, view, padding: 5 }))).toMatchObject({
+          width: 4,
+          height: 3,
+        });
+      }
+    },
+  );
+
+  it('leaves the map walls where they were, round the middle', () => {
+    for (const more of [{}, designed] as Settings[]) {
+      expect(BUILDINGS.walls!(house({ ...more, padding: 5 }), 3)).toEqual(
+        BUILDINGS.walls!(house({ ...more, padding: 0 }), 3),
+      );
+    }
+  });
+
+  it('has the roof see-through for a token that close, and not for one further off', () => {
+    const { width, height } = BUILDINGS.spec(house());
+    const footprint = { x: 0, y: 0, width, height, rotation: 0, round: false };
+    // The house's right side is two squares from its middle.
+    expect(insideObject(footprint, 2.9, 0, 1)).toBe(true);
+    expect(insideObject(footprint, 3.1, 0, 1)).toBe(false);
   });
 });
 

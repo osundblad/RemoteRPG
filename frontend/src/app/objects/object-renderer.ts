@@ -20,6 +20,18 @@ export function previewScale(
   );
 }
 
+/**
+ * A part of a plan that a preview shows, rather than the object fitted into it, all in squares: how many it is across,
+ * where in the plan its top left corner is, and where the object's middle is.
+ */
+export interface PreviewFrame {
+  squares: number;
+  left: number;
+  top: number;
+  x: number;
+  y: number;
+}
+
 /** How many pixels of a preview there are for each pixel of its grid's lines. */
 const GRID_PIXELS = 360;
 
@@ -31,6 +43,8 @@ const GRID_PIXELS = 360;
 export class ObjectRenderer {
   /** The generators that have loaded what they draw with. */
   private readonly prepared = new Set<GeneratorId>();
+  /** The pictures of the item shown last in a frame, which is moved and zoomed without drawing them again. */
+  private framed: { item: SetItem; pictures: HTMLCanvasElement[] } | null = null;
 
   /**
    * Waits until the item's generator has loaded what it draws with (such as the statue parts' pictures); rejects when
@@ -81,34 +95,49 @@ export class ObjectRenderer {
   /**
    * Draws the item into the preview canvas, fitted and centred, over a grid of the board's squares so its size shows.
    * A darkness, which has no picture, is drawn as the dark disc the board shows; the picture over the tokens, if any,
-   * is drawn over the one beneath them. Returns whether it could draw.
+   * is drawn over the one beneath them. With {@code frame}, that part of its plan is shown instead, the object where it
+   * is in it. Returns whether it could draw.
    */
-  preview(target: HTMLCanvasElement, item: SetItem, zoom = 1): boolean {
+  preview(
+    target: HTMLCanvasElement,
+    item: SetItem,
+    zoom = 1,
+    frame: PreviewFrame | null = null,
+  ): boolean {
     const ctx = target.getContext('2d');
     if (!ctx) {
       return false;
     }
     const spec = specOf(item);
-    const scale = previewScale(
-      spec,
-      target.width,
-      target.height,
-      generatorOf(item.generator).previewSquares,
-      zoom,
-    );
-    const left = (target.width - spec.width * scale) / 2;
-    const top = (target.height - spec.height * scale) / 2;
+    const scale = frame
+      ? target.width / frame.squares
+      : previewScale(
+          spec,
+          target.width,
+          target.height,
+          generatorOf(item.generator).previewSquares,
+          zoom,
+        );
+    const left = frame
+      ? (frame.x - spec.width / 2 - frame.left) * scale
+      : (target.width - spec.width * scale) / 2;
+    const top = frame
+      ? (frame.y - spec.height / 2 - frame.top) * scale
+      : (target.height - spec.height * scale) / 2;
+    // The lines of the squares: the plan's, or from the object's corner.
+    const gridLeft = frame ? (Math.ceil(frame.left) - frame.left) * scale : left % scale;
+    const gridTop = frame ? (Math.ceil(frame.top) - frame.top) * scale : top % scale;
     ctx.clearRect(0, 0, target.width, target.height);
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
     // A pixel of a preview of 360, as it looks when a larger one is shown smaller.
     ctx.lineWidth = Math.max(1, target.width / GRID_PIXELS);
-    for (let x = left % scale; x < target.width; x += scale) {
+    for (let x = gridLeft; x < target.width; x += scale) {
       ctx.beginPath();
       ctx.moveTo(x + 0.5, 0);
       ctx.lineTo(x + 0.5, target.height);
       ctx.stroke();
     }
-    for (let y = top % scale; y < target.height; y += scale) {
+    for (let y = gridTop; y < target.height; y += scale) {
       ctx.beginPath();
       ctx.moveTo(0, y + 0.5);
       ctx.lineTo(target.width, y + 0.5);
@@ -131,10 +160,16 @@ export class ObjectRenderer {
       ctx.globalAlpha = 1;
       return true;
     }
-    const pictures = [
-      spec.image ? this.draw(item, 'ground') : null,
-      spec.overhead ? this.draw(item, 'overhead') : null,
-    ].filter((picture) => picture !== null);
+    const pictures =
+      frame && this.framed?.item === item
+        ? this.framed.pictures
+        : [
+            spec.image ? this.draw(item, 'ground') : null,
+            spec.overhead ? this.draw(item, 'overhead') : null,
+          ].filter((picture) => picture !== null);
+    if (frame) {
+      this.framed = { item, pictures };
+    }
     if (pictures.length === 0) {
       return false;
     }
