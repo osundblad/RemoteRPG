@@ -29,7 +29,7 @@ export interface Segment {
 /**
  * The stretch of {@code wall} around the point nearest to (px, py), between the closest places on either side where
  * another segment crosses or touches it (or the wall's own ends). Mirrors the server's WallPieces, which decides
- * what a Shift erase removes; this one only shows it.
+ * what a click with the wall part eraser removes; this one only shows it.
  */
 export function wallPieceAt(
   wall: Segment,
@@ -152,7 +152,7 @@ export interface PolylineCut {
 }
 
 /** A stretch of a segment, as fractions along it: 0 at its start, 1 at its end. */
-type Span = readonly [from: number, to: number];
+export type Span = readonly [from: number, to: number];
 
 /**
  * Cuts everything within {@code reach} of the path out of a line, or null when the path does not touch it. Line and
@@ -236,6 +236,77 @@ function cutsOf(s: Segment, bands: readonly number[][], reach: number): Span[] {
     .filter((span) => span !== null)
     .filter(([from, to]) => (to - from) * length >= MIN_CUT_PX)
     .sort((a, b) => a[0] - b[0]);
+}
+
+/** The stretches of a wall within {@code reach} of the path (a flat list x0, y0, x1, y1, ...), in order. */
+export function wallSpans(wall: Segment, path: readonly number[], reach: number): Span[] {
+  return mergeSpans(cutsOf(wall, stepsOf(path), reach));
+}
+
+/**
+ * The steps of a wall, {@code step} long along its longer axis and ending on multiples of it or at the wall's ends,
+ * that the pointer passed while within {@code reach} of the wall, or null if it passed none. The eraser's reach takes
+ * no step of its own, so one that only grazes the next step leaves it.
+ */
+export function wallSteps(
+  wall: Segment,
+  [x1, y1, x2, y2]: readonly number[],
+  reach: number,
+  step: number,
+): Span | null {
+  const near = insideBand({ x1, y1, x2, y2 }, [wall.x1, wall.y1, wall.x2, wall.y2], reach);
+  if (!near) {
+    return null;
+  }
+  const dx = wall.x2 - wall.x1;
+  const dy = wall.y2 - wall.y1;
+  const lengthSquared = dx * dx + dy * dy;
+  if (lengthSquared === 0) {
+    return [0, 1];
+  }
+  const passed = near.map((t) => {
+    const [x, y] = pointAlong({ x1, y1, x2, y2 }, t);
+    return Math.max(0, Math.min(1, ((x - wall.x1) * dx + (y - wall.y1) * dy) / lengthSquared));
+  });
+  const [start, along] = Math.abs(dx) >= Math.abs(dy) ? [wall.x1, dx] : [wall.y1, dy];
+  const places = passed.map((t) => (start + t * along) / step);
+  let first = Math.floor(Math.min(...places) + STEP_SLACK);
+  const last = Math.max(first + 1, Math.ceil(Math.max(...places) - STEP_SLACK));
+  // Right at the wall's far end there is no step beyond it: the last one is taken.
+  if (first * step >= Math.max(start, start + along) - STEP_SLACK) {
+    first = last - 2;
+  }
+  const ends = [first, last]
+    .map((place) => Math.max(0, Math.min(1, (place * step - start) / along)))
+    .sort((a, b) => a - b);
+  return ends[0] < ends[1] ? [ends[0], ends[1]] : null;
+}
+
+/** How far (in steps) a place may be off a multiple of the step and still count as on it. */
+const STEP_SLACK = 1e-6;
+
+/** The spans in order, those that overlap or meet made one. */
+export function mergeSpans(spans: readonly Span[]): Span[] {
+  const merged: Span[] = [];
+  for (const span of [...spans].sort((a, b) => a[0] - b[0])) {
+    const last = merged.at(-1);
+    if (last && span[0] <= last[1] + SPAN_SLACK) {
+      merged[merged.length - 1] = [last[0], Math.max(last[1], span[1])];
+    } else {
+      merged.push(span);
+    }
+  }
+  return merged;
+}
+
+/** A gap between spans smaller than this (a fraction of the wall) is a rounding error. */
+const SPAN_SLACK = 1e-9;
+
+/** The stretch of a segment that a span of it is. */
+export function segmentSpan(s: Segment, [from, to]: Span): Segment {
+  const [x1, y1] = pointAlong(s, from);
+  const [x2, y2] = pointAlong(s, to);
+  return { x1, y1, x2, y2 };
 }
 
 /**

@@ -55,13 +55,264 @@ describe('Eraser', () => {
     expect(callbacks.removeWall).toHaveBeenCalledTimes(2);
   });
 
-  it('with Shift, erases only the piece of the wall around the pointer', () => {
-    const { eraser: e, callbacks } = eraser({ tool: 'wall-eraser', shiftHeld: true });
+  describe('with Shift', () => {
+    it.each([
+      ['eraser', 'part-eraser'],
+      ['part-eraser', 'eraser'],
+      ['wall-eraser', 'wall-part-eraser'],
+      ['wall-part-eraser', 'wall-eraser'],
+    ] as const)('makes %s the %s, until it is let go', (tool, other) => {
+      const { eraser: e, board } = eraser({ tool, shiftHeld: true });
+      expect(e.active()).toBe(other);
 
-    e.eraseAt(new Point(100.123, 2.456));
+      board.viewer.shiftHeld = false;
+      expect(e.active()).toBe(tool);
+    });
 
-    expect(callbacks.eraseWallPiece).toHaveBeenCalledWith('w1', 100.12, 2.46);
-    expect(callbacks.removeWall).not.toHaveBeenCalled();
+    it('gives nobody an eraser they may not use', () => {
+      expect(eraser({ tool: 'part-eraser', canDraw: false, shiftHeld: true }).eraser.active()).toBe(
+        null,
+      );
+      expect(
+        eraser({ tool: 'wall-part-eraser', isGm: false, shiftHeld: true }).eraser.active(),
+      ).toBeNull();
+    });
+
+    it('erases whole drawings with the part eraser, to the end of the drag', () => {
+      const { eraser: e, board, callbacks } = eraser({ tool: 'part-eraser', shiftHeld: true });
+
+      e.press(new Point(200, 100));
+      board.viewer.shiftHeld = false; // let go before the drag ends
+      e.eraseAt(new Point(0, 100));
+      e.finish();
+
+      expect(callbacks.eraseStroke).toHaveBeenCalledWith('s1');
+      expect(callbacks.eraseAlong).not.toHaveBeenCalled();
+    });
+
+    it('erases whole walls with the wall part eraser, and parts with the wall eraser', () => {
+      const whole = eraser({ tool: 'wall-part-eraser', shiftHeld: true });
+      whole.eraser.press(new Point(100, 3));
+      expect(whole.callbacks.removeWall).toHaveBeenCalledWith('w1');
+
+      const part = eraser({ tool: 'wall-eraser', shiftHeld: true });
+      part.eraser.press(new Point(100, 3));
+      part.board.viewer.shiftHeld = false; // let go before the button
+      part.eraser.finish();
+      expect(part.callbacks.eraseWallPiece).toHaveBeenCalledWith('w1', 100, 3);
+      expect(part.callbacks.removeWall).not.toHaveBeenCalled();
+    });
+
+    it('does not change a wall drag under way', () => {
+      const { eraser: e, board, callbacks } = eraser({ tool: 'wall-eraser' });
+
+      e.press(new Point(200, 200));
+      board.viewer.shiftHeld = true;
+      e.eraseAt(new Point(100, 3));
+      e.finish();
+
+      expect(callbacks.removeWall).toHaveBeenCalledWith('w1');
+      expect(callbacks.eraseWallPiece).not.toHaveBeenCalled();
+    });
+
+    it('tells which eraser is in effect, once each time that changes, and not during a drag', () => {
+      const { eraser: e, board, callbacks } = eraser({ tool: 'eraser' });
+      const told = () => callbacks.eraserChanged.mock.calls.map((call) => call[0]);
+
+      e.draw();
+      e.draw();
+      expect(told()).toEqual(['eraser']);
+
+      board.viewer.shiftHeld = true;
+      e.draw();
+      expect(told()).toEqual(['eraser', 'part-eraser']);
+
+      e.press(new Point(200, 100));
+      board.viewer.shiftHeld = false;
+      e.draw();
+      expect(told()).toEqual(['eraser', 'part-eraser']);
+      e.finish();
+      expect(told()).toEqual(['eraser', 'part-eraser', 'eraser']);
+
+      board.viewer.tool = 'select';
+      e.draw();
+      expect(told()).toEqual(['eraser', 'part-eraser', 'eraser', null]);
+    });
+  });
+
+  describe('of wall parts', () => {
+    /** A wall along the top of the board crossed by another at 140, and a door beside it. */
+    const walls: RenderState = renderState({
+      walls: [
+        wall({ id: 'across', x1: 0, y1: 0, x2: 280, y2: 0 }),
+        wall({ id: 'down', x1: 140, y1: -70, x2: 140, y2: 70 }),
+        wall({ id: 'door', kind: 'DOOR', x1: 0, y1: 10, x2: 280, y2: 10 }),
+      ],
+    });
+
+    function wallParts(viewer: Partial<Viewer> = {}) {
+      const made = eraser({ tool: 'wall-part-eraser', ...viewer });
+      made.board.state = () => walls;
+      return made;
+    }
+
+    /** Presses at the first point, goes on to the others and lets go at the last. */
+    function drag(e: Eraser, alt: boolean | boolean[], ...points: [number, number][]) {
+      const altAt = (i: number) => (Array.isArray(alt) ? alt[i] : alt);
+      points.forEach(([x, y], i) => {
+        e.pointerOnBoard = new Point(x, y);
+        if (i === 0) {
+          e.press(e.pointerOnBoard, altAt(i));
+        } else {
+          e.eraseAt(e.pointerOnBoard, altAt(i));
+        }
+      });
+      e.finish();
+    }
+
+    it('is in hand for the GM', () => {
+      expect(wallParts().eraser.active()).toBe('wall-part-eraser');
+      expect(wallParts({ isGm: false }).eraser.active()).toBeNull();
+    });
+
+    it('takes the stretch between crossings with a click, once let go', () => {
+      const { eraser: e, callbacks } = wallParts();
+
+      e.press(new Point(50.123, 2.456));
+      e.pointerOnBoard = new Point(54, 4); // a hand is never quite still
+      e.eraseAt(e.pointerOnBoard);
+      expect(callbacks.eraseWallPiece).not.toHaveBeenCalled();
+      e.finish();
+
+      expect(callbacks.eraseWallPiece).toHaveBeenCalledTimes(1);
+      expect(callbacks.eraseWallPiece).toHaveBeenCalledWith('across', 50.12, 2.46);
+      expect(callbacks.eraseWallParts).not.toHaveBeenCalled();
+    });
+
+    it('takes what it went over of every plain wall with a drag, once let go', () => {
+      const { eraser: e, callbacks } = wallParts();
+
+      drag(e, false, [100, 0], [170, 0]);
+
+      expect(callbacks.eraseWallPiece).not.toHaveBeenCalled();
+      expect(callbacks.eraseWallParts).toHaveBeenCalledTimes(1);
+      const parts = callbacks.eraseWallParts.mock.calls[0][0];
+      expect(parts.map(({ id }) => id)).toEqual(['across', 'down']); // and not the door
+      expect(parts[0].spans).toHaveLength(1);
+      expect(parts[0].spans[0][0]).toBeCloseTo(92 / 280);
+      expect(parts[0].spans[0][1]).toBeCloseTo(178 / 280);
+    });
+
+    it('takes whole half squares with Alt, also when Alt is let go before the button', () => {
+      const { eraser: e, callbacks } = wallParts();
+
+      drag(e, [true, true, false], [40, 0], [60, 0], [60, 30]);
+
+      const [part] = callbacks.eraseWallParts.mock.calls[0][0];
+      expect(part.id).toBe('across');
+      // The free step down from 60 only takes what its reach adds: 52 to 68, within the half square.
+      expect(part.spans).toHaveLength(1);
+      expect(part.spans[0][0]).toBeCloseTo(35 / 280);
+      expect(part.spans[0][1]).toBeCloseTo(70 / 280);
+    });
+
+    it('sends nothing when it went over nothing', () => {
+      const { eraser: e, callbacks } = wallParts();
+
+      drag(e, false, [200, 200], [250, 200]);
+      drag(e, true, [200, 200], [250, 200]);
+      drag(e, false, [200, 200]);
+
+      expect(callbacks.eraseWallParts).not.toHaveBeenCalled();
+      expect(callbacks.eraseWallPiece).not.toHaveBeenCalled();
+    });
+
+    it('does not ask again for a wall until the server has answered', () => {
+      const { eraser: e, callbacks } = wallParts();
+
+      drag(e, false, [20, 0], [60, 0]);
+      drag(e, false, [20, 0], [60, 0]);
+      expect(callbacks.eraseWallParts).toHaveBeenCalledTimes(1);
+
+      vi.advanceTimersByTime(2500); // it did not: the wall may be erased again
+      drag(e, false, [20, 0], [60, 0]);
+      expect(callbacks.eraseWallParts).toHaveBeenCalledTimes(2);
+    });
+
+    it('leaves out a wall that went during the drag', () => {
+      const { eraser: e, board, callbacks } = wallParts();
+
+      e.press(new Point(100, 0));
+      e.eraseAt(new Point(170, 0));
+      board.state = () => ({ ...walls, walls: walls.walls.filter((w) => w.id !== 'across') });
+      e.finish();
+
+      expect(callbacks.eraseWallParts.mock.calls[0][0].map(({ id }) => id)).toEqual(['down']);
+    });
+
+    it('highlights the stretch before the press and while it is a click, then only what it went over', () => {
+      const { eraser: e } = wallParts();
+      const width = () => e.highlight.bounds.width;
+
+      e.pointerOnBoard = new Point(50, 0);
+      e.draw();
+      expect(width()).toBeGreaterThanOrEqual(140); // up to the crossing
+      expect(width()).toBeLessThan(200);
+      e.press(e.pointerOnBoard);
+      expect(width()).toBeGreaterThanOrEqual(140);
+
+      e.pointerOnBoard = new Point(70, 0);
+      e.eraseAt(e.pointerOnBoard);
+      expect(width()).toBeLessThan(60);
+    });
+
+    it('keeps the reach it was pressed with when zoomed meanwhile', () => {
+      const { eraser: e, board, callbacks } = wallParts();
+
+      e.press(new Point(50, -40));
+      board.view.applyView(400, 300, 2);
+      e.eraseAt(new Point(50, 40));
+      e.finish();
+
+      const [from, to] = callbacks.eraseWallParts.mock.calls[0][0][0].spans[0];
+      expect((to - from) * 280).toBeCloseTo(16);
+    });
+
+    it('is no click when a second finger comes down, but a drag goes on to its end', () => {
+      const { eraser: e, callbacks } = wallParts();
+
+      e.press(new Point(50, 0));
+      e.dropClick();
+      e.finish();
+      expect(callbacks.eraseWallPiece).not.toHaveBeenCalled();
+
+      e.press(new Point(50, 0));
+      e.eraseAt(new Point(70, 0));
+      e.dropClick();
+      e.finish();
+      expect(callbacks.eraseWallParts).toHaveBeenCalledTimes(1);
+    });
+
+    it('is given up when another map is shown', () => {
+      const { eraser: e, callbacks } = wallParts();
+
+      e.press(new Point(50, 0));
+      e.eraseAt(new Point(70, 0));
+      e.reset();
+      e.finish();
+
+      expect(callbacks.eraseWallParts).not.toHaveBeenCalled();
+      expect(callbacks.eraseWallPiece).not.toHaveBeenCalled();
+    });
+
+    it('erases nothing where the pointer passes without a press', () => {
+      const { eraser: e, callbacks } = wallParts();
+
+      e.eraseAt(new Point(50, 0));
+
+      expect(callbacks.eraseWallPiece).not.toHaveBeenCalled();
+      expect(callbacks.removeWall).not.toHaveBeenCalled();
+    });
   });
 
   it('highlights what it would take, and nothing once the pointer has left', () => {

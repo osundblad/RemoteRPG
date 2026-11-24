@@ -9,14 +9,17 @@ import se.eris.rrpg.remoterpg.dto.AddWallsCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.WallDto;
 import se.eris.rrpg.remoterpg.dto.WallIdCommand;
+import se.eris.rrpg.remoterpg.dto.EraseWallPartsCommand;
 import se.eris.rrpg.remoterpg.dto.EraseWallPieceCommand;
 import se.eris.rrpg.remoterpg.fog.Segment;
 import se.eris.rrpg.remoterpg.repository.WallRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 
 import static se.eris.rrpg.remoterpg.service.BoardValidation.*;
@@ -175,30 +178,98 @@ public class WallCommands {
                 .map(Wall::segment)
                 .toList();
         double[] piece = WallPieces.pieceAt(segment, others, cmd.x(), cmd.y());
-        List<BoardEvent> events = new ArrayList<>();
         UndoStash.Deleted undoable = undo.entry(cmd.undoId(), sessionId, mapId, actor.participantId());
+        List<BoardEvent> events = replace(wall, WallPieces.left(segment, List.of(piece)), undoable);
+        fog.autoRecalculate(mapId);
+        return events;
+    }
+
+    /**
+     * Erases stretches of plain walls; what is left of each stays as walls of their own. A wall that is gone already
+     * is passed over. Doors and windows are always erased whole. All or nothing, recalculating the fog once.
+     */
+    public List<BoardEvent> eraseWallParts(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
+                                           EraseWallPartsCommand cmd) {
+        access.gmMap(actor, sessionId, mapId);
+        List<EraseWallPartsCommand.Part> parts = cmd.parts();
+        if (parts == null || parts.isEmpty()) {
+            throw Errors.badRequest("Wall parts are required");
+        }
+        if (parts.size() > MAX_WALLS_PER_COMMAND) {
+            throw Errors.badRequest("Too many walls at once");
+        }
+        Map<UUID, List<double[]>> erased = new LinkedHashMap<>();
+        for (EraseWallPartsCommand.Part part : parts) {
+            requireWallPart(part);
+            if (erased.put(part.wallId(), spansOf(part)) != null) {
+                throw Errors.badRequest("Each wall can be listed once");
+            }
+        }
+        Map<Wall, List<Segment>> left = new LinkedHashMap<>();
+        long more = 0;
+        for (Map.Entry<UUID, List<double[]>> entry : erased.entrySet()) {
+            Wall wall = walls.findByIdAndMapId(entry.getKey(), mapId).orElse(null);
+            if (wall == null) {
+                continue;
+            }
+            if (wall.getKind() != WallKind.WALL) {
+                throw Errors.badRequest("Only plain walls can be erased in pieces");
+            }
+            List<Segment> pieces = WallPieces.left(wall.segment(), entry.getValue());
+            left.put(wall, pieces);
+            more += pieces.size() - 1;
+        }
+        if (more > 0 && walls.countByMapId(mapId) + more > MAX_WALLS_PER_MAP) {
+            throw Errors.badRequest("Erasing that would leave too many pieces; erase whole walls instead");
+        }
+        if (left.isEmpty()) {
+            return List.of();
+        }
+        UndoStash.Deleted undoable = undo.entry(cmd.undoId(), sessionId, mapId, actor.participantId());
+        List<BoardEvent> events = new ArrayList<>();
+        left.forEach((wall, pieces) -> events.addAll(replace(wall, pieces, undoable)));
+        fog.autoRecalculate(mapId);
+        return events;
+    }
+
+    private void requireWallPart(EraseWallPartsCommand.Part part) {
+        if (part == null || part.wallId() == null || part.spans() == null || part.spans().isEmpty()) {
+            throw Errors.badRequest("Wall part is required");
+        }
+        if (part.spans().size() > MAX_SPANS_PER_WALL) {
+            throw Errors.badRequest("Too many wall parts at once");
+        }
+        for (EraseWallPartsCommand.Span span : part.spans()) {
+            // Written so that NaN is refused too.
+            if (span == null || !(span.from() >= 0 && span.from() < span.to() && span.to() <= 1)) {
+                throw Errors.badRequest("Invalid wall part");
+            }
+        }
+    }
+
+    private static List<double[]> spansOf(EraseWallPartsCommand.Part part) {
+        return part.spans().stream().map(span -> new double[]{span.from(), span.to()}).toList();
+    }
+
+    /** Puts the pieces left of a wall in its place. */
+    private List<BoardEvent> replace(Wall wall, List<Segment> pieces, UndoStash.Deleted undoable) {
+        List<BoardEvent> events = new ArrayList<>();
         walls.delete(wall);
         if (undoable != null) {
             undoable.walls.add(wall);
         }
-        events.add(BoardEvent.wallRemoved(mapId, wall.getId()));
-        for (double[] kept : List.of(new double[]{0, piece[0]}, new double[]{piece[1], 1})) {
-            double[] start = WallPieces.pointAt(segment, kept[0]);
-            double[] end = WallPieces.pointAt(segment, kept[1]);
-            if (Math.hypot(end[0] - start[0], end[1] - start[1]) < 1) {
-                continue;
-            }
-            Wall rest = new Wall(sessionId, mapId, round(start[0]), round(start[1]), round(end[0]), round(end[1]),
-                    WallKind.WALL);
+        events.add(BoardEvent.wallRemoved(wall.getMapId(), wall.getId()));
+        for (Segment piece : pieces) {
+            Wall rest = new Wall(wall.getSessionId(), wall.getMapId(), round(piece.x1()), round(piece.y1()),
+                    round(piece.x2()), round(piece.y2()), WallKind.WALL);
             rest.setColor(wall.getColor());
             rest.setObjectId(wall.getObjectId());
             Wall saved = walls.save(rest);
             if (undoable != null) {
                 undoable.addedWalls.add(saved.getId());
             }
-            events.add(BoardEvent.wallAdded(mapId, WallDto.from(saved)));
+            events.add(BoardEvent.wallAdded(wall.getMapId(), WallDto.from(saved)));
         }
-        fog.autoRecalculate(mapId);
         return events;
     }
 

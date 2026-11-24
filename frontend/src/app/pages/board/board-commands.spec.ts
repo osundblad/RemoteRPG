@@ -167,6 +167,7 @@ describe('BoardCommands', () => {
       updateToken: vi.fn(),
       updateObject: vi.fn(),
       eraseAlong: vi.fn(),
+      eraseWallParts: vi.fn(),
     };
     // The view shows the middle of the board, away from the placement areas along its edges.
     const viewRect = signal({ x: 700, y: 350, width: 700, height: 700 });
@@ -223,6 +224,15 @@ describe('BoardCommands', () => {
     commands.eraseAlong({ path: [0, 0, 10, 10], radius: 8 });
 
     expect(store.eraseAlong).toHaveBeenCalledWith([0, 0, 10, 10], 8, 'u1');
+  });
+
+  it('erases parts of walls under the undo id of the sweep', () => {
+    const { commands, store } = setup();
+    const parts = [{ id: 'w1', spans: [[0.2, 0.4] as const] }];
+
+    commands.eraseWallParts(parts);
+
+    expect(store.eraseWallParts).toHaveBeenCalledWith(parts, 'u1');
   });
 
   it('puts new tokens where the view was when asked, on that map, even when another one is shown by the time the picture is up', async () => {

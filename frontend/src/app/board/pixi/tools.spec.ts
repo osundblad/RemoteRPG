@@ -3,8 +3,11 @@ import {
   ctrlSnapTarget,
   isChainTool,
   isDoorTool,
+  isEraser,
   isLineTool,
+  isWallEraser,
   isWallTool,
+  otherEraser,
   snapsToGridByDefault,
   Tool,
   wallKindOfTool,
@@ -16,12 +19,14 @@ const ALL: Tool[] = [
   'line',
   'grid-line',
   'eraser',
+  'part-eraser',
   'wall',
   'circle-wall',
   'door',
   'secret',
   'window',
   'wall-eraser',
+  'wall-part-eraser',
   'note',
 ];
 
@@ -31,6 +36,17 @@ function where(test: (tool: Tool) => boolean): Tool[] {
 }
 
 describe('tools', () => {
+  it('pairs the erasers of whole drawings and walls with those of parts, both ways', () => {
+    expect(where(isEraser)).toEqual(['eraser', 'part-eraser', 'wall-eraser', 'wall-part-eraser']);
+    expect(ALL.filter(isEraser).map(otherEraser)).toEqual([
+      'part-eraser',
+      'eraser',
+      'wall-part-eraser',
+      'wall-eraser',
+    ]);
+    expect(ALL.filter(isEraser).filter(isWallEraser)).toEqual(['wall-eraser', 'wall-part-eraser']);
+  });
+
   it('snaps every segment tool to the grid by default except Line', () => {
     expect(where((tool) => !snapsToGridByDefault(tool))).toEqual(['line']);
   });

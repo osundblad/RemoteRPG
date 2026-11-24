@@ -20,6 +20,7 @@ import { restacked, stackEnds, StackPlace } from '../../board/object-menu';
 import { NewObject, ObjectPictureFile } from '../../board/panels/object-panel';
 import { objectCommand } from '../../board/panels/object/object-editor';
 import { normalizeDegrees } from '../../board/pixi-board';
+import { WallPart } from '../../board/pixi/board-api';
 import { apiError } from '../../core/api-error';
 import { BoardStore } from '../../core/board.store';
 import { CampaignImages } from '../../core/commands/campaign-images';
@@ -493,6 +494,10 @@ export class BoardCommands {
 
   eraseWallPiece(wallId: string, x: number, y: number): void {
     this.wallCommands.eraseWallPiece(wallId, x, y, this.undo.eraseUndoId());
+  }
+
+  eraseWallParts(parts: readonly WallPart[]): void {
+    this.wallCommands.eraseWallParts(parts, this.undo.eraseUndoId());
   }
 
   /** A wall drawn in {@code color}, the color new walls, doors and secret doors are drawn in. */

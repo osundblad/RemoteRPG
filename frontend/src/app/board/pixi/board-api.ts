@@ -10,8 +10,9 @@ import {
   Wall,
   WallKind,
 } from '../../core/models';
-import { Segment } from '../geometry';
+import { Segment, Span } from '../geometry';
 import type { PlacementKind } from '../placement-areas';
+import type { EraserTool } from './tools';
 
 /**
  * How large a copy of a token's picture is asked for (its shorter side, in pixels). A token is drawn 56 pixels across,
@@ -19,6 +20,12 @@ import type { PlacementKind } from '../placement-areas';
  * hands out. The whole picture may be thousands of pixels across, all of it decoded and kept in graphics memory.
  */
 export const TOKEN_IMAGE_SIZE = 256;
+
+/** What goes of a wall erased in part. */
+export interface WallPart {
+  id: string;
+  spans: Span[];
+}
 
 /** Where an object is put and how it is turned (degrees, clockwise), in a drag of several. */
 export interface ObjectPlacement {
@@ -85,8 +92,14 @@ export interface BoardCallbacks {
 
   removeWall(id: string): void;
 
-  /** Shift with the wall eraser: erase the stretch of a plain wall around (x, y), between the walls crossing it. */
+  /** A click of the wall part eraser: erase the stretch of a plain wall around (x, y), between the walls crossing it. */
   eraseWallPiece(id: string, x: number, y: number): void;
+
+  /** A drag of the wall part eraser: erase these stretches of plain walls. */
+  eraseWallParts(parts: WallPart[]): void;
+
+  /** The eraser in effect changed: the one in hand, the other one while Shift is held, or none. */
+  eraserChanged(eraser: EraserTool | null): void;
 
   /** GM dropped the note tool on an empty spot: create a note there. */
   placeNote(x: number, y: number): void;

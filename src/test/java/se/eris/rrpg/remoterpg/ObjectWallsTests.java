@@ -16,6 +16,7 @@ import se.eris.rrpg.remoterpg.dto.AddWallsCommand.WallSegment;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.DuplicateObjectCommand;
+import se.eris.rrpg.remoterpg.dto.EraseWallPartsCommand;
 import se.eris.rrpg.remoterpg.dto.EraseWallPieceCommand;
 import se.eris.rrpg.remoterpg.dto.EventType;
 import se.eris.rrpg.remoterpg.dto.MoveObjectCommand;
@@ -226,6 +227,22 @@ class ObjectWallsTests {
                         tuple(WallKind.WINDOW, house.getX() + 70, house.getX() + 105),
                         tuple(WallKind.WALL, crossing, back.getX2()));
         assertThat(walls.findById(own.getId()).orElseThrow().getObjectId()).isNull();
+    }
+
+    @Test
+    void whatASweepLeavesOfAWallStillBelongsToTheObject() {
+        importHouse(HOUSE);
+        MapObject house = house();
+        Wall back = walls.findByObjectIdOrderByCreatedAt(house.getId()).getFirst();
+        double middle = (back.getX1() + back.getX2()) / 2;
+
+        wallCommands.eraseWallParts(gm, sessionId, mapId, new EraseWallPartsCommand(List.of(
+                new EraseWallPartsCommand.Part(back.getId(), List.of(new EraseWallPartsCommand.Span(0, 0.5))))));
+
+        assertThat(walls.findByObjectIdOrderByCreatedAt(house.getId()))
+                .filteredOn(w -> w.getKind() == WallKind.WALL)
+                .extracting(Wall::getX1, Wall::getX2, Wall::getY1)
+                .contains(tuple(middle, back.getX2(), back.getY1()));
     }
 
     @Test

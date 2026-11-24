@@ -188,6 +188,75 @@ describe('PixiBoard', () => {
     });
   });
 
+  describe('erasing parts of walls', () => {
+    const line = wall({ id: 'w1', x1: 100, y1: 100, x2: 310, y2: 100 });
+
+    async function wallBoard(tool: 'wall-eraser' | 'wall-part-eraser') {
+      const made = await makeBoard();
+      made.board.render(renderState({ walls: [line] }));
+      made.naturalSize();
+      made.board.setTool(tool);
+      return made;
+    }
+
+    it.each([
+      ['the wall part eraser', 'wall-part-eraser', false],
+      ['the wall eraser with Shift', 'wall-eraser', true],
+    ] as const)(
+      'takes a stretch with a click of %s, and parts with a drag',
+      async (_, tool, shiftKey) => {
+        const { app, callbacks } = await wallBoard(tool);
+
+        app.stage.emit('pointerdown', pointer(200, 100, { shiftKey }));
+        app.stage.emit('pointerup', pointer(200, 100, { shiftKey }));
+        expect(callbacks.eraseWallPiece).toHaveBeenCalledTimes(1);
+        expect(callbacks.eraseWallParts).not.toHaveBeenCalled();
+
+        const dragged = await wallBoard(tool);
+        dragged.app.stage.emit('pointerdown', pointer(200, 60, { shiftKey }));
+        dragged.app.stage.emit('globalpointermove', pointer(200, 140, { shiftKey }));
+        dragged.app.stage.emit('pointerup', pointer(200, 140, { shiftKey }));
+        expect(dragged.callbacks.eraseWallParts.mock.calls[0][0].map((part) => part.id)).toEqual([
+          'w1',
+        ]);
+        expect(dragged.callbacks.eraseWallPiece).not.toHaveBeenCalled();
+      },
+    );
+
+    it('takes the half squares dragged over with Alt', async () => {
+      const { app, callbacks } = await wallBoard('wall-part-eraser');
+
+      app.stage.emit('pointerdown', pointer(145, 100, { altKey: true }));
+      app.stage.emit('globalpointermove', pointer(170, 100, { altKey: true }));
+      app.stage.emit('pointerup', pointer(170, 100, { altKey: true }));
+
+      const [part] = callbacks.eraseWallParts.mock.calls[0][0];
+      expect(part.id).toBe('w1');
+      expect(part.spans[0][0]).toBeCloseTo(40 / 210);
+      expect(part.spans[0][1]).toBeCloseTo(75 / 210);
+    });
+
+    it('removes whole walls with Shift', async () => {
+      const { app, callbacks } = await wallBoard('wall-part-eraser');
+
+      app.stage.emit('pointerdown', pointer(200, 100, { shiftKey: true }));
+      app.stage.emit('pointerup', pointer(200, 100, { shiftKey: true }));
+
+      expect(callbacks.removeWall).toHaveBeenCalledWith('w1');
+      expect(callbacks.eraseWallPiece).not.toHaveBeenCalled();
+    });
+
+    it('tells which eraser is in effect as Shift is pressed and let go', async () => {
+      const { callbacks } = await wallBoard('wall-eraser');
+      expect(callbacks.eraserChanged).toHaveBeenLastCalledWith('wall-eraser');
+
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift', shiftKey: true }));
+      expect(callbacks.eraserChanged).toHaveBeenLastCalledWith('wall-part-eraser');
+      window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Shift', shiftKey: false }));
+      expect(callbacks.eraserChanged).toHaveBeenLastCalledWith('wall-eraser');
+    });
+  });
+
   it('draws a line with the pen: what the pointer went through, once let go', async () => {
     const { board, app, callbacks, naturalSize } = await makeBoard();
     board.render(renderState());

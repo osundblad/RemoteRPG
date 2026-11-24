@@ -25,6 +25,7 @@ import se.eris.rrpg.remoterpg.dto.CampaignStateDto;
 import se.eris.rrpg.remoterpg.dto.CharacterSheetDto;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.EraseStrokeCommand;
+import se.eris.rrpg.remoterpg.dto.EraseWallPartsCommand;
 import se.eris.rrpg.remoterpg.dto.EraseWallPieceCommand;
 import se.eris.rrpg.remoterpg.dto.EventType;
 import se.eris.rrpg.remoterpg.dto.HitLocationDto;
@@ -550,6 +551,23 @@ class UndoTests {
                     EventType.WALL_ADDED);
             assertThat(map().walls()).hasSize(2);
             assertThat(map().walls()).extracting(WallDto::id).contains(wall);
+        }
+
+        @Test
+        void putsBackEveryWallASweepErasedPartsOf() {
+            UUID across = wallCommands.addWall(gm, sessionId, mapId,
+                    new AddWallCommand(0, 0, 700, 0, WallKind.WALL)).wall().id();
+            UUID down = wallCommands.addWall(gm, sessionId, mapId,
+                    new AddWallCommand(350, -70, 350, 70, WallKind.WALL)).wall().id();
+            UUID undoId = UUID.randomUUID();
+            wallCommands.eraseWallParts(gm, sessionId, mapId, new EraseWallPartsCommand(List.of(
+                    new EraseWallPartsCommand.Part(across, List.of(new EraseWallPartsCommand.Span(0.4, 0.6))),
+                    new EraseWallPartsCommand.Part(down, List.of(new EraseWallPartsCommand.Span(0, 1)))), undoId));
+            assertThat(map().walls()).hasSize(2).extracting(WallDto::id).doesNotContain(across, down);
+
+            restore(gm, undoId);
+
+            assertThat(map().walls()).extracting(WallDto::id).containsExactlyInAnyOrder(across, down);
         }
 
         /** A sweep with Shift over several stretches of one wall erases a piece of what it left itself. */

@@ -12,6 +12,7 @@ describe('mayHold', () => {
     expect(mayHold('line', false, true)).toBe(false);
     expect(mayHold('wall', true, true)).toBe(true);
     expect(mayHold('note', true, false)).toBe(false);
+    expect(mayHold('wall-part-eraser', true, false)).toBe(false);
     expect(mayHold('select', false, false)).toBe(true);
   });
 });
@@ -50,6 +51,25 @@ describe('BoardTools', () => {
 
     tools.tool.set('pen');
     expect(tools.toolSnap()).toBeNull();
+  });
+
+  it('shows the eraser in effect in the top bar, as Shift swaps it', () => {
+    const { tools } = setup(true);
+    tools.tool.set('eraser');
+    expect(tools.toolShown().label).toBe('Erase drawings'); // the board has not told of it yet
+
+    tools.eraserInEffect.set('part-eraser');
+    expect(tools.toolShown()).toEqual({ label: 'Erase parts', icon: 'part-eraser', color: null });
+    tools.eraserInEffect.set('eraser');
+    expect(tools.toolShown().icon).toBe('eraser');
+
+    tools.tool.set('wall-part-eraser'); // the board still tells of the one before
+    expect(tools.toolShown().label).toBe('Erase wall parts');
+    tools.eraserInEffect.set('wall-eraser');
+    expect(tools.toolShown().label).toBe('Erase walls');
+
+    tools.tool.set('pen');
+    expect(tools.toolShown().label).toBe('Draw');
   });
 
   it("puts a player's pen down when the GM stops players drawing", () => {

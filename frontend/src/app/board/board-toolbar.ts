@@ -71,7 +71,7 @@ const DRAW_BUTTONS: readonly ToolButton[] = [
   },
 ];
 
-/** The tools that build walls and doors; the wall eraser is added after them. */
+/** The tools that build walls and doors; the wall erasers are added after them. */
 const WALL_BUTTONS: readonly ToolButton[] = [
   {
     tool: 'wall',
@@ -115,8 +115,17 @@ const WALL_ERASER: ToolButton = {
   label: 'Erase walls',
   icon: 'eraser',
   title:
-    'Click a wall or door to erase it; hold Shift to erase only the stretch of a wall between the walls crossing it (doors and windows are left alone). While building walls or doors, hold your end-wall key (Space by default) to erase until you let go, with or without Shift',
-  hint: 'click a wall or door to erase it; with Shift, only the stretch between crossing walls.',
+    'Click a wall or door to erase it; hold Shift for Erase wall parts. While building walls or doors, hold your end-wall key (Space by default) to erase until you let go, with or without Shift',
+  hint: 'click a wall or door to erase it; Shift erases parts of walls.',
+};
+
+const WALL_PART_ERASER: ToolButton = {
+  tool: 'wall-part-eraser',
+  label: 'Erase wall parts',
+  icon: 'part-eraser',
+  title:
+    'Click a wall to erase the stretch between the walls crossing it, or drag over the parts of walls to erase (hold Alt to erase whole half squares); the rest of them stays, and doors and windows are left alone. Hold Shift for Erase walls',
+  hint: 'click a stretch between crossing walls, or drag over the parts to erase; Alt for half squares, Shift for whole walls.',
 };
 
 const NOTE_BUTTON: ToolButton = {
@@ -178,9 +187,13 @@ export function toolDisplay(tool: Tool): ToolDisplay {
   if (tool === 'part-eraser') {
     return { label: 'Erase parts', icon: 'part-eraser', color: null };
   }
-  const button = [...DRAW_BUTTONS, ...WALL_BUTTONS, WALL_ERASER, NOTE_BUTTON].find(
-    (b) => b.tool === tool,
-  );
+  const button = [
+    ...DRAW_BUTTONS,
+    ...WALL_BUTTONS,
+    WALL_ERASER,
+    WALL_PART_ERASER,
+    NOTE_BUTTON,
+  ].find((b) => b.tool === tool);
   if (!button) {
     return MOVE_DISPLAY;
   }
@@ -806,8 +819,10 @@ export class BoardToolbar {
         (this.isGm()
           ? 'Click a drawing to erase it'
           : 'Click a drawing made by a player to erase it') +
-        '; hold Shift to erase only the parts you drag over. While drawing, hold your end-line key (Space by default) to erase until you let go, with or without Shift',
-      hint: this.isGm() ? 'click a drawing to erase it.' : "click a player's drawing to erase it.",
+        '; hold Shift for Erase parts. While drawing, hold your end-line key (Space by default) to erase until you let go, with or without Shift',
+      hint: this.isGm()
+        ? 'click a drawing to erase it; Shift erases parts.'
+        : "click a player's drawing to erase it; Shift erases parts.",
     },
     {
       tool: 'part-eraser',
@@ -816,10 +831,10 @@ export class BoardToolbar {
       title:
         'Drag over the parts of ' +
         (this.isGm() ? 'drawings' : "players' drawings") +
-        ' to erase; the rest of them stays. Lines are cut across their whole width',
+        ' to erase; the rest of them stays. Lines are cut across their whole width. Hold Shift for Erase drawings',
       hint: this.isGm()
-        ? 'drag over the parts of drawings to erase.'
-        : "drag over the parts of players' drawings to erase.",
+        ? 'drag over the parts of drawings to erase; Shift erases whole ones.'
+        : "drag over the parts of players' drawings to erase; Shift erases whole ones.",
     },
   ]);
   /**
@@ -878,7 +893,11 @@ export class BoardToolbar {
     this.dock.show('Sheet');
   }
 
-  protected readonly wallButtons: readonly ToolButton[] = [...WALL_BUTTONS, WALL_ERASER];
+  protected readonly wallButtons: readonly ToolButton[] = [
+    ...WALL_BUTTONS,
+    WALL_ERASER,
+    WALL_PART_ERASER,
+  ];
 
   /** The button of the picked tool among {@code buttons}, if one of them is picked. */
   protected pickedOf(buttons: readonly ToolButton[]): ToolButton | undefined {

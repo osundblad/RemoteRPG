@@ -1,3 +1,4 @@
+import { isTyping } from '../typing';
 import type { Viewer } from './board-context';
 
 /** What the modifier keys tell the board. */
@@ -30,7 +31,7 @@ export class ModifierKeys {
   listen(): void {
     window.addEventListener('keydown', this.onModifierKey);
     window.addEventListener('keyup', this.onModifierKey);
-    window.addEventListener('blur', this.forgetAlt);
+    window.addEventListener('blur', this.forgetKeys);
     this.host.addEventListener('pointerdown', this.noteAlt, { capture: true });
     this.host.addEventListener('pointermove', this.noteAlt, { capture: true });
   }
@@ -39,16 +40,14 @@ export class ModifierKeys {
   destroy(): void {
     window.removeEventListener('keydown', this.onModifierKey);
     window.removeEventListener('keyup', this.onModifierKey);
-    window.removeEventListener('blur', this.forgetAlt);
+    window.removeEventListener('blur', this.forgetKeys);
     this.host.removeEventListener('pointerdown', this.noteAlt, { capture: true });
     this.host.removeEventListener('pointermove', this.noteAlt, { capture: true });
   }
 
   private readonly onModifierKey = (e: KeyboardEvent): void => {
-    if (this.viewer.shiftHeld !== e.shiftKey) {
-      this.viewer.shiftHeld = e.shiftKey;
-      this.events.shiftChanged();
-    }
+    // A capital typed in a text field is not meant for the board.
+    this.setShift(e.shiftKey && (this.viewer.shiftHeld || !isTyping(e.target)));
     if (e.key !== 'Alt') {
       return;
     }
@@ -68,7 +67,16 @@ export class ModifierKeys {
     this.altUsed ||= e.altKey;
   };
 
-  private readonly forgetAlt = (): void => {
+  /** A key let go while another window has the focus is never heard of. */
+  private readonly forgetKeys = (): void => {
     this.altUsed = false;
+    this.setShift(false);
   };
+
+  private setShift(held: boolean): void {
+    if (this.viewer.shiftHeld !== held) {
+      this.viewer.shiftHeld = held;
+      this.events.shiftChanged();
+    }
+  }
 }

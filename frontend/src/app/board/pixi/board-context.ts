@@ -44,7 +44,7 @@ export interface Viewer {
   rotateHeld: boolean;
   /** The user's choice: a press held still pings. */
   pingOnHold: boolean;
-  /** Shift is held: the wall eraser takes only the stretch between crossings, and a held press pulls views along. */
+  /** Shift is held: whole erasers erase parts and the other way round, and a held press pulls views along. */
   shiftHeld: boolean;
 }
 

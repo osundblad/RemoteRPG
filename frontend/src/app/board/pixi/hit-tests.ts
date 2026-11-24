@@ -11,7 +11,7 @@ export function doorAt(walls: readonly Wall[], p: Point2, slack: number): Wall |
 
 /**
  * What the wall eraser takes at {@code p}: every wall, door and window within {@code slack} of it, whole. With
- * {@code piece} (Shift held) only the nearest plain wall, and of that only the stretch between the walls crossing it
+ * {@code piece} (the part eraser) only the nearest plain wall, and of that only the stretch between the walls crossing it
  * (doors and windows are left alone). Walls in {@code skip} (asked to be removed already) are passed over.
  */
 export function wallsToErase(

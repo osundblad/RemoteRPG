@@ -3,16 +3,21 @@ package se.eris.rrpg.remoterpg.service;
 import se.eris.rrpg.remoterpg.fog.Segment;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 /**
- * Cuts a wall where other walls, doors and windows cross or touch it, for erasing only the stretch between two
- * crossings. The frontend's {@code wallPieceAt} mirrors this to highlight the stretch.
+ * Erasing parts of a wall: cuts it where other walls, doors and windows cross or touch it, for erasing only the stretch
+ * between two crossings (the frontend's {@code wallPieceAt} mirrors this to highlight the stretch), and tells what is
+ * left without the stretches erased.
  */
 final class WallPieces {
 
     /** How close (in board pixels) another segment has to come to count as touching a wall. */
     static final double TOLERANCE = 0.5;
+
+    /** The shortest piece (in board pixels) that stays as a wall. */
+    private static final double MIN_LENGTH = 1;
 
     private WallPieces() {
     }
@@ -48,6 +53,32 @@ final class WallPieces {
         double start = from;
         double to = cuts.stream().filter(t -> t > start).findFirst().orElse(1.0);
         return new double[]{from, to};
+    }
+
+    /**
+     * What is left of {@code wall} without the stretches in {@code erased}, each {@code [from, to]} as fractions along
+     * it, in any order and overlapping or not. Pieces too short to be a wall go too.
+     */
+    static List<Segment> left(Segment wall, List<double[]> erased) {
+        List<Segment> pieces = new ArrayList<>();
+        double at = 0;
+        for (double[] span : erased.stream().sorted(Comparator.comparingDouble(s -> s[0])).toList()) {
+            addPiece(pieces, wall, at, span[0]);
+            at = Math.max(at, span[1]);
+        }
+        addPiece(pieces, wall, at, 1);
+        return pieces;
+    }
+
+    private static void addPiece(List<Segment> pieces, Segment wall, double from, double to) {
+        if (from >= to) {
+            return;
+        }
+        double[] start = pointAt(wall, from);
+        double[] end = pointAt(wall, to);
+        if (Math.hypot(end[0] - start[0], end[1] - start[1]) >= MIN_LENGTH) {
+            pieces.add(new Segment(start[0], start[1], end[0], end[1]));
+        }
     }
 
     /** The point {@code t} of the way along {@code wall}. */

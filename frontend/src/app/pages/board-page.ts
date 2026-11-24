@@ -257,6 +257,8 @@ interface SheetSource {
         (secretRevealed)="wallCommands.revealSecretDoor($event)"
         (wallErased)="commands.eraseWall($event)"
         (wallPieceErased)="commands.eraseWallPiece($event.id, $event.x, $event.y)"
+        (wallPartsErased)="commands.eraseWallParts($event)"
+        (eraserChanged)="tools.eraserInEffect.set($event)"
         (notePlaced)="placeNote($event)"
         (noteMoved)="commands.moveNote($event)"
         (noteOpened)="notes()?.open($event)"

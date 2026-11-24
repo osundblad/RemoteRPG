@@ -62,6 +62,32 @@ describe('ModifierKeys', () => {
     expect(key('keyup', { key: 'Alt', altKey: false })).toBe(false);
   });
 
+  it('lets Shift go when the window loses the focus', () => {
+    key('keydown', { key: 'Shift', shiftKey: true });
+    window.dispatchEvent(new Event('blur'));
+    expect(viewer.shiftHeld).toBe(false);
+    expect(shiftChanged).toHaveBeenCalledTimes(2);
+
+    window.dispatchEvent(new Event('blur')); // nothing to let go
+    expect(shiftChanged).toHaveBeenCalledTimes(2);
+  });
+
+  it('leaves Shift typed in a text field alone, but hears it let go there', () => {
+    const field = document.body.appendChild(document.createElement('input'));
+    const type = (event: 'keydown' | 'keyup', shiftKey: boolean) =>
+      field.dispatchEvent(new KeyboardEvent(event, { key: 'Shift', shiftKey, bubbles: true }));
+
+    type('keydown', true);
+    expect(viewer.shiftHeld).toBe(false);
+
+    key('keydown', { key: 'Shift', shiftKey: true });
+    type('keydown', true); // the focus moved while it was held
+    expect(viewer.shiftHeld).toBe(true);
+    type('keyup', false);
+    expect(viewer.shiftHeld).toBe(false);
+    field.remove();
+  });
+
   it('stops listening once destroyed', () => {
     keys.destroy();
     key('keydown', { key: 'Shift', shiftKey: true });

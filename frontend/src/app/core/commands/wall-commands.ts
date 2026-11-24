@@ -2,6 +2,9 @@ import { inject, Injectable } from '@angular/core';
 import { WallKind, WallSegment } from '../models';
 import { BoardStore } from '../board.store';
 
+/** The server takes at most this many walls in one message. */
+const MAX_WALLS_PER_COMMAND = 128;
+
 /**
  * GM: walls, doors and secret doors on the shown map, and recalculating or resetting its fog of war.
  */
@@ -52,5 +55,24 @@ export class WallCommands {
   /** Erases the stretch of a plain wall around (x, y), between the walls crossing it. */
   eraseWallPiece(wallId: string, x: number, y: number, undoId: string | null = null): void {
     this.store.sendToMap('wall/erase-piece', { wallId, x, y, undoId });
+  }
+
+  /**
+   * Erases stretches of plain walls, each given as fractions along its wall. Those of more walls than the server takes
+   * at once are sent in several messages, undone together.
+   */
+  eraseWallParts(
+    parts: readonly { id: string; spans: readonly (readonly [number, number])[] }[],
+    undoId: string | null = null,
+  ): void {
+    for (let i = 0; i < parts.length; i += MAX_WALLS_PER_COMMAND) {
+      this.store.sendToMap('wall/erase-parts', {
+        parts: parts.slice(i, i + MAX_WALLS_PER_COMMAND).map(({ id, spans }) => ({
+          wallId: id,
+          spans: spans.map(([from, to]) => ({ from, to })),
+        })),
+        undoId,
+      });
+    }
   }
 }

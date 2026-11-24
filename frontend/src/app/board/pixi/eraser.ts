@@ -1,10 +1,22 @@
 import { Graphics, Point } from 'pixi.js';
 import { Stroke, Wall } from '../../core/models';
-import { cutPolyline, parseColor, Segment } from '../geometry';
+import {
+  cutPolyline,
+  mergeSpans,
+  parseColor,
+  Segment,
+  segmentSpan,
+  Span,
+  wallSpans,
+  wallSteps,
+} from '../geometry';
 import { Point2 } from '../pinch';
 import type { BoardContext } from './board-context';
 import { mayErase, strokesToErase, wallsToErase } from './hit-tests';
+import { PING_HOLD_SLOP_PX } from './ping-hold';
+import { WALL_SNAP } from './segment-points';
 import { paintStroke, StrokeLayer } from './stroke-layer';
+import { EraserTool, isEraser, isWallEraser, otherEraser } from './tools';
 
 /** How far from the pointer, in screen pixels, the drawing and wall erasers reach. */
 const ERASE_RADIUS_PX = 8;
@@ -24,12 +36,27 @@ interface Sweep {
   touched: boolean;
 }
 
+/** A press of the wall part eraser: a click until it has clearly moved, then a sweep over parts of walls. */
+interface WallSweep {
+  /** Where it was pressed. */
+  start: Point2;
+  /** How far it reaches, in board pixels, as it was when it was pressed. */
+  radius: number;
+  /** Where it went last, once it is a sweep; null while it is still a click. */
+  last: number[] | null;
+  /** Alt was held when the pointer last moved. */
+  alt: boolean;
+  /** What it went over of each wall, by id. */
+  spans: Map<string, Span[]>;
+}
+
 /**
- * The drawing erasers (of whole drawings, and of parts of them) and the wall eraser: what they take where the pointer passes, and the highlight that shows
- * beforehand what they would take, with a ring for their reach standing in for the cursor.
+ * The drawing erasers and the wall erasers (of whole ones, and of parts of them): what they take where the pointer
+ * passes, and the highlight that shows beforehand what they would take, with a ring for their reach standing in for
+ * the cursor. Shift swaps the eraser in hand for the other one of its pair; which one it is is settled by the press.
  */
 export class Eraser {
-  /** What the eraser would take under the pointer: drawings, whole walls, or with Shift the stretch between crossings. */
+  /** What the eraser would take: drawings and walls under the pointer, whole or parts of them, or parts gone over. */
   readonly highlight = new Graphics();
   /** Where the pointer last was on the board, for drawing the highlight; null once it has left the canvas. */
   pointerOnBoard: Point | null = null;
@@ -37,6 +64,12 @@ export class Eraser {
   private readonly erasingWalls = new Set<string>();
   /** The sweep over parts of drawings under way, if any: shown at once, and sent when it ends. */
   private sweep: Sweep | null = null;
+  /** The press of the wall part eraser under way, if any: marked as it goes, and sent when it ends. */
+  private wallSweep: WallSweep | null = null;
+  /** The eraser as it was pressed, until it is let go. */
+  private pressed: EraserTool | null = null;
+  /** The eraser last told to be in effect. */
+  private told: EraserTool | null = null;
 
   constructor(
     private readonly board: BoardContext,
@@ -46,16 +79,16 @@ export class Eraser {
     this.highlight.eventMode = 'none';
   }
 
-  /** The eraser in hand, if this user may use it. */
-  active(): 'eraser' | 'part-eraser' | 'wall-eraser' | null {
-    const { tool, canDraw, isGm } = this.board.viewer;
-    if ((tool === 'eraser' || tool === 'part-eraser') && canDraw) {
-      return tool;
+  /** The eraser in effect, if this user may use it: the one pressed, or the one in hand, with Shift the other one. */
+  active(): EraserTool | null {
+    if (this.pressed) {
+      return this.pressed;
     }
-    if (tool === 'wall-eraser' && isGm) {
-      return 'wall-eraser';
+    const { tool, canDraw, isGm, shiftHeld } = this.board.viewer;
+    if (!isEraser(tool) || !(isWallEraser(tool) ? isGm : canDraw)) {
+      return null;
     }
-    return null;
+    return shiftHeld ? otherEraser(tool) : tool;
   }
 
   /** Marks what the eraser would take at the pointer, and rings the pointer with the eraser's reach. */
@@ -64,18 +97,25 @@ export class Eraser {
     this.board.requestRender();
     const p = this.pointerOnBoard;
     const eraser = this.active();
+    if (eraser !== this.told) {
+      this.told = eraser;
+      this.board.callbacks.eraserChanged(eraser);
+    }
     if (!p || !eraser) {
       return;
     }
     const scale = this.board.view.scale;
-    if (eraser === 'wall-eraser') {
+    if (isWallEraser(eraser)) {
       // Wide enough to cover a door, and at least 10 screen pixels when zoomed out.
       const width = Math.max(this.board.viewer.doorThickness + 4, 10 / scale);
-      for (const { segment } of this.wallsToErase(p)) {
+      const sweeping = !!this.wallSweep?.last;
+      for (const segment of sweeping ? this.sweptWalls() : this.wallsUnder(p)) {
         g.moveTo(segment.x1, segment.y1).lineTo(segment.x2, segment.y2);
       }
-      g.stroke({ width, color: ERASE_HIGHLIGHT_COLOR, alpha: 0.55, cap: 'round' });
-    } else if (this.sweep || this.erasesParts()) {
+      // Parts gone over are cut off right where they end.
+      const cap = sweeping ? 'butt' : 'round';
+      g.stroke({ width, color: ERASE_HIGHLIGHT_COLOR, alpha: 0.55, cap });
+    } else if (eraser === 'part-eraser') {
       this.highlightParts(p);
     } else {
       for (const stroke of this.strokesToErase(p)) {
@@ -87,11 +127,24 @@ export class Eraser {
     g.circle(p.x, p.y, radius).stroke({ width: 1.5 / scale, color: 0xffffff });
   }
 
-  /** The eraser was pressed at {@code p}: with the part eraser, or Shift, a sweep over parts of drawings begins. */
-  press(p: Point2): void {
+  /**
+   * The eraser was pressed at {@code p}, with Alt held or not: with a part eraser a sweep begins (of walls: once the
+   * pointer has clearly moved), with the others whatever is there goes.
+   */
+  press(p: Point2, alt = false): void {
     this.finish();
-    if (this.erasesParts()) {
-      const start = rounded(p);
+    this.pressed = this.active();
+    if (this.pressed === 'wall-part-eraser') {
+      this.wallSweep = {
+        start: { x: p.x, y: p.y },
+        radius: this.eraseRadius(),
+        last: null,
+        alt,
+        spans: new Map(),
+      };
+      this.draw();
+    } else if (this.pressed === 'part-eraser') {
+      const start: number[] = rounded(p);
       const sweep = { path: start, radius: this.eraseRadius(), touched: false };
       this.sweep = sweep;
       sweep.touched = this.strokes.cut(this.cuttable(), start, sweep.radius);
@@ -101,17 +154,35 @@ export class Eraser {
     }
   }
 
-  /** The eraser was let go: the sweep over parts of drawings, if one is under way, is sent. */
+  /** The eraser was let go: the sweep over parts of drawings or walls, if one is under way, is sent. */
   finish(): void {
-    const sweep = this.sweep;
-    if (!sweep) {
-      return;
+    const { sweep, wallSweep } = this;
+    if (sweep) {
+      if (this.pointerOnBoard) {
+        this.extend(sweep, this.pointerOnBoard, 0);
+      }
+      this.send(sweep);
+    } else if (wallSweep) {
+      if (this.pointerOnBoard) {
+        this.extendWalls(wallSweep, this.pointerOnBoard, 0, wallSweep.alt);
+      }
+      this.sendWalls(wallSweep);
     }
-    if (this.pointerOnBoard) {
-      this.extend(sweep, this.pointerOnBoard, 0);
+    this.release();
+  }
+
+  /** A second finger came down: the first one was no click of the wall part eraser. A sweep goes on to its end. */
+  dropClick(): void {
+    if (this.wallSweep && !this.wallSweep.last) {
+      this.release();
     }
-    this.send(sweep);
+  }
+
+  /** Nothing is pressed or swept any more. */
+  private release(): void {
     this.sweep = null;
+    this.wallSweep = null;
+    this.pressed = null;
     this.draw();
   }
 
@@ -124,34 +195,29 @@ export class Eraser {
     this.draw();
   }
 
-  /** Erases what the eraser in hand takes at {@code p} (board pixels). */
-  eraseAt(p: Point2): void {
-    const { viewer, callbacks } = this.board;
+  /** Erases what the eraser in effect takes at {@code p} (board pixels), with Alt held or not. */
+  eraseAt(p: Point2, alt = false): void {
     if (this.sweep) {
       this.extend(this.sweep, p, this.sweep.radius / 4);
       this.draw();
       return;
     }
-    if (viewer.tool === 'part-eraser') {
-      return; // only in a sweep
+    if (this.wallSweep) {
+      this.extendWalls(this.wallSweep, p, this.wallSweep.radius / 4, alt);
+      this.draw();
+      return;
     }
-    if (viewer.tool === 'wall-eraser') {
-      for (const { wall } of this.wallsToErase(p)) {
-        this.erasingWalls.add(wall.id);
-        if (viewer.shiftHeld) {
-          callbacks.eraseWallPiece(
-            wall.id,
-            Math.round(p.x * 100) / 100,
-            Math.round(p.y * 100) / 100,
-          );
-        } else {
-          callbacks.removeWall(wall.id);
-        }
-        // If the server rejects the removal, the wall can be erased again.
-        setTimeout(() => this.erasingWalls.delete(wall.id), 2500);
+    const eraser = this.active();
+    if (eraser === 'wall-eraser') {
+      for (const { wall } of this.wallsToErase(p, false)) {
+        this.erasing(wall.id);
+        this.board.callbacks.removeWall(wall.id);
       }
       this.draw();
       return;
+    }
+    if (eraser !== 'eraser') {
+      return; // parts go only in a press
     }
 
     for (const { id } of this.strokesToErase(p)) {
@@ -169,15 +235,8 @@ export class Eraser {
   /** Another map is shown: the sweep and the wall removals under way and the pointer's place are forgotten. */
   reset(): void {
     this.erasingWalls.clear();
-    this.sweep = null;
     this.pointerOnBoard = null;
-    this.draw();
-  }
-
-  /** Whether the eraser in hand takes parts of drawings rather than whole ones. */
-  private erasesParts(): boolean {
-    const eraser = this.active();
-    return eraser === 'part-eraser' || (eraser === 'eraser' && this.board.viewer.shiftHeld);
+    this.release();
   }
 
   /** The sweep goes on to {@code p}, if that is more than {@code step} (board pixels) from its last point. */
@@ -237,15 +296,84 @@ export class Eraser {
     }
   }
 
-  private wallsToErase(p: Point2): { wall: Wall; segment: Segment }[] {
+  /** The wall was asked to be erased; if the server rejects that, it can be erased again. */
+  private erasing(wallId: string): void {
+    this.erasingWalls.add(wallId);
+    setTimeout(() => this.erasingWalls.delete(wallId), 2500);
+  }
+
+  /**
+   * The wall press goes on to {@code p}: it becomes a sweep once that is clearly away from where it began, and a sweep
+   * goes over more of the walls if it is more than {@code step} (board pixels) from its last point. With Alt, it takes
+   * the half squares of a wall the pointer passes.
+   */
+  private extendWalls(sweep: WallSweep, p: Point2, step: number, alt: boolean): void {
+    const { start, radius } = sweep;
+    sweep.alt = alt;
+    if (!sweep.last) {
+      const moved = Math.hypot(p.x - start.x, p.y - start.y) * this.board.view.scale;
+      if (moved <= PING_HOLD_SLOP_PX) {
+        return;
+      }
+      sweep.last = [start.x, start.y];
+    }
+    const [x, y] = sweep.last;
+    if (Math.hypot(p.x - x, p.y - y) <= step) {
+      return;
+    }
+    const path = [x, y, p.x, p.y];
+    sweep.last = [p.x, p.y];
+    for (const wall of this.plainWalls()) {
+      const steps = alt ? wallSteps(wall, path, radius, WALL_SNAP) : null;
+      const gone = alt ? (steps ? [steps] : []) : wallSpans(wall, path, radius);
+      if (gone.length) {
+        const before = sweep.spans.get(wall.id) ?? [];
+        sweep.spans.set(wall.id, mergeSpans([...before, ...gone]));
+      }
+    }
+  }
+
+  /** What the wall press was over goes: the parts a sweep went over, or with a click the stretch between crossings. */
+  private sendWalls({ start, last, spans }: WallSweep): void {
+    if (!last) {
+      for (const { wall } of this.wallsToErase(start, true)) {
+        this.erasing(wall.id);
+        this.board.callbacks.eraseWallPiece(wall.id, ...rounded(start));
+      }
+      return;
+    }
+    const parts = this.plainWalls().flatMap(({ id }) => {
+      const gone = spans.get(id);
+      return gone ? [{ id, spans: gone }] : [];
+    });
+    if (parts.length) {
+      parts.forEach(({ id }) => this.erasing(id));
+      this.board.callbacks.eraseWallParts(parts);
+    }
+  }
+
+  /** The walls that parts can be erased of: no doors or windows, and none being erased already. */
+  private plainWalls(): Wall[] {
     const walls = this.board.state()?.walls ?? [];
-    return wallsToErase(
-      walls,
-      p,
-      this.eraseRadius(),
-      this.board.viewer.shiftHeld,
-      this.erasingWalls,
+    return walls.filter((w) => w.kind === 'WALL' && !this.erasingWalls.has(w.id));
+  }
+
+  /** What the sweep over walls went over so far. */
+  private sweptWalls(): Segment[] {
+    return this.plainWalls().flatMap((wall) =>
+      (this.wallSweep?.spans.get(wall.id) ?? []).map((span) => segmentSpan(wall, span)),
     );
+  }
+
+  /** What a wall eraser would take at {@code p}, or of a click under way where it was pressed. */
+  private wallsUnder(p: Point2): Segment[] {
+    const at = this.wallSweep?.start ?? p;
+    return this.wallsToErase(at, this.active() === 'wall-part-eraser').map((w) => w.segment);
+  }
+
+  private wallsToErase(p: Point2, piece: boolean): { wall: Wall; segment: Segment }[] {
+    const walls = this.board.state()?.walls ?? [];
+    return wallsToErase(walls, p, this.eraseRadius(), piece, this.erasingWalls);
   }
 
   private strokesToErase(p: Point2): Stroke[] {
@@ -257,11 +385,12 @@ export class Eraser {
 
   /** How far from the pointer, in board pixels, the erasers reach: a fixed distance on screen as they are pressed. */
   private eraseRadius(): number {
-    return this.sweep?.radius ?? ERASE_RADIUS_PX / this.board.view.scale;
+    const { radius } = this.sweep ?? this.wallSweep ?? {};
+    return radius ?? ERASE_RADIUS_PX / this.board.view.scale;
   }
 }
 
 /** The point as it is sent: x and y, to two decimals. */
-function rounded(p: Point2): number[] {
+function rounded(p: Point2): [number, number] {
   return [Math.round(p.x * 100) / 100, Math.round(p.y * 100) / 100];
 }

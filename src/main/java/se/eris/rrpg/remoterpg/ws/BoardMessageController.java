@@ -55,6 +55,7 @@ import se.eris.rrpg.remoterpg.dto.ImageScaleCommand;
 import se.eris.rrpg.remoterpg.dto.MoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.PingCommand;
 import se.eris.rrpg.remoterpg.dto.RemoveTokenCommand;
+import se.eris.rrpg.remoterpg.dto.EraseWallPartsCommand;
 import se.eris.rrpg.remoterpg.dto.EraseWallPieceCommand;
 import se.eris.rrpg.remoterpg.dto.RenameMapCommand;
 import se.eris.rrpg.remoterpg.dto.ReorderMapsCommand;
@@ -360,6 +361,13 @@ public class BoardMessageController {
     public void eraseWallPiece(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
                                @Payload EraseWallPieceCommand cmd, Principal principal) {
         wallCommands.eraseWallPiece(Principals.from(principal), sessionId, mapId, cmd)
+                .forEach(event -> publisher.publish(sessionId, event));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/wall/erase-parts")
+    public void eraseWallParts(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                               @Payload EraseWallPartsCommand cmd, Principal principal) {
+        wallCommands.eraseWallParts(Principals.from(principal), sessionId, mapId, cmd)
                 .forEach(event -> publisher.publish(sessionId, event));
     }
 

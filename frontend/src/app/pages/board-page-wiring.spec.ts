@@ -59,6 +59,8 @@ class FakeCanvas {
   readonly secretRevealed = output<unknown>();
   readonly wallErased = output<unknown>();
   readonly wallPieceErased = output<unknown>();
+  readonly wallPartsErased = output<unknown>();
+  readonly eraserChanged = output<unknown>();
   readonly notePlaced = output<unknown>();
   readonly noteMoved = output<unknown>();
   readonly noteOpened = output<unknown>();
@@ -428,6 +430,22 @@ describe('BoardPage wiring', () => {
     fixture.detectChanges();
 
     expect(root.querySelector('app-error-banner')?.textContent).toContain('That name is taken.');
+  });
+
+  it('shows the eraser in effect in the top bar, and sends the parts of walls erased', async () => {
+    const { fixture, root, canvas, child, socket } = await setup();
+    child(BoardToolbar).tool.set('wall-eraser');
+    fixture.detectChanges();
+    const shown = () => root.querySelector('app-board-header .tool')?.getAttribute('aria-label');
+    expect(shown()).toBe('Tool: Erase walls');
+
+    canvas.eraserChanged.emit('wall-part-eraser');
+    fixture.detectChanges();
+    expect(shown()).toBe('Tool: Erase wall parts');
+    expect(child(BoardToolbar).tool()).toBe('wall-eraser'); // still the one picked
+
+    canvas.wallPartsErased.emit([{ id: 'w1', spans: [[0, 0.5]] }]);
+    expect(socket.sent.at(-1)).toBe('map/m1/wall/erase-parts');
   });
 
   it('says so when no new join code could be made, or the GM could not go back to being GM', async () => {

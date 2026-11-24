@@ -1,6 +1,7 @@
 import { computed, inject, linkedSignal, signal } from '@angular/core';
 import { toolDisplay } from '../../board/board-toolbar';
 import { Tool } from '../../board/pixi-board';
+import { EraserTool, isEraser, otherEraser } from '../../board/pixi/tools';
 import { BoardStore } from '../../core/board.store';
 import { DrawingCommands } from '../../core/commands/drawing-commands';
 import { SettingsService } from '../../core/settings.service';
@@ -14,6 +15,7 @@ const GM_TOOLS: readonly Tool[] = [
   'secret',
   'window',
   'wall-eraser',
+  'wall-part-eraser',
   'note',
 ];
 
@@ -82,8 +84,16 @@ export class BoardTools {
   readonly penWidth = signal(4);
   /** GM only: the color new walls, doors and secret doors are drawn in. */
   readonly wallColor = signal(this.settings.wallPaletteColors()[0]);
-  /** The tool in hand and its color, for the top bar. */
-  readonly toolShown = computed(() => toolDisplay(this.tool()));
+  /** The eraser the board has in effect, which Shift swaps for the other one of its pair; null without one. */
+  readonly eraserInEffect = signal<EraserTool | null>(null);
+  /** The tool in hand (an eraser: the one in effect) and its color, for the top bar. */
+  readonly toolShown = computed(() => {
+    const tool = this.tool();
+    const eraser = this.eraserInEffect();
+    // The board tells of its eraser a moment after the tool changed.
+    const inEffect = eraser && isEraser(tool) && (eraser === tool || eraser === otherEraser(tool));
+    return toolDisplay(inEffect ? eraser : tool);
+  });
   readonly toolColor = computed(() => {
     const color = this.toolShown().color;
     return color === 'pen' ? this.penColor() : color === 'wall' ? this.wallColor() : null;

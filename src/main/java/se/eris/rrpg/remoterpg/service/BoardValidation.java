@@ -39,6 +39,9 @@ public final class BoardValidation {
 
     static final int MAX_WALLS_PER_COMMAND = 128;
 
+    /** The most stretches of one wall that can be erased at once. */
+    static final int MAX_SPANS_PER_WALL = 1_000;
+
     static final int MAX_TURN = 9_999;
 
     /** The most turns a state can be set for. */

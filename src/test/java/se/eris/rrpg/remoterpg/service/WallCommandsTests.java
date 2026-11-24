@@ -1,0 +1,84 @@
+package se.eris.rrpg.remoterpg.service;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.web.server.ResponseStatusException;
+import se.eris.rrpg.remoterpg.domain.Role;
+import se.eris.rrpg.remoterpg.domain.Wall;
+import se.eris.rrpg.remoterpg.domain.WallKind;
+import se.eris.rrpg.remoterpg.dto.EraseWallPartsCommand;
+import se.eris.rrpg.remoterpg.dto.EraseWallPartsCommand.Part;
+import se.eris.rrpg.remoterpg.dto.EraseWallPartsCommand.Span;
+import se.eris.rrpg.remoterpg.repository.WallRepository;
+import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/** What erasing parts of walls does to the fog and the number of walls, which only shows on a full map. */
+class WallCommandsTests {
+
+    private final UUID sessionId = UUID.randomUUID();
+    private final UUID mapId = UUID.randomUUID();
+    private final ParticipantPrincipal gm = new ParticipantPrincipal(UUID.randomUUID(), sessionId, Role.GM);
+    private final WallRepository walls = mock(WallRepository.class);
+    private final FogService fog = mock(FogService.class);
+    private final WallCommands commands =
+            new WallCommands(mock(BoardAccess.class), walls, fog, mock(UndoStash.class));
+
+    @BeforeEach
+    void setUp() {
+        when(walls.save(any())).thenAnswer(call -> call.getArgument(0));
+    }
+
+    private Part halfOf(Wall wall, double from) {
+        return new Part(wall.getId(), List.of(new Span(from, from + 0.25)));
+    }
+
+    private Wall wall() {
+        Wall wall = new Wall(sessionId, mapId, 0, 0, 400, 0, WallKind.WALL);
+        when(walls.findByIdAndMapId(wall.getId(), mapId)).thenReturn(Optional.of(wall));
+        return wall;
+    }
+
+    @Test
+    void theFogIsWorkedOutOnceForSeveralWalls() {
+        EraseWallPartsCommand cmd = new EraseWallPartsCommand(List.of(halfOf(wall(), 0), halfOf(wall(), 0.5)));
+
+        assertThat(commands.eraseWallParts(gm, sessionId, mapId, cmd)).hasSize(5);
+
+        verify(fog, times(1)).autoRecalculate(mapId);
+    }
+
+    @Test
+    void theFogIsLeftAloneWhenTheWallsAreGone() {
+        Part gone = new Part(UUID.randomUUID(), List.of(new Span(0, 1)));
+
+        assertThat(commands.eraseWallParts(gm, sessionId, mapId, new EraseWallPartsCommand(List.of(gone)))).isEmpty();
+
+        verify(fog, never()).autoRecalculate(any());
+    }
+
+    @Test
+    void aFullMapTakesNoMorePiecesButWallsCanStillBeShortened() {
+        when(walls.countByMapId(mapId)).thenReturn((long) BoardValidation.MAX_WALLS_PER_MAP);
+        EraseWallPartsCommand middle = new EraseWallPartsCommand(List.of(halfOf(wall(), 0.5)));
+        EraseWallPartsCommand end = new EraseWallPartsCommand(List.of(halfOf(wall(), 0.75)));
+
+        assertThatThrownBy(() -> commands.eraseWallParts(gm, sessionId, mapId, middle))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("too many pieces");
+        verify(walls, never()).delete(any());
+
+        assertThat(commands.eraseWallParts(gm, sessionId, mapId, end)).hasSize(2);
+    }
+}

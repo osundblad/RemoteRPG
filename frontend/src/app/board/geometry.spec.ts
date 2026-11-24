@@ -6,17 +6,117 @@ import {
   distanceToSegment,
   initials,
   insideObject,
+  mergeSpans,
   objectBounds,
   parseColor,
   nextRotationStep,
+  segmentSpan,
   snapObjectCentre,
   snapToHalfSquares,
   snapToSquareCentres,
   tokenDrop,
   wallPieceAt,
+  wallSpans,
+  wallSteps,
 } from './geometry';
 
 describe('geometry', () => {
+  describe('wallSpans', () => {
+    const wall = { x1: 0, y1: 0, x2: 100, y2: 0 };
+    const spans = (path: number[], reach = 10, of = wall) =>
+      wallSpans(of, path, reach).map((span) => span.map((t) => +t.toFixed(6)));
+
+    it('are what the eraser reached of the wall', () => {
+      expect(spans([50, 0])).toEqual([[0.4, 0.6]]);
+      expect(spans([50, -40, 50, 40])).toEqual([[0.4, 0.6]]);
+      expect(spans([20, 5, 60, 5])).toEqual([[0.113397, 0.686603]]);
+      expect(spans([-20, 0, 120, 0])).toEqual([[0, 1]]);
+    });
+
+    it('are apart where the eraser left the wall between, and one where it passed twice', () => {
+      expect(spans([20, -40, 20, 40, 80, 40, 80, -40])).toEqual([
+        [0.1, 0.3],
+        [0.7, 0.9],
+      ]);
+      expect(spans([20, -40, 20, 40, 30, 40, 30, -40])).toEqual([[0.1, 0.4]]);
+    });
+
+    it('are none where it only passed by, or just touched it', () => {
+      expect(spans([0, 30, 100, 30])).toEqual([]);
+      expect(spans([50, 10])).toEqual([]);
+    });
+
+    it('follow a slanting wall, and take a wall shorter than the eraser whole', () => {
+      const slanting = { x1: 0, y1: 0, x2: 60, y2: 80 };
+      expect(spans([30, 40], 10, slanting)).toEqual([[0.4, 0.6]]);
+      expect(spans([2, 0], 10, { x1: 0, y1: 0, x2: 4, y2: 0 })).toEqual([[0, 1]]);
+    });
+  });
+
+  describe('wallSteps', () => {
+    const wall = { x1: 0, y1: 0, x2: 280, y2: 0 };
+    /** Where the steps passed begin and end, in board pixels along the axis the wall runs along. */
+    const steps = (path: number[], of = wall) => {
+      const span = wallSteps(of, path, 8, 35);
+      const s = span && segmentSpan(of, span);
+      return s && [s.x1, s.y1, s.x2, s.y2].map((v) => +v.toFixed(6));
+    };
+
+    it('are the half squares the pointer passed', () => {
+      expect(steps([40, 0, 100, 0])).toEqual([35, 0, 105, 0]);
+      expect(steps([50, -20, 50, 20])).toEqual([35, 0, 70, 0]);
+      expect(steps([100, 0, 40, 0])).toEqual([35, 0, 105, 0]);
+    });
+
+    it('do not take in the next half square for the width of the eraser', () => {
+      expect(steps([40, 0, 69, 0])).toEqual([35, 0, 70, 0]);
+      expect(steps([35, 0, 70, 0])).toEqual([35, 0, 70, 0]);
+    });
+
+    it('begin where the pointer came within reach, and are none beyond it', () => {
+      expect(steps([50, 8, 120, 218])).toEqual([35, 0, 70, 0]);
+      expect(steps([0, 9, 280, 9])).toBeNull();
+    });
+
+    it('are one right at an end of the wall', () => {
+      expect(steps([0, 0, 0, 0])).toEqual([0, 0, 35, 0]);
+      expect(steps([280, 0, 280, 0])).toEqual([245, 0, 280, 0]);
+      expect(steps([284, -5, 284, 5])).toEqual([245, 0, 280, 0]);
+      expect(steps([280, 0, 280, 0], { x1: 280, y1: 0, x2: 0, y2: 0 })).toEqual([280, 0, 245, 0]);
+    });
+
+    it('end where a wall off the grid ends', () => {
+      const off = { x1: 10, y1: 0, x2: 100, y2: 0 };
+      expect(steps([20, 0, 25, 0], off)).toEqual([10, 0, 35, 0]);
+      expect(steps([90, 0, 95, 0], off)).toEqual([70, 0, 100, 0]);
+      expect(steps([20, 0, 20, 0], { x1: 15, y1: 0, x2: 25, y2: 0 })).toEqual([15, 0, 25, 0]);
+    });
+
+    it('go by the longer axis of the wall', () => {
+      expect(steps([0, 50, 0, 60], { x1: 0, y1: 0, x2: 0, y2: 280 })).toEqual([0, 35, 0, 70]);
+      expect(steps([50, 50, 60, 60], { x1: 0, y1: 0, x2: 140, y2: 140 })).toEqual([35, 35, 70, 70]);
+    });
+
+    it('take a wall without a length whole', () => {
+      expect(wallSteps({ x1: 5, y1: 5, x2: 5, y2: 5 }, [0, 0, 10, 10], 8, 35)).toEqual([0, 1]);
+    });
+  });
+
+  it('makes one span of those that overlap or meet', () => {
+    expect(
+      mergeSpans([
+        [0.5, 0.6],
+        [0.1, 0.2],
+        [0.2, 0.3],
+        [0.15, 0.18],
+      ]),
+    ).toEqual([
+      [0.1, 0.3],
+      [0.5, 0.6],
+    ]);
+    expect(mergeSpans([])).toEqual([]);
+  });
+
   // The cases are those of the server's StrokePieces, which this mirrors.
   describe('cutPolyline', () => {
     const line = [0, 0, 100, 0];

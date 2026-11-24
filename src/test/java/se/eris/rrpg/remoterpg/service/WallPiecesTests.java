@@ -52,4 +52,15 @@ class WallPiecesTests {
         assertThat(pieceAt(door, 200, 0)).containsExactly(0.45, 0.55);
         assertThat(pieceAt(door, 10, 0)).containsExactly(0, 0.45);
     }
+
+    @Test
+    void whatIsLeftIsWhatNoErasedStretchCovers() {
+        List<double[]> erased = List.of(new double[]{0.5, 0.75}, new double[]{0.125, 0.25}, new double[]{0.2, 0.3},
+                new double[]{0.21, 0.22});
+
+        assertThat(WallPieces.left(WALL, erased)).containsExactly(new Segment(0, 0, 50, 0),
+                new Segment(120, 0, 200, 0), new Segment(300, 0, 400, 0));
+        assertThat(WallPieces.left(WALL, List.of(new double[]{0, 1}))).isEmpty();
+        assertThat(WallPieces.left(WALL, List.of(new double[]{0.002, 0.999}))).isEmpty(); // under a pixel each
+    }
 }

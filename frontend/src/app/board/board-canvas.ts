@@ -22,6 +22,8 @@ import {
 } from '../core/models';
 import { Bounds } from './board-growth';
 import { PixiBoard, Tool, TOKEN_IMAGE_SIZE } from './pixi-board';
+import { WallPart } from './pixi/board-api';
+import { EraserTool } from './pixi/tools';
 import { unexploredFog } from './fog-mask';
 import { PlacementAreas, PlacementKind } from './placement-areas';
 
@@ -197,8 +199,12 @@ export class BoardCanvas implements OnDestroy {
   readonly doorToggled = output<string>();
   readonly secretRevealed = output<string>();
   readonly wallErased = output<string>();
-  /** Shift+erase: only the stretch of the wall around the point, between the walls crossing it. */
+  /** A click of the wall part eraser: the stretch of the wall around the point, between the walls crossing it. */
   readonly wallPieceErased = output<{ id: string; x: number; y: number }>();
+  /** A drag of the wall part eraser: the stretches of walls it went over. */
+  readonly wallPartsErased = output<WallPart[]>();
+  /** The eraser in effect: the one in hand, the other one of its pair while Shift is held, or none. */
+  readonly eraserChanged = output<EraserTool | null>();
   readonly notePlaced = output<{ x: number; y: number }>();
   readonly noteMoved = output<NoteMove>();
   readonly noteOpened = output<string>();
@@ -450,6 +456,8 @@ export class BoardCanvas implements OnDestroy {
         revealSecretDoor: (id) => this.secretRevealed.emit(id),
         removeWall: (id) => this.wallErased.emit(id),
         eraseWallPiece: (id, x, y) => this.wallPieceErased.emit({ id, x, y }),
+        eraseWallParts: (parts) => this.wallPartsErased.emit(parts),
+        eraserChanged: (eraser) => this.eraserChanged.emit(eraser),
         placeNote: (x, y) => this.notePlaced.emit({ x, y }),
         moveNote: (noteId, x, y, done, mapId) =>
           this.noteMoved.emit({ noteId, x, y, done, ...onMap(mapId) }),

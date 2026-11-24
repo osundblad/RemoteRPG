@@ -52,6 +52,52 @@ describe('WallCommands', () => {
     ]);
   });
 
+  it('erases parts of walls, of many in several messages undone together', async () => {
+    const { sent } = await boardSession();
+    const walls = TestBed.inject(WallCommands);
+
+    walls.eraseWallParts(
+      [
+        {
+          id: 'w1',
+          spans: [
+            [0, 0.25],
+            [0.5, 1],
+          ],
+        },
+      ],
+      'u1',
+    );
+    expect(sent).toEqual([
+      {
+        destination: 'map/m1/wall/erase-parts',
+        body: {
+          parts: [
+            {
+              wallId: 'w1',
+              spans: [
+                { from: 0, to: 0.25 },
+                { from: 0.5, to: 1 },
+              ],
+            },
+          ],
+          undoId: 'u1',
+        },
+      },
+    ]);
+
+    sent.length = 0;
+    walls.eraseWallParts(
+      Array.from({ length: 130 }, (_, i) => ({ id: `w${i}`, spans: [[0, 1]] as const })),
+      'u2',
+    );
+    const bodies = sent.map((c) => c.body as { parts: unknown[]; undoId: string });
+    expect(bodies.map((b) => [b.parts.length, b.undoId])).toEqual([
+      [128, 'u2'],
+      [2, 'u2'],
+    ]);
+  });
+
   it('works the fog of war out again, or forgets what was explored', async () => {
     const { sent } = await boardSession();
     const walls = TestBed.inject(WallCommands);

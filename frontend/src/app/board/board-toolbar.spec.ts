@@ -63,6 +63,11 @@ describe('toolDisplay', () => {
       color: null,
     });
     expect(toolDisplay('wall-eraser').color).toBeNull();
+    expect(toolDisplay('wall-part-eraser')).toEqual({
+      label: 'Erase wall parts',
+      icon: 'part-eraser',
+      color: null,
+    });
     expect(toolDisplay('note')).toEqual({ label: 'Add note', icon: 'note', color: null });
   });
 });
@@ -78,7 +83,14 @@ describe('heldEraserFor', () => {
   });
 
   it('does nothing outside the draw and wall tools, or without the right to use them', () => {
-    for (const tool of ['select', 'note', 'eraser', 'part-eraser', 'wall-eraser'] as const) {
+    for (const tool of [
+      'select',
+      'note',
+      'eraser',
+      'part-eraser',
+      'wall-eraser',
+      'wall-part-eraser',
+    ] as const) {
       expect(heldEraserFor(tool, true, true)).toBeNull();
     }
     expect(heldEraserFor('pen', false, true)).toBeNull();
@@ -678,12 +690,15 @@ describe('BoardToolbar', () => {
       'Secret door',
       'Window',
       'Erase walls',
+      'Erase wall parts',
     ]);
     (wallTools[1] as HTMLButtonElement).click();
     expect(fixture.componentInstance.tool()).toBe('circle-wall');
 
     labelled(walls, 'Erase walls')!.click();
     expect(fixture.componentInstance.tool()).toBe('wall-eraser');
+    labelled(walls, 'Erase wall parts')!.click();
+    expect(fixture.componentInstance.tool()).toBe('wall-part-eraser');
 
     labelled(open(fixture, 'Notes'), 'Add note')!.click();
     expect(fixture.componentInstance.tool()).toBe('note');
@@ -924,8 +939,23 @@ describe('BoardToolbar', () => {
       toolbar.tool.set('circle-wall');
       toolbar.arrowKey(0, 1, false);
       expect(toolbar.tool()).toBe('wall-eraser');
+      toolbar.arrowKey(1, 0, false);
+      expect(toolbar.tool()).toBe('wall-part-eraser');
+      toolbar.arrowKey(-1, 0, false);
       toolbar.arrowKey(0, -1, false);
       expect(toolbar.tool()).toBe('circle-wall');
+    });
+
+    it('say with every eraser what Shift makes of it', () => {
+      const { fixture } = create(true, true);
+      const title = (buttons: HTMLButtonElement[], label: string) =>
+        labelled(buttons, label)!.title;
+      const draw = open(fixture, 'Draw');
+      expect(title(draw, 'Erase drawings')).toContain('hold Shift for Erase parts');
+      expect(title(draw, 'Erase parts')).toContain('Hold Shift for Erase drawings');
+      const walls = open(fixture, 'Walls');
+      expect(title(walls, 'Erase walls')).toContain('hold Shift for Erase wall parts');
+      expect(title(walls, 'Erase wall parts')).toContain('Hold Shift for Erase walls');
     });
 
     it('do nothing without a draw or wall tool in hand, or the right to use it', () => {

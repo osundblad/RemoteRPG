@@ -32,6 +32,7 @@ import { TokenLayer } from './pixi/token-layer';
 import {
   isChainTool,
   isDoorTool,
+  isEraser,
   isLineTool,
   isWallTool,
   Tool,
@@ -243,7 +244,7 @@ export class PixiBoard {
   setTool(tool: Tool): void {
     const changed = tool !== this.viewer.tool;
     this.viewer.tool = tool;
-    // An erase drag keeps reading the tool to know what to erase; releasing a held eraser must not hand it a pen.
+    // Releasing a held eraser ends its drag, and must not hand it a pen.
     if (changed && this.mode === 'erase') {
       this.eraser.finish();
       this.mode = 'none';
@@ -593,6 +594,7 @@ export class PixiBoard {
         this.mode = 'none';
       }
       this.pingHold.cancel();
+      this.eraser.dropClick();
       this.onPointerUp();
       this.mode = 'pinch';
       this.requestRender();
@@ -679,15 +681,13 @@ export class PixiBoard {
         Math.round(this.view.clampX(p.x)),
         Math.round(this.view.clampY(p.y)),
       );
-    } else if (
-      e.button === 0 &&
-      (((tool === 'eraser' || tool === 'part-eraser') && canDraw) ||
-        (tool === 'wall-eraser' && isGm))
-    ) {
-      this.mode = 'erase';
+    } else if (e.button === 0 && isEraser(tool)) {
       this.viewer.shiftHeld = e.shiftKey;
-      this.eraser.pointerOnBoard = this.view.toBoard(e.global);
-      this.eraser.press(this.eraser.pointerOnBoard);
+      if (this.eraser.active()) {
+        this.mode = 'erase';
+        this.eraser.pointerOnBoard = this.view.toBoard(e.global);
+        this.eraser.press(this.eraser.pointerOnBoard, e.altKey);
+      }
     }
     this.requestRender();
   };
@@ -754,7 +754,7 @@ export class PixiBoard {
         this.strokes.extend(this.view.toBoard(e.global));
         break;
       case 'erase':
-        this.eraser.eraseAt(this.view.toBoard(e.global));
+        this.eraser.eraseAt(this.view.toBoard(e.global), e.altKey);
         break;
       case 'drag':
       case 'objectDrag':

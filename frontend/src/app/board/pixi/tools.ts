@@ -13,6 +13,7 @@ export type Tool =
   | 'secret'
   | 'window'
   | 'wall-eraser'
+  | 'wall-part-eraser'
   | 'note';
 
 /** Whether a line, wall or door point snaps to the grid unless Alt is held; Line is the other way round. */
@@ -66,4 +67,29 @@ export function wallKindOfTool(tool: Tool): WallKind {
     default:
       return 'WALL';
   }
+}
+
+/** The tools that erase: drawings or walls, whole or in part. */
+export type EraserTool = 'eraser' | 'part-eraser' | 'wall-eraser' | 'wall-part-eraser';
+
+/** The eraser each eraser becomes while Shift is held: the one that erases the same in part, or whole. */
+const OTHER_ERASER: Record<EraserTool, EraserTool> = {
+  eraser: 'part-eraser',
+  'part-eraser': 'eraser',
+  'wall-eraser': 'wall-part-eraser',
+  'wall-part-eraser': 'wall-eraser',
+};
+
+export function isEraser(tool: Tool): tool is EraserTool {
+  return tool in OTHER_ERASER;
+}
+
+/** The eraser that {@code tool} becomes while Shift is held. */
+export function otherEraser(tool: EraserTool): EraserTool {
+  return OTHER_ERASER[tool];
+}
+
+/** The erasers only the game master has, of walls, doors and windows. */
+export function isWallEraser(tool: EraserTool): boolean {
+  return tool === 'wall-eraser' || tool === 'wall-part-eraser';
 }
