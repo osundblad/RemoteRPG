@@ -46,6 +46,8 @@ export const MAX_FIXED_HEIGHT = 2000;
 export const MAX_LAYOUT_TEXT = 200;
 /** How long a box's name, what the designer's outline calls it, can be. */
 export const MAX_BOX_NAME = 40;
+/** How long the display name of a derived value or attribute placed on its own can be. */
+export const MAX_PART_LABEL = 40;
 /** How narrow a component that fills gets in a row before the row wraps, unless it says otherwise. */
 export const MIN_SHARE_WIDTH = 220;
 
@@ -124,6 +126,11 @@ export function sectionOf(part: string): string {
 /** The parts whose items can be put in columns: the stats, the skills and the gear. */
 export function hasColumns(part: string): boolean {
   return part === 'stats' || part === 'gear' || isSkillsPart(part);
+}
+
+/** The parts that show a name and its value, with a display name and alignment: a derived value, an attribute. */
+export function isNamedValue(part: string): boolean {
+  return valueOfPart(part) !== null || fieldOfPart(part) !== null;
 }
 
 const LABELS: Record<SheetSectionPart, string> = {

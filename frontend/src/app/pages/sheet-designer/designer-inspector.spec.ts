@@ -158,6 +158,34 @@ describe('DesignerInspector', () => {
     expect(field('Columns')).not.toBeNull();
   });
 
+  it("sets a derived value's or attribute's display name and where its value is", () => {
+    const { set, changes, field } = create(part('field:ras', { id: 'r' }), 'column', {
+      defaultName: 'Ras',
+    });
+    expect(field('Display name')?.placeholder).toBe('Ras');
+    expect(field('Display name')?.maxLength).toBe(40);
+    expect(field('Value')?.value).toBe('right');
+    set('Display name', ' Race ');
+    set('Display name', '  ');
+    set('Value', 'below');
+    set('Value', 'right');
+    expect(changes).toEqual([
+      { label: 'Race' },
+      { label: null },
+      { valueAlign: 'below' },
+      { valueAlign: null },
+    ]);
+
+    const value = create(part('value:Move', { id: 'm', label: 'Speed', valueAlign: 'left' }));
+    expect(value.field('Display name')?.value).toBe('Speed');
+    expect(value.field('Value')?.value).toBe('left');
+    for (const other of ['stats', 'stat:STR', 'hp:total', 'fields']) {
+      const without = create(part(other, { id: 'o' }));
+      expect(without.field('Display name')).toBeNull();
+      expect(without.field('Value')).toBeNull();
+    }
+  });
+
   it("sets a text's words and style, ignoring empty words", () => {
     const { set, changes } = create(text('Hi', 'label', { id: 't' }));
     set('Style', 'heading');

@@ -21,6 +21,7 @@ import {
   nodeStyle,
   orderedStats,
   part,
+  isNamedValue,
   partLabel,
   partsOf,
   placedItems,
@@ -202,6 +203,9 @@ describe('sheet layouts', () => {
         sectionOf,
       ),
     ).toEqual(['skills', 'stat', 'value', 'hp-row', 'gear', 'field', 'fields']);
+    expect(
+      ['value:Move', 'field:ras', 'fields', 'stat:STR', 'hp:Head', 'stats'].filter(isNamedValue),
+    ).toEqual(['value:Move', 'field:ras']);
   });
 
   it("know each skill's group, by name ignoring case; those before the first group have none", () => {

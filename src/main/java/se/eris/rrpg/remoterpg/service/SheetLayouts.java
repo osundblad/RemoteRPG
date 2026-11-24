@@ -57,6 +57,8 @@ public class SheetLayouts {
     public static final int MAX_TEXT = 200;
     /** How long a box's name (what the designer's outline calls it) can be. */
     public static final int MAX_BOX_NAME = 40;
+    /** How long the name a derived value or attribute placed on its own is given can be. */
+    public static final int MAX_PART_LABEL = 40;
     public static final int MAX_COLUMNS = 6;
     public static final int MAX_WEIGHT = 12;
     public static final int MIN_FIXED = 40;
@@ -67,6 +69,7 @@ public class SheetLayouts {
     private static final List<String> FRAMES = List.of("none", "line", "filled");
     private static final List<String> GAPS = List.of("none", "small", "normal", "large");
     private static final List<String> ALIGNS = List.of("start", "center", "end", "stretch");
+    private static final List<String> VALUE_ALIGNS = List.of("left", "right", "below");
     private static final List<String> TEXT_STYLES = List.of("heading", "label", "note");
 
     private final SheetLayoutStore store;
@@ -288,6 +291,8 @@ public class SheetLayouts {
                             .columns(hasColumns(part) ? columns(node.columns()) : null)
                             .order("stats".equals(part) ? order(node.order()) : null)
                             .hideTitle(Boolean.TRUE.equals(node.hideTitle()) ? true : null)
+                            .label(isNamedValue(part) ? label(node.label()) : null)
+                            .valueAlign(isNamedValue(part) ? valueAlign(node.valueAlign()) : null)
                             .build();
                 }
                 case SheetLayoutNode.TEXT -> b.text(text(node.text())).style(oneOf(node.style(), TEXT_STYLES,
@@ -414,6 +419,23 @@ public class SheetLayouts {
             return text.trim();
         }
 
+        /** What the sheet calls the part; null for its own name. */
+        private static String label(String label) {
+            if (label == null || label.isBlank()) {
+                return null;
+            }
+            if (label.trim().length() > MAX_PART_LABEL) {
+                throw Errors.badRequest("A part's display name can be at most " + MAX_PART_LABEL + " characters");
+            }
+            return label.trim();
+        }
+
+        /** left or below; right is left out. */
+        private static String valueAlign(String align) {
+            String checked = oneOf(align, VALUE_ALIGNS, "right", "A value's alignment");
+            return "right".equals(checked) ? null : checked;
+        }
+
         private static Integer columns(Integer columns) {
             if (columns == null || columns == 0) {
                 return null;
@@ -489,6 +511,11 @@ public class SheetLayouts {
     /** The parts whose items can be put in columns. */
     private static boolean hasColumns(String part) {
         return "stats".equals(part) || "gear".equals(part) || "skills".equals(part) || part.startsWith(GROUP_PREFIX);
+    }
+
+    /** The parts that show a name and its value: a derived value or an attribute on its own. */
+    private static boolean isNamedValue(String part) {
+        return part.startsWith(VALUE_PREFIX) || part.startsWith(FIELD_PREFIX);
     }
 
     /** The layout with the groups' parts renamed; a part that would be placed twice is left out, and so is a box left

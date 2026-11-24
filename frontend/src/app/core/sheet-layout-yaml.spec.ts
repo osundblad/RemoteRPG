@@ -111,6 +111,50 @@ describe('sheet layouts in settings files', () => {
     ]);
   });
 
+  it('have the display name and alignment of derived values and attributes, and of nothing else', () => {
+    const placed = column([
+      part('field:ras', { label: 'Race', valueAlign: 'left' }),
+      part('value:Move', { label: 'Speed', valueAlign: 'below' }),
+      part('value:Luck'),
+    ]);
+    const file = sheetLayoutToFile(placed);
+    expect(file).toEqual([
+      { 'attribute:ras': { label: 'Race', 'value align': 'left' } },
+      { 'value:Move': { label: 'Speed', 'value align': 'below' } },
+      'value:Luck',
+    ]);
+    const ignored: string[] = [];
+    expect(shape(sheetLayoutFromFile(parse(stringify(file)), names, ignored))).toEqual(
+      shape(placed),
+    );
+    expect(ignored).toEqual([]);
+
+    // the usual alignment is left out
+    expect(sheetLayoutToFile(column([part('value:Luck', { valueAlign: 'right' })]))).toEqual([
+      'value:Luck',
+    ]);
+    expect(
+      shape(sheetLayoutFromFile([{ 'value:Luck': { 'value align': 'right' } }], names, ignored)),
+    ).toEqual(shape(column([part('value:Luck')])));
+    expect(ignored).toEqual([]);
+
+    const bad = sheetLayoutFromFile(
+      [
+        { stats: { label: 'Abilities', 'value align': 'left' } },
+        { 'attribute:ras': { label: 'x'.repeat(41), 'value align': 'up' } },
+      ],
+      names,
+      ignored,
+    );
+    expect(shape(bad)).toEqual(shape(column([part('stats'), part('field:ras')])));
+    expect(ignored).toEqual([
+      'stats label Abilities',
+      'stats value align left',
+      `attribute:ras label ${'x'.repeat(41)}`,
+      'attribute:ras value align up',
+    ]);
+  });
+
   it('write a skill group called Attributes with skills: before it', () => {
     expect(sheetLayoutToFile(column([part('skills:Attributes')]))).toEqual(['skills:Attributes']);
   });

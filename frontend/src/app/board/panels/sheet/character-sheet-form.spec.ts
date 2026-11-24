@@ -254,6 +254,42 @@ describe('CharacterSheetForm', () => {
       expect(value.querySelector('input')).toBeNull();
     });
 
+    it("calls a derived value and an attribute's input by their display names", () => {
+      const { node } = laidOut(
+        column(
+          [
+            part('value:Move', { id: 'mv', label: 'Speed', valueAlign: 'left' }),
+            part('field:ras', { id: 'one', label: 'Race' }),
+            part('field:titel', { id: 'two', label: 'Title' }),
+            part('fields', { id: 'fs' }),
+          ],
+          { id: 'sheet' },
+        ),
+        {
+          fields: [
+            { key: 'ras', label: 'Ras', choices: ['Alv'] },
+            { key: 'titel' },
+            { key: 'syn' },
+          ],
+          sheet: {
+            characterId: 'c',
+            tokenIds: [],
+            stats: [],
+            skills: [],
+            total: null,
+            locations: [],
+            values: [{ name: 'Move', section: 'stats', value: '8' }],
+          },
+        },
+      );
+      expect(node('mv').querySelector('dt')?.textContent).toBe('Speed');
+      expect(node('mv').querySelector('dl')?.classList).toContain('align-left');
+      expect(node('one').querySelector('label span')?.textContent).toBe('Race');
+      expect(node('one').querySelector('select')?.getAttribute('aria-label')).toBe('Race');
+      expect(node('two').querySelector('input')?.getAttribute('aria-label')).toBe('Title');
+      expect(node('fs').querySelector('input')?.getAttribute('aria-label')).toBe('syn');
+    });
+
     it('edits the attributes: a list of choices or text, together or where the layout places one', () => {
       const fields = [
         { key: 'ras', label: 'Ras', choices: ['Alv', 'Dvärg'] },

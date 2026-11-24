@@ -47,6 +47,8 @@ describe('DesignerOutline', () => {
       'Top [Column Box]',
     );
     expect(nodeLabel(column([spacer()]), layout)).toBe('Column Box');
+    expect(nodeLabel(part('field:ras'), layout)).toBe('ras');
+    expect(nodeLabel(part('field:ras', { label: 'Race' }), layout)).toBe('Race [ras]');
     expect(nodeLabel({ ...layout, name: 'Whole' }, layout)).toBe('Whole [Sheet]');
     expect(nodeLabel(text('A rather long heading for the stats', 'heading'), layout)).toBe(
       'Heading: A rather long heading f…',

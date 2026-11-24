@@ -37,11 +37,11 @@ import { GearEditor, MAX_GEAR } from '../../../ui/gear-editor';
 import { GearPicker } from '../../../ui/gear-picker';
 import { Icon } from '../../../ui/icon';
 import { SheetSection } from '../sheet-section';
-import { SheetDerivedValues } from './sheet-derived-values';
 import { SheetLayoutView } from './sheet-layout-view';
 import { editedLocations, editsTotal, SheetDraft } from './sheet-draft';
 import { armorUsed, gearLocationsOf } from './sheet-rules';
 import { HP_LIST_STYLES, STATS_GRID_STYLES } from './sheet-styles';
+import { derivedLabel, SheetValues } from './sheet-values';
 import { valueOf } from '../../../ui/dom-events';
 
 /** The gear and the weapons are edited alike, each in a section of its own: what tells them apart. */
@@ -87,9 +87,9 @@ const GEAR_SECTIONS = [
     GearPicker,
     Icon,
     NgTemplateOutlet,
-    SheetDerivedValues,
     SheetLayoutView,
     SheetSection,
+    SheetValues,
   ],
   template: `
     @let d = draft();
@@ -122,7 +122,9 @@ const GEAR_SECTIONS = [
           }
           @case ('field') {
             @if (campaignField(node.part); as field) {
-              <ng-container *ngTemplateOutlet="fieldInputs; context: { $implicit: [field] }" />
+              <ng-container
+                *ngTemplateOutlet="fieldInputs; context: { $implicit: [field], label: node.label }"
+              />
             }
           }
           @case ('stats') {
@@ -143,7 +145,13 @@ const GEAR_SECTIONS = [
                 class="derived"
                 title="Worked out from the sheet when it is saved; not edited here"
               >
-                <app-sheet-derived-values [section]="value.section" [values]="[value]" />
+                <app-sheet-values
+                  [label]="derivedLabel(value.section)"
+                  [align]="node.valueAlign ?? 'right'"
+                  [values]="[
+                    { name: node.label || value.name, value: value.value, error: value.error },
+                  ]"
+                />
               </div>
             }
           }
@@ -268,14 +276,15 @@ const GEAR_SECTIONS = [
           }
         }
       </ng-template>
-      <ng-template #fieldInputs let-shownFields>
+      <ng-template #fieldInputs let-shownFields let-label="label">
         <div class="fields">
           @for (field of shownFields; track field.key) {
+            @let called = label || fieldLabel(field);
             @if (field.choices?.length) {
               <label>
-                <span>{{ fieldLabel(field) }}</span>
+                <span>{{ called }}</span>
                 <select
-                  [attr.aria-label]="fieldLabel(field)"
+                  [attr.aria-label]="called"
                   [value]="d.fields[field.key] ?? ''"
                   (change)="editField(field.key, $event)"
                 >
@@ -289,7 +298,7 @@ const GEAR_SECTIONS = [
               </label>
             } @else {
               <label>
-                <span>{{ fieldLabel(field) }}</span>
+                <span>{{ called }}</span>
                 <input
                   type="text"
                   [class.invalid]="invalidNumber(field, d.fields[field.key])"
@@ -300,7 +309,7 @@ const GEAR_SECTIONS = [
                       : null
                   "
                   [maxLength]="maxFieldValue"
-                  [attr.aria-label]="fieldLabel(field)"
+                  [attr.aria-label]="called"
                   [value]="d.fields[field.key] ?? ''"
                   (input)="editField(field.key, $event)"
                 />
@@ -836,6 +845,7 @@ export class CharacterSheetForm {
   protected readonly valueOf = valueOf;
 
   protected readonly fieldLabel = fieldLabel;
+  protected readonly derivedLabel = derivedLabel;
   protected readonly maxFieldValue = MAX_FIELD_VALUE;
   /** The attributes edited in the Attributes section: those not placed on their own. */
   protected readonly sectionFields = computed(() => {

@@ -221,6 +221,9 @@ columns:
     **Ungroup** puts what is in it in its place.
   - A part: how many **Columns** its items take (stats, skills, gear), **Leave the title out**, and the order of the
     stats (drag them by their grips, or Alt+arrow keys).
+  - An attribute or derived value on its own: its **Display name** (what the sheet calls it instead of its own name;
+    formulas and `{name}` still use that one), and where its **Value** is: **Right** (at the right edge, the usual),
+    **Left** (right after the name) or **Below** (the name above it, centered).
   - A text: its **Style** and its words.
 
 Several components in the same box are put in a box of their own with **Group in box** (Ctrl+G), which goes the
@@ -278,7 +281,8 @@ sheet layout:
 A part is a section's name (`attributes`, `description`, `stats`, `skills`, `hit points`, `gear`, `weapons`), a skill group's name
 (`skills:` and the name for a group called like a section), or one stat, derived value, hit point row
 or attribute (`stat:STR`, `value:Damage bonus`, `hp:total`, `hp:Head`, `attribute:ras`), with its options when it has any: `columns`, the stats'
-`order` (abbreviations; those not in it come after them) and `hide title: true`. Any component can have `width`
+`order` (abbreviations; those not in it come after them), `hide title: true`, and an attribute's or derived value's
+`label` (its display name) and `value align` (`left` or `below`; the right is usual). Any component can have `width`
 (`content` or pixels such as `240px`), `weight`, `min width` and `height` (`fill` or pixels). A box is its `row:` or
 `column:` list with its `name`, `title`, `frame` (`line`, `filled`), `gap` (`none`, `small`, `large`), `align` (`center`,
 `end`, `stretch`) and `wrap: false`; a text is its `heading:`, `label:` or `note:`. The panel's own layout is the

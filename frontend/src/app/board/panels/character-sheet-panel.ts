@@ -70,7 +70,6 @@ import {
   SheetDraft,
   sheetOfDraft,
 } from './sheet/sheet-draft';
-import { SheetDerivedValues } from './sheet/sheet-derived-values';
 import { SheetGearList } from './sheet/sheet-gear-list';
 import { HP_SAVE_DELAY_MS, HpRow, SheetHitPoints } from './sheet/sheet-hit-points';
 import { hpRowsOf, skillRowsOf, statRowsOf, TOTAL_HP_KEY, weaponRowsOf } from './sheet/sheet-rows';
@@ -78,6 +77,7 @@ import { armorUsed, gearLocationsOf, MIN_CURRENT_HP } from './sheet/sheet-rules'
 import { SheetSkills, SkillRow } from './sheet/sheet-skills';
 import { SheetStats, StatRow } from './sheet/sheet-stats';
 import { SheetLayoutView } from './sheet/sheet-layout-view';
+import { derivedLabel, SheetValues } from './sheet/sheet-values';
 import { SheetWeaponList } from './sheet/sheet-weapon-list';
 import { gearProblem } from '../../ui/gear-editor';
 import { Icon } from '../../ui/icon';
@@ -122,13 +122,13 @@ interface PendingHp {
     Icon,
     ModifiedValue,
     NgTemplateOutlet,
-    SheetDerivedValues,
     SheetGearList,
     SheetHitPoints,
     SheetLayoutView,
     SheetSection,
     SheetSkills,
     SheetStats,
+    SheetValues,
     SheetWeaponList,
     Stepper,
   ],
@@ -213,13 +213,20 @@ interface PendingHp {
               <app-description-view [text]="shown(s.description) || null" [placeholder]="null" />
             }
             @case ('fields') {
-              <ng-container
-                *ngTemplateOutlet="fieldsView; context: { $implicit: sectionFields() }"
+              <app-sheet-values
+                label="Attributes"
+                arrange="flow"
+                align="left"
+                [values]="sectionFields()"
               />
             }
             @case ('field') {
               @if (fieldOf(node.part); as row) {
-                <ng-container *ngTemplateOutlet="fieldsView; context: { $implicit: [row] }" />
+                <app-sheet-values
+                  label="Attributes"
+                  [align]="node.valueAlign ?? 'right'"
+                  [values]="[{ name: node.label || row.name, value: row.value }]"
+                />
               }
             }
             @case ('stats') {
@@ -231,7 +238,11 @@ interface PendingHp {
                 @if (statRows().length) {
                   <ng-container *ngTemplateOutlet="statsView; context: { $implicit: statRows() }" />
                 }
-                <app-sheet-derived-values section="stats" [values]="valuesIn('stats')" />
+                <app-sheet-values
+                  arrange="list"
+                  [label]="derivedLabel('stats')"
+                  [values]="valuesIn('stats')"
+                />
               </app-sheet-section>
             }
             @case ('stat') {
@@ -241,7 +252,13 @@ interface PendingHp {
             }
             @case ('value') {
               @if (valueOf(node.part); as value) {
-                <app-sheet-derived-values [section]="value.section" [values]="[value]" />
+                <app-sheet-values
+                  [label]="derivedLabel(value.section)"
+                  [align]="node.valueAlign ?? 'right'"
+                  [values]="[
+                    { name: node.label || value.name, value: value.value, error: value.error },
+                  ]"
+                />
               }
             }
             @case ('skills') {
@@ -254,7 +271,11 @@ interface PendingHp {
                   <app-sheet-skills [rows]="skillRowsIn(node.part)" [skillValue]="skillValue" />
                 }
                 @if (skillValuesPart() === node.part) {
-                  <app-sheet-derived-values section="skills" [values]="valuesIn('skills')" />
+                  <app-sheet-values
+                    arrange="list"
+                    [label]="derivedLabel('skills')"
+                    [values]="valuesIn('skills')"
+                  />
                 }
               </app-sheet-section>
             }
@@ -269,7 +290,11 @@ interface PendingHp {
                     *ngTemplateOutlet="hpView; context: { $implicit: hpRows(), heal: true }"
                   />
                 }
-                <app-sheet-derived-values section="hp" [values]="valuesIn('hp')" />
+                <app-sheet-values
+                  arrange="list"
+                  [label]="derivedLabel('hp')"
+                  [values]="valuesIn('hp')"
+                />
               </app-sheet-section>
             }
             @case ('hp-row') {
@@ -295,7 +320,11 @@ interface PendingHp {
                   [shown]="shown"
                   (activeChange)="setGearActive($event.id, $event.active)"
                 />
-                <app-sheet-derived-values section="gear" [values]="valuesIn('gear')" />
+                <app-sheet-values
+                  arrange="list"
+                  [label]="derivedLabel('gear')"
+                  [values]="valuesIn('gear')"
+                />
               </app-sheet-section>
             }
             @case ('weapons') {
@@ -316,20 +345,14 @@ interface PendingHp {
                   (activeChange)="setGearActive($event.id, $event.active)"
                   (durabilityChange)="setDurability($event.weapon, $event.durability)"
                 />
-                <app-sheet-derived-values section="weapons" [values]="valuesIn('weapons')" />
+                <app-sheet-values
+                  arrange="list"
+                  [label]="derivedLabel('weapons')"
+                  [values]="valuesIn('weapons')"
+                />
               </app-sheet-section>
             }
           }
-        </ng-template>
-        <ng-template #fieldsView let-rows>
-          <dl class="sheet-fields" aria-label="Attributes">
-            @for (row of rows; track row.key) {
-              <div>
-                <dt>{{ row.label }}</dt>
-                <dd>{{ row.value }}</dd>
-              </div>
-            }
-          </dl>
         </ng-template>
         <ng-template #statsView let-rows>
           <app-sheet-stats
@@ -473,25 +496,6 @@ interface PendingHp {
   `,
   styles: `
     ${CARD_CORNER_STYLES}
-    /* The sheet's attributes, such as its race: label and value on a line each. */
-    .sheet-fields {
-      display: flex;
-      flex-wrap: wrap;
-      gap: var(--space-2xs) var(--space-md);
-      margin: 0;
-      font-size: var(--text-sm);
-    }
-    .sheet-fields div {
-      display: flex;
-      gap: var(--space-xs);
-    }
-    .sheet-fields dt {
-      color: var(--muted);
-    }
-    .sheet-fields dd {
-      margin: 0;
-      font-weight: 600;
-    }
     fieldset.bare {
       margin: 0;
       padding: 0;
@@ -696,7 +700,7 @@ export class CharacterSheetPanel {
     const values = this.sheet()?.fields ?? {};
     return this.fields()
       .filter((f) => values[f.key])
-      .map((f) => ({ key: f.key, label: fieldLabel(f), value: values[f.key] }));
+      .map((f) => ({ key: f.key, name: fieldLabel(f), value: values[f.key] }));
   });
   /** The attributes the Attributes section shows: those not placed on their own. */
   protected readonly sectionFields = computed(() => {
@@ -705,7 +709,7 @@ export class CharacterSheetPanel {
   });
 
   /** An attribute placed on its own, or null when the sheet has no value for it. */
-  protected fieldOf(part: string): { key: string; label: string; value: string } | null {
+  protected fieldOf(part: string): { key: string; name: string; value: string } | null {
     const key = fieldOfPart(part)?.toLowerCase();
     return this.fieldRows().find((r) => r.key.toLowerCase() === key) ?? null;
   }
@@ -781,6 +785,7 @@ export class CharacterSheetPanel {
   }
   protected readonly partLabel = partLabel;
   protected readonly sectionOf = sectionOf;
+  protected readonly derivedLabel = derivedLabel;
 
   /** The skills a skills part shows. */
   protected skillRowsIn(part: string): SkillRow[] {

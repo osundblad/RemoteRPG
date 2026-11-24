@@ -311,11 +311,19 @@ export interface SheetLayoutBox extends SheetLayoutBase {
 }
 
 /**
+ * Where the value of a derived value or attribute placed on its own is: at the {@code right} edge, at the {@code left}
+ * (right after the name) or {@code below} the name, centered.
+ */
+export type ValueAlign = 'left' | 'right' | 'below';
+
+/**
  * A part of the sheet: {@code description}, {@code stats}, {@code skills} (the skills of the groups not placed on their
  * own), {@code skills:<group>}, {@code hp}, {@code gear}, {@code weapons}, or one item on its own: {@code stat:<ABBR>},
  * {@code value:<derived value>}, {@code hp:total} or {@code hp:<hit location>}, which its section then leaves out.
  * {@code columns} is how many items go on a line, the stats' {@code order} their abbreviations in the order shown
- * (the rest after them), and {@code hideTitle} leaves the heading out.
+ * (the rest after them), and {@code hideTitle} leaves the heading out. A derived value or an attribute
+ * ({@code field:<key>}) placed on its own can have a {@code label}, what the sheet calls it instead of its own name, and
+ * a {@code valueAlign}, where its value is (missing: {@code right}).
  */
 export interface SheetLayoutPart extends SheetLayoutBase {
   kind: 'part';
@@ -323,6 +331,8 @@ export interface SheetLayoutPart extends SheetLayoutBase {
   columns?: number | null;
   order?: string[] | null;
   hideTitle?: boolean | null;
+  label?: string | null;
+  valueAlign?: ValueAlign | null;
 }
 
 /** Words of the GM's on the sheet: a heading, a label or a note. */

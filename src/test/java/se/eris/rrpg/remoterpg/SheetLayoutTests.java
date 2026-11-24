@@ -166,6 +166,43 @@ class SheetLayoutTests {
     }
 
     @Test
+    void aDerivedValueOrAttributeOnItsOwnHasADisplayNameAndAlignment_otherPartsHaveNeither() {
+        SheetLayoutNode saved = saveFull(gm, sessionId, column("sheet",
+                part("ras", "field:ras").toBuilder().label("  Race  ").valueAlign("left").build(),
+                part("bonus", "value:Damage bonus").toBuilder().label(" ").valueAlign("below").build(),
+                part("move", "value:Move").toBuilder().label("x".repeat(40)).valueAlign("right").build(),
+                part("st", "stats").toBuilder().label("Abilities").valueAlign("left").build(),
+                part("str", "stat:STR").toBuilder().label("x".repeat(41)).valueAlign("up").build())).sheetLayout();
+
+        assertThat(saved).isEqualTo(column("sheet",
+                part("ras", "field:ras").toBuilder().label("Race").valueAlign("left").build(),
+                part("bonus", "value:Damage bonus").toBuilder().valueAlign("below").build(),
+                part("move", "value:Move").toBuilder().label("x".repeat(40)).build(),
+                part("st", "stats"),
+                part("str", "stat:STR")));
+        assertThat(sessions.snapshot(player, sessionId).sheetLayout()).isEqualTo(saved);
+    }
+
+    @Test
+    void renamingAGroupOrAStatKeepsTheDisplayNamesAndAlignments() {
+        SheetLayoutNode race = part("ras", "field:ras").toBuilder().label("Race").valueAlign("left").build();
+        List<CampaignStatDto> before = sessions.snapshot(gm, sessionId).stats();
+        saveFull(gm, sessionId, column("sheet", race, part("cb", "skills:Combat"),
+                part("one", "stat:" + before.getLast().abbreviation())));
+
+        List<CampaignSkillDto> list = new ArrayList<>(sessions.snapshot(gm, sessionId).skills());
+        list.set(0, new CampaignSkillDto(list.getFirst().id(), "Fighting", true));
+        BoardEvent groups = campaignSkills.update(gm, sessionId, new UpdateCampaignSkillsRequest(list)).layout();
+        assertThat(groups.sheetLayout().children().getFirst()).isEqualTo(race);
+
+        List<CampaignStatDto> renamed = new ArrayList<>(before);
+        renamed.set(renamed.size() - 1, new CampaignStatDto(before.getLast().id(), before.getLast().name(), "LUK"));
+        BoardEvent stats = sheetLayouts.statsRenamed(sessionId, before, campaignStats.update(gm, sessionId,
+                new UpdateCampaignStatsRequest(renamed, null, null, null)).stats());
+        assertThat(stats.sheetLayout().children().getFirst()).isEqualTo(race);
+    }
+
+    @Test
     void aComponentWithoutAnIdGetsOne() {
         SheetLayoutNode saved = saveFull(gm, sessionId, column(null, part(null, "stats"))).sheetLayout();
 
@@ -209,6 +246,9 @@ class SheetLayoutTests {
                         "title"),
                 Arguments.of(column("c", row("r", part("p", "stats")).toBuilder().name("n".repeat(41)).build()),
                         "name can be at most 40"),
+                Arguments.of(column("c", part("p", "field:ras").toBuilder().label("x".repeat(41)).build()),
+                        "display name can be at most 40"),
+                Arguments.of(column("c", part("p", "value:Move").toBuilder().valueAlign("up").build()), "not up"),
                 Arguments.of(SheetLayoutNode.box("c", "diagonal", List.of()), "not diagonal"),
                 Arguments.of(column("c", text("t", " ")), "something to say"),
                 Arguments.of(column("c", text("t", "x".repeat(201))), "at most 200"),

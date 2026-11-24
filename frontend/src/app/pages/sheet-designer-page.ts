@@ -14,6 +14,7 @@ import { CharacterSheetPanel } from '../board/panels/character-sheet-panel';
 import { BoardStore } from '../core/board.store';
 import { CampaignCommands } from '../core/commands/campaign-commands';
 import {
+  fieldLabel,
   SheetLayout,
   SheetLayoutBox,
   SheetLayoutNode,
@@ -27,6 +28,7 @@ import {
   DropSide,
   duplicateNode,
   effectiveLayout,
+  fieldOfPart,
   findNode,
   findPart,
   groupNodes,
@@ -444,6 +446,7 @@ interface Resize {
             [parent]="selectedParent()"
             [share]="selectedShare()"
             [isSheet]="selectedNode()?.id === draft().id"
+            [defaultName]="selectedDefaultName()"
             [count]="selection().size"
             [canGroup]="canGroup()"
             [stats]="shownStats()"
@@ -813,6 +816,16 @@ export class SheetDesignerPage implements HasUnsavedChanges {
   protected readonly selectedName = computed(() => {
     const node = this.selectedNode();
     return node ? nodeLabel(node, this.draft()) : '';
+  });
+  /** What the sheet calls the chosen part without a display name: an attribute by its label. */
+  protected readonly selectedDefaultName = computed(() => {
+    const node = this.selectedNode();
+    if (node?.kind !== 'part') {
+      return '';
+    }
+    const key = fieldOfPart(node.part)?.toLowerCase();
+    const field = this.catalog().fields?.find((f) => f.key.toLowerCase() === key);
+    return field ? fieldLabel(field) : partLabel(node.part);
   });
   /** The chosen component's weight and its row's, when it fills a row. */
   protected readonly selectedShare = computed(() => {

@@ -18,7 +18,8 @@ export type OutlinePlace = 'before' | 'after' | 'inside';
 
 /**
  * What a component is called in the designer: a box by its name (or else its title) with its kind in brackets, e.g.
- * {@code Top [Row Box]}; the sheet, a part, a text, ...
+ * {@code Top [Row Box]}; the sheet, a part (by its display name with what it shows in brackets, {@code Race [ras]}), a
+ * text, ...
  */
 export function nodeLabel(node: SheetLayoutNode, layout: SheetLayout): string {
   switch (node.kind) {
@@ -29,7 +30,7 @@ export function nodeLabel(node: SheetLayoutNode, layout: SheetLayout): string {
       return called ? `${called} [${kind}]` : kind;
     }
     case 'part':
-      return partLabel(node.part);
+      return node.label ? `${node.label} [${partLabel(node.part)}]` : partLabel(node.part);
     case 'text':
       return `${node.style === 'heading' ? 'Heading' : node.style === 'note' ? 'Note' : 'Label'}: ${
         node.text.length > 24 ? node.text.slice(0, 23) + '…' : node.text

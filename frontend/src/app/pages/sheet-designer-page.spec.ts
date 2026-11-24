@@ -49,7 +49,8 @@ describe('SheetDesignerPage', () => {
               locationsReduceTotal: false,
               tables: [],
             },
-            derivedValues: [],
+            derivedValues: [{ name: 'Move', section: 'none', formula: '8' }],
+            fields: [{ key: 'ras', label: 'Ras' }],
             gear: [],
             maps: [
               {
@@ -188,6 +189,54 @@ describe('SheetDesignerPage', () => {
       columns: 2,
     });
     expect(saveSheetLayouts.mock.calls[0][0].panelLayout).toBeNull();
+  });
+
+  it('gives an attribute and a derived value a display name and alignment, shown on the sheet and saved', async () => {
+    const { root, node, settle, page, button } = await create({
+      id: 'sheet',
+      kind: 'box',
+      orientation: 'column',
+      children: [
+        { id: 'race', kind: 'part', part: 'field:ras' },
+        { id: 'move', kind: 'part', part: 'value:move' },
+      ],
+    });
+    const look = (id: string) => [
+      node(id).querySelector('dt')?.textContent,
+      [...(node(id).querySelector('dl')?.classList ?? [])].sort().join(' '),
+    ];
+    expect(look('race')).toEqual(['Ras', 'align-right single values']);
+    expect(look('move')).toEqual(['Move', 'align-right single values']);
+
+    const set = async (label: string, value: string) => {
+      const input = [...root.querySelectorAll('app-designer-inspector label')]
+        .find((l) => l.textContent?.trim().startsWith(label))!
+        .querySelector<HTMLInputElement>('input, select')!;
+      const placeholder = input.placeholder;
+      input.value = value;
+      input.dispatchEvent(new Event('change'));
+      await settle();
+      return placeholder;
+    };
+    node('race').click();
+    await settle();
+    expect(await set('Display name', 'Race')).toBe('Ras');
+    await set('Value', 'left');
+    expect(look('race')).toEqual(['Race', 'align-left single values']);
+    expect(root.querySelector('.chosen')?.textContent).toBe('Race [ras]');
+
+    node('move').click();
+    await settle();
+    expect(await set('Display name', 'Speed')).toBe('move');
+    expect(look('move')).toEqual(['Speed', 'align-right single values']);
+
+    button('Save').click();
+    await settle();
+    expect(page.draft().children.slice(0, 2)).toEqual([
+      { id: 'race', kind: 'part', part: 'field:ras', label: 'Race', valueAlign: 'left' },
+      { id: 'move', kind: 'part', part: 'value:move', label: 'Speed' },
+    ]);
+    expect(saveSheetLayouts).toHaveBeenCalledOnce();
   });
 
   it('adds a component from the palette after the chosen one, or at the end of the sheet', async () => {

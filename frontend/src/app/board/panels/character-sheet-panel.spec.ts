@@ -1229,7 +1229,7 @@ describe('CharacterSheetPanel', () => {
       expect(weapons.querySelectorAll('.gear-list li')).toHaveLength(1);
       expect(weapons.querySelector('label')?.textContent?.trim()).toBe('Sword');
       expect(weapons.querySelector('.effects')?.textContent).toBe('1D8');
-      const rows = [...weapons.querySelectorAll('.derived-values div')];
+      const rows = [...weapons.querySelectorAll('dl[aria-label^="Derived values"] div')];
       expect(rows.map((r) => r.querySelector('dt')?.textContent?.trim())).toEqual([
         'Skadebonus',
         'Broken',
@@ -1240,7 +1240,7 @@ describe('CharacterSheetPanel', () => {
       expect(failed.getAttribute('title')).toBe('There is no stat KAR');
       // after the weapon list, inside the weapon section
       const weaponBody = weapons.querySelector('.section-body')!;
-      expect(weaponBody.lastElementChild?.tagName).toBe('APP-SHEET-DERIVED-VALUES');
+      expect(weaponBody.lastElementChild?.tagName).toBe('APP-SHEET-VALUES');
       expect(weaponBody.lastElementChild?.previousElementSibling?.tagName).toBe(
         'APP-SHEET-WEAPON-LIST',
       );
@@ -1263,7 +1263,7 @@ describe('CharacterSheetPanel', () => {
       expect(weapons.querySelector('.gear-list li')).toBeNull();
       expect(weapons.querySelector('dt')?.textContent?.trim()).toBe('Skadebonus');
       expect(root.querySelector('.gear[aria-label="Gear"]')).toBeNull();
-      expect(root.querySelectorAll('.derived-values')).toHaveLength(1);
+      expect(root.querySelectorAll('dl[aria-label^="Derived values"]')).toHaveLength(1);
     });
 
     it('shows the derived values the server sends again with a changed sheet', async () => {
@@ -1281,7 +1281,9 @@ describe('CharacterSheetPanel', () => {
         }),
       );
       await settle();
-      expect(root.querySelector('.derived-values dd')?.textContent?.trim()).toBe('+T6');
+      expect(root.querySelector('dl[aria-label^="Derived values"] dd')?.textContent?.trim()).toBe(
+        '+T6',
+      );
     });
 
     it('fills in derived values for {name} in the text it shows, keeping the text as written', async () => {
@@ -1557,11 +1559,11 @@ describe('CharacterSheetPanel', () => {
       loadSheet.mockResolvedValue(sheet({ fields: { ras: 'Alv' } }));
       const { root, fixture, settle } = await create();
       const fieldsOf = (where: Element) =>
-        [...where.querySelectorAll('.sheet-fields div')].map(
+        [...where.querySelectorAll('dl[aria-label="Attributes"] div')].map(
           (d) =>
             `${d.querySelector('dt')?.textContent?.trim()} ${d.querySelector('dd')?.textContent?.trim()}`,
         );
-      expect(root.querySelector('.sheet-fields')).toBeNull(); // the campaign has no fields
+      expect(root.querySelector('dl[aria-label="Attributes"]')).toBeNull(); // the campaign has no fields
 
       fixture.componentRef.setInput('fields', [
         { key: 'ras', label: 'Ras', choices: ['Alv'] },
@@ -1580,6 +1582,42 @@ describe('CharacterSheetPanel', () => {
       expect(root.querySelector('[data-node-id="p-fields"]')).toBeNull();
     });
 
+    it('draws an attribute and a derived value placed on their own alike, as the layout says', async () => {
+      loadSheet.mockResolvedValue(
+        sheet({
+          fields: { ras: 'Alv' },
+          values: [{ name: 'Bonus', section: 'none', value: null, error: 'No stat STY' }],
+        }),
+      );
+      const { root, fixture, settle } = await create();
+      fixture.componentRef.setInput('fields', [{ key: 'ras', label: 'Ras' }]);
+      const shown = async (more: Record<string, unknown>) => {
+        fixture.componentRef.setInput(
+          'layout',
+          box('column', [piece('field:ras', more), piece('value:Bonus', more)]),
+        );
+        await settle();
+        return ['p-field:ras', 'p-value:Bonus'].map((id) => {
+          const list = node(root, id).querySelector('dl')!;
+          return [[...list.classList].sort().join(' '), list.querySelector('dt')?.textContent];
+        });
+      };
+
+      expect(await shown({})).toEqual([
+        ['align-right single values', 'Ras'],
+        ['align-right single values', 'Bonus'],
+      ]);
+      expect(await shown({ label: 'Other', valueAlign: 'below' })).toEqual([
+        ['align-below single values', 'Other'],
+        ['align-below single values', 'Other'],
+      ]);
+      expect((await shown({ valueAlign: 'left' })).map(([look]) => look)).toEqual([
+        'align-left single values',
+        'align-left single values',
+      ]);
+      expect(root.querySelector('dd.failed')?.getAttribute('title')).toBe('No stat STY');
+    });
+
     it('shows a sheet that has nothing but attributes', async () => {
       loadSheet.mockResolvedValue(
         sheet({ stats: [], skills: [], total: null, locations: [], fields: { syn: '+2' } }),
@@ -1588,7 +1626,7 @@ describe('CharacterSheetPanel', () => {
       fixture.componentRef.setInput('fields', [{ key: 'syn', type: 'NUMBER' }]);
       await settle();
 
-      expect(root.querySelector('.sheet-fields dd')?.textContent?.trim()).toBe('+2');
+      expect(root.querySelector('dl[aria-label="Attributes"] dd')?.textContent?.trim()).toBe('+2');
     });
 
     it('lists a derived value of no section nowhere, unless the layout places it on its own', async () => {
@@ -1603,7 +1641,9 @@ describe('CharacterSheetPanel', () => {
       );
       const { root, fixture, settle } = await create();
       const listed = () =>
-        [...root.querySelectorAll('.derived-values dt')].map((d) => d.textContent?.trim());
+        [...root.querySelectorAll('dl[aria-label^="Derived values"] dt')].map((d) =>
+          d.textContent?.trim(),
+        );
       expect(listed()).toEqual(['Move']);
       expect(root.textContent).toContain('1D8+1D4'); // still filled in
 

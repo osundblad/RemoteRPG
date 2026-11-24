@@ -1,16 +1,18 @@
-import { SheetLayoutBase, SheetLayoutSize } from './models';
+import { SheetLayoutBase, SheetLayoutSize, ValueAlign } from './models';
 import {
   FIELD_PREFIX,
   fieldOfPart,
   groupPart,
   hasColumns,
   hpOfPart,
+  isNamedValue,
   MAX_BLOCK_COLUMNS,
   MAX_FIXED_HEIGHT,
   MAX_FIXED_WIDTH,
   MAX_LAYOUT_NODES,
   MAX_BOX_NAME,
   MAX_LAYOUT_TEXT,
+  MAX_PART_LABEL,
   MAX_WEIGHT,
   MIN_FIXED_HEIGHT,
   MIN_FIXED_WIDTH,
@@ -47,6 +49,7 @@ export const SECTION_OF_NAME = new Map<string, string>([
 export const FRAMES = ['none', 'line', 'filled'];
 export const GAPS = ['none', 'small', 'normal', 'large'];
 export const ALIGNS = ['start', 'center', 'end', 'stretch'];
+export const VALUE_ALIGNS = ['left', 'right', 'below'];
 
 /**
  * What a reader of layout files checks: each part is one the campaign has and is
@@ -161,16 +164,35 @@ export class LayoutChecks {
 
   /** A box's title: some words, within the limit. */
   protected title(value: unknown): string | null {
-    return this.boxWords(value, MAX_LAYOUT_TEXT, 'title');
+    return this.shortWords(value, MAX_LAYOUT_TEXT, 'title');
   }
 
   /** A box's name, what the designer's outline calls it: some words, within the limit. */
   protected boxName(value: unknown): string | null {
-    return this.boxWords(value, MAX_BOX_NAME, 'name');
+    return this.shortWords(value, MAX_BOX_NAME, 'name');
   }
 
-  /** A box's words (its title or name), within {@code most}; anything else is named as left out. */
-  private boxWords(value: unknown, most: number, what: string): string | null {
+  /** The display name of a derived value or attribute: some words, within the limit. */
+  protected label(value: unknown, found: string, name: string): string | null {
+    if (value !== undefined && value !== null && !isNamedValue(found)) {
+      this.ignored.push(`${name} label ${String(value)}`);
+      return null;
+    }
+    return this.shortWords(value, MAX_PART_LABEL, `${name} label`);
+  }
+
+  /** Where the value of a derived value or attribute is; null for the right, the usual. */
+  protected valueAlign(value: unknown, found: string, name: string): ValueAlign | null {
+    const align = this.choice(
+      value,
+      isNamedValue(found) ? VALUE_ALIGNS : [],
+      `${name} value align`,
+    );
+    return align === 'right' ? null : (align as ValueAlign | null);
+  }
+
+  /** A component's words (a title, name or label), within {@code most}; anything else is named as left out. */
+  private shortWords(value: unknown, most: number, what: string): string | null {
     if (value === undefined || value === null) {
       return null;
     }

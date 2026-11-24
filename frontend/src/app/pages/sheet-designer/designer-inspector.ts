@@ -2,12 +2,14 @@ import { Component, input, output } from '@angular/core';
 import { SheetLayoutNode } from '../../core/models';
 import {
   hasColumns,
+  isNamedValue,
   isSkillsPart,
   MAX_BLOCK_COLUMNS,
   MAX_FIXED_HEIGHT,
   MAX_FIXED_WIDTH,
   MAX_BOX_NAME,
   MAX_LAYOUT_TEXT,
+  MAX_PART_LABEL,
   MAX_WEIGHT,
   MIN_FIXED_HEIGHT,
   MIN_FIXED_WIDTH,
@@ -26,7 +28,7 @@ function bounded(typed: string, min: number, max: number): number | null {
 /**
  * The sheet designer's properties of the chosen component, as in Android Studio: its layout (width, weight, minimum
  * width, height), a box's own (orientation, name, title, frame, gap, alignment, wrapping), a part's (item columns, its
- * title, the stats' order) and a text's. Only what applies is shown, with a word where a value does nothing where the
+ * title, the stats' order; a derived value's or attribute's display name and alignment) and a text's. Only what applies is shown, with a word where a value does nothing where the
  * component is. Each change goes to the page as the attributes to set (null: back to the default).
  */
 @Component({
@@ -245,6 +247,29 @@ function bounded(typed: string, min: number, max: number): number | null {
               Leave the title out
             </label>
           }
+          @if (isNamedValue(n.part)) {
+            <label>
+              Display name
+              <input
+                type="text"
+                [maxLength]="maxLabel"
+                [placeholder]="defaultName()"
+                [value]="n.label ?? ''"
+                (change)="attributesChange.emit({ label: valueOf($event).trim() || null })"
+              />
+            </label>
+            <label>
+              Value
+              <select
+                [value]="n.valueAlign ?? 'right'"
+                (change)="setChoice('valueAlign', valueOf($event), 'right')"
+              >
+                <option value="right">Right</option>
+                <option value="left">Left</option>
+                <option value="below">Below</option>
+              </select>
+            </label>
+          }
           @if (n.part === 'stats' && stats().length > 1) {
             <p class="hint">The order of the stats (those placed on their own leave the list):</p>
             <ul class="order" aria-label="Order of the stats">
@@ -360,6 +385,8 @@ export class DesignerInspector {
   /** The component's weight and the weights of all that fill its row; null when it does not fill a row. */
   readonly share = input<{ weight: number; total: number } | null>(null);
   readonly isSheet = input(false);
+  /** What the sheet calls the chosen derived value or attribute without a display name. */
+  readonly defaultName = input('');
   /** How many components are chosen. */
   readonly count = input(0);
   /** Whether the chosen components are in one box, so they can be grouped. */
@@ -376,6 +403,7 @@ export class DesignerInspector {
   protected readonly valueOf = valueOf;
   protected readonly checkedOf = checkedOf;
   protected readonly hasColumns = hasColumns;
+  protected readonly isNamedValue = isNamedValue;
   protected readonly minWidth = MIN_FIXED_WIDTH;
   protected readonly maxWidth = MAX_FIXED_WIDTH;
   protected readonly minHeight = MIN_FIXED_HEIGHT;
@@ -383,6 +411,7 @@ export class DesignerInspector {
   protected readonly maxWeight = MAX_WEIGHT;
   protected readonly maxText = MAX_LAYOUT_TEXT;
   protected readonly maxName = MAX_BOX_NAME;
+  protected readonly maxLabel = MAX_PART_LABEL;
   protected readonly defaultMinWidth = String(MIN_SHARE_WIDTH);
   protected readonly columnChoices = Array.from({ length: MAX_BLOCK_COLUMNS }, (_, i) => i + 1);
 

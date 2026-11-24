@@ -25,7 +25,10 @@ import java.util.List;
  * their own), {@code skills:<group name>}, {@code hp}, {@code gear}, {@code weapons}, {@code stat:<abbreviation>},
  * {@code value:<derived value>}, {@code hp:total} or {@code hp:<hit location>}. A part placed on its own is no longer
  * shown in its section. {@code columns} is how many items go on a line (stats, skills, gear), the stats'
- * {@code order} their abbreviations in the order shown, and {@code hideTitle} leaves its heading out.
+ * {@code order} their abbreviations in the order shown, and {@code hideTitle} leaves its heading out. A derived value or
+ * an attribute ({@code field:<key>}) placed on its own can have a {@code label}, what the sheet calls it instead of its
+ * own name, and a {@code valueAlign}, where its value is: {@code right} (missing: at the right edge), {@code left} (right
+ * after the name) or {@code below} (the name above it, centered).
  *
  * <p>A text: its {@code text} and {@code style} (heading, label or note).
  */
@@ -37,6 +40,7 @@ public record SheetLayoutNode(String id, String kind,
                               String frame,
                               String gap, String align, Boolean wrap,
                               String part, Integer columns, List<String> order, Boolean hideTitle,
+                              String label, String valueAlign,
                               String text, String style) {
 
     public static final String BOX = "box";
