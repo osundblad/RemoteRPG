@@ -124,8 +124,8 @@ const WALL_PART_ERASER: ToolButton = {
   label: 'Erase wall parts',
   icon: 'part-eraser',
   title:
-    'Click a wall to erase the stretch between the walls crossing it, or drag over the parts of walls to erase (hold Alt to erase whole half squares); the rest of them stays, and doors and windows are left alone. Hold Shift for Erase walls',
-  hint: 'click a stretch between crossing walls, or drag over the parts to erase; Alt for half squares, Shift for whole walls.',
+    'Click a wall to erase the stretch between the walls crossing it (red), or drag over the parts of walls to erase (cyan; hold Alt to erase whole half squares); the rest of them stays, and doors and windows are left alone. Hold Shift for Erase walls',
+  hint: 'click a stretch between crossing walls (red), or drag over the parts to erase (cyan); Alt for half squares, Shift for whole walls.',
 };
 
 const NOTE_BUTTON: ToolButton = {

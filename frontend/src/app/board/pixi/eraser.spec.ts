@@ -250,9 +250,9 @@ describe('Eraser', () => {
       expect(callbacks.eraseWallParts.mock.calls[0][0].map(({ id }) => id)).toEqual(['down']);
     });
 
-    /** The stretches of walls marked when the eraser is next drawn: how strongly, and from where to where in x. */
+    /** The stretches of walls marked when the eraser is next drawn: in which color, and from where to where in x. */
     function marks(e: Eraser, act: () => void) {
-      const marked: { alpha: number; from: number; to: number }[] = [];
+      const marked: { color: number; from: number; to: number }[] = [];
       let ends: number[] = [];
       const g = e.highlight;
       const move = vi.spyOn(g, 'moveTo').mockImplementation((x) => (ends.push(x), g));
@@ -260,7 +260,7 @@ describe('Eraser', () => {
       const stroke = vi.spyOn(g, 'stroke').mockImplementation((style) => {
         for (let i = 0; i + 1 < ends.length; i += 2) {
           marked.push({
-            alpha: (style as { alpha: number }).alpha,
+            color: (style as { color: number }).color,
             from: Math.round(ends[i]),
             to: Math.round(ends[i + 1]),
           });
@@ -273,36 +273,44 @@ describe('Eraser', () => {
       return marked;
     }
 
-    const STRETCH = { alpha: 0.2, from: 0, to: 140 }; // up to the crossing
+    const RED = 0xff4d4d;
+    const CYAN = 0x00e5ff;
+    const STRETCH = { color: RED, from: 0, to: 140 }; // up to the crossing
 
-    it('marks the part a drag begins with and faintly the stretch of a click, then only what it went over', () => {
+    /** A part of a wall as it is marked: cyan on a dark edge. */
+    const part = (from: number, to: number) => [
+      { color: 0x000000, from, to },
+      { color: CYAN, from, to },
+    ];
+
+    it('marks the stretch of a click red and on it the part a drag begins with cyan, then only what it went over', () => {
       const { eraser: e } = wallParts();
-      const part = { alpha: 0.55, from: 42, to: 58 };
 
       e.pointerOnBoard = new Point(50, 0);
-      expect(marks(e, () => e.draw())).toEqual([STRETCH, part]);
+      expect(marks(e, () => e.draw())).toEqual([STRETCH, ...part(42, 58)]);
 
       // The press draws once as it ends any before it, and once for itself.
-      expect(marks(e, () => e.press(new Point(50, 0))).slice(-2)).toEqual([STRETCH, part]);
+      expect(marks(e, () => e.press(new Point(50, 0))).slice(-3)).toEqual([
+        STRETCH,
+        ...part(42, 58),
+      ]);
 
       e.pointerOnBoard = new Point(54, 0); // still a click: it takes what it was pressed on
-      expect(marks(e, () => e.eraseAt(new Point(54, 0)))).toEqual([STRETCH, part]);
+      expect(marks(e, () => e.eraseAt(new Point(54, 0)))).toEqual([STRETCH, ...part(42, 58)]);
 
       e.pointerOnBoard = new Point(70, 0);
-      expect(marks(e, () => e.eraseAt(new Point(70, 0)))).toEqual([
-        { alpha: 0.55, from: 42, to: 78 },
-      ]);
+      expect(marks(e, () => e.eraseAt(new Point(70, 0)))).toEqual(part(42, 78));
     });
 
     it('marks the part of every wall in reach, as a drag takes them all, but no door', () => {
       const { eraser: e } = wallParts();
 
       e.pointerOnBoard = new Point(140, 3);
-      const strong = marks(e, () => e.draw()).filter(({ alpha }) => alpha === 0.55);
+      const parts = marks(e, () => e.draw()).filter(({ color }) => color === CYAN);
 
-      expect(strong).toEqual([
-        { alpha: 0.55, from: 133, to: 147 },
-        { alpha: 0.55, from: 140, to: 140 },
+      expect(parts).toEqual([
+        { color: CYAN, from: 133, to: 147 },
+        { color: CYAN, from: 140, to: 140 },
       ]);
     });
 
@@ -311,14 +319,11 @@ describe('Eraser', () => {
       e.pointerOnBoard = new Point(50, 0);
       e.draw();
 
-      expect(marks(e, () => expect(e.setAlt(true)).toBe(true))).toEqual([
-        STRETCH,
-        { alpha: 0.55, from: 35, to: 70 },
-      ]);
+      expect(marks(e, () => expect(e.setAlt(true)).toBe(true))).toEqual([STRETCH, ...part(35, 70)]);
       expect(marks(e, () => expect(e.setAlt(true)).toBe(false))).toEqual([]);
       expect(marks(e, () => expect(e.setAlt(false)).toBe(true))).toEqual([
         STRETCH,
-        { alpha: 0.55, from: 42, to: 58 },
+        ...part(42, 58),
       ]);
     });
 

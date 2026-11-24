@@ -1,4 +1,4 @@
-import { Graphics, Point } from 'pixi.js';
+import { Graphics, Point, StrokeStyle } from 'pixi.js';
 import { Stroke, Wall } from '../../core/models';
 import {
   cutPolyline,
@@ -21,10 +21,15 @@ import { EraserTool, isEraser, isWallEraser, otherEraser } from './tools';
 /** How far from the pointer, in screen pixels, the drawing and wall erasers reach. */
 const ERASE_RADIUS_PX = 8;
 const ERASE_HIGHLIGHT_COLOR = 0xff4d4d;
-/** How strongly the walls that would go are marked. */
 const WALL_HIGHLIGHT_ALPHA = 0.55;
-/** How strongly the stretch only a click would take is marked, under the part a drag would begin with. */
-const CLICK_HIGHLIGHT_ALPHA = 0.2;
+/**
+ * The parts of walls a drag takes, marked over the red stretch a click takes: cyan is told from red by color-blind eyes
+ * too, and is no color of walls, doors or selections. The dark edge shows it on light maps.
+ */
+const PART_HIGHLIGHT_COLOR = 0x00e5ff;
+const PART_HIGHLIGHT_ALPHA = 0.9;
+const PART_EDGE_COLOR = 0x000000;
+const PART_EDGE_ALPHA = 0.6;
 /** The drawings' highlight: the same color, see-through. */
 const DRAWING_HIGHLIGHT = '#ff4d4d8c';
 /** A sweep that erases parts of drawings is sent in pieces of at most this many points (the server takes 256). */
@@ -380,41 +385,61 @@ export class Eraser {
   }
 
   /**
-   * Marks what a wall eraser would take at {@code p}. The part eraser marks what it went over, or before that what a
-   * drag from there begins with, and faintly the stretch a click would take.
+   * Marks what a wall eraser would take at {@code p}. The part eraser marks what it went over, or before that the
+   * stretch a click would take, and on it what a drag from there begins with.
    */
   private highlightWalls(eraser: EraserTool, p: Point2): void {
     if (eraser === 'wall-eraser') {
-      this.markWalls(
-        this.wallsToErase(p, false).map((w) => w.segment),
-        WALL_HIGHLIGHT_ALPHA,
-        'round',
-      );
+      this.markWhole(this.wallsToErase(p, false).map((w) => w.segment));
     } else if (this.wallSweep?.last) {
-      this.markWalls(this.sweptWalls(), WALL_HIGHLIGHT_ALPHA, 'butt');
+      this.markParts(this.sweptWalls());
     } else {
       const at = this.wallSweep?.start ?? p;
-      this.markWalls(
-        this.wallsToErase(at, true).map((w) => w.segment),
-        CLICK_HIGHLIGHT_ALPHA,
-        'round',
-      );
-      this.markWalls(this.partsAt(at), WALL_HIGHLIGHT_ALPHA, 'butt');
+      this.markWhole(this.wallsToErase(at, true).map((w) => w.segment));
+      this.markParts(this.partsAt(at));
     }
   }
 
-  /** Marks stretches of walls; parts ({@code cap} butt) are cut off right where they end. */
-  private markWalls(segments: readonly Segment[], alpha: number, cap: 'butt' | 'round'): void {
+  /** Marks whole walls, or the stretches of them that a click takes. */
+  private markWhole(segments: readonly Segment[]): void {
+    this.markWalls(segments, {
+      width: this.markWidth(),
+      color: ERASE_HIGHLIGHT_COLOR,
+      alpha: WALL_HIGHLIGHT_ALPHA,
+      cap: 'round',
+    });
+  }
+
+  /** Marks the parts of walls that a drag takes, cut off right where they end. */
+  private markParts(segments: readonly Segment[]): void {
+    const width = this.markWidth();
+    this.markWalls(segments, {
+      width: width + 4 / this.board.view.scale,
+      color: PART_EDGE_COLOR,
+      alpha: PART_EDGE_ALPHA,
+      cap: 'butt',
+    });
+    this.markWalls(segments, {
+      width,
+      color: PART_HIGHLIGHT_COLOR,
+      alpha: PART_HIGHLIGHT_ALPHA,
+      cap: 'butt',
+    });
+  }
+
+  private markWalls(segments: readonly Segment[], style: StrokeStyle): void {
     if (!segments.length) {
       return;
     }
-    const g = this.highlight;
-    // Wide enough to cover a door, and at least 10 screen pixels when zoomed out.
-    const width = Math.max(this.board.viewer.doorThickness + 4, 10 / this.board.view.scale);
     for (const { x1, y1, x2, y2 } of segments) {
-      g.moveTo(x1, y1).lineTo(x2, y2);
+      this.highlight.moveTo(x1, y1).lineTo(x2, y2);
     }
-    g.stroke({ width, color: ERASE_HIGHLIGHT_COLOR, alpha, cap });
+    this.highlight.stroke(style);
+  }
+
+  /** How wide the marks on walls are: enough to cover a door, and at least 10 screen pixels when zoomed out. */
+  private markWidth(): number {
+    return Math.max(this.board.viewer.doorThickness + 4, 10 / this.board.view.scale);
   }
 
   /** The parts of walls that a drag from {@code p} begins with. */
