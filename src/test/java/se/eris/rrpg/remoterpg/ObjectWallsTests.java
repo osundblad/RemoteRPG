@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.mock.web.MockMultipartFile;
 import se.eris.rrpg.remoterpg.domain.MapObject;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.Wall;
@@ -33,6 +34,7 @@ import se.eris.rrpg.remoterpg.service.ObjectImportService;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.UndoService;
 import se.eris.rrpg.remoterpg.service.WallCommands;
+import se.eris.rrpg.remoterpg.web.SessionController;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -67,6 +69,8 @@ class ObjectWallsTests {
     SessionService sessions;
     @Autowired
     ObjectImportService imports;
+    @Autowired
+    SessionController controller;
     @Autowired
     ObjectCommands objectCommands;
     @Autowired
@@ -121,6 +125,15 @@ class ObjectWallsTests {
                 new Object[]{WallKind.WALL, x - 140, y - 105, x + 140, y - 105, false},
                 new Object[]{WallKind.DOOR, x - 35, y + 105, x + 35, y + 105, false},
                 new Object[]{WallKind.WINDOW, x + 70, y + 105, x + 105, y + 105, true});
+        assertThat(walls.findByMapIdOrderByCreatedAt(mapId)).hasSize(3);
+    }
+
+    @Test
+    void theImportAnswersHowManyObjectsWereAdded_notCountingTheirWalls() throws IOException {
+        MockMultipartFile file = new MockMultipartFile("file", "Village.objects.zip", "application/zip",
+                ObjectsArchives.of(HOUSE));
+
+        assertThat(controller.importObjects(sessionId, mapId, file, 700, 700, true, gm)).containsEntry("added", 1);
         assertThat(walls.findByMapIdOrderByCreatedAt(mapId)).hasSize(3);
     }
 

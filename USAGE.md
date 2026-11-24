@@ -475,7 +475,8 @@ Below the list the GM also finds:
   map, laid out in rows from the top left corner of the **Objects** placement area, hidden from the players like any
   new object. Their pictures
   go into the campaign's image library, under **Objects/** and the zip's name (`Forest.objects.zip` →
-  `Objects/Forest`), to reuse for other objects. **Make objects** opens the object generator; its **Board** button returns to the board.
+  `Objects/Forest`), to reuse for other objects. **Make objects** opens the object generator, whose **Add to Map** puts a set on the map
+  without the zip; its **Board** button returns to the board.
 
 **Over the tokens:** an object can have a second picture drawn over the tokens, such as a tree's crown or a house's
 roof. It turns see-through (to 35% of its opacity) while the centre of a token is under it, so the token shows, and
@@ -1079,6 +1080,10 @@ stores nothing on the server. Its settings and the set being made are remembered
   color, opacity, whether it blocks vision or is darkness, its pictures beneath and over the tokens, and a house's
   walls, door and windows) and the PNG pictures (a house's roof as `<name> overhead.png`). Import it in a
   campaign with **Import objects (zip)** in the [Objects panel](#the-objects-panel).
+- **Add to Map** (GM, when the tab is in a campaign) puts the whole set on the map shown on the board without a zip to
+  save and import: hidden from the players, in rows where the map's **Objects** placement area has room, the pictures
+  in the image library as for an imported zip. The set is kept, to add to another map or download; the **Board**
+  button returns to the board.
 
 ## Image library
 

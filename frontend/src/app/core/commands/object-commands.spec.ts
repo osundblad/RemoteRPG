@@ -104,4 +104,14 @@ describe('ObjectCommands', () => {
     expect(added).toBe(3);
     expect(importObjects).toHaveBeenCalledWith('s1', 'm1', file, 70, 140, true);
   });
+
+  it('imports the objects onto the map given, whichever is shown', async () => {
+    const importObjects = vi.fn(() => of({ added: 1 }));
+    await boardSession({ api: { importObjects } });
+    const file = new File(['zip'], 'objects.zip');
+
+    await TestBed.inject(ObjectCommands).importObjects(file, 0, 0, true, 'm2');
+
+    expect(importObjects).toHaveBeenCalledWith('s1', 'm2', file, 0, 0, true);
+  });
 });

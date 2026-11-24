@@ -1,7 +1,12 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, linkedSignal, signal } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
+import { blockSpot, objectRect, placementAreas } from '../board/placement-areas';
+import { BoardStore } from '../core/board.store';
+import { ObjectCommands } from '../core/commands/object-commands';
 import { downloadBlob, safeFileName } from '../core/generator';
+import { tabParticipant } from '../core/tab-login';
+import { uploadFailure } from '../core/upload-failure';
 import { isRecord, readJson, writeJson } from '../core/storage';
 import { random } from '../objects/noise';
 import {
@@ -136,7 +141,8 @@ export function usable(saved: Partial<Saved>): Partial<Saved> {
 /**
  * Makes map objects at random, standing on its own like the random tables (anyone may use it; nothing is stored on
  * the server): trees, ponds, pools, tables, statues, buildings and effects, each with its settings and a design that "New design" rolls again.
- * The objects collected in the set download as a zip, which a GM imports onto a map in the Objects panel.
+ * The objects collected in the set download as a zip, which a GM imports onto a map in the Objects panel; a GM whose
+ * tab is in a campaign adds them straight to the map shown on the board.
  */
 @Component({
   selector: 'app-object-generator-page',
@@ -438,7 +444,8 @@ export function usable(saved: Partial<Saved>): Partial<Saved> {
           <h2 id="set-heading">The set ({{ items().length }})</h2>
           @if (items().length === 0) {
             <p class="hint">
-              Objects you add are listed here, to download together as one zip file.
+              Objects you add are listed here, to
+              {{ canAddToMap() ? 'add to the map or' : '' }} download together as one zip file.
             </p>
           } @else {
             <ul>
@@ -487,17 +494,35 @@ export function usable(saved: Partial<Saved>): Partial<Saved> {
           <div class="buttons">
             <button
               type="button"
-              class="primary"
-              [disabled]="items().length === 0 || busy()"
+              [class.primary]="!canAddToMap()"
+              [disabled]="items().length === 0 || busy() !== null"
               (click)="download()"
             >
-              {{ busy() ? 'Drawing...' : 'Download zip' }}
+              {{ busy() === 'zip' ? 'Drawing...' : 'Download zip' }}
             </button>
+            @if (canAddToMap()) {
+              <button
+                type="button"
+                class="primary"
+                [disabled]="items().length === 0 || busy() !== null || !map()"
+                [title]="addToMapTitle()"
+                (click)="addToMap()"
+              >
+                {{ busy() === 'map' ? 'Adding...' : 'Add to Map' }}
+              </button>
+            }
             @if (items().length) {
               <button type="button" (click)="clear()">Empty the set</button>
             }
           </div>
+          @if (addedNote(); as note) {
+            <p class="hint added" role="status">{{ note }}</p>
+          }
           <p class="hint">
+            @if (canAddToMap()) {
+              <strong>Add to Map</strong> places the objects, hidden, in the Objects area of the map
+              shown on the board.
+            }
             In a campaign, a GM imports the zip with <strong>Import objects (zip)</strong> in the
             Objects panel: the objects are placed, hidden, where the GM is looking, and their
             pictures go into the image library.
@@ -694,6 +719,23 @@ export class ObjectGeneratorPage {
   protected readonly maxSet = MAX_SET;
   private readonly renderer = inject(ObjectRenderer);
   private readonly saved = load();
+  private readonly store = inject(BoardStore);
+  private readonly objectCommands = inject(ObjectCommands);
+
+  /** Whether the set can go straight to a map: this is a GM, in a campaign in this tab. */
+  protected readonly canAddToMap = this.store.isGm;
+  /** The map shown on the board, where the set goes; null while the board loads. */
+  protected readonly map = this.store.activeMap;
+  protected readonly addToMapTitle = computed(() => {
+    const map = this.map();
+    if (!map) {
+      return 'The board is still loading';
+    }
+    const count = this.items().length;
+    return count === 0
+      ? 'Add objects to the set first'
+      : `Add ${count === 1 ? 'it' : `all ${count}`} to ${map.name}, the map shown on the board`;
+  });
 
   protected readonly generatorId = signal<GeneratorId>(this.saved.generator ?? 'tree');
   private readonly settingsBy = signal<Partial<Record<GeneratorId, Settings>>>(
@@ -710,7 +752,8 @@ export class ObjectGeneratorPage {
       ? this.saved.detail!
       : DEFAULT_DETAIL,
   );
-  protected readonly busy = signal(false);
+  /** What the set is being drawn for, if it is: the zip to download, or the map. */
+  protected readonly busy = signal<'zip' | 'map' | null>(null);
   protected readonly error = signal<string | null>(null);
   /** How far the preview is zoomed in, for generators that show a few squares at least: 1, or 2. */
   protected readonly zoom = signal(1);
@@ -720,6 +763,18 @@ export class ObjectGeneratorPage {
   protected readonly aboutOpen = signal(false);
   protected readonly credits = GENERATOR_CREDITS;
   private counter = 0;
+  /** What was added to the map last, to say so; forgotten when the set changes. */
+  protected readonly addedNote = linkedSignal<readonly SetItem[], string | null>({
+    source: this.items,
+    computation: () => null,
+  });
+
+  constructor() {
+    // This page is open to everybody, so nothing has restored the login after a reload; a tab in no campaign stays so.
+    if (tabParticipant()) {
+      void this.store.restore();
+    }
+  }
 
   protected readonly generator = computed<ObjectGenerator>(() => generatorOf(this.generatorId()));
   /** The chosen level of detail as the current generator draws it: no more than the levels it has. */
@@ -932,21 +987,67 @@ export class ObjectGeneratorPage {
   }
 
   protected async download(): Promise<void> {
-    this.busy.set(true);
+    await this.working('zip', async () => {
+      const file = await this.archive(this.items());
+      downloadBlob(file.name, file);
+    });
+  }
+
+  /** GM: puts the whole set on the map shown on the board, hidden, where its objects area has room. */
+  protected async addToMap(): Promise<void> {
+    const items = this.items();
+    const map = this.map();
+    if (!map || items.length === 0) {
+      return;
+    }
+    await this.working('map', async () => {
+      const file = await this.archive(items);
+      // As the map is now that the pictures are drawn, which may have taken a while.
+      const now = this.store.board()?.maps.find((m) => m.id === map.id) ?? map;
+      const corner = blockSpot(
+        placementAreas(now).object,
+        now,
+        items.map((item) => {
+          const { width, height, round } = specOf(item);
+          return { width, height: round ? width : height };
+        }),
+        now.objects.map(objectRect),
+      );
+      try {
+        await this.objectCommands.importObjects(file, corner.x, corner.y, true, map.id);
+      } catch (e) {
+        throw new Error(uploadFailure('objects', e), { cause: e });
+      }
+      const what = items.length === 1 ? specOf(items[0]).name : `${items.length} objects`;
+      this.addedNote.set(`Added ${what} to ${now.name}, hidden from the players.`);
+    });
+  }
+
+  /** Does what the set is drawn for, one thing at a time, and tells what went wrong. */
+  private async working(what: 'zip' | 'map', work: () => Promise<void>): Promise<void> {
+    if (this.busy()) {
+      return;
+    }
+    this.busy.set(what);
     this.error.set(null);
+    this.addedNote.set(null);
     try {
-      const archive = await buildArchive(this.items(), (item, part) =>
-        this.renderer.png(item, part),
-      );
-      downloadBlob(
-        `${safeFileName(this.fileName(), 'objects')}.objects.zip`,
-        new Blob([archive.slice().buffer as ArrayBuffer], { type: 'application/zip' }),
-      );
+      await work();
     } catch (e) {
       this.error.set(e instanceof Error ? e.message : 'Could not make the zip file');
     } finally {
-      this.busy.set(false);
+      this.busy.set(null);
     }
+  }
+
+  /** The zip of the objects, named as asked. */
+  private async archive(items: readonly SetItem[]): Promise<File> {
+    const archive = await buildArchive(items, (item, part) => this.renderer.png(item, part));
+    return new File(
+      [archive.slice().buffer as ArrayBuffer],
+      `${safeFileName(this.fileName(), 'objects')}.objects.zip`,
+      { type: 'application/zip' },
+    );
   }
 
   protected sizeText(item: SetItem): string {

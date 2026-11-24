@@ -174,6 +174,52 @@ export function areaSpots(
   });
 }
 
+/** The widest row of a block, and the space between its things, in squares: as ObjectImportService.layOut has them. */
+const BLOCK_ROW = 12;
+const BLOCK_GAP = 0.5;
+
+/**
+ * How large the block is, in squares, that the server lays imported objects out in: rows from the left, a new one when
+ * the next object would make it too wide (see ObjectImportService.layOut, which this must follow).
+ */
+export function blockSize(footprints: readonly Footprint[]): Footprint {
+  const rows: Footprint[] = [];
+  for (const { width, height } of footprints) {
+    const row = rows.at(-1);
+    if (row && row.width + BLOCK_GAP + width <= BLOCK_ROW) {
+      row.width += BLOCK_GAP + width;
+      row.height = Math.max(row.height, height);
+    } else {
+      rows.push({ width, height });
+    }
+  }
+  return {
+    width: Math.max(0, ...rows.map((row) => row.width)),
+    height:
+      rows.reduce((sum, row) => sum + row.height, 0) + BLOCK_GAP * Math.max(0, rows.length - 1),
+  };
+}
+
+/**
+ * Where to put a whole block of objects (see {@link blockSize}): the top left corner of the first place free of what is
+ * there, found as {@link areaSpots} finds one, in the area made wide enough for the block where the board is.
+ */
+export function blockSpot(
+  area: PlacementArea,
+  board: Board,
+  footprints: readonly Footprint[],
+  occupied: readonly Rect[],
+): Spot {
+  const block = blockSize(footprints);
+  const width = Math.ceil(block.width) * SQUARE_PX;
+  const wide = onBoard({ ...area, width: Math.max(area.width, width) }, board);
+  const [middle] = areaSpots(wide, board, [block], occupied);
+  return {
+    x: middle.x - (block.width * SQUARE_PX) / 2,
+    y: middle.y - (block.height * SQUARE_PX) / 2,
+  };
+}
+
 /** Whether two rectangles share more than an edge. */
 function overlaps(a: Rect, b: Rect): boolean {
   const e = 0.5;

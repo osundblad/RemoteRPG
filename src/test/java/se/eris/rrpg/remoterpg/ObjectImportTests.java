@@ -85,6 +85,21 @@ class ObjectImportTests {
         return HttpStatus.valueOf(((ResponseStatusException) e).getStatusCode().value());
     }
 
+    /** The same objects as MIXED in the page's placement-areas.spec.ts, which must reckon the same size. */
+    @Test
+    void laysOutABlockAsLargeAsThePageReckons() {
+        imports.importObjects(gm, sessionId, mapId, "Mixed.objects.zip", new ByteArrayInputStream(objectsArchive("""
+                [{"name":"A","width":5,"height":2},{"name":"B","width":6.5,"height":3},{"name":"C","width":1,"height":1},
+                 {"name":"D","width":14,"height":1.5},{"name":"E","width":2,"height":4}]""")), 700, 1400, true);
+
+        List<MapObject> placed = onMap();
+        assertThat(placed.stream().mapToDouble(o -> o.getX() - o.getWidth() * 35).min().orElseThrow()).isEqualTo(700);
+        assertThat(placed.stream().mapToDouble(o -> o.getX() + o.getWidth() * 35).max().orElseThrow())
+                .isEqualTo(700 + 14 * 70);
+        assertThat(placed.stream().mapToDouble(o -> o.getY() + o.getHeight() * 35).max().orElseThrow())
+                .isEqualTo(1400 + (3 + 1 + 1.5 + 4 + 3 * 0.5) * 70);
+    }
+
     @Test
     void placesEachObjectHiddenWithWhatItDescribes_andItsImagesInTheLibrary() throws IOException {
         byte[] archive = objectsArchive("""

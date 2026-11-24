@@ -98,12 +98,17 @@ export class ObjectCommands {
   }
 
   /**
-   * GM: puts the objects of a zip from the object generator page on the shown map, around (x, y), or in rows from
-   * there as their top left corner ({@code fromCorner}).
+   * GM: puts the objects of a zip from the object generator page on the shown map, or on the map given, around (x, y),
+   * or in rows from there as their top left corner ({@code fromCorner}). Gives how many objects were added.
    */
-  async importObjects(file: File, x: number, y: number, fromCorner = false): Promise<number> {
+  async importObjects(
+    file: File,
+    x: number,
+    y: number,
+    fromCorner = false,
+    mapId = this.store.requireMapId(),
+  ): Promise<number> {
     const sessionId = this.store.requireSessionId();
-    const mapId = this.store.requireMapId();
     return (await firstValueFrom(this.api.importObjects(sessionId, mapId, file, x, y, fromCorner)))
       .added;
   }

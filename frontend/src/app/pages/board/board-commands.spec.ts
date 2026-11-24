@@ -1,17 +1,10 @@
-import { HttpErrorResponse } from '@angular/common/http';
 import { provideBoardStore } from '../../../testing/board-store';
 import { computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
 import { MapObject, MapState, NewToken, Token } from '../../core/models';
 import { NewObject } from '../../board/panels/object-panel';
-import {
-  BoardCommands,
-  importableTokens,
-  placedText,
-  tokenUpdate,
-  uploadFailure,
-} from './board-commands';
+import { BoardCommands, importableTokens, placedText, tokenUpdate } from './board-commands';
 import { BoardSelection } from './board-selection';
 import { BoardUndo } from './board-undo';
 import { BoardView } from './board-view';
@@ -89,34 +82,6 @@ describe('tokenUpdate', () => {
 
   it('sends nothing for a token that is gone', () => {
     expect(tokenUpdate([pip], 'orc', { label: 'Big orc' })).toBeNull();
-  });
-});
-
-describe('uploadFailure', () => {
-  it("gives the server's reason when it sent one", () => {
-    const rejected = new HttpErrorResponse({
-      status: 400,
-      error: { message: 'Only PNG, JPEG, GIF and WebP images are supported' },
-    });
-    expect(uploadFailure('object image', rejected)).toBe(
-      'Could not upload the object image: Only PNG, JPEG, GIF and WebP images are supported',
-    );
-  });
-
-  it('explains a file that is too large, a server that is down and other failures', () => {
-    expect(uploadFailure('token image', new HttpErrorResponse({ status: 413 }))).toBe(
-      'Could not upload the token image: the file is larger than 100 MB',
-    );
-    expect(uploadFailure('token image', new HttpErrorResponse({ status: 0 }))).toBe(
-      'Could not upload the token image: the server cannot be reached',
-    );
-    expect(uploadFailure('token image', new HttpErrorResponse({ status: 500 }))).toBe(
-      'Could not upload the token image: the server answered 500',
-    );
-    expect(uploadFailure('object image', new Error('Not in a session'))).toBe(
-      'Could not upload the object image: Not in a session',
-    );
-    expect(uploadFailure('object image', 'odd')).toBe('Could not upload the object image.');
   });
 });
 

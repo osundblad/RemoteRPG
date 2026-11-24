@@ -21,7 +21,7 @@ import { NewObject, ObjectPictureFile } from '../../board/panels/object-panel';
 import { objectCommand } from '../../board/panels/object/object-editor';
 import { normalizeDegrees } from '../../board/pixi-board';
 import { WallPart } from '../../board/pixi/board-api';
-import { apiError } from '../../core/api-error';
+import { uploadFailure } from '../../core/upload-failure';
 import { BoardStore } from '../../core/board.store';
 import { CampaignImages } from '../../core/commands/campaign-images';
 import { DrawingCommands } from '../../core/commands/drawing-commands';
@@ -758,22 +758,4 @@ export function importableTokens(maps: MapState[], activeMapId: string): Importa
     }
   }
   return result;
-}
-
-/** Why an image upload failed, in the server's words when it gave any, e.g. that the file is not a supported image. */
-export function uploadFailure(what: string, error: unknown): string {
-  const failed = apiError(error);
-  let reason: string | undefined;
-  if (failed) {
-    if (failed.unreachable) {
-      reason = 'the server cannot be reached';
-    } else if (failed.tooLarge) {
-      reason = 'the file is larger than 100 MB';
-    } else {
-      reason = failed.message ?? `the server answered ${failed.status}`;
-    }
-  } else if (error instanceof Error && error.message) {
-    reason = error.message;
-  }
-  return reason ? `Could not upload the ${what}: ${reason}` : `Could not upload the ${what}.`;
 }

@@ -23,6 +23,7 @@ import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.AppUser;
 import se.eris.rrpg.remoterpg.dto.AddMemberRequest;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
+import se.eris.rrpg.remoterpg.dto.EventType;
 import se.eris.rrpg.remoterpg.dto.MapBoardDto;
 import se.eris.rrpg.remoterpg.dto.DisplayNameRequest;
 import se.eris.rrpg.remoterpg.dto.BoardSnapshot;
@@ -550,7 +551,8 @@ public class SessionController {
                     file.getOriginalFilename(), in, x, y, fromCorner);
         }
         events.forEach(event -> publisher.publish(sessionId, event));
-        return Map.of("added", events.size());
+        // The walls that come with the objects have events of their own.
+        return Map.of("added", (int) events.stream().filter(e -> e.type() == EventType.OBJECT_ADDED).count());
     }
 
     /**

@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { MapInfo } from '../core/models';
 import {
   areaSpots,
+  blockSize,
+  blockSpot,
   defaultAreas,
   objectRect,
   onBoard,
@@ -154,5 +156,57 @@ describe('tokenKind', () => {
   it('puts PCs in the PC area and NPCs in the NPC area', () => {
     expect(tokenKind('PC')).toBe('pc');
     expect(tokenKind('NPC')).toBe('npc');
+  });
+});
+
+/** Objects laid out by the server in ObjectImportTests.laysOutABlockAsLargeAsThePageReckons, too. */
+const MIXED = [
+  { width: 5, height: 2 },
+  { width: 6.5, height: 3 },
+  { width: 1, height: 1 },
+  { width: 14, height: 1.5 },
+  { width: 2, height: 4 },
+];
+
+describe('blockSize', () => {
+  it('is that of the rows the server lays objects out in, half a square apart', () => {
+    expect(blockSize([{ width: 3, height: 2 }])).toEqual({ width: 3, height: 2 });
+    // 5 + 6.5 and a gap just fill a row; the 14 wide one has a row of its own.
+    expect(blockSize(MIXED)).toEqual({ width: 14, height: 3 + 1 + 1.5 + 4 + 3 * 0.5 });
+    expect(blockSize([])).toEqual({ width: 0, height: 0 });
+  });
+});
+
+describe('blockSpot', () => {
+  const map = board(30, 20);
+  const area = { x: 15 * S, y: 10 * S, width: 15 * S, height: 4 * S };
+  const three = [1, 2, 3].map(() => ({ width: 2, height: 2 })); // 7 by 2 squares
+  const block = (corner: { x: number; y: number }) => ({ ...corner, width: 7 * S, height: 2 * S });
+
+  it("is the area's corner on an empty map", () => {
+    expect(blockSpot(area, map, three, [])).toEqual({ x: 15 * S, y: 10 * S });
+  });
+
+  it('is beside and then below what is there, so a set added again lands on free squares', () => {
+    const first = block(blockSpot(area, map, three, []));
+    const second = block(blockSpot(area, map, three, [first]));
+    const third = block(blockSpot(area, map, three, [first, second]));
+    expect(second).toMatchObject({ x: 22 * S, y: 10 * S });
+    expect(third).toMatchObject({ x: 15 * S, y: 12 * S });
+  });
+
+  it('stays on the board for a block too large for the area, up from one at the bottom', () => {
+    const bottom = { x: 24 * S, y: 18 * S, width: 6 * S, height: 2 * S };
+    const tall = Array.from({ length: 9 }, () => ({ width: 5, height: 2 })); // 10.5 by 12 squares
+    const corner = blockSpot(bottom, map, tall, []);
+    expect(blockSize(tall)).toEqual({ width: 10.5, height: 12 });
+    expect(corner.x + 10.5 * S).toBeLessThanOrEqual(30 * S);
+    expect(corner.y + 12 * S).toBeLessThanOrEqual(20 * S);
+    expect(corner.y).toBeGreaterThanOrEqual(0);
+  });
+
+  it("is the area's corner where there is no room at all", () => {
+    const everything = { x: 0, y: 0, width: 30 * S, height: 20 * S };
+    expect(blockSpot(area, map, three, [everything])).toEqual({ x: 15 * S, y: 10 * S });
   });
 });

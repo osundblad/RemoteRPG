@@ -275,7 +275,8 @@ public class ObjectImportService {
     /**
      * Places the objects in rows of at most {@value #ROW_SQUARES} squares, left to right with a little space between
      * them: the whole block centred on ({@code x}, {@code y}), or with its rows starting at ({@code x}, {@code y}), the
-     * block's top left corner ({@code fromCorner}).
+     * block's top left corner ({@code fromCorner}). The object generator page reckons how large the block is the same
+     * way, to find room for it (blockSize in placement-areas.ts).
      */
     static void layOut(List<MapObject> placed, double x, double y, boolean fromCorner) {
         List<List<MapObject>> rows = new ArrayList<>();
