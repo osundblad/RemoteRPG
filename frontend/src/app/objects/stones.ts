@@ -14,69 +14,16 @@ import {
   text,
 } from './object-generator';
 import { withCastShadow } from './realism';
+import { PatternLook, patterned } from './rock-patterns';
+import { isRockPattern, ROCK_PATTERNS, ROCK_TYPES, rockTypeSettings } from './rock-types';
 
 /**
  * Boulders, shaped as gl-rock shapes its rocks (gl-rock/rock-mesh.ts) and seen from straight above: the mesh is
  * rasterized looking down, keeping the highest surface at each pixel (four samples a pixel, for smooth edges), and each
  * pixel is colored as gl-rock's shader colors a rock (a palette of three colors picked by fractal noise, with ridged
- * noise for cracks), lit from the top left, darker near the ground; moss, lichen, snow and a wet sheen on top.
+ * noise for cracks), with the rock's pattern (rock-patterns.ts), lit from the top left, darker near the ground; moss,
+ * lichen, snow and a wet or glossy sheen on top.
  */
-
-/** The kinds of rock, by the colors of gl-rock's palette they give, and how strong its color noise and cracks are. */
-export const ROCK_TYPES: Record<
-  string,
-  { label: string; a: string; b: string; c: string; colorStrength: number; cracksStrength: number }
-> = {
-  granite: {
-    label: 'Granite',
-    a: '#6f6d69',
-    b: '#8e8a84',
-    c: '#b9b4ab',
-    colorStrength: 1,
-    cracksStrength: 0.3,
-  },
-  sandstone: {
-    label: 'Sandstone',
-    // gl-rock's own palette.
-    a: '#806650',
-    b: '#99735e',
-    c: '#b5a896',
-    colorStrength: 1,
-    cracksStrength: 0.25,
-  },
-  basalt: {
-    label: 'Basalt',
-    a: '#2e2f33',
-    b: '#46474c',
-    c: '#63646a',
-    colorStrength: 1,
-    cracksStrength: 0.35,
-  },
-  limestone: {
-    label: 'Limestone',
-    a: '#a19c90',
-    b: '#c0bbae',
-    c: '#dcd8cc',
-    colorStrength: 1,
-    cracksStrength: 0.2,
-  },
-  slate: {
-    label: 'Slate',
-    a: '#3b434c',
-    b: '#525c66',
-    c: '#6e7782',
-    colorStrength: 1,
-    cracksStrength: 0.4,
-  },
-  marble: {
-    label: 'Marble',
-    a: '#bfbab1',
-    b: '#dedad2',
-    c: '#f3f1ec',
-    colorStrength: 1,
-    cracksStrength: 0.15,
-  },
-};
 
 /** gl-rock's mesh settings, as fields with its bounds. */
 const SHAPE_FIELDS: readonly NumberField[] = [
@@ -155,11 +102,16 @@ const SHAPE_FIELDS: readonly NumberField[] = [
   })),
 ];
 
+/** Whether the pattern's own settings apply: plain rock has none. */
+const hasPattern = (settings: Settings) =>
+  isRockPattern(settings['pattern']) && settings['pattern'] !== 'plain';
+
 const FIELDS: readonly Field[] = [
   {
     key: 'rockType',
     label: 'Rock type',
-    title: "Sets the palette and the noise's strengths for a kind of rock, to change from there",
+    title:
+      'Sets the texture for a kind of rock: its colors, cracks, pattern and gloss, to change from there',
     type: 'select',
     options: Object.entries(ROCK_TYPES).map(([value, t]) => ({ value, label: t.label })),
   },
@@ -214,11 +166,59 @@ const FIELDS: readonly Field[] = [
   {
     key: 'cracksStrength',
     label: 'Cracks strength',
-    title: 'How strongly the cracks and veins show',
+    title: 'How strongly the cracks show',
     type: 'number',
     min: 0,
     max: 1,
     step: 0.01,
+    group: 'Texture',
+  },
+  {
+    key: 'pattern',
+    label: 'Pattern',
+    title: 'What runs through the rock',
+    type: 'select',
+    options: ROCK_PATTERNS,
+    group: 'Texture',
+  },
+  {
+    key: 'patternColor',
+    label: 'Pattern color',
+    title: 'The color of the dark grains, veins, pits, edges, or some of the layers and patches',
+    type: 'color',
+    group: 'Texture',
+    showIf: hasPattern,
+  },
+  {
+    key: 'patternScale',
+    label: 'Pattern scale',
+    title: 'How large the pattern is',
+    type: 'number',
+    min: 0.25,
+    max: 4,
+    step: 0.05,
+    group: 'Texture',
+    showIf: hasPattern,
+  },
+  {
+    key: 'patternStrength',
+    label: 'Pattern strength',
+    title: 'How strongly the pattern shows',
+    type: 'number',
+    min: 0,
+    max: 1,
+    step: 0.05,
+    group: 'Texture',
+    showIf: hasPattern,
+  },
+  {
+    key: 'gloss',
+    label: 'Gloss',
+    title: 'How much it shines where the light catches it, as glass or polished stone',
+    type: 'number',
+    min: 0,
+    max: 1,
+    step: 0.05,
     group: 'Texture',
   },
   {
@@ -260,25 +260,11 @@ const FIELDS: readonly Field[] = [
   },
 ];
 
-/** A rock type's settings: its palette and its noise's strengths. */
-export function rockTypeSettings(type: string): Settings {
-  const t = ROCK_TYPES[type] ?? ROCK_TYPES['granite'];
-  return {
-    aColor: t.a,
-    bColor: t.b,
-    cColor: t.c,
-    colorStrength: t.colorStrength,
-    cracksStrength: t.cracksStrength,
-  };
-}
-
-/** How a rock looks: its palette, noise, and what lies on it. */
-export interface RockLook {
-  a: [number, number, number];
-  b: [number, number, number];
-  c: [number, number, number];
+/** How a rock looks: its palette, noise, pattern, and what lies on it. */
+export interface RockLook extends PatternLook {
   colorStrength: number;
   cracksStrength: number;
+  gloss: number;
   moss: number;
   lichen: number;
   snow: number;
@@ -303,6 +289,12 @@ export function lookOf(settings: Settings): RockLook {
     c: unit(color(settings, 'cColor', type.c)),
     colorStrength: n('colorStrength'),
     cracksStrength: n('cracksStrength'),
+    // Boulders from before there were patterns have none.
+    pattern: isRockPattern(settings['pattern']) ? settings['pattern'] : 'plain',
+    patternColor: unit(color(settings, 'patternColor', type.patternColor)),
+    patternScale: n('patternScale'),
+    patternStrength: n('patternStrength'),
+    gloss: n('gloss'),
     moss: n('moss'),
     lichen: n('lichen'),
     snow: n('snow'),
@@ -355,6 +347,8 @@ export interface TopView {
   height: Float32Array;
   normal: Float32Array;
   point: Float32Array;
+  /** How many samples a unit of the rock takes. */
+  scale: number;
   /** The rock's lowest and highest points. */
   low: number;
   high: number;
@@ -384,6 +378,7 @@ export function topView(mesh: RockMesh, size: number, turn = 0): TopView {
   const sy = turned.map((p) => size / 2 + p[2] * k);
   const view: TopView = {
     size,
+    scale: k,
     covered: new Uint8Array(size * size),
     height: new Float32Array(size * size).fill(-Infinity),
     normal: new Float32Array(size * size * 3),
@@ -519,6 +514,8 @@ export function rockPixels(
   const view = topView(mesh, size * 2, turn);
   const pixels = new Uint8ClampedArray(size * size * 4);
   const span = view.high - view.low || 1;
+  // How much of the rock a pixel, two samples across, shows.
+  const pixel = 2 / view.scale;
   const n: Vec3 = [0, 0, 0];
   const p: Vec3 = [0, 0, 0];
   for (let y = 0; y < size; y++) {
@@ -549,9 +546,6 @@ export function rockPixels(
       }
       h /= count;
       const length = Math.hypot(n[0], n[1], n[2]) || 1;
-      const nx = n[0] / length;
-      const ny = n[1] / length;
-      const nz = n[2] / length;
       const [px, py, pz] = [p[0] / count, p[1] / count, p[2] / count];
 
       // gl-rock's color: the palette by fractal noise, then cracks added and taken away by two ridged noises.
@@ -562,9 +556,20 @@ export function rockPixels(
         (ridge(px, py, pz, 4, 0.8, seed + 7) -
           ridge(px + 4343.3, py + 4343.3, pz + 4343.3, 4, 0.8, seed + 11));
       color = color.map((c) => c + cracks) as Vec3;
+      const surface = patterned(
+        { color, normal: [n[0] / length, n[1] / length, n[2] / length] },
+        [px, py, pz],
+        look,
+        seed,
+        pixel,
+      );
+      color = surface.color;
+      const [nx, ny, nz] = surface.normal;
 
       const lit = nx * LIGHT[0] + ny * LIGHT[1] + nz * LIGHT[2];
       const up = clamp01(ny);
+      // How much of the rock itself shows: what grows or lies on it does not shine as it does.
+      let bare = 1;
       const patches = fbm3(px * 3, py * 3, pz * 3, 3, 0.5, seed + 23);
       // Moss on the tops and the shaded sides, in patches; lichen in spots on the lit ones.
       if (look.moss > 0) {
@@ -576,6 +581,7 @@ export function rockPixels(
           mix(MOSS_DARK, MOSS_LIGHT, perlin3(px * 20, py * 20, pz * 20, seed + 29) * 0.5 + 0.5),
           moss,
         );
+        bare -= moss;
       }
       if (look.lichen > 0) {
         const spot = perlin3(px * 9, py * 9, pz * 9, seed + 31);
@@ -593,6 +599,7 @@ export function rockPixels(
         // On the flattest tops first, its edge ragged; much snow reaches down the sides.
         snowy = smooth((up - (1 - look.snow * 0.45)) * 6 + (patches - 0.5) * 2.5);
         color = mix(color, SNOW, snowy);
+        bare *= 1 - snowy;
       }
       if (look.wet) {
         color = color.map((c) => c * 0.62) as Vec3;
@@ -605,13 +612,14 @@ export function rockPixels(
         shadeOf = shadeOf * (1 - snowy * 0.4) + snowy * 0.4 * near;
       }
       let rgb = color.map((c) => c * shadeOf) as Vec3;
-      if (look.wet) {
+      const shine = Math.max(look.wet ? 0.6 : 0, look.gloss * bare * 0.9);
+      if (shine > 0) {
         // A sheen where the light glances off towards the eye above.
         const hx = LIGHT[0];
         const hy = LIGHT[1] + 1;
         const hz = LIGHT[2];
         const hl = Math.hypot(hx, hy, hz);
-        const sheen = clamp01((nx * hx + ny * hy + nz * hz) / hl) ** 30 * 0.6;
+        const sheen = clamp01((nx * hx + ny * hy + nz * hz) / hl) ** 30 * shine;
         rgb = rgb.map((c) => c + sheen) as Vec3;
       }
       const k = (y * size + x) * 4;

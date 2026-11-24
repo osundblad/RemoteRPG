@@ -627,6 +627,51 @@ describe('ObjectGeneratorPage', () => {
     expect((rows()[0].querySelector('input') as HTMLInputElement).value).toBe('Lava pool');
   });
 
+  it('shows the settings of a rock pattern unless the rock is plain', () => {
+    const { click, control, change } = render();
+    click('Stones');
+    expect(control('patternColor')).not.toBeNull();
+    change('pattern', 'plain');
+    expect(control('patternColor')).toBeNull();
+    expect(control('patternScale')).toBeNull();
+    expect(control('patternStrength')).toBeNull();
+    expect(control('gloss')).not.toBeNull();
+    change('rockType', 'obsidian');
+    expect(control<HTMLSelectElement>('pattern')?.value).toBe('facets');
+    expect(control('patternColor')).not.toBeNull();
+  });
+
+  it.each([
+    ['its own', '#bfbab1', 'veins'],
+    ['changed', '#123456', 'plain'],
+  ])('opens stones saved before there were patterns, the texture %s', (_, aColor, pattern) => {
+    const marble = {
+      rockType: 'marble',
+      aColor,
+      bColor: '#dedad2',
+      cColor: '#f3f1ec',
+      colorStrength: 1,
+      cracksStrength: 0.15,
+    };
+    localStorage.setItem(
+      'rrpg.objectGenerator',
+      JSON.stringify({
+        generator: 'stone',
+        settings: { stone: marble },
+        items: [{ id: '1', generator: 'stone', settings: marble, seed: 3, name: 'Old' }],
+      }),
+    );
+
+    const { fixture, control } = render();
+
+    expect(control<HTMLSelectElement>('pattern')?.value).toBe(pattern);
+    // What is in the set already is left as it was made.
+    const page = fixture.componentInstance as unknown as {
+      items: () => { settings: Record<string, unknown> }[];
+    };
+    expect(page.items()[0].settings).toEqual(marble);
+  });
+
   describe('the building designer', () => {
     const settingsOf = (fixture: { componentInstance: unknown }) =>
       (fixture.componentInstance as { settings: () => Record<string, unknown> }).settings();

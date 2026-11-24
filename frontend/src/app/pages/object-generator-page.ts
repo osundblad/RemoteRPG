@@ -32,6 +32,7 @@ import {
 import { Icon } from '../ui/icon';
 import { Modal } from '../ui/modal';
 import { LockToggle } from '../ui/lock-toggle';
+import { withRockPattern } from '../objects/rock-types';
 import { GENERATOR_CREDITS } from '../objects/generator-credits';
 import { PageHeader } from '../ui/page-header';
 import { SECTION_HEADING_STYLES } from './page-styles';
@@ -67,14 +68,18 @@ function load(): Partial<Saved> {
 }
 
 /**
- * What was saved before the natural pools were renamed ponds (and "pools" became the stone ones): their generator id
- * "pool" is "pond" now, in the chosen tab, the settings and the set.
+ * What was saved by an older version, as this one has it: before the natural pools were renamed ponds (and "pools"
+ * became the stone ones), their generator id "pool" is "pond" now, in the chosen tab, the settings and the set; and
+ * stones being made before there were patterns get one ({@link withRockPattern}), while those in the set stay plain.
  */
 export function migrated(saved: Partial<Saved>): Partial<Saved> {
   const id = (generator: string | undefined) =>
     (generator === 'pool' ? 'pond' : generator) as GeneratorId;
   const settings = saved.settings as Record<string, Settings> | undefined;
-  const { pool, ...others } = settings ?? {};
+  const { pool, ...others } = isRecord(settings) ? settings : {};
+  if ('stone' in others) {
+    others['stone'] = withRockPattern(others['stone']) as Settings;
+  }
   return {
     ...saved,
     ...(saved.generator ? { generator: id(saved.generator) } : {}),

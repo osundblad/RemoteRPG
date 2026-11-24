@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { between, cellular, fbm, hash, perlin, perlin3, random, warp, wholeBetween } from './noise';
+import {
+  between,
+  cellular,
+  cellular3,
+  fbm,
+  hash,
+  perlin,
+  perlin3,
+  random,
+  warp,
+  wholeBetween,
+} from './noise';
 
 describe('random', () => {
   it('gives the same numbers for the same seed, in [0, 1), and others for another seed', () => {
@@ -133,5 +144,36 @@ describe('perlin3', () => {
       const [x, y, z] = [rand() * 10, rand() * 10, rand() * 10];
       expect(Math.abs(perlin3(x, y, z, 2) - perlin3(x + 0.001, y, z, 2))).toBeLessThan(0.01);
     }
+  });
+});
+
+describe('cellular3', () => {
+  it('is deterministic, with the nearest distance never above the second nearest', () => {
+    const rand = random(5);
+    for (let i = 0; i < 300; i++) {
+      const [x, y, z] = [rand() * 20 - 10, rand() * 20 - 10, rand() * 20 - 10];
+      const at = cellular3(x, y, z, 7);
+      expect(cellular3(x, y, z, 7)).toEqual(at);
+      expect(at.f1).toBeLessThanOrEqual(at.f2);
+      expect(Math.hypot(...at.toward)).toBeCloseTo(at.f1, 9);
+    }
+    expect(cellular3(1.2, 3.4, 5.6, 7)).not.toEqual(cellular3(1.2, 3.4, 5.6, 8));
+  });
+
+  it('gives one number to the points around a feature point, and others to other cells', () => {
+    const at = cellular3(1.2, 3.4, -5.6, 7);
+    const point = [1.2 + at.toward[0], 3.4 + at.toward[1], -5.6 + at.toward[2]] as const;
+    const middle = cellular3(...point, 7);
+    expect(middle.f1).toBeCloseTo(0, 9);
+    expect(middle.cell).toBe(at.cell);
+    expect(cellular3(point[0] + 0.01, point[1], point[2] - 0.01, 7).cell).toBe(at.cell);
+    const cells = new Set(
+      Array.from({ length: 50 }, (_, i) => cellular3(i + 0.5, 0.5, i * 2 + 0.5, 7).cell),
+    );
+    expect(cells.size).toBeGreaterThan(45);
+  });
+
+  it('lays the feature points on the cell centres without jitter', () => {
+    expect(cellular3(4.5, -2.5, 0.5, 3, 0).f1).toBeCloseTo(0, 9);
   });
 });

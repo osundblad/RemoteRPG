@@ -910,11 +910,14 @@ stores nothing on the server. Its settings and the set being made are remembered
     one level do not show it. The choice is remembered, and each object in the set keeps the level it was made with.
   - **Stones:** boulders shaped as [gl-rock](https://github.com/Erkaman/gl-rock) shapes its rocks (a sphere scraped
     flat at random spots, then distorted by noise) and seen from above, lit from the top left with a soft shadow.
-    **Rock type** (granite, sandstone, basalt, limestone, slate or marble) sets the colors, to change from there;
+    **Rock type** (granite, rose granite, sandstone, red sandstone, slate, limestone, chalk, marble, basalt, volcanic
+    red, obsidian, ice-blue crystal or fieldstone) sets the texture, to change from there;
     **Boulders** lays one to five together, each a little different; size, **Blocks vision** and **Over the tokens**
     (off by default) as for trees. Folded away, as gl-rock's editor has them: **Shape** (noise scale and strength;
     scrape count, minimum distance, strength and radius; scale X, Y and Z, Y being its height, which lengthens its
-    shadow) and **Texture** (gl-rock's three palette colors, color strength and cracks strength); then **Surface**:
+    shadow) and **Texture** (gl-rock's three palette colors, color strength and cracks strength; a pattern through the rock,
+    speckles, layers, veins, pits, patches or facets, or plain without one, with its color, scale and strength; and
+    gloss); then **Surface**:
     moss (on the tops and shaded sides, in patches), lichen (pale and orange spots), snow (on the flattest tops first)
     and wet (darker, with a sheen).
   - **Ponds:** water, murky water, lava, acid, blood or ice; width and height; a smooth, natural or ragged shore;

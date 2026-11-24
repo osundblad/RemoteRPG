@@ -2,20 +2,19 @@ import { describe, expect, it } from 'vitest';
 import { recordingContext } from '../../testing/recording-context';
 import { DEFAULT_SHAPE, makeRock } from './gl-rock/rock-mesh';
 import { random } from './noise';
-import { PX_PER_SQUARE } from './object-generator';
+import { PX_PER_SQUARE, Settings } from './object-generator';
 import {
   convexHull,
   layout,
   lookOf,
   RockLook,
   rockPixels,
-  ROCK_TYPES,
-  rockTypeSettings,
   shapeOf,
   STONES,
   topView,
   varied,
 } from './stones';
+import { ROCK_TYPES, rockTypeSettings } from './rock-types';
 
 const sphere = makeRock({ ...DEFAULT_SHAPE, scrapeCount: 0, noiseStrength: 0 }, 1);
 const look = (more: Partial<RockLook> = {}): RockLook => ({ ...lookOf(STONES.defaults), ...more });
@@ -108,6 +107,76 @@ describe('the pixels of a rock', () => {
   });
 });
 
+/** The pixels as one number (FNV-1a). */
+function checksum(pixels: Uint8ClampedArray): number {
+  let h = 0x811c9dc5;
+  for (const byte of pixels) {
+    h = Math.imul(h ^ byte, 0x01000193) >>> 0;
+  }
+  return h;
+}
+
+describe('boulders from before there were patterns', () => {
+  // What the code drew then: bare, and with moss, lichen, snow and wet.
+  it.each([
+    ['granite', 4095767657, 2837519490],
+    ['sandstone', 3260781586, 636361618],
+    ['basalt', 775139976, 1944625451],
+    ['limestone', 2903599554, 3672349870],
+    ['slate', 1951068016, 1497460687],
+    ['marble', 3189107071, 1220465605],
+  ])('look as they did: %s', (type, bare, covered) => {
+    const { aColor, bColor, cColor, colorStrength, cracksStrength } = rockTypeSettings(type);
+    const { pattern, patternColor, patternScale, patternStrength, gloss, ...before } =
+      STONES.defaults;
+    expect([pattern, patternColor, patternScale, patternStrength, gloss]).not.toContain(undefined);
+    const settings = {
+      ...before,
+      rockType: type,
+      aColor,
+      bColor,
+      cColor,
+      colorStrength,
+      cracksStrength,
+    };
+    const mesh = makeRock(shapeOf(settings), 5);
+    const draw = (more: Settings) =>
+      checksum(rockPixels(mesh, lookOf({ ...settings, ...more }), 48, 5, 0.7));
+    expect(draw({})).toBe(bare);
+    expect(draw({ moss: 0.5, lichen: 0.6, snow: 0.4, wet: true })).toBe(covered);
+  });
+});
+
+describe('patterns and gloss on a rock', () => {
+  const bright = (pixels: Uint8ClampedArray) => mean(pixels).reduce((sum, v) => sum + v, 0);
+
+  it('show the pattern, beneath what lies on the rock', () => {
+    const plain = look({ pattern: 'plain' });
+    const speckled = look({ pattern: 'speckles', patternStrength: 1 });
+    expect(rockPixels(sphere, speckled, 40, 3)).not.toEqual(rockPixels(sphere, plain, 40, 3));
+    // Granite's dark grains are hidden by much snow on top.
+    const top = (l: RockLook) => {
+      const pixels = rockPixels(sphere, { ...l, snow: 1 }, 40, 3);
+      return pixels[(20 * 40 + 20) * 4];
+    };
+    expect(Math.abs(top(speckled) - top(plain))).toBeLessThan(8);
+  });
+
+  it('shine with gloss, less where moss or snow lies', () => {
+    const gain = (more: Partial<RockLook>) =>
+      bright(rockPixels(sphere, look({ ...more, gloss: 1 }), 40, 3)) -
+      bright(rockPixels(sphere, look({ ...more, gloss: 0 }), 40, 3));
+    expect(gain({})).toBeGreaterThan(3);
+    expect(gain({ snow: 1 })).toBeLessThan(gain({}) * 0.5);
+    expect(gain({ moss: 1 })).toBeLessThan(gain({}) * 0.5);
+  });
+
+  it('are plain and dull when the settings have an unknown pattern or no gloss', () => {
+    expect(lookOf({ ...STONES.defaults, pattern: 'stripes' }).pattern).toBe('plain');
+    expect(lookOf({ rockType: 'obsidian' })).toMatchObject({ pattern: 'plain', gloss: 0 });
+  });
+});
+
 describe('the Stones generator', () => {
   it("starts as one granite boulder of two squares, beneath the tokens, with gl-rock's mesh settings", () => {
     expect(STONES.defaults).toMatchObject({
@@ -128,18 +197,22 @@ describe('the Stones generator', () => {
     expect(STONES.spec({ ...STONES.defaults, count: 3 }).name).toBe('Boulders');
   });
 
-  it.each(Object.keys(ROCK_TYPES))('sets the palette of %s when it is picked', (type) => {
-    const settings = STONES.adjust!('rockType', {
-      ...STONES.defaults,
-      rockType: type,
-      aColor: '#000000',
-    });
-    expect(settings).toMatchObject(rockTypeSettings(type));
-    expect(settings['aColor']).toBe(ROCK_TYPES[type].a);
-    // Other settings change nothing else.
-    const changed = { ...settings, aColor: '#123456' };
-    expect(STONES.adjust!('aColor', changed)).toBe(changed);
-  });
+  it.each(Object.keys(ROCK_TYPES))(
+    'sets the texture of %s when it is picked, and nothing else',
+    (type) => {
+      const settings = STONES.adjust!('rockType', {
+        ...STONES.defaults,
+        rockType: type,
+        aColor: '#000000',
+      });
+      expect(settings).toMatchObject(rockTypeSettings(type));
+      expect(settings['aColor']).toBe(ROCK_TYPES[type].a);
+      expect(settings).toEqual({ ...STONES.defaults, rockType: type, ...rockTypeSettings(type) });
+      // Other settings change nothing else.
+      const changed = { ...settings, aColor: '#123456' };
+      expect(STONES.adjust!('aColor', changed)).toBe(changed);
+    },
+  );
 
   it('reads the look and shape within their bounds', () => {
     const shape = shapeOf({ ...STONES.defaults, scrapeCount: 99.6, scaleY: 0, noiseScale: 'x' });

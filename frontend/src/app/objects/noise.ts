@@ -223,3 +223,60 @@ export function perlin3(x: number, y: number, z: number, seed: number): number {
   );
   return Math.max(-1, Math.min(1, lerp(near, far, w)));
 }
+
+/** Where a point lies among the cells of {@link cellular3} noise, measured in cells. */
+export interface Cell3 {
+  /** Distance to the nearest feature point. */
+  f1: number;
+  /** Distance to the second nearest feature point; {@code f2 - f1} is small near the border of two cells. */
+  f2: number;
+  /** From the point to the nearest feature point. */
+  toward: [number, number, number];
+  /** The cell's own number, unsigned and 32-bit: the same for every point inside one cell. */
+  cell: number;
+}
+
+/**
+ * {@link cellular} noise in 3D, with cells of size 1: for what goes through a solid, such as a rock's grains, so that a
+ * cut or a slope shows them as it shows the rest of it.
+ */
+export function cellular3(x: number, y: number, z: number, seed: number, jitter = 0.9): Cell3 {
+  const x0 = Math.floor(x);
+  const y0 = Math.floor(y);
+  const z0 = Math.floor(z);
+  let f1 = Infinity;
+  let f2 = Infinity;
+  let cell = 0;
+  let tx = 0;
+  let ty = 0;
+  let tz = 0;
+  for (let dz = -1; dz <= 1; dz++) {
+    const layer = seed ^ Math.imul(z0 + dz, 0x5bd1e995);
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const h = hash(x0 + dx, y0 + dy, layer);
+        const ox = x0 + dx + 0.5 + ((h & 1023) / 1023 - 0.5) * jitter - x;
+        const oy = y0 + dy + 0.5 + (((h >>> 10) & 1023) / 1023 - 0.5) * jitter - y;
+        const oz = z0 + dz + 0.5 + (((h >>> 20) & 1023) / 1023 - 0.5) * jitter - z;
+        const d = ox * ox + oy * oy + oz * oz;
+        if (d < f1) {
+          f2 = f1;
+          f1 = d;
+          cell = h;
+          tx = ox;
+          ty = oy;
+          tz = oz;
+        } else if (d < f2) {
+          f2 = d;
+        }
+      }
+    }
+  }
+  return {
+    f1: Math.sqrt(f1),
+    f2: Math.sqrt(f2),
+    toward: [tx, ty, tz],
+    // Hashed again, so the number says nothing of where in its square the cell's point lies.
+    cell: hash(cell | 0, 0x9e3779b9 | 0, seed),
+  };
+}
