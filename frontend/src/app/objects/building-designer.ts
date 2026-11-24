@@ -1,7 +1,7 @@
 import {
+  afterRenderEffect,
   Component,
   computed,
-  effect,
   ElementRef,
   inject,
   input,
@@ -325,7 +325,8 @@ export class BuildingDesigner {
   });
 
   constructor() {
-    effect(() => this.draw());
+    // Once the canvas has its size: given it after it was drawn on, it would be emptied.
+    afterRenderEffect(() => this.draw());
   }
 
   protected choose(tool: Tool): void {

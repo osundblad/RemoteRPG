@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { recordingContext } from '../../testing/recording-context';
 import { bounds, BuildingDesign, floorAt, innerWalls, rectangle, rooms } from './building-design';
 import { BuildingDesigner } from './building-designer';
 
@@ -55,6 +56,27 @@ function render(design: BuildingDesign = house()) {
 describe('BuildingDesigner', () => {
   beforeEach(() => localStorage.clear());
   afterEach(() => vi.restoreAllMocks());
+
+  it('draws the plan on a canvas of its size, so it shows before the pointer moves over it', () => {
+    const drawnAt: [number, number][] = [];
+    const { ctx } = recordingContext(512, 512);
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (
+      this: HTMLCanvasElement,
+    ) {
+      drawnAt.push([this.width, this.height]);
+      return ctx as never;
+    });
+    const fixture = TestBed.createComponent(BuildingDesigner);
+    fixture.componentRef.setInput('design', house());
+    fixture.detectChanges();
+    // Given its size after it was drawn on, a canvas is emptied.
+    expect(drawnAt).toEqual([[512, 512]]);
+
+    // And again at each change.
+    fixture.componentRef.setInput('design', rectangle(6, 5));
+    fixture.detectChanges();
+    expect(drawnAt).toHaveLength(2);
+  });
 
   it('adds squares where a drag starts outside the building, and takes them away where it starts inside', () => {
     const { pointer, last, changes, key } = render();
