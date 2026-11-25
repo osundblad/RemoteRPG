@@ -146,25 +146,29 @@ describe('GettingStarted', () => {
   });
 
   describe('dragged by its title bar', () => {
-    /** The card with an area 600 by 400 (its corner at 100, 50), where it is 200 by 300, laid out as the CSS does. */
+    /**
+     * The card, 200 by 300, laid out as the CSS does: at first in the corner of the board at 350, 60, then within 8
+     * pixels of the edges of a window 1000 by 700.
+     */
     function draggable() {
       const made = setup();
       const card = made.root.querySelector('.card') as HTMLElement;
       const above = made.root.querySelector('.above') as HTMLElement;
+      const moved = () => made.root.classList.contains('moved');
       const wanted = () => ({
         x: parseFloat(card.style.getPropertyValue('--x')),
         y: parseFloat(above.style.flexBasis),
       });
-      vi.spyOn(made.root, 'getBoundingClientRect').mockReturnValue(new DOMRect(100, 50, 600, 400));
       vi.spyOn(card, 'getBoundingClientRect').mockImplementation(() => {
         const { x, y } = wanted();
-        return new DOMRect(
-          100 + Math.max(0, Math.min(x, 400)),
-          50 + Math.max(0, Math.min(y, 100)),
-          200,
-          300,
-        );
+        const left = moved() ? 8 + Math.max(0, Math.min(x, 1000 - 16 - 200)) : 350;
+        const top = moved() ? 8 + Math.max(0, Math.min(y, 700 - 16 - 300)) : 60;
+        return new DOMRect(left, top, 200, 300);
       });
+      const at = () => {
+        const { left, top } = card.getBoundingClientRect();
+        return { left, top };
+      };
       const pointer = (type: string, clientX: number, clientY: number, more = {}) => {
         made.root
           .querySelector('.titlebar')!
@@ -173,56 +177,65 @@ describe('GettingStarted', () => {
           );
         made.fixture.detectChanges();
       };
-      return { ...made, wanted, pointer };
+      return { ...made, at, moved, wanted, pointer };
     }
 
-    it('follows the pointer until it is let go of', () => {
-      const { wanted, pointer } = draggable();
-      expect(wanted()).toEqual({ x: 0, y: 0 });
+    it('follows the pointer out of its corner of the board until it is let go of', () => {
+      const { root, at, moved, pointer } = draggable();
       pointer('pointermove', 300, 300); // not pressed
-      expect(wanted()).toEqual({ x: 0, y: 0 });
+      expect(moved()).toBe(false);
+      expect(root.style.inset).toBe('');
 
-      pointer('pointerdown', 150, 60);
-      pointer('pointermove', 180, 100);
-      expect(wanted()).toEqual({ x: 30, y: 40 });
+      pointer('pointerdown', 400, 70);
+      pointer('pointermove', 430, 110);
+      expect(at()).toEqual({ left: 380, top: 100 });
+      expect(moved()).toBe(true);
+      expect(root.style.inset).toBe('8px');
       pointer('pointermove', 10, 10, { pointerId: 7 }); // another finger
-      expect(wanted()).toEqual({ x: 30, y: 40 });
+      expect(at()).toEqual({ left: 380, top: 100 });
 
-      pointer('pointerup', 180, 100);
-      pointer('pointermove', 300, 300);
-      expect(wanted()).toEqual({ x: 30, y: 40 });
+      pointer('pointerup', 430, 110);
+      pointer('pointermove', 600, 600);
+      expect(at()).toEqual({ left: 380, top: 100 });
     });
 
-    it('is left where it stopped at the edge of the board, so the next drag starts from there', () => {
-      const { wanted, pointer } = draggable();
-      pointer('pointerdown', 150, 60);
+    it('goes over the side panels, to the edges of the window', () => {
+      const { at, wanted, pointer } = draggable();
+      pointer('pointerdown', 400, 70);
+      pointer('pointermove', 60, 70); // over the panel to the left of the board
+      expect(at()).toEqual({ left: 10, top: 60 });
       pointer('pointermove', 2000, 2000);
       pointer('pointerup', 2000, 2000);
-      expect(wanted()).toEqual({ x: 400, y: 100 });
+      expect(at()).toEqual({ left: 792, top: 392 });
+      expect(wanted()).toEqual({ x: 784, y: 384 }); // so the next drag starts from there
 
-      pointer('pointerdown', 550, 160);
-      pointer('pointermove', 540, 150);
-      expect(wanted()).toEqual({ x: 390, y: 90 });
-      pointer('pointercancel', 540, 150);
+      pointer('pointerdown', 800, 400);
+      pointer('pointermove', 790, 390);
+      expect(at()).toEqual({ left: 782, top: 382 });
+      pointer('pointercancel', 790, 390);
 
-      pointer('pointerdown', 540, 150);
+      pointer('pointerdown', 790, 390);
       pointer('pointermove', -500, -500);
       pointer('pointerup', -500, -500);
-      expect(wanted()).toEqual({ x: 0, y: 0 });
+      expect(at()).toEqual({ left: 8, top: 8 });
     });
 
-    it('is not moved with another button, or by pressing the X', () => {
-      const { root, fixture, wanted, pointer } = draggable();
-      pointer('pointerdown', 150, 60, { button: 2 });
-      pointer('pointermove', 180, 100);
-      expect(wanted()).toEqual({ x: 0, y: 0 });
+    it('stays in its corner of the board when pressed only, with another button, or on the X', () => {
+      const { root, fixture, moved, pointer } = draggable();
+      pointer('pointerdown', 400, 70);
+      pointer('pointerup', 400, 70);
+      expect(moved()).toBe(false);
+
+      pointer('pointerdown', 400, 70, { button: 2 });
+      pointer('pointermove', 430, 110);
+      expect(moved()).toBe(false);
 
       root
         .querySelector('.close')!
         .dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
-      pointer('pointermove', 180, 100);
+      pointer('pointermove', 430, 110);
       fixture.detectChanges();
-      expect(wanted()).toEqual({ x: 0, y: 0 });
+      expect(moved()).toBe(false);
     });
   });
 

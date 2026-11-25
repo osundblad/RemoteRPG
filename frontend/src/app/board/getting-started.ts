@@ -1,7 +1,6 @@
 import {
   Component,
   ElementRef,
-  inject,
   input,
   output,
   OutputEmitterRef,
@@ -12,6 +11,7 @@ import { MapState } from '../core/models';
 import { readString, write } from '../core/storage';
 import { CopyButton } from '../ui/copy-button';
 import { Icon } from '../ui/icon';
+import { VIEWPORT_MARGIN } from '../ui/viewport';
 import { inviteLink } from './invite-link';
 
 /** Remembers in this browser that the GM has put the getting-started card away for good. */
@@ -45,12 +45,14 @@ export function mapIsEmpty(map: MapState): boolean {
  * their PCs), each with a button that does it or opens the panel where it is done, ticked once done. It is moved by
  * its title bar, the X closes it until the board is opened again, and "Got it" puts it away for good in this browser.
  *
- * The host covers the board (without taking its clicks) and lays the card out where it was dragged: the space above
- * and to the left of the card gives way first, so the card stays on the board when that gets smaller.
+ * The host covers the board, or once the card is dragged the whole browser window, side panels and all (without taking
+ * their clicks), and lays the card out where it was dragged: the space above and to the left of the card gives way
+ * first, so the card stays in the window when that gets smaller.
  */
 @Component({
   selector: 'app-getting-started',
   imports: [CopyButton, Icon],
+  host: { '[class.moved]': 'moved()', '[style.inset.px]': 'moved() ? margin : null' },
   template: `
     <div class="above" [style.flex-basis.px]="y()"></div>
     <section
@@ -187,7 +189,12 @@ export function mapIsEmpty(map: MapState): boolean {
       flex-direction: column;
       pointer-events: none;
     }
-    /* Shrinks before the card does, so the card is never pushed off the board. */
+    /* Dragged: above the side panels, as the note and sheet windows. */
+    :host(.moved) {
+      position: fixed;
+      z-index: var(--z-window);
+    }
+    /* Shrinks before the card does, so the card is never pushed out of the window. */
     .above {
       flex: 0 10000 0;
     }
@@ -329,11 +336,13 @@ export class GettingStarted {
 
   protected readonly inviteLink = inviteLink;
 
+  protected readonly margin = VIEWPORT_MARGIN;
+  /** Whether the card has been dragged from its corner of the board. */
+  protected readonly moved = signal(false);
   /** Where the card was dragged, in pixels from the top left corner of the host. */
   protected readonly x = signal(0);
   protected readonly y = signal(0);
 
-  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly card = viewChild.required<ElementRef<HTMLElement>>('card');
   /** The pointer dragging the title bar, and where it holds the card; null when the card is not dragged. */
   private drag: { pointerId: number; x: number; y: number } | null = null;
@@ -344,16 +353,13 @@ export class GettingStarted {
     }
     event.preventDefault();
     (event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
-    this.stayWhereShown();
-    this.drag = {
-      pointerId: event.pointerId,
-      x: event.clientX - this.x(),
-      y: event.clientY - this.y(),
-    };
+    const { x, y } = this.shownAt();
+    this.drag = { pointerId: event.pointerId, x: event.clientX - x, y: event.clientY - y };
   }
 
   protected dragTo(event: PointerEvent): void {
     if (this.drag?.pointerId === event.pointerId) {
+      this.moved.set(true);
       this.x.set(event.clientX - this.drag.x);
       this.y.set(Math.max(0, event.clientY - this.drag.y));
     }
@@ -362,16 +368,18 @@ export class GettingStarted {
   protected endDrag(event: PointerEvent): void {
     if (this.drag?.pointerId === event.pointerId) {
       this.drag = null;
-      this.stayWhereShown();
+      if (this.moved()) {
+        const { x, y } = this.shownAt();
+        this.x.set(x);
+        this.y.set(y);
+      }
     }
   }
 
-  /** Takes the place the card has on the screen, which is short of where it was dragged at the board's edges. */
-  private stayWhereShown(): void {
-    const card = this.card().nativeElement.getBoundingClientRect();
-    const area = this.host.getBoundingClientRect();
-    this.x.set(card.left - area.left);
-    this.y.set(card.top - area.top);
+  /** Where the card is in the window, which is short of where it was dragged at the window's edges. */
+  private shownAt(): { x: number; y: number } {
+    const { left, top } = this.card().nativeElement.getBoundingClientRect();
+    return { x: left - VIEWPORT_MARGIN, y: top - VIEWPORT_MARGIN };
   }
 
   protected onFile(event: Event, chosen: OutputEmitterRef<File>): void {
