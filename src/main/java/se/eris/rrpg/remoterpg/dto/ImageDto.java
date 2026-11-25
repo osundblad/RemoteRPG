@@ -17,6 +17,12 @@ public record ImageDto(
         Instant createdAt,
         String builtin) {
 
+    /** As stored, for the queries: see {@link StoredImage#type(ImageType, boolean)}. */
+    public ImageDto(UUID id, String name, String folder, ImageType stored, boolean floor, String contentType,
+                    Instant createdAt, String builtin) {
+        this(id, name, folder, StoredImage.type(stored, floor), contentType, createdAt, builtin);
+    }
+
     public static ImageDto from(StoredImage image) {
         return new ImageDto(image.getId(), image.getName(), image.getFolder(), image.getType(), image.getContentType(),
                 image.getCreatedAt(), image.getBuiltin());

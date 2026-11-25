@@ -262,6 +262,11 @@ class LibraryTests {
             UUID object = library.copyToCampaign(gm, campaign.sessionId(), lion.id(), ImageType.OBJECT);
             UUID again = library.copyToCampaign(gm, campaign.sessionId(), lion.id(), ImageType.OBJECT);
             UUID token = library.copyToCampaign(gm, campaign.sessionId(), lion.id(), ImageType.TOKEN);
+            // A floor's is stored as a background is, but is a copy of its own.
+            UUID floor = library.copyToCampaign(gm, campaign.sessionId(), lion.id(), ImageType.FLOOR);
+            UUID background = library.copyToCampaign(gm, campaign.sessionId(), lion.id(), ImageType.BACKGROUND);
+            assertThat(background).isNotEqualTo(floor);
+            assertThat(library.copyToCampaign(gm, campaign.sessionId(), lion.id(), ImageType.FLOOR)).isEqualTo(floor);
 
             assertThat(again).isEqualTo(object);
             assertThat(token).isNotEqualTo(object);

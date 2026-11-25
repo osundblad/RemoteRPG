@@ -1,6 +1,7 @@
 -- Floors: closed polygons on a map filled with a repeated texture. Points are as a stroke's, "x,y,x,y,..."; a repeat of the
 -- texture covers tile_squares squares across, soft_edge is how far it fades at its edge, in squares. Textures that come with
--- the app are made once a campaign: builtin names the one a picture is of.
+-- the app are made once a campaign: builtin names the one a picture is of. A floor's picture is stored as a BACKGROUND with
+-- floor set, as versions from before floors, which may run on this database again, know no other type for it.
 CREATE TABLE map_floor (
     id           UUID PRIMARY KEY,
     session_id   UUID             NOT NULL REFERENCES game_session (id) ON DELETE CASCADE,
@@ -20,5 +21,6 @@ CREATE TABLE map_floor (
 CREATE INDEX map_floor_map_idx ON map_floor (map_id);
 CREATE INDEX map_floor_session_idx ON map_floor (session_id);
 
+ALTER TABLE image ADD COLUMN floor BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE image ADD COLUMN builtin VARCHAR(40);
 CREATE UNIQUE INDEX image_builtin_idx ON image (session_id, builtin) WHERE builtin IS NOT NULL;

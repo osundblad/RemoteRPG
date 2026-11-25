@@ -2,7 +2,6 @@ package se.eris.rrpg.remoterpg.service;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.MapFloor;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.FloorCommand;
@@ -108,8 +107,7 @@ public class FloorCommands {
 
     private void set(MapFloor floor, UUID sessionId, FloorCommand cmd) {
         // A picture of another kind may be one players may not get, as that of a map they have not been shown.
-        if (cmd.imageId() == null
-                || !images.existsByIdAndSessionIdAndType(cmd.imageId(), sessionId, ImageType.FLOOR)) {
+        if (cmd.imageId() == null || !images.existsByIdAndSessionIdAndFloorTrue(cmd.imageId(), sessionId)) {
             throw Errors.badRequest("A floor needs a texture of the campaign's");
         }
         FloorValues.set(floor, cmd.name(), cmd.points(), cmd.tileSquares(), cmd.rotation(), cmd.offsetX(),

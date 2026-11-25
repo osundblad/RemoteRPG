@@ -8,6 +8,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.event.EventListener;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.Role;
@@ -101,6 +102,8 @@ class FloorTests {
     ArchiveService archives;
     @Autowired
     MapFileService mapFiles;
+    @Autowired
+    JdbcTemplate jdbc;
     @Autowired
     Recorder recorder;
 
@@ -381,6 +384,22 @@ class FloorTests {
                 assertThatThrownBy(() -> images.storeBuiltin(gm, sessionId, TestImages.png("x.png"), wrong))
                         .hasMessageContaining("Unknown floor texture");
             }
+        }
+
+        /** Versions from before floors, which may run on the same database again, know no other type for it. */
+        @Test
+        void aFloorPictureIsStoredAsABackground_butNotListedAsOne() {
+            UUID planks = images.storeBuiltin(gm, sessionId, TestImages.png("x.png"), "planks@1");
+            UUID cave = TestImages.storeBackground(images, gm, sessionId);
+
+            assertThat(jdbc.queryForList("select distinct type from image where session_id = ?", String.class, sessionId))
+                    .containsExactly("BACKGROUND");
+            assertThat(images.listBackgrounds(gm, sessionId)).extracting(ImageDto::id).containsExactly(cave);
+            assertThat(images.listByType(gm, sessionId, ImageType.FLOOR)).extracting(ImageDto::id)
+                    .containsExactlyInAnyOrder(planks, texture);
+            assertThat(images.list(sessionId)).extracting(ImageDto::type)
+                    .containsExactlyInAnyOrder(ImageType.FLOOR, ImageType.FLOOR, ImageType.BACKGROUND);
+            assertThat(images.get(gm, sessionId, planks).getType()).isEqualTo(ImageType.FLOOR);
         }
 
         @Test
