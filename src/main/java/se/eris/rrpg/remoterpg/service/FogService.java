@@ -269,6 +269,20 @@ public class FogService {
     }
 
     /**
+     * The map became another one, with other walls: forget what was seen of the old one. Its walls are not committed yet,
+     * so nothing is worked out from them here: with automatic recalculation that follows the commit, without it the
+     * players see nothing until the GM recalculates. {@code before} is what the players saw, captured by the caller with
+     * {@link #lockedContext} before it modified the map.
+     */
+    public void onMapReplaced(GameMap map, FogContext before) {
+        states.findById(map.getId()).ifPresent(states::delete);
+        if (map.isFogEnabled()) {
+            publish(map, before, fogOf(map, null), null);
+            autoRecalculate(map.getId());
+        }
+    }
+
+    /**
      * The board grew or shrank by whole squares and now covers {@code map}'s new area; it used to start at {@code
      * (oldOriginX, oldOriginY)} and be {@code oldWidth} by {@code oldHeight}. Nothing on the board moved, so what the
      * PCs have seen and explored on the kept part is carried over to the new bitmaps; new squares start unexplored.

@@ -1,0 +1,389 @@
+package se.eris.rrpg.remoterpg;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.web.server.ResponseStatusException;
+import se.eris.rrpg.remoterpg.domain.ImageType;
+import se.eris.rrpg.remoterpg.domain.Role;
+import se.eris.rrpg.remoterpg.domain.TokenType;
+import se.eris.rrpg.remoterpg.domain.Wall;
+import se.eris.rrpg.remoterpg.domain.WallKind;
+import se.eris.rrpg.remoterpg.dto.AddTokenCommand;
+import se.eris.rrpg.remoterpg.dto.AddWallCommand;
+import se.eris.rrpg.remoterpg.dto.BoardEvent;
+import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
+import se.eris.rrpg.remoterpg.dto.EventType;
+import se.eris.rrpg.remoterpg.dto.FogSettings;
+import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
+import se.eris.rrpg.remoterpg.dto.MapBoardDto;
+import se.eris.rrpg.remoterpg.dto.RevealMapCommand;
+import se.eris.rrpg.remoterpg.dto.RevealTokenCommand;
+import se.eris.rrpg.remoterpg.dto.SessionInfo;
+import se.eris.rrpg.remoterpg.dto.SetVisionCommand;
+import se.eris.rrpg.remoterpg.dto.TokenDto;
+import se.eris.rrpg.remoterpg.dto.VttImported;
+import se.eris.rrpg.remoterpg.repository.WallRepository;
+import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.service.FogService;
+import se.eris.rrpg.remoterpg.service.ImageService;
+import se.eris.rrpg.remoterpg.service.MapService;
+import se.eris.rrpg.remoterpg.service.ObjectImportService;
+import se.eris.rrpg.remoterpg.service.SessionService;
+import se.eris.rrpg.remoterpg.service.TokenCommands;
+import se.eris.rrpg.remoterpg.service.VttImportService;
+import se.eris.rrpg.remoterpg.service.VttImportService.Options;
+import se.eris.rrpg.remoterpg.service.WallCommands;
+import se.eris.rrpg.remoterpg.web.SessionController;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.Base64;
+import java.util.List;
+import java.util.UUID;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
+
+/** Importing a Universal VTT file (dd2vtt) onto a map: its picture, size, walls and doors. */
+@Import(TestcontainersConfiguration.class)
+@SpringBootTest
+class VttImportTests {
+
+    private static final Options ALL = new Options(true, false, null);
+
+    @Autowired
+    SessionService sessions;
+    @Autowired
+    VttImportService imports;
+    @Autowired
+    ObjectImportService objectImports;
+    @Autowired
+    MapService maps;
+    @Autowired
+    ImageService images;
+    @Autowired
+    WallCommands wallCommands;
+    @Autowired
+    TokenCommands tokens;
+    @Autowired
+    FogService fog;
+    @Autowired
+    WallRepository walls;
+    @Autowired
+    SessionController controller;
+
+    ParticipantPrincipal gm;
+    ParticipantPrincipal player;
+    UUID sessionId;
+    UUID mapId;
+
+    @BeforeEach
+    void setUp() {
+        SessionInfo info = sessions.create(new CreateSessionRequest("Dungeon", "GM"));
+        sessionId = info.sessionId();
+        gm = new ParticipantPrincipal(info.participantId(), sessionId, Role.GM);
+        SessionInfo joined = sessions.join(new JoinSessionRequest(info.joinCode(), "Alice", null)).info();
+        player = new ParticipantPrincipal(joined.participantId(), sessionId, Role.PLAYER);
+        mapId = sessions.snapshot(gm, sessionId).maps().getFirst().id();
+    }
+
+    private MapBoardDto map() {
+        return sessions.snapshot(gm, sessionId).maps().getFirst();
+    }
+
+    private List<Wall> mapWalls() {
+        return walls.findByMapIdOrderByCreatedAt(mapId);
+    }
+
+    private static byte[] picture() {
+        return TestImages.pngOfSize(1000, 600);
+    }
+
+    private static String base64(byte[] data) {
+        return Base64.getEncoder().encodeToString(data);
+    }
+
+    /** A map 10 by 6 squares of 100 pixels, with the members {@code more} (each preceded by a comma). */
+    private static byte[] vtt(String more) {
+        return vtt(10, 6, 100, picture(), more);
+    }
+
+    private static byte[] vtt(double columns, double rows, int pixels, byte[] picture, String more) {
+        return """
+                {"format":0.3,"resolution":{"map_origin":{"x":0,"y":0},"map_size":{"x":%s,"y":%s},"pixels_per_grid":%d}%s,
+                 "environment":{"baked_lighting":true},"image":"%s"}"""
+                .formatted(columns, rows, pixels, more, base64(picture)).getBytes(StandardCharsets.UTF_8);
+    }
+
+    /** Walls round a room 3 by 2 squares with a doorway, a closed door in it and an open one beside, and a pillar. */
+    private static final String ROOM = """
+            ,"line_of_sight":[[{"x":1,"y":1},{"x":4,"y":1},{"x":4,"y":3}],[{"x":1,"y":3},{"x":1,"y":1}]],
+            "objects_line_of_sight":[[{"x":2,"y":2},{"x":2.5,"y":2},{"x":2.5,"y":2.5},{"x":2,"y":2}]],
+            "portals":[{"position":{"x":1.5,"y":3},"bounds":[{"x":1,"y":3},{"x":2,"y":3}],"closed":true},
+                       {"bounds":[{"x":2,"y":3},{"x":3,"y":3}],"closed":false,"freestanding":true}],
+            "lights":[{"position":{"x":2,"y":2},"range":4}]""";
+
+    private VttImportService.Result importMap(byte[] file, Options options) {
+        return imports.importMap(gm, sessionId, mapId, "room.dd2vtt", new ByteArrayInputStream(file), options);
+    }
+
+    private static byte[] zip(Object... namesAndData) throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (ZipOutputStream zip = new ZipOutputStream(bytes)) {
+            for (int i = 0; i < namesAndData.length; i += 2) {
+                zip.putNextEntry(new ZipEntry((String) namesAndData[i]));
+                zip.write((byte[]) namesAndData[i + 1]);
+                zip.closeEntry();
+            }
+        }
+        return bytes.toByteArray();
+    }
+
+    private void refused(byte[] file, String message) {
+        UUID picture = map().mapImageId();
+        assertThatThrownBy(() -> importMap(file, ALL)).isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining(message);
+        assertThat(map().mapImageId()).isEqualTo(picture);
+    }
+
+    @Test
+    void thePictureIsScaledForItsSquaresToBeTheBoards() {
+        importMap(vtt(ROOM), ALL);
+
+        assertThat(map().imageScale()).isEqualTo(0.7);
+        assertThat(map().worldWidth()).isEqualTo(700);
+        assertThat(map().worldHeight()).isEqualTo(420);
+    }
+
+    @Test
+    void thePicturesOwnWidthCounts_ratherThanWhatTheFileSays() {
+        importMap(vtt(10, 6, 200, picture(), ""), ALL);
+
+        assertThat(map().imageScale()).isEqualTo(0.7);
+    }
+
+    @Test
+    void aPictureWhoseSizeCannotBeReadIsScaledAsTheFileSays() {
+        byte[] webp = Arrays.copyOf("RIFF....WEBPVP8 ".getBytes(StandardCharsets.US_ASCII), 100);
+
+        importMap(vtt(10, 6, 140, webp, ""), ALL);
+
+        assertThat(map().imageScale()).isEqualTo(0.5);
+    }
+
+    @Test
+    void aPartOfASquareAtTheEdgeIsAWholeOne() {
+        importMap(vtt(10, 5.5, 100, picture(), ""), ALL);
+
+        assertThat(map().worldHeight()).isEqualTo(420);
+    }
+
+    @Test
+    void theWallsDoorsAndObstaclesAreWhereTheFileHasThem() {
+        VttImported imported = importMap(vtt(ROOM), new Options(true, false, "#AABBCC")).imported();
+
+        assertThat(imported).isEqualTo(new VttImported(3, 3, 2, 1));
+        assertThat(mapWalls()).extracting(Wall::getColor).containsOnly("#aabbcc");
+        assertThat(mapWalls()).filteredOn(wall -> wall.getKind() == WallKind.DOOR)
+                .extracting(Wall::getX1, Wall::getY1, Wall::getX2, Wall::getY2, Wall::isDoorOpen)
+                .containsExactlyInAnyOrder(tuple(70.0, 210.0, 140.0, 210.0, false),
+                        tuple(140.0, 210.0, 210.0, 210.0, true));
+        assertThat(mapWalls()).filteredOn(wall -> wall.getKind() == WallKind.WALL)
+                .extracting(Wall::getX1, Wall::getY1, Wall::getX2, Wall::getY2)
+                .contains(tuple(70.0, 70.0, 280.0, 70.0),
+                        tuple(140.0, 140.0, 175.0, 140.0));
+    }
+
+    @Test
+    void obstaclesCanBeLeftOut() {
+        assertThat(importMap(vtt(ROOM), new Options(false, false, null)).imported())
+                .isEqualTo(new VttImported(3, 0, 2, 1));
+        assertThat(mapWalls()).hasSize(5);
+    }
+
+    @Test
+    void aFileWithOnlyAPictureIsFine_andPortalsThatAreNoDoorsAreLeftOut() {
+        assertThat(importMap(vtt(""), ALL).imported()).isEqualTo(new VttImported(0, 0, 0, 0));
+        assertThat(importMap(vtt("""
+                ,"portals":[null,{},{"bounds":[{"x":1,"y":1}]},{"bounds":[{"x":1,"y":1},{"x":1,"y":1}]}]"""), ALL)
+                .imported().doors()).isZero();
+    }
+
+    @Nested
+    class WallsOnTheMap {
+
+        UUID wallId;
+
+        @BeforeEach
+        void wallAndHouse() {
+            wallId = wallCommands.addWall(gm, sessionId, mapId,
+                    new AddWallCommand(0, 0, 700, 0, WallKind.WALL, null)).wall().id();
+            objectImports.importObjects(gm, sessionId, mapId, "House.zip", new ByteArrayInputStream(ObjectsArchives.of(
+                    "[{\"name\":\"House\",\"width\":4,\"height\":3,\"walls\":"
+                            + "[{\"x1\":-2,\"y1\":-1.5,\"x2\":2,\"y2\":-1.5,\"kind\":\"WALL\"}]}]")), 350, 350);
+        }
+
+        @Test
+        void areReplaced_butForThoseOfObjects() {
+            List<BoardEvent> events = importMap(vtt(ROOM), ALL).events();
+
+            assertThat(mapWalls()).hasSize(1 + 8).extracting(Wall::getId).doesNotContain(wallId);
+            assertThat(events).extracting(BoardEvent::type).startsWith(EventType.WALL_REMOVED, EventType.MAP_UPDATED)
+                    .filteredOn(type -> type == EventType.WALL_ADDED).hasSize(8);
+        }
+
+        @Test
+        void stayWhenKept() {
+            importMap(vtt(ROOM), new Options(true, true, null));
+
+            assertThat(mapWalls()).hasSize(2 + 8).extracting(Wall::getId).contains(wallId);
+        }
+
+        @Test
+        void areAsTheyWere_afterAFileThatCannotBeUsed() {
+            refused("{}".getBytes(StandardCharsets.UTF_8), "does not say how large");
+
+            assertThat(mapWalls()).hasSize(2);
+        }
+    }
+
+    @Test
+    void moreWallsThanAMapHoldsAreRefused_sayingThatLeavingOutObstaclesMayHelp() {
+        StringBuilder pillars = new StringBuilder();
+        for (int i = 0; i < 2_001; i++) {
+            pillars.append(i == 0 ? "" : ",").append("[{\"x\":%d,\"y\":%d},{\"x\":%d,\"y\":%d.5}]"
+                    .formatted(i % 50, i / 50, i % 50, i / 50));
+        }
+        byte[] file = vtt(50, 50, 20, picture(), ",\"objects_line_of_sight\":[" + pillars + "]");
+
+        refused(file, "Importing it without its obstacles");
+        assertThat(importMap(file, new Options(false, false, null)).imported().obstacleWalls()).isZero();
+    }
+
+    /**
+     * A PC in a closed room 2 squares wide, and an NPC outside it, on a fogged map the players see. Without automatic
+     * recalculation the players see nothing new until the GM recalculates.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void theFogIsWorkedOutWithTheNewWalls_soNothingBehindThemIsSeen(boolean automatic) {
+        maps.setRevealed(gm, sessionId, mapId, new RevealMapCommand(true));
+        UUID pc = tokens.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.PC, "Alice", null, 140, 140,
+                "#ff0000", player.participantId(), null)).token().id();
+        tokens.setVision(gm, sessionId, mapId, new SetVisionCommand(pc, 6));
+        UUID inside = npc("Rat", 175, 140);
+        UUID outside = npc("Dragon", 350, 140);
+        maps.updateFogSettings(gm, sessionId, mapId, new FogSettings(true, automatic));
+        assertThat(seenByPlayer()).contains(pc, inside, outside);
+
+        importMap(vtt("""
+                ,"line_of_sight":[[{"x":1,"y":1},{"x":3,"y":1},{"x":3,"y":3},{"x":1,"y":3},{"x":1,"y":1}]]"""), ALL);
+
+        if (!automatic) {
+            assertThat(seenByPlayer()).contains(pc).doesNotContain(inside, outside);
+            wallCommands.recalculateFog(gm, sessionId, mapId);
+        }
+        assertThat(seenByPlayer()).contains(pc, inside).doesNotContain(outside);
+    }
+
+    private UUID npc(String name, double x, double y) {
+        UUID id = tokens.addToken(gm, sessionId, mapId,
+                new AddTokenCommand(TokenType.NPC, name, null, x, y, "#00ff00", null, null)).token().id();
+        tokens.setTokenRevealed(gm, sessionId, mapId, new RevealTokenCommand(id, true));
+        return id;
+    }
+
+    private List<UUID> seenByPlayer() {
+        AwaitFog.done(fog);
+        return sessions.snapshot(player, sessionId).maps().getFirst().tokens().stream().map(TokenDto::id).toList();
+    }
+
+    /** As maps are sold: the file in an archive with its pictures and a text. */
+    @Test
+    void aMapPackBecomesTheMap() throws IOException {
+        VttImportService.Result result = imports.importMap(gm, sessionId, mapId, "room-night.zip",
+                new ByteArrayInputStream(zip("room-night_grid.png", picture(), "room-night_gridless.png", picture(),
+                        "room-night.dd2vtt", vtt(ROOM), "README.txt", "hi".getBytes(StandardCharsets.UTF_8))), ALL);
+
+        assertThat(result.imported()).isEqualTo(new VttImported(3, 3, 2, 1));
+        assertThat(mapWalls()).hasSize(8);
+        assertThat(images.listBackgrounds(gm, sessionId)).singleElement()
+                .satisfies(image -> assertThat(image.name()).isEqualTo("room-night"));
+        assertThat(images.get(gm, sessionId, map().mapImageId()).getData()).isEqualTo(picture());
+    }
+
+    @Test
+    void anArchiveMayHoldOneMap_besidesOtherFilesAndWhatMacOsAdds() throws IOException {
+        importMap(zip("readme.txt", "hi".getBytes(StandardCharsets.UTF_8), "maps/Cave.UVTT", vtt(ROOM),
+                "__MACOSX/maps/._Cave.uvtt", new byte[]{1}), ALL);
+
+        assertThat(images.listByType(gm, sessionId, ImageType.BACKGROUND)).extracting("name").containsExactly("Cave");
+        refused(zip("a.dd2vtt", vtt(""), "b.df2vtt", vtt("")), "several maps");
+        refused(zip("a.png", picture()), "holds no .dd2vtt");
+    }
+
+    @Test
+    void aPictureLargerThanJacksonTakesAsAStringIsRead() {
+        byte[] large = Arrays.copyOf(picture(), 18 * 1024 * 1024);
+
+        importMap(vtt(10, 6, 100, large, ""), ALL);
+
+        assertThat(images.get(gm, sessionId, map().mapImageId()).getData()).hasSize(large.length);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            not json | is not a Universal VTT
+            [] | is not a Universal VTT
+            null | does not say how large
+            {"resolution":{"map_size":{"x":3}}} | does not say how large
+            {"resolution":{"map_size":{"x":3,"y":3}}} | holds no picture
+            {"resolution":{"map_size":{"x":3,"y":3}},"image":"AAAA"} | not a PNG
+            {"resolution":{"map_size":{"x":0,"y":3}},"image":"AAAA"} | 1 to 200 squares
+            {"resolution":{"map_size":{"x":3,"y":201}},"image":"AAAA"} | 1 to 200 squares
+            """)
+    void aFileThatCannotBeUsedIsRefused_sayingWhy(String file, String why) {
+        refused(file.getBytes(StandardCharsets.UTF_8), why);
+    }
+
+    @Test
+    void pointsWithoutAPlace_andPicturesTooCoarseOrTooLarge_areRefused() {
+        refused(vtt(",\"line_of_sight\":[[{\"x\":1},{\"x\":2,\"y\":2}]]"), "without a place");
+        refused(vtt(",\"line_of_sight\":[[{\"x\":1e9,\"y\":1},{\"x\":2,\"y\":2}]]"), "out of range");
+        refused(vtt(200, 6, 5, picture(), ""), "pixels per square");
+        refused(vtt(10, 6, 100, TestImages.pngOfSize(20_000, 600), ""), "at most 16384");
+    }
+
+    @Test
+    void onlyTheGmImports_onAMapOfTheCampaign_inAColorThatIsOne() {
+        assertThatThrownBy(() -> imports.importMap(player, sessionId, mapId, "a.dd2vtt",
+                new ByteArrayInputStream(vtt("")), ALL)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> imports.importMap(gm, sessionId, UUID.randomUUID(), "a.dd2vtt",
+                new ByteArrayInputStream(vtt("")), ALL)).hasMessageContaining("Map not found");
+        assertThatThrownBy(() -> importMap(vtt(""), new Options(true, false, "red")))
+                .hasMessageContaining("Wall color");
+    }
+
+    @Test
+    void theUploadAnswersWhatWasImported() throws IOException {
+        MockMultipartFile file = new MockMultipartFile("file", "room.dd2vtt", "application/json", vtt(ROOM));
+
+        assertThat(controller.importVtt(sessionId, mapId, file, true, false, "#123456", gm))
+                .isEqualTo(new VttImported(3, 3, 2, 1));
+        assertThat(mapWalls()).hasSize(8);
+    }
+}

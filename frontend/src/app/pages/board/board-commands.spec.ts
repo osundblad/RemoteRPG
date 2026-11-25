@@ -376,6 +376,23 @@ describe('BoardCommands', () => {
     expect(store.importObjects).toHaveBeenCalledWith(file, 15 * 70, 18 * 70, true);
   });
 
+  it('imports a Universal VTT file, and says why when it cannot', async () => {
+    const { commands, store } = setup();
+    const importVtt = vi.fn();
+    Object.assign(store, { importVtt });
+    const file = new File(['{}'], 'cave.dd2vtt');
+    const options = { obstacles: true, keepWalls: false, color: '#000000' };
+    const done = { walls: 1, obstacleWalls: 0, doors: 0, lights: 0 };
+
+    importVtt.mockResolvedValueOnce(done);
+    expect(await commands.importVtt('m1', file, options)).toEqual(done);
+    expect(importVtt).toHaveBeenCalledWith('m1', file, options);
+
+    importVtt.mockRejectedValueOnce(new Error('The file holds no picture'));
+    expect(await commands.importVtt('m1', file, options)).toBeNull();
+    expect(store.lastError()).toBe('Could not upload the map: The file holds no picture');
+  });
+
   describe('several objects', () => {
     const object = (id: string, fields: Partial<MapObject> = {}) =>
       ({ id, name: id, x: 0, y: 0, rotation: 0, locked: false, ...fields }) as MapObject;

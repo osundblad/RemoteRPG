@@ -30,6 +30,8 @@ import {
   SheetField,
   SheetLayoutSource,
   SheetLayouts,
+  VttImported,
+  VttImportOptions,
 } from './models';
 
 /** Where the browser is sent to start the Google sign-in (a server redirect, not an XHR). */
@@ -425,6 +427,25 @@ export class ApiService {
           ...(fromCorner ? { fromCorner: 'true' } : {}),
         },
       },
+    );
+  }
+
+  /**
+   * GM: makes the map what a Universal VTT file (dd2vtt, or a zip with one) holds: its picture, size, walls and doors.
+   * They arrive over the board's connection; the answer says how much there was.
+   */
+  importVtt(
+    sessionId: string,
+    mapId: string,
+    file: File,
+    options: VttImportOptions,
+  ): Observable<VttImported> {
+    const body = new FormData();
+    body.append('file', file);
+    return this.http.post<VttImported>(
+      `/api/sessions/${sessionId}/maps/${mapId}/vtt/import`,
+      body,
+      { params: { ...options } },
     );
   }
 

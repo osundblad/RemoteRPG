@@ -39,6 +39,8 @@ import {
   NewToken,
   Token,
   UpdateTokenCommand,
+  VttImported,
+  VttImportOptions,
   WallKind,
   WallSegment,
 } from '../../core/models';
@@ -564,6 +566,20 @@ export class BoardCommands {
       this.store.lastError.set(
         'Could not upload the map. Use a PNG, JPEG, GIF or WebP image under 100 MB.',
       );
+    }
+  }
+
+  /** Makes a map what a Universal VTT file holds; what that was, or null (with the reason shown) when it failed. */
+  async importVtt(
+    mapId: string,
+    file: File,
+    options: VttImportOptions,
+  ): Promise<VttImported | null> {
+    try {
+      return await this.mapCommands.importVtt(mapId, file, options);
+    } catch (e) {
+      this.store.lastError.set(uploadFailure('map', e));
+      return null;
     }
   }
 

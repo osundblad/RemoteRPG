@@ -1,12 +1,13 @@
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { BoardGrowth, ImageInfo, MapInfo } from '../../core/models';
+import { BoardGrowth, ImageInfo, MapInfo, Wall } from '../../core/models';
 import { DEFAULT_GRID_PALETTE, SettingsService } from '../../core/settings.service';
 import { Bounds } from '../board-growth';
 import { provideBoardActions, providedBoardActions } from '../../../testing/board-actions';
 import { chooseFile, clearImage, pickColor } from '../../../testing/dom-helpers';
 import { By } from '@angular/platform-browser';
 import { BackgroundDialog } from '../background-dialog';
+import { VttImportDialog } from '../vtt-import-dialog';
 import { MapPanel } from './map-panel';
 
 /** The slider inside the label that starts with the given text. */
@@ -717,6 +718,105 @@ describe('MapPanel', () => {
       fixture.detectChanges();
       const el: HTMLElement = fixture.nativeElement;
       expect(el.querySelector('.hint')?.textContent?.trim()).toBe('Image: Dungeon Entrance');
+    });
+  });
+
+  describe('dd2vtt import', () => {
+    const wall = { id: 'a', kind: 'WALL', x1: 0, y1: 0, x2: 70, y2: 0 } as Wall;
+    const options = { obstacles: true, keepWalls: false, color: '#000000' };
+
+    function choose(walls: Wall[] = []) {
+      const made = setup({ ...map(), walls } as MapInfo);
+      const input = made.el.querySelector(
+        'input[aria-label="Universal VTT file"]',
+      ) as HTMLInputElement;
+      const file = new File(['{}'], 'cave.dd2vtt');
+      Object.defineProperty(input, 'files', { value: [file], configurable: true });
+      Object.defineProperty(input, 'value', { value: 'cave.dd2vtt', writable: true });
+      input.dispatchEvent(new Event('change'));
+      made.fixture.detectChanges();
+      const dialog = () => made.fixture.debugElement.query(By.directive(VttImportDialog));
+      const confirm = async () => {
+        (dialog().componentInstance as VttImportDialog).confirmed.emit(options);
+        await made.fixture.whenStable();
+        made.fixture.detectChanges();
+      };
+      return { ...made, file, input, dialog, confirm };
+    }
+
+    it('asks how to import the file chosen, telling whether the map has walls', () => {
+      const { dialog, input } = choose([wall]);
+
+      expect(dialog().componentInstance.fileName()).toBe('cave.dd2vtt');
+      expect(dialog().componentInstance.hasWalls()).toBe(true);
+      expect(choose().dialog().componentInstance.hasWalls()).toBe(false);
+      expect(input.value).toBe(''); // so the same file can be chosen again
+      expect(providedBoardActions().importVtt).not.toHaveBeenCalled();
+    });
+
+    it('imports it on the map shown, and says what there was', async () => {
+      const { el, file, dialog, confirm } = choose();
+      providedBoardActions().importVtt.mockResolvedValue({
+        walls: 70,
+        obstacleWalls: 232,
+        doors: 1,
+        lights: 17,
+      });
+
+      await confirm();
+
+      expect(providedBoardActions().importVtt).toHaveBeenCalledWith('m1', file, options);
+      expect(dialog()).toBeNull();
+      expect(el.querySelector('[role=status]')?.textContent).toBe(
+        'Imported 302 walls (232 of obstacles) and 1 door. 17 lights were left out: boards have no lights.',
+      );
+      expect(buttonIn(el, 'Import dd2vtt').disabled).toBe(false);
+    });
+
+    it('cannot import another one meanwhile', async () => {
+      const { el, fixture, confirm } = choose();
+      let finish: (none: null) => void = () => undefined;
+      providedBoardActions().importVtt.mockReturnValue(new Promise((r) => (finish = r)));
+
+      await confirm();
+      expect(buttonIn(el, 'Importing').disabled).toBe(true);
+
+      finish(null);
+      await Promise.resolve();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(buttonIn(el, 'Import dd2vtt').disabled).toBe(false);
+      expect(el.querySelector('[role=status]')).toBeNull(); // it failed, which the board says
+    });
+
+    it('drops the question and the answer when another map is shown', async () => {
+      const { fixture, dialog } = choose();
+      fixture.componentRef.setInput('map', { ...map(), id: 'm2' });
+      fixture.detectChanges();
+      expect(dialog()).toBeNull();
+
+      const again = choose();
+      providedBoardActions().importVtt.mockResolvedValue({
+        walls: 1,
+        obstacleWalls: 0,
+        doors: 0,
+        lights: 0,
+      });
+      await again.confirm();
+      expect(again.el.querySelector('[role=status]')?.textContent).toBe(
+        'Imported 1 wall and 0 doors.',
+      );
+      again.fixture.componentRef.setInput('map', { ...map(), id: 'm2' });
+      again.fixture.detectChanges();
+      expect(again.el.querySelector('[role=status]')).toBeNull();
+    });
+
+    it('does nothing when the dialog is cancelled', () => {
+      const { fixture, dialog } = choose();
+      dialog().componentInstance.cancelled.emit();
+      fixture.detectChanges();
+      expect(dialog()).toBeNull();
+      expect(providedBoardActions().importVtt).not.toHaveBeenCalled();
     });
   });
 

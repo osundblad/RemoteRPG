@@ -108,6 +108,22 @@ describe('ApiService requests', () => {
     expect((corner.request.body as FormData).get('file')).toBe(file);
   });
 
+  it('imports a Universal VTT file onto a map, as the GM chose', () => {
+    const { api, http } = setup();
+    const file = new File(['{}'], 'cave.dd2vtt');
+
+    api
+      .importVtt('s1', 'm1', file, { obstacles: false, keepWalls: true, color: '#112233' })
+      .subscribe();
+
+    const { request } = http.expectOne((r) => r.url === '/api/sessions/s1/maps/m1/vtt/import');
+    expect(request.method).toBe('POST');
+    expect(['obstacles', 'keepWalls', 'color'].map((key) => request.params.get(key))).toEqual(
+      [false, true, '#112233'].map(String),
+    );
+    expect((request.body as FormData).get('file')).toBe(file);
+  });
+
   it('joins a campaign by its code, coming back with a key when there is one', () => {
     const { api, http } = setup();
 

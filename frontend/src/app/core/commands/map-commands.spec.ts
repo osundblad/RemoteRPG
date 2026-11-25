@@ -101,6 +101,17 @@ describe('MapCommands', () => {
     expect(api.setMapImage).toHaveBeenCalledWith('s1', 'm1', 'img-1', 1400, 1050);
   });
 
+  it('imports a Universal VTT file on the map it was chosen for', async () => {
+    const done = { walls: 1, obstacleWalls: 2, doors: 3, lights: 4 };
+    const api = { importVtt: vi.fn(() => of(done)) };
+    await boardSession({ api });
+    const file = new File(['{}'], 'cave.dd2vtt');
+    const options = { obstacles: true, keepWalls: false, color: '#000000' };
+
+    expect(await TestBed.inject(MapCommands).importVtt('m2', file, options)).toEqual(done);
+    expect(api.importVtt).toHaveBeenCalledWith('s1', 'm2', file, options);
+  });
+
   it('uses a picture the campaign has as the background, with the size it loads at, or clears it', async () => {
     const api = {
       imageUrl: (_s: string, id: string) => `/images/${id}`,

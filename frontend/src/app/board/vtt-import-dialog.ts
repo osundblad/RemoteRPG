@@ -1,0 +1,102 @@
+import { Component, inject, input, linkedSignal, output, signal } from '@angular/core';
+import { VttImportOptions } from '../core/models';
+import { SettingsService } from '../core/settings.service';
+import { checkedOf } from '../ui/dom-events';
+import { Modal } from '../ui/modal';
+import { ColorPicker } from './color-picker';
+
+/**
+ * Asks how to import a Universal VTT file (dd2vtt) before it replaces what is on the map: with or without its obstacles,
+ * in which color its walls are drawn, and whether the walls on the map go.
+ */
+@Component({
+  selector: 'app-vtt-import-dialog',
+  imports: [ColorPicker, Modal],
+  template: `
+    <app-modal heading="Import map" (cancelled)="cancelled.emit()">
+      <p class="file">{{ fileName() }}</p>
+      <label class="field check">
+        <input
+          type="checkbox"
+          name="obstacles"
+          [checked]="obstacles()"
+          (change)="obstacles.set(checkedOf($event))"
+        />
+        Obstacles block the view
+      </label>
+      <p class="hint">Pillars, furniture and the like become walls too.</p>
+      @if (hasWalls()) {
+        <label class="field check">
+          <input
+            type="checkbox"
+            name="removeWalls"
+            [checked]="removeWalls()"
+            (change)="removeWalls.set(checkedOf($event))"
+          />
+          Remove the walls on the map
+        </label>
+        <p class="hint">Doors and windows too; those of objects stay.</p>
+      }
+      <label class="field"
+        >Wall color
+        <app-color-picker
+          name="vttWallColor"
+          [color]="color()"
+          [swatches]="settings.wallPaletteColors()"
+          (colorChange)="color.set($event)"
+        />
+      </label>
+      <p class="hint">
+        The board takes the size of the imported map, and its fog of war starts over.
+        @if (hasPicture()) {
+          The map's current picture is replaced, but stays among the campaign's backgrounds.
+        }
+        Tokens, objects, drawings and notes stay where they are. This cannot be undone.
+      </p>
+      <div class="buttons">
+        <button type="button" (click)="cancelled.emit()">Cancel</button>
+        <button type="button" class="primary" (click)="confirm()">Import</button>
+      </div>
+    </app-modal>
+  `,
+  styles: `
+    .file {
+      margin: 0 0 var(--space-sm);
+      overflow-wrap: anywhere;
+    }
+    .hint {
+      margin: 0 0 var(--space-sm);
+    }
+    .buttons {
+      display: flex;
+      justify-content: flex-end;
+      gap: var(--space-sm);
+      margin-top: var(--space-md);
+    }
+  `,
+})
+export class VttImportDialog {
+  protected readonly settings = inject(SettingsService);
+
+  readonly fileName = input.required<string>();
+  /** Whether the map has a picture, which the file's replaces. */
+  readonly hasPicture = input(false);
+  /** Whether the map has walls, doors or windows. */
+  readonly hasWalls = input(false);
+
+  readonly confirmed = output<VttImportOptions>();
+  readonly cancelled = output<void>();
+
+  protected readonly obstacles = signal(true);
+  protected readonly removeWalls = signal(true);
+  protected readonly color = linkedSignal(() => this.settings.wallPaletteColors()[0]);
+  protected readonly checkedOf = checkedOf;
+
+  protected confirm(): void {
+    this.confirmed.emit({
+      obstacles: this.obstacles(),
+      keepWalls: !this.removeWalls(),
+      color: this.color(),
+    });
+  }
+}

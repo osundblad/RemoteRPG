@@ -54,6 +54,7 @@ import se.eris.rrpg.remoterpg.dto.SessionNameDto;
 import se.eris.rrpg.remoterpg.dto.SetMapRequest;
 import se.eris.rrpg.remoterpg.dto.UpdateCampaignStatesRequest;
 import se.eris.rrpg.remoterpg.dto.HitPointsDto;
+import se.eris.rrpg.remoterpg.dto.VttImported;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.security.Principals;
 import se.eris.rrpg.remoterpg.security.SessionLogin;
@@ -72,6 +73,7 @@ import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.SheetLayouts;
 import se.eris.rrpg.remoterpg.service.Users;
 import se.eris.rrpg.remoterpg.service.Thumbnails;
+import se.eris.rrpg.remoterpg.service.VttImportService;
 import se.eris.rrpg.remoterpg.ws.BoardEventPublisher;
 import se.eris.rrpg.remoterpg.ws.ConnectionCheck;
 import se.eris.rrpg.remoterpg.ws.ParticipantSockets;
@@ -108,6 +110,7 @@ public class SessionController {
     private final UserAccess users;
     private final Users userService;
     private final ObjectImportService objectImports;
+    private final VttImportService vttImports;
     private final LibraryService library;
     private final ParticipantSockets sockets;
     private final ConnectionCheck connections;
@@ -119,12 +122,13 @@ public class SessionController {
                              CharacterSheets characterSheets, CampaignSkills campaignSkills,
                              CampaignGears campaignGears, GeneratorOwner owners, JoinThrottle joinThrottle,
                              UserAccess users, Users userService, ObjectImportService objectImports,
-                             LibraryService library, ParticipantSockets sockets, ConnectionCheck connections,
+                             VttImportService vttImports, LibraryService library, ParticipantSockets sockets, ConnectionCheck connections,
                              SheetLayouts sheetLayouts) {
         this.sheetLayouts = sheetLayouts;
         this.sockets = sockets;
         this.connections = connections;
         this.objectImports = objectImports;
+        this.vttImports = vttImports;
         this.library = library;
         this.owners = owners;
         this.users = users;
@@ -553,6 +557,29 @@ public class SessionController {
         events.forEach(event -> publisher.publish(sessionId, event));
         // The walls that come with the objects have events of their own.
         return Map.of("added", (int) events.stream().filter(e -> e.type() == EventType.OBJECT_ADDED).count());
+    }
+
+    /**
+     * GM only: makes the map what a Universal VTT file ({@code .dd2vtt}, or a ZIP archive with one in it) holds: its
+     * picture, board size, walls and doors, the walls drawn in {@code color}. {@code obstacles} says whether what blocks
+     * the view without being a wall (pillars, furniture) becomes walls too, and {@code keepWalls} whether the walls
+     * already on the map stay. Returns what was added; everybody gets it as they would changes made on the board.
+     */
+    @PostMapping(value = "/sessions/{sessionId}/maps/{mapId}/vtt/import",
+            consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public VttImported importVtt(@PathVariable UUID sessionId, @PathVariable UUID mapId,
+                                 @RequestParam("file") MultipartFile file,
+                                 @RequestParam(value = "obstacles", defaultValue = "true") boolean obstacles,
+                                 @RequestParam(value = "keepWalls", defaultValue = "false") boolean keepWalls,
+                                 @RequestParam(value = "color", required = false) String color,
+                                 Principal principal) throws IOException {
+        VttImportService.Result result;
+        try (InputStream in = file.getInputStream()) {
+            result = vttImports.importMap(Principals.from(principal), sessionId, mapId, file.getOriginalFilename(), in,
+                    new VttImportService.Options(obstacles, keepWalls, color));
+        }
+        result.events().forEach(event -> publisher.publish(sessionId, event));
+        return result.imported();
     }
 
     /**

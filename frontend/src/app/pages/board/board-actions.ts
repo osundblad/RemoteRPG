@@ -27,6 +27,8 @@ import {
   SheetInput,
   Token,
   UpdateObjectCommand,
+  VttImported,
+  VttImportOptions,
 } from '../../core/models';
 import { BoardCommands } from './board-commands';
 import { BoardSelection } from './board-selection';
@@ -110,6 +112,11 @@ export class BoardActions {
   /** A picture file for the shown map's background. */
   uploadMap(file: File): Promise<void> {
     return this.commands.uploadMap(file);
+  }
+
+  /** Makes a map what a Universal VTT file (dd2vtt) holds; null when that failed, which the board says. */
+  importVtt(mapId: string, file: File, options: VttImportOptions): Promise<VttImported | null> {
+    return this.commands.importVtt(mapId, file, options);
   }
 
   /** An existing background image chosen from the search, to reuse as the shown map's background. */

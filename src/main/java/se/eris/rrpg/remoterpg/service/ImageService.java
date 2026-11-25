@@ -208,7 +208,7 @@ public class ImageService {
     }
 
     /** macOS resource forks ({@code __MACOSX/}) and dot files such as {@code .DS_Store} are not part of a library. */
-    private static boolean isHidden(String path) {
+    static boolean isHidden(String path) {
         return Arrays.stream(path.split("/")).anyMatch(part -> part.startsWith(".") || part.equals("__MACOSX"));
     }
 

@@ -56,6 +56,7 @@ export function boardActionsDouble(): BoardActionsDouble {
     transferOwnership: vi.fn(),
     updateSettings: vi.fn(),
     uploadMap: vi.fn(done),
+    importVtt: vi.fn(async () => null),
     chooseBackground: vi.fn(done),
     clearBackground: vi.fn(done),
     setBackgroundColor: vi.fn(),

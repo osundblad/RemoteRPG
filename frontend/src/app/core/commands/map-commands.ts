@@ -2,7 +2,7 @@ import { inject, Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { ApiService } from '../api.service';
 import { withMapOrder } from '../board-state';
-import { BoardGrowth, PlacementArea } from '../models';
+import { BoardGrowth, PlacementArea, VttImported, VttImportOptions } from '../models';
 import { BoardStore } from '../board.store';
 import { CampaignImages } from './campaign-images';
 
@@ -100,6 +100,11 @@ export class MapCommands {
     const mapId = this.store.requireMapId();
     const { width, height } = await imageSizeFromUrl(this.store.imageUrl(imageId));
     await firstValueFrom(this.api.setMapImage(sessionId, mapId, imageId, width, height));
+  }
+
+  /** Makes a map what a Universal VTT file (dd2vtt, or a zip with one) holds, and says how much there was. */
+  importVtt(mapId: string, file: File, options: VttImportOptions): Promise<VttImported> {
+    return firstValueFrom(this.api.importVtt(this.store.requireSessionId(), mapId, file, options));
   }
 
   /** Removes the shown map's background picture; the board keeps its size. */

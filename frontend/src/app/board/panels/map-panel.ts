@@ -1,11 +1,12 @@
 import { Component, computed, effect, inject, input, linkedSignal, signal } from '@angular/core';
-import { MapInfo } from '../../core/models';
+import { MapInfo, MapState, VttImported, VttImportOptions } from '../../core/models';
 import { SettingsService } from '../../core/settings.service';
 import { BoardActions } from '../../pages/board/board-actions';
 import { Anchor, growthForAnchor, changesSize, growthToFit, SQUARE_PX } from '../board-growth';
 import { BackgroundDialog } from '../background-dialog';
 import { ColorPicker } from '../color-picker';
 import { ImageColorSelector } from '../image-color-selector';
+import { VttImportDialog } from '../vtt-import-dialog';
 import { Icon } from '../../ui/icon';
 import { checkedOf, numberOf } from '../../ui/dom-events';
 
@@ -22,7 +23,7 @@ export const MIN_OPACITY_PERCENT = 5;
 /** The background picture and the size (in squares) of the map being shown. */
 @Component({
   selector: 'app-map-panel',
-  imports: [BackgroundDialog, ColorPicker, Icon, ImageColorSelector],
+  imports: [BackgroundDialog, ColorPicker, Icon, ImageColorSelector, VttImportDialog],
   template: `
     <fieldset>
       <legend>Background</legend>
@@ -60,6 +61,34 @@ export const MIN_OPACITY_PERCENT = 5;
           (generated)="generating.set(false); actions.uploadMap($event)"
           (cancelled)="generating.set(false)"
         />
+      }
+      <button
+        type="button"
+        title="A map from Dungeondraft or another map maker in the Universal VTT format (.dd2vtt, .df2vtt, .uvtt, or a zip with one): its picture, size, walls and doors"
+        [disabled]="!map() || importing()"
+        (click)="vttFile.click()"
+      >
+        {{ importing() ? 'Importing...' : 'Import dd2vtt...' }}
+      </button>
+      <input
+        #vttFile
+        type="file"
+        hidden
+        accept=".dd2vtt,.df2vtt,.uvtt,.zip,application/zip"
+        aria-label="Universal VTT file"
+        (change)="onVttFile($event)"
+      />
+      @if (toImport(); as chosen) {
+        <app-vtt-import-dialog
+          [fileName]="chosen.file.name"
+          [hasPicture]="!!map()?.mapImageId"
+          [hasWalls]="!!map()?.walls?.length"
+          (confirmed)="importVtt(chosen, $event)"
+          (cancelled)="toImport.set(null)"
+        />
+      }
+      @if (imported(); as done) {
+        <p class="hint" role="status">{{ done }}</p>
       }
       <!-- Lining the picture up with the grid: only there once the map has a picture. -->
       @if (map()?.mapImageId) {
@@ -374,7 +403,7 @@ export const MIN_OPACITY_PERCENT = 5;
 export class MapPanel {
   protected readonly settings = inject(SettingsService);
   /** The map being shown. */
-  readonly map = input<MapInfo | null>(null);
+  readonly map = input<(MapInfo & Partial<Pick<MapState, 'walls'>>) | null>(null);
   /**
    * Changes the map's picture, grid and size (whole squares added on each side; negative numbers, from Fit to content,
    * remove squares), searches the background images, and reads the picture's natural size and the area covered by
@@ -384,6 +413,19 @@ export class MapPanel {
 
   /** Whether the dialog that generates a background is open. */
   protected readonly generating = signal(false);
+
+  /** A Universal VTT file chosen to import, and the map it was chosen for, while the dialog asks how. */
+  protected readonly toImport = linkedSignal<string | undefined, VttChoice | null>({
+    source: () => this.map()?.id,
+    computation: () => null,
+  });
+  /** A file is being imported. */
+  protected readonly importing = signal(false);
+  /** What was imported last, until another map is shown. */
+  protected readonly imported = linkedSignal<string | undefined, string | null>({
+    source: () => this.map()?.id,
+    computation: () => null,
+  });
 
   protected readonly gridOn = computed(() => this.map()?.showGrid ?? true);
   protected readonly minOpacity = MIN_OPACITY_PERCENT;
@@ -474,6 +516,31 @@ export class MapPanel {
       (columns !== this.currentColumns() || rows !== this.currentRows())
     );
   });
+
+  protected onVttFile(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    // Cleared, so choosing the same file again asks again.
+    input.value = '';
+    const mapId = this.map()?.id;
+    if (file && mapId) {
+      this.toImport.set({ file, mapId });
+    }
+  }
+
+  protected async importVtt({ file, mapId }: VttChoice, options: VttImportOptions): Promise<void> {
+    this.toImport.set(null);
+    this.imported.set(null);
+    this.importing.set(true);
+    try {
+      const done = await this.actions.importVtt(mapId, file, options);
+      if (done && this.map()?.id === mapId) {
+        this.imported.set(importedText(done));
+      }
+    } finally {
+      this.importing.set(false);
+    }
+  }
 
   protected isAnchor(cell: AnchorCell): boolean {
     const anchor = this.anchor();
@@ -623,6 +690,22 @@ export class MapPanel {
     this.fitMessage.set(null);
     this.actions.growMap(growth);
   }
+}
+
+/** A Universal VTT file and the map to import it on. */
+interface VttChoice {
+  file: File;
+  mapId: string;
+}
+
+/** What was imported, in words: "Imported 70 walls and 8 doors. 17 lights were left out: boards have no lights." */
+function importedText({ walls, obstacleWalls, doors, lights }: VttImported): string {
+  const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
+  const obstacles = obstacleWalls ? ` (${obstacleWalls} of obstacles)` : '';
+  const all = `Imported ${count(walls + obstacleWalls, 'wall')}${obstacles} and ${count(doors, 'door')}.`;
+  return lights
+    ? `${all} ${count(lights, 'light')} ${lights === 1 ? 'was' : 'were'} left out: boards have no lights.`
+    : all;
 }
 
 interface AnchorCell extends Anchor {

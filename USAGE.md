@@ -691,6 +691,15 @@ A campaign has one or more maps, shown as **tabs** along the top of the board:
   draws the same settings differently. The picture is one continuous texture with no seams or repeats, made at the
   board's own scale, so it fits the grid as it is. **Generate** makes it the map's picture (replacing the current
   one) and keeps it among the campaign's backgrounds. A big map takes a few seconds.
+- **Importing a map (dd2vtt):** **Import dd2vtt...** in the **Background** group (GM only) reads a map in the
+  Universal VTT format, as Dungeondraft and other map makers export it (`.dd2vtt`, `.df2vtt` or `.uvtt`, up to 100 MB),
+  or a zip with one such file in it. The shown map gets its picture, scaled to fit the grid, its board size, its walls
+  and its doors (open or closed as in the file). A dialog asks first whether **obstacles** (pillars, furniture) become
+  walls too, whether the walls on the map go (those of objects stay), and which **wall color** to use. Lines with very
+  many points, such as the walls of caves, are simplified a little where the map would get more than 2000 walls. Lights
+  are left out, as boards have none. Tokens, objects, drawings and notes stay where they are; to keep the map as it is,
+  add a new one with **+** and import there. It restarts the fog exploration: with **Auto update** the
+  players see what the PCs see, otherwise nothing until the GM presses **Update FoW**. It cannot be undone.
 - **Grid:** the **Grid** group under **Map** holds the **Overlay grid** checkbox, **Grid opacity** and **Grid color**. They are
   greyed out while Overlay grid is unticked. The **Overlay grid** checkbox (GM only) shows or hides the square grid over the picture, for the
   GM and the players, per map. It is on by default. Hide it when the picture already has its own grid. **Grid color**

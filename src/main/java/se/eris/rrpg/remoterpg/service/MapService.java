@@ -257,16 +257,21 @@ public class MapService {
             throw Errors.badRequest("Map size must be between 100 and " + MAX_WORLD_SIZE + " pixels");
         }
         FogContext before = fog.lockedContext(mapId);
+        becomePicture(map, imageId, 1.0, width, height); // a new picture starts at its natural size
+        fog.onWorldSizeChanged(map, before);
+        return BoardEvent.mapUpdated(MapDto.from(map));
+    }
+
+    /** Makes the picture, drawn at {@code scale}, the map's background, and the board {@code width} by {@code height}. */
+    static void becomePicture(GameMap map, UUID imageId, double scale, int width, int height) {
         map.setMapImageId(imageId);
-        map.setImageScale(1.0); // a new picture starts at its natural size and place
+        map.setImageScale(scale);
         map.setImageOffsetX(0);
         map.setImageOffsetY(0);
         map.setOriginX(0); // the board becomes the picture again
         map.setOriginY(0);
         map.setWorldWidth(width);
         map.setWorldHeight(height);
-        fog.onWorldSizeChanged(map, before);
-        return BoardEvent.mapUpdated(MapDto.from(map));
     }
 
     /** Removes the background image. The board keeps its size, so nothing on it moves. */

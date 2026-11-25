@@ -16,6 +16,12 @@ final class Zips {
     private Zips() {
     }
 
+    /** Whether {@code data} starts as a ZIP archive does. */
+    static boolean isZip(byte[] data) {
+        byte[] head = Arrays.copyOf(data, 4);
+        return Arrays.stream(SIGNATURES).anyMatch(signature -> Arrays.equals(head, signature));
+    }
+
     /**
      * The archive {@code in} holds, read from its first byte; a {@link ZipException} when it does not start as a ZIP
      * archive does. {@link ZipInputStream} itself reads anything else, such as a picture, as an archive without files,
