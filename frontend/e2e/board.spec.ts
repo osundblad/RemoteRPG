@@ -1097,8 +1097,10 @@ test('a player edits the name, description and color of the token they control',
   await gm.locator('app-object-panel').getByRole('button', { name: 'Add to board' }).click();
   await gm.getByRole('button', { name: 'Select Chest' }).hover();
   await gm.getByRole('button', { name: 'Edit Chest' }).click();
-  await gm.locator('app-object-panel').getByLabel('Description').fill('Locked tight');
-  await gm.locator('app-object-panel').getByLabel('Description').blur();
+  // In the editor: until it opens, the form for new objects is still there, with a description of its own.
+  const chestDescription = gm.locator('app-object-editor').getByLabel('Description');
+  await chestDescription.fill('Locked tight');
+  await chestDescription.blur();
   await gm.getByRole('button', { name: 'Reveal Chest' }).click();
   await gm.locator('app-object-panel').getByRole('button', { name: 'Done' }).click();
   await show(player, 'Objects');

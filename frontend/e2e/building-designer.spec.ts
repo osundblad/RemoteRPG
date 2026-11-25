@@ -42,7 +42,9 @@ test('a building designed with two rooms comes out with its inner wall and door 
   await page.getByRole('button', { name: 'Floor', exact: true }).click();
   await page.getByLabel('Floor for rooms').selectOption('c');
   await clickAt(18, 14);
-  await expect(page.locator('.picture .hint')).toContainText('4 × 3 squares, 2 rooms');
+  await expect(
+    page.locator('.picture .hint').filter({ hasText: '4 × 3 squares, 2 rooms' }),
+  ).toBeVisible();
 
   await page.getByRole('button', { name: 'Add to the set' }).click();
   const downloading = page.waitForEvent('download');
