@@ -274,12 +274,12 @@ describe('TokenList', () => {
     expect(centered).toEqual([orc]);
   });
 
-  it('centers the map on any token without picking it', () => {
+  it('only picks a token clicked once, and has no button for centering the map on it', () => {
     const orc = token('1', 'Orc', 'NPC');
-    const { button, picked, centered } = setup([orc]);
-    button('Center map on Orc')!.click();
-    expect(centered).toEqual([orc]);
-    expect(picked).toEqual([]);
+    const { button, centered } = setup([orc], { isGm: true });
+    button('Select Orc')!.click();
+    expect(centered).toEqual([]);
+    expect(button('Center map on Orc')).toBeNull();
   });
 
   it('lets the GM reveal and hide NPCs, and dims the hidden ones', () => {
@@ -301,6 +301,18 @@ describe('TokenList', () => {
     const player = setup(tokens, { isGm: false });
     expect(player.button('Hide Rat')).toBeNull();
     expect(player.root.querySelector('.row.unrevealed')).toBeNull();
+  });
+
+  it('keeps edit and delete in the group that shows on a hovered row, and the rest always in view', () => {
+    const gm = setup([token('1', 'Orc', 'NPC')], { isGm: true, canRemove: () => true });
+    expect(gm.button('Edit Orc')!.closest('.extra')).not.toBeNull();
+    expect(gm.button('Delete Orc')!.closest('.extra')).not.toBeNull();
+    expect(gm.button('Hide Orc')!.closest('.extra')).toBeNull();
+
+    // A row with neither has no such group.
+    expect(
+      setup([token('1', 'Orc', 'NPC')], { isGm: false }).root.querySelector('.extra'),
+    ).toBeNull();
   });
 
   it('offers delete for the tokens the viewer may remove', () => {

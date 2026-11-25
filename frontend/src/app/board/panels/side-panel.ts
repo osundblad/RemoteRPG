@@ -24,6 +24,7 @@ import {
   NewTokenMode,
   TokenType,
 } from '../../core/models';
+import { mayRemoveToken } from '../../core/token-rules';
 import { BoardActions } from '../../pages/board/board-actions';
 import { AddTokenPanel, NewTokenStart } from './add-token-panel';
 import { Icon } from '../../ui/icon';
@@ -546,12 +547,10 @@ export class SidePanel {
     return this.isGm() || token.ownerParticipantId === this.me()?.participantId;
   });
 
-  /** The GM removes any token; a player only one they own, and only while players may add tokens. */
   protected readonly canRemove = computed(() => {
-    const isGm = this.isGm();
-    const selfId = this.me()?.participantId;
+    const me = this.me();
     const playersAddTokens = this.board()?.settings.playersAddTokens ?? false;
-    return (token: Token) => isGm || (playersAddTokens && token.ownerParticipantId === selfId);
+    return (token: Token) => mayRemoveToken(token, me, playersAddTokens);
   });
 }
 

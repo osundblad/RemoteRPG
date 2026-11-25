@@ -31,12 +31,12 @@ export type { ObjectPictureFile } from './object/object-editor';
 export type { NewObject } from './object/new-object-form';
 
 /**
- * The objects on the shown map; hovering a row shows the object's description, and the selected object's description
- * is shown below the list. The GM also gets a form for placing a new object and, from a row's edit button, the editor
- * of an object (name, description, picture, shape and size, rotation, whether players may move and turn it, whether
- * they can see it and whether it blocks the PCs' view). The list is the stacking order: objects higher up are drawn
- * on top, and the GM restacks them by dragging a row's grip (or with Alt+Up/Down on it). Players, with
- * {@link readOnly}, only see the objects revealed to them.
+ * The objects on the shown map; hovering a row shows the object's description, clicking it selects the object, whose
+ * description is shown below the list, and double-clicking it also centers the map on it. The GM also gets a form for
+ * placing a new object and, from a row's edit button, the editor of an object (name, description, picture, shape and
+ * size, rotation, whether players may move and turn it, whether they can see it and whether it blocks the PCs' view).
+ * The list is the stacking order: objects higher up are drawn on top, and the GM restacks them by dragging a row's grip
+ * (or with Alt+Up/Down on it). Players, with {@link readOnly}, only see the objects revealed to them.
  */
 @Component({
   selector: 'app-object-panel',
@@ -126,6 +126,28 @@ export type { NewObject } from './object/new-object-form';
               <span class="name">{{ o.name }}</span>
             </button>
             @if (!readOnly()) {
+              <span class="extra">
+                <button
+                  type="button"
+                  class="action"
+                  [class.active]="o.id === editingId()"
+                  [attr.aria-label]="'Edit ' + o.name"
+                  [attr.aria-pressed]="o.id === editingId()"
+                  title="Edit the name, description and look"
+                  (click)="editRequested.emit(o)"
+                >
+                  <app-icon name="edit" [size]="14" />
+                </button>
+                <button
+                  type="button"
+                  class="action trash"
+                  [attr.aria-label]="'Delete ' + targetsName(o)"
+                  title="Delete the object. Ctrl+Delete (Cmd+Delete on a Mac) deletes those selected."
+                  (click)="actions.removeObjects(targets(o))"
+                >
+                  <app-icon name="trash" [size]="14" />
+                </button>
+              </span>
               <button
                 type="button"
                 class="action"
@@ -165,37 +187,6 @@ export type { NewObject } from './object/new-object-form';
                   <app-icon [name]="light.lit ? 'light-on' : 'light-off'" [size]="14" />
                 </button>
               }
-              <button
-                type="button"
-                class="action"
-                [class.active]="o.id === editingId()"
-                [attr.aria-label]="'Edit ' + o.name"
-                [attr.aria-pressed]="o.id === editingId()"
-                title="Edit the name, description and look"
-                (click)="editRequested.emit(o)"
-              >
-                <app-icon name="edit" [size]="14" />
-              </button>
-            }
-            <button
-              type="button"
-              class="action"
-              [attr.aria-label]="'Center map on ' + o.name"
-              title="Center the map on it"
-              (click)="actions.centerObject(o)"
-            >
-              <app-icon name="locate" [size]="14" />
-            </button>
-            @if (!readOnly()) {
-              <button
-                type="button"
-                class="action trash"
-                [attr.aria-label]="'Delete ' + targetsName(o)"
-                title="Delete the object"
-                (click)="actions.removeObjects(targets(o))"
-              >
-                <app-icon name="trash" [size]="14" />
-              </button>
             }
           </div>
         }

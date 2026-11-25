@@ -34,6 +34,9 @@ describe('BoardShortcuts', () => {
       editingAreas: signal(false),
       setEditingAreas: vi.fn(),
       lockObjects: vi.fn(),
+      mayRemoveToken: vi.fn(() => true),
+      removeToken: vi.fn(),
+      removeObjects: vi.fn(),
     };
     const undo = { undoLast: vi.fn(() => true) };
     TestBed.configureTestingModule({
@@ -80,6 +83,77 @@ describe('BoardShortcuts', () => {
     const cmdZ = key('keydown', { key: 'Z', metaKey: true });
     shortcuts.onKeydown(cmdZ);
     expect(cmdZ.defaultPrevented).toBe(false);
+  });
+
+  describe('Ctrl+Delete', () => {
+    const presses = [
+      { key: 'Delete', ctrlKey: true },
+      { key: 'Delete', metaKey: true },
+      { key: 'Backspace', metaKey: true }, // the delete key of a Mac
+    ];
+    const orc = { id: 'orc' } as Token;
+
+    it.each(presses)('deletes the selected token (%o)', (press) => {
+      const { shortcuts, selection, commands } = setup();
+      selection.selectedToken.set(orc);
+      const event = key('keydown', press);
+      shortcuts.onKeydown(event);
+      expect(commands.removeToken).toHaveBeenCalledExactlyOnceWith('orc');
+      expect(commands.removeObjects).not.toHaveBeenCalled();
+      expect(event.defaultPrevented).toBe(true);
+    });
+
+    it.each(presses)('deletes every selected object (%o)', (press) => {
+      const { shortcuts, selection, commands } = setup();
+      const objects = [mapObject({ id: 'chest' }), mapObject({ id: 'rug' })];
+      selection.selectedObjects.set(objects);
+      const event = key('keydown', press);
+      shortcuts.onKeydown(event);
+      expect(commands.removeObjects).toHaveBeenCalledExactlyOnceWith(objects);
+      expect(event.defaultPrevented).toBe(true);
+    });
+
+    it('leaves what the viewer may not delete, and the key to the browser', () => {
+      const { shortcuts, selection, commands } = setup({ seesAsGm: false });
+      commands.mayRemoveToken.mockReturnValue(false);
+      selection.selectedToken.set(orc);
+      const onToken = key('keydown', presses[0]);
+      shortcuts.onKeydown(onToken);
+      selection.selectedToken.set(null);
+      selection.selectedObjects.set([mapObject({ id: 'chest' })]);
+      const onObject = key('keydown', presses[0]);
+      shortcuts.onKeydown(onObject);
+      selection.selectedObjects.set([]);
+      shortcuts.onKeydown(key('keydown', presses[0]));
+
+      expect(commands.removeToken).not.toHaveBeenCalled();
+      expect(commands.removeObjects).not.toHaveBeenCalled();
+      expect(onToken.defaultPrevented || onObject.defaultPrevented).toBe(false);
+    });
+
+    it.each([
+      { key: 'Delete' },
+      { key: 'Backspace' },
+      { key: 'Delete', ctrlKey: true, shiftKey: true },
+      { key: 'Delete', ctrlKey: true, altKey: true },
+      { key: 'Delete', ctrlKey: true, repeat: true },
+    ])('deletes nothing on %o', (press) => {
+      const { shortcuts, selection, commands } = setup();
+      selection.selectedToken.set(orc);
+      shortcuts.onKeydown(key('keydown', press));
+      expect(commands.removeToken).not.toHaveBeenCalled();
+    });
+
+    it('deletes nothing while typing, or while something is dragged', () => {
+      const { shortcuts, selection, commands, canvas } = setup();
+      selection.selectedToken.set(orc);
+      const typed = key('keydown', presses[0]);
+      Object.defineProperty(typed, 'target', { value: document.createElement('textarea') });
+      shortcuts.onKeydown(typed);
+      canvas.isBusy.mockReturnValue(true);
+      shortcuts.onKeydown(key('keydown', presses[0]));
+      expect(commands.removeToken).not.toHaveBeenCalled();
+    });
   });
 
   it('ends a wall chain with Escape first, and then editing the placement areas', () => {

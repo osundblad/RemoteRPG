@@ -38,13 +38,13 @@ let nextListId = 0;
 
 /**
  * The tokens on the shown map, PCs first, then NPCs, each group sorted by name. Hovering a row shows the token's
- * description and who controls it; clicking it selects the token. The buttons at the end of the row activate vision
- * of a PC without it (GM, under fog of war), reveal or hide an NPC (GM), open the editor (GM, or the player
- * controlling the PC), center the map on it and delete it. Players only get the
- * NPCs the GM revealed (and, with fog of war, those in sight). The New PC and New NPC buttons open the add form with
- * that type; Copy from map (GM) opens copying tokens from other maps. The button of the open form stays pressed.
- * While the map tracks turns, a turn bar heads the list (counter, and for the GM arrows to correct it and New turn),
- * and each row the viewer may mark gets a button for whether the token has acted this turn. While the map tracks
+ * description and who controls it; clicking it selects the token, and double-clicking it also centers the map on it.
+ * The buttons at the end of the row activate vision of a PC without it (GM, under fog of war) and reveal or hide an NPC
+ * (GM); those that open the editor (GM, or the player controlling the PC) and delete it show on a hovered row. Players
+ * only get the NPCs the GM revealed (and, with fog of war, those in sight). The New PC and New NPC buttons open the add
+ * form with that type; Copy from map (GM) opens copying tokens from other maps. The button of the open form stays
+ * pressed. While the map tracks turns, a turn bar heads the list (counter, and for the GM arrows to correct it and New
+ * turn), and each row the viewer may mark gets a button for whether the token has acted this turn. While the map tracks
  * states, the states a token is in follow its name as small icons; hovering them lists the states. The stat/skill
  * search below the turn bar completes stat and skill names; when one is left, its value replaces the swatch of each
  * PC/NPC whose sheet has it and the viewer may see (the GM all, a player their own PCs). While the campaign tracks
@@ -247,6 +247,34 @@ let nextListId = 0;
                         </span>
                       }
                     </button>
+                    @if (canEdit(t) || canRemove()(t)) {
+                      <span class="extra">
+                        @if (canEdit(t)) {
+                          <button
+                            type="button"
+                            class="action"
+                            [class.active]="t.id === editingId()"
+                            [attr.aria-label]="'Edit ' + t.label"
+                            [attr.aria-pressed]="t.id === editingId()"
+                            title="Edit the name and look"
+                            (click)="editRequested.emit(t)"
+                          >
+                            <app-icon name="edit" [size]="14" />
+                          </button>
+                        }
+                        @if (canRemove()(t)) {
+                          <button
+                            type="button"
+                            class="action trash"
+                            [attr.aria-label]="'Delete ' + t.label"
+                            title="Delete the token. Ctrl+Delete (Cmd+Delete on a Mac) deletes the selected one."
+                            (click)="actions.removeToken(t.id)"
+                          >
+                            <app-icon name="trash" [size]="14" />
+                          </button>
+                        }
+                      </span>
+                    }
                     @if (experienceSkill(t); as skill) {
                       @let xp = experienceStepNames(skill.name, isGm(), t.label);
                       <app-stepper
@@ -304,39 +332,6 @@ let nextListId = 0;
                         (click)="actions.setTokenRevealed(t.id, !t.revealed)"
                       >
                         <app-icon [name]="t.revealed ? 'eye' : 'eye-off'" [size]="14" />
-                      </button>
-                    }
-                    @if (canEdit(t)) {
-                      <button
-                        type="button"
-                        class="action"
-                        [class.active]="t.id === editingId()"
-                        [attr.aria-label]="'Edit ' + t.label"
-                        [attr.aria-pressed]="t.id === editingId()"
-                        title="Edit the name and look"
-                        (click)="editRequested.emit(t)"
-                      >
-                        <app-icon name="edit" [size]="14" />
-                      </button>
-                    }
-                    <button
-                      type="button"
-                      class="action"
-                      [attr.aria-label]="'Center map on ' + t.label"
-                      title="Center the map on it"
-                      (click)="actions.centerToken(t)"
-                    >
-                      <app-icon name="locate" [size]="14" />
-                    </button>
-                    @if (canRemove()(t)) {
-                      <button
-                        type="button"
-                        class="action trash"
-                        [attr.aria-label]="'Delete ' + t.label"
-                        title="Delete the token"
-                        (click)="actions.removeToken(t.id)"
-                      >
-                        <app-icon name="trash" [size]="14" />
                       </button>
                     }
                   </div>
@@ -458,13 +453,13 @@ let nextListId = 0;
         display: flex;
         flex-direction: column;
       }
-      /* Centred over the eye buttons, which are followed by the edit, center and delete buttons in a GM's rows. */
+      /* Centred over the eye buttons, the last in a GM's rows of NPCs. */
       .reveal-filter {
-        --action: calc(14px + 0.4rem + 2px);
+        --action: calc(14px + 2 * var(--space-xs) + 2px);
         display: inline-flex;
         justify-content: center;
         width: var(--action);
-        margin-right: calc(3 * var(--action) + 3 * 0.1rem + 0.2rem + 1px);
+        margin-right: 1px;
       }
       /* The filter's checkbox stays over the rows' eye buttons, with an eye before it to say what it filters by. */
       .reveal-label {

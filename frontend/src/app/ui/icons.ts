@@ -473,14 +473,6 @@ export const ICONS = {
     ],
     lines: [{ x1: 2, y1: 2, x2: 22, y2: 22 }],
   },
-  /** Cross hairs around a dot: center the map view on something. */
-  locate: {
-    paths: ['M12 2v4', 'M12 18v4', 'M2 12h4', 'M18 12h4'],
-    circles: [
-      { cx: 12, cy: 12, r: 7 },
-      { cx: 12, cy: 12, r: 1.5, fill: 'currentColor' },
-    ],
-  },
   /** A folded paper map: one of the campaign's maps. */
   map: {
     paths: ['M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3Z', 'M9 3v15', 'M15 6v15'],

@@ -101,7 +101,8 @@ its group (PCs or NPCs) is folded or the search or the GM's "only visible to pla
 no PC on the shown map is told there that the GM gives them one (or that they can add their own with **+ PC**, when
 the GM lets players add tokens).
 
-The buttons at the end of a row:
+The buttons at the end of a row, the pencil and the trash can only while you point at it (or reach it with Tab; on a
+touch screen, while it is selected):
 
 - **Eye (GM, NPCs only):** reveal the NPC to the players, or hide it again. New NPCs start hidden: players see
   neither the token on the board nor its row in their list, and the GM sees it dimmed. With fog of war on, a revealed
@@ -110,8 +111,7 @@ The buttons at the end of a row:
   on the PCs they control. The pencil on the top right of the selected token's card, or a double-click on its name
   there, opens it too. Every change is saved as you make it; press **Done** (where the card's pencil was), press
   Escape, press the pencil again or select something else to close the editor.
-- **Cross-hairs:** center the map view on the token.
-- **Trash:** delete the token at once; the **Undo** notice, or Ctrl+Z, brings it back, with its sheet. The GM can delete any token; a player can delete the PCs they
+- **Trash:** delete the token at once (**Ctrl+Delete**, or Cmd+Delete on a Mac, deletes the selected one); the **Undo** notice, or Ctrl+Z, brings it back, with its sheet. The GM can delete any token; a player can delete the PCs they
   control while **Can add tokens** is on.
 
 Below the list, the panel shows the selected token's name and formatted description, its editor once a pencil is
@@ -429,14 +429,15 @@ With several selected:
 - Dragging one of them on the map moves them all, each keeping its place around it; locked ones stay where they are.
   One Ctrl+Z puts them all back.
 - The eye, padlock and trash buttons of a selected row reveal, hide, lock or delete all of them, as does the **L** key
-  for locking.
+  for locking, and **Ctrl+Delete** (Cmd+Delete on a Mac) for deleting.
 - Right-clicking one of them, in the list or on the map, opens the menu for all of them: **Bring 3 to front** and
   **Send 3 to back** move them together, keeping their own order; **Duplicate 3** copies each one and selects the
   copies, ready to be dragged away together; **Show 3 to players** or **Hide 3 from players**, and **Lock 3 in place** or
   **Unlock 3**, go by the one right-clicked.
   Right-clicking an object outside the selection selects just it first.
 
-The buttons at the end of a row:
+The buttons on a row, the pencil and the trash can only while you point at it (or reach it with Tab; on a touch
+screen, while it is selected):
 
 - **Grip (GM):** drag a row by its grip up or down (or focus the grip and press Alt+Up/Down) to draw the object above
   or below others. The GM can also right-click a row, or the object on the map (without dragging, which pans), for
@@ -461,8 +462,7 @@ The buttons at the end of a row:
   on its name, opens it too. Changes are saved as you make them; press **Done** on the top of the card, Escape, the
   pencil again or select something else to close it. A number outside what a field allows becomes the nearest one it does (5% opacity becomes 10%), and a
   cleared field keeps its value; this goes for the vision fields of tokens and maps too.
-- **Cross-hairs:** center the map view on the object.
-- **Trash (GM):** delete the object (or all those selected) at once; the **Undo** notice, or Ctrl+Z, brings them back.
+- **Trash (GM):** delete the object (or all those selected) at once, as **Ctrl+Delete** (Cmd+Delete on a Mac) deletes all those selected; the **Undo** notice, or Ctrl+Z, brings them back.
 
 Below the list the GM also finds:
 
@@ -523,7 +523,7 @@ color picker at 0) shows nothing but its light; the GM sees a small lamp in the 
 | Erase                                   | Select **Erase**, then click or drag over a line, wall or door. To erase only parts of drawings, select **Erase parts** and drag over them: what you touch goes when you let go, across the line's whole width, and the rest stays. **Shift** as you press swaps an eraser for the other one, whole or parts; the top bar shows which one it is. Players (when they may draw) can only erase drawings made by players, not the GM's drawings, walls or doors. While drawing or building, holding the end-line key (Space by default) erases until you let go. GM: with **Erase wall parts** (or Shift with **Erase walls**), click a wall to erase only the stretch between the walls, doors or windows crossing it (red beforehand), or drag over the parts to erase (hold **Alt** to erase whole half squares; what a drag takes is cyan); they go when you let go, and doors and windows are left alone. The colors can be changed under **Eraser colors** on the **Draw** tab of the settings page.                                                                                                                                                                                                                                                                                                                                               |
 | Clear drawings                          | **Clear player drawings** (GM, and players when they may draw) removes everything the players drew. **Clear all drawings** (GM only) removes every drawing. Both ask for confirmation and are greyed out when there is nothing to clear.                                                                                                                                                                                                                                                                                   |
 | Edit a token                            | Press the pencil on its row in the **Tokens** list, or on the selected token's card (or double-click its name there); the panel edits its name, description, color and picture (the GM also gets owner and vision). Players can edit the PCs they control. Selecting a token only shows its description.                                                                                                                                                                                                                                                                                      |
-| Remove a token                          | Click the trash button on its row in the **Tokens** list; **Undo** brings it back.                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| Remove a token                          | Click the trash button on its row in the **Tokens** list, or select it and press **Ctrl+Delete** (**Cmd+Delete** on a Mac); **Undo** brings it back.                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | Delete a note                           | GM: click the trashcan on its row in the **Notes** list, or in its window. It goes at once, unasked, as tokens and objects do; the **Undo** notice, or Ctrl+Z, brings it back with its title, both texts and its place.                                                                                                                                                                                                                                                                                                                   |
 | Wall / Door / Secret door / Window (GM) | Open **Walls** in the left menu, pick a tool and a color, and drag. Ends snap to half squares (hold Alt to place freely). The five preset colors (black, stone grey, farmhouse ochre, earth brown and iron) can be changed under **Wall palette** on the **Draw** tab of the settings page; the drawing colors are under **Draw palette**.                                                                                                                                                                                                          |
 | Open/close door or window               | GM: click the door or window with the **Move** tool. **Erase walls** removes doors and windows too.                                                                                                                                                                                                                                                                                                                                                                                                                                              |

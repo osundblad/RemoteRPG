@@ -3,8 +3,9 @@ export const LIST_FILTER_FROM = 10;
 
 /**
  * Styles the list of tokens and the list of objects share: the filter field over the list, and a row per entry with
- * its swatch and name (the pick button that selects it) followed by small icon buttons (the actions). A hovered row is
- * tinted, the selected one framed in the accent. The scrolling list of rows keeps room on the right for the scrollbar.
+ * its swatch and name (the pick button that selects it) followed by small icon buttons (the actions). Those used now and
+ * then (edit, delete) are in an "extra" group right after the name, which takes room from it only while it shows. A
+ * hovered row is tinted, the selected one framed in the accent. The scrolling list of rows keeps room on the right for the scrollbar.
  */
 export const ENTITY_ROW_STYLES = `
   /*
@@ -61,6 +62,34 @@ export const ENTITY_ROW_STYLES = `
   .action:hover,
   .action.active {
     color: var(--text);
+  }
+  /*
+   * Takes no room until its row is pointed at or worked with the keyboard, or its editor is open; on a touch screen,
+   * until the row is selected. Not display: none, so that Tab reaches its buttons, which shows it.
+   */
+  .extra {
+    flex: none;
+    display: flex;
+    gap: var(--space-2xs);
+    width: 0;
+    overflow: hidden;
+  }
+  .row:has(:focus-visible) .extra,
+  .row:has(.extra .active) .extra {
+    width: auto;
+    overflow: visible;
+  }
+  @media (hover: hover) {
+    .row:hover .extra {
+      width: auto;
+      overflow: visible;
+    }
+  }
+  @media (hover: none) {
+    .row.selected .extra {
+      width: auto;
+      overflow: visible;
+    }
   }
   .swatch {
     flex: none;

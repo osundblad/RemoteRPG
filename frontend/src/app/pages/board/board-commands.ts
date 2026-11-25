@@ -33,6 +33,7 @@ import { ObjectCommands } from '../../core/commands/object-commands';
 import { TokenCommands } from '../../core/commands/token-commands';
 import { WallCommands } from '../../core/commands/wall-commands';
 import { expandRange } from '../../core/range-names';
+import { mayRemoveToken } from '../../core/token-rules';
 import {
   ImportableToken,
   MapObject,
@@ -218,6 +219,15 @@ export class BoardCommands {
     );
   }
 
+  /** Whether the viewer may remove the token, as its row's trash button does (see {@link mayRemoveToken}). */
+  mayRemoveToken(token: Token): boolean {
+    return mayRemoveToken(
+      token,
+      this.store.viewer(),
+      this.store.board()?.settings.playersAddTokens ?? false,
+    );
+  }
+
   /** Whoever may drag a token may turn it: the GM, and players their own PCs, or every PC when the GM allows it. */
   mayMoveToken(token: Token): boolean {
     const me = this.store.viewer();
@@ -341,8 +351,8 @@ export class BoardCommands {
   }
 
   /**
-   * Removes the objects whose trash button was pressed (one, or all those selected in the list) at once, unasked: the
-   * notice's Undo, or Ctrl+Z, brings them back.
+   * Removes the objects whose trash button was pressed (one, or all those selected in the list), or those selected
+   * (Ctrl+Delete), at once, unasked: the notice's Undo, or Ctrl+Z, brings them back.
    */
   removeObjects(objects: readonly MapObject[]): void {
     const undoId = crypto.randomUUID();

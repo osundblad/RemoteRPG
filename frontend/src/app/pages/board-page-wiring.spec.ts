@@ -221,7 +221,7 @@ describe('BoardPage wiring', () => {
   it("centres the board's view on a PC/NPC from the side panel's list", async () => {
     const { button, canvas } = await setup();
 
-    button('Center map on Pip').click();
+    button('Select Pip').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
 
     expect(canvas.centerOn).toHaveBeenCalledWith(70, 140);
   });

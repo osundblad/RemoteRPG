@@ -331,10 +331,38 @@ describe('ObjectPanel', () => {
     expect(done).toBe(1);
   });
 
+  it('keeps edit and delete in the group that shows on a hovered row, and the rest always in view', () => {
+    const light = { range: 4, color: '#ffd9a0', intensity: 1, shadows: true, lit: true };
+    const { el } = setup({ ...table, light }, { editing: false });
+    const inExtra = (label: string) =>
+      !!el.querySelector(`[role=listitem] button[aria-label="${label}"]`)!.closest('.extra');
+    expect(['Edit Table', 'Delete Table'].map(inExtra)).toEqual([true, true]);
+    expect(['Reveal Table', 'Lock Table', 'Put out Table'].map(inExtra)).toEqual([
+      false,
+      false,
+      false,
+    ]);
+  });
+
+  it.each([false, true])(
+    'centers the map on an object double-clicked in the list, with no button for it (player: %s)',
+    (readOnly) => {
+      const { el } = setup({ ...table, revealed: true }, { editing: false, readOnly });
+      const pick = el.querySelector('button[aria-label="Select Table"]') as HTMLButtonElement;
+      const { centerObject } = providedBoardActions();
+
+      pick.click();
+      expect(centerObject).not.toHaveBeenCalled();
+      pick.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+
+      expect(centerObject).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 'o1' }));
+      expect(el.querySelector('button[aria-label="Center map on Table"]')).toBeNull();
+    },
+  );
+
   it('gives players only the list and the description of the selected object', () => {
     const { el } = setup({ ...table, revealed: true }, { readOnly: true });
     expect(el.querySelector('[role=listitem] .name')?.textContent).toBe('Table');
-    expect(el.querySelector('button[aria-label="Center map on Table"]')).not.toBeNull();
     for (const label of ['Edit Table', 'Hide Table', 'Delete Table', 'New object']) {
       expect(el.querySelector(`button[aria-label="${label}"]`)).toBeNull();
     }

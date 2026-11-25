@@ -75,9 +75,9 @@ async function boardOf(page: Page) {
 }
 
 /**
- * Centres the page's view on a token (or, in the Objects section, an object) with its button in the list, and gives
- * where it is on the screen: the middle of the board's canvas. New tokens and objects go to the map's areas for them,
- * not where anyone looks.
+ * Selects a token (or, in the Objects section, an object) and centres the page's view on it, by double-clicking it in
+ * the list, and gives where it is on the screen: the middle of the board's canvas. New tokens and objects go to the
+ * map's areas for them, not where anyone looks.
  */
 async function centreOn(page: Page, label: string, section = 'PCs/NPCs') {
   // The GM's "Getting started" card lies over the middle of an empty board.
@@ -86,7 +86,8 @@ async function centreOn(page: Page, label: string, section = 'PCs/NPCs') {
     await gettingStarted.click();
   }
   await show(page, section);
-  await page.getByRole('button', { name: `Center map on ${label}`, exact: true }).click();
+  // At a person's pace: the first click may open the token's sheet, and the board is centred in the room that leaves.
+  await page.getByRole('button', { name: `Select ${label}`, exact: true }).dblclick({ delay: 150 });
   // The canvas has no DOM to wait on; give the view a moment to move and draw.
   await page.waitForTimeout(500);
   const box = (await page.locator('.canvas canvas').boundingBox())!;
@@ -94,13 +95,16 @@ async function centreOn(page: Page, label: string, section = 'PCs/NPCs') {
 }
 
 /**
- * Selects a token by clicking it on the board, centring the view on it first, until its legend shows that it is
- * selected. On a slow computer (CI's) the view may still be moving, or a token just added not be drawn yet, when the
- * first click lands; a click selects and never deselects a token, so trying again is safe.
+ * Selects a token by clicking it on the board, centring the view on it first (which selects it too, so it is let go of
+ * with a click on the board beside it), until its legend shows that it is selected. On a slow computer (CI's) the view
+ * may still be moving, or a token just added not be drawn yet, when the first click lands; a click selects and never
+ * deselects a token, so trying again is safe.
  */
 async function selectOnBoard(page: Page, label: string, legend: string) {
   await expect(async () => {
     const at = await centreOn(page, label);
+    await page.mouse.click(at.x, at.y - 150);
+    await expect(page.getByTitle(legend, { exact: true })).toBeHidden({ timeout: 1000 });
     await page.mouse.click(at.x, at.y);
     await expect(page.getByTitle(legend, { exact: true })).toBeVisible({ timeout: 1000 });
   }).toPass({ timeout: 20_000 });
@@ -1091,6 +1095,7 @@ test('a player edits the name, description and color of the token they control',
   await gm.getByRole('button', { name: 'New object' }).click();
   await gm.locator('app-object-panel').getByLabel('Name', { exact: true }).fill('Chest');
   await gm.locator('app-object-panel').getByRole('button', { name: 'Add to board' }).click();
+  await gm.getByRole('button', { name: 'Select Chest' }).hover();
   await gm.getByRole('button', { name: 'Edit Chest' }).click();
   await gm.locator('app-object-panel').getByLabel('Description').fill('Locked tight');
   await gm.locator('app-object-panel').getByLabel('Description').blur();
@@ -1110,13 +1115,16 @@ test('a player edits the name, description and color of the token they control',
   await expect.poll(async () => (await boardOf(player)).settings.playersAddTokens).toBe(true);
   await show(player, 'PCs/NPCs');
   // It goes at once, with Undo offered to bring it back.
+  await player.getByRole('button', { name: 'Select Sir Alice' }).hover();
   await player.getByRole('button', { name: 'Delete Sir Alice' }).click();
   await expect.poll(async () => (await boardOf(gm)).tokens.length).toBe(0);
   await expect(player.getByText('Sir Alice deleted')).toBeVisible();
   await player.getByRole('button', { name: 'Undo' }).click();
   await expect.poll(async () => (await boardOf(gm)).tokens.length).toBe(1);
 
-  await player.getByRole('button', { name: 'Delete Sir Alice' }).click();
+  // The selected token goes with Ctrl+Delete (Cmd+Delete on a Mac) too.
+  await player.getByRole('button', { name: 'Select Sir Alice' }).click();
+  await player.keyboard.press('ControlOrMeta+Delete');
   await expect.poll(async () => (await boardOf(gm)).tokens.length).toBe(0);
 
   // Without that permission the button is gone.
@@ -1137,6 +1145,7 @@ test('a player edits the name, description and color of the token they control',
 
   // The GM deletes from the token list too.
   await show(gm, 'PCs/NPCs');
+  await gm.getByRole('button', { name: 'Select Alice' }).hover();
   await gm.getByRole('button', { name: 'Delete Alice' }).click();
   await expect.poll(async () => (await boardOf(player)).tokens.length).toBe(0);
 
@@ -1558,6 +1567,7 @@ test("an object's picture over the tokens turns see-through while a token is und
   await page.getByLabel('Width (squares)').fill('50');
   await page.getByLabel('Height (squares)').fill('50');
   await page.getByRole('button', { name: 'Add to board' }).click();
+  await page.getByRole('button', { name: 'Select House' }).hover();
   await page.getByRole('button', { name: 'Edit House' }).click();
   await page
     .getByLabel('Choose object image over the tokens')
@@ -1611,6 +1621,7 @@ test("an object's picture over the tokens turns see-through while a token is und
   await expect.poll(async () => (await roof()).equals(covered)).toBe(false);
 
   // Without it the roof covers the board again.
+  await page.getByRole('button', { name: 'Select Alice' }).hover();
   await page.getByRole('button', { name: 'Delete Alice' }).click();
   await expect.poll(async () => (await roof()).equals(covered)).toBe(true);
   expect(errors).toEqual([]);

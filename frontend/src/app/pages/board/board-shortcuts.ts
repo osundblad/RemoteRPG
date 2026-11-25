@@ -45,8 +45,9 @@ export interface ShortcutTarget {
 }
 
 /**
- * The board's keyboard shortcuts, as set up on the settings page, and Ctrl+Z (Cmd+Z on a Mac) to undo. Ignored while
- * typing or while a dialog is open; modifiers are left to the browser. The board page hands it the document's key
+ * The board's keyboard shortcuts, as set up on the settings page, Ctrl+Z (Cmd+Z on a Mac) to undo and Ctrl+Delete
+ * (Cmd+Delete) to delete what is selected. Ignored while typing or while a dialog is open; other modifiers are left to
+ * the browser. The board page hands it the document's key
  * events and the window losing the focus. Made by the board page, in its injection context.
  */
 export class BoardShortcuts {
@@ -79,6 +80,24 @@ export class BoardShortcuts {
       !isTyping(event.target)
     ) {
       if (this.undo.undoLast()) {
+        event.preventDefault();
+      }
+      return;
+    }
+    // Ctrl+Delete (Cmd+Delete on a Mac, whose delete key is Backspace to the browser) deletes what is selected.
+    if (
+      (event.ctrlKey || event.metaKey) &&
+      !event.shiftKey &&
+      !event.altKey &&
+      (event.key === 'Delete' || event.key === 'Backspace')
+    ) {
+      if (
+        !event.repeat &&
+        !anyModalOpen() &&
+        !isTyping(event.target) &&
+        !this.board.canvas().isBusy() &&
+        this.deleteSelected()
+      ) {
         event.preventDefault();
       }
       return;
@@ -174,6 +193,27 @@ export class BoardShortcuts {
       );
     }
     this.heldEraser = null;
+  }
+
+  /**
+   * Deletes the selected token or objects, with the permissions of the trash buttons in their lists. Returns whether it
+   * did anything.
+   */
+  private deleteSelected(): boolean {
+    const token = this.selection.selectedToken();
+    if (token) {
+      if (!this.commands.mayRemoveToken(token)) {
+        return false;
+      }
+      this.commands.removeToken(token.id);
+      return true;
+    }
+    const objects = this.selection.selectedObjects();
+    if (!objects.length || !this.store.seesAsGm()) {
+      return false;
+    }
+    this.commands.removeObjects(objects);
+    return true;
   }
 
   /** Runs a shortcut action, honouring the same permissions as the toolbar. Returns whether it did anything. */
