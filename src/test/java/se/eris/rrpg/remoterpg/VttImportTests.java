@@ -27,6 +27,7 @@ import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.LightSettings;
 import se.eris.rrpg.remoterpg.dto.MapBoardDto;
 import se.eris.rrpg.remoterpg.dto.MapObjectDto;
+import se.eris.rrpg.remoterpg.dto.RemoveObjectCommand;
 import se.eris.rrpg.remoterpg.dto.RevealMapCommand;
 import se.eris.rrpg.remoterpg.dto.RevealTokenCommand;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
@@ -38,6 +39,7 @@ import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.FogService;
 import se.eris.rrpg.remoterpg.service.ImageService;
 import se.eris.rrpg.remoterpg.service.MapService;
+import se.eris.rrpg.remoterpg.service.ObjectCommands;
 import se.eris.rrpg.remoterpg.service.ObjectImportService;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
@@ -62,7 +64,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
-/** Importing a Universal VTT file (dd2vtt) onto a map: its picture, size, walls, doors and windows. */
+/** Importing a Universal VTT file (dd2vtt) onto a map: its picture, size, walls, doors, windows, obstacles and lights. */
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest
 class VttImportTests {
@@ -75,6 +77,8 @@ class VttImportTests {
     VttImportService imports;
     @Autowired
     ObjectImportService objectImports;
+    @Autowired
+    ObjectCommands objectCommands;
     @Autowired
     MapService maps;
     @Autowired
@@ -200,7 +204,7 @@ class VttImportTests {
     void theWallsDoorsWindowsAndObstaclesAreWhereTheFileHasThem() {
         VttImported imported = importMap(vtt(ROOM), new Options(true, false, "#AABBCC")).imported();
 
-        assertThat(imported).isEqualTo(new VttImported(3, 3, 1, 1, 1, 0));
+        assertThat(imported).isEqualTo(new VttImported(3, 1, 1, 1, 1, 0));
         assertThat(mapWalls()).extracting(Wall::getColor).containsOnly("#aabbcc");
         assertThat(mapWalls()).filteredOn(wall -> wall.getKind() == WallKind.DOOR)
                 .extracting(Wall::getX1, Wall::getY1, Wall::getX2, Wall::getY2, Wall::isDoorOpen)
@@ -238,6 +242,109 @@ class VttImportTests {
 
     private static final String TORCH =
             "{\"position\":{\"x\":2,\"y\":3},\"range\":4,\"intensity\":0.5,\"color\":\"ffFFB86B\",\"shadows\":false}";
+
+    /** A table turned none, a round pillar (an octagon), a triangle of rock and a low fence, each an obstacle. */
+    private static final String OBSTACLES = """
+            ,"objects_line_of_sight":[
+            [{"x":1,"y":1},{"x":3,"y":1},{"x":3,"y":2},{"x":1,"y":2},{"x":1,"y":1}],
+            [{"x":5.5,"y":1},{"x":5.354,"y":1.354},{"x":5,"y":1.5},{"x":4.646,"y":1.354},{"x":4.5,"y":1},
+             {"x":4.646,"y":0.646},{"x":5,"y":0.5},{"x":5.354,"y":0.646},{"x":5.5,"y":1}],
+            [{"x":7,"y":1},{"x":8,"y":1},{"x":8,"y":2},{"x":7,"y":1}],
+            [{"x":1,"y":5},{"x":4,"y":5}]]""";
+
+    @Nested
+    class Obstacles {
+
+        @Test
+        void areHiddenLockedObjectsThatShowNothing_blockingTheViewAsTheyAreShaped() {
+            VttImported imported = importMap(vtt(OBSTACLES), ALL).imported();
+
+            assertThat(imported).isEqualTo(new VttImported(0, 4, 0, 0, 0, 0));
+            assertThat(map().objects()).hasSize(4).allSatisfy(object -> {
+                assertThat(object.name()).isEqualTo("Obstacle");
+                assertThat(object.color()).isEqualTo("#ffffff00");
+                assertThat(object.revealed()).isFalse();
+                assertThat(object.locked()).isTrue();
+            });
+            assertThat(map().objects()).extracting(MapObjectDto::x, MapObjectDto::y, MapObjectDto::width,
+                    MapObjectDto::height, MapObjectDto::round, MapObjectDto::blocksVision).containsExactly(
+                    tuple(140.0, 105.0, 2.0, 1.0, false, true), tuple(350.0, 70.0, 1.0, 1.0, true, true),
+                    tuple(525.0, 105.0, 1.0, 1.0, false, false), tuple(175.0, 350.0, 3.0, 0.1, false, false));
+        }
+
+        @Test
+        void ofOtherShapesHaveTheirOutlinesAsWallsOfTheirOwn_thatMoveWithThem() {
+            importMap(vtt(OBSTACLES), ALL);
+
+            UUID rock = map().objects().get(2).id();
+            assertThat(mapWalls()).hasSize(4);
+            assertThat(walls.findByObjectIdOrderByCreatedAt(rock)).hasSize(3);
+            assertThat(walls.findByObjectIdOrderByCreatedAt(map().objects().get(3).id())).hasSize(1);
+            objectCommands.removeObject(gm, sessionId, mapId, new RemoveObjectCommand(rock, null));
+            assertThat(mapWalls()).hasSize(1);
+        }
+
+        @Test
+        void areLeftOutWhenNotAskedFor() {
+            assertThat(importMap(vtt(OBSTACLES), new Options(false, false, null)).imported().obstacles()).isZero();
+            assertThat(map().objects()).isEmpty();
+            assertThat(mapWalls()).isEmpty();
+        }
+
+        @Test
+        void takeThePlaceOfThoseImportedBefore_wallsAndAll_unlessTheyAreKept() {
+            objectImports.importObjects(gm, sessionId, mapId, "Rock.zip", new ByteArrayInputStream(ObjectsArchives.of(
+                    "[{\"name\":\"Rock\",\"width\":1,\"height\":1,\"blocksVision\":true}]")), 350, 350);
+            importMap(vtt(OBSTACLES), ALL);
+
+            List<BoardEvent> events = importMap(vtt(OBSTACLES), ALL).events();
+            assertThat(map().objects()).extracting(MapObjectDto::name)
+                    .containsExactly("Rock", "Obstacle", "Obstacle", "Obstacle", "Obstacle");
+            assertThat(mapWalls()).hasSize(4);
+            assertThat(events).extracting(BoardEvent::type)
+                    .filteredOn(type -> type == EventType.OBJECT_REMOVED).hasSize(4);
+            assertThat(events).extracting(BoardEvent::type)
+                    .filteredOn(type -> type == EventType.WALL_REMOVED).hasSize(4);
+
+            importMap(vtt(OBSTACLES), new Options(true, true, null));
+            assertThat(map().objects()).hasSize(1 + 8);
+            assertThat(mapWalls()).hasSize(8);
+        }
+
+        @Test
+        void areWalls_whereTheMapHoldsNoMoreObjects_theLightsFirst() {
+            StringBuilder crates = new StringBuilder();
+            for (int i = 0; i < 503; i++) {
+                crates.append(i == 0 ? "" : ",").append("""
+                        [{"x":%1$d,"y":%2$d},{"x":%1$d.5,"y":%2$d},{"x":%1$d.5,"y":%2$d.5},{"x":%1$d,"y":%2$d.5},{"x":%1$d,"y":%2$d}]"""
+                        .formatted(i % 50, i / 50));
+            }
+            VttImported imported = importMap(vtt(50, 50, 20, picture(),
+                    ",\"lights\":[" + TORCH + "],\"objects_line_of_sight\":[" + crates + "]"), ALL).imported();
+
+            assertThat(imported).isEqualTo(new VttImported(4 * 4, 499, 0, 0, 1, 0));
+            assertThat(map().objects()).hasSize(500);
+            assertThat(mapWalls()).hasSize(16).allSatisfy(wall -> assertThat(wall.getObjectId()).isNull());
+        }
+
+        /** A table between the PC and one NPC, and an NPC beside the table. */
+        @Test
+        void blockTheViewFromTheStart() {
+            maps.setRevealed(gm, sessionId, mapId, new RevealMapCommand(true));
+            UUID pc = tokens.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.PC, "Alice", null, 35, 105,
+                    "#ff0000", player.participantId(), null)).token().id();
+            tokens.setVision(gm, sessionId, mapId, new SetVisionCommand(pc, 6));
+            UUID behind = npc("Dragon", 245, 105);
+            UUID beside = npc("Rat", 70, 35);
+            maps.updateFogSettings(gm, sessionId, mapId, new FogSettings(true, true));
+            assertThat(seenByPlayer()).contains(pc, behind, beside);
+
+            importMap(vtt(OBSTACLES), ALL);
+
+            assertThat(seenByPlayer()).contains(pc, beside).doesNotContain(behind);
+            assertThat(sessions.snapshot(player, sessionId).maps().getFirst().objects()).isEmpty();
+        }
+    }
 
     @Nested
     class Lights {
@@ -341,6 +448,7 @@ class VttImportTests {
             List<BoardEvent> events = importMap(vtt(ROOM), ALL).events();
 
             assertThat(mapWalls()).hasSize(1 + 8).extracting(Wall::getId).doesNotContain(wallId);
+            assertThat(map().objects()).extracting(MapObjectDto::name).contains("House");
             assertThat(events).extracting(BoardEvent::type).startsWith(EventType.WALL_REMOVED, EventType.MAP_UPDATED)
                     .filteredOn(type -> type == EventType.WALL_ADDED).hasSize(8);
         }
@@ -370,7 +478,7 @@ class VttImportTests {
         byte[] file = vtt(50, 50, 20, picture(), ",\"objects_line_of_sight\":[" + pillars + "]");
 
         refused(file, "Importing it without its obstacles");
-        assertThat(importMap(file, new Options(false, false, null)).imported().obstacleWalls()).isZero();
+        assertThat(importMap(file, new Options(false, false, null)).imported().obstacles()).isZero();
     }
 
     /**
@@ -418,7 +526,7 @@ class VttImportTests {
                 new ByteArrayInputStream(zip("room-night_grid.png", picture(), "room-night_gridless.png", picture(),
                         "room-night.dd2vtt", vtt(ROOM), "README.txt", "hi".getBytes(StandardCharsets.UTF_8))), ALL);
 
-        assertThat(result.imported()).isEqualTo(new VttImported(3, 3, 1, 1, 1, 0));
+        assertThat(result.imported()).isEqualTo(new VttImported(3, 1, 1, 1, 1, 0));
         assertThat(mapWalls()).hasSize(8);
         assertThat(images.listBackgrounds(gm, sessionId)).singleElement()
                 .satisfies(image -> assertThat(image.name()).isEqualTo("room-night"));
@@ -482,7 +590,7 @@ class VttImportTests {
         MockMultipartFile file = new MockMultipartFile("file", "room.dd2vtt", "application/json", vtt(ROOM));
 
         assertThat(controller.importVtt(sessionId, mapId, file, true, false, "#123456", true, false, gm))
-                .isEqualTo(new VttImported(3, 3, 1, 1, 1, 0));
+                .isEqualTo(new VttImported(3, 1, 1, 1, 1, 0));
         assertThat(mapWalls()).hasSize(8);
     }
 }

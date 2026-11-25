@@ -6,6 +6,8 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.Deque;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -26,29 +28,58 @@ final class VttWalls {
     /** Walls shorter than this, in pixels, are not allowed; points closer together are one. */
     private static final double SHORTEST = 1;
 
-    /** The segments of the walls, and those of obstacles that are not walls already. */
-    record Segments(List<Segment> walls, List<Segment> obstacles) {
+    /**
+     * The segments of the walls, and the obstacles that are not walls already.
+     *
+     * @param walls         those of the obstacles there is no room for as objects too
+     * @param obstacles     those there is room for as objects
+     * @param obstacleWalls how many of all the walls are of obstacles
+     */
+    record Segments(List<Segment> walls, List<VttObstacles.Obstacle> obstacles, int obstacleWalls) {
+        /** How many walls that makes: obstacles with a shape of an object's need none. */
         int count() {
-            return walls.size() + obstacles.size();
+            return walls.size() + obstacles.stream().mapToInt(VttWalls::wallsOf).sum();
         }
     }
 
     private VttWalls() {
     }
 
+    /** How many walls the obstacle has as an object. */
+    private static int wallsOf(VttObstacles.Obstacle obstacle) {
+        return obstacle.shape() == null ? obstacle.segments().size() : 0;
+    }
+
     /**
-     * The segments of the lines, at most {@code room} of them if they can be simplified that far; else as simple as
-     * they get, which is more.
+     * The segments of the lines, at most {@code room} walls if they can be simplified that far; else as simple as
+     * they get, which is more. At most {@code objectRoom} obstacles are objects, first those that need no walls for it;
+     * the others are walls.
      */
     static Segments segments(VttFile.Point origin, Collection<List<VttFile.Point>> walls,
-                             Collection<List<VttFile.Point>> obstacles, long room) {
+                             Collection<List<VttFile.Point>> obstacles, long room, long objectRoom) {
         List<double[][]> wallLines = lines(origin, walls);
         List<double[][]> obstacleLines = lines(origin, obstacles);
+        List<VttObstacles.Shape> shapes = obstacleLines.stream().map(VttObstacles::shape).toList();
         Segments result = null;
         for (double tolerance : TOLERANCES) {
             // Shared, so a stretch listed twice (as by rooms on either side of it) becomes one wall.
             Set<Segment> known = new LinkedHashSet<>();
-            result = new Segments(simplified(wallLines, tolerance, known), simplified(obstacleLines, tolerance, known));
+            List<Segment> wallSegments = simplified(wallLines, tolerance, known);
+            List<VttObstacles.Obstacle> found = new ArrayList<>();
+            for (int i = 0; i < obstacleLines.size(); i++) {
+                List<Segment> segments = simplified(Collections.singletonList(obstacleLines.get(i)), tolerance,
+                        known);
+                if (!segments.isEmpty()) {
+                    found.add(new VttObstacles.Obstacle(shapes.get(i), segments));
+                }
+            }
+            found.sort(Comparator.comparing(obstacle -> obstacle.shape() == null));
+            List<VttObstacles.Obstacle> objects = found.stream().limit(Math.max(0, objectRoom)).toList();
+            List<Segment> others = found.stream().skip(objects.size())
+                    .flatMap(obstacle -> obstacle.segments().stream()).toList();
+            wallSegments.addAll(others);
+            result = new Segments(wallSegments, objects,
+                    others.size() + objects.stream().mapToInt(VttWalls::wallsOf).sum());
             if (result.count() <= room) {
                 break;
             }
@@ -145,7 +176,7 @@ final class VttWalls {
     }
 
     /** How far {@code point} is from the nearest point of the segment from {@code a} to {@code b}. */
-    private static double distance(double[] point, double[] a, double[] b) {
+    static double distance(double[] point, double[] a, double[] b) {
         double dx = b[0] - a[0];
         double dy = b[1] - a[1];
         double length = dx * dx + dy * dy;

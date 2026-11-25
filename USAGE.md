@@ -728,9 +728,13 @@ A campaign has one or more maps, shown as **tabs** along the top of the board:
   Universal VTT format, as Dungeondraft and other map makers export it (`.dd2vtt`, `.df2vtt` or `.uvtt`, up to 100 MB),
   or a zip with one such file in it. The shown map gets its picture, scaled to fit the grid, its board size, its walls,
   its doors, its windows (the openings the file says can be seen through, as open windows) and its [lights](#light-and-darkness).
-  A dialog asks first whether **obstacles** (pillars, furniture) become walls too, whether the walls on the map go (those
-  of objects stay), whether the **lights** come too and those on the map go, and which **wall color** to use. Lines with
-  very many points, such as the walls of caves, are simplified a little where the map would get more than 2000 walls.
+  A dialog asks first whether the **obstacles** (pillars, furniture) come too, whether the walls and obstacles on the map
+  go (objects with a picture or a color of their own stay, with their walls), whether the **lights** come too and those on
+  the map go, and which **wall color** to use. Lines with very many points, such as the walls of caves, are simplified a
+  little where the map would get more than 2000 walls. The file has only the outlines of its obstacles, so each becomes a
+  hidden, locked object named Obstacle that shows nothing itself (the picture does) and blocks the view: a rectangle or
+  a round one as **Blocks vision** does, one of any other shape with walls of its own. Where the map has no room for more
+  objects (500), the obstacles left are plain walls.
   Each light becomes a hidden, locked object without a picture, and the map is made **Dark** when the file has lights and
   little other light; **Picture already lit** is as the file says. Tokens, other objects, drawings and notes stay where they are; to keep the map as it is,
   add a new one with **+** and import there. It restarts the fog exploration: with **Auto update** the
@@ -743,7 +747,7 @@ A campaign has one or more maps, shown as **tabs** along the top of the board:
   campaign. Its NPCs are hidden, its tokens become new characters, and states the campaign does not have are dropped.
   **Universal VTT** (`.dd2vtt`) is for other virtual tabletops: a picture with the revealed objects painted into it
   (hidden objects, roofs and drawings as you choose), walls, doors, windows, and objects that block the view as
-  obstacles, and the lights that are lit. The format has no objects, tokens or notes, no darkness, and no secret doors (one not yet found becomes a wall); it does not
+  obstacles (also hidden ones that show nothing, as those of an imported file), and the lights that are lit. The format has no objects, tokens or notes, no darkness, and no secret doors (one not yet found becomes a wall); it does not
   tell open doors from closed ones, and a window in it can always be looked through. More pixels per square give a sharper, larger file.
 - **Grid:** the **Grid** group under **Map** holds the **Overlay grid** checkbox, **Grid opacity** and **Grid color**. They are
   greyed out while Overlay grid is unticked. The **Overlay grid** checkbox (GM only) shows or hides the square grid over the picture, for the

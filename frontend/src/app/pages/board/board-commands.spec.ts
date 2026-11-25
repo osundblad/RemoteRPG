@@ -388,7 +388,7 @@ describe('BoardCommands', () => {
       lights: true,
       keepLights: false,
     };
-    const done = { walls: 1, obstacleWalls: 0, doors: 0, windows: 0, lights: 0, lightsLeftOut: 0 };
+    const done = { walls: 1, obstacles: 0, doors: 0, windows: 0, lights: 0, lightsLeftOut: 0 };
 
     importVtt.mockResolvedValueOnce(done);
     expect(await commands.importVtt('m1', file, options)).toEqual(done);

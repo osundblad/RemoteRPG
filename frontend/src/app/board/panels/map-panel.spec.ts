@@ -760,11 +760,27 @@ describe('MapPanel', () => {
       expect(providedBoardActions().importVtt).not.toHaveBeenCalled();
     });
 
+    it('offers to remove obstacles on the map without walls', () => {
+      const { fixture, dialog } = choose();
+      const pillar = {
+        blocksVision: true,
+        visionLimit: null,
+        imageId: null,
+        overheadImageId: null,
+        light: null,
+        color: '#ffffff00',
+      };
+      fixture.componentRef.setInput('map', { ...map(), walls: [], objects: [pillar] });
+      fixture.detectChanges();
+
+      expect(dialog().componentInstance.hasWalls()).toBe(true);
+    });
+
     it('imports it on the map shown, and says what there was', async () => {
       const { el, file, dialog, confirm } = choose();
       providedBoardActions().importVtt.mockResolvedValue({
         walls: 70,
-        obstacleWalls: 232,
+        obstacles: 35,
         doors: 1,
         windows: 2,
         lights: 17,
@@ -776,7 +792,7 @@ describe('MapPanel', () => {
       expect(providedBoardActions().importVtt).toHaveBeenCalledWith('m1', file, options);
       expect(dialog()).toBeNull();
       expect(el.querySelector('[role=status]')?.textContent).toBe(
-        'Imported 302 walls (232 of obstacles), 1 door, 2 windows and 17 lights. 2 lights had no place on the map.',
+        'Imported 70 walls, 35 obstacles, 1 door, 2 windows and 17 lights. 2 lights had no place on the map.',
       );
       expect(buttonIn(el, 'Import dd2vtt').disabled).toBe(false);
     });
@@ -805,7 +821,7 @@ describe('MapPanel', () => {
 
       providedBoardActions().importVtt.mockResolvedValue({
         walls: 2,
-        obstacleWalls: 0,
+        obstacles: 0,
         doors: 1,
         windows: 0,
         lights: 1,
@@ -828,7 +844,7 @@ describe('MapPanel', () => {
       const again = choose();
       providedBoardActions().importVtt.mockResolvedValue({
         walls: 1,
-        obstacleWalls: 0,
+        obstacles: 0,
         doors: 0,
         windows: 0,
         lights: 0,

@@ -29,6 +29,21 @@ export function isOnlyLight(object: MapObject): boolean {
   return !!object.light && !object.imageId && !object.overheadImageId && seeThrough(object);
 }
 
+/**
+ * Whether the object is nothing but an obstacle, as those of an imported map: it blocks the view, has no picture, and its
+ * color is see-through.
+ */
+export function isOnlyObstacle(object: MapObject): boolean {
+  return (
+    object.blocksVision &&
+    object.visionLimit === null &&
+    !object.light &&
+    !object.imageId &&
+    !object.overheadImageId &&
+    seeThrough(object)
+  );
+}
+
 /** How opaque an object's picture over the tokens is drawn, compared with the object, while a token is under it. */
 export const OVERHEAD_FADED_ALPHA = 0.35;
 

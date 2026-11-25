@@ -15,7 +15,7 @@ import { BoardActions } from '../../pages/board/board-actions';
 import { Anchor, growthForAnchor, changesSize, growthToFit, SQUARE_PX } from '../board-growth';
 import { BackgroundDialog } from '../background-dialog';
 import { ColorPicker } from '../color-picker';
-import { isOnlyLight } from '../object-alpha';
+import { isOnlyLight, isOnlyObstacle } from '../object-alpha';
 import { ImageColorSelector } from '../image-color-selector';
 import { VttImportDialog } from '../vtt-import-dialog';
 import { Icon } from '../../ui/icon';
@@ -93,7 +93,7 @@ export const MIN_OPACITY_PERCENT = 5;
         <app-vtt-import-dialog
           [fileName]="chosen.file.name"
           [hasPicture]="!!map()?.mapImageId"
-          [hasWalls]="!!map()?.walls?.length"
+          [hasWalls]="hasWalls()"
           [hasLights]="hasLights()"
           (confirmed)="importVtt(chosen, $event)"
           (cancelled)="toImport.set(null)"
@@ -437,6 +437,10 @@ export class MapPanel {
     source: this.mapId,
     computation: () => null,
   });
+  /** Whether the map has walls, or objects that are nothing but obstacles. */
+  protected readonly hasWalls = computed(
+    () => !!this.map()?.walls?.length || !!this.map()?.objects?.some(isOnlyObstacle),
+  );
   /** Whether the map has objects that are nothing but a light. */
   protected readonly hasLights = computed(() => !!this.map()?.objects?.some(isOnlyLight));
   /** A file is being imported. */
@@ -729,12 +733,12 @@ interface VttChoice {
   mapId: string;
 }
 
-/** What was imported, in words: "Imported 70 walls, 8 doors and 17 lights." */
+/** What was imported, in words: "Imported 70 walls, 35 obstacles, 8 doors and 17 lights." */
 function importedText(done: VttImported): string {
   const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
-  const obstacles = done.obstacleWalls ? ` (${done.obstacleWalls} of obstacles)` : '';
   const parts = [
-    count(done.walls + done.obstacleWalls, 'wall') + obstacles,
+    count(done.walls, 'wall'),
+    ...(done.obstacles ? [count(done.obstacles, 'obstacle')] : []),
     count(done.doors, 'door'),
     ...(done.windows ? [count(done.windows, 'window')] : []),
     ...(done.lights ? [count(done.lights, 'light')] : []),

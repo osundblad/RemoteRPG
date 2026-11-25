@@ -29,8 +29,7 @@ final class VttLights {
 
     /** Whether the object is nothing but a light: it has no picture, and its color is see-through. */
     static boolean isOnlyLight(MapObject object) {
-        return object.getLight() != null && object.getImageId() == null && object.getOverheadImageId() == null
-                && object.getColor().length() == 9 && object.getColor().endsWith("00");
+        return object.getLight() != null && object.showsNothing();
     }
 
     /** The file's lights on the map, stacked from {@code stackOrder}: those with a place on it. */

@@ -19,7 +19,7 @@ class VttWallsTests {
     }
 
     private static VttWalls.Segments walls(List<List<VttFile.Point>> walls, long room) {
-        return VttWalls.segments(null, walls, List.of(), room);
+        return VttWalls.segments(null, walls, List.of(), room, 0);
     }
 
     @Test
@@ -30,7 +30,7 @@ class VttWallsTests {
 
     @Test
     void placesAreCountedFromWhereTheMapStarts() {
-        assertThat(VttWalls.segments(new VttFile.Point(1.0, 2.0), List.of(line(1, 2, 3, 2)), null, 100).walls())
+        assertThat(VttWalls.segments(new VttFile.Point(1.0, 2.0), List.of(line(1, 2, 3, 2)), null, 100, 100).walls())
                 .containsExactly(new Segment(0, 0, 140, 0));
     }
 
@@ -44,10 +44,11 @@ class VttWallsTests {
     @Test
     void aStretchListedTwice_alsoTheOtherWayRoundOrAsAnObstacle_isOneWall() {
         VttWalls.Segments segments = VttWalls.segments(null, List.of(line(0, 0, 1, 0), line(1, 0, 0, 0)),
-                List.of(line(0, 0, 1, 0), line(0, 0, 0, 1)), 100);
+                List.of(line(0, 0, 1, 0), line(0, 0, 0, 1)), 100, 100);
 
         assertThat(segments.walls()).containsExactly(new Segment(0, 0, 70, 0));
-        assertThat(segments.obstacles()).containsExactly(new Segment(0, 0, 0, 70));
+        assertThat(segments.obstacles()).containsExactly(
+                new VttObstacles.Obstacle(null, List.of(new Segment(0, 0, 0, 70))));
     }
 
     @Test
@@ -89,6 +90,38 @@ class VttWallsTests {
         double py = point.y() * 70 - wall.y1();
         double t = Math.clamp((px * dx + py * dy) / (dx * dx + dy * dy), 0.0, 1.0);
         return Math.hypot(px - t * dx, py - t * dy);
+    }
+
+    private static final List<VttFile.Point> SQUARE = line(0, 0, 1, 0, 1, 1, 0, 1, 0, 0);
+    private static final List<VttFile.Point> TRIANGLE = line(5, 5, 6, 5, 6, 6, 5, 5);
+
+    @Test
+    void obstaclesWithAShapeOfAnObjectsNeedNoWalls_theOthersHaveThemAsWallsOfTheirOwn() {
+        VttWalls.Segments segments = VttWalls.segments(null, null, List.of(TRIANGLE, SQUARE), 3, 2);
+
+        assertThat(segments.walls()).isEmpty();
+        assertThat(segments.obstacles()).extracting(obstacle -> obstacle.shape() != null).containsExactly(true, false);
+        assertThat(segments.count()).isEqualTo(3);
+        assertThat(segments.obstacleWalls()).isEqualTo(3);
+    }
+
+    @Test
+    void obstaclesThereIsNoRoomForAsObjectsAreWalls_firstThoseThatHaveWallsAnyway() {
+        VttWalls.Segments one = VttWalls.segments(null, null, List.of(TRIANGLE, SQUARE), 100, 1);
+        assertThat(one.obstacles()).singleElement().satisfies(left -> assertThat(left.shape()).isNotNull());
+        assertThat(one.walls()).hasSize(3);
+
+        VttWalls.Segments none = VttWalls.segments(null, List.of(line(0, 9, 1, 9)), List.of(TRIANGLE, SQUARE), 100, -4);
+        assertThat(none.obstacles()).isEmpty();
+        assertThat(none.walls()).hasSize(1 + 7);
+        assertThat(none.count()).isEqualTo(8);
+        assertThat(none.obstacleWalls()).isEqualTo(7);
+    }
+
+    @Test
+    void anObstacleListedTwice_orThatWallsStandRound_isLeftOut() {
+        assertThat(VttWalls.segments(null, null, List.of(SQUARE, SQUARE), 100, 9).obstacles()).hasSize(1);
+        assertThat(VttWalls.segments(null, List.of(SQUARE), List.of(SQUARE), 100, 9).obstacles()).isEmpty();
     }
 
     @Test

@@ -42,14 +42,17 @@ public class VttExportService {
     }
 
     /**
-     * GM only: the map, with what belongs to hidden objects only if {@code hidden} is set. A part of a square at the edge
-     * counts as a whole one. The lights of hidden objects shine all the same. Secret doors the players have not found are walls, as the format has none.
+     * GM only: the map, with what belongs to hidden objects only if {@code hidden} is set, or if they show nothing
+     * anyway, as the obstacles of an imported file, which its picture shows. A part of a square at the edge counts as a
+     * whole one. The lights of hidden objects shine all the same. Secret doors the players have not found are walls, as
+     * the format has none.
      */
     @Transactional(readOnly = true)
     public VttDocument export(ParticipantPrincipal actor, UUID sessionId, UUID mapId, boolean hidden) {
         GameMap map = access.gmMap(actor, sessionId, mapId);
         List<MapObject> all = objects.findByMapIdOrderByStackOrderAscCreatedAtAsc(mapId);
-        List<MapObject> shown = all.stream().filter(object -> hidden || object.isRevealed()).toList();
+        List<MapObject> shown = all.stream()
+                .filter(object -> hidden || object.isRevealed() || object.showsNothing()).toList();
         Set<UUID> shownIds = shown.stream().map(MapObject::getId).collect(Collectors.toSet());
         List<Segment> plain = new ArrayList<>();
         List<Portal> portals = new ArrayList<>();

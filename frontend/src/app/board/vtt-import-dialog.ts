@@ -7,7 +7,7 @@ import { ColorPicker } from './color-picker';
 
 /**
  * Asks how to import a Universal VTT file (dd2vtt) before it replaces what is on the map: with or without its obstacles,
- * in which color its walls are drawn, whether the walls on the map go, and the same of its lights.
+ * in which color its walls are drawn, whether the walls and obstacles on the map go, and the same of its lights.
  */
 @Component({
   selector: 'app-vtt-import-dialog',
@@ -22,9 +22,12 @@ import { ColorPicker } from './color-picker';
           [checked]="obstacles()"
           (change)="obstacles.set(checkedOf($event))"
         />
-        Obstacles block the view
+        Obstacles
       </label>
-      <p class="hint">Pillars, furniture and the like become walls too.</p>
+      <p class="hint">
+        Pillars, furniture and the like become locked objects that block the view. They show nothing
+        themselves, as the picture shows them.
+      </p>
       @if (hasWalls()) {
         <label class="field check">
           <input
@@ -33,9 +36,12 @@ import { ColorPicker } from './color-picker';
             [checked]="removeWalls()"
             (change)="removeWalls.set(checkedOf($event))"
           />
-          Remove the walls on the map
+          Remove the walls and obstacles on the map
         </label>
-        <p class="hint">Doors and windows too; those of objects stay.</p>
+        <p class="hint">
+          Doors and windows too. Objects with a picture or a color of their own stay, with their
+          walls.
+        </p>
       }
       <label class="field check">
         <input
@@ -106,7 +112,7 @@ export class VttImportDialog {
   readonly fileName = input.required<string>();
   /** Whether the map has a picture, which the file's replaces. */
   readonly hasPicture = input(false);
-  /** Whether the map has walls, doors or windows. */
+  /** Whether the map has walls, doors, windows, or objects that are nothing but obstacles. */
   readonly hasWalls = input(false);
 
   /** Whether the map has objects that are nothing but a light. */

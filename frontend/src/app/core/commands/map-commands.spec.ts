@@ -109,7 +109,7 @@ describe('MapCommands', () => {
   });
 
   it('imports a Universal VTT file on the map it was chosen for', async () => {
-    const done = { walls: 1, obstacleWalls: 2, doors: 3, windows: 0, lights: 4, lightsLeftOut: 0 };
+    const done = { walls: 1, obstacles: 2, doors: 3, windows: 0, lights: 4, lightsLeftOut: 0 };
     const api = { importVtt: vi.fn(() => of(done)) };
     await boardSession({ api });
     const file = new File(['{}'], 'cave.dd2vtt');

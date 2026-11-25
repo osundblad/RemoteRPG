@@ -208,6 +208,41 @@ class VttExportTests {
         assertThat(places(copy)).containsExactlyInAnyOrderElementsOf(places(mapId));
     }
 
+    /** A pillar, a table turned, and a rock of a shape no object has, as imported: hidden, as the picture shows them. */
+    @Test
+    void importedObstaclesComeBackTheSame_thoughTheyAreHidden() {
+        ObjectNode file = json.valueToTree(controller.exportVtt(sessionId, mapId, false, gm));
+        ((ObjectNode) file.get("resolution")).put("pixels_per_grid", 100);
+        file.put("image", Base64.getEncoder().encodeToString(TestImages.pngOfSize(1000, 700)));
+        file.set("objects_line_of_sight", json.readTree("""
+                [[{"x":1,"y":1},{"x":2,"y":0.5},{"x":2.25,"y":1},{"x":1.25,"y":1.5},{"x":1,"y":1}],
+                 [{"x":5.5,"y":1},{"x":5.354,"y":1.354},{"x":5,"y":1.5},{"x":4.646,"y":1.354},{"x":4.5,"y":1},
+                  {"x":4.646,"y":0.646},{"x":5,"y":0.5},{"x":5.354,"y":0.646},{"x":5.5,"y":1}],
+                 [{"x":7,"y":1},{"x":8,"y":1},{"x":8,"y":2},{"x":7,"y":1}]]"""));
+        Options options = new Options(true, false, null);
+        UUID first = maps.addMap(gm, sessionId, new AddMapCommand("First")).map().id();
+        imports.importMap(gm, sessionId, first, "a.dd2vtt", new ByteArrayInputStream(json.writeValueAsBytes(file)), options);
+
+        VttDocument document = exports.export(gm, sessionId, first, false);
+        assertThat(document.objectsLineOfSight()).hasSize(2);
+        assertThat(document.lineOfSight()).hasSize(1); // the rock's walls
+        ObjectNode again = json.valueToTree(document);
+        ((ObjectNode) again.get("resolution")).put("pixels_per_grid", 100);
+        again.set("image", file.get("image"));
+        UUID second = maps.addMap(gm, sessionId, new AddMapCommand("Second")).map().id();
+        imports.importMap(gm, sessionId, second, "b.dd2vtt", new ByteArrayInputStream(json.writeValueAsBytes(again)), options);
+
+        assertThat(blockers(first)).hasSize(2);
+        assertThat(blockers(second)).usingRecursiveFieldByFieldElementComparatorIgnoringFields("id", "stackOrder")
+                .containsExactlyElementsOf(blockers(first));
+        assertThat(walls.findByMapIdOrderByCreatedAt(second)).hasSize(3);
+    }
+
+    private List<MapObjectDto> blockers(UUID map) {
+        return sessions.snapshot(gm, sessionId).maps().stream().filter(m -> m.id().equals(map)).findFirst()
+                .orElseThrow().objects().stream().filter(MapObjectDto::blocksVision).toList();
+    }
+
     /** The map's walls by kind and place, whichever way they were drawn. */
     private List<String> places(UUID map) {
         return walls.findByMapIdOrderByCreatedAt(map).stream().map(VttExportTests::place).toList();

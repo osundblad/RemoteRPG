@@ -2,6 +2,7 @@ import { MapObject } from '../core/models';
 import {
   GM_DARKNESS_ALPHA,
   isOnlyLight,
+  isOnlyObstacle,
   objectAlpha,
   OVERHEAD_FADED_ALPHA,
   overheadAlpha,
@@ -81,5 +82,27 @@ describe('isOnlyLight', () => {
     expect(isOnlyLight({ ...lamp, imageId: 'torch' })).toBe(false);
     expect(isOnlyLight({ ...lamp, overheadImageId: 'lantern' })).toBe(false);
     expect(isOnlyLight({ ...lamp, color: '#ffffff80' })).toBe(false);
+  });
+});
+
+describe('isOnlyObstacle', () => {
+  const pillar = {
+    color: '#FFFFFF00',
+    imageId: null,
+    overheadImageId: null,
+    light: null,
+    visionLimit: null,
+    blocksVision: true,
+  } as MapObject;
+
+  it('is an object that does nothing but block the view', () => {
+    expect(isOnlyObstacle(pillar)).toBe(true);
+    expect(isOnlyObstacle({ ...pillar, blocksVision: false })).toBe(false);
+    expect(isOnlyObstacle({ ...pillar, visionLimit: 0 })).toBe(false);
+    expect(isOnlyObstacle({ ...pillar, imageId: 'pillar' })).toBe(false);
+    expect(isOnlyObstacle({ ...pillar, overheadImageId: 'crown' })).toBe(false);
+    expect(isOnlyObstacle({ ...pillar, color: '#ffffff' })).toBe(false);
+    const light = { range: 4, color: '#ffffff', intensity: 1, shadows: true, lit: true };
+    expect(isOnlyObstacle({ ...pillar, light })).toBe(false);
   });
 });

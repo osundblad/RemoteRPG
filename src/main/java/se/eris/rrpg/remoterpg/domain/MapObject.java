@@ -106,6 +106,11 @@ public class MapObject {
         return visionLimit != null;
     }
 
+    /** Whether the object is drawn as nothing: it has no picture, and its color is see-through. */
+    public boolean showsNothing() {
+        return imageId == null && overheadImageId == null && color.length() == 9 && color.endsWith("00");
+    }
+
     /** Whether moving, resizing or removing the object can change what the PCs see. */
     public boolean affectsVision() {
         return blocksVision || isDarkness() || light != null;

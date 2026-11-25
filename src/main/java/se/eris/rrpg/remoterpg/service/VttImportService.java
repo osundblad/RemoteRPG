@@ -25,21 +25,25 @@ import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import static se.eris.rrpg.remoterpg.domain.BoardGrid.SQUARE;
 
 /**
  * Imports a Universal VTT file ({@code .dd2vtt}, as Dungeondraft and others export maps) onto a map: its picture, scaled
- * so its squares are the board's, the board's size, its walls, doors and windows, and its lights, as objects that shine.
+ * so its squares are the board's, the board's size, its walls, doors and windows, its obstacles, as locked objects that
+ * block the view, and its lights, as objects that shine.
  */
 @Service
 public class VttImportService {
 
     /**
-     * What to do with the file: whether obstacles become walls too, whether the map's own walls stay, the walls' color
-     * ({@code #rrggbb}; null for the default look), whether its lights come too, and the map is as dark as the file says,
-     * and whether the lights that are nothing else stay then.
+     * What to do with the file: whether its obstacles come too, whether the map's own walls, and its objects that are
+     * nothing but obstacles, stay, the walls' color ({@code #rrggbb}; null for the default look), whether its lights
+     * come too, and the map is as dark as the file says, and whether the lights that are nothing else stay then.
      */
     public record Options(boolean obstacles, boolean keepWalls, String color, boolean lights, boolean keepLights) {
 
@@ -75,8 +79,8 @@ public class VttImportService {
     /**
      * GM only: makes the map what the file holds, all or nothing. Like a new picture, it sets the board's size and
      * starts the fog's exploration over; see {@link FogService#onMapReplaced}. Unless they are kept, the walls on the map
-     * go, but for those of objects, and so do its lights that are nothing else. The tokens, other objects, drawings and
-     * notes on the map stay as they are.
+     * go, but for those of objects, and so do its objects that are nothing but obstacles or lights. The tokens, other
+     * objects, drawings and notes on the map stay as they are.
      */
     @Transactional
     public Result importMap(ParticipantPrincipal actor, UUID sessionId, UUID mapId, String filename, InputStream in,
@@ -97,16 +101,22 @@ public class VttImportService {
         double scale = scale(file);
 
         List<Wall> present = walls.findByMapIdOrderByCreatedAt(mapId);
-        List<Wall> removed = options.keepWalls() ? List.of()
-                : present.stream().filter(wall -> wall.getObjectId() == null).toList();
+        List<MapObject> presentObjects = objects.findByMapIdOrderByStackOrderAscCreatedAtAsc(mapId);
+        List<MapObject> removedObjects = removedObjects(presentObjects, present, options);
+        Set<UUID> removedIds = removedObjects.stream().map(MapObject::getId).collect(Collectors.toSet());
+        List<Wall> removed = present.stream().filter(wall -> wall.getObjectId() == null ? !options.keepWalls()
+                : removedIds.contains(wall.getObjectId())).toList();
         List<Wall> openings = openings(map, file);
         long room = BoardValidation.MAX_WALLS_PER_MAP - (present.size() - removed.size()) - openings.size();
+        int objectRoom = BoardValidation.MAX_OBJECTS_PER_MAP - (presentObjects.size() - removedObjects.size());
+        // The lights go first: obstacles can be walls instead.
         VttWalls.Segments segments = VttWalls.segments(file.resolution().origin(), file.lineOfSight(),
-                options.obstacles() ? file.objectsLineOfSight() : List.of(), room);
+                options.obstacles() ? file.objectsLineOfSight() : List.of(), room,
+                objectRoom - (options.lights() ? VttLights.lamps(file).size() : 0));
         if (segments.count() > room) {
             throw Errors.badRequest("The file has too many walls: a map holds at most "
                     + BoardValidation.MAX_WALLS_PER_MAP
-                    + (segments.obstacles().isEmpty() ? "" : ". Importing it without its obstacles may help"));
+                    + (segments.obstacleWalls() == 0 ? "" : ". Importing it without its obstacles may help"));
         }
 
         FogContext before = fog.lockedContext(mapId);
@@ -114,6 +124,10 @@ public class VttImportService {
         for (Wall wall : removed) {
             walls.delete(wall);
             events.add(BoardEvent.wallRemoved(mapId, wall.getId()));
+        }
+        for (MapObject object : removedObjects) {
+            objects.delete(object);
+            events.add(BoardEvent.objectRemoved(mapId, object.getId()));
         }
         if (options.lights()) {
             VttLights.setLight(map, file);
@@ -123,37 +137,46 @@ public class VttImportService {
         MapService.becomePicture(map, image.getId(), scale, columns * SQUARE, rows * SQUARE);
         events.add(BoardEvent.mapUpdated(MapDto.from(map)));
 
+        List<MapObject> addedObjects = new ArrayList<>();
         List<Wall> added = new ArrayList<>();
         segments.walls().forEach(segment -> added.add(wall(map, segment, WallKind.WALL)));
-        segments.obstacles().forEach(segment -> added.add(wall(map, segment, WallKind.WALL)));
+        int top = presentObjects.stream().mapToInt(MapObject::getStackOrder).max().orElse(0);
+        for (VttObstacles.Obstacle obstacle : segments.obstacles()) {
+            MapObject object = VttObstacles.object(map, obstacle, ++top);
+            addedObjects.add(object);
+            if (obstacle.shape() == null) {
+                obstacle.segments().forEach(segment -> {
+                    Wall wall = wall(map, segment, WallKind.WALL);
+                    wall.setObjectId(object.getId());
+                    added.add(wall);
+                });
+            }
+        }
         added.addAll(openings);
+        List<MapObject> lights = !options.lights() ? List.of() : VttLights.objects(map, file, top + 1).stream()
+                .limit(Math.max(0, objectRoom - addedObjects.size())).toList();
+        addedObjects.addAll(lights);
+        objects.saveAll(addedObjects).forEach(object ->
+                events.add(BoardEvent.objectAdded(mapId, MapObjectDto.from(object))));
         String color = options.color() == null ? null : options.color().toLowerCase(Locale.ROOT);
         for (Wall wall : added) {
             wall.setColor(color);
             events.add(BoardEvent.wallAdded(mapId, WallDto.from(walls.save(wall))));
         }
-        int lights = options.lights() ? importLights(map, file, options.keepLights(), events) : 0;
         fog.onMapReplaced(map, before);
         lightChanges.changed(mapId);
         return new Result(events, new VttImported(segments.walls().size(), segments.obstacles().size(),
-                count(openings, WallKind.DOOR), count(openings, WallKind.WINDOW), lights,
-                options.lights() ? VttLights.lamps(file).size() - lights : 0));
+                count(openings, WallKind.DOOR), count(openings, WallKind.WINDOW), lights.size(),
+                options.lights() ? VttLights.lamps(file).size() - lights.size() : 0));
     }
 
-    /** Puts the file's lights on the map, as many as it holds, and tells how many that were. */
-    private int importLights(GameMap map, VttFile file, boolean keep, List<BoardEvent> events) {
-        List<MapObject> present = objects.findByMapIdOrderByStackOrderAscCreatedAtAsc(map.getId());
-        List<MapObject> removed = keep ? List.of() : present.stream().filter(VttLights::isOnlyLight).toList();
-        for (MapObject light : removed) {
-            objects.delete(light);
-            events.add(BoardEvent.objectRemoved(map.getId(), light.getId()));
-        }
-        int room = BoardValidation.MAX_OBJECTS_PER_MAP - (present.size() - removed.size());
-        int top = present.stream().mapToInt(MapObject::getStackOrder).max().orElse(0);
-        List<MapObject> added = VttLights.objects(map, file, top + 1).stream().limit(Math.max(0, room)).toList();
-        objects.saveAll(added).forEach(light ->
-                events.add(BoardEvent.objectAdded(map.getId(), MapObjectDto.from(light))));
-        return added.size();
+    /** The objects the import takes the place of: those that are nothing but obstacles or lights, unless kept. */
+    private static List<MapObject> removedObjects(List<MapObject> objects, List<Wall> walls, Options options) {
+        Set<UUID> withWalls = walls.stream().map(Wall::getObjectId).filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        return objects.stream().filter(object ->
+                !options.keepWalls() && VttObstacles.isOnlyObstacle(object, withWalls.contains(object.getId()))
+                        || options.lights() && !options.keepLights() && VttLights.isOnlyLight(object)).toList();
     }
 
     /** A side of the map in whole squares, a part of one counting as one. */

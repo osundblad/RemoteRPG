@@ -574,8 +574,8 @@ public class SessionController {
     /**
      * GM only: makes the map what a Universal VTT file ({@code .dd2vtt}, or a ZIP archive with one in it) holds: its
      * picture, board size, walls, doors and windows, the walls drawn in {@code color}. {@code obstacles} says whether what blocks
-     * the view without being a wall (pillars, furniture) becomes walls too, and {@code keepWalls} whether the walls
-     * already on the map stay; {@code lights} and {@code keepLights} likewise for its lights. Returns what was added; everybody gets it as they would changes made on the board.
+     * the view without being a wall (pillars, furniture) comes too, as locked objects, and {@code keepWalls} whether the walls
+     * and such objects already on the map stay; {@code lights} and {@code keepLights} likewise for its lights. Returns what was added; everybody gets it as they would changes made on the board.
      */
     @PostMapping(value = "/sessions/{sessionId}/maps/{mapId}/vtt/import",
             consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

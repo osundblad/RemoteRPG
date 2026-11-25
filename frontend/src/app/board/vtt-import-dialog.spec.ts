@@ -27,6 +27,7 @@ describe('VttImportDialog', () => {
   it('names the file, and imports it with its obstacles in the first wall color', () => {
     const { el, box, press, confirmed } = setup();
     expect(el.textContent).toContain('cave.dd2vtt');
+    expect(el.textContent).toContain('locked objects that block the view');
     expect(box('removeWalls')).toBeNull(); // the map has none
 
     press('Import');
@@ -43,7 +44,7 @@ describe('VttImportDialog', () => {
 
   it('leaves the obstacles out, keeps the walls on the map and takes another color as asked', () => {
     const { fixture, el, box, press, confirmed } = setup({ hasWalls: true });
-    expect(el.textContent).toContain('Remove the walls on the map');
+    expect(el.textContent).toContain('Remove the walls and obstacles on the map');
 
     box('obstacles').click();
     box('removeWalls').click();
