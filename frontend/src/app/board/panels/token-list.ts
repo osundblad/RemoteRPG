@@ -32,9 +32,34 @@ import { controllerName, ShownState, shownStates, turnsLeftText } from '../token
 import { solidColor } from '../color-box';
 import { ENTITY_ROW_STYLES, LIST_FILTER_FROM } from './entity-row-styles';
 import { SheetSection } from './sheet-section';
-import { checkedOf, valueOf } from '../../ui/dom-events';
+import { valueOf } from '../../ui/dom-events';
 
 let nextListId = 0;
+
+/** Which NPCs the GM has listed: all, or only those shown to the players, or only those hidden from them. */
+type NpcFilter = 'all' | 'revealed' | 'hidden';
+
+/** For each choice of NPCs: what the checkbox says, and the choice a press of it goes on to. */
+const NPC_FILTER_TEXTS: Readonly<
+  Record<NpcFilter, { label: string; title: string; next: NpcFilter }>
+> = {
+  all: {
+    label: 'Only NPCs visible to players',
+    title: 'All NPCs are listed. Click to list only those the players can see.',
+    next: 'revealed',
+  },
+  revealed: {
+    label: 'Only NPCs visible to players',
+    title:
+      'Only the NPCs the players can see are listed. Click to list only those hidden from them.',
+    next: 'hidden',
+  },
+  hidden: {
+    label: 'Only NPCs hidden from players',
+    title: 'Only the NPCs hidden from the players are listed. Click to list all.',
+    next: 'all',
+  },
+};
 
 /**
  * The tokens on the shown map, PCs first, then NPCs, each group sorted by name. Hovering a row shows the token's
@@ -167,15 +192,20 @@ let nextListId = 0;
                 <label
                   sectionActions
                   class="reveal-label"
-                  title="Only list the NPCs the players can see"
+                  [class.on]="npcFilter() !== 'all'"
+                  [title]="npcFilterText().title"
                 >
-                  <app-icon class="reveal-icon" name="eye" [size]="12" />
+                  <app-icon
+                    class="reveal-icon"
+                    [name]="npcFilter() === 'hidden' ? 'eye-off' : 'eye'"
+                    [size]="12"
+                  />
                   <span class="reveal-filter">
                     <input
                       type="checkbox"
-                      aria-label="Only NPCs visible to players"
-                      [checked]="onlyRevealed()"
-                      (change)="onlyRevealed.set(checkedOf($event))"
+                      [attr.aria-label]="npcFilterText().label"
+                      [checked]="npcFilter() !== 'all'"
+                      (change)="nextNpcFilter($event)"
                     />
                   </span>
                 </label>
@@ -461,13 +491,19 @@ let nextListId = 0;
         width: var(--action);
         margin-right: 1px;
       }
-      /* The filter's checkbox stays over the rows' eye buttons, with an eye before it to say what it filters by. */
+      /*
+       * The filter's checkbox stays over the rows' eye buttons, with an eye before it, crossed out for the hidden ones,
+       * to say what it filters by.
+       */
       .reveal-label {
         display: inline-flex;
         align-items: center;
         margin-left: auto;
         color: var(--muted);
         cursor: pointer;
+      }
+      .reveal-label.on {
+        color: var(--text);
       }
       .reveal-filter input {
         margin: 0;
@@ -747,19 +783,29 @@ export class TokenList {
       .sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
     const pcs = shown.filter((t) => t.type === 'PC');
     const npcs = shown.filter((t) => t.type === 'NPC');
+    const filter = this.npcFilter();
     return [
       { type: 'PC' as const, label: 'PCs', tokens: pcs, rows: pcs },
       {
         type: 'NPC' as const,
         label: 'NPCs',
         tokens: npcs,
-        rows: this.onlyRevealed() ? npcs.filter((t) => t.revealed) : npcs,
+        rows: filter === 'all' ? npcs : npcs.filter((t) => t.revealed === (filter === 'revealed')),
       },
     ];
   });
 
-  /** GM only: lists just the NPCs the players can see. */
-  protected readonly onlyRevealed = signal(false);
+  /** GM only: which NPCs are listed. */
+  protected readonly npcFilter = signal<NpcFilter>('all');
+  protected readonly npcFilterText = computed(() => NPC_FILTER_TEXTS[this.npcFilter()]);
+
+  /** A press of the NPCs' checkbox: lists those shown to the players, then those hidden from them, then all again. */
+  protected nextNpcFilter(event: Event): void {
+    const next = NPC_FILTER_TEXTS[this.npcFilter()].next;
+    this.npcFilter.set(next);
+    // The browser unchecks it on the second press, while it stays checked for the third state.
+    (event.target as HTMLInputElement).checked = next !== 'all';
+  }
 
   protected readonly shownCount = computed(() =>
     this.groups().reduce((sum, group) => sum + group.tokens.length, 0),
@@ -831,6 +877,5 @@ export class TokenList {
     return this.canEdit(token);
   }
 
-  protected readonly checkedOf = checkedOf;
   protected readonly valueOf = valueOf;
 }

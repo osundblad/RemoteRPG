@@ -97,7 +97,9 @@ its weapons, states and wounds, and the GM sees a slashed eye on PCs
 whose vision is inactive (only with fog of war on). Click a row to select the token (the view stays where it is) and
 see its formatted description below the list; double-click it to also center the map on the token. With more than 10
 tokens a search field appears. Selecting a PC/NPC, on the map or elsewhere, scrolls the list to show its row, unless
-its group (PCs or NPCs) is folded or the search or the GM's "only visible to players" filter hides it. A player with
+its group (PCs or NPCs) is folded or the search or the GM's filter of NPCs hides it. That filter is the checkbox after the **NPCs** heading: press it to list only the
+NPCs shown to the players (an eye before it), again to list only those hidden from them (a crossed-out eye), and once
+more to list them all. A player with
 no PC on the shown map is told there that the GM gives them one (or that they can add their own with **+ PC**, when
 the GM lets players add tokens).
 

@@ -142,23 +142,37 @@ describe('TokenList', () => {
     expect(hint(setup([], { selfId: 'gm', previewing: true }).root)).toBeNull();
   });
 
-  it('lets the GM list only the NPCs visible to players', () => {
+  it('lets the GM list only the NPCs shown to the players, then only those hidden, then all again', () => {
     const { fixture, root, button, groups } = setup(
       [token('1', 'Orc', 'NPC'), token('2', 'Spy', 'NPC', { revealed: false })],
       { isGm: true },
     );
     const box = button('Only NPCs visible to players') as unknown as HTMLInputElement;
+    const label = box.closest('label')!;
     // An eye before the box says what it filters by, as the eye buttons under it do.
-    expect(box.closest('label')?.querySelector('app-icon.reveal-icon')).not.toBeNull();
-    expect(box.checked).toBe(false);
-    expect(groups()[0].names).toEqual(['Orc', 'Spy']);
-    box.click();
-    fixture.detectChanges();
-    expect(groups()[0].names).toEqual(['Orc']);
+    const eye = () => label.querySelector('app-icon.reveal-icon')!.innerHTML;
+    const state = () => [box.checked, box.getAttribute('aria-label'), groups()[0].names];
+    const all = [false, 'Only NPCs visible to players', ['Orc', 'Spy']];
+    const press = () => {
+      box.click();
+      fixture.detectChanges();
+    };
+    expect(state()).toEqual(all);
+    const openEye = eye();
+
+    press();
+    expect(state()).toEqual([true, 'Only NPCs visible to players', ['Orc']]);
+    expect(eye()).toBe(openEye);
     expect(root.querySelector('app-sheet-section .heading')?.textContent).toContain('NPCs (1)');
-    box.click();
-    fixture.detectChanges();
-    expect(groups()[0].names).toEqual(['Orc', 'Spy']);
+
+    press();
+    expect(state()).toEqual([true, 'Only NPCs hidden from players', ['Spy']]);
+    expect(eye()).not.toBe(openEye);
+    expect(label.title).toContain('hidden from the players');
+
+    press();
+    expect(state()).toEqual(all);
+    expect(eye()).toBe(openEye);
   });
 
   it('gives players no filter for NPCs visible to players', () => {
