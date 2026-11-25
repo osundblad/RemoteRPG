@@ -167,6 +167,36 @@ describe('SidePanel sections', () => {
     expect(shownTitle(setup('GM').root)).toBe(section_Map);
   });
 
+  it('keeps the filter of NPCs while another section is shown', () => {
+    const { fixture, root } = setup('GM');
+    const npc = (id: string, label: string, revealed: boolean) =>
+      ({
+        id,
+        type: 'NPC',
+        label,
+        revealed,
+        states: [],
+        wounds: [],
+        color: '#ff0000',
+      }) as unknown as Token;
+    fixture.componentRef.setInput('map', {
+      id: 'm',
+      tokens: [npc('1', 'Orc', true), npc('2', 'Spy', false)],
+      objects: [],
+    } as unknown as MapState);
+    fixture.detectChanges();
+    const names = () =>
+      [...root.querySelectorAll('app-token-list .name')].map((n) => n.textContent?.trim());
+    root.querySelector<HTMLInputElement>('[aria-label="Only NPCs visible to players"]')!.click();
+    fixture.detectChanges();
+    expect(names()).toEqual(['Orc']);
+
+    clickStrip(fixture, root, section_Objects);
+    expect(names()).toEqual([]);
+    clickStrip(fixture, root, section_PCNPC);
+    expect(names()).toEqual(['Orc']);
+  });
+
   it('gives everybody a Dice section that passes rolls on', () => {
     const { fixture, root } = setup('PLAYER');
     const rolls: { notation: string; hidden: boolean; forPcs: boolean }[] = [];

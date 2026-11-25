@@ -99,7 +99,9 @@ see its formatted description below the list; double-click it to also center the
 tokens a search field appears. Selecting a PC/NPC, on the map or elsewhere, scrolls the list to show its row, unless
 its group (PCs or NPCs) is folded or the search or the GM's filter of NPCs hides it. That filter is the checkbox after the **NPCs** heading: press it to list only the
 NPCs shown to the players (an eye before it), again to list only those hidden from them (a crossed-out eye), and once
-more to list them all. A player with
+more to list them all. While it leaves NPCs out, the heading says so: **NPCs (3 of 12)**. The filter, and a stat or
+skill shown in front of the rows, stay as they were while another section or page is shown, until the page is
+reloaded. A player with
 no PC on the shown map is told there that the GM gives them one (or that they can add their own with **+ PC**, when
 the GM lets players add tokens).
 

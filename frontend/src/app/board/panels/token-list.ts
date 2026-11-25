@@ -5,7 +5,6 @@ import {
   ElementRef,
   inject,
   input,
-  linkedSignal,
   output,
   signal,
   untracked,
@@ -32,12 +31,10 @@ import { controllerName, ShownState, shownStates, turnsLeftText } from '../token
 import { solidColor } from '../color-box';
 import { ENTITY_ROW_STYLES, LIST_FILTER_FROM } from './entity-row-styles';
 import { SheetSection } from './sheet-section';
+import { KeptTokenListChoices, NONE_GAINED, NpcFilter } from './token-list-choices';
 import { valueOf } from '../../ui/dom-events';
 
 let nextListId = 0;
-
-/** Which NPCs the GM has listed: all, or only those shown to the players, or only those hidden from them. */
-type NpcFilter = 'all' | 'revealed' | 'hidden';
 
 /** For each choice of NPCs: what the checkbox says, and the choice a press of it goes on to. */
 const NPC_FILTER_TEXTS: Readonly<
@@ -128,7 +125,7 @@ const NPC_FILTER_TEXTS: Readonly<
         [attr.list]="datalistId"
         [value]="sheetQuery()"
         (focus)="actions.ensureSheets(tokenIds())"
-        (input)="sheetQuery.set(valueOf($event))"
+        (input)="setSheetQuery(valueOf($event))"
       />
       <datalist [id]="datalistId">
         @for (e of searchEntries(); track e.label) {
@@ -186,7 +183,7 @@ const NPC_FILTER_TEXTS: Readonly<
             >
               <span sectionHeading class="group-heading">
                 <app-icon [name]="group.type === 'PC' ? 'pc' : 'npc'" [size]="14" />
-                {{ group.label }} ({{ group.rows.length }})
+                {{ group.label }} ({{ group.count }})
               </span>
               @if (isGm() && group.type === 'NPC') {
                 <label
@@ -665,7 +662,10 @@ export class TokenList {
   protected readonly actions = inject(BoardActions);
 
   protected readonly datalistId = `sheet-search-${nextListId++}`;
-  protected readonly sheetQuery = signal('');
+  private readonly kept = inject(KeptTokenListChoices);
+  /** What the viewer has chosen here, kept while another section or page is shown. */
+  private readonly choices = computed(() => this.kept.of(this.selfId()));
+  protected readonly sheetQuery = computed(() => this.choices().sheetQuery());
   protected readonly tokenIds = computed(() => this.tokens().map((t) => t.id));
 
   /** The sheet of each token whose values the viewer may see: the GM every one, a player their own PCs'. */
@@ -720,11 +720,20 @@ export class TokenList {
     return this.trackExperience() && entry?.kind === 'skill' ? entry.name.toLowerCase() : null;
   });
 
-  /** Experience added in the shown skill since it was chosen, by token; a new choice starts over. */
-  private readonly gained = linkedSignal<string | null, ReadonlyMap<string, number>>({
-    source: this.experienceSkillKey,
-    computation: () => new Map(),
+  /** Experience added in the shown skill since it was chosen, by token. */
+  private readonly gained = computed(() => {
+    const gained = this.choices().gained();
+    return gained.skill === this.experienceSkillKey() ? gained.byToken : NONE_GAINED.byToken;
   });
+
+  /** What is typed in the search; when that chooses another skill, the experience added counts from 0 again. */
+  protected setSheetQuery(query: string): void {
+    const skill = this.experienceSkillKey();
+    this.choices().sheetQuery.set(query);
+    if (this.experienceSkillKey() !== skill) {
+      this.choices().gained.set(NONE_GAINED);
+    }
+  }
 
   /** The shown skill on the token's sheet, when it gets + and -. */
   protected experienceSkill(token: Token): CharacterSheet['skills'][number] | null {
@@ -745,7 +754,10 @@ export class TokenList {
     if (gained < 0 || add === 0) {
       return;
     }
-    this.gained.update((map) => new Map(map).set(token.id, gained));
+    this.choices().gained.set({
+      skill: this.experienceSkillKey(),
+      byToken: new Map(this.gained()).set(token.id, gained),
+    });
     void this.actions.addExperience(token.id, skill, add);
   }
 
@@ -783,26 +795,31 @@ export class TokenList {
       .sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
     const pcs = shown.filter((t) => t.type === 'PC');
     const npcs = shown.filter((t) => t.type === 'NPC');
-    const filter = this.npcFilter();
+    // The GM's filter stays as it was while the GM looks at the board as a player, who has none.
+    const filter = this.isGm() ? this.npcFilter() : 'all';
+    const rows =
+      filter === 'all' ? npcs : npcs.filter((t) => t.revealed === (filter === 'revealed'));
     return [
-      { type: 'PC' as const, label: 'PCs', tokens: pcs, rows: pcs },
+      { type: 'PC' as const, label: 'PCs', tokens: pcs, rows: pcs, count: `${pcs.length}` },
       {
         type: 'NPC' as const,
         label: 'NPCs',
         tokens: npcs,
-        rows: filter === 'all' ? npcs : npcs.filter((t) => t.revealed === (filter === 'revealed')),
+        rows,
+        // The filter is kept, so the heading tells that it leaves NPCs out.
+        count: rows.length < npcs.length ? `${rows.length} of ${npcs.length}` : `${npcs.length}`,
       },
     ];
   });
 
   /** GM only: which NPCs are listed. */
-  protected readonly npcFilter = signal<NpcFilter>('all');
+  protected readonly npcFilter = computed(() => this.choices().npcFilter());
   protected readonly npcFilterText = computed(() => NPC_FILTER_TEXTS[this.npcFilter()]);
 
   /** A press of the NPCs' checkbox: lists those shown to the players, then those hidden from them, then all again. */
   protected nextNpcFilter(event: Event): void {
     const next = NPC_FILTER_TEXTS[this.npcFilter()].next;
-    this.npcFilter.set(next);
+    this.choices().npcFilter.set(next);
     // The browser unchecks it on the second press, while it stays checked for the third state.
     (event.target as HTMLInputElement).checked = next !== 'all';
   }

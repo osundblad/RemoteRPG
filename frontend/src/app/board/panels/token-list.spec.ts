@@ -163,7 +163,9 @@ describe('TokenList', () => {
     press();
     expect(state()).toEqual([true, 'Only NPCs visible to players', ['Orc']]);
     expect(eye()).toBe(openEye);
-    expect(root.querySelector('app-sheet-section .heading')?.textContent).toContain('NPCs (1)');
+    expect(root.querySelector('app-sheet-section .heading')?.textContent).toContain(
+      'NPCs (1 of 2)',
+    );
 
     press();
     expect(state()).toEqual([true, 'Only NPCs hidden from players', ['Spy']]);
@@ -173,6 +175,65 @@ describe('TokenList', () => {
     press();
     expect(state()).toEqual(all);
     expect(eye()).toBe(openEye);
+    expect(root.querySelector('app-sheet-section .heading')?.textContent).toContain('NPCs (2)');
+  });
+
+  it('says how many NPCs there are only while the filter leaves some out', () => {
+    const { fixture, root, button } = setup(
+      [token('1', 'Orc', 'NPC'), token('2', 'Rat', 'NPC'), token('3', 'Pip', 'PC')],
+      { isGm: true },
+    );
+    const headings = () =>
+      [...root.querySelectorAll('app-sheet-section .heading')].map((h) => h.textContent?.trim());
+    const box = button('Only NPCs visible to players')!;
+    box.click();
+    fixture.detectChanges();
+    expect(headings()).toEqual(['PCs (1)', 'NPCs (2)']);
+
+    box.click();
+    fixture.detectChanges();
+    expect(headings()).toEqual(['PCs (1)', 'NPCs (0 of 2)']);
+  });
+
+  it('lists every NPC while the GM looks at the board as a player, and filters again after', () => {
+    const { fixture, button, groups } = setup(
+      [token('1', 'Orc', 'NPC'), token('2', 'Spy', 'NPC', { revealed: false })],
+      { isGm: true, selfId: 'gm' },
+    );
+    const box = button('Only NPCs visible to players')!;
+    box.click();
+    box.click();
+    fixture.detectChanges();
+    expect(groups()[0].names).toEqual(['Spy']);
+
+    fixture.componentRef.setInput('isGm', false);
+    fixture.detectChanges();
+    expect(groups()[0].names).toEqual(['Orc', 'Spy']);
+
+    fixture.componentRef.setInput('isGm', true);
+    fixture.detectChanges();
+    expect(groups()[0].names).toEqual(['Spy']);
+  });
+
+  it('keeps the filter of NPCs for a list made later, but not in another campaign or after a reload', () => {
+    const npcs = [token('1', 'Orc', 'NPC'), token('2', 'Spy', 'NPC', { revealed: false })];
+    const inputs = { isGm: true, selfId: 'gm' };
+    const first = setup(npcs, inputs);
+    first.button('Only NPCs visible to players')!.click();
+    first.fixture.destroy();
+
+    const again = setup(npcs, inputs);
+    expect(again.groups()[0].names).toEqual(['Orc']);
+    const box = again.button('Only NPCs visible to players') as unknown as HTMLInputElement;
+    expect(box.checked).toBe(true);
+    expect(setup(npcs, { isGm: true, selfId: 'gm elsewhere' }).groups()[0].names).toEqual([
+      'Orc',
+      'Spy',
+    ]);
+
+    TestBed.resetTestingModule(); // as a reload does
+    provideBoardActions();
+    expect(setup(npcs, inputs).groups()[0].names).toEqual(['Orc', 'Spy']);
   });
 
   it('gives players no filter for NPCs visible to players', () => {
@@ -926,6 +987,48 @@ describe('TokenList', () => {
         expect(steppers(root)).toEqual([null, null, null]);
         type(fixture, 'Svärd');
         expect(steppers(root)).toEqual(['0', '0', null]);
+      });
+
+      it('keeps the skill shown and what was added in it for a list made later', () => {
+        const inputs = {
+          isGm: true,
+          selfId: 'gm',
+          campaignStats: stats,
+          sheets: xpSheets(),
+          trackExperience: true,
+        };
+        const first = setup(tokens(), inputs);
+        type(first.fixture, 'svärd');
+        more(first.root, 'Pip').click();
+        first.fixture.destroy();
+
+        const again = setup(tokens(), inputs);
+        expect(search(again.root)!.value).toBe('svärd');
+        expect(steppers(again.root)).toEqual(['1', '0', null]);
+        expect(less(again.root, 'Pip').disabled).toBe(false);
+        // The sheets are asked for without a press in the field.
+        expect(providedBoardActions().ensureSheets).toHaveBeenLastCalledWith(['pip', 'orc', 'rat']);
+
+        type(again.fixture, 'sty');
+        type(again.fixture, 'svärd');
+        expect(steppers(again.root)).toEqual(['0', '0', null]);
+      });
+
+      it('counts from 0 in another skill that comes to match when the sheets change', () => {
+        const { fixture, root } = setup(tokens(), {
+          isGm: true,
+          campaignStats: stats,
+          sheets: xpSheets(),
+          trackExperience: true,
+        });
+        type(fixture, 'sv');
+        more(root, 'Pip').click();
+        fixture.detectChanges();
+        expect(steppers(root)).toEqual(['1', '0', null]);
+
+        fixture.componentRef.setInput('sheets', [sheet('pip', { sty: 12 }, { Svep: 20 })]);
+        fixture.detectChanges();
+        expect(steppers(root)).toEqual(['0', null, null]);
       });
 
       it('gives a player plain experience on their own PCs, the GM held experience', () => {
