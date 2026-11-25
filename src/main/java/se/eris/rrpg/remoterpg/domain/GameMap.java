@@ -20,6 +20,7 @@ public class GameMap {
     public static final int DEFAULT_HEIGHT = 1400;
     public static final String DEFAULT_BACKGROUND_COLOR = "#2b2d36";
     public static final int DEFAULT_VISION_RADIUS = 6;
+    public static final String DEFAULT_AMBIENT_LIGHT = "#1c1e2c";
 
     private UUID id;
 
@@ -71,6 +72,15 @@ public class GameMap {
 
     /** Vision, in squares, a PC gets when its vision is activated without choosing a range. */
     private int defaultVisionRadius = DEFAULT_VISION_RADIUS;
+
+    /** GM option: the map is dark: the PCs see only what is lit, or within their dark sight. */
+    private boolean dark;
+
+    /** What a dark map looks like where nothing lights it, as {@code #rrggbb}: black for pitch dark, white for day. */
+    private String ambientLight = DEFAULT_AMBIENT_LIGHT;
+
+    /** The picture has its lights and shadows painted in, so none are drawn over it; light still decides what is seen. */
+    private boolean bakedLighting;
 
     /** GM option: count turns and mark the PCs and NPCs that have acted in the current one. */
     private boolean turnsEnabled;

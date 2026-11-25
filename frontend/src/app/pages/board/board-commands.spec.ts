@@ -1,8 +1,8 @@
 import { provideBoardStore } from '../../../testing/board-store';
 import { computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { describe, expect, it, vi } from 'vitest';
-import { MapObject, MapState, NewToken, Token } from '../../core/models';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { MapExportOptions, MapObject, MapState, NewToken, Token } from '../../core/models';
 import { NewObject } from '../../board/panels/object-panel';
 import { BoardCommands, importableTokens, placedText, tokenUpdate } from './board-commands';
 import { BoardSelection } from './board-selection';
@@ -381,8 +381,14 @@ describe('BoardCommands', () => {
     const importVtt = vi.fn();
     Object.assign(store, { importVtt });
     const file = new File(['{}'], 'cave.dd2vtt');
-    const options = { obstacles: true, keepWalls: false, color: '#000000' };
-    const done = { walls: 1, obstacleWalls: 0, doors: 0, lights: 0 };
+    const options = {
+      obstacles: true,
+      keepWalls: false,
+      color: '#000000',
+      lights: true,
+      keepLights: false,
+    };
+    const done = { walls: 1, obstacleWalls: 0, doors: 0, windows: 0, lights: 0, lightsLeftOut: 0 };
 
     importVtt.mockResolvedValueOnce(done);
     expect(await commands.importVtt('m1', file, options)).toEqual(done);
@@ -391,6 +397,74 @@ describe('BoardCommands', () => {
     importVtt.mockRejectedValueOnce(new Error('The file holds no picture'));
     expect(await commands.importVtt('m1', file, options)).toBeNull();
     expect(store.lastError()).toBe('Could not upload the map: The file holds no picture');
+  });
+
+  describe('map files', () => {
+    const options: MapExportOptions = {
+      format: 'rrpg',
+      npcs: true,
+      pcs: false,
+      hidden: true,
+      roofs: false,
+      drawings: false,
+      pixelsPerSquare: 100,
+      picture: 'image/png',
+    };
+
+    function withFiles() {
+      const made = setup();
+      const files = { exportMap: vi.fn(), exportVtt: vi.fn(), importMap: vi.fn() };
+      Object.assign(made.store, files);
+      const downloads: string[] = [];
+      URL.createObjectURL = vi.fn(() => 'blob:file');
+      URL.revokeObjectURL = vi.fn();
+      vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+        this: HTMLAnchorElement,
+      ) {
+        downloads.push(this.download);
+      });
+      return { ...made, files, downloads };
+    }
+
+    afterEach(() => vi.restoreAllMocks());
+
+    it('downloads a map as a file of our own', async () => {
+      const { commands, maps, files, downloads } = withFiles();
+      maps.update(([m1, m2]) => [{ ...m1, name: 'Cellar: 1/2' }, m2]);
+      files.exportMap.mockResolvedValue(new Blob(['zip']));
+
+      expect(await commands.exportMap('m1', options)).toBe(true);
+
+      expect(files.exportMap).toHaveBeenCalledWith('m1', true, false);
+      expect(downloads).toEqual(['Cellar_ 1_2.rrpgmap.zip']);
+    });
+
+    it('says why a map cannot be exported, as a picture that cannot be painted', async () => {
+      const { commands, maps, store, files, downloads } = withFiles();
+      maps.update(([m1, m2]) => [{ ...m1, name: 'Cellar' }, m2]);
+      files.exportVtt.mockResolvedValue({ resolution: {} });
+      vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+
+      expect(await commands.exportMap('m1', { ...options, format: 'vtt' })).toBe(false);
+
+      expect(files.exportVtt).toHaveBeenCalledWith('m1', true);
+      expect(store.lastError()).toContain('Could not export the map: this browser cannot paint');
+      expect(await commands.exportMap('gone', options)).toBe(false);
+      expect(downloads).toEqual([]);
+    });
+
+    it('imports a map, and says why when it cannot', async () => {
+      const { commands, store, files } = withFiles();
+      const file = new File(['x'], 'Cellar.rrpgmap.zip');
+
+      files.importMap.mockResolvedValueOnce(undefined);
+      expect(await commands.importMap(file)).toBe(true);
+      expect(files.importMap).toHaveBeenCalledWith(file);
+
+      files.importMap.mockRejectedValueOnce(new Error('The file is not a map file'));
+      expect(await commands.importMap(file)).toBe(false);
+      expect(store.lastError()).toBe('Could not import the map: The file is not a map file');
+    });
   });
 
   describe('several objects', () => {
@@ -454,6 +528,18 @@ describe('BoardCommands', () => {
       expect(store.updateObject.mock.calls.map(([c]) => [c.objectId, c.locked])).toEqual([
         ['chest', true],
         ['lamp', true],
+      ]);
+    });
+
+    it('lights or puts out those that shine and are not already so', () => {
+      const { commands, store } = withObjects();
+      const light = { range: 4, color: '#ffffff', intensity: 1, shadows: true, lit: false };
+      commands.lightObjects(
+        [chest, { ...rug, light }, { ...lamp, light: { ...light, lit: true } }],
+        true,
+      );
+      expect(store.updateObject.mock.calls.map(([c]) => [c.objectId, c.light])).toEqual([
+        ['rug', { ...light, lit: true }],
       ]);
     });
 

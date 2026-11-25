@@ -361,4 +361,36 @@ describe('SelectedTokenPanel for a PC', () => {
     );
     expect(order.slice(0, 3)).toEqual(['Name', 'Controlled', 'app-image-color-selector']);
   });
+
+  describe('on a dark map', () => {
+    const onDark = (token: Token, isGm = true) => {
+      const made = setup(token, isGm);
+      made.fixture.componentRef.setInput('dark', true);
+      made.fixture.detectChanges();
+      return made;
+    };
+
+    it('a PC has dark sight, which the GM sets', () => {
+      const { el, actions } = onDark({ ...dormantPc, darkSight: 2 });
+      const input = field(el, 'Dark sight') as HTMLInputElement;
+      expect(input.value).toBe('2');
+      input.value = '99';
+      input.dispatchEvent(new Event('change'));
+      expect(actions.setDarkSight).toHaveBeenCalledWith(expect.objectContaining({ id: 'pc1' }), 30);
+      expect(field(onDark(dormantPc, false).el, 'Dark sight')).toBeUndefined();
+      expect(field(setup(dormantPc).el, 'Dark sight')).toBeUndefined();
+    });
+
+    it('a token may carry a light, lit by the GM and by its player', () => {
+      for (const isGm of [true, false]) {
+        const { el, actions } = onDark(dormantPc, isGm);
+        (field(el, 'Carries a light') as HTMLInputElement).click();
+        expect(actions.setTokenLight).toHaveBeenLastCalledWith(
+          'pc1',
+          expect.objectContaining({ lit: true }),
+        );
+      }
+      expect(field(setup(dormantPc).el, 'Carries a light')).toBeUndefined();
+    });
+  });
 });

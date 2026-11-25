@@ -50,6 +50,12 @@ public class Token {
     /** How far this token sees, in board grid cells; only PC tokens provide vision. */
     private int visionRadius;
 
+    /** How far it sees in the dark, in squares, within its vision; on dark maps the rest must be lit to be seen. */
+    private int darkSight;
+
+    /** The light it carries; null for none. */
+    private Light light;
+
     /** Whether the players may know about this token. NPCs start hidden until the GM reveals them; PCs are always known. */
     private boolean revealed;
 
@@ -82,5 +88,10 @@ public class Token {
         this.imageId = imageId;
         this.revealed = type == TokenType.PC;
         this.createdAt = Instant.now();
+    }
+
+    /** Whether moving or removing the token can change what the PCs see. */
+    public boolean affectsVision() {
+        return type == TokenType.PC || light != null;
     }
 }

@@ -23,7 +23,11 @@ public enum EventType {
     OBJECT_UPDATED,
     OBJECT_REMOVED,
     FOG_UPDATED,
+    /** Where the lights of a dark map shine changed; GMs and players get their own (see LightService). */
+    GLOWS_UPDATED,
     MAP_ADDED,
+    /** A GM imported a map file: GMs load the board again, as the map comes with all that is on it. */
+    MAP_IMPORTED,
     MAP_UPDATED,
     MAP_REMOVED,
     SETTINGS_CHANGED,

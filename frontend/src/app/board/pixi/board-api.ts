@@ -1,6 +1,7 @@
 import {
   CampaignState,
   Fog,
+  Glow,
   MapObject,
   Note,
   PlacementArea,
@@ -170,6 +171,14 @@ export interface RenderState {
   objects: readonly MapObject[];
   /** Null when fog of war is off. */
   fog: Fog | null;
+  /** Whether the map is dark: then its {@link glows} are what lights it. */
+  dark: boolean;
+  /** What a dark map looks like where nothing lights it, #rrggbb. */
+  ambientLight: string;
+  /** The picture has its light painted in: none is drawn over it. */
+  bakedLighting: boolean;
+  /** Where the lights of a dark map shine. */
+  glows: readonly Glow[];
   /** Image URL of the map, or null for an empty board. */
   mapUrl: string | null;
 

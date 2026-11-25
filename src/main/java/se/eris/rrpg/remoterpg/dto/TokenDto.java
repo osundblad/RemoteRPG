@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.dto;
 
+import se.eris.rrpg.remoterpg.domain.Light;
 import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 
@@ -10,18 +11,19 @@ import java.util.UUID;
  * {@code description} is its character's Markdown description, shown to everybody who can see the token. {@code characterId} is shared by a token and its copies on other maps; null for players. {@code rotation} is the way
  * the token faces, clockwise in degrees. {@code acted} tells whether it has acted in the map's current turn, {@code states} which campaign states it is in.
  * {@code wounds} are the hit locations (or Total HP) of its character that are hurt, while hit points are tracked.
- * {@code weapons} are the weapons its character has on.
+ * {@code weapons} are the weapons its character has on. {@code darkSight} is how far it sees in the dark, in squares, and
+ * {@code light} the light it carries, null for none.
  */
 public record TokenDto(UUID id, TokenType type, String label, String description, double x, double y, String color,
                        UUID ownerParticipantId, UUID imageId, int visionRadius, boolean revealed, UUID characterId,
                        double rotation, boolean acted, List<TokenStateDto> states, List<WoundDto> wounds,
-                       List<WeaponDto> weapons) {
+                       List<WeaponDto> weapons, int darkSight, Light light) {
 
     public TokenDto(UUID id, TokenType type, String label, String description, double x, double y, String color,
                     UUID ownerParticipantId, UUID imageId, int visionRadius, boolean revealed, UUID characterId,
                     double rotation, boolean acted, List<TokenStateDto> states) {
         this(id, type, label, description, x, y, color, ownerParticipantId, imageId, visionRadius, revealed,
-                characterId, rotation, acted, states, List.of(), List.of());
+                characterId, rotation, acted, states, List.of(), List.of(), 0, null);
     }
 
     /** The token with its character's description (null: none), which tokens do not keep (see TokenCache). */
@@ -31,7 +33,7 @@ public record TokenDto(UUID id, TokenType type, String label, String description
                 t.getOwnerParticipantId(), t.getImageId(), t.getVisionRadius(), t.isRevealed(), t.getCharacterId(),
                 t.getRotation(), t.isActed(), t.getStates().stream().map(TokenStateDto::from).toList(),
                 t.getWounds().stream().map(WoundDto::from).toList(),
-                t.getWeapons().stream().map(WeaponDto::from).toList());
+                t.getWeapons().stream().map(WeaponDto::from).toList(), t.getDarkSight(), t.getLight());
     }
 
     /**
@@ -45,12 +47,12 @@ public record TokenDto(UUID id, TokenType type, String label, String description
                 : states;
         return new TokenDto(id, type, label, description, x, y, color, ownerParticipantId, imageId, visionRadius,
                 revealed, null, rotation, acted, shown, wounds.stream().map(WoundDto::redacted).toList(),
-                weapons.stream().map(WeaponDto::redacted).toList());
+                weapons.stream().map(WeaponDto::redacted).toList(), darkSight, light);
     }
 
     /** The token at another place and angle, as relayed during a drag or turn. */
     public TokenDto placed(double x, double y, double rotation) {
         return new TokenDto(id, type, label, description, x, y, color, ownerParticipantId, imageId, visionRadius,
-                revealed, characterId, rotation, acted, states, wounds, weapons);
+                revealed, characterId, rotation, acted, states, wounds, weapons, darkSight, light);
     }
 }

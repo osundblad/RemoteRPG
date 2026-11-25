@@ -67,6 +67,8 @@ function stacked(objects: MapObject[]): MapObject[] {
 }
 
 const MAP_EVENTS = new Set(['MAP_ADDED', 'MAP_UPDATED', 'MAP_REMOVED']);
+/** The events that say there is a map. */
+const ANNOUNCES_MAP = new Set(['MAP_ADDED', 'MAP_UPDATED', 'MAP_IMPORTED']);
 const CAMPAIGN_EVENTS = new Set([
   'SETTINGS_CHANGED',
   'SESSION_RENAMED',
@@ -106,11 +108,11 @@ export function applyEvent(state: BoardState, event: BoardEvent): BoardState {
 }
 
 /**
- * True when an event announces a map the state does not have yet, e.g. the GM just revealed it. Its content then
+ * True when an event announces a map the state does not have yet, e.g. the GM just revealed or imported it. Its content then
  * has to be loaded with a snapshot, because the server sends no events for hidden maps.
  */
 export function needsSync(state: BoardState, event: BoardEvent): boolean {
-  if ((event.type === 'MAP_ADDED' || event.type === 'MAP_UPDATED') && event.map) {
+  if (ANNOUNCES_MAP.has(event.type) && event.map) {
     const id = event.map.id;
     return !state.maps.some((m) => m.id === id);
   }
@@ -299,6 +301,8 @@ function applyMapContentEvent(map: MapState, event: BoardEvent): MapState {
         : map;
     case 'OBJECT_REMOVED':
       return { ...map, objects: map.objects.filter((o) => o.id !== event.objectId) };
+    case 'GLOWS_UPDATED':
+      return { ...map, glows: event.glows ?? [] };
     case 'FOG_UPDATED': {
       const update = event.fogUpdate;
       if (!update) {

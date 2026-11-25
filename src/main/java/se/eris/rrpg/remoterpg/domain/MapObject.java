@@ -72,6 +72,9 @@ public class MapObject {
      */
     private Integer visionLimit;
 
+    /** The light it gives; null for none. It shines whether the object is revealed or not, as darkness darkens. */
+    private Light light;
+
     /** How opaque the object is drawn, from 0.1 (faint) to 1 (solid); its image too, if it has one. */
     private double opacity = 1;
 
@@ -105,7 +108,7 @@ public class MapObject {
 
     /** Whether moving, resizing or removing the object can change what the PCs see. */
     public boolean affectsVision() {
-        return blocksVision || isDarkness();
+        return blocksVision || isDarkness() || light != null;
     }
 
     /** Corners of the polygon that stands in for a round object's edge. */

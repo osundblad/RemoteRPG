@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { MapInfo, Token } from '../../core/models';
 import { MapRulesPanel } from './map-rules-panel';
 import { provideBoardActions } from '../../../testing/board-actions';
+import { colorSwatch, pickColor } from '../../../testing/dom-helpers';
 
 describe('MapRulesPanel', () => {
   const map = (fogEnabled: boolean, autoRecalculateFog = false, turnsEnabled = false): MapInfo => ({
@@ -50,7 +51,7 @@ describe('MapRulesPanel', () => {
     expect(auto().checked).toBe(false);
   });
 
-  it('configures fog per map, after which come turns and states', () => {
+  it('configures fog per map, after which come light, turns and states', () => {
     const actions = provideBoardActions();
     const fixture = TestBed.createComponent(MapRulesPanel);
     fixture.componentRef.setInput('map', map(false));
@@ -62,7 +63,7 @@ describe('MapRulesPanel', () => {
 
     const root = fixture.nativeElement as HTMLElement;
     const legends = [...root.querySelectorAll('legend')].map((l) => l.textContent?.trim());
-    expect(legends).toEqual(['Fog of war', 'Turns', 'States']);
+    expect(legends).toEqual(['Fog of war', 'Light', 'Turns', 'States']);
     const box = root.querySelector('[aria-label="Fog of war"]') as HTMLInputElement;
     expect(box.closest('label')?.textContent?.trim()).toMatch(/^Enable\b/);
     box.checked = true;
@@ -220,5 +221,25 @@ describe('MapRulesPanel', () => {
       expect(text).not.toContain('Activate all');
       expect(text).not.toContain('Reset explored areas');
     });
+  });
+
+  it('makes the map dark, and sets how it looks then', () => {
+    const actions = provideBoardActions();
+    const fixture = TestBed.createComponent(MapRulesPanel);
+    fixture.componentRef.setInput('map', map(true));
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const box = (label: string) => el.querySelector(`[aria-label="${label}"]`) as HTMLInputElement;
+    expect(box('Picture already lit')).toBeNull();
+
+    box('Dark map').click();
+    expect(actions.setMapLight).toHaveBeenLastCalledWith(true, '#1c1e2c', false);
+
+    fixture.componentRef.setInput('map', { ...map(true), dark: true, ambientLight: '#000000' });
+    fixture.detectChanges();
+    box('Picture already lit').click();
+    expect(actions.setMapLight).toHaveBeenLastCalledWith(true, '#000000', true);
+    pickColor(fixture, colorSwatch(el, 'Ambient light'), '#141414');
+    expect(actions.setMapLight).toHaveBeenLastCalledWith(true, '#141414', false);
   });
 });

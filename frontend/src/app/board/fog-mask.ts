@@ -104,6 +104,17 @@ export function decodeSights(base64: string): Sight[] {
   return sights;
 }
 
+/** A polygon as {@link Glow.polygon}: big-endian 32-bit floats, Base64 encoded, x and y of each corner. */
+export function decodePolygon(base64: string): Float32Array {
+  const bytes = decodeBits(base64);
+  const view = new DataView(bytes.buffer);
+  const polygon = new Float32Array(bytes.length >> 2);
+  for (let i = 0; i < polygon.length; i++) {
+    polygon[i] = view.getFloat32(i * 4);
+  }
+  return polygon;
+}
+
 /** Little-endian bit array, as produced by java.util.BitSet#toByteArray and Base64 encoded. */
 export function decodeBits(base64: string): Uint8Array {
   const binary = atob(base64);

@@ -42,6 +42,35 @@ export interface Token {
   wounds: Wound[];
   /** The weapons its character has on (missing: none). */
   weapons?: Weapon[];
+  /** How far of its vision it sees in the dark, in squares (missing: 0). On dark maps the rest must be lit. */
+  darkSight?: number;
+  /** The light it carries; null (or missing) for none. */
+  light?: Light | null;
+}
+
+/** The light of an object that shines, or that a token carries; it counts on dark maps. */
+export interface Light {
+  /** How far it reaches, in squares. */
+  range: number;
+  /** As #rrggbb. */
+  color: string;
+  /** How bright it is, from 0.1 to 1. */
+  intensity: number;
+  /** Whether walls and what else blocks the view stop it. */
+  shadows: boolean;
+  /** Whether it is lit. */
+  lit: boolean;
+}
+
+/** Where a light of a dark map shines: from its place as far as its radius (board pixels) within the polygon. */
+export interface Glow {
+  x: number;
+  y: number;
+  radius: number;
+  color: string;
+  intensity: number;
+  /** Base64, see `decodePolygon`. For players it reaches only as far as they have explored. */
+  polygon: string;
 }
 
 /**
@@ -138,6 +167,8 @@ export interface MapObject {
    * is under it; null for none. An object with only this picture shows nothing beneath the tokens.
    */
   overheadImageId: string | null;
+  /** The light it gives; null (or missing) for none. It shines whether the object is revealed or not. */
+  light?: Light | null;
 }
 
 export interface Stroke {
@@ -213,6 +244,12 @@ export interface MapInfo {
   pcArea?: PlacementArea | null;
   npcArea?: PlacementArea | null;
   objectArea?: PlacementArea | null;
+  /** The map is dark: the PCs see only what is lit, or within their dark sight (missing: it is not). */
+  dark?: boolean;
+  /** What a dark map looks like where nothing lights it, as #rrggbb. */
+  ambientLight?: string;
+  /** The picture has its light painted in, so none is drawn over it. */
+  bakedLighting?: boolean;
   /** The place of the map's tab, lowest leftmost. */
   sortOrder: number;
 }
@@ -272,6 +309,11 @@ export interface Fog {
   explored: string;
   /** The PCs' exact fields of vision (Base64, see `decodeSights`), so the edge of the view can be drawn sharply. */
   sight: string;
+  /**
+   * On a dark map (else null or missing): the PCs' fields of vision where they see what is lit, as {@link sight} is
+   * encoded. Of these they see only the visible cells.
+   */
+  litSight?: string | null;
 }
 
 export interface FogUpdate {
@@ -300,6 +342,8 @@ export interface MapState extends MapInfo {
   objects: MapObject[];
   /** Null when fog of war is off. */
   fog: Fog | null;
+  /** Where the lights of a dark map shine (missing: none). */
+  glows?: Glow[];
 }
 
 export interface AddTokenCommand {
@@ -387,6 +431,8 @@ export interface UpdateObjectCommand {
   opacity?: number;
   /** The picture drawn over the tokens, see {@link MapObject.overheadImageId}; null removes it. */
   overheadImageId: string | null;
+  /** The light it gives, see {@link MapObject.light}; null puts it away. Darkness gives none. */
+  light: Light | null;
 }
 
 /** A token on another map that can be copied onto the current one (GM only). */

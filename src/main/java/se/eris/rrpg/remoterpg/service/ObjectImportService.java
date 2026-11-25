@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg.service;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.ImageType;
+import se.eris.rrpg.remoterpg.domain.Light;
 import se.eris.rrpg.remoterpg.domain.MapObject;
 import se.eris.rrpg.remoterpg.domain.ObjectFrame;
 import se.eris.rrpg.remoterpg.domain.StoredImage;
@@ -61,7 +62,7 @@ public class ObjectImportService {
      */
     public record ObjectEntry(String name, String description, Double width, Double height, Boolean round,
                               String color, Double opacity, Boolean blocksVision, Integer visionLimit, String image,
-                              String overheadImage, List<ObjectWall> walls) {
+                              String overheadImage, List<ObjectWall> walls, Light light) {
     }
 
     /**
@@ -203,6 +204,7 @@ public class ObjectImportService {
         }
         object.setBlocksVision(Boolean.TRUE.equals(entry.blocksVision()));
         object.setVisionLimit(BoardValidation.visionLimit(entry.visionLimit()));
+        object.setLight(object.isDarkness() ? null : BoardValidation.light(entry.light()));
         return object;
     }
 

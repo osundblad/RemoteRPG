@@ -12,12 +12,14 @@ import static se.eris.rrpg.remoterpg.domain.BoardGrid.SQUARE;
 
 /**
  * What the players are allowed to know about a session: the visible and explored bitmaps, the parts of walls the PCs
- * have looked at and their exact fields of vision (Base64 encoded {@link Sights}), or nothing at all when fog of war
+ * have looked at and their exact fields of vision (Base64 encoded {@link Sights}; on a dark map those of what is lit apart,
+ * else null), or nothing at all when fog of war
  * is off (then they may see everything).
  */
-public record FogContext(boolean enabled, FogGrid visible, FogGrid explored, SeenWalls seenWalls, String sight) {
+public record FogContext(boolean enabled, FogGrid visible, FogGrid explored, SeenWalls seenWalls, String sight,
+                         String litSight) {
 
-    private static final FogContext DISABLED = new FogContext(false, null, null, SeenWalls.none(), "");
+    private static final FogContext DISABLED = new FogContext(false, null, null, SeenWalls.none(), "", null);
 
     public static FogContext disabled() {
         return DISABLED;
@@ -146,6 +148,6 @@ public record FogContext(boolean enabled, FogGrid visible, FogGrid explored, See
             return null;
         }
         return new FogDto(visible.originX(), visible.originY(), visible.cell(), visible.cols(), visible.rows(), visible.toBase64(), explored.toBase64(),
-                sight);
+                sight, litSight);
     }
 }

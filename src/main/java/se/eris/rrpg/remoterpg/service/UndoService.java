@@ -155,7 +155,7 @@ public class UndoService {
             strokes.insert(stroke);
             events.add(BoardEvent.strokeAdded(mapId, StrokeDto.from(stroke)));
         }
-        boolean vision = kept.tokens.stream().anyMatch(t -> t.getType() == TokenType.PC)
+        boolean vision = kept.tokens.stream().anyMatch(Token::affectsVision)
                 || !kept.walls.isEmpty() || !kept.addedWalls.isEmpty()
                 || kept.objects.stream().anyMatch(MapObject::affectsVision);
         if (vision) {

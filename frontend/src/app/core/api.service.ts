@@ -30,6 +30,7 @@ import {
   SheetField,
   SheetLayoutSource,
   SheetLayouts,
+  VttDocument,
   VttImported,
   VttImportOptions,
 } from './models';
@@ -447,6 +448,28 @@ export class ApiService {
       body,
       { params: { ...options } },
     );
+  }
+
+  /** GM: the map as a file of our own, with the NPCs and PCs on it (without their sheets) as asked for. */
+  exportMap(sessionId: string, mapId: string, npcs: boolean, pcs: boolean): Observable<Blob> {
+    return this.http.get(`/api/sessions/${sessionId}/maps/${mapId}/export`, {
+      params: { npcs, pcs },
+      responseType: 'blob',
+    });
+  }
+
+  /** GM: the map for a Universal VTT file, with what belongs to hidden objects as asked for. */
+  exportVtt(sessionId: string, mapId: string, hidden: boolean): Observable<VttDocument> {
+    return this.http.get<VttDocument>(`/api/sessions/${sessionId}/maps/${mapId}/vtt/export`, {
+      params: { hidden },
+    });
+  }
+
+  /** GM: adds the map of a file of our own to the campaign, hidden from the players. */
+  importMap(sessionId: string, file: File): Observable<{ mapId: string }> {
+    const body = new FormData();
+    body.append('file', file);
+    return this.http.post<{ mapId: string }>(`/api/sessions/${sessionId}/maps/import`, body);
   }
 
   setMapImage(

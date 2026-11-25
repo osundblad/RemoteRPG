@@ -12,18 +12,52 @@ export * from './models/sheet';
 
 /**
  * How to import a Universal VTT file (dd2vtt): whether its obstacles become walls too, whether the walls on the map stay,
- * and the color (#rrggbb) its walls are drawn in.
+ * the color (#rrggbb) its walls are drawn in, whether its lights come too, and whether those on the map stay then.
  */
 export interface VttImportOptions {
   obstacles: boolean;
   keepWalls: boolean;
   color: string;
+  lights: boolean;
+  keepLights: boolean;
 }
 
-/** What importing a Universal VTT file put on a map; {@code lights} is how many lights were left out. */
+/** A file a map is exported as: RemoteRPG's own, or Universal VTT (dd2vtt). */
+export type MapFileFormat = 'rrpg' | 'vtt';
+
+/** How to export a map; which options count depends on the format. */
+export interface MapExportOptions {
+  format: MapFileFormat;
+  /** RemoteRPG: the NPCs and the PCs on it, without their sheets. */
+  npcs: boolean;
+  pcs: boolean;
+  /** Universal VTT: what its picture holds besides the background and the revealed objects. */
+  hidden: boolean;
+  roofs: boolean;
+  drawings: boolean;
+  pixelsPerSquare: number;
+  /** The type of its picture. */
+  picture: 'image/png' | 'image/jpeg';
+}
+
+/** A map as a Universal VTT file holds it, but for its picture and how many pixels of it a square is. */
+export interface VttDocument {
+  resolution: { map_origin: VttPoint; map_size: VttPoint };
+  [member: string]: unknown;
+}
+
+/** A place in squares. */
+export interface VttPoint {
+  x: number;
+  y: number;
+}
+
+/** What importing a Universal VTT file put on a map, and how many lights had no place on it. */
 export interface VttImported {
   walls: number;
   obstacleWalls: number;
   doors: number;
+  windows: number;
   lights: number;
+  lightsLeftOut: number;
 }

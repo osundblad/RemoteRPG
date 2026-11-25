@@ -25,6 +25,9 @@ public class FogState {
     /** The PCs' exact fields of vision at the last recalculation, see {@code Sights}. */
     private byte[] sight;
 
+    /** On a dark map, their fields of vision where it is lit: where they see what is visible. Null or empty otherwise. */
+    private byte[] litSight;
+
     private Instant updatedAt;
 
     public FogState(UUID mapId, byte[] visible, byte[] explored, byte[] seenWalls, byte[] sight) {

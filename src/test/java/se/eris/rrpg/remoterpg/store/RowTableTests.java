@@ -68,9 +68,10 @@ class RowTableTests {
     void fogRowsAreEqualByTheirBytes() {
         UUID map = UUID.randomUUID();
         Instant now = Instant.now();
-        FogStateRow a = new FogStateRow(map, new byte[]{1, 2}, new byte[]{3}, new byte[0], new byte[0], now);
-        FogStateRow b = new FogStateRow(map, new byte[]{1, 2}, new byte[]{3}, new byte[0], new byte[0], now);
-        FogStateRow c = new FogStateRow(map, new byte[]{1, 9}, new byte[]{3}, new byte[0], new byte[0], now);
-        assertThat(a).isEqualTo(b).hasSameHashCodeAs(b).isNotEqualTo(c);
+        FogStateRow a = new FogStateRow(map, new byte[]{1, 2}, new byte[]{3}, new byte[0], new byte[0], new byte[]{4}, now);
+        FogStateRow b = new FogStateRow(map, new byte[]{1, 2}, new byte[]{3}, new byte[0], new byte[0], new byte[]{4}, now);
+        FogStateRow c = new FogStateRow(map, new byte[]{1, 9}, new byte[]{3}, new byte[0], new byte[0], new byte[]{4}, now);
+        FogStateRow d = new FogStateRow(map, new byte[]{1, 2}, new byte[]{3}, new byte[0], new byte[0], null, now);
+        assertThat(a).isEqualTo(b).hasSameHashCodeAs(b).isNotEqualTo(c).isNotEqualTo(d);
     }
 }

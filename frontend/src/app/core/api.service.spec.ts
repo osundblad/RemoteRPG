@@ -113,15 +113,40 @@ describe('ApiService requests', () => {
     const file = new File(['{}'], 'cave.dd2vtt');
 
     api
-      .importVtt('s1', 'm1', file, { obstacles: false, keepWalls: true, color: '#112233' })
+      .importVtt('s1', 'm1', file, {
+        obstacles: false,
+        keepWalls: true,
+        color: '#112233',
+        lights: true,
+        keepLights: false,
+      })
       .subscribe();
 
     const { request } = http.expectOne((r) => r.url === '/api/sessions/s1/maps/m1/vtt/import');
     expect(request.method).toBe('POST');
-    expect(['obstacles', 'keepWalls', 'color'].map((key) => request.params.get(key))).toEqual(
-      [false, true, '#112233'].map(String),
-    );
+    expect(
+      ['obstacles', 'keepWalls', 'color', 'lights', 'keepLights'].map((key) =>
+        request.params.get(key),
+      ),
+    ).toEqual([false, true, '#112233', true, false].map(String));
     expect((request.body as FormData).get('file')).toBe(file);
+  });
+
+  it('exports a map as either kind of file, and imports one of ours', () => {
+    const { api, http } = setup();
+    const file = new File(['x'], 'Cellar.rrpgmap.zip');
+
+    api.exportMap('s1', 'm1', true, false).subscribe();
+    api.exportVtt('s1', 'm1', true).subscribe();
+    api.importMap('s1', file).subscribe();
+
+    const { request } = http.expectOne((r) => r.url === '/api/sessions/s1/maps/m1/export');
+    expect(request.responseType).toBe('blob');
+    expect([request.params.get('npcs'), request.params.get('pcs')]).toEqual(['true', 'false']);
+    const vtt = http.expectOne((r) => r.url === '/api/sessions/s1/maps/m1/vtt/export').request;
+    expect(vtt.params.get('hidden')).toBe('true');
+    const { request: upload } = http.expectOne('/api/sessions/s1/maps/import');
+    expect((upload.body as FormData).get('file')).toBe(file);
   });
 
   it('joins a campaign by its code, coming back with a key when there is one', () => {

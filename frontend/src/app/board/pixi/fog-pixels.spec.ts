@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FogMask } from '../fog-mask';
-import { fogPixels } from './fog-pixels';
+import { fogPixels, litPixels } from './fog-pixels';
 
 /** 4 x 2 cells; visible: (1,0) and (3,1); explored: the whole top row plus (3,1). */
 const fog = {
@@ -43,5 +43,15 @@ describe('fogPixels', () => {
     expect(alpha(fogPixels(fog, mask, false, true), 1, 0)).toBe(0);
     expect(alpha(fogPixels(fog, mask, false, true), 3, 1)).toBe(0);
     expect(alpha(fogPixels(fog, mask, false, false), 1, 0)).toBe(153);
+  });
+});
+
+describe('litPixels', () => {
+  it('is opaque where a cell, or one next to it, is seen, and clear elsewhere', () => {
+    const wide = { ...fog, cols: 8, visible: btoa(String.fromCharCode(0b00000010, 0)) };
+    const pixels = litPixels(wide, new FogMask(wide));
+    const alphas = Array.from({ length: 16 }, (_, i) => pixels[i * 4 + 3] > 0);
+    const row = [true, true, true, false, false, false, false, false];
+    expect(alphas).toEqual([...row, ...row]);
   });
 });

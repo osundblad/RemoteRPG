@@ -118,6 +118,9 @@ export class BoardStore {
   /** The tab the user picked. Every participant chooses for themselves; the GM does not move the players. */
   private readonly selectedMapId = signal<string | null>(null);
 
+  /** A map to show once it is known here, see {@link openMap}. */
+  private opening: string | null = null;
+
   /** The map being shown: the picked tab, or the first map when none is picked or the picked one is gone. */
   readonly activeMap = computed<MapState | null>(() => {
     const maps = this.board()?.maps ?? [];
@@ -292,6 +295,23 @@ export class BoardStore {
     this.showMap(mapId);
   }
 
+  /** GM: shows a map that may not be known here yet, such as one just imported: then as soon as it is. */
+  openMap(mapId: string): void {
+    this.opening = mapId;
+    this.showOpening();
+    if (this.opening) {
+      this.requestSync();
+    }
+  }
+
+  private showOpening(): void {
+    const mapId = this.opening;
+    if (mapId && this.board()?.maps.some((m) => m.id === mapId)) {
+      this.opening = null;
+      this.showMap(mapId);
+    }
+  }
+
   /** Shows a map, and remembers it for coming back to the board in this browser tab. */
   private showMap(mapId: string): void {
     this.selectedMapId.set(mapId);
@@ -420,6 +440,7 @@ export class BoardStore {
       this.syncFailures = 0;
       this.syncing = false;
       this.board.set(board);
+      this.showOpening();
       this.addRolls(snapshot.rolls ?? []);
       if (unknownMap || this.syncQueued) {
         // A map was revealed while loading, and the snapshot predates it; or the board was asked for again meanwhile.
@@ -535,8 +556,8 @@ export class BoardStore {
       return; // an older text of ours (or another GM's) that the text waiting to be sent from here replaces
     }
     const board = this.board();
-    if (board && needsSync(board, event) && !this.seesAsGm()) {
-      void this.sync(); // the GM revealed a map: its content comes with a snapshot
+    if (board && needsSync(board, event) && (event.type === 'MAP_IMPORTED' || !this.seesAsGm())) {
+      void this.sync(); // the GM revealed or imported a map: its content comes with a snapshot
       return;
     }
     // Turning fog on or off changes which walls a player may see, and the fog update does not carry that change,

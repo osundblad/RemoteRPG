@@ -81,6 +81,16 @@ public final class FogGrid {
         return moved;
     }
 
+    /** A grid of the same cells with none set. */
+    public FogGrid emptied() {
+        return new FogGrid(originX, originY, cell, cols, rows, new BitSet());
+    }
+
+    /** Keeps only the cells set in {@code other} too, which must cover the same board. */
+    public void and(FogGrid other) {
+        bits.and(other.bits);
+    }
+
     /** Adds all cells set in {@code other}, which must cover the same board. */
     public void or(FogGrid other) {
         bits.or(other.bits);

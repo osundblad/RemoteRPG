@@ -1,4 +1,4 @@
-import { FogUpdate, MapInfo, MapObject, MapState, Note, Stroke, Token, Wall } from './board';
+import { FogUpdate, Glow, MapInfo, MapObject, MapState, Note, Stroke, Token, Wall } from './board';
 import { Roll } from './rolls';
 import { Participant, SessionSettings } from './session';
 import {
@@ -74,7 +74,9 @@ export type BoardEventType =
   | 'OBJECT_UPDATED'
   | 'OBJECT_REMOVED'
   | 'FOG_UPDATED'
+  | 'GLOWS_UPDATED'
   | 'MAP_ADDED'
+  | 'MAP_IMPORTED'
   | 'MAP_UPDATED'
   | 'MAP_REMOVED'
   | 'SETTINGS_CHANGED'
@@ -135,7 +137,9 @@ export interface BoardEvent {
   note: Note | null;
   noteId: string | null;
   fogUpdate: FogUpdate | null;
-  /** Set for MAP_ADDED and MAP_UPDATED. */
+  /** Set for GLOWS_UPDATED: where the lights of the map shine now. */
+  glows?: Glow[] | null;
+  /** Set for MAP_ADDED, MAP_UPDATED and MAP_IMPORTED (whose content a new snapshot brings). */
   map: MapInfo | null;
   /** Set for GM_VIEW: where the GM is looking, sent to a player who asked to follow. */
   gmView: GmView | null;

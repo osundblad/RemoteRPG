@@ -2,18 +2,24 @@ import { Component, computed, inject, input, signal } from '@angular/core';
 import { MapInfo, MAX_VISION_RADIUS, Token } from '../../core/models';
 import { readNumberField } from '../../core/number-field';
 import { BoardActions } from '../../pages/board/board-actions';
+import { ColorPicker } from '../color-picker';
 import { ConfirmDialog } from '../confirm-dialog';
 import { InfoTip } from '../../ui/info-tip';
 import { checkedOf } from '../../ui/dom-events';
 
+/** What a dark map looks like where nothing lights it, until the GM chooses (as the server's default). */
+const DEFAULT_AMBIENT_LIGHT = '#1c1e2c';
+/** Pitch dark, a cave, night, moonlight, dusk and a dim room. */
+const AMBIENT_COLORS = ['#000000', '#141414', '#1c1e2c', '#39456b', '#6b5560', '#8c8478'];
+
 /**
  * GM: the options of the shown map in the Map panel: fog of war (with its default vision, the PCs that see nothing
- * and the reset of what the players explored), turns and PC/NPC states.
+ * and the reset of what the players explored), whether it is dark, turns and PC/NPC states.
  * Each map has its own; what applies to the whole campaign is under Rules.
  */
 @Component({
   selector: 'app-map-rules-panel',
-  imports: [ConfirmDialog, InfoTip],
+  imports: [ColorPicker, ConfirmDialog, InfoTip],
   template: `
     @let m = map();
     <fieldset>
@@ -100,6 +106,54 @@ import { checkedOf } from '../../ui/dom-events';
       (confirmed)="confirmingReset.set(false); actions.resetExploration()"
       (cancelled)="confirmingReset.set(false)"
     />
+    <fieldset>
+      <legend>Light</legend>
+      <label class="field check">
+        <input
+          type="checkbox"
+          aria-label="Dark map"
+          aria-describedby="dark-info"
+          [checked]="m.dark ?? false"
+          (change)="changeLight({ dark: checkedOf($event) })"
+        />
+        <span
+          >Dark
+          <app-info-tip
+            tipId="dark-info"
+            label="About dark maps"
+            text="With fog of war, the PCs see only what is lit: by objects that give light, lights carried by PCs and NPCs, and within their own dark sight."
+            (click)="$event.preventDefault()"
+        /></span>
+      </label>
+      @if (m.dark) {
+        <label class="field" title="What the map looks like where nothing lights it"
+          >Ambient light
+          <app-color-picker
+            name="ambientLight"
+            [color]="m.ambientLight ?? defaultAmbient"
+            [swatches]="ambientColors"
+            (colorChange)="changeLight({ ambientLight: $event })"
+          />
+        </label>
+        <label class="field check">
+          <input
+            type="checkbox"
+            aria-label="Picture already lit"
+            aria-describedby="baked-info"
+            [checked]="m.bakedLighting ?? false"
+            (change)="changeLight({ bakedLighting: checkedOf($event) })"
+          />
+          <span
+            >Picture already lit
+            <app-info-tip
+              tipId="baked-info"
+              label="About pictures already lit"
+              text="The picture has its light and shadow painted in: none is drawn over it. Light still decides what the PCs see."
+              (click)="$event.preventDefault()"
+          /></span>
+        </label>
+      }
+    </fieldset>
     <fieldset>
       <legend>Turns</legend>
       <label class="field check">
@@ -194,6 +248,21 @@ export class MapRulesPanel {
   readonly map = input.required<MapInfo>();
 
   protected readonly maxVision = MAX_VISION_RADIUS;
+  protected readonly defaultAmbient = DEFAULT_AMBIENT_LIGHT;
+  protected readonly ambientColors = AMBIENT_COLORS;
+
+  protected changeLight(
+    update: Partial<{ dark: boolean; ambientLight: string; bakedLighting: boolean }>,
+  ): void {
+    const map = this.map();
+    const light = {
+      dark: map.dark ?? false,
+      ambientLight: map.ambientLight ?? DEFAULT_AMBIENT_LIGHT,
+      bakedLighting: map.bakedLighting ?? false,
+      ...update,
+    };
+    this.actions.setMapLight(light.dark, light.ambientLight, light.bakedLighting);
+  }
 
   protected readonly checkedOf = checkedOf;
 

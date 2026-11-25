@@ -723,7 +723,13 @@ describe('MapPanel', () => {
 
   describe('dd2vtt import', () => {
     const wall = { id: 'a', kind: 'WALL', x1: 0, y1: 0, x2: 70, y2: 0 } as Wall;
-    const options = { obstacles: true, keepWalls: false, color: '#000000' };
+    const options = {
+      obstacles: true,
+      keepWalls: false,
+      color: '#000000',
+      lights: true,
+      keepLights: false,
+    };
 
     function choose(walls: Wall[] = []) {
       const made = setup({ ...map(), walls } as MapInfo);
@@ -760,7 +766,9 @@ describe('MapPanel', () => {
         walls: 70,
         obstacleWalls: 232,
         doors: 1,
+        windows: 2,
         lights: 17,
+        lightsLeftOut: 2,
       });
 
       await confirm();
@@ -768,7 +776,7 @@ describe('MapPanel', () => {
       expect(providedBoardActions().importVtt).toHaveBeenCalledWith('m1', file, options);
       expect(dialog()).toBeNull();
       expect(el.querySelector('[role=status]')?.textContent).toBe(
-        'Imported 302 walls (232 of obstacles) and 1 door. 17 lights were left out: boards have no lights.',
+        'Imported 302 walls (232 of obstacles), 1 door, 2 windows and 17 lights. 2 lights had no place on the map.',
       );
       expect(buttonIn(el, 'Import dd2vtt').disabled).toBe(false);
     });
@@ -789,6 +797,28 @@ describe('MapPanel', () => {
       expect(el.querySelector('[role=status]')).toBeNull(); // it failed, which the board says
     });
 
+    it('keeps the question and the answer while things on the map change', async () => {
+      const { el, fixture, dialog, confirm } = choose();
+      fixture.componentRef.setInput('map', { ...map() });
+      fixture.detectChanges();
+      expect(dialog()).not.toBeNull();
+
+      providedBoardActions().importVtt.mockResolvedValue({
+        walls: 2,
+        obstacleWalls: 0,
+        doors: 1,
+        windows: 0,
+        lights: 1,
+        lightsLeftOut: 0,
+      });
+      await confirm();
+      fixture.componentRef.setInput('map', { ...map() });
+      fixture.detectChanges();
+      expect(el.querySelector('[role=status]')?.textContent).toBe(
+        'Imported 2 walls, 1 door and 1 light.',
+      );
+    });
+
     it('drops the question and the answer when another map is shown', async () => {
       const { fixture, dialog } = choose();
       fixture.componentRef.setInput('map', { ...map(), id: 'm2' });
@@ -800,7 +830,9 @@ describe('MapPanel', () => {
         walls: 1,
         obstacleWalls: 0,
         doors: 0,
+        windows: 0,
         lights: 0,
+        lightsLeftOut: 0,
       });
       await again.confirm();
       expect(again.el.querySelector('[role=status]')?.textContent).toBe(

@@ -4,7 +4,13 @@ import { fakeBoard, mapObject, press, renderState } from '../../../testing/pixi-
 import { FogMask } from '../fog-mask';
 import { OVERHEAD_FADED_ALPHA } from '../object-alpha';
 import type { Viewer } from './board-context';
-import { LOCK_BADGE_LABEL, ObjectEvents, ObjectLayer, SELECTION_LABEL } from './object-layer';
+import {
+  LAMP_MARK_LABEL,
+  LOCK_BADGE_LABEL,
+  ObjectEvents,
+  ObjectLayer,
+  SELECTION_LABEL,
+} from './object-layer';
 
 /** An object layer on a board where the screen shows the board at its natural size from its top left corner. */
 function layer(viewer: Partial<Viewer> = {}) {
@@ -313,5 +319,32 @@ describe('ObjectLayer', () => {
     });
     expect(objects.turnable('chest')!.turned).toBe(drawn(objects, 'chest'));
     expect(objects.turnable(null)).toBeNull();
+  });
+
+  it('shows nothing of a light without a picture, but for a lamp for the GM, hollow when it is out', () => {
+    const torch = { range: 4, color: '#ffcc88', intensity: 1, shadows: true, lit: true };
+    const lamp = mapObject({ id: 'lamp', imageId: null, color: '#ffffff00', light: torch });
+    const mark = (objects: ObjectLayer) =>
+      drawn(objects, 'lamp').children.find((c) => c.label === LAMP_MARK_LABEL);
+    const shown = (objects: ObjectLayer) =>
+      drawn(objects, 'lamp').children.filter((c) => c.visible && c.label !== SELECTION_LABEL);
+
+    const gm = layer({ isGm: true });
+    gm.objects.sync(renderState({ objects: [lamp] }), null, null, null);
+    const lit = mark(gm.objects);
+    expect(lit).toBeDefined();
+    expect(shown(gm.objects)).toEqual([lit]);
+    const out = { ...lamp, light: { ...torch, lit: false } };
+    gm.objects.sync(renderState({ objects: [out] }), null, null, null);
+    expect(mark(gm.objects)).not.toBe(lit);
+
+    const player = layer({ isGm: false });
+    player.objects.sync(renderState({ objects: [lamp], isGm: false }), null, null, null);
+    expect(shown(player.objects)).toEqual([]);
+
+    // A plain colored shape that shines is drawn as ever.
+    const crystal = mapObject({ id: 'lamp', imageId: null, color: '#00ffff', light: torch });
+    player.objects.sync(renderState({ objects: [crystal], isGm: false }), null, null, null);
+    expect(shown(player.objects)).toHaveLength(1);
   });
 });

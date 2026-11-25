@@ -874,6 +874,18 @@ describe('ObjectPanel', () => {
       expect(changes.at(-1)).toMatchObject({ objectId: 'o1', locked: true });
     });
 
+    it('lights and puts out an object that shines, with the others selected', () => {
+      const light = { range: 4, color: '#ffffff', intensity: 1, shadows: true, lit: true };
+      const objects = many(3).map((o) => (o.id === 'o2' ? { ...o, light } : o));
+      const { button } = setupList(objects);
+      const { lightObjects } = providedBoardActions();
+      expect(button(`Put out ${objects[0].name}`)).toBeNull();
+      const out = button(`Put out ${objects[1].name}`)!;
+      expect(out.getAttribute('aria-pressed')).toBe('true');
+      out.click();
+      expect(lightObjects).toHaveBeenCalledWith([objects[1]], false);
+    });
+
     describe('the selected object', () => {
       afterEach(() => vi.restoreAllMocks());
 

@@ -68,6 +68,8 @@ import se.eris.rrpg.remoterpg.dto.SetRoleCommand;
 import se.eris.rrpg.remoterpg.dto.SetTokenStateCommand;
 import se.eris.rrpg.remoterpg.dto.StatesCommand;
 import se.eris.rrpg.remoterpg.dto.SetTurnCommand;
+import se.eris.rrpg.remoterpg.dto.LightSettings;
+import se.eris.rrpg.remoterpg.dto.SetTokenLightCommand;
 import se.eris.rrpg.remoterpg.dto.SetVisionCommand;
 import se.eris.rrpg.remoterpg.dto.TurnsCommand;
 import se.eris.rrpg.remoterpg.dto.UpdateTokenCommand;
@@ -244,6 +246,18 @@ public class BoardMessageController {
     public void setVision(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload SetVisionCommand cmd, Principal principal) {
         ParticipantPrincipal actor = Principals.from(principal);
         publisher.publish(sessionId, tokenCommands.setVision(actor, sessionId, mapId, cmd));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/token/light")
+    public void setTokenLight(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                              @Payload SetTokenLightCommand cmd, Principal principal) {
+        publisher.publish(sessionId, tokenCommands.setLight(Principals.from(principal), sessionId, mapId, cmd));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/light")
+    public void setLight(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                         @Payload LightSettings cmd, Principal principal) {
+        publisher.publish(sessionId, maps.setLight(Principals.from(principal), sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/fog/recalculate")

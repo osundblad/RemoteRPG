@@ -4,15 +4,18 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.ImageType;
+import se.eris.rrpg.remoterpg.domain.MapObject;
 import se.eris.rrpg.remoterpg.domain.StoredImage;
 import se.eris.rrpg.remoterpg.domain.Wall;
 import se.eris.rrpg.remoterpg.domain.WallKind;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.MapDto;
+import se.eris.rrpg.remoterpg.dto.MapObjectDto;
 import se.eris.rrpg.remoterpg.dto.VttImported;
 import se.eris.rrpg.remoterpg.dto.WallDto;
 import se.eris.rrpg.remoterpg.fog.FogContext;
 import se.eris.rrpg.remoterpg.fog.Segment;
+import se.eris.rrpg.remoterpg.repository.MapObjectRepository;
 import se.eris.rrpg.remoterpg.repository.StoredImageRepository;
 import se.eris.rrpg.remoterpg.repository.WallRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
@@ -28,17 +31,22 @@ import static se.eris.rrpg.remoterpg.domain.BoardGrid.SQUARE;
 
 /**
  * Imports a Universal VTT file ({@code .dd2vtt}, as Dungeondraft and others export maps) onto a map: its picture, scaled
- * so its squares are the board's, the board's size, and its walls and doors. A board has no lights, so those are left
- * out.
+ * so its squares are the board's, the board's size, its walls, doors and windows, and its lights, as objects that shine.
  */
 @Service
 public class VttImportService {
 
     /**
-     * What to do with the file: whether obstacles become walls too, whether the map's own walls stay, and the walls'
-     * color ({@code #rrggbb}; null for the default look).
+     * What to do with the file: whether obstacles become walls too, whether the map's own walls stay, the walls' color
+     * ({@code #rrggbb}; null for the default look), whether its lights come too, and the map is as dark as the file says,
+     * and whether the lights that are nothing else stay then.
      */
-    public record Options(boolean obstacles, boolean keepWalls, String color) {
+    public record Options(boolean obstacles, boolean keepWalls, String color, boolean lights, boolean keepLights) {
+
+        /** With the lights, in place of the map's own. */
+        public Options(boolean obstacles, boolean keepWalls, String color) {
+            this(obstacles, keepWalls, color, true, false);
+        }
     }
 
     /** What was imported, and the events that tell everybody. */
@@ -48,11 +56,15 @@ public class VttImportService {
     private final BoardAccess access;
     private final StoredImageRepository images;
     private final WallRepository walls;
+    private final MapObjectRepository objects;
+    private final LightChanges lightChanges;
     private final FogService fog;
     private final JsonMapper json;
 
-    public VttImportService(BoardAccess access, StoredImageRepository images, WallRepository walls, FogService fog,
-                            JsonMapper json) {
+    public VttImportService(BoardAccess access, StoredImageRepository images, WallRepository walls,
+                            MapObjectRepository objects, FogService fog, LightChanges lightChanges, JsonMapper json) {
+        this.objects = objects;
+        this.lightChanges = lightChanges;
         this.access = access;
         this.images = images;
         this.walls = walls;
@@ -62,8 +74,9 @@ public class VttImportService {
 
     /**
      * GM only: makes the map what the file holds, all or nothing. Like a new picture, it sets the board's size and
-     * starts the fog's exploration over; see {@link FogService#onMapReplaced}. Unless they are kept, the walls on the map go, but for those of objects. The
-     * tokens, objects, drawings and notes on the map stay as they are.
+     * starts the fog's exploration over; see {@link FogService#onMapReplaced}. Unless they are kept, the walls on the map
+     * go, but for those of objects, and so do its lights that are nothing else. The tokens, other objects, drawings and
+     * notes on the map stay as they are.
      */
     @Transactional
     public Result importMap(ParticipantPrincipal actor, UUID sessionId, UUID mapId, String filename, InputStream in,
@@ -86,8 +99,8 @@ public class VttImportService {
         List<Wall> present = walls.findByMapIdOrderByCreatedAt(mapId);
         List<Wall> removed = options.keepWalls() ? List.of()
                 : present.stream().filter(wall -> wall.getObjectId() == null).toList();
-        List<Wall> doors = doors(map, file);
-        long room = BoardValidation.MAX_WALLS_PER_MAP - (present.size() - removed.size()) - doors.size();
+        List<Wall> openings = openings(map, file);
+        long room = BoardValidation.MAX_WALLS_PER_MAP - (present.size() - removed.size()) - openings.size();
         VttWalls.Segments segments = VttWalls.segments(file.resolution().origin(), file.lineOfSight(),
                 options.obstacles() ? file.objectsLineOfSight() : List.of(), room);
         if (segments.count() > room) {
@@ -102,6 +115,9 @@ public class VttImportService {
             walls.delete(wall);
             events.add(BoardEvent.wallRemoved(mapId, wall.getId()));
         }
+        if (options.lights()) {
+            VttLights.setLight(map, file);
+        }
         StoredImage image = images.save(new StoredImage(sessionId, ImageService.nameFromFilename(named.name()),
                 ImageType.BACKGROUND, contentType, file.image()));
         MapService.becomePicture(map, image.getId(), scale, columns * SQUARE, rows * SQUARE);
@@ -110,15 +126,34 @@ public class VttImportService {
         List<Wall> added = new ArrayList<>();
         segments.walls().forEach(segment -> added.add(wall(map, segment, WallKind.WALL)));
         segments.obstacles().forEach(segment -> added.add(wall(map, segment, WallKind.WALL)));
-        added.addAll(doors);
+        added.addAll(openings);
         String color = options.color() == null ? null : options.color().toLowerCase(Locale.ROOT);
         for (Wall wall : added) {
             wall.setColor(color);
             events.add(BoardEvent.wallAdded(mapId, WallDto.from(walls.save(wall))));
         }
+        int lights = options.lights() ? importLights(map, file, options.keepLights(), events) : 0;
         fog.onMapReplaced(map, before);
-        return new Result(events, new VttImported(segments.walls().size(), segments.obstacles().size(), doors.size(),
-                file.lights() == null ? 0 : file.lights().size()));
+        lightChanges.changed(mapId);
+        return new Result(events, new VttImported(segments.walls().size(), segments.obstacles().size(),
+                count(openings, WallKind.DOOR), count(openings, WallKind.WINDOW), lights,
+                options.lights() ? VttLights.lamps(file).size() - lights : 0));
+    }
+
+    /** Puts the file's lights on the map, as many as it holds, and tells how many that were. */
+    private int importLights(GameMap map, VttFile file, boolean keep, List<BoardEvent> events) {
+        List<MapObject> present = objects.findByMapIdOrderByStackOrderAscCreatedAtAsc(map.getId());
+        List<MapObject> removed = keep ? List.of() : present.stream().filter(VttLights::isOnlyLight).toList();
+        for (MapObject light : removed) {
+            objects.delete(light);
+            events.add(BoardEvent.objectRemoved(map.getId(), light.getId()));
+        }
+        int room = BoardValidation.MAX_OBJECTS_PER_MAP - (present.size() - removed.size());
+        int top = present.stream().mapToInt(MapObject::getStackOrder).max().orElse(0);
+        List<MapObject> added = VttLights.objects(map, file, top + 1).stream().limit(Math.max(0, room)).toList();
+        objects.saveAll(added).forEach(light ->
+                events.add(BoardEvent.objectAdded(map.getId(), MapObjectDto.from(light))));
+        return added.size();
     }
 
     /** A side of the map in whole squares, a part of one counting as one. */
@@ -147,9 +182,9 @@ public class VttImportService {
         return scale;
     }
 
-    /** The file's doors. One that is too short to be a wall, or has not two ends, is left out. */
-    private static List<Wall> doors(GameMap map, VttFile file) {
-        List<Wall> doors = new ArrayList<>();
+    /** The file's doors and windows. One that is too short to be a wall, or has not two ends, is left out. */
+    private static List<Wall> openings(GameMap map, VttFile file) {
+        List<Wall> openings = new ArrayList<>();
         for (VttFile.Portal portal : file.portals() == null ? List.<VttFile.Portal>of() : file.portals()) {
             if (portal == null || portal.bounds() == null || portal.bounds().size() != 2) {
                 continue;
@@ -159,11 +194,17 @@ public class VttImportService {
             if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 1) {
                 continue;
             }
-            Wall door = wall(map, new Segment(a[0], a[1], b[0], b[1]), WallKind.DOOR);
-            door.setDoorOpen(Boolean.FALSE.equals(portal.closed()));
-            doors.add(door);
+            // One the view passes is a window, and an open one, as a closed window blocks the view here.
+            boolean window = Boolean.FALSE.equals(portal.closed());
+            Wall opening = wall(map, new Segment(a[0], a[1], b[0], b[1]), window ? WallKind.WINDOW : WallKind.DOOR);
+            opening.setDoorOpen(window);
+            openings.add(opening);
         }
-        return doors;
+        return openings;
+    }
+
+    private static int count(List<Wall> walls, WallKind kind) {
+        return (int) walls.stream().filter(wall -> wall.getKind() == kind).count();
     }
 
     private static Wall wall(GameMap map, Segment segment, WallKind kind) {

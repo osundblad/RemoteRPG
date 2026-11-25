@@ -1,7 +1,8 @@
 import { Container, Sprite, Texture } from 'pixi.js';
-import { decodeSights, FogMask } from '../fog-mask';
+import type { Fog } from '../../core/models';
+import { decodeSights, FogMask, Sight } from '../fog-mask';
 import type { RenderState } from './board-api';
-import { fogPixels } from './fog-pixels';
+import { fogPixels, litPixels } from './fog-pixels';
 
 /** Longest side, in texture pixels, of the fog picture with the sharp fields of vision cut out. */
 const MAX_FOG_TEXTURE = 2048;
@@ -50,6 +51,8 @@ export class FogLayer {
     }
     // Fog saved before the exact fields of vision existed has none: then the visible cells are cleared instead.
     const sights = decodeSights(fog.sight);
+    const litSights = decodeSights(fog.litSight ?? '');
+    const exact = sights.length > 0 || typeof fog.litSight === 'string';
     const cells = document.createElement('canvas');
     cells.width = fog.cols;
     cells.height = fog.rows;
@@ -58,9 +61,9 @@ export class FogLayer {
       return;
     }
     const image = context.createImageData(fog.cols, fog.rows);
-    image.data.set(fogPixels(fog, this.fogMask, state.isGm, sights.length === 0));
+    image.data.set(fogPixels(fog, this.fogMask, state.isGm, !exact));
     context.putImageData(image, 0, 0);
-    if (sights.length === 0) {
+    if (!exact) {
       const texture = Texture.from(cells, true); // not kept in Pixi's global cache
       texture.source.scaleMode = 'linear';
       const sprite = new Sprite(texture);
@@ -88,16 +91,22 @@ export class FogLayer {
     board.translate(-fog.originX, -fog.originY);
     for (const sight of sights) {
       board.save();
-      board.beginPath();
-      board.arc(sight.x, sight.y, sight.radius, 0, Math.PI * 2);
-      board.clip();
-      board.beginPath();
-      for (let i = 0; i + 1 < sight.polygon.length; i += 2) {
-        board.lineTo(sight.polygon[i], sight.polygon[i + 1]);
-      }
-      board.closePath();
+      clipToCircle(board, sight);
+      tracePolygon(board, sight.polygon);
       board.fill();
       board.restore();
+    }
+    // What is seen because it is lit: the visible cells, within the field of vision.
+    const lit = litSights.length ? litCells(fog, this.fogMask) : null;
+    if (lit) {
+      for (const sight of litSights) {
+        board.save();
+        clipToCircle(board, sight);
+        tracePolygon(board, sight.polygon);
+        board.clip();
+        board.drawImage(lit, fog.originX, fog.originY, width, height);
+        board.restore();
+      }
     }
     const texture = Texture.from(canvas, true);
     texture.source.scaleMode = 'linear';
@@ -113,4 +122,33 @@ export class FogLayer {
     this.fogSprite?.destroy({ texture: true, textureSource: true });
     this.fogSprite = null;
   }
+}
+
+function clipToCircle(ctx: CanvasRenderingContext2D, sight: Sight): void {
+  ctx.beginPath();
+  ctx.arc(sight.x, sight.y, sight.radius, 0, Math.PI * 2);
+  ctx.clip();
+}
+
+function tracePolygon(ctx: CanvasRenderingContext2D, polygon: Float32Array): void {
+  ctx.beginPath();
+  for (let i = 0; i + 1 < polygon.length; i += 2) {
+    ctx.lineTo(polygon[i], polygon[i + 1]);
+  }
+  ctx.closePath();
+}
+
+/** The visible cells and those next to one, opaque on a picture with a pixel per cell; null without a canvas. */
+function litCells(fog: Fog, mask: FogMask): HTMLCanvasElement | null {
+  const canvas = document.createElement('canvas');
+  canvas.width = fog.cols;
+  canvas.height = fog.rows;
+  const context = canvas.getContext('2d');
+  if (!context) {
+    return null;
+  }
+  const image = context.createImageData(fog.cols, fog.rows);
+  image.data.set(litPixels(fog, mask));
+  context.putImageData(image, 0, 0);
+  return canvas;
 }

@@ -7,7 +7,7 @@ import { ColorPicker } from './color-picker';
 
 /**
  * Asks how to import a Universal VTT file (dd2vtt) before it replaces what is on the map: with or without its obstacles,
- * in which color its walls are drawn, and whether the walls on the map go.
+ * in which color its walls are drawn, whether the walls on the map go, and the same of its lights.
  */
 @Component({
   selector: 'app-vtt-import-dialog',
@@ -36,6 +36,31 @@ import { ColorPicker } from './color-picker';
           Remove the walls on the map
         </label>
         <p class="hint">Doors and windows too; those of objects stay.</p>
+      }
+      <label class="field check">
+        <input
+          type="checkbox"
+          name="lights"
+          [checked]="lights()"
+          (change)="lights.set(checkedOf($event))"
+        />
+        Lights
+      </label>
+      <p class="hint">
+        Become objects that shine, and the map as dark as the file says. With fog of war the PCs
+        then see only what is lit.
+      </p>
+      @if (lights() && hasLights()) {
+        <label class="field check">
+          <input
+            type="checkbox"
+            name="removeLights"
+            [checked]="removeLights()"
+            (change)="removeLights.set(checkedOf($event))"
+          />
+          Remove the lights on the map
+        </label>
+        <p class="hint">Not objects with a picture or a color of their own.</p>
       }
       <label class="field"
         >Wall color
@@ -84,11 +109,16 @@ export class VttImportDialog {
   /** Whether the map has walls, doors or windows. */
   readonly hasWalls = input(false);
 
+  /** Whether the map has objects that are nothing but a light. */
+  readonly hasLights = input(false);
+
   readonly confirmed = output<VttImportOptions>();
   readonly cancelled = output<void>();
 
   protected readonly obstacles = signal(true);
   protected readonly removeWalls = signal(true);
+  protected readonly lights = signal(true);
+  protected readonly removeLights = signal(true);
   protected readonly color = linkedSignal(() => this.settings.wallPaletteColors()[0]);
   protected readonly checkedOf = checkedOf;
 
@@ -97,6 +127,8 @@ export class VttImportDialog {
       obstacles: this.obstacles(),
       keepWalls: !this.removeWalls(),
       color: this.color(),
+      lights: this.lights(),
+      keepLights: !this.removeLights(),
     });
   }
 }

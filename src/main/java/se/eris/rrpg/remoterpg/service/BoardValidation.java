@@ -1,8 +1,10 @@
 package se.eris.rrpg.remoterpg.service;
 
+import se.eris.rrpg.remoterpg.domain.Light;
 import se.eris.rrpg.remoterpg.domain.Note;
 import se.eris.rrpg.remoterpg.domain.Wall;
 
+import java.util.Locale;
 import java.util.regex.Pattern;
 
 /**
@@ -48,6 +50,9 @@ public final class BoardValidation {
     static final int MAX_STATE_TURNS = 99;
 
     static final int MAX_VISION_RADIUS = 30;
+    /** How far the weakest light reaches, in squares, and how bright the faintest is. */
+    static final double MIN_LIGHT_RANGE = 0.5;
+    static final double MIN_LIGHT_INTENSITY = 0.1;
 
     public static final int MAX_NOTES_PER_MAP = 200;
 
@@ -123,6 +128,33 @@ public final class BoardValidation {
     static Integer visionLimit(Integer squares) {
         if (squares != null && (squares < 0 || squares > MAX_VISION_RADIUS)) {
             throw Errors.badRequest("Vision in darkness must be between 0 and " + MAX_VISION_RADIUS + " squares");
+        }
+        return squares;
+    }
+
+    /** A light after checking it, its range to a tenth of a square and its brightness to two decimals; null for none. */
+    static Light light(Light light) {
+        if (light == null) {
+            return null;
+        }
+        if (!Double.isFinite(light.range()) || light.range() < MIN_LIGHT_RANGE || light.range() > MAX_VISION_RADIUS) {
+            throw Errors.badRequest("A light must reach between " + MIN_LIGHT_RANGE + " and " + MAX_VISION_RADIUS
+                    + " squares");
+        }
+        if (!Double.isFinite(light.intensity()) || light.intensity() < MIN_LIGHT_INTENSITY || light.intensity() > 1) {
+            throw Errors.badRequest("Brightness must be between " + MIN_LIGHT_INTENSITY + " and 1");
+        }
+        if (light.color() == null || !light.color().matches("#[0-9a-fA-F]{6}")) {
+            throw Errors.badRequest("Light color must be a hex value like #aabbcc");
+        }
+        return new Light(Math.round(light.range() * 10) / 10.0, light.color().toLowerCase(Locale.ROOT),
+                Math.round(light.intensity() * 100) / 100.0, light.shadows(), light.lit());
+    }
+
+    /** How far a token sees in the dark, in squares. */
+    static int darkSight(int squares) {
+        if (squares < 0 || squares > MAX_VISION_RADIUS) {
+            throw Errors.badRequest("Dark sight must be between 0 and " + MAX_VISION_RADIUS + " squares");
         }
         return squares;
     }

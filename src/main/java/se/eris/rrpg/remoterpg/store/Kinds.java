@@ -12,6 +12,7 @@ import se.eris.rrpg.remoterpg.domain.GameSession;
 import se.eris.rrpg.remoterpg.domain.GearEffectsConverter;
 import se.eris.rrpg.remoterpg.domain.HitLocation;
 import se.eris.rrpg.remoterpg.domain.HitLocationTable;
+import se.eris.rrpg.remoterpg.domain.LightConverter;
 import se.eris.rrpg.remoterpg.domain.MapObject;
 import se.eris.rrpg.remoterpg.domain.Note;
 import se.eris.rrpg.remoterpg.domain.Participant;
@@ -73,6 +74,7 @@ public final class Kinds {
     private static final SheetDataConverter SHEET_DATA = new SheetDataConverter();
     private static final GearEffectsConverter EFFECTS = new GearEffectsConverter();
     private static final WeaponStatsConverter WEAPON = new WeaponStatsConverter();
+    private static final LightConverter LIGHT = new LightConverter();
 
     public static final Kind<GameSession> GAME_SESSION = new Kind<>("campaign", GameSession.class,
             RowTable.of("game_session", GameSessionRow.class, "id"), List.of(), Policy.IMMEDIATE, "id", "id",
@@ -132,7 +134,7 @@ public final class Kinds {
                         npc == null ? null : npc.getWidth(), npc == null ? null : npc.getHeight(),
                         object == null ? null : object.getX(), object == null ? null : object.getY(),
                         object == null ? null : object.getWidth(), object == null ? null : object.getHeight(),
-                        micros(m.getCreatedAt())));
+                        m.isDark(), m.getAmbientLight(), m.isBakedLighting(), micros(m.getCreatedAt())));
             },
             stored -> {
                 GameMapRow row = (GameMapRow) stored.row();
@@ -165,6 +167,9 @@ public final class Kinds {
                 m.setNpcArea(area(row.npcAreaX(), row.npcAreaY(), row.npcAreaWidth(), row.npcAreaHeight()));
                 m.setObjectArea(area(row.objectAreaX(), row.objectAreaY(), row.objectAreaWidth(),
                         row.objectAreaHeight()));
+                m.setDark(row.dark());
+                m.setAmbientLight(row.ambientLight());
+                m.setBakedLighting(row.bakedLighting());
                 m.setCreatedAt(row.createdAt());
                 return m;
             });
@@ -324,8 +329,8 @@ public final class Kinds {
             Policy.DELAYED, "session_id", "map_id", Token::getId, Token::getSessionId, Token::getMapId,
             t -> new Stored(new TokenRow(t.getId(), t.getCharacterId(), t.getSessionId(), t.getMapId(),
                     name(t.getType()), t.getLabel(), t.getX(), t.getY(), t.getRotation(), t.getColor(),
-                    t.getOwnerParticipantId(), t.getImageId(), t.getVisionRadius(), t.isRevealed(), t.isActed(),
-                    micros(t.getCreatedAt())),
+                    t.getOwnerParticipantId(), t.getImageId(), t.getVisionRadius(), t.getDarkSight(),
+                    LIGHT.convertToDatabaseColumn(t.getLight()), t.isRevealed(), t.isActed(), micros(t.getCreatedAt())),
                     List.of(map(t.getStates(), s -> new TokenStateRow(t.getId(), s.getStateId(), s.getTurnsLeft())),
                             indexed(t.getWounds(), (w, i) -> new TokenWoundRow(t.getId(), i, w.getName(),
                                     w.getCurrentHp(), w.getMaxHp())),
@@ -347,6 +352,8 @@ public final class Kinds {
                 t.setOwnerParticipantId(row.ownerParticipantId());
                 t.setImageId(row.imageId());
                 t.setVisionRadius(row.visionRadius());
+                t.setDarkSight(row.darkSight());
+                t.setLight(LIGHT.convertToEntityAttribute(row.light()));
                 t.setRevealed(row.revealed());
                 t.setActed(row.acted());
                 t.setCreatedAt(row.createdAt());
@@ -391,8 +398,8 @@ public final class Kinds {
             o -> Stored.of(new MapObjectRow(o.getId(), o.getSessionId(), o.getMapId(), o.getName(),
                     o.getDescription(), o.getImageId(), o.getOverheadImageId(), o.getColor(), o.getX(), o.getY(),
                     o.getWidth(), o.getHeight(), o.getRotation(), o.isPlayersCanMove(), o.isLocked(),
-                    o.isRevealed(), o.isBlocksVision(), o.getVisionLimit(), o.getOpacity(), o.isRound(),
-                    o.getStackOrder(), micros(o.getCreatedAt()))),
+                    o.isRevealed(), o.isBlocksVision(), o.getVisionLimit(),
+                    LIGHT.convertToDatabaseColumn(o.getLight()), o.getOpacity(), o.isRound(), o.getStackOrder(), micros(o.getCreatedAt()))),
             stored -> {
                 MapObjectRow row = (MapObjectRow) stored.row();
                 MapObject o = new MapObject();
@@ -414,6 +421,7 @@ public final class Kinds {
                 o.setRevealed(row.revealed());
                 o.setBlocksVision(row.blocksVision());
                 o.setVisionLimit(row.visionLimit());
+                o.setLight(LIGHT.convertToEntityAttribute(row.light()));
                 o.setOpacity(row.opacity());
                 o.setRound(row.round());
                 o.setStackOrder(row.stackOrder());
@@ -467,11 +475,12 @@ public final class Kinds {
             RowTable.of("fog_state", FogStateRow.class, "map_id"), List.of(), Policy.DELAYED, null, "map_id",
             FogState::getMapId, FogState::getMapId, FogState::getMapId,
             f -> Stored.of(new FogStateRow(f.getMapId(), copy(f.getVisible()), copy(f.getExplored()),
-                    copy(f.getSeenWalls()), copy(f.getSight()), micros(f.getUpdatedAt()))),
+                    copy(f.getSeenWalls()), copy(f.getSight()), copy(f.getLitSight()), micros(f.getUpdatedAt()))),
             stored -> {
                 FogStateRow row = (FogStateRow) stored.row();
                 FogState f = new FogState(row.mapId(), copy(row.visible()), copy(row.explored()),
                         copy(row.seenWalls()), copy(row.sight()));
+                f.setLitSight(copy(row.litSight()));
                 f.setUpdatedAt(row.updatedAt());
                 return f;
             });

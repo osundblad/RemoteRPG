@@ -528,6 +528,14 @@ describe('applyEvent', () => {
     expect(town(state).notes[0]).toMatchObject({ x: 5, y: 6 });
   });
 
+  it('takes where the lights of a map shine', () => {
+    const glow = { x: 1, y: 2, radius: 3, color: '#ffffff', intensity: 1, polygon: '' };
+    const lit = applyEvent(empty, event({ type: 'GLOWS_UPDATED', glows: [glow] }));
+    expect(lit.maps[0].glows).toEqual([glow]);
+    const out = applyEvent(lit, event({ type: 'GLOWS_UPDATED', glows: null }));
+    expect(out.maps[0].glows).toEqual([]);
+  });
+
   it('applies a fog update: new bitmaps, revealed things appear, hidden things vanish', () => {
     const goblin: Token = { ...token, id: 'g', type: 'NPC', ownerParticipantId: null };
     const drawing = {

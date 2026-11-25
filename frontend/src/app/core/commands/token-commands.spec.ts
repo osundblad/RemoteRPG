@@ -40,6 +40,8 @@ describe('TokenCommands', () => {
     tokens.assignOwner('orc', 'p-cara');
     tokens.assignOwner('orc', null);
     tokens.setVision('orc', 4);
+    tokens.setVision('orc', 4, 2);
+    tokens.setTokenLight('orc', null);
     tokens.setTokenRevealed('orc', false);
     tokens.removeToken('orc', 'u1');
 
@@ -58,6 +60,11 @@ describe('TokenCommands', () => {
       },
       { destination: 'map/m1/token/assign', body: { tokenId: 'orc', ownerParticipantId: null } },
       { destination: 'map/m1/token/vision', body: { tokenId: 'orc', visionRadius: 4 } },
+      {
+        destination: 'map/m1/token/vision',
+        body: { tokenId: 'orc', visionRadius: 4, darkSight: 2 },
+      },
+      { destination: 'map/m1/token/light', body: { tokenId: 'orc', light: null } },
       { destination: 'map/m1/token/reveal', body: { tokenId: 'orc', revealed: false } },
       { destination: 'map/m1/token/remove', body: { tokenId: 'orc', undoId: 'u1' } },
     ]);

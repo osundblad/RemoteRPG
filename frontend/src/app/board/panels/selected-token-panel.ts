@@ -16,20 +16,22 @@ import { readNumberField } from '../../core/number-field';
 import { BoardActions } from '../../pages/board/board-actions';
 import { DescriptionView } from '../description-view';
 import { ImageColorSelector } from '../image-color-selector';
+import { LightFields } from '../light-fields';
 import { valueOf } from '../../ui/dom-events';
 import { Icon } from '../../ui/icon';
 import { CARD_CORNER_STYLES, closeOnEscape } from './card-corner-styles';
 
 /**
  * The selected token's name and type, with its character's formatted description, unless the sheet shows them; or, while
- * {@link editing}, its editor: name, color and picture, and for the GM the controlling player and vision of a PC.
+ * {@link editing}, its editor: name, color and picture, and for the GM the controlling player and vision of a PC. On dark maps
+ * also the light it carries.
  * Players only edit tokens they control. The description is the character's, not the map's: it is edited in the sheet.
  * The pencil on the card, or a double-click (or F2) on its name, opens the editor; every field is saved as it changes,
  * and Done in the same corner, or Escape, closes it.
  */
 @Component({
   selector: 'app-selected-token-panel',
-  imports: [DescriptionView, ImageColorSelector, Icon],
+  imports: [DescriptionView, ImageColorSelector, Icon, LightFields],
   host: { '(keydown.escape)': 'close($event)' },
   template: `
     @if (token(); as t) {
@@ -116,6 +118,14 @@ import { CARD_CORNER_STYLES, closeOnEscape } from './card-corner-styles';
             (cleared)="actions.clearTokenPicture(t.id)"
             (colorChange)="actions.setTokenColor(t.id, $event)"
           />
+          @if (dark()) {
+            <app-light-fields
+              label="Carries a light"
+              title="Lights what is around it on dark maps"
+              [light]="t.light ?? null"
+              (lightChange)="actions.setTokenLight(t.id, $event)"
+            />
+          }
           @if (isGm() && t.type === 'PC') {
             @if (fogEnabled()) {
               <label class="field"
@@ -128,6 +138,21 @@ import { CARD_CORNER_STYLES, closeOnEscape } from './card-corner-styles';
                   (change)="onVision($event)"
                 />
               </label>
+              @if (dark()) {
+                <label
+                  class="field"
+                  title="How far of its vision it sees without light; the rest must be lit"
+                  >Dark sight (squares)
+                  <input
+                    type="number"
+                    name="darkSight"
+                    min="0"
+                    [max]="maxVision"
+                    [value]="t.darkSight ?? 0"
+                    (change)="onDarkSight(t, $event)"
+                  />
+                </label>
+              }
               @if (t.visionRadius === 0) {
                 <p class="hint">Vision is inactive while the radius is 0.</p>
                 <button type="button" (click)="actions.setVision(t.id, defaultVision())">
@@ -171,6 +196,8 @@ export class SelectedTokenPanel {
   readonly done = output<void>();
   /** Vision only matters under fog of war, so it is set only on maps that have it. */
   readonly fogEnabled = input(false);
+  /** Light and dark sight only matter on dark maps, so they are set only on those. */
+  readonly dark = input(false);
   /** The vision, in squares, the map gives a PC when its vision is activated. */
   readonly defaultVision = input(DEFAULT_VISION_RADIUS);
   /**
@@ -255,6 +282,18 @@ export class SelectedTokenPanel {
     });
     if (visionRadius !== null) {
       this.actions.setVision(token.id, visionRadius);
+    }
+  }
+
+  protected onDarkSight(token: Token, event: Event): void {
+    const darkSight = readNumberField(event.target as HTMLInputElement, {
+      current: token.darkSight ?? 0,
+      min: 0,
+      max: MAX_VISION_RADIUS,
+      decimals: 0,
+    });
+    if (darkSight !== null) {
+      this.actions.setDarkSight(token, darkSight);
     }
   }
 

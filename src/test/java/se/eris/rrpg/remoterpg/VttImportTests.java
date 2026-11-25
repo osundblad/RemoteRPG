@@ -12,6 +12,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.ImageType;
+import se.eris.rrpg.remoterpg.domain.Light;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.Wall;
@@ -23,7 +24,9 @@ import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.EventType;
 import se.eris.rrpg.remoterpg.dto.FogSettings;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
+import se.eris.rrpg.remoterpg.dto.LightSettings;
 import se.eris.rrpg.remoterpg.dto.MapBoardDto;
+import se.eris.rrpg.remoterpg.dto.MapObjectDto;
 import se.eris.rrpg.remoterpg.dto.RevealMapCommand;
 import se.eris.rrpg.remoterpg.dto.RevealTokenCommand;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
@@ -49,6 +52,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 import java.util.zip.ZipEntry;
@@ -58,7 +62,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
-/** Importing a Universal VTT file (dd2vtt) onto a map: its picture, size, walls and doors. */
+/** Importing a Universal VTT file (dd2vtt) onto a map: its picture, size, walls, doors and windows. */
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest
 class VttImportTests {
@@ -129,7 +133,7 @@ class VttImportTests {
                 .formatted(columns, rows, pixels, more, base64(picture)).getBytes(StandardCharsets.UTF_8);
     }
 
-    /** Walls round a room 3 by 2 squares with a doorway, a closed door in it and an open one beside, and a pillar. */
+    /** Walls round a room 3 by 2 squares with a doorway, a closed door in it, a window beside, and a pillar. */
     private static final String ROOM = """
             ,"line_of_sight":[[{"x":1,"y":1},{"x":4,"y":1},{"x":4,"y":3}],[{"x":1,"y":3},{"x":1,"y":1}]],
             "objects_line_of_sight":[[{"x":2,"y":2},{"x":2.5,"y":2},{"x":2.5,"y":2.5},{"x":2,"y":2}]],
@@ -193,15 +197,17 @@ class VttImportTests {
     }
 
     @Test
-    void theWallsDoorsAndObstaclesAreWhereTheFileHasThem() {
+    void theWallsDoorsWindowsAndObstaclesAreWhereTheFileHasThem() {
         VttImported imported = importMap(vtt(ROOM), new Options(true, false, "#AABBCC")).imported();
 
-        assertThat(imported).isEqualTo(new VttImported(3, 3, 2, 1));
+        assertThat(imported).isEqualTo(new VttImported(3, 3, 1, 1, 1, 0));
         assertThat(mapWalls()).extracting(Wall::getColor).containsOnly("#aabbcc");
         assertThat(mapWalls()).filteredOn(wall -> wall.getKind() == WallKind.DOOR)
                 .extracting(Wall::getX1, Wall::getY1, Wall::getX2, Wall::getY2, Wall::isDoorOpen)
-                .containsExactlyInAnyOrder(tuple(70.0, 210.0, 140.0, 210.0, false),
-                        tuple(140.0, 210.0, 210.0, 210.0, true));
+                .containsExactly(tuple(70.0, 210.0, 140.0, 210.0, false));
+        assertThat(mapWalls()).filteredOn(wall -> wall.getKind() == WallKind.WINDOW)
+                .extracting(Wall::getX1, Wall::getY1, Wall::getX2, Wall::getY2, Wall::isDoorOpen)
+                .containsExactly(tuple(140.0, 210.0, 210.0, 210.0, true));
         assertThat(mapWalls()).filteredOn(wall -> wall.getKind() == WallKind.WALL)
                 .extracting(Wall::getX1, Wall::getY1, Wall::getX2, Wall::getY2)
                 .contains(tuple(70.0, 70.0, 280.0, 70.0),
@@ -211,16 +217,109 @@ class VttImportTests {
     @Test
     void obstaclesCanBeLeftOut() {
         assertThat(importMap(vtt(ROOM), new Options(false, false, null)).imported())
-                .isEqualTo(new VttImported(3, 0, 2, 1));
+                .isEqualTo(new VttImported(3, 0, 1, 1, 1, 0));
         assertThat(mapWalls()).hasSize(5);
     }
 
     @Test
     void aFileWithOnlyAPictureIsFine_andPortalsThatAreNoDoorsAreLeftOut() {
-        assertThat(importMap(vtt(""), ALL).imported()).isEqualTo(new VttImported(0, 0, 0, 0));
+        assertThat(importMap(vtt(""), ALL).imported()).isEqualTo(new VttImported(0, 0, 0, 0, 0, 0));
         assertThat(importMap(vtt("""
                 ,"portals":[null,{},{"bounds":[{"x":1,"y":1}]},{"bounds":[{"x":1,"y":1},{"x":1,"y":1}]}]"""), ALL)
                 .imported().doors()).isZero();
+    }
+
+    /** The map with these lights, where little but {@code ambient} lights it. */
+    private static byte[] lit(String ambient, String lights) {
+        return new String(vtt(",\"lights\":[" + lights + "]"), StandardCharsets.UTF_8)
+                .replace("\"baked_lighting\":true", "\"baked_lighting\":false,\"ambient_light\":\"" + ambient + "\"")
+                .getBytes(StandardCharsets.UTF_8);
+    }
+
+    private static final String TORCH =
+            "{\"position\":{\"x\":2,\"y\":3},\"range\":4,\"intensity\":0.5,\"color\":\"ffFFB86B\",\"shadows\":false}";
+
+    @Nested
+    class Lights {
+
+        @Test
+        void areHiddenLockedObjectsThatShowNothingButTheirLight() {
+            List<BoardEvent> events = importMap(lit("ff141414", TORCH), ALL).events();
+
+            assertThat(map().objects()).singleElement().satisfies(object -> {
+                assertThat(object.x()).isEqualTo(140);
+                assertThat(object.y()).isEqualTo(210);
+                assertThat(object.light()).isEqualTo(new Light(4, "#ffb86b", 0.5, false, true));
+                assertThat(object.color()).isEqualTo("#ffffff00");
+                assertThat(object.revealed()).isFalse();
+                assertThat(object.locked()).isTrue();
+            });
+            assertThat(events).extracting(BoardEvent::type).contains(EventType.OBJECT_ADDED);
+            assertThat(map().dark()).isTrue();
+            assertThat(map().ambientLight()).isEqualTo("#141414");
+            assertThat(map().bakedLighting()).isFalse();
+            assertThat(map().glows()).hasSize(1);
+        }
+
+        @Test
+        void makeNoMapDarkThatIsLightAllTheSame_orHasNoLights_orDoesNotSay() {
+            importMap(lit("ffffffff", TORCH), ALL);
+            assertThat(map().dark()).isFalse();
+            assertThat(map().objects()).hasSize(1);
+            importMap(lit("ff000000", ""), ALL);
+            assertThat(map().dark()).isFalse();
+            importMap(vtt(",\"lights\":[" + TORCH + "]"), ALL);
+            assertThat(map().dark()).isFalse();
+            assertThat(map().bakedLighting()).isTrue();
+        }
+
+        @Test
+        void oddOnesAreBroughtWithinTheLimits_andThoseWithoutAPlaceOnTheMapLeftOut() {
+            VttImported imported = importMap(lit("ff000000", """
+                    {"position":{"x":1,"y":1},"range":99,"intensity":7,"color":"odd"},
+                    {"position":{"x":1,"y":1},"range":0.01},
+                    {"position":{"x":11,"y":1},"range":3}, {"position":{"x":1},"range":3}, {"range":3}, null,
+                    {"position":{"x":1,"y":1}}, {"position":{"x":1,"y":1},"range":0}"""), ALL).imported();
+
+            assertThat(imported).isEqualTo(new VttImported(0, 0, 0, 0, 2, 6));
+            assertThat(map().objects()).extracting(MapObjectDto::light).containsExactly(
+                    new Light(30, "#ffffff", 1, true, true), new Light(0.5, "#ffffff", 1, true, true));
+        }
+
+        @Test
+        void takeThePlaceOfThoseThatAreNothingElse_unlessTheyAreKept() {
+            objectImports.importObjects(gm, sessionId, mapId, "Fire.zip", new ByteArrayInputStream(ObjectsArchives.of(
+                    "[{\"name\":\"Fire\",\"width\":1,\"height\":1,\"light\":{\"range\":4,\"color\":\"#ffeeaa\","
+                            + "\"intensity\":0.5,\"shadows\":true,\"lit\":true}}]")), 350, 350);
+            importMap(lit("ff000000", TORCH), ALL);
+
+            importMap(lit("ff000000", TORCH), ALL);
+            assertThat(map().objects()).extracting(MapObjectDto::name).containsExactlyInAnyOrder("Fire", "Light");
+            importMap(lit("ff000000", TORCH), new Options(true, false, null, true, true));
+            assertThat(map().objects()).hasSize(3);
+        }
+
+        @Test
+        void areLeftOutWhenNotAskedFor_andTheMapsLightStays() {
+            maps.setLight(gm, sessionId, mapId, new LightSettings(true, "#010203", false));
+
+            VttImported imported = importMap(lit("ffffffff", TORCH), new Options(true, false, null, false, false))
+                    .imported();
+
+            assertThat(imported.lights()).isZero();
+            assertThat(imported.lightsLeftOut()).isZero();
+            assertThat(map().objects()).isEmpty();
+            assertThat(map().dark()).isTrue();
+            assertThat(map().ambientLight()).isEqualTo("#010203");
+        }
+
+        @Test
+        void areAsManyAsTheMapHolds() {
+            String many = String.join(",", Collections.nCopies(503, TORCH));
+
+            assertThat(importMap(lit("ff000000", many), ALL).imported())
+                    .isEqualTo(new VttImported(0, 0, 0, 0, 500, 3));
+        }
     }
 
     @Nested
@@ -319,7 +418,7 @@ class VttImportTests {
                 new ByteArrayInputStream(zip("room-night_grid.png", picture(), "room-night_gridless.png", picture(),
                         "room-night.dd2vtt", vtt(ROOM), "README.txt", "hi".getBytes(StandardCharsets.UTF_8))), ALL);
 
-        assertThat(result.imported()).isEqualTo(new VttImported(3, 3, 2, 1));
+        assertThat(result.imported()).isEqualTo(new VttImported(3, 3, 1, 1, 1, 0));
         assertThat(mapWalls()).hasSize(8);
         assertThat(images.listBackgrounds(gm, sessionId)).singleElement()
                 .satisfies(image -> assertThat(image.name()).isEqualTo("room-night"));
@@ -382,8 +481,8 @@ class VttImportTests {
     void theUploadAnswersWhatWasImported() throws IOException {
         MockMultipartFile file = new MockMultipartFile("file", "room.dd2vtt", "application/json", vtt(ROOM));
 
-        assertThat(controller.importVtt(sessionId, mapId, file, true, false, "#123456", gm))
-                .isEqualTo(new VttImported(3, 3, 2, 1));
+        assertThat(controller.importVtt(sessionId, mapId, file, true, false, "#123456", true, false, gm))
+                .isEqualTo(new VttImported(3, 3, 1, 1, 1, 0));
         assertThat(mapWalls()).hasSize(8);
     }
 }

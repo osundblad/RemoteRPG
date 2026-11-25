@@ -1,0 +1,304 @@
+package se.eris.rrpg.remoterpg.fog;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import se.eris.rrpg.remoterpg.domain.MapObject;
+import se.eris.rrpg.remoterpg.domain.Wall;
+import se.eris.rrpg.remoterpg.domain.WallKind;
+import se.eris.rrpg.remoterpg.dto.MapObjectDto;
+import se.eris.rrpg.remoterpg.dto.WallDto;
+
+import java.nio.ByteBuffer;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/** What PCs see on a dark map. Places are in squares of 70 pixels, on a board 20 by 20 of them. */
+class FogLightTests {
+
+    private static final UUID SESSION = UUID.randomUUID();
+    private static final UUID MAP = UUID.randomUUID();
+    private static final int SIZE = 20 * 70;
+
+    private final List<WallDto> walls = new ArrayList<>();
+    private final List<MapObjectDto> objects = new ArrayList<>();
+    private final List<Lamp> lamps = new ArrayList<>();
+    private final List<FogCalculator.Eye> eyes = new ArrayList<>();
+    private FogGrid visible;
+    private SeenWalls seenWalls;
+    private FogCalculator.Seen seen;
+
+    private WallDto wall(double x1, double y1, double x2, double y2) {
+        WallDto wall = WallDto.from(new Wall(SESSION, MAP, x1 * 70, y1 * 70, x2 * 70, y2 * 70, WallKind.WALL));
+        walls.add(wall);
+        return wall;
+    }
+
+    private void lamp(double x, double y, double squares) {
+        lamps.add(new Lamp(x * 70, y * 70, squares * 70, true));
+    }
+
+    private void eye(double x, double y, int squares, int dark) {
+        eyes.add(new FogCalculator.Eye(x * 70, y * 70, squares, dark));
+    }
+
+    private void look() {
+        visible = FogGrid.empty(0, 0, SIZE, SIZE);
+        seenWalls = SeenWalls.none();
+        seen = FogCalculator.see(walls, objects, eyes, lamps, visible, seenWalls);
+    }
+
+    private boolean sees(double x, double y) {
+        return visible.at(x * 70, y * 70);
+    }
+
+    private static List<double[]> views(byte[] sights) {
+        List<double[]> views = new ArrayList<>();
+        ByteBuffer buffer = ByteBuffer.wrap(sights);
+        while (buffer.hasRemaining()) {
+            buffer.position(buffer.position() + 3 * Float.BYTES);
+            double[] polygon = new double[2 * (int) buffer.getFloat()];
+            for (int i = 0; i < polygon.length; i++) {
+                polygon[i] = buffer.getFloat();
+            }
+            views.add(polygon);
+        }
+        return views;
+    }
+
+    @Test
+    void inTheDarkNothingIsSeen_norTold() {
+        wall(5, 0, 5, 20);
+        eye(3, 10, 10, 0);
+
+        look();
+
+        assertThat(visible.cardinality()).isZero();
+        assertThat(seen.sight()).isEmpty();
+        assertThat(seen.litSight()).isEmpty();
+        assertThat(seenWalls.extent(walls.getFirst().id(), SIZE)).isNull();
+    }
+
+    @Test
+    void aLitPlaceIsSeenFromTheDark_asFarAsVisionReaches() {
+        lamp(10, 10, 2);
+        eye(3, 10, 10, 0);
+
+        look();
+
+        assertThat(sees(9, 10)).isTrue();
+        assertThat(sees(11.5, 10)).isTrue();
+        assertThat(sees(6, 10)).as("dark between").isFalse();
+        assertThat(sees(3, 10)).as("where it stands").isFalse();
+
+        eyes.clear();
+        eye(3, 10, 6, 0);
+        look();
+        assertThat(sees(8.7, 10)).isTrue();
+        assertThat(sees(9.5, 10)).as("beyond its vision").isFalse();
+    }
+
+    @Test
+    void darkSightSeesWithoutLight_withinVision() {
+        eye(10, 10, 6, 3);
+        look();
+        assertThat(sees(12.5, 10)).isTrue();
+        assertThat(sees(13.5, 10)).isFalse();
+        assertThat(views(seen.sight())).hasSize(1);
+
+        eyes.clear();
+        eye(10, 10, 2, 30);
+        look();
+        assertThat(sees(11.5, 10)).isTrue();
+        assertThat(sees(12.5, 10)).isFalse();
+    }
+
+    @Test
+    void aWallStopsLight_andNoStripShinesThrough() {
+        wall(10, 0, 10, 20);
+        lamp(9, 10, 4);
+        eye(13, 10, 10, 0);
+
+        look();
+
+        assertThat(visible.cardinality()).isZero();
+        assertThat(seen.litSight()).isEmpty();
+        assertThat(seenWalls.extent(walls.getFirst().id(), SIZE)).isNull();
+    }
+
+    @Test
+    void aLightNotStoppedByWallsShinesThroughThem_butIsSeenOnlyOnThisSide() {
+        wall(10, 0, 10, 20);
+        lamps.add(new Lamp(9 * 70, 10 * 70, 4 * 70, false));
+        eye(13, 10, 10, 0);
+
+        look();
+
+        assertThat(sees(11, 10)).isTrue();
+        assertThat(sees(9, 10)).isFalse();
+    }
+
+    @Test
+    void onlyTheLitFaceOfAWallIsKnown() {
+        WallDto wall = wall(10, 0, 10, 20);
+        lamp(8, 10, 3);
+        eye(7, 3, 20, 0);
+
+        look();
+
+        double[] extent = seenWalls.extent(wall.id(), SIZE);
+        // The light reaches sqrt(5) squares up and down the wall, in pieces of half a square.
+        assertThat(extent[0] * 20).isBetween(7.0, 8.0);
+        assertThat(extent[1] * 20).isBetween(12.0, 13.0);
+    }
+
+    @Test
+    void aWallLitOnItsOtherSideOnlyStaysUnknown() {
+        WallDto wall = wall(10, 5, 10, 15);
+        lamp(12, 10, 2.1);
+        lamp(7, 2, 1); // something else to see
+        eye(7, 10, 20, 0);
+
+        look();
+
+        assertThat(sees(7, 2)).isTrue();
+        assertThat(seenWalls.extent(wall.id(), 10 * 70)).isNull();
+    }
+
+    @Test
+    void aBlockingObjectIsSeenWhenLightFallsOnASideInView() {
+        MapObject pillar = new MapObject(SESSION, MAP, "Pillar", null, 10 * 70, 10 * 70, 2, 2, 1);
+        pillar.setBlocksVision(true);
+        objects.add(MapObjectDto.from(pillar));
+        eye(4, 10, 20, 0);
+        lamp(14, 10, 3.5);
+        look();
+        assertThat(sees(10, 10)).as("lit from behind").isFalse();
+
+        lamp(7, 10, 2.5);
+        look();
+        assertThat(sees(10, 10)).isTrue();
+    }
+
+    @Test
+    void aLightInABlockingObjectShinesOut_andDarknessSwallowsLight() {
+        MapObject brazier = new MapObject(SESSION, MAP, "Brazier", null, 10 * 70, 10 * 70, 1, 1, 1);
+        brazier.setBlocksVision(true);
+        objects.add(MapObjectDto.from(brazier));
+        lamp(10, 10, 4);
+        eye(5, 10, 20, 0);
+        look();
+        assertThat(sees(8, 10)).isTrue();
+
+        MapObject darkness = new MapObject(SESSION, MAP, "Darkness", null, 7.5 * 70, 10 * 70, 2, 6, 2);
+        darkness.setVisionLimit(0);
+        objects.add(MapObjectDto.from(darkness));
+        look();
+        assertThat(sees(8, 10)).isFalse();
+        assertThat(sees(6, 10)).isFalse();
+    }
+
+    @Test
+    void aMapThatIsNotDarkIsSeenAsEver() {
+        wall(10, 0, 10, 20);
+        eye(7, 10, 5, 0);
+        visible = FogGrid.empty(0, 0, SIZE, SIZE);
+        byte[] sight = FogCalculator.see(walls, objects, eyes, visible, SeenWalls.none());
+        FogGrid again = FogGrid.empty(0, 0, SIZE, SIZE);
+
+        FogCalculator.Seen plain = FogCalculator.see(walls, objects, eyes, null, again, SeenWalls.none());
+
+        assertThat(plain.sight()).isEqualTo(sight);
+        assertThat(plain.litSight()).isNull();
+        assertThat(again.toBytes()).isEqualTo(visible.toBytes());
+    }
+
+    /**
+     * On maps made at random: a PC sees a cell only if it would in daylight and a lamp lights it (or it is within its dark
+     * sight), and what is sent of its field of vision stays in that of daylight, ending near something it sees.
+     */
+    @ParameterizedTest
+    @ValueSource(longs = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30})
+    void playersGetNothingBeyondWhatIsLit(long seed) {
+        Random random = new Random(seed);
+        for (int i = 0; i < 25; i++) {
+            double x = random.nextDouble() * 20;
+            double y = random.nextDouble() * 20;
+            wall(x, y, x + random.nextDouble() * 8 - 4, y + random.nextDouble() * 8 - 4);
+        }
+        for (int i = 0; i < 4; i++) {
+            lamp(random.nextDouble() * 20, random.nextDouble() * 20, 1 + random.nextDouble() * 4);
+        }
+        eye(random.nextDouble() * 20, random.nextDouble() * 20, 12, 0);
+        FogGrid day = FogGrid.empty(0, 0, SIZE, SIZE);
+        SeenWalls dayWalls = SeenWalls.none();
+        double[] dayView = views(FogCalculator.see(walls, objects, eyes, day, dayWalls)).getFirst();
+        List<double[]> shining = FogCalculator.shine(walls, objects, lamps);
+
+        look();
+
+        for (int col = 0; col < visible.cols(); col++) {
+            for (int row = 0; row < visible.rows(); row++) {
+                double x = (col + 0.5) * visible.cell();
+                double y = (row + 0.5) * visible.cell();
+                boolean lit = false;
+                for (int i = 0; i < lamps.size(); i++) {
+                    Lamp lamp = lamps.get(i);
+                    lit |= Math.hypot(x - lamp.x(), y - lamp.y()) <= lamp.radius()
+                            && Visibility.contains(shining.get(i), x, y);
+                }
+                assertThat(visible.get(col, row)).isEqualTo(lit && day.get(col, row));
+            }
+        }
+        for (WallDto wall : walls) {
+            double[] extent = seenWalls.extent(wall.id(), wall.length());
+            if (extent != null) {
+                assertThat(dayWalls.extent(wall.id(), wall.length())).isNotNull();
+            }
+        }
+        FogCalculator.Eye eye = eyes.getFirst();
+        for (double[] view : views(seen.litSight())) {
+            for (int i = 0; i + 1 < view.length; i += 2) {
+                double distance = Math.hypot(view[i] - eye.x(), view[i + 1] - eye.y());
+                if (distance > 0.1) {
+                    // The corners lie on the edge of the daylight view, where rounding takes them to either side of it.
+                    assertThat(Visibility.contains(dayView, view[i], view[i + 1])
+                            || offEdge(dayView, view[i], view[i + 1]) < 0.1).isTrue();
+                    assertThat(seesNear(view[i], view[i + 1])).isTrue();
+                }
+            }
+        }
+    }
+
+    /** How far the spot is from the polygon's nearest edge. */
+    private static double offEdge(double[] polygon, double x, double y) {
+        double nearest = Double.POSITIVE_INFINITY;
+        for (int i = 0; i < polygon.length; i += 2) {
+            int j = (i + 2) % polygon.length;
+            double dx = polygon[j] - polygon[i];
+            double dy = polygon[j + 1] - polygon[i + 1];
+            double length = dx * dx + dy * dy;
+            double t = length == 0 ? 0
+                    : Math.clamp(((x - polygon[i]) * dx + (y - polygon[i + 1]) * dy) / length, 0.0, 1.0);
+            nearest = Math.min(nearest, Math.hypot(x - polygon[i] - t * dx, y - polygon[i + 1] - t * dy));
+        }
+        return nearest;
+    }
+
+    /** Whether a cell within four cells of the spot is seen. */
+    private boolean seesNear(double x, double y) {
+        int reach = 4 * visible.cell();
+        for (int dx = -reach; dx <= reach; dx += visible.cell() / 2) {
+            for (int dy = -reach; dy <= reach; dy += visible.cell() / 2) {
+                if (visible.at(x + dx, y + dy)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+}

@@ -12,8 +12,14 @@ import {
 import { MapObject } from '../../core/models';
 import { iconSvg } from '../../ui/icons';
 import { FogMask } from '../fog-mask';
-import { insideObject, objectBounds, snapObjectCentre, snapToHalfSquares } from '../geometry';
-import { objectAlpha, overheadAlpha } from '../object-alpha';
+import {
+  insideObject,
+  objectBounds,
+  parseColor,
+  snapObjectCentre,
+  snapToHalfSquares,
+} from '../geometry';
+import { isOnlyLight, objectAlpha, overheadAlpha, seeThrough } from '../object-alpha';
 import type { ObjectPlacement, RenderState } from './board-api';
 import { BoardContext, DRAG_SEND_INTERVAL_MS, GRID_SIZE, SELECTION_COLOR } from './board-context';
 import { coverFrame } from './fog-cover';
@@ -32,10 +38,24 @@ interface OverheadView {
    * see-through gets fog over them too.
    */
   shape: Sprite | null;
-  /** The fog over the picture, cut from the fog's picture around the object; null without fog or picture. */
-  cover: Sprite | null;
-  /** The fog and the object's place the cover was cut for; empty when there is none. */
-  coverKey: string;
+  /** The darkness of a dark map and the fog over the picture. */
+  shade: Cover;
+  fog: Cover;
+}
+
+/** What is drawn over the board (darkness, fog) again over a picture over the tokens. */
+interface Cover {
+  /** Cut from the board's around the object; null without any, or without the object's picture. */
+  sprite: Sprite | null;
+  /** What it was cut from and the object's place then; empty when there is none. */
+  key: string;
+}
+
+/** A board-wide picture (the darkness, the fog) that the covers are cut from. */
+interface CoverSource {
+  picture: Sprite | null;
+  /** Counts its pictures, so a cover cut from an earlier one (since freed) is cut again. */
+  version: number;
 }
 
 interface ObjectView {
@@ -73,6 +93,11 @@ export const SELECTION_LABEL = 'selection';
 /** The badge's label among the object's children. */
 export const LOCK_BADGE_LABEL = 'lock-badge';
 
+/** The mark a light without a picture has for the GM, in board pixels. */
+const LAMP_MARK_RADIUS = 10;
+/** Its label among the object's children. */
+export const LAMP_MARK_LABEL = 'lamp-mark';
+
 /** What the object layer passes on to the board, which decides what a press does. */
 export interface ObjectEvents {
   /** A press on an object the viewer may move, or, for the GM, on a locked one. */
@@ -98,10 +123,9 @@ export class ObjectLayer {
    * is darkened just like the ground around it.
    */
   readonly overheadLayer = new Container();
-  /** The fog's picture over the board, which the covers are cut from; null when fog of war is off. */
-  private fogPicture: Sprite | null = null;
-  /** Counts the fog pictures, so a cover cut from an earlier one (since freed) is cut again. */
-  private fogVersion = 0;
+  /** The darkness and the fog over the board; none when the map is not dark, or has no fog of war. */
+  private readonly shadeSource: CoverSource = { picture: null, version: 0 };
+  private readonly fogSource: CoverSource = { picture: null, version: 0 };
   /** The centres of the tokens shown, as last given to {@link updateOverhead}. */
   private tokens: readonly PointData[] = [];
   private readonly views = new Map<string, ObjectView>();
@@ -139,7 +163,7 @@ export class ObjectLayer {
   /**
    * Shows the objects of the state, in its order. The one being dragged or turned ({@code turningId}) keeps where the
    * pointer put it; one that is gone ends its drag or turn, and its selection. {@code fogPicture} is the fog drawn
-   * over the board, drawn again over the pictures over the tokens. How see-through those are is left to
+   * over the board, and {@code shade} the darkness of a dark map, drawn again over the pictures over the tokens. How see-through those are is left to
    * {@link updateOverhead}, which the board calls once the tokens are in place.
    */
   sync(
@@ -147,13 +171,14 @@ export class ObjectLayer {
     fog: FogMask | null,
     fogPicture: Sprite | null,
     turningId: string | null,
+    shade: Sprite | null = null,
   ): void {
     const seen = new Set<string>();
     const stack: ObjectView[] = [];
     for (const object of state.objects) {
       seen.add(object.id);
       let view = this.views.get(object.id);
-      const signature = `${object.imageId}|${object.overheadImageId}|${object.width}|${object.height}|${object.round}|${object.color}`;
+      const signature = `${object.imageId}|${object.overheadImageId}|${object.width}|${object.height}|${object.round}|${object.color}|${lampMark(object, state.isGm)}`;
       if (!view || view.signature !== signature) {
         if (view) {
           this.destroyView(view);
@@ -203,10 +228,8 @@ export class ObjectLayer {
       this.overheadLayer,
       stack.flatMap((view) => (view.overhead ? [view.overhead.group] : [])),
     );
-    if (fogPicture !== this.fogPicture) {
-      this.fogPicture = fogPicture;
-      this.fogVersion++;
-    }
+    changeSource(this.fogSource, fogPicture);
+    changeSource(this.shadeSource, shade);
   }
 
   /**
@@ -228,41 +251,47 @@ export class ObjectLayer {
       overhead.group.alpha = overheadAlpha(view.object, isGm, view.explored, covering);
       overhead.part.position.set(x, y);
       overhead.part.angle = angle;
-      this.syncCover(overhead, footprint);
+      this.syncCover(overhead, overhead.shade, this.shadeSource, footprint);
+      this.syncCover(overhead, overhead.fog, this.fogSource, footprint);
     }
   }
 
   /**
-   * Cuts the fog over the picture over the tokens from the fog's picture, around the object, and masks it with the
-   * picture's shape: a small piece, so its mask costs little to draw. Cut again when the object or the fog changes.
+   * Cuts the darkness or the fog over the picture over the tokens from the board's, around the object, and masks it with
+   * the picture's shape: a small piece, so its mask costs little to draw. Cut again when the object or it changes.
    */
-  private syncCover(overhead: OverheadView, footprint: Parameters<typeof objectBounds>[0]): void {
-    const fog = this.fogPicture;
+  private syncCover(
+    overhead: OverheadView,
+    cover: Cover,
+    source: CoverSource,
+    footprint: Parameters<typeof objectBounds>[0],
+  ): void {
+    const from = source.picture;
     const key =
-      fog && overhead.shape
-        ? `${this.fogVersion}|${footprint.x}|${footprint.y}|${footprint.rotation}`
+      from && overhead.shape
+        ? `${source.version}|${footprint.x}|${footprint.y}|${footprint.rotation}`
         : '';
-    if (key === overhead.coverKey) {
+    if (key === cover.key) {
       return;
     }
-    overhead.coverKey = key;
-    if (overhead.cover) {
-      overhead.cover.mask = null;
-      overhead.cover.texture.destroy(); // only this piece: the fog layer frees its picture
-      overhead.cover.destroy();
-      overhead.cover = null;
+    cover.key = key;
+    if (cover.sprite) {
+      cover.sprite.mask = null;
+      cover.sprite.texture.destroy(); // only this piece: the fog or light layer frees its picture
+      cover.sprite.destroy();
+      cover.sprite = null;
     }
-    if (!fog || !overhead.shape) {
+    if (!from || !overhead.shape) {
       return;
     }
     const frame = coverFrame(
       {
-        x: fog.x,
-        y: fog.y,
-        scaleX: fog.scale.x,
-        scaleY: fog.scale.y,
-        width: fog.texture.width,
-        height: fog.texture.height,
+        x: from.x,
+        y: from.y,
+        scaleX: from.scale.x,
+        scaleY: from.scale.y,
+        width: from.texture.width,
+        height: from.texture.height,
       },
       objectBounds(footprint, GRID_SIZE),
     );
@@ -270,21 +299,27 @@ export class ObjectLayer {
       return;
     }
     const piece = new Texture({
-      source: fog.texture.source,
+      source: from.texture.source,
       frame: new Rectangle(frame.x, frame.y, frame.width, frame.height),
     });
-    const cover = new Sprite(piece);
-    cover.position.set(fog.x + frame.x * fog.scale.x, fog.y + frame.y * fog.scale.y);
-    cover.scale.copyFrom(fog.scale);
-    cover.mask = overhead.shape;
-    overhead.group.addChild(cover);
-    overhead.cover = cover;
+    const sprite = new Sprite(piece);
+    sprite.position.set(from.x + frame.x * from.scale.x, from.y + frame.y * from.scale.y);
+    sprite.scale.copyFrom(from.scale);
+    sprite.mask = overhead.shape;
+    // The darkness lies on the picture, the fog over both.
+    if (cover === overhead.shade) {
+      overhead.group.addChildAt(sprite, 1);
+    } else {
+      overhead.group.addChild(sprite);
+    }
+    cover.sprite = sprite;
   }
 
   /** Frees the object's pictures, beneath and over the tokens. */
   private destroyView(view: ObjectView): void {
     view.container.destroy({ children: true });
-    view.overhead?.cover?.texture.destroy();
+    view.overhead?.shade.sprite?.texture.destroy();
+    view.overhead?.fog.sprite?.texture.destroy();
     view.overhead?.group.destroy({ children: true });
   }
 
@@ -589,7 +624,13 @@ export class ObjectLayer {
       const part = new Container();
       const group = new Container();
       group.addChild(part);
-      overhead = { group, part, shape: null, cover: null, coverKey: '' };
+      overhead = {
+        group,
+        part,
+        shape: null,
+        shade: { sprite: null, key: '' },
+        fog: { sprite: null, key: '' },
+      };
       this.addPicture(part, object, state.objectImageUrl(object.overheadImageId), overhead);
     }
 
@@ -646,6 +687,10 @@ export class ObjectLayer {
       .fill({ color: object.color, alpha: url ? 0.6 : 1 })
       .stroke({ width: 2, color: 0x404040 });
     container.addChild(placeholder);
+    if (!url && seeThrough(object)) {
+      placeholder.visible = false;
+      this.addLampMark(container, object);
+    }
     if (!url) {
       return;
     }
@@ -668,6 +713,19 @@ export class ObjectLayer {
         this.board.requestRender();
       })
       .catch((error) => console.error('Could not load object image', error));
+  }
+
+  /** A light without a picture shows nothing; the GM gets a lamp in its color to find it by, hollow when it is out. */
+  private addLampMark(container: Container, object: MapObject): void {
+    if (!this.board.viewer.isGm || !object.light) {
+      return;
+    }
+    const { color } = parseColor(object.light.color);
+    const mark = new Graphics({ label: LAMP_MARK_LABEL })
+      .circle(0, 0, LAMP_MARK_RADIUS)
+      .fill({ color, alpha: object.light.lit ? 0.9 : 0.15 })
+      .stroke({ width: 2, color: 0xffffff, alpha: 0.8 });
+    container.addChild(mark);
   }
 
   private hover(view: ObjectView, hovered: boolean): void {
@@ -725,6 +783,19 @@ function spriteOf(texture: Texture, object: MapObject): Sprite {
     sprite.height = object.height * GRID_SIZE;
   }
   return sprite;
+}
+
+/** What the lamp mark of an object looks like, for drawing it again when that changes; empty without one. */
+function lampMark(object: MapObject, isGm: boolean): string {
+  return isGm && isOnlyLight(object) ? `${object.light?.color}|${object.light?.lit}` : '';
+}
+
+/** Notes that the covers are to be cut from another picture. */
+function changeSource(source: CoverSource, picture: Sprite | null): void {
+  if (picture !== source.picture) {
+    source.picture = picture;
+    source.version++;
+  }
 }
 
 /** Puts the layer's children in the order given, bottom first. */

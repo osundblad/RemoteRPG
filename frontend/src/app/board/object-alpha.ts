@@ -19,6 +19,16 @@ export function objectAlpha(object: MapObject, isGm: boolean, centreExplored: bo
   return shown ? alpha : alpha / 2;
 }
 
+/** Whether the object, when it has no picture, is drawn as nothing: its color is see-through. */
+export function seeThrough(object: Pick<MapObject, 'color'>): boolean {
+  return /^#[0-9a-f]{6}00$/i.test(object.color);
+}
+
+/** Whether the object is nothing but a light: it has no picture, and its color is see-through. */
+export function isOnlyLight(object: MapObject): boolean {
+  return !!object.light && !object.imageId && !object.overheadImageId && seeThrough(object);
+}
+
 /** How opaque an object's picture over the tokens is drawn, compared with the object, while a token is under it. */
 export const OVERHEAD_FADED_ALPHA = 0.35;
 

@@ -6,7 +6,7 @@ import { colorSwatch, pickColor } from '../../testing/dom-helpers';
 import { VttImportDialog } from './vtt-import-dialog';
 
 describe('VttImportDialog', () => {
-  function setup(inputs: { hasPicture?: boolean; hasWalls?: boolean } = {}) {
+  function setup(inputs: { hasPicture?: boolean; hasWalls?: boolean; hasLights?: boolean } = {}) {
     const fixture = TestBed.createComponent(VttImportDialog);
     fixture.componentRef.setInput('fileName', 'cave.dd2vtt');
     Object.entries(inputs).forEach(([key, value]) => fixture.componentRef.setInput(key, value));
@@ -31,7 +31,13 @@ describe('VttImportDialog', () => {
 
     press('Import');
     expect(confirmed).toEqual([
-      { obstacles: true, keepWalls: false, color: DEFAULT_WALL_PALETTE[0] },
+      {
+        obstacles: true,
+        keepWalls: false,
+        color: DEFAULT_WALL_PALETTE[0],
+        lights: true,
+        keepLights: false,
+      },
     ]);
   });
 
@@ -44,7 +50,25 @@ describe('VttImportDialog', () => {
     pickColor(fixture, colorSwatch(el, 'Wall color'), '#123456');
     press('Import');
 
-    expect(confirmed).toEqual([{ obstacles: false, keepWalls: true, color: '#123456' }]);
+    expect(confirmed).toEqual([
+      { obstacles: false, keepWalls: true, color: '#123456', lights: true, keepLights: false },
+    ]);
+  });
+
+  it('leaves the lights out, or keeps those on the map, as asked', () => {
+    const { fixture, box, press, confirmed } = setup({ hasLights: true });
+    box('removeLights').click();
+    press('Import');
+    box('lights').click();
+    fixture.detectChanges();
+    expect(box('removeLights')).toBeNull(); // they stay
+    press('Import');
+
+    expect(confirmed.map((o) => [o.lights, o.keepLights])).toEqual([
+      [true, true],
+      [false, true],
+    ]);
+    expect(setup().box('removeLights')).toBeNull(); // the map has none
   });
 
   it('tells that the picture is replaced, when there is one', () => {

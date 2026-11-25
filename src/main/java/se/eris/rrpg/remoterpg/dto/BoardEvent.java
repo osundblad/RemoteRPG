@@ -30,7 +30,7 @@ import java.util.UUID;
 @Builder
 public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenId, boolean settled, StrokeDto stroke,
                          UUID strokeId, List<StrokeDto> strokes, ParticipantDto participant, SessionSettings settings, WallDto wall,
-                         UUID wallId, FogUpdate fogUpdate, MapDto map, GmView gmView,
+                         UUID wallId, FogUpdate fogUpdate, List<GlowDto> glows, MapDto map, GmView gmView,
                          NoteDto note, UUID noteId, PingDto ping, MapObjectDto object, UUID objectId,
                          List<CampaignStateDto> states, HitPointsDto hitPoints, List<CampaignStatDto> stats,
                          CharacterSheetDto sheet, List<CampaignSkillDto> skills, Boolean trackExperience,
@@ -126,8 +126,17 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
         return of(EventType.OBJECT_REMOVED, mapId).objectId(objectId).build();
     }
 
+    public static BoardEvent glowsUpdated(UUID mapId, List<GlowDto> glows) {
+        return of(EventType.GLOWS_UPDATED, mapId).glows(glows).build();
+    }
+
     public static BoardEvent fogUpdated(UUID mapId, FogUpdate update) {
         return of(EventType.FOG_UPDATED, mapId).fogUpdate(update).build();
+    }
+
+    /** Its content does not come with the event: whoever gets it loads the board again. */
+    public static BoardEvent mapImported(MapDto map) {
+        return of(EventType.MAP_IMPORTED, map.id()).map(map).build();
     }
 
     public static BoardEvent mapAdded(MapDto map) {

@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.dto;
 
+import se.eris.rrpg.remoterpg.domain.Light;
 import se.eris.rrpg.remoterpg.domain.DerivedValue;
 import se.eris.rrpg.remoterpg.domain.SheetField;
 import se.eris.rrpg.remoterpg.domain.ImageType;
@@ -207,7 +208,8 @@ public record CampaignArchive(
      * {@code statesEnabled} is missing from archives made before PC/NPC states; those maps have them off.
      * {@code stateTurnsGmOnly} is missing from archives made before it was an option; those maps show the turns left
      * to the GM only. A null placement area ({@code pcArea}, {@code npcArea}, {@code objectArea}) is the default one;
-     * they are missing from archives made before maps had them.
+     * they are missing from archives made before maps had them. {@code dark}, {@code ambientLight} and
+     * {@code bakedLighting} are missing from archives made before light; those maps are not dark.
      */
     public record MapEntry(
             UUID id,
@@ -242,7 +244,19 @@ public record CampaignArchive(
             Boolean stateTurnsGmOnly,
             AreaDto pcArea,
             AreaDto npcArea,
-            AreaDto objectArea) {
+            AreaDto objectArea,
+            Boolean dark,
+            String ambientLight,
+            Boolean bakedLighting) {
+
+        /** The map with these tokens, hidden, and without what the PCs have seen and done on it. */
+        public MapEntry fresh(List<TokenEntry> tokens) {
+            return new MapEntry(id, name, mapImageId, worldWidth, worldHeight, originX, originY, showGrid, imageScale,
+                    imageOffsetX, imageOffsetY, gridOpacity, gridColor, fogEnabled, autoRecalculateFog, false, sortOrder,
+                    createdAt, tokens, walls, strokes, notes, null, objects, backgroundColor, defaultVisionRadius,
+                    turnsEnabled, null, statesEnabled, stateTurnsGmOnly, pcArea, npcArea, objectArea, dark,
+                    ambientLight, bakedLighting);
+        }
     }
 
     /**
@@ -251,11 +265,19 @@ public record CampaignArchive(
      * {@code characterId} are copies of one another; it is missing from archives made before copies were linked, and
      * each of those tokens is then a character of its own. {@code rotation} is missing from archives made before tokens
      * could be turned; those tokens face up. {@code acted} is missing from archives made before turns were tracked;
-     * those tokens have not acted. {@code states} is missing from archives made before PC/NPC states.
+     * those tokens have not acted. {@code states} is missing from archives made before PC/NPC states. {@code darkSight}
+     * and {@code light} are missing from archives made before light; those tokens have none.
      */
     public record TokenEntry(TokenType type, String label, String description, double x, double y, String color,
                              UUID imageId, int visionRadius, Instant createdAt, Boolean revealed, UUID characterId,
-                             Double rotation, Boolean acted, List<TokenStateEntry> states) {
+                             Double rotation, Boolean acted, List<TokenStateEntry> states, Integer darkSight,
+                             Light light) {
+
+        /** The token in these states, without its character's sheet; an NPC hidden. */
+        public TokenEntry fresh(List<TokenStateEntry> states, boolean acted) {
+            return new TokenEntry(type, label, description, x, y, color, imageId, visionRadius, createdAt, false, null,
+                    rotation, acted, states, darkSight, light);
+        }
     }
 
     /**
@@ -285,18 +307,19 @@ public record CampaignArchive(
      * {@code overheadImageId} is null for objects without an overhead picture, and missing from archives made before
      * them. {@code id} names the object for the walls that belong to it; missing from archives made before walls
      * could. {@code locked} is missing from archives made before objects could be locked; those objects were not.
+     * {@code light} is null for objects that give none, and missing from archives made before light.
      */
     public record ObjectEntry(String name, UUID imageId, double x, double y, double width, double height,
                               double rotation, boolean playersCanMove, boolean revealed, Instant createdAt,
                               Boolean blocksVision, Boolean round, String color, String description,
                               Integer visionLimit, Double opacity, UUID overheadImageId, UUID id,
-                              Boolean locked) {
+                              Boolean locked, Light light) {
     }
 
     /**
      * What the PCs have seen, base64 encoded as stored by the fog service. {@code seenWalls} refers to the walls by
-     * their {@link WallEntry#id()}.
+     * their {@link WallEntry#id()}. {@code litSight} is missing from archives made before light.
      */
-    public record FogEntry(String visible, String explored, String seenWalls, String sight) {
+    public record FogEntry(String visible, String explored, String seenWalls, String sight, String litSight) {
     }
 }

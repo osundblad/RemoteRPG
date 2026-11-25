@@ -15,6 +15,7 @@ import { BoardActions } from '../../pages/board/board-actions';
 import { Anchor, growthForAnchor, changesSize, growthToFit, SQUARE_PX } from '../board-growth';
 import { BackgroundDialog } from '../background-dialog';
 import { ColorPicker } from '../color-picker';
+import { isOnlyLight } from '../object-alpha';
 import { ImageColorSelector } from '../image-color-selector';
 import { VttImportDialog } from '../vtt-import-dialog';
 import { Icon } from '../../ui/icon';
@@ -74,7 +75,7 @@ export const MIN_OPACITY_PERCENT = 5;
       }
       <button
         type="button"
-        title="A map from Dungeondraft or another map maker in the Universal VTT format (.dd2vtt, .df2vtt, .uvtt, or a zip with one): its picture, size, walls and doors"
+        title="A map from Dungeondraft or another map maker in the Universal VTT format (.dd2vtt, .df2vtt, .uvtt, or a zip with one): its picture, size, walls, doors, windows and lights"
         [disabled]="!map() || importing()"
         (click)="vttFile.click()"
       >
@@ -93,6 +94,7 @@ export const MIN_OPACITY_PERCENT = 5;
           [fileName]="chosen.file.name"
           [hasPicture]="!!map()?.mapImageId"
           [hasWalls]="!!map()?.walls?.length"
+          [hasLights]="hasLights()"
           (confirmed)="importVtt(chosen, $event)"
           (cancelled)="toImport.set(null)"
         />
@@ -413,7 +415,7 @@ export const MIN_OPACITY_PERCENT = 5;
 export class MapPanel {
   protected readonly settings = inject(SettingsService);
   /** The map being shown. */
-  readonly map = input<(MapInfo & Partial<Pick<MapState, 'walls'>>) | null>(null);
+  readonly map = input<(MapInfo & Partial<Pick<MapState, 'walls' | 'objects'>>) | null>(null);
   /**
    * Changes the map's picture, grid and size (whole squares added on each side; negative numbers, from Fit to content,
    * remove squares), searches the background images, and reads the picture's natural size and the area covered by
@@ -427,16 +429,21 @@ export class MapPanel {
   /** A Universal VTT file chosen elsewhere (the getting-started card); null again once the panel asks about it. */
   readonly vttFile = model<File | null>(null);
 
+  /** Which map is shown: unlike the map itself, the same while things on it change. */
+  private readonly mapId = computed(() => this.map()?.id);
+
   /** A Universal VTT file chosen to import, and the map it was chosen for, while the dialog asks how. */
   protected readonly toImport = linkedSignal<string | undefined, VttChoice | null>({
-    source: () => this.map()?.id,
+    source: this.mapId,
     computation: () => null,
   });
+  /** Whether the map has objects that are nothing but a light. */
+  protected readonly hasLights = computed(() => !!this.map()?.objects?.some(isOnlyLight));
   /** A file is being imported. */
   protected readonly importing = signal(false);
   /** What was imported last, until another map is shown. */
   protected readonly imported = linkedSignal<string | undefined, string | null>({
-    source: () => this.map()?.id,
+    source: this.mapId,
     computation: () => null,
   });
 
@@ -722,13 +729,19 @@ interface VttChoice {
   mapId: string;
 }
 
-/** What was imported, in words: "Imported 70 walls and 8 doors. 17 lights were left out: boards have no lights." */
-function importedText({ walls, obstacleWalls, doors, lights }: VttImported): string {
+/** What was imported, in words: "Imported 70 walls, 8 doors and 17 lights." */
+function importedText(done: VttImported): string {
   const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
-  const obstacles = obstacleWalls ? ` (${obstacleWalls} of obstacles)` : '';
-  const all = `Imported ${count(walls + obstacleWalls, 'wall')}${obstacles} and ${count(doors, 'door')}.`;
-  return lights
-    ? `${all} ${count(lights, 'light')} ${lights === 1 ? 'was' : 'were'} left out: boards have no lights.`
+  const obstacles = done.obstacleWalls ? ` (${done.obstacleWalls} of obstacles)` : '';
+  const parts = [
+    count(done.walls + done.obstacleWalls, 'wall') + obstacles,
+    count(done.doors, 'door'),
+    ...(done.windows ? [count(done.windows, 'window')] : []),
+    ...(done.lights ? [count(done.lights, 'light')] : []),
+  ];
+  const all = `Imported ${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}.`;
+  return done.lightsLeftOut
+    ? `${all} ${count(done.lightsLeftOut, 'light')} had no place on the map.`
     : all;
 }
 

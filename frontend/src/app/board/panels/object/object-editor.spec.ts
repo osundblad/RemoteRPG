@@ -25,6 +25,7 @@ describe('objectCommand', () => {
       visionLimit: crate.visionLimit,
       opacity: crate.opacity,
       overheadImageId: crate.overheadImageId,
+      light: null,
     });
   });
 
@@ -133,5 +134,26 @@ describe('ObjectEditor', () => {
 
     expect(done).toBe(1);
     root.remove();
+  });
+
+  const torch = { range: 4, color: '#ffcc88', intensity: 1, shadows: true, lit: true };
+
+  it('gives an object light', () => {
+    const { actions, field, change } = create();
+    change(field('Gives light'), true);
+    expect(actions.updateObject.mock.calls.at(-1)![0].light).toEqual(torch);
+  });
+
+  it('puts the light away from an object that becomes darkness', () => {
+    const { actions, field, change } = create({ ...crate, light: torch });
+    change(field('Darkness'), true);
+    expect(actions.updateObject.mock.calls.at(-1)![0]).toMatchObject({
+      visionLimit: 0,
+      light: null,
+    });
+  });
+
+  it('offers darkness no light', () => {
+    expect(create({ ...crate, visionLimit: 2 }).field('Gives light')).toBeUndefined();
   });
 });

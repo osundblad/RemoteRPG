@@ -21,7 +21,9 @@ import { NewObject, ObjectPictureFile } from '../../board/panels/object-panel';
 import { objectCommand } from '../../board/panels/object/object-editor';
 import { normalizeDegrees } from '../../board/pixi-board';
 import { WallPart } from '../../board/pixi/board-api';
-import { uploadFailure } from '../../core/upload-failure';
+import { failure, uploadFailure } from '../../core/upload-failure';
+import { downloadBlob, safeFileName } from '../../core/generator';
+import { loadPicture, mapPicture, vttFile } from '../../board/map-picture';
 import { BoardStore } from '../../core/board.store';
 import { CampaignImages } from '../../core/commands/campaign-images';
 import { DrawingCommands } from '../../core/commands/drawing-commands';
@@ -39,6 +41,7 @@ import {
   NewToken,
   Token,
   UpdateTokenCommand,
+  MapExportOptions,
   VttImported,
   VttImportOptions,
   WallKind,
@@ -404,6 +407,16 @@ export class BoardCommands {
     }
   }
 
+  /** Lights those of the objects that shine, or puts them out; only those not already so are sent. */
+  lightObjects(objects: readonly MapObject[], lit: boolean): void {
+    for (const object of objects) {
+      if (object.light && object.light.lit !== lit) {
+        const light = { ...object.light, lit };
+        this.objectCommands.updateObject(objectCommand(object, { light }));
+      }
+    }
+  }
+
   moveToken(move: TokenMove): void {
     const map = this.mapOf(move);
     if (move.mapId && !map) {
@@ -580,6 +593,42 @@ export class BoardCommands {
     } catch (e) {
       this.store.lastError.set(uploadFailure('map', e));
       return null;
+    }
+  }
+
+  /** Offers a map as a file for download; whether that worked (the reason is shown when not). */
+  async exportMap(mapId: string, options: MapExportOptions): Promise<boolean> {
+    const map = this.store.board()?.maps.find((m) => m.id === mapId);
+    if (!map) {
+      return false;
+    }
+    try {
+      const name = safeFileName(map.name, 'map');
+      if (options.format === 'rrpg') {
+        const file = await this.mapCommands.exportMap(mapId, options.npcs, options.pcs);
+        downloadBlob(`${name}.rrpgmap.zip`, file);
+      } else {
+        const document = await this.mapCommands.exportVtt(mapId, options.hidden);
+        const picture = await mapPicture(map, options, (id) =>
+          loadPicture(this.store.imageUrl(id)),
+        );
+        downloadBlob(`${name}.dd2vtt`, await vttFile(document, picture, options.pixelsPerSquare));
+      }
+      return true;
+    } catch (e) {
+      this.store.lastError.set(failure('export the map', e));
+      return false;
+    }
+  }
+
+  /** Adds the map of a file of our own to the campaign; whether that worked (the reason is shown when not). */
+  async importMap(file: File): Promise<boolean> {
+    try {
+      await this.mapCommands.importMap(file);
+      return true;
+    } catch (e) {
+      this.store.lastError.set(failure('import the map', e));
+      return false;
     }
   }
 

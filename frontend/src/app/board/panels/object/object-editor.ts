@@ -3,6 +3,7 @@ import { MapObject, MAX_VISION_RADIUS, UpdateObjectCommand } from '../../../core
 import { readNumberField } from '../../../core/number-field';
 import { BoardActions } from '../../../pages/board/board-actions';
 import { ImageColorSelector } from '../../image-color-selector';
+import { LightFields } from '../../light-fields';
 import { ImageSelector } from '../../image-selector';
 import { ObjectShapeFields } from './object-shape-fields';
 import { checkedOf, valueOf } from '../../../ui/dom-events';
@@ -48,6 +49,7 @@ export function objectCommand(
     visionLimit: o.visionLimit,
     opacity: o.opacity,
     overheadImageId: o.overheadImageId,
+    light: o.light ?? null,
     ...change,
   };
 }
@@ -55,12 +57,12 @@ export function objectCommand(
 /**
  * The GM's editor of an object on the map: name, description, picture or color, the picture over the tokens, shape and size, rotation, opacity,
  * whether players may move and turn it, whether it is locked in place, whether they can see it, and whether it blocks the PCs' view or is darkness
- * they see only a few squares into. Each field changes the object when it is left (a picture once chosen); Done, on the
+ * they see only a few squares into, or gives light. Each field changes the object when it is left (a picture once chosen); Done, on the
  * top right of the card, or Escape closes the editor. It takes the focus, on the name, when it opens.
  */
 @Component({
   selector: 'app-object-editor',
-  imports: [ImageColorSelector, ImageSelector, ObjectShapeFields],
+  imports: [ImageColorSelector, ImageSelector, LightFields, ObjectShapeFields],
   host: { '(keydown.escape)': 'close($event)' },
   template: `
     @let o = object();
@@ -206,6 +208,13 @@ export function objectCommand(
             (change)="onVisionLimit(o, $event)"
           />
         </label>
+      } @else {
+        <app-light-fields
+          label="Gives light"
+          title="On a dark map it lights what is around it, also while the object is hidden"
+          [light]="o.light ?? null"
+          (lightChange)="actions.updateObject(command(o, { light: $event }))"
+        />
       }
     </fieldset>
   `,
@@ -271,7 +280,7 @@ export class ObjectEditor {
       return;
     }
     const opacity = o.opacity === 1 ? DARKNESS_OPACITY : o.opacity;
-    this.actions.updateObject(this.command(o, { visionLimit: 0, opacity }));
+    this.actions.updateObject(this.command(o, { visionLimit: 0, opacity, light: null }));
   }
 
   protected percent(opacity: number): number {

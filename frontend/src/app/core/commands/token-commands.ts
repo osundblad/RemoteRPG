@@ -1,6 +1,6 @@
 import { inject, Injectable } from '@angular/core';
 import { withTokenPosition } from '../board-state';
-import { AddTokenCommand, UpdateTokenCommand } from '../models';
+import { AddTokenCommand, UpdateTokenCommand, Light } from '../models';
 import { BoardStore } from '../board.store';
 
 /**
@@ -43,8 +43,14 @@ export class TokenCommands {
     this.store.sendToMap('token/remove', { tokenId, undoId });
   }
 
-  setVision(tokenId: string, visionRadius: number): void {
-    this.store.sendToMap('token/vision', { tokenId, visionRadius });
+  /** GM only: how far a token sees, and how far of that in the dark (left out, it stays as it is). */
+  setVision(tokenId: string, visionRadius: number, darkSight?: number): void {
+    this.store.sendToMap('token/vision', { tokenId, visionRadius, darkSight });
+  }
+
+  /** The light a token carries; null for none. */
+  setTokenLight(tokenId: string, light: Light | null): void {
+    this.store.sendToMap('token/light', { tokenId, light });
   }
 
   /** GM only: shows an NPC to the players or hides it from them again. */

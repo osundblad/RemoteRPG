@@ -153,6 +153,18 @@ export type { NewObject } from './object/new-object-form';
               >
                 <app-icon [name]="o.locked ? 'lock' : 'lock-open'" [size]="14" />
               </button>
+              @if (o.light; as light) {
+                <button
+                  type="button"
+                  class="action"
+                  [attr.aria-label]="(light.lit ? 'Put out ' : 'Light ') + targetsName(o)"
+                  [attr.aria-pressed]="light.lit"
+                  [title]="light.lit ? 'Lit. Click to put it out.' : 'Out. Click to light it.'"
+                  (click)="setLit(o, !light.lit)"
+                >
+                  <app-icon [name]="light.lit ? 'light-on' : 'light-off'" [size]="14" />
+                </button>
+              }
               <button
                 type="button"
                 class="action"
@@ -470,6 +482,11 @@ export class ObjectPanel {
   /** Reveals the row's object, or hides it, with the others selected along with it. */
   protected reveal(o: MapObject): void {
     this.actions.revealObjects(this.targets(o), !o.revealed);
+  }
+
+  /** Lights the row's object, or puts it out, with the others selected along with it that shine. */
+  protected setLit(o: MapObject, lit: boolean): void {
+    this.actions.lightObjects(this.targets(o), lit);
   }
 
   protected toggleAdding(): void {

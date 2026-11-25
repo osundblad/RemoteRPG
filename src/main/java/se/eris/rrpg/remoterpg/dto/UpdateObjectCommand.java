@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.dto;
 
+import se.eris.rrpg.remoterpg.domain.Light;
+
 import java.util.UUID;
 
 /**
@@ -10,9 +12,19 @@ import java.util.UUID;
  * {@code opacity} keeps the current one. {@code overheadImageId} is the picture drawn over the tokens, see
  * {@link MapObjectDto}; null for none. {@code locked} locks it in place (see
  * {@link se.eris.rrpg.remoterpg.domain.MapObject#isLocked()}); null keeps the current setting.
+ * {@code light} is the light it gives; null for none. Darkness gives none.
  */
 public record UpdateObjectCommand(UUID objectId, String name, UUID imageId, double width, double height,
                                   boolean playersCanMove, boolean revealed, boolean blocksVision, boolean round,
                                   String color, String description, Integer visionLimit,
-                                  Double opacity, UUID overheadImageId, Boolean locked) {
+                                  Double opacity, UUID overheadImageId, Boolean locked, Light light) {
+
+    /** Without light. */
+    public UpdateObjectCommand(UUID objectId, String name, UUID imageId, double width, double height,
+                               boolean playersCanMove, boolean revealed, boolean blocksVision, boolean round,
+                               String color, String description, Integer visionLimit, Double opacity,
+                               UUID overheadImageId, Boolean locked) {
+        this(objectId, name, imageId, width, height, playersCanMove, revealed, blocksVision, round, color, description,
+                visionLimit, opacity, overheadImageId, locked, null);
+    }
 }

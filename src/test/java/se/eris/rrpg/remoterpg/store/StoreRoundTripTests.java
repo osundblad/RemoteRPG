@@ -19,6 +19,7 @@ import se.eris.rrpg.remoterpg.domain.GameSession;
 import se.eris.rrpg.remoterpg.domain.GearEffects;
 import se.eris.rrpg.remoterpg.domain.HitLocation;
 import se.eris.rrpg.remoterpg.domain.HitLocationTable;
+import se.eris.rrpg.remoterpg.domain.Light;
 import se.eris.rrpg.remoterpg.domain.MapObject;
 import se.eris.rrpg.remoterpg.domain.Note;
 import se.eris.rrpg.remoterpg.domain.Participant;
@@ -78,6 +79,9 @@ class StoreRoundTripTests {
         UUID id = campaign.getId();
         GameMap map = new GameMap(id, "Map", 0, true);
         map.setPcArea(new PlacementArea(1, 2, 3, 4));
+        map.setDark(true);
+        map.setAmbientLight("#000102");
+        map.setBakedLighting(true);
         Participant gm = new Participant(id, "GM", Role.GM);
         Participant player = new Participant(id, "Player", Role.PLAYER);
         CampaignState prone = new CampaignState(id, "Prone", "prone", false, true, 0);
@@ -96,6 +100,8 @@ class StoreRoundTripTests {
         hero.getWounds().add(new TokenWound("Head", 2, 5));
         hero.getWounds().add(new TokenWound("Leg", 1, 6));
         hero.getWeapons().add(new TokenWeapon("Sword", new WeaponStats("1d8", "Sword", 10, 9)));
+        hero.setDarkSight(4);
+        hero.setLight(new Light(6, "#ffffff", 1, false, true));
         CharacterSheet sheet = new CharacterSheet(hero.getCharacterId(), id);
         sheet.setTotalHpMax(12);
         sheet.setHitLocationTableId(humanoid.getId());
@@ -112,11 +118,14 @@ class StoreRoundTripTests {
         Wall other = new Wall(id, map.getId(), 0, 0, 0, 100, WallKind.WALL);
         MapObject chest = new MapObject(id, map.getId(), "Chest", null, 5, 6, 7, 8, 1);
         chest.setVisionLimit(3);
+        MapObject lamp = new MapObject(id, map.getId(), "Lamp", null, 5, 6, 7, 8, 2);
+        lamp.setLight(new Light(4.5, "#ffcc88", 0.8, true, false));
         Stroke line = new Stroke(id, map.getId(), "#ff0000", 2.5, "0,0,10,10", true);
         line.setAuthorParticipantId(player.getId());
         Note note = new Note(UUID.randomUUID(), id, map.getId(), "Note", 1, 2);
         note.setGmText("Secret");
         FogState fog = new FogState(map.getId(), new byte[]{1, 2, 3}, new byte[]{7}, new byte[0], new byte[]{9, 9});
+        fog.setLitSight(new byte[]{8});
 
         inTransaction(() -> {
             state.save(Kinds.GAME_SESSION, campaign);
@@ -131,7 +140,7 @@ class StoreRoundTripTests {
             state.save(Kinds.TOKEN, hero);
             List.of(sheet, bare).forEach(s -> state.save(Kinds.CHARACTER_SHEET, s));
             List.of(wall, other).forEach(w -> state.save(Kinds.WALL, w));
-            state.save(Kinds.MAP_OBJECT, chest);
+            List.of(chest, lamp).forEach(o -> state.save(Kinds.MAP_OBJECT, o));
             state.save(Kinds.STROKE, line);
             state.save(Kinds.NOTE, note);
             state.save(Kinds.FOG_STATE, fog);

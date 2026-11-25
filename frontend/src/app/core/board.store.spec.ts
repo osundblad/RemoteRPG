@@ -574,6 +574,34 @@ describe('BoardStore', () => {
       expect(store.activeMapId()).toBe('m1');
     });
 
+    it('imported by a GM comes with a snapshot, as all that is on it does', async () => {
+      const boards = [snapshot('m1'), snapshot('m1', 'm2')];
+      const { store, connected, event } = setup(() =>
+        of(boards.length > 1 ? boards.shift()! : boards[0]),
+      );
+      await connected();
+
+      event({ type: 'MAP_IMPORTED', mapId: 'm2', map: map('m2') });
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(store.board()?.maps.map((m) => m.id)).toEqual(['m1', 'm2']);
+      expect(store.activeMapId()).toBe('m1');
+    });
+
+    it('is opened once it is known, or at once if it is', async () => {
+      const boards = [snapshot('m1'), snapshot('m1', 'm2')];
+      const { store, connected } = setup(() => of(boards.length > 1 ? boards.shift()! : boards[0]));
+      await connected();
+
+      store.openMap('m2');
+      expect(store.activeMapId()).toBe('m1');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(store.activeMapId()).toBe('m2');
+
+      store.openMap('m1');
+      expect(store.activeMapId()).toBe('m1');
+    });
+
     it('is not followed for an ask that came to nothing long ago', async () => {
       const { store, connected, event, mapCommands } = setup(() => of(snapshot('m1')));
       await connected();

@@ -4,7 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { Observable, of } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiService } from '../../core/api.service';
-import { Fog, MapState, Token } from '../../core/models';
+import { Fog, Glow, MapState, Token } from '../../core/models';
 import { BoardPreview, PREVIEW_PC_ID } from './board-preview';
 
 const S = 70;
@@ -43,6 +43,7 @@ describe('BoardPreview', () => {
       of({
         ...map([token('pip', 35, 35), token('dragon', 1800, 1200)]),
         fog: { visible: 'preview' } as Fog,
+        glows: [{ x: 1 } as Glow],
       }),
     );
     TestBed.configureTestingModule({
@@ -85,6 +86,7 @@ describe('BoardPreview', () => {
     expect(previewMap).toHaveBeenCalledWith('s1', 'm1', 105, 35);
     const shown = preview.shownMap()!;
     expect(shown.fog).toEqual({ visible: 'preview' });
+    expect(preview.shownMap()?.glows).toEqual([{ x: 1 }]);
     expect(shown.tokens.map((t) => t.id)).toEqual(['pip', 'dragon']);
     expect(preview.canvasMap()!.tokens.map((t) => t.id)).toEqual(['pip', 'dragon', PREVIEW_PC_ID]);
   });

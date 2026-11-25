@@ -1,0 +1,153 @@
+import { Component, computed, input, linkedSignal, output, signal } from '@angular/core';
+import { MapExportOptions, MapFileFormat } from '../core/models';
+import { checkedOf } from '../ui/dom-events';
+import { Modal } from '../ui/modal';
+import { boardSquares, pictureResolutions } from './map-picture';
+
+/** Asks how to export a map: in which format, and with what. */
+@Component({
+  selector: 'app-map-export-dialog',
+  imports: [Modal],
+  template: `
+    <app-modal [heading]="'Export ' + map().name" (cancelled)="cancelled.emit()">
+      <label class="field"
+        >Format
+        <select name="format" [value]="format()" (change)="onFormat($event)">
+          <option value="rrpg">RemoteRPG (.rrpgmap.zip)</option>
+          <option value="vtt">Universal VTT (.dd2vtt)</option>
+        </select>
+      </label>
+      @if (format() === 'rrpg') {
+        <p class="hint">
+          Everything on the map, to import in another campaign or server: also what is hidden,
+          secret doors and the notes' GM text. Not the fog the players have explored.
+        </p>
+        <label class="field check">
+          <input type="checkbox" name="npcs" [checked]="npcs()" (change)="npcs.set(on($event))" />
+          NPC tokens
+        </label>
+        <label class="field check">
+          <input type="checkbox" name="pcs" [checked]="pcs()" (change)="pcs.set(on($event))" />
+          PC tokens
+        </label>
+        @if (npcs() || pcs()) {
+          <p class="hint">Without their character sheets and owners.</p>
+        }
+      } @else {
+        <p class="hint">
+          A picture with walls, doors and windows, for other virtual tabletops. Objects become part
+          of the picture. Not in the file: tokens, notes, darkness, and which doors are secret or
+          open.
+        </p>
+        <label class="field check">
+          <input
+            type="checkbox"
+            name="hidden"
+            [checked]="hidden()"
+            (change)="hidden.set(on($event))"
+          />
+          Hidden objects
+        </label>
+        <label class="field check">
+          <input
+            type="checkbox"
+            name="roofs"
+            [checked]="roofs()"
+            (change)="roofs.set(on($event))"
+          />
+          Roofs and treetops
+        </label>
+        <label class="field check">
+          <input
+            type="checkbox"
+            name="drawings"
+            [checked]="drawings()"
+            (change)="drawings.set(on($event))"
+          />
+          Drawings
+        </label>
+        <label class="field"
+          >Pixels per square
+          <select name="pixels" (change)="pixels.set(+value($event))">
+            @for (choice of resolutions(); track choice) {
+              <option [value]="choice" [selected]="choice === pixels()">{{ choice }}</option>
+            }
+          </select>
+        </label>
+        <p class="hint">{{ size() }}</p>
+        <label class="field"
+          >Picture
+          <select name="picture" [value]="picture()" (change)="onPicture($event)">
+            <option value="image/png">PNG</option>
+            <option value="image/jpeg">JPEG (smaller)</option>
+          </select>
+        </label>
+      }
+      <div class="buttons">
+        <button type="button" (click)="cancelled.emit()">Cancel</button>
+        <button type="button" class="primary" (click)="confirm()">Export</button>
+      </div>
+    </app-modal>
+  `,
+  styles: `
+    .hint {
+      margin: 0 0 var(--space-sm);
+    }
+    .buttons {
+      display: flex;
+      justify-content: flex-end;
+      gap: var(--space-sm);
+      margin-top: var(--space-md);
+    }
+  `,
+})
+export class MapExportDialog {
+  readonly map = input.required<{ name: string; worldWidth: number; worldHeight: number }>();
+
+  readonly confirmed = output<MapExportOptions>();
+  readonly cancelled = output<void>();
+
+  protected readonly format = signal<MapFileFormat>('rrpg');
+  protected readonly npcs = signal(false);
+  protected readonly pcs = signal(false);
+  protected readonly hidden = signal(false);
+  protected readonly roofs = signal(false);
+  protected readonly drawings = signal(false);
+  protected readonly picture = signal<MapExportOptions['picture']>('image/png');
+  /** The same list while other things on the map change, so what is chosen stays. */
+  protected readonly resolutions = computed(() => pictureResolutions(this.map()), {
+    equal: (a, b) => a.join() === b.join(),
+  });
+  protected readonly pixels = linkedSignal(() => this.resolutions()[0]);
+  /** The size of the picture, in words. */
+  protected readonly size = computed(() => {
+    const { columns, rows } = boardSquares(this.map());
+    return `${columns * this.pixels()} × ${rows * this.pixels()} pixels`;
+  });
+  protected readonly on = checkedOf;
+
+  protected value(event: Event): string {
+    return (event.target as HTMLSelectElement).value;
+  }
+
+  protected onFormat(event: Event): void {
+    this.format.set(this.value(event) as MapFileFormat);
+  }
+
+  protected onPicture(event: Event): void {
+    this.picture.set(this.value(event) as MapExportOptions['picture']);
+  }
+
+  protected confirm(): void {
+    this.confirmed.emit({
+      format: this.format(),
+      npcs: this.npcs(),
+      pcs: this.pcs(),
+      hidden: this.hidden(),
+      roofs: this.roofs(),
+      drawings: this.drawings(),
+      pixelsPerSquare: this.pixels(),
+      picture: this.picture(),
+    });
+  }
+}

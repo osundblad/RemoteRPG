@@ -13,6 +13,7 @@ import {
 import {
   CampaignState,
   ImageUrlBuilder,
+  Glow,
   MapState,
   PlacementArea,
   SessionInfo,
@@ -100,6 +101,9 @@ export interface NoteHover {
   x: number;
   y: number;
 }
+
+/** Where no light shines, always the same list so nothing is drawn again for it. */
+const NO_GLOWS: readonly Glow[] = [];
 
 /**
  * Hosts the PixiJS board. It only knows how to show one map and to report what the user did;
@@ -312,6 +316,10 @@ export class BoardCanvas implements OnDestroy {
         objects: map.objects,
         // Before the first Update FoW the map has no fog yet: the GM sees all of it dimmed, as unexplored.
         fog: map.fog ?? (map.fogEnabled && me.role === 'GM' ? this.unexplored() : null),
+        dark: map.dark ?? false,
+        ambientLight: map.ambientLight ?? '#000000',
+        bakedLighting: map.bakedLighting ?? false,
+        glows: map.glows ?? NO_GLOWS,
         mapUrl: map.mapImageId ? imageUrl(map.mapImageId) : null,
         tokenImageUrl,
         objectImageUrl: imageUrl,

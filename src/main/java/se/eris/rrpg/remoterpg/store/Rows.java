@@ -32,7 +32,8 @@ public final class Rows {
                              Integer pcAreaX, Integer pcAreaY, Integer pcAreaWidth, Integer pcAreaHeight,
                              Integer npcAreaX, Integer npcAreaY, Integer npcAreaWidth, Integer npcAreaHeight,
                              Integer objectAreaX, Integer objectAreaY, Integer objectAreaWidth,
-                             Integer objectAreaHeight, Instant createdAt) {
+                             Integer objectAreaHeight, boolean dark, String ambientLight,
+                             boolean bakedLighting, Instant createdAt) {
     }
 
     public record CampaignStateRow(UUID id, UUID sessionId, String name, String icon, boolean hasDuration,
@@ -70,7 +71,8 @@ public final class Rows {
 
     public record TokenRow(UUID id, UUID characterId, UUID sessionId, UUID mapId, String type, String label, double x,
                            double y, double rotation, String color, UUID ownerParticipantId, UUID imageId,
-                           int visionRadius, boolean revealed, boolean acted, Instant createdAt) {
+                           int visionRadius, int darkSight, String light, boolean revealed, boolean acted,
+                           Instant createdAt) {
     }
 
     public record TokenStateRow(UUID tokenId, UUID stateId, Integer turnsLeft) {
@@ -89,7 +91,7 @@ public final class Rows {
     public record MapObjectRow(UUID id, UUID sessionId, UUID mapId, String name, String description, UUID imageId,
                                UUID overheadImageId, String color, double x, double y, double width, double height,
                                double rotation, boolean playersCanMove, boolean locked, boolean revealed,
-                               boolean blocksVision, Integer visionLimit, double opacity, boolean round,
+                               boolean blocksVision, Integer visionLimit, String light, double opacity, boolean round,
                                int stackOrder, Instant createdAt) {
     }
 
@@ -103,13 +105,14 @@ public final class Rows {
 
     /** A map's fog state; equal by the contents of its bitmaps. */
     public record FogStateRow(UUID mapId, byte[] visible, byte[] explored, byte[] seenWalls, byte[] sight,
-                              Instant updatedAt) {
+                              byte[] litSight, Instant updatedAt) {
 
         @Override
         public boolean equals(Object other) {
             return other instanceof FogStateRow that && mapId.equals(that.mapId)
                     && Arrays.equals(visible, that.visible) && Arrays.equals(explored, that.explored)
                     && Arrays.equals(seenWalls, that.seenWalls) && Arrays.equals(sight, that.sight)
+                    && Arrays.equals(litSight, that.litSight)
                     && Objects.equals(updatedAt, that.updatedAt);
         }
 

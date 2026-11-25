@@ -47,7 +47,8 @@ public class PlayerFilter {
                 return event;
             // GM-view messages are routed on their own; they must never ride the normal broadcast to players.
             // Sheets go privately to the players they belong to, never on the players topic.
-            case GM_VIEW_REQUEST, GM_VIEW, SHEET_CHANGED:
+            // An imported map is hidden from the players.
+            case GM_VIEW_REQUEST, GM_VIEW, SHEET_CHANGED, MAP_IMPORTED:
                 return null;
             // A hidden roll goes privately to the player who rolled it (see BoardEventPublisher.publishRoll).
             case ROLLED:

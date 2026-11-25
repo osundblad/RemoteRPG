@@ -1,6 +1,7 @@
 import { Sprite } from 'pixi.js';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { renderState } from '../../../testing/pixi-board';
+import { recordingContext } from '../../../testing/recording-context';
 import { Fog } from '../../core/models';
 import { FogLayer } from './fog-layer';
 
@@ -86,5 +87,31 @@ describe('FogLayer', () => {
     const scale = 2048 / (64 * 70); // the board is 4480 pixels wide
     expect(picture.scale.x).toBeCloseTo(1 / scale);
     expect(picture.position).toMatchObject({ x: 70, y: 0 });
+  });
+
+  it('lets the PCs see on a dark map what is lit: the visible cells, within their fields of vision', () => {
+    const contexts: { size: string; calls: { name: string; args: unknown[] }[] }[] = [];
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (
+      this: HTMLCanvasElement,
+    ) {
+      const { ctx, calls } = recordingContext(1, 1);
+      const size = `${this.width}x${this.height}`;
+      contexts.push({ size, calls });
+      return ctx as never;
+    });
+    const layer = new FogLayer();
+    const field = sights([105, 35, 70, 3, 70, 0, 140, 0, 140, 70]);
+
+    layer.sync(renderState({ fog: { ...fog, litSight: field } }));
+
+    const board = contexts.find((c) => c.size === '280x140')!.calls;
+    expect(board.filter((c) => c.name === 'drawImage')).toHaveLength(2); // the fog, and what is lit
+    expect(board.filter((c) => c.name === 'clip')).toHaveLength(2); // to the circle, and the polygon
+
+    // Nothing lit at all: the fog has no hole, but it is not drawn as one from before there were fields of vision.
+    contexts.length = 0;
+    layer.sync(renderState({ fog: { ...fog, litSight: '' } }));
+    expect(contexts.map((c) => c.size)).toEqual(['4x2', '280x140']);
+    vi.restoreAllMocks();
   });
 });

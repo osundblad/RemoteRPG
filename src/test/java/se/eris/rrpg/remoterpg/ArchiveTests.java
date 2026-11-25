@@ -977,14 +977,15 @@ class ArchiveTests {
                 map.originX(), map.originY(), map.worldWidth(), map.worldHeight(), map.showGrid(), map.gridColor(),
                 map.imageScale(), map.imageOffsetX(), map.imageOffsetY(), map.gridOpacity(), map.backgroundColor(),
                 map.defaultVisionRadius(), 0, map.turnsEnabled(), map.turn(), map.statesEnabled(), map.stateTurnsGmOnly(),
-                map.pcArea(), map.npcArea(), map.objectArea(),
+                map.pcArea(), map.npcArea(), map.objectArea(), map.dark(), map.ambientLight(), map.bakedLighting(),
                 List.of(), List.of(),
-                List.of(), List.of(), List.of(), map.fog());
+                List.of(), List.of(), List.of(), map.fog(), List.of());
         return new MapContent(settings,
                 map.tokens().stream().map(t -> new TokenDto(none, t.type(), t.label(), t.description(), t.x(), t.y(),
                         t.color(), null, t.imageId() == null ? null : nameId(imageNames.get(t.imageId())),
                         t.visionRadius(), t.revealed(), null, t.rotation(), t.acted(),
-                        t.states().stream().map(s -> new TokenStateDto(none, s.turnsLeft())).toList())).toList(),
+                        t.states().stream().map(s -> new TokenStateDto(none, s.turnsLeft())).toList(), List.of(), List.of(),
+                        t.darkSight(), t.light())).toList(),
                 map.strokes().stream().map(s -> new StrokeDto(none, s.color(), s.width(), s.points(),
                         s.playerDrawn(), null)).toList(),
                 map.walls().stream().map(w -> new WallDto(none, w.x1(), w.y1(), w.x2(), w.y2(), w.kind(),
@@ -996,7 +997,7 @@ class ArchiveTests {
                         o.x(), o.y(), o.width(), o.height(), o.rotation(), o.playersCanMove(), o.revealed(),
                         o.blocksVision(), o.round(), o.stackOrder(), o.color(), o.visionLimit(), o.opacity(),
                         o.overheadImageId() == null ? null : nameId(imageNames.get(o.overheadImageId())),
-                        Boolean.TRUE.equals(o.locked()))).toList());
+                        Boolean.TRUE.equals(o.locked()), o.light())).toList());
     }
 
     private static UUID nameId(String name) {

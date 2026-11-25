@@ -19,6 +19,7 @@ import { BoardContext, SELECTION_COLOR, Viewer } from './pixi/board-context';
 import { contentBoundsOf } from './pixi/content-bounds';
 import { Eraser } from './pixi/eraser';
 import { FogLayer } from './pixi/fog-layer';
+import { LightLayer } from './pixi/light-layer';
 import { doorAt } from './pixi/hit-tests';
 import { MapLayer } from './pixi/map-layer';
 import { ModifierKeys } from './pixi/modifier-keys';
@@ -70,10 +71,10 @@ type Mode =
  * PixiJS renderer for the shared board. It is deliberately independent of Angular: it receives plain state via
  * {@link render} and reports user intent through {@link BoardCallbacks}.
  *
- * Layers, bottom to top: backdrop, map, grid, strokes, objects, fog, tokens, walls, the objects' pictures over the
+ * Layers, bottom to top: backdrop, map, grid, strokes, objects, light, fog, tokens, walls, the objects' pictures over the
  * tokens, notes, rotate handle, live preview, and the placement areas while the GM edits them. Walls sit above the fog
  * so they keep a sharp edge where the soft fog fades out. Objects sit below the fog, so it darkens them just like the
- * map they stand on; a picture over the tokens (a tree's crown, a roof) has the fog drawn over it again, and turns
+ * map they stand on; a picture over the tokens (a tree's crown, a roof) has the darkness and the fog drawn over it again, and turns
  * see-through while a token is under it.
  *
  * The fog only darkens the map; what players must not know (NPC tokens in the dark, unexplored drawings, walls
@@ -113,6 +114,7 @@ export class PixiBoard {
   private readonly strokes: StrokeLayer;
   private readonly objects: ObjectLayer;
   private readonly fog = new FogLayer();
+  private readonly light = new LightLayer();
   private readonly tokens: TokenLayer;
   private readonly walls: WallLayer;
   private readonly eraser: Eraser;
@@ -419,7 +421,8 @@ export class PixiBoard {
     this.strokes.sync(state);
     this.eraser.strokesChanged();
     this.fog.sync(state);
-    this.objects.sync(state, this.fog.mask, this.fog.picture, this.turning.id);
+    this.light.sync(state);
+    this.objects.sync(state, this.fog.mask, this.fog.picture, this.turning.id, this.light.shade);
     if (this.walls.sync(state)) {
       this.eraser.draw();
     }
@@ -457,6 +460,7 @@ export class PixiBoard {
     // Destroying the app below leaves textures alone: the pictures, state icons and fog are freed here.
     this.textures.forgetAll();
     this.fog.destroy();
+    this.light.destroy();
     this.map.destroy();
     this.host.removeEventListener('wheel', this.onWheel);
     this.host.removeEventListener('pointerdown', this.onTouchDown, { capture: true });
@@ -527,6 +531,7 @@ export class PixiBoard {
       this.map.grid,
       this.strokes.layer,
       this.objects.layer,
+      this.light.layer,
       this.fog.layer,
       this.tokens.layer,
       this.walls.layer,

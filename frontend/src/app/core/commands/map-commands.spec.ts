@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { boardSession } from '../../../testing/board-session';
+import { BoardStore } from '../board.store';
 import { MapCommands } from './map-commands';
 
 describe('MapCommands', () => {
@@ -50,6 +51,7 @@ describe('MapCommands', () => {
 
     maps.updateFogSettings(true, false);
     maps.setDefaultVision(6);
+    maps.setMapLight(true, '#101010', false);
     maps.setGridVisible(false);
     maps.setGridColor('#ffffff');
     maps.setBackgroundColor('#2b2d36');
@@ -59,6 +61,10 @@ describe('MapCommands', () => {
     expect(sent).toEqual([
       { destination: 'map/m1/fog-settings', body: { fogEnabled: true, autoRecalculateFog: false } },
       { destination: 'map/m1/default-vision', body: { visionRadius: 6 } },
+      {
+        destination: 'map/m1/light',
+        body: { dark: true, ambientLight: '#101010', bakedLighting: false },
+      },
       { destination: 'map/m1/grid', body: { visible: false } },
       { destination: 'map/m1/grid-color', body: { color: '#ffffff' } },
       { destination: 'map/m1/background-color', body: { color: '#2b2d36' } },
@@ -102,14 +108,42 @@ describe('MapCommands', () => {
   });
 
   it('imports a Universal VTT file on the map it was chosen for', async () => {
-    const done = { walls: 1, obstacleWalls: 2, doors: 3, lights: 4 };
+    const done = { walls: 1, obstacleWalls: 2, doors: 3, windows: 0, lights: 4, lightsLeftOut: 0 };
     const api = { importVtt: vi.fn(() => of(done)) };
     await boardSession({ api });
     const file = new File(['{}'], 'cave.dd2vtt');
-    const options = { obstacles: true, keepWalls: false, color: '#000000' };
+    const options = {
+      obstacles: true,
+      keepWalls: false,
+      color: '#000000',
+      lights: true,
+      keepLights: false,
+    };
 
     expect(await TestBed.inject(MapCommands).importVtt('m2', file, options)).toEqual(done);
     expect(api.importVtt).toHaveBeenCalledWith('s1', 'm2', file, options);
+  });
+
+  it('exports a map, and shows the one imported', async () => {
+    const blob = new Blob(['zip']);
+    const document = { resolution: { map_origin: { x: 0, y: 0 }, map_size: { x: 1, y: 1 } } };
+    const api = {
+      exportMap: vi.fn(() => of(blob)),
+      exportVtt: vi.fn(() => of(document)),
+      importMap: vi.fn(() => of({ mapId: 'm2' })),
+    };
+    await boardSession({ api });
+    const commands = TestBed.inject(MapCommands);
+    const openMap = vi.spyOn(TestBed.inject(BoardStore), 'openMap');
+    const file = new File(['x'], 'Cellar.rrpgmap.zip');
+
+    expect(await commands.exportMap('m1', true, false)).toBe(blob);
+    expect(api.exportMap).toHaveBeenCalledWith('s1', 'm1', true, false);
+    expect(await commands.exportVtt('m1', true)).toBe(document);
+    expect(api.exportVtt).toHaveBeenCalledWith('s1', 'm1', true);
+    await commands.importMap(file);
+    expect(api.importMap).toHaveBeenCalledWith('s1', file);
+    expect(openMap).toHaveBeenCalledWith('m2');
   });
 
   it('uses a picture the campaign has as the background, with the size it loads at, or clears it', async () => {

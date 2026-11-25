@@ -16,8 +16,13 @@ describe('BoardActions', () => {
       imageUrl: vi.fn((id: string, size?: number) => `/images/${id}?size=${size}`),
       listTokenImages: vi.fn(async () => []),
       setVision: vi.fn(),
+      setTokenLight: vi.fn(),
     };
-    const commands = { removeToken: vi.fn(), uploadMap: vi.fn(async () => undefined) };
+    const commands = {
+      removeToken: vi.fn(),
+      lightObjects: vi.fn(),
+      uploadMap: vi.fn(async () => undefined),
+    };
     const selection = { selectToken: vi.fn(), selectObject: vi.fn() };
     const view = {
       centerOn: vi.fn(),
@@ -43,9 +48,15 @@ describe('BoardActions', () => {
 
     actions.setVision('pip', 6);
     actions.removeToken('pip');
+    actions.setDarkSight({ id: 'pip', visionRadius: 6 } as Token, 2);
+    actions.setTokenLight('pip', null);
+    actions.lightObjects([], true);
     void actions.uploadMap(new File(['x'], 'cave.png'));
 
     expect(store.setVision).toHaveBeenCalledWith('pip', 6);
+    expect(store.setVision).toHaveBeenCalledWith('pip', 6, 2);
+    expect(store.setTokenLight).toHaveBeenCalledWith('pip', null);
+    expect(commands.lightObjects).toHaveBeenCalledWith([], true);
     expect(commands.removeToken).toHaveBeenCalledWith('pip');
     expect(commands.uploadMap).toHaveBeenCalledTimes(1);
   });

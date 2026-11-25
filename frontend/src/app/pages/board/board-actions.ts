@@ -27,6 +27,8 @@ import {
   SheetInput,
   Token,
   UpdateObjectCommand,
+  Light,
+  MapExportOptions,
   VttImported,
   VttImportOptions,
 } from '../../core/models';
@@ -119,6 +121,16 @@ export class BoardActions {
     return this.commands.importVtt(mapId, file, options);
   }
 
+  /** Offers a map as a file for download; whether that worked, which the board says when not. */
+  exportMap(mapId: string, options: MapExportOptions): Promise<boolean> {
+    return this.commands.exportMap(mapId, options);
+  }
+
+  /** Adds the map of an exported file to the campaign and shows it; whether that worked, which the board says when not. */
+  importMap(file: File): Promise<boolean> {
+    return this.commands.importMap(file);
+  }
+
   /** An existing background image chosen from the search, to reuse as the shown map's background. */
   chooseBackground(imageId: string): Promise<void> {
     return this.commands.chooseBackground(imageId);
@@ -166,6 +178,11 @@ export class BoardActions {
 
   updateFogSettings(fogEnabled: boolean, autoRecalculateFog: boolean): void {
     this.mapCommands.updateFogSettings(fogEnabled, autoRecalculateFog);
+  }
+
+  /** Whether the shown map is dark, and how it looks then. */
+  setMapLight(dark: boolean, ambientLight: string, bakedLighting: boolean): void {
+    this.mapCommands.setMapLight(dark, ambientLight, bakedLighting);
   }
 
   /** The vision, in squares, PCs on the shown map get when their vision is activated. */
@@ -280,6 +297,16 @@ export class BoardActions {
     this.tokenCommands.setVision(tokenId, visionRadius);
   }
 
+  /** GM only: how far of its vision a PC sees in the dark, in squares. */
+  setDarkSight(token: Token, darkSight: number): void {
+    this.tokenCommands.setVision(token.id, token.visionRadius, darkSight);
+  }
+
+  /** The light a token carries (null: none): the GM any, a player those they may move. */
+  setTokenLight(tokenId: string, light: Light | null): void {
+    this.tokenCommands.setTokenLight(tokenId, light);
+  }
+
   /** Marks a PC/NPC as having acted this turn, or not: the GM any, a player those they control. */
   setActed(tokenId: string, acted: boolean): void {
     this.turnCommands.setActed(tokenId, acted);
@@ -379,6 +406,11 @@ export class BoardActions {
   /** Locks objects in place, or unlocks them. */
   lockObjects(objects: readonly MapObject[], locked: boolean): void {
     this.commands.lockObjects(objects, locked);
+  }
+
+  /** Lights the objects that shine, or puts them out. */
+  lightObjects(objects: readonly MapObject[], lit: boolean): void {
+    this.commands.lightObjects(objects, lit);
   }
 
   // Dice and sheets.

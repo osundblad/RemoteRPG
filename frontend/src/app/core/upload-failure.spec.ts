@@ -1,6 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { describe, expect, it } from 'vitest';
-import { uploadFailure } from './upload-failure';
+import { failure, uploadFailure } from './upload-failure';
 
 describe('uploadFailure', () => {
   it("gives the server's reason when it sent one", () => {
@@ -27,5 +27,12 @@ describe('uploadFailure', () => {
       'Could not upload the object image: Not in a session',
     );
     expect(uploadFailure('object image', 'odd')).toBe('Could not upload the object image.');
+  });
+
+  it('says what else could not be done', () => {
+    expect(failure('export the map', new HttpErrorResponse({ status: 0 }))).toBe(
+      'Could not export the map: the server cannot be reached',
+    );
+    expect(failure('export the map', null)).toBe('Could not export the map.');
   });
 });

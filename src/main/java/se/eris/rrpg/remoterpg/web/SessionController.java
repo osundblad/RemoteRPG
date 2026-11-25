@@ -4,7 +4,10 @@ import se.eris.rrpg.remoterpg.service.ObjectImportService;
 
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -54,6 +57,7 @@ import se.eris.rrpg.remoterpg.dto.SessionNameDto;
 import se.eris.rrpg.remoterpg.dto.SetMapRequest;
 import se.eris.rrpg.remoterpg.dto.UpdateCampaignStatesRequest;
 import se.eris.rrpg.remoterpg.dto.HitPointsDto;
+import se.eris.rrpg.remoterpg.dto.VttDocument;
 import se.eris.rrpg.remoterpg.dto.VttImported;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.security.Principals;
@@ -68,11 +72,13 @@ import se.eris.rrpg.remoterpg.service.CharacterSheets;
 import se.eris.rrpg.remoterpg.service.HitLocations;
 import se.eris.rrpg.remoterpg.service.ImageService;
 import se.eris.rrpg.remoterpg.service.LibraryService;
+import se.eris.rrpg.remoterpg.service.MapFileService;
 import se.eris.rrpg.remoterpg.service.MapService;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.SheetLayouts;
 import se.eris.rrpg.remoterpg.service.Users;
 import se.eris.rrpg.remoterpg.service.Thumbnails;
+import se.eris.rrpg.remoterpg.service.VttExportService;
 import se.eris.rrpg.remoterpg.service.VttImportService;
 import se.eris.rrpg.remoterpg.ws.BoardEventPublisher;
 import se.eris.rrpg.remoterpg.ws.ConnectionCheck;
@@ -85,6 +91,7 @@ import java.util.Set;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.io.IOException;
 import java.util.UUID;
 
@@ -111,6 +118,8 @@ public class SessionController {
     private final Users userService;
     private final ObjectImportService objectImports;
     private final VttImportService vttImports;
+    private final MapFileService mapFiles;
+    private final VttExportService vttExports;
     private final LibraryService library;
     private final ParticipantSockets sockets;
     private final ConnectionCheck connections;
@@ -122,13 +131,16 @@ public class SessionController {
                              CharacterSheets characterSheets, CampaignSkills campaignSkills,
                              CampaignGears campaignGears, GeneratorOwner owners, JoinThrottle joinThrottle,
                              UserAccess users, Users userService, ObjectImportService objectImports,
-                             VttImportService vttImports, LibraryService library, ParticipantSockets sockets, ConnectionCheck connections,
+                             VttImportService vttImports, MapFileService mapFiles,
+                             VttExportService vttExports, LibraryService library, ParticipantSockets sockets, ConnectionCheck connections,
                              SheetLayouts sheetLayouts) {
         this.sheetLayouts = sheetLayouts;
         this.sockets = sockets;
         this.connections = connections;
         this.objectImports = objectImports;
         this.vttImports = vttImports;
+        this.mapFiles = mapFiles;
+        this.vttExports = vttExports;
         this.library = library;
         this.owners = owners;
         this.users = users;
@@ -561,9 +573,9 @@ public class SessionController {
 
     /**
      * GM only: makes the map what a Universal VTT file ({@code .dd2vtt}, or a ZIP archive with one in it) holds: its
-     * picture, board size, walls and doors, the walls drawn in {@code color}. {@code obstacles} says whether what blocks
+     * picture, board size, walls, doors and windows, the walls drawn in {@code color}. {@code obstacles} says whether what blocks
      * the view without being a wall (pillars, furniture) becomes walls too, and {@code keepWalls} whether the walls
-     * already on the map stay. Returns what was added; everybody gets it as they would changes made on the board.
+     * already on the map stay; {@code lights} and {@code keepLights} likewise for its lights. Returns what was added; everybody gets it as they would changes made on the board.
      */
     @PostMapping(value = "/sessions/{sessionId}/maps/{mapId}/vtt/import",
             consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -572,14 +584,58 @@ public class SessionController {
                                  @RequestParam(value = "obstacles", defaultValue = "true") boolean obstacles,
                                  @RequestParam(value = "keepWalls", defaultValue = "false") boolean keepWalls,
                                  @RequestParam(value = "color", required = false) String color,
+                                 @RequestParam(value = "lights", defaultValue = "true") boolean lights,
+                                 @RequestParam(value = "keepLights", defaultValue = "false") boolean keepLights,
                                  Principal principal) throws IOException {
         VttImportService.Result result;
         try (InputStream in = file.getInputStream()) {
             result = vttImports.importMap(Principals.from(principal), sessionId, mapId, file.getOriginalFilename(), in,
-                    new VttImportService.Options(obstacles, keepWalls, color));
+                    new VttImportService.Options(obstacles, keepWalls, color, lights, keepLights));
         }
         result.events().forEach(event -> publisher.publish(sessionId, event));
         return result.imported();
+    }
+
+    /**
+     * GM only: downloads the map as a ZIP archive, with its NPCs and its PCs (without their sheets) as asked for; see
+     * {@link MapFileService}.
+     */
+    @GetMapping("/sessions/{sessionId}/maps/{mapId}/export")
+    public void exportMap(@PathVariable UUID sessionId, @PathVariable UUID mapId,
+                          @RequestParam(value = "npcs", defaultValue = "false") boolean npcs,
+                          @RequestParam(value = "pcs", defaultValue = "false") boolean pcs, Principal principal,
+                          HttpServletResponse response) throws IOException {
+        ParticipantPrincipal actor = Principals.from(principal);
+        String name = mapFiles.exportName(actor, sessionId, mapId);
+        response.setContentType("application/zip");
+        response.setHeader(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
+                .filename(MapFileService.fileName(name), StandardCharsets.UTF_8)
+                .build()
+                .toString());
+        mapFiles.export(actor, sessionId, mapId, npcs, pcs, response.getOutputStream());
+    }
+
+    /**
+     * GM only: the map for a Universal VTT file, but for its picture, which the client paints; with what belongs to hidden
+     * objects if asked for.
+     */
+    @GetMapping("/sessions/{sessionId}/maps/{mapId}/vtt/export")
+    public VttDocument exportVtt(@PathVariable UUID sessionId, @PathVariable UUID mapId,
+                                 @RequestParam(value = "hidden", defaultValue = "false") boolean hidden,
+                                 Principal principal) {
+        return vttExports.export(Principals.from(principal), sessionId, mapId, hidden);
+    }
+
+    /** GM only: adds the map of an exported file to the campaign, hidden from the players; returns its id. */
+    @PostMapping(value = "/sessions/{sessionId}/maps/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public Map<String, UUID> importMap(@PathVariable UUID sessionId, @RequestParam("file") MultipartFile file,
+                                       Principal principal) throws IOException {
+        BoardEvent event;
+        try (InputStream in = file.getInputStream()) {
+            event = mapFiles.importMap(Principals.from(principal), sessionId, in);
+        }
+        publisher.publish(sessionId, event);
+        return Map.of("mapId", event.mapId());
     }
 
     /**

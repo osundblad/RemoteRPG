@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.service;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import se.eris.rrpg.remoterpg.domain.Light;
 import se.eris.rrpg.remoterpg.domain.MapObject;
 import se.eris.rrpg.remoterpg.domain.ObjectFrame;
 import se.eris.rrpg.remoterpg.domain.Wall;
@@ -125,6 +126,7 @@ public class ObjectCommands {
         copy.setPlayersCanMove(original.isPlayersCanMove());
         copy.setBlocksVision(original.isBlocksVision());
         copy.setVisionLimit(original.getVisionLimit());
+        copy.setLight(original.getLight());
         copy.setOpacity(original.getOpacity());
         copy.setRound(original.isRound());
         copy = objects.save(copy);
@@ -274,9 +276,11 @@ public class ObjectCommands {
         double width = objectSize(cmd.width());
         double height = cmd.round() ? width : objectSize(cmd.height());
         Integer visionLimit = visionLimit(cmd.visionLimit());
+        Light light = visionLimit == null ? light(cmd.light()) : null; // darkness gives no light
         boolean affectsVision = cmd.blocksVision() || visionLimit != null;
         boolean viewChanged = object.isBlocksVision() != cmd.blocksVision()
                 || !Objects.equals(object.getVisionLimit(), visionLimit)
+                || !Objects.equals(object.getLight(), light)
                 || (affectsVision && (object.getWidth() != width || object.getHeight() != height
                 || object.isRound() != cmd.round()));
         ObjectFrame before = ObjectFrame.of(object);
@@ -289,6 +293,7 @@ public class ObjectCommands {
         object.setRevealed(cmd.revealed());
         object.setBlocksVision(cmd.blocksVision());
         object.setVisionLimit(visionLimit);
+        object.setLight(light);
         object.setRound(cmd.round());
         if (cmd.color() != null) {
             object.setColor(cmd.color().toLowerCase(Locale.ROOT));

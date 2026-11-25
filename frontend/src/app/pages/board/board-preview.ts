@@ -54,6 +54,7 @@ export class BoardPreview {
     return {
       ...map,
       fog: preview.fog,
+      glows: preview.glows,
       tokens: withExtra(map.tokens, preview.tokens),
       objects: withExtra(map.objects, preview.objects),
       // The preview PC may look at more of a wall than the PCs have: its walls go first.

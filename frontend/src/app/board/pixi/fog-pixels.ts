@@ -36,3 +36,24 @@ export function fogPixels(
   }
   return data;
 }
+
+/**
+ * The visible cells, and those next to one, as opaque pixels: drawn within the PCs' fields of vision, which end at the
+ * walls, so the light reaches all the way to them rather than half a cell short.
+ */
+export function litPixels(fog: Fog, mask: FogMask): Uint8ClampedArray {
+  const data = new Uint8ClampedArray(fog.cols * fog.rows * 4);
+  for (let row = 0; row < fog.rows; row++) {
+    for (let col = 0; col < fog.cols; col++) {
+      if (!mask.isVisibleCell(col, row)) {
+        continue;
+      }
+      for (let r = Math.max(0, row - 1); r <= Math.min(fog.rows - 1, row + 1); r++) {
+        for (let c = Math.max(0, col - 1); c <= Math.min(fog.cols - 1, col + 1); c++) {
+          data[(r * fog.cols + c) * 4 + 3] = 255;
+        }
+      }
+    }
+  }
+  return data;
+}

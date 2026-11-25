@@ -1,6 +1,7 @@
 import { MapObject } from '../core/models';
 import {
   GM_DARKNESS_ALPHA,
+  isOnlyLight,
   objectAlpha,
   OVERHEAD_FADED_ALPHA,
   overheadAlpha,
@@ -67,5 +68,18 @@ describe('objectAlpha', () => {
         0.5 * OVERHEAD_FADED_ALPHA,
       );
     });
+  });
+});
+
+describe('isOnlyLight', () => {
+  const light = { range: 4, color: '#ffffff', intensity: 1, shadows: true, lit: false };
+  const lamp = { color: '#FFFFFF00', imageId: null, overheadImageId: null, light } as MapObject;
+
+  it('is an object that shows nothing but its light', () => {
+    expect(isOnlyLight(lamp)).toBe(true);
+    expect(isOnlyLight({ ...lamp, light: null })).toBe(false);
+    expect(isOnlyLight({ ...lamp, imageId: 'torch' })).toBe(false);
+    expect(isOnlyLight({ ...lamp, overheadImageId: 'lantern' })).toBe(false);
+    expect(isOnlyLight({ ...lamp, color: '#ffffff80' })).toBe(false);
   });
 });

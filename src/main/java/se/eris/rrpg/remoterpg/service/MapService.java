@@ -14,6 +14,7 @@ import se.eris.rrpg.remoterpg.dto.GridCommand;
 import se.eris.rrpg.remoterpg.dto.GridOpacityCommand;
 import se.eris.rrpg.remoterpg.dto.ImageOffsetCommand;
 import se.eris.rrpg.remoterpg.dto.ImageScaleCommand;
+import se.eris.rrpg.remoterpg.dto.LightSettings;
 import se.eris.rrpg.remoterpg.dto.MapDto;
 import se.eris.rrpg.remoterpg.dto.PlacementAreasCommand;
 import se.eris.rrpg.remoterpg.dto.AreaDto;
@@ -60,9 +61,11 @@ public class MapService {
     private final StoredImageRepository images;
     private final FogService fog;
     private final CharacterSheets sheets;
+    private final LightChanges lights;
 
     public MapService(GameMapRepository maps, BoardAccess access, StoredImageRepository images, FogService fog,
-                      CharacterSheets sheets) {
+                      CharacterSheets sheets, LightChanges lights) {
+        this.lights = lights;
         this.sheets = sheets;
         this.maps = maps;
         this.access = access;
@@ -194,6 +197,27 @@ public class MapService {
         map.setAutoRecalculateFog(cmd.autoRecalculateFog());
         fog.onSettingsChanged(map, before, wasFog, wasAuto);
         return BoardEvent.mapUpdated(MapDto.from(map));
+    }
+
+    /** Sets whether the map is dark, and how it looks then, for everybody. */
+    public BoardEvent setLight(ParticipantPrincipal actor, UUID sessionId, UUID mapId, LightSettings cmd) {
+        GameMap map = access.gmMap(actor, sessionId, mapId);
+        if (cmd == null) {
+            throw Errors.badRequest("Light settings are required");
+        }
+        map.setDark(cmd.dark());
+        map.setAmbientLight(ambientLight(cmd.ambientLight()));
+        map.setBakedLighting(cmd.bakedLighting());
+        lights.changed(mapId);
+        fog.autoRecalculate(mapId);
+        return BoardEvent.mapUpdated(MapDto.from(map));
+    }
+
+    static String ambientLight(String color) {
+        if (color == null || !GRID_COLOR.matcher(color).matches()) {
+            throw Errors.badRequest("Ambient light must be a hex value like #aabbcc");
+        }
+        return color.toLowerCase(java.util.Locale.ROOT);
     }
 
     /** Sets the vision PCs on the map get when it is activated. PCs that already see keep their own range. */

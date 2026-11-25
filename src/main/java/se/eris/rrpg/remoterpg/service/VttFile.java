@@ -15,7 +15,7 @@ import java.util.zip.ZipInputStream;
 
 /**
  * A map in the Universal VTT format, as Dungeondraft and others export it: JSON with the picture in base64. Places are
- * in squares. The lists hold polylines; {@code portals} are doors. Read leniently: what is not used is passed over.
+ * in squares. The lists hold polylines; {@code portals} are doors and windows. Read leniently: what is not used is passed over.
  *
  * @param image decoded from its base64 as it is read, never held as one string, which Jackson would refuse when long
  */
@@ -23,7 +23,7 @@ import java.util.zip.ZipInputStream;
 record VttFile(Resolution resolution,
                @JsonProperty("line_of_sight") List<List<Point>> lineOfSight,
                @JsonProperty("objects_line_of_sight") List<List<Point>> objectsLineOfSight,
-               List<Portal> portals, List<Object> lights, byte[] image) {
+               List<Portal> portals, List<Lamp> lights, Environment environment, byte[] image) {
 
     /** The most one file in an archive may unpack to: a picture of the most an image may be, in base64. */
     private static final long MAX_BYTES = ArchiveService.MAX_IMAGE_BYTES / 3 * 4 + 10L * 1024 * 1024;
@@ -42,9 +42,23 @@ record VttFile(Resolution resolution,
                       @JsonProperty("pixels_per_grid") Double pixelsPerSquare) {
     }
 
-    /** A door from one end of {@code bounds} to the other; one that is not closed does not block the view. */
+    /**
+     * A door from one end of {@code bounds} to the other; one that is not closed does not block the view, and is a
+     * window (Dungeondraft writes it so, and other virtual tabletops read it so).
+     */
     @JsonIgnoreProperties(ignoreUnknown = true)
     record Portal(List<Point> bounds, Boolean closed) {
+    }
+
+    /** A light: how far it reaches in squares, its color as {@code aarrggbb}, and whether walls stop it. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record Lamp(Point position, Double range, Double intensity, String color, Boolean shadows) {
+    }
+
+    /** How light it is without the lights ({@code aarrggbb}), and whether the picture has the lights painted in. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record Environment(@JsonProperty("baked_lighting") Boolean bakedLighting,
+                       @JsonProperty("ambient_light") String ambientLight) {
     }
 
     /** A file as read: what it holds, and the name it had. */

@@ -77,6 +77,7 @@ public class SessionService {
     private final GameMapRepository maps;
     private final StoredImageRepository images;
     private final FogService fog;
+    private final LightService lights;
     private final PresenceService presence;
     private final CampaignStates campaignStates;
     private final HitLocations hitLocations;
@@ -95,7 +96,7 @@ public class SessionService {
 
     public SessionService(GameSessionRepository sessions, ParticipantRepository participants,
                           TokenRepository tokens, GameMapRepository maps,
-                          StoredImageRepository images, FogService fog, PresenceService presence,
+                          StoredImageRepository images, FogService fog, LightService lights, PresenceService presence,
                           CampaignStates campaignStates, HitLocations hitLocations, CampaignStats campaignStats,
                           CampaignSkills campaignSkills, CampaignGears campaignGears, DiceRolls diceRolls,
                           AppUserRepository users, Users userService, SheetLayouts sheetLayouts,
@@ -114,6 +115,7 @@ public class SessionService {
         this.hitLocations = hitLocations;
         this.images = images;
         this.fog = fog;
+        this.lights = lights;
         this.presence = presence;
         this.sessions = sessions;
         this.participants = participants;
@@ -710,6 +712,9 @@ public class SessionService {
                 AreaDto.from(map.getPcArea()),
                 AreaDto.from(map.getNpcArea()),
                 AreaDto.from(map.getObjectArea()),
+                map.isDark(),
+                map.getAmbientLight(),
+                map.isBakedLighting(),
                 tokenCache.onMap(map.getSessionId(), mapId).stream()
                         .filter(t -> seesAll || known.tokenVisible(t.type(), t.revealed(), t.x(), t.y()))
                         .map(t -> seesAll ? t : t.redacted(map.isStateTurnsGmOnly())).toList(),
@@ -727,7 +732,8 @@ public class SessionService {
                 caches.objects().onMap(map.getSessionId(), mapId).stream()
                         .filter(o -> seesAll || known.objectVisible(o))
                         .toList(),
-                (seesAll ? fog.context(mapId) : known).toDto());
+                (seesAll ? fog.context(mapId) : known).toDto(),
+                lights.glows(map, known));
     }
 
     static SessionInfo info(GameSession session, Participant participant) {

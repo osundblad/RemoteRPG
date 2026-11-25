@@ -29,6 +29,7 @@ import { AddTokenPanel, NewTokenStart } from './add-token-panel';
 import { Icon } from '../../ui/icon';
 import { DicePanel } from './dice-panel';
 import { canSeeSheet } from './character-sheet-panel';
+import { MapFilesPanel } from './map-files-panel';
 import { MapPanel } from './map-panel';
 import { ObjectPanel } from './object-panel';
 import { MapRulesPanel } from './map-rules-panel';
@@ -50,6 +51,7 @@ import { TokenList } from './token-list';
     MapRulesPanel,
     PlacementAreasPanel,
     MapPanel,
+    MapFilesPanel,
     ObjectPanel,
     AddTokenPanel,
     SelectedTokenPanel,
@@ -84,6 +86,7 @@ import { TokenList } from './token-list';
                   @if (map(); as m) {
                     <app-map-rules-panel [map]="m" [pcsWithoutVision]="pcsWithoutVision()" />
                     <app-placement-areas-panel [map]="m" />
+                    <app-map-files-panel [map]="m" />
                   }
                 }
                 @case ('Objects') {
@@ -137,6 +140,7 @@ import { TokenList } from './token-list';
                         [showDescription]="true"
                         (editRequested)="editingId.set(selected.id)"
                         (done)="editingId.set(null)"
+                        [dark]="map()?.dark ?? false"
                         [fogEnabled]="map()?.fogEnabled ?? false"
                         [defaultVision]="map()?.defaultVisionRadius ?? defaultVision"
                       />

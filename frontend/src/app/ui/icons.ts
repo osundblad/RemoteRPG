@@ -262,6 +262,23 @@ export const ICONS = {
       'M7 11V7a5 5 0 0 1 10 0v4',
     ],
   },
+  /** A shining light bulb: a light that is lit. */
+  'light-on': {
+    paths: [
+      'M9 18h6',
+      'M10 21h4',
+      'M9 15.5a5.5 5.5 0 1 1 6 0V18H9Z',
+      'M12 2V1',
+      'M4.5 5 4 4.5',
+      'M19.5 5l.5-.5',
+      'M3 11H2',
+      'M22 11h-1',
+    ],
+  },
+  /** A light bulb: a light that is out. */
+  'light-off': {
+    paths: ['M9 18h6', 'M10 21h4', 'M9 15.5a5.5 5.5 0 1 1 6 0V18H9Z'],
+  },
   /** An open padlock: an object that can be moved, to lock in place. */
   'lock-open': {
     paths: [

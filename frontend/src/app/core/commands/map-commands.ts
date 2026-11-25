@@ -2,7 +2,7 @@ import { inject, Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { ApiService } from '../api.service';
 import { withMapOrder } from '../board-state';
-import { BoardGrowth, PlacementArea, VttImported, VttImportOptions } from '../models';
+import { BoardGrowth, PlacementArea, VttDocument, VttImported, VttImportOptions } from '../models';
 import { BoardStore } from '../board.store';
 import { CampaignImages } from './campaign-images';
 
@@ -48,6 +48,11 @@ export class MapCommands {
   /** Sets the vision, in squares, PCs on the shown map get when their vision is activated. */
   setDefaultVision(visionRadius: number): void {
     this.store.sendToMap('default-vision', { visionRadius });
+  }
+
+  /** Sets whether the shown map is dark, and how it looks then, for everybody. */
+  setMapLight(dark: boolean, ambientLight: string, bakedLighting: boolean): void {
+    this.store.sendToMap('light', { dark, ambientLight, bakedLighting });
   }
 
   /** Shows or hides the grid over the shown map, for everybody. */
@@ -105,6 +110,22 @@ export class MapCommands {
   /** Makes a map what a Universal VTT file (dd2vtt, or a zip with one) holds, and says how much there was. */
   importVtt(mapId: string, file: File, options: VttImportOptions): Promise<VttImported> {
     return firstValueFrom(this.api.importVtt(this.store.requireSessionId(), mapId, file, options));
+  }
+
+  /** A map as a file of our own. */
+  exportMap(mapId: string, npcs: boolean, pcs: boolean): Promise<Blob> {
+    return firstValueFrom(this.api.exportMap(this.store.requireSessionId(), mapId, npcs, pcs));
+  }
+
+  /** A map for a Universal VTT file, but for its picture. */
+  exportVtt(mapId: string, hidden: boolean): Promise<VttDocument> {
+    return firstValueFrom(this.api.exportVtt(this.store.requireSessionId(), mapId, hidden));
+  }
+
+  /** Adds the map of a file of our own to the campaign, and shows it. */
+  async importMap(file: File): Promise<void> {
+    const { mapId } = await firstValueFrom(this.api.importMap(this.store.requireSessionId(), file));
+    this.store.openMap(mapId);
   }
 
   /** Removes the shown map's background picture; the board keeps its size. */

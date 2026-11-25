@@ -58,7 +58,7 @@ class FogViewTests {
                 new ObjectCache(play.state()), new StrokeCache(play.state()), new NoteCache(play.state()));
         fog = new FogService(maps, states, new WallRepository(play.state()), new TokenRepository(play.state()),
                 new StrokeRepository(play.state()), new MapObjectRepository(play.state()), events,
-                play.transactions(), Runnable::run, caches, play.state());
+                play.transactions(), Runnable::run, caches, play.state(), new LightChanges(events));
     }
 
     @Test

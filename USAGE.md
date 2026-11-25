@@ -504,6 +504,12 @@ soon as they have looked at its edge. Darkness starts at 60% opacity (unless the
 players see the floor darkened where their PCs see into it; the fog covers the rest. The GM sees it at most 40% opaque
 and can move, turn and resize it like any other object; with automatic recalculation the fog follows right after.
 
+**Gives light** makes an object shine on a [dark map](#light-and-darkness): how far it **reaches** in squares, its
+**brightness** and **color**, whether it is **stopped by walls**, and whether it is **lit**. The light is in the middle of the
+object and follows it when it is moved, by a player too. A hidden object shines all the same. The light bulb on its row
+in the list lights it or puts it out. An object without a picture whose color is wholly see-through (the opacity in the
+color picker at 0) shows nothing but its light; the GM sees a small lamp in the light's color, pale when it is out.
+
 ### Controls:
 
 | Action                                  | How                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
@@ -577,6 +583,25 @@ matters, split the map into parts or only upload what is already known to the pa
 Anyone who has the join code can join the game. Treat the code like a password and share it only with your group;
 **New code** in the **People** box of the top bar makes a new one, after asking, and the old code (and invite links with it) stop
 working; players already in the game stay in it.
+
+### Light and darkness
+
+Tick **Dark** in the **Light** box of the Map section to make a map dark. With fog of war the PCs then see only what is in
+their field of vision *and* lit, or within their own **Dark sight**; hidden in the dark are NPCs, objects and drawings
+too, and walls whose face no light falls on. What they have explored stays explored. Without fog of war, darkness and
+light are only drawn.
+
+- **Lights:** objects that [give light](#the-objects-panel), and lights that PCs and NPCs carry. Walls, closed doors and
+  windows, and objects that block the view throw shadows; darkness objects swallow light. A lit room is seen from the dark,
+  as far as the PC's vision reaches.
+- **Carried lights and dark sight:** on a dark map the PC/NPC editor (the pencil) has **Carries a light**, for the GM and for the player
+  controlling the PC, and for PCs **Dark sight (squares)**, for the GM: how far of its vision it sees without light.
+- **Ambient light** is what the map looks like where nothing lights it. The GM sees through half of the darkness.
+- **Picture already lit** is for pictures with light and shadow painted in: none is drawn over them, but light still
+  decides what the PCs see.
+
+As with everything else, the fog follows right away with **Auto update**, and otherwise when the GM presses **Update FoW**;
+the light itself is always drawn as it is. The GM's player view sees what is lit, but the preview PC carries no light.
 
 ### Owner, GMs and players
 
@@ -694,13 +719,25 @@ A campaign has one or more maps, shown as **tabs** along the top of the board:
   one) and keeps it among the campaign's backgrounds. A big map takes a few seconds.
 - **Importing a map (dd2vtt):** **Import dd2vtt...** in the **Background** group (GM only) reads a map in the
   Universal VTT format, as Dungeondraft and other map makers export it (`.dd2vtt`, `.df2vtt` or `.uvtt`, up to 100 MB),
-  or a zip with one such file in it. The shown map gets its picture, scaled to fit the grid, its board size, its walls
-  and its doors (open or closed as in the file). A dialog asks first whether **obstacles** (pillars, furniture) become
-  walls too, whether the walls on the map go (those of objects stay), and which **wall color** to use. Lines with very
-  many points, such as the walls of caves, are simplified a little where the map would get more than 2000 walls. Lights
-  are left out, as boards have none. Tokens, objects, drawings and notes stay where they are; to keep the map as it is,
+  or a zip with one such file in it. The shown map gets its picture, scaled to fit the grid, its board size, its walls,
+  its doors, its windows (the openings the file says can be seen through, as open windows) and its [lights](#light-and-darkness).
+  A dialog asks first whether **obstacles** (pillars, furniture) become walls too, whether the walls on the map go (those
+  of objects stay), whether the **lights** come too and those on the map go, and which **wall color** to use. Lines with
+  very many points, such as the walls of caves, are simplified a little where the map would get more than 2000 walls.
+  Each light becomes a hidden, locked object without a picture, and the map is made **Dark** when the file has lights and
+  little other light; **Picture already lit** is as the file says. Tokens, other objects, drawings and notes stay where they are; to keep the map as it is,
   add a new one with **+** and import there. It restarts the fog exploration: with **Auto update** the
   players see what the PCs see, otherwise nothing until the GM presses **Update FoW**. It cannot be undone.
+- **Exporting and importing a map:** the **Export and import** group at the bottom of the Map section (GM only).
+  **Export map...** asks for a format. **RemoteRPG** (`.rrpgmap.zip`) holds everything on the map and its settings, with the
+  pictures it uses: also what is hidden, secret doors and the notes' GM text, so mind whom you give it to. NPC tokens and
+  PC tokens are included as you choose, without character sheets and owners; the fog the players have explored and the
+  turn never are. **Import map...** adds such a file as a new map, hidden from the players and last among the tabs, in this or any other
+  campaign. Its NPCs are hidden, its tokens become new characters, and states the campaign does not have are dropped.
+  **Universal VTT** (`.dd2vtt`) is for other virtual tabletops: a picture with the revealed objects painted into it
+  (hidden objects, roofs and drawings as you choose), walls, doors, windows, and objects that block the view as
+  obstacles, and the lights that are lit. The format has no objects, tokens or notes, no darkness, and no secret doors (one not yet found becomes a wall); it does not
+  tell open doors from closed ones, and a window in it can always be looked through. More pixels per square give a sharper, larger file.
 - **Grid:** the **Grid** group under **Map** holds the **Overlay grid** checkbox, **Grid opacity** and **Grid color**. They are
   greyed out while Overlay grid is unticked. The **Overlay grid** checkbox (GM only) shows or hides the square grid over the picture, for the
   GM and the players, per map. It is on by default. Hide it when the picture already has its own grid. **Grid color**

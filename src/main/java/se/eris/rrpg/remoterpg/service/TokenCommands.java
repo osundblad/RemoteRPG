@@ -15,6 +15,7 @@ import se.eris.rrpg.remoterpg.dto.SpotDto;
 import se.eris.rrpg.remoterpg.dto.MoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.RemoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.RevealTokenCommand;
+import se.eris.rrpg.remoterpg.dto.SetTokenLightCommand;
 import se.eris.rrpg.remoterpg.dto.SetVisionCommand;
 import se.eris.rrpg.remoterpg.dto.UpdateTokenCommand;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
@@ -187,13 +188,15 @@ public class TokenCommands {
             copy.setCharacterId(source.getCharacterId());
             copy.setDescription(source.getDescription());
             copy.setRotation(source.getRotation());
+            copy.setDarkSight(source.getDarkSight());
+            copy.setLight(source.getLight());
             source.getWounds().forEach(w -> copy.getWounds().add(
                     new TokenWound(w.getName(), w.getCurrentHp(), w.getMaxHp())));
             source.getWeapons().forEach(w -> copy.getWeapons().add(
                     new TokenWeapon(w.getName(), w.getStats())));
             events.add(BoardEvent.tokenAdded(mapId, tokenCache.dto(tokens.save(copy))));
         }
-        if (sources.stream().anyMatch(t -> t.getType() == TokenType.PC)) {
+        if (sources.stream().anyMatch(Token::affectsVision)) {
             fog.autoRecalculate(mapId);
         }
         return events;
@@ -224,8 +227,8 @@ public class TokenCommands {
             token.setY(y);
             token.setRotation(rotation);
             tokens.save(token);
-            // Vision is all round, so only moving a PC changes what the players see, not turning it.
-            if (moved && token.getType() == TokenType.PC) {
+            // Vision is all round, so only moving a PC (or a light) changes what the players see, not turning it.
+            if (moved && token.affectsVision()) {
                 fog.autoRecalculate(mapId);
             }
         }
@@ -333,7 +336,7 @@ public class TokenCommands {
             token.setWeapons(new ArrayList<>(token.getWeapons()));
             kept.tokens.add(token);
         }
-        if (token.getType() == TokenType.PC) {
+        if (token.affectsVision()) {
             fog.autoRecalculate(mapId);
         }
         return BoardEvent.tokenRemoved(mapId, token.getId());
@@ -365,6 +368,26 @@ public class TokenCommands {
         Token token = tokens.findByIdAndMapId(cmd.tokenId(), mapId)
                 .orElseThrow(() -> Errors.notFound("Token not found"));
         token.setVisionRadius(cmd.visionRadius());
+        if (cmd.darkSight() != null) {
+            token.setDarkSight(BoardValidation.darkSight(cmd.darkSight()));
+        }
+        Token saved = tokens.save(token);
+        fog.autoRecalculate(mapId);
+        return BoardEvent.tokenUpdated(mapId, tokenCache.dto(saved));
+    }
+
+    /** The light a token carries: for the GM, and for a player who may move it. */
+    public BoardEvent setLight(ParticipantPrincipal actor, UUID sessionId, UUID mapId, SetTokenLightCommand cmd) {
+        access.mapFor(actor, sessionId, mapId);
+        if (cmd.tokenId() == null) {
+            throw Errors.badRequest("Token id is required");
+        }
+        Token token = tokens.findByIdAndMapId(cmd.tokenId(), mapId)
+                .orElseThrow(() -> Errors.notFound("Token not found"));
+        if (!actor.isGm() && !access.mayMove(actor, sessionId, token)) {
+            throw Errors.forbidden("You may not light this token");
+        }
+        token.setLight(BoardValidation.light(cmd.light()));
         Token saved = tokens.save(token);
         fog.autoRecalculate(mapId);
         return BoardEvent.tokenUpdated(mapId, tokenCache.dto(saved));

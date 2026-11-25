@@ -67,4 +67,35 @@ class FogCalculatorBenchmarkTests {
 
         assertThat(sight).isNotEmpty();
     }
+
+    /** A dark map with more lights than any has, on walls at the limit, and a party of PCs. */
+    @Test
+    void aDarkMapWithManyLightsIsCalculatedWithinTheBudget() {
+        Random random = new Random(42);
+        List<WallDto> walls = new ArrayList<>();
+        for (int i = 0; i < WALLS; i++) {
+            double x = random.nextDouble() * 7_000;
+            double y = random.nextDouble() * 7_000;
+            double angle = random.nextDouble() * Math.PI;
+            walls.add(WallDto.from(new Wall(UUID.randomUUID(), UUID.randomUUID(), x, y, x + Math.cos(angle) * 200,
+                    y + Math.sin(angle) * 200, WallKind.WALL)));
+        }
+        List<Lamp> lamps = new ArrayList<>();
+        for (int i = 0; i < 200; i++) {
+            lamps.add(new Lamp(random.nextDouble() * 7_000, random.nextDouble() * 7_000, 6 * 70, true));
+        }
+        List<FogCalculator.Eye> eyes = new ArrayList<>();
+        for (int i = 0; i < 6; i++) {
+            eyes.add(new FogCalculator.Eye(random.nextDouble() * 7_000, random.nextDouble() * 7_000, VISION, 4));
+        }
+        FogGrid visible = FogGrid.empty(0, 0, 7_000, 7_000);
+
+        long started = System.nanoTime();
+        FogCalculator.Seen seen = assertTimeoutPreemptively(BUDGET,
+                () -> FogCalculator.see(walls, List.of(), eyes, lamps, visible, SeenWalls.none()));
+        System.out.printf("Light of %d lamps among %d walls for %d PCs: %d ms%n", lamps.size(), WALLS, eyes.size(),
+                (System.nanoTime() - started) / 1_000_000);
+
+        assertThat(seen.litSight()).isNotEmpty();
+    }
 }
