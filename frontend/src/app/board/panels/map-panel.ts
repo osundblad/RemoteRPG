@@ -1,4 +1,14 @@
-import { Component, computed, effect, inject, input, linkedSignal, signal } from '@angular/core';
+import {
+  Component,
+  computed,
+  effect,
+  inject,
+  input,
+  linkedSignal,
+  model,
+  signal,
+  untracked,
+} from '@angular/core';
 import { MapInfo, MapState, VttImported, VttImportOptions } from '../../core/models';
 import { SettingsService } from '../../core/settings.service';
 import { BoardActions } from '../../pages/board/board-actions';
@@ -414,6 +424,9 @@ export class MapPanel {
   /** Whether the dialog that generates a background is open. */
   protected readonly generating = signal(false);
 
+  /** A Universal VTT file chosen elsewhere (the getting-started card); null again once the panel asks about it. */
+  readonly vttFile = model<File | null>(null);
+
   /** A Universal VTT file chosen to import, and the map it was chosen for, while the dialog asks how. */
   protected readonly toImport = linkedSignal<string | undefined, VttChoice | null>({
     source: () => this.map()?.id,
@@ -482,6 +495,17 @@ export class MapPanel {
   );
 
   constructor() {
+    effect(() => {
+      const file = this.vttFile();
+      const mapId = this.map()?.id;
+      // Not while another is being imported, as the button.
+      if (file && mapId && !this.importing()) {
+        untracked(() => {
+          this.vttFile.set(null);
+          this.toImport.set({ file, mapId });
+        });
+      }
+    });
     effect(() => {
       const fromServer = this.serverScale();
       if (!this.dragging && !this.typingScale) {

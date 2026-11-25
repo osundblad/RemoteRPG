@@ -307,8 +307,10 @@ interface SheetSource {
             [invited]="playersJoined()"
             [hasPcs]="campaignHasPcs()"
             (pictureChosen)="commands.uploadMap($event)"
+            (vttChosen)="sidePanel()?.importMap($event)"
             (mapPanel)="sidePanel()?.showSection('Map')"
             (addPc)="sidePanel()?.newPc()"
+            (closed)="gettingStartedClosed.set(true)"
             (dismissed)="dismissGettingStarted()"
           />
         }
@@ -531,10 +533,18 @@ export class BoardPage implements BoardView {
 
   /** Whether the GM has put the getting-started card away for good in this browser. */
   private readonly gettingStartedDismissed = signal(gettingStartedDismissed());
+  /** Whether the GM has closed the getting-started card, until the board is opened again. */
+  protected readonly gettingStartedClosed = signal(false);
   /** The getting-started card: for the GM (not in the player view) on a map with nothing drawn on it yet. */
   protected readonly showGettingStarted = computed(() => {
     const map = this.store.activeMap();
-    return this.store.seesAsGm() && !this.gettingStartedDismissed() && !!map && mapIsEmpty(map);
+    return (
+      this.store.seesAsGm() &&
+      !this.gettingStartedClosed() &&
+      !this.gettingStartedDismissed() &&
+      !!map &&
+      mapIsEmpty(map)
+    );
   });
   protected readonly playersJoined = computed(() =>
     (this.store.board()?.participants ?? []).some((p) => p.role === 'PLAYER'),

@@ -79,7 +79,7 @@ import { TokenList } from './token-list';
                   <app-rules-panel [settings]="b.settings" />
                 }
                 @case ('Map') {
-                  <app-map-panel [map]="map()" />
+                  <app-map-panel [map]="map()" [(vttFile)]="vttFile" />
                   <!-- The shown map's own options, after its picture, size and grid. -->
                   @if (map(); as m) {
                     <app-map-rules-panel [map]="m" [pcsWithoutVision]="pcsWithoutVision()" />
@@ -420,6 +420,9 @@ export class SidePanel {
   /** The choice made with the New PC, New NPC or Copy from map button; the token form is only shown while set. */
   protected readonly newTokenStart = signal<NewTokenStart | null>(null);
 
+  /** A Universal VTT file chosen outside the Map section, until the Map panel takes it. */
+  protected readonly vttFile = signal<File | null>(null);
+
   /** The token or object whose editor is open, from its edit button; selecting something else closes it. */
   protected readonly editingId = signal<string | null>(null);
 
@@ -490,6 +493,12 @@ export class SidePanel {
   /** Shows a section, as when its icon is picked; for the getting-started card's buttons. */
   showSection(section: 'Map' | 'Tokens'): void {
     this.dock.show(section);
+  }
+
+  /** Shows the Map section, which asks how to import the Universal VTT file (dd2vtt). */
+  importMap(file: File): void {
+    this.dock.show('Map');
+    this.vttFile.set(file);
   }
 
   /** Shows the PCs/NPCs section with the new PC form open, as + PC does; for {@code owner}, when given. */

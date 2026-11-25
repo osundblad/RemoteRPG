@@ -113,6 +113,119 @@ describe('GettingStarted', () => {
     expect(asked).toEqual(['map', 'pc', 'dismissed']);
   });
 
+  it('hands on a Universal VTT file chosen to import, and mentions the format', () => {
+    const { fixture, root, button } = setup();
+    const chosen: File[] = [];
+    const pictures: File[] = [];
+    fixture.componentInstance.vttChosen.subscribe((f) => chosen.push(f));
+    fixture.componentInstance.pictureChosen.subscribe((f) => pictures.push(f));
+    const input = root.querySelector('input[aria-label="Universal VTT file"]') as HTMLInputElement;
+    const opened = vi.spyOn(input, 'click').mockImplementation(() => undefined);
+    const file = new File(['{}'], 'cave.dd2vtt');
+    Object.defineProperty(input, 'files', { value: [file] });
+
+    button('Import dd2vtt...').click();
+    expect(opened).toHaveBeenCalledOnce();
+    input.dispatchEvent(new Event('change'));
+
+    expect(chosen).toEqual([file]);
+    expect(pictures).toEqual([]);
+    expect(input.accept).toContain('.dd2vtt');
+    expect(root.querySelector('li p')?.textContent).toContain('(dd2vtt)');
+  });
+
+  it('closes with its X, which is not the same as putting it away for good', () => {
+    const { fixture, root } = setup();
+    const asked: string[] = [];
+    fixture.componentInstance.closed.subscribe(() => asked.push('closed'));
+    fixture.componentInstance.dismissed.subscribe(() => asked.push('dismissed'));
+
+    (root.querySelector('button[aria-label="Close getting started"]') as HTMLButtonElement).click();
+
+    expect(asked).toEqual(['closed']);
+  });
+
+  describe('dragged by its title bar', () => {
+    /** The card with an area 600 by 400 (its corner at 100, 50), where it is 200 by 300, laid out as the CSS does. */
+    function draggable() {
+      const made = setup();
+      const card = made.root.querySelector('.card') as HTMLElement;
+      const above = made.root.querySelector('.above') as HTMLElement;
+      const wanted = () => ({
+        x: parseFloat(card.style.getPropertyValue('--x')),
+        y: parseFloat(above.style.flexBasis),
+      });
+      vi.spyOn(made.root, 'getBoundingClientRect').mockReturnValue(new DOMRect(100, 50, 600, 400));
+      vi.spyOn(card, 'getBoundingClientRect').mockImplementation(() => {
+        const { x, y } = wanted();
+        return new DOMRect(
+          100 + Math.max(0, Math.min(x, 400)),
+          50 + Math.max(0, Math.min(y, 100)),
+          200,
+          300,
+        );
+      });
+      const pointer = (type: string, clientX: number, clientY: number, more = {}) => {
+        made.root
+          .querySelector('.titlebar')!
+          .dispatchEvent(
+            new PointerEvent(type, { bubbles: true, button: 0, clientX, clientY, ...more }),
+          );
+        made.fixture.detectChanges();
+      };
+      return { ...made, wanted, pointer };
+    }
+
+    it('follows the pointer until it is let go of', () => {
+      const { wanted, pointer } = draggable();
+      expect(wanted()).toEqual({ x: 0, y: 0 });
+      pointer('pointermove', 300, 300); // not pressed
+      expect(wanted()).toEqual({ x: 0, y: 0 });
+
+      pointer('pointerdown', 150, 60);
+      pointer('pointermove', 180, 100);
+      expect(wanted()).toEqual({ x: 30, y: 40 });
+      pointer('pointermove', 10, 10, { pointerId: 7 }); // another finger
+      expect(wanted()).toEqual({ x: 30, y: 40 });
+
+      pointer('pointerup', 180, 100);
+      pointer('pointermove', 300, 300);
+      expect(wanted()).toEqual({ x: 30, y: 40 });
+    });
+
+    it('is left where it stopped at the edge of the board, so the next drag starts from there', () => {
+      const { wanted, pointer } = draggable();
+      pointer('pointerdown', 150, 60);
+      pointer('pointermove', 2000, 2000);
+      pointer('pointerup', 2000, 2000);
+      expect(wanted()).toEqual({ x: 400, y: 100 });
+
+      pointer('pointerdown', 550, 160);
+      pointer('pointermove', 540, 150);
+      expect(wanted()).toEqual({ x: 390, y: 90 });
+      pointer('pointercancel', 540, 150);
+
+      pointer('pointerdown', 540, 150);
+      pointer('pointermove', -500, -500);
+      pointer('pointerup', -500, -500);
+      expect(wanted()).toEqual({ x: 0, y: 0 });
+    });
+
+    it('is not moved with another button, or by pressing the X', () => {
+      const { root, fixture, wanted, pointer } = draggable();
+      pointer('pointerdown', 150, 60, { button: 2 });
+      pointer('pointermove', 180, 100);
+      expect(wanted()).toEqual({ x: 0, y: 0 });
+
+      root
+        .querySelector('.close')!
+        .dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+      pointer('pointermove', 180, 100);
+      fixture.detectChanges();
+      expect(wanted()).toEqual({ x: 0, y: 0 });
+    });
+  });
+
   it('copies the invite link and says so', async () => {
     const writeText = vi.fn(async () => undefined);
     vi.stubGlobal('navigator', { clipboard: { writeText } });

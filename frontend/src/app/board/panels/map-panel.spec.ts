@@ -811,6 +811,24 @@ describe('MapPanel', () => {
       expect(again.el.querySelector('[role=status]')).toBeNull();
     });
 
+    it('asks about a file chosen elsewhere, after the one being imported', async () => {
+      const { fixture, dialog, confirm } = choose();
+      let finish: (none: null) => void = () => undefined;
+      providedBoardActions().importVtt.mockReturnValue(new Promise((r) => (finish = r)));
+      await confirm();
+
+      fixture.componentRef.setInput('vttFile', new File(['{}'], 'crypt.dd2vtt'));
+      fixture.detectChanges();
+      expect(dialog()).toBeNull();
+
+      finish(null);
+      await Promise.resolve();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(dialog().componentInstance.fileName()).toBe('crypt.dd2vtt');
+      expect(fixture.componentInstance.vttFile()).toBeNull();
+    });
+
     it('does nothing when the dialog is cancelled', () => {
       const { fixture, dialog } = choose();
       dialog().componentInstance.cancelled.emit();

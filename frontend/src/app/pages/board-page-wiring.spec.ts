@@ -340,6 +340,26 @@ describe('BoardPage wiring', () => {
     expect(gettingStartedDismissed()).toBe(true);
   });
 
+  it('closes the getting-started card without putting it away for good', async () => {
+    const { fixture, root, child } = await setup();
+
+    child(GettingStarted).closed.emit();
+    fixture.detectChanges();
+
+    expect(root.querySelector('app-getting-started')).toBeNull();
+    expect(gettingStartedDismissed()).toBe(false);
+  });
+
+  it('asks how to import a dd2vtt chosen on the getting-started card', async () => {
+    const { fixture, child, dialogs } = await setup();
+
+    child(GettingStarted).vttChosen.emit(new File(['{}'], 'cave.dd2vtt'));
+    fixture.detectChanges();
+    fixture.detectChanges();
+
+    expect(dialogs()).toContain('cave.dd2vtt');
+  });
+
   it('offers no getting-started card on a map with something drawn on it', async () => {
     const wall = {
       id: 'w1',

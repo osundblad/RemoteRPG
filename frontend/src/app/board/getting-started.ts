@@ -1,4 +1,13 @@
-import { Component, input, output } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  inject,
+  input,
+  output,
+  OutputEmitterRef,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { MapState } from '../core/models';
 import { readString, write } from '../core/storage';
 import { CopyButton } from '../ui/copy-button';
@@ -33,111 +42,192 @@ export function mapIsEmpty(map: MapState): boolean {
 
 /**
  * A card in the corner of an empty map for the GM: the three steps to a game (a map picture, the players invited,
- * their PCs), each with a button that does it or opens the panel where it is done, ticked once done. "Got it" puts
- * it away for good in this browser.
+ * their PCs), each with a button that does it or opens the panel where it is done, ticked once done. It is moved by
+ * its title bar, the X closes it until the board is opened again, and "Got it" puts it away for good in this browser.
+ *
+ * The host covers the board (without taking its clicks) and lays the card out where it was dragged: the space above
+ * and to the left of the card gives way first, so the card stays on the board when that gets smaller.
  */
 @Component({
   selector: 'app-getting-started',
   imports: [CopyButton, Icon],
   template: `
-    <section class="card floating" role="region" aria-labelledby="getting-started-heading">
-      <h2 id="getting-started-heading">Getting started</h2>
-      <ol>
-        <li>
-          <span class="step" aria-hidden="true">1</span>
-          <div>
-            <strong>Put a map on the board</strong>
-            <p>
-              Upload a picture of it, or take one from the library or make one in the Map panel.
-            </p>
-            <div class="actions">
-              <label class="button primary">
-                Upload a picture...
-                <input
-                  type="file"
-                  accept="image/png,image/jpeg,image/gif,image/webp"
-                  aria-label="Upload a map picture"
-                  (change)="onFile($event)"
-                />
-              </label>
-              <button type="button" class="small" (click)="mapPanel.emit()">
-                Library or generate...
-              </button>
-            </div>
-          </div>
-        </li>
-        <li [class.done]="invited()">
-          <span class="step" aria-hidden="true">
-            @if (invited()) {
-              <app-icon name="check" [size]="14" />
-            } @else {
-              2
-            }
-          </span>
-          <div>
-            <strong>Invite the players</strong>
-            <p>
-              @if (invited()) {
-                Players have joined; send the link to anyone still missing.
-              } @else {
-                Send them the link: they join with just a name, no account.
-              }
-            </p>
-            @if (joinCode(); as code) {
+    <div class="above" [style.flex-basis.px]="y()"></div>
+    <section
+      #card
+      class="card floating"
+      role="region"
+      aria-labelledby="getting-started-heading"
+      [style.--x.px]="x()"
+    >
+      <div
+        class="titlebar"
+        title="Drag to move"
+        (pointerdown)="startDrag($event)"
+        (pointermove)="dragTo($event)"
+        (pointerup)="endDrag($event)"
+        (pointercancel)="endDrag($event)"
+      >
+        <h2 id="getting-started-heading">Getting started</h2>
+        <button
+          type="button"
+          class="icon close"
+          aria-label="Close getting started"
+          title="Close: it comes back when the board is opened again"
+          (pointerdown)="$event.stopPropagation()"
+          (click)="closed.emit()"
+        >
+          <app-icon name="close" [size]="16" />
+        </button>
+      </div>
+      <div class="content">
+        <ol>
+          <li>
+            <span class="step" aria-hidden="true">1</span>
+            <div>
+              <strong>Put a map on the board</strong>
+              <p>
+                Upload a picture of it, import it with its walls and doors from Dungeondraft or
+                another map maker (dd2vtt), or take one from the library or make one in the Map
+                panel.
+              </p>
               <div class="actions">
-                <app-copy-button
-                  [text]="inviteLink(code)"
-                  label="Copy invite link"
-                  fieldLabel="Invite link"
+                <label class="button primary">
+                  Upload a picture...
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/gif,image/webp"
+                    aria-label="Upload a map picture"
+                    (change)="onFile($event, pictureChosen)"
+                  />
+                </label>
+                <button
+                  type="button"
+                  class="small"
+                  title="A map in the Universal VTT format: .dd2vtt, .df2vtt, .uvtt, or a zip with one"
+                  (click)="vttFile.click()"
+                >
+                  Import dd2vtt...
+                </button>
+                <input
+                  #vttFile
+                  type="file"
+                  hidden
+                  accept=".dd2vtt,.df2vtt,.uvtt,.zip,application/zip"
+                  aria-label="Universal VTT file"
+                  (change)="onFile($event, vttChosen)"
                 />
+                <button type="button" class="small" (click)="mapPanel.emit()">
+                  Library or generate...
+                </button>
               </div>
-            }
-          </div>
-        </li>
-        <li [class.done]="hasPcs()">
-          <span class="step" aria-hidden="true">
-            @if (hasPcs()) {
-              <app-icon name="check" [size]="14" />
-            } @else {
-              3
-            }
-          </span>
-          <div>
-            <strong>Add their PCs</strong>
-            <p>Give each PC to its player under Controlled by, so they can move it.</p>
-            <div class="actions">
-              <button type="button" class="small" (click)="addPc.emit()">+ PC</button>
             </div>
-          </div>
-        </li>
-      </ol>
-      <p class="more">
-        Scroll to zoom, drag the background to pan, and Ctrl+Z (Cmd+Z on a Mac) undoes.
-        <strong>Help</strong> at the top right explains everything else.
-      </p>
-      <button type="button" class="link" (click)="dismissed.emit()">
-        Got it, don't show this again
-      </button>
+          </li>
+          <li [class.done]="invited()">
+            <span class="step" aria-hidden="true">
+              @if (invited()) {
+                <app-icon name="check" [size]="14" />
+              } @else {
+                2
+              }
+            </span>
+            <div>
+              <strong>Invite the players</strong>
+              <p>
+                @if (invited()) {
+                  Players have joined; send the link to anyone still missing.
+                } @else {
+                  Send them the link: they join with just a name, no account.
+                }
+              </p>
+              @if (joinCode(); as code) {
+                <div class="actions">
+                  <app-copy-button
+                    [text]="inviteLink(code)"
+                    label="Copy invite link"
+                    fieldLabel="Invite link"
+                  />
+                </div>
+              }
+            </div>
+          </li>
+          <li [class.done]="hasPcs()">
+            <span class="step" aria-hidden="true">
+              @if (hasPcs()) {
+                <app-icon name="check" [size]="14" />
+              } @else {
+                3
+              }
+            </span>
+            <div>
+              <strong>Add their PCs</strong>
+              <p>Give each PC to its player under Controlled by, so they can move it.</p>
+              <div class="actions">
+                <button type="button" class="small" (click)="addPc.emit()">+ PC</button>
+              </div>
+            </div>
+          </li>
+        </ol>
+        <p class="more">
+          Scroll to zoom, drag the background to pan, and Ctrl+Z (Cmd+Z on a Mac) undoes.
+          <strong>Help</strong> at the top right explains everything else.
+        </p>
+        <button type="button" class="link" (click)="dismissed.emit()">
+          Got it, don't show this again
+        </button>
+      </div>
     </section>
   `,
   styles: `
     :host {
       position: absolute;
-      top: var(--space-lg);
-      left: var(--space-lg);
+      inset: var(--space-lg);
       z-index: var(--z-board-overlay);
-      width: min(22rem, calc(100% - 2 * var(--space-lg)));
-      max-height: calc(100% - 2 * var(--space-lg));
-      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      pointer-events: none;
+    }
+    /* Shrinks before the card does, so the card is never pushed off the board. */
+    .above {
+      flex: 0 10000 0;
     }
     .card {
+      --width: min(22rem, 100%);
+      flex: 0 1 auto;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      width: var(--width);
+      margin-left: clamp(0px, var(--x), 100% - var(--width));
+      border-radius: var(--radius-lg);
+      pointer-events: auto;
+    }
+    .titlebar {
+      flex: none;
+      display: flex;
+      align-items: center;
+      gap: var(--space-sm);
+      padding: var(--space-sm) var(--space-sm) var(--space-sm) var(--space-lg);
+      background: var(--panel-strong);
+      border-bottom: 1px solid var(--border-strong);
+      border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+      cursor: move;
+      touch-action: none;
+      user-select: none;
+    }
+    .close {
+      flex: none;
+    }
+    .content {
       display: flex;
       flex-direction: column;
       gap: var(--space-sm);
-      padding: var(--space-lg);
-      border-radius: var(--radius-lg);
+      min-height: 0;
+      padding: var(--space-md) var(--space-lg) var(--space-lg);
+      overflow-y: auto;
     }
     h2 {
+      flex: 1;
       margin: 0;
       font-size: var(--text-lg);
     }
@@ -226,21 +316,70 @@ export class GettingStarted {
 
   /** A picture file chosen for the map. */
   readonly pictureChosen = output<File>();
+  /** A Universal VTT file (or a zip with one) chosen to import as the map. */
+  readonly vttChosen = output<File>();
   /** Asks for the Map panel, with the library and the background generator. */
   readonly mapPanel = output<void>();
   /** Asks for the new PC form. */
   readonly addPc = output<void>();
+  /** The X: the card goes away for now. */
+  readonly closed = output<void>();
   /** Got it: the card goes away for good. */
   readonly dismissed = output<void>();
 
   protected readonly inviteLink = inviteLink;
 
-  protected onFile(event: Event): void {
+  /** Where the card was dragged, in pixels from the top left corner of the host. */
+  protected readonly x = signal(0);
+  protected readonly y = signal(0);
+
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly card = viewChild.required<ElementRef<HTMLElement>>('card');
+  /** The pointer dragging the title bar, and where it holds the card; null when the card is not dragged. */
+  private drag: { pointerId: number; x: number; y: number } | null = null;
+
+  protected startDrag(event: PointerEvent): void {
+    if (event.button !== 0 || this.drag) {
+      return;
+    }
+    event.preventDefault();
+    (event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
+    this.stayWhereShown();
+    this.drag = {
+      pointerId: event.pointerId,
+      x: event.clientX - this.x(),
+      y: event.clientY - this.y(),
+    };
+  }
+
+  protected dragTo(event: PointerEvent): void {
+    if (this.drag?.pointerId === event.pointerId) {
+      this.x.set(event.clientX - this.drag.x);
+      this.y.set(Math.max(0, event.clientY - this.drag.y));
+    }
+  }
+
+  protected endDrag(event: PointerEvent): void {
+    if (this.drag?.pointerId === event.pointerId) {
+      this.drag = null;
+      this.stayWhereShown();
+    }
+  }
+
+  /** Takes the place the card has on the screen, which is short of where it was dragged at the board's edges. */
+  private stayWhereShown(): void {
+    const card = this.card().nativeElement.getBoundingClientRect();
+    const area = this.host.getBoundingClientRect();
+    this.x.set(card.left - area.left);
+    this.y.set(card.top - area.top);
+  }
+
+  protected onFile(event: Event, chosen: OutputEmitterRef<File>): void {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
     input.value = '';
     if (file) {
-      this.pictureChosen.emit(file);
+      chosen.emit(file);
     }
   }
 }

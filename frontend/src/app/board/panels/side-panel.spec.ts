@@ -683,6 +683,24 @@ describe('SidePanel getting-started actions', () => {
     expect(shownTitle(root)).toBe(section_Map);
   });
 
+  it('shows the Map section with the question how to import a dd2vtt, once', () => {
+    const { fixture, root } = setup('GM');
+    fixture.componentRef.setInput('map', { id: 'm1', name: 'Town', walls: [], tokens: [] });
+    clickStrip(fixture, root, section_Rules);
+    const asked = () => root.querySelector('app-vtt-import-dialog .file')?.textContent;
+
+    fixture.componentInstance.importMap(new File(['{}'], 'cave.dd2vtt'));
+    fixture.detectChanges();
+    fixture.detectChanges();
+    expect(shownTitle(root)).toBe(section_Map);
+    expect(asked()).toBe('cave.dd2vtt');
+
+    // Taken, so showing the section again does not ask again.
+    clickStrip(fixture, root, section_Rules);
+    clickStrip(fixture, root, section_Map);
+    expect(asked()).toBeUndefined();
+  });
+
   it('opens the new PC form with nothing selected', () => {
     const { fixture, root } = setup('GM');
     const picked: (Token | null)[] = [];
