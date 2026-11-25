@@ -19,6 +19,13 @@ public final class Visibility {
      * straight wall, so it is followed ray by ray.
      */
     private static final double DARKNESS_STEP = Math.toRadians(0.5);
+    /**
+     * How far outside the directions of a wall's ends rays are still tried against it, so that rounding never loses a hit;
+     * far more than it takes.
+     */
+    private static final double BESIDE_WALL = 1e-4;
+    /** A wall nearer the origin than this many board pixels is tried against all rays. */
+    private static final double CLOSE = 1;
     /** Marks a ray that ended inside darkness rather than at a wall. */
     private static final int IN_DARKNESS = -1;
 
@@ -70,7 +77,11 @@ public final class Visibility {
         List<Segment> segments = new ArrayList<>();
         List<Integer> wallIndexes = new ArrayList<>();
         for (int i = 0; i < walls.size(); i++) {
-            Segment clipped = clip(walls.get(i), ox - r, oy - r, ox + r, oy + r);
+            Segment wall = walls.get(i);
+            if (outsideBox(wall, ox - r, oy - r, ox + r, oy + r)) {
+                continue;
+            }
+            Segment clipped = clip(wall, ox - r, oy - r, ox + r, oy + r);
             if (clipped != null) {
                 segments.add(clipped);
                 wallIndexes.add(i);
@@ -112,19 +123,16 @@ public final class Visibility {
         }
         Arrays.sort(angles, 0, n);
 
+        Rays rays = new Rays(ox, oy, angles, n);
+        for (int s = 0; s < segments.size(); s++) {
+            rays.stopAt(segments.get(s), s);
+        }
         double[] polygon = new double[n * 2];
-        int[] hit = new int[n];
+        int[] hit = rays.hit;
         for (int i = 0; i < n; i++) {
-            double dx = Math.cos(angles[i]);
-            double dy = Math.sin(angles[i]);
-            double nearest = Double.POSITIVE_INFINITY;
-            for (int s = 0; s < segments.size(); s++) {
-                double t = rayHit(ox, oy, dx, dy, segments.get(s));
-                if (t < nearest) {
-                    nearest = t;
-                    hit[i] = s;
-                }
-            }
+            double dx = rays.dx[i];
+            double dy = rays.dy[i];
+            double nearest = rays.nearest[i];
             for (int d = 0; d < near.size(); d++) {
                 double t = darknessStop(ox, oy, dx, dy, near.get(d), inside.get(d));
                 if (t < nearest) {
@@ -156,6 +164,86 @@ public final class Visibility {
             glimpses.add(new Glimpse(index, Math.min(a, b), Math.max(a, b)));
         }
         return new Sight(polygon, glimpses);
+    }
+
+    /** The rays from the origin in the order of their angles, and the nearest segment each has run into. */
+    private static final class Rays {
+
+        private final double ox;
+        private final double oy;
+        private final double[] angles;
+        private final int count;
+        private final double[] dx;
+        private final double[] dy;
+        private final double[] nearest;
+        private final int[] hit;
+
+        /** The first {@code count} of the angles are the rays', sorted. */
+        Rays(double ox, double oy, double[] angles, int count) {
+            this.ox = ox;
+            this.oy = oy;
+            this.angles = angles;
+            this.count = count;
+            dx = new double[count];
+            dy = new double[count];
+            nearest = new double[count];
+            hit = new int[count];
+            for (int i = 0; i < count; i++) {
+                dx[i] = Math.cos(angles[i]);
+                dy[i] = Math.sin(angles[i]);
+                nearest[i] = Double.POSITIVE_INFINITY;
+            }
+        }
+
+        /** Ends the rays that run into the segment there, when nothing nearer has ended them. */
+        void stopAt(Segment s, int index) {
+            if (s.distanceTo(ox, oy) < CLOSE) {
+                stop(s, index, 0, count);
+                return;
+            }
+            // Seen from outside it a segment spans less than half a turn, between its ends: no other ray can meet it.
+            double a1 = Math.atan2(s.y1() - oy, s.x1() - ox);
+            double a2 = Math.atan2(s.y2() - oy, s.x2() - ox);
+            double from = Math.min(a1, a2);
+            double to = Math.max(a1, a2);
+            if (to - from > Math.PI) {
+                double start = to;
+                to = from + 2 * Math.PI;
+                from = start;
+            }
+            from -= BESIDE_WALL;
+            to += BESIDE_WALL;
+            // The rays' angles go a little beyond half a turn either way, and the segment's as far as it spans.
+            for (int turn = -1; turn <= 1; turn++) {
+                double shift = turn * 2 * Math.PI;
+                stop(s, index, firstFrom(from + shift), firstFrom(to + shift));
+            }
+        }
+
+        private void stop(Segment s, int index, int from, int to) {
+            for (int i = from; i < to; i++) {
+                double t = rayHit(ox, oy, dx[i], dy[i], s);
+                if (t < nearest[i]) {
+                    nearest[i] = t;
+                    hit[i] = index;
+                }
+            }
+        }
+
+        /** The first ray at the angle or beyond it. */
+        private int firstFrom(double angle) {
+            int low = 0;
+            int high = count;
+            while (low < high) {
+                int middle = (low + high) >>> 1;
+                if (angles[middle] < angle) {
+                    low = middle + 1;
+                } else {
+                    high = middle;
+                }
+            }
+            return low;
+        }
     }
 
     /**
@@ -305,6 +393,12 @@ public final class Visibility {
             return Double.POSITIVE_INFINITY;
         }
         return t;
+    }
+
+    /** Whether the segment lies beyond one of the box's sides, as most do: cheaper to tell than to {@link #clip} it. */
+    private static boolean outsideBox(Segment s, double minX, double minY, double maxX, double maxY) {
+        return s.x1() < minX && s.x2() < minX || s.x1() > maxX && s.x2() > maxX
+                || s.y1() < minY && s.y2() < minY || s.y1() > maxY && s.y2() > maxY;
     }
 
     /** The part of the segment inside the box (Liang-Barsky), or null if none of it is. */

@@ -8,6 +8,18 @@ public record Segment(double x1, double y1, double x2, double y2) {
         return new double[]{x1 + (x2 - x1) * t, y1 + (y2 - y1) * t};
     }
 
+    /** How far the point is from the nearest point of it. */
+    public double distanceTo(double x, double y) {
+        double dx = x2 - x1;
+        double dy = y2 - y1;
+        double lengthSquared = dx * dx + dy * dy;
+        double t = lengthSquared == 0 ? 0
+                : Math.clamp(((x - x1) * dx + (y - y1) * dy) / lengthSquared, 0.0, 1.0);
+        double px = x1 + dx * t - x;
+        double py = y1 + dy * t - y;
+        return Math.sqrt(px * px + py * py);
+    }
+
     /**
      * The stretch of it within the circle, as fractions along it: {@code [from, to]} with 0 at its start and 1 at its
      * end; null if none of it is.

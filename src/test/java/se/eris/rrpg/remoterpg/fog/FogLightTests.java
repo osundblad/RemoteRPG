@@ -184,6 +184,31 @@ class FogLightTests {
         assertThat(sees(10, 10)).isTrue();
     }
 
+    /** The object a PC stands on is left out of what blocks its view, and the other objects are still told apart. */
+    @Test
+    void aPcOnABlockingObjectSeesOutOfIt_andTheOthersStillBlock() {
+        wall(1, 1, 2, 1);
+        for (double x : new double[]{4, 8, 12}) {
+            MapObject pillar = new MapObject(SESSION, MAP, "Pillar", null, x * 70, 10 * 70, 2, 2, 1);
+            pillar.setBlocksVision(true);
+            objects.add(MapObjectDto.from(pillar));
+        }
+        eye(4, 10, 20, 0);
+        lamp(6, 10, 1.5);
+        lamp(10, 10, 1.5);
+        look();
+        assertThat(sees(6, 10)).isTrue();
+        assertThat(sees(8, 10)).as("the pillar the light falls on").isTrue();
+        assertThat(sees(10, 10)).as("lit, but behind that pillar").isFalse();
+        assertThat(sees(12, 10)).as("the pillar behind it").isFalse();
+
+        eyes.clear();
+        eye(10, 10, 20, 0);
+        look();
+        assertThat(sees(12, 10)).as("seen from between the pillars").isTrue();
+        assertThat(sees(4, 10)).isFalse();
+    }
+
     @Test
     void aLightInABlockingObjectShinesOut_andDarknessSwallowsLight() {
         MapObject brazier = new MapObject(SESSION, MAP, "Brazier", null, 10 * 70, 10 * 70, 1, 1, 1);

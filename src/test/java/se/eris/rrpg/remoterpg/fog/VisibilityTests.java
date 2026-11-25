@@ -2,8 +2,12 @@ package se.eris.rrpg.remoterpg.fog;
 
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Random;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -114,6 +118,87 @@ class VisibilityTests {
         Visibility.Sight sight = Visibility.sight(500, 500, 300, walls);
 
         assertThat(seen(sight)).containsExactlyInAnyOrder(0, 1, 2);
+    }
+
+    /** A wall left of the origin spans the direction where angles go from half a turn to minus half a turn. */
+    @Test
+    void aWallAcrossTheDirectionWhereAnglesWrapIsSeenAllAlongIt() {
+        List<Segment> walls = List.of(new Segment(400, 420, 400, 580), new Segment(350, 480, 350, 520));
+        Visibility.Sight sight = Visibility.sight(500, 500, 300, walls);
+
+        assertThat(seen(sight)).containsExactly(0);
+        assertThat(sight.glimpses().stream().mapToDouble(g -> g.to() - g.from()).sum()).isCloseTo(1, within(1e-3));
+    }
+
+    /** A wall right under the origin stops every line of sight, rather than those to one side of it. */
+    @Test
+    void standingExactlyOnAWallNothingIsSeenOnEitherSide() {
+        for (Segment wall : List.of(new Segment(500, 400, 500, 600), new Segment(400, 500, 600, 500))) {
+            FogGrid grid = FogGrid.empty(1000, 1000);
+            grid.addPolygon(Visibility.polygon(500, 500, 300, List.of(wall)), 500, 500, 300);
+
+            assertThat(grid.cardinality()).as("only the cell it stands on").isEqualTo(1);
+        }
+    }
+
+    /**
+     * On maps made at random, with a wall half a pixel from the origin, one straight away from it and one across the
+     * direction where angles wrap: every line of sight ends at the nearest of all walls, trying every one of them.
+     */
+    @ParameterizedTest
+    @ValueSource(longs = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20})
+    void everyLineOfSightEndsAtTheNearestWall(long seed) {
+        Random random = new Random(seed);
+        double ox = 500;
+        double oy = 500;
+        List<Segment> walls = new ArrayList<>(List.of(new Segment(500.5, 490, 500.5, 530),
+                new Segment(500, 400, 500, 300), new Segment(380, 450 + seed, 390, 550)));
+        for (int i = 0; i < 40; i++) {
+            walls.add(new Segment(random.nextDouble() * 1000, random.nextDouble() * 1000, random.nextDouble() * 1000,
+                    random.nextDouble() * 1000));
+        }
+        double[] polygon = Visibility.sight(ox, oy, 300, walls).polygon();
+
+        double box = 300 * 1.5;
+        List<Segment> all = new ArrayList<>(walls);
+        all.add(new Segment(ox - box, oy - box, ox + box, oy - box));
+        all.add(new Segment(ox + box, oy - box, ox + box, oy + box));
+        all.add(new Segment(ox + box, oy + box, ox - box, oy + box));
+        all.add(new Segment(ox - box, oy + box, ox - box, oy - box));
+        int checked = 0;
+        for (int i = 0; i < polygon.length; i += 2) {
+            double dx = polygon[i] - ox;
+            double dy = polygon[i + 1] - oy;
+            double distance = Math.hypot(dx, dy);
+            if (all.stream().noneMatch(wall -> towardsAnEnd(wall, ox, oy, dx, dy))) {
+                double nearest = all.stream().mapToDouble(wall -> distanceAlong(wall, ox, oy, dx / distance, dy / distance))
+                        .min().orElseThrow();
+                assertThat(distance).isCloseTo(nearest, within(0.01));
+                checked++;
+            }
+        }
+        assertThat(checked).isGreaterThan(100);
+    }
+
+    /** Whether the direction is all but straight towards an end of the wall, where rounding decides if the wall is met. */
+    private static boolean towardsAnEnd(Segment wall, double ox, double oy, double dx, double dy) {
+        double direction = Math.atan2(dy, dx);
+        return Math.abs(direction - Math.atan2(wall.y1() - oy, wall.x1() - ox)) < 1e-6
+                || Math.abs(direction - Math.atan2(wall.y2() - oy, wall.x2() - ox)) < 1e-6;
+    }
+
+    /** How far off the wall is in the direction (of length 1), or infinity when it isn't there. */
+    private static double distanceAlong(Segment wall, double ox, double oy, double dx, double dy) {
+        // Turned so that the direction is the x axis.
+        double ax = (wall.x1() - ox) * dx + (wall.y1() - oy) * dy;
+        double ay = (wall.y1() - oy) * dx - (wall.x1() - ox) * dy;
+        double bx = (wall.x2() - ox) * dx + (wall.y2() - oy) * dy;
+        double by = (wall.y2() - oy) * dx - (wall.x2() - ox) * dy;
+        if (ay > 0 == by > 0) {
+            return Double.POSITIVE_INFINITY;
+        }
+        double x = ax + (bx - ax) * ay / (ay - by);
+        return x < 0 ? Double.POSITIVE_INFINITY : x;
     }
 
     /**

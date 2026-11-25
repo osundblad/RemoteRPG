@@ -28,7 +28,7 @@ class FogCalculatorBenchmarkTests {
     private static final int OBJECTS = 500;
     private static final int PCS = 500;
     private static final int VISION = 30;
-    /** About a second on a developer's computer; CI's are slower. */
+    /** About a quarter of a second on a developer's computer; CI's are slower. */
     private static final Duration BUDGET = Duration.ofSeconds(10);
 
     @Test
@@ -68,7 +68,7 @@ class FogCalculatorBenchmarkTests {
         assertThat(sight).isNotEmpty();
     }
 
-    /** A dark map with more lights than any has, on walls at the limit, and a party of PCs. */
+    /** A dark map with more lights than any has, on walls at the limit, and a party of PCs: some 40 ms, less once warm. */
     @Test
     void aDarkMapWithManyLightsIsCalculatedWithinTheBudget() {
         Random random = new Random(42);

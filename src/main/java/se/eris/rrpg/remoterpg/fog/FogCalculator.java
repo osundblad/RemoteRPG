@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Predicate;
 
 import static se.eris.rrpg.remoterpg.domain.BoardGrid.SQUARE;
 
@@ -36,8 +37,11 @@ public final class FogCalculator {
     /** How closely a wall's face is looked at for where it is lit, in pixels. */
     private static final double FACE_STEP = 10;
 
-    /** The walls and objects that block or limit the PCs' view, as the calculation needs them. */
-    private record Scene(List<WallDto> blocking, List<Segment> wallSegments, List<double[]> outlines,
+    /**
+     * The walls and objects that block or limit the PCs' view, as the calculation needs them: {@code all} is what blocks
+     * it from a spot outside every object.
+     */
+    private record Scene(List<WallDto> blocking, List<double[]> outlines, Blockers all,
                          List<Visibility.Darkness> darkness) {
     }
 
@@ -104,7 +108,7 @@ public final class FogCalculator {
                 .filter(o -> o.blocksVision() && !o.darkness()).map(o -> o.outline(SQUARE)).toList();
         List<Visibility.Darkness> darkness = mapObjects.stream().filter(MapObjectDto::darkness)
                 .map(o -> new Visibility.Darkness(o.outline(SQUARE), (double) o.visionLimit() * SQUARE)).toList();
-        return new Scene(blocking, wallSegments, outlines, darkness);
+        return new Scene(blocking, outlines, blockers(wallSegments, outlines, _ -> true), darkness);
     }
 
     /**
@@ -136,11 +140,20 @@ public final class FogCalculator {
 
     /** A PC standing on a blocking object looks out over it. */
     private static Blockers blockers(Scene scene, double x, double y) {
-        List<Segment> blockers = new ArrayList<>(scene.wallSegments());
+        List<double[]> outlines = scene.outlines();
+        if (outlines.stream().noneMatch(outline -> Visibility.contains(outline, x, y))) {
+            return scene.all();
+        }
+        return blockers(scene.all().segments().subList(0, scene.blocking().size()), outlines,
+                outline -> !Visibility.contains(outline, x, y));
+    }
+
+    private static Blockers blockers(List<Segment> wallSegments, List<double[]> outlines, Predicate<double[]> blocks) {
+        List<Segment> blockers = new ArrayList<>(wallSegments);
         List<Integer> blockerObjects = new ArrayList<>();
-        for (int i = 0; i < scene.outlines().size(); i++) {
-            double[] outline = scene.outlines().get(i);
-            if (!Visibility.contains(outline, x, y)) {
+        for (int i = 0; i < outlines.size(); i++) {
+            double[] outline = outlines.get(i);
+            if (blocks.test(outline)) {
                 int corners = outline.length / 2;
                 for (int corner = 0; corner < corners; corner++) {
                     int next = (corner + 1) % corners;
