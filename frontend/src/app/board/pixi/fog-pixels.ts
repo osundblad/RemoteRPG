@@ -10,6 +10,21 @@ export const FOG_COLOR = 0x08080c;
  * {@code clearVisible} the cells seen now are clear (for fog saved before the exact fields of vision existed, which
  * are otherwise cut out of the picture afterwards).
  */
+/** How dark the fog is over each cell, from 0 (clear) to 255, one per cell, row by row; see {@link fogPixels}. */
+export function fogAlphas(
+  fog: Fog,
+  mask: FogMask,
+  isGm: boolean,
+  clearVisible: boolean,
+): Uint8ClampedArray {
+  const pixels = fogPixels(fog, mask, isGm, clearVisible);
+  const alphas = new Uint8ClampedArray(fog.cols * fog.rows);
+  for (let i = 0; i < alphas.length; i++) {
+    alphas[i] = pixels[i * 4 + 3];
+  }
+  return alphas;
+}
+
 export function fogPixels(
   fog: Fog,
   mask: FogMask,

@@ -1,6 +1,6 @@
 import { Sprite } from 'pixi.js';
 import { describe, expect, it, vi } from 'vitest';
-import { renderState } from '../../../testing/pixi-board';
+import { renderState, wall } from '../../../testing/pixi-board';
 import { recordingContext } from '../../../testing/recording-context';
 import { Fog } from '../../core/models';
 import { FogLayer } from './fog-layer';
@@ -111,7 +111,31 @@ describe('FogLayer', () => {
     // Nothing lit at all: the fog has no hole, but it is not drawn as one from before there were fields of vision.
     contexts.length = 0;
     layer.sync(renderState({ fog: { ...fog, litSight: '' } }));
-    expect(contexts.map((c) => c.size)).toEqual(['4x2', '280x140']);
+    // The cells, the fog at board size, and the cells blended softly (but not across walls) drawn on it.
+    expect(contexts.map((c) => c.size)).toEqual(['4x2', '280x140', '140x70']);
     vi.restoreAllMocks();
+  });
+
+  it('draws the fog anew when the walls it stops at change, and not for others', () => {
+    const layer = new FogLayer();
+    const walls = [wall({ id: 'w', x1: 140, y1: 0, x2: 140, y2: 140 })];
+    layer.sync(
+      renderState({
+        fog: { ...fog, sight: sights([105, 35, 70, 3, 70, 0, 140, 0, 140, 70]) },
+        walls,
+      }),
+    );
+    const first = layer.picture!;
+    layer.sync(renderState({ fog: layer.mask!.fog, walls: [{ ...walls[0] }] }));
+    expect(layer.picture).toBe(first);
+    layer.sync(
+      renderState({
+        fog: layer.mask!.fog,
+        walls: [...walls, wall({ id: 'd', kind: 'DOOR', doorOpen: true })],
+      }),
+    );
+    expect(layer.picture).toBe(first);
+    layer.sync(renderState({ fog: layer.mask!.fog, walls: [{ ...walls[0], x2: 210 }] }));
+    expect(layer.picture).not.toBe(first);
   });
 });
