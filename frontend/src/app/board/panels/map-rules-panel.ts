@@ -1,14 +1,17 @@
 import { Component, computed, inject, input, signal } from '@angular/core';
-import { MapInfo, MAX_VISION_RADIUS, Token } from '../../core/models';
+import { MapInfo, MapLight, MAX_VISION_RADIUS, Token } from '../../core/models';
 import { readNumberField } from '../../core/number-field';
 import { BoardActions } from '../../pages/board/board-actions';
 import { ColorPicker } from '../color-picker';
 import { ConfirmDialog } from '../confirm-dialog';
+import { brightness } from '../geometry';
 import { InfoTip } from '../../ui/info-tip';
 import { checkedOf } from '../../ui/dom-events';
 
 /** What a dark map looks like where nothing lights it, until the GM chooses (as the server's default). */
 const DEFAULT_AMBIENT_LIGHT = '#1c1e2c';
+/** How bright it must be for the PCs to see without lights, in percent, until the GM chooses (the same). */
+const DEFAULT_AMBIENT_SIGHT = 25;
 /** Pitch dark, a cave, night, moonlight, dusk and a dim room. */
 const AMBIENT_COLORS = ['#000000', '#141414', '#1c1e2c', '#39456b', '#6b5560', '#8c8478'];
 
@@ -135,6 +138,28 @@ const AMBIENT_COLORS = ['#000000', '#141414', '#1c1e2c', '#39456b', '#6b5560', '
             (colorChange)="changeLight({ ambientLight: $event })"
           />
         </label>
+        <label class="field">
+          <span
+            >Light to see by (%)
+            <app-info-tip
+              tipId="see-by-info"
+              label="About light to see by"
+              text="When the ambient light is at least this bright, the PCs see half their vision without any lights."
+              (click)="$event.preventDefault()"
+          /></span>
+          <input
+            type="number"
+            name="ambientSight"
+            aria-label="Light to see by"
+            aria-describedby="see-by-info"
+            min="0"
+            max="100"
+            step="5"
+            [value]="ambientSight()"
+            (change)="onAmbientSight($event)"
+          />
+        </label>
+        <p class="hint">{{ ambientText() }}</p>
         <label class="field check">
           <input
             type="checkbox"
@@ -251,17 +276,37 @@ export class MapRulesPanel {
   protected readonly defaultAmbient = DEFAULT_AMBIENT_LIGHT;
   protected readonly ambientColors = AMBIENT_COLORS;
 
-  protected changeLight(
-    update: Partial<{ dark: boolean; ambientLight: string; bakedLighting: boolean }>,
-  ): void {
+  protected readonly ambientSight = computed(
+    () => this.map().ambientSight ?? DEFAULT_AMBIENT_SIGHT,
+  );
+  /** How bright the ambient light is, and what the PCs see by it. */
+  protected readonly ambientText = computed(() => {
+    const percent = Math.round(100 * brightness(this.map().ambientLight ?? DEFAULT_AMBIENT_LIGHT));
+    const sees = percent >= this.ambientSight() ? 'half their vision' : 'only by dark sight';
+    return `The ambient light is ${percent}%: without lights the PCs see ${sees}.`;
+  });
+
+  protected changeLight(update: Partial<MapLight>): void {
     const map = this.map();
-    const light = {
+    this.actions.setMapLight({
       dark: map.dark ?? false,
       ambientLight: map.ambientLight ?? DEFAULT_AMBIENT_LIGHT,
+      ambientSight: this.ambientSight(),
       bakedLighting: map.bakedLighting ?? false,
       ...update,
-    };
-    this.actions.setMapLight(light.dark, light.ambientLight, light.bakedLighting);
+    });
+  }
+
+  protected onAmbientSight(event: Event): void {
+    const ambientSight = readNumberField(event.target as HTMLInputElement, {
+      current: this.ambientSight(),
+      min: 0,
+      max: 100,
+      decimals: 0,
+    });
+    if (ambientSight !== null) {
+      this.changeLight({ ambientSight });
+    }
   }
 
   protected readonly checkedOf = checkedOf;

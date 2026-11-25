@@ -233,13 +233,48 @@ describe('MapRulesPanel', () => {
     expect(box('Picture already lit')).toBeNull();
 
     box('Dark map').click();
-    expect(actions.setMapLight).toHaveBeenLastCalledWith(true, '#1c1e2c', false);
+    const light = { dark: true, ambientLight: '#1c1e2c', ambientSight: 25, bakedLighting: false };
+    expect(actions.setMapLight).toHaveBeenLastCalledWith(light);
 
     fixture.componentRef.setInput('map', { ...map(true), dark: true, ambientLight: '#000000' });
     fixture.detectChanges();
     box('Picture already lit').click();
-    expect(actions.setMapLight).toHaveBeenLastCalledWith(true, '#000000', true);
+    expect(actions.setMapLight).toHaveBeenLastCalledWith({
+      ...light,
+      ambientLight: '#000000',
+      bakedLighting: true,
+    });
     pickColor(fixture, colorSwatch(el, 'Ambient light'), '#141414');
-    expect(actions.setMapLight).toHaveBeenLastCalledWith(true, '#141414', false);
+    expect(actions.setMapLight).toHaveBeenLastCalledWith({ ...light, ambientLight: '#141414' });
+  });
+
+  it('says what the PCs see by the ambient light, and sets how bright it must be', () => {
+    const actions = provideBoardActions();
+    const fixture = TestBed.createComponent(MapRulesPanel);
+    const el = fixture.nativeElement as HTMLElement;
+    const show = (ambientLight: string, ambientSight?: number) => {
+      fixture.componentRef.setInput('map', {
+        ...map(true),
+        dark: true,
+        ambientLight,
+        ambientSight,
+      });
+      fixture.detectChanges();
+      return el.textContent;
+    };
+    expect(show('#141414')).toContain('is 8%: without lights the PCs see only by dark sight.');
+    expect(show('#39456b')).toContain('is 27%: without lights the PCs see half their vision.');
+    expect(show('#39456b', 30)).toContain('only by dark sight.');
+
+    const input = el.querySelector('input[name=ambientSight]') as HTMLInputElement;
+    expect(input.value).toBe('30');
+    input.value = '120';
+    input.dispatchEvent(new Event('change'));
+    expect(actions.setMapLight).toHaveBeenLastCalledWith(
+      expect.objectContaining({ ambientLight: '#39456b', ambientSight: 100 }),
+    );
+    input.value = '';
+    input.dispatchEvent(new Event('change'));
+    expect(actions.setMapLight).toHaveBeenCalledTimes(1);
   });
 });

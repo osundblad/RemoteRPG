@@ -439,6 +439,12 @@ export function parseColor(hex: string): { color: number; alpha: number } {
   };
 }
 
+/** How bright a #rrggbb color looks, from 0 (black) to 1 (white), as the server works it out. */
+export function brightness(hex: string): number {
+  const { color } = parseColor(hex);
+  return (0.299 * (color >> 16) + 0.587 * ((color >> 8) & 0xff) + 0.114 * (color & 0xff)) / 255;
+}
+
 /** Two letters to show inside a token. */
 export function initials(label: string): string {
   const words = label.trim().split(/\s+/).filter(Boolean);

@@ -82,6 +82,7 @@ class StoreRoundTripTests {
         map.setDark(true);
         map.setAmbientLight("#000102");
         map.setBakedLighting(true);
+        map.setAmbientSight(40);
         Participant gm = new Participant(id, "GM", Role.GM);
         Participant player = new Participant(id, "Player", Role.PLAYER);
         CampaignState prone = new CampaignState(id, "Prone", "prone", false, true, 0);

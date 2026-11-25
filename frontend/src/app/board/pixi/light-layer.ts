@@ -1,14 +1,18 @@
 import { Container, Sprite, Texture } from 'pixi.js';
 import type { Glow } from '../../core/models';
-import { decodePolygon } from '../fog-mask';
+import { decodePolygon, decodeSights } from '../fog-mask';
 import { parseColor } from '../geometry';
 import type { RenderState } from './board-api';
+import { clipToCircle, tracePolygon } from './sight-paths';
 
 /** Longest side, in texture pixels, of the light's picture: light is soft, so a smaller one than the fog's will do. */
 const MAX_LIGHT_TEXTURE = 2048;
 
 /** The same of the darkness over the pictures over the tokens. */
 const MAX_SHADE_TEXTURE = 1024;
+
+/** How what the PCs see without light looks at the least: dim. */
+const DARK_SIGHT_COLOR = '#646a78';
 
 /** How much of the darkness the game master sees: they must find their way on a pitch dark map. */
 const GM_DARKNESS = 0.5;
@@ -103,6 +107,8 @@ export interface LightScene {
   /** As #rrggbb: what it looks like where nothing shines. */
   ambient: string;
   glows: readonly Glow[];
+  /** What the PCs see without light, as {@link Fog.sight}, shown dim rather than dark. */
+  sight: string;
   /** Whether there are pictures over the tokens, which need a {@link LightLayer.shade}. */
   roofs: boolean;
 }
@@ -115,6 +121,8 @@ function sceneOf(state: RenderState): LightScene {
     height: state.worldHeight,
     ambient: state.isGm ? lightened(state.ambientLight, 1 - GM_DARKNESS) : state.ambientLight,
     glows: state.glows,
+    // The game master sees in the dark anyway.
+    sight: state.isGm ? '' : (state.fog?.sight ?? ''),
     roofs: state.objects.some((o) => o.overheadImageId),
   };
 }
@@ -144,6 +152,9 @@ export function paintLight(ctx: CanvasRenderingContext2D, scene: LightScene, sca
   ctx.translate(-scene.originX, -scene.originY);
   ctx.fillStyle = scene.ambient;
   ctx.fillRect(scene.originX, scene.originY, scene.width, scene.height);
+  ctx.globalCompositeOperation = 'lighten'; // so it is never darker than it was
+  ctx.fillStyle = DARK_SIGHT_COLOR;
+  fillSights(ctx, scene);
   // Two lights on the same spot add up, but never to more than full light.
   ctx.globalCompositeOperation = 'screen';
   paintGlows(ctx, scene, (glow) => glow.color);
@@ -153,10 +164,27 @@ export function paintLight(ctx: CanvasRenderingContext2D, scene: LightScene, sca
 export function paintShade(ctx: CanvasRenderingContext2D, scene: LightScene, scale: number): void {
   ctx.scale(scale, scale);
   ctx.translate(-scene.originX, -scene.originY);
-  ctx.fillStyle = withAlpha('#000000', 1 - brightness(scene.ambient));
+  ctx.fillStyle = withAlpha('#000000', 1 - brightest(scene.ambient));
   ctx.fillRect(scene.originX, scene.originY, scene.width, scene.height);
   ctx.globalCompositeOperation = 'destination-out';
+  const dark = 1 - brightest(scene.ambient);
+  const dim = 1 - brightest(DARK_SIGHT_COLOR);
+  if (dark > dim) {
+    ctx.fillStyle = withAlpha('#ffffff', 1 - dim / dark);
+    fillSights(ctx, scene);
+  }
   paintGlows(ctx, scene, () => '#ffffff');
+}
+
+/** Fills what the PCs see without light: each field of vision, within its circle. */
+function fillSights(ctx: CanvasRenderingContext2D, scene: LightScene): void {
+  for (const sight of decodeSights(scene.sight)) {
+    ctx.save();
+    clipToCircle(ctx, sight);
+    tracePolygon(ctx, sight.polygon);
+    ctx.fill();
+    ctx.restore();
+  }
 }
 
 /** Paints each lamp as far as it shines, fading out, in the color given. */
@@ -166,13 +194,8 @@ function paintGlows(
   color: (glow: Glow) => string,
 ): void {
   for (const glow of scene.glows) {
-    const polygon = decodePolygon(glow.polygon);
     ctx.save();
-    ctx.beginPath();
-    for (let i = 0; i + 1 < polygon.length; i += 2) {
-      ctx.lineTo(polygon[i], polygon[i + 1]);
-    }
-    ctx.closePath();
+    tracePolygon(ctx, decodePolygon(glow.polygon));
     ctx.clip();
     const fade = ctx.createRadialGradient(glow.x, glow.y, 0, glow.x, glow.y, glow.radius);
     for (const [at, strength] of FADE) {
@@ -194,7 +217,7 @@ const FADE: readonly (readonly [number, number])[] = [
 ];
 
 /** How bright a color is at its brightest channel, from 0 to 1. */
-function brightness(color: string): number {
+function brightest(color: string): number {
   const { color: rgb } = parseColor(color);
   return Math.max(rgb >> 16, (rgb >> 8) & 0xff, rgb & 0xff) / 255;
 }

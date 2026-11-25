@@ -29,6 +29,7 @@ import {
   UpdateObjectCommand,
   Light,
   MapExportOptions,
+  MapLight,
   VttImported,
   VttImportOptions,
 } from '../../core/models';
@@ -180,9 +181,9 @@ export class BoardActions {
     this.mapCommands.updateFogSettings(fogEnabled, autoRecalculateFog);
   }
 
-  /** Whether the shown map is dark, and how it looks then. */
-  setMapLight(dark: boolean, ambientLight: string, bakedLighting: boolean): void {
-    this.mapCommands.setMapLight(dark, ambientLight, bakedLighting);
+  /** Whether the shown map is dark, and how it looks and what the PCs see then. */
+  setMapLight(light: MapLight): void {
+    this.mapCommands.setMapLight(light);
   }
 
   /** The vision, in squares, PCs on the shown map get when their vision is activated. */

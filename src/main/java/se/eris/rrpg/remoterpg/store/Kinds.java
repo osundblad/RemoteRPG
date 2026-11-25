@@ -134,7 +134,7 @@ public final class Kinds {
                         npc == null ? null : npc.getWidth(), npc == null ? null : npc.getHeight(),
                         object == null ? null : object.getX(), object == null ? null : object.getY(),
                         object == null ? null : object.getWidth(), object == null ? null : object.getHeight(),
-                        m.isDark(), m.getAmbientLight(), m.isBakedLighting(), micros(m.getCreatedAt())));
+                        m.isDark(), m.getAmbientLight(), m.getAmbientSight(), m.isBakedLighting(), micros(m.getCreatedAt())));
             },
             stored -> {
                 GameMapRow row = (GameMapRow) stored.row();
@@ -169,6 +169,7 @@ public final class Kinds {
                         row.objectAreaHeight()));
                 m.setDark(row.dark());
                 m.setAmbientLight(row.ambientLight());
+                m.setAmbientSight(row.ambientSight());
                 m.setBakedLighting(row.bakedLighting());
                 m.setCreatedAt(row.createdAt());
                 return m;

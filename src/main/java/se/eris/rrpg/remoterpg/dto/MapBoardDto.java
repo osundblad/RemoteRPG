@@ -12,7 +12,7 @@ public record MapBoardDto(UUID id, String name, UUID mapImageId, boolean fogEnab
                           String backgroundColor, int defaultVisionRadius, int sortOrder,
                           boolean turnsEnabled, int turn, boolean statesEnabled, boolean stateTurnsGmOnly,
                           AreaDto pcArea, AreaDto npcArea, AreaDto objectArea,
-                          boolean dark, String ambientLight, boolean bakedLighting,
+                          boolean dark, String ambientLight, int ambientSight, boolean bakedLighting,
                           List<TokenDto> tokens, List<StrokeDto> strokes, List<WallDto> walls,
                           List<NoteDto> notes, List<MapObjectDto> objects, FogDto fog, List<GlowDto> glows) {
 }

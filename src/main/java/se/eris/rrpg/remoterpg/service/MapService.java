@@ -208,9 +208,19 @@ public class MapService {
         map.setDark(cmd.dark());
         map.setAmbientLight(ambientLight(cmd.ambientLight()));
         map.setBakedLighting(cmd.bakedLighting());
+        if (cmd.ambientSight() != null) {
+            map.setAmbientSight(ambientSight(cmd.ambientSight()));
+        }
         lights.changed(mapId);
         fog.autoRecalculate(mapId);
         return BoardEvent.mapUpdated(MapDto.from(map));
+    }
+
+    static int ambientSight(int percent) {
+        if (percent < 0 || percent > 100) {
+            throw Errors.badRequest("The light to see by must be between 0 and 100%");
+        }
+        return percent;
     }
 
     static String ambientLight(String color) {

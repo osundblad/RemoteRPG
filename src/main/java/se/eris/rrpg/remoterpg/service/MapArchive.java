@@ -172,7 +172,8 @@ class MapArchive {
                 AreaDto.from(map.getObjectArea()),
                 map.isDark(),
                 map.getAmbientLight(),
-                map.isBakedLighting());
+                map.isBakedLighting(),
+                map.getAmbientSight());
     }
 
     /** Writes the pictures' files to the archive, one at a time, so a large campaign is never in memory all at once. */
@@ -316,6 +317,8 @@ class MapArchive {
         map.setAmbientLight(entry.ambientLight() == null ? GameMap.DEFAULT_AMBIENT_LIGHT
                 : MapService.ambientLight(entry.ambientLight()));
         map.setBakedLighting(Boolean.TRUE.equals(entry.bakedLighting()));
+        map.setAmbientSight(entry.ambientSight() == null ? GameMap.DEFAULT_AMBIENT_SIGHT
+                : MapService.ambientSight(entry.ambientSight()));
         map.setFogEnabled(entry.fogEnabled());
         map.setAutoRecalculateFog(entry.autoRecalculateFog());
         map.setDefaultVisionRadius(defaultVision);

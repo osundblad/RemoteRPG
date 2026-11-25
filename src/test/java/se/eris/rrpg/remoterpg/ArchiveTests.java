@@ -977,7 +977,7 @@ class ArchiveTests {
                 map.originX(), map.originY(), map.worldWidth(), map.worldHeight(), map.showGrid(), map.gridColor(),
                 map.imageScale(), map.imageOffsetX(), map.imageOffsetY(), map.gridOpacity(), map.backgroundColor(),
                 map.defaultVisionRadius(), 0, map.turnsEnabled(), map.turn(), map.statesEnabled(), map.stateTurnsGmOnly(),
-                map.pcArea(), map.npcArea(), map.objectArea(), map.dark(), map.ambientLight(), map.bakedLighting(),
+                map.pcArea(), map.npcArea(), map.objectArea(), map.dark(), map.ambientLight(), map.ambientSight(), map.bakedLighting(),
                 List.of(), List.of(),
                 List.of(), List.of(), List.of(), map.fog(), List.of());
         return new MapContent(settings,

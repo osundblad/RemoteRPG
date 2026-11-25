@@ -714,6 +714,7 @@ public class SessionService {
                 AreaDto.from(map.getObjectArea()),
                 map.isDark(),
                 map.getAmbientLight(),
+                map.getAmbientSight(),
                 map.isBakedLighting(),
                 tokenCache.onMap(map.getSessionId(), mapId).stream()
                         .filter(t -> seesAll || known.tokenVisible(t.type(), t.revealed(), t.x(), t.y()))

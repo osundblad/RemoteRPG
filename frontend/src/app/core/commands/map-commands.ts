@@ -2,7 +2,14 @@ import { inject, Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { ApiService } from '../api.service';
 import { withMapOrder } from '../board-state';
-import { BoardGrowth, PlacementArea, VttDocument, VttImported, VttImportOptions } from '../models';
+import {
+  BoardGrowth,
+  MapLight,
+  PlacementArea,
+  VttDocument,
+  VttImported,
+  VttImportOptions,
+} from '../models';
 import { BoardStore } from '../board.store';
 import { CampaignImages } from './campaign-images';
 
@@ -50,9 +57,9 @@ export class MapCommands {
     this.store.sendToMap('default-vision', { visionRadius });
   }
 
-  /** Sets whether the shown map is dark, and how it looks then, for everybody. */
-  setMapLight(dark: boolean, ambientLight: string, bakedLighting: boolean): void {
-    this.store.sendToMap('light', { dark, ambientLight, bakedLighting });
+  /** Sets whether the shown map is dark, and how it looks and what the PCs see then. */
+  setMapLight(light: MapLight): void {
+    this.store.sendToMap('light', light);
   }
 
   /** Shows or hides the grid over the shown map, for everybody. */

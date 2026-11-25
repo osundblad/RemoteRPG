@@ -175,7 +175,7 @@ class MapFileTests {
                 true, false, null, null, null, null, canopy, true, new Light(4, "#ffcc88", 0.5, true, true)));
         tokens.setLight(gm, sessionId, mapId, new SetTokenLightCommand(hero, new Light(6, "#ffffff", 1, true, false)));
         tokens.setVision(gm, sessionId, mapId, new SetVisionCommand(hero, 6, 2));
-        maps.setLight(gm, sessionId, mapId, new LightSettings(true, "#010203", false));
+        maps.setLight(gm, sessionId, mapId, new LightSettings(true, "#010203", false, 40));
         maps.updateFogSettings(gm, sessionId, mapId, new FogSettings(true, false));
         wallCommands.recalculateFog(gm, sessionId, mapId);
         maps.setRevealed(gm, sessionId, mapId, new RevealMapCommand(true));

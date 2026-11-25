@@ -306,6 +306,43 @@ class LightTests {
         assertThat(playerTokens()).contains(guard);
     }
 
+    @ParameterizedTest
+    @CsvSource({"'#000000',25,false", "'#39456b',25,true", "'#39456b',30,false", "'#ffffff',100,true", "'#000000',0,true"})
+    void inEnoughAmbientLightAPcSeesHalfItsVisionWithoutLights(String ambient, int from, boolean sees) {
+        pc(2, 5, 9);
+        UUID within = npc(6, 5);
+        UUID beyond = npc(9, 5);
+        foggy();
+        maps.setLight(gm, sessionId, mapId, new LightSettings(true, ambient, false, from));
+
+        assertThat(playerTokens().contains(within)).isEqualTo(sees);
+        assertThat(playerTokens()).doesNotContain(beyond);
+        String preview = sessions.previewMap(gm, sessionId, mapId, 20 * 70, 15 * 70).fog().visible();
+        assertThat(preview.equals(map(player).fog().visible())).as("the preview PC sees no more").isEqualTo(!sees);
+    }
+
+    @Test
+    void darkSightThatReachesFurtherThanTheAmbientLightCounts() {
+        UUID pc = pc(2, 5, 9);
+        tokens.setVision(gm, sessionId, mapId, new SetVisionCommand(pc, 9, 8));
+        UUID beyond = npc(9, 5);
+        foggy();
+        maps.setLight(gm, sessionId, mapId, new LightSettings(true, "#ffffff", false, 25));
+
+        assertThat(playerTokens()).contains(beyond);
+    }
+
+    @Test
+    void theLightToSeeByIsKeptWhenLeftOut_andIsAPercentage() {
+        maps.setLight(gm, sessionId, mapId, new LightSettings(true, "#000000", false, 60));
+        maps.setLight(gm, sessionId, mapId, new LightSettings(true, "#010101", false));
+        assertThat(map(gm).ambientSight()).isEqualTo(60);
+        for (int wrong : new int[]{-1, 101}) {
+            assertThatThrownBy(() -> maps.setLight(gm, sessionId, mapId,
+                    new LightSettings(true, "#000000", false, wrong))).hasMessageContaining("light to see by");
+        }
+    }
+
     @Test
     void thePreviewPcSeesWhatIsLit_andNothingIsKept() {
         lamp(9, 5, TORCH);
@@ -403,6 +440,7 @@ class LightTests {
                 copy.sessionId()).maps().getFirst();
         assertThat(map.dark()).isTrue();
         assertThat(map.ambientLight()).isEqualTo("#000000");
+        assertThat(map.ambientSight()).isEqualTo(25);
         assertThat(map.objects()).singleElement().extracting(MapObjectDto::light).isEqualTo(TORCH);
         assertThat(map.tokens()).singleElement().satisfies(token -> {
             assertThat(token.light()).isEqualTo(TORCH);

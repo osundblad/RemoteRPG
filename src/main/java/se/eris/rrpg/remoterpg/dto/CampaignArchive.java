@@ -208,8 +208,8 @@ public record CampaignArchive(
      * {@code statesEnabled} is missing from archives made before PC/NPC states; those maps have them off.
      * {@code stateTurnsGmOnly} is missing from archives made before it was an option; those maps show the turns left
      * to the GM only. A null placement area ({@code pcArea}, {@code npcArea}, {@code objectArea}) is the default one;
-     * they are missing from archives made before maps had them. {@code dark}, {@code ambientLight} and
-     * {@code bakedLighting} are missing from archives made before light; those maps are not dark.
+     * they are missing from archives made before maps had them. {@code dark}, {@code ambientLight},
+     * {@code bakedLighting} and {@code ambientSight} are missing from archives made before light; those maps are not dark.
      */
     public record MapEntry(
             UUID id,
@@ -247,7 +247,8 @@ public record CampaignArchive(
             AreaDto objectArea,
             Boolean dark,
             String ambientLight,
-            Boolean bakedLighting) {
+            Boolean bakedLighting,
+            Integer ambientSight) {
 
         /** The map with these tokens, hidden, and without what the PCs have seen and done on it. */
         public MapEntry fresh(List<TokenEntry> tokens) {
@@ -255,7 +256,7 @@ public record CampaignArchive(
                     imageOffsetX, imageOffsetY, gridOpacity, gridColor, fogEnabled, autoRecalculateFog, false, sortOrder,
                     createdAt, tokens, walls, strokes, notes, null, objects, backgroundColor, defaultVisionRadius,
                     turnsEnabled, null, statesEnabled, stateTurnsGmOnly, pcArea, npcArea, objectArea, dark,
-                    ambientLight, bakedLighting);
+                    ambientLight, bakedLighting, ambientSight);
         }
     }
 

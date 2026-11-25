@@ -21,6 +21,7 @@ public class GameMap {
     public static final String DEFAULT_BACKGROUND_COLOR = "#2b2d36";
     public static final int DEFAULT_VISION_RADIUS = 6;
     public static final String DEFAULT_AMBIENT_LIGHT = "#1c1e2c";
+    public static final int DEFAULT_AMBIENT_SIGHT = 25;
 
     private UUID id;
 
@@ -79,6 +80,9 @@ public class GameMap {
     /** What a dark map looks like where nothing lights it, as {@code #rrggbb}: black for pitch dark, white for day. */
     private String ambientLight = DEFAULT_AMBIENT_LIGHT;
 
+    /** How bright the ambient light must be, in percent, for the PCs to see some way without lights. */
+    private int ambientSight = DEFAULT_AMBIENT_SIGHT;
+
     /** The picture has its lights and shadows painted in, so none are drawn over it; light still decides what is seen. */
     private boolean bakedLighting;
 
@@ -117,5 +121,19 @@ public class GameMap {
         this.sortOrder = sortOrder;
         this.revealed = revealed;
         this.createdAt = Instant.now();
+    }
+
+    /** How bright a {@code #rrggbb} color looks, from 0 (black) to 1 (white). */
+    public static double brightness(String color) {
+        int rgb = Integer.parseInt(color.substring(1), 16);
+        return (0.299 * (rgb >> 16) + 0.587 * (rgb >> 8 & 0xff) + 0.114 * (rgb & 0xff)) / 255;
+    }
+
+    /**
+     * How far, in squares, a PC seeing {@code vision} squares sees what nothing lights on this map when it is dark: half
+     * its vision when the ambient light is bright enough, else nothing.
+     */
+    public int ambientVision(int vision) {
+        return Math.round(100 * brightness(ambientLight)) >= ambientSight ? (vision + 1) / 2 : 0;
     }
 }

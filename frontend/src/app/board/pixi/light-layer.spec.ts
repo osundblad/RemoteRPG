@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mapObject, renderState } from '../../../testing/pixi-board';
 import { recordingContext } from '../../../testing/recording-context';
-import { Glow } from '../../core/models';
+import { Fog, Glow } from '../../core/models';
 import { lightened, LightLayer, LightScene, paintLight, paintShade } from './light-layer';
 
 /** The corners as the server sends them: 32-bit floats. */
@@ -27,7 +27,19 @@ const scene: LightScene = {
   height: 350,
   ambient: '#101010',
   glows: [torch],
+  sight: '',
   roofs: false,
+};
+
+const blankFog: Fog = {
+  originX: 0,
+  originY: 0,
+  cellSize: 70,
+  cols: 1,
+  rows: 1,
+  visible: '',
+  explored: '',
+  sight: '',
 };
 
 describe('LightLayer', () => {
@@ -75,7 +87,7 @@ describe('LightLayer', () => {
       [-70, 0, 700, 350],
       [30, 130, 140, 140],
     ]);
-    expect(of('set globalCompositeOperation')).toEqual([['screen']]);
+    expect(of('set globalCompositeOperation')).toEqual([['lighten'], ['screen']]);
     expect(of('lineTo')).toEqual([
       [30, 130],
       [170, 130],
@@ -83,7 +95,7 @@ describe('LightLayer', () => {
     ]);
     expect(of('clip')).toHaveLength(1);
     expect(of('createRadialGradient')).toEqual([[100, 200, 0, 100, 200, 70]]);
-    const { stops } = of('set fillStyle')[1][0] as { stops: [number, string][] };
+    const { stops } = of('set fillStyle').at(-1)![0] as { stops: [number, string][] };
     expect(stops[0]).toEqual([0, '#ffcc8880']);
     expect(stops.at(-1)).toEqual([1, '#ffcc8800']);
   });
@@ -109,8 +121,43 @@ describe('LightLayer', () => {
     const of = (name: string) => calls.filter((c) => c.name === name).map((c) => c.args);
     expect(of('set fillStyle')[0]).toEqual(['#0000007f']);
     expect(of('set globalCompositeOperation')).toEqual([['destination-out']]);
-    const { stops } = of('set fillStyle')[1][0] as { stops: [number, string][] };
+    const { stops } = of('set fillStyle').at(-1)![0] as { stops: [number, string][] };
     expect(stops[0]).toEqual([0, '#ffffff80']);
+  });
+
+  it('shows what the PCs see without light dim rather than dark, on the ground and on roofs', () => {
+    const sight = polygon(100, 100, 50, 3, 60, 60, 140, 60, 140, 140); // x, y, radius, corners
+    const calls = (paint: typeof paintLight, ambient: string) => {
+      const recorded = recordingContext(1, 1);
+      paint(recorded.ctx, { ...scene, glows: [], ambient, sight }, 1);
+      return recorded.calls;
+    };
+    const ground = calls(paintLight, '#000000');
+    expect(ground.filter((c) => c.name === 'set fillStyle').at(-1)!.args).toEqual(['#646a78']);
+    expect(ground.filter((c) => c.name === 'arc')[0].args.slice(0, 3)).toEqual([100, 100, 50]);
+    expect(ground.filter((c) => c.name === 'fill')).toHaveLength(1);
+
+    expect(calls(paintShade, '#000000').filter((c) => c.name === 'fill')).toHaveLength(1);
+    // Brighter than that already: nothing to lighten.
+    expect(calls(paintShade, '#ffffff').filter((c) => c.name === 'fill')).toHaveLength(0);
+  });
+
+  it('draws the light again for the players when what they see without light changes', () => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(
+      () => recordingContext(1, 1).ctx as never,
+    );
+    const glows = [torch];
+    const seeing = (sight: string) => ({ ...blankFog, sight });
+    const drawsAgain = (isGm: boolean) => {
+      const layer = new LightLayer();
+      const state = { dark: true, isGm, glows };
+      layer.sync(renderState({ ...state, fog: seeing('') }));
+      const first = layer.picture;
+      layer.sync(renderState({ ...state, fog: seeing(polygon(1, 1, 5, 0)) }));
+      return layer.picture !== first;
+    };
+    expect(drawsAgain(false)).toBe(true);
+    expect(drawsAgain(true)).toBe(false);
   });
 
   it('lets the GM see in the dark', () => {

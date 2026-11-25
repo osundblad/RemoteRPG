@@ -597,7 +597,11 @@ light are only drawn.
   as far as the PC's vision reaches.
 - **Carried lights and dark sight:** on a dark map the PC/NPC editor (the pencil) has **Carries a light**, for the GM and for the player
   controlling the PC, and for PCs **Dark sight (squares)**, for the GM: how far of its vision it sees without light.
-- **Ambient light** is what the map looks like where nothing lights it. The GM sees through half of the darkness.
+- **Ambient light** is what the map looks like where nothing lights it. When it is at least as bright as **Light to see
+  by (%)**, as under the moon, the PCs see half their vision without any lights; in darker places they see only what is
+  lit, and by dark sight. The line below says how bright it is. At 0% they always see that far. The GM sees through half of
+  the darkness.
+- What is seen without light is shown dim. As always, the players see what any of the PCs sees.
 - **Picture already lit** is for pictures with light and shadow painted in: none is drawn over them, but light still
   decides what the PCs see.
 

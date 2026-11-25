@@ -22,6 +22,14 @@ export interface VttImportOptions {
   keepLights: boolean;
 }
 
+/** Whether a map is dark, and how it looks and what the PCs see then (see {@link MapInfo}). */
+export interface MapLight {
+  dark: boolean;
+  ambientLight: string;
+  ambientSight: number;
+  bakedLighting: boolean;
+}
+
 /** A file a map is exported as: RemoteRPG's own, or Universal VTT (dd2vtt). */
 export type MapFileFormat = 'rrpg' | 'vtt';
 

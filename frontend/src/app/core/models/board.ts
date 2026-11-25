@@ -248,6 +248,8 @@ export interface MapInfo {
   dark?: boolean;
   /** What a dark map looks like where nothing lights it, as #rrggbb. */
   ambientLight?: string;
+  /** How bright the ambient light must be, in percent, for the PCs to see some way without lights. */
+  ambientSight?: number;
   /** The picture has its light painted in, so none is drawn over it. */
   bakedLighting?: boolean;
   /** The place of the map's tab, lowest leftmost. */

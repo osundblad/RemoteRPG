@@ -32,7 +32,7 @@ public final class Rows {
                              Integer pcAreaX, Integer pcAreaY, Integer pcAreaWidth, Integer pcAreaHeight,
                              Integer npcAreaX, Integer npcAreaY, Integer npcAreaWidth, Integer npcAreaHeight,
                              Integer objectAreaX, Integer objectAreaY, Integer objectAreaWidth,
-                             Integer objectAreaHeight, boolean dark, String ambientLight,
+                             Integer objectAreaHeight, boolean dark, String ambientLight, int ambientSight,
                              boolean bakedLighting, Instant createdAt) {
     }
 

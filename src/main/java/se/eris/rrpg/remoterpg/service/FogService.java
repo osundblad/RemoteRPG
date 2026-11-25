@@ -360,7 +360,8 @@ public class FogService {
         seenWalls.retain(board.walls().stream().map(WallDto::id).collect(Collectors.toSet())); // forget deleted walls
         List<FogCalculator.Eye> eyes = board.tokens().stream()
                 .filter(token -> token.type() == TokenType.PC && token.visionRadius() > 0)
-                .map(token -> new FogCalculator.Eye(token.x(), token.y(), token.visionRadius(), token.darkSight()))
+                .map(token -> new FogCalculator.Eye(token.x(), token.y(), token.visionRadius(),
+                        Math.max(token.darkSight(), map.ambientVision(token.visionRadius()))))
                 .toList();
         FogCalculator.Seen seen = FogCalculator.see(board.walls(), board.objects(), eyes,
                 map.isDark() ? lamps(board.objects(), board.tokens()) : null, visible, seenWalls);
@@ -404,9 +405,10 @@ public class FogService {
         FogGrid explored = base.explored().copy();
         SeenWalls seenWalls = SeenWalls.fromBytes(base.seenWalls().toBytes());
         List<MapObjectDto> mapObjects = caches.objects().onMap(sessionId, mapId);
-        boolean dark = maps.findById(mapId).map(GameMap::isDark).orElse(false);
+        GameMap map = maps.findById(mapId).orElse(null);
+        boolean dark = map != null && map.isDark();
         FogCalculator.Seen added = FogCalculator.see(caches.walls().onMap(sessionId, mapId), mapObjects,
-                List.of(new FogCalculator.Eye(x, y, radius)),
+                List.of(new FogCalculator.Eye(x, y, radius, dark ? map.ambientVision(radius) : 0)),
                 dark ? lamps(mapObjects, tokenCache.onMap(sessionId, mapId)) : null, visible, seenWalls);
         explored.or(visible);
         return new FogContext(true, visible, explored, seenWalls, followed(base.sight(), added.sight()),

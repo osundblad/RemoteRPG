@@ -69,7 +69,7 @@ final class VttLights {
     static void setLight(GameMap map, VttFile file) {
         VttFile.Environment environment = file.environment();
         String ambient = environment == null ? null : color(environment.ambientLight(), null);
-        map.setDark(ambient != null && !lamps(file).isEmpty() && brightness(ambient) < 0.5);
+        map.setDark(ambient != null && !lamps(file).isEmpty() && GameMap.brightness(ambient) < 0.5);
         if (ambient != null) {
             map.setAmbientLight(ambient);
         }
@@ -80,11 +80,5 @@ final class VttLights {
     private static String color(String argb, String missing) {
         Matcher hex = HEX.matcher(argb == null ? "" : argb.strip());
         return hex.matches() ? "#" + hex.group(1).toLowerCase(Locale.ROOT) : missing;
-    }
-
-    /** From 0 (black) to 1 (white), as bright as it looks. */
-    private static double brightness(String color) {
-        int rgb = Integer.parseInt(color.substring(1), 16);
-        return (0.299 * (rgb >> 16) + 0.587 * (rgb >> 8 & 0xff) + 0.114 * (rgb & 0xff)) / 255;
     }
 }

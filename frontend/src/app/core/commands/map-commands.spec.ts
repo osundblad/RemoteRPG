@@ -49,9 +49,10 @@ describe('MapCommands', () => {
       objectArea: null,
     };
 
+    const light = { dark: true, ambientLight: '#101010', ambientSight: 30, bakedLighting: false };
     maps.updateFogSettings(true, false);
     maps.setDefaultVision(6);
-    maps.setMapLight(true, '#101010', false);
+    maps.setMapLight(light);
     maps.setGridVisible(false);
     maps.setGridColor('#ffffff');
     maps.setBackgroundColor('#2b2d36');
@@ -63,7 +64,7 @@ describe('MapCommands', () => {
       { destination: 'map/m1/default-vision', body: { visionRadius: 6 } },
       {
         destination: 'map/m1/light',
-        body: { dark: true, ambientLight: '#101010', bakedLighting: false },
+        body: light,
       },
       { destination: 'map/m1/grid', body: { visible: false } },
       { destination: 'map/m1/grid-color', body: { color: '#ffffff' } },

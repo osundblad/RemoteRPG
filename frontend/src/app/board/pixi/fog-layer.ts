@@ -1,8 +1,9 @@
 import { Container, Sprite, Texture } from 'pixi.js';
 import type { Fog } from '../../core/models';
-import { decodeSights, FogMask, Sight } from '../fog-mask';
+import { decodeSights, FogMask } from '../fog-mask';
 import type { RenderState } from './board-api';
 import { fogPixels, litPixels } from './fog-pixels';
+import { clipToCircle, tracePolygon } from './sight-paths';
 
 /** Longest side, in texture pixels, of the fog picture with the sharp fields of vision cut out. */
 const MAX_FOG_TEXTURE = 2048;
@@ -122,20 +123,6 @@ export class FogLayer {
     this.fogSprite?.destroy({ texture: true, textureSource: true });
     this.fogSprite = null;
   }
-}
-
-function clipToCircle(ctx: CanvasRenderingContext2D, sight: Sight): void {
-  ctx.beginPath();
-  ctx.arc(sight.x, sight.y, sight.radius, 0, Math.PI * 2);
-  ctx.clip();
-}
-
-function tracePolygon(ctx: CanvasRenderingContext2D, polygon: Float32Array): void {
-  ctx.beginPath();
-  for (let i = 0; i + 1 < polygon.length; i += 2) {
-    ctx.lineTo(polygon[i], polygon[i + 1]);
-  }
-  ctx.closePath();
 }
 
 /** The visible cells and those next to one, opaque on a picture with a pixel per cell; null without a canvas. */
