@@ -5,6 +5,8 @@ import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.jdbc.datasource.DelegatingDataSource;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.test.context.DynamicPropertyRegistrar;
 
 import javax.sql.DataSource;
 import java.lang.reflect.InvocationTargetException;
@@ -26,6 +28,12 @@ public class CountedSql {
     @Bean
     static Counter sqlCounter() {
         return new Counter();
+    }
+
+    /** Spring Session deletes the expired sessions at every full minute, which would be counted as a test's doing. */
+    @Bean
+    static DynamicPropertyRegistrar noSessionCleanup() {
+        return registry -> registry.add("spring.session.jdbc.cleanup-cron", () -> Scheduled.CRON_DISABLED);
     }
 
     @Bean

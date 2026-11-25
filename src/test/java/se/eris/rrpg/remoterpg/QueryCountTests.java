@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.session.jdbc.JdbcIndexedSessionRepository;
 import org.springframework.transaction.support.TransactionTemplate;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.Token;
@@ -44,6 +45,8 @@ class QueryCountTests {
     CountedSql.Counter sql;
     @Autowired
     TransactionTemplate transaction;
+    @Autowired
+    JdbcIndexedSessionRepository httpSessions;
 
     UUID sessionId;
     UUID mapId;
@@ -59,6 +62,12 @@ class QueryCountTests {
             tokenCommands.addToken(gm, sessionId, mapId,
                     new AddTokenCommand(TokenType.NPC, "Goblin " + i, null, 10 * i, 10, "#00ff00", null, null));
         }
+    }
+
+    /** It would run at every full minute, and what it does be counted as the test's. */
+    @Test
+    void theCleanupOfExpiredSessionsIsOffWhereSqlIsCounted() {
+        assertThat(httpSessions).extracting("taskScheduler").isNull();
     }
 
     @Test
