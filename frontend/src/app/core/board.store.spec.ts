@@ -93,6 +93,7 @@ function setup(board: () => Observable<BoardSnapshot>, me: SessionInfo = gm) {
   };
   const event = (e: Partial<BoardEvent>) =>
     handlers.onEvent(e as BoardEvent, me.role === 'GM' ? 'gm' : 'players');
+  const playersEvent = (e: Partial<BoardEvent>) => handlers.onEvent(e as BoardEvent, 'players');
   /** The server rejected a command, e.g. a move the viewer may not make. */
   const error = (message: string) => handlers.onError({ status: 400, message });
   return {
@@ -101,6 +102,7 @@ function setup(board: () => Observable<BoardSnapshot>, me: SessionInfo = gm) {
     socket,
     connected,
     event,
+    playersEvent,
     error,
     campaignCommands: TestBed.inject(CampaignCommands),
     drawingCommands: TestBed.inject(DrawingCommands),
@@ -158,6 +160,130 @@ describe('BoardStore', () => {
         expect.objectContaining({ notation: 'd20', preview: false }),
         expect.objectContaining({ notation: 'd6', preview: true }),
       ]);
+    });
+  });
+
+  describe('the map shown in the player view', () => {
+    const playersBoard = (revealed: boolean, ...ids: string[]) => ({
+      ...snapshot(...ids),
+      maps: snapshot(...ids).maps.map((m) => (m.id === 'm2' ? { ...m, revealed } : m)),
+    });
+
+    /** The GM on the hidden map m2, gone to the player view. */
+    async function onHiddenMap() {
+      const made = setup(() => of(playersBoard(false, 'm1', 'm2')));
+      await made.connected();
+      made.store.selectMap('m2');
+      made.store.setViewAsPlayers(true);
+      await Promise.resolve();
+      made.api.board.mockClear();
+      const changed = async (e: Partial<BoardEvent>) => {
+        made.event(e);
+        await vi.advanceTimersByTimeAsync(200);
+      };
+      return { ...made, changed };
+    }
+
+    it('is the one the GM was on, asked for also when it is hidden, and the same back in the GM view', async () => {
+      const { store, api, connected } = setup(() => of(playersBoard(false, 'm1', 'm2')));
+      await connected();
+      store.selectMap('m2');
+
+      store.setViewAsPlayers(true);
+      await Promise.resolve();
+      expect(api.board).toHaveBeenLastCalledWith('s1', true, 'm2');
+      expect(store.activeMapId()).toBe('m2');
+
+      store.selectMap('m1'); // the other tab: the hidden map stays among them
+      store.setViewAsPlayers(false);
+      await Promise.resolve();
+      expect(api.board).toHaveBeenLastCalledWith('s1', false, null);
+    });
+
+    it('is the first one of the GM when none was picked, even if that is hidden', async () => {
+      const { store, api, connected } = setup(() => of(playersBoard(false, 'm2', 'm1')));
+      await connected();
+
+      store.setViewAsPlayers(true);
+
+      expect(api.board).toHaveBeenLastCalledWith('s1', true, 'm2');
+      expect(store.activeMapId()).toBe('m2');
+    });
+
+    it('is asked for again after a reload of the page', async () => {
+      const { store, api, connected } = await onHiddenMap();
+      store.enter(gm);
+      await connected();
+
+      expect(api.board).toHaveBeenLastCalledWith('s1', true, 'm2');
+    });
+
+    it('is loaded again after changes of a hidden one, which the players get no events for', async () => {
+      const { api, changed, event } = await onHiddenMap();
+
+      event({ type: 'WALL_ADDED', mapId: 'm2' });
+      event({ type: 'WALL_ADDED', mapId: 'm2' });
+      expect(api.board).not.toHaveBeenCalled();
+      await changed({ type: 'MAP_UPDATED', mapId: null, map: { ...map('m2'), revealed: false } });
+
+      expect(api.board).toHaveBeenCalledExactlyOnceWith('s1', true, 'm2');
+      await changed({ type: 'WALL_ADDED', mapId: 'm1' }); // the players' own event says what they get of it
+      await changed({ type: 'PING', mapId: 'm2' });
+      await changed({ type: 'TOKEN_MOVED', mapId: 'm2', token: { id: 't' } as Token });
+      expect(api.board).toHaveBeenCalledOnce();
+      await changed({
+        type: 'TOKEN_MOVED',
+        mapId: 'm2',
+        token: { id: 't' } as Token,
+        settled: true,
+      });
+      expect(api.board).toHaveBeenCalledTimes(2);
+    });
+
+    it('is not loaded again under a drag, but after it', async () => {
+      const { store, api, changed } = await onHiddenMap();
+      store.markLocalDrag('t', false);
+      await changed({ type: 'WALL_ADDED', mapId: 'm2' });
+      expect(api.board).not.toHaveBeenCalled();
+
+      store.markLocalDrag('t', true);
+      await changed({
+        type: 'TOKEN_MOVED',
+        mapId: 'm2',
+        token: { id: 't' } as Token,
+        settled: true,
+      });
+      expect(api.board).toHaveBeenCalledOnce();
+    });
+
+    it('is not loaded again once back in the GM view', async () => {
+      const { store, api, changed, event } = await onHiddenMap();
+      event({ type: 'WALL_ADDED', mapId: 'm2' });
+      store.setViewAsPlayers(false);
+      await Promise.resolve();
+      api.board.mockClear();
+      await changed({ type: 'WALL_ADDED', mapId: 'm2' });
+
+      expect(api.board).not.toHaveBeenCalled();
+    });
+
+    it('stays when it is hidden from the players meanwhile', async () => {
+      let revealed = true;
+      const { store, api, connected, playersEvent } = setup(() =>
+        of(playersBoard(revealed, 'm1', 'm2')),
+      );
+      await connected();
+      store.selectMap('m2');
+      store.setViewAsPlayers(true);
+      await Promise.resolve();
+      api.board.mockClear();
+
+      revealed = false;
+      playersEvent({ type: 'MAP_REMOVED', mapId: 'm2' });
+      await vi.advanceTimersByTimeAsync(200);
+
+      expect(api.board).toHaveBeenCalledExactlyOnceWith('s1', true, 'm2');
+      expect(store.activeMap()).toMatchObject({ id: 'm2', revealed: false });
     });
   });
 

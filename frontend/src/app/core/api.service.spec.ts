@@ -50,6 +50,19 @@ describe('ApiService requests', () => {
     expect(request.request.params.get('asPlayer')).toBe('true');
   });
 
+  it('asks for the board as the players get it, with a map hidden from them when told to', () => {
+    const { api, http } = setup();
+    const asked = () =>
+      http.expectOne((r) => r.url === '/api/sessions/s1/board').request.params.toString();
+
+    api.board('s1', false, 'm2').subscribe();
+    expect(asked()).toBe('');
+    api.board('s1', true).subscribe();
+    expect(asked()).toBe('view=players');
+    api.board('s1', true, 'm2').subscribe();
+    expect(asked()).toBe('view=players&map=m2');
+  });
+
   it('searches the image library by trimmed name and every label, a page at a time', () => {
     const { api, http } = setup();
 

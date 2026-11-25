@@ -627,13 +627,22 @@ public class SessionService {
      */
     @Transactional(readOnly = true)
     public BoardSnapshot snapshot(ParticipantPrincipal actor, UUID sessionId, boolean asPlayers) {
+        return snapshot(actor, sessionId, asPlayers, null);
+    }
+
+    /**
+     * {@link #snapshot(ParticipantPrincipal, UUID, boolean)}, for the GM also with the map {@code besides} (null for
+     * none) when it is hidden from the players: as they would get it.
+     */
+    @Transactional(readOnly = true)
+    public BoardSnapshot snapshot(ParticipantPrincipal actor, UUID sessionId, boolean asPlayers, UUID besides) {
         Authorization.requireMember(actor, sessionId);
         GameSession session = sessions.findById(sessionId)
                 .orElseThrow(() -> Errors.notFound("Session not found"));
         boolean seesAll = actor.isGm() && !asPlayers;
         // The GM gets every map; players only the revealed ones, and on those only what the fog lets through.
         List<MapBoardDto> boards = maps.findBySessionIdOrderBySortOrder(sessionId).stream()
-                .filter(map -> seesAll || map.isRevealed())
+                .filter(map -> seesAll || map.isRevealed() || actor.isGm() && map.getId().equals(besides))
                 .map(map -> mapBoard(seesAll, map))
                 .toList();
         return new BoardSnapshot(
@@ -661,8 +670,8 @@ public class SessionService {
     }
 
     /**
-     * GM only: a revealed map as the players would get it with one more PC at ({@code x}, {@code y}), seeing as far as
-     * the map's default vision: for the GM's player view, to look from there. Nothing is saved, and the players get
+     * GM only: a map, hidden from the players or not, as they would get it with one more PC at ({@code x}, {@code y}),
+     * seeing as far as the map's default vision: for the GM's player view, to look from there. Nothing is saved, and the players get
      * nothing new.
      */
     @Transactional(readOnly = true)
@@ -671,7 +680,7 @@ public class SessionService {
         BoardValidation.requireCoordinate(x);
         BoardValidation.requireCoordinate(y);
         GameMap map = maps.findById(mapId)
-                .filter(m -> m.getSessionId().equals(sessionId) && m.isRevealed())
+                .filter(m -> m.getSessionId().equals(sessionId))
                 .orElseThrow(() -> Errors.notFound("Map not found"));
         return mapBoard(false, map, fog.previewContext(map.getSessionId(), mapId, x, y, map.getDefaultVisionRadius()));
     }

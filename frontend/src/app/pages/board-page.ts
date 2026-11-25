@@ -151,7 +151,12 @@ interface SheetSource {
     }
 
     @if (store.viewAsPlayers()) {
-      <div class="player-view" role="status">Player view: the board as the players see it.</div>
+      <div class="player-view" role="status">
+        Player view: the board as the players see it.
+        @if (store.activeMap()?.revealed === false) {
+          This map is hidden from them; this is how it would look.
+        }
+      </div>
     }
 
     @if (store.seesAsGm() || (store.board()?.maps?.length ?? 0) > 1) {

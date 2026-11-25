@@ -631,10 +631,11 @@ GM** in the top bar returns.
 
 ### Player view (GM)
 
-**Player view** in the top bar (shortcut `P`, changeable on the **Keyboard shortcuts** tab of the settings page) shows the GM the board exactly as the players
-get it from the server: only the revealed maps, the fog fully dark, NPCs only where the PCs can see them, walls as far
-as they have been explored and unfound secret doors as plain walls. A colored strip and border remind you that you
-are in it; **Back to GM view** in the top bar (or the shortcut again) returns.
+**Player view** in the top bar (shortcut `P`, changeable on the **Keyboard shortcuts** tab of the settings page) shows
+the GM the board exactly as the players get it from the server: only the revealed maps, the fog fully dark, NPCs only
+where the PCs can see them, walls as far as they have been explored and unfound secret doors as plain walls. The map you
+are on stays shown: if it is hidden from the players, as it would look to them, which the strip says. A colored strip
+and border remind you that you are in it; **Back to GM view** in the top bar (or the shortcut again) returns.
 
 In the player view the GM tools are gone (walls, notes, Update FoW, Rules, Map, hidden map tabs) and you get the players'
 controls: you can move every PC token and draw. What you draw there counts as a player drawing, so it is never hidden

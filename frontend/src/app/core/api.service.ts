@@ -374,7 +374,7 @@ export class ApiService {
   }
 
   /**
-   * GM only: a revealed map as the players would get it with one more PC at (x, y), for the player view's preview PC.
+   * GM only: a map as the players would get it with one more PC at (x, y), for the player view's preview PC.
    * Nothing is saved.
    */
   previewMap(sessionId: string, mapId: string, x: number, y: number): Observable<MapState> {
@@ -383,10 +383,17 @@ export class ApiService {
     });
   }
 
-  /** The board; with {@code asPlayers} the GM gets exactly what the players get. */
-  board(sessionId: string, asPlayers = false): Observable<BoardSnapshot> {
+  /**
+   * The board; with {@code asPlayers} the GM gets exactly what the players get, and the map {@code besides} as they
+   * would get it if it is hidden from them.
+   */
+  board(
+    sessionId: string,
+    asPlayers = false,
+    besides: string | null = null,
+  ): Observable<BoardSnapshot> {
     return this.http.get<BoardSnapshot>(`/api/sessions/${sessionId}/board`, {
-      params: asPlayers ? { view: 'players' } : {},
+      params: asPlayers ? { view: 'players', ...(besides ? { map: besides } : {}) } : {},
     });
   }
 

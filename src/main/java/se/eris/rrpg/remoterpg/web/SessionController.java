@@ -328,11 +328,13 @@ public class SessionController {
         sockets.close(participantId, ParticipantSockets.ROLE_CHANGED);
     }
 
+    /** The board; with {@code view=players} as the players get it, for the GM with {@code map} too if that is hidden. */
     @GetMapping("/sessions/{sessionId}/board")
     public BoardSnapshot board(@PathVariable UUID sessionId,
                                @RequestParam(name = "view", required = false) String view,
+                               @RequestParam(name = "map", required = false) UUID map,
                                Principal principal) {
-        return sessions.snapshot(Principals.from(principal), sessionId, "players".equals(view));
+        return sessions.snapshot(Principals.from(principal), sessionId, "players".equals(view), map);
     }
 
     /**
@@ -537,7 +539,7 @@ public class SessionController {
     }
 
     /**
-     * GM only: a revealed map as the players would get it with one more PC at ({@code x}, {@code y}) in board pixels,
+     * GM only: a map as the players would get it with one more PC at ({@code x}, {@code y}) in board pixels,
      * for the GM's player view. Nothing is saved; the players get nothing new.
      */
     @GetMapping("/sessions/{sessionId}/maps/{mapId}/preview")

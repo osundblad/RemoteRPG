@@ -175,12 +175,15 @@ class FogOfWarTests {
     }
 
     @Test
-    void onlyTheGmPreviews_andOnlyMapsThePlayersKnow() {
+    void onlyTheGmPreviews_alsoAMapHiddenFromThePlayers_butNoneOfAnotherCampaign() {
         settings(true, false);
         assertThatThrownBy(() -> sessions.previewMap(player, sessionId, mapId, 100, 100))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
         maps.setRevealed(gm, sessionId, mapId, new RevealMapCommand(false));
-        assertThatThrownBy(() -> sessions.previewMap(gm, sessionId, mapId, 100, 100))
+        assertThat(sessions.previewMap(gm, sessionId, mapId, 1750, 1200).tokens()).extracting(TokenDto::id)
+                .contains(farNpc);
+        assertThat(sessions.snapshot(player, sessionId).maps()).isEmpty();
+        assertThatThrownBy(() -> sessions.previewMap(gm, sessionId, UUID.randomUUID(), 100, 100))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
     }
 

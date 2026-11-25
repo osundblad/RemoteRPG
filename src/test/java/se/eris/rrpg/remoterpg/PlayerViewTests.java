@@ -91,6 +91,33 @@ class PlayerViewTests {
     }
 
     @Test
+    void theGmAlsoGetsAHiddenMapTheyAskFor_asThePlayersWouldGetIt() {
+        UUID hidden = maps.addMap(gm, sessionId, new AddMapCommand("Hidden cellar")).map().id();
+        maps.addMap(gm, sessionId, new AddMapCommand("Another"));
+        tokenCommands.addToken(gm, sessionId, hidden, new AddTokenCommand(TokenType.PC, "Alice", null, 10, 10, "#ff0000", null, null));
+        tokenCommands.addToken(gm, sessionId, hidden, new AddTokenCommand(TokenType.NPC, "Lurker", null, 20, 20, "#00ff00", null, null));
+        noteCommands.addNote(gm, sessionId, hidden, new AddNoteCommand(UUID.randomUUID(), "Trap", 40, 40));
+
+        List<MapBoardDto> asPlayers = sessions.snapshot(gm, sessionId, true, hidden).maps();
+
+        assertThat(asPlayers).extracting(MapBoardDto::id).containsExactly(mapId, hidden);
+        assertThat(asPlayers.getLast().revealed()).isFalse();
+        assertThat(asPlayers.getLast().tokens()).extracting("label").containsExactly("Alice");
+        assertThat(asPlayers.getLast().notes()).isEmpty();
+        assertThat(sessions.snapshot(gm, sessionId, true, UUID.randomUUID()).maps()).hasSize(1);
+        assertThat(sessions.snapshot(gm, sessionId, false, hidden).maps()).hasSize(3);
+    }
+
+    @Test
+    void playersGetNoHiddenMapByAskingForIt() {
+        UUID hidden = maps.addMap(gm, sessionId, new AddMapCommand("Hidden cellar")).map().id();
+
+        assertThat(sessions.snapshot(player, sessionId, true, hidden).maps()).extracting(MapBoardDto::id)
+                .containsExactly(mapId);
+        assertThat(sessions.snapshot(player, sessionId, false, hidden).maps()).hasSize(1);
+    }
+
+    @Test
     void theFlagChangesNothingForPlayers() {
         tokenCommands.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.NPC, "Lurker", null, 20, 20, "#00ff00", null, null));
 

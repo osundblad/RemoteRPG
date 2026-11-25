@@ -34,6 +34,8 @@ const DRAG_GRACE_MS = 3000;
 const THROTTLE_MS = 100;
 /** The pause before trying a failed board load again, doubling with each failure up to the longest. */
 const SYNC_RETRY_MS = 1000;
+/** How long after a change on a hidden map the GM sees as the players the board is loaded again. */
+const HIDDEN_MAP_RELOAD_MS = 150;
 const SYNC_RETRY_MAX_MS = 30_000;
 /** How long an ask for a new map waits for it to arrive. */
 const MAP_ASK_MS = 10_000;
@@ -118,6 +120,13 @@ export class BoardStore {
   /** The tab the user picked. Every participant chooses for themselves; the GM does not move the players. */
   private readonly selectedMapId = signal<string | null>(null);
 
+  /**
+   * In the player view: the map the GM was on when switching to it, shown as the players would get it even if it is
+   * hidden from them.
+   */
+  private viewedMapId: string | null = null;
+  private viewedMapReload: ReturnType<typeof setTimeout> | undefined;
+
   /** A map to show once it is known here, see {@link openMap}. */
   private opening: string | null = null;
 
@@ -197,6 +206,7 @@ export class BoardStore {
     this.resetSheets();
     this.selectedMapId.set(loadShownMap(info.sessionId));
     this.viewAsPlayers.set(info.role === 'GM' && loadViewAsPlayers(info.sessionId));
+    this.viewMap(this.viewAsPlayers() ? this.selectedMapId() : null);
     this.buffer = [];
     this.lastError.set(null);
     this.socket.connect(info.sessionId, info.participantId, info.role === 'GM', {
@@ -270,6 +280,7 @@ export class BoardStore {
     this.rolls.set([]);
     this.resetSheets();
     this.viewAsPlayers.set(false);
+    this.viewMap(null);
     try {
       await firstValueFrom(this.api.logout());
     } catch {
@@ -284,9 +295,54 @@ export class BoardStore {
     if (me?.role !== 'GM' || this.viewAsPlayers() === on) {
       return;
     }
+    const shown = this.activeMapId();
+    if (on && shown) {
+      this.showMap(shown); // stays shown, also when it was only the first of the GM's maps
+    }
+    this.viewMap(on ? shown : null);
     this.viewAsPlayers.set(on);
     saveViewAsPlayers(me.sessionId, on);
     void this.sync();
+  }
+
+  private viewMap(mapId: string | null): void {
+    clearTimeout(this.viewedMapReload);
+    this.viewedMapId = mapId;
+  }
+
+  /**
+   * In the player view: whether the event is a change of the GM's of the hidden map shown there. The players get no
+   * events for it, so it is loaded again as they would get it.
+   */
+  private changesViewedMap(event: BoardEvent, source: EventSource): boolean {
+    const mapId = event.mapId ?? event.map?.id;
+    if (this.seesAsGm() || !mapId || mapId !== this.viewedMapId) {
+      return false;
+    }
+    if (source === 'players') {
+      return event.type === 'MAP_REMOVED'; // hidden just now (or deleted, which the board then shows)
+    }
+    const shown = this.board()?.maps.find((m) => m.id === mapId);
+    return source === 'gm' && !!shown && !shown.revealed;
+  }
+
+  private reloadViewedMap(event: BoardEvent): void {
+    const moved = movedIn(event);
+    if (moved && (!event.settled || !this.takesMove(moved, true))) {
+      return;
+    }
+    this.scheduleViewedMapReload();
+  }
+
+  private scheduleViewedMapReload(): void {
+    clearTimeout(this.viewedMapReload);
+    this.viewedMapReload = setTimeout(() => {
+      if (this.localDrags.size) {
+        this.scheduleViewedMapReload(); // not under a drag, which it would put back
+      } else {
+        this.requestSync();
+      }
+    }, HIDDEN_MAP_RELOAD_MS);
   }
 
   // ---- maps (GM) ----
@@ -425,7 +481,7 @@ export class BoardStore {
     this.buffer = [];
     try {
       const snapshot = await firstValueFrom(
-        this.api.board(sessionId, this.isGm() && this.viewAsPlayers()),
+        this.api.board(sessionId, this.isGm() && this.viewAsPlayers(), this.viewedMapId),
       );
       if (generation !== this.syncGeneration) {
         return; // a newer load is under way, e.g., for the other view
@@ -524,6 +580,10 @@ export class BoardStore {
       }
       return;
     }
+    if (event.type !== 'PING' && this.changesViewedMap(event, source)) {
+      this.reloadViewedMap(event);
+      return;
+    }
     // The GM listens to both board topics; only the one for the view being shown counts.
     if (source !== 'private' && source !== (this.seesAsGm() ? 'gm' : 'players')) {
       return;
@@ -538,14 +598,7 @@ export class BoardStore {
       this.buffer.push(event);
       return;
     }
-    const moved =
-      event.type === 'TOKEN_MOVED'
-        ? event.token?.id
-        : event.type === 'NOTE_MOVED'
-          ? event.note?.id
-          : event.type === 'OBJECT_MOVED'
-            ? event.object?.id
-            : undefined;
+    const moved = movedIn(event);
     if (moved && !this.takesMove(moved, event.settled ?? false)) {
       return;
     }
@@ -744,6 +797,20 @@ interface Throttle {
   hasPending: boolean;
   /** Ends the pause after the latest send. */
   timer: ReturnType<typeof setTimeout>;
+}
+
+/** The token, note or object the event moves, if it does. */
+function movedIn(event: BoardEvent): string | undefined {
+  switch (event.type) {
+    case 'TOKEN_MOVED':
+      return event.token?.id;
+    case 'NOTE_MOVED':
+      return event.note?.id;
+    case 'OBJECT_MOVED':
+      return event.object?.id;
+    default:
+      return undefined;
+  }
 }
 
 /** Per browser tab, so a reload keeps the GM in the view they were in. */

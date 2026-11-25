@@ -389,6 +389,19 @@ describe('BoardPage wiring', () => {
     expect(root.querySelector('app-getting-started')).toBeNull();
   });
 
+  it('tells in the player view when the map shown is hidden from the players', async () => {
+    const strip = async (map: object) => {
+      TestBed.resetTestingModule();
+      const { fixture, root, child } = await setup({}, map);
+      child(BoardHeader).viewAsPlayersChange.emit(true);
+      fixture.detectChanges();
+      return root.querySelector('.player-view')?.textContent;
+    };
+
+    expect(await strip({ revealed: false })).toContain('hidden from them');
+    expect(await strip({ revealed: true })).not.toContain('hidden from them');
+  });
+
   it('adds a note where the note tool was dropped, and goes back to the move tool', async () => {
     const { fixture, canvas, child, socket } = await setup();
     child(BoardToolbar).tool.set('note');
