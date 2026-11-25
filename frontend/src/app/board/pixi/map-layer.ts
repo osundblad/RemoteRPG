@@ -4,14 +4,16 @@ import type { RenderState } from './board-api';
 import { BoardContext, GRID_SIZE } from './board-context';
 
 /**
- * The bottom of the board: its background color, the map picture (cut off at the edge of the board, so it never
- * shows outside the fog) and the square grid over it.
+ * The bottom of the board: its background color, the map picture and the floors on it (cut off at the edge of the board,
+ * so they never show outside the fog) and the square grid over them.
  */
 export class MapLayer {
   readonly backdrop = new Graphics();
-  /** The picture is cut off at the edge of the board, so it never shows outside the fog. */
+  /** What cuts the ground off at the edge of the board, so it never shows outside the fog. */
   readonly mapMask = new Graphics();
   readonly picture = new Container();
+  /** The picture and, over it, the floors: both end at the edge of the board. */
+  readonly ground = new Container();
   readonly grid = new Graphics();
 
   /** Zoom the grid lines were drawn for. */
@@ -25,7 +27,9 @@ export class MapLayer {
   private shownMapUrl: string | null = null;
   private destroyed = false;
 
-  constructor(private readonly board: BoardContext) {}
+  constructor(private readonly board: BoardContext) {
+    this.ground.addChild(this.picture);
+  }
 
   /** Shows the background, the grid and the picture of the state. */
   sync(state: RenderState): void {
@@ -51,7 +55,7 @@ export class MapLayer {
     const { x, y, width, height } = this.board.view.board;
     this.backdrop.clear().rect(x, y, width, height).fill(parseColor(this.backgroundColor).color);
     this.mapMask.clear().rect(x, y, width, height).fill(0xffffff);
-    this.picture.mask = this.mapMask;
+    this.ground.mask = this.mapMask;
     this.gridScale = 0;
     this.drawGrid();
   }

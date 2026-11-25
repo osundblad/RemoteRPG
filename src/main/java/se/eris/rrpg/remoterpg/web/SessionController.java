@@ -538,6 +538,13 @@ public class SessionController {
         return new ImageUploaded(images.store(Principals.from(principal), sessionId, file, type));
     }
 
+    /** GM only: the campaign's picture of a floor texture that comes with the app; see {@link ImageService#storeBuiltin}. */
+    @PostMapping(value = "/sessions/{sessionId}/images/floor-texture", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ImageUploaded uploadFloorTexture(@PathVariable UUID sessionId, @RequestParam("file") MultipartFile file,
+                                            @RequestParam("builtin") String builtin, Principal principal) {
+        return new ImageUploaded(images.storeBuiltin(Principals.from(principal), sessionId, file, builtin));
+    }
+
     /**
      * GM only: a map as the players would get it with one more PC at ({@code x}, {@code y}) in board pixels,
      * for the GM's player view. Nothing is saved; the players get nothing new.
@@ -577,7 +584,8 @@ public class SessionController {
      * GM only: makes the map what a Universal VTT file ({@code .dd2vtt}, or a ZIP archive with one in it) holds: its
      * picture, board size, walls, doors and windows, the walls drawn in {@code color}. {@code obstacles} says whether what blocks
      * the view without being a wall (pillars, furniture) comes too, as locked objects, and {@code keepWalls} whether the walls
-     * and such objects already on the map stay; {@code lights} and {@code keepLights} likewise for its lights. Returns what was added; everybody gets it as they would changes made on the board.
+     * and such objects already on the map stay; {@code lights} and {@code keepLights} likewise for its lights;
+     * the map's floors go without {@code keepFloors}, to be put back with {@code undoId}. Returns what was added; everybody gets it as they would changes made on the board.
      */
     @PostMapping(value = "/sessions/{sessionId}/maps/{mapId}/vtt/import",
             consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -588,11 +596,13 @@ public class SessionController {
                                  @RequestParam(value = "color", required = false) String color,
                                  @RequestParam(value = "lights", defaultValue = "true") boolean lights,
                                  @RequestParam(value = "keepLights", defaultValue = "false") boolean keepLights,
+                                 @RequestParam(value = "keepFloors", defaultValue = "true") boolean keepFloors,
+                                 @RequestParam(value = "undoId", required = false) UUID undoId,
                                  Principal principal) throws IOException {
         VttImportService.Result result;
         try (InputStream in = file.getInputStream()) {
             result = vttImports.importMap(Principals.from(principal), sessionId, mapId, file.getOriginalFilename(), in,
-                    new VttImportService.Options(obstacles, keepWalls, color, lights, keepLights));
+                    new VttImportService.Options(obstacles, keepWalls, color, lights, keepLights, keepFloors, undoId));
         }
         result.events().forEach(event -> publisher.publish(sessionId, event));
         return result.imported();

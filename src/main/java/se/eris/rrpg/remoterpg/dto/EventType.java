@@ -22,6 +22,9 @@ public enum EventType {
     OBJECT_MOVED,
     OBJECT_UPDATED,
     OBJECT_REMOVED,
+    FLOOR_ADDED,
+    FLOOR_UPDATED,
+    FLOOR_REMOVED,
     FOG_UPDATED,
     /** Where the lights of a dark map shine changed; GMs and players get their own (see LightService). */
     GLOWS_UPDATED,

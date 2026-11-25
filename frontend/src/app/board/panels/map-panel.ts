@@ -95,6 +95,7 @@ export const MIN_OPACITY_PERCENT = 5;
           [hasPicture]="!!map()?.mapImageId"
           [hasWalls]="hasWalls()"
           [hasLights]="hasLights()"
+          [hasFloors]="!!map()?.floors?.length"
           (confirmed)="importVtt(chosen, $event)"
           (cancelled)="toImport.set(null)"
         />
@@ -415,7 +416,9 @@ export const MIN_OPACITY_PERCENT = 5;
 export class MapPanel {
   protected readonly settings = inject(SettingsService);
   /** The map being shown. */
-  readonly map = input<(MapInfo & Partial<Pick<MapState, 'walls' | 'objects'>>) | null>(null);
+  readonly map = input<(MapInfo & Partial<Pick<MapState, 'walls' | 'objects' | 'floors'>>) | null>(
+    null,
+  );
   /**
    * Changes the map's picture, grid and size (whole squares added on each side; negative numbers, from Fit to content,
    * remove squares), searches the background images, and reads the picture's natural size and the area covered by

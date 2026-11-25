@@ -36,6 +36,7 @@ export function mapIsEmpty(map: MapState): boolean {
     map.walls.length === 0 &&
     map.strokes.length === 0 &&
     map.objects.length === 0 &&
+    !map.floors?.length &&
     map.notes.length === 0
   );
 }

@@ -410,6 +410,21 @@ export class ApiService {
     );
   }
 
+  /** GM: the campaign's picture of a floor texture of the app's own ({@code builtin}): the one it has, or else this. */
+  uploadFloorTexture(
+    sessionId: string,
+    file: File,
+    builtin: string,
+  ): Observable<{ imageId: string }> {
+    const body = new FormData();
+    body.append('file', file);
+    return this.http.post<{ imageId: string }>(
+      `/api/sessions/${sessionId}/images/floor-texture`,
+      body,
+      { params: { builtin } },
+    );
+  }
+
   /**
    * GM: imports an objects zip from the object generator page onto the map, the objects placed hidden around
    * ({@code x}, {@code y}) in board pixels, or from there as their top left corner ({@code fromCorner}). Returns how
@@ -446,7 +461,7 @@ export class ApiService {
     sessionId: string,
     mapId: string,
     file: File,
-    options: VttImportOptions,
+    options: VttImportOptions & { undoId?: string },
   ): Observable<VttImported> {
     const body = new FormData();
     body.append('file', file);

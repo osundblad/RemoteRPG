@@ -1,6 +1,6 @@
 import { Application, Container, FederatedPointerEvent, Point, Texture } from 'pixi.js';
 import { Mock, vi } from 'vitest';
-import { MapObject, Note, Stroke, Token, Wall } from '../app/core/models';
+import { Floor, MapObject, Note, Stroke, Token, Wall } from '../app/core/models';
 import { DEFAULT_ERASE_COLORS } from '../app/core/settings.service';
 import type { BoardCallbacks, RenderState } from '../app/board/pixi/board-api';
 import type { BoardContext, Viewer } from '../app/board/pixi/board-context';
@@ -112,6 +112,7 @@ export function fakeBoard(
     callbacks,
     textures: new TextureCache(),
     loadTexture: () => Promise.resolve(Texture.WHITE),
+    loadFloorTexture: () => Promise.resolve(Texture.WHITE),
     state: () => state,
     mapId: () => state?.mapId ?? 'm1',
     requestRender,
@@ -211,6 +212,7 @@ export function renderState(fields: Partial<RenderState> = {}): RenderState {
     walls: [],
     notes: [],
     objects: [],
+    floors: [],
     fog: null,
     dark: false,
     ambientLight: '#000000',
@@ -229,6 +231,24 @@ export function renderState(fields: Partial<RenderState> = {}): RenderState {
     showStateTurns: true,
     tokenImageUrl: (id: string) => `/images/${id}`,
     objectImageUrl: (id: string) => `/images/${id}`,
+    floorImageUrl: (id: string) => `/images/${id}`,
+    ...fields,
+  };
+}
+
+/** A floor as the server sends it, with these fields: two squares by two of one texture. */
+export function floor(fields: Partial<Floor> & { id: string }): Floor {
+  return {
+    name: fields.id,
+    points: [0, 0, 140, 0, 140, 140, 0, 140],
+    imageId: 'planks',
+    tileSquares: 2,
+    rotation: 0,
+    offsetX: 0,
+    offsetY: 0,
+    softEdge: 0,
+    opacity: 1,
+    stackOrder: 1,
     ...fields,
   };
 }

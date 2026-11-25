@@ -16,6 +16,10 @@ const GM_TOOLS: readonly Tool[] = [
   'window',
   'wall-eraser',
   'wall-part-eraser',
+  'floor',
+  'floor-rect',
+  'floor-fill',
+  'floor-edit',
   'note',
 ];
 

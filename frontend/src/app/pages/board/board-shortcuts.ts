@@ -12,6 +12,7 @@ import { WallCommands } from '../../core/commands/wall-commands';
 import { ActionId, SettingsService } from '../../core/settings.service';
 import { anyModalOpen } from '../../ui/modal';
 import { BoardCommands } from './board-commands';
+import { BoardFloors } from './board-floors';
 import { BoardSelection } from './board-selection';
 import { mayHold } from './board-tools';
 import { BoardUndo } from './board-undo';
@@ -35,9 +36,9 @@ const UNSHIFTED_PUNCTUATION: Readonly<Record<string, string>> = {
 export interface ShortcutTarget {
   readonly canvas: () => Pick<
     BoardCanvas,
-    'resetView' | 'endWallChain' | 'isBusy' | 'setRotateHeld'
+    'resetView' | 'endWallChain' | 'finishFloor' | 'deleteFloorCorner' | 'isBusy' | 'setRotateHeld'
   >;
-  readonly toolbar: () => Pick<BoardToolbar, 'arrowKey'> | undefined;
+  readonly toolbar: () => Pick<BoardToolbar, 'arrowKey' | 'showFloors'> | undefined;
   /** The tool in hand; the shortcuts pick tools, and the end-line key holds an eraser. */
   readonly tool: WritableSignal<Tool>;
   /** Whether the viewer may draw. */
@@ -59,6 +60,7 @@ export class BoardShortcuts {
   private readonly selection = inject(BoardSelection);
   private readonly commands = inject(BoardCommands);
   private readonly undo = inject(BoardUndo);
+  private readonly floors = inject(BoardFloors);
 
   /**
    * While the end-line key is held in a draw or wall tool: the eraser taken and the tool to return to. {@code code} is
@@ -114,8 +116,21 @@ export class BoardShortcuts {
     if (isTyping(event.target)) {
       return;
     }
-    // Escape always ends wall and line drawing, regardless of the configured shortcut, then editing the placement
-    // areas, and then lets go of the objects selected.
+    // Enter closes the floor being drawn, and Backspace takes back its last corner. Delete (or Backspace) takes away the
+    // corner pressed last of the floor being edited.
+    if (event.key === 'Enter' && this.board.canvas().finishFloor()) {
+      event.preventDefault();
+      return;
+    }
+    if (
+      (event.key === 'Backspace' || event.key === 'Delete') &&
+      this.board.canvas().deleteFloorCorner()
+    ) {
+      event.preventDefault();
+      return;
+    }
+    // Escape always ends wall, line and floor drawing, regardless of the configured shortcut, then editing the placement
+    // areas, and then lets go of the objects or the floor selected.
     if (event.key === 'Escape') {
       if (this.board.canvas().endWallChain()) {
         event.preventDefault();
@@ -124,6 +139,9 @@ export class BoardShortcuts {
         event.preventDefault();
       } else if (this.selection.selectedObjectIds().size > 0) {
         this.selection.selectObject(null);
+        event.preventDefault();
+      } else if (this.floors.selectedId()) {
+        this.floors.select(null);
         event.preventDefault();
       }
       return;
@@ -196,7 +214,7 @@ export class BoardShortcuts {
   }
 
   /**
-   * Deletes the selected token or objects, with the permissions of the trash buttons in their lists. Returns whether it
+   * Deletes the selected token, objects or floor, with the permissions of the trash buttons in their lists. Returns whether it
    * did anything.
    */
   private deleteSelected(): boolean {
@@ -206,6 +224,11 @@ export class BoardShortcuts {
         return false;
       }
       this.commands.removeToken(token.id);
+      return true;
+    }
+    const floor = this.floors.selected();
+    if (floor && this.store.seesAsGm()) {
+      this.floors.remove(floor);
       return true;
     }
     const objects = this.selection.selectedObjects();
@@ -238,7 +261,17 @@ export class BoardShortcuts {
           return true;
         }
         return false;
+      case 'floors':
+        if (this.store.seesAsGm()) {
+          this.board.toolbar()?.showFloors();
+          return true;
+        }
+        return false;
       case 'endWall': {
+        // Closes the floor being drawn.
+        if (this.board.canvas().finishFloor()) {
+          return true;
+        }
         // Ends any wall or line chain; in a draw or wall tool it also erases until the key is released.
         const ended = this.board.canvas().endWallChain();
         const previous = tool();

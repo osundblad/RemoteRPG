@@ -17,6 +17,9 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
+import se.eris.rrpg.remoterpg.dto.FloorCommand;
+import se.eris.rrpg.remoterpg.dto.RemoveFloorCommand;
+import se.eris.rrpg.remoterpg.dto.ReorderFloorsCommand;
 import se.eris.rrpg.remoterpg.dto.RestoreCommand;
 import se.eris.rrpg.remoterpg.dto.UndoIdCommand;
 import se.eris.rrpg.remoterpg.dto.AddNoteCommand;
@@ -78,6 +81,7 @@ import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.security.Principals;
 import se.eris.rrpg.remoterpg.service.BoardSettings;
 import se.eris.rrpg.remoterpg.service.DrawingCommands;
+import se.eris.rrpg.remoterpg.service.FloorCommands;
 import se.eris.rrpg.remoterpg.service.NoteCommands;
 import se.eris.rrpg.remoterpg.service.ObjectCommands;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
@@ -115,6 +119,7 @@ public class BoardMessageController {
     private final TurnTracker turnTracker;
     private final NoteCommands noteCommands;
     private final ObjectCommands objectCommands;
+    private final FloorCommands floorCommands;
     private final WallCommands wallCommands;
     private final DrawingCommands drawingCommands;
     private final UndoService undoService;
@@ -158,7 +163,7 @@ public class BoardMessageController {
         pendingGmViewRequests.keySet().removeIf(sessionId -> !gmViewRequests.seenWithin(sessionId, 60_000));
     }
 
-    public BoardMessageController(TokenCommands tokenCommands, BoardSettings boardSettings, TurnTracker turnTracker, NoteCommands noteCommands, ObjectCommands objectCommands, WallCommands wallCommands, DrawingCommands drawingCommands, UndoService undoService,
+    public BoardMessageController(TokenCommands tokenCommands, BoardSettings boardSettings, TurnTracker turnTracker, NoteCommands noteCommands, ObjectCommands objectCommands, FloorCommands floorCommands, WallCommands wallCommands, DrawingCommands drawingCommands, UndoService undoService,
                                   MapService maps, FogService fog, SessionService sessions,
                                   PresenceService presence, BoardEventPublisher publisher, DiceRolls dice,
                                   ParticipantSockets sockets, DragRelays drags, DragSnapshots dragSnapshots,
@@ -173,6 +178,7 @@ public class BoardMessageController {
         this.turnTracker = turnTracker;
         this.noteCommands = noteCommands;
         this.objectCommands = objectCommands;
+        this.floorCommands = floorCommands;
         this.wallCommands = wallCommands;
         this.drawingCommands = drawingCommands;
         this.undoService = undoService;
@@ -343,6 +349,27 @@ public class BoardMessageController {
     public void removeObject(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload RemoveObjectCommand cmd, Principal principal) {
         objectCommands.removeObject(Principals.from(principal), sessionId, mapId, cmd)
                 .forEach(event -> publisher.publish(sessionId, event));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/floor/add")
+    public void addFloor(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload FloorCommand cmd, Principal principal) {
+        publisher.publish(sessionId, floorCommands.addFloor(Principals.from(principal), sessionId, mapId, cmd));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/floor/update")
+    public void updateFloor(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload FloorCommand cmd, Principal principal) {
+        publisher.publish(sessionId, floorCommands.updateFloor(Principals.from(principal), sessionId, mapId, cmd));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/floor/reorder")
+    public void reorderFloors(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload ReorderFloorsCommand cmd, Principal principal) {
+        floorCommands.reorderFloors(Principals.from(principal), sessionId, mapId, cmd)
+                .forEach(event -> publisher.publish(sessionId, event));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/floor/remove")
+    public void removeFloor(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload RemoveFloorCommand cmd, Principal principal) {
+        publisher.publish(sessionId, floorCommands.removeFloor(Principals.from(principal), sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/wall/add")

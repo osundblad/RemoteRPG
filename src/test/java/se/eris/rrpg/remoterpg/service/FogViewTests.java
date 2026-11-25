@@ -12,6 +12,7 @@ import se.eris.rrpg.remoterpg.fog.FogContext;
 import se.eris.rrpg.remoterpg.fog.FogGrid;
 import se.eris.rrpg.remoterpg.repository.FogStateRepository;
 import se.eris.rrpg.remoterpg.repository.GameMapRepository;
+import se.eris.rrpg.remoterpg.repository.MapFloorRepository;
 import se.eris.rrpg.remoterpg.repository.MapObjectRepository;
 import se.eris.rrpg.remoterpg.repository.StrokeRepository;
 import se.eris.rrpg.remoterpg.repository.TokenRepository;
@@ -55,9 +56,11 @@ class FogViewTests {
         FogState stored = new FogState(map.getId(), explored.toBytes(), explored.toBytes(), new byte[0], new byte[0]);
         play.campaign(campaign, session, map, dark, pc, stored);
         BoardCaches caches = new BoardCaches(new TokenCache(play.state()), new WallCache(play.state()),
-                new ObjectCache(play.state()), new StrokeCache(play.state()), new NoteCache(play.state()));
+                new ObjectCache(play.state()), new StrokeCache(play.state()), new NoteCache(play.state()),
+                new FloorCache(play.state()));
         fog = new FogService(maps, states, new WallRepository(play.state()), new TokenRepository(play.state()),
-                new StrokeRepository(play.state()), new MapObjectRepository(play.state()), events,
+                new StrokeRepository(play.state()), new MapObjectRepository(play.state()),
+                new MapFloorRepository(play.state()), events,
                 play.transactions(), Runnable::run, caches, play.state(), new LightChanges(events));
     }
 

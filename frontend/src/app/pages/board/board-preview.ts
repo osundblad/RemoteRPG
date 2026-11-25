@@ -3,7 +3,7 @@ import { firstValueFrom } from 'rxjs';
 import { areaSpots, placementAreas, tokenRect } from '../../board/placement-areas';
 import { ApiService } from '../../core/api.service';
 import { BoardStore } from '../../core/board.store';
-import { MapState, Token } from '../../core/models';
+import { Floor, MapState, Token } from '../../core/models';
 import { TokenMove } from '../../board/board-canvas';
 
 /** The preview PC's id: never a real token's, whose ids are UUIDs. */
@@ -42,7 +42,7 @@ export class BoardPreview {
 
   /**
    * The shown map as the board and the panels show it: in the player view, what the players have with what the preview
-   * PC sees besides (its fog, and the tokens, objects, walls and drawings it brings into view). What the players have
+   * PC sees besides (its fog, and the tokens, objects, walls, drawings and floors it brings into view). What the players have
    * comes from the board as it is now, so moves show at once, not only once the preview is asked for again.
    */
   readonly shownMap = computed<MapState | null>(() => {
@@ -60,6 +60,7 @@ export class BoardPreview {
       // The preview PC may look at more of a wall than the PCs have: its walls go first.
       walls: withExtra(preview.walls, map.walls),
       strokes: withExtra(map.strokes, preview.strokes),
+      floors: inStack(withExtra(map.floors ?? [], preview.floors ?? [])),
     };
   });
 
@@ -171,6 +172,11 @@ export class BoardPreview {
       // The last preview stays; the players' own view shows until the next one arrives.
     }
   }
+}
+
+/** Floors bottom first, as the board draws them. */
+function inStack(floors: Floor[]): Floor[] {
+  return floors.sort((a, b) => a.stackOrder - b.stackOrder);
 }
 
 /** The things as they are now, and those only the preview brings into view. */

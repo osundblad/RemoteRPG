@@ -5,6 +5,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import se.eris.rrpg.remoterpg.domain.CampaignState;
+import se.eris.rrpg.remoterpg.domain.MapFloor;
 import se.eris.rrpg.remoterpg.domain.MapObject;
 import se.eris.rrpg.remoterpg.domain.Note;
 import se.eris.rrpg.remoterpg.domain.Participant;
@@ -13,6 +14,7 @@ import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.domain.Wall;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
+import se.eris.rrpg.remoterpg.dto.FloorDto;
 import se.eris.rrpg.remoterpg.dto.MapObjectDto;
 import se.eris.rrpg.remoterpg.dto.NoteDto;
 import se.eris.rrpg.remoterpg.dto.WallDto;
@@ -21,6 +23,7 @@ import se.eris.rrpg.remoterpg.dto.StrokeDto;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.repository.CampaignStateRepository;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
+import se.eris.rrpg.remoterpg.repository.MapFloorRepository;
 import se.eris.rrpg.remoterpg.repository.MapObjectRepository;
 import se.eris.rrpg.remoterpg.repository.NoteRepository;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
@@ -38,7 +41,7 @@ import java.util.stream.Collectors;
 import static se.eris.rrpg.remoterpg.service.BoardValidation.*;
 
 /**
- * Putting back what someone deleted (see {@link UndoStash}): tokens, objects, notes, walls and drawings.
+ * Putting back what someone deleted (see {@link UndoStash}): tokens, objects, floors, notes, walls and drawings.
  */
 @Service
 @Transactional
@@ -51,6 +54,7 @@ public class UndoService {
     private final WallRepository walls;
     private final NoteRepository notes;
     private final MapObjectRepository objects;
+    private final MapFloorRepository floors;
     private final FogService fog;
     private final CharacterSheets sheets;
     private final CampaignStateRepository states;
@@ -62,7 +66,8 @@ public class UndoService {
 
     public UndoService(BoardAccess access, TokenRepository tokens, StrokeRepository strokes,
                        GameSessionRepository sessions, WallRepository walls, NoteRepository notes,
-                       MapObjectRepository objects, FogService fog, CharacterSheets sheets,
+                       MapObjectRepository objects, MapFloorRepository floors, FogService fog,
+                       CharacterSheets sheets,
                        CampaignStateRepository states, ParticipantRepository participants, UndoStash undo,
             TokenCache tokenCache) {
         this.tokenCache = tokenCache;
@@ -73,6 +78,7 @@ public class UndoService {
         this.walls = walls;
         this.notes = notes;
         this.objects = objects;
+        this.floors = floors;
         this.fog = fog;
         this.sheets = sheets;
         this.states = states;
@@ -82,10 +88,10 @@ public class UndoService {
 
     /**
      * Puts back what the actor deleted with an undo id (see {@link UndoStash}), as it was and with its own ids: PCs
-     * and NPCs with the sheets that went with them, objects, notes, drawings and walls (removing again what was left
+     * and NPCs with the sheets that went with them, objects, floors, notes, drawings and walls (removing again what was left
      * of a drawing or wall erased in part). Refused once it is no longer kept, when its map is gone, when the actor
      * may no longer make such changes, or when putting it back would pass a limit that adding it would (tokens, per
-     * player too, objects, notes, walls, drawings); the events are those of adding each thing again. What is refused
+     * player too, objects, floors, notes, walls, drawings); the events are those of adding each thing again. What is refused
      * stays kept, to be put back once there is room, and so does what fails to be saved: it is forgotten only once it
      * is back. What the campaign deleted meanwhile is left out of it, as deleting it did on the board: states the
      * campaign no longer has, the owner of a token who has left (the token is then the GM's), and on a sheet what
@@ -98,7 +104,7 @@ public class UndoService {
         UndoStash.Deleted kept = undo.peek(cmd.undoId(), sessionId, actor.participantId());
         UUID mapId = kept.mapId();
         access.mapFor(actor, sessionId, mapId);
-        if (!kept.objects.isEmpty() || !kept.notes.isEmpty() || !kept.walls.isEmpty()) {
+        if (!kept.objects.isEmpty() || !kept.floors.isEmpty() || !kept.notes.isEmpty() || !kept.walls.isEmpty()) {
             access.gmMap(actor, sessionId, mapId);
         }
         if (!kept.strokes.isEmpty() || !kept.addedStrokes.isEmpty()) {
@@ -108,6 +114,7 @@ public class UndoService {
         // wall that was itself erased by the same deletion stays gone: what it was cut from comes back.
         List<Token> backTokens = kept.tokens.stream().filter(t -> !tokens.existsById(t.getId())).toList();
         List<MapObject> backObjects = kept.objects.stream().filter(o -> !objects.existsById(o.getId())).toList();
+        List<MapFloor> backFloors = kept.floors.stream().filter(f -> !floors.existsById(f.getId())).toList();
         List<Note> backNotes = kept.notes.stream().filter(n -> !notes.existsById(n.getId())).toList();
         List<Wall> backWalls = kept.walls.stream()
                 .filter(w -> !kept.addedWalls.contains(w.getId()) && !walls.existsById(w.getId())).toList();
@@ -117,6 +124,7 @@ public class UndoService {
         long removedWalls = kept.addedWalls.stream().filter(id -> walls.findByIdAndMapId(id, mapId).isPresent()).count();
         requireRoomFor(actor, sessionId, mapId, backTokens, backObjects.size(), backNotes.size(),
                 backWalls.size() - removedWalls, backStrokes, piecesLeft);
+        FloorCommands.requireRoom(floors, mapId, backFloors, null);
         forgetOnceSaved(cmd.undoId(), kept);
 
         List<BoardEvent> events = new ArrayList<>();
@@ -132,6 +140,10 @@ public class UndoService {
         for (MapObject object : backObjects) {
             objects.insert(object);
             events.add(BoardEvent.objectAdded(mapId, MapObjectDto.from(object)));
+        }
+        for (MapFloor floor : backFloors) {
+            floors.insert(floor);
+            events.add(BoardEvent.floorAdded(mapId, FloorDto.from(floor)));
         }
         for (Note note : backNotes) {
             notes.insert(note);

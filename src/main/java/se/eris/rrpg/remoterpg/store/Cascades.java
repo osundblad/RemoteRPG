@@ -33,6 +33,7 @@ final class Cascades {
             new Rule("token", "map_id", "game_map", Action.CASCADE),
             new Rule("wall", "map_id", "game_map", Action.CASCADE),
             new Rule("map_object", "map_id", "game_map", Action.CASCADE),
+            new Rule("map_floor", "map_id", "game_map", Action.CASCADE),
             new Rule("stroke", "map_id", "game_map", Action.CASCADE),
             new Rule("note", "map_id", "game_map", Action.CASCADE),
             new Rule("fog_state", "map_id", "game_map", Action.CASCADE),

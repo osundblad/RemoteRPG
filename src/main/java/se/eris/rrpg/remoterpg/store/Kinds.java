@@ -13,6 +13,7 @@ import se.eris.rrpg.remoterpg.domain.GearEffectsConverter;
 import se.eris.rrpg.remoterpg.domain.HitLocation;
 import se.eris.rrpg.remoterpg.domain.HitLocationTable;
 import se.eris.rrpg.remoterpg.domain.LightConverter;
+import se.eris.rrpg.remoterpg.domain.MapFloor;
 import se.eris.rrpg.remoterpg.domain.MapObject;
 import se.eris.rrpg.remoterpg.domain.Note;
 import se.eris.rrpg.remoterpg.domain.Participant;
@@ -42,6 +43,7 @@ import se.eris.rrpg.remoterpg.store.Rows.GameMapRow;
 import se.eris.rrpg.remoterpg.store.Rows.GameSessionRow;
 import se.eris.rrpg.remoterpg.store.Rows.HitLocationRow;
 import se.eris.rrpg.remoterpg.store.Rows.HitLocationTableRow;
+import se.eris.rrpg.remoterpg.store.Rows.MapFloorRow;
 import se.eris.rrpg.remoterpg.store.Rows.MapObjectRow;
 import se.eris.rrpg.remoterpg.store.Rows.NoteRow;
 import se.eris.rrpg.remoterpg.store.Rows.ParticipantRow;
@@ -430,6 +432,32 @@ public final class Kinds {
                 return o;
             });
 
+    public static final Kind<MapFloor> MAP_FLOOR = new Kind<>("floor", MapFloor.class,
+            RowTable.of("map_floor", MapFloorRow.class, "id"), List.of(), Policy.DELAYED, "session_id", "map_id",
+            MapFloor::getId, MapFloor::getSessionId, MapFloor::getMapId,
+            f -> Stored.of(new MapFloorRow(f.getId(), f.getSessionId(), f.getMapId(), f.getName(), f.getPoints(),
+                    f.getImageId(), f.getTileSquares(), f.getRotation(), f.getOffsetX(), f.getOffsetY(),
+                    f.getSoftEdge(), f.getOpacity(), f.getStackOrder(), micros(f.getCreatedAt()))),
+            stored -> {
+                MapFloorRow row = (MapFloorRow) stored.row();
+                MapFloor f = new MapFloor();
+                f.setId(row.id());
+                f.setSessionId(row.sessionId());
+                f.setMapId(row.mapId());
+                f.setName(row.name());
+                f.setPoints(row.points());
+                f.setImageId(row.imageId());
+                f.setTileSquares(row.tileSquares());
+                f.setRotation(row.rotation());
+                f.setOffsetX(row.offsetX());
+                f.setOffsetY(row.offsetY());
+                f.setSoftEdge(row.softEdge());
+                f.setOpacity(row.opacity());
+                f.setStackOrder(row.stackOrder());
+                f.setCreatedAt(row.createdAt());
+                return f;
+            });
+
     public static final Kind<Stroke> STROKE = new Kind<>("drawing", Stroke.class,
             RowTable.of("stroke", StrokeRow.class, "id"), List.of(), Policy.DELAYED, "session_id", "map_id",
             Stroke::getId, Stroke::getSessionId, Stroke::getMapId,
@@ -489,7 +517,7 @@ public final class Kinds {
     /** Every kind, a thing's before those of the things that point at it. */
     public static final List<Kind<?>> ALL = List.of(GAME_SESSION, PARTICIPANT, GAME_MAP, CAMPAIGN_STATE,
             CAMPAIGN_SKILL, CAMPAIGN_STAT, CAMPAIGN_GEAR, HIT_LOCATION_TABLE, HIT_LOCATION, CHARACTER_SHEET, TOKEN,
-            WALL, MAP_OBJECT, STROKE, NOTE, FOG_STATE);
+            WALL, MAP_OBJECT, MAP_FLOOR, STROKE, NOTE, FOG_STATE);
 
     /** The kind of an entity class. */
     @SuppressWarnings("unchecked")

@@ -14,7 +14,7 @@ import java.util.UUID;
 /**
  * Decides what part of a board event the players may receive. Hidden things never leave the server: nothing
  * on a map the GM has not revealed, and with fog of war on, NPC tokens outside the field of vision and drawings
- * in unexplored areas are simply not sent; neither are walls and doors there. Secret doors the players have not
+ * and floors in unexplored areas are simply not sent; neither are walls and doors there. Secret doors the players have not
  * found yet are sent to them disguised as plain walls. Where the GM keeps them to themselves, the turns left on the
  * tokens' states are left out.
  */
@@ -102,6 +102,14 @@ public class PlayerFilter {
                         || (event.type() == EventType.OBJECT_MOVED && event.settled());
                 return gone ? BoardEvent.objectRemoved(mapId, object.id()) : null;
             }
+            case FLOOR_ADDED, FLOOR_UPDATED: {
+                if (fog.context(mapId).floorVisible(event.floor())) {
+                    return event;
+                }
+                // Changed so that it lies in unexplored territory only: it disappears for the players.
+                return event.type() == EventType.FLOOR_UPDATED
+                        ? BoardEvent.floorRemoved(mapId, event.floor().id()) : null;
+            }
             case STROKE_ADDED:
                 return fog.context(mapId).strokeVisible(event.stroke().playerDrawn(), event.stroke().points()) ? event : null;
             case STROKE_SPLIT: {
@@ -121,7 +129,7 @@ public class PlayerFilter {
                         ? BoardEvent.noteUpdated(mapId, event.note().redacted())
                         : BoardEvent.noteRemoved(mapId, event.note().id());
             // Ids of things gone, and a ping: nothing hidden in them
-            case TOKEN_REMOVED, WALL_REMOVED, NOTE_REMOVED, OBJECT_REMOVED, STROKE_ERASED, STROKES_CLEARED,
+            case TOKEN_REMOVED, WALL_REMOVED, NOTE_REMOVED, OBJECT_REMOVED, FLOOR_REMOVED, STROKE_ERASED, STROKES_CLEARED,
                  PLAYER_STROKES_CLEARED, PING:
                 return event;
             // Any other kind is held back from the players rather than sent whole. Fog updates never come this way:

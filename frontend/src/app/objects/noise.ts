@@ -57,22 +57,43 @@ function gradientDot(gx: number, gy: number, ox: number, oy: number, seed: numbe
   return g[0] * ox + g[1] * oy;
 }
 
-/** Perlin noise in [-1, 1] at (x, y); {@code scale} is the wavelength, in the units of x and y. */
-export function perlin(x: number, y: number, scale: number, seed: number): number {
-  const sx = x / scale;
-  const sy = y / scale;
-  const x0 = Math.floor(sx);
-  const y0 = Math.floor(sy);
-  const ox = sx - x0;
-  const oy = sy - y0;
+/** {@code n} modulo {@code k}, from 0 up to {@code k} also for a negative {@code n}. */
+export function wrapped(n: number, k: number): number {
+  return n - k * Math.floor(n / k);
+}
+
+/**
+ * How many lattice cells of about {@code scale} there are in a {@code period}: a whole number, so that noise on them
+ * repeats after it. The wavelength changes a little for it, the less the shorter it is.
+ */
+export function cellsIn(period: number, scale: number): number {
+  return Math.max(1, Math.round(period / scale));
+}
+
+/**
+ * Perlin noise in [-1, 1] at (x, y); {@code scale} is the wavelength, in the units of x and y. With a {@code period} it
+ * repeats after that far both ways, seamlessly, its wavelength the nearest that fits; 0 (here and below) never repeats.
+ */
+export function perlin(x: number, y: number, scale: number, seed: number, period = 0): number {
+  const cells = period ? cellsIn(period, scale) : 0;
+  const sx = cells ? (x * cells) / period : x / scale;
+  const sy = cells ? (y * cells) / period : y / scale;
+  const left = Math.floor(sx);
+  const upper = Math.floor(sy);
+  const x0 = cells ? wrapped(left, cells) : left;
+  const y0 = cells ? wrapped(upper, cells) : upper;
+  const x1 = cells ? wrapped(left + 1, cells) : left + 1;
+  const y1 = cells ? wrapped(upper + 1, cells) : upper + 1;
+  const ox = sx - left;
+  const oy = sy - upper;
   const top = lerp(
     gradientDot(x0, y0, ox, oy, seed),
-    gradientDot(x0 + 1, y0, ox - 1, oy, seed),
+    gradientDot(x1, y0, ox - 1, oy, seed),
     fade(ox),
   );
   const bottom = lerp(
-    gradientDot(x0, y0 + 1, ox, oy - 1, seed),
-    gradientDot(x0 + 1, y0 + 1, ox - 1, oy - 1, seed),
+    gradientDot(x0, y1, ox, oy - 1, seed),
+    gradientDot(x1, y1, ox - 1, oy - 1, seed),
     fade(ox),
   );
   return Math.max(-1, Math.min(1, lerp(top, bottom, fade(oy)) * Math.SQRT2));
@@ -82,12 +103,19 @@ export function perlin(x: number, y: number, scale: number, seed: number): numbe
  * Layers of Perlin noise, each half the wavelength and half the strength of the one before, in about [-1, 1]
  * (fractal Brownian motion).
  */
-export function fbm(x: number, y: number, scale: number, seed: number, octaves = 4): number {
+export function fbm(
+  x: number,
+  y: number,
+  scale: number,
+  seed: number,
+  octaves = 4,
+  period = 0,
+): number {
   let sum = 0;
   let amplitude = 1;
   let total = 0;
   for (let octave = 0; octave < octaves; octave++) {
-    sum += amplitude * perlin(x, y, scale / 2 ** octave, seed + octave * 1013);
+    sum += amplitude * perlin(x, y, scale / 2 ** octave, seed + octave * 1013, period);
     total += amplitude;
     amplitude /= 2;
   }
@@ -104,10 +132,11 @@ export function warp(
   scale: number,
   strength: number,
   seed: number,
+  period = 0,
 ): { x: number; y: number } {
   return {
-    x: x + perlin(x, y, scale, seed + 101) * strength,
-    y: y + perlin(x, y, scale, seed + 211) * strength,
+    x: x + perlin(x, y, scale, seed + 101, period) * strength,
+    y: y + perlin(x, y, scale, seed + 211, period) * strength,
   };
 }
 
@@ -128,11 +157,20 @@ export interface Cells {
 /**
  * Cellular (Worley) noise: one feature point jittered inside each lattice cell of {@code size}, and the distances from
  * (x, y) to the nearest two. The cells it outlines look like stones, cobbles or cracked ice; {@code jitter} from 0
- * (a square grid) to 1 (fully irregular) says how far a feature point may stray from its cell's centre.
+ * (a square grid) to 1 (fully irregular) says how far a feature point may stray from its cell's centre. With a
+ * {@code period} the cells named are those within it, so what is drawn by their names repeats too.
  */
-export function cellular(x: number, y: number, size: number, seed: number, jitter = 0.9): Cells {
-  const sx = x / size;
-  const sy = y / size;
+export function cellular(
+  x: number,
+  y: number,
+  size: number,
+  seed: number,
+  jitter = 0.9,
+  period = 0,
+): Cells {
+  const cells = period ? cellsIn(period, size) : 0;
+  const sx = cells ? (x * cells) / period : x / size;
+  const sy = cells ? (y * cells) / period : y / size;
   const x0 = Math.floor(sx);
   const y0 = Math.floor(sy);
   let f1 = Infinity;
@@ -145,7 +183,7 @@ export function cellular(x: number, y: number, size: number, seed: number, jitte
     for (let dx = -1; dx <= 1; dx++) {
       const cx = x0 + dx;
       const cy = y0 + dy;
-      const h = hash(cx, cy, seed);
+      const h = cells ? hash(wrapped(cx, cells), wrapped(cy, cells), seed) : hash(cx, cy, seed);
       const px = cx + 0.5 + ((h & 0xffff) / 0xffff - 0.5) * jitter;
       const py = cy + 0.5 + ((h >>> 16) / 0xffff - 0.5) * jitter;
       const d = Math.hypot(px - sx, py - sy);
@@ -162,6 +200,12 @@ export function cellular(x: number, y: number, size: number, seed: number, jitte
         cell2Y = cy;
       }
     }
+  }
+  if (cells) {
+    cellX = wrapped(cellX, cells);
+    cellY = wrapped(cellY, cells);
+    cell2X = wrapped(cell2X, cells);
+    cell2Y = wrapped(cell2Y, cells);
   }
   return { f1, f2, cellX, cellY, cell2X, cell2Y };
 }

@@ -387,6 +387,7 @@ const IMAGE_GROUPS: readonly { type: ImageType; label: string }[] = [
   { type: 'BACKGROUND', label: 'Backgrounds' },
   { type: 'TOKEN', label: 'Tokens' },
   { type: 'OBJECT', label: 'Objects' },
+  { type: 'FLOOR', label: 'Floors' },
 ];
 
 /** The images by folder, the images in no folder first and the folders in alphabetical order. */

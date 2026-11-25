@@ -7,7 +7,7 @@ import { ColorPicker } from './color-picker';
 
 /**
  * Asks how to import a Universal VTT file (dd2vtt) before it replaces what is on the map: with or without its obstacles,
- * in which color its walls are drawn, whether the walls and obstacles on the map go, and the same of its lights.
+ * in which color its walls are drawn, whether the walls and obstacles on the map go, and the same of its lights and floors.
  */
 @Component({
   selector: 'app-vtt-import-dialog',
@@ -68,6 +68,18 @@ import { ColorPicker } from './color-picker';
         </label>
         <p class="hint">Not objects with a picture or a color of their own.</p>
       }
+      @if (hasFloors()) {
+        <label class="field check">
+          <input
+            type="checkbox"
+            name="removeFloors"
+            [checked]="removeFloors()"
+            (change)="removeFloors.set(checkedOf($event))"
+          />
+          Remove the floors on the map
+        </label>
+        <p class="hint">They would cover the picture. Undo (Ctrl+Z) brings them back.</p>
+      }
       <label class="field"
         >Wall color
         <app-color-picker
@@ -82,7 +94,9 @@ import { ColorPicker } from './color-picker';
         @if (hasPicture()) {
           The map's current picture is replaced, but stays among the campaign's backgrounds.
         }
-        Tokens, objects, drawings and notes stay where they are. This cannot be undone.
+        Tokens, objects, drawings and notes stay where they are. This cannot be undone{{
+          hasFloors() && removeFloors() ? ', but for the floors.' : '.'
+        }}
       </p>
       <div class="buttons">
         <button type="button" (click)="cancelled.emit()">Cancel</button>
@@ -118,6 +132,9 @@ export class VttImportDialog {
   /** Whether the map has objects that are nothing but a light. */
   readonly hasLights = input(false);
 
+  /** Whether the map has floors. */
+  readonly hasFloors = input(false);
+
   readonly confirmed = output<VttImportOptions>();
   readonly cancelled = output<void>();
 
@@ -125,6 +142,7 @@ export class VttImportDialog {
   protected readonly removeWalls = signal(true);
   protected readonly lights = signal(true);
   protected readonly removeLights = signal(true);
+  protected readonly removeFloors = signal(true);
   protected readonly color = linkedSignal(() => this.settings.wallPaletteColors()[0]);
   protected readonly checkedOf = checkedOf;
 
@@ -135,6 +153,7 @@ export class VttImportDialog {
       color: this.color(),
       lights: this.lights(),
       keepLights: !this.removeLights(),
+      keepFloors: !this.removeFloors(),
     });
   }
 }

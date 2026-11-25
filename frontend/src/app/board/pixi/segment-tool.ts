@@ -1,9 +1,9 @@
 import { FederatedPointerEvent, Graphics } from 'pixi.js';
 import { Point2 } from '../pinch';
 import type { BoardContext } from './board-context';
-import { circleOf, lockAngle, nearestLineEnd, snapToWallGrid } from './segment-points';
+import { circleOf, drawSnapRing, placedPoint } from './segment-points';
 import { paintStroke } from './stroke-layer';
-import { ctrlSnapTarget, isLineTool, snapsToGridByDefault } from './tools';
+import { ctrlSnapTarget, isLineTool } from './tools';
 import {
   colorNumber,
   doorRectangle,
@@ -11,10 +11,6 @@ import {
   windowMark,
   windowThickness,
 } from './wall-shapes';
-
-/** How close (screen pixels) the pointer must be to a line's end for Ctrl to snap onto it. */
-const LINE_END_SNAP_PX = 12;
-const SNAP_RING_COLOR = 0x4a90d9;
 
 /**
  * The tools that place segments click by click: straight lines and walls as chains, doors and windows one at a time,
@@ -122,45 +118,21 @@ export class SegmentTool {
     this.board.requestRender();
   }
 
-  /**
-   * Where a straight line, wall or door point lands. Ctrl (Cmd on a Mac) puts it exactly on the end of a nearby line
-   * (for walls and doors: of a wall or door), before any other snapping. Alt flips the tool's snapping: Line snaps to
-   * the half-square grid while it is held, Grid line, walls and doors place freely. A point that is not snapped keeps
-   * the segment horizontal, vertical or at 45° while Shift is held; snapping wins when both apply.
-   */
+  /** Where a straight line, wall or door point lands (see {@link placedPoint}); remembers what it snapped to. */
   private linePoint(e: FederatedPointerEvent): Point2 {
-    const { view, viewer } = this.board;
-    const p = view.toBoard(e.global);
-    const state = this.board.state();
-    this.lineSnap =
-      e.ctrlKey || e.metaKey
-        ? nearestLineEnd(
-            ctrlSnapTarget(viewer.tool),
-            { walls: state?.walls ?? [], strokes: state?.strokes ?? [] },
-            p,
-            LINE_END_SNAP_PX / view.scale,
-            this.wallAnchor,
-          )
-        : null;
-    if (this.lineSnap) {
-      return this.lineSnap;
-    }
-    const snap = snapsToGridByDefault(viewer.tool) !== e.altKey;
-    const placed =
-      !snap && e.shiftKey && this.wallAnchor
-        ? lockAngle(this.wallAnchor, p)
-        : snapToWallGrid(p, !snap);
-    return { x: view.clampX(placed.x), y: view.clampY(placed.y) };
+    const { point, snap } = placedPoint(
+      this.board,
+      e,
+      ctrlSnapTarget(this.board.viewer.tool),
+      this.wallAnchor,
+    );
+    this.lineSnap = snap;
+    return point;
   }
 
   /** Rings the line end the next point will snap to, on top of whatever the preview shows. */
   private drawSnapRing(): void {
-    if (this.lineSnap) {
-      const scale = this.board.view.scale;
-      this.preview
-        .circle(this.lineSnap.x, this.lineSnap.y, 8 / scale)
-        .stroke({ width: 2 / scale, color: SNAP_RING_COLOR });
-    }
+    drawSnapRing(this.preview, this.lineSnap, 1 / this.board.view.scale);
   }
 
   private drawWallDraft(): void {

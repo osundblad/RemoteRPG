@@ -20,6 +20,8 @@ export interface VttImportOptions {
   color: string;
   lights: boolean;
   keepLights: boolean;
+  /** Whether the map's floors stay, which would cover the picture. */
+  keepFloors: boolean;
 }
 
 /** Whether a map is dark, and how it looks and what the PCs see then (see {@link MapInfo}). */

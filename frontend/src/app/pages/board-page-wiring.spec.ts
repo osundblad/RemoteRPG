@@ -11,6 +11,8 @@ import { BoardToolbar } from '../board/board-toolbar';
 import { JoinNotices } from '../board/join-notices';
 import { GettingStarted, gettingStartedDismissed } from '../board/getting-started';
 import { MapTabs } from '../board/map-tabs';
+import { SidePanel } from '../board/panels/side-panel';
+import { floor } from '../../testing/pixi-board';
 import { ApiService } from '../core/api.service';
 import { BoardSocketService, ConnectionState, SocketHandlers } from '../core/board-socket.service';
 import { BoardStore } from '../core/board.store';
@@ -38,6 +40,7 @@ class FakeCanvas {
   readonly pingOnHold = input<unknown>();
   readonly eraseColors = input<unknown>();
   readonly selectedTokenId = input<unknown>();
+  readonly selectedFloorId = input<string | null>(null);
   readonly selectedObjectId = input<unknown>();
   readonly selectedObjectIds = input<unknown>();
   readonly campaignStates = input<unknown>();
@@ -62,6 +65,10 @@ class FakeCanvas {
   readonly wallPieceErased = output<unknown>();
   readonly wallPartsErased = output<unknown>();
   readonly eraserChanged = output<unknown>();
+  readonly floorDrawn = output<number[]>();
+  readonly floorSelected = output<string | null>();
+  readonly floorChanged = output<{ id: string; points: number[] }>();
+  readonly floorRefused = output<string>();
   readonly notePlaced = output<unknown>();
   readonly noteMoved = output<unknown>();
   readonly noteOpened = output<unknown>();
@@ -79,6 +86,8 @@ class FakeCanvas {
   readonly contentBounds = vi.fn(() => null);
   readonly pictureSize = vi.fn(() => null);
   readonly endWallChain = vi.fn(() => false);
+  readonly finishFloor = vi.fn(() => false);
+  readonly deleteFloorCorner = vi.fn(() => false);
   readonly isBusy = vi.fn(() => false);
   readonly setRotateHeld = vi.fn();
   readonly getView = vi.fn(() => ({ centerX: 0, centerY: 0, scale: 1 }));
@@ -159,10 +168,12 @@ async function setup(api: object = {}, map: object = {}) {
   const socket = {
     state: signal<ConnectionState>('disconnected'),
     sent: [] as string[],
+    bodies: [] as [string, unknown][],
     connect: (_s: string, _p: string, _gm: boolean, h: SocketHandlers) => (handlers = h),
     disconnect: () => undefined,
-    send(destination: string) {
+    send(destination: string, body?: unknown) {
       this.sent.push(destination);
+      this.bodies.push([destination, body]);
       return true;
     },
   };
@@ -552,5 +563,67 @@ describe('BoardPage wiring', () => {
     fixture.detectChanges();
 
     expect(root.querySelector('.column.sheet')).toBeNull();
+  });
+
+  describe('floors', () => {
+    const planks = floor({ id: 'f1', name: 'Planks' });
+    const api = {
+      sessionImages: () => of([{ id: 'old', name: 'Wooden planks', builtin: 'planks@1' }]),
+    };
+
+    it('drawn on the board are laid, and Ctrl+Z on the page removes them', async () => {
+      const { canvas, socket, event, fixture } = await setup(api);
+      canvas.floorDrawn.emit([0, 0, 70, 0, 70, 70]);
+      await vi.waitFor(() => expect(socket.sent.at(-1)).toContain('map/m1/floor/add'));
+      const [[, added]] = socket.bodies.slice(-1) as [string, { id: string }][];
+      event({ type: 'FLOOR_ADDED', mapId: 'm1', floor: { ...planks, id: added.id } });
+      fixture.detectChanges();
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true }));
+      expect(socket.sent.at(-1)).toContain('map/m1/floor/remove');
+    });
+
+    it('are selected, changed and refused as the board says', async () => {
+      const { canvas, socket, fixture } = await setup(api, { floors: [planks] });
+      canvas.floorSelected.emit('f1');
+      fixture.detectChanges();
+      expect(canvas.selectedFloorId()).toBe('f1');
+      canvas.floorChanged.emit({ id: 'f1', points: [0, 0, 140, 0, 140, 70] });
+      expect(socket.sent.at(-1)).toContain('map/m1/floor/update');
+      canvas.floorRefused.emit('The room is not closed');
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'o' }));
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('app-floor-panel .refusal')?.textContent).toBe(
+        'The room is not closed',
+      );
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', ctrlKey: true }));
+      fixture.detectChanges();
+      expect(socket.sent.at(-1)).toContain('map/m1/floor/remove');
+      expect(canvas.selectedFloorId()).toBeNull();
+    });
+
+    it('go when a dd2vtt is imported in their place, to be brought back with Ctrl+Z', async () => {
+      const done = { walls: 1, obstacles: 0, doors: 0, windows: 0, lights: 0, lightsLeftOut: 0 };
+      const importVtt = vi.fn((_s: string, _m: string, _f: File, _o: { undoId?: string }) =>
+        of(done),
+      );
+      const { child, fixture, root, socket } = await setup(
+        { ...api, importVtt },
+        { floors: [planks] },
+      );
+      child(SidePanel).importMap(new File(['{}'], 'cave.dd2vtt'));
+      fixture.detectChanges();
+      await fixture.whenStable();
+      [...root.querySelectorAll<HTMLButtonElement>('[role=dialog] button')]
+        .find((b) => b.textContent?.trim() === 'Import')!
+        .click();
+      await vi.waitFor(() => expect(importVtt).toHaveBeenCalled());
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(importVtt.mock.calls[0][3]).toMatchObject({ keepFloors: false });
+      expect(importVtt.mock.calls[0][3].undoId).toBeTruthy();
+      expect(root.querySelector('.board-notice')?.textContent).toContain('Floor removed');
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true }));
+      expect(socket.sent.at(-1)).toContain('undo/restore');
+    });
   });
 });

@@ -32,6 +32,7 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
                          UUID strokeId, List<StrokeDto> strokes, ParticipantDto participant, SessionSettings settings, WallDto wall,
                          UUID wallId, FogUpdate fogUpdate, List<GlowDto> glows, MapDto map, GmView gmView,
                          NoteDto note, UUID noteId, PingDto ping, MapObjectDto object, UUID objectId,
+                         FloorDto floor, UUID floorId,
                          List<CampaignStateDto> states, HitPointsDto hitPoints, List<CampaignStatDto> stats,
                          CharacterSheetDto sheet, List<CampaignSkillDto> skills, Boolean trackExperience,
                          StatModifierStyle statModifierStyle, List<GearDto> gear,
@@ -124,6 +125,18 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
 
     public static BoardEvent objectRemoved(UUID mapId, UUID objectId) {
         return of(EventType.OBJECT_REMOVED, mapId).objectId(objectId).build();
+    }
+
+    public static BoardEvent floorAdded(UUID mapId, FloorDto floor) {
+        return of(EventType.FLOOR_ADDED, mapId).floor(floor).build();
+    }
+
+    public static BoardEvent floorUpdated(UUID mapId, FloorDto floor) {
+        return of(EventType.FLOOR_UPDATED, mapId).floor(floor).build();
+    }
+
+    public static BoardEvent floorRemoved(UUID mapId, UUID floorId) {
+        return of(EventType.FLOOR_REMOVED, mapId).floorId(floorId).build();
     }
 
     public static BoardEvent glowsUpdated(UUID mapId, List<GlowDto> glows) {

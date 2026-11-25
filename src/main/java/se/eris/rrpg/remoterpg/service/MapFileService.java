@@ -6,6 +6,7 @@ import se.eris.rrpg.remoterpg.domain.CampaignState;
 import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
+import se.eris.rrpg.remoterpg.dto.CampaignArchive.FloorEntry;
 import se.eris.rrpg.remoterpg.dto.CampaignArchive.ImageEntry;
 import se.eris.rrpg.remoterpg.dto.CampaignArchive.MapEntry;
 import se.eris.rrpg.remoterpg.dto.CampaignArchive.ObjectEntry;
@@ -118,12 +119,13 @@ public class MapFileService {
         zip.finish();
     }
 
-    /** The pictures of the map, its objects and its tokens. */
+    /** The pictures of the map, its objects, its floors and its tokens. */
     private static Set<UUID> imagesOf(MapEntry map) {
         return Stream.of(Stream.ofNullable(map.mapImageId()),
                         map.tokens().stream().map(TokenEntry::imageId),
                         map.objects().stream().map(ObjectEntry::imageId),
-                        map.objects().stream().map(ObjectEntry::overheadImageId))
+                        map.objects().stream().map(ObjectEntry::overheadImageId),
+                        map.floors().stream().map(FloorEntry::imageId))
                 .flatMap(Function.identity())
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());

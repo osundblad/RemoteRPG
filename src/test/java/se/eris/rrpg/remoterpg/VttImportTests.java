@@ -11,6 +11,11 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.web.server.ResponseStatusException;
+import se.eris.rrpg.remoterpg.service.UndoService;
+import se.eris.rrpg.remoterpg.service.FloorCommands;
+import se.eris.rrpg.remoterpg.dto.RestoreCommand;
+import se.eris.rrpg.remoterpg.dto.FloorDto;
+import se.eris.rrpg.remoterpg.dto.FloorCommand;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.Light;
 import se.eris.rrpg.remoterpg.domain.Role;
@@ -91,6 +96,10 @@ class VttImportTests {
     FogService fog;
     @Autowired
     WallRepository walls;
+    @Autowired
+    FloorCommands floorCommands;
+    @Autowired
+    UndoService undo;
     @Autowired
     SessionController controller;
 
@@ -589,8 +598,40 @@ class VttImportTests {
     void theUploadAnswersWhatWasImported() throws IOException {
         MockMultipartFile file = new MockMultipartFile("file", "room.dd2vtt", "application/json", vtt(ROOM));
 
-        assertThat(controller.importVtt(sessionId, mapId, file, true, false, "#123456", true, false, gm))
+        assertThat(controller.importVtt(sessionId, mapId, file, true, false, "#123456", true, false, true, null, gm))
                 .isEqualTo(new VttImported(3, 1, 1, 1, 1, 0));
         assertThat(mapWalls()).hasSize(8);
+    }
+
+    /** Floors would cover the picture; putting them back brings neither the old picture nor the walls. */
+    @Test
+    void theMapsFloorsGoWhenAskedTo_andCanBePutBack() {
+        UUID texture = images.store(gm, sessionId, TestImages.png("Planks.png"), ImageType.FLOOR);
+        for (int i = 0; i < 2; i++) {
+            floorCommands.addFloor(gm, sessionId, mapId, new FloorCommand(null, "Planks",
+                    List.of(0.0, 0.0, 70.0, 0.0, 70.0, 70.0), texture, 16, 0, 0, 0, 0, 1));
+        }
+        List<FloorDto> before = map().floors();
+
+        importMap(vtt(ROOM), ALL);
+        assertThat(map().floors()).isEqualTo(before);
+
+        UUID undoId = UUID.randomUUID();
+        VttImportService.Result result = importMap(vtt(ROOM), new Options(true, false, null, true, false, false, undoId));
+        assertThat(result.events()).filteredOn(e -> e.type() == EventType.FLOOR_REMOVED).extracting(BoardEvent::floorId)
+                .containsExactlyElementsOf(before.stream().map(FloorDto::id).toList());
+        assertThat(map().floors()).isEmpty();
+        UUID picture = map().mapImageId();
+
+        undo.restore(gm, sessionId, new RestoreCommand(undoId));
+        assertThat(map().floors()).isEqualTo(before);
+        assertThat(map().mapImageId()).isEqualTo(picture);
+
+        importMap(vtt(ROOM), new Options(true, false, null, true, false, false, null));
+        assertThat(map().floors()).as("without an undo id they are not kept").isEmpty();
+        UUID none = UUID.randomUUID();
+        importMap(vtt(ROOM), new Options(true, false, null, true, false, false, none));
+        assertThatThrownBy(() -> undo.restore(gm, sessionId, new RestoreCommand(none))).as("nothing was removed")
+                .hasMessageContaining("Too late");
     }
 }

@@ -195,10 +195,11 @@ public record CampaignArchive(
 
     /**
      * {@code file} is the path of the image's bytes inside the archive. {@code folder} is missing from archives made
-     * before images had folders.
+     * before images had folders. A floor's texture is a BACKGROUND, the type that archives had before floors and earlier
+     * versions read, with {@code floor} set; {@code builtin} is which texture of the app's own it is, or null.
      */
     public record ImageEntry(UUID id, String name, String folder, ImageType type, String contentType, String file,
-                             Instant createdAt) {
+                             Instant createdAt, Boolean floor, String builtin) {
     }
 
     /**
@@ -210,6 +211,7 @@ public record CampaignArchive(
      * to the GM only. A null placement area ({@code pcArea}, {@code npcArea}, {@code objectArea}) is the default one;
      * they are missing from archives made before maps had them. {@code dark}, {@code ambientLight},
      * {@code bakedLighting} and {@code ambientSight} are missing from archives made before light; those maps are not dark.
+     * {@code floors} is missing from archives made before floors, which have none.
      */
     public record MapEntry(
             UUID id,
@@ -248,7 +250,8 @@ public record CampaignArchive(
             Boolean dark,
             String ambientLight,
             Boolean bakedLighting,
-            Integer ambientSight) {
+            Integer ambientSight,
+            List<FloorEntry> floors) {
 
         /** The map with these tokens, hidden, and without what the PCs have seen and done on it. */
         public MapEntry fresh(List<TokenEntry> tokens) {
@@ -256,7 +259,7 @@ public record CampaignArchive(
                     imageOffsetX, imageOffsetY, gridOpacity, gridColor, fogEnabled, autoRecalculateFog, false, sortOrder,
                     createdAt, tokens, walls, strokes, notes, null, objects, backgroundColor, defaultVisionRadius,
                     turnsEnabled, null, statesEnabled, stateTurnsGmOnly, pcArea, npcArea, objectArea, dark,
-                    ambientLight, bakedLighting, ambientSight);
+                    ambientLight, bakedLighting, ambientSight, floors);
         }
     }
 
@@ -292,6 +295,11 @@ public record CampaignArchive(
     /** {@code points} is a flat list: x0, y0, x1, y1, ... in map pixel coordinates. */
     public record StrokeEntry(String color, double width, List<Double> points, boolean playerDrawn,
                               Instant createdAt) {
+    }
+
+    /** {@code points} is a flat list of the corners; the floors are in the order they are stacked, bottom first. */
+    public record FloorEntry(String name, List<Double> points, UUID imageId, double tileSquares, double rotation,
+                             double offsetX, double offsetY, double softEdge, double opacity, Instant createdAt) {
     }
 
     public record NoteEntry(String title, String playerText, String gmText, double x, double y, boolean revealed,

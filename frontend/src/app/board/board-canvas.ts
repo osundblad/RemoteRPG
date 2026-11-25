@@ -12,6 +12,7 @@ import {
 } from '@angular/core';
 import {
   CampaignState,
+  Floor,
   ImageUrlBuilder,
   Glow,
   MapState,
@@ -104,6 +105,8 @@ export interface NoteHover {
 
 /** Where no light shines, always the same list so nothing is drawn again for it. */
 const NO_GLOWS: readonly Glow[] = [];
+/** The same for floors. */
+const NO_FLOORS: readonly Floor[] = [];
 
 /**
  * Hosts the PixiJS board. It only knows how to show one map and to report what the user did;
@@ -175,6 +178,8 @@ export class BoardCanvas implements OnDestroy {
   readonly eraseColors = input<EraseColors>(DEFAULT_ERASE_COLORS);
   readonly selectedTokenId = input<string | null>(null);
   readonly selectedObjectId = input<string | null>(null);
+  /** GM: the floor selected, for the edit tool. */
+  readonly selectedFloorId = input<string | null>(null);
   /** Every selected object, the primary {@link selectedObjectId} among them. */
   readonly selectedObjectIds = input<ReadonlySet<string>>(new Set());
   /** Whether pressing and holding pings, as the user chose on the settings page. */
@@ -212,6 +217,14 @@ export class BoardCanvas implements OnDestroy {
   readonly wallPartsErased = output<WallPart[]>();
   /** The eraser in effect: the one in hand, the other one of its pair while Shift is held, or none. */
   readonly eraserChanged = output<EraserTool | null>();
+  /** GM: a new floor was drawn: its corners, x and y of each in turn. */
+  readonly floorDrawn = output<number[]>();
+  /** GM: a floor was pressed with the edit tool, or the board beside them (null). */
+  readonly floorSelected = output<string | null>();
+  /** GM: a floor's corners were dragged, or all of it. */
+  readonly floorChanged = output<{ id: string; points: number[] }>();
+  /** GM: what was drawn makes no floor, and why. */
+  readonly floorRefused = output<string>();
   readonly notePlaced = output<{ x: number; y: number }>();
   readonly noteMoved = output<NoteMove>();
   readonly noteOpened = output<string>();
@@ -314,6 +327,7 @@ export class BoardCanvas implements OnDestroy {
         walls: map.walls,
         notes: map.notes,
         objects: map.objects,
+        floors: map.floors ?? NO_FLOORS,
         // Before the first Update FoW the map has no fog yet: the GM sees all of it dimmed, as unexplored.
         fog: map.fog ?? (map.fogEnabled && me.role === 'GM' ? this.unexplored() : null),
         dark: map.dark ?? false,
@@ -323,6 +337,7 @@ export class BoardCanvas implements OnDestroy {
         mapUrl: map.mapImageId ? imageUrl(map.mapImageId) : null,
         tokenImageUrl,
         objectImageUrl: imageUrl,
+        floorImageUrl: imageUrl,
         myParticipantId: me.participantId,
         isGm: me.role === 'GM',
         playersDraw: settings.playersDraw,
@@ -347,6 +362,13 @@ export class BoardCanvas implements OnDestroy {
         this.selectedTokenId() ? new Set() : this.selectedObjectIds(),
       );
       this.pixi.setTool(this.tool());
+    });
+
+    effect(() => {
+      const floor = this.selectedFloorId();
+      if (this.ready() && this.pixi) {
+        this.pixi.setSelectedFloor(floor);
+      }
     });
 
     effect(() => {
@@ -413,6 +435,16 @@ export class BoardCanvas implements OnDestroy {
     return this.pixi?.endWallChain() ?? false;
   }
 
+  /** Closes the outline of the floor under way. Whether there was one that could be. */
+  finishFloor(): boolean {
+    return this.pixi?.finishFloor() ?? false;
+  }
+
+  /** Takes back the last corner of the floor under way, or the marked one of the floor edited. Whether there was one. */
+  deleteFloorCorner(): boolean {
+    return this.pixi?.deleteFloorCorner() ?? false;
+  }
+
   isBusy(): boolean {
     return this.pixi?.isBusy() ?? false;
   }
@@ -476,6 +508,10 @@ export class BoardCanvas implements OnDestroy {
         eraseWallPiece: (id, x, y) => this.wallPieceErased.emit({ id, x, y }),
         eraseWallParts: (parts) => this.wallPartsErased.emit(parts),
         eraserChanged: (eraser) => this.eraserChanged.emit(eraser),
+        addFloor: (points) => this.floorDrawn.emit(points),
+        selectFloor: (id) => this.floorSelected.emit(id),
+        changeFloor: (id, points) => this.floorChanged.emit({ id, points }),
+        floorRefused: (why) => this.floorRefused.emit(why),
         placeNote: (x, y) => this.notePlaced.emit({ x, y }),
         moveNote: (noteId, x, y, done, mapId) =>
           this.noteMoved.emit({ noteId, x, y, done, ...onMap(mapId) }),

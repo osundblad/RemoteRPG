@@ -27,8 +27,19 @@ export class CampaignImages {
     return firstValueFrom(this.api.sessionImages(this.store.requireSessionId(), 'OBJECT'));
   }
 
+  /** The campaign's floor textures: those uploaded or from the library, and the app's own that have been made. */
+  listFloorImages(): Promise<ImageInfo[]> {
+    return firstValueFrom(this.api.sessionImages(this.store.requireSessionId(), 'FLOOR'));
+  }
+
+  /** The campaign's picture of a floor texture of the app's own: the one it has, or else {@code file}. */
+  async uploadFloorTexture(file: File, builtin: string): Promise<string> {
+    const sessionId = this.store.requireSessionId();
+    return (await firstValueFrom(this.api.uploadFloorTexture(sessionId, file, builtin))).imageId;
+  }
+
   /**
-   * The campaign's copy of a picture from the image library for this use (an object, a token or a background), made
+   * The campaign's copy of a picture from the image library for this use (an object, a token, a background or a floor), made
    * the first time it is used, described as the campaign image it now is.
    */
   async useLibraryImage(image: LibraryImage, type: ImageType): Promise<ImageInfo> {

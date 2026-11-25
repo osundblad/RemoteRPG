@@ -2,7 +2,9 @@ import {
   Application,
   Container,
   FederatedPointerEvent,
+  GlProgram,
   Graphics,
+  ImageSource,
   Point,
   PointData,
   Texture,
@@ -18,6 +20,9 @@ import { BoardCallbacks, RenderState } from './pixi/board-api';
 import { BoardContext, SELECTION_COLOR, Viewer } from './pixi/board-context';
 import { contentBoundsOf } from './pixi/content-bounds';
 import { Eraser } from './pixi/eraser';
+import { FloorEditor } from './pixi/floor-editor';
+import { FloorLayer, textureKey } from './pixi/floor-layer';
+import { FloorTool } from './pixi/floor-tool';
 import { FogLayer } from './pixi/fog-layer';
 import { LightLayer } from './pixi/light-layer';
 import { doorAt } from './pixi/hit-tests';
@@ -35,6 +40,7 @@ import {
   isChainTool,
   isDoorTool,
   isEraser,
+  isFloorTool,
   isLineTool,
   isWallTool,
   Tool,
@@ -52,6 +58,12 @@ export type { Tool } from './pixi/tools';
 export { ctrlSnapTarget, snapsToGridByDefault } from './pixi/tools';
 export { normalizeDegrees } from './pixi/turn-angle';
 
+/** The longest side a floor's texture is kept at, in pixels. */
+const MAX_FLOOR_TEXTURE = 2048;
+
+// Pixi's shaders ask for medium precision, which some tablets take for 16 bits: too little for a texture that repeats many times.
+GlProgram.defaultOptions.preferredFragmentPrecision = 'highp';
+
 /** What the pointer is doing; 'pinch' lasts from a second finger touching until every finger has left the screen. */
 type Mode =
   | 'none'
@@ -64,6 +76,8 @@ type Mode =
   | 'objectDrag'
   | 'turn'
   | 'areaDrag'
+  | 'floorRect'
+  | 'floorDrag'
   | 'box'
   | 'pinch';
 
@@ -71,8 +85,8 @@ type Mode =
  * PixiJS renderer for the shared board. It is deliberately independent of Angular: it receives plain state via
  * {@link render} and reports user intent through {@link BoardCallbacks}.
  *
- * Layers, bottom to top: backdrop, map, grid, strokes, objects, light, fog, tokens, walls, the objects' pictures over the
- * tokens, notes, rotate handle, live preview, and the placement areas while the GM edits them. Walls sit above the fog
+ * Layers, bottom to top: backdrop, map, floors, grid, strokes, objects, light, fog, tokens, walls, the objects' pictures over the
+ * tokens, notes, rotate handle, live preview, and the placement areas or a floor while the GM edits them. Walls sit above the fog
  * so they keep a sharp edge where the soft fog fades out. Objects sit below the fog, so it darkens them just like the
  * map they stand on; a picture over the tokens (a tree's crown, a roof) has the darkness and the fog drawn over it again, and turns
  * see-through while a token is under it.
@@ -111,6 +125,9 @@ export class PixiBoard {
   private readonly textures = new TextureCache();
   private readonly view: Viewport;
   private readonly map: MapLayer;
+  private readonly floors: FloorLayer;
+  private readonly floorEditor: FloorEditor;
+  private readonly floorTool: FloorTool;
   private readonly strokes: StrokeLayer;
   private readonly objects: ObjectLayer;
   private readonly fog = new FogLayer();
@@ -172,11 +189,15 @@ export class PixiBoard {
       callbacks,
       textures: this.textures,
       loadTexture: (url) => this.loadTexture(url),
+      loadFloorTexture: (url) => this.loadFloorTexture(url),
       state: () => this.lastState,
       mapId: () => this.mapId,
       requestRender: () => this.requestRender(),
     };
     this.map = new MapLayer(board);
+    this.floors = new FloorLayer(board);
+    this.floorEditor = new FloorEditor(board, this.floors);
+    this.floorTool = new FloorTool(board, this.preview);
     this.strokes = new StrokeLayer(board, this.preview);
     this.objects = new ObjectLayer(board, {
       pointerDown: (id, container, e) => this.onObjectPointerDown(id, container, e),
@@ -233,11 +254,21 @@ export class PixiBoard {
   // ---- public API ----
 
   /**
-   * Ends the running wall or line polyline, dropping the dangling preview without adding a segment. Returns whether a chain
-   * was actually open, so the caller can decide to swallow the key press that triggered it.
+   * Ends the running wall or line polyline, dropping the dangling preview without adding a segment, or drops the outline of a
+   * floor under way. Returns whether there was one, so the caller can decide to swallow the key press that triggered it.
    */
   endWallChain(): boolean {
-    return this.segments.end();
+    return this.segments.end() || this.floorTool.cancel();
+  }
+
+  /** Closes the outline of the floor under way back to its first corner. Whether there was one that could be. */
+  finishFloor(): boolean {
+    return this.floorTool.finish();
+  }
+
+  /** Takes back the last corner of the floor under way, or the marked corner of the one edited. Whether there was one. */
+  deleteFloorCorner(): boolean {
+    return this.floorTool.undoCorner() || this.floorEditor.deleteCorner();
   }
 
   /** Whether a press is in progress (a stroke, drag, pan or erase), during which the tool must not change. */
@@ -258,7 +289,13 @@ export class PixiBoard {
     }
     if (changed) {
       this.segments.dropSnap();
+      this.floorTool.cancel();
+      this.floorEditor.cancel();
+      if (this.mode === 'floorRect' || this.mode === 'floorDrag') {
+        this.mode = 'none';
+      }
     }
+    this.floorEditor.draw();
     this.updateCursor();
     this.tokens.applyAllInteractivity();
     this.notes.applyAllInteractivity();
@@ -274,6 +311,12 @@ export class PixiBoard {
     if (!areas && this.mode === 'areaDrag') {
       this.mode = 'none';
     }
+    this.requestRender();
+  }
+
+  /** The floor selected, for the edit tool; null for none. */
+  setSelectedFloor(id: string | null): void {
+    this.floorEditor.setSelected(id);
     this.requestRender();
   }
 
@@ -418,6 +461,8 @@ export class PixiBoard {
       this.view.resetView();
     }
     this.map.sync(state);
+    this.floors.sync(state);
+    this.floorEditor.draw();
     this.strokes.sync(state);
     this.eraser.strokesChanged();
     this.fog.sync(state);
@@ -462,6 +507,7 @@ export class PixiBoard {
     this.fog.destroy();
     this.light.destroy();
     this.map.destroy();
+    this.floors.destroy();
     this.host.removeEventListener('wheel', this.onWheel);
     this.host.removeEventListener('pointerdown', this.onTouchDown, { capture: true });
     this.host.removeEventListener('pointermove', this.onTouchMove, { capture: true });
@@ -502,6 +548,8 @@ export class PixiBoard {
     this.areas.cancel();
     this.strokes.reset();
     this.segments.reset();
+    this.floorTool.cancel();
+    this.floorEditor.cancel();
     this.preview.clear();
     this.eraser.reset();
     this.view.resetView();
@@ -527,7 +575,7 @@ export class PixiBoard {
     world.addChild(
       this.map.backdrop,
       this.map.mapMask,
-      this.map.picture,
+      this.map.ground,
       this.map.grid,
       this.strokes.layer,
       this.objects.layer,
@@ -542,7 +590,9 @@ export class PixiBoard {
       this.preview,
       this.selectionBox,
       this.areas.layer,
+      this.floorEditor.layer,
     );
+    this.map.ground.addChild(this.floors.layer);
     this.selectionBox.eventMode = 'none';
     // Under the interactive stage every visible shape catches the pointer; the preview only draws, so presses go
     // through to the objects and tokens beneath.
@@ -580,6 +630,7 @@ export class PixiBoard {
   private viewChanged(): void {
     this.tokens.fitNames();
     this.areas.fitToZoom();
+    this.floorEditor.draw();
     this.objects.fitToZoom();
     this.map.drawGrid();
     this.turning.updateHandle();
@@ -604,6 +655,9 @@ export class PixiBoard {
     if (this.mode !== 'pinch') {
       if (this.mode === 'draw') {
         this.strokes.cancel();
+        this.mode = 'none';
+      } else if (this.mode === 'floorRect') {
+        this.floorTool.cancel();
         this.mode = 'none';
       }
       this.pingHold.cancel();
@@ -688,6 +742,8 @@ export class PixiBoard {
       this.segments.place(e, WALL_SNAP / 2, false, (centre, edge) =>
         this.callbacks.addWalls('WALL', circleOf(centre, edge)),
       );
+    } else if (e.button === 0 && isFloorTool(tool) && isGm) {
+      this.pressFloor(tool, e);
     } else if (e.button === 0 && tool === 'note' && isGm) {
       const p = this.view.toBoard(e.global);
       this.callbacks.placeNote(
@@ -704,6 +760,22 @@ export class PixiBoard {
     }
     this.requestRender();
   };
+
+  /** A left press with a floor tool. */
+  private pressFloor(tool: Tool, e: FederatedPointerEvent): void {
+    if (tool === 'floor') {
+      this.floorTool.click(e);
+    } else if (tool === 'floor-rect') {
+      this.mode = 'floorRect';
+      this.floorTool.startRectangle(e);
+    } else if (tool === 'floor-fill') {
+      this.floorTool.fillRoom(e);
+    } else if (this.floorEditor.press(e)) {
+      this.mode = 'floorDrag';
+    } else {
+      this.startPan(e);
+    }
+  }
 
   /** A left press on the empty board with the select tool: pans, or draws the GM's box with Shift. */
   private grabBoard(press: Press): void {
@@ -757,6 +829,15 @@ export class PixiBoard {
       this.segments.hover(e);
       return;
     }
+    if (this.mode === 'none' && isGm && (tool === 'floor' || tool === 'floor-rect')) {
+      this.floorTool.follow(e);
+      return;
+    }
+    if (this.mode === 'none' && isGm && tool === 'floor-edit') {
+      this.app.canvas.style.cursor =
+        this.floorEditor.cursorAt(this.eraser.pointerOnBoard) ?? 'grab';
+      return;
+    }
     switch (this.mode) {
       case 'pan':
         this.view.panTo(e.global);
@@ -780,6 +861,12 @@ export class PixiBoard {
         break;
       case 'areaDrag':
         this.areas.dragTo(e);
+        break;
+      case 'floorRect':
+        this.floorTool.follow(e);
+        break;
+      case 'floorDrag':
+        this.floorEditor.dragTo(e);
         break;
       default:
         break;
@@ -825,6 +912,10 @@ export class PixiBoard {
       }
     } else if (this.mode === 'turn') {
       this.turning.end();
+    } else if (this.mode === 'floorRect') {
+      this.floorTool.endRectangle();
+    } else if (this.mode === 'floorDrag') {
+      this.floorEditor.endDrag();
     } else if (this.mode === 'areaDrag') {
       const moved = this.areas.endDrag();
       if (moved) {
@@ -908,13 +999,14 @@ export class PixiBoard {
     } else if (
       ((tool === 'pen' || isLineTool(tool)) && canDraw) ||
       (isWallTool(tool) && isGm) ||
+      (isFloorTool(tool) && tool !== 'floor-edit' && isGm) ||
       (tool === 'note' && isGm)
     ) {
       cursor = 'crosshair';
     } else if (this.eraser.active()) {
       // The eraser ring drawn at the pointer stands in for the cursor.
       cursor = 'none';
-    } else if (tool === 'select') {
+    } else if (tool === 'select' || (tool === 'floor-edit' && isGm)) {
       cursor = 'grab';
     }
     this.app.canvas.style.cursor = cursor;
@@ -1155,6 +1247,38 @@ export class PixiBoard {
       }
       const bitmap = await createImageBitmap(await response.blob());
       return { texture: Texture.from(bitmap, true), bitmap };
+    });
+  }
+
+  /**
+   * The picture at the URL as a floor's texture: one that repeats, with smaller copies of itself so it does not shimmer
+   * zoomed out, and no larger than a floor needs. Apart from the same picture as a map's or token's, which Pixi would make
+   * repeat as well, and its edges run into each other.
+   */
+  private loadFloorTexture(url: string): Promise<Texture> {
+    return this.textures.get(textureKey(url), async () => {
+      const response = await fetch(url, { credentials: 'same-origin' });
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+      const whole = await createImageBitmap(await response.blob());
+      const longest = Math.max(whole.width, whole.height);
+      let bitmap = whole;
+      if (longest > MAX_FLOOR_TEXTURE) {
+        const scale = MAX_FLOOR_TEXTURE / longest;
+        bitmap = await createImageBitmap(whole, {
+          resizeWidth: Math.max(1, Math.round(whole.width * scale)),
+          resizeHeight: Math.max(1, Math.round(whole.height * scale)),
+          resizeQuality: 'high',
+        });
+        whole.close();
+      }
+      const source = new ImageSource({
+        resource: bitmap,
+        autoGenerateMipmaps: true,
+        addressMode: 'repeat',
+      });
+      return { texture: new Texture({ source }), bitmap };
     });
   }
 }

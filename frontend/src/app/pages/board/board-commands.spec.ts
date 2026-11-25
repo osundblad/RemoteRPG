@@ -387,12 +387,18 @@ describe('BoardCommands', () => {
       color: '#000000',
       lights: true,
       keepLights: false,
+      keepFloors: true,
     };
     const done = { walls: 1, obstacles: 0, doors: 0, windows: 0, lights: 0, lightsLeftOut: 0 };
 
     importVtt.mockResolvedValueOnce(done);
     expect(await commands.importVtt('m1', file, options)).toEqual(done);
     expect(importVtt).toHaveBeenCalledWith('m1', file, options);
+
+    // Without floors on the map there is nothing to remove, or to undo.
+    importVtt.mockResolvedValueOnce(done);
+    await commands.importVtt('m1', file, { ...options, keepFloors: false });
+    expect(importVtt).toHaveBeenLastCalledWith('m1', file, { ...options, keepFloors: false });
 
     importVtt.mockRejectedValueOnce(new Error('The file holds no picture'));
     expect(await commands.importVtt('m1', file, options)).toBeNull();

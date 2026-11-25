@@ -16,6 +16,7 @@ import se.eris.rrpg.remoterpg.domain.FogState;
 import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
+import se.eris.rrpg.remoterpg.dto.FloorDto;
 import se.eris.rrpg.remoterpg.dto.FogDto;
 import se.eris.rrpg.remoterpg.dto.FogUpdate;
 import se.eris.rrpg.remoterpg.dto.MapObjectDto;
@@ -29,6 +30,7 @@ import se.eris.rrpg.remoterpg.fog.Lamp;
 import se.eris.rrpg.remoterpg.fog.SeenWalls;
 import se.eris.rrpg.remoterpg.repository.FogStateRepository;
 import se.eris.rrpg.remoterpg.repository.GameMapRepository;
+import se.eris.rrpg.remoterpg.repository.MapFloorRepository;
 import se.eris.rrpg.remoterpg.repository.MapObjectRepository;
 import se.eris.rrpg.remoterpg.repository.StrokeRepository;
 import se.eris.rrpg.remoterpg.repository.TokenRepository;
@@ -69,6 +71,7 @@ public class FogService {
     private final TokenRepository tokens;
     private final StrokeRepository strokes;
     private final MapObjectRepository objects;
+    private final MapFloorRepository floors;
     private final ApplicationEventPublisher events;
     private final PlayState state;
 
@@ -101,7 +104,7 @@ public class FogService {
 
     public FogService(GameMapRepository maps, FogStateRepository states, WallRepository walls,
                       TokenRepository tokens, StrokeRepository strokes, MapObjectRepository objects,
-                      ApplicationEventPublisher events, PlatformTransactionManager transactions,
+                      MapFloorRepository floors, ApplicationEventPublisher events, PlatformTransactionManager transactions,
                       @Qualifier("fogExecutor") Executor fogExecutor, BoardCaches caches, PlayState state,
                       LightChanges lights) {
         this.lights = lights;
@@ -113,6 +116,7 @@ public class FogService {
         this.tokens = tokens;
         this.strokes = strokes;
         this.objects = objects;
+        this.floors = floors;
         this.events = events;
         this.state = state;
         TransactionTemplate ownTransaction = new TransactionTemplate(transactions);
@@ -356,7 +360,8 @@ public class FogService {
         // caller runs it after its own changes are committed, or makes none; nothing else commits in the turn.
         UUID sessionId = map.getSessionId();
         Board board = new Board(caches.walls().committedOnMap(sessionId, id), tokenCache.committedOnMap(sessionId, id),
-                caches.objects().committedOnMap(sessionId, id), caches.strokes().committedOnMap(sessionId, id));
+                caches.objects().committedOnMap(sessionId, id), caches.strokes().committedOnMap(sessionId, id),
+                caches.floors().committedOnMap(sessionId, id));
         seenWalls.retain(board.walls().stream().map(WallDto::id).collect(Collectors.toSet())); // forget deleted walls
         List<FogCalculator.Eye> eyes = board.tokens().stream()
                 .filter(token -> token.type() == TokenType.PC && token.visionRadius() > 0)
@@ -384,9 +389,9 @@ public class FogService {
         publish(map, before, after, board);
     }
 
-    /** A map's walls, tokens, objects and drawings, as a recalculation read them. */
+    /** A map's walls, tokens, objects, drawings and floors, as a recalculation read them. */
     private record Board(List<WallDto> walls, List<TokenDto> tokens, List<MapObjectDto> objects,
-                         List<StrokeDto> strokes) {
+                         List<StrokeDto> strokes, List<FloorDto> floors) {
     }
 
     /**
@@ -446,7 +451,7 @@ public class FogService {
                 BoardEvent.fogUpdated(id, diff(id, before, after, dto, map.isStateTurnsGmOnly(), board))));
     }
 
-    /** Which tokens, drawings and walls the players gain or lose when going from one state to the other. */
+    /** Which tokens, drawings, walls, objects and floors the players gain or lose when going from one state to the other. */
     private FogUpdate diff(UUID mapId, FogContext before, FogContext after, FogDto dto, boolean hideStateTurns,
                            Board read) {
         // Without the recalculation's board, the change being sent may be in this transaction: read it as it sees it.
@@ -454,7 +459,8 @@ public class FogService {
                 walls.findByMapIdOrderByCreatedAt(mapId).stream().map(WallDto::from).toList(),
                 tokens.findByMapIdOrderByCreatedAt(mapId).stream().map(tokenCache::dto).toList(),
                 objects.findByMapIdOrderByStackOrderAscCreatedAtAsc(mapId).stream().map(MapObjectDto::from).toList(),
-                strokes.findByMapIdOrderByCreatedAt(mapId).stream().map(StrokeDto::from).toList());
+                strokes.findByMapIdOrderByCreatedAt(mapId).stream().map(StrokeDto::from).toList(),
+                floors.findByMapIdStacked(mapId).stream().map(FloorDto::from).toList());
         List<TokenDto> revealedTokens = new ArrayList<>();
         List<UUID> hiddenTokens = new ArrayList<>();
         for (TokenDto token : board.tokens()) {
@@ -505,8 +511,19 @@ public class FogService {
                 hiddenObjects.add(dtoObject.id());
             }
         }
+        List<FloorDto> revealedFloors = new ArrayList<>();
+        List<UUID> hiddenFloors = new ArrayList<>();
+        for (FloorDto floor : board.floors()) {
+            boolean was = before.floorVisible(floor);
+            boolean is = after.floorVisible(floor);
+            if (!was && is) {
+                revealedFloors.add(floor);
+            } else if (was && !is) {
+                hiddenFloors.add(floor.id());
+            }
+        }
         return new FogUpdate(dto, revealedTokens, hiddenTokens, revealedStrokes, hiddenStrokes, revealedWalls,
-                hiddenWalls, revealedObjects, hiddenObjects);
+                hiddenWalls, revealedObjects, hiddenObjects, revealedFloors, hiddenFloors);
     }
 
     /** The map's fog as kept: none for a map without fog, nothing seen for one whose fog state is not made yet. */

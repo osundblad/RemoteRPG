@@ -5,6 +5,8 @@ import org.springframework.stereotype.Component;
 import se.eris.rrpg.remoterpg.domain.CampaignState;
 import se.eris.rrpg.remoterpg.domain.FogState;
 import se.eris.rrpg.remoterpg.domain.GameMap;
+import se.eris.rrpg.remoterpg.domain.ImageType;
+import se.eris.rrpg.remoterpg.domain.MapFloor;
 import se.eris.rrpg.remoterpg.domain.MapObject;
 import se.eris.rrpg.remoterpg.domain.Note;
 import se.eris.rrpg.remoterpg.domain.StoredImage;
@@ -14,6 +16,7 @@ import se.eris.rrpg.remoterpg.domain.TokenState;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.Wall;
 import se.eris.rrpg.remoterpg.dto.AreaDto;
+import se.eris.rrpg.remoterpg.dto.CampaignArchive.FloorEntry;
 import se.eris.rrpg.remoterpg.dto.CampaignArchive.FogEntry;
 import se.eris.rrpg.remoterpg.dto.CampaignArchive.ImageEntry;
 import se.eris.rrpg.remoterpg.dto.CampaignArchive.MapEntry;
@@ -23,11 +26,13 @@ import se.eris.rrpg.remoterpg.dto.CampaignArchive.StrokeEntry;
 import se.eris.rrpg.remoterpg.dto.CampaignArchive.TokenEntry;
 import se.eris.rrpg.remoterpg.dto.CampaignArchive.TokenStateEntry;
 import se.eris.rrpg.remoterpg.dto.CampaignArchive.WallEntry;
+import se.eris.rrpg.remoterpg.dto.FloorDto;
 import se.eris.rrpg.remoterpg.dto.ImageDto;
 import se.eris.rrpg.remoterpg.dto.StrokeDto;
 import se.eris.rrpg.remoterpg.fog.SeenWalls;
 import se.eris.rrpg.remoterpg.repository.FogStateRepository;
 import se.eris.rrpg.remoterpg.repository.GameMapRepository;
+import se.eris.rrpg.remoterpg.repository.MapFloorRepository;
 import se.eris.rrpg.remoterpg.repository.MapObjectRepository;
 import se.eris.rrpg.remoterpg.repository.NoteRepository;
 import se.eris.rrpg.remoterpg.repository.StoredImageRepository;
@@ -70,6 +75,7 @@ class MapArchive {
     private final StrokeRepository strokes;
     private final NoteRepository notes;
     private final MapObjectRepository objects;
+    private final MapFloorRepository floors;
     private final StoredImageRepository images;
     private final FogStateRepository fogStates;
     private final EntityManager entityManager;
@@ -77,7 +83,8 @@ class MapArchive {
     private final TokenCache tokenCache;
 
     MapArchive(GameMapRepository maps, TokenRepository tokens, WallRepository walls, StrokeRepository strokes,
-               NoteRepository notes, MapObjectRepository objects, StoredImageRepository images,
+               NoteRepository notes, MapObjectRepository objects, MapFloorRepository floors,
+               StoredImageRepository images,
                FogStateRepository fogStates, EntityManager entityManager, TokenCache tokenCache) {
         this.maps = maps;
         this.tokens = tokens;
@@ -85,6 +92,7 @@ class MapArchive {
         this.strokes = strokes;
         this.notes = notes;
         this.objects = objects;
+        this.floors = floors;
         this.images = images;
         this.fogStates = fogStates;
         this.entityManager = entityManager;
@@ -93,8 +101,10 @@ class MapArchive {
 
     /** The picture as an archive lists it. */
     static ImageEntry imageEntry(ImageDto image) {
-        return new ImageEntry(image.id(), image.name(), image.folder(), image.type(), image.contentType(),
-                "images/" + image.id() + extensionOf(image.contentType()), image.createdAt());
+        boolean floor = image.type() == ImageType.FLOOR;
+        return new ImageEntry(image.id(), image.name(), image.folder(), floor ? ImageType.BACKGROUND : image.type(),
+                image.contentType(), "images/" + image.id() + extensionOf(image.contentType()), image.createdAt(),
+                floor ? true : null, image.builtin());
     }
 
     private static String extensionOf(String contentType) {
@@ -173,7 +183,12 @@ class MapArchive {
                 map.isDark(),
                 map.getAmbientLight(),
                 map.isBakedLighting(),
-                map.getAmbientSight());
+                map.getAmbientSight(),
+                floors.findByMapIdStacked(mapId).stream()
+                        .map(f -> new FloorEntry(f.getName(), FloorDto.from(f).pointList(), f.getImageId(),
+                                f.getTileSquares(), f.getRotation(), f.getOffsetX(), f.getOffsetY(), f.getSoftEdge(),
+                                f.getOpacity(), f.getCreatedAt()))
+                        .toList());
     }
 
     /** Writes the pictures' files to the archive, one at a time, so a large campaign is never in memory all at once. */
@@ -223,6 +238,12 @@ class MapArchive {
                 ids.put(entry.id(), entry.id());
                 continue;
             }
+            String builtin = builtin(entry);
+            UUID present = builtin == null ? null : images.findIdOfBuiltin(sessionId, builtin).orElse(null);
+            if (present != null) {
+                ids.put(entry.id(), present);
+                continue;
+            }
             String contentType = ImageService.detectContentType(data);
             if (contentType == null) {
                 throw Errors.badRequest("Only PNG, JPEG, GIF and WebP images are supported: " + entry.file());
@@ -234,7 +255,9 @@ class MapArchive {
             } else if (name.length() > MAX_IMAGE_NAME) {
                 name = name.substring(0, MAX_IMAGE_NAME);
             }
-            StoredImage image = new StoredImage(sessionId, name, entry.type(), contentType, data);
+            StoredImage image = new StoredImage(sessionId, name,
+                    Boolean.TRUE.equals(entry.floor()) ? ImageType.FLOOR : entry.type(), contentType, data);
+            image.setBuiltin(builtin);
             image.setFolder(ImageService.folder(entry.folder()));
             image.setCreatedAt(createdAt(entry.createdAt()));
             StoredImage saved = images.save(image);
@@ -244,6 +267,12 @@ class MapArchive {
             ids.put(entry.id(), saved.getId());
         }
         return ids;
+    }
+
+    /** Which of the app's own floor textures the picture is; null for another. */
+    private static String builtin(ImageEntry entry) {
+        return Boolean.TRUE.equals(entry.floor()) && entry.builtin() != null
+                && ImageService.isBuiltin(entry.builtin()) ? entry.builtin() : null;
     }
 
     /** Whether the campaign has this very picture. */
@@ -336,6 +365,7 @@ class MapArchive {
         // Objects first, so the walls that belong to them can say which.
         Map<UUID, UUID> objectIds = importObjects(sessionId, mapId, ArchiveFile.listOf(entry.objects()), imageIds);
         Map<UUID, UUID> wallIds = importWalls(sessionId, mapId, ArchiveFile.listOf(entry.walls()), objectIds);
+        importFloors(sessionId, mapId, ArchiveFile.listOf(entry.floors()), imageIds);
         importStrokes(sessionId, mapId, ArchiveFile.listOf(entry.strokes()));
         importNotes(sessionId, mapId, ArchiveFile.listOf(entry.notes()));
         if (entry.fog() != null) {
@@ -433,6 +463,27 @@ class MapArchive {
             }
         }
         return ids;
+    }
+
+    private void importFloors(UUID sessionId, UUID mapId, List<FloorEntry> entries, Map<UUID, UUID> imageIds) {
+        limit(entries, FloorValues.MAX_FLOORS_PER_MAP, "floors");
+        int stackOrder = 0;
+        int corners = 0;
+        for (FloorEntry entry : entries) {
+            MapFloor floor = new MapFloor(sessionId, mapId, ++stackOrder);
+            FloorValues.set(floor, entry.name(), entry.points(), entry.tileSquares(), entry.rotation(),
+                    entry.offsetX(), entry.offsetY(), entry.softEdge(), entry.opacity());
+            floor.setImageId(imageId(entry.imageId(), imageIds));
+            if (floor.getImageId() == null) {
+                throw Errors.badRequest("A floor needs a texture");
+            }
+            floor.setCreatedAt(createdAt(entry.createdAt()));
+            corners += FloorValues.corners(floor.getPoints());
+            if (corners > FloorValues.MAX_CORNERS_PER_MAP) {
+                throw Errors.badRequest("The map's floors have too many corners");
+            }
+            floors.save(floor);
+        }
     }
 
     private void importStrokes(UUID sessionId, UUID mapId, List<StrokeEntry> entries) {

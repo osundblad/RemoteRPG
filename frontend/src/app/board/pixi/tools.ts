@@ -14,6 +14,10 @@ export type Tool =
   | 'window'
   | 'wall-eraser'
   | 'wall-part-eraser'
+  | 'floor'
+  | 'floor-rect'
+  | 'floor-fill'
+  | 'floor-edit'
   | 'note';
 
 /** Whether a line, wall or door point snaps to the grid unless Alt is held; Line is the other way round. */
@@ -53,6 +57,13 @@ export function isDoorTool(tool: Tool): boolean {
 /** The tools only the game master has, that place walls, circle walls, doors and windows. */
 export function isWallTool(tool: Tool): boolean {
   return tool === 'wall' || tool === 'circle-wall' || isDoorTool(tool);
+}
+
+/** The tools only the game master has, that lay floors and edit them. */
+export function isFloorTool(tool: Tool): boolean {
+  return (
+    tool === 'floor' || tool === 'floor-rect' || tool === 'floor-fill' || tool === 'floor-edit'
+  );
 }
 
 /** The kind of wall the tool places: a door, secret door or window, or else a plain wall. */

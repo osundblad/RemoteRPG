@@ -6,7 +6,14 @@ import { colorSwatch, pickColor } from '../../testing/dom-helpers';
 import { VttImportDialog } from './vtt-import-dialog';
 
 describe('VttImportDialog', () => {
-  function setup(inputs: { hasPicture?: boolean; hasWalls?: boolean; hasLights?: boolean } = {}) {
+  function setup(
+    inputs: {
+      hasPicture?: boolean;
+      hasWalls?: boolean;
+      hasLights?: boolean;
+      hasFloors?: boolean;
+    } = {},
+  ) {
     const fixture = TestBed.createComponent(VttImportDialog);
     fixture.componentRef.setInput('fileName', 'cave.dd2vtt');
     Object.entries(inputs).forEach(([key, value]) => fixture.componentRef.setInput(key, value));
@@ -38,6 +45,7 @@ describe('VttImportDialog', () => {
         color: DEFAULT_WALL_PALETTE[0],
         lights: true,
         keepLights: false,
+        keepFloors: false,
       },
     ]);
   });
@@ -52,8 +60,27 @@ describe('VttImportDialog', () => {
     press('Import');
 
     expect(confirmed).toEqual([
-      { obstacles: false, keepWalls: true, color: '#123456', lights: true, keepLights: false },
+      {
+        obstacles: false,
+        keepWalls: true,
+        color: '#123456',
+        lights: true,
+        keepLights: false,
+        keepFloors: false,
+      },
     ]);
+  });
+
+  it('removes the floors on the map unless they are kept, and tells which of it can be undone', () => {
+    const { fixture, el, box, press, confirmed } = setup({ hasFloors: true });
+    expect(el.textContent).toContain('This cannot be undone, but for the floors.');
+    press('Import');
+    box('removeFloors').click();
+    fixture.detectChanges();
+    expect(el.textContent).toContain('This cannot be undone.');
+    press('Import');
+    expect(confirmed.map((o) => o.keepFloors)).toEqual([false, true]);
+    expect(setup().box('removeFloors')).toBeNull(); // the map has none
   });
 
   it('leaves the lights out, or keeps those on the map, as asked', () => {

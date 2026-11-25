@@ -1,4 +1,15 @@
-import { FogUpdate, Glow, MapInfo, MapObject, MapState, Note, Stroke, Token, Wall } from './board';
+import {
+  Floor,
+  FogUpdate,
+  Glow,
+  MapInfo,
+  MapObject,
+  MapState,
+  Note,
+  Stroke,
+  Token,
+  Wall,
+} from './board';
 import { Roll } from './rolls';
 import { Participant, SessionSettings } from './session';
 import {
@@ -73,6 +84,9 @@ export type BoardEventType =
   | 'OBJECT_MOVED'
   | 'OBJECT_UPDATED'
   | 'OBJECT_REMOVED'
+  | 'FLOOR_ADDED'
+  | 'FLOOR_UPDATED'
+  | 'FLOOR_REMOVED'
   | 'FOG_UPDATED'
   | 'GLOWS_UPDATED'
   | 'MAP_ADDED'
@@ -147,6 +161,10 @@ export interface BoardEvent {
   ping?: Ping | null;
   /** Set for ROLLED. */
   roll?: Roll | null;
+  /** Set for FLOOR_ADDED and FLOOR_UPDATED. */
+  floor?: Floor | null;
+  /** Set for FLOOR_REMOVED. */
+  floorId?: string | null;
   /** Set for OBJECT_ADDED, OBJECT_MOVED and OBJECT_UPDATED. */
   object?: MapObject | null;
   /** Set for OBJECT_REMOVED. */

@@ -49,6 +49,9 @@ public class StoredImage extends NewEntity {
     /** The library image this is a campaign's copy of; null for an image uploaded to the campaign. */
     private UUID libraryImageId;
 
+    /** Which of the textures that come with the app this is, as "planks@1"; null for any other image. */
+    private String builtin;
+
     public StoredImage(UUID sessionId, String name, ImageType type, String contentType, byte[] data) {
         this.id = UUID.randomUUID();
         this.sessionId = sessionId;

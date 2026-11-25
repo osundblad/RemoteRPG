@@ -29,6 +29,7 @@ import java.util.Arrays;
 import java.util.Iterator;
 import java.util.List;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipException;
@@ -66,6 +67,9 @@ public class ImageService {
      */
     public static final int MAX_SIDE = 16_384;
 
+    /** A texture that comes with the app: the material and the version of its look. */
+    private static final Pattern BUILTIN = Pattern.compile("[a-z][a-z-]{0,30}@[0-9]{1,4}");
+    private static final String BUILTIN_FOLDER = "Floors";
     /** The longest name we keep; also the database column width. */
     private static final int MAX_NAME_LENGTH = 100;
     /**
@@ -101,6 +105,30 @@ public class ImageService {
         } catch (IOException e) {
             throw Errors.badRequest("Could not read upload");
         }
+    }
+
+    /**
+     * GM only: the campaign's picture of one of the textures for floors that come with the app ({@code builtin}, as
+     * "planks@1"), which the GM's browser has made: the one the campaign has, or else this one.
+     */
+    public UUID storeBuiltin(ParticipantPrincipal actor, UUID sessionId, MultipartFile file, String builtin) {
+        Authorization.requireGm(actor, sessionId);
+        if (builtin == null || !isBuiltin(builtin)) {
+            throw Errors.badRequest("Unknown floor texture");
+        }
+        // The campaign's turn: the same texture asked for twice at once is stored once.
+        sessions.findForUpdate(sessionId).orElseThrow(() -> Errors.notFound("Session not found"));
+        return images.findIdOfBuiltin(sessionId, builtin).orElseGet(() -> {
+            UUID id = store(actor, sessionId, file, ImageType.FLOOR);
+            StoredImage image = images.findById(id).orElseThrow();
+            image.setBuiltin(builtin);
+            image.setFolder(BUILTIN_FOLDER);
+            return id;
+        });
+    }
+
+    static boolean isBuiltin(String key) {
+        return BUILTIN.matcher(key).matches();
     }
 
     /** {@link #importLibrary(ParticipantPrincipal, UUID, InputStream, ImageType)} for a caller who has checked. */

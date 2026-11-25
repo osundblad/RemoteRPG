@@ -1,4 +1,4 @@
-export type ImageType = 'TOKEN' | 'BACKGROUND' | 'OBJECT';
+export type ImageType = 'TOKEN' | 'BACKGROUND' | 'OBJECT' | 'FLOOR';
 
 /** Metadata about a stored image, without its bytes. */
 export interface ImageInfo {
@@ -9,6 +9,8 @@ export interface ImageInfo {
   type: ImageType;
   contentType: string;
   createdAt: string;
+  /** Which of the floor textures that come with the app it is, as "planks@1"; null or missing for any other. */
+  builtin?: string | null;
 }
 
 /** A picture in the server-wide image library, without its bytes. */

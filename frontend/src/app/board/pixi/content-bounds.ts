@@ -1,5 +1,6 @@
 import { MapObject } from '../../core/models';
 import { Bounds } from '../board-growth';
+import { boundsOf, pointsOf } from '../floor-geometry';
 import type { RenderState } from './board-api';
 import { GRID_SIZE, NOTE_HEIGHT, NOTE_WIDTH, TOKEN_RADIUS } from './board-context';
 
@@ -14,7 +15,7 @@ export function rotatedHalfExtents(object: MapObject): { halfWidth: number; half
 }
 
 /**
- * The area covered by everything on the board: tokens, notes, objects, walls, drawings and the picture (of its
+ * The area covered by everything on the board: tokens, notes, objects, walls, drawings, floors and the picture (of its
  * natural size {@code picture}, null while none is shown) as it is scaled and placed. Null when the board is empty.
  */
 export function contentBoundsOf(
@@ -25,6 +26,7 @@ export function contentBoundsOf(
     | 'objects'
     | 'walls'
     | 'strokes'
+    | 'floors'
     | 'imageScale'
     | 'imageOffsetX'
     | 'imageOffsetY'
@@ -74,6 +76,10 @@ export function contentBoundsOf(
     for (let i = 0; i + 1 < stroke.points.length; i += 2) {
       add(stroke.points[i], stroke.points[i + 1], stroke.points[i], stroke.points[i + 1]);
     }
+  }
+  for (const floor of state.floors) {
+    const { left, top, width, height } = boundsOf(pointsOf(floor.points));
+    add(left, top, left + width, top + height);
   }
   if (picture) {
     const x = state.imageOffsetX;

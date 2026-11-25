@@ -111,6 +111,28 @@ const pause = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 /** About how long to render before pausing, in milliseconds. */
 const SLICE_MS = 40;
 
+/**
+ * Renders {@code height} rows a band at a time and pauses between bands, so the page stays responsive;
+ * {@code onProgress} gets the part done, from 0 to 1.
+ */
+export async function inSlices(
+  height: number,
+  renderRows: (row: number, end: number) => void,
+  onProgress: (done: number) => void = () => undefined,
+): Promise<void> {
+  let row = 0;
+  while (row < height) {
+    const started = performance.now();
+    while (row < height && performance.now() - started < SLICE_MS) {
+      const end = Math.min(row + 8, height);
+      renderRows(row, end);
+      row = end;
+    }
+    onProgress(row / height);
+    await pause();
+  }
+}
+
 /** The file name of a background: its materials and seed, e.g. "grass-and-dirt-48213.webp". */
 export function backgroundFileName(settings: BackgroundSettings, type: string): string {
   const extension = type === 'image/webp' ? 'webp' : type === 'image/png' ? 'png' : 'jpg';
@@ -122,9 +144,8 @@ export function backgroundFileName(settings: BackgroundSettings, type: string): 
 }
 
 /**
- * Renders a whole background at the board's 70 pixels per square and encodes it as an image file. It renders a band
- * of rows at a time and pauses between bands, so the page stays responsive; {@code onProgress} gets the part done,
- * from 0 to 1.
+ * Renders a whole background at the board's 70 pixels per square and encodes it as an image file, in slices (see
+ * {@link inSlices}).
  */
 export async function generateBackground(
   settings: BackgroundSettings,
@@ -133,17 +154,11 @@ export async function generateBackground(
 ): Promise<File> {
   const { width, height } = backgroundSize(settings);
   const data = new Uint8ClampedArray(width * height * 4);
-  let row = 0;
-  while (row < height) {
-    const started = performance.now();
-    while (row < height && performance.now() - started < SLICE_MS) {
-      const end = Math.min(row + 8, height);
-      renderArea(settings, data, 0, 0, width, height, 1, row, end);
-      row = end;
-    }
-    onProgress(row / height);
-    await pause();
-  }
+  await inSlices(
+    height,
+    (row, end) => renderArea(settings, data, 0, 0, width, height, 1, row, end),
+    onProgress,
+  );
   const blob = await encode({ data, width, height });
   return new File([blob], backgroundFileName(settings, blob.type), { type: blob.type });
 }

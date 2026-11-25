@@ -1,3 +1,4 @@
+import { floor } from '../../testing/pixi-board';
 import { describe, expect, it } from 'vitest';
 import {
   applyEvent,
@@ -7,6 +8,7 @@ import {
   sameCampaign,
   withNotePosition,
   withMapOrder,
+  withFloors,
   withObjectOrder,
   withObjectPlacement,
   withTokenPosition,
@@ -598,6 +600,71 @@ describe('applyEvent', () => {
     expect(town(after).tokens.map((t) => t.id)).toEqual(['t1', 'dragon']);
     expect(town(after).strokes).toEqual([]);
     expect(town(after).walls).toEqual([door]);
+  });
+
+  describe('floors', () => {
+    const planks = floor({ id: 'f1', stackOrder: 2 });
+    const grass = floor({ id: 'f2', stackOrder: 1 });
+    const noFog = {
+      fog: null,
+      revealedTokens: [],
+      hiddenTokenIds: [],
+      revealedStrokes: [],
+      hiddenStrokeIds: [],
+      revealedWalls: [],
+      hiddenWallIds: [],
+      revealedObjects: [],
+      hiddenObjectIds: [],
+    };
+    const ids = (state: BoardState) => town(state).floors?.map((f) => f.id);
+
+    it('are added, changed and removed, kept in their stack', () => {
+      let state = applyEvent(empty, event({ type: 'FLOOR_ADDED', floor: planks }));
+      state = applyEvent(state, event({ type: 'FLOOR_ADDED', floor: grass }));
+      expect(ids(state)).toEqual(['f2', 'f1']);
+      state = applyEvent(
+        state,
+        event({ type: 'FLOOR_UPDATED', floor: { ...grass, stackOrder: 3 } }),
+      );
+      expect(ids(state)).toEqual(['f1', 'f2']);
+      state = applyEvent(state, event({ type: 'FLOOR_REMOVED', floorId: 'f1' }));
+      expect(ids(state)).toEqual(['f2']);
+      expect(applyEvent(state, event({ type: 'FLOOR_ADDED' }))).toBe(state);
+    });
+
+    it('come and go with the fog, the same list when none does', () => {
+      const state = withContent({ floors: [grass] });
+      const same = applyEvent(
+        state,
+        event({
+          type: 'FOG_UPDATED',
+          fogUpdate: { ...noFog, revealedFloors: [], hiddenFloorIds: [] },
+        }),
+      );
+      expect(town(same).floors).toBe(town(state).floors);
+      // An older server knows no floors.
+      expect(town(applyEvent(state, event({ type: 'FOG_UPDATED', fogUpdate: noFog }))).floors).toBe(
+        town(state).floors,
+      );
+
+      const changed = applyEvent(
+        state,
+        event({
+          type: 'FOG_UPDATED',
+          fogUpdate: { ...noFog, revealedFloors: [planks], hiddenFloorIds: ['f2'] },
+        }),
+      );
+      expect(ids(changed)).toEqual(['f1']);
+    });
+
+    it('are changed here before the server says so, sorted, on that map only', () => {
+      const state = withContent({ floors: [grass, planks] });
+      const changed = withFloors(state, 'm1', (floors) =>
+        floors.map((f) => ({ ...f, stackOrder: -f.stackOrder })),
+      );
+      expect(ids(changed)).toEqual(['f1', 'f2']);
+      expect(town(withFloors(state, 'm9', () => []))).toBe(town(state));
+    });
   });
 
   it('switching fog off clears the bitmaps', () => {

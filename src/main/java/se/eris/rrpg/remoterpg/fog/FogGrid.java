@@ -13,6 +13,8 @@ public final class FogGrid {
 
     public static final int BASE_CELL = 14;
     static final int MAX_CELLS = 100_000;
+    /** How far from a polygon's edges a cell's centre must be to count as inside it alone, in cells. */
+    static final double WELL_INSIDE = 0.75;
 
     private final int originX;
     private final int originY;
@@ -124,21 +126,10 @@ public final class FogGrid {
         int maxCol = Math.min(cols - 1, (int) Math.floor((ox + radius - originX) / cell));
         int minRow = Math.max(0, (int) Math.floor((oy - radius - originY) / cell));
         int maxRow = Math.min(rows - 1, (int) Math.floor((oy + radius - originY) / cell));
-        int corners = polygon.length / 2;
-        double[] crossings = new double[corners];
+        double[] crossings = new double[polygon.length / 2];
         for (int row = minRow; row <= maxRow; row++) {
             double cy = originY + (row + 0.5) * cell;
-            int count = 0;
-            for (int i = 0, j = corners - 1; i < corners; j = i++) {
-                double xi = polygon[2 * i];
-                double yi = polygon[2 * i + 1];
-                double xj = polygon[2 * j];
-                double yj = polygon[2 * j + 1];
-                if ((yi > cy) != (yj > cy)) {
-                    crossings[count++] = (xj - xi) * (cy - yi) / (yj - yi) + xi; // as Visibility.contains has it
-                }
-            }
-            Arrays.sort(crossings, 0, count);
+            int count = crossings(polygon, cy, crossings);
             int passed = 0; // the crossings at or before the cell's centre
             for (int col = minCol; col <= maxCol; col++) {
                 double cx = originX + (col + 0.5) * cell;
@@ -154,6 +145,101 @@ public final class FogGrid {
         }
         // A token always sees the square it stands on, even when it is pressed against a wall.
         set((int) Math.floor((ox - originX) / cell), (int) Math.floor((oy - originY) / cell));
+    }
+
+    /**
+     * Whether a cell well inside the polygon is set: one whose centre is at least {@value #WELL_INSIDE} cells from every
+     * edge. A cell closer to it may be set for what is beyond the edge, as walls run through the middle of cells and a
+     * token sees the cell it stands in. A polygon too thin to have such a cell is asked by the cells whose centres are in
+     * it, and one too small for that by those its corners are in.
+     */
+    public boolean touches(double[] polygon) {
+        int corners = polygon.length / 2;
+        double minX = Double.POSITIVE_INFINITY;
+        double maxX = Double.NEGATIVE_INFINITY;
+        double minY = Double.POSITIVE_INFINITY;
+        double maxY = Double.NEGATIVE_INFINITY;
+        for (int i = 0; i < corners; i++) {
+            minX = Math.min(minX, polygon[2 * i]);
+            maxX = Math.max(maxX, polygon[2 * i]);
+            minY = Math.min(minY, polygon[2 * i + 1]);
+            maxY = Math.max(maxY, polygon[2 * i + 1]);
+        }
+        int minRow = Math.max(0, (int) Math.floor((minY - originY) / cell));
+        int maxRow = Math.min(rows - 1, (int) Math.floor((maxY - originY) / cell));
+        int minCol = Math.max(0, (int) Math.floor((minX - originX) / cell));
+        int maxCol = Math.min(cols - 1, (int) Math.floor((maxX - originX) / cell));
+        double[] crossings = new double[corners];
+        boolean anyInside = false;
+        boolean anyWellInside = false;
+        boolean insideSet = false;
+        for (int row = minRow; row <= maxRow; row++) {
+            double cy = originY + (row + 0.5) * cell;
+            int count = crossings(polygon, cy, crossings);
+            int passed = 0;
+            for (int col = minCol; col <= maxCol; col++) {
+                double cx = originX + (col + 0.5) * cell;
+                while (passed < count && crossings[passed] <= cx) {
+                    passed++;
+                }
+                if (((count - passed) & 1) == 0) {
+                    continue;
+                }
+                anyInside = true;
+                boolean set = bits.get(row * cols + col);
+                insideSet |= set;
+                // Once the polygon is known to have cells well inside it, only those set need a closer look.
+                if ((set || !anyWellInside) && wellInside(polygon, cx, cy)) {
+                    if (set) {
+                        return true;
+                    }
+                    anyWellInside = true;
+                }
+            }
+        }
+        if (anyWellInside || anyInside) {
+            return !anyWellInside && insideSet;
+        }
+        for (int i = 0; i < corners; i++) {
+            if (at(polygon[2 * i], polygon[2 * i + 1])) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean wellInside(double[] polygon, double x, double y) {
+        double least = WELL_INSIDE * cell * WELL_INSIDE * cell;
+        for (int i = 0, j = polygon.length - 2; i < polygon.length; j = i, i += 2) {
+            double dx = polygon[i] - polygon[j];
+            double dy = polygon[i + 1] - polygon[j + 1];
+            double lengthSquared = dx * dx + dy * dy;
+            double t = lengthSquared == 0 ? 0
+                    : Math.clamp(((x - polygon[j]) * dx + (y - polygon[j + 1]) * dy) / lengthSquared, 0.0, 1.0);
+            double px = polygon[j] + dx * t - x;
+            double py = polygon[j + 1] + dy * t - y;
+            if (px * px + py * py < least) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Where the line at {@code y} crosses the polygon's edges, sorted, into {@code crossings}; how many there are. */
+    private static int crossings(double[] polygon, double y, double[] crossings) {
+        int count = 0;
+        int corners = polygon.length / 2;
+        for (int i = 0, j = corners - 1; i < corners; j = i++) {
+            double xi = polygon[2 * i];
+            double yi = polygon[2 * i + 1];
+            double xj = polygon[2 * j];
+            double yj = polygon[2 * j + 1];
+            if ((yi > y) != (yj > y)) {
+                crossings[count++] = (xj - xi) * (y - yi) / (yj - yi) + xi; // as Visibility.contains has it
+            }
+        }
+        Arrays.sort(crossings, 0, count);
+        return count;
     }
 
     public byte[] toBytes() {

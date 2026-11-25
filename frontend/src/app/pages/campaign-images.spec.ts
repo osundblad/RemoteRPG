@@ -59,7 +59,7 @@ describe('CampaignImages', () => {
     const { adminSessionImages, summaries } = await render();
 
     expect(adminSessionImages).toHaveBeenCalledWith('session-2');
-    expect(summaries()).toEqual(['Backgrounds (1)', 'Tokens (1)', 'Objects (0)']);
+    expect(summaries()).toEqual(['Backgrounds (1)', 'Tokens (1)', 'Objects (0)', 'Floors (0)']);
   });
 
   it('says so when the images cannot be loaded', async () => {
@@ -87,7 +87,7 @@ describe('CampaignImages', () => {
     slow.complete();
     await settle();
 
-    expect(summaries()).toEqual(['Backgrounds (1)', 'Tokens (1)', 'Objects (0)']);
+    expect(summaries()).toEqual(['Backgrounds (1)', 'Tokens (1)', 'Objects (0)', 'Floors (0)']);
     expect(root.textContent).not.toContain('Loading images...');
   });
 
@@ -99,7 +99,13 @@ describe('CampaignImages', () => {
 
     expect(importImages).toHaveBeenCalledWith('session-2', expect.any(File));
     expect(imported).toHaveBeenCalledWith('session-2', 1);
-    expect(summaries()).toEqual(['Backgrounds (1)', 'Tokens (2)', 'Monsters (1)', 'Objects (0)']);
+    expect(summaries()).toEqual([
+      'Backgrounds (1)',
+      'Tokens (2)',
+      'Monsters (1)',
+      'Objects (0)',
+      'Floors (0)',
+    ]);
     expect(root.querySelector('.group-actions [role=status]')?.textContent).toBe(
       'Imported 1 token image; skipped 1 file that is not an image.',
     );

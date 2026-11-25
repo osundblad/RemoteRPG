@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MapExportOptions, MapObject, MapState, Stroke, VttDocument } from '../core/models';
+import { floor } from '../../testing/pixi-board';
 import { recordingContext } from '../../testing/recording-context';
 import { mapPicture, Paintable, paintMap, pictureResolutions, vttFile } from './map-picture';
 
@@ -75,6 +76,50 @@ describe('a map as a picture', () => {
     expect(of('fillRect')).toEqual([[-70, 0, 700, 490]]);
     expect(painted).toEqual(['floor']);
     expect(of('drawImage')[0].slice(1)).toEqual([10, 20, 100, 50]);
+  });
+
+  it('has the floors on the picture, under the drawings, their texture laid as on the board', async () => {
+    vi.stubGlobal(
+      'DOMMatrix',
+      class {
+        constructor(readonly values: number[]) {}
+      },
+    );
+    const transforms: unknown[] = [];
+    const recorded = recordingContext(1, 1);
+    const pattern = { setTransform: (m: { values: number[] }) => transforms.push(m.values) };
+    (recorded.ctx as unknown as { createPattern: unknown }).createPattern = (
+      picture: { id: string },
+      repeat: string,
+    ) => (recorded.calls.push({ name: 'createPattern', args: [picture.id, repeat] }), pattern);
+    const floors = [
+      floor({
+        id: 'f',
+        imageId: 'planks',
+        tileSquares: 2,
+        opacity: 0.5,
+        points: [0, 0, 70, 0, 70, 70],
+      }),
+    ];
+    const line = { points: [0, 0, 9, 9], color: '#000000', width: 2 } as Stroke;
+    await paintMap(
+      recorded.ctx,
+      map({ mapImageId: 'ground', floors, strokes: [line] }),
+      options({ drawings: true }),
+      load,
+    );
+
+    expect(recorded.calls.find((c) => c.name === 'createPattern')?.args).toEqual([
+      'planks',
+      'repeat',
+    ]);
+    // 200 pixels across cover two squares, 140 board pixels.
+    expect(transforms).toEqual([[0.7, 0, -0, 0.7, 0, 0]]);
+    expect(recorded.calls.filter((c) => c.name === 'set globalAlpha')[0].args).toEqual([0.5]);
+    const at = (name: string) => recorded.calls.findIndex((c) => c.name === name);
+    expect(at('drawImage')).toBeLessThan(at('createPattern'));
+    expect(at('createPattern')).toBeLessThan(at('stroke'));
+    vi.unstubAllGlobals();
   });
 
   it('has the objects from the bottom up, turned and as solid as they are', async () => {

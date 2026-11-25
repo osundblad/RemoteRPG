@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.fog;
 
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.WallKind;
+import se.eris.rrpg.remoterpg.dto.FloorDto;
 import se.eris.rrpg.remoterpg.dto.FogDto;
 import se.eris.rrpg.remoterpg.dto.MapObjectDto;
 import se.eris.rrpg.remoterpg.dto.WallDto;
@@ -89,6 +90,11 @@ public record FogContext(boolean enabled, FogGrid visible, FogGrid explored, See
             }
         }
         return false;
+    }
+
+    /** A floor is known, all of it, once any part of it lies in explored territory; its edge alone is not enough. */
+    public boolean floorVisible(FloorDto floor) {
+        return !enabled || explored.touches(floor.points());
     }
 
     /**

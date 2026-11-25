@@ -1,9 +1,10 @@
-import { cellular, fbm, hash, perlin, warp } from '../objects/noise';
+import { cellsIn, cellular, fbm, hash, perlin, warp, wrapped } from '../objects/noise';
 
 /**
  * The materials a map background can be made of. Each one gives the color of any board pixel from its position and a
  * seed alone, so a background of any size is one continuous picture: no tiles, no seams and nothing that repeats.
- * Positions are board pixels, 70 to a square, so stones, bricks and planks keep their size on every map.
+ * Positions are board pixels, 70 to a square, so stones, bricks and planks keep their size on every map. Floors use the
+ * same materials as tiles that repeat seamlessly, each material at a period of {@link TILE} pixels.
  */
 
 /** A color as red, green and blue from 0 to 255; materials write into one to avoid allocating per pixel. */
@@ -17,12 +18,21 @@ export interface Material {
   readonly id: string;
   readonly label: string;
   readonly group: MaterialGroup;
-  /** Writes the color at board pixel (x, y) into {@code out}; the same position and seed always give the same color. */
-  pixel(x: number, y: number, seed: number, out: Rgb): void;
+  /**
+   * Writes the color at board pixel (x, y) into {@code out}; the same position and seed always give the same color. With
+   * a {@code period} ({@link TILE}) it repeats after that far both ways; 0 never repeats.
+   */
+  pixel(x: number, y: number, seed: number, out: Rgb, period?: number): void;
 }
 
 /** Board pixels per square, as on the board. */
 export const SQUARE = 70;
+
+/**
+ * After how many pixels a floor's tile repeats: 16 squares, so that nothing stands out for coming back. Bricks, planks
+ * and their rows fit in it a whole number of times, as they must.
+ */
+export const TILE = 16 * SQUARE;
 
 const clamp01 = (t: number) => (t < 0 ? 0 : t > 1 ? 1 : t);
 
@@ -70,9 +80,18 @@ function unit(x: number, y: number, seed: number): number {
   return hash(x, y, seed) / 4294967296;
 }
 
+/** Which speck of about {@code size} pixels a position is in, counted within the period if there is one. */
+function speck(x: number, size: number, period: number): number {
+  if (!period) {
+    return Math.floor(x / size);
+  }
+  const count = cellsIn(period, size);
+  return wrapped(Math.floor((x * count) / period), count);
+}
+
 /** Fine grain: a random brightness per {@code size}-pixel speck, from -1 to 1. */
-function grain(x: number, y: number, size: number, seed: number): number {
-  return unit(Math.floor(x / size), Math.floor(y / size), seed) * 2 - 1;
+function grain(x: number, y: number, size: number, seed: number, period: number): number {
+  return unit(speck(x, size, period), speck(y, size, period), seed) * 2 - 1;
 }
 
 /** Settings of a natural ground: color stops from low to high noise and how its texture looks. */
@@ -96,29 +115,31 @@ function ground(
   id: string,
   label: string,
   look: GroundLook,
-  extra?: (x: number, y: number, seed: number, out: Rgb) => void,
+  extra?: (x: number, y: number, seed: number, out: Rgb, period: number) => void,
 ): Material {
   const stops = look.colors.map(rgb);
   return {
     id,
     label,
     group: 'ground',
-    pixel(x, y, seed, out) {
-      const p = warp(x, y, look.scale * 1.5, look.scale * 0.3, seed);
-      const n = fbm(p.x, p.y, look.scale, seed, 5);
+    pixel(x, y, seed, out, period = 0) {
+      const p = warp(x, y, look.scale * 1.5, look.scale * 0.3, seed, period);
+      const n = fbm(p.x, p.y, look.scale, seed, 5, period);
       ramp(stops, 0.5 + n * look.contrast, out);
       brighten(
         out,
-        perlin(x, y, look.scale / 6, seed + 17) * look.detail +
-          grain(x, y, look.grainSize, seed + 23) * look.grain,
+        perlin(x, y, look.scale / 6, seed + 17, period) * look.detail +
+          grain(x, y, look.grainSize, seed + 23, period) * look.grain,
       );
-      extra?.(x, y, seed, out);
+      extra?.(x, y, seed, out, period);
     },
   };
 }
 
 const GRASS_BLADE = rgb('#9fbf4a');
 const SAND_SHADOW = rgb('#a88a55');
+/** How many ripples of sand there are in a {@link TILE} either way: nearly as many as without a period. */
+const TILE_RIPPLES = { x: 28, y: 80 };
 const MUD_WATER = rgb('#4a4030');
 const MUD_SHINE = rgb('#8a8070');
 const SNOW_SHADOW = rgb('#a9bfd8');
@@ -138,8 +159,8 @@ const GRASS = ground(
     grainSize: 2,
     detail: 0.12,
   },
-  (x, y, seed, out) => {
-    const blades = unit(Math.floor(x / 2), Math.floor(y / 3), seed + 41);
+  (x, y, seed, out, period) => {
+    const blades = unit(speck(x, 2, period), speck(y, 3, period), seed + 41);
     if (blades > 0.93) {
       blend(out, GRASS_BLADE, (blades - 0.93) * 6);
     }
@@ -168,9 +189,13 @@ const SAND = ground(
     grainSize: 1,
     detail: 0.05,
   },
-  (x, y, seed, out) => {
-    const bend = perlin(x, y, 160, seed + 51) * 40;
-    const ripple = Math.sin((x * 0.35 + y + bend) * 0.45);
+  (x, y, seed, out, period) => {
+    const bend = perlin(x, y, 160, seed + 51, period) * 40;
+    const ripple = Math.sin(
+      period
+        ? (2 * Math.PI * (TILE_RIPPLES.x * x + TILE_RIPPLES.y * y)) / period + bend * 0.45
+        : (x * 0.35 + y + bend) * 0.45,
+    );
     blend(out, SAND_SHADOW, smoothstep(0.6, 1, ripple) * 0.25);
   },
 );
@@ -187,12 +212,12 @@ const MUD = ground(
     grainSize: 2,
     detail: 0.18,
   },
-  (x, y, seed, out) => {
-    const wet = fbm(x, y, 120, seed + 61, 3);
+  (x, y, seed, out, period) => {
+    const wet = fbm(x, y, 120, seed + 61, 3, period);
     const puddle = smoothstep(0.2, 0.28, wet);
     if (puddle > 0) {
       blend(out, MUD_WATER, puddle * 0.7);
-      blend(out, MUD_SHINE, smoothstep(0.5, 1, perlin(x, y, 18, seed + 63)) * puddle * 0.3);
+      blend(out, MUD_SHINE, smoothstep(0.5, 1, perlin(x, y, 18, seed + 63, period)) * puddle * 0.3);
     }
   },
 );
@@ -209,10 +234,10 @@ const SNOW = ground(
     grainSize: 1,
     detail: 0.03,
   },
-  (x, y, seed, out) => {
-    const drift = fbm(x + 37, y, 140, seed + 71, 3);
+  (x, y, seed, out, period) => {
+    const drift = fbm(x + 37, y, 140, seed + 71, 3, period);
     blend(out, SNOW_SHADOW, smoothstep(0.1, 0.45, drift) * 0.35);
-    if (unit(x, y, seed + 73) > 0.997) {
+    if (unit(speck(x, 1, period), speck(y, 1, period), seed + 73) > 0.997) {
       brighten(out, 0.08);
     }
   },
@@ -223,17 +248,17 @@ const GRAVEL: Material = {
   id: 'gravel',
   label: 'Gravel',
   group: 'ground',
-  pixel(x, y, seed, out) {
-    const p = warp(x, y, 14, 3, seed);
-    const c = cellular(p.x, p.y, 8, seed + 81, 1);
+  pixel(x, y, seed, out, period = 0) {
+    const p = warp(x, y, 14, 3, seed, period);
+    const c = cellular(p.x, p.y, 8, seed + 81, 1, period);
     const tone = unit(c.cellX, c.cellY, seed + 83);
     const stone = PEBBLES[Math.floor(tone * PEBBLES.length)];
     out[0] = stone[0];
     out[1] = stone[1];
     out[2] = stone[2];
     // Lit from the top left: a pebble is lighter on the side towards the light, darker away from it.
-    const lit = (0.45 - c.f1) * 0.9 + perlin(x, y, 150, seed + 85) * 0.12;
-    brighten(out, lit + grain(x, y, 1, seed + 87) * 0.05);
+    const lit = (0.45 - c.f1) * 0.9 + perlin(x, y, 150, seed + 85, period) * 0.12;
+    brighten(out, lit + grain(x, y, 1, seed + 87, period) * 0.05);
     blend(out, GRAVEL_GAP, (1 - smoothstep(0.02, 0.12, c.f2 - c.f1)) * 0.8);
   },
 };
@@ -250,12 +275,12 @@ const ROCK = ground(
     grainSize: 1,
     detail: 0.2,
   },
-  (x, y, seed, out) => {
+  (x, y, seed, out, period) => {
     // Cracks follow the borders of large warped cells, broken up where a second noise is low.
-    const p = warp(x, y, 60, 25, seed + 91);
-    const c = cellular(p.x, p.y, 160, seed + 93);
+    const p = warp(x, y, 60, 25, seed + 91, period);
+    const c = cellular(p.x, p.y, 160, seed + 93, 0.9, period);
     const crack = 1 - smoothstep(0.003, 0.012, c.f2 - c.f1);
-    const broken = smoothstep(-0.1, 0.2, perlin(x, y, 110, seed + 95));
+    const broken = smoothstep(-0.1, 0.2, perlin(x, y, 110, seed + 95, period));
     blend(out, ROCK_CRACK, crack * broken * 0.8);
   },
 );
@@ -282,9 +307,9 @@ function stones(id: string, label: string, look: StoneLook): Material {
     id,
     label,
     group: 'floor',
-    pixel(x, y, seed, out) {
-      const p = warp(x, y, look.size * 0.8, look.size * 0.08, seed);
-      const c = cellular(p.x, p.y, look.size, seed + 101, look.jitter);
+    pixel(x, y, seed, out, period = 0) {
+      const p = warp(x, y, look.size * 0.8, look.size * 0.08, seed, period);
+      const c = cellular(p.x, p.y, look.size, seed + 101, look.jitter, period);
       const stone = palette[Math.floor(unit(c.cellX, c.cellY, seed + 103) * palette.length)];
       out[0] = stone[0];
       out[1] = stone[1];
@@ -294,8 +319,8 @@ function stones(id: string, label: string, look: StoneLook): Material {
         out,
         shade +
           (0.4 - c.f1) * look.dome +
-          fbm(x, y, look.size * 0.6, seed + 107, 3) * 0.12 +
-          grain(x, y, 1, seed + 109) * 0.04,
+          fbm(x, y, look.size * 0.6, seed + 107, 3, period) * 0.12 +
+          grain(x, y, 1, seed + 109, period) * 0.04,
       );
       const edge = c.f2 - c.f1;
       brighten(out, -(1 - smoothstep(look.joint, look.joint * 3, edge)) * 0.25);
@@ -339,30 +364,33 @@ interface CourseLook {
   wood: boolean;
 }
 
-/** Where a piece of a course starts and ends along x, and which piece it is. */
+/** Where a piece of a course starts and ends along x, and which piece it is (within the period, if there is one). */
 function pieceAt(
   x: number,
   row: number,
   look: CourseLook,
   seed: number,
+  period: number,
 ): { start: number; end: number; index: number } {
+  const pieces = period / look.maxLength;
+  const within = (index: number) => (period ? wrapped(index, pieces) : index);
   if (look.minLength === look.maxLength) {
     const offset = (row & 1) * look.minLength * 0.5;
     const index = Math.floor((x + offset) / look.minLength);
     const start = index * look.minLength - offset;
-    return { start, end: start + look.minLength, index };
+    return { start, end: start + look.minLength, index: within(index) };
   }
   // Pieces of varying lengths: each block of maxLength holds one joint at a random place in it.
   const block = Math.floor(x / look.maxLength);
   const jointAt = (b: number) =>
-    b * look.maxLength + unit(b, row, seed) * (look.maxLength - look.minLength);
+    b * look.maxLength + unit(within(b), row, seed) * (look.maxLength - look.minLength);
   let index = block;
   let start = jointAt(block);
   if (x < start) {
     index = block - 1;
     start = jointAt(block - 1);
   }
-  return { start, end: jointAt(index + 1), index };
+  return { start, end: jointAt(index + 1), index: within(index) };
 }
 
 /** A floor of courses: bricks or planks in rows, one color per piece, with dark gaps between. */
@@ -373,24 +401,30 @@ function courses(id: string, label: string, look: CourseLook): Material {
     id,
     label,
     group: 'floor',
-    pixel(x, y, seed, out) {
-      const row = Math.floor(y / look.height);
-      const piece = pieceAt(x, row, look, seed + 111);
+    pixel(x, y, seed, out, period = 0) {
+      const course = Math.floor(y / look.height);
+      const top = y - course * look.height;
+      const row = period ? wrapped(course, period / look.height) : course;
+      const piece = pieceAt(x, row, look, seed + 111, period);
       const tone = unit(piece.index, row, seed + 113);
       const color = palette[Math.floor(tone * palette.length)];
       out[0] = color[0];
       out[1] = color[1];
       out[2] = color[2];
       if (look.wood) {
-        const along = x + piece.index * 97;
-        const across = y + perlin(along, row * 31, 60, seed + 115) * 4;
-        const ring = Math.sin(across * 1.3 + perlin(along, across, 25, seed + 117) * 3);
-        brighten(out, ring * 0.06 + perlin(along, y * 4, 40, seed + 119) * 0.08);
+        // Within a period each row has a grain of its own, as the grain alone would come back every four squares.
+        const along = x + piece.index * 97 + (period ? unit(row, 0, seed + 127) * period : 0);
+        const level = row * look.height + top;
+        const across = level + perlin(along, row * 31, 60, seed + 115, period) * 4;
+        const ring = Math.sin(across * 1.3 + perlin(along, across, 25, seed + 117, period) * 3);
+        brighten(out, ring * 0.06 + perlin(along, level * 4, 40, seed + 119, period) * 0.08);
       } else {
-        brighten(out, fbm(x, y, 14, seed + 121, 2) * 0.1 + grain(x, y, 1, seed + 123) * 0.05);
+        brighten(
+          out,
+          fbm(x, y, 14, seed + 121, 2, period) * 0.1 + grain(x, y, 1, seed + 123, period) * 0.05,
+        );
       }
       brighten(out, (unit(piece.index, row, seed + 125) - 0.5) * 0.12);
-      const top = y - row * look.height;
       const edge = Math.min(x - piece.start, piece.end - x, top, look.height - top);
       brighten(out, -(1 - smoothstep(look.joint, look.joint * 3, edge)) * 0.2);
       blend(out, gap, 1 - smoothstep(look.joint * 0.5, look.joint, edge));
@@ -442,12 +476,13 @@ function liquid(id: string, label: string, look: LiquidLook): Material {
     id,
     label,
     group: 'liquid',
-    pixel(x, y, seed, out) {
-      const p = warp(x, y, look.scale, look.scale * 0.4, seed);
-      ramp(stops, 0.5 + fbm(p.x, p.y, look.scale, seed + 131, 4) * 1.1, out);
-      const q = warp(x, y, look.lines * 1.5, look.lines * 0.5, seed + 133);
-      const ridge = 1 - Math.abs(perlin(q.x, q.y, look.lines, seed + 135));
-      const strength = look.strength * (0.5 + 0.5 * perlin(x, y, look.scale * 0.7, seed + 137));
+    pixel(x, y, seed, out, period = 0) {
+      const p = warp(x, y, look.scale, look.scale * 0.4, seed, period);
+      ramp(stops, 0.5 + fbm(p.x, p.y, look.scale, seed + 131, 4, period) * 1.1, out);
+      const q = warp(x, y, look.lines * 1.5, look.lines * 0.5, seed + 133, period);
+      const ridge = 1 - Math.abs(perlin(q.x, q.y, look.lines, seed + 135, period));
+      const strength =
+        look.strength * (0.5 + 0.5 * perlin(x, y, look.scale * 0.7, seed + 137, period));
       blend(out, glint, clamp01(ridge ** look.sharpness * strength));
     },
   };
@@ -489,14 +524,14 @@ const ICE: Material = {
   id: 'ice',
   label: 'Ice',
   group: 'liquid',
-  pixel(x, y, seed, out) {
-    const p = warp(x, y, 200, 70, seed);
-    ramp(ICE_STOPS, 0.5 + fbm(p.x, p.y, 240, seed + 141, 4) * 1.1, out);
-    blend(out, ICE_DEPTH, smoothstep(0.15, 0.5, fbm(x, y, 300, seed + 143, 3)) * 0.5);
-    const q = warp(x, y, 30, 6, seed + 145);
-    const c = cellular(q.x, q.y, 90, seed + 147);
+  pixel(x, y, seed, out, period = 0) {
+    const p = warp(x, y, 200, 70, seed, period);
+    ramp(ICE_STOPS, 0.5 + fbm(p.x, p.y, 240, seed + 141, 4, period) * 1.1, out);
+    blend(out, ICE_DEPTH, smoothstep(0.15, 0.5, fbm(x, y, 300, seed + 143, 3, period)) * 0.5);
+    const q = warp(x, y, 30, 6, seed + 145, period);
+    const c = cellular(q.x, q.y, 90, seed + 147, 0.9, period);
     blend(out, ICE_CRACK, (1 - smoothstep(0.004, 0.02, c.f2 - c.f1)) * 0.8);
-    brighten(out, perlin(x, y, 12, seed + 149) * 0.03);
+    brighten(out, perlin(x, y, 12, seed + 149, period) * 0.03);
   },
 };
 

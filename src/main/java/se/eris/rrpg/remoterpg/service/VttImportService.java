@@ -4,6 +4,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.ImageType;
+import se.eris.rrpg.remoterpg.domain.MapFloor;
 import se.eris.rrpg.remoterpg.domain.MapObject;
 import se.eris.rrpg.remoterpg.domain.StoredImage;
 import se.eris.rrpg.remoterpg.domain.Wall;
@@ -15,6 +16,7 @@ import se.eris.rrpg.remoterpg.dto.VttImported;
 import se.eris.rrpg.remoterpg.dto.WallDto;
 import se.eris.rrpg.remoterpg.fog.FogContext;
 import se.eris.rrpg.remoterpg.fog.Segment;
+import se.eris.rrpg.remoterpg.repository.MapFloorRepository;
 import se.eris.rrpg.remoterpg.repository.MapObjectRepository;
 import se.eris.rrpg.remoterpg.repository.StoredImageRepository;
 import se.eris.rrpg.remoterpg.repository.WallRepository;
@@ -43,9 +45,17 @@ public class VttImportService {
     /**
      * What to do with the file: whether its obstacles come too, whether the map's own walls, and its objects that are
      * nothing but obstacles, stay, the walls' color ({@code #rrggbb}; null for the default look), whether its lights
-     * come too, and the map is as dark as the file says, and whether the lights that are nothing else stay then.
+     * come too, and the map is as dark as the file says, whether the lights that are nothing else stay then, and whether
+     * the map's floors stay, which would cover the picture; those that go are kept under {@code undoId} for the GM to put
+     * back (null: they are not).
      */
-    public record Options(boolean obstacles, boolean keepWalls, String color, boolean lights, boolean keepLights) {
+    public record Options(boolean obstacles, boolean keepWalls, String color, boolean lights, boolean keepLights,
+                          boolean keepFloors, UUID undoId) {
+
+        /** With the floors the map has. */
+        public Options(boolean obstacles, boolean keepWalls, String color, boolean lights, boolean keepLights) {
+            this(obstacles, keepWalls, color, lights, keepLights, true, null);
+        }
 
         /** With the lights, in place of the map's own. */
         public Options(boolean obstacles, boolean keepWalls, String color) {
@@ -61,13 +71,19 @@ public class VttImportService {
     private final StoredImageRepository images;
     private final WallRepository walls;
     private final MapObjectRepository objects;
+    private final MapFloorRepository floors;
     private final LightChanges lightChanges;
     private final FogService fog;
+    /** The floors deleted, for the GM to put back. */
+    private final UndoStash undo;
     private final JsonMapper json;
 
     public VttImportService(BoardAccess access, StoredImageRepository images, WallRepository walls,
-                            MapObjectRepository objects, FogService fog, LightChanges lightChanges, JsonMapper json) {
+                            MapObjectRepository objects, MapFloorRepository floors, FogService fog,
+                            LightChanges lightChanges, UndoStash undo, JsonMapper json) {
         this.objects = objects;
+        this.floors = floors;
+        this.undo = undo;
         this.lightChanges = lightChanges;
         this.access = access;
         this.images = images;
@@ -79,8 +95,8 @@ public class VttImportService {
     /**
      * GM only: makes the map what the file holds, all or nothing. Like a new picture, it sets the board's size and
      * starts the fog's exploration over; see {@link FogService#onMapReplaced}. Unless they are kept, the walls on the map
-     * go, but for those of objects, and so do its objects that are nothing but obstacles or lights. The tokens, other
-     * objects, drawings and notes on the map stay as they are.
+     * go, but for those of objects, and so do its objects that are nothing but obstacles or lights, and its floors. The
+     * tokens, other objects, drawings and notes on the map stay as they are.
      */
     @Transactional
     public Result importMap(ParticipantPrincipal actor, UUID sessionId, UUID mapId, String filename, InputStream in,
@@ -128,6 +144,14 @@ public class VttImportService {
         for (MapObject object : removedObjects) {
             objects.delete(object);
             events.add(BoardEvent.objectRemoved(mapId, object.getId()));
+        }
+        if (!options.keepFloors()) {
+            List<MapFloor> removedFloors = floors.findByMapIdStacked(mapId);
+            floors.deleteAll(removedFloors);
+            removedFloors.forEach(floor -> events.add(BoardEvent.floorRemoved(mapId, floor.getId())));
+            if (!removedFloors.isEmpty()) {
+                undo.keep(options.undoId(), actor, sessionId, mapId, kept -> kept.floors.addAll(removedFloors));
+            }
         }
         if (options.lights()) {
             VttLights.setLight(map, file);

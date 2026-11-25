@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MapObject, Note, Stroke, Token, Wall } from '../../core/models';
+import { Floor, MapObject, Note, Stroke, Token, Wall } from '../../core/models';
 import { contentBoundsOf, rotatedHalfExtents } from './content-bounds';
 
 const empty = {
@@ -8,6 +8,7 @@ const empty = {
   objects: [] as MapObject[],
   walls: [] as Wall[],
   strokes: [] as Stroke[],
+  floors: [] as Floor[],
   imageScale: 1,
   imageOffsetX: 0,
   imageOffsetY: 0,
@@ -63,5 +64,11 @@ describe('content bounds', () => {
     const bounds = contentBoundsOf({ ...empty, objects: [object(200, 100, 2, 1, 90)] }, null);
     expect(bounds?.minX).toBeCloseTo(165);
     expect(bounds?.maxY).toBeCloseTo(170);
+  });
+
+  it('covers the floors', () => {
+    expect(
+      contentBoundsOf({ ...empty, floors: [{ points: [10, 20, 80, 20, 45, 300] } as Floor] }, null),
+    ).toEqual({ minX: 10, minY: 20, maxX: 80, maxY: 300 });
   });
 });

@@ -599,7 +599,14 @@ export class BoardCommands {
     options: VttImportOptions,
   ): Promise<VttImported | null> {
     try {
-      return await this.mapCommands.importVtt(mapId, file, options);
+      const floors = this.store.board()?.maps.find((m) => m.id === mapId)?.floors?.length ?? 0;
+      if (options.keepFloors || !floors) {
+        return await this.mapCommands.importVtt(mapId, file, options);
+      }
+      const undoId = crypto.randomUUID();
+      const imported = await this.mapCommands.importVtt(mapId, file, { ...options, undoId });
+      this.undo.deleted(undoId, floors === 1 ? 'Floor removed' : `${floors} floors removed`, mapId);
+      return imported;
     } catch (e) {
       this.store.lastError.set(uploadFailure('map', e));
       return null;

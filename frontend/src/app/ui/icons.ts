@@ -517,6 +517,41 @@ export const ICONS = {
       'M13 13h7v7h-7Z',
     ],
   },
+  /** Two tiles of four in another color: the floors. */
+  'floor-tiles': {
+    paths: [
+      'M3 3h18v18H3ZM12 3v18M3 12h18',
+      { d: 'M3 3h9v9H3ZM12 12h9v9h-9Z', fill: 'currentColor', opacity: 0.5 },
+    ],
+  },
+  /** A floor drawn corner by corner: an outline with its corners marked. */
+  'floor-polygon': {
+    paths: ['M4 8 12 3l8 6-3 11H7Z'],
+    circles: [
+      { cx: 4, cy: 8, r: 1.6, fill: 'currentColor' },
+      { cx: 12, cy: 3, r: 1.6, fill: 'currentColor' },
+      { cx: 20, cy: 9, r: 1.6, fill: 'currentColor' },
+      { cx: 17, cy: 20, r: 1.6, fill: 'currentColor' },
+      { cx: 7, cy: 20, r: 1.6, fill: 'currentColor' },
+    ],
+  },
+  /** A floor drawn as a rectangle, from one corner to the other. */
+  'floor-rect': {
+    paths: ['M4 6h16v12H4Z'],
+    circles: [
+      { cx: 4, cy: 6, r: 1.6, fill: 'currentColor' },
+      { cx: 20, cy: 18, r: 1.6, fill: 'currentColor' },
+    ],
+  },
+  /** A room filled to its walls. */
+  'floor-fill': {
+    paths: ['M3 3h18v18h-6M9 21H3V3', { d: 'M6 6h12v12H6Z', fill: 'currentColor', opacity: 0.5 }],
+  },
+  /** A floor's corner being moved. */
+  'floor-edit': {
+    paths: ['M4 4h10M4 4v16h16V14', 'M14 4 20 14', 'm11 11 9 3-4 2-2 4Z'],
+    circles: [{ cx: 4, cy: 4, r: 1.6, fill: 'currentColor' }],
+  },
   /** Floorboards with staggered ends: a room's floor. */
   floor: {
     paths: ['M3 4h18v16H3Z', 'M3 9.5h18M3 14.5h18', 'M10 4v5.5M16 9.5v5M7 14.5V20'],

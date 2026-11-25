@@ -23,18 +23,24 @@ public interface StoredImageRepository extends JpaRepository<StoredImage, UUID> 
     @SuppressWarnings("BooleanMethodIsAlwaysInverted")
     boolean existsByIdAndSessionId(UUID id, UUID sessionId);
 
+    boolean existsByIdAndSessionIdAndType(UUID id, UUID sessionId, ImageType type);
+
+    /** The campaign's picture of one of the app's own floor textures, if it has been made. */
+    @Query("select i.id from StoredImage i where i.sessionId = :sessionId and i.builtin = :builtin")
+    Optional<UUID> findIdOfBuiltin(@Param("sessionId") UUID sessionId, @Param("builtin") String builtin);
+
     /** The campaign's images newest first, without loading the bytes (a library may hold a gigabyte of them). */
-    @Query("select new se.eris.rrpg.remoterpg.dto.ImageDto(i.id, i.name, i.folder, i.type, i.contentType, i.createdAt)"
+    @Query("select new se.eris.rrpg.remoterpg.dto.ImageDto(i.id, i.name, i.folder, i.type, i.contentType, i.createdAt, i.builtin)"
             + " from StoredImage i where i.sessionId = :sessionId order by i.createdAt desc")
     List<ImageDto> describeNewestFirstBySessionId(@Param("sessionId") UUID sessionId);
 
     /** The campaign's images of one type newest first, without loading the bytes. */
-    @Query("select new se.eris.rrpg.remoterpg.dto.ImageDto(i.id, i.name, i.folder, i.type, i.contentType, i.createdAt)"
+    @Query("select new se.eris.rrpg.remoterpg.dto.ImageDto(i.id, i.name, i.folder, i.type, i.contentType, i.createdAt, i.builtin)"
             + " from StoredImage i where i.sessionId = :sessionId and i.type = :type order by i.createdAt desc")
     List<ImageDto> describeBySessionIdAndType(@Param("sessionId") UUID sessionId, @Param("type") ImageType type);
 
     /** Like {@link #describeNewestFirstBySessionId}, oldest first (for an export, in the order they were added). */
-    @Query("select new se.eris.rrpg.remoterpg.dto.ImageDto(i.id, i.name, i.folder, i.type, i.contentType, i.createdAt)"
+    @Query("select new se.eris.rrpg.remoterpg.dto.ImageDto(i.id, i.name, i.folder, i.type, i.contentType, i.createdAt, i.builtin)"
             + " from StoredImage i where i.sessionId = :sessionId order by i.createdAt")
     List<ImageDto> describeBySessionId(@Param("sessionId") UUID sessionId);
 

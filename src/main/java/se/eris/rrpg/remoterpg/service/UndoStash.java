@@ -5,6 +5,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import se.eris.rrpg.remoterpg.domain.CharacterSheet;
+import se.eris.rrpg.remoterpg.domain.MapFloor;
 import se.eris.rrpg.remoterpg.domain.MapObject;
 import se.eris.rrpg.remoterpg.domain.Note;
 import se.eris.rrpg.remoterpg.domain.Stroke;
@@ -54,6 +55,7 @@ public class UndoStash {
         /** Character sheets deleted with the last token of their character. */
         final List<CharacterSheet> sheets = new CopyOnWriteArrayList<>();
         final List<MapObject> objects = new CopyOnWriteArrayList<>();
+        final List<MapFloor> floors = new CopyOnWriteArrayList<>();
         final List<Note> notes = new CopyOnWriteArrayList<>();
         final List<Stroke> strokes = new CopyOnWriteArrayList<>();
         /** Drawings made by the deletion (what was left of one erased in part), removed again when it is undone. */
@@ -90,6 +92,9 @@ public class UndoStash {
             }
             for (Stroke stroke : strokes) {
                 size += 100 + length(stroke.getPoints());
+            }
+            for (MapFloor floor : floors) {
+                size += 300 + length(floor.getPoints());
             }
             return size + 300L * objects.size() + 100L * walls.size() + 50L * addedWalls.size()
                     + 50L * addedStrokes.size();

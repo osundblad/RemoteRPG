@@ -1,5 +1,6 @@
 import {
   CampaignState,
+  Floor,
   Fog,
   Glow,
   MapObject,
@@ -102,6 +103,18 @@ export interface BoardCallbacks {
   /** The eraser in effect changed: the one in hand, the other one while Shift is held, or none. */
   eraserChanged(eraser: EraserTool | null): void;
 
+  /** GM: a new floor was drawn, with these corners (x and y of each in turn). */
+  addFloor(points: number[]): void;
+
+  /** GM: a floor was pressed with the edit tool (selected), or the board beside them (null). */
+  selectFloor(id: string | null): void;
+
+  /** GM: the corners of a floor were changed or the whole floor moved. */
+  changeFloor(id: string, points: number[]): void;
+
+  /** GM: what was drawn makes no floor, and why. */
+  floorRefused(why: string): void;
+
   /** GM dropped the note tool on an empty spot: create a note there. */
   placeNote(x: number, y: number): void;
 
@@ -169,6 +182,8 @@ export interface RenderState {
   notes: readonly Note[];
   /** GM gets every object; players only the revealed ones in explored areas. */
   objects: readonly MapObject[];
+  /** GM gets every floor; players those they have explored some of. Bottom first. */
+  floors: readonly Floor[];
   /** Null when fog of war is off. */
   fog: Fog | null;
   /** Whether the map is dark: then its {@link glows} are what lights it. */
@@ -189,6 +204,8 @@ export interface RenderState {
   tokenImageUrl(imageId: string): string;
   /** Resolves an object's image id to the URL of the whole picture: an object may cover many squares. */
   objectImageUrl(imageId: string): string;
+  /** Resolves a floor's image id to the URL of the whole picture. */
+  floorImageUrl(imageId: string): string;
 
   myParticipantId: string;
   isGm: boolean;

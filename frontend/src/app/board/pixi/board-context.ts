@@ -66,6 +66,12 @@ export interface BoardContext {
   /** The picture at the URL as a texture, kept in {@link textures}. */
   loadTexture(url: string): Promise<Texture>;
 
+  /**
+   * The picture at the URL as a floor's texture, which repeats and stays smooth zoomed out, kept in {@link textures} under
+   * a key of its own (see textureKey in floor-layer).
+   */
+  loadFloorTexture(url: string): Promise<Texture>;
+
   /** The state last drawn; null before the first one, and after the board was cleared. */
   state(): RenderState | null;
 

@@ -1,7 +1,8 @@
 import { Container, FederatedPointerEvent, Point } from 'pixi.js';
-import { afterEach, beforeAll, describe, expect, it, Mock, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, Mock, vi } from 'vitest';
 import {
   drawlessApp,
+  floor,
   mapObject,
   mockCallbacks,
   note,
@@ -16,7 +17,7 @@ import type { Eraser } from './pixi/eraser';
 import type { NoteLayer } from './pixi/note-layer';
 import type { ObjectLayer } from './pixi/object-layer';
 import type { TokenLayer } from './pixi/token-layer';
-import { PixiBoard } from './pixi-board';
+import { PixiBoard, Tool } from './pixi-board';
 
 /** A pointer event as Pixi hands it to the board: the main button at a point on the canvas, unless told otherwise. */
 function pointer(
@@ -747,6 +748,115 @@ describe('PixiBoard', () => {
 
       showM2AndLetGo(board, app, callbacks);
       expect(callbacks.moveToken).toHaveBeenLastCalledWith('orc', 140, 210, 90, true, 'm1');
+    });
+  });
+
+  describe('floors', () => {
+    const planks = floor({ id: 'f1' });
+
+    async function withTool(tool: Tool, state = renderState({ floors: [planks] })) {
+      const made = await makeBoard();
+      made.board.render(state);
+      made.naturalSize();
+      made.board.setTool(tool);
+      const press = (x: number, y: number) =>
+        made.app.stage.emit('pointerdown', pointer(x, y, { timeStamp: x * 1000 + y }));
+      const move = (x: number, y: number) =>
+        made.app.stage.emit('globalpointermove', pointer(x, y));
+      const release = () => made.app.stage.emit('pointerup', pointer(0, 0));
+      const click = (x: number, y: number) => (press(x, y), release());
+      return { ...made, press, move, release, click };
+    }
+
+    beforeEach(() => vi.stubGlobal('fetch', () => new Promise(() => undefined)));
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('are drawn corner by corner, closed on request or dropped with Escape', async () => {
+      const { board, callbacks, click, move } = await withTool('floor');
+      click(210, 210);
+      click(280, 210);
+      move(280, 280);
+      click(280, 280);
+      expect(board.deleteFloorCorner()).toBe(true);
+      click(280, 350);
+      expect(board.finishFloor()).toBe(true);
+      expect(callbacks.addFloor).toHaveBeenCalledExactlyOnceWith([210, 210, 280, 210, 280, 350]);
+      click(210, 210);
+      expect(board.endWallChain()).toBe(true);
+      expect(board.endWallChain()).toBe(false);
+      expect(board.deleteFloorCorner()).toBe(false);
+    });
+
+    it('are drawn as a rectangle, during which the board is busy', async () => {
+      const { board, callbacks, press, move, release } = await withTool('floor-rect');
+      press(210, 210);
+      expect(board.isBusy()).toBe(true);
+      move(350, 280);
+      release();
+      expect(callbacks.addFloor).toHaveBeenCalledExactlyOnceWith([
+        210, 210, 350, 210, 350, 280, 210, 280,
+      ]);
+      expect(board.isBusy()).toBe(false);
+    });
+
+    it('fill a room, or say why not', async () => {
+      const { callbacks, click } = await withTool('floor-fill');
+      click(300, 300);
+      expect(callbacks.floorRefused).toHaveBeenCalledOnce();
+    });
+
+    it('are selected and dragged with the edit tool, and beside them the board pans', async () => {
+      const { board, callbacks, press, move, release } = await withTool('floor-edit');
+      board.setSelectedFloor('f1');
+      press(140, 140);
+      move(210, 210);
+      release();
+      expect(callbacks.changeFloor).toHaveBeenCalledExactlyOnceWith(
+        'f1',
+        [0, 0, 140, 0, 210, 210, 0, 140],
+      );
+      press(60, 60);
+      release();
+      expect(callbacks.selectFloor).toHaveBeenLastCalledWith('f1');
+      const before = board.getView().centerX;
+      press(600, 400);
+      expect(callbacks.selectFloor).toHaveBeenLastCalledWith(null);
+      move(500, 400);
+      release();
+      expect(board.getView().centerX).toBeCloseTo(before + 100);
+    });
+
+    it('are left alone by other tools, and by players', async () => {
+      const { callbacks, click } = await withTool('select');
+      click(60, 60);
+      const player = await withTool('floor', renderState({ floors: [planks], isGm: false }));
+      player.click(60, 60);
+      player.click(140, 60);
+      expect(player.board.finishFloor()).toBe(false);
+      expect(callbacks.selectFloor).not.toHaveBeenCalled();
+    });
+
+    it('under way are dropped when another tool is taken or another map shown', async () => {
+      const { board, callbacks, press, move, release } = await withTool('floor-rect');
+      press(210, 210);
+      move(350, 280);
+      board.setTool('select');
+      release();
+      board.setTool('floor-rect');
+      press(210, 210);
+      move(350, 280);
+      board.render(renderState({ mapId: 'm2' }));
+      release();
+      expect(callbacks.addFloor).not.toHaveBeenCalled();
+    });
+
+    it('lie on the picture, under the grid, and end at the edge of the board', async () => {
+      const { app } = await withTool('select');
+      const world = app.stage.children[0] as Container;
+      const ground = world.children.find((c) => c.mask) as Container;
+      expect(ground.children).toHaveLength(2);
+      expect((ground.children[1] as Container).children).toHaveLength(1);
+      expect(world.children.indexOf(ground)).toBe(2); // the grid comes next
     });
   });
 

@@ -6,17 +6,19 @@ import se.eris.rrpg.remoterpg.domain.StoredImage;
 import java.time.Instant;
 import java.util.UUID;
 
-/** Metadata about a stored image, without its bytes. {@code folder} is empty when the image is in no folder. */
+/** Metadata about a stored image, without its bytes. {@code folder} is empty when the image is in no folder,
+ * {@code builtin} tells which of the app's own floor textures it is (null for any other image). */
 public record ImageDto(
         UUID id,
         String name,
         String folder,
         ImageType type,
         String contentType,
-        Instant createdAt) {
+        Instant createdAt,
+        String builtin) {
 
     public static ImageDto from(StoredImage image) {
         return new ImageDto(image.getId(), image.getName(), image.getFolder(), image.getType(), image.getContentType(),
-                image.getCreatedAt());
+                image.getCreatedAt(), image.getBuiltin());
     }
 }

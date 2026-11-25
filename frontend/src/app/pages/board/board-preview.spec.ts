@@ -1,4 +1,5 @@
 import { signal } from '@angular/core';
+import { floor } from '../../../testing/pixi-board';
 import { provideBoardStore } from '../../../testing/board-store';
 import { TestBed } from '@angular/core/testing';
 import { Observable, of } from 'rxjs';
@@ -134,5 +135,15 @@ describe('BoardPreview', () => {
 
     expect(preview.token()).toBeNull();
     expect(preview.shownMap()).toBe(store.activeMap());
+  });
+
+  it('shows the floors the preview PC brings into view among those the players have, in their stack', async () => {
+    const { preview, store, previewMap, settle } = setup();
+    const at = (id: string, stackOrder: number) => floor({ id, stackOrder });
+    store.activeMap.set({ ...map(), floors: [at('low', 1), at('high', 3)] });
+    previewMap.mockReturnValue(of({ ...map(), floors: [at('low', 1), at('middle', 2)] }));
+    store.viewAsPlayers.set(true);
+    await settle();
+    expect(preview.shownMap()?.floors?.map((f) => f.id)).toEqual(['low', 'middle', 'high']);
   });
 });

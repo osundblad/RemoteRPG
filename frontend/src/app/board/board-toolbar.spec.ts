@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -12,7 +13,9 @@ import { SIDE_SECTIONS } from './panels/side-panel';
 import { ColorPalette } from './color-palette';
 import { BoardState } from '../core/board-state';
 import { Note, Token } from '../core/models';
+import { BoardFloors } from '../pages/board/board-floors';
 import { provideBoardActions, providedBoardActions } from '../../testing/board-actions';
+import { floor } from '../../testing/pixi-board';
 
 describe('modifierHint', () => {
   it('words Alt as free placement for the tools that snap to the grid, and Ctrl by what they snap to', () => {
@@ -44,6 +47,15 @@ describe('section icons', () => {
       (tool) => toolDisplay(tool).icon,
     );
     expect(wallTools).not.toContain(TOOL_SECTIONS.Walls.icon);
+  });
+
+  it('does not draw the Floors section like one of its tools, nor like the walls', () => {
+    const floorTools = (['floor', 'floor-rect', 'floor-fill', 'floor-edit'] as const).map(
+      (tool) => toolDisplay(tool).icon,
+    );
+    expect(new Set(floorTools).size).toBe(4);
+    expect(floorTools).not.toContain(TOOL_SECTIONS.Floors.icon);
+    expect(TOOL_SECTIONS.Floors.icon).not.toBe(TOOL_SECTIONS.Walls.icon);
   });
 });
 
@@ -312,6 +324,7 @@ describe('BoardToolbar', () => {
       'Play section',
       'Draw section',
       'Walls section',
+      'Floors section',
       'Notes section',
       'Sheet section',
     ]);
@@ -333,6 +346,97 @@ describe('BoardToolbar', () => {
     expect(root.classList).not.toContain('collapsed');
   });
 
+  describe('Floors section', () => {
+    const floors = {
+      textures: signal([]),
+      busy: signal(null),
+      refusal: signal(null),
+      topFirst: signal([floor({ id: 'f1', name: 'Deck' })]),
+      selectedId: signal(null),
+      selected: signal(null),
+      look: signal({
+        tileSquares: 16,
+        rotation: 0,
+        offsetX: 0,
+        offsetY: 0,
+        softEdge: 0,
+        opacity: 1,
+      }),
+      texture: signal({ material: 'planks' }),
+      ensureTextures: vi.fn(async () => undefined),
+      pick: vi.fn(async () => undefined),
+      select: vi.fn(),
+    };
+    beforeEach(() =>
+      TestBed.configureTestingModule({ providers: [{ provide: BoardFloors, useValue: floors }] }),
+    );
+
+    const press = (root: HTMLElement, label: string) =>
+      (root.querySelector(`button[aria-label="${label}"]`) as HTMLButtonElement).click();
+
+    it('is the GM’s, with its tools, textures and the map’s floors', () => {
+      const { fixture } = create(true, true);
+      const root = fixture.nativeElement as HTMLElement;
+      open(fixture, 'Floors');
+      press(root, 'Fill a room');
+      expect(fixture.componentInstance.tool()).toBe('floor-fill');
+      fixture.detectChanges();
+      expect(root.querySelector('.tool-caption')?.textContent).toContain('Fill a room:');
+      expect(root.querySelector('app-floor-panel')).not.toBeNull();
+      expect(create(false, true).fixture.componentInstance.dock.sections()).not.toContain('Floors');
+    });
+
+    it('takes the floor tool used last when a texture is picked, and the edit tool for a floor in the list', () => {
+      const { fixture } = create(true, true);
+      const root = fixture.nativeElement as HTMLElement;
+      const { tool } = fixture.componentInstance;
+      open(fixture, 'Floors');
+      press(root, 'Grass');
+      expect(tool()).toBe('floor-rect');
+      press(root, 'Floor');
+      fixture.detectChanges();
+      press(root, 'Select Deck');
+      expect(tool()).toBe('floor-edit');
+      fixture.detectChanges();
+      press(root, 'Grass');
+      expect(tool()).toBe('floor');
+    });
+
+    it('is brought up with a floor tool in hand by its shortcut', () => {
+      const { fixture } = create(true, true);
+      fixture.componentInstance.showFloors();
+      expect(fixture.componentInstance.dock.shown()).toBe('Floors');
+      expect(fixture.componentInstance.tool()).toBe('floor-rect');
+    });
+
+    it('lets go of its tools when it is left, and of no others', () => {
+      const { fixture } = create(true, true);
+      const { tool } = fixture.componentInstance;
+      open(fixture, 'Floors');
+      tool.set('floor-edit');
+      fixture.detectChanges();
+      open(fixture, 'Walls');
+      fixture.detectChanges();
+      expect(tool()).toBe('select');
+
+      open(fixture, 'Floors');
+      tool.set('wall');
+      fixture.detectChanges();
+      open(fixture, 'Walls');
+      fixture.detectChanges();
+      expect(tool()).toBe('wall');
+    });
+
+    it('has its tools stepped through with the arrow keys, but has no colors', () => {
+      const { fixture } = create(true, true);
+      const { tool } = fixture.componentInstance;
+      tool.set('floor-rect');
+      expect(fixture.componentInstance.arrowKey(1, 0, false)).toBe(true);
+      expect(tool()).toBe('floor');
+      expect(fixture.componentInstance.arrowKey(1, 0, true)).toBe(false);
+    });
+  });
+
   it('moves a section with Alt and an arrow key and remembers the order', () => {
     const { fixture } = create(true, true);
     const root = fixture.nativeElement as HTMLElement;
@@ -344,6 +448,7 @@ describe('BoardToolbar', () => {
       'Play section',
       'Draw section',
       'Walls section',
+      'Floors section',
       'Sheet section',
       'Notes section',
     ];

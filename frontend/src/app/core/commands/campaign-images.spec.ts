@@ -21,7 +21,8 @@ describe('CampaignImages', () => {
     expect(await images.listBackgroundImages()).toEqual([{ id: 'BACKGROUND' }]);
     expect(await images.listTokenImages()).toEqual([{ id: 'TOKEN' }]);
     expect(await images.listObjectImages()).toEqual([{ id: 'OBJECT' }]);
-    expect(sessionImages.mock.calls.map((c) => c[0])).toEqual(['s1', 's1', 's1']);
+    expect(await images.listFloorImages()).toEqual([{ id: 'FLOOR' }]);
+    expect(sessionImages.mock.calls.map((c) => c[0])).toEqual(['s1', 's1', 's1', 's1']);
   });
 
   it('describes a library picture used in the campaign as the campaign picture it now is', async () => {
@@ -41,6 +42,14 @@ describe('CampaignImages', () => {
       contentType: 'image/webp',
       createdAt: '2026-11-21T08:00:00.000Z',
     });
+  });
+
+  it('uploads a floor texture that comes with the app', async () => {
+    const uploadFloorTexture = vi.fn(() => of({ imageId: 'img-7' }));
+    await boardSession({ api: { uploadFloorTexture } });
+    const file = new File(['x'], 'Wooden planks.webp');
+    expect(await TestBed.inject(CampaignImages).uploadFloorTexture(file, 'planks@1')).toBe('img-7');
+    expect(uploadFloorTexture).toHaveBeenCalledWith('s1', file, 'planks@1');
   });
 
   it('uploads a picture, as a token’s unless told otherwise', async () => {

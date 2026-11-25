@@ -20,6 +20,7 @@ import se.eris.rrpg.remoterpg.domain.GearEffects;
 import se.eris.rrpg.remoterpg.domain.HitLocation;
 import se.eris.rrpg.remoterpg.domain.HitLocationTable;
 import se.eris.rrpg.remoterpg.domain.Light;
+import se.eris.rrpg.remoterpg.domain.MapFloor;
 import se.eris.rrpg.remoterpg.domain.MapObject;
 import se.eris.rrpg.remoterpg.domain.Note;
 import se.eris.rrpg.remoterpg.domain.Participant;
@@ -121,6 +122,16 @@ class StoreRoundTripTests {
         chest.setVisionLimit(3);
         MapObject lamp = new MapObject(id, map.getId(), "Lamp", null, 5, 6, 7, 8, 2);
         lamp.setLight(new Light(4.5, "#ffcc88", 0.8, true, false));
+        MapFloor planks = new MapFloor(id, map.getId(), 3);
+        planks.setName("Planks");
+        planks.setPoints("0.0,0.0,70.5,0.0,70.5,70.25");
+        planks.setImageId(UUID.randomUUID());
+        planks.setTileSquares(16);
+        planks.setRotation(90.5);
+        planks.setOffsetX(-7);
+        planks.setOffsetY(3.5);
+        planks.setSoftEdge(0.5);
+        planks.setOpacity(0.8);
         Stroke line = new Stroke(id, map.getId(), "#ff0000", 2.5, "0,0,10,10", true);
         line.setAuthorParticipantId(player.getId());
         Note note = new Note(UUID.randomUUID(), id, map.getId(), "Note", 1, 2);
@@ -142,6 +153,7 @@ class StoreRoundTripTests {
             List.of(sheet, bare).forEach(s -> state.save(Kinds.CHARACTER_SHEET, s));
             List.of(wall, other).forEach(w -> state.save(Kinds.WALL, w));
             List.of(chest, lamp).forEach(o -> state.save(Kinds.MAP_OBJECT, o));
+            state.save(Kinds.MAP_FLOOR, planks);
             state.save(Kinds.STROKE, line);
             state.save(Kinds.NOTE, note);
             state.save(Kinds.FOG_STATE, fog);
@@ -176,6 +188,7 @@ class StoreRoundTripTests {
         inTransaction(() -> state.delete(Kinds.GAME_MAP, id, map.getId()));
         assertReadBackAsKept(id);
         assertThat(state.committed(id).count(Kinds.TOKEN)).isZero();
+        assertThat(state.committed(id).count(Kinds.MAP_FLOOR)).isZero();
         assertThat(state.committed(id).count(Kinds.FOG_STATE)).isZero();
 
         inTransaction(() -> state.delete(Kinds.GAME_SESSION, id, id));

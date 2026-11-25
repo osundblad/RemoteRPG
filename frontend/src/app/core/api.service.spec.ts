@@ -121,6 +121,16 @@ describe('ApiService requests', () => {
     expect((corner.request.body as FormData).get('file')).toBe(file);
   });
 
+  it('uploads a floor texture that comes with the app, naming it', () => {
+    const { api, http } = setup();
+    const file = new File(['x'], 'Wooden planks.webp');
+    api.uploadFloorTexture('s1', file, 'planks@1').subscribe();
+    const { request } = http.expectOne((r) => r.url === '/api/sessions/s1/images/floor-texture');
+    expect(request.method).toBe('POST');
+    expect(request.params.get('builtin')).toBe('planks@1');
+    expect((request.body as FormData).get('file')).toBe(file);
+  });
+
   it('imports a Universal VTT file onto a map, as the GM chose', () => {
     const { api, http } = setup();
     const file = new File(['{}'], 'cave.dd2vtt');
@@ -132,16 +142,18 @@ describe('ApiService requests', () => {
         color: '#112233',
         lights: true,
         keepLights: false,
+        keepFloors: false,
+        undoId: 'u1',
       })
       .subscribe();
 
     const { request } = http.expectOne((r) => r.url === '/api/sessions/s1/maps/m1/vtt/import');
     expect(request.method).toBe('POST');
     expect(
-      ['obstacles', 'keepWalls', 'color', 'lights', 'keepLights'].map((key) =>
-        request.params.get(key),
+      ['obstacles', 'keepWalls', 'color', 'lights', 'keepLights', 'keepFloors', 'undoId'].map(
+        (key) => request.params.get(key),
       ),
-    ).toEqual([false, true, '#112233', true, false].map(String));
+    ).toEqual([false, true, '#112233', true, false, false, 'u1'].map(String));
     expect((request.body as FormData).get('file')).toBe(file);
   });
 

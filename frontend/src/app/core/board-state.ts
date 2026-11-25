@@ -2,6 +2,7 @@ import {
   BoardEvent,
   BoardEventType,
   BoardSnapshot,
+  Floor,
   MapInfo,
   MapObject,
   MapState,
@@ -61,9 +62,9 @@ function split(strokes: readonly Stroke[], id: string | null, left: readonly Str
     : [...strokes.slice(0, index), ...left, ...strokes.slice(index + 1)];
 }
 
-/** Objects in drawing order, the bottom one first; equal stack orders keep their current order. */
-function stacked(objects: MapObject[]): MapObject[] {
-  return objects.sort((a, b) => a.stackOrder - b.stackOrder);
+/** Objects or floors in drawing order, the bottom one first; equal stack orders keep their current order. */
+function stacked<T extends { stackOrder: number }>(things: T[]): T[] {
+  return things.sort((a, b) => a.stackOrder - b.stackOrder);
 }
 
 const MAP_EVENTS = new Set(['MAP_ADDED', 'MAP_UPDATED', 'MAP_REMOVED']);
@@ -301,6 +302,13 @@ function applyMapContentEvent(map: MapState, event: BoardEvent): MapState {
         : map;
     case 'OBJECT_REMOVED':
       return { ...map, objects: map.objects.filter((o) => o.id !== event.objectId) };
+    case 'FLOOR_ADDED':
+    case 'FLOOR_UPDATED':
+      return event.floor
+        ? { ...map, floors: stacked(upsert<Floor>(map.floors ?? [], event.floor)) }
+        : map;
+    case 'FLOOR_REMOVED':
+      return { ...map, floors: (map.floors ?? []).filter((f) => f.id !== event.floorId) };
     case 'GLOWS_UPDATED':
       return { ...map, glows: event.glows ?? [] };
     case 'FOG_UPDATED': {
@@ -328,7 +336,25 @@ function applyMapContentEvent(map: MapState, event: BoardEvent): MapState {
       for (const object of update.revealedObjects ?? []) {
         objects = upsert<MapObject>(objects, object);
       }
-      return { ...map, fog: update.fog, tokens, strokes, walls, objects: stacked(objects) };
+      const hiddenFloors = new Set(update.hiddenFloorIds ?? []);
+      let floors = map.floors ?? [];
+      // The same list when nothing changed, so the floors need not be drawn again with every step in the fog.
+      if (hiddenFloors.size || update.revealedFloors?.length) {
+        floors = floors.filter((f) => !hiddenFloors.has(f.id));
+        for (const floor of update.revealedFloors ?? []) {
+          floors = upsert<Floor>(floors, floor);
+        }
+        floors = stacked(floors);
+      }
+      return {
+        ...map,
+        fog: update.fog,
+        tokens,
+        strokes,
+        walls,
+        objects: stacked(objects),
+        floors,
+      };
     }
     default:
       return map;
@@ -402,6 +428,20 @@ export function withObjectOrder(
             ),
           }
         : m,
+    ),
+  };
+}
+
+/** Optimistic local change of a map's floors. */
+export function withFloors(
+  state: BoardState,
+  mapId: string,
+  change: (floors: Floor[]) => Floor[],
+): BoardState {
+  return {
+    ...state,
+    maps: state.maps.map((m) =>
+      m.id === mapId ? { ...m, floors: stacked([...change(m.floors ?? [])]) } : m,
     ),
   };
 }

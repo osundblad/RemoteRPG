@@ -33,6 +33,7 @@ import se.eris.rrpg.remoterpg.dto.MapBoardDto;
 import se.eris.rrpg.remoterpg.dto.MapObjectDto;
 import se.eris.rrpg.remoterpg.dto.MoveObjectCommand;
 import se.eris.rrpg.remoterpg.dto.MoveTokenCommand;
+import se.eris.rrpg.remoterpg.dto.FloorDto;
 import se.eris.rrpg.remoterpg.dto.NoteDto;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.SheetLayoutNode;
@@ -967,7 +968,7 @@ class ArchiveTests {
 
     /** What is on a map, with ids left out and images named, so a map and its imported copy compare equal. */
     private record MapContent(MapBoardDto map, List<TokenDto> tokens, List<StrokeDto> strokes, List<WallDto> walls,
-                              List<NoteDto> notes, List<MapObjectDto> objects) {
+                              List<NoteDto> notes, List<MapObjectDto> objects, List<FloorDto> floors) {
     }
 
     private static MapContent withoutIds(MapBoardDto map, Map<UUID, String> imageNames) {
@@ -979,7 +980,7 @@ class ArchiveTests {
                 map.defaultVisionRadius(), 0, map.turnsEnabled(), map.turn(), map.statesEnabled(), map.stateTurnsGmOnly(),
                 map.pcArea(), map.npcArea(), map.objectArea(), map.dark(), map.ambientLight(), map.ambientSight(), map.bakedLighting(),
                 List.of(), List.of(),
-                List.of(), List.of(), List.of(), map.fog(), List.of());
+                List.of(), List.of(), List.of(), map.fog(), List.of(), List.of());
         return new MapContent(settings,
                 map.tokens().stream().map(t -> new TokenDto(none, t.type(), t.label(), t.description(), t.x(), t.y(),
                         t.color(), null, t.imageId() == null ? null : nameId(imageNames.get(t.imageId())),
@@ -997,7 +998,10 @@ class ArchiveTests {
                         o.x(), o.y(), o.width(), o.height(), o.rotation(), o.playersCanMove(), o.revealed(),
                         o.blocksVision(), o.round(), o.stackOrder(), o.color(), o.visionLimit(), o.opacity(),
                         o.overheadImageId() == null ? null : nameId(imageNames.get(o.overheadImageId())),
-                        Boolean.TRUE.equals(o.locked()), o.light())).toList());
+                        Boolean.TRUE.equals(o.locked()), o.light())).toList(),
+                map.floors().stream().map(f -> new FloorDto(none, f.name(), f.points(),
+                        nameId(imageNames.get(f.imageId())), f.tileSquares(), f.rotation(), f.offsetX(), f.offsetY(),
+                        f.softEdge(), f.opacity(), f.stackOrder())).toList());
     }
 
     private static UUID nameId(String name) {

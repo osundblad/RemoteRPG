@@ -119,6 +119,7 @@ describe('MapCommands', () => {
       color: '#000000',
       lights: true,
       keepLights: false,
+      keepFloors: true,
     };
 
     expect(await TestBed.inject(MapCommands).importVtt('m2', file, options)).toEqual(done);

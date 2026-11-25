@@ -2,7 +2,8 @@ import { computed, signal } from '@angular/core';
 import { provideBoardStore } from '../../../testing/board-store';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { MapState } from '../../core/models';
+import { floor } from '../../../testing/pixi-board';
+import { Floor, MapState } from '../../core/models';
 import { BoardUndo } from './board-undo';
 
 describe('BoardUndo', () => {
@@ -22,6 +23,8 @@ describe('BoardUndo', () => {
       moveObject: vi.fn(),
       eraseStroke: vi.fn(),
       removeWall: vi.fn(),
+      removeFloor: vi.fn(),
+      updateFloor: vi.fn(),
       lastError: signal<string | null>(null),
     };
     TestBed.configureTestingModule({
@@ -135,6 +138,44 @@ describe('BoardUndo', () => {
       'One of the objects is locked in place, so it was not moved back.',
     );
     expect(undo.undoLast()).toBe(false); // one step for the whole drag
+  });
+
+  describe('floors', () => {
+    const planks = floor({ id: 'f1', name: 'Planks', stackOrder: 1 });
+    const withFloors = (map: ReturnType<typeof setup>['map'], floors: Floor[]) =>
+      map.update((m) => ({ ...m, floors }));
+
+    it('laid here are deleted again, those still there', () => {
+      const { undo, store, map } = setup();
+      withFloors(map, [planks]);
+      undo.rememberAdded('remove-floors', ['f1', 'gone']);
+      undo.rememberAdded('remove-floors', ['gone']);
+      undo.rememberAdded('remove-floors', ['f1'], 'm2'); // on a map not shown
+      expect(undo.undoLast()).toBe(true);
+      expect(store.removeFloor.mock.calls).toEqual([['f1']]);
+      expect(undo.undoLast()).toBe(false);
+    });
+
+    it('changed are as they were, but for their place in the stack', () => {
+      const { undo, store, map } = setup();
+      withFloors(map, [{ ...planks, name: 'Deck', stackOrder: 5 }]);
+      undo.floorEdited(planks);
+      expect(undo.undoLast()).toBe(true);
+      expect(store.updateFloor).toHaveBeenCalledExactlyOnceWith({ ...planks, stackOrder: 5 });
+
+      undo.floorEdited(planks);
+      withFloors(map, []); // deleted since
+      expect(undo.undoLast()).toBe(false);
+    });
+  });
+
+  it('keeps a deletion on another map for when that is shown', () => {
+    const { undo, store, map } = setup();
+    undo.deleted('u1', 'Floors removed', 'm2');
+    expect(undo.undoLast()).toBe(false);
+    map.update((m) => ({ ...m, id: 'm2' }));
+    expect(undo.undoLast()).toBe(true);
+    expect(store.restoreDeleted).toHaveBeenCalledWith('u1');
   });
 
   it('makes one step of a sweep of the eraser', () => {

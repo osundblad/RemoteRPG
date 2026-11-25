@@ -1381,6 +1381,60 @@ test('an object needs no image: it is a plain shape', async ({ page }) => {
   expect(await object()).toMatchObject({ imageId: null, round: true });
 });
 
+test('the GM lays floors, by rectangle and corner by corner, and the players get them', async ({
+  browser,
+}) => {
+  const gm = await (await browser.newContext()).newPage();
+  const player = await (await browser.newContext()).newPage();
+  await gm.goto('/');
+  await gm.getByLabel('Campaign name').fill('Floor campaign');
+  await gm.getByLabel('Your name').first().fill('Gwen');
+  await gm.getByRole('button', { name: /Create game/ }).click();
+  await expect(gm.getByRole('status', { name: 'Connected' })).toBeVisible();
+  await player.goto(`/#/join/${await joinCodeOf(gm)}`);
+  await player.getByLabel('Your name').last().fill('Alice');
+  await player.getByRole('button', { name: /Join as player/ }).click();
+  await expect(player.getByRole('status', { name: 'Connected' })).toBeVisible();
+  const floors = async (page: Page) => (await snapshotOf(page)).maps[0].floors;
+
+  await show(gm, 'Floors');
+  const canvas = (await gm.locator('app-board-canvas canvas').boundingBox())!;
+  const at = (fx: number, fy: number) =>
+    [canvas.x + canvas.width * fx, canvas.y + canvas.height * fy] as const;
+
+  // A rectangle of planks, whose texture is made the first time.
+  await gm.getByRole('button', { name: 'Rectangular floor' }).click();
+  await gm.mouse.move(...at(0.55, 0.3));
+  await gm.mouse.down();
+  await gm.mouse.move(...at(0.6, 0.4));
+  await gm.mouse.move(...at(0.7, 0.5));
+  await gm.mouse.up();
+  await expect.poll(async () => (await floors(gm)).length, { timeout: 20_000 }).toBe(1);
+  expect((await floors(gm))[0]).toMatchObject({ name: 'Wooden planks', tileSquares: 16 });
+
+  // Corner by corner: it closes where it meets itself, without the line it began with.
+  await gm.getByRole('button', { name: 'Floor', exact: true }).click();
+  for (const corner of [
+    [0.75, 0.2],
+    [0.75, 0.6],
+    [0.9, 0.6],
+    [0.9, 0.4],
+    [0.72, 0.4],
+  ] as const) {
+    await gm.mouse.click(...at(...corner), { delay: 60 });
+    await gm.waitForTimeout(450); // not a double click
+  }
+  await expect.poll(async () => (await floors(gm)).length, { timeout: 20_000 }).toBe(2);
+  expect((await floors(gm))[1].points).toHaveLength(8);
+  await expect.poll(async () => (await floors(player)).length).toBe(2);
+
+  // Deleted from the list, and back.
+  await gm.getByRole('button', { name: 'Delete Wooden planks' }).first().click();
+  await expect.poll(async () => (await floors(player)).length).toBe(1);
+  await gm.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect.poll(async () => (await floors(player)).length).toBe(2);
+});
+
 test('Alt snaps tokens and objects being dragged to the grid, held from the press or pressed later', async ({
   page,
 }) => {

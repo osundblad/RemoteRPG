@@ -7,5 +7,7 @@ public enum ImageType {
     /** A map background picture. */
     BACKGROUND,
     /** The picture of an object placed on a map. */
-    OBJECT
+    OBJECT,
+    /** A floor's texture. */
+    FLOOR
 }

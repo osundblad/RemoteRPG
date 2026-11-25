@@ -1,7 +1,10 @@
-import { Stroke, Wall } from '../../core/models';
+import type { FederatedPointerEvent, Graphics } from 'pixi.js';
+import { Floor, Stroke, Wall } from '../../core/models';
 import { circleSegments, Segment } from '../geometry';
+import { pointsOf } from '../floor-geometry';
 import { Point2 } from '../pinch';
-import { GRID_SIZE } from './board-context';
+import { BoardContext, GRID_SIZE } from './board-context';
+import { snapsToGridByDefault } from './tools';
 
 /** Walls snap to half squares so they line up with the grid and with each other. */
 export const WALL_SNAP = GRID_SIZE / 2;
@@ -25,23 +28,83 @@ export function lockAngle(from: Point2, p: Point2): Point2 {
   };
 }
 
+/** How near the end of a line Ctrl snaps to it, in screen pixels. */
+const LINE_END_SNAP_PX = 12;
+/** Rings what a point snaps to. */
+const SNAP_RING_COLOR = 0x4a90d9;
+
+/** What Ctrl snaps a point to: the end of a drawn line, of a wall or door, or of those or a floor's corner. */
+export type SnapTarget = 'line' | 'wall' | 'floor';
+
 /**
- * The end of a drawn line (with {@code target} 'wall': of a wall or door) within {@code radius} of {@code p},
+ * Where a line's, wall's or floor's point lands, and what Ctrl (Cmd on a Mac) snapped it to: exactly the end of a nearby
+ * line (wall, floor's corner), before any other snapping. Alt flips the tool's snapping to the half-square grid. A point
+ * that is not snapped keeps the line from {@code anchor} horizontal, vertical or at 45° while Shift is held; snapping wins
+ * when both apply.
+ */
+export function placedPoint(
+  board: BoardContext,
+  e: FederatedPointerEvent,
+  target: SnapTarget,
+  anchor: Point2 | null,
+): { point: Point2; snap: Point2 | null } {
+  const { view, viewer } = board;
+  const p = view.toBoard(e.global);
+  const state = board.state();
+  const snap =
+    e.ctrlKey || e.metaKey
+      ? nearestLineEnd(
+          target,
+          {
+            walls: state?.walls ?? [],
+            strokes: state?.strokes ?? [],
+            floors: state?.floors ?? [],
+          },
+          p,
+          LINE_END_SNAP_PX / view.scale,
+          anchor,
+        )
+      : null;
+  if (snap) {
+    return { point: snap, snap };
+  }
+  const toGrid = snapsToGridByDefault(viewer.tool) !== e.altKey;
+  const placed =
+    !toGrid && e.shiftKey && anchor ? lockAngle(anchor, p) : snapToWallGrid(p, !toGrid);
+  return { point: { x: view.clampX(placed.x), y: view.clampY(placed.y) }, snap: null };
+}
+
+/** Rings the point the next one will snap to, on top of whatever the preview shows; {@code unit} is a screen pixel. */
+export function drawSnapRing(preview: Graphics, snap: Point2 | null, unit: number): void {
+  if (snap) {
+    preview.circle(snap.x, snap.y, 8 * unit).stroke({ width: 2 * unit, color: SNAP_RING_COLOR });
+  }
+}
+
+/**
+ * The end of a drawn line (with {@code target} 'wall': of a wall or door, with 'floor': or a floor's corner) within {@code radius} of {@code p},
  * nearest first; never the point being drawn from ({@code anchor}).
  */
 export function nearestLineEnd(
-  target: 'line' | 'wall',
-  board: { walls: readonly Wall[]; strokes: readonly Stroke[] },
+  target: SnapTarget,
+  board: { walls: readonly Wall[]; strokes: readonly Stroke[]; floors?: readonly Floor[] },
   p: Point2,
   radius: number,
   anchor: Point2 | null,
 ): Point2 | null {
   const ends: [number, number][] =
-    target === 'wall'
-      ? board.walls.flatMap((w): [number, number][] => [
-          [w.x1, w.y1],
-          [w.x2, w.y2],
-        ])
+    target !== 'line'
+      ? [
+          ...board.walls.flatMap((w): [number, number][] => [
+            [w.x1, w.y1],
+            [w.x2, w.y2],
+          ]),
+          ...(target === 'floor'
+            ? (board.floors ?? []).flatMap((f) =>
+                pointsOf(f.points).map((p): [number, number] => [p.x, p.y]),
+              )
+            : []),
+        ]
       : board.strokes.flatMap((s): [number, number][] => {
           const n = s.points.length;
           return [

@@ -743,7 +743,10 @@ public class SessionService {
                         .filter(o -> seesAll || known.objectVisible(o))
                         .toList(),
                 (seesAll ? fog.context(mapId) : known).toDto(),
-                lights.glows(map, known));
+                lights.glows(map, known),
+                caches.floors().onMap(map.getSessionId(), mapId).stream()
+                        .filter(f -> seesAll || known.floorVisible(f))
+                        .toList());
     }
 
     static SessionInfo info(GameSession session, Participant participant) {

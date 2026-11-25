@@ -59,7 +59,8 @@ describe('MapLayer', () => {
 
     expect(board.app.renderer.background.color).toBe(0x336699);
     expect(map.backdrop.bounds).toMatchObject({ x: 0, y: 0, width: 1400, height: 1050 });
-    expect(map.picture.mask).toBe(map.mapMask);
+    expect(map.ground.mask).toBe(map.mapMask);
+    expect(map.ground.children).toEqual([map.picture]);
   });
 
   it('shows the map picture once it has loaded, and says how large it is', async () => {

@@ -1,3 +1,5 @@
+import { Floor } from '../core/models';
+
 /** Where a token or object stood, and how it was turned, on a map. */
 export interface Placement {
   kind: 'token' | 'object';
@@ -10,14 +12,16 @@ export interface Placement {
 
 /**
  * Something done on a map that can be undone: a move or turn (put the things back where they stood: one, or several
- * objects dragged together), a deletion the server keeps under an undo id (ask it to put that back), or drawings and
- * walls made here (erase them again).
+ * objects dragged together), a deletion the server keeps under an undo id (ask it to put that back), drawings, walls
+ * and floors made here (erase them again), or a floor changed (as it was before).
  */
 export type UndoStep =
   | { kind: 'move'; mapId: string; placements: Placement[] }
   | { kind: 'restore'; mapId: string; undoId: string; label: string }
   | { kind: 'erase-strokes'; mapId: string; ids: string[] }
-  | { kind: 'remove-walls'; mapId: string; ids: string[] };
+  | { kind: 'remove-walls'; mapId: string; ids: string[] }
+  | { kind: 'remove-floors'; mapId: string; ids: string[] }
+  | { kind: 'floor-edit'; mapId: string; floor: Floor };
 
 /** How many steps can be undone. */
 const KEPT = 30;

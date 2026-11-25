@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Stroke, Wall } from '../../core/models';
+import { Floor, Stroke, Wall } from '../../core/models';
 import { circleOf, lockAngle, nearestLineEnd, snapToWallGrid, WALL_SNAP } from './segment-points';
 
 const walls: Wall[] = [
@@ -49,6 +49,20 @@ describe('segment points', () => {
   });
 
   describe('nearestLineEnd', () => {
+    it('is a wall’s end or a floor’s corner for a floor', () => {
+      const board = {
+        walls: [{ x1: 0, y1: 0, x2: 140, y2: 0 } as Wall],
+        strokes: [],
+        floors: [{ points: [300, 300, 400, 300, 400, 400] } as unknown as Floor],
+      };
+      expect(nearestLineEnd('floor', board, { x: 135, y: 6 }, 12, null)).toEqual({ x: 140, y: 0 });
+      expect(nearestLineEnd('floor', board, { x: 401, y: 396 }, 12, null)).toEqual({
+        x: 400,
+        y: 400,
+      });
+      expect(nearestLineEnd('wall', board, { x: 401, y: 396 }, 12, null)).toBeNull();
+    });
+
     it('snaps a wall point to the nearest end of a wall within reach', () => {
       const board = { walls, strokes };
       expect(nearestLineEnd('wall', board, { x: 135, y: 6 }, 12, null)).toEqual({ x: 140, y: 0 });

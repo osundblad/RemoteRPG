@@ -1,12 +1,13 @@
 import { signal } from '@angular/core';
 import { provideBoardStore } from '../../../testing/board-store';
-import { mapObject } from '../../../testing/pixi-board';
+import { floor, mapObject } from '../../../testing/pixi-board';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Tool } from '../../board/pixi-board';
-import { MapObject, Token } from '../../core/models';
+import { Floor, MapObject, Token } from '../../core/models';
 import { SettingsService } from '../../core/settings.service';
 import { BoardCommands } from './board-commands';
+import { BoardFloors } from './board-floors';
 import { BoardSelection } from './board-selection';
 import { BoardShortcuts } from './board-shortcuts';
 import { BoardUndo } from './board-undo';
@@ -39,17 +40,27 @@ describe('BoardShortcuts', () => {
       removeObjects: vi.fn(),
     };
     const undo = { undoLast: vi.fn(() => true) };
+    const floors = {
+      selected: signal<Floor | null>(null),
+      selectedId: signal<string | null>(null),
+      select: vi.fn(),
+      remove: vi.fn(),
+    };
+    const toolbar = { arrowKey: vi.fn(() => false), showFloors: vi.fn() };
     TestBed.configureTestingModule({
       providers: [
         ...provideBoardStore(store),
         { provide: BoardSelection, useValue: selection },
         { provide: BoardCommands, useValue: commands },
         { provide: BoardUndo, useValue: undo },
+        { provide: BoardFloors, useValue: floors },
       ],
     });
     const canvas = {
       resetView: vi.fn(),
       endWallChain: vi.fn(() => false),
+      finishFloor: vi.fn(() => false),
+      deleteFloorCorner: vi.fn(() => false),
       isBusy: vi.fn(() => false),
       setRotateHeld: vi.fn(),
     };
@@ -59,12 +70,12 @@ describe('BoardShortcuts', () => {
       () =>
         new BoardShortcuts({
           canvas: () => canvas,
-          toolbar: () => undefined,
+          toolbar: () => toolbar,
           tool,
           canDraw: drawing,
         }),
     );
-    return { shortcuts, store, selection, commands, undo, canvas, tool, drawing };
+    return { shortcuts, store, selection, commands, undo, floors, toolbar, canvas, tool, drawing };
   }
 
   const key = (type: 'keydown' | 'keyup', init: KeyboardEventInit) =>
@@ -83,6 +94,69 @@ describe('BoardShortcuts', () => {
     const cmdZ = key('keydown', { key: 'Z', metaKey: true });
     shortcuts.onKeydown(cmdZ);
     expect(cmdZ.defaultPrevented).toBe(false);
+  });
+
+  describe('floors', () => {
+    const press = (shortcuts: BoardShortcuts, init: KeyboardEventInit) => {
+      const event = key('keydown', init);
+      shortcuts.onKeydown(event);
+      return event.defaultPrevented;
+    };
+
+    it('are brought up by their key, for the GM only', () => {
+      const gm = setup();
+      expect(press(gm.shortcuts, { key: 'o' })).toBe(true);
+      expect(gm.toolbar.showFloors).toHaveBeenCalledOnce();
+      TestBed.resetTestingModule();
+      const player = setup({ seesAsGm: false });
+      expect(press(player.shortcuts, { key: 'o' })).toBe(false);
+      expect(player.toolbar.showFloors).not.toHaveBeenCalled();
+    });
+
+    it.each(['Enter', ' '])('being drawn are closed with %o', (which) => {
+      const { shortcuts, canvas } = setup();
+      canvas.finishFloor.mockReturnValueOnce(true);
+      expect(press(shortcuts, { key: which })).toBe(true);
+      expect(canvas.endWallChain).not.toHaveBeenCalled();
+    });
+
+    it('leave Enter, Delete and Backspace alone when there is nothing to close or take away', () => {
+      const { shortcuts, canvas } = setup();
+      for (const which of ['Enter', 'Delete', 'Backspace']) {
+        expect(press(shortcuts, { key: which })).toBe(false);
+      }
+      expect(canvas.deleteFloorCorner).toHaveBeenCalledTimes(2);
+    });
+
+    it.each(['Delete', 'Backspace'])('lose a corner with %s', (which) => {
+      const { shortcuts, canvas } = setup();
+      canvas.deleteFloorCorner.mockReturnValueOnce(true);
+      expect(press(shortcuts, { key: which })).toBe(true);
+    });
+
+    it('are let go of with Escape, once nothing else is', () => {
+      const { shortcuts, floors, selection } = setup();
+      floors.selectedId.set('f1');
+      selection.selectedObjectIds.set(new Set(['chest']));
+      press(shortcuts, { key: 'Escape' });
+      expect(floors.select).not.toHaveBeenCalled();
+      selection.selectedObjectIds.set(new Set());
+      expect(press(shortcuts, { key: 'Escape' })).toBe(true);
+      expect(floors.select).toHaveBeenCalledExactlyOnceWith(null);
+    });
+
+    it('selected are deleted with Ctrl+Delete, by the GM only', () => {
+      const planks = floor({ id: 'f1' });
+      const gm = setup();
+      gm.floors.selected.set(planks);
+      expect(press(gm.shortcuts, { key: 'Delete', ctrlKey: true })).toBe(true);
+      expect(gm.floors.remove).toHaveBeenCalledExactlyOnceWith(planks);
+      TestBed.resetTestingModule();
+      const player = setup({ seesAsGm: false });
+      player.floors.selected.set(planks);
+      expect(press(player.shortcuts, { key: 'Delete', ctrlKey: true })).toBe(false);
+      expect(player.floors.remove).not.toHaveBeenCalled();
+    });
   });
 
   describe('Ctrl+Delete', () => {

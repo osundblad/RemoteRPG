@@ -729,6 +729,7 @@ describe('MapPanel', () => {
       color: '#000000',
       lights: true,
       keepLights: false,
+      keepFloors: true,
     };
 
     function choose(walls: Wall[] = []) {

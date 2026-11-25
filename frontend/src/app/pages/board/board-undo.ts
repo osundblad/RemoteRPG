@@ -2,10 +2,12 @@ import { DestroyRef, inject, Injectable, signal } from '@angular/core';
 import { Placement, UndoHistory, UndoStep } from '../../board/undo-history';
 import { BoardStore } from '../../core/board.store';
 import { DrawingCommands } from '../../core/commands/drawing-commands';
+import { FloorCommands } from '../../core/commands/floor-commands';
 import { ObjectCommands } from '../../core/commands/object-commands';
 import { TableCommands } from '../../core/commands/table-commands';
 import { TokenCommands } from '../../core/commands/token-commands';
 import { WallCommands } from '../../core/commands/wall-commands';
+import { Floor } from '../../core/models';
 
 /** How long the notice offering to undo a deletion stays, in milliseconds. */
 const UNDO_NOTICE_MS = 10_000;
@@ -20,6 +22,7 @@ const ERASE_GROUP_MS = 1_000;
 export class BoardUndo {
   private readonly store = inject(BoardStore);
   private readonly drawingCommands = inject(DrawingCommands);
+  private readonly floorCommands = inject(FloorCommands);
   private readonly objectCommands = inject(ObjectCommands);
   private readonly tableCommands = inject(TableCommands);
   private readonly tokenCommands = inject(TokenCommands);
@@ -117,15 +120,28 @@ export class BoardUndo {
         left.forEach((id) => this.wallCommands.removeWall(id));
         return left.length > 0;
       }
+      case 'remove-floors': {
+        const left = step.ids.filter((id) => map?.floors?.some((f) => f.id === id));
+        left.forEach((id) => this.floorCommands.removeFloor(id));
+        return left.length > 0;
+      }
+      case 'floor-edit': {
+        const now = map?.floors?.find((f) => f.id === step.floor.id);
+        if (!now) {
+          return false;
+        }
+        // Its place in the stack is as it is now: restacking is not undone.
+        this.floorCommands.updateFloor({ ...step.floor, stackOrder: now.stackOrder });
+        return true;
+      }
     }
   }
 
   /**
    * Something was deleted with {@code undoId} on the shown map: Ctrl+Z, or the notice's Undo, asks the server to put
-   * it back.
+   * it back. Or on {@code mapId}, where it can be undone once that is shown.
    */
-  deleted(undoId: string, text: string): void {
-    const mapId = this.store.activeMap()?.id;
+  deleted(undoId: string, text: string, mapId = this.store.activeMap()?.id): void {
     if (!mapId) {
       return;
     }
@@ -162,11 +178,22 @@ export class BoardUndo {
     return undoId;
   }
 
-  /** Drawings or walls made here, with the ids made for them, so Ctrl+Z can erase them again. */
-  rememberAdded(kind: 'erase-strokes' | 'remove-walls', ids: string[]): void {
-    const mapId = this.store.activeMap()?.id;
+  /** Drawings, walls or floors made here, with the ids made for them, so Ctrl+Z can erase them again. */
+  rememberAdded(
+    kind: 'erase-strokes' | 'remove-walls' | 'remove-floors',
+    ids: string[],
+    mapId = this.store.activeMap()?.id,
+  ): void {
     if (mapId) {
       this.history.push({ kind, mapId, ids });
+    }
+  }
+
+  /** A floor on the shown map was changed, from what it was: Ctrl+Z makes it that again. */
+  floorEdited(before: Floor): void {
+    const mapId = this.store.activeMap()?.id;
+    if (mapId) {
+      this.history.push({ kind: 'floor-edit', mapId, floor: before });
     }
   }
 }

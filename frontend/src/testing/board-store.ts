@@ -3,6 +3,7 @@ import { BoardStore } from '../app/core/board.store';
 import { CampaignCommands } from '../app/core/commands/campaign-commands';
 import { CampaignImages } from '../app/core/commands/campaign-images';
 import { DrawingCommands } from '../app/core/commands/drawing-commands';
+import { FloorCommands } from '../app/core/commands/floor-commands';
 import { MapCommands } from '../app/core/commands/map-commands';
 import { NoteCommands } from '../app/core/commands/note-commands';
 import { ObjectCommands } from '../app/core/commands/object-commands';
@@ -17,6 +18,7 @@ const COMMANDS = [
   CampaignCommands,
   CampaignImages,
   DrawingCommands,
+  FloorCommands,
   MapCommands,
   NoteCommands,
   ObjectCommands,

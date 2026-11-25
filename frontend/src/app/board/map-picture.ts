@@ -1,7 +1,9 @@
 import { GRID_SIZE } from './pixi/board-context';
-import { MapExportOptions, MapObject, MapState, Stroke, VttDocument } from '../core/models';
+import { Floor, MapExportOptions, MapObject, MapState, Stroke, VttDocument } from '../core/models';
+import { boundsOf, pointsOf, textureMatrix } from './floor-geometry';
 import { parseColor } from './geometry';
 import { seeThrough } from './object-alpha';
+import { softMask, tracePoints } from './soft-edge';
 
 /** The most pixels a side of a map's picture may have: what the server takes back, and most browsers can paint. */
 const MAX_SIDE = 16384;
@@ -37,7 +39,7 @@ export function pictureResolutions(map: { worldWidth: number; worldHeight: numbe
 }
 
 /**
- * Paints the map as it is for an export: its color, its picture, and the objects on it as the players see them once
+ * Paints the map as it is for an export: its color, its picture, its floors, and the objects on them as the players see them once
  * revealed, with the drawings and what lies over the tokens as asked for. Darkness is left out: it is no part of the floor.
  */
 export async function paintMap(
@@ -63,6 +65,9 @@ export async function paintMap(
       picture.height * map.imageScale,
     );
   }
+  for (const floor of map.floors ?? []) {
+    await paintFloor(ctx, floor, scale, load);
+  }
   if (parts.drawings) {
     map.strokes.forEach((stroke) => paintStroke(ctx, stroke));
   }
@@ -79,6 +84,56 @@ export async function paintMap(
       await paintObject(ctx, object, object.overheadImageId, load);
     }
   }
+}
+
+/**
+ * A floor, its texture repeating as on the board; {@code scale} is how many pixels of the picture a board pixel is. One with a
+ * soft edge is painted on a picture of its own, for its edge to be taken away from.
+ */
+async function paintFloor(
+  ctx: CanvasRenderingContext2D,
+  floor: Floor,
+  scale: number,
+  load: (imageId: string) => Promise<Paintable>,
+): Promise<void> {
+  const texture = await load(floor.imageId);
+  const fill = (to: CanvasRenderingContext2D) => {
+    const pattern = to.createPattern(texture, 'repeat');
+    if (pattern) {
+      const m = textureMatrix(floor, texture.width, texture.height);
+      pattern.setTransform(new DOMMatrix([m.a, m.b, m.c, m.d, m.tx, m.ty]));
+      to.fillStyle = pattern;
+    }
+    tracePoints(to, floor.points);
+    to.fill();
+  };
+  ctx.save();
+  ctx.globalAlpha = floor.opacity;
+  const { left, top, width, height } = boundsOf(pointsOf(floor.points));
+  const soft = floor.softEdge > 0 ? softMask(floor.points, floor.softEdge * GRID_SIZE) : null;
+  const own = soft ? document.createElement('canvas') : null;
+  const to = own?.getContext('2d');
+  if (soft && own && to) {
+    own.width = Math.max(1, Math.ceil(width * scale));
+    own.height = Math.max(1, Math.ceil(height * scale));
+    to.scale(scale, scale);
+    to.translate(-left, -top);
+    to.imageSmoothingQuality = 'high';
+    fill(to);
+    to.globalCompositeOperation = 'destination-in';
+    to.drawImage(
+      soft.canvas,
+      left,
+      top,
+      soft.canvas.width / soft.scale,
+      soft.canvas.height / soft.scale,
+    );
+    ctx.drawImage(own, left, top, own.width / scale, own.height / scale);
+    own.width = own.height = 0; // gives its memory back at once
+  } else {
+    fill(ctx);
+  }
+  ctx.restore();
 }
 
 /** The object's picture, or its shape in its color without one, as the board draws it. */

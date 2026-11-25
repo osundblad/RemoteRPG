@@ -95,6 +95,11 @@ public final class Rows {
                                int stackOrder, Instant createdAt) {
     }
 
+    public record MapFloorRow(UUID id, UUID sessionId, UUID mapId, String name, String points, UUID imageId,
+                              double tileSquares, double rotation, double offsetX, double offsetY, double softEdge,
+                              double opacity, int stackOrder, Instant createdAt) {
+    }
+
     public record StrokeRow(UUID id, UUID sessionId, UUID mapId, String color, double width, String points,
                             boolean playerDrawn, UUID authorParticipantId, Instant createdAt) {
     }

@@ -46,6 +46,7 @@ import { SettingsService } from '../core/settings.service';
 import { PanelResizer } from '../ui/panel-resizer';
 import { BoardActions } from './board/board-actions';
 import { BoardCommands, importableTokens } from './board/board-commands';
+import { BoardFloors } from './board/board-floors';
 import { BoardFollowing } from './board/board-following';
 import { BoardMenus } from './board/board-menus';
 import { BoardPreview } from './board/board-preview';
@@ -114,6 +115,7 @@ interface SheetSource {
     BoardCommands,
     BoardActions,
     BoardPreview,
+    BoardFloors,
     { provide: BoardView, useExisting: forwardRef(() => BoardPage) },
   ],
   host: {
@@ -265,6 +267,11 @@ interface SheetSource {
         (wallPieceErased)="commands.eraseWallPiece($event.id, $event.x, $event.y)"
         (wallPartsErased)="commands.eraseWallParts($event)"
         (eraserChanged)="tools.eraserInEffect.set($event)"
+        [selectedFloorId]="floors.selectedId()"
+        (floorDrawn)="floors.lay($event)"
+        (floorSelected)="floors.select($event)"
+        (floorChanged)="floors.reshape($event.id, $event.points)"
+        (floorRefused)="floors.refusal.set($event)"
         (notePlaced)="placeNote($event)"
         (noteMoved)="commands.moveNote($event)"
         (noteOpened)="notes()?.open($event)"
@@ -520,6 +527,8 @@ export class BoardPage implements BoardView {
   protected readonly selection = inject(BoardSelection);
   protected readonly undo = inject(BoardUndo);
   protected readonly commands = inject(BoardCommands);
+  /** The GM's floors: the next one, and the one selected. */
+  protected readonly floors = inject(BoardFloors);
   /** The player view's preview PC, and the board as it sees it. */
   protected readonly preview = inject(BoardPreview);
   protected readonly actions = inject(BoardActions);

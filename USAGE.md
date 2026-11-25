@@ -49,7 +49,7 @@ it is made with, is on its **About** page (linked from the front page and the to
    tokens** and **Can draw**. With **Can add tokens** on, players get the add form in the "Tokens" panel; their tokens are PC tokens that are
    automatically assigned to them (at most 10 per player), and they may delete their own PCs.
 
-On a map with nothing drawn on it yet (no picture, walls, drawings, objects or notes), the GM gets a **Getting
+On a map with nothing drawn on it yet (no picture, walls, floors, drawings, objects or notes), the GM gets a **Getting
 started** card in the corner of the board with these steps: upload a map picture (or import a dd2vtt map with its walls
 and doors, or open the Map panel for the library and the background generator), copy the invite link, and add the PCs. A
 step gets a tick once it is done (players have joined, the campaign has PCs). Drag the card by its title bar to move it,
@@ -515,12 +515,45 @@ object and follows it when it is moved, by a player too. A hidden object shines 
 in the list lights it or puts it out. An object without a picture whose color is wholly see-through (the opacity in the
 color picker at 0) shows nothing but its light; the GM sees a small lamp in the light's color, pale when it is out.
 
+### Floors (GM)
+
+A floor is a closed shape filled with a texture: the planks of a room, a patch of grass, a lake. It lies on the map's
+picture, under the grid and everything else, and never blocks the view. Open **Floors** in the left menu (shortcut `O`),
+pick a texture and a tool:
+
+- **Rectangular floor:** drag from one corner to the other.
+- **Floor:** click its corners. It closes by itself as soon as its outline meets itself, at a corner or anywhere along a
+  line; lines drawn before that point go. A double-click, Enter or the end-line key (Space by default) closes it back to
+  where it began, Backspace takes back a corner, and Escape drops it.
+- **Fill a room:** click in a room closed by walls, doors and windows (open or not), and the floor takes its shape. Small gaps,
+  up to a tenth of a square, do not matter. Walls that end in the room and pillars that stand free in it are passed over: the
+  floor runs under them. Where the walls alone close no room, as on some imported maps, objects that block the view count too.
+- **Edit floors:** click a floor, then drag its corners, the middle of a side for a new corner, or inside it to move the whole
+  floor. Delete takes away the corner pressed last. The sides of a floor may not cross.
+
+Corners snap to half squares as walls do: hold Alt to place freely, Alt and Shift for free lines at 45°, Ctrl (Cmd on a Mac) to
+snap to the end of a wall or a corner of another floor.
+
+The **textures** that come with the app are those of generated backgrounds. **Upload** takes a picture of your own, best one
+that repeats without a seam, and **Library** one from the image library. A texture repeats at its own size, whatever the
+shape; below the textures are the settings of the next floor, or of the one selected: how many squares the texture covers before it
+**repeats**, how far it is **turned** and **shifted**, a **soft edge** (how many squares in from its edge the floor fades, for a
+lawn or a shore) and its **opacity**. Floors beside each other with the same texture and settings continue each other.
+
+Last comes the list of the map's floors, the top one first: click one to edit it, double-click it (or press F2) to rename it, drag
+its grip (or Alt+Up/Down) to move it up or down, and the trashcan, or **Ctrl+Delete** (**Cmd+Delete** on a Mac) while it is
+selected, deletes it. **Undo** takes back laying, changing and deleting floors. A floor can be clicked on the board only with Edit
+floors in hand, so floors are never in the way of what stands on them. A map has at most 500 floors, of at most 200 corners each.
+
+With fog of war on, players get a floor once their PCs have explored some of it, and then all of its shape (the fog covers what they
+have not seen).
+
 ### Controls:
 
 | Action                                  | How                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 |-----------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | Move a token                            | Drag it (Move tool). Players can drag the tokens they control. Hold Alt while dragging (before or after you press) to snap it to half squares, like walls and grid lines. The GM's three buttons under **Move** set where everybody's tokens go: **Free movement** (anywhere, the default), **Half grid** (the middle, a corner or an edge of a square) or **Grid** (the middle of a square); while tokens snap (Half grid or Grid), everybody sees a grid after the Move icon in the top bar while Move is in hand, and Alt changes nothing for tokens; objects snap with their edges on grid lines or halfway between them (when turned by whole quarter turns; a round object snaps its centre to half squares, like a token) and turn in whole 15° steps. The turn keys (Q and E by default) also turn to the next whole 15°, so 12° becomes 15°, then 30°. A short Alt+click without moving pings.   |
-| Undo                                    | **Ctrl+Z** (**Cmd+Z** on a Mac) undoes what you did last on the shown map, then what you did before that (up to 30 steps): a move or turn of a token or object goes back, a drawing or wall you made is erased, and what you deleted (a PC or NPC with its sheet, objects, a note, a sweep of the eraser over drawings, parts of them or walls, cleared drawings) comes back as it was. After deleting something, a notice at the bottom of the board offers **Undo** for ten seconds. The server keeps what was deleted for 30 minutes (until it restarts); only the one who deleted it can put it back. Deleting a map cannot be undone. |
+| Undo                                    | **Ctrl+Z** (**Cmd+Z** on a Mac) undoes what you did last on the shown map, then what you did before that (up to 30 steps): a move or turn of a token or object goes back, a drawing, wall or floor you made is erased, a floor you changed is as it was, and what you deleted (a PC or NPC with its sheet, objects, a floor, a note, a sweep of the eraser over drawings, parts of them or walls, cleared drawings) comes back as it was. After deleting something, a notice at the bottom of the board offers **Undo** for ten seconds. The server keeps what was deleted for 30 minutes (until it restarts); only the one who deleted it can put it back. Deleting a map cannot be undone. |
 | Pan the board                           | Drag the background, or hold the right/middle mouse button anywhere; on a touch screen, drag with one finger or two. |
 | Zoom                                    | Mouse wheel / trackpad scroll; on a touch screen, pinch with two fingers (moving them together also pans). |
 | Draw                                    | GM, and players when the rule **Players can draw** is on: open **Drawing** in the left menu, select **Draw**, pick color and width, drag on the board. Or select **Line** (next to Draw) and click to drop straight, connected segments, or **Grid line** to have them snap to half squares like walls. Alt flips the snapping (Line snaps, Grid line places freely), and Shift keeps an unsnapped segment horizontal, vertical or at 45°; Escape or the end-line key (Space by default) finishes.                         |
@@ -579,7 +612,7 @@ with their vision off, so they reveal nothing where they are put; the Fog of war
 and offers **Activate all** (the map's default vision). Until the first **Update FoW**, the GM's board shows the whole
 map dimmed as unexplored, as the players see none of it. Changing a map's picture starts a new exploration on that map; growing or shrinking the board keeps what has been explored on the squares that remain.
 
-The hiding happens on the server: NPC tokens in the dark, drawings, walls and doors in unexplored areas are never
+The hiding happens on the server: NPC tokens in the dark, drawings, floors, walls and doors in unexplored areas are never
 sent to players, and unfound secret doors only ever reach them as plain walls, so inspecting the browser cannot
 reveal them. **One exception:** the map picture itself is
 sent in full and only covered by the fog on screen, so a technically skilled player could download it. If that
@@ -733,7 +766,7 @@ A campaign has one or more maps, shown as **tabs** along the top of the board:
   its doors, its windows (the openings the file says can be seen through, as open windows) and its [lights](#light-and-darkness).
   A dialog asks first whether the **obstacles** (pillars, furniture) come too, whether the walls and obstacles on the map
   go (objects with a picture or a color of their own stay, with their walls), whether the **lights** come too and those on
-  the map go, and which **wall color** to use. Lines with very many points, such as the walls of caves, are simplified a
+  the map go, whether the [floors](#floors-gm) on the map go, which would cover the picture, and which **wall color** to use. Lines with very many points, such as the walls of caves, are simplified a
   little where the map would get more than 2000 walls. The file has only the outlines of its obstacles, so each becomes a
   hidden, locked object named Obstacle that shows nothing itself (the picture does) and blocks the view: a rectangle or
   a round one as **Blocks vision** does, one of any other shape with walls of its own. Where the map has no room for more
@@ -741,14 +774,14 @@ A campaign has one or more maps, shown as **tabs** along the top of the board:
   Each light becomes a hidden, locked object without a picture, and the map is made **Dark** when the file has lights and
   little other light; **Picture already lit** is as the file says. Tokens, other objects, drawings and notes stay where they are; to keep the map as it is,
   add a new one with **+** and import there. It restarts the fog exploration: with **Auto update** the
-  players see what the PCs see, otherwise nothing until the GM presses **Update FoW**. It cannot be undone.
+  players see what the PCs see, otherwise nothing until the GM presses **Update FoW**. It cannot be undone, but for the floors: Undo brings those back.
 - **Exporting and importing a map:** the **Export and import** group at the bottom of the Map section (GM only).
   **Export map...** asks for a format. **RemoteRPG** (`.rrpgmap.zip`) holds everything on the map and its settings, with the
   pictures it uses: also what is hidden, secret doors and the notes' GM text, so mind whom you give it to. NPC tokens and
   PC tokens are included as you choose, without character sheets and owners; the fog the players have explored and the
   turn never are. **Import map...** adds such a file as a new map, hidden from the players and last among the tabs, in this or any other
   campaign. Its NPCs are hidden, its tokens become new characters, and states the campaign does not have are dropped.
-  **Universal VTT** (`.dd2vtt`) is for other virtual tabletops: a picture with the revealed objects painted into it
+  **Universal VTT** (`.dd2vtt`) is for other virtual tabletops: a picture with the floors and the revealed objects painted into it
   (hidden objects, roofs and drawings as you choose), walls, doors, windows, and objects that block the view as
   obstacles (also hidden ones that show nothing, as those of an imported file), and the lights that are lit. The format has no objects, tokens or notes, no darkness, and no secret doors (one not yet found becomes a wall); it does not
   tell open doors from closed ones, and a window in it can always be looked through. More pixels per square give a sharper, larger file.
@@ -778,9 +811,9 @@ A campaign has one or more maps, shown as **tabs** along the top of the board:
   buttons next to it picks the part of the board that stays in place: with the center (the default) it grows the same
   on all sides, with the top left the board grows right and down, with the bottom right it grows up and left, and so
   on. Only whole squares are added, so with the center picked and an odd number of new squares, the extra one goes
-  right (or down). Growing never moves tokens, walls, doors, drawings, notes or the picture, and walls stay on the grid.
+  right (or down). Growing never moves tokens, walls, doors, floors, drawings, notes or the picture, and walls stay on the grid.
   **Fit to content** fits the board, by whole squares, to everything on it: the picture as scaled and placed,
-  tokens, notes, walls and drawings. It grows the board on each side where something sticks out past the edge, and
+  tokens, notes, walls, floors and drawings. It grows the board on each side where something sticks out past the edge, and
   removes whole rows and columns at the edges that have nothing in them (at least one square is always kept; an
   empty board is left as it is). Uploading a picture sets the board to the picture's size (you can change it
   afterward); a picture larger than the board is cut off at its edge. Growing or shrinking keeps what the PCs have

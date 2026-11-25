@@ -11,6 +11,7 @@ export type ActionId =
   | 'fit'
   | 'gmView'
   | 'walls'
+  | 'floors'
   | 'endWall'
   | 'recalculateFog'
   | 'playerView'
@@ -35,7 +36,8 @@ export const SHORTCUT_ACTIONS: readonly ShortcutAction[] = [
   { id: 'fit', label: 'Fit to view', audience: 'all' },
   { id: 'gmView', label: 'Show GM view', audience: 'player' },
   { id: 'walls', label: 'Walls', audience: 'gm' },
-  { id: 'endWall', label: 'End line or wall / hold to erase', audience: 'all' },
+  { id: 'floors', label: 'Floors', audience: 'gm' },
+  { id: 'endWall', label: 'End line, wall or floor / hold to erase', audience: 'all' },
   { id: 'rotateLeft', label: 'Turn object left 15°', audience: 'all' },
   { id: 'rotateRight', label: 'Turn object right 15°', audience: 'all' },
   { id: 'rotateHold', label: 'Hold to rotate objects', audience: 'all' },
@@ -50,6 +52,7 @@ export const SHORTCUT_ACTIONS: readonly ShortcutAction[] = [
  * later entries win when keys are looked up.
  */
 const DEFAULT_SHORTCUTS: Record<ActionId, string> = {
+  floors: 'o',
   lockObject: 'l',
   acted: 'a',
   rotateHold: 'r',

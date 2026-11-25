@@ -115,7 +115,11 @@ export class MapCommands {
   }
 
   /** Makes a map what a Universal VTT file (dd2vtt, or a zip with one) holds, and says how much there was. */
-  importVtt(mapId: string, file: File, options: VttImportOptions): Promise<VttImported> {
+  importVtt(
+    mapId: string,
+    file: File,
+    options: VttImportOptions & { undoId?: string },
+  ): Promise<VttImported> {
     return firstValueFrom(this.api.importVtt(this.store.requireSessionId(), mapId, file, options));
   }
 

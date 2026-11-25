@@ -171,6 +171,32 @@ export interface MapObject {
   light?: Light | null;
 }
 
+/**
+ * A floor: a closed polygon filled with a texture, which repeats at its own size whatever the polygon's. It lies on the
+ * map's picture, under everything else, and blocks nothing.
+ */
+export interface Floor {
+  id: string;
+  name: string;
+  /** Flat list of the corners: x0, y0, x1, y1, ... in map pixel coordinates; the last is joined to the first. */
+  points: number[];
+  /** The texture. */
+  imageId: string;
+  /** How many squares across one repeat of the texture covers. */
+  tileSquares: number;
+  /** How far the texture is turned, clockwise in degrees. */
+  rotation: number;
+  /** Where a repeat of the texture starts, in map pixels from the map's (0, 0). */
+  offsetX: number;
+  offsetY: number;
+  /** How many squares in from its edge the floor fades; 0 for a sharp edge. */
+  softEdge: number;
+  /** How opaque it is drawn, from 0.1 (faint) to 1 (solid). */
+  opacity: number;
+  /** Floors with a higher stack order are drawn on top; a map's floors are kept sorted by it, bottom first. */
+  stackOrder: number;
+}
+
 export interface Stroke {
   id: string;
   color: string;
@@ -330,6 +356,9 @@ export interface FogUpdate {
   hiddenWallIds: string[];
   revealedObjects: MapObject[];
   hiddenObjectIds: string[];
+  /** Missing from an older server, as {@link hiddenFloorIds}. */
+  revealedFloors?: Floor[];
+  hiddenFloorIds?: string[];
 }
 
 /** A map with everything on it. */
@@ -346,6 +375,8 @@ export interface MapState extends MapInfo {
   fog: Fog | null;
   /** Where the lights of a dark map shine (missing: none). */
   glows?: Glow[];
+  /** GM gets every floor; players those they have explored some of (missing: none). */
+  floors?: Floor[];
 }
 
 export interface AddTokenCommand {

@@ -21,9 +21,11 @@ import { ColorPalette, paletteStep, seedRecent } from './color-palette';
 import { gridStep } from './grid-step';
 import { NoteList } from './note-list';
 import { CharacterSheetPanel } from './panels/character-sheet-panel';
+import { FloorPanel } from './panels/floor-panel';
 import { SectionDock } from './panels/section-dock';
 import { SectionStrip, StripSection } from './panels/section-strip';
 import { ctrlSnapTarget, snapsToGridByDefault, Tool } from './pixi-board';
+import { isFloorTool } from './pixi/tools';
 import { usesArrowKeys } from './typing';
 import { valueOf } from '../ui/dom-events';
 
@@ -128,6 +130,42 @@ const WALL_PART_ERASER: ToolButton = {
   hint: 'click a stretch between crossing walls, or drag over the parts to erase; Alt for half squares, Shift for whole walls.',
 };
 
+/** The tools that lay floors, and the one that edits them. */
+const FLOOR_BUTTONS: readonly ToolButton[] = [
+  {
+    tool: 'floor-rect',
+    label: 'Rectangular floor',
+    icon: 'floor-rect',
+    title:
+      'Rectangular floor: drag from one corner to the other (hold Alt for free placement, Ctrl to snap to the end of a wall or a corner of a floor)',
+    hint: 'drag from one corner to the other.',
+  },
+  {
+    tool: 'floor',
+    label: 'Floor',
+    icon: 'floor-polygon',
+    title:
+      'Floor: click its corners; it closes where its outline meets itself, and lines drawn before that go. Double-click, Enter or your end-line key (Space by default) closes it, Backspace takes back a corner, Escape drops it (hold Alt for free placement, Alt and Shift for free horizontal, vertical and 45° lines, Ctrl to snap to the end of a wall or a corner of a floor)',
+    hint: 'click its corners; it closes where it meets itself. Backspace takes one back.',
+  },
+  {
+    tool: 'floor-fill',
+    label: 'Fill a room',
+    icon: 'floor-fill',
+    title:
+      'Fill a room: click in a room closed by walls and doors (open or not), and the floor takes its shape',
+    hint: 'click in a room closed by walls and doors.',
+  },
+  {
+    tool: 'floor-edit',
+    label: 'Edit floors',
+    icon: 'floor-edit',
+    title:
+      'Edit floors: click a floor to select it, drag its corners, the middle of a side for a new corner, or inside it to move it; Delete takes away the corner pressed last',
+    hint: 'drag corners, the middle of a side for a new one, or inside to move. Delete removes the corner pressed last.',
+  },
+];
+
 const NOTE_BUTTON: ToolButton = {
   tool: 'note',
   label: 'Add note',
@@ -170,6 +208,10 @@ export const SNAP_BUTTONS: readonly SnapButton[] = [
 
 const DRAW_TOOLS: readonly Tool[] = DRAW_BUTTONS.map((b) => b.tool);
 const WALL_TOOLS: readonly Tool[] = WALL_BUTTONS.map((b) => b.tool);
+/** The tools a floor is drawn with. */
+const FLOOR_DRAW_TOOLS: readonly Tool[] = FLOOR_BUTTONS.map((b) => b.tool).filter(
+  (tool) => tool !== 'floor-edit',
+);
 
 /** How a tool is shown outside the toolbar, and which color it puts on the board, if any. */
 export interface ToolDisplay {
@@ -192,6 +234,7 @@ export function toolDisplay(tool: Tool): ToolDisplay {
     ...WALL_BUTTONS,
     WALL_ERASER,
     WALL_PART_ERASER,
+    ...FLOOR_BUTTONS,
     NOTE_BUTTON,
   ].find((b) => b.tool === tool);
   if (!button) {
@@ -222,28 +265,37 @@ const SNAP_HINTS: Record<TokenSnap, string> = {
 /** The tool grids have four buttons a row (see {@code .compact button}). */
 const TOOL_COLUMNS = 4;
 
-export type ToolSection = 'Play' | 'Draw' | 'Walls' | 'Notes' | 'Sheet';
-const SECTION_NAMES: readonly ToolSection[] = ['Play', 'Draw', 'Walls', 'Notes', 'Sheet'];
+export type ToolSection = 'Play' | 'Draw' | 'Walls' | 'Floors' | 'Notes' | 'Sheet';
+const SECTION_NAMES: readonly ToolSection[] = ['Play', 'Draw', 'Walls', 'Floors', 'Notes', 'Sheet'];
 
 /** The left strip's sections, with the icons that stand for them. */
 export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
   Play: { id: 'Play', label: 'Play', icon: 'pointer' },
   Draw: { id: 'Draw', label: 'Draw', icon: 'draw' },
   Walls: { id: 'Walls', label: 'Walls', icon: 'walls' },
+  Floors: { id: 'Floors', label: 'Floors', icon: 'floor-tiles' },
   Notes: { id: 'Notes', label: 'Notes', icon: 'note' },
   Sheet: { id: 'Sheet', label: 'Sheet', icon: 'sheet' },
 };
 
 /**
  * Left column: one section at a time, picked with the icons on its left edge, which can be dragged into another order. Play has moving and the view (and the
- * fog of war for the GM), Draw the drawing tools (everybody who may draw), Walls are the GM's. Notes lists the notes of
+ * fog of war for the GM), Draw the drawing tools (everybody who may draw), Walls and Floors are the GM's. Notes lists the notes of
  * the map, in alphabetical order, to open with a double-click: every note for the GM, who also adds them there, and
  * the published ones for players; the GM also reveals, hides and deletes them there. Sheet shows
  * the sheet of the PC/NPC last selected whose sheet the viewer may see, read only, until another one is selected.
  */
 @Component({
   selector: 'app-board-toolbar',
-  imports: [CharacterSheetPanel, ColorPalette, Icon, NgTemplateOutlet, NoteList, SectionStrip],
+  imports: [
+    CharacterSheetPanel,
+    ColorPalette,
+    FloorPanel,
+    Icon,
+    NgTemplateOutlet,
+    NoteList,
+    SectionStrip,
+  ],
   template: `
     <app-section-strip
       side="left"
@@ -404,6 +456,23 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
                   [presetColors]="wallPresetColors()"
                   [(recent)]="wallRecent"
                   (picked)="pickWallTool()"
+                />
+              </div>
+            }
+
+            @if (section === 'Floors') {
+              <div class="group">
+                <div class="tools compact">
+                  @for (b of floorButtons; track b.tool) {
+                    <ng-container *ngTemplateOutlet="toolButton; context: { $implicit: b }" />
+                  }
+                </div>
+                <ng-container
+                  *ngTemplateOutlet="toolCaption; context: { $implicit: floorButtons }"
+                />
+                <app-floor-panel
+                  (drawRequested)="pickFloorTool()"
+                  (editRequested)="tool.set('floor-edit')"
                 />
               </div>
             }
@@ -847,7 +916,7 @@ export class BoardToolbar {
     available: () => [
       'Play',
       ...(this.canDraw() ? (['Draw'] as const) : []),
-      ...(this.isGm() ? (['Walls'] as const) : []),
+      ...(this.isGm() ? (['Walls', 'Floors'] as const) : []),
       'Notes',
       'Sheet',
     ],
@@ -888,10 +957,18 @@ export class BoardToolbar {
   protected readonly touchScreen =
     typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 
+  /** Shows the Floors section (the shortcut for floors asks for it). */
+  showFloors(): void {
+    this.dock.show('Floors');
+    this.pickFloorTool();
+  }
+
   /** Shows the Sheet section, the one home of the character sheets (the side panel's Sheet button asks for it). */
   showSheet(): void {
     this.dock.show('Sheet');
   }
+
+  protected readonly floorButtons = FLOOR_BUTTONS;
 
   protected readonly wallButtons: readonly ToolButton[] = [
     ...WALL_BUTTONS,
@@ -913,6 +990,7 @@ export class BoardToolbar {
   /** The draw and wall tools a color pick switches back to; the erasers do not count. */
   private lastDrawTool: Tool = 'pen';
   private lastWallTool: Tool = 'wall';
+  private lastFloorTool: Tool = 'floor-rect';
 
   constructor() {
     // The first colors (the drawing color is random per player) are kept as recently used, for the arrow keys too.
@@ -934,7 +1012,22 @@ export class BoardToolbar {
         this.lastDrawTool = tool;
       } else if (WALL_TOOLS.includes(tool)) {
         this.lastWallTool = tool;
+      } else if (FLOOR_DRAW_TOOLS.includes(tool)) {
+        this.lastFloorTool = tool;
       }
+    });
+    // Floors are in the way only while they are worked on: leaving their section lets go of their tools.
+    let floorsShown = false;
+    effect(() => {
+      const shown = this.dock.shown() === 'Floors';
+      if (floorsShown && !shown) {
+        untracked(() => {
+          if (isFloorTool(this.tool())) {
+            this.tool.set('select');
+          }
+        });
+      }
+      floorsShown = shown;
     });
   }
 
@@ -952,9 +1045,16 @@ export class BoardToolbar {
     }
   }
 
+  /** Picking a texture means laying a floor: unless a tool that does is in hand, take the last one used. */
+  protected pickFloorTool(): void {
+    if (!FLOOR_DRAW_TOOLS.includes(this.tool())) {
+      this.tool.set(this.lastFloorTool);
+    }
+  }
+
   /**
-   * An arrow key while a draw or wall tool is in hand: takes the neighbouring tool of its grid, as laid out in the
-   * toolbar (the clear buttons are skipped), or with Shift the neighbouring swatch of its palette. False when no
+   * An arrow key while a draw, wall or floor tool is in hand: takes the neighbouring tool of its grid, as laid out in the
+   * toolbar (the clear buttons are skipped), or with Shift the neighbouring swatch of its palette (floors have none). False when no
    * such tool is in hand, or when the focus is on a slider or radio button (which the arrows move), so the key is
    * left alone.
    */
@@ -966,13 +1066,19 @@ export class BoardToolbar {
     const tool = this.tool();
     const drawing = this.canDraw() && this.drawButtons().some((b) => b.tool === tool);
     const building = this.isGm() && this.wallButtons.some((b) => b.tool === tool);
-    if (!drawing && !building) {
+    const flooring = this.isGm() && isFloorTool(tool);
+    if (!drawing && !building && (!flooring || shift)) {
       return false;
     }
     if (shift) {
       this.stepColor(drawing, dx, dy);
     } else {
-      const tools = (drawing ? this.drawButtons() : this.wallButtons).map((b) => b.tool);
+      const buttons = drawing
+        ? this.drawButtons()
+        : building
+          ? this.wallButtons
+          : this.floorButtons;
+      const tools = buttons.map((b) => b.tool);
       const next = gridStep(
         tools.map(() => true),
         tools.indexOf(tool),
