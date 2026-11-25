@@ -52,9 +52,10 @@ it is made with, is on its **About** page (linked from the front page and the to
 On a map with nothing drawn on it yet (no picture, walls, drawings, objects or notes), the GM gets a **Getting
 started** card in the corner of the board with these steps: upload a map picture (or import a dd2vtt map with its walls
 and doors, or open the Map panel for the library and the background generator), copy the invite link, and add the PCs. A
-step gets a tick once it is done (players have joined, the campaign has PCs). Drag the card by its title bar to move it;
-its **X** closes it until the board is opened again, and **Got it, don't show this again** puts it away for good in this
-browser. The card goes away as soon as the map has something on it, and is not shown in the player view.
+step gets a tick once it is done (players have joined, the campaign has PCs). Drag the card by its title bar to move it,
+over the side panels too; its **X** closes it until the board is opened again, and **Got it, don't show this again**
+puts it away for good in this browser. The card goes away as soon as the map has something on it, and is not shown in
+the player view.
 
 The left and right panels each show one section at a time, picked with the icons along the edge of the window: on the
 left Play, Draw, Walls (GM), Notes and Sheet, on the right Rules (GM), Map (GM), PCs/NPCs, Objects and Dice.
