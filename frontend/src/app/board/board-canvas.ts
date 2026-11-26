@@ -358,17 +358,37 @@ export class BoardCanvas implements OnDestroy {
       });
     });
 
+    // One effect per setter: setTool redoes every token's, note's and object's interactivity, so a pen drag or a
+    // click selecting something must not run it.
     effect(() => {
-      if (!this.ready() || !this.pixi) {
-        return;
+      const color = this.penColor();
+      const width = this.penWidth();
+      if (this.ready() && this.pixi) {
+        this.pixi.setPen(color, width);
       }
-      this.pixi.setPen(this.penColor(), this.penWidth());
-      this.pixi.setWallColor(this.wallColor());
-      this.pixi.setSelected(
-        this.selectedTokenId() ?? this.selectedObjectId(),
-        this.selectedTokenId() ? new Set() : this.selectedObjectIds(),
-      );
-      this.pixi.setTool(this.tool());
+    });
+
+    effect(() => {
+      const color = this.wallColor();
+      if (this.ready() && this.pixi) {
+        this.pixi.setWallColor(color);
+      }
+    });
+
+    effect(() => {
+      const tokenId = this.selectedTokenId();
+      const id = tokenId ?? this.selectedObjectId();
+      const objectIds = tokenId ? new Set<string>() : this.selectedObjectIds();
+      if (this.ready() && this.pixi) {
+        this.pixi.setSelected(id, objectIds);
+      }
+    });
+
+    effect(() => {
+      const tool = this.tool();
+      if (this.ready() && this.pixi) {
+        this.pixi.setTool(tool);
+      }
     });
 
     effect(() => {

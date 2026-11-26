@@ -94,6 +94,33 @@ describe('BoardCanvas', () => {
     expect(pixi.setCovered).toHaveBeenLastCalledWith({ left: 155, right: 265 });
   });
 
+  it('hands the board the pen, wall color, selection and tool, each only when it changes', async () => {
+    const { fixture, pixi } = await render();
+    expect(pixi.setPen).toHaveBeenLastCalledWith('#ff3b30', 4);
+    expect(pixi.setWallColor).toHaveBeenLastCalledWith('#000000');
+    expect(pixi.setSelected).toHaveBeenLastCalledWith(null, new Set());
+    expect(pixi.setTool).toHaveBeenLastCalledWith('select');
+    const calls = () =>
+      [pixi.setPen, pixi.setWallColor, pixi.setSelected, pixi.setTool].map(
+        (f) => f.mock.calls.length,
+      );
+    const before = calls();
+
+    // A pen width dragged, and a token selected, do not set the tool again: that redoes the whole board's interactivity.
+    fixture.componentRef.setInput('penWidth', 6);
+    fixture.detectChanges();
+    fixture.componentRef.setInput('selectedTokenId', 't1');
+    fixture.detectChanges();
+    expect(pixi.setPen).toHaveBeenLastCalledWith('#ff3b30', 6);
+    expect(pixi.setSelected).toHaveBeenLastCalledWith('t1', new Set());
+    expect(calls()).toEqual([before[0] + 1, before[1], before[2] + 1, before[3]]);
+
+    fixture.componentRef.setInput('tool', 'pen');
+    fixture.detectChanges();
+    expect(pixi.setTool).toHaveBeenLastCalledWith('pen');
+    expect(calls()).toEqual([before[0] + 1, before[1], before[2] + 1, before[3] + 1]);
+  });
+
   it('hands the board the eraser colors, and again when the user changes them', async () => {
     const { fixture, pixi } = await render();
     expect(pixi.setEraseColors).toHaveBeenLastCalledWith({ whole: '#ff4d4d', part: '#00e5ff' });
