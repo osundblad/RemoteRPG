@@ -147,6 +147,45 @@ describe('BoardStore', () => {
   });
 
   describe('rolling', () => {
+    const rolled = (id: string) =>
+      ({
+        id,
+        participantId: 'p-bo',
+        name: 'Bo',
+        notation: 'd6',
+        results: [],
+        hidden: false,
+        at: `2026-01-01T10:00:0${id.length}Z`,
+      }) as never;
+
+    it('notes the rolls that arrive as they are made, each once, but not those the board loads with', async () => {
+      const { store, connected, event, playersEvent } = setup(() =>
+        of({ ...snapshot('m1'), rolls: [rolled('old')] } as BoardSnapshot),
+      );
+      await connected();
+      expect(store.rolls().map((r) => r.id)).toEqual(['old']);
+      expect(store.liveRolls()).toEqual([]);
+
+      event({ type: 'ROLLED', roll: rolled('a') });
+      playersEvent({ type: 'ROLLED', roll: rolled('a') }); // a public roll comes to the GM on both topics
+      event({ type: 'ROLLED', roll: rolled('bb') });
+
+      expect(store.liveRolls()).toEqual(['a', 'bb']);
+    });
+
+    it('keeps only the latest live rolls, and forgets them when the viewer leaves', async () => {
+      const { store, connected, event } = setup(() => of(snapshot('m1')));
+      await connected();
+      for (let i = 0; i < 25; i++) {
+        event({ type: 'ROLLED', roll: rolled(`r${i}`) });
+      }
+      expect(store.liveRolls()).toHaveLength(20);
+      expect(store.liveRolls().at(-1)).toBe('r24');
+
+      store.enter(gm);
+      expect(store.liveRolls()).toEqual([]);
+    });
+
     it('marks a roll the GM makes in the player view, so only game masters see it', async () => {
       const { store, socket, connected, tableCommands } = setup(() => of(snapshot('m1')));
       await connected();

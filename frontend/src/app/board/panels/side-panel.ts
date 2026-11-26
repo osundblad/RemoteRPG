@@ -202,6 +202,7 @@ import { TokenList } from './token-list';
         [compact]="!!compact"
         [folded]="!!folded"
         [rolls]="rolls()"
+        [liveRolls]="liveRolls()"
         [selfId]="me()?.participantId ?? null"
         [isGm]="isGm()"
       />
@@ -265,22 +266,23 @@ import { TokenList } from './token-list';
       overflow-y: auto;
     }
     /*
-     * Pinned Dice: a modest share of the column under the section shown (its log gives way first), so the forms above
-     * keep most of the room; all of it when no section is shown.
+     * Pinned Dice: as tall as its rolls and controls, up to a modest share of the column under the section shown (then
+     * its log scrolls), so the section above keeps the room that the rolls do not use; all of it when no section is
+     * shown.
      */
     .dock {
       flex: 0 0 auto;
-      height: clamp(14rem, 35%, 20rem);
+      max-height: clamp(14rem, 35%, 20rem);
       border-top: 1px solid var(--border);
     }
-    /* Alone in the column: the page's resize handle beside it is no div. */
     /* Folded under a form being filled in: as tall as the dice field and buttons. */
     .dock.folded {
-      height: auto;
+      max-height: none;
     }
+    /* Alone in the column: the page's resize handle beside it is no div. */
     .dock:only-of-type {
       flex: 1 1 auto;
-      height: auto;
+      max-height: none;
       border-top: none;
     }
     .head {
@@ -334,6 +336,8 @@ export class SidePanel {
   readonly sheets = input<readonly CharacterSheet[]>([]);
   /** The campaign's recent rolls the viewer may see, oldest first. */
   readonly rolls = input<readonly Roll[]>([]);
+  /** The ids of the rolls that arrived as they were made, for the dice log to animate. */
+  readonly liveRolls = input<readonly string[]>([]);
   /** The GM looking at the board as the players see it (Player view). */
   readonly previewing = input(false);
   /** The shown map's PCs whose vision is off. */

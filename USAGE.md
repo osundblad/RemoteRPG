@@ -80,7 +80,10 @@ closed), the top bar's buttons show only their icons, and turning the device fit
 the new rolls until you show it.
 
 Dice is pinned at first, to keep the rolls in view all the time: it stays at the bottom of the right panel, under
-whichever section you pick (alone, it fills the panel), and its icon stays lit. While a form is open above it (a new
+whichever section you pick (alone, it fills the panel), and its icon stays lit. It is only as tall as its rolls need,
+up to about a third of the panel, so before the first roll the section above gets nearly all the room. Each new roll
+lights up in the log and its total lands like a thrown die (no motion if your system asks for less), so you see it
+was rolled even when it came up as the one before. While a form is open above it (a new
 PC, NPC or object, or the editor of one) it folds to the dice field and buttons, so the form has the room; the log and
 the options come back when the form closes. A long form keeps its **Add to board** and **Cancel** buttons in sight at
 the bottom of the panel, with a shadow over the fields while there is more of the form below them. Clicking the Dice

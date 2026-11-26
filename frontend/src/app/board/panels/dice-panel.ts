@@ -2,6 +2,7 @@ import {
   afterRenderEffect,
   Component,
   computed,
+  effect,
   ElementRef,
   inject,
   input,
@@ -32,6 +33,7 @@ export const QUICK_DICE: readonly number[] = [4, 6, 8, 10, 12, 20, 100];
   host: {
     '[class.compact]': 'compact()',
     '[class.folded]': 'folded()',
+    '[class.empty]': '!rolls().length',
     '(document:keydown)': 'onKeydown($event)',
     '(document:keyup)': 'onKeyup($event)',
     '(window:blur)': 'onBlur()',
@@ -39,7 +41,12 @@ export const QUICK_DICE: readonly number[] = [4, 6, 8, 10, 12, 20, 100];
   template: `
     <ol #log class="log" aria-label="Rolls" aria-live="polite" (scroll)="onLogScroll()">
       @for (roll of rolls(); track roll.id) {
-        <li class="roll" [class.mine]="roll.participantId === selfId()">
+        <li
+          class="roll"
+          [class.mine]="roll.participantId === selfId()"
+          [class.fresh]="fresh().has(roll.id)"
+          (animationend)="landed($event, roll.id)"
+        >
           <div class="who">
             <span class="name">{{ roll.participantId === selfId() ? 'You' : roll.name }}</span>
             @if (roll.label) {
@@ -202,9 +209,15 @@ export const QUICK_DICE: readonly number[] = [4, 6, 8, 10, 12, 20, 100];
     :host(.folded) app-table-roller {
       display: none;
     }
-    /* Pinned under another section, the log gives up room before the controls do. */
+    /*
+     * Pinned under another section, the log gives up room before the controls do; while there are no rolls it is only
+     * as tall as the line that says so, as the pinned Dice is as tall as what it shows.
+     */
     :host(.compact) .log {
       min-height: 3rem;
+    }
+    :host(.compact.empty) .log {
+      min-height: 0;
     }
     .roll {
       padding: var(--space-xs) var(--space-sm);
@@ -213,6 +226,37 @@ export const QUICK_DICE: readonly number[] = [4, 6, 8, 10, 12, 20, 100];
     }
     .roll.mine {
       background: var(--tint-strong);
+    }
+    /*
+     * A roll just made lights up and fades to its usual background, and its total lands like a thrown die, so a new
+     * roll is seen also when it came up as the one before. Without motion when the viewer asks for less.
+     */
+    .roll.fresh {
+      animation: roll-lit 1.6s ease-out;
+    }
+    .roll.fresh .total {
+      display: inline-block;
+      animation: roll-land 0.45s cubic-bezier(0.3, 1.4, 0.6, 1);
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .roll.fresh .total {
+        animation: none;
+      }
+    }
+    @keyframes roll-lit {
+      from {
+        background-color: color-mix(in srgb, var(--accent) 45%, transparent);
+      }
+    }
+    @keyframes roll-land {
+      from {
+        transform: rotate(-35deg) scale(0.3);
+        opacity: 0;
+      }
+      60% {
+        transform: rotate(8deg) scale(1.2);
+        opacity: 1;
+      }
     }
     .who {
       display: flex;
@@ -322,6 +366,11 @@ export const QUICK_DICE: readonly number[] = [4, 6, 8, 10, 12, 20, 100];
 export class DicePanel {
   /** The rolls the viewer may see, oldest first. */
   readonly rolls = input.required<readonly Roll[]>();
+  /**
+   * The ids of the rolls that arrived as they were made, newest last (the store's {@code liveRolls}): those added after
+   * the panel is shown are animated, not the ones in the log before.
+   */
+  readonly liveRolls = input<readonly string[]>([]);
   /** Pinned in a share of the column: the log may shrink to a few lines, so the controls keep their room. */
   readonly compact = input(false);
   /** Pinned under a form being filled in: only the dice field and buttons, the rest hidden until it closes. */
@@ -375,8 +424,24 @@ export class DicePanel {
   private atEnd = true;
   /** Whether the log was folded away at the last rendering. */
   private wasFolded = false;
+  /** The rolls being animated as just made, until their animation ends. */
+  protected readonly fresh = signal<ReadonlySet<string>>(new Set());
+  /** The live rolls known at the last change; null until the panel first sees them. */
+  private knownLive: ReadonlySet<string> | null = null;
 
   constructor() {
+    // Rolls made while the panel is shown light up; those it finds when it opens (or the board loads) do not.
+    effect(() => {
+      const live = this.liveRolls();
+      untracked(() => {
+        const known = this.knownLive;
+        this.knownLive = new Set(live);
+        const added = known ? live.filter((id) => !known.has(id)) : [];
+        if (added.length) {
+          this.fresh.update((ids) => new Set([...ids, ...added]));
+        }
+      });
+    });
     // A hidden log loses its scroll position: unfolded, it shows the newest rolls, made while folded too.
     afterRenderEffect(() => {
       const folded = this.folded();
@@ -400,6 +465,20 @@ export class DicePanel {
         this.scrollToEnd();
       }
     });
+  }
+
+  /**
+   * A roll's own animation (not its total's) has ended: it is no longer new. Folded away, it has not run yet, and
+   * plays when the log is shown again.
+   */
+  protected landed(event: AnimationEvent, id: string): void {
+    if (event.target === event.currentTarget) {
+      this.fresh.update((ids) => {
+        const rest = new Set(ids);
+        rest.delete(id);
+        return rest;
+      });
+    }
   }
 
   protected onLogScroll(): void {

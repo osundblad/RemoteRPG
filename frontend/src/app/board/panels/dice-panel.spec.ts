@@ -48,10 +48,11 @@ function roll(overrides: Partial<Roll> = {}): Roll {
   };
 }
 
-function setup(rolls: Roll[], isGm = false) {
+function setup(rolls: Roll[], isGm = false, liveRolls: string[] = []) {
   const fixture = TestBed.createComponent(DicePanel);
   const actions = providedBoardActions();
   fixture.componentRef.setInput('rolls', rolls);
+  fixture.componentRef.setInput('liveRolls', liveRolls);
   fixture.componentRef.setInput('selfId', alice);
   fixture.componentRef.setInput('isGm', isGm);
   fixture.detectChanges();
@@ -222,8 +223,55 @@ describe('DicePanel', () => {
     });
   });
 
-  it('says when there are no rolls yet', () => {
-    expect(setup([]).el.querySelector('li.empty')?.textContent).toContain('No rolls yet');
+  it('says when there are no rolls yet, and is marked empty until there are some', () => {
+    const { fixture, el } = setup([]);
+    expect(el.querySelector('li.empty')?.textContent).toContain('No rolls yet');
+    expect(el.classList).toContain('empty'); // pinned, the log then takes no more room than that line
+
+    fixture.componentRef.setInput('rolls', [roll()]);
+    fixture.detectChanges();
+    expect(el.classList).not.toContain('empty');
+  });
+
+  describe('a roll just made', () => {
+    const d6 = (id: string) => roll({ id, notation: 'd6', results: [die(6, 4)] });
+    const lit = (el: HTMLElement) =>
+      [...el.querySelectorAll('li.roll')].map((li) => li.classList.contains('fresh'));
+
+    it('lights up, also when it came up as the roll before, until its own animation ends', () => {
+      const { fixture, el } = setup([d6('r1')]);
+
+      fixture.componentRef.setInput('rolls', [d6('r1'), d6('r2')]);
+      fixture.componentRef.setInput('liveRolls', ['r2']);
+      fixture.detectChanges();
+      expect(lit(el)).toEqual([false, true]);
+
+      const newest = el.querySelectorAll('li.roll')[1];
+      newest.querySelector('.total')!.dispatchEvent(new Event('animationend', { bubbles: true }));
+      fixture.detectChanges();
+      expect(lit(el)).toEqual([false, true]); // the total landing is not the end of it
+
+      newest.dispatchEvent(new Event('animationend'));
+      fixture.detectChanges();
+      expect(lit(el)).toEqual([false, false]);
+    });
+
+    it('lights up each of two rolls that arrive together', () => {
+      const { fixture, el } = setup([d6('r1')], false, ['r1']);
+      fixture.componentRef.setInput('rolls', [d6('r1'), d6('r2'), d6('r3')]);
+      fixture.componentRef.setInput('liveRolls', ['r1', 'r2', 'r3']);
+      fixture.detectChanges();
+      expect(lit(el)).toEqual([false, true, true]);
+    });
+
+    it('does not light up the rolls the log has when it opens, nor those loaded with the board', () => {
+      const { fixture, el } = setup([d6('r1'), d6('r2')], false, ['r2']);
+      expect(lit(el)).toEqual([false, false]);
+
+      fixture.componentRef.setInput('rolls', [d6('r1'), d6('r2'), d6('r3')]); // the board loaded again
+      fixture.detectChanges();
+      expect(lit(el)).toEqual([false, false, false]);
+    });
   });
 
   it('rolls what is typed, and keeps it for rolling again', () => {

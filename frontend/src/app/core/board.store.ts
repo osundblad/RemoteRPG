@@ -39,6 +39,8 @@ const HIDDEN_MAP_RELOAD_MS = 150;
 const SYNC_RETRY_MAX_MS = 30_000;
 /** How long an ask for a new map waits for it to arrive. */
 const MAP_ASK_MS = 10_000;
+/** How many of the rolls that arrived as they were made the store remembers; more than can come between two renders. */
+const LIVE_ROLLS_KEPT = 20;
 /** Said when a change could not be sent: the connection is down. */
 const NOT_SENT = 'Not connected: that change was not saved. Make it again once the board is back.';
 
@@ -85,6 +87,11 @@ export class BoardStore {
   readonly incomingGmView: Observable<GmView> = this.gmViews.asObservable();
   /** The campaign's recent rolls the viewer may see, oldest first. */
   readonly rolls = signal<readonly Roll[]>([]);
+  /**
+   * The ids of the rolls that arrived as they were made, newest last (at most {@link LIVE_ROLLS_KEPT}), so the dice log
+   * can make each one stand out, also one that came up as the roll before; not those the board loads with the log.
+   */
+  readonly liveRolls = signal<readonly string[]>([]);
   /** The latest sheet change the viewer may see (the GM any, a player those of the PCs they control). */
   readonly changedSheet = signal<CharacterSheet | null>(null);
   /** Every sheet the viewer may see, once {@link ensureSheets} loaded them; kept up to date by sheet changes. */
@@ -211,6 +218,7 @@ export class BoardStore {
     this.me.set(info);
     this.board.set(null);
     this.rolls.set([]);
+    this.liveRolls.set([]);
     this.resetSheets();
     this.selectedMapId.set(loadShownMap(info.sessionId));
     this.viewAsPlayers.set(info.role === 'GM' && loadViewAsPlayers(info.sessionId));
@@ -286,6 +294,7 @@ export class BoardStore {
     this.newPlayers.set([]);
     this.board.set(null);
     this.rolls.set([]);
+    this.liveRolls.set([]);
     this.resetSheets();
     this.viewAsPlayers.set(false);
     this.viewMap(null);
@@ -406,6 +415,11 @@ export class BoardStore {
   }
 
   // ---- dice ----
+
+  /** Notes a roll that arrived as it was made; the GM gets a public one twice, and it counts once. */
+  private rolledLive(id: string): void {
+    this.liveRolls.update((ids) => (ids.includes(id) ? ids : [...ids, id].slice(-LIVE_ROLLS_KEPT)));
+  }
 
   /** Adds rolls to the log; the GM seeing the board as the players does not see hidden rolls. */
   private addRolls(rolls: readonly Roll[]): void {
@@ -581,6 +595,7 @@ export class BoardStore {
       // The GM gets a public roll on both board topics; the log takes each roll once.
       if (event.roll) {
         this.addRolls([event.roll]);
+        this.rolledLive(event.roll.id);
       }
       return;
     }

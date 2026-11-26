@@ -337,6 +337,7 @@ interface SheetSource {
         [importable]="importableTokens()"
         [sheets]="store.sheets()"
         [rolls]="store.rolls()"
+        [liveRolls]="store.liveRolls()"
       >
         <app-panel-resizer
           side="right"
