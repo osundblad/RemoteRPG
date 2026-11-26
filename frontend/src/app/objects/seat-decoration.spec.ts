@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { furniturePiece } from '../../testing/furniture-piece';
 import { recordingContext } from '../../testing/recording-context';
 import { CLOTH } from './carpets';
-import { boxOf, chairParts, drawChair, Part } from './chairs';
+import { chairParts, drawChair } from './chairs';
+import { boxOf, Part } from './parts';
 import { chairOf, FURNITURE } from './furniture';
 import { channels, Settings } from './object-generator';
 import {

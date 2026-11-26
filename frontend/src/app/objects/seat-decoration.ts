@@ -1,4 +1,4 @@
-import type { Ornament, Part } from './chairs';
+import type { Ornament, Part } from './parts';
 import { between, pickOne, Random, random } from './noise';
 import { channels, shade } from './object-generator';
 

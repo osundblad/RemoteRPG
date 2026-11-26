@@ -1,4 +1,4 @@
-import { woodTexture } from './chairs';
+import { woodTexture } from './wood-texture';
 import { between, random, Random } from './noise';
 import { rgba, shade } from './object-generator';
 import { softInk, withCastShadow } from './realism';

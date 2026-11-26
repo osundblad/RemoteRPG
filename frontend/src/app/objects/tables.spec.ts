@@ -1,29 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import { random } from './noise';
 import { channels, PX_PER_SQUARE, Settings, shade } from './object-generator';
+import { plankCount, TABLES, tableChair, tableGrime, tableLayout } from './tables';
+import { mugInside, rimShadow } from './tableware';
 import {
-  clothPatternChance,
   benchRuns,
   BOWL_FILLINGS,
   CLOTH_COLORS,
   clothColor,
+  clothPatternChance,
   lightCount,
   lightPlaces,
   mugFill,
-  mugInside,
-  rimShadow,
-  plankCount,
   plateColor,
-  TableLayout,
   STAIN_COLORS,
   stainChance,
-  TABLES,
-  tableChair,
-  tableGrime,
-  tableLayout,
+  TableLayout,
   tablePlaces,
   Thing,
-} from './tables';
+} from './table-layout';
 import { chairParts } from './chairs';
 import { pathPoints, recordingContext } from '../../testing/recording-context';
 import { wornColor, wornPlain } from './worn-wood';

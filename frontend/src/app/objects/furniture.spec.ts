@@ -2,31 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { furniturePiece } from '../../testing/furniture-piece';
 import { recordingContext } from '../../testing/recording-context';
 import { channels, PX_PER_SQUARE, randomized, Settings } from './object-generator';
-import {
-  Carpet,
-  carpetBody,
-  carpetOf,
-  carpetPixels,
-  CLOTH,
-  cornerFold,
-  Fold,
-  foldCorner,
-  foldsAt,
-  foldWithin,
-  fringeStrands,
-  FURNITURE,
-  furnitureOfTable,
-  heapBend,
-  heapLayers,
-  heapOf,
-  heapStrands,
-  heapTop,
-  inside,
-  migratedFurniture,
-  pastFold,
-  tableOf,
-  turnedOver,
-} from './furniture';
+import { carpetOf, FURNITURE, furnitureOfTable, migratedFurniture, tableOf } from './furniture';
+import { Carpet, CLOTH, fringeStrands, heapStrands } from './carpets';
+import { carpetPixels } from './carpet-pixels';
+import { heapBend, heapLayers, heapOf, heapTop } from './carpet-heap';
+import { carpetBody, foldsAt, inside } from './carpet-shape';
+import { cornerFold, Fold, foldCorner, foldWithin, pastFold, turnedOver } from './carpet-fold';
 import { random } from './noise';
 import { TABLES } from './tables';
 

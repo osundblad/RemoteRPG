@@ -1,6 +1,9 @@
-import { CarpetPattern, Fold, foldBack, foldCorner, pastFold, peltInside } from './carpets';
+import { CarpetPattern } from './carpets';
+import { peltInside } from './carpet-shape';
+import { Fold, foldBack, foldCorner, pastFold } from './carpet-fold';
 import { smoothstep } from './math';
-import { boxOf, BROKEN, drawParts, middleOf, Part, PartLook, Shape, Strand } from './chairs';
+import { drawParts } from './part-drawing';
+import { boxOf, BROKEN, middleOf, Part, PartLook, Shape, Strand } from './parts';
 import { between, perlin, pickOne, random, Random } from './noise';
 import { mixColors, PX_PER_SQUARE, shade } from './object-generator';
 import { Point } from './shapes';

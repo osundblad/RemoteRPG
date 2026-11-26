@@ -3,21 +3,20 @@ import { furniturePiece } from '../../testing/furniture-piece';
 import { placedPoints, recordingContext } from '../../testing/recording-context';
 import {
   arcBack,
-  boxOf,
   Chair,
   CHAIR_KINDS,
   ChairKind,
   chairParts,
-  cushionOf,
   drawChair,
-  drawParts,
-  Part,
   MATERIALS,
   paintChance,
   PAINTS,
-  woodPixels,
 } from './chairs';
-import { chairOf, FURNITURE, LEATHERS } from './furniture';
+import { cushionOf, drawParts } from './part-drawing';
+import { woodPixels } from './wood-texture';
+import { boxOf, Part } from './parts';
+import { chairOf, FURNITURE } from './furniture';
+import { LEATHERS } from './carpets';
 import { PX_PER_SQUARE, Settings } from './object-generator';
 import { wornColor } from './worn-wood';
 

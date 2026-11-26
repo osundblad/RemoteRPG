@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { BUILDINGS, ROOFS, roofHoles } from './buildings';
+import { BUILDINGS, ROOFS } from './buildings';
+import { roofHoles } from './generated-roof';
 import { insideObject } from '../board/geometry';
 import { designText, rectangle } from './building-design';
 import { pathPoints, placedPoints, recordingContext } from '../../testing/recording-context';

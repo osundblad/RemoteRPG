@@ -11,7 +11,7 @@ import {
   contentsOf,
   drawChest,
 } from './chests';
-import { woodPixels } from './chairs';
+import { woodPixels } from './wood-texture';
 import { channels } from './object-generator';
 import { wornWood } from './wood-pieces';
 

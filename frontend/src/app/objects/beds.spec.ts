@@ -18,9 +18,12 @@ import {
   strawHeap,
   withinPicture,
 } from './beds';
-import { pastFold, peltInside } from './carpets';
-import { boxOf, cushionOf, drawParts, isStuffed, Part, Strand, stuffedOf } from './chairs';
-import { bedOf, CLOTH, FURNITURE } from './furniture';
+import { peltInside } from './carpet-shape';
+import { pastFold } from './carpet-fold';
+import { cushionOf, drawParts, isStuffed, stuffedOf } from './part-drawing';
+import { boxOf, Part, Strand } from './parts';
+import { bedOf, FURNITURE } from './furniture';
+import { CLOTH } from './carpets';
 import { PX_PER_SQUARE, Settings } from './object-generator';
 import { wornColor } from './worn-wood';
 

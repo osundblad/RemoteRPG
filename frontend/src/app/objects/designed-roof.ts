@@ -3,7 +3,7 @@ import { random, wholeBetween } from './noise';
 import { rgba, shade } from './object-generator';
 import { withCastShadow, softInk } from './realism';
 import { cloud, traceLobed } from './shapes';
-import { roofHoles } from './buildings';
+import { roofHoles } from './generated-roof';
 import { chimneyPlaces, DesignLook } from './designed-building';
 import { PX_PER_SQUARE } from './object-generator';
 

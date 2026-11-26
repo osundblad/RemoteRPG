@@ -9,10 +9,9 @@ import {
   Settings,
   text,
 } from './object-generator';
-import { Carpet, CarpetPattern, CLOTH, cornerFold, drawCarpet, LEATHERS } from './carpets';
+import { Carpet, CarpetPattern, CLOTH, drawCarpet, LEATHERS } from './carpets';
+import { cornerFold } from './carpet-fold';
 import {
-  BROKEN,
-  brokenPad,
   Chair,
   CHAIR_KINDS,
   ChairKind,
@@ -22,6 +21,7 @@ import {
   paintChance,
   PAINTS,
 } from './chairs';
+import { BROKEN, brokenPad } from './parts';
 import { TABLES } from './tables';
 import { pickOne, random } from './noise';
 import {
@@ -37,8 +37,6 @@ import {
   furPad,
   FURS,
 } from './beds';
-
-export * from './carpets';
 
 /**
  * Furniture seen from above, for maps, one piece at a time on the Furniture tab, by its kind and, for kinds with more
