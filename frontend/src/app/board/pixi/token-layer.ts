@@ -13,7 +13,13 @@ import { iconSvg, stateIcon } from '../../ui/icons';
 import { FogMask } from '../fog-mask';
 import { initials, parseColor, tokenDrop } from '../geometry';
 import { StateBadge, stateBadges, stateBadgesSignature, statesById } from '../state-badges';
-import { TOKEN_NAME_FONT_SIZE, tokenNameScale } from '../token-name';
+import {
+  NameBox,
+  namesShown,
+  TOKEN_NAME_FONT_SIZE,
+  TOKEN_NAME_WRAP_WIDTH,
+  tokenNameScale,
+} from '../token-name';
 import type { RenderState } from './board-api';
 import {
   BoardContext,
@@ -46,7 +52,10 @@ export interface TokenView {
   token: Token;
   signature: string;
   selection: Graphics;
-  /** The name under it, kept upright and enlarged when zoomed out (see {@link tokenNameScale}). */
+  /**
+   * The name under it, kept upright and enlarged when zoomed out (see {@link tokenNameScale}), on two lines or more
+   * when long; left out while it would run into a more important token's name (see {@link TokenLayer.arrangeNames}).
+   */
   name: Text;
   /** The tick shown while the token has acted this turn. */
   actedBadge: Graphics;
@@ -89,6 +98,9 @@ export class TokenLayer {
   ) {
     this.layer.sortableChildren = false;
   }
+
+  /** The token under the pointer, whose name shows whatever it runs into. */
+  private hoveredId: string | null = null;
 
   /**
    * Shows the tokens of the state. The one being dragged or turned ({@code turningId}) keeps where the pointer put
@@ -147,17 +159,58 @@ export class TokenLayer {
         }
       }
     }
+    this.arrangeNames();
   }
 
   /** Sizes the token names for the zoom, so they stay readable when zoomed out. */
   fitNames(): void {
     const scale = tokenNameScale(this.board.view.scale);
     this.views.forEach((view) => view.name.scale.set(scale));
+    this.arrangeNames();
   }
 
-  /** Outlines the selected token, if it is one of these. */
+  /**
+   * Shows the names that do not run into each other and leaves out the rest, the more important first: the token
+   * dragged, the selected one, the one under the pointer, then the PCs, then the NPCs, each in the order they were
+   * added. Done again whenever the names change size or tokens move.
+   */
+  arrangeNames(): void {
+    const { selectedId } = this.board.viewer;
+    const rank = (view: TokenView): number => {
+      const id = view.token.id;
+      if (id === this.drag?.id) {
+        return 0;
+      }
+      if (id === selectedId) {
+        return 1;
+      }
+      if (id === this.hoveredId) {
+        return 2;
+      }
+      return view.token.type === 'PC' ? 3 : 4;
+    };
+    // Sorting keeps the order of equals: the order the tokens were added in.
+    const views = [...this.views.values()].sort((a, b) => rank(a) - rank(b));
+    const boxes: NameBox[] = views.map((view) => {
+      const { x, y } = view.container.position;
+      const top = y + view.name.y;
+      const half = view.name.width / 2;
+      return {
+        id: view.token.id,
+        left: x - half,
+        top,
+        right: x + half,
+        bottom: top + view.name.height,
+      };
+    });
+    const shown = namesShown(boxes);
+    views.forEach((view) => (view.name.visible = shown.has(view.token.id)));
+  }
+
+  /** Outlines the selected token, if it is one of these, whose name then shows whatever it runs into. */
   setSelected(id: string | null): void {
     this.views.forEach((view) => (view.selection.visible = view.token.id === id));
+    this.arrangeNames();
   }
 
   /** Makes every token take the pointer or not, for the tool now in hand. */
@@ -172,6 +225,15 @@ export class TokenLayer {
       canMoveAnyToken ||
       (token.type === 'PC' && (playersMoveAnyPc || token.ownerParticipantId === myParticipantId))
     );
+  }
+
+  /** The pointer came onto a token, or left it: the name of the one under it shows. */
+  private setHovered(id: string | null): void {
+    if (id !== this.hoveredId) {
+      this.hoveredId = id;
+      this.arrangeNames();
+      this.board.requestRender();
+    }
   }
 
   /** The pointer is over a token: tells its centre and size on the screen, to list its states. */
@@ -229,6 +291,7 @@ export class TokenLayer {
     this.drag.x = x;
     this.drag.y = y;
     view.container.position.set(x, y);
+    this.arrangeNames();
     this.board.requestRender();
     const now = performance.now();
     if (now - this.drag.lastSent >= DRAG_SEND_INTERVAL_MS) {
@@ -346,6 +409,10 @@ export class TokenLayer {
         fontWeight: '600',
         fill: 0xffffff,
         stroke: { color: 0x000000, width: 4 },
+        // A long name goes on to a next line between words, centred, rather than running far to the sides.
+        wordWrap: true,
+        wordWrapWidth: TOKEN_NAME_WRAP_WIDTH,
+        align: 'center',
       },
     });
     name.anchor.set(0.5, 0);
@@ -380,8 +447,14 @@ export class TokenLayer {
     container.on('pointerdown', (e: FederatedPointerEvent) =>
       this.events.pointerDown(token.id, container, e),
     );
-    container.on('pointerover', () => this.events.pointerOver(token.id));
-    container.on('pointerout', () => this.board.callbacks.hoverToken(null, 0, 0, 0));
+    container.on('pointerover', () => {
+      this.setHovered(token.id);
+      this.events.pointerOver(token.id);
+    });
+    container.on('pointerout', () => {
+      this.setHovered(null);
+      this.board.callbacks.hoverToken(null, 0, 0, 0);
+    });
     const view = {
       container,
       face,

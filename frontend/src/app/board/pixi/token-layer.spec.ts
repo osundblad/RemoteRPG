@@ -234,6 +234,83 @@ describe('TokenLayer', () => {
     expect(tokens.views.get('orc')!.selection.visible).toBe(false);
   });
 
+  describe('names', () => {
+    /** Three goblins added side by side, a square apart, and a PC on the square after them. */
+    const goblins = [1, 2, 3].map((n) =>
+      token({ id: `g${n}`, label: `Goblin warrior ${n}`, x: 70 * n, y: 70 }),
+    );
+    const hero = token({ id: 'hero', type: 'PC', label: 'Hero of the hills', x: 280, y: 70 });
+    const shownNames = (tokens: TokenLayer) =>
+      [...tokens.views.values()].filter((v) => v.name.visible).map((v) => v.token.id);
+
+    it('go on to a next line when long, between words', () => {
+      const { tokens } = layer();
+      tokens.sync(renderState({ tokens: [hero] }), null, null);
+      const name = tokens.views.get('hero')!.name;
+      expect(name.style.wordWrap).toBe(true);
+      expect(name.height).toBeGreaterThan(name.style.fontSize * 1.8); // two lines
+    });
+
+    it('that would run into each other are left out, PCs first, then NPCs in the order added', () => {
+      const { tokens } = layer();
+      tokens.sync(renderState({ tokens: goblins }), null, null);
+      expect(shownNames(tokens)).toEqual(['g1', 'g3']);
+
+      // The PC, added last, runs into Goblin 3, which gives way.
+      tokens.sync(renderState({ tokens: [...goblins, hero] }), null, null);
+      expect(shownNames(tokens)).toEqual(['g1', 'hero']);
+    });
+
+    it('show all when the tokens stand apart', () => {
+      const { tokens } = layer();
+      tokens.sync(
+        renderState({ tokens: goblins.map((g, i) => ({ ...g, x: 70 + 210 * i })) }),
+        null,
+        null,
+      );
+      expect(shownNames(tokens)).toEqual(['g1', 'g2', 'g3']);
+    });
+
+    it('of the selected token, and of the one under the pointer, show whatever they run into', () => {
+      const { tokens } = layer();
+      tokens.sync(renderState({ tokens: goblins }), null, null);
+
+      tokens.views.get('g2')!.container.emit('pointerover', {} as never);
+      expect(shownNames(tokens)).toEqual(['g2']);
+      tokens.views.get('g2')!.container.emit('pointerout', {} as never);
+      expect(shownNames(tokens)).toEqual(['g1', 'g3']);
+
+      const selected = layer({ selectedId: 'g2' });
+      selected.tokens.sync(renderState({ tokens: goblins }), null, null);
+      expect(shownNames(selected.tokens)).toEqual(['g2']);
+    });
+
+    it('make way for a token being dragged, and come back once it moved off', () => {
+      const { tokens } = layer();
+      tokens.sync(renderState({ tokens: goblins }), null, null);
+      const dragged = tokens.views.get('g3')!;
+      tokens.startDrag('g3', dragged.container, press(210, 70));
+      tokens.dragTo(new Point(140, 80), false); // onto Goblin 2, its name between the other two
+      expect(tokens.views.get('g3')!.name.visible).toBe(true);
+      expect(tokens.views.get('g2')!.name.visible).toBe(false);
+      expect(tokens.views.get('g1')!.name.visible).toBe(false);
+
+      tokens.dragTo(new Point(700, 700), false);
+      expect(shownNames(tokens)).toEqual(['g1', 'g3']);
+    });
+
+    it('are arranged anew for the zoom, as enlarged names run into each other sooner', () => {
+      const { tokens, board } = layer();
+      const apart = goblins.map((g, i) => ({ ...g, x: 70 + 140 * i }));
+      tokens.sync(renderState({ tokens: apart }), null, null);
+      expect(shownNames(tokens)).toEqual(['g1', 'g2', 'g3']);
+
+      board.view.applyView(700, 525, 0.3); // far out: the names are drawn twice their size
+      tokens.fitNames();
+      expect(shownNames(tokens)).toEqual(['g1', 'g3']);
+    });
+  });
+
   it('turns a token’s face the way it faces, with a pointer once it does not face up', () => {
     const { tokens } = layer();
     const turned: Token = { ...orc, rotation: 90 };

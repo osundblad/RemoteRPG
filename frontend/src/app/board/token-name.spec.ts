@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { MIN_TOKEN_NAME_SCREEN_SIZE, TOKEN_NAME_FONT_SIZE, tokenNameScale } from './token-name';
+import {
+  MIN_TOKEN_NAME_SCREEN_SIZE,
+  NameBox,
+  namesShown,
+  TOKEN_NAME_FONT_SIZE,
+  tokenNameScale,
+} from './token-name';
 
 describe('tokenNameScale', () => {
   it('leaves the names as they are while they are large enough on screen', () => {
@@ -20,5 +26,51 @@ describe('tokenNameScale', () => {
 
   it.each([0, -1, Number.NaN])('ignores a zoom that is not one: %s', (zoom) => {
     expect(tokenNameScale(zoom)).toBe(1);
+  });
+});
+
+describe('namesShown', () => {
+  /** A name 60 wide and 16 high, centred under a token at {@code x}, {@code y}. */
+  const name = (id: string, x: number, y = 0): NameBox => ({
+    id,
+    left: x - 30,
+    top: y,
+    right: x + 30,
+    bottom: y + 16,
+  });
+
+  it('shows every name when none runs into another', () => {
+    expect([...namesShown([name('a', 0), name('b', 70), name('c', 0, 70)])]).toEqual([
+      'a',
+      'b',
+      'c',
+    ]);
+  });
+
+  it('leaves out the names that would run into one shown already, the first given winning', () => {
+    // Three goblins side by side, half a square apart: the first and third clear each other.
+    const shown = namesShown([name('g1', 0), name('g2', 35), name('g3', 70)]);
+    expect([...shown]).toEqual(['g1', 'g3']);
+
+    expect([...namesShown([name('g2', 35), name('g1', 0), name('g3', 70)])]).toEqual(['g2']);
+  });
+
+  it('counts names that nearly touch as running into each other', () => {
+    expect([...namesShown([name('a', 0), name('b', 61)])]).toEqual(['a']);
+    expect([...namesShown([name('a', 0), name('b', 63)])]).toEqual(['a', 'b']);
+  });
+
+  it('finds the overlaps among many names spread over the board', () => {
+    const boxes = Array.from({ length: 400 }, (_, i) =>
+      name(`t${i}`, (i % 20) * 45, Math.floor(i / 20) * 70),
+    );
+    const shown = namesShown(boxes);
+    // In each row every other name, 90 apart, clears its neighbours.
+    expect(shown.size).toBe(200);
+    expect(shown.has('t0') && shown.has('t2') && !shown.has('t1')).toBe(true);
+  });
+
+  it('shows nothing for no names', () => {
+    expect(namesShown([]).size).toBe(0);
   });
 });
