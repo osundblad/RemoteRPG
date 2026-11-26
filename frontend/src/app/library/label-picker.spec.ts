@@ -18,10 +18,11 @@ function setup(
     showCounts?: boolean;
     clearable?: boolean;
     create?: ((name: string) => Promise<boolean>) | null;
+    labels?: LibraryLabel[];
   } = {},
 ) {
   const fixture = TestBed.createComponent(LabelPicker);
-  fixture.componentRef.setInput('labels', LABELS);
+  fixture.componentRef.setInput('labels', inputs.labels ?? LABELS);
   fixture.componentRef.setInput('chosen', inputs.chosen ?? []);
   for (const key of ['none', 'showCounts', 'clearable', 'create'] as const) {
     if (key in inputs) {
@@ -164,6 +165,28 @@ describe('LabelPicker', () => {
     await type(search(), 'a');
     // animal starts with "a"; then the most used of those containing it.
     expect(matches()).toEqual(['animal', 'statue']);
+  });
+
+  describe('with no label to offer', () => {
+    const said = (el: HTMLElement) =>
+      el.querySelector('.matches .hint')?.textContent?.replace(/\s+/g, ' ').trim();
+
+    it('says there are no labels yet, and how to make one when it can', async () => {
+      const viewer = setup({ labels: [] });
+      await viewer.settle();
+      expect(said(viewer.el)).toBe('No labels yet.');
+      TestBed.resetTestingModule();
+
+      const editor = setup({ labels: [], create: vi.fn(async () => true) });
+      await editor.settle();
+      expect(said(editor.el)).toBe('No labels yet. Use + to create one.');
+    });
+
+    it('says every label is chosen when they all are', async () => {
+      const { el, settle } = setup({ chosen: LABELS.map(({ id, name }) => ({ id, name })) });
+      await settle();
+      expect(said(el)).toBe('Every label is chosen.');
+    });
   });
 
   it('has no + without a way to create labels', async () => {

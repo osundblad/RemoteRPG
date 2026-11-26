@@ -94,9 +94,16 @@ import { valueOf } from '../ui/dom-events';
           }
         </button>
       } @empty {
+        <!-- Nothing to offer: there are no labels yet (and how to make one), or every one is chosen already. -->
         <span class="hint">
-          @if (!query().trim()) {
-            No other labels.
+          @if (!query().trim() && !labels().length) {
+            @if (create() && !creating()) {
+              No labels yet. Use + to create one.
+            } @else {
+              No labels yet.
+            }
+          } @else if (!query().trim()) {
+            Every label is chosen.
           } @else if (alreadyChosen(); as label) {
             {{ label.name }} is already chosen.
           } @else if (create() && !creating()) {
