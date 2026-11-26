@@ -4,7 +4,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.server.ResponseStatusException;
-import se.eris.rrpg.remoterpg.dto.GeneratorErrorDto;
+import se.eris.rrpg.remoterpg.dto.ApiErrorDto;
 import se.eris.rrpg.remoterpg.service.RollVariablesException;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -12,18 +12,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-/** What the table projects' requests answer when refused. */
-class GeneratorErrorsTests {
+/** What the API's requests answer when refused on purpose. */
+class ApiErrorsTests {
 
-    private final GeneratorErrors errors = new GeneratorErrors();
+    private final ApiErrors errors = new ApiErrors();
 
-    private static String json(GeneratorErrorDto error) {
+    private static String json(ApiErrorDto error) {
         return JsonMapper.builder().build().writeValueAsString(error);
     }
 
     @Test
     void saysWhyWithoutAFieldWhenNoneIsAtFault() {
-        ResponseEntity<GeneratorErrorDto> answer =
+        ResponseEntity<ApiErrorDto> answer =
                 errors.rejected(new ResponseStatusException(HttpStatus.NOT_FOUND, "No table called x"));
 
         assertThat(answer.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
@@ -36,7 +36,7 @@ class GeneratorErrorsTests {
         when(refused.getStatusCode()).thenReturn(HttpStatus.BAD_REQUEST);
         when(refused.getReason()).thenReturn("31 is not name=expression");
 
-        ResponseEntity<GeneratorErrorDto> answer = errors.rejected(refused);
+        ResponseEntity<ApiErrorDto> answer = errors.rejected(refused);
 
         assertThat(answer.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(json(answer.getBody())).isEqualTo(
