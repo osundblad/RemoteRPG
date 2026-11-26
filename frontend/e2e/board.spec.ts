@@ -559,7 +559,7 @@ test('players cannot uncover the map by walking around; the GM decides when fog 
   await playerContext.close();
 });
 
-test('the GM reveals maps to the players one by one with the checkbox on the tabs', async ({
+test('the GM reveals maps to the players one by one with the eye on the tabs', async ({
   browser,
 }) => {
   const gmContext = await browser.newContext();
@@ -586,7 +586,7 @@ test('the GM reveals maps to the players one by one with the checkbox on the tab
   await gm.getByRole('button', { name: 'Add map' }).click();
   await expect(gm.getByRole('tab')).toHaveText(['Map 1', 'Map 2']);
   await expect(gm.getByRole('tab', { name: 'Map 2' })).toHaveAttribute('aria-selected', 'true');
-  await expect(gm.getByLabel('Show Map 2 to players')).not.toBeChecked();
+  await expect(gm.getByLabel('Show Map 2 to players')).toHaveAttribute('aria-pressed', 'false');
   await gm.getByRole('button', { name: 'New NPC' }).click();
   await gm.getByLabel('Name', { exact: true }).fill('Dragon');
   await gm.getByRole('button', { name: 'Add to board' }).click();
@@ -600,7 +600,8 @@ test('the GM reveals maps to the players one by one with the checkbox on the tab
   expect((await snapshotOf(player)).maps).toHaveLength(1);
 
   // Revealing shows it, with its dragon, live.
-  await gm.getByLabel('Show Map 2 to players').check();
+  await gm.getByLabel('Show Map 2 to players').click();
+  await expect(gm.getByLabel('Show Map 2 to players')).toHaveAttribute('aria-pressed', 'true');
   await expect(player.getByRole('tab')).toHaveText(['Map 1', 'Map 2']);
   await player.getByRole('tab', { name: 'Map 2' }).click();
   await expect(player.getByRole('tab', { name: 'Map 2' })).toHaveAttribute('aria-selected', 'true');
@@ -632,7 +633,7 @@ test('the GM reveals maps to the players one by one with the checkbox on the tab
   await expect(gm.getByRole('tab', { name: 'Dragon lair' })).toBeFocused();
 
   // Hiding the map takes it away from the player looking at it, who lands on the other map.
-  await gm.getByLabel('Show Dragon lair to players').uncheck();
+  await gm.getByLabel('Show Dragon lair to players').click();
   await expect(player.getByRole('tab')).toHaveCount(0);
   expect((await snapshotOf(player)).maps).toHaveLength(1);
   expect((await snapshotOf(gm)).maps[1].tokens).toHaveLength(1); // nothing was deleted
@@ -1545,7 +1546,7 @@ test('pings on another map make its tab blink, and the GM can pull everybody the
 
   // The GM works on a second map that the players can see; the player stays on the first.
   await gm.getByRole('button', { name: 'Add map' }).click();
-  await gm.getByLabel('Show Map 2 to players').check();
+  await gm.getByLabel('Show Map 2 to players').click();
   await expect(player.getByRole('tab')).toHaveText(['Map 1', 'Map 2']);
   await expect(player.getByRole('tab', { name: 'Map 1' })).toHaveAttribute('aria-selected', 'true');
 

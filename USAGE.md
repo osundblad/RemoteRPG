@@ -756,7 +756,8 @@ A campaign has one or more maps, shown as **tabs** along the top of the board:
   A campaign always keeps at least one map and has at most 20.
 - Drag a tab onto another one to move it there (GM only), or press **Alt+←/→** on the focused tab. The players see
   the new order right away.
-- The checkbox on each tab (GM only) **shows or hides the map for the players**. A new map starts hidden, except the
+- The eye on each tab, after its name (GM only), **shows or hides the map for the players**: open while they see it,
+  crossed out in yellow while it is hidden, as hidden things are marked elsewhere. A new map starts hidden, except the
   first map of a campaign. Players only see the tabs of revealed maps; a hidden map is never sent to them, so its
   tokens and walls cannot be found by inspecting the browser. Hiding the map a player is looking at switches them to
   another revealed map. If no map is revealed, players see an empty board with a hint.

@@ -84,22 +84,33 @@ describe('MapTabs', () => {
 
   it('gives players nothing to manage', () => {
     const { root } = create(false);
-    expect(root.querySelectorAll('input[type=checkbox]')).toHaveLength(0);
+    expect(root.querySelector('button.reveal')).toBeNull();
     expect(root.querySelector('button.add')).toBeNull();
     expect(root.querySelector('button.trash')).toBeNull();
   });
 
-  it('lets the GM show and hide a map with the checkbox on its tab', () => {
+  it('lets the GM show and hide a map with the eye on its tab, crossed out while hidden', () => {
     const { fixture, root } = create(true);
     const changes: { id: string; revealed: boolean }[] = [];
     fixture.componentInstance.revealedChange.subscribe((c) => changes.push(c));
-    const boxes = [...root.querySelectorAll<HTMLInputElement>('input.reveal')];
+    const eyes = [...root.querySelectorAll<HTMLButtonElement>('button.reveal')];
 
-    expect(boxes.map((b) => b.checked)).toEqual([true, false]);
-    boxes[1].checked = true;
-    boxes[1].dispatchEvent(new Event('change'));
-    boxes[0].checked = false;
-    boxes[0].dispatchEvent(new Event('change'));
+    expect(eyes.map((b) => b.getAttribute('aria-pressed'))).toEqual(['true', 'false']);
+    expect(eyes.map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Show Town to players',
+      'Show Dungeon to players',
+    ]);
+    // The hidden map's eye is the one that stands out, and its tooltip says what a click does.
+    expect(eyes.map((b) => b.classList.contains('off'))).toEqual([false, true]);
+    expect(eyes[1].title).toBe('Hidden from players: click to show them this map');
+    // After the name, not before it where a click switches maps.
+    const tab = eyes[0].closest('.tab')!;
+    expect([...tab.children].indexOf(eyes[0])).toBeGreaterThan(
+      [...tab.children].indexOf(tab.querySelector('.name')!),
+    );
+
+    eyes[1].click();
+    eyes[0].click();
 
     expect(changes).toEqual([
       { id: 'b', revealed: true },

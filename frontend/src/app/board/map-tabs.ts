@@ -2,11 +2,10 @@ import { Component, ElementRef, input, output, signal, viewChild } from '@angula
 import { MapInfo } from '../core/models';
 import { Icon } from '../ui/icon';
 import { moveItem, ReorderRow, RowReorder } from '../ui/row-reorder';
-import { checkedOf } from '../ui/dom-events';
 
 /**
- * Tabs for switching between the maps of the campaign. The game master also gets a checkbox per tab that shows
- * or hides the map for the players, a plus button for new maps, a delete button, and double-click renames. The GM
+ * Tabs for switching between the maps of the campaign. The game master also gets an eye per tab that shows or hides
+ * the map for the players (as an eye marks what is hidden from them elsewhere), a plus button for new maps, a delete button, and double-click renames. The GM
  * moves a tab by dragging it onto another one, or with Alt+Left/Right while it has focus.
  */
 @Component({
@@ -31,16 +30,6 @@ import { checkedOf } from '../ui/dom-events';
         >
           @if (pinged().get(map.id); as color) {
             <span class="ping" [style.background]="color" title="Someone pinged this map"></span>
-          }
-          @if (isGm()) {
-            <input
-              type="checkbox"
-              class="reveal"
-              [checked]="map.revealed"
-              [attr.aria-label]="'Show ' + map.name + ' to players'"
-              title="Visible to players"
-              (change)="revealedChange.emit({ id: map.id, revealed: checkedOf($event) })"
-            />
           }
           @if (editing() === map.id) {
             <input
@@ -72,6 +61,24 @@ import { checkedOf } from '../ui/dom-events';
               (keydown)="isGm() && reorder.key($event, i, maps().length)"
             >
               {{ map.name }}
+            </button>
+          }
+          @if (isGm()) {
+            <!-- After the name, away from where a click switches maps: a slip here shows players a secret map. -->
+            <button
+              type="button"
+              class="icon reveal"
+              [class.off]="!map.revealed"
+              [attr.aria-pressed]="map.revealed"
+              [attr.aria-label]="'Show ' + map.name + ' to players'"
+              [title]="
+                map.revealed
+                  ? 'Visible to players: click to hide this map from them'
+                  : 'Hidden from players: click to show them this map'
+              "
+              (click)="revealedChange.emit({ id: map.id, revealed: !map.revealed })"
+            >
+              <app-icon [name]="map.revealed ? 'eye' : 'eye-off'" [size]="16" />
             </button>
           }
           @if (isGm() && maps().length > 1) {
@@ -180,11 +187,18 @@ import { checkedOf } from '../ui/dom-events';
       line-height: 1;
       align-self: center;
     }
+    /*
+     * Shown to the players is the usual case, a quiet open eye; hidden is the one to notice, a crossed-out eye in the
+     * warning color.
+     */
     .reveal {
-      margin: 0;
-      padding: 0;
-      width: 1rem;
-      height: 1rem;
+      padding: var(--space-2xs);
+      border-color: transparent;
+      background: none;
+      color: var(--muted);
+    }
+    .reveal.off {
+      color: var(--warning);
     }
     .rename {
       padding: var(--space-2xs) var(--space-xs);
@@ -233,8 +247,6 @@ export class MapTabs {
       this.reorder.start(event, index, tab);
     }
   }
-
-  protected readonly checkedOf = checkedOf;
 
   protected startRename(map: MapInfo): void {
     if (!this.isGm()) {
