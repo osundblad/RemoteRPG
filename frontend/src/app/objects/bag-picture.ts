@@ -1,5 +1,6 @@
 import { BagCut, BagShape, fillBag } from './cloth-bag';
-import { fbm, hash, perlin } from './noise';
+import { clamp01, smoothstep } from './math';
+import { fbm, perlin, unitHash } from './noise';
 import { channels } from './object-generator';
 import { voronoi } from './voronoi';
 
@@ -73,12 +74,6 @@ const SHADOW_RISE = 0.8;
 export const SUNKEN_RISE = 1.5;
 /** The color of cast shadows, as everywhere (see realism.ts). */
 const SHADOW = [20, 28, 40];
-
-const clamp01 = (t: number) => (t < 0 ? 0 : t > 1 ? 1 : t);
-const smooth = (a: number, b: number, t: number) => {
-  const u = clamp01((t - a) / (b - a));
-  return u * u * (3 - 2 * u);
-};
 
 /**
  * What is seen at each pixel of a picture: which bag (-1 for none), how high, which way it faces, where on its cloth (or,
@@ -540,7 +535,7 @@ function grainAt(cloth: Cloth, px: number, py: number, out: Surface): void {
   const { seed } = cloth.look;
   const bent = perlin(px, py, 5, seed + 73) * 1.2;
   const kernel = voronoi((px + bent) / 2.5, (py - bent) / 1.9, seed + 71);
-  const up = smooth(0, 0.3, kernel.border);
+  const up = smoothstep(0, 0.3, kernel.border);
   const tone = (0.62 + 0.38 * up) * (0.82 + 0.34 * kernel.cell);
   out.relief = up * 0.9;
   out.r = cloth.grain[0] * tone;
@@ -578,11 +573,11 @@ function surfaceAt(cloth: Cloth, u: number, v: number, px: number, py: number, o
   // Faded and stained in patches.
   let tone = 1 + fbm(x, y, 26, seed + 31, 3) * (0.1 + 0.2 * look.wear);
   if (look.wear > 0) {
-    tone -= smooth(0.22, 0.5, fbm(x, y, 20, seed + 37, 2)) * 0.28 * look.wear;
+    tone -= smoothstep(0.22, 0.5, fbm(x, y, 20, seed + 37, 2)) * 0.28 * look.wear;
   }
   if (look.stripes) {
     const off = Math.min(...look.stripes.at.map((s) => Math.abs(u - s) * width));
-    const on = 1 - smooth(look.stripes.width * 0.5 - 0.4, look.stripes.width * 0.5 + 0.4, off);
+    const on = 1 - smoothstep(look.stripes.width * 0.5 - 0.4, look.stripes.width * 0.5 + 0.4, off);
     color = color.map((c, ch) => c + (cloth.stripes[ch] - c) * on * 0.8);
   }
   if (look.patch) {
@@ -592,7 +587,7 @@ function surfaceAt(cloth: Cloth, u: number, v: number, px: number, py: number, o
     if (inside > 0) {
       color = cloth.patch;
       tone *= 1 + perlin(x, y, 9, seed + 39) * 0.08;
-      relief += 0.8 * smooth(0, 1.2, inside);
+      relief += 0.8 * smoothstep(0, 1.2, inside);
       // Sewn on with large stitches.
       const along = inX * width < inY * height ? y : x;
       if (Math.abs(inside - 1.9) < 0.6 && (along / 3.4) % 1 < 0.55) {
@@ -603,7 +598,7 @@ function surfaceAt(cloth: Cloth, u: number, v: number, px: number, py: number, o
   if (look.cloth === 'leather') {
     const pebble = 1.9 + 1.3 * look.grain;
     const cell = voronoi(x / pebble, y / pebble, seed + 41);
-    const groove = 1 - smooth(0, 0.18, cell.border);
+    const groove = 1 - smoothstep(0, 0.18, cell.border);
     relief += cell.cell * 0.08 - groove * 0.14 * (0.4 + look.grain);
     tone *= 1 - groove * 0.08;
     shine = 0.22 * (1 - 0.6 * look.wear);
@@ -614,7 +609,7 @@ function surfaceAt(cloth: Cloth, u: number, v: number, px: number, py: number, o
     relief += (warp + weft) * 0.22 * look.grain;
     tone +=
       (warp + weft) * 0.11 * look.grain +
-      (hash(Math.floor(x * 1.4), Math.floor(y * 1.4), seed) / 4294967296 - 0.5) * 0.07 * look.grain;
+      (unitHash(Math.floor(x * 1.4), Math.floor(y * 1.4), seed) - 0.5) * 0.07 * look.grain;
   } else {
     const threads = perlin(x, y / 5, 1.3, seed + 43) + perlin(x / 5, y, 1.3, seed + 47);
     relief += threads * 0.1 * look.grain;
@@ -631,7 +626,7 @@ function surfaceAt(cloth: Cloth, u: number, v: number, px: number, py: number, o
   const edgeY = Math.min(v, 1 - v) * height;
   const edge = Math.min(edgeX, edgeY);
   // The seam, a little darker.
-  tone *= 1 - 0.28 * (1 - smooth(0.3, 1.8, edge));
+  tone *= 1 - 0.28 * (1 - smoothstep(0.3, 1.8, edge));
   if (look.stitches) {
     const end = cloth.tie === null ? edgeY : (1 - v) * height;
     const off = Math.abs(end - look.stitches.inset);
@@ -646,7 +641,7 @@ function surfaceAt(cloth: Cloth, u: number, v: number, px: number, py: number, o
   }
   if (look.hem) {
     const off = (u - look.hem) * width;
-    relief += off < 0 ? 0.7 * smooth(-1.6, -0.4, -Math.abs(off) - 0.4) : 0;
+    relief += off < 0 ? 0.7 * smoothstep(-1.6, -0.4, -Math.abs(off) - 0.4) : 0;
     tone *= 1 - 0.14 * Math.max(0, 1 - Math.abs(off) / 1.5);
   }
   if (look.cord && cloth.tie !== null) {
@@ -666,7 +661,7 @@ function surfaceAt(cloth: Cloth, u: number, v: number, px: number, py: number, o
         tone = 0.9 + 0.3 * Math.sin(v * height * 2.4) ** 2;
         relief += 0.9 * Math.sqrt(1 - (side / half) ** 2);
       } else {
-        tone *= 1 - 0.25 * (1 - smooth(half, half + 1.2, side));
+        tone *= 1 - 0.25 * (1 - smoothstep(half, half + 1.2, side));
       }
     }
     const r = 2.4;
@@ -676,7 +671,7 @@ function surfaceAt(cloth: Cloth, u: number, v: number, px: number, py: number, o
       tone = 0.75 + 0.4 * strand;
       relief += 1.8 * Math.sqrt(1 - (off / r) ** 2) + strand * 0.3;
     } else {
-      tone *= 1 - 0.35 * (1 - smooth(r, r + 2.5, Math.abs(off)));
+      tone *= 1 - 0.35 * (1 - smoothstep(r, r + 2.5, Math.abs(off)));
     }
   }
   if (look.straps) {
@@ -685,10 +680,10 @@ function surfaceAt(cloth: Cloth, u: number, v: number, px: number, py: number, o
     if (off < half) {
       color = cloth.straps;
       tone = 1 + perlin(x, y, 5, seed + 67) * 0.12;
-      relief = 1.6 * smooth(0, 1, half - off);
+      relief = 1.6 * smoothstep(0, 1, half - off);
       shine = 0.12;
     } else {
-      tone *= 1 - 0.3 * (1 - smooth(half, half + 2, off));
+      tone *= 1 - 0.3 * (1 - smoothstep(half, half + 2, off));
     }
   }
   out.relief = relief;
@@ -789,7 +784,7 @@ export function bagsPixels(
         const edge = Math.min(i, j, w - 1 - i, h - 1 - j);
         const alpha = 1 - (1 - 0.4 * onFloor[at]) * (1 - 0.42 * clamp01(near));
         out.set(SHADOW, p);
-        out[p + 3] = alpha * 255 * smooth(0, fade, edge);
+        out[p + 3] = alpha * 255 * smoothstep(0, fade, edge);
         continue;
       }
       // The fine relief turns the way the cloth faces, within one bag.

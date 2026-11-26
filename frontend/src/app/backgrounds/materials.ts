@@ -1,4 +1,5 @@
-import { cellsIn, cellular, fbm, hash, perlin, warp, wrapped } from '../objects/noise';
+import { clamp01, smoothstep } from '../objects/math';
+import { cellsIn, cellular, fbm, perlin, unitHash, warp, wrapped } from '../objects/noise';
 
 /**
  * The materials a map background can be made of. Each one gives the color of any board pixel from its position and a
@@ -34,14 +35,6 @@ export const SQUARE = 70;
  */
 export const TILE = 16 * SQUARE;
 
-const clamp01 = (t: number) => (t < 0 ? 0 : t > 1 ? 1 : t);
-
-/** 0 below {@code edge0}, 1 above {@code edge1}, and a smooth step between. */
-export function smoothstep(edge0: number, edge1: number, t: number): number {
-  const u = clamp01((t - edge0) / (edge1 - edge0));
-  return u * u * (3 - 2 * u);
-}
-
 /** A #rrggbb color as numbers. */
 export function rgb(hex: string): Rgb {
   const n = parseInt(hex.slice(1), 16);
@@ -75,11 +68,6 @@ function brighten(out: Rgb, amount: number): void {
   out[2] *= f;
 }
 
-/** A number in [0, 1) fixed by a lattice point and a seed: per-pixel grain, or a color per stone or plank. */
-function unit(x: number, y: number, seed: number): number {
-  return hash(x, y, seed) / 4294967296;
-}
-
 /** Which speck of about {@code size} pixels a position is in, counted within the period if there is one. */
 function speck(x: number, size: number, period: number): number {
   if (!period) {
@@ -91,7 +79,7 @@ function speck(x: number, size: number, period: number): number {
 
 /** Fine grain: a random brightness per {@code size}-pixel speck, from -1 to 1. */
 function grain(x: number, y: number, size: number, seed: number, period: number): number {
-  return unit(speck(x, size, period), speck(y, size, period), seed) * 2 - 1;
+  return unitHash(speck(x, size, period), speck(y, size, period), seed) * 2 - 1;
 }
 
 /** Settings of a natural ground: color stops from low to high noise and how its texture looks. */
@@ -160,7 +148,7 @@ const GRASS = ground(
     detail: 0.12,
   },
   (x, y, seed, out, period) => {
-    const blades = unit(speck(x, 2, period), speck(y, 3, period), seed + 41);
+    const blades = unitHash(speck(x, 2, period), speck(y, 3, period), seed + 41);
     if (blades > 0.93) {
       blend(out, GRASS_BLADE, (blades - 0.93) * 6);
     }
@@ -237,7 +225,7 @@ const SNOW = ground(
   (x, y, seed, out, period) => {
     const drift = fbm(x + 37, y, 140, seed + 71, 3, period);
     blend(out, SNOW_SHADOW, smoothstep(0.1, 0.45, drift) * 0.35);
-    if (unit(speck(x, 1, period), speck(y, 1, period), seed + 73) > 0.997) {
+    if (unitHash(speck(x, 1, period), speck(y, 1, period), seed + 73) > 0.997) {
       brighten(out, 0.08);
     }
   },
@@ -251,7 +239,7 @@ const GRAVEL: Material = {
   pixel(x, y, seed, out, period = 0) {
     const p = warp(x, y, 14, 3, seed, period);
     const c = cellular(p.x, p.y, 8, seed + 81, 1, period);
-    const tone = unit(c.cellX, c.cellY, seed + 83);
+    const tone = unitHash(c.cellX, c.cellY, seed + 83);
     const stone = PEBBLES[Math.floor(tone * PEBBLES.length)];
     out[0] = stone[0];
     out[1] = stone[1];
@@ -310,11 +298,11 @@ function stones(id: string, label: string, look: StoneLook): Material {
     pixel(x, y, seed, out, period = 0) {
       const p = warp(x, y, look.size * 0.8, look.size * 0.08, seed, period);
       const c = cellular(p.x, p.y, look.size, seed + 101, look.jitter, period);
-      const stone = palette[Math.floor(unit(c.cellX, c.cellY, seed + 103) * palette.length)];
+      const stone = palette[Math.floor(unitHash(c.cellX, c.cellY, seed + 103) * palette.length)];
       out[0] = stone[0];
       out[1] = stone[1];
       out[2] = stone[2];
-      const shade = (unit(c.cellX, c.cellY, seed + 105) - 0.5) * 0.2;
+      const shade = (unitHash(c.cellX, c.cellY, seed + 105) - 0.5) * 0.2;
       brighten(
         out,
         shade +
@@ -383,7 +371,7 @@ function pieceAt(
   // Pieces of varying lengths: each block of maxLength holds one joint at a random place in it.
   const block = Math.floor(x / look.maxLength);
   const jointAt = (b: number) =>
-    b * look.maxLength + unit(within(b), row, seed) * (look.maxLength - look.minLength);
+    b * look.maxLength + unitHash(within(b), row, seed) * (look.maxLength - look.minLength);
   let index = block;
   let start = jointAt(block);
   if (x < start) {
@@ -406,14 +394,14 @@ function courses(id: string, label: string, look: CourseLook): Material {
       const top = y - course * look.height;
       const row = period ? wrapped(course, period / look.height) : course;
       const piece = pieceAt(x, row, look, seed + 111, period);
-      const tone = unit(piece.index, row, seed + 113);
+      const tone = unitHash(piece.index, row, seed + 113);
       const color = palette[Math.floor(tone * palette.length)];
       out[0] = color[0];
       out[1] = color[1];
       out[2] = color[2];
       if (look.wood) {
         // Within a period each row has a grain of its own, as the grain alone would come back every four squares.
-        const along = x + piece.index * 97 + (period ? unit(row, 0, seed + 127) * period : 0);
+        const along = x + piece.index * 97 + (period ? unitHash(row, 0, seed + 127) * period : 0);
         const level = row * look.height + top;
         const across = level + perlin(along, row * 31, 60, seed + 115, period) * 4;
         const ring = Math.sin(across * 1.3 + perlin(along, across, 25, seed + 117, period) * 3);
@@ -424,7 +412,7 @@ function courses(id: string, label: string, look: CourseLook): Material {
           fbm(x, y, 14, seed + 121, 2, period) * 0.1 + grain(x, y, 1, seed + 123, period) * 0.05,
         );
       }
-      brighten(out, (unit(piece.index, row, seed + 125) - 0.5) * 0.12);
+      brighten(out, (unitHash(piece.index, row, seed + 125) - 0.5) * 0.12);
       const edge = Math.min(x - piece.start, piece.end - x, top, look.height - top);
       brighten(out, -(1 - smoothstep(look.joint, look.joint * 3, edge)) * 0.2);
       blend(out, gap, 1 - smoothstep(look.joint * 0.5, look.joint, edge));

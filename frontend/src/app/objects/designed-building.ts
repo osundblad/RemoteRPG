@@ -25,7 +25,7 @@ import {
   OutlineRun,
   rooms,
 } from './building-design';
-import { between, random, Random, wholeBetween } from './noise';
+import { between, pickOne, random, Random, wholeBetween } from './noise';
 import { ObjectWall, PX_PER_SQUARE, rgba, shade } from './object-generator';
 import { mottle, softInk } from './realism';
 import { cracks } from './statues';
@@ -117,7 +117,7 @@ function stretches(design: BuildingDesign, look: DesignLook): Stretch[] {
     const rand = random(look.seed + 211);
     const long = outer.filter((s) => s.to - s.from >= 3);
     for (let i = 0, n = wholeBetween(rand, 1, 3); i < n && long.length > 0; i++) {
-      const stretch = long[Math.floor(rand() * long.length)];
+      const stretch = pickOne(rand, long);
       const size = wholeBetween(rand, 1, 2);
       const from = stretch.from + Math.floor(rand() * (stretch.to - stretch.from - size + 1));
       const to = from + size;
@@ -616,7 +616,7 @@ function wearWithin(
   }
   const cells = [...design.cells].flatMap((c, i) => (c === '.' ? [] : [i]));
   for (let i = 0, n = Math.round(cells.length / 4) + 3; i < n; i++) {
-    const p = centre(cells[Math.floor(rand() * cells.length)]);
+    const p = centre(pickOne(rand, cells));
     // Kept as far in from the picture's edge as the largest lump reaches.
     const reach = PX_PER_SQUARE * 0.13;
     const width = (box.right - box.left) * HALF_PX;
@@ -634,6 +634,6 @@ function wearWithin(
     );
   }
   for (let i = 0; i < 6; i++) {
-    weeds(ctx, centre(cells[Math.floor(rand() * cells.length)]), rand, ink);
+    weeds(ctx, centre(pickOne(rand, cells)), rand, ink);
   }
 }

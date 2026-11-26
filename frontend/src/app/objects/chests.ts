@@ -1,5 +1,5 @@
 import { drawCarpet } from './carpets';
-import { between, random, Random, wholeBetween } from './noise';
+import { between, pickOne, random, Random, wholeBetween } from './noise';
 import { rgba, shade } from './object-generator';
 import { softInk, withCastShadow } from './realism';
 import { Point } from './shapes';
@@ -522,7 +522,7 @@ function drawCoin(
   rand: Random,
 ): void {
   const metal = rand() < 0.78 ? GOLD : SILVER;
-  const color = metal[Math.floor(rand() * metal.length)];
+  const color = pickOne(rand, metal);
   const squash = between(rand, 0.6, 1);
   const turn = rand() * Math.PI;
   ctx.beginPath();
@@ -549,7 +549,7 @@ function drawGem(
   r: number,
   rand: Random,
 ): void {
-  const color = GEMS[Math.floor(rand() * GEMS.length)];
+  const color = pickOne(rand, GEMS);
   placed(ctx, x, y, rand() * Math.PI, () => {
     const at = (i: number, k: number): Point => ({
       x: Math.cos((i / 6) * Math.PI * 2) * r * k,
@@ -616,7 +616,7 @@ function drawSpilledCoins(
 
 /** A folded cloth of its own color, swelling a little. */
 function drawFolded(ctx: CanvasRenderingContext2D, box: Box, rand: Random): void {
-  const main = CLOTHS[Math.floor(rand() * CLOTHS.length)];
+  const main = pickOne(rand, CLOTHS);
   drawCarpet(
     ctx,
     {
@@ -651,7 +651,7 @@ function drawBook(
   size: number,
   rand: Random,
 ): void {
-  const color = BOOKS[Math.floor(rand() * BOOKS.length)];
+  const color = pickOne(rand, BOOKS);
   placed(ctx, x, y, between(rand, -0.7, 0.7), () => {
     const w = size;
     const h = size * 1.3;

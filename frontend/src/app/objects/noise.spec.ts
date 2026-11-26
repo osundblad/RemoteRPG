@@ -7,7 +7,9 @@ import {
   hash,
   perlin,
   perlin3,
+  pickOne,
   random,
+  unitHash,
   warp,
   wholeBetween,
 } from './noise';
@@ -175,5 +177,25 @@ describe('cellular3', () => {
 
   it('lays the feature points on the cell centres without jitter', () => {
     expect(cellular3(4.5, -2.5, 0.5, 3, 0).f1).toBeCloseTo(0, 9);
+  });
+});
+
+describe('unitHash and pickOne', () => {
+  it('give a lattice point and seed a number from 0 to 1, the same each time', () => {
+    expect(unitHash(3, -7, 11)).toBe(hash(3, -7, 11) / 4294967296);
+    const all = Array.from({ length: 200 }, (_, i) => unitHash(i, i * 3, 5));
+    expect(all.every((u) => u >= 0 && u < 1)).toBe(true);
+    expect(new Set(all).size).toBe(200);
+  });
+
+  it('pick each of a list as likely, as the random numbers fall', () => {
+    const rand = random(9);
+    const counts = { a: 0, b: 0, c: 0 };
+    for (let i = 0; i < 3000; i++) {
+      counts[pickOne(rand, ['a', 'b', 'c'] as const)]++;
+    }
+    expect(Object.values(counts).every((n) => n > 900 && n < 1100)).toBe(true);
+    expect(pickOne(() => 0, ['first', 'last'])).toBe('first');
+    expect(pickOne(() => 0.999, ['first', 'last'])).toBe('last');
   });
 });

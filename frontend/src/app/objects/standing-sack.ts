@@ -1,4 +1,5 @@
 import type { BagCut, BagShape } from './cloth-bag';
+import { smoothstep } from './math';
 import { between, perlin, random } from './noise';
 
 /**
@@ -19,11 +20,6 @@ const OPEN_HEIGHT = 0.8;
 /** The points round each half of a sack, and down it. */
 const COLS = 45;
 const ROWS = 61;
-
-const smooth = (a: number, b: number, t: number) => {
-  const u = Math.max(0, Math.min(1, (t - a) / (b - a)));
-  return u * u * (3 - 2 * u);
-};
 
 /** How far from the middle and how high the sack is at {@code v} down it, at an angle round it. */
 type Profile = (v: number, angle: number) => { r: number; z: number };
@@ -62,7 +58,7 @@ function tiedProfile(seed: number): Profile {
     // Creases between rounded folds, fading out on the way down, each at its own place.
     const crease = Math.abs(Math.sin((angle * folds) / 2 + phase + bent * 1.6));
     const reach = 0.5 + perlin(x, y, 0.35, seed + 7) * 0.22;
-    const deep = smooth(0.02, 0.1, t) * (1 - smooth(0.12, Math.max(0.2, reach), t));
+    const deep = smoothstep(0.02, 0.1, t) * (1 - smoothstep(0.12, Math.max(0.2, reach), t));
     const fold = (Math.sqrt(crease) - 0.75) * deep;
     const swell = 1 + perlin(x * 0.9, y * 0.9 + t, 0.6, seed + 11) * 0.06;
     const shoulder = Math.min(1, t / 0.6) * (Math.PI / 2);
@@ -132,7 +128,7 @@ export function standingSack(cut: BagCut): BagShape {
         // The front half from its left side round to its right; the back half the same way.
         const angle = Math.PI * (1 - u) * (sheet ? -1 : 1);
         const { r, z } = profile(v, angle);
-        const low = smooth(0.82, 1, v);
+        const low = smoothstep(0.82, 1, v);
         const ear = ears * low * Math.abs(Math.cos(angle)) ** 14;
         const up = open ? 0 : Math.max(0, 1 - v / TIE);
         points.push(

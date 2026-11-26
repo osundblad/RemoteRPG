@@ -1,4 +1,5 @@
 import { DEFAULT_SHAPE, makeRock, RockMesh, RockShape, Vec3 } from './gl-rock/rock-mesh';
+import { clamp01, mix3, smoothstep } from './math';
 import { between, perlin3, random, Random } from './noise';
 import {
   baseSpec,
@@ -422,12 +423,6 @@ export function topView(mesh: RockMesh, size: number, turn = 0): TopView {
   return view;
 }
 
-const clamp01 = (t: number) => (t < 0 ? 0 : t > 1 ? 1 : t);
-const smooth = (t: number) => {
-  const u = clamp01(t);
-  return u * u * (3 - 2 * u);
-};
-
 /** gl-rock's fractal noise, in [0, 1]: octaves of noise, each twice as fine and {@code persistence} as strong. */
 function fbm3(
   x: number,
@@ -493,12 +488,6 @@ const MOSS_LIGHT: Vec3 = [0.47, 0.54, 0.22];
 const LICHEN_PALE: Vec3 = [0.79, 0.78, 0.6];
 const LICHEN_ORANGE: Vec3 = [0.8, 0.52, 0.2];
 const SNOW: Vec3 = [0.93, 0.95, 0.97];
-
-const mix = (a: readonly number[], b: readonly number[], t: number): Vec3 => [
-  a[0] + (b[0] - a[0]) * t,
-  a[1] + (b[1] - a[1]) * t,
-  a[2] + (b[2] - a[2]) * t,
-];
 
 /**
  * The rock's pixels from above, {@code size} × {@code size} RGBA: four samples of its {@link topView} a pixel (the
@@ -575,10 +564,10 @@ export function rockPixels(
       if (look.moss > 0) {
         // In patches: a little moss covers a few, much covers most; the shaded sides first.
         const grows = (patches - 0.5) * 8 + (look.moss * 2 - 1.2) * 2 + (0.2 - lit);
-        const moss = smooth(grows * 0.5 + 0.5) * smooth(ny * 2.5 + 0.3);
-        color = mix(
+        const moss = smoothstep(0, 1, grows * 0.5 + 0.5) * smoothstep(0, 1, ny * 2.5 + 0.3);
+        color = mix3(
           color,
-          mix(MOSS_DARK, MOSS_LIGHT, perlin3(px * 20, py * 20, pz * 20, seed + 29) * 0.5 + 0.5),
+          mix3(MOSS_DARK, MOSS_LIGHT, perlin3(px * 20, py * 20, pz * 20, seed + 29) * 0.5 + 0.5),
           moss,
         );
         bare -= moss;
@@ -587,18 +576,18 @@ export function rockPixels(
         const spot = perlin3(px * 9, py * 9, pz * 9, seed + 31);
         if (spot > 0.55 - look.lichen * 0.45 && lit > -0.1) {
           const orange = perlin3(px * 2, py * 2, pz * 2, seed + 37) > 0.25;
-          color = mix(
+          color = mix3(
             color,
             orange ? LICHEN_ORANGE : LICHEN_PALE,
-            smooth((spot - 0.55 + look.lichen * 0.45) * 8) * 0.85,
+            smoothstep(0, 1, (spot - 0.55 + look.lichen * 0.45) * 8) * 0.85,
           );
         }
       }
       let snowy = 0;
       if (look.snow > 0) {
         // On the flattest tops first, its edge ragged; much snow reaches down the sides.
-        snowy = smooth((up - (1 - look.snow * 0.45)) * 6 + (patches - 0.5) * 2.5);
-        color = mix(color, SNOW, snowy);
+        snowy = smoothstep(0, 1, (up - (1 - look.snow * 0.45)) * 6 + (patches - 0.5) * 2.5);
+        color = mix3(color, SNOW, snowy);
         bare *= 1 - snowy;
       }
       if (look.wet) {
@@ -606,7 +595,7 @@ export function rockPixels(
       }
 
       // Lit as gl-rock lights it, an ambient part and one by the light, darker near the ground.
-      const near = 0.62 + 0.38 * smooth(((h - view.low) / span) * 1.6);
+      const near = 0.62 + 0.38 * smoothstep(0, 1, ((h - view.low) / span) * 1.6);
       let shadeOf = (0.6 + 0.5 * lit) * near;
       if (snowy > 0) {
         shadeOf = shadeOf * (1 - snowy * 0.4) + snowy * 0.4 * near;

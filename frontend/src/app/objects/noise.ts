@@ -37,6 +37,16 @@ export function hash(x: number, y: number, seed: number): number {
   return (h ^ (h >>> 16)) >>> 0;
 }
 
+/** {@link hash} as a number from 0 to 1 (never 1): the same for the same whole numbers and seed. */
+export function unitHash(x: number, y: number, seed: number): number {
+  return hash(x, y, seed) / 4294967296;
+}
+
+/** One of {@code list} (not empty), picked with {@code rand}, each as likely. */
+export function pickOne<T>(rand: Random, list: readonly T[]): T {
+  return list[Math.floor(rand() * list.length)];
+}
+
 const R = Math.SQRT1_2;
 const GRADIENTS: readonly (readonly [number, number])[] = [
   [1, 0],

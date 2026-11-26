@@ -1,5 +1,5 @@
 import type { Ornament, Part } from './chairs';
-import { between, random, Random } from './noise';
+import { between, pickOne, Random, random } from './noise';
 import { channels, shade } from './object-generator';
 
 /**
@@ -71,7 +71,7 @@ export function matchingJewel(cloth: string): string | null {
 export function jewelOf(cloth: string | null, seed: number): string {
   const rand = random(seed ^ 0x4cf5ad43);
   const match = cloth && matchingJewel(cloth);
-  const any = JEWELS[Math.floor(rand() * JEWELS.length)];
+  const any = pickOne(rand, JEWELS);
   return match && rand() < MATCHING ? match : any;
 }
 
@@ -89,7 +89,7 @@ export function cornersOf(seed: number): Corners {
   const rand = random(seed ^ 0x27d4eb2f);
   const pick = (): Corner => {
     const designs: Corner[] = ['ball', 'ball', 'block', 'octagon', 'pyramid', 'disc', 'none'];
-    return designs[Math.floor(rand() * designs.length)];
+    return pickOne(rand, designs);
   };
   const rear = pick();
   const other = pick();
@@ -189,7 +189,7 @@ function designAt(motif: Motif, mood: number): Ornament {
 
 /** Rolls a motif, mostly of the seat's own kind. */
 function motifOf(rand: Random, own: { nice: Ornament; horrible: Ornament }): Motif {
-  const of = (from: readonly Ornament[]) => from[Math.floor(rand() * from.length)];
+  const of = (from: readonly Ornament[]) => pickOne(rand, from);
   const [nice, neutral, horrible] = [of(NICE), of(NEUTRAL), of(HORRIBLE)];
   return {
     nice: rand() < 0.6 ? own.nice : nice,
@@ -208,8 +208,8 @@ export function seatDecoration(layout: SeatLayout, decor: SeatDecor): Part[] {
   // Rolled whatever the level and the mood, so a higher level only adds, and a mood changes one motif after the other.
   const rand = random(decor.seed ^ 0x1a2f7c4d);
   const own = {
-    nice: NICE[Math.floor(rand() * NICE.length)],
-    horrible: HORRIBLE[Math.floor(rand() * HORRIBLE.length)],
+    nice: pickOne(rand, NICE),
+    horrible: pickOne(rand, HORRIBLE),
   };
   const [middleMotif, besideMotif, sideMotif, cornerMotif, frontMotif, crestMotif] = Array.from(
     { length: 6 },

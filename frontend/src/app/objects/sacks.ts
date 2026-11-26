@@ -1,6 +1,6 @@
 import { BagLook, drawBags, PlacedBag } from './bag-picture';
 import { BagCut } from './cloth-bag';
-import { between, random } from './noise';
+import { between, pickOne, random } from './noise';
 import { shade } from './object-generator';
 
 /**
@@ -176,7 +176,7 @@ export function sackBags(sacks: readonly Sack[], color: string, square: number):
     const mirrored = rand() < 0.5;
     const striped = rand() < 0.25;
     const patched = rand() < 0.12;
-    const dye = DYES[Math.floor(rand() * DYES.length)];
+    const dye = pickOne(rand, DYES);
     const look: BagLook = {
       color: own,
       cloth: 'sacking',

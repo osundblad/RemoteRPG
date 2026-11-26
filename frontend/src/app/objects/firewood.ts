@@ -1,4 +1,4 @@
-import { between, random, Random } from './noise';
+import { between, pickOne, Random, random } from './noise';
 import { mixColors, shade } from './object-generator';
 import { softInk, withCastShadow } from './realism';
 import { fillWood, lightOn, placed, roundGradient } from './wood-pieces';
@@ -55,7 +55,7 @@ function newLog(look: Firewood, rand: Random, square: number) {
     length: between(rand, 0.86, 1) * LOG_LENGTH * square,
     width: between(rand, 0.8, 1.25) * LOG_WIDTH * square,
     split: rand() < look.split,
-    wood: look.wood === 'mixed' ? woods[Math.floor(rand() * woods.length)] : look.wood,
+    wood: look.wood === 'mixed' ? pickOne(rand, woods) : look.wood,
     seed: Math.floor(rand() * 2 ** 31),
   };
 }

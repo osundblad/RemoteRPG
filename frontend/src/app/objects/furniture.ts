@@ -23,7 +23,7 @@ import {
   PAINTS,
 } from './chairs';
 import { TABLES } from './tables';
-import { random } from './noise';
+import { pickOne, random } from './noise';
 import {
   Bed,
   BED_KINDS,
@@ -831,7 +831,7 @@ function paintOf(settings: Settings, seed: number, paintable: boolean): string |
   const key = text(settings, 'paint', 'chance');
   const paints = Object.values(PAINTS).map((p) => p.color);
   const pick = random(seed ^ 0x45d9f3b);
-  const byChance = pick() < paintChance(wear) ? paints[Math.floor(pick() * paints.length)] : null;
+  const byChance = pick() < paintChance(wear) ? pickOne(pick, paints) : null;
   return !paintable ? null : key === 'chance' ? byChance : (PAINTS[key]?.color ?? null);
 }
 
@@ -854,7 +854,7 @@ export function bedOf(settings: Settings, seed: number): Bed {
   const pattern: CarpetPattern =
     chosen === 'chance'
       ? byChance
-        ? patterns[Math.floor(pick() * patterns.length)]
+        ? pickOne(pick, patterns)
         : 'plain'
       : ((['plain', 'border', 'band', 'both'].includes(chosen)
           ? chosen
@@ -877,9 +877,7 @@ export function bedOf(settings: Settings, seed: number): Bed {
     wear: n('wear'),
     seed,
     pattern,
-    patternColor: chance
-      ? colors[Math.floor(pick() * colors.length)]
-      : clothOf(settings, 'patternColor', 'gold'),
+    patternColor: chance ? pickOne(pick, colors) : clothOf(settings, 'patternColor', 'gold'),
     borderWidth: chance ? 0.04 + pick() * 0.06 : n('borderWidth'),
     bandInset: chance ? 0.08 + pick() * 0.08 : n('bandInset'),
     bandWidth: chance ? 0.02 + pick() * 0.03 : n('bandWidth'),

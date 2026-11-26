@@ -1,6 +1,6 @@
 import { Carpet, CarpetPattern, drawCarpet, Fold } from './carpets';
 import { Carving, CARVINGS, drawCarving } from './carvings';
-import { between, hash, perlin, random, Random } from './noise';
+import { between, hash, perlin, pickOne, random, Random, unitHash } from './noise';
 import { channels, rgba, shade } from './object-generator';
 import { drawStuffed, Stuffed } from './pillows';
 import {
@@ -661,7 +661,7 @@ function highSeat(c: Chair, b: Box, rand: Random): Part[] {
     const side = Math.min(middle, u * between(rand, 0.035, 0.05));
     const designs: Ornament[] = ['rosette', 'diamond'];
     parts.push(ornament(X + 0.5 * W, Y + 0.135 * H, middle, 'rosette', 4, 'back'));
-    const sideDesign = designs[Math.floor(rand() * designs.length)];
+    const sideDesign = pickOne(rand, designs);
     // Where each arm leaves the back, a smaller one, on the arm.
     for (const [i, x] of [X + 0.11 * W, X + 0.89 * W].entries()) {
       parts.push(ornament(x, Y + 0.28 * H, side, sideDesign, 3, `arm${i}`));
@@ -1033,7 +1033,7 @@ export function woodPixels(
       // u along the grain, v across it.
       const u = along === 'x' ? x : y;
       const v = along === 'x' ? y : x;
-      const fine = (hash(x, y, c.seed + 3) / 4294967296 - 0.5) * 0.08;
+      const fine = (unitHash(x, y, c.seed + 3) - 0.5) * 0.08;
       let tone: number;
       if (c.stone) {
         tone =
@@ -1277,7 +1277,7 @@ function stainsOf(c: PartLook, parts: Part[], u: number): Mark[] {
   const stains = Math.round((c.wear - 0.4) * 8);
   const marks: Mark[] = [];
   for (let i = 0; i < stains && cloth.length > 0; i++) {
-    const on = cloth[Math.floor(rand() * cloth.length)];
+    const on = pickOne(rand, cloth);
     const box = boxOf(on.shape);
     const x = box.x + box.w * between(rand, 0.2, 0.8);
     const y = box.y + box.h * between(rand, 0.2, 0.8);
@@ -1676,7 +1676,7 @@ function tearsOf(c: PartLook, parts: Part[], u: number): Mark[] {
   const tears = Math.round((c.wear - 0.6) * 10);
   const marks: Mark[] = [];
   for (let i = 0; i < tears && cloth.length > 0; i++) {
-    const on = cloth[Math.floor(rand() * cloth.length)];
+    const on = pickOne(rand, cloth);
     const box = boxOf(on.shape);
     const x = box.x + box.w * between(rand, 0.25, 0.75);
     const y = box.y + box.h * between(rand, 0.25, 0.75);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MATERIAL_GROUPS, MATERIALS, materialById, Rgb, rgb, smoothstep } from './materials';
+import { MATERIAL_GROUPS, MATERIALS, materialById, Rgb, rgb } from './materials';
 
 const colorAt = (id: string, x: number, y: number, seed = 5): Rgb => {
   const out: Rgb = [0, 0, 0];
@@ -52,10 +52,7 @@ describe('materials', () => {
     expect(materialById('nonsense')).toBe(MATERIALS[0]);
   });
 
-  it('reads #rrggbb colors and steps smoothly between edges', () => {
+  it('reads #rrggbb colors', () => {
     expect(rgb('#ff8000')).toEqual([255, 128, 0]);
-    expect(smoothstep(0, 1, -1)).toBe(0);
-    expect(smoothstep(0, 1, 0.5)).toBe(0.5);
-    expect(smoothstep(0, 1, 2)).toBe(1);
   });
 });

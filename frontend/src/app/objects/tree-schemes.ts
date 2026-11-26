@@ -1,4 +1,4 @@
-import { between, random, wholeBetween } from './noise';
+import { between, pickOne, random, wholeBetween } from './noise';
 import { mixColors, shade } from './object-generator';
 
 /** The color schemes of trees and bushes, shared by both levels of detail (trees.ts, trees-classic.ts). */
@@ -119,7 +119,7 @@ export function autumnNuances(seed: number): Tone[][] {
   const rand = random(seed ^ 0x3c6ef372);
   return autumnPicks(seed).map((pick) => {
     const template = AUTUMN_TONES[pick];
-    const towards = AUTUMN_TONES[Math.floor(rand() * AUTUMN_TONES.length)];
+    const towards = pickOne(rand, AUTUMN_TONES);
     const lean = between(rand, 0, 0.2);
     const lighter = between(rand, -0.12, 0.12);
     const each = (f: (key: keyof Tone) => string): Tone => ({
@@ -134,7 +134,7 @@ export function autumnNuances(seed: number): Tone[][] {
         return matte(base);
       }
       const near = NEIGHBOURS[pick];
-      const neighbour = AUTUMN_TONES[near[Math.floor(rand() * near.length)]];
+      const neighbour = AUTUMN_TONES[pickOne(rand, near)];
       const hue = between(rand, 0, 0.3);
       const light = between(rand, -0.16, 0.16);
       return matte(each((key) => shade(mixColors(base[key], neighbour[key], hue), light)));

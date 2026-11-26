@@ -1,4 +1,4 @@
-import { between, perlin, random, Random, wholeBetween } from './noise';
+import { between, perlin, pickOne, random, Random, wholeBetween } from './noise';
 import {
   baseSpec,
   flag,
@@ -69,7 +69,7 @@ export function tableCloth(
   const insetY = round ? insetX : size * between(rand, 0.08, 0.2);
   const patterned = rand() < clothPatternChance(mess);
   const patterns: CarpetPattern[] = ['border', 'band', 'both'];
-  const pattern = patterned ? patterns[Math.floor(rand() * patterns.length)] : 'plain';
+  const pattern = patterned ? pickOne(rand, patterns) : 'plain';
   const colors = Object.values(CLOTH)
     .map((c) => c.color)
     .filter((c) => c !== color);
@@ -82,7 +82,7 @@ export function tableCloth(
       height: topHeight - 2 * insetY,
       main: color,
       pattern,
-      patternColor: colors[Math.floor(rand() * colors.length)],
+      patternColor: pickOne(rand, colors),
       borderWidth: between(rand, 0.04, 0.12),
       bandInset: between(rand, 0.08, 0.18),
       bandWidth: between(rand, 0.02, 0.05),
@@ -494,7 +494,7 @@ export function tableStains(
       r,
       squash: between(rand, 0.55, 1),
       turn: rand() * Math.PI,
-      color: STAIN_COLORS[Math.floor(rand() * STAIN_COLORS.length)],
+      color: pickOne(rand, STAIN_COLORS),
     };
   });
   return stained ? all.slice(0, Math.min(MOST_STAINS, count)) : [];
@@ -629,7 +629,7 @@ export function tableLayout(settings: Settings, seed: number): TableLayout {
     // The neat table's meal: the same on every plate, or nothing on any; a spoon by every plate or by none.
     const menu = dressing() < 0.7 ? foodOn(0, 0, PLATE, dressing) : [];
     const spoons = dressing() < 0.4;
-    const filling = BOWL_FILLINGS[Math.floor(dressing() * BOWL_FILLINGS.length)];
+    const filling = pickOne(dressing, BOWL_FILLINGS);
     type Dish = 'plate' | 'bowl' | 'mug';
     const radius = (dish: Dish) => (dish === 'plate' ? PLATE : dish === 'bowl' ? BOWL : MUG);
     const roomOf = (dish: Dish) => radius(dish) * (dish === 'mug' ? 1.3 : 1.45);
@@ -647,7 +647,7 @@ export function tableLayout(settings: Settings, seed: number): TableLayout {
         const contents = !own
           ? filling
           : dressing() < 0.8
-            ? BOWL_FILLINGS[Math.floor(dressing() * BOWL_FILLINGS.length)]
+            ? pickOne(dressing, BOWL_FILLINGS)
             : null;
         const cutlery = own
           ? spoonIn(x, y, r, dressing)
@@ -869,7 +869,7 @@ function foodOn(x: number, y: number, r: number, rand: Random): Food[] {
   const start = rand() * Math.PI * 2;
   const food: Food[] = [];
   for (let i = 0; i < count; i++) {
-    const kind = kinds[Math.floor(rand() * kinds.length)];
+    const kind = pickOne(rand, kinds);
     const a = start + (i / count) * Math.PI * 2;
     const out = count === 1 ? between(rand, 0, 0.1) : 0.3;
     food.push({
@@ -1169,7 +1169,7 @@ export function tableChair(wood: string, mess: number, seed: number): Chair {
     stone: false,
     gilt: false,
     paint: null,
-    back: backs[Math.floor(rand() * backs.length)],
+    back: pickOne(rand, backs),
     bend: rand(),
     cushion: false,
     cover: 'none',

@@ -1,4 +1,5 @@
 import { Vec3 } from './gl-rock/rock-mesh';
+import { clamp01, mix3, smoothstep } from './math';
 import { cellular3, hash, perlin3 } from './noise';
 import { RockPattern } from './rock-types';
 
@@ -33,16 +34,6 @@ type Painter = (
   pixel: number,
 ) => Surface;
 
-const clamp01 = (t: number) => (t < 0 ? 0 : t > 1 ? 1 : t);
-const smooth = (t: number) => {
-  const u = clamp01(t);
-  return u * u * (3 - 2 * u);
-};
-const mix = (a: Vec3, b: Vec3, t: number): Vec3 => [
-  a[0] + (b[0] - a[0]) * t,
-  a[1] + (b[1] - a[1]) * t,
-  a[2] + (b[2] - a[2]) * t,
-];
 const part = (cell: number, shift: number) => ((cell >>> shift) & 255) / 255;
 
 /** The normal leaning by {@code by}, {@code amount} of it. */
@@ -93,8 +84,8 @@ const speckles: Painter = (surface, p, look, seed, pixel) => {
   const mean: Vec3 = [0, 1, 2].map(
     (i) => ACCENTS * look.patternColor[i] + rest * (look.a[i] + look.b[i] + look.c[i]),
   ) as Vec3;
-  const color = mix(mean, grain, shown(1 / f, pixel));
-  return { ...surface, color: mix(surface.color, color, look.patternStrength) };
+  const color = mix3(mean, grain, shown(1 / f, pixel));
+  return { ...surface, color: mix3(surface.color, color, look.patternStrength) };
 };
 
 /** Bands across a tilted axis, a little bent, some in the pattern's color; the border of two is a small ledge. */
@@ -113,14 +104,14 @@ const layers: Painter = (surface, p, look, seed, pixel) => {
     return part(h, 0) < 0.22
       ? look.patternColor
       : t < 0.5
-        ? mix(look.a, look.b, t * 2)
-        : mix(look.b, look.c, t * 2 - 1);
+        ? mix3(look.a, look.b, t * 2)
+        : mix3(look.b, look.c, t * 2 - 1);
   };
-  const color = mix(colorOf(band), colorOf(band + 1), smooth((within - 0.75) / 0.25));
+  const color = mix3(colorOf(band), colorOf(band + 1), smoothstep(0, 1, (within - 0.75) / 0.25));
   const seen = look.patternStrength * shown(1 / f, pixel);
-  const ledge = smooth(1 - Math.abs(within - 0.9) / 0.12);
+  const ledge = smoothstep(0, 1, 1 - Math.abs(within - 0.9) / 0.12);
   return {
-    color: mix(surface.color, color, seen * 0.85),
+    color: mix3(surface.color, color, seen * 0.85),
     normal: leaning(surface.normal, axis, -ledge * seen * 0.45),
   };
 };
@@ -136,10 +127,10 @@ const veins: Painter = (surface, p, look, seed, pixel) => {
     const ridge = Math.abs(perlin3(q[0] + wx, q[1] + wy, q[2] - wx, s));
     // Never thinner than about a pixel, so a small rock's veins do not break up.
     const width = Math.max(thin, f * scale * pixel);
-    return smooth(1 - ridge / width) * Math.min(1, thin / width + 0.35);
+    return smoothstep(0, 1, 1 - ridge / width) * Math.min(1, thin / width + 0.35);
   };
   const vein = Math.max(line(1, 0.07, seed + 61), line(2.3, 0.045, seed + 67) * 0.55);
-  return { ...surface, color: mix(surface.color, look.patternColor, vein * look.patternStrength) };
+  return { ...surface, color: mix3(surface.color, look.patternColor, vein * look.patternStrength) };
 };
 
 /** Small round holes, in the pattern's color inside, whose walls face their middle and so catch the light. */
@@ -154,8 +145,8 @@ const pits: Painter = (surface, p, look, seed, pixel) => {
   const in01 = f1 / radius;
   const wall: Vec3 = [toward[0] / radius, toward[1] / radius, toward[2] / radius];
   return {
-    color: mix(surface.color, look.patternColor, (1 - in01 ** 3) * seen * 0.85),
-    normal: leaning(surface.normal, wall, smooth(in01) * seen * 0.9),
+    color: mix3(surface.color, look.patternColor, (1 - in01 ** 3) * seen * 0.85),
+    normal: leaning(surface.normal, wall, smoothstep(0, 1, in01) * seen * 0.9),
   };
 };
 
@@ -177,7 +168,7 @@ const patches: Painter = (surface, p, look, seed) => {
   const tone = (surface.color[0] + surface.color[1] + surface.color[2]) / 3;
   const usual = (look.b[0] + look.b[1] + look.b[2]) / 3;
   const toned = color.map((c) => c + (tone - usual) * 0.6) as Vec3;
-  return { ...surface, color: mix(surface.color, toned, look.patternStrength) };
+  return { ...surface, color: mix3(surface.color, toned, look.patternStrength) };
 };
 
 /** Long, flat faces, each facing its own way and a little lighter or darker, their edges in the pattern's color. */
@@ -188,9 +179,9 @@ const facets: Painter = (surface, p, look, seed, pixel) => {
   const way: Vec3 = [part(cell, 0) - 0.5, part(cell, 8) - 0.5, part(cell, 16) - 0.5];
   const tone = 0.85 + part(cell, 24) * 0.3;
   const face = surface.color.map((c) => c * tone) as Vec3;
-  const edge = smooth(1 - (f2 - f1) / Math.max(0.07, f * pixel)) * 0.45;
+  const edge = smoothstep(0, 1, 1 - (f2 - f1) / Math.max(0.07, f * pixel)) * 0.45;
   return {
-    color: mix(surface.color, mix(face, look.patternColor, edge), look.patternStrength),
+    color: mix3(surface.color, mix3(face, look.patternColor, edge), look.patternStrength),
     normal: leaning(surface.normal, way, look.patternStrength * 1.1),
   };
 };

@@ -1,4 +1,5 @@
-import { Cells, cellular, fbm, hash, perlin } from './noise';
+import { Cells, cellular, fbm, hash, perlin, unitHash } from './noise';
+import { clamp01, mix3 } from './math';
 import { channels } from './object-generator';
 import { Tone } from './tree-schemes';
 
@@ -48,8 +49,6 @@ const LIGHT = (() => {
 
 /** The largest texture made, in pixels across; bigger trees are drawn from it scaled up (foliage is soft anyway). */
 const MAX_PIXELS = 640;
-
-const clamp01 = (t: number) => (t < 0 ? 0 : t > 1 ? 1 : t);
 
 /**
  * The foliage of a tree {@code size} pixels across with its crown of radius {@code r} round the middle, as a canvas to
@@ -177,11 +176,11 @@ function render(
       const t = clamp01(lit * (0.45 + h * 0.75) - 0.05 + cell[i] + side * 0.35);
       const shaded = (p: number) => {
         const { dark, base, light } = shadesOf(p);
-        return t < 0.5 ? mix(dark, base, t * 2) : mix(base, light, (t - 0.5) * 2);
+        return t < 0.5 ? mix3(dark, base, t * 2) : mix3(base, light, (t - 0.5) * 2);
       };
       const own = shaded(pick[i]);
       const [r0, g0, b0] =
-        blend[i] > 0 && shades.length > 1 ? mix(own, shaded(pick2[i]), blend[i]) : own;
+        blend[i] > 0 && shades.length > 1 ? mix3(own, shaded(pick2[i]), blend[i]) : own;
       let rr = r0;
       let gg = g0;
       let bb = b0;
@@ -211,10 +210,6 @@ function render(
   return ctx.canvas;
 }
 
-function mix(a: number[], b: number[], t: number): [number, number, number] {
-  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-}
-
 /**
  * A pixel of foliage: its height (0 at the ground), how much of it is covered (0 to 1), its clump's tone, and its
  * clump's pick (from 0 to 1) of the colors the clumps take.
@@ -238,8 +233,8 @@ const NONE: Sample = { height: 0, cover: 0, cell: 0, pick: 0, pick2: 0, blend: 0
 function picksOf(cells: Cells, seed: number): Pick<Sample, 'pick' | 'pick2' | 'blend'> {
   const near = Math.min(1, (cells.f2 - cells.f1) / 0.3);
   return {
-    pick: hash(cells.cellX, cells.cellY, seed + 41) / 4294967296,
-    pick2: hash(cells.cell2X, cells.cell2Y, seed + 41) / 4294967296,
+    pick: unitHash(cells.cellX, cells.cellY, seed + 41),
+    pick2: unitHash(cells.cell2X, cells.cell2Y, seed + 41),
     blend: 0.5 * (1 - near * near * (3 - 2 * near)),
   };
 }
@@ -273,7 +268,7 @@ function leafy(x: number, y: number, c: number, R: number, seed: number): Sample
   // Gaps between the leaves near the edge, and a soft edge.
   const gap = d > edge * 0.93 && perlin(x, y, Math.max(2, R * 0.04), seed + 17) < -0.42 ? 0 : 1;
   const cover = clamp01((edge + 0.04 - d) * R * 0.5) * gap;
-  const tone = (hash(big.cellX, big.cellY, seed + 5) / 4294967296 - 0.5) * 0.12;
+  const tone = (unitHash(big.cellX, big.cellY, seed + 5) - 0.5) * 0.12;
   // Each middling clump its own color: a crown in autumn is many small patches turning.
   return { height, cover, cell: tone, ...picksOf(mid, seed) };
 }
@@ -297,7 +292,7 @@ function bush(x: number, y: number, clumps: readonly Clump[], R: number, seed: n
   const height = dome * 0.55 + bumpMid * 0.3 + leaves(x, y, R, seed);
   const gap = reach < 0.06 && perlin(x, y, Math.max(2, R * 0.04), seed + 17) < -0.42 ? 0 : 1;
   const cover = clamp01((reach + 0.04) * R * 0.25) * gap;
-  const tone = (hash(mid.cellX, mid.cellY, seed + 5) / 4294967296 - 0.5) * 0.1;
+  const tone = (unitHash(mid.cellX, mid.cellY, seed + 5) - 0.5) * 0.1;
   return { height, cover, cell: tone, ...picksOf(mid, seed) };
 }
 
@@ -342,6 +337,6 @@ function pine(x: number, y: number, c: number, R: number, seed: number): Sample 
     tier +
     needles;
   const cover = clamp01((edge - d) * R * 0.4);
-  const tone = (hash(clump.cellX, clump.cellY, seed + 5) / 4294967296 - 0.5) * 0.1;
+  const tone = (unitHash(clump.cellX, clump.cellY, seed + 5) - 0.5) * 0.1;
   return { height, cover, cell: tone, ...picksOf(clump, seed) };
 }

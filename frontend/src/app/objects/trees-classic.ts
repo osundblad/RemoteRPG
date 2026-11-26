@@ -1,4 +1,4 @@
-import { between, perlin, random, Random, wholeBetween } from './noise';
+import { between, perlin, pickOne, random, Random, wholeBetween } from './noise';
 import { rgba, shade } from './object-generator';
 import { mottle, softInk, withCastShadow } from './realism';
 import { cloud, Point, traceLobed, tracePolygon } from './shapes';
@@ -46,7 +46,7 @@ function litFill(
 function clumpTones(scheme: Scheme, seed: number): () => Tone {
   const tones = leafTones(scheme, seed);
   const pick = random(seed ^ 0x510e527f);
-  return () => (tones ? tones[Math.floor(pick() * tones.length)] : scheme);
+  return () => (tones ? pickOne(pick, tones) : scheme);
 }
 
 /** A broadleaf crown: a lobed outline full of lit clumps of leaves, speckled with leaves, inked round the edge. */

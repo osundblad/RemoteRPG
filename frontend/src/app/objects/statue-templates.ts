@@ -1,4 +1,4 @@
-import { between, random, Random } from './noise';
+import { between, pickOne, Random, random } from './noise';
 import { FIGURE_CENTRE, FIGURE_UNITS, PartPoint, statuePart } from './statue-parts';
 
 /**
@@ -510,10 +510,10 @@ export function composeStatue(kind: string, options: StatueOptions, seed: number
   const damage = random((seed ^ 0x5bd1e995) >>> 0);
   // A ruined statue always loses something: a part off where it has nothing that can snap, more often than not anyway.
   const loseOff = ruined && offSlots.length > 0 && (snapSlots.length === 0 || damage() < 0.55);
-  const off = loseOff ? offSlots[Math.floor(damage() * offSlots.length)].name : null;
+  const off = loseOff ? pickOne(damage, offSlots).name : null;
   const snap =
     ruined && snapSlots.length > 0 && (!off || damage() < 0.4)
-      ? snapSlots[Math.floor(damage() * snapSlots.length)].name
+      ? pickOne(damage, snapSlots).name
       : null;
   const fallAngle = damage() * Math.PI * 2;
 
@@ -646,7 +646,7 @@ function scatterPieces(
   );
   const chosen: Slot[] = [];
   while (chosen.length < count) {
-    const slot = pool[Math.floor(rand() * pool.length)];
+    const slot = pickOne(rand, pool);
     if (!chosen.includes(slot)) {
       chosen.push(slot);
     }

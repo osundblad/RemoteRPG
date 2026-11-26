@@ -1,4 +1,4 @@
-import { hash } from './noise';
+import { hash, unitHash } from './noise';
 
 /*
  * Voronoi noise, ported to TypeScript from Material Maker's Voronoi node
@@ -95,6 +95,6 @@ export function voronoi(x: number, y: number, seed: number, randomness = 1): Vor
   return {
     border,
     centre: Math.sqrt(nearest),
-    cell: hash(nx + gx, ny + gy, seed + 2) / 4294967296,
+    cell: unitHash(nx + gx, ny + gy, seed + 2),
   };
 }

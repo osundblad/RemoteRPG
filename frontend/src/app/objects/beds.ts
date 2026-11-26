@@ -1,6 +1,7 @@
 import { CarpetPattern, Fold, foldBack, foldCorner, pastFold, peltInside } from './carpets';
+import { smoothstep } from './math';
 import { boxOf, BROKEN, drawParts, middleOf, Part, PartLook, Shape, Strand } from './chairs';
-import { between, perlin, random, Random } from './noise';
+import { between, perlin, pickOne, random, Random } from './noise';
 import { mixColors, PX_PER_SQUARE, shade } from './object-generator';
 import { Point } from './shapes';
 
@@ -223,10 +224,6 @@ const post = (x: number, y: number, r: number, level: number, group: string): Pa
   group,
 });
 /** 0 up to {@code a}, 1 from {@code b}, and a smooth step between. */
-const step = (a: number, b: number, t: number) => {
-  const u = Math.max(0, Math.min(1, (t - a) / (b - a)));
-  return u * u * (3 - 2 * u);
-};
 
 const cloth = (
   shape: Shape,
@@ -384,7 +381,7 @@ export function bedParts(b: Bed): Part[] {
   // top, pillows at the head and a fur across the foot; pulled about and crumpled the messier the bed (the blanket
   // most, from a little messy; the linen wrinkled less).
   const framed = !['pallet', 'bedroll'].includes(b.kind);
-  const crumpled = step(0.15, 1, m);
+  const crumpled = smoothstep(0.15, 1, m);
   if (framed && (b.sheet || !b.blanket)) {
     parts.push(
       cloth(
@@ -447,7 +444,7 @@ export function bedParts(b: Bed): Part[] {
     furthest = throwOf(reach);
   }
   const thrownMost = Math.max(pastFold(furthest, 0, 0), pastFold(furthest, blanketBox.w, 0));
-  const thrown = step(0.35, 1, m) * thrownMost;
+  const thrown = smoothstep(0.35, 1, m) * thrownMost;
   const blanketFold: Fold | undefined =
     thrown > 0
       ? {
@@ -728,7 +725,7 @@ export function peltHairs(
     const length = longest * between(rand, 0.75, 1.25);
     const width = between(rand, 0.8, 1.3);
     const jitter = between(rand, -1, 1);
-    const tint = tints[Math.floor(rand() * tints.length)];
+    const tint = pickOne(rand, tints);
     const mix = between(rand, 0, 0.5);
     const depth = depthOf(x, y);
     if (depth < 0.5 || (bald > 0 && perlin(x, y, 16, seed + 11) < -0.8 + bald * 0.8)) {
@@ -820,7 +817,7 @@ export function strawHeap(
       continue;
     }
     // Each straw its own color: leaning a little towards a tint, a little lighter or darker.
-    const tint = STRAW_TINTS[Math.floor(rand() * STRAW_TINTS.length)];
+    const tint = pickOne(rand, STRAW_TINTS);
     // How high it lies: the later drawn, the higher; lower near the heap's edge, where a heap is thin.
     const edge = Math.min(
       from.x - area.x,

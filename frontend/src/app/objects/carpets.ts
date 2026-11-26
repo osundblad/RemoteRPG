@@ -1,4 +1,5 @@
-import { between, hash, perlin, random, warp } from './noise';
+import { between, perlin, random, unitHash, warp } from './noise';
+import { clamp01, smoothstep } from './math';
 import { channels, rgba, shade as shadeColor } from './object-generator';
 import { withCastShadow } from './realism';
 import { voronoi } from './voronoi';
@@ -598,17 +599,17 @@ function crumpleOf(c: Carpet): number {
  * between.
  */
 export function foldsAt(c: Carpet, x: number, y: number, short: number): number {
-  const angle = (hash(0, 0, c.seed + 61) / 4294967296) * Math.PI;
+  const angle = unitHash(0, 0, c.seed + 61) * Math.PI;
   const p = warp(x, y, short * 0.5, short * 0.15, c.seed + 63);
   const cos = Math.cos(angle);
   const sin = Math.sin(angle);
   const u = (p.x * cos + p.y * sin) / 2.2;
   const v = -p.x * sin + p.y * cos;
   // A ridge's cross-section: highest on the line, rounded on top, meeting the flat cloth smoothly.
-  const ridge = (noise: number, width: number) => smooth(1 - width, 1, 1 - Math.abs(noise));
+  const ridge = (noise: number, width: number) => smoothstep(1 - width, 1, 1 - Math.abs(noise));
   const large = ridge(perlin(u, v, short * 0.6, c.seed + 67), 0.35);
   const small = ridge(perlin(u, v, short * 0.24, c.seed + 71), 0.3);
-  const bunched = smooth(-0.3, 0.5, perlin(x, y, short * 0.8, c.seed + 73));
+  const bunched = smoothstep(-0.3, 0.5, perlin(x, y, short * 0.8, c.seed + 73));
   return large * (0.45 + 0.55 * bunched) * 0.75 + small * bunched * 0.35;
 }
 
@@ -696,12 +697,6 @@ const HALF = (() => {
   return h.map((v) => v / n) as [number, number, number];
 })();
 
-const clamp01 = (t: number) => (t < 0 ? 0 : t > 1 ? 1 : t);
-const smooth = (edge0: number, edge1: number, t: number) => {
-  const u = clamp01((t - edge0) / (edge1 - edge0));
-  return u * u * (3 - 2 * u);
-};
-
 /** The largest picture made, in pixels on its longer side; larger carpets are drawn from it scaled up. */
 const MAX_PIXELS = 900;
 
@@ -726,7 +721,7 @@ function surfaceAt(c: Carpet, body: CarpetBody, x: number, y: number, out: Surfa
   const folds = crumple > 0 ? foldsAt(c, x, y, short) : 0;
   const d = insideWith(c, body, x, y, folds);
   // A cushion's swell: rising from its edge to a plateau a third of the way in.
-  const swollen = c.puff ? c.puff * short * 0.06 * smooth(0, short * 0.3, Math.max(0, d)) : 0;
+  const swollen = c.puff ? c.puff * short * 0.06 * smoothstep(0, short * 0.3, Math.max(0, d)) : 0;
   // Folds: broad soft swells, and creases running across the carpet; the weave's grain over all.
   const swell =
     perlin(x, y, short * 0.45, c.seed + 11) * 0.6 + perlin(x, y, short * 0.2, c.seed + 13) * 0.25;
@@ -739,15 +734,15 @@ function surfaceAt(c: Carpet, body: CarpetBody, x: number, y: number, out: Surfa
     const pebble = 2.6 + 2.2 * c.grain;
     const cell = voronoi(x / pebble, y / pebble, c.seed + 41);
     const wrinkle = voronoi(x / (short * 0.3), y / (short * 0.08), c.seed + 43);
-    const groove = 1 - smooth(0, 0.18, cell.border);
-    const fold = (1 - smooth(0, 0.045, wrinkle.border)) * (0.15 + 0.85 * c.ragged);
+    const groove = 1 - smoothstep(0, 0.18, cell.border);
+    const fold = (1 - smoothstep(0, 0.045, wrinkle.border)) * (0.15 + 0.85 * c.ragged);
     creased = Math.min(1, groove * 0.35 + fold);
     fine = (cell.cell * 0.08 - groove * 0.16) * (0.5 + c.grain) - fold * 0.35;
   } else {
     // The weave's grain: its strength (1 at 0.5) and its noise's wavelength, in pixels, wider the coarser.
     fine =
       (perlin(x, y, 1.4 + 1.6 * c.grain, c.seed + 19) * 0.25 +
-        (hash(Math.floor(x), Math.floor(y), c.seed + 23) / 4294967296 - 0.5) * 0.18) *
+        (unitHash(Math.floor(x), Math.floor(y), c.seed + 23) - 0.5) * 0.18) *
       (c.grain * 2);
     const pile = c.pile ?? 0;
     if (pile > 0) {
@@ -922,7 +917,7 @@ export function carpetPixels(c: Carpet, w: number, h: number): Uint8ClampedArray
           surfaceAt(c, body, x - 2 * s * towards.x, y - 2 * s * towards.y, turned);
           flaps[at] = turned.d;
           lifts[at] = thick * (1 + 0.8 * Math.max(0, 1 - (s / (2.5 * thick)) ** 2));
-          lying[at] = smooth(0, thick * 1.5, turned.d);
+          lying[at] = smoothstep(0, thick * 1.5, turned.d);
         }
       }
     }
@@ -1009,13 +1004,13 @@ export function carpetPixels(c: Carpet, w: number, h: number): Uint8ClampedArray
       if (showBorder) {
         // Its inner edge wavers as much as the carpet's outline does, however wide the border.
         const wavers = border + perlin(x, y, short * 0.3, c.seed + 29) * outline.wobble * 0.5;
-        share = Math.max(share, 1 - smooth(wavers - 0.7 / k, wavers + 0.7 / k, d));
+        share = Math.max(share, 1 - smoothstep(wavers - 0.7 / k, wavers + 0.7 / k, d));
       }
       if (showBand) {
         share = Math.max(
           share,
-          smooth(bandFrom - 0.7 / k, bandFrom + 0.7 / k, d) *
-            (1 - smooth(bandTo - 0.7 / k, bandTo + 0.7 / k, d)),
+          smoothstep(bandFrom - 0.7 / k, bandFrom + 0.7 / k, d) *
+            (1 - smoothstep(bandTo - 0.7 / k, bandTo + 0.7 / k, d)),
         );
       }
       rgb = own.map((m, ch) => m + (pattern[ch] - m) * share);
@@ -1028,7 +1023,7 @@ export function carpetPixels(c: Carpet, w: number, h: number): Uint8ClampedArray
           : 0);
     }
     // A darker hem along the edge.
-    const hem = 1 - smooth(0, short * 0.018 + 1.2 / k, d);
+    const hem = 1 - smoothstep(0, short * 0.018 + 1.2 / k, d);
     // Faded and darkened a little in patches, as old cloth is.
     const fade =
       perlin(x, y, short * 0.35, c.seed + 31) * 0.06 +
@@ -1041,7 +1036,7 @@ export function carpetPixels(c: Carpet, w: number, h: number): Uint8ClampedArray
       const j = (at - i) / w;
       const mottle =
         perlin(x, y, short * 0.25, c.seed + 47) * 0.09 + perlin(x, y, 6, c.seed + 53) * 0.03;
-      const scuff = smooth(0.2, 0.7, perlin(x, y, short * 0.12, c.seed + 59)) * c.ragged * 0.35;
+      const scuff = smoothstep(0.2, 0.7, perlin(x, y, short * 0.12, c.seed + 59)) * c.ragged * 0.35;
       const shade =
         (0.94 + (deep ? softLight((lit - 1) * 1.2) : (lit - 1) * 1.2) + mottle) *
         (1 - creased[at] * 0.28) *
@@ -1055,7 +1050,7 @@ export function carpetPixels(c: Carpet, w: number, h: number): Uint8ClampedArray
       // How far it tilts towards the light; only there it shines, a flat top stays as it is.
       const toward = (gx * HALF[0] + gy * HALF[1]) / Math.hypot(gx, gy, 1);
       const sheen =
-        smooth(0.01, 0.06, toward) * 45 * (1 - c.ragged * 0.6) * (1 - creased[at] * 0.6);
+        smoothstep(0.01, 0.06, toward) * 45 * (1 - c.ragged * 0.6) * (1 - creased[at] * 0.6);
       return rgb.map((v) => {
         const dark = v * shade;
         return dark + (Math.min(255, dark * 1.4 + 30) - dark) * scuff + sheen;
@@ -1081,7 +1076,7 @@ export function carpetPixels(c: Carpet, w: number, h: number): Uint8ClampedArray
         pile > 0
           ? pile *
             1.5 *
-            (perlin(x, y, 1.3, c.seed + 99) + (hash(i, j, c.seed + 101) / 4294967296 - 0.5) * 1.2)
+            (perlin(x, y, 1.3, c.seed + 99) + (unitHash(i, j, c.seed + 101) - 0.5) * 1.2)
           : 0;
       const frayed = 1 + 2.5 * pile;
       const cover = clamp01((((cut ? cut[at] : depth[at]) + fuzz) * k) / frayed + 0.5);

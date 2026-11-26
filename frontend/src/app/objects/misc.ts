@@ -27,7 +27,7 @@ import {
   STACK_MARGIN,
   stackLogs,
 } from './firewood';
-import { random } from './noise';
+import { pickOne, random } from './noise';
 import {
   baseSpec,
   Field,
@@ -489,8 +489,7 @@ function chestPaint(settings: Settings, seed: number): string | null {
   const key = text(settings, 'paint', 'none');
   const paints = Object.values(PAINTS).map((p) => p.color);
   const pick = random(seed ^ 0x45d9f3b);
-  const byChance =
-    pick() < paintChance(n('wear', settings)) ? paints[Math.floor(pick() * paints.length)] : null;
+  const byChance = pick() < paintChance(n('wear', settings)) ? pickOne(pick, paints) : null;
   return key === 'chance' ? byChance : Object.hasOwn(PAINTS, key) ? PAINTS[key].color : null;
 }
 

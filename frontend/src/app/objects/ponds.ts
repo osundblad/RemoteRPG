@@ -1,4 +1,4 @@
-import { between, perlin, random, Random, wholeBetween } from './noise';
+import { between, perlin, pickOne, random, Random, wholeBetween } from './noise';
 import {
   baseSpec,
   detailLevel,
@@ -541,7 +541,7 @@ export function placeStones(pool: Pool): Stone[] {
     });
   if (rand() < 0.55) {
     for (let k = 0, n = wholeBetween(rand, 1, 3); k < n; k++) {
-      const p = outline[Math.floor(rand() * outline.length)];
+      const p = pickOne(rand, outline);
       const towards = Math.atan2(h / 2 - p.y, w / 2 - p.x);
       const r = size * between(rand, 0.04, 0.075);
       // On the shore line (half in the water), or a little further in.

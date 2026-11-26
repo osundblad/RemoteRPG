@@ -1,5 +1,6 @@
 import { fbm, perlin, warp } from '../objects/noise';
-import { Material, materialById, Rgb, smoothstep, SQUARE } from './materials';
+import { smoothstep } from '../objects/math';
+import { Material, materialById, Rgb, SQUARE } from './materials';
 
 /** The most squares a generated background can have along each side (5600 pixels). */
 export const MAX_BACKGROUND_SQUARES = 80;
