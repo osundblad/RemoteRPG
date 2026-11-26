@@ -10,6 +10,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
+import { downloadText, sheetFileName } from '../core/download';
 import { CharacterSheetPanel } from '../board/panels/character-sheet-panel';
 import { BoardStore } from '../core/board.store';
 import { CampaignCommands } from '../core/commands/campaign-commands';
@@ -73,7 +74,6 @@ import { SheetPreview } from './sheet-designer/sheet-preview';
 import { stringify } from 'yaml';
 import { layoutsFromText, SHEET_LAYOUT_TEMPLATES } from '../core/sheet-layout-templates';
 import { LayoutFileNames, sheetLayoutToFile } from '../core/sheet-layout-yaml';
-import { downloadText, sheetFileName } from '../core/sheet-yaml';
 
 /**
  * The layout with a new component (from the palette) put beside {@code target}: a part it shows that is on the sheet

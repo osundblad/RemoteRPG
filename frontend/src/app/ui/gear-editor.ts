@@ -1,4 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
+import { downloadText, sheetFileName } from '../core/download';
 import {
   Component,
   computed,
@@ -20,7 +21,6 @@ import {
 import { gearMatches } from '../core/gear-files';
 import { gearLibraryToYaml } from '../core/campaign-settings-yaml';
 import { CampaignStat, Gear, GearArmor, HitLocation } from '../core/models';
-import { downloadText, sheetFileName } from '../core/sheet-yaml';
 import { Icon } from './icon';
 import { checkedOf, numberOf, valueOf } from './dom-events';
 

@@ -1,4 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
+import { downloadText, sheetFileName } from '../../core/download';
 import {
   Component,
   computed,
@@ -46,9 +47,7 @@ import {
   valueOfPart,
 } from '../../core/sheet-layout';
 import {
-  downloadText,
   MAX_SHEET_VALUE,
-  sheetFileName,
   sheetFromYaml,
   sheetTable,
   sheetToYaml,

@@ -8,6 +8,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { downloadText } from '../core/download';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { AddedToMap, AddToMap, MadeText } from '../board/add-to-map';
@@ -15,7 +16,6 @@ import { MadeOnMap } from '../board/made-on-map';
 import {
   attributeLines,
   displayTableName,
-  downloadBlob,
   FilledForm,
   filledFileName,
   GeneratorFormSummary,
@@ -330,7 +330,7 @@ export class GeneratorRollPanel {
 
   protected downloadResult(form: string, text: string, index: number): void {
     const count = this.formResults()?.texts.length ?? 1;
-    downloadBlob(filledFileName(form, index, count), new Blob([text], { type: 'text/plain' }));
+    downloadText(filledFileName(form, index, count), text, 'text/plain');
   }
 
   /** Adds what was made to the map shown on the board; the page stays. */

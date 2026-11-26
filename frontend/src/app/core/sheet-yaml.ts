@@ -826,19 +826,3 @@ export function sheetTable(
     ignored: [`table ${name}`],
   };
 }
-
-/** Offers {@code text} for download as {@code fileName}. */
-export function downloadText(fileName: string, text: string): void {
-  const url = URL.createObjectURL(new Blob([text], { type: 'application/yaml' }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = fileName;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 0);
-}
-
-/** A file name for a character's sheet file. */
-export function sheetFileName(name: string): string {
-  const safe = name.replace(/[^\p{L}\p{N} _-]+/gu, '_').trim();
-  return `${safe || 'character'}.yaml`;
-}

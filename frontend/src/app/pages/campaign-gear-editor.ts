@@ -1,4 +1,5 @@
 import { Component, computed, inject, linkedSignal, signal } from '@angular/core';
+import { downloadText, sheetFileName } from '../core/download';
 import { BoardStore } from '../core/board.store';
 import { CampaignCommands } from '../core/commands/campaign-commands';
 import { gearOfKind } from '../core/gear';
@@ -6,7 +7,6 @@ import { locationsByNumber } from '../core/hit-tables';
 import { fileData, mergeByName, readGearFiles } from '../core/gear-files';
 import { gearLibraryToYaml } from '../core/campaign-settings-yaml';
 import { Gear } from '../core/models';
-import { downloadText, sheetFileName } from '../core/sheet-yaml';
 import { cleanGear, GearEditor, gearProblem, MAX_GEAR } from '../ui/gear-editor';
 import { SaveBar } from '../ui/save-bar';
 import { sameJson } from '../core/same-json';

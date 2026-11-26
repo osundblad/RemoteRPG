@@ -1,4 +1,5 @@
 import { DestroyRef, inject, Injectable, signal } from '@angular/core';
+import { downloadBlob, safeFileName } from '../../core/download';
 import {
   EraserSweep,
   NoteMove,
@@ -22,7 +23,6 @@ import { objectCommand } from '../../board/panels/object/object-editor';
 import { normalizeDegrees } from '../../board/pixi-board';
 import { WallPart } from '../../board/pixi/board-api';
 import { failure, uploadFailure } from '../../core/upload-failure';
-import { downloadBlob, safeFileName } from '../../core/generator';
 import { loadPicture, mapPicture, vttFile } from '../../board/map-picture';
 import { BoardStore } from '../../core/board.store';
 import { CampaignImages } from '../../core/commands/campaign-images';

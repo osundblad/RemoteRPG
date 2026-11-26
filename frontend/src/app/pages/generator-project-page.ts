@@ -1,10 +1,10 @@
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { downloadBlob, downloadText, safeFileName } from '../core/download';
 import { ActivatedRoute } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { ConfirmDialog } from '../board/confirm-dialog';
 import {
   displayTableName,
-  downloadBlob,
   GeneratorForm,
   GeneratorFormSummary,
   GeneratorProject,
@@ -16,7 +16,6 @@ import {
   isTableName,
   parseTableJson,
   RandomTable,
-  safeFileName,
   sameTable,
   tableFileText,
   tableJson,
@@ -873,22 +872,24 @@ export class GeneratorProjectPage implements OnInit, HasUnsavedChanges {
   protected downloadTable(): void {
     const form = this.savedForm();
     if (form) {
-      downloadBlob(form.name, new Blob([form.content], { type: 'text/plain' }));
+      downloadText(form.name, form.content, 'text/plain');
       return;
     }
     const saved = this.saved();
     if (saved && saved.table === null) {
-      downloadBlob(
+      downloadText(
         `${safeFileName(saved.name, 'table')}.json5`,
-        new Blob([saved.raw ?? ''], { type: 'application/json' }),
+        saved.raw ?? '',
+        'application/json',
       );
       return;
     }
     const table = saved?.table;
     if (table) {
-      downloadBlob(
+      downloadText(
         `${safeFileName(table.name, 'table')}.json`,
-        new Blob([tableFileText(table)], { type: 'application/json' }),
+        tableFileText(table),
+        'application/json',
       );
     }
   }

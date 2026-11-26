@@ -10,7 +10,6 @@ import {
 } from './models';
 import {
   gearFromYaml,
-  sheetFileName,
   sheetFromYaml,
   sheetTable,
   sheetToYaml,
@@ -588,12 +587,6 @@ describe('sheet files', () => {
       { name: 'Nothing', locationAp: null, stats: null },
     ]);
     expect(known.ignored).toEqual(['Cursed LUCK', 'Boots location 9', 'Old location 9']);
-  });
-
-  it('get a safe file name', () => {
-    expect(sheetFileName('Orc 2')).toBe('Orc 2.yaml');
-    expect(sheetFileName('a/b:c')).toBe('a_b_c.yaml');
-    expect(sheetFileName('  ')).toBe('character.yaml');
   });
 
   it('write and read the experience in skills, as a value and experience only where there is some', () => {

@@ -809,19 +809,3 @@ function jsonErrorText(text: string, message: string): string {
   const before = text.slice(0, offset).split('\n');
   return `Line ${before.length}, column ${before[before.length - 1].length + 1}: ${detail}`;
 }
-
-/** A file name for a project's or table's download. */
-export function safeFileName(name: string, fallback: string): string {
-  const safe = name.replace(/[^\p{L}\p{N} _-]+/gu, '_').trim();
-  return safe || fallback;
-}
-
-/** Offers {@code blob} for download as {@code fileName}. */
-export function downloadBlob(fileName: string, blob: Blob): void {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = fileName;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 0);
-}

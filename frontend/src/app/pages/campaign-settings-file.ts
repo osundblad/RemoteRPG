@@ -1,4 +1,5 @@
 import { Component, computed, inject, signal } from '@angular/core';
+import { downloadText, sheetFileName } from '../core/download';
 import { ConfirmDialog } from '../board/confirm-dialog';
 import { errorText } from '../core/api-error';
 import { BoardStore } from '../core/board.store';
@@ -21,7 +22,6 @@ import {
   SheetLayout,
   StatModifierStyle,
 } from '../core/models';
-import { downloadText, sheetFileName } from '../core/sheet-yaml';
 import { Icon } from '../ui/icon';
 import { STATE_ICONS } from '../ui/icons';
 import { UnsavedDrafts } from '../ui/unsaved-drafts';

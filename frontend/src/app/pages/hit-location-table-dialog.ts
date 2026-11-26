@@ -10,12 +10,12 @@ import {
   viewChild,
   viewChildren,
 } from '@angular/core';
+import { downloadText, sheetFileName } from '../core/download';
 import { ConfirmDialog } from '../board/confirm-dialog';
 import { hitLocationTableFromYaml, hitLocationTableToYaml } from '../core/campaign-settings-yaml';
 import { freeSpot, inGrid, overlap } from '../core/hit-figure';
 import { HitLocation, HitLocationBox, HitLocationTable } from '../core/models';
 import { sameJson } from '../core/same-json';
-import { downloadText, sheetFileName } from '../core/sheet-yaml';
 import { Icon } from '../ui/icon';
 import { Modal } from '../ui/modal';
 import { moveItem, RowReorder, ReorderHandle, ReorderRow } from '../ui/row-reorder';
