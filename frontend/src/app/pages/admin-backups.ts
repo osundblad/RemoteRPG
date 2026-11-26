@@ -116,7 +116,7 @@ const DESTINATION_LABELS: Record<BackupDestination, string> = {
           Back up now
         </button>
       } @else if (!error()) {
-        <p class="muted">Loading the backups...</p>
+        <p class="muted" role="status">Loading the backups...</p>
       }
     </section>
   `,

@@ -62,6 +62,19 @@ describe('CampaignImages', () => {
     expect(summaries()).toEqual(['Backgrounds (1)', 'Tokens (1)', 'Objects (0)', 'Floors (0)']);
   });
 
+  it("gives the server's reason when the images cannot be loaded", async () => {
+    const { fixture, root, adminSessionImages, settle } = await render();
+    adminSessionImages.mockReturnValue(
+      throwError(
+        () => new HttpErrorResponse({ status: 404, error: { message: 'No such campaign.' } }),
+      ),
+    );
+    fixture.componentRef.setInput('sessionId', 'session-3');
+    await settle();
+
+    expect(root.querySelector('[role=alert]')?.textContent).toBe('No such campaign.');
+  });
+
   it('says so when the images cannot be loaded', async () => {
     const { fixture, root, adminSessionImages, settle } = await render();
     adminSessionImages.mockReturnValue(throwError(() => new Error('offline')));

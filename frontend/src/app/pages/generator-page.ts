@@ -35,7 +35,7 @@ const SEARCH_DELAY_MS = 300;
       <section aria-labelledby="mine-heading">
         <h2 id="mine-heading">My projects</h2>
         @if (loading()) {
-          <p class="empty">Loading projects...</p>
+          <p class="empty" role="status">Loading projects...</p>
         } @else if (!canOwn()) {
           <p class="banner warning">
             Sign in with Google on the start page to have table projects of your own. You can still

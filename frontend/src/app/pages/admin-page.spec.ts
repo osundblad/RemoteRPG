@@ -588,6 +588,28 @@ describe('AdminPage', () => {
     expect(root.textContent).not.toContain('The Lost Mine');
   });
 
+  it("gives the server's reason when a campaign cannot be deleted", async () => {
+    const { fixture, root, deleteAdminSession } = await render();
+    deleteAdminSession.mockReturnValueOnce(
+      throwError(
+        () => new HttpErrorResponse({ status: 409, error: { message: 'A backup is running.' } }),
+      ),
+    );
+
+    (root.querySelector('button[aria-label="Delete The Lost Mine"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    (
+      [...root.querySelectorAll('button')].find(
+        (button) => button.textContent?.trim() === 'Delete session',
+      ) as HTMLButtonElement
+    ).click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(root.querySelector('.problem')?.textContent).toContain('A backup is running.');
+    expect(root.textContent).toContain('The Lost Mine');
+  });
+
   async function openImages(
     root: HTMLElement,
     fixture: { detectChanges: () => void; whenStable: () => Promise<unknown> },

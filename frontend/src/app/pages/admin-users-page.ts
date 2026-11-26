@@ -42,7 +42,7 @@ const STATUS_LABELS: Record<UserStatus, string> = {
       }
 
       @if (loading()) {
-        <p class="empty">Loading users...</p>
+        <p class="empty" role="status">Loading users...</p>
       } @else if (users().length === 0) {
         <p class="empty">Nobody has signed in yet.</p>
       } @else {

@@ -1,4 +1,5 @@
 import { FileButton } from '../ui/file-button';
+import { errorText } from '../core/api-error';
 import {
   Component,
   computed,
@@ -190,8 +191,10 @@ const SEARCH_DELAY = 250;
           </div>
         </li>
       } @empty {
-        <!-- Nothing passes the filter, or there is nothing at all: each says how to go on. -->
-        @if (!loading() && !error()) {
+        <!-- Still loading; then nothing passes the filter, or there is nothing at all: each says how to go on. -->
+        @if (loading()) {
+          <li class="empty" role="status">Loading the library...</li>
+        } @else if (!error()) {
           @if (noMatchText(); as text) {
             <li class="empty">
               {{ text }}
@@ -505,9 +508,9 @@ export class LibraryBrowser {
       this.images.set(append ? [...this.images(), ...found.images] : found.images);
       this.more.set(found.more);
       this.error.set(null);
-    } catch {
+    } catch (e) {
       if (search === this.searches) {
-        this.error.set('Could not load the library.');
+        this.error.set(errorText(e, 'Could not load the library.'));
       }
     } finally {
       if (search === this.searches) {

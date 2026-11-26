@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
+import { HttpErrorResponse } from '@angular/common/http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiService } from '../core/api.service';
 import { LibraryImage, LibraryLabel } from '../core/models';
@@ -181,6 +182,33 @@ describe('LibraryBrowser', () => {
       await settle();
       expect(emptyText(el)).toBe(text);
       expect(el.querySelector('.empty button')).toBeNull(); // nothing to clear
+    });
+
+    it('says it is loading until the pictures have come', async () => {
+      const { el, api, settle } = setup({ empty: true });
+      const answer = new Subject<{ images: LibraryImage[]; more: boolean }>();
+      api.libraryImages.mockReturnValue(answer);
+      await settle();
+      expect(el.querySelector('.empty[role=status]')?.textContent?.trim()).toBe(
+        'Loading the library...',
+      );
+
+      answer.next({ images: [], more: false });
+      answer.complete();
+      await settle();
+      expect(el.querySelector('.empty[role=status]')).toBeNull();
+      expect(emptyText(el)).toContain('no pictures yet');
+    });
+
+    it("gives the server's reason when the library could not be loaded", async () => {
+      const { el, api, settle } = setup();
+      api.libraryImages.mockReturnValue(
+        throwError(
+          () => new HttpErrorResponse({ status: 403, error: { message: 'Sign in first.' } }),
+        ),
+      );
+      await settle();
+      expect(el.querySelector('.problem')?.textContent).toContain('Sign in first.');
     });
 
     it('says nothing of an empty library when it could not be loaded', async () => {

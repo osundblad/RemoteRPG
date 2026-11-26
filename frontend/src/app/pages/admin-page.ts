@@ -1,4 +1,5 @@
 import { FileButton } from '../ui/file-button';
+import { errorText } from '../core/api-error';
 import { DatePipe } from '@angular/common';
 import {
   afterRenderEffect,
@@ -85,7 +86,7 @@ import { BOXED_TABLE_STYLES } from './page-styles';
       }
 
       @if (loading()) {
-        <p class="empty">Loading sessions...</p>
+        <p class="empty" role="status">Loading sessions...</p>
       } @else if (sessions().length === 0) {
         <p class="empty">No game sessions found.</p>
       } @else {
@@ -366,8 +367,8 @@ export class AdminPage implements OnInit {
     void this.auth.load();
     try {
       this.sessions.set(await firstValueFrom(this.api.adminSessions()));
-    } catch {
-      this.error.set('Could not load game sessions.');
+    } catch (e) {
+      this.error.set(errorText(e, 'Could not load game sessions.'));
     } finally {
       this.loading.set(false);
     }
@@ -475,8 +476,8 @@ export class AdminPage implements OnInit {
       // Logged in as the campaign's game master by the server; nothing about them changes.
       this.store.enter(await firstValueFrom(this.api.adminEnter(session.id)));
       await this.router.navigate(['/board']);
-    } catch {
-      this.error.set(`Could not switch to ${session.name}.`);
+    } catch (e) {
+      this.error.set(errorText(e, `Could not switch to ${session.name}.`));
     } finally {
       this.opening.set(false);
     }
@@ -498,8 +499,8 @@ export class AdminPage implements OnInit {
         return;
       }
       this.sessions.update((all) => all.filter((item) => item.id !== session.id));
-    } catch {
-      this.error.set('Could not delete the game session.');
+    } catch (e) {
+      this.error.set(errorText(e, 'Could not delete the game session.'));
     } finally {
       this.deleting.set(false);
     }

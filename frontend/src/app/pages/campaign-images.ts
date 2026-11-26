@@ -1,4 +1,5 @@
 import { FileButton } from '../ui/file-button';
+import { errorText } from '../core/api-error';
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
@@ -18,7 +19,7 @@ import { valueOf } from '../ui/dom-events';
   imports: [FileButton, NgTemplateOutlet, Icon],
   template: `
     @if (imagesLoading()) {
-      <p class="empty">Loading images...</p>
+      <p class="empty" role="status">Loading images...</p>
     } @else if (imagesError(); as message) {
       <p class="problem" role="alert">{{ message }}</p>
     } @else {
@@ -273,9 +274,9 @@ export class CampaignImages {
         this.images.set(loaded);
         this.drafts.set(Object.fromEntries(loaded.map((image) => [image.id, image.name])));
       }
-    } catch {
+    } catch (e) {
       if (stillOpen()) {
-        this.imagesError.set('Could not load the images.');
+        this.imagesError.set(errorText(e, 'Could not load the images.'));
       }
     } finally {
       if (stillOpen()) {
