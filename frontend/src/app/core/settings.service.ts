@@ -5,6 +5,7 @@ const STORAGE_KEY = 'rrpg.settings';
 
 /** A shortcut action; which role may use it is decided by the page that dispatches it. */
 export type ActionId =
+  | 'center'
   | 'move'
   | 'acted'
   | 'draw'
@@ -34,6 +35,7 @@ export const SHORTCUT_ACTIONS: readonly ShortcutAction[] = [
   { id: 'move', label: 'Move', audience: 'all' },
   { id: 'draw', label: 'Draw', audience: 'all' },
   { id: 'fit', label: 'Fit to view', audience: 'all' },
+  { id: 'center', label: 'Centre on the selected PC/NPC or object', audience: 'all' },
   { id: 'gmView', label: 'Show GM view', audience: 'player' },
   { id: 'walls', label: 'Walls', audience: 'gm' },
   { id: 'floors', label: 'Floors', audience: 'gm' },
@@ -52,6 +54,7 @@ export const SHORTCUT_ACTIONS: readonly ShortcutAction[] = [
  * later entries win when keys are looked up.
  */
 const DEFAULT_SHORTCUTS: Record<ActionId, string> = {
+  center: 'c',
   floors: 'o',
   lockObject: 'l',
   acted: 'a',

@@ -113,7 +113,9 @@ sorted by name. Resting the pointer on a row (or tabbing to it) shows a card bes
 controls it ("Controlled by" the player, or the GM for NPCs and PCs given to nobody), its description, formatted, and
 its weapons, states and wounds, and the GM sees a slashed eye on PCs
 whose vision is inactive (only with fog of war on). Click a row to select the token (the view stays where it is) and
-see its formatted description below the list; double-click it to also center the map on the token. With more than 10
+see its formatted description below the list; double-click it to also center the map on the token. From the keyboard,
+**C** (shortcut, changeable on the **Keyboard shortcuts** tab of the settings page) centres the map on the selected
+PC/NPC or object, also one selected on the map; the row's tooltip says so. With more than 10
 tokens a search field appears. Selecting a PC/NPC, on the map or elsewhere, scrolls the list to show its row, unless
 its group (PCs or NPCs) is folded or the search or the GM's filter of NPCs hides it. That filter is the checkbox after the **NPCs** heading: press it to list only the
 NPCs shown to the players (an eye before it), again to list only those hidden from them (a crossed-out eye), and once
@@ -434,7 +436,8 @@ is written as in the library, without whether it is on or how much durability is
 The right-hand **Objects** panel lists the objects on the shown map, the one drawn on top first. The GM sees all of
 them, dimmed when hidden from the players; players see the objects revealed to them (with fog of war on, only those
 in view). Resting the pointer on a row pops up the object's formatted description. Click a row to select the object
-and see its name and formatted description below the list; double-click it to also center the map on it. With more
+and see its name and formatted description below the list; double-click it, or press **C** once it is selected, to also
+center the map on it. With more
 than ten objects, a **Filter objects** field above the list shows only those whose name contains what you type.
 Selecting an object on the map scrolls the list to show its row (of several selected, the one picked last), unless
 the filter hides it.

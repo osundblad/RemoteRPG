@@ -10,6 +10,8 @@ import {
   signal,
   untracked,
 } from '@angular/core';
+import { centerKeys, centerTitle } from '../center-hint';
+import { SettingsService } from '../../core/settings.service';
 import { THUMBNAIL_SIZE } from '../../core/api.service';
 import { MapObject } from '../../core/models';
 import { ObjectDraft } from '../../core/object-yaml';
@@ -106,6 +108,8 @@ export type { NewObject } from './object/new-object-form';
               type="button"
               class="pick"
               [attr.aria-label]="'Select ' + o.name"
+              [title]="centerTitle(o.name ?? '', centerKey())"
+              [attr.aria-keyshortcuts]="centerKeys(centerKey())"
               (click)="pick($event, o)"
               (dblclick)="actions.centerObject(o)"
             >
@@ -310,6 +314,11 @@ export type { NewObject } from './object/new-object-form';
 export class ObjectPanel {
   /** For see-through colors in color boxes. */
   protected readonly solidColor = solidColor;
+  protected readonly centerTitle = centerTitle;
+  protected readonly centerKeys = centerKeys;
+  private readonly settings = inject(SettingsService);
+  /** The key that centres the map on the selected object, as set on the settings page. */
+  protected readonly centerKey = computed(() => this.settings.shortcuts().center);
 
   readonly objects = input.required<readonly MapObject[]>();
   readonly selected = input<MapObject | null>(null);

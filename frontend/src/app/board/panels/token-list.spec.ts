@@ -1,3 +1,4 @@
+import { SettingsService } from '../../core/settings.service';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -239,6 +240,18 @@ describe('TokenList', () => {
   it('gives players no filter for NPCs visible to players', () => {
     const { button } = setup([token('1', 'Orc', 'NPC')]);
     expect(button('Only NPCs visible to players')).toBeNull();
+  });
+
+  it('tells on the row how to centre the map on the token, with the key set on the settings page', () => {
+    const { fixture, root } = setup([token('2', 'Pip', 'PC')]);
+    const pick = root.querySelector('.pick') as HTMLButtonElement;
+    expect(pick.title).toBe('Select Pip; double-click or press C to centre the map on it');
+    expect(pick.getAttribute('aria-keyshortcuts')).toBe('C');
+
+    TestBed.inject(SettingsService).setShortcut('center', 'x');
+    fixture.detectChanges();
+    expect(pick.title).toBe('Select Pip; double-click or press X to centre the map on it');
+    expect(pick.getAttribute('aria-keyshortcuts')).toBe('X');
   });
 
   it('picks a token on click and marks the selected one', () => {

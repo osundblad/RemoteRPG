@@ -357,6 +357,9 @@ describe('ObjectPanel', () => {
 
       expect(centerObject).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 'o1' }));
       expect(el.querySelector('button[aria-label="Center map on Table"]')).toBeNull();
+      // The row tells how, and that the centre key does the same.
+      expect(pick.title).toBe('Select Table; double-click or press C to centre the map on it');
+      expect(pick.getAttribute('aria-keyshortcuts')).toBe('C');
     },
   );
 

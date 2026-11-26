@@ -9,6 +9,8 @@ import {
   signal,
   untracked,
 } from '@angular/core';
+import { centerKeys, centerTitle } from '../center-hint';
+import { SettingsService } from '../../core/settings.service';
 import { THUMBNAIL_SIZE } from '../../core/api.service';
 import {
   CampaignStat,
@@ -225,6 +227,8 @@ const NPC_FILTER_TEXTS: Readonly<
                       type="button"
                       class="pick"
                       [attr.aria-label]="'Select ' + t.label"
+                      [title]="centerTitle(t.label, centerKey())"
+                      [attr.aria-keyshortcuts]="centerKeys(centerKey())"
                       (click)="actions.pickToken(t)"
                       (dblclick)="actions.centerToken(t)"
                     >
@@ -603,6 +607,11 @@ const NPC_FILTER_TEXTS: Readonly<
 export class TokenList {
   /** For see-through colors in color boxes. */
   protected readonly solidColor = solidColor;
+  protected readonly centerTitle = centerTitle;
+  protected readonly centerKeys = centerKeys;
+  private readonly settings = inject(SettingsService);
+  /** The key that centres the map on the selected token, as set on the settings page. */
+  protected readonly centerKey = computed(() => this.settings.shortcuts().center);
 
   /** Lets the list grow into the free height of the column before it scrolls, instead of stopping at 14rem. */
   readonly fill = input(false);

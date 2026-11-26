@@ -12,6 +12,7 @@ import { WallCommands } from '../../core/commands/wall-commands';
 import { ActionId, SettingsService } from '../../core/settings.service';
 import { anyModalOpen } from '../../ui/modal';
 import { BoardCommands } from './board-commands';
+import { BoardActions } from './board-actions';
 import { BoardFloors } from './board-floors';
 import { BoardSelection } from './board-selection';
 import { mayHold } from './board-tools';
@@ -61,6 +62,7 @@ export class BoardShortcuts {
   private readonly commands = inject(BoardCommands);
   private readonly undo = inject(BoardUndo);
   private readonly floors = inject(BoardFloors);
+  private readonly actions = inject(BoardActions);
 
   /**
    * While the end-line key is held in a draw or wall tool: the eraser taken and the tool to return to. {@code code} is
@@ -344,6 +346,20 @@ export class BoardShortcuts {
         const group = this.selection.selectedObjects();
         this.commands.lockObjects(group.length ? group : [object], !object.locked);
         return true;
+      }
+      case 'center': {
+        // The keyboard's double-click on a row: the map centred on what is selected, PC/NPC first.
+        const token = this.selection.selectedToken();
+        if (token) {
+          this.actions.centerToken(token);
+          return true;
+        }
+        const object = this.selection.selectedObject();
+        if (object) {
+          this.actions.centerObject(object);
+          return true;
+        }
+        return false;
       }
       case 'acted': {
         const token = this.selection.selectedToken();

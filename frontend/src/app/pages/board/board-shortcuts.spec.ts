@@ -9,6 +9,7 @@ import { SettingsService } from '../../core/settings.service';
 import { BoardCommands } from './board-commands';
 import { BoardFloors } from './board-floors';
 import { BoardSelection } from './board-selection';
+import { BoardActions } from './board-actions';
 import { BoardShortcuts } from './board-shortcuts';
 import { BoardUndo } from './board-undo';
 
@@ -47,8 +48,10 @@ describe('BoardShortcuts', () => {
       remove: vi.fn(),
     };
     const toolbar = { arrowKey: vi.fn(() => false), showFloors: vi.fn() };
+    const actions = { centerToken: vi.fn(), centerObject: vi.fn() };
     TestBed.configureTestingModule({
       providers: [
+        { provide: BoardActions, useValue: actions },
         ...provideBoardStore(store),
         { provide: BoardSelection, useValue: selection },
         { provide: BoardCommands, useValue: commands },
@@ -75,7 +78,19 @@ describe('BoardShortcuts', () => {
           canDraw: drawing,
         }),
     );
-    return { shortcuts, store, selection, commands, undo, floors, toolbar, canvas, tool, drawing };
+    return {
+      shortcuts,
+      store,
+      selection,
+      commands,
+      undo,
+      floors,
+      toolbar,
+      canvas,
+      tool,
+      drawing,
+      actions,
+    };
   }
 
   const key = (type: 'keydown' | 'keyup', init: KeyboardEventInit) =>
@@ -270,6 +285,33 @@ describe('BoardShortcuts', () => {
     expect(gm.tool()).toBe('wall');
     gm.shortcuts.onKeydown(key('keydown', { key: 'm' }));
     expect(gm.tool()).toBe('select');
+  });
+
+  it('centres the map on the selected PC/NPC, or else object, with C, as a double-click on its row does', () => {
+    const { shortcuts, selection, actions } = setup({ seesAsGm: false });
+    const press = () => {
+      const event = key('keydown', { key: 'c' });
+      shortcuts.onKeydown(event);
+      return event.defaultPrevented;
+    };
+    expect(press()).toBe(false); // nothing selected: the key is the browser's
+    expect(actions.centerToken).not.toHaveBeenCalled();
+
+    const chest = { id: 'chest', x: 1, y: 2 } as MapObject;
+    selection.selectedObject.set(chest);
+    expect(press()).toBe(true);
+    expect(actions.centerObject).toHaveBeenCalledWith(chest);
+
+    const pip = { id: 'pip' } as Token;
+    selection.selectedToken.set(pip);
+    expect(press()).toBe(true);
+    expect(actions.centerToken).toHaveBeenCalledWith(pip);
+    expect(actions.centerObject).toHaveBeenCalledTimes(1);
+
+    TestBed.inject(SettingsService).setShortcut('center', 'x');
+    expect(press()).toBe(false);
+    shortcuts.onKeydown(key('keydown', { key: 'x' }));
+    expect(actions.centerToken).toHaveBeenCalledTimes(2);
   });
 
   it('takes a shortcut on a digit pressed with Shift by the key it is on', () => {
