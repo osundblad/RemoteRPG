@@ -1,4 +1,5 @@
 import { Component, computed, effect, inject, linkedSignal, signal } from '@angular/core';
+import { TabPanel, Tabs } from '../ui/tabs';
 import { downloadBlob, safeFileName } from '../core/download';
 import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
@@ -47,7 +48,6 @@ import { GENERATOR_CREDITS } from '../objects/generator-credits';
 import { PageHeader } from '../ui/page-header';
 import { PanelResizer } from '../ui/panel-resizer';
 import { SECTION_HEADING_STYLES } from './page-styles';
-import { tabKeyTarget } from './tab-keys';
 import { checkedOf, valueOf } from '../ui/dom-events';
 
 /** Where the page keeps its settings and the set being made, in this browser only. */
@@ -210,6 +210,8 @@ export function usable(saved: Partial<Saved>): Partial<Saved> {
 @Component({
   selector: 'app-object-generator-page',
   imports: [
+    TabPanel,
+    Tabs,
     PageHeader,
     DetailSlider,
     UprightSlider,
@@ -284,30 +286,17 @@ export function usable(saved: Partial<Saved>): Partial<Saved> {
 
       <div class="layout">
         <section class="maker" aria-label="Make an object">
-          <div class="tabs" role="tablist" aria-label="Kind of object">
-            @for (g of generators; track g.id) {
-              <button
-                type="button"
-                role="tab"
-                [id]="'object-tab-' + g.id"
-                [attr.aria-selected]="g.id === generatorId()"
-                aria-controls="object-panel"
-                [tabindex]="g.id === generatorId() ? 0 : -1"
-                [class.active]="g.id === generatorId()"
-                (click)="choose(g.id)"
-                (keydown)="onTabKey($event)"
-              >
-                {{ g.label }}
-              </button>
-            }
-          </div>
+          <app-tabs
+            class="kinds"
+            label="Kind of object"
+            idPrefix="object"
+            look="compact"
+            [tabs]="generators"
+            [selected]="generatorId()"
+            (chosen)="choose($event)"
+          />
 
-          <div
-            role="tabpanel"
-            id="object-panel"
-            [class.designing]="design()"
-            [attr.aria-labelledby]="'object-tab-' + generatorId()"
-          >
+          <div appTabPanel="object" [tab]="generatorId()" [class.designing]="design()">
             <!-- The settings, and the object they make: beside each other where there is room. -->
             <div class="controls">
               @if (fixedLines().length) {
@@ -771,14 +760,8 @@ export function usable(saved: Partial<Saved>): Partial<Saved> {
       .designing .caption {
         max-width: var(--picture-most);
       }
-      /* Nine tabs, smaller than elsewhere, to fit on one line of a narrow generator (two in a wider font). */
-      .tabs {
-        flex-wrap: wrap;
+      .kinds {
         margin-bottom: var(--space-md);
-      }
-      .tabs button {
-        padding: var(--space-sm);
-        font-size: var(--text-sm);
       }
       .settings {
         display: grid;
@@ -1116,18 +1099,6 @@ export class ObjectGeneratorPage {
   protected choose(id: GeneratorId): void {
     this.generatorId.set(id);
     this.save();
-  }
-
-  /** Arrow keys, Home and End move between the tabs, as in any tab list. */
-  protected onTabKey(event: KeyboardEvent): void {
-    const next = tabKeyTarget(
-      event,
-      this.generators.findIndex((g) => g.id === this.generatorId()),
-      this.generators.length,
-    );
-    if (next !== null) {
-      this.choose(this.generators[next].id);
-    }
   }
 
   protected set(field: Field, value: SettingValue): void {

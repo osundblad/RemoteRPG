@@ -102,13 +102,19 @@ describe('SheetDesignerPage', () => {
 
   it('keeps the tab row for what is seen, and the actions on both layouts in the page header', async () => {
     const { root } = await create();
-    const tabRow = root.querySelector('.tabs')!;
+    const tabRow = root.querySelector('.tab-row')!;
     // The tabs, then the character the layouts are drawn with: no layout actions among them.
-    expect([...tabRow.children].map((c) => c.getAttribute('role') ?? c.className)).toEqual([
-      'tab',
-      'tab',
-      'group preview',
+    expect([...tabRow.children].map((c) => c.tagName.toLowerCase() + ' ' + c.className)).toEqual([
+      'app-tabs ',
+      'label group preview',
     ]);
+    // The tab list holds its tabs only, and names the part it switches.
+    const list = tabRow.querySelector('[role=tablist]')!;
+    expect(list.getAttribute('aria-label')).toBe('Which layout');
+    expect([...list.children].map((c) => c.getAttribute('role'))).toEqual(['tab', 'tab']);
+    const panel = root.querySelector('[role=tabpanel]')!;
+    expect(panel.getAttribute('aria-labelledby')).toBe(list.children[0].id);
+    expect(panel.querySelector('[role=toolbar]')).not.toBeNull();
     const actions = root.querySelector('app-page-header .layout-actions')!;
     expect(actions.textContent).toContain('Start from');
     expect([...actions.querySelectorAll('button')].map((b) => b.textContent?.trim())).toEqual([
@@ -451,7 +457,7 @@ describe('SheetDesignerPage', () => {
       children: [{ id: 'w', kind: 'part', part: 'weapons' }],
     };
     const { root, settle, button, page } = await create(stored);
-    const show = root.querySelector<HTMLSelectElement>('.tabs .preview select')!;
+    const show = root.querySelector<HTMLSelectElement>('.tab-row .preview select')!;
     // The sample is the one shown, selected in the list too (not a blank select).
     expect(show.selectedOptions[0]?.textContent?.trim()).toBe('A sample character');
     // Named for what it is, apart from the edit buttons: the character the layout is drawn with.

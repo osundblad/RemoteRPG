@@ -407,7 +407,7 @@ fieldset {
   font-size: var(--text-sm);
 }
 
-/* Tabs over the part of a page they switch (settings, a table project, the object generator). */
+/* Tabs over the part of a page they switch (ui/tabs.ts: settings, a table project, the object generator). */
 .tabs {
   display: flex;
   gap: var(--space-xs);
@@ -429,6 +429,31 @@ fieldset {
   border-color: var(--border);
   background: var(--panel);
   color: var(--text);
+}
+/* Smaller, to fit many on a narrow page (the object generator's nine kinds), wrapping when they still do not. */
+.tabs.compact {
+  flex-wrap: wrap;
+}
+.tabs.compact button {
+  padding: var(--space-sm);
+  font-size: var(--text-sm);
+}
+/* A row of words, the selected one underlined (the sheet designer's layouts); the row around it draws the line. */
+.tabs.underline {
+  gap: var(--space-xs) var(--space-sm);
+  border-bottom: 0;
+}
+.tabs.underline button {
+  margin-bottom: 0;
+  padding: var(--space-2xs) var(--space-sm);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  font-weight: 600;
+}
+.tabs.underline button.active {
+  border-bottom-color: var(--accent);
+  background: none;
 }
 
 /* A table of records on a page (game sessions, users). */

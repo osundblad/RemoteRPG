@@ -10,6 +10,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
+import { TabItem, TabPanel, Tabs } from '../ui/tabs';
 import { downloadText, sheetFileName } from '../core/download';
 import { CharacterSheetPanel } from '../board/panels/character-sheet-panel';
 import { BoardStore } from '../core/board.store';
@@ -142,6 +143,8 @@ interface Resize {
   selector: 'app-sheet-designer-page',
   providers: [UnsavedDrafts, SheetPreview, { provide: BoardActions, useExisting: SheetPreview }],
   imports: [
+    TabPanel,
+    Tabs,
     CharacterSheetPanel,
     DesignerInspector,
     DesignerOutline,
@@ -230,21 +233,16 @@ interface Resize {
         </aside>
 
         <section class="work" aria-label="Work area">
-          <div class="tabs" role="tablist" aria-label="Which layout">
-            @for (t of tabs; track t.value) {
-              <button
-                type="button"
-                role="tab"
-                class="tab"
-                [class.active]="tab() === t.value"
-                [attr.aria-selected]="tab() === t.value"
-                [title]="t.title"
-                (click)="showTab(t.value)"
-              >
-                {{ t.label }}
-              </button>
-            }
-            <!-- Not an edit: which character the layouts are drawn with; with the tabs, as both choose what is seen. -->
+          <div class="tab-row">
+            <app-tabs
+              label="Which layout"
+              idPrefix="layout"
+              look="underline"
+              [tabs]="tabs"
+              [selected]="tab()"
+              (chosen)="showTab($event)"
+            />
+            <!-- Not an edit: which character the layouts are drawn with; beside the tabs, as both choose what is seen. -->
             <label
               class="group preview"
               title="Which character's sheet the layout is drawn with; it changes nothing"
@@ -263,189 +261,191 @@ interface Resize {
               </select>
             </label>
           </div>
-          @if (following()) {
-            <p class="hint" role="status">
-              The panel shows the full sheet's layout until you change something here; then it has
-              one of its own, showing only what you place in it.
-            </p>
-          }
-          <div class="toolbar" role="toolbar" aria-label="Sheet designer tools">
-            <div class="group" role="group" aria-label="Edit">
-              <button
-                type="button"
-                class="small"
-                [disabled]="!history().canUndo()"
-                title="Undo (Ctrl+Z)"
-                (click)="history().undo()"
-              >
-                Undo
-              </button>
-              <button
-                type="button"
-                class="small"
-                [disabled]="!history().canRedo()"
-                title="Redo (Ctrl+Shift+Z)"
-                (click)="history().redo()"
-              >
-                Redo
-              </button>
-              <button
-                type="button"
-                class="small"
-                [disabled]="!canGroup()"
-                [title]="groupTitle()"
-                (click)="group()"
-              >
-                Group in box
-              </button>
-              <button
-                type="button"
-                class="small"
-                [disabled]="!canUngroup()"
-                title="Put what is in the box in its place (Ctrl+Shift+G)"
-                (click)="ungroup()"
-              >
-                Ungroup
-              </button>
-              <button
-                type="button"
-                class="small"
-                [disabled]="!canDuplicate()"
-                [title]="duplicateTitle()"
-                (click)="duplicate()"
-              >
-                Duplicate
-              </button>
-              <button
-                type="button"
-                class="small"
-                [disabled]="!canRemove()"
-                [title]="removeTitle()"
-                (click)="remove()"
-              >
-                Delete
-              </button>
-            </div>
-          </div>
-          @if (copied(); as text) {
-            <p class="hint" role="status">{{ text }}</p>
-          }
-          <div
-            #canvas
-            class="canvas"
-            tabindex="0"
-            role="application"
-            aria-label="The sheet: click a component to choose it, drag it to move it; the outline does the same with keys"
-            (click)="canvasClicked($event)"
-            (keydown.escape)="selection.set(emptySelection)"
-            (dragstart)="canvasDragStart($event)"
-            (dragend)="dragEnd()"
-            (dragover)="canvasDragOver($event)"
-            (dragleave)="canvasDragLeave($event)"
-            (drop)="canvasDrop($event)"
-          >
-            <div class="sheet" [style.width.px]="sheetWidth()">
-              @if (tab() === 'full') {
-                <!-- The sheet window's right edge: dragged, the sheet is drawn as a window that wide shows it. -->
-                <span
-                  class="window-edge"
-                  role="slider"
-                  tabindex="0"
-                  aria-label="Width of the sheet window"
-                  aria-orientation="horizontal"
-                  [attr.aria-valuemin]="minWindowWidth"
-                  [attr.aria-valuemax]="maxWindowWidth()"
-                  [attr.aria-valuenow]="windowWidth()"
-                  [attr.aria-valuetext]="windowWidth() + ' pixels'"
-                  [title]="
-                    'The sheet window, ' +
-                    windowWidth() +
-                    ' px wide: drag to draw it as a wider or narrower window shows it; double-click for the width it opens at'
-                  "
-                  (pointerdown)="edgeStart($event)"
-                  (pointermove)="edgeMove($event)"
-                  (pointerup)="edgeEnd($event)"
-                  (pointercancel)="edgeEnd($event)"
-                  (click)="$event.stopPropagation()"
-                  (dblclick)="windowWidth.set(defaultWindowWidth)"
-                  (keydown)="edgeKey($event)"
-                ></span>
-                <span class="window-width" aria-hidden="true">{{ windowWidth() }} px</span>
-              }
-              <app-character-sheet-panel
-                [token]="token()"
-                [stats]="campaign()?.stats ?? []"
-                [skills]="campaign()?.skills ?? []"
-                [hitPoints]="hitPoints()"
-                [fields]="campaign()?.fields ?? []"
-                [trackExperience]="campaign()?.trackExperience ?? false"
-                [modifierStyle]="campaign()?.statModifierStyle ?? 'CHEVRON'"
-                [library]="campaign()?.gear ?? []"
-                [layout]="full.draft()"
-                [panelLayout]="panel.draft()"
-                [view]="tab() === 'panel' ? 'panel' : 'window'"
-                [readOnly]="true"
-                [design]="true"
-                [selected]="selection()"
-                [drop]="drop()"
-              />
-            </div>
-            @if (frame(); as f) {
-              <div
-                class="frame"
-                [style.left.px]="f.left"
-                [style.top.px]="f.top"
-                [style.width.px]="f.width"
-                [style.height.px]="f.height"
-              >
-                <span class="frame-name">{{ selectedName() }}</span>
-                <span
-                  class="handle right"
-                  role="separator"
-                  aria-orientation="vertical"
-                  title="Drag for a fixed width; double-click to fill again"
-                  (pointerdown)="resizeStart($event, 'width')"
-                  (dblclick)="resetSize('width')"
-                ></span>
-                <span
-                  class="handle bottom"
-                  role="separator"
-                  aria-orientation="horizontal"
-                  title="Drag for a fixed height (scrolling inside); double-click for the content's height"
-                  (pointerdown)="resizeStart($event, 'height')"
-                  (dblclick)="resetSize('height')"
-                ></span>
+          <div class="tab-content" appTabPanel="layout" [tab]="tab()">
+            @if (following()) {
+              <p class="hint" role="status">
+                The panel shows the full sheet's layout until you change something here; then it has
+                one of its own, showing only what you place in it.
+              </p>
+            }
+            <div class="toolbar" role="toolbar" aria-label="Sheet designer tools">
+              <div class="group" role="group" aria-label="Edit">
+                <button
+                  type="button"
+                  class="small"
+                  [disabled]="!history().canUndo()"
+                  title="Undo (Ctrl+Z)"
+                  (click)="history().undo()"
+                >
+                  Undo
+                </button>
+                <button
+                  type="button"
+                  class="small"
+                  [disabled]="!history().canRedo()"
+                  title="Redo (Ctrl+Shift+Z)"
+                  (click)="history().redo()"
+                >
+                  Redo
+                </button>
+                <button
+                  type="button"
+                  class="small"
+                  [disabled]="!canGroup()"
+                  [title]="groupTitle()"
+                  (click)="group()"
+                >
+                  Group in box
+                </button>
+                <button
+                  type="button"
+                  class="small"
+                  [disabled]="!canUngroup()"
+                  title="Put what is in the box in its place (Ctrl+Shift+G)"
+                  (click)="ungroup()"
+                >
+                  Ungroup
+                </button>
+                <button
+                  type="button"
+                  class="small"
+                  [disabled]="!canDuplicate()"
+                  [title]="duplicateTitle()"
+                  (click)="duplicate()"
+                >
+                  Duplicate
+                </button>
+                <button
+                  type="button"
+                  class="small"
+                  [disabled]="!canRemove()"
+                  [title]="removeTitle()"
+                  (click)="remove()"
+                >
+                  Delete
+                </button>
               </div>
+            </div>
+            @if (copied(); as text) {
+              <p class="hint" role="status">{{ text }}</p>
             }
+            <div
+              #canvas
+              class="canvas"
+              tabindex="0"
+              role="application"
+              aria-label="The sheet: click a component to choose it, drag it to move it; the outline does the same with keys"
+              (click)="canvasClicked($event)"
+              (keydown.escape)="selection.set(emptySelection)"
+              (dragstart)="canvasDragStart($event)"
+              (dragend)="dragEnd()"
+              (dragover)="canvasDragOver($event)"
+              (dragleave)="canvasDragLeave($event)"
+              (drop)="canvasDrop($event)"
+            >
+              <div class="sheet" [style.width.px]="sheetWidth()">
+                @if (tab() === 'full') {
+                  <!-- The sheet window's right edge: dragged, the sheet is drawn as a window that wide shows it. -->
+                  <span
+                    class="window-edge"
+                    role="slider"
+                    tabindex="0"
+                    aria-label="Width of the sheet window"
+                    aria-orientation="horizontal"
+                    [attr.aria-valuemin]="minWindowWidth"
+                    [attr.aria-valuemax]="maxWindowWidth()"
+                    [attr.aria-valuenow]="windowWidth()"
+                    [attr.aria-valuetext]="windowWidth() + ' pixels'"
+                    [title]="
+                      'The sheet window, ' +
+                      windowWidth() +
+                      ' px wide: drag to draw it as a wider or narrower window shows it; double-click for the width it opens at'
+                    "
+                    (pointerdown)="edgeStart($event)"
+                    (pointermove)="edgeMove($event)"
+                    (pointerup)="edgeEnd($event)"
+                    (pointercancel)="edgeEnd($event)"
+                    (click)="$event.stopPropagation()"
+                    (dblclick)="windowWidth.set(defaultWindowWidth)"
+                    (keydown)="edgeKey($event)"
+                  ></span>
+                  <span class="window-width" aria-hidden="true">{{ windowWidth() }} px</span>
+                }
+                <app-character-sheet-panel
+                  [token]="token()"
+                  [stats]="campaign()?.stats ?? []"
+                  [skills]="campaign()?.skills ?? []"
+                  [hitPoints]="hitPoints()"
+                  [fields]="campaign()?.fields ?? []"
+                  [trackExperience]="campaign()?.trackExperience ?? false"
+                  [modifierStyle]="campaign()?.statModifierStyle ?? 'CHEVRON'"
+                  [library]="campaign()?.gear ?? []"
+                  [layout]="full.draft()"
+                  [panelLayout]="panel.draft()"
+                  [view]="tab() === 'panel' ? 'panel' : 'window'"
+                  [readOnly]="true"
+                  [design]="true"
+                  [selected]="selection()"
+                  [drop]="drop()"
+                />
+              </div>
+              @if (frame(); as f) {
+                <div
+                  class="frame"
+                  [style.left.px]="f.left"
+                  [style.top.px]="f.top"
+                  [style.width.px]="f.width"
+                  [style.height.px]="f.height"
+                >
+                  <span class="frame-name">{{ selectedName() }}</span>
+                  <span
+                    class="handle right"
+                    role="separator"
+                    aria-orientation="vertical"
+                    title="Drag for a fixed width; double-click to fill again"
+                    (pointerdown)="resizeStart($event, 'width')"
+                    (dblclick)="resetSize('width')"
+                  ></span>
+                  <span
+                    class="handle bottom"
+                    role="separator"
+                    aria-orientation="horizontal"
+                    title="Drag for a fixed height (scrolling inside); double-click for the content's height"
+                    (pointerdown)="resizeStart($event, 'height')"
+                    (dblclick)="resetSize('height')"
+                  ></span>
+                </div>
+              }
+            </div>
+            <app-save-bar
+              [dirty]="dirty()"
+              [saving]="saveRun.saving()"
+              [saved]="saveRun.saved()"
+              [error]="saveRun.error()"
+              (revert)="revert()"
+              (save)="save()"
+            >
+              @if (tab() === 'panel') {
+                <button
+                  type="button"
+                  [disabled]="following()"
+                  title="The panel shows the full sheet's layout again"
+                  (click)="followFullSheet()"
+                >
+                  Follow the full sheet
+                </button>
+              } @else {
+                <button
+                  type="button"
+                  [disabled]="isDefault()"
+                  title="The sections one below the other, as wide as the sheet"
+                  (click)="useDefault()"
+                >
+                  Default layout
+                </button>
+              }
+            </app-save-bar>
           </div>
-          <app-save-bar
-            [dirty]="dirty()"
-            [saving]="saveRun.saving()"
-            [saved]="saveRun.saved()"
-            [error]="saveRun.error()"
-            (revert)="revert()"
-            (save)="save()"
-          >
-            @if (tab() === 'panel') {
-              <button
-                type="button"
-                [disabled]="following()"
-                title="The panel shows the full sheet's layout again"
-                (click)="followFullSheet()"
-              >
-                Follow the full sheet
-              </button>
-            } @else {
-              <button
-                type="button"
-                [disabled]="isDefault()"
-                title="The sections one below the other, as wide as the sheet"
-                (click)="useDefault()"
-              >
-                Default layout
-              </button>
-            }
-          </app-save-bar>
         </section>
 
         <aside class="pane right" aria-labelledby="properties-heading">
@@ -515,13 +515,19 @@ interface Resize {
       gap: var(--space-sm);
       min-width: 0;
     }
-    .tabs {
+    .tab-row {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       gap: var(--space-xs) var(--space-sm);
       border-bottom: 1px solid var(--border);
       padding-bottom: var(--space-xs);
+    }
+    .tab-content {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-sm);
+      min-width: 0;
     }
     .layout-actions {
       display: flex;
@@ -535,21 +541,6 @@ interface Resize {
       align-items: center;
       gap: var(--space-xs);
     }
-    .tab {
-      border: none;
-      background: none;
-      color: var(--muted);
-      font-weight: 600;
-      padding: var(--space-2xs) var(--space-sm);
-      border-bottom: 2px solid transparent;
-    }
-    .tab.active {
-      color: var(--text);
-      border-bottom-color: var(--accent);
-    }
-    .tabs .spacer {
-      flex: 1;
-    }
     .toolbar {
       display: flex;
       flex-wrap: wrap;
@@ -562,7 +553,7 @@ interface Resize {
       align-items: center;
       gap: var(--space-xs);
     }
-    .tabs .preview {
+    .tab-row .preview {
       display: flex;
       align-items: center;
       gap: var(--space-xs);
@@ -570,7 +561,7 @@ interface Resize {
     }
     /* Only as wide as the longest name needs, up to a limit; the header and the tab row keep their room. */
     .layout-actions select,
-    .tabs .preview select {
+    .tab-row .preview select {
       width: auto;
       max-width: 13rem;
     }
@@ -764,10 +755,10 @@ export class SheetDesignerPage implements HasUnsavedChanges {
   );
   /** Which layout is designed: the full sheet's, in the sheet window, or the Sheet panel's. */
   protected readonly tab = signal<DesignTab>('full');
-  protected readonly tabs: { value: DesignTab; label: string; title: string }[] = [
-    { value: 'full', label: 'Full sheet', title: 'The sheet window, where sheets are also edited' },
+  protected readonly tabs: TabItem<DesignTab>[] = [
+    { id: 'full', label: 'Full sheet', title: 'The sheet window, where sheets are also edited' },
     {
-      value: 'panel',
+      id: 'panel',
       label: 'Panel',
       title: 'The Sheet section on the left of the board, for play',
     },

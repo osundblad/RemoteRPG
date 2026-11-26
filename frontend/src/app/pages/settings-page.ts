@@ -1,4 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
+import { TabPanel, Tabs } from '../ui/tabs';
 import { Component, computed, effect, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ColorPicker } from '../board/color-picker';
@@ -25,7 +26,6 @@ import { Icon } from '../ui/icon';
 import { PageHeader } from '../ui/page-header';
 import { InfoTip } from '../ui/info-tip';
 import { SECTION_HEADING_STYLES } from './page-styles';
-import { tabKeyTarget } from './tab-keys';
 
 export type SettingsTab = 'shortcuts' | 'draw' | 'maps' | 'tokens' | 'misc';
 
@@ -118,7 +118,17 @@ const ERASE_COLORS: readonly {
  */
 @Component({
   selector: 'app-settings-page',
-  imports: [PageHeader, InfoTip, ColorPicker, Icon, NgTemplateOutlet, PaletteEditor, RouterLink],
+  imports: [
+    TabPanel,
+    Tabs,
+    PageHeader,
+    InfoTip,
+    ColorPicker,
+    Icon,
+    NgTemplateOutlet,
+    PaletteEditor,
+    RouterLink,
+  ],
   host: { '(document:keydown.escape)': 'cancelRebind()' },
   template: `
     <main class="page">
@@ -130,30 +140,15 @@ const ERASE_COLORS: readonly {
         </p>
       }
 
-      <div class="tabs" role="tablist" aria-label="Settings">
-        @for (t of tabs(); track t.id) {
-          <button
-            type="button"
-            role="tab"
-            [id]="'settings-tab-' + t.id"
-            [attr.aria-selected]="tab() === t.id"
-            [attr.aria-controls]="'settings-panel-' + t.id"
-            [tabindex]="tab() === t.id ? 0 : -1"
-            [class.active]="tab() === t.id"
-            (click)="tab.set(t.id)"
-            (keydown)="onTabKey($event)"
-          >
-            {{ t.label }}
-          </button>
-        }
-      </div>
+      <app-tabs
+        label="Settings"
+        idPrefix="settings"
+        [tabs]="tabs()"
+        [selected]="tab()"
+        (chosen)="tab.set($event)"
+      />
 
-      <div
-        class="panel"
-        role="tabpanel"
-        [id]="'settings-panel-' + tab()"
-        [attr.aria-labelledby]="'settings-tab-' + tab()"
-      >
+      <div class="panel" appTabPanel="settings" [tab]="tab()">
         <ng-template #palette let-id>
           @let p = palettes[asPalette(id)];
           <section>
@@ -484,19 +479,6 @@ export class SettingsPage {
 
   protected keyLabel(key: string): string {
     return keyLabel(key);
-  }
-
-  /** Arrow keys, Home and End move between the tabs, as in any tab list. */
-  protected onTabKey(event: KeyboardEvent): void {
-    const tabs = this.tabs();
-    const next = tabKeyTarget(
-      event,
-      tabs.findIndex((t) => t.id === this.tab()),
-      tabs.length,
-    );
-    if (next !== null) {
-      this.tab.set(tabs[next].id);
-    }
   }
 
   /** Escape anywhere stops waiting for a new shortcut key. */

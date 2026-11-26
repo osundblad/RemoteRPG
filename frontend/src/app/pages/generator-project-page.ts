@@ -1,4 +1,5 @@
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { TabPanel, Tabs } from '../ui/tabs';
 import { downloadBlob, downloadText, safeFileName } from '../core/download';
 import { ActivatedRoute } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
@@ -34,7 +35,6 @@ import { GeneratorTableEditor } from './generator-table-editor';
 import { GeneratorTableRawEditor } from './generator-table-raw-editor';
 import { GeneratorUpload } from './generator-upload';
 import { SECTION_HEADING_STYLES } from './page-styles';
-import { tabKeyTarget } from './tab-keys';
 import { valueOf } from '../ui/dom-events';
 
 type TableTab = 'design' | 'raw';
@@ -59,6 +59,8 @@ const NOTICE_MS = 2500;
   selector: 'app-generator-project-page',
   providers: [UnsavedDrafts],
   imports: [
+    TabPanel,
+    Tabs,
     ConfirmDialog,
     GeneratorFormEditor,
     GeneratorProjectHeader,
@@ -188,25 +190,14 @@ const NOTICE_MS = 2500;
       >
         @if (draft() || formDraft() !== null) {
           @if (draft()) {
-            <div class="tabs" role="tablist" aria-label="Table view">
-              @for (t of tableTabs; track t.id) {
-                <button
-                  type="button"
-                  role="tab"
-                  [id]="'table-tab-' + t.id"
-                  [attr.aria-selected]="tableTab() === t.id"
-                  aria-controls="table-panel"
-                  [tabindex]="tableTab() === t.id ? 0 : -1"
-                  [class.active]="tableTab() === t.id"
-                  [disabled]="t.id === 'design' && !!rawError()"
-                  [title]="t.id === 'design' && rawError() ? 'Fix the JSON first' : ''"
-                  (click)="setTableTab(t.id)"
-                  (keydown)="onTableTabKey($event)"
-                >
-                  {{ t.label }}
-                </button>
-              }
-            </div>
+            <app-tabs
+              class="table-tabs"
+              label="Table view"
+              idPrefix="table"
+              [tabs]="tableTabs()"
+              [selected]="tableTab()"
+              (chosen)="setTableTab($event)"
+            />
           }
           <div class="editor-actions">
             @if (formOpen() && mine()) {
@@ -279,12 +270,7 @@ const NOTICE_MS = 2500;
             </ul>
           }
           @if (draft(); as table) {
-            <div
-              class="tab-panel"
-              role="tabpanel"
-              id="table-panel"
-              [attr.aria-labelledby]="'table-tab-' + tableTab()"
-            >
+            <div class="tab-panel" appTabPanel="table" [tab]="tableTab()">
               @if (tableTab() === 'design') {
                 <app-generator-table-editor
                   [table]="table"
@@ -488,7 +474,7 @@ const NOTICE_MS = 2500;
       }
       .editor-actions,
       .save-error,
-      .tabs,
+      .table-tabs,
       ul.warnings {
         margin: 0 0 0.8rem;
       }
@@ -555,7 +541,14 @@ export class GeneratorProjectPage implements OnInit, HasUnsavedChanges {
     }
     return this.savedForm()?.warnings ?? this.saved()?.warnings ?? [];
   });
-  protected readonly tableTabs = TABLE_TABS;
+  /** Design is not to be chosen while the JSON is broken, as there is no table to design. */
+  protected readonly tableTabs = computed(() =>
+    TABLE_TABS.map((t) =>
+      t.id === 'design' && this.rawError()
+        ? { ...t, disabled: true, title: 'Fix the JSON first' }
+        : t,
+    ),
+  );
   protected readonly tableTab = signal<TableTab>('design');
   /** The Raw tab's text; while it is valid, {@code draft} is the table it holds. */
   protected readonly rawText = signal('');
@@ -668,21 +661,6 @@ export class GeneratorProjectPage implements OnInit, HasUnsavedChanges {
     }
     this.tableTab.set(tab);
     this.syncRaw();
-  }
-
-  /**
-   * Arrow keys, Home and End move between the tabs, as in any tab list; not to Design while the JSON is broken, as
-   * clicking it does not either.
-   */
-  protected onTableTabKey(event: KeyboardEvent): void {
-    const next = tabKeyTarget(
-      event,
-      TABLE_TABS.findIndex((t) => t.id === this.tableTab()),
-      TABLE_TABS.length,
-    );
-    if (next !== null) {
-      this.setTableTab(TABLE_TABS[next].id);
-    }
   }
 
   /** The raw text as typed; the draft follows it whenever it holds a table. */
