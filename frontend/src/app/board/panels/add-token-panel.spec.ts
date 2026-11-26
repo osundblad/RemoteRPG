@@ -184,7 +184,8 @@ describe('AddTokenPanel', () => {
     );
     expect(labels.slice(0, 3)).toEqual(['Name', 'Controlled', 'Description']);
     const order = [...root.querySelectorAll('app-image-color-selector, .sheet-row, .actions')].map(
-      (e) => e.className || e.tagName.toLowerCase(),
+      // The buttons' own class, not the one that keeps them in sight.
+      (e) => [...e.classList].find((c) => c !== 'sticky-actions') ?? e.tagName.toLowerCase(),
     );
     expect(order).toEqual(['app-image-color-selector', 'sheet-row', 'actions']);
   });

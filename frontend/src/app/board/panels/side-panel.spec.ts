@@ -537,6 +537,23 @@ describe('SidePanel descriptions', () => {
     fixture.detectChanges();
     expect(root.querySelector('app-object-panel legend')?.textContent?.trim()).toBe('Chest');
   });
+
+  it("folds a pinned Dice while a PC's or an object's editor is open", () => {
+    localStorage.setItem('rrpg.dicePinned', 'true');
+    const { fixture, root, click } = withMap('GM');
+    const diceFolded = () => root.querySelector('.content.dock')!.classList.contains('folded');
+
+    click('Edit Pip');
+    expect(diceFolded()).toBe(true);
+    click('Edit Pip');
+    expect(diceFolded()).toBe(false);
+
+    clickStrip(fixture, root, section_Objects);
+    click('Edit Chest');
+    expect(diceFolded()).toBe(true);
+    click('Edit Chest');
+    expect(diceFolded()).toBe(false);
+  });
 });
 
 describe('SidePanel new rolls', () => {
@@ -700,6 +717,42 @@ describe('SidePanel pinned Dice', () => {
     fixture.detectChanges();
     fixture.detectChanges();
     expect(diceIcon(root).querySelector('.badge')).toBeNull();
+  });
+
+  /** Whether the pinned Dice is folded to its dice field and buttons, under a form. */
+  const folded = (root: HTMLElement) => ({
+    dock: dock(root)!.classList.contains('folded'),
+    dice: root.querySelector('.content.dock app-dice-panel')!.classList.contains('folded'),
+  });
+
+  it('folds to its dice field and buttons while the new PC/NPC form is open above it', () => {
+    localStorage.setItem('rrpg.dicePinned', 'true');
+    const { fixture, root } = setup('GM');
+    expect(folded(root)).toEqual({ dock: false, dice: false });
+
+    press(fixture, root.querySelector<HTMLButtonElement>('button[aria-label="New PC"]')!);
+    expect(folded(root)).toEqual({ dock: true, dice: true });
+
+    const cancel = [...root.querySelectorAll<HTMLButtonElement>('app-add-token-panel button')].find(
+      (b) => b.textContent?.trim() === 'Cancel',
+    )!;
+    press(fixture, cancel);
+    expect(folded(root)).toEqual({ dock: false, dice: false });
+  });
+
+  it('folds while the new object form is open, which closes with its section', () => {
+    localStorage.setItem('rrpg.dicePinned', 'true');
+    const { fixture, root } = setup('GM');
+    clickStrip(fixture, root, section_Objects);
+    press(fixture, root.querySelector<HTMLButtonElement>('button[aria-label="New object"]')!);
+    expect(root.querySelector('app-new-object-form fieldset')).not.toBeNull();
+    expect(folded(root)).toEqual({ dock: true, dice: true });
+
+    clickStrip(fixture, root, section_Rules);
+    expect(folded(root)).toEqual({ dock: false, dice: false });
+    clickStrip(fixture, root, section_Objects);
+    expect(root.querySelector('app-new-object-form fieldset')).toBeNull();
+    expect(folded(root)).toEqual({ dock: false, dice: false });
   });
 });
 

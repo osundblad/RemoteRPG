@@ -6,6 +6,7 @@ import { BoardActions } from '../../../pages/board/board-actions';
 import { ImageColorSelector } from '../../image-color-selector';
 import { OBJECT_COLOR_TITLE } from './object-editor';
 import { ObjectShapeFields } from './object-shape-fields';
+import { StickyActions } from '../../../ui/sticky-actions';
 import { valueOf } from '../../../ui/dom-events';
 
 /** What the add-object form produces; the page uploads the picture if needed and places the object. */
@@ -31,7 +32,7 @@ export interface NewObject {
  */
 @Component({
   selector: 'app-new-object-form',
-  imports: [ImageColorSelector, ObjectShapeFields],
+  imports: [ImageColorSelector, ObjectShapeFields, StickyActions],
   template: `
     @if (open()) {
       <fieldset>
@@ -75,7 +76,9 @@ export interface NewObject {
           ></textarea>
         </label>
         <p class="hint">New objects are hidden from the players until you reveal them.</p>
-        <button type="button" [disabled]="!canAdd()" (click)="submit()">Add to board</button>
+        <div class="actions" appStickyActions>
+          <button type="button" [disabled]="!canAdd()" (click)="submit()">Add to board</button>
+        </div>
       </fieldset>
     }
   `,
@@ -87,6 +90,12 @@ export interface NewObject {
     legend {
       max-width: 100%;
       font-weight: 600;
+    }
+    .actions {
+      display: flex;
+    }
+    .actions button {
+      flex: 1;
     }
   `,
 })

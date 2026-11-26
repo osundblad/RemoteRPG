@@ -23,6 +23,7 @@ import { SettingsService } from '../../core/settings.service';
 import { BoardActions } from '../../pages/board/board-actions';
 import { ImageColorSelector } from '../image-color-selector';
 import { InfoTip } from '../../ui/info-tip';
+import { StickyActions } from '../../ui/sticky-actions';
 import { checkedOf, valueOf } from '../../ui/dom-events';
 
 /**
@@ -43,7 +44,7 @@ export interface NewTokenStart {
  */
 @Component({
   selector: 'app-add-token-panel',
-  imports: [ImageColorSelector, InfoTip],
+  imports: [ImageColorSelector, InfoTip, StickyActions],
   template: `
     @if (copying()) {
       <fieldset class="import">
@@ -177,7 +178,7 @@ export interface NewTokenStart {
             />
           </div>
         }
-        <div class="actions">
+        <div class="actions" appStickyActions>
           <button type="button" (click)="cancelled.emit()">Cancel</button>
           <button type="button" class="primary" [disabled]="!canSubmit()" (click)="submit()">
             Add to board

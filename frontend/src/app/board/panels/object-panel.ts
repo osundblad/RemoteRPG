@@ -5,6 +5,7 @@ import {
   ElementRef,
   inject,
   input,
+  model,
   output,
   signal,
   untracked,
@@ -388,8 +389,8 @@ export class ObjectPanel {
 
   /** An object rolled on a table, to fill the form for a new one in with. */
   protected readonly start = signal<ObjectDraft | null>(null);
-  /** The form for placing a new object is open. */
-  protected readonly adding = signal(false);
+  /** The form for placing a new object is open; the side panel folds a pinned Dice away below it. */
+  readonly adding = model(false);
 
   protected onImport(event: Event): void {
     const input = event.target as HTMLInputElement;

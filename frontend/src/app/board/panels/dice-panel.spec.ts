@@ -176,6 +176,23 @@ describe('DicePanel', () => {
       expect(shown()).toEqual(['2d6+1', 'd6']);
     });
 
+    it('folds to its dice field and buttons, and shows the newest roll again when unfolded', () => {
+      const { fixture, el } = setup([roll()]);
+      fixture.componentRef.setInput('folded', true);
+      fixture.detectChanges();
+      expect(el.classList).toContain('folded');
+      expect(el.querySelector('input[aria-label="Dice"]')).not.toBeNull(); // rolling still works
+      fixture.componentRef.setInput('rolls', [roll(), roll({ id: 'r2', notation: 'd8' })]);
+      fixture.detectChanges();
+      calls = [];
+
+      fixture.componentRef.setInput('folded', false);
+      fixture.detectChanges();
+
+      expect(el.classList).not.toContain('folded');
+      expect(shown()).toEqual(['d8']);
+    });
+
     it("shows others' new rolls only while at the end of the log", () => {
       const { fixture, el } = setup([roll()]);
       const log = el.querySelector<HTMLElement>('.log')!;

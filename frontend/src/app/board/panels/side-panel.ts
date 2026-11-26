@@ -96,6 +96,7 @@ import { TokenList } from './token-list';
                     [selected]="selectedObject()"
                     [readOnly]="!isGm()"
                     [editingId]="editingId()"
+                    [(adding)]="addingObject"
                     (editRequested)="edit($event.id, () => actions.selectObject($event.id))"
                     (done)="editingId.set(null)"
                   />
@@ -170,12 +171,14 @@ import { TokenList } from './token-list';
             </div>
           }
           @if (dock.pinned()) {
-            <div class="content dock" role="region" aria-label="Dice">
+            <div class="content dock" [class.folded]="formOpen()" role="region" aria-label="Dice">
               <div class="head">
                 <h2 class="title">Dice</h2>
                 <ng-container *ngTemplateOutlet="pinButton" />
               </div>
-              <ng-container *ngTemplateOutlet="dice; context: { compact: !!dock.shown() }" />
+              <ng-container
+                *ngTemplateOutlet="dice; context: { compact: !!dock.shown(), folded: formOpen() }"
+              />
             </div>
           }
           <!-- The page's resize handle, on the column's inner edge. -->
@@ -194,9 +197,10 @@ import { TokenList } from './token-list';
       />
     }
 
-    <ng-template #dice let-compact="compact">
+    <ng-template #dice let-compact="compact" let-folded="folded">
       <app-dice-panel
         [compact]="!!compact"
+        [folded]="!!folded"
         [rolls]="rolls()"
         [selfId]="me()?.participantId ?? null"
         [isGm]="isGm()"
@@ -270,6 +274,10 @@ import { TokenList } from './token-list';
       border-top: 1px solid var(--border);
     }
     /* Alone in the column: the page's resize handle beside it is no div. */
+    /* Folded under a form being filled in: as tall as the dice field and buttons. */
+    .dock.folded {
+      height: auto;
+    }
     .dock:only-of-type {
       flex: 1 1 auto;
       height: auto;
@@ -432,6 +440,30 @@ export class SidePanel {
 
   /** The token or object whose editor is open, from its edit button; selecting something else closes it. */
   protected readonly editingId = signal<string | null>(null);
+  /** The Objects section's form for a new object is open. */
+  protected readonly addingObject = signal(false);
+
+  /**
+   * A form is open in the section shown: a new PC/NPC or object, or the editor of one. A pinned Dice below folds to its
+   * dice field and buttons meanwhile, so the form has the room.
+   */
+  protected readonly formOpen = computed(() => {
+    switch (this.dock.shown()) {
+      case 'Tokens': {
+        const selected = this.selectedToken();
+        return selected
+          ? this.editingId() === selected.id && this.canEditSelected()
+          : this.newTypes().length > 0 && !!this.newTokenStart();
+      }
+      case 'Objects':
+        return (
+          this.addingObject() ||
+          (this.editingId() !== null && this.editingId() === this.selectedObject()?.id)
+        );
+      default:
+        return false;
+    }
+  });
 
   private readonly selectedTokenId = computed(() => this.selectedToken()?.id ?? null);
   private readonly selectedObjectId = computed(() => this.selectedObject()?.id ?? null);
@@ -458,6 +490,12 @@ export class SidePanel {
         });
       } else if (pending.hasObject()) {
         untracked(() => this.dock.show('Objects')); // the panel there takes it
+      }
+    });
+    // The object form closes with its section, as it did when the section's panel was made anew.
+    effect(() => {
+      if (this.dock.shown() !== 'Objects') {
+        untracked(() => this.addingObject.set(false));
       }
     });
     // Selecting a token closes the token form, so clearing the selection later does not bring it back.

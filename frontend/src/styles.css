@@ -213,6 +213,22 @@ button.link {
   margin: 0;
 }
 
+/*
+ * A form's buttons that stay in sight at the bottom of the panel it scrolls in (see StickyActions), on the panel's
+ * color so the fields pass under them; shadowed while the form goes on below. They stick at the panel's bottom edge,
+ * over its padding (--sticky-inset, the side panels' by default), and a pixel past it, which tells that they stick.
+ */
+.sticky-actions {
+  position: sticky;
+  bottom: calc(-1px - var(--sticky-inset, var(--space-md)));
+  z-index: 1;
+  padding-block: var(--space-sm);
+  background: var(--panel);
+}
+.sticky-actions.stuck {
+  box-shadow: 0 -10px 10px -8px #000c;
+}
+
 button.active {
   background: var(--accent-fill);
   color: #fff;

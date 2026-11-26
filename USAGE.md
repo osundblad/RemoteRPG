@@ -80,7 +80,10 @@ closed), the top bar's buttons show only their icons, and turning the device fit
 the new rolls until you show it.
 
 Dice is pinned at first, to keep the rolls in view all the time: it stays at the bottom of the right panel, under
-whichever section you pick (alone, it fills the panel), and its icon stays lit. Clicking the Dice
+whichever section you pick (alone, it fills the panel), and its icon stays lit. While a form is open above it (a new
+PC, NPC or object, or the editor of one) it folds to the dice field and buttons, so the form has the room; the log and
+the options come back when the form closes. A long form keeps its **Add to board** and **Cancel** buttons in sight at
+the bottom of the panel, with a shadow over the fields while there is more of the form below them. Clicking the Dice
 icon then hides the section shown above it, leaving Dice alone in the panel, and puts the cursor in the dice field.
 Press **Unpin** to make Dice a section like the others. The pin is
 remembered in your browser.

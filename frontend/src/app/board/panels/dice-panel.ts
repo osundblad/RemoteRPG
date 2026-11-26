@@ -6,6 +6,7 @@ import {
   inject,
   input,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { Roll, RolledPart, RolledTerm } from '../../core/models';
@@ -30,6 +31,7 @@ export const QUICK_DICE: readonly number[] = [4, 6, 8, 10, 12, 20, 100];
   imports: [Icon, DescriptionTip, TableRoller],
   host: {
     '[class.compact]': 'compact()',
+    '[class.folded]': 'folded()',
     '(document:keydown)': 'onKeydown($event)',
     '(document:keyup)': 'onKeyup($event)',
     '(window:blur)': 'onBlur()',
@@ -188,6 +190,18 @@ export const QUICK_DICE: readonly number[] = [4, 6, 8, 10, 12, 20, 100];
       flex-direction: column;
       gap: var(--space-xs);
     }
+    /*
+     * Folded under a form: only the dice field and buttons, so the form above gets the room; the log, the options and
+     * the random tables come back when it closes.
+     */
+    :host(.folded) {
+      flex: 0 0 auto;
+    }
+    :host(.folded) .log,
+    :host(.folded) .options,
+    :host(.folded) app-table-roller {
+      display: none;
+    }
     /* Pinned under another section, the log gives up room before the controls do. */
     :host(.compact) .log {
       min-height: 3rem;
@@ -310,6 +324,8 @@ export class DicePanel {
   readonly rolls = input.required<readonly Roll[]>();
   /** Pinned in a share of the column: the log may shrink to a few lines, so the controls keep their room. */
   readonly compact = input(false);
+  /** Pinned under a form being filled in: only the dice field and buttons, the rest hidden until it closes. */
+  readonly folded = input(false);
   /** The viewer's participant id, so their own rolls read "You". */
   readonly selfId = input<string | null>(null);
   readonly isGm = input(false);
@@ -357,8 +373,20 @@ export class DicePanel {
   private newestShown: string | null = null;
   /** Whether the log was scrolled to its end, measured when scrolled, before a new roll makes it longer. */
   private atEnd = true;
+  /** Whether the log was folded away at the last rendering. */
+  private wasFolded = false;
 
   constructor() {
+    // A hidden log loses its scroll position: unfolded, it shows the newest rolls, made while folded too.
+    afterRenderEffect(() => {
+      const folded = this.folded();
+      untracked(() => {
+        if (!folded && this.wasFolded) {
+          this.scrollToEnd();
+        }
+        this.wasFolded = folded;
+      });
+    });
     // A new roll scrolls into view: always the viewer's own, others' unless the viewer scrolled up to read older ones.
     afterRenderEffect(() => {
       const rolls = this.rolls();
