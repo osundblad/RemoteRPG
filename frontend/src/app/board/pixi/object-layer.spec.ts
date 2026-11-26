@@ -7,6 +7,7 @@ import type { Viewer } from './board-context';
 import {
   LAMP_MARK_LABEL,
   LOCK_BADGE_LABEL,
+  lockBadgeAlpha,
   ObjectEvents,
   ObjectLayer,
   SELECTION_LABEL,
@@ -132,6 +133,15 @@ describe('ObjectLayer', () => {
     board.view.applyView(0, 0, 2);
     objects.fitToZoom();
     expect(badge()!.scale.x).toBeCloseTo(0.5);
+    expect(badge()!.alpha).toBe(1);
+    // Zoomed out until it would be half a square across, it is gone; zoomed back in, it shows again.
+    board.view.applyView(0, 0, 0.5);
+    objects.fitToZoom();
+    expect(badge()!.visible).toBe(false);
+    board.view.applyView(0, 0, 1);
+    objects.fitToZoom();
+    expect(badge()!.visible).toBe(true);
+    expect(badge()!.alpha).toBeCloseTo(lockBadgeAlpha(1));
     container.emit('pointerout', press(0, 0));
     expect(badge()!.visible).toBe(false);
 
@@ -141,6 +151,21 @@ describe('ObjectLayer', () => {
     // Never on an object that is not locked.
     drawn(objects, 'table').emit('pointerover', press(0, 0));
     expect(drawn(objects, 'table').getChildByLabel(LOCK_BADGE_LABEL)).toBeNull();
+  });
+
+  it('fades the lock badge as the view zooms out, gone when it is half a square across', () => {
+    // The badge is 20 pixels across on screen, a square 70 board pixels.
+    const at = (across: number) => lockBadgeAlpha(20 / (70 * across));
+    expect(at(0.1)).toBe(1);
+    expect(at(0.25)).toBeCloseTo(1);
+    expect(at(0.375)).toBeCloseTo(0.5);
+    expect(at(0.5)).toBeCloseTo(0);
+    expect(at(0.8)).toBe(0);
+    // At the usual zoom, a little faded already.
+    expect(lockBadgeAlpha(1)).toBeGreaterThan(0.8);
+    expect(lockBadgeAlpha(1)).toBeLessThan(1);
+    // The further out, the fainter.
+    expect(lockBadgeAlpha(0.7)).toBeLessThan(lockBadgeAlpha(0.8));
   });
 
   it('shows players no lock badge', () => {

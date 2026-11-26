@@ -88,6 +88,22 @@ interface Follower {
 const LOCK_BADGE_RADIUS = 10;
 const LOCK_BADGE_COLOR = 0x303030;
 const LOCK_ICON_SIZE = 13;
+/**
+ * How large the badge is beside a square, zoomed out, when it starts to fade (opaque while smaller) and when it has
+ * faded away: a badge as large as half a square would hide the object it is on.
+ */
+const LOCK_BADGE_FADES_FROM = 0.25;
+const LOCK_BADGE_GONE_AT = 0.5;
+
+/**
+ * How opaque the lock badge is at a zoom of {@code scale}: fully while it is small beside a square, fading as the
+ * squares shrink round it, and gone once it is half a square across.
+ */
+export function lockBadgeAlpha(scale: number): number {
+  const across = (2 * LOCK_BADGE_RADIUS) / (GRID_SIZE * scale);
+  const t = (LOCK_BADGE_GONE_AT - across) / (LOCK_BADGE_GONE_AT - LOCK_BADGE_FADES_FROM);
+  return Math.min(1, Math.max(0, t));
+}
 /** The selection outline's label among the object's children. */
 export const SELECTION_LABEL = 'selection';
 /** The badge's label among the object's children. */
@@ -533,15 +549,15 @@ export class ObjectLayer {
     };
   }
 
-  /** The zoom changed: the lock badges keep their size on screen. */
+  /** The zoom changed: the lock badges keep their size on screen, fading as the squares shrink round them. */
   fitToZoom(): void {
     this.views.forEach((view) => this.syncBadge(view));
   }
 
   /**
    * Shows the GM the lock badge on a locked object's top right corner while it is hovered or selected, upright
-   * however the object is turned and the same size on screen at any zoom. Players are not shown it: to them a locked
-   * object is one they may not move.
+   * however the object is turned and the same size on screen at any zoom, fading out as the view zooms out (see
+   * {@link lockBadgeAlpha}). Players are not shown it: to them a locked object is one they may not move.
    */
   private syncBadge(view: ObjectView): void {
     const shown =
@@ -553,7 +569,9 @@ export class ObjectLayer {
       (view.overhead?.part ?? view.container).addChild(view.badge);
     }
     if (view.badge) {
-      view.badge.visible = shown;
+      const alpha = lockBadgeAlpha(this.board.view.scale);
+      view.badge.visible = shown && alpha > 0;
+      view.badge.alpha = alpha;
       view.badge.angle = -view.object.rotation;
       view.badge.scale.set(1 / this.board.view.scale);
     }
