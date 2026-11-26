@@ -1242,7 +1242,8 @@ pictures for maps: objects, tokens and backgrounds. Anyone signed in, with an ac
   used, with how many more there are. Type in **Find a label** to narrow the list (labels that start with what you
   type come first), then click one (or press Enter for the first). A chosen label's **×** takes it off the filter, and
   **Clear labels** shows all pictures again. The newest come first; **Show more** fetches the next
-  ones.
+  ones. When nothing matches, the library says what it looked for, and **Clear search and labels** shows all pictures
+  again; an empty library says so, and how to go on (an admin uploads, and in a campaign you can upload your own).
 - **Using a picture:** wherever you choose a picture in a campaign (an object in the Objects panel, a token's picture,
   a map's background), **Upload...** takes a file from your computer, the search field under it finds the pictures the
   campaign already has (type words of their name or folder), and **Library** opens the library; click a picture to use

@@ -19,6 +19,27 @@ import { LabelManager } from './label-manager';
 import { LabelPicker } from './label-picker';
 import { valueOf } from '../ui/dom-events';
 
+/** A list read out: "a", "a and b", "a, b and c". */
+function listed(words: readonly string[]): string {
+  return words.length < 2
+    ? (words[0] ?? '')
+    : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`;
+}
+
+/**
+ * What to say when a search of the library finds nothing: what was searched for, by name ({@code name}, trimmed) and by
+ * labels ({@code labels}, their names), so the reader sees which part of it to change.
+ */
+export function noMatch(name: string, labels: readonly string[]): string {
+  const withLabels = labels.length
+    ? `the label${labels.length > 1 ? 's' : ''} ${listed(labels)}`
+    : '';
+  if (name && withLabels) {
+    return `No pictures match “${name}” with ${withLabels}.`;
+  }
+  return name ? `No pictures match “${name}”.` : `No pictures have ${withLabels}.`;
+}
+
 /** How long typing in the name search waits before searching, in milliseconds. */
 const SEARCH_DELAY = 250;
 
@@ -166,8 +187,27 @@ const SEARCH_DELAY = 250;
           </div>
         </li>
       } @empty {
-        @if (!loading()) {
-          <li class="empty">No pictures match.</li>
+        <!-- Nothing passes the filter, or there is nothing at all: each says how to go on. -->
+        @if (!loading() && !error()) {
+          @if (noMatchText(); as text) {
+            <li class="empty">
+              {{ text }}
+              <button type="button" class="small" (click)="clearFilters()">
+                Clear search and labels
+              </button>
+            </li>
+          } @else if (editing()) {
+            <li class="empty">
+              The library has no pictures yet. <strong>Upload pictures</strong> above to start it;
+              the labels you choose first are given to them.
+            </li>
+          } @else if (pick()) {
+            <li class="empty">
+              The library has no pictures yet. Close this and upload a picture of your own instead.
+            </li>
+          } @else {
+            <li class="empty">The library has no pictures yet: an admin adds them.</li>
+          }
         }
       }
     </ul>
@@ -302,7 +342,13 @@ const SEARCH_DELAY = 250;
       min-width: 0;
     }
 
+    /* Across the whole grid, the button that clears the filter after the words. */
     .empty {
+      grid-column: 1 / -1;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-sm);
       color: var(--muted);
     }
     .more {
@@ -362,6 +408,22 @@ export class LibraryBrowser {
     }
     return !!label;
   };
+  /** The name and labels of the search shown, not of what is still being typed. */
+  private readonly searched = signal<{ name: string; labels: readonly string[] }>({
+    name: '',
+    labels: [],
+  });
+  /** What the search shown looked for, when it looked for something and found nothing; null for no filter. */
+  protected readonly noMatchText = computed(() => {
+    const { name, labels } = this.searched();
+    if (!name && !labels.length) {
+      return null;
+    }
+    const names = this.labels()
+      .filter((l) => labels.includes(l.id))
+      .map((l) => l.name);
+    return noMatch(name, names);
+  });
   private page = 0;
   /** Counts searches, so an answer to an older one is ignored. */
   private searches = 0;
@@ -406,6 +468,17 @@ export class LibraryBrowser {
     this.chosen.set(new Set());
   }
 
+  /** Shows the whole library again: no name, no labels. */
+  protected clearFilters(): void {
+    clearTimeout(this.timer);
+    this.name.set('');
+    if (this.chosen().size) {
+      this.clearLabels(); // which searches again
+    } else {
+      void this.search();
+    }
+  }
+
   /** The first page of what matches the name and labels now. */
   async search(): Promise<void> {
     this.page = 0;
@@ -419,13 +492,16 @@ export class LibraryBrowser {
 
   private async load(append: boolean): Promise<void> {
     const search = ++this.searches;
+    const name = this.name();
+    const labels = [...this.chosen()];
     this.loading.set(true);
     try {
-      const found = await firstValueFrom(
-        this.api.libraryImages(this.name(), [...this.chosen()], this.page),
-      );
+      const found = await firstValueFrom(this.api.libraryImages(name, labels, this.page));
       if (search !== this.searches) {
         return;
+      }
+      if (!append) {
+        this.searched.set({ name: name.trim(), labels });
       }
       this.images.set(append ? [...this.images(), ...found.images] : found.images);
       this.more.set(found.more);

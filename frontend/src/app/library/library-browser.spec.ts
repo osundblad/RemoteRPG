@@ -3,7 +3,7 @@ import { of, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiService } from '../core/api.service';
 import { LibraryImage, LibraryLabel } from '../core/models';
-import { LibraryBrowser } from './library-browser';
+import { LibraryBrowser, noMatch } from './library-browser';
 
 const LION: LibraryLabel = { id: 'l1', name: 'lion', count: 2 };
 const STATUE: LibraryLabel = { id: 'l2', name: 'statue', count: 1 };
@@ -19,14 +19,22 @@ const image = (id: string, name: string, labels: LibraryLabel[] = []): LibraryIm
 });
 
 function setup(
-  options: { canEdit?: boolean; pick?: boolean; more?: boolean; labels?: LibraryLabel[] } = {},
+  options: {
+    canEdit?: boolean;
+    pick?: boolean;
+    more?: boolean;
+    labels?: LibraryLabel[];
+    /** The library finds nothing, for any search. */
+    empty?: boolean;
+  } = {},
 ) {
   const api = {
     libraryLabels: vi.fn(() => of(options.labels ?? [LION, STATUE])),
     libraryImages: vi.fn((_name: string, _labels: readonly string[], page: number) =>
       of({
-        images:
-          page === 0
+        images: options.empty
+          ? []
+          : page === 0
             ? [image('a', 'Stone lion', [LION, STATUE]), image('b', 'Lion')]
             : [image('c', 'Old lion')],
         more: page === 0 && !!options.more,
@@ -116,6 +124,72 @@ describe('LibraryBrowser', () => {
     expect(el.querySelector('.card img')?.getAttribute('src')).toBe('/lib/a?size=256');
     expect([...el.querySelectorAll('.card')][0].querySelectorAll('.tag')).toHaveLength(2);
     expect(el.querySelector('input[name="libraryUpload"]')).toBeNull();
+  });
+
+  describe('finding nothing', () => {
+    const emptyText = (el: HTMLElement) =>
+      el.querySelector('.empty')?.textContent?.replace(/\s+/g, ' ').trim();
+
+    it('says what the search looked for, and clears the name and labels with one click', async () => {
+      const { el, api, settle, button } = setup({ empty: true });
+      await settle();
+      button('lion').click();
+      await settle();
+      const search = el.querySelector('input[name="libraryName"]') as HTMLInputElement;
+      search.value = ' stone ';
+      search.dispatchEvent(new Event('input'));
+      await vi.advanceTimersByTimeAsync(300);
+      await settle();
+      expect(emptyText(el)).toBe(
+        'No pictures match “stone” with the label lion. Clear search and labels',
+      );
+
+      button('Clear search and labels').click();
+      await settle();
+      expect(api.libraryImages).toHaveBeenLastCalledWith('', [], 0);
+      expect(search.value).toBe('');
+      expect(el.querySelector('button[aria-label="Stop filtering by lion"]')).toBeNull();
+      // Nothing at all now: the library itself is empty.
+      expect(emptyText(el)).toBe('The library has no pictures yet: an admin adds them.');
+    });
+
+    it('says what is still being typed only once it is searched for', async () => {
+      const { el, settle } = setup({ empty: true });
+      await settle();
+      const search = el.querySelector('input[name="libraryName"]') as HTMLInputElement;
+      search.value = 'sto';
+      search.dispatchEvent(new Event('input'));
+      await settle();
+      expect(emptyText(el)).toBe('The library has no pictures yet: an admin adds them.');
+    });
+
+    it.each([
+      [
+        { canEdit: true },
+        'The library has no pictures yet. Upload pictures above to start it; the labels you choose first are given to them.',
+      ],
+      [
+        { pick: true },
+        'The library has no pictures yet. Close this and upload a picture of your own instead.',
+      ],
+      [
+        { canEdit: true, pick: true },
+        'The library has no pictures yet. Close this and upload a picture of your own instead.',
+      ],
+    ])('tells how to go on when the library itself is empty (%o)', async (options, text) => {
+      const { el, settle } = setup({ ...options, empty: true });
+      await settle();
+      expect(emptyText(el)).toBe(text);
+      expect(el.querySelector('.empty button')).toBeNull(); // nothing to clear
+    });
+
+    it('says nothing of an empty library when it could not be loaded', async () => {
+      const { el, api, settle } = setup();
+      api.libraryImages.mockReturnValue(throwError(() => new Error('down')));
+      await settle();
+      expect(el.querySelector('.problem')?.textContent).toContain('Could not load the library');
+      expect(el.querySelector('.empty')).toBeNull();
+    });
   });
 
   it('cuts a long name short, with the whole name in its tooltip', async () => {
@@ -430,5 +504,16 @@ describe('LibraryBrowser', () => {
         'griffin',
       );
     });
+  });
+});
+
+describe('noMatch', () => {
+  it('names what was searched for: the name, the labels, or both', () => {
+    expect(noMatch('lion', [])).toBe('No pictures match “lion”.');
+    expect(noMatch('', ['statue'])).toBe('No pictures have the label statue.');
+    expect(noMatch('', ['statue', 'stone'])).toBe('No pictures have the labels statue and stone.');
+    expect(noMatch('lion', ['statue', 'stone', 'old'])).toBe(
+      'No pictures match “lion” with the labels statue, stone and old.',
+    );
   });
 });
