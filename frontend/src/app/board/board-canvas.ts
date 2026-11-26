@@ -27,6 +27,7 @@ import { Bounds } from './board-growth';
 import { PixiBoard, Tool, TOKEN_IMAGE_SIZE } from './pixi-board';
 import { WallPart } from './pixi/board-api';
 import { EraserTool } from './pixi/tools';
+import { Covered, UNCOVERED } from './pixi/view-maths';
 import { unexploredFog } from './fog-mask';
 import { PlacementAreas, PlacementKind } from './placement-areas';
 
@@ -136,9 +137,10 @@ const NO_FLOORS: readonly Floor[] = [];
       min-width: 0;
       position: relative;
     }
+    /* In the middle of the part of the board the panels leave in sight. */
     .empty {
       position: absolute;
-      inset: 0;
+      inset: 0 var(--cover-right, 0px) 0 var(--cover-left, 0px);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -190,6 +192,11 @@ export class BoardCanvas implements OnDestroy {
   readonly showStateTurns = input(true);
   /** The GM editing the map's placement areas: the areas to show and drag; null the rest of the time. */
   readonly placementAreas = input<PlacementAreas | null>(null);
+  /**
+   * How far the panels lie over the board from its left and right edges: the board is fitted and centred in the part
+   * they leave in sight, and the page's notices sit in the middle of it.
+   */
+  readonly covered = input<Covered>(UNCOVERED);
   /** A placement area moved or resized by the GM, in board pixels. */
   readonly placementAreaChanged = output<{ kind: PlacementKind; area: PlacementArea }>();
 
@@ -386,6 +393,13 @@ export class BoardCanvas implements OnDestroy {
     });
 
     effect(() => {
+      const covered = this.covered();
+      if (this.ready() && this.pixi) {
+        this.pixi.setCovered(covered);
+      }
+    });
+
+    effect(() => {
       const areas = this.placementAreas();
       if (this.ready() && this.pixi) {
         this.pixi.setPlacementAreas(areas);
@@ -400,7 +414,7 @@ export class BoardCanvas implements OnDestroy {
     return this.pixi?.viewCenter() ?? { x: 100, y: 100 };
   }
 
-  /** The part of the map in the window, in map coordinates; null before the board is drawn. */
+  /** The part of the map in sight between the panels, in map coordinates; null before the board is drawn. */
   viewRect(): { x: number; y: number; width: number; height: number } | null {
     return this.pixi?.viewRect() ?? null;
   }
@@ -409,7 +423,7 @@ export class BoardCanvas implements OnDestroy {
     this.pixi?.resetView();
   }
 
-  /** Pans so that the map point sits in the middle of the window, keeping the zoom. */
+  /** Pans so that the map point sits in the middle of the part in sight, keeping the zoom. */
   centerOn(x: number, y: number): void {
     const view = this.pixi?.getView();
     if (view) {
@@ -567,6 +581,8 @@ export class BoardCanvas implements OnDestroy {
       return;
     }
     this.pixi = pixi;
+    // Before the first map is fitted in the part in sight.
+    pixi.setCovered(this.covered());
     this.ready.set(true);
   }
 }

@@ -47,6 +47,7 @@ import {
   wallKindOfTool,
 } from './pixi/tools';
 import { Turnable, Turning } from './pixi/turning';
+import { Covered } from './pixi/view-maths';
 import { Viewport } from './pixi/viewport';
 import { WallLayer } from './pixi/wall-layer';
 import { RenderScheduler } from './render-scheduler';
@@ -219,7 +220,7 @@ export class PixiBoard {
     });
     this.turning = new Turning(board, this.tokens, this.objects);
     this.segments = new SegmentTool(board, this.preview);
-    this.pings = new PingLayer(app, this.view, this.renderScheduler, () => this.mapId);
+    this.pings = new PingLayer(this.view, this.renderScheduler, () => this.mapId);
     this.pingHold = new PingHold(board, (press) => this.pingFromHold(press));
     this.keys = new ModifierKeys(host, this.viewer, {
       shiftChanged: () => this.eraser.draw(),
@@ -409,12 +410,20 @@ export class PixiBoard {
     this.pings.show(mapId, x, y, color, name);
   }
 
-  /** Moves and zooms the view so that {@code (centerX, centerY)} sits at the centre of the window. */
+  /**
+   * Says how far the panels lie over the board from its left and right edges, so that what is centred or fitted from
+   * now on is so in the part they leave in sight. The map stays where it is.
+   */
+  setCovered(covered: Covered): void {
+    this.view.setCovered(covered);
+  }
+
+  /** Moves and zooms the view so that {@code (centerX, centerY)} sits at the centre of the part in sight. */
   applyView(centerX: number, centerY: number, scale: number): void {
     this.view.applyView(centerX, centerY, scale);
   }
 
-  /** Fits the whole board in the window. */
+  /** Fits the whole board in the part in sight. */
   resetView(): void {
     this.view.resetView();
   }

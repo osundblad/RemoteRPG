@@ -43,6 +43,52 @@ describe('Viewport', () => {
     expect(view.viewRect()).toEqual({ x: 150, y: 50, width: 400, height: 300 });
   });
 
+  describe('with panels lying over the sides of the canvas', () => {
+    /** The tools panel covers the 800-pixel canvas's first 150 pixels, the side panel its last 250: 400 left. */
+    function covered() {
+      const { view, world } = boardOfTwentyByFifteen();
+      view.setCovered({ left: 150, right: 250 });
+      return { view, world };
+    }
+
+    it('fits the whole board in the part they leave in sight', () => {
+      const { view } = covered();
+
+      view.resetView();
+
+      expect(view.scale).toBeCloseTo(Math.min(400 / 1400, 600 / 1050) * 0.95);
+      const centre = view.toScreen({ x: 700, y: 525 });
+      expect(centre.x).toBeCloseTo(150 + 400 / 2);
+      expect(centre.y).toBeCloseTo(300);
+    });
+
+    it('centres in the part in sight, says that is the view, and adds things there', () => {
+      const { view } = covered();
+
+      view.applyView(350, 200, 2);
+
+      const centre = view.toScreen({ x: 350, y: 200 });
+      expect(centre.x).toBeCloseTo(350);
+      expect(centre.y).toBeCloseTo(300);
+      expect(view.getView()).toMatchObject({ centerX: 350, centerY: 200, scale: 2 });
+      expect(view.viewCenter()).toEqual({ x: 350, y: 200 });
+      // 400 by 600 screen pixels in sight, at twice the size.
+      expect(view.viewRect()).toEqual({ x: 250, y: 50, width: 200, height: 300 });
+    });
+
+    it('leaves the map where it is when they open, close or change width', () => {
+      const { view, world } = covered();
+      view.applyView(350, 200, 2);
+      const before = world.position.clone();
+
+      view.setCovered({ left: 0, right: 400 });
+
+      expect(world.position).toEqual(before);
+      // The centre in sight moved 150 screen pixels to the left: 75 board pixels at twice the size.
+      expect(view.getView().centerX).toBeCloseTo(275);
+    });
+  });
+
   it('turns screen points into board points and back', () => {
     const { view } = boardOfTwentyByFifteen();
     view.applyView(700, 525, 0.5);

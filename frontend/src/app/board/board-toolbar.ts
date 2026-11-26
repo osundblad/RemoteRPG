@@ -532,6 +532,8 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
             }
           </div>
         }
+        <!-- The page's resize handle, on the column's inner edge. -->
+        <ng-content select="app-panel-resizer" />
       </div>
     }
 
@@ -641,15 +643,26 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
       background: var(--panel);
     }
 
+    /*
+     * The section lies over the board instead of narrowing it, so the map stays where it is as the panel opens,
+     * closes or is resized; it is as wide whichever section it shows.
+     */
+    :host {
+      position: relative;
+    }
     .column {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 100%;
+      z-index: var(--z-flyout);
       display: flex;
       flex-direction: column;
       width: var(--toolbar-width, 150px);
+      max-width: calc(100vw - 7rem);
       min-height: 0;
-    }
-
-    .column.sheet {
-      width: var(--sheet-width, 300px);
+      background: var(--panel);
+      box-shadow: var(--shadow-popover);
     }
 
     .content {
@@ -668,7 +681,8 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
       border-bottom: 1px solid var(--border);
     }
 
-    .dock:only-child {
+    /* Alone in the column: the page's resize handle beside it is no div. */
+    .dock:only-of-type {
       flex: 1 1 auto;
       border-bottom: none;
     }
@@ -684,26 +698,6 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
       display: inline-flex;
       align-items: center;
       gap: var(--space-xs);
-    }
-
-    /*
-     * On a narrow screen (a tablet held upright, a phone) the section lies over the board instead of narrowing it, so
-     * the board keeps the width; its icon hides it again.
-     */
-    @media (max-width: 900px) {
-      :host {
-        position: relative;
-      }
-      .column {
-        position: absolute;
-        top: 0;
-        bottom: 0;
-        left: 100%;
-        z-index: var(--z-flyout);
-        max-width: calc(100vw - 7rem);
-        background: var(--panel);
-        box-shadow: var(--shadow-popover);
-      }
     }
 
     .title {
@@ -908,8 +902,8 @@ export class BoardToolbar {
   ]);
   /**
    * Which section is shown, Play pinned at the top or not, the order of the icons, and whether the panel is put away.
-   * The sections are those the viewer has: Draw only while they may draw, Walls for the GM. The page reads it to size
-   * the column (Sheet is wider) and to keep one panel open on a narrow screen, and hides and unhides it.
+   * The sections are those the viewer has: Draw only while they may draw, Walls for the GM. The page reads it to know
+   * how much of the board the column covers and to keep one panel open on a narrow screen, and hides and unhides it.
    */
   readonly dock = new SectionDock<ToolSection>({
     names: SECTION_NAMES,

@@ -7,6 +7,8 @@ import {
   MIN_ZOOM,
   Placement,
   resizeShift,
+  UNCOVERED,
+  visibleArea,
   wheelView,
 } from './view-maths';
 
@@ -69,7 +71,7 @@ describe('view maths', () => {
       windowHeight: 750,
     };
 
-    it('keeps the map in place on the screen when a side panel opens or closes', () => {
+    it('keeps the map in place on the screen when the canvas moves, as the tab bar appears', () => {
       const shift = resizeShift(before, { ...before, left: 0, width: 1200 });
       expect(shift.dx).toBe(300);
       expect(shift.dy).toBeCloseTo(0);
@@ -83,17 +85,48 @@ describe('view maths', () => {
 
   describe('edgeArrow', () => {
     it('sits at the margin of the edge, on the way to the point, pointing at it', () => {
-      const arrow = edgeArrow({ x: 2000, y: 300 }, 800, 600, 26);
+      const arrow = edgeArrow({ x: 2000, y: 300 }, { x: 0, y: 0, width: 800, height: 600 }, 26);
       expect(arrow.x).toBeCloseTo(800 - 26);
       expect(arrow.y).toBeCloseTo(300);
       expect(arrow.angle).toBeCloseTo(0);
     });
 
     it('stops at whichever edge the line from the centre meets first', () => {
-      const arrow = edgeArrow({ x: 400, y: -1000 }, 800, 600, 26);
+      const arrow = edgeArrow({ x: 400, y: -1000 }, { x: 0, y: 0, width: 800, height: 600 }, 26);
       expect(arrow.x).toBeCloseTo(400);
       expect(arrow.y).toBeCloseTo(26);
       expect(arrow.angle).toBeCloseTo(-Math.PI / 2);
+    });
+
+    it('stays in a part of the canvas that does not start at its corner', () => {
+      const arrow = edgeArrow({ x: -500, y: 300 }, { x: 200, y: 0, width: 400, height: 600 }, 26);
+      expect(arrow.x).toBeCloseTo(200 + 26);
+      expect(arrow.y).toBeCloseTo(300);
+      expect(arrow.angle).toBeCloseTo(Math.PI);
+    });
+  });
+
+  describe('visibleArea', () => {
+    it('is the canvas between the panels lying over its sides', () => {
+      expect(visibleArea(1000, 600, { left: 150, right: 260 })).toEqual({
+        x: 150,
+        y: 0,
+        width: 590,
+        height: 600,
+      });
+    });
+
+    it('is the whole canvas when nothing lies over it', () => {
+      expect(visibleArea(1000, 600, UNCOVERED)).toEqual({ x: 0, y: 0, width: 1000, height: 600 });
+    });
+
+    it('is the whole canvas when the panels leave only a sliver of it', () => {
+      expect(visibleArea(500, 600, { left: 200, right: 250 })).toEqual({
+        x: 0,
+        y: 0,
+        width: 500,
+        height: 600,
+      });
     });
   });
 });

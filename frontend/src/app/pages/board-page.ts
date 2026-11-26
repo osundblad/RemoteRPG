@@ -181,7 +181,8 @@ interface SheetSource {
       [class.previewing]="store.viewAsPlayers()"
       [style.--toolbar-width.px]="layout.toolbarWidth()"
       [style.--side-panel-width.px]="layout.sidePanelWidth()"
-      [style.--sheet-width.px]="layout.sheetWidth()"
+      [style.--cover-left.px]="layout.coverLeft()"
+      [style.--cover-right.px]="layout.coverRight()"
     >
       <app-board-toolbar
         [isGm]="store.seesAsGm()"
@@ -211,18 +212,7 @@ interface SheetSource {
         (noteOpened)="notes()?.open($event)"
         (noteRevealChange)="notes()?.setRevealed($event.id, $event.revealed)"
         (noteDeleteRequested)="notes()?.delete($event)"
-      />
-
-      @if (layout.showingSheet()) {
-        <app-panel-resizer
-          side="left"
-          label="Resize the tools panel"
-          [(width)]="layout.sheetWidth"
-          [min]="layout.widths.sheet.min"
-          [max]="layout.widths.sheet.max"
-          [defaultWidth]="layout.widths.sheet.default"
-        />
-      } @else {
+      >
         <app-panel-resizer
           side="left"
           label="Resize the tools panel"
@@ -231,10 +221,11 @@ interface SheetSource {
           [max]="layout.widths.toolbar.max"
           [defaultWidth]="layout.widths.toolbar.default"
         />
-      }
+      </app-board-toolbar>
 
       <app-board-canvas
         [attr.title]="noteTooltip()"
+        [covered]="layout.covered()"
         [map]="preview.canvasMap()"
         [loading]="!store.board()"
         [settings]="canvasSettings()"
@@ -328,15 +319,6 @@ interface SheetSource {
         }
       </app-board-canvas>
 
-      <app-panel-resizer
-        side="right"
-        label="Resize the side panel"
-        [(width)]="layout.sidePanelWidth"
-        [min]="layout.widths.sidePanel.min"
-        [max]="layout.widths.sidePanel.max"
-        [defaultWidth]="layout.widths.sidePanel.default"
-      />
-
       <app-side-panel
         [board]="store.campaign()"
         [map]="preview.shownMap()"
@@ -347,7 +329,16 @@ interface SheetSource {
         [importable]="importableTokens()"
         [sheets]="store.sheets()"
         [rolls]="store.rolls()"
-      />
+      >
+        <app-panel-resizer
+          side="right"
+          label="Resize the side panel"
+          [(width)]="layout.sidePanelWidth"
+          [min]="layout.widths.sidePanel.min"
+          [max]="layout.widths.sidePanel.max"
+          [defaultWidth]="layout.widths.sidePanel.default"
+        />
+      </app-side-panel>
     </div>
 
     @if (menus.statesMenuToken(); as token) {
@@ -458,16 +449,21 @@ interface SheetSource {
       min-height: 0;
     }
 
-    /* A collapsed side panel or toolbar is a thin strip with nothing to resize. */
-    app-panel-resizer:has(+ app-side-panel.collapsed),
-    app-board-toolbar.collapsed + app-panel-resizer {
-      display: none;
+    /*
+     * The panels lie over the board (see their styles), each with its resize handle on its inner edge, over the board
+     * too; the page counts it in what they cover.
+     */
+    app-panel-resizer {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 5px;
     }
-    /* On a narrow screen the panels lie over the board (see their styles), so there is nothing to resize. */
-    @media (max-width: 900px) {
-      app-panel-resizer {
-        display: none;
-      }
+    app-board-toolbar app-panel-resizer {
+      left: 100%;
+    }
+    app-side-panel app-panel-resizer {
+      right: 100%;
     }
 
     .player-view {
@@ -485,7 +481,10 @@ interface SheetSource {
     .board-notices {
       position: absolute;
       bottom: var(--space-lg);
-      left: 50%;
+      /* In the middle of the part of the board the panels leave in sight. */
+      left: calc(
+        var(--cover-left, 0px) + (100% - var(--cover-left, 0px) - var(--cover-right, 0px)) / 2
+      );
       transform: translateX(-50%);
       z-index: var(--z-board-notice);
       display: flex;
@@ -609,7 +608,7 @@ export class BoardPage implements BoardView {
         // A PC/NPC selected whose sheet the viewer may see brings up its sheet, its one home, when the tools panel
         // shows nothing else of use (Play, or nothing below a pinned Play) and selecting is set to bring up what is
         // selected. Below a pinned Play, Move and the fog buttons stay in view above the sheet.
-        const section = this.layout.toolbarSection();
+        const section = this.toolbar()?.dock.shown() ?? null;
         const playOnly =
           section === 'Play' || (section === null && !!this.toolbar()?.dock.pinned());
         if (

@@ -17,6 +17,7 @@ function fakePixi() {
     setSelectedFloor: vi.fn(),
     setTool: vi.fn(),
     setPingOnHold: vi.fn(),
+    setCovered: vi.fn(),
     setEraseColors: vi.fn(),
     setPlacementAreas: vi.fn(),
     setRotateHeld: vi.fn(),
@@ -79,6 +80,18 @@ describe('BoardCanvas', () => {
     fixture.componentRef.setInput('pingOnHold', false);
     fixture.detectChanges();
     expect(pixi.setPingOnHold).toHaveBeenLastCalledWith(false);
+  });
+
+  it('tells the board how far the panels lie over it, before it is drawn and as they change', async () => {
+    const { fixture, pixi } = await render();
+    expect(pixi.setCovered).toHaveBeenCalledWith({ left: 0, right: 0 });
+    expect(pixi.setCovered.mock.invocationCallOrder[0]).toBeLessThan(
+      pixi.render.mock.invocationCallOrder[0],
+    );
+
+    fixture.componentRef.setInput('covered', { left: 155, right: 265 });
+    fixture.detectChanges();
+    expect(pixi.setCovered).toHaveBeenLastCalledWith({ left: 155, right: 265 });
   });
 
   it('hands the board the eraser colors, and again when the user changes them', async () => {

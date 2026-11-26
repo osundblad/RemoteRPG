@@ -46,7 +46,10 @@ export interface PcGiven {
     :host {
       position: absolute;
       top: var(--space-md);
-      left: 50%;
+      /* In the middle of the part of the board the panels leave in sight. */
+      left: calc(
+        var(--cover-left, 0px) + (100% - var(--cover-left, 0px) - var(--cover-right, 0px)) / 2
+      );
       transform: translateX(-50%);
       z-index: var(--z-board-notice);
       display: flex;

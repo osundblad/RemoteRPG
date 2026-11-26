@@ -20,6 +20,7 @@ import { SettingsService } from '../core/settings.service';
 import { BoardEvent, BoardSnapshot, SessionInfo } from '../core/models';
 import { setTabParticipant } from '../core/tab-login';
 import { BoardPage } from './board-page';
+import { PANEL_WIDTHS, RESIZER_WIDTH } from './board/panel-layout';
 
 /** Stands in for the board's Pixi canvas, which jsdom cannot draw, and records what the page asks of it. */
 @Component({
@@ -46,6 +47,7 @@ class FakeCanvas {
   readonly campaignStates = input<unknown>();
   readonly showStateTurns = input<unknown>();
   readonly placementAreas = input<unknown>();
+  readonly covered = input<{ left: number; right: number }>({ left: 0, right: 0 });
   readonly placementAreaChanged = output<unknown>();
   readonly tokenSelected = output<unknown>();
   readonly objectSelected = output<unknown>();
@@ -551,6 +553,33 @@ describe('BoardPage wiring', () => {
 
     expect(root.querySelector('.column.sheet')).not.toBeNull();
     expect(button('Sheet section').getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('tells the board how far the open panels lie over it, the same whichever tools section is shown', async () => {
+    const { fixture, root, canvas, button } = await setup();
+    if (button('Play section').getAttribute('aria-pressed') !== 'true') {
+      button('Play section').click();
+      fixture.detectChanges();
+    }
+    const left = PANEL_WIDTHS.toolbar.default + RESIZER_WIDTH;
+    expect(canvas.covered().left).toBe(left);
+
+    canvas.tokenSelected.emit('pip'); // brings up the sheet in the tools panel
+    TestBed.tick();
+    fixture.detectChanges();
+    expect(root.querySelector('.column.sheet')).not.toBeNull();
+    expect(canvas.covered().left).toBe(left);
+
+    // The panel's resize handle is on its edge, over the board; a wider panel covers more of it.
+    const resizer = root.querySelector<HTMLElement>('app-board-toolbar .column app-panel-resizer')!;
+    resizer.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+    fixture.detectChanges();
+    expect(canvas.covered().left).toBe(left + 16);
+
+    fixture.debugElement.query(By.directive(BoardToolbar)).componentInstance.dock.hide();
+    fixture.detectChanges();
+    expect(root.querySelector('app-board-toolbar .column')).toBeNull();
+    expect(canvas.covered().left).toBe(0);
   });
 
   it('leaves the tools panel on another section when a PC is selected', async () => {

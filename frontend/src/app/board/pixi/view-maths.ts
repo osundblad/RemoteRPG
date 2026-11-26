@@ -18,6 +18,38 @@ export interface WorldRect {
   height: number;
 }
 
+/** A rectangle of the canvas, in its pixels. */
+export interface ScreenRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** How far the panels lying over the board reach in from the canvas's left and right edges, in canvas pixels. */
+export interface Covered {
+  left: number;
+  right: number;
+}
+
+/** Nothing lies over the board. */
+export const UNCOVERED: Covered = { left: 0, right: 0 };
+
+/** The narrowest part of the canvas taken for the view; with less left between the panels, the whole canvas is. */
+const MIN_VISIBLE_WIDTH = 120;
+
+/**
+ * The part of a canvas of {@code width} by {@code height} that the panels leave in sight: what the view is fitted and
+ * centred in. When the panels leave no more than a sliver, the whole canvas is taken instead.
+ */
+export function visibleArea(width: number, height: number, covered: Covered): ScreenRect {
+  const left = Math.max(0, covered.left);
+  const visible = width - left - Math.max(0, covered.right);
+  return visible < MIN_VISIBLE_WIDTH
+    ? { x: 0, y: 0, width, height }
+    : { x: left, y: 0, width: visible, height };
+}
+
 /** Where the board's canvas sits on the page, how large it is, and how large the window is. */
 export interface Placement {
   left: number;
@@ -67,8 +99,8 @@ export function wheelView(view: View, px: number, py: number, deltaY: number): V
 }
 
 /**
- * How far the board's origin moves when the canvas changes size: when a side panel opens or closes, or the tab bar
- * appears, the map stays where it is on the screen; when the window changes size, the middle of the view stays put
+ * How far the board's origin moves when the canvas changes size: when the tab bar appears, the map stays where it is
+ * on the screen; when the window changes size, the middle of the view stays put
  * instead of the top left corner.
  */
 export function resizeShift(previous: Placement, now: Placement): { dx: number; dy: number } {
@@ -79,23 +111,22 @@ export function resizeShift(previous: Placement, now: Placement): { dx: number; 
 }
 
 /**
- * Where on a canvas of {@code width} by {@code height} the arrow to the screen point {@code s} outside it sits:
- * {@code margin} in from the edge, on the line from the centre towards the point, and the direction it points in
+ * Where in the part of the canvas in sight, {@code area}, the arrow to the screen point {@code s} outside it sits:
+ * {@code margin} in from its edge, on the line from its centre towards the point, and the direction it points in
  * (radians, clockwise from the right).
  */
 export function edgeArrow(
   s: Point2,
-  width: number,
-  height: number,
+  area: ScreenRect,
   margin: number,
 ): { x: number; y: number; angle: number } {
-  const cx = width / 2;
-  const cy = height / 2;
+  const cx = area.x + area.width / 2;
+  const cy = area.y + area.height / 2;
   const dx = s.x - cx;
   const dy = s.y - cy;
   const k = Math.min(
-    (cx - margin) / Math.max(Math.abs(dx), 1e-6),
-    (cy - margin) / Math.max(Math.abs(dy), 1e-6),
+    (area.width / 2 - margin) / Math.max(Math.abs(dx), 1e-6),
+    (area.height / 2 - margin) / Math.max(Math.abs(dy), 1e-6),
   );
   return { x: cx + dx * k, y: cy + dy * k, angle: Math.atan2(dy, dx) };
 }

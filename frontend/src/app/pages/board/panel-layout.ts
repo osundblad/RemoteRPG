@@ -14,16 +14,18 @@ import { isRecord, readJson, writeJson } from '../../core/storage';
 
 const PANEL_WIDTHS_KEY = 'rrpg.panelWidths';
 /**
- * The widths, in pixels, the tools panel (left, wider while it shows a sheet) and the side panel (right) start at and
- * may be dragged between.
+ * The widths, in pixels, the tools panel (left) and the side panel (right) start at and may be dragged between. Each
+ * keeps its width whichever section it shows, so switching sections never changes what of the board is covered.
  */
 export const PANEL_WIDTHS = {
-  toolbar: { default: 150, min: 120, max: 360 },
-  sheet: { default: 300, min: 220, max: 640 },
+  toolbar: { default: 150, min: 120, max: 640 },
   sidePanel: { default: 260, min: 200, max: 640 },
 } as const;
 
-/** Below this width the panels lie over the board (see their styles), so only one is open at a time. */
+/** The width of the handle on a panel's inner edge that resizes it, which lies over the board too. */
+export const RESIZER_WIDTH = 5;
+
+/** Below this width only one panel is open at a time, so that some board stays in sight. */
 const NARROW_SCREEN = '(max-width: 900px)';
 /** A phone: the board starts with both panels closed. */
 const PHONE_SCREEN = '(max-width: 640px)';
@@ -41,24 +43,31 @@ function matchesMedia(query: string): boolean {
 }
 
 /**
- * The board page's panels beside the board: the tools panel on the left and the side panel on the right. Their widths,
- * as dragged, are remembered across page loads; on a narrow screen, where they lie over the board, only one is open at
- * a time. Made by the board page, in its injection context, with its two panels.
+ * The board page's panels, which lie over the board's sides: the tools panel on the left and the side panel on the
+ * right. The board never changes size for them, so the map stays where it is as they open, close or are resized; what
+ * is centred or fitted is so in the part they leave in sight ({@link coverLeft}, {@link coverRight}). Their widths, as
+ * dragged, are remembered across page loads; on a narrow screen only one is open at a time. Made by the board page, in
+ * its injection context, with its two panels.
  */
 export class PanelLayout {
   readonly widths = PANEL_WIDTHS;
   /** The widths of the tools panel and the side panel, as dragged; remembered across page loads. */
   readonly toolbarWidth = signal(storedWidth('toolbar'));
   readonly sidePanelWidth = signal(storedWidth('sidePanel'));
-  readonly sheetWidth = signal(storedWidth('sheet'));
-  /** The section the tools panel shows; its resizer changes the sheet width while that is Sheet. */
-  readonly toolbarSection = computed(() => this.toolbar()?.dock.shown() ?? null);
-  readonly showingSheet = computed(() => this.toolbarSection() === 'Sheet');
 
   /** Whether each panel shows anything (a section, or its pinned one). */
   private readonly toolbarOpen = computed(() => this.toolbar()?.dock.open() ?? false);
   private readonly sideOpen = computed(() => this.sidePanel()?.dock.open() ?? false);
-  /** A narrow screen (a tablet held upright, a phone), where the panels lie over the board: one at a time. */
+  /** How far the open panels, with their resize handles, lie over the board from its left and right edges, in pixels. */
+  readonly coverLeft = computed(() =>
+    this.toolbarOpen() ? this.toolbarWidth() + RESIZER_WIDTH : 0,
+  );
+  readonly coverRight = computed(() =>
+    this.sideOpen() ? this.sidePanelWidth() + RESIZER_WIDTH : 0,
+  );
+  /** Both, for the board. */
+  readonly covered = computed(() => ({ left: this.coverLeft(), right: this.coverRight() }));
+  /** A narrow screen (a tablet held upright, a phone): one panel at a time. */
   private readonly narrow = signal(matchesMedia(NARROW_SCREEN));
 
   constructor(
@@ -69,15 +78,14 @@ export class PanelLayout {
     effect(() => {
       writeJson(PANEL_WIDTHS_KEY, {
         toolbar: this.toolbarWidth(),
-        sheet: this.sheetWidth(),
         sidePanel: this.sidePanelWidth(),
       });
     });
   }
 
   /**
-   * On a narrow screen, where the panels lie over the board, opening one closes the other, so some board stays in
-   * sight; a phone starts with both closed.
+   * On a narrow screen opening one panel closes the other, so some board stays in sight; a phone starts with both
+   * closed.
    */
   private followNarrowScreen(): void {
     const media = typeof matchMedia === 'function' ? matchMedia(NARROW_SCREEN) : null;
@@ -88,7 +96,7 @@ export class PanelLayout {
         this.toolbar()?.dock.unhide();
         this.sidePanel()?.dock.unhide();
       } else if (this.toolbarOpen() && this.sideOpen()) {
-        this.sidePanel()?.dock.hide(); // narrow now: one panel over the board at a time
+        this.sidePanel()?.dock.hide(); // narrow now: one panel at a time
       }
     };
     media?.addEventListener('change', changed);

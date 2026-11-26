@@ -62,14 +62,20 @@ left Play, Draw, Walls (GM), Notes and Sheet, on the right Rules (GM), Map (GM),
 Who is in the game is behind **People** in the top bar: the button says how many are connected (2/3: two of three),
 and opens a box with everybody in the game, each with a dot for their connection, and for the GM the invite link and
 join code above them. Escape or a click elsewhere closes it.
-Click an icon to show its section, and the shown section's icon again to hide the panel and give the board the room.
+Click an icon to show its section, and the shown section's icon again to hide the panel. The panels lie over the edges
+of the board, so the map stays where it is as they open, close or are resized: what they cover is still there, a pan
+away. **Fit view**, a double-click on a row of a list (which centres the board on it), the view the players follow and
+what is added in the middle of the view all count with the part of the board the open panels leave in sight. Drag a
+panel's inner edge to make it wider or narrower (or focus it and press the arrows; a double-click goes back to the
+start); each panel keeps its width whichever section it shows, Sheet too, and the widths are remembered in your
+browser.
 In Draw and Walls, a line under the tool buttons says how to use the tool you picked (hover a button for more); Draw's
 **Clear** buttons remove **Mine** (your drawings), **Players'** or **All** (GM) drawings of the shown map, and Notes
 has **Add note**. On every other page, **Board** at the top right takes you back to the board (or **Home** to the home
 page, on a page opened outside a campaign, such as the object generator from the home page).
 Drag an icon up or down to put the sections in the order you like, or focus it and press Alt+Up/Down. The order and the
-section shown are remembered in your browser. On a narrow screen (a tablet held upright, a phone) a section lies over
-the board instead of making it narrower, only one of the two panels is open at a time (a phone starts with both
+section shown are remembered in your browser. On a narrow screen (a tablet held upright, a phone) only one of the two
+panels is open at a time (a phone starts with both
 closed), the top bar's buttons show only their icons, and turning the device fits the board to the screen again. When others roll dice while the Dice section is hidden, its icon counts
 the new rolls until you show it.
 
@@ -82,7 +88,7 @@ remembered in your browser.
 **Play** on the left is pinned the same way, at the top: Move, Fit view and **Update FoW** stay in view above
 whichever left section you pick (a PC's sheet, say, which selecting a PC brings up below it), and clicking its icon
 hides that section again, leaving Play alone; **Unpin** by its
-heading makes it a section like the others. On a narrow screen, where a panel lies over the board, opening one panel
+heading makes it a section like the others. On a narrow screen opening one panel
 puts the other away, pinned sections too, until you click one of its icons (or the window gets wide again). Move's
 tooltip says how to zoom, pan and undo.
 

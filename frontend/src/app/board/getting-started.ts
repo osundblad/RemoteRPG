@@ -182,9 +182,11 @@ export function mapIsEmpty(map: MapState): boolean {
     </section>
   `,
   styles: `
+    /* Over the part of the board the panels leave in sight, until dragged. */
     :host {
       position: absolute;
-      inset: var(--space-lg);
+      inset: var(--space-lg) calc(var(--cover-right, 0px) + var(--space-lg)) var(--space-lg)
+        calc(var(--cover-left, 0px) + var(--space-lg));
       z-index: var(--z-board-overlay);
       display: flex;
       flex-direction: column;

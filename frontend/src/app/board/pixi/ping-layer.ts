@@ -1,4 +1,4 @@
-import { Application, Container, Graphics, Point, Text } from 'pixi.js';
+import { Container, Graphics, Point, Text } from 'pixi.js';
 import { parseColor } from '../geometry';
 import { PING_DURATION_MS, pingLook, prefersReducedMotion } from '../ping-look';
 import { RenderScheduler } from '../render-scheduler';
@@ -37,7 +37,6 @@ export class PingLayer {
    * @param mapId the map shown, whose pings are drawn
    */
   constructor(
-    private readonly app: Application,
     private readonly view: Viewport,
     private readonly scheduler: RenderScheduler,
     private readonly mapId: () => string | null,
@@ -110,7 +109,8 @@ export class PingLayer {
       return;
     }
     const now = performance.now();
-    const { width, height } = this.app.screen;
+    // The panels lie over the canvas's sides: a ping under one is out of sight too.
+    const area = this.view.visibleArea();
     const mapId = this.mapId();
     for (const ping of this.pings) {
       const age = now - ping.started;
@@ -125,7 +125,12 @@ export class PingLayer {
       const fade = look.fade;
       const s = this.view.toScreen(new Point(ping.x, ping.y));
       rings.clear();
-      if (s.x >= 0 && s.x <= width && s.y >= 0 && s.y <= height) {
+      if (
+        s.x >= area.x &&
+        s.x <= area.x + area.width &&
+        s.y >= area.y &&
+        s.y <= area.y + area.height
+      ) {
         for (const ring of look.rings) {
           rings.circle(s.x, s.y, ring.radius).stroke({ width: 3, color, alpha: ring.alpha });
         }
@@ -136,7 +141,7 @@ export class PingLayer {
         label.anchor.set(0.5, 0);
         label.position.set(s.x, s.y + 12);
       } else {
-        const { x: ax, y: ay, angle } = edgeArrow(s, width, height, PING_EDGE_MARGIN);
+        const { x: ax, y: ay, angle } = edgeArrow(s, area, PING_EDGE_MARGIN);
         const cos = Math.cos(angle);
         const sin = Math.sin(angle);
         rings

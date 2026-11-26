@@ -178,6 +178,8 @@ import { TokenList } from './token-list';
               <ng-container *ngTemplateOutlet="dice; context: { compact: !!dock.shown() }" />
             </div>
           }
+          <!-- The page's resize handle, on the column's inner edge. -->
+          <ng-content select="app-panel-resizer" />
         </div>
       }
       <app-section-strip
@@ -227,28 +229,27 @@ import { TokenList } from './token-list';
       min-height: 0;
       background: var(--panel);
     }
+    /*
+     * The section lies over the board instead of narrowing it, so the map stays where it is as the panel opens,
+     * closes or is resized.
+     */
+    :host {
+      position: relative;
+    }
     .column {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      right: 100%;
+      z-index: var(--z-flyout);
       display: flex;
       flex-direction: column;
       width: var(--side-panel-width, 260px);
+      max-width: calc(100vw - 7rem);
       min-height: 0;
-    }
-    /* On a narrow screen the panel lies over the board instead of narrowing it; its icon hides it again. */
-    @media (max-width: 900px) {
-      :host {
-        position: relative;
-      }
-      .column {
-        position: absolute;
-        top: 0;
-        bottom: 0;
-        right: 100%;
-        z-index: var(--z-flyout);
-        max-width: calc(100vw - 7rem);
-        background: var(--panel);
-        /* Cast to the left only, over the board it lies on. */
-        box-shadow: -6px 0 18px #0009;
-      }
+      background: var(--panel);
+      /* Cast to the left only, over the board it lies on. */
+      box-shadow: -6px 0 18px #0009;
     }
     .content {
       display: flex;
@@ -268,7 +269,8 @@ import { TokenList } from './token-list';
       height: clamp(14rem, 35%, 20rem);
       border-top: 1px solid var(--border);
     }
-    .dock:only-child {
+    /* Alone in the column: the page's resize handle beside it is no div. */
+    .dock:only-of-type {
       flex: 1 1 auto;
       height: auto;
       border-top: none;

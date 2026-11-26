@@ -75,6 +75,21 @@ async function boardOf(page: Page) {
 }
 
 /**
+ * The part of the board's canvas that the panels, lying over its sides, leave in sight: what the view is fitted and
+ * centred in (see view-maths.ts, visibleArea), and where clicks reach the board.
+ */
+async function visibleBoard(page: Page) {
+  const box = (await page.locator('.canvas canvas').boundingBox())!;
+  const cover = await page.locator('.body').evaluate((body) => {
+    const style = getComputedStyle(body);
+    const px = (name: string) => parseFloat(style.getPropertyValue(name)) || 0;
+    return { left: px('--cover-left'), right: px('--cover-right') };
+  });
+  const width = box.width - cover.left - cover.right;
+  return width < 120 ? box : { x: box.x + cover.left, y: box.y, width, height: box.height };
+}
+
+/**
  * Selects a token (or, in the Objects section, an object) and centres the page's view on it, by double-clicking it in
  * the list, and gives where it is on the screen: the middle of the board's canvas. New tokens and objects go to the
  * map's areas for them, not where anyone looks.
@@ -90,7 +105,7 @@ async function centreOn(page: Page, label: string, section = 'PCs/NPCs') {
   await page.getByRole('button', { name: `Select ${label}`, exact: true }).dblclick({ delay: 150 });
   // The canvas has no DOM to wait on; give the view a moment to move and draw.
   await page.waitForTimeout(500);
-  const box = (await page.locator('.canvas canvas').boundingBox())!;
+  const box = await visibleBoard(page);
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
 
@@ -112,15 +127,15 @@ async function selectOnBoard(page: Page, label: string, legend: string) {
 
 /**
  * Fits the board of the first map in the page's view ("Fit view"), which sets a known scale (95% of what fits the
- * board on the canvas, see view-maths.ts), then centres the view on a token: gives the function from a point on the
- * board to where it is on the screen. The panels on both sides lie over the canvas, so only its middle is sure to be
+ * board in the part of the canvas in sight, see view-maths.ts), then centres the view on a token: gives the function from a point on the
+ * board to where it is on the screen. The panels on both sides lie over the canvas, so only the part between them is
  * clickable; points near the token are.
  */
 async function viewAround(page: Page, label: string) {
   await show(page, 'Play');
   await page.getByRole('button', { name: 'Fit view' }).click();
   await page.waitForTimeout(300);
-  const box = (await page.locator('.canvas canvas').boundingBox())!;
+  const box = await visibleBoard(page);
   const snapshot = await snapshotOf(page);
   const map = snapshot.maps[0];
   const token = map.tokens.find((t: { label: string }) => t.label === label);
@@ -256,11 +271,11 @@ test('GM and player share a board and the player moves their own token', async (
 
   // The player can only grab their own PC token: dragging the goblin leaves it where it is.
   await dismissGettingStarted(gm);
-  const box = (await player.locator('.canvas canvas').boundingBox())!;
+  const box = await visibleBoard(player);
   const cx = box.x + box.width / 2;
   const cy = box.y + box.height / 2;
   // The GM has a tab bar above the board that the player may not have, so the centres differ.
-  const gmBox = (await gm.locator('.canvas canvas').boundingBox())!;
+  const gmBox = await visibleBoard(gm);
   const gx = gmBox.x + gmBox.width / 2;
   const gy = gmBox.y + gmBox.height / 2;
   const before = (await boardOf(player)).tokens.find((t: { label: string }) => t.label === 'Alice');
@@ -1312,7 +1327,7 @@ test('Shift with the eraser key takes out only the stretch of a wall between cro
 
   // A plus sign: one wall across the middle of the board, one down through it.
   await dismissGettingStarted(page);
-  const box = (await page.locator('.canvas canvas').boundingBox())!;
+  const box = await visibleBoard(page);
   const cx = box.x + box.width / 2;
   const cy = box.y + box.height / 2;
   await show(page, 'Walls');
@@ -1398,7 +1413,7 @@ test('the GM lays floors, by rectangle and corner by corner, and the players get
   const floors = async (page: Page) => (await snapshotOf(page)).maps[0].floors;
 
   await show(gm, 'Floors');
-  const canvas = (await gm.locator('app-board-canvas canvas').boundingBox())!;
+  const canvas = await visibleBoard(gm);
   const at = (fx: number, fy: number) =>
     [canvas.x + canvas.width * fx, canvas.y + canvas.height * fy] as const;
 
@@ -1536,7 +1551,7 @@ test('pings on another map make its tab blink, and the GM can pull everybody the
 
   // A drag with Alt held pings nobody; an Alt+click does: the player's tab for that map blinks.
   await dismissGettingStarted(gm);
-  const gmBox = (await gm.locator('.canvas canvas').boundingBox())!;
+  const gmBox = await visibleBoard(gm);
   const gmCentre = { x: gmBox.x + gmBox.width / 2, y: gmBox.y + gmBox.height / 2 };
   await gm.keyboard.down('Alt');
   await drag(gm, gmCentre, { x: gmCentre.x + 60, y: gmCentre.y + 40 });
@@ -1558,7 +1573,7 @@ test('pings on another map make its tab blink, and the GM can pull everybody the
   await player.getByRole('tab', { name: 'Map 1' }).click();
 
   // Press and hold pings too: the player holds still on Map 1 and the GM's Map 1 tab blinks.
-  const playerBox = (await player.locator('.canvas canvas').boundingBox())!;
+  const playerBox = await visibleBoard(player);
   await player.mouse.move(playerBox.x + playerBox.width / 2, playerBox.y + playerBox.height / 2);
   await player.mouse.down();
   await player.waitForTimeout(800);
@@ -1639,7 +1654,7 @@ test("an object's picture over the tokens turns see-through while a token is und
   await page.getByRole('button', { name: 'Fit view' }).click();
   await page.waitForTimeout(300);
   const { worldWidth, worldHeight } = (await snapshotOf(page)).maps[0];
-  const box = (await page.locator('.canvas canvas').boundingBox())!;
+  const box = await visibleBoard(page);
   const scale = Math.min(box.width / worldWidth, box.height / worldHeight) * 0.95;
   const middle = { x: worldWidth / 2, y: worldHeight / 2 };
   const step = (from: number, to: number) => Math.max(-250, Math.min(250, (to - from) * scale));

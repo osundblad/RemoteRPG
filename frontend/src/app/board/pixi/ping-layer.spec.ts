@@ -12,13 +12,13 @@ function layer() {
   board.view.applyView(400, 300, 1);
   const scheduler = { request: vi.fn(), animate: vi.fn() };
   let shown: string | null = 'm1';
-  const pings = new PingLayer(
-    board.app,
-    board.view,
-    scheduler as unknown as RenderScheduler,
-    () => shown,
-  );
-  return { pings, scheduler, showMap: (mapId: string | null) => (shown = mapId) };
+  const pings = new PingLayer(board.view, scheduler as unknown as RenderScheduler, () => shown);
+  return {
+    pings,
+    scheduler,
+    view: board.view,
+    showMap: (mapId: string | null) => (shown = mapId),
+  };
 }
 
 /** The labels of the pings shown, by name. */
@@ -63,6 +63,20 @@ describe('PingLayer', () => {
     const [label] = labels(pings);
     expect(label.x).toBeLessThan(800);
     expect(label.x).toBeGreaterThan(700); // near the right edge
+    expect(label.anchor.y).toBe(0.5);
+  });
+
+  it('points at a ping under a panel with an arrow at the edge of the part in sight', () => {
+    const { pings, view } = layer();
+    view.setCovered({ left: 0, right: 300 }); // the side panel lies over the canvas from x = 500
+
+    pings.show('m1', 600, 300, '#ff0000', 'Bob');
+    pings.draw();
+
+    const [label] = labels(pings);
+    expect(label.x).toBeLessThan(500);
+    expect(label.x).toBeGreaterThan(400); // near the panel's edge
+    expect(label.y).toBeCloseTo(300);
     expect(label.anchor.y).toBe(0.5);
   });
 
