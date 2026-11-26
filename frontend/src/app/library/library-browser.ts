@@ -82,16 +82,21 @@ const SEARCH_DELAY = 250;
 
     @if (editing()) {
       <div class="admin">
-        <label class="upload">
+        <input
+          #uploadInput
+          type="file"
+          class="sr-only"
+          name="libraryUpload"
+          accept="image/png,image/jpeg,image/gif,image/webp"
+          multiple
+          tabindex="-1"
+          aria-hidden="true"
+          (change)="upload($event)"
+        />
+        <!-- A button, so the upload is reached and used from the keyboard as every other one is. -->
+        <button type="button" class="upload" (click)="uploadInput.click()">
           <app-icon name="import" [size]="16" /> Upload pictures
-          <input
-            type="file"
-            name="libraryUpload"
-            accept="image/png,image/jpeg,image/gif,image/webp"
-            multiple
-            (change)="upload($event)"
-          />
-        </label>
+        </button>
         <span class="hint">
           @if (chosen().size) {
             New pictures get the chosen labels.
@@ -259,10 +264,6 @@ const SEARCH_DELAY = 250;
       display: inline-flex;
       gap: 0.35rem;
       align-items: center;
-      cursor: pointer;
-    }
-    .upload input {
-      display: none;
     }
     .manage {
       flex-basis: 100%;

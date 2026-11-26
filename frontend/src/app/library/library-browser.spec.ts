@@ -290,6 +290,21 @@ describe('LibraryBrowser', () => {
       expect(api.uploadLibraryImage).toHaveBeenCalledWith(files[0], ['l1']);
     });
 
+    it('uploads from a button, which the keyboard reaches, opening the file chooser', async () => {
+      const { el, settle } = setup({ canEdit: true });
+      await settle();
+
+      const upload = [...el.querySelectorAll('button')].find((b) =>
+        b.textContent?.includes('Upload pictures'),
+      )!;
+      expect(upload.tabIndex).toBe(0);
+      const input = el.querySelector('input[name="libraryUpload"]') as HTMLInputElement;
+      expect(input.tabIndex).toBe(-1);
+      const chooser = vi.spyOn(input, 'click').mockImplementation(() => undefined);
+      upload.click();
+      expect(chooser).toHaveBeenCalled();
+    });
+
     it('shows one set of tools, for the picture selected', async () => {
       const { el, settle, select } = setup({ canEdit: true });
       await settle();
