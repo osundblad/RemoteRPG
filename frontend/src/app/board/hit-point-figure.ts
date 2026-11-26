@@ -592,7 +592,10 @@ export class HitPointFigure {
         this.sheet.set(sheet);
       }
     } catch (e) {
-      this.problem.set(errorText(e, 'Could not load the sheet.'));
+      // A failure for a token shown before is not this one's.
+      if (this.tokenId() === tokenId) {
+        this.problem.set(errorText(e, 'Could not load the sheet.'));
+      }
     }
   }
 

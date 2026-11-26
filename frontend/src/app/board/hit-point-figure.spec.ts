@@ -127,6 +127,22 @@ describe('HitPointFigure', () => {
     ]);
   });
 
+  it('does not show the load failure of a token shown before on the one shown now', async () => {
+    let failFirst: (e: Error) => void = () => undefined;
+    const loadSheet = vi.fn((tokenId: string) =>
+      tokenId === 't1'
+        ? new Promise<CharacterSheet>((_, reject) => (failFirst = reject))
+        : Promise.resolve({ ...sheet(4), tokenIds: ['t2'] }),
+    );
+    const { fixture, root, settle, parts } = await create(hitPoints, sheet(4), { loadSheet });
+    fixture.componentRef.setInput('tokenId', 't2');
+    await settle();
+    failFirst(new Error('Server down'));
+    await settle();
+    expect(root.textContent).not.toContain('Could not load the sheet.');
+    expect(parts().find((p) => p.name === 'Head')?.numbers).toBe('4/4');
+  });
+
   it('draws the figure without the empty grid around its boxes', async () => {
     const { root } = await create();
     const grid = root.querySelector('.grid') as HTMLElement;
