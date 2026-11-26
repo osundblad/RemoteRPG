@@ -164,6 +164,17 @@ button.primary {
   border-color: transparent;
   color: #fff;
 }
+/*
+ * A disabled main or danger button looks like any other disabled button, without its blue or red: a colored button is
+ * always one that can be pressed now. The opacity of every disabled control still applies.
+ */
+button[type='submit']:disabled,
+button.primary:disabled,
+button.danger:disabled {
+  background: var(--field);
+  border-color: var(--border);
+  color: inherit;
+}
 /* A button that reads as a link: a small action inside a sentence or a hint ("Change", "Show all"). */
 button.link {
   padding: 0;
