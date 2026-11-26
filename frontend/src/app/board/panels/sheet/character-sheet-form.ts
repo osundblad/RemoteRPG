@@ -1,3 +1,4 @@
+import { FileButton } from '../../../ui/file-button';
 import { Component, computed, DestroyRef, inject, input, model, output } from '@angular/core';
 import { holdsNumbers, isAttributeNumber } from '../../../core/attributes';
 import { fillDerived } from '../../../core/derived-references';
@@ -83,6 +84,7 @@ const GEAR_SECTIONS = [
 @Component({
   selector: 'app-character-sheet-form',
   imports: [
+    FileButton,
     GearEditor,
     GearPicker,
     Icon,
@@ -439,21 +441,17 @@ const GEAR_SECTIONS = [
             <button
               type="button"
               class="small icon upload"
+              appFileButton
+              accept=".yaml,.yml,.zip,application/yaml,text/yaml,application/zip"
+              [multiple]="true"
+              fileInputName="gearFile"
               [attr.aria-label]="section.uploadLabel"
               [title]="section.uploadTitle"
               [disabled]="gearRoom() <= 0"
-              (click)="gearFile.click()"
+              (picked)="uploadGear($event, section.weapons)"
             >
               <app-icon name="import" [size]="14" />
             </button>
-            <input
-              #gearFile
-              type="file"
-              accept=".yaml,.yml,.zip,application/yaml,text/yaml,application/zip"
-              multiple
-              hidden
-              (change)="uploadGear($event, section.weapons)"
-            />
           </app-gear-editor>
         </app-sheet-section>
       </ng-template>
@@ -769,10 +767,7 @@ export class CharacterSheetForm {
    * Puts the gear and weapons in files (gear, sheet or campaign settings files, or ZIP archives of them) in the form,
    * or only the weapons ({@code weapons}: weapons, sheet or settings files); Save keeps them.
    */
-  protected async uploadGear(event: Event, weapons = false): Promise<void> {
-    const input = event.target as HTMLInputElement;
-    const files = [...(input.files ?? [])];
-    input.value = '';
+  protected async uploadGear(files: File[], weapons = false): Promise<void> {
     if (!files.length) {
       return;
     }

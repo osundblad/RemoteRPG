@@ -1,3 +1,4 @@
+import { FileButton } from '../ui/file-button';
 import { Component, computed, inject, input, model, output, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { ConfirmDialog } from '../board/confirm-dialog';
@@ -21,24 +22,18 @@ import { UploadKindDialog } from './upload-kind-dialog';
  */
 @Component({
   selector: 'app-generator-upload',
-  imports: [ConfirmDialog, Icon, UploadKindDialog],
+  imports: [FileButton, ConfirmDialog, Icon, UploadKindDialog],
   template: `
-    <input
-      #uploadInput
-      type="file"
-      class="sr-only"
-      accept=".json,.json5,.zip,.yaml,.yml,.txt,.md,application/json,application/zip,text/plain"
-      multiple
-      tabindex="-1"
-      aria-hidden="true"
-      (change)="uploadFiles($event)"
-    />
     <button
       type="button"
       class="small with-icon"
+      appFileButton
+      accept=".json,.json5,.zip,.yaml,.yml,.txt,.md,application/json,application/zip,text/plain"
+      [multiple]="true"
+      fileInputName="uploadInput"
       [disabled]="uploading()"
       title="Add tables from table files (.json or .json5, as the magic-item project writes them), forms (.yaml, .yml, .txt, .md) or a ZIP of them"
-      (click)="uploadInput.click()"
+      (picked)="uploadFiles($event)"
     >
       <app-icon name="import" [size]="14" />
       {{ uploading() ? 'Uploading...' : 'Upload' }}
@@ -115,10 +110,7 @@ export class GeneratorUpload {
   protected readonly undecided = signal<UndecidedFile[]>([]);
   private undecidedReplace = false;
 
-  protected async uploadFiles(event: Event): Promise<void> {
-    const input = event.target as HTMLInputElement;
-    const files = [...(input.files ?? [])];
-    input.value = '';
+  protected async uploadFiles(files: File[]): Promise<void> {
     if (files.length > 0) {
       this.uploadedFiles = files;
       this.uploadKinds = {};

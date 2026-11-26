@@ -1,3 +1,4 @@
+import { FileButton } from '../ui/file-button';
 import { DatePipe } from '@angular/common';
 import {
   afterRenderEffect,
@@ -31,7 +32,7 @@ import { BOXED_TABLE_STYLES } from './page-styles';
 @Component({
   selector: 'app-admin-page',
   providers: [CampaignImport],
-  imports: [PageHeader, DatePipe, ConfirmDialog, Icon, InlineEdit, CampaignImages],
+  imports: [FileButton, PageHeader, DatePipe, ConfirmDialog, Icon, InlineEdit, CampaignImages],
   host: { '(window:resize)': 'onResize()' },
   template: `
     <main class="page">
@@ -47,21 +48,15 @@ import { BOXED_TABLE_STYLES } from './page-styles';
           <button type="button" (click)="router.navigate(['/admin/users'])">Users</button>
         }
         @if (canImport() && serverAdmin()) {
-          <input
-            #importInput
-            type="file"
-            class="sr-only"
-            accept=".zip,application/zip"
-            tabindex="-1"
-            aria-hidden="true"
-            (change)="importFile($event)"
-          />
           <button
             type="button"
             class="with-icon"
+            appFileButton
+            accept=".zip,application/zip"
+            fileInputName="importInput"
             [disabled]="importer.importing()"
             title="Make a new campaign from a campaign file (made with Download)"
-            (click)="importInput.click()"
+            (picked)="importFile($event)"
           >
             <app-icon name="import" [size]="16" />
             {{ importer.importing() ? 'Importing...' : 'Import campaign' }}
@@ -450,10 +445,8 @@ export class AdminPage implements OnInit {
     return this.api.exportSessionUrl(sessionId);
   }
 
-  protected async importFile(event: Event): Promise<void> {
-    const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
-    input.value = ''; // so choosing the same file again imports it again
+  protected async importFile(files: File[]): Promise<void> {
+    const [file] = files;
     if (!file) {
       return;
     }

@@ -1,3 +1,4 @@
+import { FileButton } from '../ui/file-button';
 import {
   Component,
   computed,
@@ -55,7 +56,7 @@ export function mapIsEmpty(map: MapState): boolean {
  */
 @Component({
   selector: 'app-getting-started',
-  imports: [CopyButton, Icon],
+  imports: [FileButton, CopyButton, Icon],
   host: { '[class.moved]': 'moved()', '[style.inset.px]': 'moved() ? margin : null' },
   template: `
     <div class="above" [style.flex-basis.px]="y()"></div>
@@ -98,31 +99,27 @@ export function mapIsEmpty(map: MapState): boolean {
                 panel.
               </p>
               <div class="actions">
-                <label class="button primary">
+                <button
+                  type="button"
+                  class="small primary"
+                  appFileButton
+                  accept="image/png,image/jpeg,image/gif,image/webp"
+                  fileInputName="mapPicture"
+                  (picked)="onFile($event, pictureChosen)"
+                >
                   Upload a picture...
-                  <input
-                    type="file"
-                    accept="image/png,image/jpeg,image/gif,image/webp"
-                    aria-label="Upload a map picture"
-                    (change)="onFile($event, pictureChosen)"
-                  />
-                </label>
+                </button>
                 <button
                   type="button"
                   class="small"
+                  appFileButton
+                  accept=".dd2vtt,.df2vtt,.uvtt,.zip,application/zip"
+                  fileInputName="vttFile"
                   title="A map in the Universal VTT format: .dd2vtt, .df2vtt, .uvtt, or a zip with one"
-                  (click)="vttFile.click()"
+                  (picked)="onFile($event, vttChosen)"
                 >
                   Import dd2vtt...
                 </button>
-                <input
-                  #vttFile
-                  type="file"
-                  hidden
-                  accept=".dd2vtt,.df2vtt,.uvtt,.zip,application/zip"
-                  aria-label="Universal VTT file"
-                  (change)="onFile($event, vttChosen)"
-                />
                 <button type="button" class="small" (click)="mapPanel.emit()">
                   Library or generate...
                 </button>
@@ -286,30 +283,6 @@ export function mapIsEmpty(map: MapState): boolean {
       gap: var(--space-xs);
       margin-top: var(--space-xs);
     }
-    /* The file picker drawn as the button it is. */
-    label.button {
-      display: inline-flex;
-      align-items: center;
-      padding: var(--space-xs) var(--space-sm);
-      border-radius: var(--radius);
-      font-size: var(--text-sm);
-      cursor: pointer;
-    }
-    label.primary {
-      background: var(--accent-fill);
-      color: #fff;
-    }
-    /* The file input inside is hidden, so the label it is drawn as shows the focus ring instead. */
-    label.button:has(:focus-visible) {
-      outline: 2px solid var(--accent-text);
-      outline-offset: 2px;
-    }
-    label input {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      opacity: 0;
-    }
     .more {
       margin: 0;
     }
@@ -395,10 +368,8 @@ export class GettingStarted {
     return { x: left - VIEWPORT_MARGIN, y: top - VIEWPORT_MARGIN };
   }
 
-  protected onFile(event: Event, chosen: OutputEmitterRef<File>): void {
-    const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
-    input.value = '';
+  protected onFile(files: File[], chosen: OutputEmitterRef<File>): void {
+    const [file] = files;
     if (file) {
       chosen.emit(file);
     }

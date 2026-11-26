@@ -1,3 +1,4 @@
+import { FileButton } from '../ui/file-button';
 import { Component, computed, inject, linkedSignal, signal } from '@angular/core';
 import { downloadText, sheetFileName } from '../core/download';
 import { BoardStore } from '../core/board.store';
@@ -20,7 +21,7 @@ import { valueOf } from '../ui/dom-events';
  */
 @Component({
   selector: 'app-campaign-gear-editor',
-  imports: [SaveBar, GearEditor],
+  imports: [FileButton, SaveBar, GearEditor],
   template: `
     @if (!armor()) {
       <p class="hint">Switch on Armor points under Hit points for gear to have armor points.</p>
@@ -48,19 +49,15 @@ import { valueOf } from '../ui/dom-events';
       <button
         type="button"
         class="small"
+        appFileButton
+        accept=".yaml,.yml,.zip,application/yaml,text/yaml,application/zip"
+        [multiple]="true"
+        fileInputName="gearFile"
         title="Add the gear and weapons in files (YAML, or ZIP archives of them); a piece with a name the library has replaces it"
-        (click)="gearFile.click()"
+        (picked)="upload($event)"
       >
         Upload gear
       </button>
-      <input
-        #gearFile
-        type="file"
-        accept=".yaml,.yml,.zip,application/yaml,text/yaml,application/zip"
-        multiple
-        hidden
-        (change)="upload($event)"
-      />
     </app-gear-editor>
     <h4 class="heading">Weapons</h4>
     <app-gear-editor
@@ -79,19 +76,15 @@ import { valueOf } from '../ui/dom-events';
       <button
         type="button"
         class="small"
+        appFileButton
+        accept=".yaml,.yml,.zip,application/yaml,text/yaml,application/zip"
+        [multiple]="true"
+        fileInputName="weaponFile"
         title="Add the weapons in files (YAML, or ZIP archives of them); a weapon with a name the library has replaces it"
-        (click)="weaponFile.click()"
+        (picked)="upload($event, true)"
       >
         Upload weapons
       </button>
-      <input
-        #weaponFile
-        type="file"
-        accept=".yaml,.yml,.zip,application/yaml,text/yaml,application/zip"
-        multiple
-        hidden
-        (change)="upload($event, true)"
-      />
     </app-gear-editor>
     @if (notice(); as text) {
       <p class="hint notice" role="status">{{ text }}</p>
@@ -187,10 +180,7 @@ export class CampaignGearEditor {
    * ({@code weapons}): a piece with a name the library has replaces it, the rest are added while there is room.
    * Save keeps them.
    */
-  protected async upload(event: Event, weapons = false): Promise<void> {
-    const input = event.target as HTMLInputElement;
-    const files = [...(input.files ?? [])];
-    input.value = '';
+  protected async upload(files: File[], weapons = false): Promise<void> {
     if (!files.length) {
       return;
     }

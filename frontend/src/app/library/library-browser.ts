@@ -1,3 +1,4 @@
+import { FileButton } from '../ui/file-button';
 import {
   Component,
   computed,
@@ -52,7 +53,7 @@ const SEARCH_DELAY = 250;
  */
 @Component({
   selector: 'app-library-browser',
-  imports: [ConfirmDialog, Icon, LabelManager, LabelPicker],
+  imports: [FileButton, ConfirmDialog, Icon, LabelManager, LabelPicker],
   template: `
     <div class="filters">
       <input
@@ -82,19 +83,16 @@ const SEARCH_DELAY = 250;
 
     @if (editing()) {
       <div class="admin">
-        <input
-          #uploadInput
-          type="file"
-          class="sr-only"
-          name="libraryUpload"
-          accept="image/png,image/jpeg,image/gif,image/webp"
-          multiple
-          tabindex="-1"
-          aria-hidden="true"
-          (change)="upload($event)"
-        />
         <!-- A button, so the upload is reached and used from the keyboard as every other one is. -->
-        <button type="button" class="upload" (click)="uploadInput.click()">
+        <button
+          type="button"
+          class="upload"
+          appFileButton
+          accept="image/png,image/jpeg,image/gif,image/webp"
+          [multiple]="true"
+          fileInputName="libraryUpload"
+          (picked)="upload($event)"
+        >
           <app-icon name="import" [size]="16" /> Upload pictures
         </button>
         <span class="hint">
@@ -538,10 +536,7 @@ export class LibraryBrowser {
     }
   }
 
-  protected async upload(event: Event): Promise<void> {
-    const input = event.target as HTMLInputElement;
-    const files = [...(input.files ?? [])];
-    input.value = '';
+  protected async upload(files: File[]): Promise<void> {
     const labels = [...this.chosen()];
     for (const file of files) {
       if (

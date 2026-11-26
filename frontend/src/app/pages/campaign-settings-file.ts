@@ -1,3 +1,4 @@
+import { FileButton } from '../ui/file-button';
 import { Component, computed, inject, signal } from '@angular/core';
 import { downloadText, sheetFileName } from '../core/download';
 import { ConfirmDialog } from '../board/confirm-dialog';
@@ -39,7 +40,7 @@ function listed(items: readonly string[]): string {
  */
 @Component({
   selector: 'app-campaign-settings-file',
-  imports: [ConfirmDialog, Icon],
+  imports: [FileButton, ConfirmDialog, Icon],
   template: `
     <div class="actions">
       <button
@@ -54,19 +55,15 @@ function listed(items: readonly string[]): string {
       <button
         type="button"
         class="small"
+        appFileButton
+        accept=".yaml,.yml,application/yaml,text/yaml"
+        fileInputName="fileInput"
         title="Replace the stats, skills, PC/NPC states and hit points with those in a file (YAML)"
         [disabled]="!board() || saving()"
-        (click)="fileInput.click()"
+        (picked)="upload($event)"
       >
         <app-icon name="import" [size]="16" /> Upload rules
       </button>
-      <input
-        #fileInput
-        type="file"
-        accept=".yaml,.yml,application/yaml,text/yaml"
-        hidden
-        (change)="upload($event)"
-      />
       @if (saving()) {
         <span class="hint" role="status">Replacing...</span>
       } @else if (problem(); as text) {
@@ -167,10 +164,8 @@ export class CampaignSettingsFile {
     );
   }
 
-  protected async upload(event: Event): Promise<void> {
-    const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
-    input.value = '';
+  protected async upload(files: File[]): Promise<void> {
+    const [file] = files;
     if (!file) {
       return;
     }

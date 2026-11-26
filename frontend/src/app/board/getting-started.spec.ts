@@ -107,9 +107,7 @@ describe('GettingStarted', () => {
     const { fixture, root } = setup();
     const chosen: File[] = [];
     fixture.componentInstance.pictureChosen.subscribe((f) => chosen.push(f));
-    const input = root.querySelector(
-      'input[aria-label="Upload a map picture"]',
-    ) as HTMLInputElement;
+    const input = root.querySelector('input[name="mapPicture"]') as HTMLInputElement;
     const file = new File(['x'], 'cave.png', { type: 'image/png' });
     Object.defineProperty(input, 'files', { value: [file] });
 
@@ -138,7 +136,7 @@ describe('GettingStarted', () => {
     const pictures: File[] = [];
     fixture.componentInstance.vttChosen.subscribe((f) => chosen.push(f));
     fixture.componentInstance.pictureChosen.subscribe((f) => pictures.push(f));
-    const input = root.querySelector('input[aria-label="Universal VTT file"]') as HTMLInputElement;
+    const input = root.querySelector('input[name="vttFile"]') as HTMLInputElement;
     const opened = vi.spyOn(input, 'click').mockImplementation(() => undefined);
     const file = new File(['{}'], 'cave.dd2vtt');
     Object.defineProperty(input, 'files', { value: [file] });

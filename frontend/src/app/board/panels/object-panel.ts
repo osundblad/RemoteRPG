@@ -1,3 +1,4 @@
+import { FileButton } from '../../ui/file-button';
 import {
   Component,
   computed,
@@ -44,6 +45,7 @@ export type { NewObject } from './object/new-object-form';
 @Component({
   selector: 'app-object-panel',
   imports: [
+    FileButton,
     DescriptionTip,
     DescriptionView,
     Icon,
@@ -217,19 +219,14 @@ export type { NewObject } from './object/new-object-form';
         <button
           type="button"
           class="small"
+          appFileButton
+          accept=".zip,application/zip"
+          fileInputName="importFile"
           title="Objects made on the object generator page: placed hidden in the middle of your view"
-          (click)="importFile.click()"
+          (picked)="onImport($event)"
         >
           Import objects (zip)
         </button>
-        <input
-          #importFile
-          type="file"
-          hidden
-          accept=".zip,application/zip"
-          aria-label="Objects zip file"
-          (change)="onImport($event)"
-        />
       </div>
       <p class="make">
         <a href="#/objects">Make objects</a> on the object generator page, or find pictures in the
@@ -401,11 +398,8 @@ export class ObjectPanel {
   /** The form for placing a new object is open; the side panel folds a pinned Dice away below it. */
   readonly adding = model(false);
 
-  protected onImport(event: Event): void {
-    const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
-    // Cleared, so choosing the same file again imports it again.
-    input.value = '';
+  protected onImport(files: File[]): void {
+    const [file] = files;
     if (file) {
       this.actions.importObjects(file);
     }

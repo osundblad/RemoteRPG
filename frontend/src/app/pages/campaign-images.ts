@@ -1,3 +1,4 @@
+import { FileButton } from '../ui/file-button';
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
@@ -14,7 +15,7 @@ import { valueOf } from '../ui/dom-events';
  */
 @Component({
   selector: 'app-campaign-images',
-  imports: [NgTemplateOutlet, Icon],
+  imports: [FileButton, NgTemplateOutlet, Icon],
   template: `
     @if (imagesLoading()) {
       <p class="empty">Loading images...</p>
@@ -26,21 +27,15 @@ import { valueOf } from '../ui/dom-events';
           <summary>{{ group.label }} ({{ group.count }})</summary>
           @if (group.type === 'TOKEN') {
             <div class="group-actions">
-              <input
-                #libraryInput
-                type="file"
-                class="sr-only"
-                accept=".zip,application/zip"
-                tabindex="-1"
-                aria-hidden="true"
-                (change)="importLibrary(sessionId(), $event)"
-              />
               <button
                 type="button"
                 class="with-icon"
+                appFileButton
+                accept=".zip,application/zip"
+                fileInputName="libraryInput"
                 [disabled]="importingImages()"
                 title="Add every image in a ZIP file as a token image; the folders in the file become image folders"
-                (click)="libraryInput.click()"
+                (picked)="importLibrary(sessionId(), $event)"
               >
                 <app-icon name="import" [size]="16" />
                 {{ importingImages() ? 'Importing...' : 'Import token images (zip)' }}
@@ -290,10 +285,8 @@ export class CampaignImages {
   }
 
   /** Adds the images in a ZIP file to the campaign as token images, each in the folder it has in the file. */
-  protected async importLibrary(sessionId: string, event: Event): Promise<void> {
-    const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
-    input.value = ''; // so choosing the same file again imports it again
+  protected async importLibrary(sessionId: string, files: File[]): Promise<void> {
+    const [file] = files;
     if (!file || this.importingImages()) {
       return;
     }

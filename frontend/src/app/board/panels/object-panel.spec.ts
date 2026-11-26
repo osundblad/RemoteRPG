@@ -41,7 +41,7 @@ describe('ObjectPanel import', () => {
     providedBoardActions().importObjects.mockImplementation(
       async (file) => void imported.push(file),
     );
-    const input = el.querySelector('input[aria-label="Objects zip file"]') as HTMLInputElement;
+    const input = el.querySelector('input[name="importFile"]') as HTMLInputElement;
     const file = new File([new Uint8Array([1])], 'Forest.objects.zip', { type: 'application/zip' });
 
     Object.defineProperty(input, 'files', { value: [file], configurable: true });
@@ -65,7 +65,7 @@ describe('ObjectPanel import', () => {
     fixture.componentRef.setInput('readOnly', true);
     fixture.detectChanges();
 
-    expect(fixture.nativeElement.querySelector('input[aria-label="Objects zip file"]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('input[name="importFile"]')).toBeNull();
   });
 });
 

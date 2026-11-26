@@ -1,3 +1,4 @@
+import { FileButton } from '../../ui/file-button';
 import { NgTemplateOutlet } from '@angular/common';
 import { downloadText, sheetFileName } from '../../core/download';
 import {
@@ -116,6 +117,7 @@ interface PendingHp {
 @Component({
   selector: 'app-character-sheet-panel',
   imports: [
+    FileButton,
     CharacterSheetForm,
     DescriptionView,
     Icon,
@@ -473,22 +475,18 @@ interface PendingHp {
           <button
             type="button"
             class="small"
+            appFileButton
+            accept=".yaml,.yml,application/yaml,text/yaml"
+            fileInputName="fileInput"
             [title]="
               draft()
                 ? 'Fill the form from a sheet file (YAML), replacing what is in it; Save keeps it'
                 : 'Replace the sheet with one from a file (YAML); current HP is kept, up to the new max'
             "
-            (click)="fileInput.click()"
+            (picked)="upload($event)"
           >
             <app-icon name="import" [size]="14" /> Upload
           </button>
-          <input
-            #fileInput
-            type="file"
-            accept=".yaml,.yml,application/yaml,text/yaml"
-            hidden
-            (change)="upload($event)"
-          />
         </div>
       }
     </fieldset>
@@ -1176,10 +1174,8 @@ export class CharacterSheetPanel {
     downloadText(sheetFileName(token.label), text);
   }
 
-  protected async upload(event: Event): Promise<void> {
-    const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
-    input.value = '';
+  protected async upload(files: File[]): Promise<void> {
+    const [file] = files;
     if (!file) {
       return;
     }

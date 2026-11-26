@@ -1,3 +1,4 @@
+import { FileButton } from '../ui/file-button';
 import {
   afterNextRender,
   Component,
@@ -131,7 +132,16 @@ export function tableProblem(table: HitLocationTable, totalHp: boolean): string 
  */
 @Component({
   selector: 'app-hit-location-table-dialog',
-  imports: [Modal, ModalActions, ReorderRow, ReorderHandle, Icon, HitFigureLayout, ConfirmDialog],
+  imports: [
+    FileButton,
+    Modal,
+    ModalActions,
+    ReorderRow,
+    ReorderHandle,
+    Icon,
+    HitFigureLayout,
+    ConfirmDialog,
+  ],
   template: `
     <app-modal
       [heading]="adding() ? 'Add hit location table' : 'Edit hit location table'"
@@ -260,18 +270,14 @@ export function tableProblem(table: HitLocationTable, totalHp: boolean): string 
         <button
           type="button"
           class="small"
+          appFileButton
+          accept=".yaml,.yml,application/yaml,text/yaml"
+          fileInputName="fileInput"
           title="Fill the table from a table or campaign settings file (YAML), replacing what is in it; Done keeps it"
-          (click)="fileInput.click()"
+          (picked)="upload($event)"
         >
           <app-icon name="import" [size]="16" /> Upload
         </button>
-        <input
-          #fileInput
-          type="file"
-          accept=".yaml,.yml,application/yaml,text/yaml"
-          hidden
-          (change)="upload($event)"
-        />
         <span class="spacer"></span>
         <button type="button" (click)="cancelled.emit()">Cancel</button>
         <button type="button" class="primary" [disabled]="!!problem()" (click)="finish()">
@@ -489,10 +495,8 @@ export class HitLocationTableDialog {
    * Fills the table from a file, keeping its id and the ids of its locations of the same numbers (or names, in files
    * from before location numbers), so sheets keep their HP in them. Total HP gets a box when the file has none.
    */
-  protected async upload(event: Event): Promise<void> {
-    const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
-    input.value = '';
+  protected async upload(files: File[]): Promise<void> {
+    const [file] = files;
     if (!file) {
       return;
     }

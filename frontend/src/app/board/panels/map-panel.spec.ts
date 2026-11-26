@@ -734,9 +734,7 @@ describe('MapPanel', () => {
 
     function choose(walls: Wall[] = []) {
       const made = setup({ ...map(), walls } as MapInfo);
-      const input = made.el.querySelector(
-        'input[aria-label="Universal VTT file"]',
-      ) as HTMLInputElement;
+      const input = made.el.querySelector('input[name="vttFile"]') as HTMLInputElement;
       const file = new File(['{}'], 'cave.dd2vtt');
       Object.defineProperty(input, 'files', { value: [file], configurable: true });
       Object.defineProperty(input, 'value', { value: 'cave.dd2vtt', writable: true });

@@ -1,3 +1,4 @@
+import { FileButton } from '../../ui/file-button';
 import { Component, inject, input, signal } from '@angular/core';
 import { MapExportOptions, MapInfo } from '../../core/models';
 import { BoardActions } from '../../pages/board/board-actions';
@@ -6,7 +7,7 @@ import { MapExportDialog } from '../map-export-dialog';
 /** The GM's export of the shown map as a file, and import of such a file as a new map, last in the Map section. */
 @Component({
   selector: 'app-map-files-panel',
-  imports: [MapExportDialog],
+  imports: [FileButton, MapExportDialog],
   template: `
     <fieldset>
       <legend>Export and import</legend>
@@ -27,20 +28,15 @@ import { MapExportDialog } from '../map-export-dialog';
       }
       <button
         type="button"
+        appFileButton
+        accept=".zip,application/zip"
+        fileInputName="file"
         title="Add a map exported from RemoteRPG (.rrpgmap.zip) as a new map, hidden from the players"
         [disabled]="importing()"
-        (click)="file.click()"
+        (picked)="onFile($event)"
       >
         {{ importing() ? 'Importing...' : 'Import map...' }}
       </button>
-      <input
-        #file
-        type="file"
-        hidden
-        accept=".zip,application/zip"
-        aria-label="Map file"
-        (change)="onFile($event)"
-      />
     </fieldset>
   `,
 })
@@ -65,10 +61,8 @@ export class MapFilesPanel {
     }
   }
 
-  protected async onFile(event: Event): Promise<void> {
-    const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
-    input.value = ''; // so the same file can be chosen again
+  protected async onFile(files: File[]): Promise<void> {
+    const [file] = files;
     if (!file) {
       return;
     }

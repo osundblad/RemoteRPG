@@ -1,3 +1,4 @@
+import { FileButton } from '../../ui/file-button';
 import {
   Component,
   computed,
@@ -78,7 +79,7 @@ const NPC_FILTER_TEXTS: Readonly<
  */
 @Component({
   selector: 'app-token-list',
-  imports: [Icon, SheetSection, StatesTip, Stepper],
+  imports: [FileButton, Icon, SheetSection, StatesTip, Stepper],
   template: `
     @if (turnsEnabled()) {
       <div class="turn-bar" role="group" aria-label="Turn">
@@ -420,21 +421,17 @@ const NPC_FILTER_TEXTS: Readonly<
         <button
           type="button"
           class="small"
+          appFileButton
+          accept=".yaml,.yml,application/yaml,text/yaml"
+          fileInputName="sheetFile"
           aria-label="Import from sheet file"
           [class.active]="activeMode() === 'IMPORT'"
           [attr.aria-pressed]="activeMode() === 'IMPORT'"
           title="Add a PC or NPC from a sheet file (YAML), with the type, name and stats in it"
-          (click)="sheetFile.click()"
+          (picked)="fileChosen($event)"
         >
           + <app-icon name="import" [size]="14" /> From file
         </button>
-        <input
-          #sheetFile
-          type="file"
-          accept=".yaml,.yml,application/yaml,text/yaml"
-          hidden
-          (change)="fileChosen($event)"
-        />
       </div>
     }
   `,
@@ -781,10 +778,8 @@ export class TokenList {
     });
   }
 
-  protected fileChosen(event: Event): void {
-    const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
-    input.value = '';
+  protected fileChosen(files: File[]): void {
+    const [file] = files;
     if (file) {
       this.importFile.emit(file);
     }

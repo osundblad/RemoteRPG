@@ -1,3 +1,4 @@
+import { FileButton } from '../ui/file-button';
 import {
   afterRenderEffect,
   Component,
@@ -143,6 +144,7 @@ interface Resize {
   selector: 'app-sheet-designer-page',
   providers: [UnsavedDrafts, SheetPreview, { provide: BoardActions, useExisting: SheetPreview }],
   imports: [
+    FileButton,
     TabPanel,
     Tabs,
     CharacterSheetPanel,
@@ -193,18 +195,14 @@ interface Resize {
           <button
             type="button"
             class="small"
+            appFileButton
+            accept=".yaml,.yml,application/yaml,text/yaml"
+            fileInputName="layoutFile"
             title="Take the layouts of a layout file, or of a rules file (YAML); Save keeps them"
-            (click)="layoutFile.click()"
+            (picked)="upload($event)"
           >
             Upload layout
           </button>
-          <input
-            #layoutFile
-            type="file"
-            accept=".yaml,.yml,application/yaml,text/yaml"
-            hidden
-            (change)="upload($event)"
-          />
         </div>
       </app-page-header>
       <div class="designer">
@@ -1115,10 +1113,8 @@ export class SheetDesignerPage implements HasUnsavedChanges {
   }
 
   /** Takes the layouts of a layout file, or of a rules file, into the drafts. */
-  protected async upload(event: Event): Promise<void> {
-    const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
-    input.value = '';
+  protected async upload(files: File[]): Promise<void> {
+    const [file] = files;
     if (!file) {
       return;
     }

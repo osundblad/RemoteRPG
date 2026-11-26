@@ -1,3 +1,4 @@
+import { FileButton } from '../../ui/file-button';
 import {
   Component,
   computed,
@@ -34,7 +35,7 @@ export const MIN_OPACITY_PERCENT = 5;
 /** The background picture and the size (in squares) of the map being shown. */
 @Component({
   selector: 'app-map-panel',
-  imports: [BackgroundDialog, ColorPicker, Icon, ImageColorSelector, VttImportDialog],
+  imports: [FileButton, BackgroundDialog, ColorPicker, Icon, ImageColorSelector, VttImportDialog],
   template: `
     <fieldset>
       <legend>Background</legend>
@@ -75,20 +76,15 @@ export const MIN_OPACITY_PERCENT = 5;
       }
       <button
         type="button"
+        appFileButton
+        accept=".dd2vtt,.df2vtt,.uvtt,.zip,application/zip"
+        fileInputName="vttFile"
         title="A map from Dungeondraft or another map maker in the Universal VTT format (.dd2vtt, .df2vtt, .uvtt, or a zip with one): its picture, size, walls, doors, windows and lights"
         [disabled]="!map() || importing()"
-        (click)="vttFile.click()"
+        (picked)="onVttFile($event)"
       >
         {{ importing() ? 'Importing...' : 'Import dd2vtt...' }}
       </button>
-      <input
-        #vttFile
-        type="file"
-        hidden
-        accept=".dd2vtt,.df2vtt,.uvtt,.zip,application/zip"
-        aria-label="Universal VTT file"
-        (change)="onVttFile($event)"
-      />
       @if (toImport(); as chosen) {
         <app-vtt-import-dialog
           [fileName]="chosen.file.name"
@@ -555,11 +551,8 @@ export class MapPanel {
     );
   });
 
-  protected onVttFile(event: Event): void {
-    const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
-    // Cleared, so choosing the same file again asks again.
-    input.value = '';
+  protected onVttFile(files: File[]): void {
+    const [file] = files;
     const mapId = this.map()?.id;
     if (file && mapId) {
       this.toImport.set({ file, mapId });

@@ -1,3 +1,4 @@
+import { FileButton } from '../ui/file-button';
 import { Component, computed, inject, OnInit } from '@angular/core';
 import { ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
@@ -13,7 +14,7 @@ import { Icon } from '../ui/icon';
 @Component({
   selector: 'app-campaign-archive',
   providers: [CampaignImport],
-  imports: [Icon],
+  imports: [FileButton, Icon],
   template: `
     <div class="actions">
       @if (canDownload() && exportUrl(); as url) {
@@ -27,21 +28,15 @@ import { Icon } from '../ui/icon';
         </a>
       }
       @if (canImport()) {
-        <input
-          #importInput
-          type="file"
-          class="sr-only"
-          accept=".zip,application/zip"
-          tabindex="-1"
-          aria-hidden="true"
-          (change)="importFile($event)"
-        />
         <button
           type="button"
           class="small"
+          appFileButton
+          accept=".zip,application/zip"
+          fileInputName="importInput"
           [disabled]="importer.importing()"
           title="Make a new campaign from a campaign file; this one stays as it is"
-          (click)="importInput.click()"
+          (picked)="importFile($event)"
         >
           <app-icon name="import" [size]="16" />
           {{ importer.importing() ? 'Importing...' : 'Import as new campaign' }}
@@ -137,10 +132,8 @@ export class CampaignArchive implements OnInit {
     void this.auth.load();
   }
 
-  protected async importFile(event: Event): Promise<void> {
-    const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
-    input.value = ''; // so choosing the same file again imports it again
+  protected async importFile(files: File[]): Promise<void> {
+    const [file] = files;
     if (file) {
       await this.importer.importFile(file);
     }
