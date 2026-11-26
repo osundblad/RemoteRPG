@@ -40,7 +40,7 @@ import {
   wallsOf,
 } from '../objects/objects-archive';
 import { Icon } from '../ui/icon';
-import { Modal } from '../ui/modal';
+import { Modal, ModalActions } from '../ui/modal';
 import { LockToggle } from '../ui/lock-toggle';
 import { withRockPattern } from '../objects/rock-types';
 import { GENERATOR_CREDITS } from '../objects/generator-credits';
@@ -220,6 +220,7 @@ export function usable(saved: Partial<Saved>): Partial<Saved> {
     NgTemplateOutlet,
     PanelResizer,
     Modal,
+    ModalActions,
     LockToggle,
   ],
   template: `
@@ -267,9 +268,9 @@ export function usable(saved: Partial<Saved>): Partial<Saved> {
           <p class="hint">
             What else RemoteRPG is made with is on its <a routerLink="/about">About</a> page.
           </p>
-          <div class="buttons">
+          <app-modal-actions>
             <button type="button" (click)="aboutOpen.set(false)">Close</button>
-          </div>
+          </app-modal-actions>
         </app-modal>
       }
       <p class="hint ready-made">

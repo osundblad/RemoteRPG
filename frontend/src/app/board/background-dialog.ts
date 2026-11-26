@@ -17,7 +17,7 @@ import {
 } from '../backgrounds/background-renderer';
 import { MATERIAL_GROUPS, MATERIALS } from '../backgrounds/materials';
 import { Icon } from '../ui/icon';
-import { Modal } from '../ui/modal';
+import { Modal, ModalActions } from '../ui/modal';
 import { valueOf } from '../ui/dom-events';
 
 /** Renders a background into an image file, reporting the part done from 0 to 1. */
@@ -46,7 +46,7 @@ function squares(value: number): number {
  */
 @Component({
   selector: 'app-background-dialog',
-  imports: [Icon, Modal],
+  imports: [Icon, Modal, ModalActions],
   template: `
     <app-modal heading="Generate background" width="40rem" (cancelled)="cancel()">
       <div class="settings">
@@ -136,7 +136,7 @@ function squares(value: number): number {
       @if (error()) {
         <p class="problem">{{ error() }}</p>
       }
-      <div class="buttons">
+      <app-modal-actions>
         <button
           type="button"
           title="The same settings, drawn differently"
@@ -154,7 +154,7 @@ function squares(value: number): number {
             Generating... {{ progress() }}%
           }
         </button>
-      </div>
+      </app-modal-actions>
     </app-modal>
   `,
   styles: `
@@ -189,12 +189,6 @@ function squares(value: number): number {
     .hint,
     .problem {
       margin: var(--space-sm) 0 0;
-    }
-    .buttons {
-      display: flex;
-      align-items: center;
-      gap: var(--space-sm);
-      margin-top: var(--space-md);
     }
     @media (max-width: 30rem) {
       .settings {

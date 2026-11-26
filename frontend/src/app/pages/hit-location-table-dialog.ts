@@ -17,7 +17,7 @@ import { freeSpot, inGrid, overlap } from '../core/hit-figure';
 import { HitLocation, HitLocationBox, HitLocationTable } from '../core/models';
 import { sameJson } from '../core/same-json';
 import { Icon } from '../ui/icon';
-import { Modal } from '../ui/modal';
+import { Modal, ModalActions } from '../ui/modal';
 import { moveItem, RowReorder, ReorderHandle, ReorderRow } from '../ui/row-reorder';
 import { HitFigureLayout } from './hit-figure-layout';
 import { valueOf } from '../ui/dom-events';
@@ -131,7 +131,7 @@ export function tableProblem(table: HitLocationTable, totalHp: boolean): string 
  */
 @Component({
   selector: 'app-hit-location-table-dialog',
-  imports: [Modal, ReorderRow, ReorderHandle, Icon, HitFigureLayout, ConfirmDialog],
+  imports: [Modal, ModalActions, ReorderRow, ReorderHandle, Icon, HitFigureLayout, ConfirmDialog],
   template: `
     <app-modal
       [heading]="adding() ? 'Add hit location table' : 'Edit hit location table'"
@@ -248,7 +248,7 @@ export function tableProblem(table: HitLocationTable, totalHp: boolean): string 
       } @else if (notice(); as text) {
         <p class="hint notice" role="status">{{ text }}</p>
       }
-      <div class="buttons">
+      <app-modal-actions>
         <button
           type="button"
           class="small"
@@ -277,7 +277,7 @@ export function tableProblem(table: HitLocationTable, totalHp: boolean): string 
         <button type="button" class="primary" [disabled]="!!problem()" (click)="finish()">
           {{ adding() ? 'Add' : 'Done' }}
         </button>
-      </div>
+      </app-modal-actions>
     </app-modal>
     <app-confirm-dialog
       [open]="confirmDiscard()"
@@ -357,12 +357,6 @@ export function tableProblem(table: HitLocationTable, totalHp: boolean): string 
     }
     .hint {
       margin: 0 0 var(--space-sm);
-    }
-    .buttons {
-      display: flex;
-      align-items: center;
-      gap: var(--space-sm);
-      margin-top: var(--space-md);
     }
     .small {
       display: inline-flex;

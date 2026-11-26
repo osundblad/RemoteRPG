@@ -1,13 +1,13 @@
 import { Component, computed, input, linkedSignal, output, signal } from '@angular/core';
 import { MapExportOptions, MapFileFormat } from '../core/models';
 import { checkedOf } from '../ui/dom-events';
-import { Modal } from '../ui/modal';
+import { Modal, ModalActions } from '../ui/modal';
 import { boardSquares, pictureResolutions } from './map-picture';
 
 /** Asks how to export a map: in which format, and with what. */
 @Component({
   selector: 'app-map-export-dialog',
-  imports: [Modal],
+  imports: [Modal, ModalActions],
   template: `
     <app-modal [heading]="'Export ' + map().name" (cancelled)="cancelled.emit()">
       <label class="field"
@@ -83,21 +83,15 @@ import { boardSquares, pictureResolutions } from './map-picture';
           </select>
         </label>
       }
-      <div class="buttons">
+      <app-modal-actions>
         <button type="button" (click)="cancelled.emit()">Cancel</button>
         <button type="button" class="primary" (click)="confirm()">Export</button>
-      </div>
+      </app-modal-actions>
     </app-modal>
   `,
   styles: `
     .hint {
       margin: 0 0 var(--space-sm);
-    }
-    .buttons {
-      display: flex;
-      justify-content: flex-end;
-      gap: var(--space-sm);
-      margin-top: var(--space-md);
     }
   `,
 })

@@ -2,7 +2,7 @@ import { Component, inject, input, linkedSignal, output, signal } from '@angular
 import { VttImportOptions } from '../core/models';
 import { SettingsService } from '../core/settings.service';
 import { checkedOf } from '../ui/dom-events';
-import { Modal } from '../ui/modal';
+import { Modal, ModalActions } from '../ui/modal';
 import { ColorPicker } from './color-picker';
 
 /**
@@ -11,7 +11,7 @@ import { ColorPicker } from './color-picker';
  */
 @Component({
   selector: 'app-vtt-import-dialog',
-  imports: [ColorPicker, Modal],
+  imports: [ColorPicker, Modal, ModalActions],
   template: `
     <app-modal heading="Import map" (cancelled)="cancelled.emit()">
       <p class="file">{{ fileName() }}</p>
@@ -98,10 +98,10 @@ import { ColorPicker } from './color-picker';
           hasFloors() && removeFloors() ? ', but for the floors.' : '.'
         }}
       </p>
-      <div class="buttons">
+      <app-modal-actions>
         <button type="button" (click)="cancelled.emit()">Cancel</button>
         <button type="button" class="primary" (click)="confirm()">Import</button>
-      </div>
+      </app-modal-actions>
     </app-modal>
   `,
   styles: `
@@ -111,12 +111,6 @@ import { ColorPicker } from './color-picker';
     }
     .hint {
       margin: 0 0 var(--space-sm);
-    }
-    .buttons {
-      display: flex;
-      justify-content: flex-end;
-      gap: var(--space-sm);
-      margin-top: var(--space-md);
     }
   `,
 })

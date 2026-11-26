@@ -30,9 +30,29 @@ export function anyModalOpen(): boolean {
 }
 
 /**
- * A modal dialog box over a dimmed page, with a heading and the projected content below it. Escape cancels the top
- * one wherever the focus is; a click on the dimmed page cancels too unless {@link closeOnBackdrop} is false (for
- * dialogs holding a draft). It takes the focus when it opens (unless its content already has it), keeps Tab and
+ * The buttons of a {@link Modal}, in a row at its foot on the right: Cancel, then the action it is for. A
+ * {@code .spacer} before a button puts the ones before it on the left (such as Download beside Done).
+ */
+@Component({
+  selector: 'app-modal-actions',
+  template: '<ng-content />',
+  styles: `
+    :host {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      align-items: center;
+      gap: var(--space-sm);
+      margin-top: var(--space-md);
+    }
+  `,
+})
+export class ModalActions {}
+
+/**
+ * A modal dialog box over a dimmed page, with a heading, the projected content below it, and its {@link ModalActions}
+ * at the foot. Escape cancels the top one wherever the focus is; a click on the dimmed page cancels too unless
+ * {@link closeOnBackdrop} is false (for dialogs holding a draft). It takes the focus when it opens (unless its content already has it), keeps Tab and
  * Shift+Tab going round its own controls rather than the page behind it, and gives the focus back when it closes.
  */
 @Component({
@@ -55,6 +75,7 @@ export function anyModalOpen(): boolean {
       >
         <h2 [id]="headingId">{{ heading() }}</h2>
         <ng-content />
+        <ng-content select="app-modal-actions" />
       </div>
     </div>
   `,

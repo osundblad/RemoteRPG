@@ -1,5 +1,5 @@
 import { Component, ElementRef, effect, input, output, viewChild } from '@angular/core';
-import { Modal } from '../ui/modal';
+import { Modal, ModalActions } from '../ui/modal';
 
 /**
  * A modal confirmation dialog. Shown while {@link open} is true; the parent decides what confirming does.
@@ -7,17 +7,17 @@ import { Modal } from '../ui/modal';
  */
 @Component({
   selector: 'app-confirm-dialog',
-  imports: [Modal],
+  imports: [Modal, ModalActions],
   template: `
     @if (open()) {
       <app-modal [heading]="heading()" (cancelled)="cancelled.emit()">
         <p>{{ message() }}</p>
-        <div class="buttons">
+        <app-modal-actions>
           <button type="button" #cancel (click)="cancelled.emit()">Cancel</button>
           <button type="button" class="danger" (click)="confirmed.emit()">
             {{ confirmLabel() }}
           </button>
-        </div>
+        </app-modal-actions>
       </app-modal>
     }
   `,
@@ -25,11 +25,6 @@ import { Modal } from '../ui/modal';
     p {
       margin: 0 0 1.25rem;
       color: var(--muted);
-    }
-    .buttons {
-      display: flex;
-      justify-content: flex-end;
-      gap: var(--space-sm);
     }
   `,
 })

@@ -1,6 +1,6 @@
 import { Component, effect, input, output, signal } from '@angular/core';
 import { UndecidedFile, UploadFileKind } from '../core/generator';
-import { Modal } from '../ui/modal';
+import { Modal, ModalActions } from '../ui/modal';
 
 /**
  * Asks what uploaded .json/.json5 files that are not clearly tables are: a table (with a mistake in it, to be fixed
@@ -9,7 +9,7 @@ import { Modal } from '../ui/modal';
  */
 @Component({
   selector: 'app-upload-kind-dialog',
-  imports: [Modal],
+  imports: [Modal, ModalActions],
   template: `
     <app-modal heading="Table or form?" width="32rem" (cancelled)="cancelled.emit()">
       <p class="intro">
@@ -52,10 +52,10 @@ import { Modal } from '../ui/modal';
           </li>
         }
       </ul>
-      <div class="buttons">
+      <app-modal-actions>
         <button type="button" (click)="cancelled.emit()">{{ skip() ? 'Skip' : 'Cancel' }}</button>
         <button type="button" class="primary" (click)="chosen.emit(kinds())">Upload</button>
-      </div>
+      </app-modal-actions>
     </app-modal>
   `,
   styles: `
@@ -92,11 +92,6 @@ import { Modal } from '../ui/modal';
       align-items: center;
       gap: var(--space-xs);
       margin-right: var(--space-lg);
-    }
-    .buttons {
-      display: flex;
-      justify-content: flex-end;
-      gap: var(--space-sm);
     }
   `,
 })

@@ -1,16 +1,18 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
-import { anyModalOpen, Modal } from './modal';
+import { anyModalOpen, Modal, ModalActions } from './modal';
 
 @Component({
-  imports: [Modal],
+  imports: [Modal, ModalActions],
   template: `
     <app-modal
       heading="Edit table"
       [closeOnBackdrop]="closeOnBackdrop()"
       (cancelled)="cancels = cancels + 1"
     >
+      <!-- Written first, shown last: the buttons go to the foot wherever they are put. -->
+      <app-modal-actions><button type="button" class="done">Done</button></app-modal-actions>
       <p class="body">The content</p>
     </app-modal>
     @if (second()) {
@@ -51,6 +53,16 @@ describe('Modal', () => {
     expect(heading.textContent).toBe('Edit table');
     expect(dialog.getAttribute('aria-labelledby')).toBe(heading.id);
     expect(dialog.querySelector('.body')?.textContent).toBe('The content');
+  });
+
+  it('puts its buttons at the foot, under the content', () => {
+    const { dialog } = create();
+    expect([...dialog.children].map((c) => c.tagName.toLowerCase())).toEqual([
+      'h2',
+      'p',
+      'app-modal-actions',
+    ]);
+    expect(dialog.querySelector('app-modal-actions button')?.textContent).toBe('Done');
   });
 
   it('gives each dialog a heading id of its own', () => {
