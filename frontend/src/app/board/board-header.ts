@@ -8,6 +8,7 @@ import {
   output,
   signal,
   viewChild,
+  viewChildren,
 } from '@angular/core';
 import { ConnectionState } from '../core/board-socket.service';
 import { Participant, TokenSnap } from '../core/models';
@@ -18,7 +19,8 @@ import { solidColor } from './color-box';
 import { ConfirmDialog } from './confirm-dialog';
 import { inviteLink } from './invite-link';
 import { PeoplePanel } from './panels/people-panel';
-import { anyModalOpen } from '../ui/modal';
+import { anyModalOpen, Modal } from '../ui/modal';
+import { AboutCredits } from '../ui/about-credits';
 
 /** How the top bar's tooltip words where tokens snap while Move is in hand. */
 const SNAP_TEXT: Record<TokenSnap, string> = {
@@ -28,13 +30,15 @@ const SNAP_TEXT: Record<TokenSnap, string> = {
 };
 
 /**
- * Top bar: campaign (the GM renames it with a double-click), who you are, People (how many are connected; a box with
- * who is in the game, and for the GM the invite link and join code above them), the tool in hand with its color (with Move, a grid while tokens snap), the player view switch (GM), connection status (a dot while connected,
- * spelled out while not), leave, and the GM's pages, settings and help, each with an icon and a word.
+ * Top bar: campaign (the GM renames it with a double-click), People (how many are connected; a box with who is in the
+ * game, and for the GM the invite link and join code above them), the tool in hand with its color (with Move, a grid
+ * while tokens snap), the player view switch (GM), the connection when it is lost (while connected only screen readers
+ * hear of it), the GM's random tables and Campaign page and everybody's help (icons, with words where there is room),
+ * and last who you are: a menu with what is seldom needed during play (Game sessions, Settings, About, and Leave).
  */
 @Component({
   selector: 'app-board-header',
-  imports: [Icon, ConfirmDialog, CopyButton, PeoplePanel],
+  imports: [Icon, ConfirmDialog, CopyButton, PeoplePanel, Modal, AboutCredits],
   template: `
     @if (renaming()) {
       <input
@@ -57,18 +61,6 @@ const SNAP_TEXT: Record<TokenSnap, string> = {
         >{{ sessionName() }}</strong
       >
     }
-    <span class="who">
-      {{ displayName() }}
-      <span
-        class="role"
-        [class.gm]="isGm()"
-        role="img"
-        [attr.aria-label]="isGm() ? 'Game Master' : 'Player'"
-        [title]="isGm() ? 'Game Master' : 'Player'"
-      >
-        <app-icon [name]="isGm() ? 'game-master' : 'player'" [size]="16" />
-      </span>
-    </span>
     <span class="people">
       <button
         type="button"
@@ -77,7 +69,7 @@ const SNAP_TEXT: Record<TokenSnap, string> = {
         aria-haspopup="dialog"
         [attr.aria-expanded]="peopleOpen()"
         [title]="peopleTitle()"
-        (click)="peopleOpen.set(!peopleOpen())"
+        (click)="menuOpen.set(false); peopleOpen.set(!peopleOpen())"
       >
         <app-icon name="people" [size]="14" />
         <span class="word">People</span>
@@ -172,15 +164,16 @@ const SNAP_TEXT: Record<TokenSnap, string> = {
         {{ viewAsPlayers() ? 'Back to GM view' : 'Player view' }}
       </button>
     }
+    <!-- Connected is the normal state: said only to screen readers; losing the connection is spelled out. -->
     @if (connection() === 'connected') {
-      <span class="conn ok" role="status" aria-label="Connected" title="Connected"></span>
+      <span class="conn ok sr-only" role="status" aria-label="Connected"></span>
     } @else {
       <span class="conn lost" role="status">Reconnecting...</span>
     }
     @if (isGm()) {
       <button
         type="button"
-        class="small labelled"
+        class="small labelled page"
         aria-label="Random tables"
         title="Random tables: your table projects and other game masters' public ones"
         (click)="openGenerator.emit()"
@@ -190,7 +183,7 @@ const SNAP_TEXT: Record<TokenSnap, string> = {
       </button>
       <button
         type="button"
-        class="small labelled"
+        class="small labelled page"
         aria-label="Campaign"
         title="Campaign: its name and rules, shared with everybody in it (stats, skills, hit points, gear...)"
         (click)="openCampaign.emit()"
@@ -198,29 +191,9 @@ const SNAP_TEXT: Record<TokenSnap, string> = {
         <app-icon name="rules" [size]="16" />
         <span class="word">Campaign</span>
       </button>
-      <button
-        type="button"
-        class="small labelled"
-        aria-label="Game sessions"
-        title="Game sessions: your campaigns and their pictures"
-        (click)="openAdmin.emit()"
-      >
-        <app-icon name="admin" [size]="16" />
-        <span class="word">Game sessions</span>
-      </button>
     }
-    <button
-      type="button"
-      class="small labelled"
-      aria-label="Settings"
-      title="Settings: your own preferences in this browser (shortcuts, palettes, ...)"
-      (click)="openSettings.emit()"
-    >
-      <app-icon name="settings" [size]="16" />
-      <span class="word">Settings</span>
-    </button>
     <a
-      class="small labelled help"
+      class="small labelled page help"
       href="#/help"
       target="_blank"
       rel="noopener"
@@ -230,9 +203,85 @@ const SNAP_TEXT: Record<TokenSnap, string> = {
       <app-icon name="help" [size]="16" />
       <span class="word">Help</span>
     </a>
-    <!-- Leaving ends the session in this tab: at the end, apart from the pages. -->
-    <span class="leave-separator" aria-hidden="true"></span>
-    <button type="button" class="small" (click)="leave.emit()">Leave</button>
+    <!-- Over the board, so the game stays as it is; its links open in a new tab for the same reason. -->
+    @if (aboutOpen()) {
+      <app-modal heading="About RemoteRPG" width="40rem" (cancelled)="closeAbout()">
+        <app-about-credits class="two-columns" [headingLevel]="3">
+          <a href="#/help" target="_blank" rel="noopener">The help</a> tells how everything works.
+        </app-about-credits>
+        <div class="about-buttons">
+          <button type="button" (click)="closeAbout()">Close</button>
+        </div>
+      </app-modal>
+    }
+    <span class="me-separator" aria-hidden="true"></span>
+    <span class="me">
+      <button
+        #meButton
+        type="button"
+        class="small who"
+        aria-haspopup="menu"
+        [attr.aria-expanded]="menuOpen()"
+        [title]="meTitle()"
+        (click)="toggleMenu()"
+        (keydown.arrowdown)="$event.preventDefault(); openMenu()"
+      >
+        {{ displayName() }}
+        <span
+          class="role"
+          [class.gm]="isGm()"
+          role="img"
+          [attr.aria-label]="isGm() ? 'Game Master' : 'Player'"
+        >
+          <app-icon [name]="isGm() ? 'game-master' : 'player'" [size]="16" />
+        </span>
+        <app-icon class="chevron" name="chevron-down" [size]="14" />
+      </button>
+      @if (menuOpen()) {
+        <!-- eslint-disable-next-line @angular-eslint/template/interactive-supports-focus -- the keys come from its items, which take the focus -->
+        <div
+          class="me-menu floating"
+          role="menu"
+          [attr.aria-label]="displayName()"
+          (keydown)="menuKey($event)"
+        >
+          @if (isGm()) {
+            <button
+              #menuItem
+              type="button"
+              role="menuitem"
+              title="Game sessions: your campaigns and their pictures"
+              (click)="choose(openAdmin)"
+            >
+              <app-icon name="admin" [size]="16" /> Game sessions
+            </button>
+          }
+          <button
+            #menuItem
+            type="button"
+            role="menuitem"
+            title="Settings: your own preferences in this browser (shortcuts, palettes, ...)"
+            (click)="choose(openSettings)"
+          >
+            <app-icon name="settings" [size]="16" /> Settings
+          </button>
+          <button
+            #menuItem
+            type="button"
+            role="menuitem"
+            title="About RemoteRPG: who made it, and the open source it is made with"
+            (click)="menuOpen.set(false); aboutOpen.set(true)"
+          >
+            <app-icon name="info" [size]="16" /> About
+          </button>
+          <div class="menu-divider" role="separator"></div>
+          <!-- Leaving ends the session in this tab: last, apart from the pages. -->
+          <button #menuItem type="button" role="menuitem" (click)="choose(leave)">
+            <app-icon name="leave" [size]="16" /> Leave
+          </button>
+        </div>
+      }
+    </span>
   `,
   styles: `
     /* A long name (up to 100 characters) is cut short rather than wrapping the bar; the tooltip has all of it. */
@@ -255,28 +304,67 @@ const SNAP_TEXT: Record<TokenSnap, string> = {
       background: var(--panel);
       flex-wrap: wrap;
     }
-    .who,
     .conn {
       color: var(--muted);
       font-size: var(--text-sm);
     }
+    /* Who you are, at the end of the bar as an account menu is: quiet, as it is seldom needed during play. */
     .who {
       display: inline-flex;
       align-items: center;
       gap: var(--space-xs);
+      border-color: transparent;
+      background: none;
+      color: var(--muted);
+    }
+    .who[aria-expanded='true'] {
+      background: var(--tint-hover);
+      color: var(--text);
+    }
+    .chevron {
+      opacity: 0.8;
+    }
+    .me {
+      position: relative;
+    }
+    .me-menu {
+      position: absolute;
+      top: calc(100% + var(--space-xs));
+      right: 0;
+      z-index: var(--z-header);
+      display: flex;
+      flex-direction: column;
+      min-width: 12rem;
+      padding: var(--space-xs);
+    }
+    .me-menu [role='menuitem'] {
+      display: flex;
+      align-items: center;
+      gap: var(--space-sm);
+      padding: var(--space-sm) var(--space-md);
+      border: none;
+      border-radius: var(--radius);
+      background: none;
+      color: inherit;
+      font-size: var(--text-sm);
+      text-align: left;
+      text-decoration: none;
+      white-space: nowrap;
+    }
+    .me-menu [role='menuitem']:hover,
+    .me-menu [role='menuitem']:focus-visible {
+      background: var(--tint);
+    }
+    .menu-divider {
+      height: 1px;
+      margin: var(--space-xs) 0;
+      background: var(--border);
     }
     .role {
       display: inline-flex;
     }
     .role.gm {
       color: var(--gold);
-    }
-    /* Connected is the normal state, so it is only a small dot; losing the connection is spelled out. */
-    .conn.ok {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background: var(--success);
     }
     .conn.lost {
       color: #000;
@@ -292,7 +380,7 @@ const SNAP_TEXT: Record<TokenSnap, string> = {
       letter-spacing: 0.1em;
     }
     .separator,
-    .leave-separator {
+    .me-separator {
       align-self: stretch;
       width: 1px;
       margin: 0.15rem 0;
@@ -334,7 +422,16 @@ const SNAP_TEXT: Record<TokenSnap, string> = {
       align-items: center;
       gap: var(--space-xs);
     }
-    /* On a phone the page buttons keep only their icons (their names stay in the tooltips and for screen readers). */
+    /*
+     * Where the bar would run out of room with the longest campaign name (and "Back to GM view"), the page buttons keep
+     * only their icons; their names stay in the tooltips and for screen readers. On a phone People does too.
+     */
+    @media (max-width: 1100px) {
+      .page .word {
+        display: none;
+      }
+    }
+    /* On a phone People keeps only its icon too. */
     @media (max-width: 640px) {
       :host {
         gap: var(--space-sm);
@@ -377,6 +474,10 @@ const SNAP_TEXT: Record<TokenSnap, string> = {
     }
     .invite .code-row {
       color: var(--text);
+    }
+    .about-buttons {
+      display: flex;
+      justify-content: flex-end;
     }
     .invite .buttons {
       display: flex;
@@ -446,9 +547,9 @@ export class BoardHeader {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   constructor() {
-    // Only the open box listens to the page.
+    // Only an open box or menu listens to the page.
     effect((onCleanup) => {
-      if (!this.peopleOpen()) {
+      if (!this.peopleOpen() && !this.menuOpen()) {
         return;
       }
       const onKeydown = (event: KeyboardEvent) => {
@@ -472,17 +573,93 @@ export class BoardHeader {
   }
 
   private closePeopleOnEscape(): void {
-    if (!this.dialogOpen()) {
+    if (this.menuOpen()) {
+      this.closeMenu();
+    } else if (!this.dialogOpen()) {
       this.peopleOpen.set(false);
     }
   }
 
+  /** A click outside the open box or menu closes it. */
   private closePeopleOutside(event: MouseEvent): void {
+    const target = event.target as Node;
     const people = this.host.nativeElement.querySelector('.people');
-    if (this.peopleOpen() && !this.dialogOpen() && !people?.contains(event.target as Node)) {
+    if (this.peopleOpen() && !this.dialogOpen() && !people?.contains(target)) {
       this.peopleOpen.set(false);
     }
+    const me = this.host.nativeElement.querySelector('.me');
+    if (this.menuOpen() && !me?.contains(target)) {
+      this.menuOpen.set(false);
+    }
   }
+  /** Whether the menu under the viewer's name is open: Game sessions (GM), Settings, About and Leave. */
+  protected readonly menuOpen = signal(false);
+  protected readonly meTitle = computed(
+    () =>
+      `${this.displayName()}, ${this.isGm() ? 'Game Master' : 'Player'}: ` +
+      (this.isGm() ? 'Game sessions, Settings, About and Leave' : 'Settings, About and Leave'),
+  );
+  private readonly meButton = viewChild<ElementRef<HTMLButtonElement>>('meButton');
+  private readonly menuItems = viewChildren<ElementRef<HTMLElement>>('menuItem');
+
+  protected toggleMenu(): void {
+    if (this.menuOpen()) {
+      this.menuOpen.set(false);
+    } else {
+      this.openMenu();
+    }
+  }
+
+  /** Opens the menu with its first item in focus, so the arrow keys go on from there. */
+  protected openMenu(): void {
+    this.peopleOpen.set(false);
+    this.menuOpen.set(true);
+    // The items only exist after the next render.
+    setTimeout(() => this.menuItems()[0]?.nativeElement.focus());
+  }
+
+  /** Closes the menu and gives the focus back to the button that opened it. */
+  private closeMenu(): void {
+    this.menuOpen.set(false);
+    this.meButton()?.nativeElement.focus();
+  }
+
+  /** Whether the About dialog is open, from the menu. */
+  protected readonly aboutOpen = signal(false);
+
+  /** Closes About and gives the focus back to the button whose menu opened it. */
+  protected closeAbout(): void {
+    this.aboutOpen.set(false);
+    this.meButton()?.nativeElement.focus();
+  }
+
+  protected choose(chosen: { emit(): void }): void {
+    this.menuOpen.set(false);
+    chosen.emit();
+  }
+
+  /** Up and Down go round the items, Home and End to the first and the last; Tab leaves the menu, closing it. */
+  protected menuKey(event: KeyboardEvent): void {
+    const items = this.menuItems().map((i) => i.nativeElement);
+    const at = items.indexOf(document.activeElement as HTMLElement);
+    const to =
+      event.key === 'ArrowDown'
+        ? (at + 1) % items.length
+        : event.key === 'ArrowUp'
+          ? (at - 1 + items.length) % items.length
+          : event.key === 'Home'
+            ? 0
+            : event.key === 'End'
+              ? items.length - 1
+              : null;
+    if (to !== null) {
+      event.preventDefault();
+      items[to].focus();
+    } else if (event.key === 'Tab') {
+      this.menuOpen.set(false);
+    }
+  }
+
   /** Whether the GM is editing the campaign's name. */
   protected readonly renaming = signal(false);
   private readonly renameInput = viewChild<ElementRef<HTMLInputElement>>('rename');

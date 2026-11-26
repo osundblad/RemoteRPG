@@ -1,4 +1,4 @@
-import { TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { describe, expect, it, vi } from 'vitest';
 import { Participant } from '../core/models';
@@ -21,6 +21,14 @@ function render(isGm: boolean) {
   fixture.componentRef.setInput('connection', 'connected');
   fixture.detectChanges();
   return { fixture, root: fixture.nativeElement as HTMLElement };
+}
+
+/** Opens the menu under the viewer's name and gives its items, by their words. */
+function openMenu(fixture: ComponentFixture<BoardHeader>, root: HTMLElement) {
+  root.querySelector<HTMLButtonElement>('button.who')!.click();
+  fixture.detectChanges();
+  const items = [...root.querySelectorAll<HTMLElement>('[role=menu] [role=menuitem]')];
+  return { items, item: (word: string) => items.find((i) => i.textContent?.trim() === word) };
 }
 
 describe('BoardHeader tool', () => {
@@ -92,18 +100,21 @@ describe('BoardHeader role', () => {
 });
 
 describe('BoardHeader admin access', () => {
-  it('shows the Game sessions button to a GM, named as its page, and emits when clicked', () => {
+  it('offers a GM Game sessions in the menu under their name, named as its page', () => {
     const { fixture, root } = render(true);
     const opened: boolean[] = [];
     fixture.componentInstance.openAdmin.subscribe(() => opened.push(true));
 
-    (root.querySelector('button[aria-label="Game sessions"]') as HTMLButtonElement).click();
+    openMenu(fixture, root).item('Game sessions')!.click();
+    fixture.detectChanges();
 
     expect(opened).toEqual([true]);
+    expect(root.querySelector('[role=menu]')).toBeNull(); // a choice closes the menu
   });
 
-  it('does not show the Game sessions button to a player', () => {
-    expect(render(false).root.querySelector('button[aria-label="Game sessions"]')).toBeNull();
+  it('does not offer a player Game sessions', () => {
+    const { fixture, root } = render(false);
+    expect(openMenu(fixture, root).item('Game sessions')).toBeUndefined();
   });
 
   it('opens the random tables for a GM only', () => {
@@ -271,9 +282,11 @@ describe('BoardHeader campaign roles', () => {
 });
 
 describe('BoardHeader connection', () => {
-  it('shows only a small dot while connected', () => {
+  it('says nothing on screen while connected, the normal state, but tells screen readers', () => {
     const conn = render(true).root.querySelector('.conn')!;
     expect(conn.classList).toContain('ok');
+    expect(conn.classList).toContain('sr-only');
+    expect(conn.getAttribute('role')).toBe('status');
     expect(conn.getAttribute('aria-label')).toBe('Connected');
     expect(conn.textContent?.trim()).toBe('');
   });
@@ -420,11 +433,14 @@ describe('BoardHeader people', () => {
 });
 
 describe('BoardHeader page buttons', () => {
-  it('says in words what each page button opens', () => {
-    const words = [...render(true).root.querySelectorAll('.labelled .word')].map((b) =>
+  it('says in words what each button on the bar opens, the pages in words that give way to their icons', () => {
+    const root = render(true).root;
+    const words = [...root.querySelectorAll('.labelled .word')].map((b) => b.textContent?.trim());
+    expect(words).toEqual(['People', 'Tables', 'Campaign', 'Help']);
+    const pages = [...root.querySelectorAll('.labelled.page .word')].map((b) =>
       b.textContent?.trim(),
     );
-    expect(words).toEqual(['People', 'Tables', 'Campaign', 'Game sessions', 'Settings', 'Help']);
+    expect(pages).toEqual(['Tables', 'Campaign', 'Help']);
   });
 
   it('shows the random tables with an icon of their own, not the dice of the Dice section', () => {
@@ -456,15 +472,113 @@ describe('BoardHeader page buttons', () => {
   });
 });
 
-describe('BoardHeader leave', () => {
-  it.each([true, false])('puts Leave last, apart from the pages (GM: %s)', (isGm) => {
-    const { fixture, root } = render(isGm);
+describe('BoardHeader menu', () => {
+  it.each([
+    [true, ['Game sessions', 'Settings', 'About', 'Leave']],
+    [false, ['Settings', 'About', 'Leave']],
+  ])(
+    'puts who you are last on the bar, with a menu of what play seldom needs (GM: %s)',
+    (isGm, words) => {
+      const { fixture, root } = render(isGm);
+      const who = root.querySelector<HTMLButtonElement>('button.who')!;
+      expect(root.lastElementChild?.contains(who)).toBe(true);
+      expect(who.textContent).toContain('Alice');
+      expect(who.getAttribute('aria-haspopup')).toBe('menu');
+      expect(who.getAttribute('aria-expanded')).toBe('false');
+
+      const { items } = openMenu(fixture, root);
+      expect(who.getAttribute('aria-expanded')).toBe('true');
+      expect(items.map((i) => i.textContent?.trim())).toEqual(words);
+      // Leave, which ends the session in this tab, is apart from the rest.
+      expect(items.at(-1)!.previousElementSibling?.getAttribute('role')).toBe('separator');
+    },
+  );
+
+  it('leaves the game from the menu', () => {
+    const { fixture, root } = render(false);
     let left = 0;
     fixture.componentInstance.leave.subscribe(() => left++);
-    const last = root.lastElementChild as HTMLElement;
-    expect(last.textContent?.trim()).toBe('Leave');
-    expect(last.previousElementSibling?.classList).toContain('leave-separator');
-    last.click();
+    openMenu(fixture, root).item('Leave')!.click();
     expect(left).toBe(1);
+  });
+
+  it('opens Settings', () => {
+    const { fixture, root } = render(false);
+    let settings = 0;
+    fixture.componentInstance.openSettings.subscribe(() => settings++);
+    openMenu(fixture, root).item('Settings')!.click();
+    expect(settings).toBe(1);
+  });
+
+  it('shows About in a dialog over the board, its links in a new tab, and gives the focus back on Close', () => {
+    const { fixture, root } = render(true);
+    openMenu(fixture, root).item('About')!.click();
+    fixture.detectChanges();
+    expect(root.querySelector('[role=menu]')).toBeNull();
+
+    const dialog = root.querySelector<HTMLElement>('[role=dialog]')!;
+    expect(dialog.querySelector('h2')?.textContent).toBe('About RemoteRPG');
+    expect(dialog.querySelector('.author')?.textContent).toContain('Made by');
+    expect(dialog.querySelector('h3')?.textContent).toBe('Open source');
+    const links = [...dialog.querySelectorAll<HTMLAnchorElement>('a')];
+    expect(links.length).toBeGreaterThan(10);
+    expect(links.every((a) => a.target === '_blank')).toBe(true); // leaving the board would leave the game
+    expect(links[0].getAttribute('href')).toBe('#/help');
+
+    [...dialog.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Close')!.click();
+    fixture.detectChanges();
+    expect(root.querySelector('[role=dialog]')).toBeNull();
+    expect(document.activeElement).toBe(root.querySelector('button.who'));
+  });
+
+  it('puts the focus on the first item, goes round with the arrow keys, and gives it back on Escape', async () => {
+    vi.useFakeTimers();
+    try {
+      const { fixture, root } = render(true);
+      const who = root.querySelector<HTMLButtonElement>('button.who')!;
+      who.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+      fixture.detectChanges();
+      vi.runAllTimers();
+      const items = [...root.querySelectorAll<HTMLElement>('[role=menuitem]')];
+      expect(document.activeElement).toBe(items[0]);
+
+      const key = (k: string) =>
+        document.activeElement!.dispatchEvent(
+          new KeyboardEvent('keydown', { key: k, bubbles: true }),
+        );
+      key('ArrowUp');
+      expect(document.activeElement).toBe(items.at(-1));
+      key('ArrowDown');
+      expect(document.activeElement).toBe(items[0]);
+      key('End');
+      expect(document.activeElement).toBe(items.at(-1));
+      key('Home');
+      expect(document.activeElement).toBe(items[0]);
+
+      key('Escape');
+      fixture.detectChanges();
+      expect(root.querySelector('[role=menu]')).toBeNull();
+      expect(document.activeElement).toBe(who);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('closes with a click elsewhere, and is never open together with the People box', () => {
+    provideBoardActions();
+    const { fixture, root } = render(true);
+    openMenu(fixture, root);
+    document.body.click();
+    fixture.detectChanges();
+    expect(root.querySelector('[role=menu]')).toBeNull();
+
+    openMenu(fixture, root);
+    root.querySelector<HTMLButtonElement>('button[aria-label="People"]')!.click();
+    fixture.detectChanges();
+    expect(root.querySelector('[role=menu]')).toBeNull();
+    expect(root.querySelector('.people-box')).not.toBeNull();
+
+    openMenu(fixture, root);
+    expect(root.querySelector('.people-box')).toBeNull();
   });
 });

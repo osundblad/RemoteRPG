@@ -3,7 +3,8 @@ import { provideRouter, withHashLocation } from '@angular/router';
 import { describe, expect, it } from 'vitest';
 import packageJson from '../../../package.json';
 import { routes } from '../app.routes';
-import { AboutPage, AUTHOR, OPEN_SOURCE } from './about-page';
+import { AUTHOR, OPEN_SOURCE } from '../ui/about-credits';
+import { AboutPage } from './about-page';
 
 function render() {
   TestBed.configureTestingModule({ providers: [provideRouter([], withHashLocation())] });

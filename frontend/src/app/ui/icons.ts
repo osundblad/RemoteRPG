@@ -197,6 +197,10 @@ export const ICONS = {
     ],
     circles: [{ cx: 12, cy: 12, r: 3 }],
   },
+  /** An arrow out through an open door frame: leave the game. */
+  leave: {
+    paths: ['M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4', 'm16 17 5-5-5-5', 'M21 12H9'],
+  },
   /** An arrow that runs right, turns around and points left: go back. */
   back: {
     paths: ['M12 4h4a5 5 0 0 1 0 10H3', 'm8 9-5 5 5 5'],

@@ -700,7 +700,8 @@ test('a player gets their own characters back after leaving, and on a new device
 
   // Leaving forgets her in this browser, so the next person at a shared computer cannot come back as her; and a
   // different code is a different game anyway: nothing is offered.
-  await again.getByRole('button', { name: 'Leave' }).click();
+  await again.locator('app-board-header button.who').click();
+  await again.getByRole('menuitem', { name: 'Leave' }).click();
   await expect(again.getByRole('heading', { name: 'Join a game' })).toBeVisible();
   await again.getByLabel('Join code').fill('NOSUCHGM');
   await expect(again.getByText('Welcome back!')).toHaveCount(0);
