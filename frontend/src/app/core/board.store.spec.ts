@@ -146,6 +146,24 @@ describe('BoardStore', () => {
     });
   });
 
+  it('changes the board shown, and nothing while there is none', async () => {
+    const { store, connected } = setup(() => of(snapshot('m1')));
+    await connected();
+    let changes = 0;
+    const change = (board: NonNullable<ReturnType<typeof store.board>>) => {
+      changes++;
+      return { ...board, joinCode: 'NEW' };
+    };
+
+    store.updateBoard(change);
+    expect(store.board()?.joinCode).toBe('NEW');
+
+    await store.leave();
+    store.updateBoard(change);
+    expect(store.board()).toBeNull();
+    expect(changes).toBe(1);
+  });
+
   describe('rolling', () => {
     const rolled = (id: string) =>
       ({

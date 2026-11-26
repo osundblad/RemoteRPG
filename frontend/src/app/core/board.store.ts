@@ -431,7 +431,7 @@ export class BoardStore {
 
   /** Shows the campaign's new name, whether this tab renamed it or the name came with an event. */
   campaignRenamed(sessionName: string): void {
-    this.board.update((board) => (board ? { ...board, sessionName } : board));
+    this.updateBoard((board) => ({ ...board, sessionName }));
     this.me.update((me) => (me ? { ...me, sessionName } : me));
   }
 
@@ -656,7 +656,7 @@ export class BoardStore {
       return;
     }
     this.noteFirstJoin(event, board);
-    this.board.update((current) => (current ? applyEvent(current, event) : current));
+    this.updateBoard((current) => applyEvent(current, event));
   }
 
   /** GM: a player the board has not seen before joined; see {@link newPlayers}. */
@@ -806,6 +806,11 @@ export class BoardStore {
       throw new Error('No map');
     }
     return mapId;
+  }
+
+  /** Changes the board shown; while there is none (before a campaign is entered, or after it is left), nothing. */
+  updateBoard(change: (board: BoardState) => BoardState): void {
+    this.board.update((board) => (board ? change(board) : board));
   }
 
   requireSessionId(): string {

@@ -48,7 +48,7 @@ export class CampaignCommands {
     const saved = await firstValueFrom(
       this.api.saveCampaignStates(this.store.requireSessionId(), states),
     );
-    this.store.board.update((board) => (board ? { ...board, states: saved } : board));
+    this.store.updateBoard((board) => ({ ...board, states: saved }));
   }
 
   /** GM: saves how the campaign counts hit points. Rejects with the server's error when they are not accepted. */
@@ -56,7 +56,7 @@ export class CampaignCommands {
     const saved = await firstValueFrom(
       this.api.saveHitPoints(this.store.requireSessionId(), hitPoints),
     );
-    this.store.board.update((board) => (board ? { ...board, hitPoints: saved } : board));
+    this.store.updateBoard((board) => ({ ...board, hitPoints: saved }));
   }
 
   /** GM: the campaign's stats with how many sheets have a value for each. */
@@ -85,18 +85,14 @@ export class CampaignCommands {
         fields,
       ),
     );
-    this.store.board.update((board) =>
-      board
-        ? {
-            ...board,
-            stats: saved,
-            statModifierStyle: statModifierStyle ?? board.statModifierStyle,
-            derivedValues: derivedValues ?? board.derivedValues,
-            tablesProjectIds: derivedValues ? (tablesProjectIds ?? []) : board.tablesProjectIds,
-            fields: fields ?? board.fields,
-          }
-        : board,
-    );
+    this.store.updateBoard((board) => ({
+      ...board,
+      stats: saved,
+      statModifierStyle: statModifierStyle ?? board.statModifierStyle,
+      derivedValues: derivedValues ?? board.derivedValues,
+      tablesProjectIds: derivedValues ? (tablesProjectIds ?? []) : board.tablesProjectIds,
+      fields: fields ?? board.fields,
+    }));
   }
 
   /**
@@ -107,11 +103,11 @@ export class CampaignCommands {
     const saved = await firstValueFrom(
       this.api.saveCampaignSkills(this.store.requireSessionId(), skills, trackExperience),
     );
-    this.store.board.update((board) =>
-      board
-        ? { ...board, skills: saved, trackExperience: trackExperience ?? board.trackExperience }
-        : board,
-    );
+    this.store.updateBoard((board) => ({
+      ...board,
+      skills: saved,
+      trackExperience: trackExperience ?? board.trackExperience,
+    }));
   }
 
   /**
@@ -122,9 +118,11 @@ export class CampaignCommands {
     const saved = await firstValueFrom(
       this.api.saveSheetLayouts(this.store.requireSessionId(), layouts),
     );
-    this.store.board.update((board) =>
-      board ? { ...board, sheetLayout: saved.layout, sheetPanelLayout: saved.panelLayout } : board,
-    );
+    this.store.updateBoard((board) => ({
+      ...board,
+      sheetLayout: saved.layout,
+      sheetPanelLayout: saved.panelLayout,
+    }));
   }
 
   /** GM: the layouts of the GM's other campaigns (none without an account), to copy one into this campaign. */
@@ -137,7 +135,7 @@ export class CampaignCommands {
     const saved = await firstValueFrom(
       this.api.saveCampaignGear(this.store.requireSessionId(), gear),
     );
-    this.store.board.update((board) => (board ? { ...board, gear: saved } : board));
+    this.store.updateBoard((board) => ({ ...board, gear: saved }));
   }
 
   /** Owner: makes a participant a GM or a player. */
@@ -166,7 +164,7 @@ export class CampaignCommands {
     }
     const { joinCode } = await firstValueFrom(this.api.newJoinCode(me.sessionId));
     this.store.me.update((m) => (m ? { ...m, joinCode } : m));
-    this.store.board.update((b) => (b ? { ...b, joinCode } : b));
+    this.store.updateBoard((b) => ({ ...b, joinCode }));
   }
 
   /** GM only: removes a player and turns their tokens into GM tokens. */

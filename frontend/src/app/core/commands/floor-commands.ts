@@ -37,7 +37,7 @@ export class FloorCommands {
   private change(change: (floors: Floor[]) => Floor[]): void {
     const mapId = this.store.activeMap()?.id;
     if (mapId) {
-      this.store.board.update((board) => (board ? withFloors(board, mapId, change) : board));
+      this.store.updateBoard((board) => withFloors(board, mapId, change));
     }
   }
 }

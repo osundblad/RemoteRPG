@@ -1,5 +1,5 @@
 import { inject, Injectable } from '@angular/core';
-import { withNotePosition } from '../board-state';
+import { withMap, withNotePosition } from '../board-state';
 import { AddNoteCommand, Note, UpdateNoteCommand } from '../models';
 import { BoardStore } from '../board.store';
 
@@ -48,9 +48,7 @@ export class NoteCommands {
       return;
     }
     if (done) {
-      this.store.board.update((board) =>
-        board ? withNotePosition(board, mapId, noteId, x, y) : board,
-      );
+      this.store.updateBoard((board) => withNotePosition(board, mapId, noteId, x, y));
     }
     this.store.markLocalDrag(noteId, done);
     this.store.sendToMap('note/move', { noteId, x, y, done }, mapId);
@@ -103,13 +101,8 @@ export class NoteCommands {
   }
 
   private updateNotes(mapId: string, change: (notes: Note[]) => Note[]): void {
-    this.store.board.update((board) =>
-      board
-        ? {
-            ...board,
-            maps: board.maps.map((m) => (m.id === mapId ? { ...m, notes: change(m.notes) } : m)),
-          }
-        : board,
+    this.store.updateBoard((board) =>
+      withMap(board, mapId, (m) => ({ ...m, notes: change(m.notes) })),
     );
   }
 }

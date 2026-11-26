@@ -34,7 +34,7 @@ export class MapCommands {
 
   /** Puts the map tabs in a new order; {@code leftFirst} lists every map. */
   reorderMaps(leftFirst: string[]): void {
-    this.store.board.update((board) => (board ? withMapOrder(board, leftFirst) : board));
+    this.store.updateBoard((board) => withMapOrder(board, leftFirst));
     this.store.send('maps/reorder', { mapIds: leftFirst });
   }
 

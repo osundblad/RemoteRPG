@@ -103,9 +103,7 @@ export function applyEvent(state: BoardState, event: BoardEvent): BoardState {
     return state;
   }
   const updated = applyMapContentEvent(map, event);
-  return updated === map
-    ? state
-    : { ...state, maps: state.maps.map((m) => (m.id === map.id ? updated : m)) };
+  return updated === map ? state : withMap(state, map.id, () => updated);
 }
 
 /**
@@ -361,6 +359,15 @@ function applyMapContentEvent(map: MapState, event: BoardEvent): MapState {
   }
 }
 
+/** The board with the map {@code mapId} changed by {@code change}, and the other maps as they are. */
+export function withMap(
+  state: BoardState,
+  mapId: string,
+  change: (map: MapState) => MapState,
+): BoardState {
+  return { ...state, maps: state.maps.map((m) => (m.id === mapId ? change(m) : m)) };
+}
+
 /**
  * Optimistic local update of a token position and, when given, the way it faces: where a drag or turn ended, or a
  * move or turn undone.
@@ -373,19 +380,12 @@ export function withTokenPosition(
   y: number,
   rotation?: number,
 ): BoardState {
-  return {
-    ...state,
-    maps: state.maps.map((m) =>
-      m.id === mapId
-        ? {
-            ...m,
-            tokens: m.tokens.map((t) =>
-              t.id === tokenId ? { ...t, x, y, rotation: rotation ?? t.rotation } : t,
-            ),
-          }
-        : m,
+  return withMap(state, mapId, (m) => ({
+    ...m,
+    tokens: m.tokens.map((t) =>
+      t.id === tokenId ? { ...t, x, y, rotation: rotation ?? t.rotation } : t,
     ),
-  };
+  }));
 }
 
 /** Optimistic local update of an object's position and rotation: where a drag or turn ended, or one undone. */
@@ -397,17 +397,10 @@ export function withObjectPlacement(
   y: number,
   rotation: number,
 ): BoardState {
-  return {
-    ...state,
-    maps: state.maps.map((m) =>
-      m.id === mapId
-        ? {
-            ...m,
-            objects: m.objects.map((o) => (o.id === objectId ? { ...o, x, y, rotation } : o)),
-          }
-        : m,
-    ),
-  };
+  return withMap(state, mapId, (m) => ({
+    ...m,
+    objects: m.objects.map((o) => (o.id === objectId ? { ...o, x, y, rotation } : o)),
+  }));
 }
 
 /** Optimistic local restacking of a map's objects; {@code topFirst} lists them as the GM's list does. */
@@ -417,19 +410,10 @@ export function withObjectOrder(
   topFirst: readonly string[],
 ): BoardState {
   const place = new Map(topFirst.map((id, i) => [id, topFirst.length - i]));
-  return {
-    ...state,
-    maps: state.maps.map((m) =>
-      m.id === mapId
-        ? {
-            ...m,
-            objects: stacked(
-              m.objects.map((o) => ({ ...o, stackOrder: place.get(o.id) ?? o.stackOrder })),
-            ),
-          }
-        : m,
-    ),
-  };
+  return withMap(state, mapId, (m) => ({
+    ...m,
+    objects: stacked(m.objects.map((o) => ({ ...o, stackOrder: place.get(o.id) ?? o.stackOrder }))),
+  }));
 }
 
 /** Optimistic local change of a map's floors. */
@@ -438,12 +422,7 @@ export function withFloors(
   mapId: string,
   change: (floors: Floor[]) => Floor[],
 ): BoardState {
-  return {
-    ...state,
-    maps: state.maps.map((m) =>
-      m.id === mapId ? { ...m, floors: stacked([...change(m.floors ?? [])]) } : m,
-    ),
-  };
+  return withMap(state, mapId, (m) => ({ ...m, floors: stacked([...change(m.floors ?? [])]) }));
 }
 
 /** Optimistic local update of a note position: where the GM dropped a booklet. */
@@ -454,12 +433,8 @@ export function withNotePosition(
   x: number,
   y: number,
 ): BoardState {
-  return {
-    ...state,
-    maps: state.maps.map((m) =>
-      m.id === mapId
-        ? { ...m, notes: m.notes.map((n) => (n.id === noteId ? { ...n, x, y } : n)) }
-        : m,
-    ),
-  };
+  return withMap(state, mapId, (m) => ({
+    ...m,
+    notes: m.notes.map((n) => (n.id === noteId ? { ...n, x, y } : n)),
+  }));
 }

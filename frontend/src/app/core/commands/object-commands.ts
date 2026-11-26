@@ -1,7 +1,7 @@
 import { inject, Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { ApiService } from '../api.service';
-import { withObjectOrder, withObjectPlacement } from '../board-state';
+import { withMap, withObjectOrder, withObjectPlacement } from '../board-state';
 import { AddObjectCommand, MapObject, UpdateObjectCommand } from '../models';
 import { BoardStore } from '../board.store';
 
@@ -44,8 +44,8 @@ export class ObjectCommands {
       return;
     }
     if (done) {
-      this.store.board.update((board) =>
-        board ? withObjectPlacement(board, mapId, objectId, x, y, rotation) : board,
+      this.store.updateBoard((board) =>
+        withObjectPlacement(board, mapId, objectId, x, y, rotation),
       );
     }
     this.store.markLocalDrag(objectId, done);
@@ -71,7 +71,7 @@ export class ObjectCommands {
     if (!mapId) {
       return;
     }
-    this.store.board.update((board) => (board ? withObjectOrder(board, mapId, topFirst) : board));
+    this.store.updateBoard((board) => withObjectOrder(board, mapId, topFirst));
     this.store.sendToMap('object/reorder', { objectIds: topFirst });
   }
 
@@ -85,15 +85,8 @@ export class ObjectCommands {
   }
 
   private updateObjects(mapId: string, change: (objects: MapObject[]) => MapObject[]): void {
-    this.store.board.update((board) =>
-      board
-        ? {
-            ...board,
-            maps: board.maps.map((m) =>
-              m.id === mapId ? { ...m, objects: change(m.objects) } : m,
-            ),
-          }
-        : board,
+    this.store.updateBoard((board) =>
+      withMap(board, mapId, (m) => ({ ...m, objects: change(m.objects) })),
     );
   }
 

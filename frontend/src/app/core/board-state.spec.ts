@@ -7,6 +7,7 @@ import {
   needsSync,
   sameCampaign,
   withNotePosition,
+  withMap,
   withMapOrder,
   withFloors,
   withObjectOrder,
@@ -840,6 +841,19 @@ describe('applyEvent', () => {
       expect(needsSync(withDungeon(), revealed)).toBe(false);
       expect(needsSync(empty, event({ type: 'TOKEN_ADDED', token }))).toBe(false);
     });
+  });
+});
+
+describe('withMap', () => {
+  it('changes the map given, keeping the others and the board before as they are', () => {
+    const state: BoardState = { ...empty, maps: [emptyMap, { ...emptyMap, id: 'm2' }] };
+
+    const changed = withMap(state, 'm2', (m) => ({ ...m, name: 'Cave' }));
+
+    expect(changed.maps.map((m) => m.name)).toEqual(['Town', 'Cave']);
+    expect(changed.maps[0]).toBe(state.maps[0]);
+    expect(state.maps[1].name).toBe('Town');
+    expect(withMap(state, 'gone', (m) => ({ ...m, name: 'Cave' })).maps).toEqual(state.maps);
   });
 });
 
