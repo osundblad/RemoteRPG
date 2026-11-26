@@ -212,8 +212,7 @@ import { TokenList } from './token-list';
     <ng-template #pinButton>
       <button
         type="button"
-        class="small pin"
-        [class.active]="dock.pinned()"
+        class="icon pin"
         [attr.aria-pressed]="dock.pinned()"
         aria-label="Keep Dice in view"
         [title]="
@@ -223,7 +222,7 @@ import { TokenList } from './token-list';
         "
         (click)="dock.setPinned(!dock.pinned())"
       >
-        <app-icon name="pin" [size]="14" /> {{ dock.pinned() ? 'Unpin' : 'Pin' }}
+        <app-icon name="pin" [size]="16" />
       </button>
     </ng-template>
   `,
@@ -294,11 +293,6 @@ import { TokenList } from './token-list';
     .title {
       margin: 0;
       font-size: var(--text-md);
-    }
-    .pin {
-      display: inline-flex;
-      align-items: center;
-      gap: var(--space-xs);
     }
     .tokens {
       display: flex;

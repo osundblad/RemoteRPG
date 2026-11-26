@@ -210,13 +210,15 @@ export const QUICK_DICE: readonly number[] = [4, 6, 8, 10, 12, 20, 100];
       display: none;
     }
     /*
-     * Pinned under another section, the log gives up room before the controls do; while there are no rolls it is only
-     * as tall as the line that says so, as the pinned Dice is as tall as what it shows.
+     * Pinned under another section, the log gives up room before the controls do; while there are no rolls it is as
+     * tall as the line that says so, no more (the pinned Dice is as tall as what it shows) and no less (on a short
+     * screen the dock scrolls rather than squeeze the line away).
      */
     :host(.compact) .log {
       min-height: 3rem;
     }
     :host(.compact.empty) .log {
+      flex: none;
       min-height: 0;
     }
     .roll {

@@ -595,8 +595,7 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
     <ng-template #playPin>
       <button
         type="button"
-        class="small pin"
-        [class.active]="dock.pinned()"
+        class="icon pin"
         [attr.aria-pressed]="dock.pinned()"
         aria-label="Keep Play in view"
         [title]="
@@ -606,7 +605,7 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
         "
         (click)="dock.setPinned(!dock.pinned())"
       >
-        <app-icon name="pin" [size]="14" /> {{ dock.pinned() ? 'Unpin' : 'Pin' }}
+        <app-icon name="pin" [size]="16" />
       </button>
     </ng-template>
 
@@ -691,12 +690,6 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: var(--space-xs);
-    }
-
-    .pin {
-      display: inline-flex;
-      align-items: center;
       gap: var(--space-xs);
     }
 

@@ -259,11 +259,13 @@ describe('BoardToolbar', () => {
     it('keeps Play at the top, without its hint, above whichever section is picked', () => {
       const { fixture } = create(true, true);
       const root = fixture.nativeElement as HTMLElement;
-      expect(root.querySelector('button.pin')?.classList).not.toContain('active');
+      expect(root.querySelector('button.pin')?.getAttribute('aria-pressed')).toBe('false');
       pin(fixture);
       expect(regions(root)).toEqual(['Play']);
-      // Pinned shows as every button that is on does.
-      expect(root.querySelector('button.pin')?.classList).toContain('active');
+      // Pinned shows as a filled pin icon, not as a filled button.
+      expect(root.querySelector('button.pin')?.getAttribute('aria-pressed')).toBe('true');
+      expect(root.querySelector('button.pin')?.classList).not.toContain('active');
+      expect(root.querySelector('button.pin')?.textContent?.trim()).toBe('');
       expect(root.querySelector('[aria-label="Play section"]')?.getAttribute('title')).toBe(
         'Play (pinned above the other sections)',
       );

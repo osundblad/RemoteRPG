@@ -88,12 +88,12 @@ PC, NPC or object, or the editor of one) it folds to the dice field and buttons,
 the options come back when the form closes. A long form keeps its **Add to board** and **Cancel** buttons in sight at
 the bottom of the panel, with a shadow over the fields while there is more of the form below them. Clicking the Dice
 icon then hides the section shown above it, leaving Dice alone in the panel, and puts the cursor in the dice field.
-Press **Unpin** to make Dice a section like the others. The pin is
-remembered in your browser.
+The pin icon by its heading (filled while pinned) makes Dice a section like the others, and pins it again from its
+section. The pin is remembered in your browser.
 
 **Play** on the left is pinned the same way, at the top: Move, Fit view and **Update FoW** stay in view above
 whichever left section you pick (a PC's sheet, say, which selecting a PC brings up below it), and clicking its icon
-hides that section again, leaving Play alone; **Unpin** by its
+hides that section again, leaving Play alone; the pin icon by its
 heading makes it a section like the others. On a narrow screen opening one panel
 puts the other away, pinned sections too, until you click one of its icons (or the window gets wide again). Move's
 tooltip says how to zoom, pan and undo.

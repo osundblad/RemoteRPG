@@ -255,6 +255,39 @@ button.icon {
   justify-content: center;
   padding: var(--space-xs);
 }
+/*
+ * The pin beside the title of a section that can stay in view (Play, Dice): a quiet icon, so a setting left on all
+ * session does not outshine the panel's own actions. Not pinned it leans, outlined and muted, ready to be stuck in;
+ * pinned it stands upright, filled in the accent color. The lean tells the two apart without color, and turns on a
+ * click (at once when the viewer asks for less motion).
+ */
+button.pin {
+  border-color: transparent;
+  background: none;
+  color: var(--muted);
+}
+button.pin svg {
+  transform: rotate(45deg);
+  transition: transform 0.15s ease-out;
+}
+button.pin[aria-pressed='true'] svg {
+  transform: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  button.pin svg {
+    transition: none;
+  }
+}
+button.pin:hover:not(:disabled) {
+  background: var(--tint-hover);
+  color: var(--text);
+}
+button.pin[aria-pressed='true'] {
+  color: var(--accent-text);
+}
+button.pin[aria-pressed='true'] svg path {
+  fill: currentColor;
+}
 button.small {
   padding: var(--space-xs) var(--space-sm);
   font-size: var(--text-sm);

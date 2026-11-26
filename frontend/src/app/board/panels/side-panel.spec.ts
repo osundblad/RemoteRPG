@@ -644,13 +644,15 @@ describe('SidePanel pinned Dice', () => {
     const { fixture, root } = setup('PLAYER');
     clickStrip(fixture, root, section_Dice);
     expect(pinButton(root).getAttribute('aria-pressed')).toBe('false');
-    expect(pinButton(root).textContent?.trim()).toBe('Pin');
+    // An icon only, which says what it does in its tooltip, and is not filled like a button that is on.
+    expect(pinButton(root).textContent?.trim()).toBe('');
+    expect(pinButton(root).title).toMatch(/^Pin: /);
     expect(pinButton(root).classList).not.toContain('active');
 
     press(fixture, pinButton(root));
-    expect(pinButton(root).textContent?.trim()).toBe('Unpin');
-    // Pressed, with the look of every other pressed button.
-    expect(pinButton(root).classList).toContain('active');
+    expect(pinButton(root).getAttribute('aria-pressed')).toBe('true');
+    expect(pinButton(root).title).toMatch(/^Unpin: /);
+    expect(pinButton(root).classList).not.toContain('active');
 
     expect(shownTitle(root)).toBeNull();
     expect(dock(root)?.querySelector('.title')?.textContent?.trim()).toBe('Dice');
