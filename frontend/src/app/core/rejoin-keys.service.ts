@@ -1,6 +1,7 @@
 import { Injectable } from '@angular/core';
 import { Role } from './models';
-import { isRecord, readJson, writeJson } from './storage';
+import { isRecord } from './plain-values';
+import { readJson, writeJson } from './storage';
 
 export interface RememberedParticipant {
   rejoinKey: string;

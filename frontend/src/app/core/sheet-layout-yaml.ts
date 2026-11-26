@@ -1,4 +1,5 @@
 import { SheetLayout, SheetLayoutBox, SheetLayoutNode } from './models';
+import { isRecord, unknownKeys, wholeNumberIn } from './plain-values';
 import { fieldOfPart, groupOfPart, MAX_LAYOUT_DEPTH, MAX_LAYOUT_TEXT } from './sheet-layout';
 import {
   ALIGNS,
@@ -155,10 +156,6 @@ export function sheetLayoutFromFile(
   return null;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 class LayoutReader extends LayoutChecks {
   constructor(names: LayoutFileNames, ignored: string[]) {
     super(names, ignored);
@@ -200,7 +197,7 @@ class LayoutReader extends LayoutChecks {
     record: Record<string, unknown>,
     depth: number,
   ): SheetLayoutNode | null {
-    this.unknownKeys(record, [orientation, ...BOX_OPTION_KEYS], orientation);
+    this.ignoreUnknown(record, [orientation, ...BOX_OPTION_KEYS], orientation);
     const list = record[orientation];
     if (depth > MAX_LAYOUT_DEPTH || !Array.isArray(list) || !list.length) {
       this.ignored.push(`sheet layout ${orientation}`);
@@ -241,7 +238,7 @@ class LayoutReader extends LayoutChecks {
     style: (typeof TEXT_KEYS)[number],
     record: Record<string, unknown>,
   ): SheetLayoutNode | null {
-    this.unknownKeys(record, [style, ...LAYOUT_KEYS], style);
+    this.ignoreUnknown(record, [style, ...LAYOUT_KEYS], style);
     const said = this.words(record[style]);
     if (!said || said.length > MAX_LAYOUT_TEXT || !this.count(style)) {
       this.ignored.push(`sheet layout ${style}`);
@@ -255,7 +252,7 @@ class LayoutReader extends LayoutChecks {
     const trimmed = name.trim();
     const plain = PLAIN_KINDS.find((k) => k === trimmed.toLowerCase());
     if (plain) {
-      this.unknownKeys(options, LAYOUT_KEYS, trimmed);
+      this.ignoreUnknown(options, LAYOUT_KEYS, trimmed);
       return this.count(trimmed)
         ? { id: this.id(), kind: plain, ...this.layout(options, trimmed) }
         : null;
@@ -264,7 +261,7 @@ class LayoutReader extends LayoutChecks {
     if (!found) {
       return null;
     }
-    this.unknownKeys(options, PART_OPTION_KEYS, name);
+    this.ignoreUnknown(options, PART_OPTION_KEYS, name);
     const given = options['columns'];
     const columns =
       given === undefined
@@ -302,7 +299,7 @@ class LayoutReader extends LayoutChecks {
     const read: LayoutRead = {};
     const width = record['width'];
     if (width !== undefined && width !== null && width !== 'fill') {
-      if (typeof width === 'number' && Number.isInteger(width) && width >= 1 && width <= 12) {
+      if (wholeNumberIn(width, 1, 12)) {
         const weight = this.weight(width, name, width);
         if (weight) {
           read.weight = weight;
@@ -344,12 +341,13 @@ class LayoutReader extends LayoutChecks {
     return read;
   }
 
-  private unknownKeys(
+  /** Names the keys of {@code record} that are not among {@code known} as ignored, after {@code name}. */
+  private ignoreUnknown(
     record: Record<string, unknown>,
     known: readonly string[],
     name: string,
   ): void {
-    for (const key of Object.keys(record).filter((k) => !known.includes(k))) {
+    for (const key of unknownKeys(record, known)) {
       this.ignored.push(`${name} ${key}`);
     }
   }

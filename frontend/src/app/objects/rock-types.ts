@@ -1,4 +1,4 @@
-import { isRecord } from '../core/storage';
+import { isRecord } from '../core/plain-values';
 import { Settings } from './object-generator';
 
 /** What runs through a rock, besides gl-rock's noise and cracks (see rock-patterns.ts). */

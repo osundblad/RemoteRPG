@@ -18,7 +18,8 @@ import {
   SettingsService,
   SHORTCUT_ACTIONS,
 } from '../core/settings.service';
-import { isRecord, readJson, writeJson } from '../core/storage';
+import { isRecord } from '../core/plain-values';
+import { readJson, writeJson } from '../core/storage';
 import { checkedOf, numberOf } from '../ui/dom-events';
 import { Icon } from '../ui/icon';
 import { PageHeader } from '../ui/page-header';

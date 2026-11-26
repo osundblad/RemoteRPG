@@ -1,5 +1,6 @@
 import { computed, Injectable, Signal, signal, WritableSignal } from '@angular/core';
-import { isRecord, readJson, writeJson } from './storage';
+import { isRecord } from './plain-values';
+import { readJson, writeJson } from './storage';
 
 const STORAGE_KEY = 'rrpg.settings';
 

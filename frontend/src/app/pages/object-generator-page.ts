@@ -1,5 +1,5 @@
-import { downloadBlob, safeFileName } from '../core/download';
 import { Component, computed, effect, inject, linkedSignal, signal } from '@angular/core';
+import { downloadBlob, safeFileName } from '../core/download';
 import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { blockSpot, objectRect, placementAreas } from '../board/placement-areas';
@@ -7,7 +7,8 @@ import { BoardStore } from '../core/board.store';
 import { ObjectCommands } from '../core/commands/object-commands';
 import { tabParticipant } from '../core/tab-login';
 import { uploadFailure } from '../core/upload-failure';
-import { isRecord, readJson, writeJson } from '../core/storage';
+import { isRecord } from '../core/plain-values';
+import { readJson, writeJson } from '../core/storage';
 import { random } from '../objects/noise';
 import {
   Field,

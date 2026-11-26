@@ -77,11 +77,6 @@ export function remove(key: string, area: StorageArea = 'local'): void {
   }
 }
 
-/** Whether a value is a plain object (not null, not an array): the shape of a stored record. */
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 /** Whether a value is an array, of anything yet to be checked. */
 export function isArray(value: unknown): value is unknown[] {
   return Array.isArray(value);

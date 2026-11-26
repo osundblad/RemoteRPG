@@ -1,4 +1,5 @@
 import JSON5 from 'json5';
+import { isRecord } from './plain-values';
 
 /**
  * Random tables in the JSON format of the magic-item project, and the game masters' projects that hold them. A
@@ -618,7 +619,7 @@ export function parseTableJson(text: string): { table: RandomTable } | { error: 
     }
   }
   // A table file as uploaded, {"table": {...}}, holds the table.
-  if (isObject(value) && value['name'] === undefined && isObject(value['table'])) {
+  if (isRecord(value) && value['name'] === undefined && isRecord(value['table'])) {
     value = value['table'];
   }
   const error = tableShapeError(value, 'The table');
@@ -639,12 +640,8 @@ function json5ErrorText(e: unknown): string | null {
   return `Line ${error.lineNumber}, column ${error.columnNumber}: ${detail}`;
 }
 
-function isObject(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === 'object' && !Array.isArray(value);
-}
-
 function tableShapeError(value: unknown, what: string): string | null {
-  if (!isObject(value)) {
+  if (!isRecord(value)) {
     return `${what} must be a JSON object.`;
   }
   if (typeof value['name'] !== 'string' || !value['name'].trim()) {
@@ -666,7 +663,7 @@ function tableShapeError(value: unknown, what: string): string | null {
   }
   const entries = (value['entries'] as unknown[] | undefined) ?? [];
   for (let i = 0; i < entries.length; i++) {
-    if (!isObject(entries[i])) {
+    if (!isRecord(entries[i])) {
       return `${named}: row ${i + 1} must be a JSON object.`;
     }
     const rowError = rowShapeError(entries[i] as Record<string, unknown>);
@@ -758,7 +755,7 @@ function attributesError(value: Record<string, unknown>): string | null {
   if (attributes === undefined || attributes === null) {
     return null;
   }
-  if (!isObject(attributes)) {
+  if (!isRecord(attributes)) {
     return '"attributes" must be an object.';
   }
   for (const [name, values] of Object.entries(attributes)) {
@@ -784,7 +781,7 @@ function mapError(
   if (field === undefined || field === null) {
     return null;
   }
-  if (!isObject(field)) {
+  if (!isRecord(field)) {
     return `"${key}" must be an object.`;
   }
   const bad = Object.entries(field).find(([, v]) => !ok(v));

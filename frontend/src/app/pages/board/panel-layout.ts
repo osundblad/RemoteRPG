@@ -10,7 +10,8 @@ import {
 } from '@angular/core';
 import { BoardToolbar } from '../../board/board-toolbar';
 import { SidePanel } from '../../board/panels/side-panel';
-import { isRecord, readJson, writeJson } from '../../core/storage';
+import { isRecord } from '../../core/plain-values';
+import { readJson, writeJson } from '../../core/storage';
 
 const PANEL_WIDTHS_KEY = 'rrpg.panelWidths';
 /**

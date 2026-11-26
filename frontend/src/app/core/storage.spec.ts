@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { isArray, isRecord, readJson, readString, remove, write, writeJson } from './storage';
+import { isRecord } from './plain-values';
+import { isArray, readJson, readString, remove, write, writeJson } from './storage';
 
 describe('storage', () => {
   afterEach(() => {
@@ -83,11 +84,7 @@ describe('storage', () => {
     expect(readString('k')).toBeNull();
   });
 
-  it('tells records from arrays and other values', () => {
-    expect(isRecord({})).toBe(true);
-    expect(isRecord([])).toBe(false);
-    expect(isRecord(null)).toBe(false);
-    expect(isRecord('x')).toBe(false);
+  it('tells arrays from other values', () => {
     expect(isArray([])).toBe(true);
     expect(isArray({})).toBe(false);
   });

@@ -1,4 +1,5 @@
 import { Document, isMap, isNode, isScalar, isSeq } from 'yaml';
+import { isRecord, shown, unknownKeys, wholeNumberIn } from './plain-values';
 import { holdsNumbers, isAttributeNumber, sameAttributeValue } from './attributes';
 import { gearOfKind, gearToInput } from './gear';
 import { inGrid, overlap } from './hit-figure';
@@ -114,10 +115,6 @@ export type CampaignSettingsFile =
       ignored: string[];
     }
   | { ok: false; problems: string[] };
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 /**
  * The campaign's stats, skills, PC/NPC states and hit point settings as a file, e.g.
@@ -414,7 +411,7 @@ export function campaignSettingsFromYaml(
       ],
     };
   }
-  const ignored: string[] = Object.keys(file).filter((k) => !KEYS.includes(k));
+  const ignored: string[] = unknownKeys(file, KEYS);
   const attributesKey = attributesKeyOf(file, ignored);
   const gearNames = new Set<string>();
   const skills = readSkills(doc, text, ignored);
@@ -466,11 +463,7 @@ function readDerivedValues(value: unknown, ignored: string[]): DerivedValue[] {
       ignored.push(`derived value ${name} ${shown(entry)}`);
       continue;
     }
-    ignored.push(
-      ...Object.keys(entry)
-        .filter((k) => !DERIVED_KEYS.includes(k))
-        .map((k) => `derived value ${name} ${k}`),
-    );
+    ignored.push(...unknownKeys(entry, DERIVED_KEYS).map((k) => `derived value ${name} ${k}`));
     const section = entry['section'] ?? 'stats';
     const formula = entry['formula'];
     if (typeof section !== 'string' || !DERIVED_SECTIONS.includes(section as DerivedSection)) {
@@ -680,11 +673,7 @@ function readStates(value: unknown, icons: readonly string[], ignored: string[])
       ignored.push(`state ${name}`);
       continue;
     }
-    ignored.push(
-      ...Object.keys(fields)
-        .filter((k) => !STATE_KEYS.includes(k))
-        .map((k) => `${name} ${k}`),
-    );
+    ignored.push(...unknownKeys(fields, STATE_KEYS).map((k) => `${name} ${k}`));
     names.add(name.toLowerCase());
     let icon = DEFAULT_ICON;
     if (fields['icon'] !== undefined && fields['icon'] !== null) {
@@ -740,9 +729,9 @@ function readHitPoints(doc: Document, value: unknown, ignored: string[]): HitPoi
   }
   const legacy = !('tables' in value) && LEGACY_TABLE_KEYS.some((k) => k in value);
   ignored.push(
-    ...Object.keys(value)
-      .filter((k) => !HP_KEYS.includes(k) && !(legacy && LEGACY_TABLE_KEYS.includes(k)))
-      .map((k) => `hit points ${k}`),
+    ...unknownKeys(value, legacy ? [...HP_KEYS, ...LEGACY_TABLE_KEYS] : HP_KEYS).map(
+      (k) => `hit points ${k}`,
+    ),
   );
   hp.enabled = flag(value, 'track', false, 'hit points', ignored);
   hp.totalHpUsed = flag(value, 'total hp', false, 'hit points', ignored);
@@ -798,11 +787,7 @@ function readTables(
       ignored.push(`table ${key}`);
       continue;
     }
-    ignored.push(
-      ...Object.keys(fields)
-        .filter((k) => !TABLE_KEYS.includes(k))
-        .map((k) => `${name} ${k}`),
-    );
+    ignored.push(...unknownKeys(fields, TABLE_KEYS).map((k) => `${name} ${k}`));
     tables.push(readTable(doc, [...path, key], name, fields, `${name} `, ignored));
   }
   return tables;
@@ -826,7 +811,7 @@ function readTable(
     rollBox: null,
   };
   const die = fields['die'];
-  if (typeof die === 'number' && Number.isInteger(die) && die >= MIN_DIE && die <= MAX_DIE) {
+  if (wholeNumberIn(die, MIN_DIE, MAX_DIE)) {
     table.die = die;
   } else if (die !== undefined && die !== null) {
     ignored.push(`${owner}die ${shown(die)}`);
@@ -893,9 +878,11 @@ function readLocations(
     let box: HitLocationBox | null = null;
     if (isRecord(entry)) {
       ignored.push(
-        ...Object.keys(entry)
-          .filter((k) => !LOCATION_KEYS.includes(k) || (number === null && k === 'name'))
-          .map((k) => `${label} ${k}`),
+        // A location without a number takes its name from its key.
+        ...unknownKeys(
+          entry,
+          number === null ? LOCATION_KEYS.filter((k) => k !== 'name') : LOCATION_KEYS,
+        ).map((k) => `${label} ${k}`),
       );
       rolls = entry['rolls'];
       if (entry['box'] !== undefined && entry['box'] !== null) {
@@ -976,10 +963,6 @@ function flag(
     ignored.push(`${owner} ${key} ${shown(value)}`);
   }
   return fallback;
-}
-
-function shown(value: unknown): string {
-  return typeof value === 'object' ? JSON.stringify(value) : String(value);
 }
 
 /**

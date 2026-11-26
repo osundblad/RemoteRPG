@@ -1,4 +1,5 @@
 import { Document, isMap, isPair } from 'yaml';
+import { isRecord, shown, unknownKeys, wholeNumberIn } from './plain-values';
 import { attributeValue, holdsNumbers, isAttributeNumber } from './attributes';
 import {
   gearOfKind,
@@ -55,10 +56,6 @@ const SKILL_KEYS = ['value', 'experience', 'held'];
 const LOCATION_KEYS = ['name', 'hp', 'ap'];
 const GEAR_KEYS = ['on', 'ap', 'locations', 'stats', 'skills'];
 const WEAPON_KEYS = [...GEAR_KEYS, 'damage', 'skill', 'durability'];
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 /**
  * The sheet file of a character, e.g.
@@ -266,7 +263,7 @@ export function sheetFromYaml(text: string): SheetFile {
     return read;
   }
   const file = read.file;
-  const ignored: string[] = Object.keys(file).filter((k) => !KEYS.includes(k));
+  const ignored: string[] = unknownKeys(file, KEYS);
   let type: TokenType | null = null;
   if (file['type'] !== undefined && file['type'] !== null) {
     const value = String(file['type']).trim().toUpperCase();
@@ -346,11 +343,7 @@ export function sheetFromYaml(text: string): SheetFile {
     if (!isRecord(hp)) {
       ignored.push('hp');
     } else {
-      ignored.push(
-        ...Object.keys(hp)
-          .filter((k) => !HP_KEYS.includes(k))
-          .map((k) => `hp ${k}`),
-      );
+      ignored.push(...unknownKeys(hp, HP_KEYS).map((k) => `hp ${k}`));
       const tableName = hp['table'];
       if (typeof tableName === 'string' && tableName.trim()) {
         table = tableName.trim();
@@ -470,11 +463,7 @@ export function gearValues(value: unknown, ignored: string[], weapons = false): 
       continue;
     }
     const e = entry ?? {};
-    ignored.push(
-      ...Object.keys(e)
-        .filter((k) => !keys.includes(k))
-        .map((k) => `${name} ${k}`),
-    );
+    ignored.push(...unknownKeys(e, keys).map((k) => `${name} ${k}`));
     const gear: GearInput = { name: name.trim() };
     if (weapons) {
       const damage = e['damage'];
@@ -494,12 +483,7 @@ export function gearValues(value: unknown, ignored: string[], weapons = false): 
         ignored.push(`${name} skill ${shown(skill)}`);
       }
       const durability = e['durability'];
-      if (
-        typeof durability === 'number' &&
-        Number.isInteger(durability) &&
-        durability >= 0 &&
-        durability <= MAX_DURABILITY
-      ) {
+      if (wholeNumberIn(durability, 0, MAX_DURABILITY)) {
         gear.durability = durability;
       } else if (durability !== undefined && durability !== null) {
         ignored.push(`${name} durability ${shown(durability)}`);
@@ -578,12 +562,7 @@ export function gearValues(value: unknown, ignored: string[], weapons = false): 
 }
 
 function isGearChange(value: unknown): value is number {
-  return (
-    typeof value === 'number' &&
-    Number.isInteger(value) &&
-    value >= -MAX_GEAR_CHANGE &&
-    value <= MAX_GEAR_CHANGE
-  );
+  return wholeNumberIn(value, -MAX_GEAR_CHANGE, MAX_GEAR_CHANGE);
 }
 
 /**
@@ -611,11 +590,7 @@ function skillValues(
   for (const [name, entry] of Object.entries(value)) {
     let v = entry;
     if (isRecord(entry)) {
-      ignored.push(
-        ...Object.keys(entry)
-          .filter((k) => !SKILL_KEYS.includes(k))
-          .map((k) => `${name} ${k}`),
-      );
+      ignored.push(...unknownKeys(entry, SKILL_KEYS).map((k) => `${name} ${k}`));
       v = entry['value'];
       for (const [key, into] of [
         ['experience', experience],
@@ -642,9 +617,7 @@ function skillValues(
 }
 
 function isExperience(value: unknown): value is number {
-  return (
-    typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= MAX_EXPERIENCE
-  );
+  return wholeNumberIn(value, 0, MAX_EXPERIENCE);
 }
 
 /** A location number written as a key, e.g. "3" or " 03 ", or null when the key is not a number. */
@@ -674,11 +647,7 @@ function locationValues(
     const number = locationNumber(key);
     let hp = entry;
     if (number !== null && isRecord(entry)) {
-      ignored.push(
-        ...Object.keys(entry)
-          .filter((k) => !LOCATION_KEYS.includes(k))
-          .map((k) => `location ${number} ${k}`),
-      );
+      ignored.push(...unknownKeys(entry, LOCATION_KEYS).map((k) => `location ${number} ${k}`));
       hp = entry['hp'];
       const ap = entry['ap'];
       if (isSheetValue(ap)) {
@@ -702,13 +671,7 @@ function locationValues(
 }
 
 function isSheetValue(value: unknown): value is number {
-  return (
-    typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= MAX_SHEET_VALUE
-  );
-}
-
-function shown(value: unknown): string {
-  return typeof value === 'object' ? JSON.stringify(value) : String(value);
+  return wholeNumberIn(value, 0, MAX_SHEET_VALUE);
 }
 
 /**

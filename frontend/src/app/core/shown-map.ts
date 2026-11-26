@@ -1,4 +1,5 @@
-import { isRecord, readJson, writeJson } from './storage';
+import { isRecord } from './plain-values';
+import { readJson, writeJson } from './storage';
 
 /**
  * The map each campaign last showed in this browser (localStorage, shared by its tabs), so coming back to the board
