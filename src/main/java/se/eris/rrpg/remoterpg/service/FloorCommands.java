@@ -2,6 +2,8 @@ package se.eris.rrpg.remoterpg.service;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.MapFloor;
 import se.eris.rrpg.remoterpg.domain.StoredImage;
@@ -104,7 +106,8 @@ public class FloorCommands {
     /**
      * GM only: deletes one of the campaign's own floor textures (not one that comes with the app), when no floor on
      * any of its maps has it: a floor's picture is no foreign key, so deleting one in use would leave floors without
-     * their look. Reading the floors takes the campaign's turn, so none is laid with it meanwhile.
+     * their look. Reading the floors takes the campaign's turn, so none is laid with it meanwhile. Floors deleted lately
+     * that have it can then no longer be put back (see {@link UndoStash#forgetFloorsWith}), once the deletion is saved.
      */
     public void deleteTexture(ParticipantPrincipal actor, UUID sessionId, UUID imageId) {
         Authorization.requireGm(actor, sessionId);
@@ -121,6 +124,14 @@ public class FloorCommands {
                     : "Used by " + used + " floors: change or delete them first");
         }
         images.delete(image);
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCompletion(int status) {
+                if (status == STATUS_COMMITTED) {
+                    undo.forgetFloorsWith(sessionId, imageId);
+                }
+            }
+        });
     }
 
     private MapFloor floor(UUID id, UUID mapId) {

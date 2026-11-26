@@ -555,7 +555,8 @@ snap to the end of a wall or a corner of another floor.
 The **textures** that come with the app are those of generated backgrounds. **Upload** takes a picture of your own, best one
 that repeats without a seam, and **Library** one from the image library. To delete one of those you added, hold the
 erase key (Space by default, the same as for your own dice buttons) and click it; one that a floor on any map still has
-is kept, and the panel says how many floors to change or delete first. A texture repeats at its own size, whatever the
+is kept, and the panel says how many floors to change or delete first. Floors you deleted with that texture can then
+no longer be put back with Ctrl+Z (the rest of what you deleted with them still can). A texture repeats at its own size, whatever the
 shape; below the textures are the settings of the next floor, or of the one selected: how many squares the texture covers before it
 **repeats**, how far it is **turned** and **shifted**, a **soft edge** (how many squares in from its edge the floor fades, for a
 lawn or a shore) and its **opacity**. Floors beside each other with the same texture and settings continue each other.

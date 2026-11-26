@@ -103,6 +103,12 @@ public class UndoStash {
         private static long length(String text) {
             return text == null ? 0 : text.length();
         }
+
+        /** Whether nothing is left to put back. */
+        boolean isEmpty() {
+            return tokens.isEmpty() && sheets.isEmpty() && objects.isEmpty() && floors.isEmpty() && notes.isEmpty()
+                    && strokes.isEmpty() && addedStrokes.isEmpty() && walls.isEmpty() && addedWalls.isEmpty();
+        }
     }
 
     static final long MAX_SESSION_SIZE = 5_000_000;
@@ -206,6 +212,17 @@ public class UndoStash {
         Deleted deleted = peek(undoId, sessionId, actorId);
         forget(undoId, deleted);
         return deleted;
+    }
+
+    /**
+     * Forgets the campaign's deleted floors with this texture, now that it is deleted: put back, they would have no
+     * texture. The rest of each deletion can still be put back; one left with nothing is forgotten, so undoing it is
+     * too late, as for one kept too long.
+     */
+    public synchronized void forgetFloorsWith(UUID sessionId, UUID imageId) {
+        byUndoId.values().removeIf(deleted -> deleted.sessionId.equals(sessionId)
+                && deleted.floors.removeIf(floor -> imageId.equals(floor.getImageId()))
+                && deleted.isEmpty());
     }
 
     private static RuntimeException tooLate() {

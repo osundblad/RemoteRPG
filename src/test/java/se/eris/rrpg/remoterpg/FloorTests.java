@@ -426,6 +426,50 @@ class FloorTests {
         }
 
         @Test
+        void aDeletedFloorWithADeletedTexture_isNotPutBack_butTheRestOfItsDeletionIs() {
+            UUID stone = images.store(gm, sessionId, TestImages.png("Stone.png"), ImageType.FLOOR);
+            UUID planked = lay(0, 0, 2, 2);
+            UUID stoned = floors.addFloor(gm, sessionId, mapId, new FloorCommand(null, "Stone",
+                    Stream.of(3, 0, 5, 0, 5, 2, 3, 2).map(v -> v * 70.0).toList(), stone, 16, 0, 0, 0, 0, 1))
+                    .floor().id();
+            UUID undoId = UUID.randomUUID();
+            floors.removeFloor(gm, sessionId, mapId, new RemoveFloorCommand(planked, undoId));
+            floors.removeFloor(gm, sessionId, mapId, new RemoveFloorCommand(stoned, undoId));
+
+            floors.deleteTexture(gm, sessionId, texture);
+
+            // Put back, the floor would have had no texture: only the other comes back.
+            assertThat(undo.restore(gm, sessionId, new RestoreCommand(undoId)))
+                    .extracting(e -> e.floor().id()).containsExactly(stoned);
+            assertThat(floorsOf(gm)).containsExactly(stoned);
+        }
+
+        @Test
+        void aDeletionLeftWithNothingToPutBack_isTooLateToUndo() {
+            UUID planked = lay(0, 0, 2, 2);
+            UUID undoId = UUID.randomUUID();
+            floors.removeFloor(gm, sessionId, mapId, new RemoveFloorCommand(planked, undoId));
+
+            floors.deleteTexture(gm, sessionId, texture);
+
+            assertThatThrownBy(() -> undo.restore(gm, sessionId, new RestoreCommand(undoId)))
+                    .hasMessageContaining("Too late to undo that");
+        }
+
+        @Test
+        void aTextureStillInUse_leavesTheDeletedFloorsWithItToBePutBack() {
+            UUID deleted = lay(0, 0, 2, 2);
+            lay(3, 0, 5, 2);
+            UUID undoId = UUID.randomUUID();
+            floors.removeFloor(gm, sessionId, mapId, new RemoveFloorCommand(deleted, undoId));
+
+            assertThatThrownBy(() -> floors.deleteTexture(gm, sessionId, texture)).hasMessageContaining("Used by 1 floor");
+
+            assertThat(undo.restore(gm, sessionId, new RestoreCommand(undoId)))
+                    .extracting(e -> e.floor().id()).containsExactly(deleted);
+        }
+
+        @Test
         void onlyTheGmDeletes_andOnlyATextureOfTheCampaignsOwn() {
             assertThatThrownBy(() -> floors.deleteTexture(player, sessionId, texture))
                     .isInstanceOfSatisfying(ResponseStatusException.class,

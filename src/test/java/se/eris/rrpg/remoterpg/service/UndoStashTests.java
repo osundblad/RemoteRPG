@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.service;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.web.server.ResponseStatusException;
+import se.eris.rrpg.remoterpg.domain.MapFloor;
 import se.eris.rrpg.remoterpg.domain.Stroke;
 
 import java.time.Clock;
@@ -40,6 +41,37 @@ class UndoStashTests {
         public Instant instant() {
             return now;
         }
+    }
+
+    private MapFloor floorWith(UUID sessionId, UUID imageId) {
+        MapFloor floor = new MapFloor(sessionId, map, 1);
+        floor.setImageId(imageId);
+        return floor;
+    }
+
+    @Test
+    void forgetsTheCampaignsDeletedFloorsWithADeletedTexture_andADeletionLeftWithNothing() {
+        UndoStash stash = new UndoStash(Duration.ofMinutes(30), 50, new TestClock());
+        UUID texture = UUID.randomUUID();
+        UUID onlyThose = UUID.randomUUID();
+        UUID mixed = UUID.randomUUID();
+        UUID otherCampaign = UUID.randomUUID();
+        UUID beingFilled = UUID.randomUUID();
+        stash.entry(onlyThose, session, map, gm).floors.add(floorWith(session, texture));
+        UndoStash.Deleted both = stash.entry(mixed, session, map, gm);
+        both.floors.add(floorWith(session, texture));
+        MapFloor other = floorWith(session, UUID.randomUUID());
+        both.floors.add(other);
+        UUID elsewhere = UUID.randomUUID();
+        stash.entry(otherCampaign, elsewhere, map, gm).floors.add(floorWith(elsewhere, texture));
+        stash.entry(beingFilled, session, map, gm); // handed out, nothing added to it yet
+
+        stash.forgetFloorsWith(session, texture);
+
+        assertThatThrownBy(() -> stash.peek(onlyThose, session, gm)).hasMessageContaining("Too late");
+        assertThat(stash.peek(mixed, session, gm).floors).containsExactly(other);
+        assertThat(stash.peek(otherCampaign, elsewhere, gm).floors).hasSize(1);
+        assertThat(stash.peek(beingFilled, session, gm).isEmpty()).isTrue();
     }
 
     @Test
