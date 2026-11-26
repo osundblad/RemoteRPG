@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { fnv1a, hex } from '../../testing/checksum';
 import { MATERIALS, Rgb } from './materials';
 
 /** FNV-1a of the bytes of the material's colors in three 40 by 40 pixel areas, two of them with negative positions. */
@@ -6,7 +7,7 @@ function hashOf(id: string): string {
   const material = MATERIALS.find((m) => m.id === id)!;
   const out: Rgb = [0, 0, 0];
   const bytes = new Uint8ClampedArray(3);
-  let h = 0x811c9dc5;
+  let h: number | undefined;
   for (const [x0, y0, seed] of [
     [0, 0, 1],
     [-517, 301, 77],
@@ -15,14 +16,13 @@ function hashOf(id: string): string {
     for (let y = y0; y < y0 + 40; y++) {
       for (let x = x0; x < x0 + 40; x++) {
         material.pixel(x, y, seed, out);
+        // As bytes, rounded and clamped as a picture's are.
         bytes.set(out);
-        for (const byte of bytes) {
-          h = Math.imul(h ^ byte, 0x01000193) >>> 0;
-        }
+        h = fnv1a(bytes, h);
       }
     }
   }
-  return h.toString(16).padStart(8, '0');
+  return hex(h!);
 }
 
 /**

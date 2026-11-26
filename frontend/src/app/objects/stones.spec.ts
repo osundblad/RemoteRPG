@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { fnv1a } from '../../testing/checksum';
 import { recordingContext } from '../../testing/recording-context';
 import { DEFAULT_SHAPE, makeRock } from './gl-rock/rock-mesh';
 import { random } from './noise';
@@ -107,15 +108,6 @@ describe('the pixels of a rock', () => {
   });
 });
 
-/** The pixels as one number (FNV-1a). */
-function checksum(pixels: Uint8ClampedArray): number {
-  let h = 0x811c9dc5;
-  for (const byte of pixels) {
-    h = Math.imul(h ^ byte, 0x01000193) >>> 0;
-  }
-  return h;
-}
-
 describe('boulders from before there were patterns', () => {
   // What the code drew then: bare, and with moss, lichen, snow and wet.
   it.each([
@@ -141,7 +133,7 @@ describe('boulders from before there were patterns', () => {
     };
     const mesh = makeRock(shapeOf(settings), 5);
     const draw = (more: Settings) =>
-      checksum(rockPixels(mesh, lookOf({ ...settings, ...more }), 48, 5, 0.7));
+      fnv1a(rockPixels(mesh, lookOf({ ...settings, ...more }), 48, 5, 0.7));
     expect(draw({})).toBe(bare);
     expect(draw({ moss: 0.5, lichen: 0.6, snow: 0.4, wet: true })).toBe(covered);
   });
