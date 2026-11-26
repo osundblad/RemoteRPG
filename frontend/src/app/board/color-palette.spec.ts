@@ -69,14 +69,33 @@ describe('ColorPalette', () => {
     const root = fixture.nativeElement as HTMLElement;
     const swatches = () =>
       [...root.querySelectorAll('.palette .swatch')].map((s) => s.getAttribute('title'));
-    return { fixture, root, picked, swatches };
+    const recentRow = () =>
+      [...root.querySelectorAll('.palette .swatch.recent')].map((s) => ({
+        title: s.getAttribute('title'),
+        first: s.classList.contains('first-recent'),
+      }));
+    return { fixture, root, picked, swatches, recentRow };
   }
 
-  it('offers a starting color that is no preset as a recent one at once', () => {
-    const { fixture, swatches } = create('#123456');
+  it('offers a starting color that is no preset as a recent one at once, with no empty places for the rest', () => {
+    const { fixture, root, swatches, recentRow } = create('#123456');
 
-    expect(swatches()).toEqual([...presets, '#123456', null, null, null, null]);
+    expect(swatches()).toEqual([...presets, 'Recently used: #123456']);
+    expect(recentRow()).toEqual([{ title: 'Recently used: #123456', first: true }]);
+    expect(root.querySelector('.swatch.empty')).toBeNull();
     expect(fixture.componentInstance.recent()).toEqual(['#123456']);
+  });
+
+  it('shows no recent row while every color used is a preset, and starts one with the first that is not', () => {
+    const { fixture, root, recentRow } = create(presets[0]);
+    expect(recentRow()).toEqual([]);
+
+    pickColor(fixture, root.querySelector('app-color-picker button.trigger')!, '#abcdef');
+    pickColor(fixture, root.querySelector('app-color-picker button.trigger')!, '#fedcba');
+    expect(recentRow()).toEqual([
+      { title: 'Recently used: #fedcba', first: true },
+      { title: 'Recently used: #abcdef', first: false },
+    ]);
   });
 
   it('uses a swatch clicked, marking it as the color in use', () => {

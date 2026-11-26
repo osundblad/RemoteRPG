@@ -16,7 +16,7 @@ const PALETTE_COLUMNS = 5;
 
 /**
  * A color picker with two rows of swatches: the preset colors (configured on the settings page) and the five most
- * recently used other colors.
+ * recently used other colors, those used so far only (no empty places for the rest), in a row of their own.
  */
 @Component({
   selector: 'app-color-palette',
@@ -32,20 +32,22 @@ const PALETTE_COLUMNS = 5;
       (colorChange)="recordColor($event)"
     />
     <div class="palette">
-      @for (slot of swatches(); track $index) {
+      @for (slot of swatches(); track $index; let i = $index) {
+        <!-- A recent color not yet used is no swatch at all, rather than an empty box. -->
         @if (slot) {
+          @let recent = i >= presetColors().length;
           <button
             type="button"
             class="swatch color-box"
             [class.active]="color() === slot"
+            [class.recent]="recent"
+            [class.first-recent]="i === presetColors().length"
             [style.--color]="slot"
             [style.--color-solid]="solidColor(slot)"
             [attr.aria-label]="'Use color ' + slot"
-            [title]="slot"
+            [title]="recent ? 'Recently used: ' + slot : slot"
             (click)="useColor(slot)"
           ></button>
-        } @else {
-          <span class="swatch empty" aria-hidden="true"></span>
         }
       }
     </div>
@@ -82,10 +84,12 @@ const PALETTE_COLUMNS = 5;
       outline-offset: 1px;
     }
 
-    .swatch.empty {
-      background: transparent;
-      border-style: dashed;
-      cursor: default;
+    /* The recent colors start a row of their own, a little apart from the presets above them. */
+    .swatch.first-recent {
+      grid-column-start: 1;
+    }
+    .swatch.recent {
+      margin-top: var(--space-xs);
     }
   `,
 })

@@ -959,7 +959,7 @@ describe('BoardToolbar', () => {
 
       const recent = swatches(root)
         .slice(5)
-        .map((b) => b.getAttribute('title'));
+        .map((b) => b.getAttribute('aria-label')?.replace('Use color ', ''));
       expect(recent).toEqual(['#666666', '#555555', '#444444', '#333333', '#222222']);
 
       // Re-using a color moves it to the front without duplicating it.
@@ -967,19 +967,20 @@ describe('BoardToolbar', () => {
       fixture.detectChanges();
       const reordered = swatches(root)
         .slice(5)
-        .map((b) => b.getAttribute('title'));
+        .map((b) => b.getAttribute('aria-label')?.replace('Use color ', ''));
       expect(reordered).toEqual(['#333333', '#666666', '#555555', '#444444', '#222222']);
     });
 
     it('seeds the second palette row with the starting color', () => {
       const { fixture } = create(true, true);
       const root = fixture.nativeElement as HTMLElement;
-      // Five preset buttons plus the one starting color; four slots stay empty.
+      // Five preset buttons plus the one starting color, and no empty places for the colors not used yet.
       expect(swatches(root)).toHaveLength(6);
-      expect(root.querySelectorAll('.content .swatch.empty')).toHaveLength(4);
+      expect(root.querySelectorAll('.content .swatch.empty')).toHaveLength(0);
+      expect(swatches(root)[5].title).toBe('Recently used: #ff3b30');
       const recent = swatches(root)
         .slice(5)
-        .map((b) => b.getAttribute('title'));
+        .map((b) => b.getAttribute('aria-label')?.replace('Use color ', ''));
       expect(recent).toEqual(['#ff3b30']);
     });
 
@@ -990,7 +991,7 @@ describe('BoardToolbar', () => {
       fixture.detectChanges();
       const recent = swatches(root)
         .slice(5)
-        .map((b) => b.getAttribute('title'));
+        .map((b) => b.getAttribute('aria-label')?.replace('Use color ', ''));
       // Still only the (non-preset) starting color; the preset was ignored.
       expect(recent).toEqual(['#ff3b30']);
     });
