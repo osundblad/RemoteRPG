@@ -24,6 +24,9 @@ import { downloadText, sheetFileName } from '../core/sheet-yaml';
 import { Icon } from './icon';
 import { checkedOf, numberOf, valueOf } from './dom-events';
 
+/** Numbers the editors' skill lists, so two editors on a page (gear and weapons) do not share an id. */
+let nextId = 0;
+
 /**
  * Whether a number field's input event comes from its arrows or the arrow keys, not from typing: a plain event, or
  * (in Firefox) the replacing of its text.
@@ -175,7 +178,7 @@ export function cleanGear(list: readonly Gear[], stats: readonly CampaignStat[])
                     <span class="caption">Skill</span>
                     <input
                       type="text"
-                      [attr.list]="skillNames().length ? 'gear-skill-names' : null"
+                      [attr.list]="skillNames().length ? skillListId : null"
                       [attr.aria-label]="'Skill of ' + (g.name || 'the weapon')"
                       [maxLength]="maxSkill"
                       [value]="g.skill ?? ''"
@@ -286,7 +289,7 @@ export function cleanGear(list: readonly Gear[], stats: readonly CampaignStat[])
                     <input
                       type="text"
                       class="skill"
-                      [attr.list]="skillNames().length ? 'gear-skill-names' : null"
+                      [attr.list]="skillNames().length ? skillListId : null"
                       [attr.aria-label]="'Skill modified by ' + (g.name || 'the gear')"
                       [maxLength]="maxName"
                       [value]="s.name"
@@ -395,7 +398,7 @@ export function cleanGear(list: readonly Gear[], stats: readonly CampaignStat[])
       </button>
     </ng-template>
     @if (skillNames().length) {
-      <datalist id="gear-skill-names">
+      <datalist [id]="skillListId">
         @for (name of skillNames(); track name) {
           <option [value]="name"></option>
         }
@@ -598,6 +601,7 @@ export class GearEditor {
   readonly locations = input<readonly HitLocation[]>([]);
   /** Suggested skill names. */
   readonly skillNames = input<readonly string[]>([]);
+  protected readonly skillListId = `gear-skill-names-${nextId++}`;
   /** The campaign has armor points: gear has AP. */
   readonly armor = input(false);
   /** Each piece has an On box (gear on a sheet). */

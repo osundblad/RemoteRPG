@@ -92,6 +92,21 @@ describe('GearEditor', () => {
       return { fixture, labels: [...el.querySelectorAll<HTMLLabelElement>('.weapon label')] };
     }
 
+    it("offer each editor's own skill names, with two editors on the page", () => {
+      const editors = [create(SWORD, true), create(SWORD, true)].map(({ fixture }) => {
+        fixture.componentRef.setInput('skillNames', ['Blades', 'Dodge']);
+        fixture.detectChanges();
+        return fixture.nativeElement as HTMLElement;
+      });
+
+      const lists = editors.map((el) => el.querySelector('datalist'));
+      expect(lists[0]!.id).not.toBe(lists[1]!.id);
+      editors.forEach((el, i) => {
+        const skill = el.querySelector<HTMLInputElement>('input[aria-label="Skill of Sword"]')!;
+        expect(skill.list).toBe(lists[i]);
+      });
+    });
+
     it('have a caption each, over the field it labels', () => {
       const { labels } = create(SWORD, true);
 
