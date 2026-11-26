@@ -18,6 +18,20 @@ describe('SaveBar', () => {
     return { root, events, button };
   }
 
+  it('puts its buttons at the far end, after what it says, under a table', () => {
+    const { root } = create({ dirty: true, problem: 'Name every stat.' });
+    const parts = [...root.children].map((c) => c.className || c.textContent?.trim());
+    expect(parts).toEqual(['spacer', 'problem', 'Revert', 'primary']);
+    expect(root.classList).not.toContain('inline');
+  });
+
+  it('inline, after a single field: the buttons first, with nothing pushing them away, then what it says', () => {
+    const { root } = create({ dirty: true, problem: 'The campaign needs a name.', inline: true });
+    expect(root.classList).toContain('inline');
+    const parts = [...root.children].map((c) => c.className || c.textContent?.trim());
+    expect(parts).toEqual(['Revert', 'primary', 'problem']);
+  });
+
   it('keeps Revert and Save disabled while nothing changed', () => {
     const { button } = create({ dirty: false });
     expect(button('Revert').disabled).toBe(true);

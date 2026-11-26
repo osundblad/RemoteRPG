@@ -50,6 +50,16 @@ describe('CampaignNameEditor', () => {
     expect(button('Revert').disabled).toBe(true);
   });
 
+  it('puts Revert and Save right after the name field, on its line', () => {
+    const { root } = create();
+    const bar = root.querySelector('app-save-bar')!;
+    expect(bar.classList).toContain('inline');
+    expect(
+      bar.previousElementSibling?.querySelector('input[aria-label="Campaign name"]'),
+    ).not.toBeNull();
+    expect(getComputedStyle(root).flexDirection).not.toBe('column');
+  });
+
   it('renames the campaign with the trimmed name', async () => {
     const { root, input, button, type, settle } = create();
     type('  Drakjakten  ');

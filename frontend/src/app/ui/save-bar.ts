@@ -1,4 +1,6 @@
+import { NgTemplateOutlet } from '@angular/common';
 import {
+  booleanAttribute,
   Component,
   computed,
   DestroyRef,
@@ -16,19 +18,17 @@ import { UnsavedDrafts } from './unsaved-drafts';
  * editor's own buttons (projected, e.g. "Add stat") on the left; on the right why the draft cannot be saved, why
  * saving failed or that it was saved, then Revert and Save. "Saved" goes once the draft changes again and stays away
  * when it is reverted, until the next save. On a page that provides {@link UnsavedDrafts}, it tells the page whether
- * its draft is unsaved.
+ * its draft is unsaved. {@code inline}, after a single field, puts Revert and Save right after it, then what is said.
  */
 @Component({
   selector: 'app-save-bar',
+  imports: [NgTemplateOutlet],
+  host: { '[class.inline]': 'inline()' },
   template: `
     <ng-content />
-    <span class="spacer"></span>
-    @if (problem(); as text) {
-      <span class="problem" role="status">{{ text }}</span>
-    } @else if (error(); as text) {
-      <span class="problem" role="alert">{{ text }}</span>
-    } @else if (showSaved()) {
-      <span class="saved" role="status">Saved</span>
+    @if (!inline()) {
+      <span class="spacer"></span>
+      <ng-container *ngTemplateOutlet="said" />
     }
     <button type="button" [disabled]="!dirty() || saving()" (click)="onRevert()">Revert</button>
     <button
@@ -39,6 +39,20 @@ import { UnsavedDrafts } from './unsaved-drafts';
     >
       {{ saving() ? 'Saving...' : 'Save' }}
     </button>
+    @if (inline()) {
+      <ng-container *ngTemplateOutlet="said" />
+    }
+
+    <!-- Why the draft cannot be saved, why saving failed, or that it was saved. -->
+    <ng-template #said>
+      @if (problem(); as text) {
+        <span class="problem" role="status">{{ text }}</span>
+      } @else if (error(); as text) {
+        <span class="problem" role="alert">{{ text }}</span>
+      } @else if (showSaved()) {
+        <span class="saved" role="status">Saved</span>
+      }
+    </ng-template>
   `,
   styles: `
     :host {
@@ -50,6 +64,11 @@ import { UnsavedDrafts } from './unsaved-drafts';
   `,
 })
 export class SaveBar implements OnInit {
+  /**
+   * After a single field (the campaign's name) rather than under a table: the buttons right after the field, what is
+   * said after them, with no space pushing them to the far edge.
+   */
+  readonly inline = input(false, { transform: booleanAttribute });
   /** Whether the draft differs from what is saved; Revert and Save need it. */
   readonly dirty = input.required<boolean>();
   /** Whether a save is under way. */

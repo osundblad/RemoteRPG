@@ -25,6 +25,7 @@ export const MAX_CAMPAIGN_NAME = 100;
       />
     </label>
     <app-save-bar
+      inline
       [dirty]="dirty()"
       [saving]="saveRun.saving()"
       [saved]="saveRun.saved()"
@@ -35,20 +36,28 @@ export const MAX_CAMPAIGN_NAME = 100;
     />
   `,
   styles: `
+    /* Revert and Save right after the field, on its line, rather than at the far edge of the page. */
     :host {
       display: flex;
-      flex-direction: column;
-      gap: var(--space-sm);
-    }
-    .name {
-      display: flex;
+      flex-wrap: wrap;
       align-items: center;
       gap: var(--space-sm);
+    }
+    /* The field gives way (down to 18rem) before the buttons and what they say go to a line of their own. */
+    .name {
+      display: flex;
+      flex: 1 1 18rem;
+      max-width: 30rem;
+      align-items: center;
+      gap: var(--space-sm);
+      min-width: 0;
+    }
+    app-save-bar {
+      flex: 0 0 auto;
     }
     .name input {
       flex: 1;
       min-width: 0;
-      max-width: 30rem;
     }
   `,
 })
