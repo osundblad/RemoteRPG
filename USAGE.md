@@ -169,8 +169,8 @@ page: then it is rolled in the figure only, for whoever clicked.
   cursor in the name. The button stays pressed while its form is open and stays open after adding, for the next one;
   press it again or **Cancel** to close the form. Selecting a token also closes it. Players who may add PC tokens get **+ PC** only.
 - **Add a token (GM):** pick the type (PC or NPC), a name, the controlling player right below it (for PCs), a color
-  and an optional picture, then **Add to board** (or press Enter in the name). **Upload sheet**, after the fields,
-  gives the new PC/NPC the stats, skills and hit points of a sheet file. New PCs go on a free square of the map's
+  and an optional picture, then **Add to board** (or press Enter in the name). To start from a sheet file
+  instead (its type, name, stats, skills and hit points), use **+ From file** beside **+ PC** and **+ NPC**. New PCs go on a free square of the map's
   **PCs** placement area and new NPCs on one of its **NPCs** area (see **Placement areas** under [Maps](#maps)), never on top of a
   token already there; a full area goes on in the rows next to it. When that is out of view, a notice at the bottom of
   the board says where they went, with **Show** to go there; adding more while it shows counts them in the same notice. Players, when allowed, only get a name and color; their token is a PC

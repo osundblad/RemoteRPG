@@ -172,7 +172,7 @@ describe('AddTokenPanel', () => {
     expect(heading()).toBe('New NPC');
   });
 
-  it('asks who controls a new PC right after its name, and offers the sheet file after the fields', () => {
+  it('asks who controls a new PC right after its name, and offers no sheet file (From file does)', () => {
     const fixture = TestBed.createComponent(AddTokenPanel);
     fixture.componentRef.setInput('isGm', true);
     fixture.componentRef.setInput('players', [alice]);
@@ -183,11 +183,13 @@ describe('AddTokenPanel', () => {
       (l) => l.textContent?.trim().split(/\s/)[0],
     );
     expect(labels.slice(0, 3)).toEqual(['Name', 'Controlled', 'Description']);
-    const order = [...root.querySelectorAll('app-image-color-selector, .sheet-row, .actions')].map(
+    const order = [...root.querySelectorAll('app-image-color-selector, .actions')].map(
       // The buttons' own class, not the one that keeps them in sight.
       (e) => [...e.classList].find((c) => c !== 'sticky-actions') ?? e.tagName.toLowerCase(),
     );
-    expect(order).toEqual(['app-image-color-selector', 'sheet-row', 'actions']);
+    expect(order).toEqual(['app-image-color-selector', 'actions']);
+    expect(root.querySelector('input[type=file][accept*=yaml]')).toBeNull(); // the picture's file input stays
+    expect(root.textContent).not.toContain('Upload sheet');
   });
 
   it('closes without adding anything on Cancel', () => {
@@ -259,67 +261,6 @@ describe('AddTokenPanel', () => {
     fixture.componentRef.setInput('start', { mode: 'COPY' });
     fixture.detectChanges();
     expect((fixture.nativeElement as HTMLElement).querySelector('fieldset.import')).toBeNull();
-  });
-
-  describe('uploading a sheet in the New PC/NPC form', () => {
-    async function uploading(text: string, typed = '') {
-      const fixture = TestBed.createComponent(AddTokenPanel);
-      fixture.componentRef.setInput('isGm', true);
-      fixture.componentRef.setInput('players', [alice]);
-      fixture.componentRef.setInput('start', { mode: 'NPC' });
-      fixture.detectChanges();
-      const emitted: NewToken[] = [];
-      providedBoardActions().addToken.mockImplementation(async (t) => void emitted.push(t));
-      const root = fixture.nativeElement as HTMLElement;
-      const button = (label: string) =>
-        [...root.querySelectorAll('button')].find((b) => b.textContent?.trim() === label);
-      const name = root.querySelector('input[aria-label=Name]') as HTMLInputElement;
-      name.value = typed;
-      name.dispatchEvent(new Event('input'));
-      fixture.detectChanges();
-      expect(button('Upload sheet')).toBeDefined();
-      const input = root.querySelector('input[type=file][accept*=yaml]') as HTMLInputElement;
-      Object.defineProperty(input, 'files', {
-        value: [new File([text], 'orc.yaml')],
-        configurable: true,
-      });
-      input.dispatchEvent(new Event('change'));
-      await new Promise((resolve) => setTimeout(resolve));
-      fixture.detectChanges();
-      return { fixture, root, emitted, button, name };
-    }
-
-    it('adds the PC/NPC, every one of a range, with the sheet, keeping the typed name and type', async () => {
-      const { fixture, root, emitted, button, name } = await uploading(
-        'type: PC\nname: Lina\nstats:\n  STR: 14\n',
-        'Orc [1-3]',
-      );
-      expect(root.textContent).toContain('Sheet: orc.yaml');
-      expect(button('Upload sheet')).toBeUndefined();
-      expect(name.value).toBe('Orc [1-3]');
-      button('Add to board')!.click();
-      fixture.detectChanges();
-      expect(emitted).toMatchObject([
-        { type: 'NPC', label: 'Orc [1-3]', sheet: { stats: { STR: 14 } } },
-      ]);
-    });
-
-    it('takes the name from the sheet when none is typed, and forgets the sheet with Remove sheet', async () => {
-      const { fixture, emitted, button, name } = await uploading('name: Orc\nstats:\n  STR: 14\n');
-      expect(name.value).toBe('Orc');
-      button('Remove sheet')!.click();
-      fixture.detectChanges();
-      expect(button('Upload sheet')).toBeDefined();
-      button('Add to board')!.click();
-      expect(emitted).toMatchObject([{ label: 'Orc', sheet: null }]);
-    });
-
-    it('says why a file is not a sheet, and still adds the PC/NPC without one', async () => {
-      const { root, emitted, button } = await uploading('- a list', 'Orc');
-      expect(root.querySelector('[role=alert]')?.textContent).toContain('The file must list');
-      button('Add to board')!.click();
-      expect(emitted).toMatchObject([{ label: 'Orc', sheet: null }]);
-    });
   });
 
   describe('importing a sheet file', () => {

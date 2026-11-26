@@ -39,8 +39,8 @@ export interface NewTokenStart {
 /**
  * Form for adding a token of the type picked with the New PC or New NPC button. The game master also picks the owner
  * and picture; a player (when the GM allows it) can only name and color a PC token, which the server assigns to them.
- * Upload sheet gives the new PC/NPC, and each of a range of NPCs, the sheet from a file. Started with Copy from map,
- * the GM gets a list of tokens on other maps to copy onto this one instead.
+ * A sheet file comes with From file beside New PC/NPC (an import: the type, name and sheet from the file), not in
+ * this form. Started with Copy from map, the GM gets a list of tokens on other maps to copy onto this one instead.
  */
 @Component({
   selector: 'app-add-token-panel',
@@ -153,31 +153,6 @@ export interface NewTokenStart {
         @if (!isGm()) {
           <p class="hint">The token is yours: only you (and the game master) can move it.</p>
         }
-        @if (!importing()) {
-          <div class="sheet-row">
-            @if (sheetName(); as file) {
-              <span class="sheet">Sheet: {{ file }}</span>
-              <button type="button" class="small" (click)="clearSheet()">Remove sheet</button>
-            } @else {
-              <span class="hint">Or give it a sheet file:</span>
-              <button
-                type="button"
-                class="small"
-                title="Give the new PC/NPC (each of them, for a range) the stats, skills and HP of a sheet file (YAML)"
-                (click)="sheetFile.click()"
-              >
-                Upload sheet
-              </button>
-            }
-            <input
-              #sheetFile
-              type="file"
-              accept=".yaml,.yml,application/yaml,text/yaml"
-              hidden
-              (change)="sheetChosen($event)"
-            />
-          </div>
-        }
         <div class="actions" appStickyActions>
           <button type="button" (click)="cancelled.emit()">Cancel</button>
           <button type="button" class="primary" [disabled]="!canSubmit()" (click)="submit()">
@@ -208,12 +183,6 @@ export interface NewTokenStart {
       margin: 0;
       font-size: var(--text-sm);
       overflow-wrap: anywhere;
-    }
-    .sheet-row {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: var(--space-sm);
     }
     .actions {
       display: flex;
@@ -322,7 +291,7 @@ export class AddTokenPanel {
       untracked(() => {
         this.clearSheet();
         if (start?.mode === 'IMPORT' && start.file) {
-          void this.readSheet(start.file, true);
+          void this.readSheet(start.file);
         }
       });
     });
@@ -337,19 +306,8 @@ export class AddTokenPanel {
     this.sheetIgnored.set([]);
   }
 
-  /** Upload sheet: the file's sheet goes with the PC/NPC; its name and description only when none is typed yet. */
-  protected sheetChosen(event: Event): void {
-    const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
-    input.value = '';
-    if (file) {
-      this.clearSheet();
-      void this.readSheet(file, false);
-    }
-  }
-
-  /** Reads a sheet file; an imported one also gives the type and name. */
-  private async readSheet(file: File, imported: boolean): Promise<void> {
+  /** Reads an imported sheet file: the sheet, and the type, name and description in it. */
+  private async readSheet(file: File): Promise<void> {
     const reading = ++this.reading;
     const read = sheetFromYaml(await file.text());
     if (reading !== this.reading) {
@@ -359,19 +317,19 @@ export class AddTokenPanel {
       this.importProblems.set(read.problems);
       return;
     }
-    if (imported && read.type) {
+    if (read.type) {
       this.type.set(this.isGm() ? read.type : 'PC');
     }
-    if (read.name && (imported || !this.label().trim())) {
+    if (read.name) {
       this.label.set(read.name);
     }
-    if (read.sheet.description && (imported || !this.description().trim())) {
+    if (read.sheet.description) {
       this.description.set(read.sheet.description);
     }
     this.sheet.set(read.sheet);
     this.sheetName.set(file.name);
     this.sheetIgnored.set(
-      imported && !this.isGm() && read.type === 'NPC'
+      !this.isGm() && read.type === 'NPC'
         ? ['type NPC (players add PCs)', ...read.ignored]
         : read.ignored,
     );
