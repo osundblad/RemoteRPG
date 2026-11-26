@@ -71,7 +71,10 @@ export class BoardFloors {
   /** The name of a texture being made or uploaded, to tell what is waited for. */
   readonly busy = signal<string | null>(null);
 
-  /** Why what was drawn last makes no floor; null once one is laid, or another map is shown. */
+  /**
+   * Why what was asked last was refused (a floor drawn, a texture deleted); null once a floor is laid, or another map
+   * is shown.
+   */
   readonly refusal = linkedSignal<unknown, string | null>({
     source: this.store.activeMapId,
     computation: () => null,
@@ -226,6 +229,25 @@ export class BoardFloors {
     if (image) {
       this.remember(image);
       await this.pick({ imageId: image.id, name: image.name });
+    }
+  }
+
+  /**
+   * Deletes one of the campaign's own textures. The server refuses while a floor on any map has it, and the panel says
+   * why; the next floor gets the default texture if it was to have this one.
+   */
+  async deleteTexture(image: ImageInfo): Promise<void> {
+    this.refusal.set(null);
+    try {
+      await this.images.deleteFloorTexture(image.id);
+    } catch (e) {
+      this.refusal.set(errorText(e, `Could not delete the texture ${image.name}.`));
+      return;
+    }
+    this.textures.update((list) => list?.filter((i) => i.id !== image.id) ?? list);
+    const next = this.nextTexture();
+    if ('imageId' in next && next.imageId === image.id) {
+      this.nextTexture.set(DEFAULT_TEXTURE);
     }
   }
 

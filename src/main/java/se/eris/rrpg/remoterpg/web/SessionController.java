@@ -70,6 +70,7 @@ import se.eris.rrpg.remoterpg.security.GeneratorOwner;
 import se.eris.rrpg.remoterpg.service.CampaignStats;
 import se.eris.rrpg.remoterpg.service.CharacterSheets;
 import se.eris.rrpg.remoterpg.service.HitLocations;
+import se.eris.rrpg.remoterpg.service.FloorCommands;
 import se.eris.rrpg.remoterpg.service.ImageService;
 import se.eris.rrpg.remoterpg.service.LibraryService;
 import se.eris.rrpg.remoterpg.service.MapFileService;
@@ -124,6 +125,7 @@ public class SessionController {
     private final ParticipantSockets sockets;
     private final ConnectionCheck connections;
     private final SheetLayouts sheetLayouts;
+    private final FloorCommands floorCommands;
 
     public SessionController(SessionService sessions, MapService maps, ImageService images, SessionLogin login,
                              BoardEventPublisher publisher, Thumbnails thumbnails, CampaignStates campaignStates,
@@ -133,8 +135,9 @@ public class SessionController {
                              UserAccess users, Users userService, ObjectImportService objectImports,
                              VttImportService vttImports, MapFileService mapFiles,
                              VttExportService vttExports, LibraryService library, ParticipantSockets sockets, ConnectionCheck connections,
-                             SheetLayouts sheetLayouts) {
+                             SheetLayouts sheetLayouts, FloorCommands floorCommands) {
         this.sheetLayouts = sheetLayouts;
+        this.floorCommands = floorCommands;
         this.sockets = sockets;
         this.connections = connections;
         this.objectImports = objectImports;
@@ -543,6 +546,12 @@ public class SessionController {
     public ImageUploaded uploadFloorTexture(@PathVariable UUID sessionId, @RequestParam("file") MultipartFile file,
                                             @RequestParam("builtin") String builtin, Principal principal) {
         return new ImageUploaded(images.storeBuiltin(Principals.from(principal), sessionId, file, builtin));
+    }
+
+    /** GM only: deletes one of the campaign's own floor textures, when no floor has it; see {@link FloorCommands#deleteTexture}. */
+    @DeleteMapping("/sessions/{sessionId}/floor-textures/{imageId}")
+    public void deleteFloorTexture(@PathVariable UUID sessionId, @PathVariable UUID imageId, Principal principal) {
+        floorCommands.deleteTexture(Principals.from(principal), sessionId, imageId);
     }
 
     /**

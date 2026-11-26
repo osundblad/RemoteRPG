@@ -2,7 +2,9 @@ package se.eris.rrpg.remoterpg.service;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.MapFloor;
+import se.eris.rrpg.remoterpg.domain.StoredImage;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.FloorCommand;
 import se.eris.rrpg.remoterpg.dto.FloorDto;
@@ -10,6 +12,7 @@ import se.eris.rrpg.remoterpg.dto.RemoveFloorCommand;
 import se.eris.rrpg.remoterpg.dto.ReorderFloorsCommand;
 import se.eris.rrpg.remoterpg.repository.MapFloorRepository;
 import se.eris.rrpg.remoterpg.repository.StoredImageRepository;
+import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
 import java.util.ArrayList;
@@ -96,6 +99,28 @@ public class FloorCommands {
         floors.delete(floor);
         undo.keep(cmd.undoId(), actor, sessionId, mapId, kept -> kept.floors.add(floor));
         return BoardEvent.floorRemoved(mapId, floor.getId());
+    }
+
+    /**
+     * GM only: deletes one of the campaign's own floor textures (not one that comes with the app), when no floor on
+     * any of its maps has it: a floor's picture is no foreign key, so deleting one in use would leave floors without
+     * their look. Reading the floors takes the campaign's turn, so none is laid with it meanwhile.
+     */
+    public void deleteTexture(ParticipantPrincipal actor, UUID sessionId, UUID imageId) {
+        Authorization.requireGm(actor, sessionId);
+        StoredImage image = images.findByIdAndSessionId(imageId, sessionId)
+                .filter(i -> i.getType() == ImageType.FLOOR)
+                .orElseThrow(() -> Errors.notFound("Texture not found"));
+        if (image.getBuiltin() != null) {
+            throw Errors.badRequest("The textures that come with the app cannot be deleted");
+        }
+        long used = floors.countByImageId(sessionId, imageId);
+        if (used > 0) {
+            throw Errors.conflict(used == 1
+                    ? "Used by 1 floor: change or delete it first"
+                    : "Used by " + used + " floors: change or delete them first");
+        }
+        images.delete(image);
     }
 
     private MapFloor floor(UUID id, UUID mapId) {

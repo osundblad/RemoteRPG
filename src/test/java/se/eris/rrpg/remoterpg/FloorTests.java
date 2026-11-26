@@ -14,6 +14,7 @@ import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.WallKind;
+import se.eris.rrpg.remoterpg.dto.AddMapCommand;
 import se.eris.rrpg.remoterpg.dto.AddTokenCommand;
 import se.eris.rrpg.remoterpg.dto.AddWallCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
@@ -400,6 +401,47 @@ class FloorTests {
             assertThat(images.list(sessionId)).extracting(ImageDto::type)
                     .containsExactlyInAnyOrder(ImageType.FLOOR, ImageType.FLOOR, ImageType.BACKGROUND);
             assertThat(images.get(gm, sessionId, planks).getType()).isEqualTo(ImageType.FLOOR);
+        }
+
+        @Test
+        void anOwnTextureIsDeleted_onlyOnceNoFloorOnAnyMapHasIt() {
+            UUID here = lay(0, 0, 2, 2);
+            UUID cave = maps.addMap(gm, sessionId, new AddMapCommand("Cave")).map().id();
+            UUID there = floors.addFloor(gm, sessionId, cave, floor(UUID.randomUUID(), 0, 0, 2, 2)).floor().id();
+
+            assertThatThrownBy(() -> floors.deleteTexture(gm, sessionId, texture))
+                    .isInstanceOfSatisfying(ResponseStatusException.class,
+                            e -> assertThat(e.getStatusCode().value()).isEqualTo(409))
+                    .hasMessageContaining("Used by 2 floors: change or delete them first");
+            floors.removeFloor(gm, sessionId, cave, new RemoveFloorCommand(there, null));
+            assertThatThrownBy(() -> floors.deleteTexture(gm, sessionId, texture))
+                    .hasMessageContaining("Used by 1 floor: change or delete it first");
+            floors.removeFloor(gm, sessionId, mapId, new RemoveFloorCommand(here, null));
+
+            floors.deleteTexture(gm, sessionId, texture);
+            assertThat(images.listByType(gm, sessionId, ImageType.FLOOR)).extracting(ImageDto::id)
+                    .doesNotContain(texture);
+            assertThat(jdbc.queryForObject("select count(*) from image where id = ?", Integer.class, texture))
+                    .isZero();
+        }
+
+        @Test
+        void onlyTheGmDeletes_andOnlyATextureOfTheCampaignsOwn() {
+            assertThatThrownBy(() -> floors.deleteTexture(player, sessionId, texture))
+                    .isInstanceOfSatisfying(ResponseStatusException.class,
+                            e -> assertThat(e.getStatusCode().value()).isEqualTo(403));
+            UUID planks = images.storeBuiltin(gm, sessionId, TestImages.png("x.png"), "planks@1");
+            assertThatThrownBy(() -> floors.deleteTexture(gm, sessionId, planks))
+                    .hasMessageContaining("come with the app cannot be deleted");
+            UUID background = TestImages.storeBackground(images, gm, sessionId);
+            assertThatThrownBy(() -> floors.deleteTexture(gm, sessionId, background))
+                    .hasMessageContaining("Texture not found");
+            SessionInfo other = sessions.create(new CreateSessionRequest("Other", "GM"));
+            ParticipantPrincipal otherGm = new ParticipantPrincipal(other.participantId(), other.sessionId(), Role.GM);
+            assertThatThrownBy(() -> floors.deleteTexture(otherGm, other.sessionId(), texture))
+                    .hasMessageContaining("Texture not found");
+            assertThat(images.listByType(gm, sessionId, ImageType.FLOOR)).extracting(ImageDto::id)
+                    .contains(texture, planks);
         }
 
         @Test

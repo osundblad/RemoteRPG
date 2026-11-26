@@ -37,6 +37,7 @@ describe('FloorPanel', () => {
       pick: vi.fn(async () => undefined),
       upload: vi.fn(async () => undefined),
       useLibrary: vi.fn(async () => undefined),
+      deleteTexture: vi.fn(async () => undefined),
       setLook: vi.fn(),
       rename: vi.fn(),
       reorder: vi.fn(),
@@ -80,6 +81,48 @@ describe('FloorPanel', () => {
     button('Marble').click();
     expect(floors.pick).toHaveBeenLastCalledWith({ imageId: 'm', name: 'Marble' });
     expect(requested).toEqual(['draw', 'draw']);
+  });
+
+  describe('deleting a texture of the campaign’s own', () => {
+    const press = (type: 'keydown' | 'keyup', key = ' ', target: EventTarget = document) =>
+      target.dispatchEvent(new KeyboardEvent(type, { key, bubbles: true }));
+    const click = (b: HTMLButtonElement, detail = 1) =>
+      b.dispatchEvent(new MouseEvent('click', { bubbles: true, detail }));
+
+    it('deletes it with a click while the erase key is held, as the GM’s own dice buttons, never one of the app’s', () => {
+      const { fixture, floors, el, button } = setup([], [{ id: 'm', name: 'Marble' }]);
+      expect(button('Marble').title).toBe('Marble; hold Space and click to delete');
+
+      press('keydown');
+      fixture.detectChanges();
+      expect(el.querySelector('.textures')?.classList).toContain('removing');
+      expect(button('Delete texture Marble').title).toBe('Delete texture Marble');
+      click(button('Grass')); // the app's textures are only picked
+      expect(floors.pick).toHaveBeenLastCalledWith({ material: 'grass' });
+      click(button('Delete texture Marble'));
+      expect(floors.deleteTexture).toHaveBeenCalledWith(expect.objectContaining({ id: 'm' }));
+      expect(floors.pick).not.toHaveBeenCalledWith({ imageId: 'm', name: 'Marble' });
+
+      press('keyup');
+      fixture.detectChanges();
+      click(button('Marble'));
+      expect(floors.pick).toHaveBeenLastCalledWith({ imageId: 'm', name: 'Marble' });
+      expect(floors.deleteTexture).toHaveBeenCalledTimes(1);
+    });
+
+    it('picks rather than deletes when the erase key clicks a focused texture, or is typed in a field', () => {
+      const { fixture, floors, el, button } = setup([], [{ id: 'm', name: 'Marble' }]);
+      press('keydown');
+      fixture.detectChanges();
+      click(button('Delete texture Marble'), 0); // Space on a focused button clicks it, with no pointer
+      expect(floors.deleteTexture).not.toHaveBeenCalled();
+      expect(floors.pick).toHaveBeenLastCalledWith({ imageId: 'm', name: 'Marble' });
+      press('keyup');
+
+      press('keydown', ' ', el.querySelector('.setting input')!);
+      fixture.detectChanges();
+      expect(el.querySelector('.textures')?.classList).not.toContain('removing');
+    });
   });
 
   it('marks a picture of the campaign’s own', () => {

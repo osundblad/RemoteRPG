@@ -9,6 +9,8 @@ import {
   viewChild,
 } from '@angular/core';
 import { THUMBNAIL_SIZE } from '../../core/api.service';
+import { keyLabel, SettingsService } from '../../core/settings.service';
+import { isTyping } from '../typing';
 import { Floor, ImageInfo, LibraryImage } from '../../core/models';
 import { FLOOR_TEXTURES } from '../../backgrounds/floor-tile';
 import { LibraryPicker } from '../../library/library-picker';
@@ -102,11 +104,16 @@ const FIELDS: readonly LookField[] = [
 @Component({
   selector: 'app-floor-panel',
   imports: [FloorSwatch, Icon, LibraryPicker, ReorderHandle, ReorderRow],
+  host: {
+    '(document:keydown)': 'onKeydown($event)',
+    '(document:keyup)': 'onKeyup($event)',
+    '(window:blur)': 'removing.set(false)',
+  },
   template: `
     @if (floors.refusal(); as why) {
       <p class="refusal" role="alert">{{ why }}</p>
     }
-    <div class="textures" role="group" aria-label="Textures">
+    <div class="textures" role="group" aria-label="Textures" [class.removing]="removing()">
       @for (material of materials; track material.id) {
         <button
           type="button"
@@ -120,15 +127,16 @@ const FIELDS: readonly LookField[] = [
           <app-floor-swatch [material]="material" />
         </button>
       }
+      <!-- The campaign's own: deleted with a click while the erase key is held, as the GM's own dice buttons. -->
       @for (image of ownTextures(); track image.id) {
         <button
           type="button"
-          class="texture"
+          class="texture own"
           [class.active]="isImage(image.id)"
           [attr.aria-pressed]="isImage(image.id)"
-          [attr.aria-label]="image.name"
-          [title]="image.name"
-          (click)="pickImage(image)"
+          [attr.aria-label]="removing() ? 'Delete texture ' + image.name : image.name"
+          [title]="ownTitle(image)"
+          (click)="onOwn(image, $event)"
         >
           <img [src]="actions.imageUrl(image.id, thumbnailSize)" alt="" loading="lazy" />
         </button>
@@ -257,6 +265,15 @@ const FIELDS: readonly LookField[] = [
     .texture.active {
       outline: 2px solid var(--accent-text);
       outline-offset: -2px;
+    }
+    /* While the erase key is held, the campaign's own textures are taken away with a click; the app's stay. */
+    .removing .texture.own {
+      outline: 2px solid var(--error-strong);
+      outline-offset: -2px;
+      cursor: not-allowed;
+    }
+    .removing .texture.own img {
+      opacity: 0.6;
     }
     .texture img {
       display: block;
@@ -425,6 +442,46 @@ export class FloorPanel {
   protected pickMaterial(material: string): void {
     this.picked();
     void this.floors.pick({ material });
+  }
+
+  /** Whether the erase key (the end line or wall / hold to erase shortcut) is held down, outside a field. */
+  protected readonly removing = signal(false);
+  private readonly settings = inject(SettingsService);
+  private readonly eraseKey = computed(() => this.settings.shortcuts().endWall);
+
+  protected ownTitle(image: ImageInfo): string {
+    return this.removing()
+      ? `Delete texture ${image.name}`
+      : `${image.name}; hold ${keyLabel(this.eraseKey())} and click to delete`;
+  }
+
+  /**
+   * A click on one of the campaign's own textures picks it, or deletes it while the erase key is held. Only a pointer
+   * click deletes: pressing the erase key (Space) on a focused texture also clicks it, and that must not delete it.
+   */
+  protected onOwn(image: ImageInfo, event: MouseEvent): void {
+    if (this.removing() && event.detail > 0) {
+      void this.floors.deleteTexture(image);
+    } else {
+      this.pickImage(image);
+    }
+  }
+
+  protected onKeydown(event: KeyboardEvent): void {
+    if (this.isEraseKey(event) && !isTyping(event.target)) {
+      this.removing.set(true);
+    }
+  }
+
+  protected onKeyup(event: KeyboardEvent): void {
+    if (this.isEraseKey(event)) {
+      this.removing.set(false);
+    }
+  }
+
+  private isEraseKey(event: KeyboardEvent): boolean {
+    const key = this.eraseKey();
+    return !!key && event.key.toLowerCase() === key;
   }
 
   protected pickImage(image: ImageInfo): void {

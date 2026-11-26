@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -45,6 +46,7 @@ describe('BoardFloors', () => {
       uploadFloorTexture: vi.fn(async (_file: File, _builtin: string) => 'made-1'),
       uploadImage: vi.fn(async (_file: File, _type: string) => 'up-1'),
       useLibraryImage: vi.fn(async () => image('lib-1', { name: 'Marble' })),
+      deleteFloorTexture: vi.fn(async (_id: string) => undefined),
       addFloor: vi.fn(),
       // As the real one does: shown at once.
       updateFloor: vi.fn((f: Floor) =>
@@ -198,6 +200,33 @@ describe('BoardFloors', () => {
       await floors.upload(file);
       expect(store.lastError()).toBeTruthy();
       expect(floors.texture()).toEqual({ imageId: 'lib-1', name: 'Marble' });
+    });
+
+    it('of the campaign’s own is deleted, and the next floor gets the default if it was to have it', async () => {
+      const { floors, store } = setup([image('old'), image('mine', { name: 'Marble' })]);
+      await floors.ensureTextures();
+      await floors.pick({ imageId: 'mine', name: 'Marble' });
+
+      await floors.deleteTexture(image('mine', { name: 'Marble' }));
+      expect(store.deleteFloorTexture).toHaveBeenCalledWith('mine');
+      expect(floors.textures()?.map((t) => t.id)).toEqual(['old']);
+      expect(floors.texture()).toEqual({ material: 'planks' });
+      expect(floors.refusal()).toBeNull();
+    });
+
+    it('in use is kept, and the panel says why, in the server’s words', async () => {
+      const { floors, store } = setup([image('mine', { name: 'Marble' })]);
+      await floors.ensureTextures();
+      store.deleteFloorTexture.mockRejectedValueOnce(
+        new HttpErrorResponse({
+          status: 409,
+          error: { message: 'Used by 2 floors: change or delete them first' },
+        }),
+      );
+      await floors.deleteTexture(image('mine', { name: 'Marble' }));
+      expect(floors.textures()?.map((t) => t.id)).toEqual(['mine']);
+      expect(floors.refusal()).toBe('Used by 2 floors: change or delete them first');
+      expect(store.lastError()).toBeNull();
     });
 
     it('list that failed to load is asked for again', async () => {

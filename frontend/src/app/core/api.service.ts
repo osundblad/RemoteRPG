@@ -425,6 +425,11 @@ export class ApiService {
     );
   }
 
+  /** GM only: deletes one of the campaign's own floor textures; refused while a floor has it. */
+  deleteFloorTexture(sessionId: string, imageId: string): Observable<void> {
+    return this.http.delete<void>(`/api/sessions/${sessionId}/floor-textures/${imageId}`);
+  }
+
   /**
    * GM: imports an objects zip from the object generator page onto the map, the objects placed hidden around
    * ({@code x}, {@code y}) in board pixels, or from there as their top left corner ({@code fromCorner}). Returns how

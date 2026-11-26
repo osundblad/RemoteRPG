@@ -38,6 +38,11 @@ export class CampaignImages {
     return (await firstValueFrom(this.api.uploadFloorTexture(sessionId, file, builtin))).imageId;
   }
 
+  /** Deletes one of the campaign's own floor textures; the server refuses while a floor on any map has it. */
+  async deleteFloorTexture(imageId: string): Promise<void> {
+    await firstValueFrom(this.api.deleteFloorTexture(this.store.requireSessionId(), imageId));
+  }
+
   /**
    * The campaign's copy of a picture from the image library for this use (an object, a token, a background or a floor), made
    * the first time it is used, described as the campaign image it now is.
