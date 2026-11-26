@@ -1,13 +1,20 @@
-import { Component, DestroyRef, effect, inject, input, output, untracked } from '@angular/core';
-
-/** How long an ordinary message stays before it goes by itself, in milliseconds. */
-export const ERROR_SHOWN_MS = 10_000;
+import {
+  Component,
+  DestroyRef,
+  effect,
+  inject,
+  input,
+  output,
+  signal,
+  untracked,
+} from '@angular/core';
+import { NOTICE_FADE_MS, NOTICE_SHOWN_MS } from './notice-time';
 
 /**
  * A message that something went wrong, on a red card laid over the top of the board, so nothing on the page moves for
- * it. An ordinary one (a refusal, a command not sent) goes by itself after {@link ERROR_SHOWN_MS}, but not while the
- * pointer is over it or the focus is in it, and the time starts anew when it is left; one that {@link stays} (the
- * board cannot be loaded, the viewer is no longer in the campaign) waits for Dismiss.
+ * it. An ordinary one (a refusal, a command not sent) fades away by itself after {@link NOTICE_SHOWN_MS}, but not while
+ * the pointer is over it or the focus is in it (fading, it comes back), and the time starts anew when it is left; one
+ * that {@link stays} (the board cannot be loaded, the viewer is no longer in the campaign) waits for Dismiss.
  */
 @Component({
   selector: 'app-error-banner',
@@ -35,6 +42,7 @@ export const ERROR_SHOWN_MS = 10_000;
   `,
   host: {
     role: 'alert',
+    '[class.fading-away]': 'fading()',
     '(mouseenter)': 'hold()',
     '(mouseleave)': 'release()',
     '(focusin)': 'hold()',
@@ -49,6 +57,9 @@ export class ErrorBanner {
   readonly dismissed = output<void>();
 
   private timer: ReturnType<typeof setTimeout> | undefined;
+  private fadeTimer: ReturnType<typeof setTimeout> | undefined;
+  /** In the last part of its time: fading away. */
+  protected readonly fading = signal(false);
   /** The pointer is over the card or the focus in it. */
   private held = false;
 
@@ -59,12 +70,12 @@ export class ErrorBanner {
       this.stays();
       untracked(() => this.restart());
     });
-    inject(DestroyRef).onDestroy(() => clearTimeout(this.timer));
+    inject(DestroyRef).onDestroy(() => this.stop());
   }
 
   protected hold(): void {
     this.held = true;
-    clearTimeout(this.timer);
+    this.stop();
   }
 
   protected release(): void {
@@ -73,9 +84,17 @@ export class ErrorBanner {
   }
 
   private restart(): void {
-    clearTimeout(this.timer);
+    this.stop();
     if (!this.stays() && !this.held) {
-      this.timer = setTimeout(() => this.dismissed.emit(), ERROR_SHOWN_MS);
+      this.fadeTimer = setTimeout(() => this.fading.set(true), NOTICE_SHOWN_MS - NOTICE_FADE_MS);
+      this.timer = setTimeout(() => this.dismissed.emit(), NOTICE_SHOWN_MS);
     }
+  }
+
+  /** No more going by itself for now: shown in full. */
+  private stop(): void {
+    clearTimeout(this.timer);
+    clearTimeout(this.fadeTimer);
+    this.fading.set(false);
   }
 }

@@ -305,7 +305,11 @@ interface SheetSource {
               </div>
             }
             @if (commands.placedNotice(); as placed) {
-              <div class="board-notice floating" role="status">
+              <div
+                class="board-notice floating"
+                role="status"
+                [class.fading-away]="commands.placedFading()"
+              >
                 {{ placed.text }}
                 <button type="button" class="small" (click)="commands.showPlaced()">Show</button>
               </div>

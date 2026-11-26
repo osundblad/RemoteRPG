@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MapExportOptions, MapObject, MapState, NewToken, Token } from '../../core/models';
 import { NewObject } from '../../board/panels/object-panel';
+import { NOTICE_FADE_MS, NOTICE_SHOWN_MS } from '../../board/notice-time';
 import { BoardCommands, importableTokens, placedText, tokenUpdate } from './board-commands';
 import { BoardSelection } from './board-selection';
 import { BoardUndo } from './board-undo';
@@ -267,6 +268,30 @@ describe('BoardCommands', () => {
     commands.dismissPlaced();
     await commands.addToken({ ...newNpc, label: 'Rat', image: null });
     expect(commands.placedNotice()?.text).toBe('Rat is in the NPC area.');
+  });
+
+  it('fades the notice away in the last second of its five, and gives it its full time again when more is added', async () => {
+    vi.useFakeTimers();
+    try {
+      const { commands } = setup();
+      await commands.addToken({ ...newNpc, type: 'PC', label: 'Aria', image: null });
+      vi.advanceTimersByTime(NOTICE_SHOWN_MS - NOTICE_FADE_MS - 1);
+      expect(commands.placedFading()).toBe(false);
+      vi.advanceTimersByTime(1);
+      expect(commands.placedFading()).toBe(true);
+
+      // More added while it fades: shown in full, for its full time.
+      await commands.addToken({ ...newNpc, type: 'PC', label: 'Bram', image: null });
+      expect(commands.placedFading()).toBe(false);
+      vi.advanceTimersByTime(NOTICE_SHOWN_MS - 1);
+      expect(commands.placedNotice()?.text).toBe('2 new PCs are in the PC area.');
+      expect(commands.placedFading()).toBe(true);
+      vi.advanceTimersByTime(1);
+      expect(commands.placedNotice()).toBeNull();
+      expect(commands.placedFading()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("puts new objects side by side in the map's objects area", async () => {

@@ -511,6 +511,12 @@ table.data-table th {
   padding: var(--space-2xl) var(--space-lg);
 }
 
+/* A notice going by itself: it fades away over the last second it is shown (NOTICE_FADE_MS, board/notice-time.ts). */
+.fading-away {
+  opacity: 0;
+  transition: opacity 1s ease-in;
+}
+
 /* Less movement for those who ask for it: no blinking, sliding or fading (the board's pings check it too). */
 @media (prefers-reduced-motion: reduce) {
   *,

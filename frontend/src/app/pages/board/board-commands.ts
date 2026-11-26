@@ -51,12 +51,10 @@ import {
 import { BoardSelection } from './board-selection';
 import { BoardUndo } from './board-undo';
 import { lazyBoardView } from './board-view';
+import { NOTICE_FADE_MS, NOTICE_SHOWN_MS } from '../../board/notice-time';
 
 /** How far apart new tokens are put, in board pixels, so they do not land on top of each other (see freeSpots). */
 const SPREAD = 80;
-
-/** How long the notice saying where new things went stays, in milliseconds. */
-const PLACED_NOTICE_MS = 8_000;
 
 /** What a placement area is called in the notice, for one thing and for several. */
 const AREA_WORDS: Record<PlacementKind, { one: string; many: string }> = {
@@ -121,13 +119,19 @@ export class BoardCommands {
   private readonly undo = inject(BoardUndo);
   private readonly view = lazyBoardView();
 
-  /** Says where new PCs, NPCs or objects went when it is out of view, with a button to show them; gone after a while. */
+  /**
+   * Says where new PCs, NPCs or objects went when it is out of view, with a button to show them; fades away after a
+   * while ({@link NOTICE_SHOWN_MS}).
+   */
   readonly placedNotice = signal<PlacedNotice | null>(null);
+  /** The notice is in the last part of its time, fading away. */
+  readonly placedFading = signal(false);
   private placedNoticeTimer: ReturnType<typeof setTimeout> | undefined;
+  private placedFadeTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor() {
-    // The notice's timer would otherwise run on after the board is left.
-    inject(DestroyRef).onDestroy(() => clearTimeout(this.placedNoticeTimer));
+    // The notice's timers would otherwise run on after the board is left.
+    inject(DestroyRef).onDestroy(() => this.stopPlacedTimers());
   }
 
   /** The GM is editing the shown map's placement areas: they show on the board, to drag and resize. */
@@ -166,8 +170,14 @@ export class BoardCommands {
   }
 
   dismissPlaced(): void {
-    clearTimeout(this.placedNoticeTimer);
+    this.stopPlacedTimers();
     this.placedNotice.set(null);
+  }
+
+  private stopPlacedTimers(): void {
+    clearTimeout(this.placedNoticeTimer);
+    clearTimeout(this.placedFadeTimer);
+    this.placedFading.set(false);
   }
 
   /** What the notice showing now counts, per kind, and the name of what it is about while that is one thing. */
@@ -198,13 +208,17 @@ export class BoardCommands {
     counts[kind] += names.length;
     const total = counts.pc + counts.npc + counts.object;
     this.placed = { counts, name: total === 1 ? names[0] : null };
-    clearTimeout(this.placedNoticeTimer);
+    this.stopPlacedTimers();
     this.placedNotice.set({
       text: placedText(counts, this.placed.name),
       x: spots[0].x,
       y: spots[0].y,
     });
-    this.placedNoticeTimer = setTimeout(() => this.placedNotice.set(null), PLACED_NOTICE_MS);
+    this.placedFadeTimer = setTimeout(
+      () => this.placedFading.set(true),
+      NOTICE_SHOWN_MS - NOTICE_FADE_MS,
+    );
+    this.placedNoticeTimer = setTimeout(() => this.dismissPlaced(), NOTICE_SHOWN_MS);
   }
 
   /**
