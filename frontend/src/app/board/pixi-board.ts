@@ -591,6 +591,7 @@ export class PixiBoard {
       this.light.layer,
       this.fog.layer,
       this.tokens.layer,
+      this.tokens.names,
       this.walls.layer,
       this.objects.overheadLayer,
       this.eraser.highlight,

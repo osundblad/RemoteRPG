@@ -15,7 +15,8 @@ import { initials, parseColor, tokenDrop } from '../geometry';
 import { StateBadge, stateBadges, stateBadgesSignature, statesById } from '../state-badges';
 import {
   NameBox,
-  namesShown,
+  arrangeNames,
+  FADED_NAME_ALPHA,
   TOKEN_NAME_FONT_SIZE,
   TOKEN_NAME_WRAP_WIDTH,
   tokenNameScale,
@@ -42,6 +43,8 @@ const STATE_BADGE_COLOR = 0x5b2a86;
 /** Degrees clockwise from the right: the first badge sits at the lower left, the next ones further up. */
 const STATE_BADGE_FIRST_ANGLE = 145;
 const STATE_BADGE_STEP = 40;
+/** How far below a token's centre its name starts, in board pixels. */
+const NAME_OFFSET = TOKEN_RADIUS + 4;
 
 export interface TokenView {
   container: Container;
@@ -53,8 +56,9 @@ export interface TokenView {
   signature: string;
   selection: Graphics;
   /**
-   * The name under it, kept upright and enlarged when zoomed out (see {@link tokenNameScale}), on two lines or more
-   * when long; left out while it would run into a more important token's name (see {@link TokenLayer.arrangeNames}).
+   * The name under it, in the {@link TokenLayer.names} layer above all tokens: kept upright and enlarged when zoomed
+   * out (see {@link tokenNameScale}), on two lines or more when long, and faded or left out while it would run into a
+   * more important token's name (see {@link TokenLayer.arrangeNames}).
    */
   name: Text;
   /** The tick shown while the token has acted this turn. */
@@ -79,6 +83,11 @@ export interface TokenEvents {
 /** The PC and NPC tokens: their discs, pictures, names, state badges and acted ticks, and dragging one. */
 export class TokenLayer {
   readonly layer = new Container();
+  /**
+   * The tokens' names, above every token, so a name is never drawn under a neighbour's disc or faded name: the faded
+   * ones first, the shown ones over them, whose black outline hides the faint letters behind. They take no presses.
+   */
+  readonly names = new Container();
   readonly views = new Map<string, TokenView>();
   private drag: {
     id: string;
@@ -97,6 +106,8 @@ export class TokenLayer {
     private readonly events: TokenEvents,
   ) {
     this.layer.sortableChildren = false;
+    this.names.sortableChildren = true;
+    this.names.eventMode = 'none';
   }
 
   /** The token under the pointer, whose name shows whatever it runs into. */
@@ -115,6 +126,7 @@ export class TokenLayer {
       const signature = `${token.type}|${token.label}|${token.color}|${token.imageId ?? ''}`;
       if (!view || view.signature !== signature) {
         view?.container.destroy({ children: true });
+        view?.name.destroy();
         view = this.createView(token, signature, state);
         this.views.set(token.id, view);
         this.layer.addChild(view.container);
@@ -149,6 +161,7 @@ export class TokenLayer {
     for (const [id, view] of this.views) {
       if (!seen.has(id)) {
         view.container.destroy({ children: true });
+        view.name.destroy();
         this.views.delete(id);
         if (this.drag?.id === id || turningId === id) {
           this.drag = null;
@@ -193,7 +206,7 @@ export class TokenLayer {
     const views = [...this.views.values()].sort((a, b) => rank(a) - rank(b));
     const boxes: NameBox[] = views.map((view) => {
       const { x, y } = view.container.position;
-      const top = y + view.name.y;
+      const top = y + NAME_OFFSET;
       const half = view.name.width / 2;
       return {
         id: view.token.id,
@@ -203,8 +216,16 @@ export class TokenLayer {
         bottom: top + view.name.height,
       };
     });
-    const shown = namesShown(boxes);
-    views.forEach((view) => (view.name.visible = shown.has(view.token.id)));
+    const { shown, faded } = arrangeNames(boxes);
+    views.forEach((view) => {
+      const id = view.token.id;
+      const { name, container } = view;
+      name.position.set(container.x, container.y + NAME_OFFSET);
+      name.visible = shown.has(id) || faded.has(id);
+      // Dimmed along with its token (the GM's NPCs the players cannot see).
+      name.alpha = container.alpha * (shown.has(id) ? 1 : FADED_NAME_ALPHA);
+      name.zIndex = shown.has(id) ? 1 : 0;
+    });
   }
 
   /** Outlines the selected token, if it is one of these, whose name then shows whatever it runs into. */
@@ -416,9 +437,8 @@ export class TokenLayer {
       },
     });
     name.anchor.set(0.5, 0);
-    name.position.set(0, TOKEN_RADIUS + 4);
     name.scale.set(tokenNameScale(this.board.view.scale));
-    container.addChild(name);
+    this.names.addChild(name); // placed under the token by arrangeNames
 
     const selection = new Graphics()
       .circle(0, 0, TOKEN_RADIUS + 6)

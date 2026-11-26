@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   MIN_TOKEN_NAME_SCREEN_SIZE,
   NameBox,
-  namesShown,
+  arrangeNames,
+  FADED_NAME_ALPHA,
+  MAX_FADED_COVER,
   TOKEN_NAME_FONT_SIZE,
   tokenNameScale,
 } from './token-name';
@@ -29,7 +31,8 @@ describe('tokenNameScale', () => {
   });
 });
 
-describe('namesShown', () => {
+describe('arrangeNames', () => {
+  const namesShown = (boxes: readonly NameBox[]) => arrangeNames(boxes).shown;
   /** A name 60 wide and 16 high, centred under a token at {@code x}, {@code y}. */
   const name = (id: string, x: number, y = 0): NameBox => ({
     id,
@@ -71,6 +74,22 @@ describe('namesShown', () => {
   });
 
   it('shows nothing for no names', () => {
-    expect(namesShown([]).size).toBe(0);
+    expect(arrangeNames([])).toEqual({ shown: new Set(), faded: new Set() });
+  });
+
+  it('fades a name left out that is covered less than half, and leaves out one covered more', () => {
+    // b is covered a quarter by a, c more than half by a; d, half a square from e, is covered by e and f on both sides.
+    const looks = arrangeNames([
+      name('a', 0),
+      name('b', 45),
+      name('c', -25),
+      name('e', 200),
+      name('f', 262),
+      name('d', 231),
+    ]);
+    expect([...looks.shown]).toEqual(['a', 'e', 'f']);
+    expect([...looks.faded]).toEqual(['b']);
+    expect(MAX_FADED_COVER).toBe(0.5);
+    expect(FADED_NAME_ALPHA).toBeLessThan(0.5);
   });
 });

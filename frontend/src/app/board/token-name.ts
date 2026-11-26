@@ -31,16 +31,29 @@ export interface NameBox {
 
 /** Names closer than this, in board pixels, count as running into each other. */
 const NAME_GAP = 2;
+/** A name left out but covered by less than this share of its room shows faded, behind the names shown. */
+export const MAX_FADED_COVER = 0.5;
+/** How strongly a faded name shows. */
+export const FADED_NAME_ALPHA = 0.3;
+
+/** Which names show in full, and which faded behind them; the rest are left out. */
+export interface NameLooks {
+  shown: Set<string>;
+  faded: Set<string>;
+}
 
 /**
  * Which names to show so that none runs into another: the boxes are taken most important first, and each is shown
- * unless it overlaps one shown already. Boxes are looked up in a grid of cells as large as the largest box, so a
- * board full of tokens costs little.
+ * unless it overlaps one shown already. One left out shows faded when the names shown cover less than
+ * {@link MAX_FADED_COVER} of it, so a hover is invited; one covered more is left out, as faint text under text only
+ * blurs the name on top. Boxes are looked up in a grid of cells as large as the largest box, so a board full of
+ * tokens costs little.
  */
-export function namesShown(boxes: readonly NameBox[]): Set<string> {
+export function arrangeNames(boxes: readonly NameBox[]): NameLooks {
   const shown = new Set<string>();
+  const faded = new Set<string>();
   if (boxes.length === 0) {
-    return shown;
+    return { shown, faded };
   }
   const cell = Math.max(
     1,
@@ -56,18 +69,26 @@ export function namesShown(boxes: readonly NameBox[]): Set<string> {
     }
     return keys;
   };
+  const near = (box: NameBox): Set<NameBox> => {
+    const found = new Set<NameBox>();
+    for (const key of cellsOf(box)) {
+      grid.get(key)?.forEach((other) => found.add(other));
+    }
+    return found;
+  };
   const overlap = (a: NameBox, b: NameBox): boolean =>
     a.left < b.right + NAME_GAP &&
     b.left < a.right + NAME_GAP &&
     a.top < b.bottom + NAME_GAP &&
     b.top < a.bottom + NAME_GAP;
+  const left: NameBox[] = [];
   for (const box of boxes) {
-    const keys = cellsOf(box);
-    if (keys.some((key) => grid.get(key)?.some((other) => overlap(box, other)))) {
+    if ([...near(box)].some((other) => overlap(box, other))) {
+      left.push(box);
       continue;
     }
     shown.add(box.id);
-    for (const key of keys) {
+    for (const key of cellsOf(box)) {
       const list = grid.get(key);
       if (list) {
         list.push(box);
@@ -76,5 +97,18 @@ export function namesShown(boxes: readonly NameBox[]): Set<string> {
       }
     }
   }
-  return shown;
+  // The names shown never overlap, so the parts of a name they cover add up.
+  for (const box of left) {
+    const area = Math.max(1e-6, (box.right - box.left) * (box.bottom - box.top));
+    let covered = 0;
+    for (const other of near(box)) {
+      const w = Math.min(box.right, other.right) - Math.max(box.left, other.left);
+      const h = Math.min(box.bottom, other.bottom) - Math.max(box.top, other.top);
+      covered += Math.max(0, w) * Math.max(0, h);
+    }
+    if (covered / area < MAX_FADED_COVER) {
+      faded.add(box.id);
+    }
+  }
+  return { shown, faded };
 }

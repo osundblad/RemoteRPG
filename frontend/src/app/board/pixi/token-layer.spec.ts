@@ -240,8 +240,15 @@ describe('TokenLayer', () => {
       token({ id: `g${n}`, label: `Goblin warrior ${n}`, x: 70 * n, y: 70 }),
     );
     const hero = token({ id: 'hero', type: 'PC', label: 'Hero of the hills', x: 280, y: 70 });
+    /** The tokens whose names show in full, and those whose names show faded behind them. */
     const shownNames = (tokens: TokenLayer) =>
-      [...tokens.views.values()].filter((v) => v.name.visible).map((v) => v.token.id);
+      [...tokens.views.values()]
+        .filter((v) => v.name.visible && v.name.alpha === v.container.alpha)
+        .map((v) => v.token.id);
+    const fadedNames = (tokens: TokenLayer) =>
+      [...tokens.views.values()]
+        .filter((v) => v.name.visible && v.name.alpha < v.container.alpha)
+        .map((v) => v.token.id);
 
     it('go on to a next line when long, between words', () => {
       const { tokens } = layer();
@@ -259,6 +266,34 @@ describe('TokenLayer', () => {
       // The PC, added last, runs into Goblin 3, which gives way.
       tokens.sync(renderState({ tokens: [...goblins, hero] }), null, null);
       expect(shownNames(tokens)).toEqual(['g1', 'hero']);
+    });
+
+    it('fade behind the names shown when covered less than half, and lie above every token', () => {
+      const { tokens } = layer();
+      // Goblin 2 80 pixels from Goblin 1: a fifth of its name runs under Goblin 1's.
+      tokens.sync(
+        renderState({ tokens: [goblins[0], { ...goblins[1], x: 150 }, { ...goblins[2], x: 600 }] }),
+        null,
+        null,
+      );
+      expect(shownNames(tokens)).toEqual(['g1', 'g3']);
+      expect(fadedNames(tokens)).toEqual(['g2']);
+      const faded = tokens.views.get('g2')!.name;
+      const shown = tokens.views.get('g1')!.name;
+      expect(faded.zIndex).toBeLessThan(shown.zIndex); // drawn behind
+      expect(faded.parent).toBe(tokens.names);
+      expect(tokens.names.eventMode).toBe('none');
+
+      // A goblin the players cannot see is dimmed, its faded name along with it.
+      tokens.sync(
+        renderState({
+          tokens: [goblins[0], { ...goblins[1], x: 150, revealed: false }, goblins[2]],
+          isGm: true,
+        }),
+        null,
+        null,
+      );
+      expect(tokens.views.get('g2')!.name.alpha).toBeCloseTo(0.45 * 0.3);
     });
 
     it('show all when the tokens stand apart', () => {
@@ -291,9 +326,8 @@ describe('TokenLayer', () => {
       const dragged = tokens.views.get('g3')!;
       tokens.startDrag('g3', dragged.container, press(210, 70));
       tokens.dragTo(new Point(140, 80), false); // onto Goblin 2, its name between the other two
-      expect(tokens.views.get('g3')!.name.visible).toBe(true);
-      expect(tokens.views.get('g2')!.name.visible).toBe(false);
-      expect(tokens.views.get('g1')!.name.visible).toBe(false);
+      expect(shownNames(tokens)).toEqual(['g3']);
+      expect(tokens.views.get('g3')!.name.position).toMatchObject({ x: 140, y: 80 + 32 }); // with its token
 
       tokens.dragTo(new Point(700, 700), false);
       expect(shownNames(tokens)).toEqual(['g1', 'g3']);
