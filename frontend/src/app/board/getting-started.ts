@@ -1,6 +1,8 @@
 import {
   Component,
+  computed,
   ElementRef,
+  inject,
   input,
   output,
   OutputEmitterRef,
@@ -8,6 +10,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { MapState } from '../core/models';
+import { keyLabel, SettingsService } from '../core/settings.service';
 import { readString, write } from '../core/storage';
 import { CopyButton } from '../ui/copy-button';
 import { Icon } from '../ui/icon';
@@ -173,7 +176,7 @@ export function mapIsEmpty(map: MapState): boolean {
         </ol>
         <p class="more">
           Scroll to zoom, drag the background to pan, and Ctrl+Z (Cmd+Z on a Mac) undoes.
-          <strong>Help</strong> at the top right explains everything else.
+          {{ centering() }} <strong>Help</strong> at the top right explains everything else.
         </p>
         <button type="button" class="link" (click)="dismissed.emit()">
           Got it, don't show this again
@@ -317,6 +320,13 @@ export function mapIsEmpty(map: MapState): boolean {
   `,
 })
 export class GettingStarted {
+  private readonly settings = inject(SettingsService);
+  /** How to centre the map on a PC/NPC or object, with the key set on the settings page (none when it is unset). */
+  protected readonly centering = computed(() => {
+    const key = this.settings.shortcuts().center;
+    const press = key ? `, or select it and press ${keyLabel(key)},` : '';
+    return `Double-click a PC/NPC or object in its list${press} to centre the map on it.`;
+  });
   /** The campaign's join code, for the invite link; null hides the copy button. */
   readonly joinCode = input<string | null>(null);
   /** Whether players have joined the campaign. */

@@ -1,3 +1,4 @@
+import { SettingsService } from '../core/settings.service';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MapState } from '../core/models';
@@ -72,6 +73,24 @@ describe('GettingStarted', () => {
   it('says how to zoom, pan and undo, under the steps', () => {
     const text = setup().root.querySelector('.more')?.textContent?.replace(/\s+/g, ' ');
     expect(text).toContain('Scroll to zoom, drag the background to pan, and Ctrl+Z');
+    expect(text).toContain(
+      'Double-click a PC/NPC or object in its list, or select it and press C, to centre the map on it.',
+    );
+  });
+
+  it('names the centre key set on the settings page, and only the double-click when it is unset', () => {
+    const { fixture, root } = setup();
+    const text = () => root.querySelector('.more')?.textContent?.replace(/\s+/g, ' ');
+    const settings = TestBed.inject(SettingsService);
+    settings.setShortcut('center', 'x');
+    fixture.detectChanges();
+    expect(text()).toContain('or select it and press X, to centre the map on it.');
+    settings.setShortcut('center', '');
+    fixture.detectChanges();
+    expect(text()).toContain(
+      'Double-click a PC/NPC or object in its list to centre the map on it.',
+    );
+    settings.setShortcut('center', 'c'); // kept in the browser's storage: back to the default for the tests after
   });
 
   it('lists the three steps to a game, ticking those done', () => {
