@@ -45,20 +45,17 @@ export class CampaignCommands {
 
   /** GM: saves the campaign's list of states. Rejects with the server's error when the list is not accepted. */
   async saveCampaignStates(states: CampaignState[]): Promise<void> {
-    const sessionId = this.store.me()?.sessionId;
-    if (!sessionId) {
-      return;
-    }
-    const saved = await firstValueFrom(this.api.saveCampaignStates(sessionId, states));
+    const saved = await firstValueFrom(
+      this.api.saveCampaignStates(this.store.requireSessionId(), states),
+    );
     this.store.board.update((board) => (board ? { ...board, states: saved } : board));
   }
 
+  /** GM: saves how the campaign counts hit points. Rejects with the server's error when they are not accepted. */
   async saveHitPoints(hitPoints: HitPoints): Promise<void> {
-    const sessionId = this.store.me()?.sessionId;
-    if (!sessionId) {
-      return;
-    }
-    const saved = await firstValueFrom(this.api.saveHitPoints(sessionId, hitPoints));
+    const saved = await firstValueFrom(
+      this.api.saveHitPoints(this.store.requireSessionId(), hitPoints),
+    );
     this.store.board.update((board) => (board ? { ...board, hitPoints: saved } : board));
   }
 

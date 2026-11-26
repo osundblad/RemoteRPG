@@ -66,6 +66,21 @@ describe('CampaignCommands', () => {
     });
   });
 
+  it('rejects saving the states or the hit points once out of the campaign, sending nothing', async () => {
+    const api = {
+      saveCampaignStates: vi.fn(() => of([])),
+      saveHitPoints: vi.fn(() => of({ enabled: true })),
+    };
+    const { store } = await boardSession({ api });
+    await store.leave();
+    const campaign = TestBed.inject(CampaignCommands);
+
+    await expect(campaign.saveCampaignStates([])).rejects.toThrow('Not in a session');
+    await expect(campaign.saveHitPoints({} as never)).rejects.toThrow('Not in a session');
+    expect(api.saveCampaignStates).not.toHaveBeenCalled();
+    expect(api.saveHitPoints).not.toHaveBeenCalled();
+  });
+
   it('keeps how modified stats show and the derived values unless they are saved with the stats', async () => {
     const stats = [{ id: 'str', name: 'Strength', abbreviation: 'STR' }] as CampaignStat[];
     const derived = [{ name: 'Move' }] as DerivedValue[];
