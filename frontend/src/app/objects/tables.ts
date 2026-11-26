@@ -131,6 +131,11 @@ const DISH_STREAM = 0x2545f491;
 const DRESSING_STREAM = 0x68e31da4;
 const LIGHT_STREAM = 0x1b873593;
 const CLOTH_STREAM = 0x2c1b3c6d;
+/** The look of the chairs (their backs and bend), apart from where they stand ({@link CHAIR_STREAM}). */
+const CHAIR_LOOK_STREAM = 0x165667b1;
+const STAIN_STREAM = 0x61c88647;
+const ROUND_PLANKS_STREAM = 0x5bd1e995;
+const PLANK_WIDTH_STREAM = 0x27d4eb2f;
 
 export const TABLES: ObjectGenerator = {
   id: 'table',
@@ -261,7 +266,7 @@ export const TABLES: ObjectGenerator = {
       // A round top's planks run any way: the square they are drawn on is turned about the middle, still covering
       // the disc. The angle comes from a stream of its own, so the rest of the design stays as the seed makes it.
       ctx.translate(w / 2, h / 2);
-      ctx.rotate(random(seed ^ 0x5bd1e995)() * Math.PI);
+      ctx.rotate(random(seed ^ ROUND_PLANKS_STREAM)() * Math.PI);
       ctx.translate(-w / 2, -h / 2);
     }
     ctx.translate(top.x, top.y);
@@ -465,7 +470,7 @@ export function tableStains(
   top: { x: number; y: number; w: number; h: number },
   seed: number,
 ): Stain[] {
-  const rand = random(seed ^ 0x1b873593);
+  const rand = random(seed ^ STAIN_STREAM);
   const stained = rand() < stainChance(mess);
   const count = 1 + Math.floor(rand() * (1 + (MOST_STAINS - 1) * Math.max(0, (mess - 0.4) / 0.6)));
   const size = Math.min(top.w, top.h);
@@ -1071,7 +1076,8 @@ const WIDEST_PLANK = 0.33;
  * rest of the design stays as the seed makes it.
  */
 export function plankCount(breadth: number, seed: number): number {
-  const width = between(random(seed ^ 0x27d4eb2f), WIDEST_PLANK / 2, WIDEST_PLANK) * PX_PER_SQUARE;
+  const width =
+    between(random(seed ^ PLANK_WIDTH_STREAM), WIDEST_PLANK / 2, WIDEST_PLANK) * PX_PER_SQUARE;
   return Math.max(2, Math.round(breadth / width));
 }
 
@@ -1151,7 +1157,7 @@ export const tableGrime = (mess: number) => mess * mess;
  * solid rail as the design rolls, scuffed a little the messier the table.
  */
 export function tableChair(wood: string, mess: number, seed: number): Chair {
-  const rand = random(seed ^ 0x2c1b3c6d);
+  const rand = random(seed ^ CHAIR_LOOK_STREAM);
   const backs: Chair['back'][] = ['slats', 'spindles', 'solid'];
   const d = CHAIR * PX_PER_SQUARE;
   return {

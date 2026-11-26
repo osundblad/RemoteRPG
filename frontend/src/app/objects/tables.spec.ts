@@ -198,6 +198,17 @@ describe('table chairs', () => {
     expect(fills(1)).toContain(wornColor(oak, 1));
   });
 
+  it("have backs of their own choosing: the cloth's margin does not tell what back they have", () => {
+    const settings = table({ width: 3, height: 2, chairs: true, cloth: true });
+    const wood = TABLES.spec(settings).color;
+    const insets = (back: string) =>
+      SEEDS.filter((seed) => tableChair(wood, 0, seed).back === back).map(
+        (seed) => tableLayout(settings, seed).tableCloth!.x,
+      );
+    // Drawn from one stream, slats came with the narrowest margins and solid backs with the widest.
+    expect(Math.max(...insets('slats'))).toBeGreaterThan(Math.min(...insets('solid')));
+  });
+
   it('breaks a broken chair as a chair nearly broken is: parts snapped off and lying aside', () => {
     const chair = tableChair('#a8743f', 1, 7);
     expect(chairParts(chair).some((p) => p.move)).toBe(false);
@@ -434,6 +445,16 @@ describe('table lighting', () => {
         expect(layout.things).toHaveLength(0);
       }
     }
+  });
+
+  it('stains a table whatever the chandelier: where it hangs does not tell whether there are stains', () => {
+    const layouts = SEEDS.map((seed) =>
+      tableLayout(table({ messiness: 1, lighting: 'chandelier' }), seed),
+    );
+    const hanging = (stained: boolean) =>
+      layouts.filter((l) => l.stains.length > 0 === stained).map((l) => l.chandelier!.x);
+    // Drawn from one stream, every stained table had its chandelier further left than every clean one.
+    expect(Math.max(...hanging(true))).toBeGreaterThan(Math.min(...hanging(false)));
   });
 
   it('draws every option at once, the same for the same design', () => {
