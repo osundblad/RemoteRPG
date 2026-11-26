@@ -128,6 +128,36 @@ export class BoardFloors {
     return this.loading;
   }
 
+  /**
+   * Loads the campaign's floor pictures again, as another GM may have added or deleted some since: each time the
+   * Floors section is shown.
+   */
+  refreshTextures(): Promise<void> {
+    this.loading = this.images
+      .listFloorImages()
+      .then((images) => this.textures.set(images))
+      .catch(() => {
+        this.loading = null; // the list shown stays; asked for again next time
+      });
+    return this.loading;
+  }
+
+  /**
+   * Picks one of the campaign's own textures from the palette, once a fresh list says it is still there: another GM
+   * may have deleted it since the list was loaded. Gone, it leaves the palette and the texture picked before stays.
+   */
+  async pickOwn(image: ImageInfo): Promise<void> {
+    this.refusal.set(null);
+    await this.refreshTextures();
+    if (this.textures() && !this.textures()!.some((i) => i.id === image.id)) {
+      this.refusal.set(
+        `${image.name} is no longer one of the campaign's textures: it was deleted.`,
+      );
+      return;
+    }
+    await this.pick({ imageId: image.id, name: image.name });
+  }
+
   select(id: string | null): void {
     if (id) {
       this.selection.selectToken(null);

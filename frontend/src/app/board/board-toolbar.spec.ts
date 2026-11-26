@@ -366,6 +366,7 @@ describe('BoardToolbar', () => {
       }),
       texture: signal({ material: 'planks' }),
       ensureTextures: vi.fn(async () => undefined),
+      refreshTextures: vi.fn(async () => undefined),
       pick: vi.fn(async () => undefined),
       select: vi.fn(),
     };

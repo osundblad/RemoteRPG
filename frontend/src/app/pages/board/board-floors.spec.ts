@@ -229,6 +229,37 @@ describe('BoardFloors', () => {
       expect(store.lastError()).toBeNull();
     });
 
+    it('list is loaded afresh when asked, with what another GM added or deleted meanwhile', async () => {
+      const { floors, store } = setup([image('old')]);
+      await floors.ensureTextures();
+      store.listFloorImages.mockResolvedValueOnce([image('new'), image('old')]);
+      await floors.refreshTextures();
+      expect(floors.textures()?.map((t) => t.id)).toEqual(['new', 'old']);
+      store.listFloorImages.mockResolvedValueOnce([image('new')]);
+      await floors.refreshTextures();
+      expect(floors.textures()?.map((t) => t.id)).toEqual(['new']);
+
+      store.listFloorImages.mockRejectedValueOnce(new Error('offline'));
+      await floors.refreshTextures();
+      expect(floors.textures()?.map((t) => t.id)).toEqual(['new']); // what was shown stays
+    });
+
+    it('of the campaign’s own is picked from the palette only while it is still there', async () => {
+      const { floors, store } = setup([image('mine', { name: 'Marble' }), image('old')]);
+      await floors.ensureTextures();
+      await floors.pickOwn(image('mine', { name: 'Marble' }));
+      expect(floors.texture()).toEqual({ imageId: 'mine', name: 'Marble' });
+
+      // Another GM deleted it meanwhile: it leaves the palette, and the one picked before stays.
+      store.listFloorImages.mockResolvedValueOnce([image('mine', { name: 'Marble' })]);
+      await floors.pickOwn(image('old', { name: 'Slate' }));
+      expect(floors.textures()?.map((t) => t.id)).toEqual(['mine']);
+      expect(floors.texture()).toEqual({ imageId: 'mine', name: 'Marble' });
+      expect(floors.refusal()).toBe(
+        "Slate is no longer one of the campaign's textures: it was deleted.",
+      );
+    });
+
     it('list that failed to load is asked for again', async () => {
       const { floors, store } = setup([image('old')]);
       store.listFloorImages.mockRejectedValueOnce(new Error('offline'));

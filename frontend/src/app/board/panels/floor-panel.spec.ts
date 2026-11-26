@@ -32,7 +32,8 @@ describe('FloorPanel', () => {
       selected: () => list.find((f) => f.id === selectedId()) ?? null,
       look: signal<FloorLook>(LOOK),
       texture: signal<FloorTexture>({ material: 'planks' }),
-      ensureTextures: vi.fn(async () => undefined),
+      refreshTextures: vi.fn(async () => undefined),
+      pickOwn: vi.fn(async () => undefined),
       select: vi.fn((id: string) => selectedId.set(id)),
       pick: vi.fn(async () => undefined),
       upload: vi.fn(async () => undefined),
@@ -73,13 +74,14 @@ describe('FloorPanel', () => {
         { id: 'm', name: 'Marble' },
       ],
     );
-    expect(floors.ensureTextures).toHaveBeenCalled();
+    expect(floors.refreshTextures).toHaveBeenCalled(); // afresh each time the section is shown
     expect(el.querySelectorAll('.texture').length).toBe(FLOOR_TEXTURES.length + 1);
     expect(button('Wooden planks').getAttribute('aria-pressed')).toBe('true');
     button('Grass').click();
     expect(floors.pick).toHaveBeenLastCalledWith({ material: 'grass' });
     button('Marble').click();
-    expect(floors.pick).toHaveBeenLastCalledWith({ imageId: 'm', name: 'Marble' });
+    // The campaign's own is picked once a fresh list says it is still there.
+    expect(floors.pickOwn).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'm' }));
     expect(requested).toEqual(['draw', 'draw']);
   });
 
@@ -101,12 +103,12 @@ describe('FloorPanel', () => {
       expect(floors.pick).toHaveBeenLastCalledWith({ material: 'grass' });
       click(button('Delete texture Marble'));
       expect(floors.deleteTexture).toHaveBeenCalledWith(expect.objectContaining({ id: 'm' }));
-      expect(floors.pick).not.toHaveBeenCalledWith({ imageId: 'm', name: 'Marble' });
+      expect(floors.pickOwn).not.toHaveBeenCalled();
 
       press('keyup');
       fixture.detectChanges();
       click(button('Marble'));
-      expect(floors.pick).toHaveBeenLastCalledWith({ imageId: 'm', name: 'Marble' });
+      expect(floors.pickOwn).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'm' }));
       expect(floors.deleteTexture).toHaveBeenCalledTimes(1);
     });
 
@@ -116,7 +118,7 @@ describe('FloorPanel', () => {
       fixture.detectChanges();
       click(button('Delete texture Marble'), 0); // Space on a focused button clicks it, with no pointer
       expect(floors.deleteTexture).not.toHaveBeenCalled();
-      expect(floors.pick).toHaveBeenLastCalledWith({ imageId: 'm', name: 'Marble' });
+      expect(floors.pickOwn).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'm' }));
       press('keyup');
 
       press('keydown', ' ', el.querySelector('.setting input')!);

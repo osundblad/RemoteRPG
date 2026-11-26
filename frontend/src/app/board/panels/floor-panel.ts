@@ -421,7 +421,8 @@ export class FloorPanel {
   );
 
   constructor() {
-    void this.floors.ensureTextures();
+    // Afresh each time the section is shown: another GM may have added or deleted textures since.
+    void this.floors.refreshTextures();
     effect(() => {
       const field = this.nameField()?.nativeElement;
       field?.focus();
@@ -486,7 +487,7 @@ export class FloorPanel {
 
   protected pickImage(image: ImageInfo): void {
     this.picked();
-    void this.floors.pick({ imageId: image.id, name: image.name });
+    void this.floors.pickOwn(image);
   }
 
   private picked(): void {
