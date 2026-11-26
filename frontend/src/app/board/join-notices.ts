@@ -43,15 +43,8 @@ export interface PcGiven {
     }
   `,
   styles: `
+    /* Placed by the page, at the top of the board under any message that something went wrong. */
     :host {
-      position: absolute;
-      top: var(--space-md);
-      /* In the middle of the part of the board the panels leave in sight. */
-      left: calc(
-        var(--cover-left, 0px) + (100% - var(--cover-left, 0px) - var(--cover-right, 0px)) / 2
-      );
-      transform: translateX(-50%);
-      z-index: var(--z-board-notice);
       display: flex;
       flex-direction: column;
       gap: var(--space-sm);

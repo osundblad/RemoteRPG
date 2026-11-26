@@ -56,7 +56,15 @@ export class BoardStore {
 
   readonly me = signal<SessionInfo | null>(null);
   readonly board = signal<BoardState | null>(null);
+  /** The message shown over the board that something went wrong, until dismissed (or, if ordinary, until it goes). */
   readonly lastError = signal<string | null>(null);
+  /** The message that waits for Dismiss instead of going by itself: one that asks the viewer to act. */
+  private readonly lastingError = signal<string | null>(null);
+  /** Whether the message shown waits for Dismiss. */
+  readonly errorStays = computed(() => {
+    const message = this.lastError();
+    return message !== null && message === this.lastingError();
+  });
   readonly connection = this.socket.state;
 
   /**
@@ -242,7 +250,7 @@ export class BoardStore {
     }
     this.stopHeartbeat();
     this.socket.disconnect();
-    this.lastError.set('You are no longer in this campaign. Reload the page to join again.');
+    this.showLastingError('You are no longer in this campaign. Reload the page to join again.');
   }
 
   /** The owner made this participant GM or player: enters again as they are now, on a connection for that role. */
@@ -456,6 +464,12 @@ export class BoardStore {
     this.lastError.set(null);
   }
 
+  /** Shows a message that waits for Dismiss: the board cannot be loaded, or the viewer is no longer in the campaign. */
+  private showLastingError(message: string): void {
+    this.lastingError.set(message);
+    this.lastError.set(message);
+  }
+
   // ---- internals ----
 
   /** This tab asked for a new map: it is shown when it arrives (see {@link askedForMap}). */
@@ -516,10 +530,10 @@ export class BoardStore {
       const failed = apiError(e);
       const passing = !failed || failed.unreachable || failed.status >= 500;
       if (!passing) {
-        this.lastError.set('Could not load the board.');
+        this.showLastingError('Could not load the board.');
         return;
       }
-      this.lastError.set('Could not load the board. Trying again...');
+      this.showLastingError('Could not load the board. Trying again...');
       const pause = Math.min(SYNC_RETRY_MAX_MS, SYNC_RETRY_MS * 2 ** this.syncFailures++);
       setTimeout(() => {
         if (

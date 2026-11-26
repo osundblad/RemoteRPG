@@ -297,6 +297,7 @@ describe('BoardStore', () => {
       socket.offline = true;
       mapCommands.addMap('Attic');
       expect(store.lastError()).toContain('not saved');
+      expect(store.errorStays()).toBe(false); // an ordinary message, which goes by itself
     });
 
     it('keeps quiet about the heartbeat', async () => {
@@ -503,6 +504,7 @@ describe('BoardStore', () => {
       await connected();
       expect(store.board()).toBeNull();
       expect(store.lastError()).toContain('Trying again');
+      expect(store.errorStays()).toBe(true); // waits for Dismiss while the board cannot be loaded
 
       await vi.advanceTimersByTimeAsync(1000);
       expect(api.board).toHaveBeenCalledTimes(2);
@@ -525,6 +527,7 @@ describe('BoardStore', () => {
       await vi.advanceTimersByTimeAsync(1000);
       expect(api.board).toHaveBeenCalledTimes(3); // one at the first error, one more for the other nine
       expect(store.lastError()).toBe('That token is not yours to move.');
+      expect(store.errorStays()).toBe(false);
       expect(store.board()?.maps.map((m) => m.id)).toEqual(['m1']);
 
       // Once the board is loaded, the next error loads it again.

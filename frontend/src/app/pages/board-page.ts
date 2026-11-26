@@ -148,10 +148,6 @@ interface SheetSource {
       (openCampaign)="router.navigate(['/campaign'])"
     />
 
-    @if (store.lastError(); as message) {
-      <app-error-banner [message]="message" (dismissed)="store.dismissError()" />
-    }
-
     @if (store.viewAsPlayers()) {
       <div class="player-view" role="status">
         Player view: the board as the players see it.
@@ -279,14 +275,26 @@ interface SheetSource {
           menus.openObjectMenu($event.objectId, $event.clientX, $event.clientY)
         "
       >
-        @if (store.isGm() && store.newPlayers().length) {
-          <app-join-notices
-            [players]="store.newPlayers()"
-            [freePcs]="freePcs()"
-            (pcGiven)="givePc($event)"
-            (newPcFor)="newPcFor($event)"
-            (dismissed)="store.forgetNewPlayer($event)"
-          />
+        @if (store.lastError() || (store.isGm() && store.newPlayers().length)) {
+          <!-- At the top of the part of the board in sight: what went wrong, then who joined. -->
+          <div class="board-top">
+            @if (store.lastError(); as message) {
+              <app-error-banner
+                [message]="message"
+                [stays]="store.errorStays()"
+                (dismissed)="store.dismissError()"
+              />
+            }
+            @if (store.isGm() && store.newPlayers().length) {
+              <app-join-notices
+                [players]="store.newPlayers()"
+                [freePcs]="freePcs()"
+                (pcGiven)="givePc($event)"
+                (newPcFor)="newPcFor($event)"
+                (dismissed)="store.forgetNewPlayer($event)"
+              />
+            }
+          </div>
         }
         @if (undo.undoNotice() || commands.placedNotice()) {
           <div class="board-notices">
@@ -472,6 +480,28 @@ interface SheetSource {
       background: var(--warning);
       color: #000;
       font-size: var(--text-sm);
+    }
+
+    /*
+     * At the top of the board, in the middle of the part the panels leave in sight: a message that something went wrong,
+     * laid over the board so nothing moves for it, and the GM's notices of players who joined.
+     */
+    .board-top {
+      position: absolute;
+      top: var(--space-md);
+      left: calc(
+        var(--cover-left, 0px) + (100% - var(--cover-left, 0px) - var(--cover-right, 0px)) / 2
+      );
+      transform: translateX(-50%);
+      z-index: var(--z-board-notice);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: var(--space-sm);
+      width: max-content;
+      max-width: calc(
+        100% - var(--cover-left, 0px) - var(--cover-right, 0px) - 2 * var(--space-md)
+      );
     }
 
     /*

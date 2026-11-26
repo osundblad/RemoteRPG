@@ -486,6 +486,8 @@ describe('BoardPage wiring', () => {
     fixture.detectChanges();
 
     expect(root.querySelector('app-error-banner')?.textContent).toContain('That name is taken.');
+    // Laid over the top of the board, so nothing on the page moves for it.
+    expect(root.querySelector('app-board-canvas .board-top app-error-banner')).not.toBeNull();
   });
 
   it('shows the eraser in effect in the top bar, and sends the parts of walls erased', async () => {
