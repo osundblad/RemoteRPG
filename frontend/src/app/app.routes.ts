@@ -2,6 +2,7 @@ import { inject } from '@angular/core';
 import { CanActivateFn, Router, Routes } from '@angular/router';
 import { AuthService } from './core/auth.service';
 import { BoardStore } from './core/board.store';
+import { NEW_PAGE_PER_PARAMS } from './core/new-page-per-params';
 import { HomePage } from './pages/home-page';
 import { unsavedChangesGuard } from './ui/unsaved-drafts';
 
@@ -133,6 +134,8 @@ export const routes: Routes = [
       import('./pages/generator-project-page').then((m) => m.GeneratorProjectPage),
     canActivate: [requireGm],
     canDeactivate: [unsavedChangesGuard],
+    // Another project is another page: the page reads which one once, and keeps the open table's drafts.
+    data: NEW_PAGE_PER_PARAMS,
   },
   { path: '**', redirectTo: '' },
 ];
