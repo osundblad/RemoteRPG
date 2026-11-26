@@ -100,6 +100,23 @@ describe('SheetDesignerPage', () => {
     return { fixture, root, settle, page, canvas, node, button, paletteItem, press, ids };
   }
 
+  it('keeps the tab row for what is seen, and the actions on both layouts in the page header', async () => {
+    const { root } = await create();
+    const tabRow = root.querySelector('.tabs')!;
+    // The tabs, then the character the layouts are drawn with: no layout actions among them.
+    expect([...tabRow.children].map((c) => c.getAttribute('role') ?? c.className)).toEqual([
+      'tab',
+      'tab',
+      'group preview',
+    ]);
+    const actions = root.querySelector('app-page-header .layout-actions')!;
+    expect(actions.textContent).toContain('Start from');
+    expect([...actions.querySelectorAll('button')].map((b) => b.textContent?.trim())).toEqual([
+      'Download layout',
+      'Upload layout',
+    ]);
+  });
+
   it("draws the real sheet of a sample character in the campaign's layout, at the sheet window's width", async () => {
     const { root, node } = await create();
 
@@ -434,7 +451,14 @@ describe('SheetDesignerPage', () => {
       children: [{ id: 'w', kind: 'part', part: 'weapons' }],
     };
     const { root, settle, button, page } = await create(stored);
-    const show = root.querySelector<HTMLSelectElement>('.toolbar select')!;
+    const show = root.querySelector<HTMLSelectElement>('.tabs .preview select')!;
+    // The sample is the one shown, selected in the list too (not a blank select).
+    expect(show.selectedOptions[0]?.textContent?.trim()).toBe('A sample character');
+    // Named for what it is, apart from the edit buttons: the character the layout is drawn with.
+    const label = show.closest('label')!;
+    expect(label.textContent).toContain('Preview with');
+    expect(label.classList).toContain('preview');
+    expect(label.title).toContain('it changes nothing');
     // The PCs and NPCs with sheets, by name.
     expect([...show.querySelectorAll('option')].map((o) => o.textContent?.trim())).toEqual([
       'A sample character',
@@ -491,9 +515,9 @@ describe('SheetDesignerPage', () => {
     expect(placedParts(preset)).toEqual(['stats', 'weapons']);
     expect(placedParts(page.draft()).filter((p) => p === 'stats')).toHaveLength(1);
 
-    const copy = [...root.querySelectorAll<HTMLSelectElement>('.tabs select')].find((s) =>
-      s.textContent?.includes('the layouts of'),
-    )!;
+    const copy = [
+      ...root.querySelectorAll<HTMLSelectElement>('app-page-header .layout-actions select'),
+    ].find((s) => s.textContent?.includes('the layouts of'))!;
     copy.value = 'other';
     copy.dispatchEvent(new Event('change'));
     await settle();
@@ -603,9 +627,9 @@ describe('SheetDesignerPage', () => {
         full: { draft: () => SheetLayout };
         panel: { draft: () => SheetLayout | null };
       };
-      const select = [...root.querySelectorAll<HTMLSelectElement>('.tabs select')].find((s) =>
-        s.textContent?.includes('a template'),
-      )!;
+      const select = [
+        ...root.querySelectorAll<HTMLSelectElement>('app-page-header .layout-actions select'),
+      ].find((s) => s.textContent?.includes('a template'))!;
       select.value = 'system:Drakar & Demoner';
       select.dispatchEvent(new Event('change'));
       await settle();
@@ -640,7 +664,9 @@ describe('SheetDesignerPage', () => {
       vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
 
       const upload = async (text: string, name = 'layout.yaml') => {
-        const input = root.querySelector<HTMLInputElement>('.tabs input[type=file]')!;
+        const input = root.querySelector<HTMLInputElement>(
+          'app-page-header .layout-actions input[type=file]',
+        )!;
         Object.defineProperty(input, 'files', {
           configurable: true,
           value: [new File([text], name)],

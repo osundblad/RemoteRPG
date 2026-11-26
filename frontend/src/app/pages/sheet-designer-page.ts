@@ -156,7 +156,54 @@ interface Resize {
         heading="Sheet designer"
         subtitle="How every PC and NPC sheet of the campaign is laid out."
         [back]="backLink"
-      />
+      >
+        <!-- For both layouts at once, the full sheet's and the panel's: the page's, not a tab's. -->
+        <div class="layout-actions" role="group" aria-label="Layouts">
+          <label class="group">
+            Start from
+            <select #templateSelect (change)="useTemplate(valueOf($event), templateSelect)">
+              <option value="">a template…</option>
+              @for (template of templates; track template.key) {
+                <option [value]="template.key">{{ template.name }}</option>
+              }
+            </select>
+          </label>
+          @if (copySources().length) {
+            <label class="group">
+              Copy
+              <select #copySelect (change)="copyFrom(valueOf($event), copySelect)">
+                <option value="">the layouts of…</option>
+                @for (source of copySources(); track source.sessionId) {
+                  <option [value]="source.sessionId">{{ source.name }}</option>
+                }
+              </select>
+            </label>
+          }
+          <button
+            type="button"
+            class="small"
+            title="Download the full sheet's and the panel's layouts as a file (YAML)"
+            (click)="download()"
+          >
+            Download layout
+          </button>
+          <button
+            type="button"
+            class="small"
+            title="Take the layouts of a layout file, or of a rules file (YAML); Save keeps them"
+            (click)="layoutFile.click()"
+          >
+            Upload layout
+          </button>
+          <input
+            #layoutFile
+            type="file"
+            accept=".yaml,.yml,application/yaml,text/yaml"
+            hidden
+            (change)="upload($event)"
+          />
+        </div>
+      </app-page-header>
       <div class="designer">
         <aside class="left">
           <section class="pane palette" aria-labelledby="palette-heading">
@@ -197,50 +244,24 @@ interface Resize {
                 {{ t.label }}
               </button>
             }
-            <span class="spacer"></span>
-            <label class="group">
-              Start from
-              <select #templateSelect (change)="useTemplate(valueOf($event), templateSelect)">
-                <option value="">a template…</option>
-                @for (template of templates; track template.key) {
-                  <option [value]="template.key">{{ template.name }}</option>
+            <!-- Not an edit: which character the layouts are drawn with; with the tabs, as both choose what is seen. -->
+            <label
+              class="group preview"
+              title="Which character's sheet the layout is drawn with; it changes nothing"
+            >
+              Preview with
+              <!-- Selected per option: a value set on the select comes before its options have theirs. -->
+              <select (change)="showSheetOf(valueOf($event))">
+                <option [value]="sampleId" [selected]="token().id === sampleId">
+                  A sample character
+                </option>
+                @for (choice of sheetChoices(); track choice.token.id) {
+                  <option [value]="choice.token.id" [selected]="token().id === choice.token.id">
+                    {{ choice.token.label }}
+                  </option>
                 }
               </select>
             </label>
-            @if (copySources().length) {
-              <label class="group">
-                Copy
-                <select #copySelect (change)="copyFrom(valueOf($event), copySelect)">
-                  <option value="">the layouts of…</option>
-                  @for (source of copySources(); track source.sessionId) {
-                    <option [value]="source.sessionId">{{ source.name }}</option>
-                  }
-                </select>
-              </label>
-            }
-            <button
-              type="button"
-              class="small"
-              title="Download the full sheet's and the panel's layouts as a file (YAML)"
-              (click)="download()"
-            >
-              Download layout
-            </button>
-            <button
-              type="button"
-              class="small"
-              title="Take the layouts of a layout file, or of a rules file (YAML); Save keeps them"
-              (click)="layoutFile.click()"
-            >
-              Upload layout
-            </button>
-            <input
-              #layoutFile
-              type="file"
-              accept=".yaml,.yml,application/yaml,text/yaml"
-              hidden
-              (change)="upload($event)"
-            />
           </div>
           @if (following()) {
             <p class="hint" role="status">
@@ -305,15 +326,6 @@ interface Resize {
                 Delete
               </button>
             </div>
-            <label class="group">
-              Show
-              <select [value]="token().id" (change)="showSheetOf(valueOf($event))">
-                <option [value]="sampleId">A sample character</option>
-                @for (choice of sheetChoices(); track choice.token.id) {
-                  <option [value]="choice.token.id">{{ choice.token.label }}</option>
-                }
-              </select>
-            </label>
           </div>
           @if (copied(); as text) {
             <p class="hint" role="status">{{ text }}</p>
@@ -511,7 +523,14 @@ interface Resize {
       border-bottom: 1px solid var(--border);
       padding-bottom: var(--space-xs);
     }
-    .tabs .group {
+    .layout-actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      align-items: center;
+      gap: var(--space-xs) var(--space-sm);
+    }
+    .layout-actions .group {
       display: flex;
       align-items: center;
       gap: var(--space-xs);
@@ -542,6 +561,18 @@ interface Resize {
       flex-wrap: wrap;
       align-items: center;
       gap: var(--space-xs);
+    }
+    .tabs .preview {
+      display: flex;
+      align-items: center;
+      gap: var(--space-xs);
+      margin-left: auto;
+    }
+    /* Only as wide as the longest name needs, up to a limit; the header and the tab row keep their room. */
+    .layout-actions select,
+    .tabs .preview select {
+      width: auto;
+      max-width: 13rem;
     }
     .pressed {
       border-color: var(--accent);

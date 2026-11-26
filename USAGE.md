@@ -222,7 +222,7 @@ columns:
   box (the middle of its row). A double-click on a box's row (or the left and right arrows) folds and unfolds it; a
   folded box shows how many components it holds, and choosing one of them on the sheet unfolds it.
 - **The work area** (middle) draws the real sheet of a made-up character, with a value in every stat and skill, or of
-  a PC or NPC chosen under **Show**, as wide as where the tab's layout is used: the **Panel** tab as wide as the Sheet
+  a PC or NPC chosen under **Preview with** (beside the tabs; it changes nothing), as wide as where the tab's layout is used: the **Panel** tab as wide as the Sheet
   section on the board, the **Full sheet** tab as wide as the sheet window opens (960 pixels). The full sheet's right
   edge is the window's: drag it (or focus it and press the left and right arrows) to see the sheet as a wider or
   narrower window shows it, up to the room there is; a double-click (or Home) goes back to 960. Drag a component onto
@@ -257,7 +257,7 @@ dividers and boxes of them), **Delete** (Delete), Alt+arrow keys to move the cho
 it at either end), Escape to choose nothing. **Save** keeps the layout for everybody, **Revert** goes back to what is
 saved, **Default layout** to the sections one below the other. **Save** and **Revert** take both layouts at once.
 
-Next to the tabs:
+At the top of the page, beside its title, for both layouts at once:
 
 - **Start from a template…** takes ready layouts: **Classic** (the sections one below the other), **Two columns**,
   **Compact panel** (stats, hit points and weapons, for the panel only), and one for each game system the server comes
