@@ -355,16 +355,7 @@ public class HitLocations {
         }
         Set<String> names = new HashSet<>();
         for (HitLocationTableDto table : list) {
-            if (table == null || table.name() == null || table.name().isBlank()) {
-                throw Errors.badRequest("Every hit location table needs a name");
-            }
-            String name = table.name().trim();
-            if (name.length() > MAX_NAME) {
-                throw Errors.badRequest("Hit location table names can be at most " + MAX_NAME + " characters");
-            }
-            if (!names.add(key(name))) {
-                throw Errors.badRequest("There are two hit location tables called " + name);
-            }
+            String name = ListNoun.TABLE.checked(table == null ? null : table.name(), MAX_NAME, names);
             if (table.locations() == null) {
                 throw Errors.badRequest("The hit locations of " + name + " are required");
             }
@@ -385,16 +376,7 @@ public class HitLocations {
         }
         Set<String> names = new HashSet<>();
         for (HitLocationDto l : list) {
-            if (l == null || l.name() == null || l.name().isBlank()) {
-                throw Errors.badRequest("Every hit location needs a name");
-            }
-            String name = l.name().trim();
-            if (name.length() > MAX_NAME) {
-                throw Errors.badRequest("Hit location names can be at most " + MAX_NAME + " characters");
-            }
-            if (!names.add(key(name))) {
-                throw Errors.badRequest("There are two hit locations called " + name);
-            }
+            String name = ListNoun.LOCATION.checked(l == null ? null : l.name(), MAX_NAME, names);
             if (l.rollFrom() < 1 || l.rollTo() > die || l.rollFrom() > l.rollTo()) {
                 throw Errors.badRequest("The rolls of " + name + " must be from 1 to " + die + ", lowest first");
             }

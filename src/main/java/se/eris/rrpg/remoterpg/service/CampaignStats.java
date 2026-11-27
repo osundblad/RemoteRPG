@@ -15,7 +15,6 @@ import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -23,7 +22,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
@@ -180,29 +178,16 @@ public class CampaignStats {
                 throw Errors.badRequest(e.getMessage());
             }
         }
-        Map<UUID, CampaignStat> existing = stats.findBySessionIdOrderBySortOrder(sessionId).stream()
-                .collect(Collectors.toMap(CampaignStat::getId, Function.identity()));
-        Set<UUID> kept = new HashSet<>();
-        List<CampaignStat> saved = new ArrayList<>();
-        for (int i = 0; i < list.size(); i++) {
-            CampaignStatDto s = list.get(i);
-            CampaignStat stat;
-            if (s.id() == null) {
-                stat = new CampaignStat(sessionId, s.name().trim(), s.abbreviation().trim(), i);
-            } else {
-                stat = existing.get(s.id());
-                if (stat == null || !kept.add(s.id())) {
-                    throw Errors.badRequest("Unknown stat");
-                }
-                stat.setName(s.name().trim());
-                stat.setAbbreviation(s.abbreviation().trim());
-                stat.setSortOrder(i);
-            }
-            saved.add(stat);
-        }
-        Set<UUID> removed = new HashSet<>(existing.keySet());
-        removed.removeAll(kept);
-        stats.deleteAllById(removed);
+        OrderedLists.Merged<CampaignStat> merged = OrderedLists.merge(list,
+                stats.findBySessionIdOrderBySortOrder(sessionId), CampaignStatDto::id, CampaignStat::getId,
+                (s, i) -> new CampaignStat(sessionId, s.name().trim(), s.abbreviation().trim(), i),
+                (s, stat, i) -> {
+                    stat.setName(s.name().trim());
+                    stat.setAbbreviation(s.abbreviation().trim());
+                    stat.setSortOrder(i);
+                }, "Unknown stat");
+        List<CampaignStat> saved = merged.saved();
+        stats.deleteAllById(merged.removed());
         stats.saveAll(saved);
         if (request.statModifierStyle() != null) {
             session.setRules(session.getRules().withStatModifierStyle(request.statModifierStyle()));
@@ -231,16 +216,7 @@ public class CampaignStats {
         Set<String> names = new HashSet<>();
         Set<String> abbreviations = new HashSet<>();
         for (CampaignStatDto s : list) {
-            if (s == null || s.name() == null || s.name().isBlank()) {
-                throw Errors.badRequest("Every stat needs a name");
-            }
-            String name = s.name().trim();
-            if (name.length() > MAX_NAME) {
-                throw Errors.badRequest("Stat names can be at most " + MAX_NAME + " characters");
-            }
-            if (!names.add(name.toLowerCase(Locale.ROOT))) {
-                throw Errors.badRequest("There are two stats called " + name);
-            }
+            ListNoun.STAT.checked(s == null ? null : s.name(), MAX_NAME, names);
             if (s.abbreviation() == null || s.abbreviation().isBlank()) {
                 throw Errors.badRequest("Every stat needs an abbreviation");
             }

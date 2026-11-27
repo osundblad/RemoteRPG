@@ -27,7 +27,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
@@ -85,30 +84,19 @@ public class CampaignGears {
         }
         List<GearDto> list = request.gear();
         validate(list, statIds(sessionId));
-        Map<UUID, CampaignGear> existing = gear.findBySessionIdOrderBySortOrder(sessionId).stream()
-                .collect(Collectors.toMap(CampaignGear::getId, Function.identity()));
-        Set<UUID> kept = new HashSet<>();
-        List<CampaignGear> saved = new ArrayList<>();
+        OrderedLists.Merged<CampaignGear> merged = OrderedLists.merge(list,
+                gear.findBySessionIdOrderBySortOrder(sessionId), GearDto::id, CampaignGear::getId,
+                (g, i) -> new CampaignGear(sessionId, g.name().trim(), g.effects(), i),
+                (g, entry, i) -> {
+                    entry.setName(g.name().trim());
+                    entry.setEffects(g.effects());
+                    entry.setSortOrder(i);
+                }, "Unknown gear");
+        List<CampaignGear> saved = merged.saved();
         for (int i = 0; i < list.size(); i++) {
-            GearDto g = list.get(i);
-            CampaignGear entry;
-            if (g.id() == null) {
-                entry = new CampaignGear(sessionId, g.name().trim(), g.effects(), i);
-            } else {
-                entry = existing.get(g.id());
-                if (entry == null || !kept.add(g.id())) {
-                    throw Errors.badRequest("Unknown gear");
-                }
-                entry.setName(g.name().trim());
-                entry.setEffects(g.effects());
-                entry.setSortOrder(i);
-            }
-            setWeapon(entry, g);
-            saved.add(entry);
+            setWeapon(saved.get(i), list.get(i));
         }
-        Set<UUID> removed = new HashSet<>(existing.keySet());
-        removed.removeAll(kept);
-        gear.deleteAllById(removed);
+        gear.deleteAllById(merged.removed());
         gear.saveAll(saved);
         return BoardEvent.gearChanged(saved.stream().map(GearDto::from).toList());
     }
@@ -137,16 +125,7 @@ public class CampaignGears {
         }
         Set<String> names = new HashSet<>();
         for (GearDto g : list) {
-            if (g == null || g.name() == null || g.name().isBlank()) {
-                throw Errors.badRequest("Every piece of gear needs a name");
-            }
-            String name = g.name().trim();
-            if (name.length() > MAX_NAME) {
-                throw Errors.badRequest("Gear names can be at most " + MAX_NAME + " characters");
-            }
-            if (!names.add(key(name))) {
-                throw Errors.badRequest("There are two pieces of gear called " + name);
-            }
+            String name = ListNoun.GEAR.checked(g == null ? null : g.name(), MAX_NAME, names);
             Set<Integer> numbers = new HashSet<>();
             for (ArmorChange a : g.armor()) {
                 Integer number = a == null ? null : a.location();

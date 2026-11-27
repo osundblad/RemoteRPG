@@ -12,16 +12,12 @@ import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
-import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 
 /**
  * The campaign's list of skills, with named groups between them, that every sheet file lists (a group as a comment
@@ -80,38 +76,25 @@ public class CampaignSkills {
         }
         List<CampaignSkillDto> list = request.skills();
         validate(list);
-        Map<UUID, CampaignSkill> existing = skills.findBySessionIdOrderBySortOrder(sessionId).stream()
-                .collect(Collectors.toMap(CampaignSkill::getId, Function.identity()));
-        Set<UUID> kept = new HashSet<>();
-        List<CampaignSkill> saved = new ArrayList<>();
         Map<String, String> renamed = new LinkedHashMap<>();
         Map<String, String> renamedGroups = new LinkedHashMap<>();
-        for (int i = 0; i < list.size(); i++) {
-            CampaignSkillDto s = list.get(i);
-            String name = s.name().trim();
-            CampaignSkill skill;
-            if (s.id() == null) {
-                skill = new CampaignSkill(sessionId, name, s.group(), i);
-            } else {
-                skill = existing.get(s.id());
-                if (skill == null || !kept.add(s.id())) {
-                    throw Errors.badRequest("Unknown skill");
-                }
-                if (!skill.isGroup() && !s.group() && !skill.getName().equals(name)) {
-                    renamed.put(skill.getName(), name);
-                }
-                if (skill.isGroup() && s.group() && !skill.getName().equals(name)) {
-                    renamedGroups.put(skill.getName(), name);
-                }
-                skill.setName(name);
-                skill.setGroup(s.group());
-                skill.setSortOrder(i);
-            }
-            saved.add(skill);
-        }
-        Set<UUID> removed = new HashSet<>(existing.keySet());
-        removed.removeAll(kept);
-        skills.deleteAllById(removed);
+        OrderedLists.Merged<CampaignSkill> merged = OrderedLists.merge(list,
+                skills.findBySessionIdOrderBySortOrder(sessionId), CampaignSkillDto::id, CampaignSkill::getId,
+                (s, i) -> new CampaignSkill(sessionId, s.name().trim(), s.group(), i),
+                (s, skill, i) -> {
+                    String name = s.name().trim();
+                    if (!skill.isGroup() && !s.group() && !skill.getName().equals(name)) {
+                        renamed.put(skill.getName(), name);
+                    }
+                    if (skill.isGroup() && s.group() && !skill.getName().equals(name)) {
+                        renamedGroups.put(skill.getName(), name);
+                    }
+                    skill.setName(name);
+                    skill.setGroup(s.group());
+                    skill.setSortOrder(i);
+                }, "Unknown skill");
+        List<CampaignSkill> saved = merged.saved();
+        skills.deleteAllById(merged.removed());
         skills.saveAll(saved);
         List<CharacterSheets.Change> changes = characterSheets.renameSkills(sessionId, renamed);
         GameSession session = sessions.findForUpdate(sessionId).orElseThrow(() -> Errors.notFound("Session not found"));
@@ -128,16 +111,8 @@ public class CampaignSkills {
         }
         Set<String> names = new HashSet<>();
         for (CampaignSkillDto s : list) {
-            if (s == null || s.name() == null || s.name().isBlank()) {
-                throw Errors.badRequest("Every skill and group needs a name");
-            }
-            String name = s.name().trim();
-            if (name.length() > MAX_NAME) {
-                throw Errors.badRequest("Skill and group names can be at most " + MAX_NAME + " characters");
-            }
-            if (!s.group() && !names.add(name.toLowerCase(Locale.ROOT))) {
-                throw Errors.badRequest("There are two skills called " + name);
-            }
+            // A group may share its name with a skill, or with another group.
+            ListNoun.SKILL.checked(s == null ? null : s.name(), MAX_NAME, s == null || s.group() ? null : names);
         }
         if (names.size() > MAX_SKILLS) {
             throw Errors.badRequest("A campaign can have at most " + MAX_SKILLS + " skills");

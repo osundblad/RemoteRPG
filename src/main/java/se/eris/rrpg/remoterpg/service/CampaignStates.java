@@ -17,7 +17,6 @@ import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -99,38 +98,26 @@ public class CampaignStates {
         }
         List<CampaignStateDto> list = request.states();
         validate(list);
-        Map<UUID, CampaignState> existing = states.findBySessionIdOrderBySortOrder(sessionId).stream()
-                .collect(Collectors.toMap(CampaignState::getId, Function.identity()));
-        Set<UUID> kept = new HashSet<>();
         Set<UUID> untimed = new HashSet<>();
         Set<UUID> stopped = new HashSet<>();
-        List<CampaignState> saved = new ArrayList<>();
-        for (int i = 0; i < list.size(); i++) {
-            CampaignStateDto s = list.get(i);
-            CampaignState state;
-            if (s.id() == null) {
-                state = new CampaignState(sessionId, s.name().trim(), s.icon(), s.hasDuration(), s.mayAct(), i);
-            } else {
-                state = existing.get(s.id());
-                if (state == null || !kept.add(s.id())) {
-                    throw Errors.badRequest("Unknown state");
-                }
-                if (state.isHasDuration() && !s.hasDuration()) {
-                    untimed.add(state.getId());
-                }
-                if (state.isMayAct() && !s.mayAct()) {
-                    stopped.add(state.getId());
-                }
-                state.setName(s.name().trim());
-                state.setIcon(s.icon());
-                state.setHasDuration(s.hasDuration());
-                state.setMayAct(s.mayAct());
-                state.setSortOrder(i);
-            }
-            saved.add(state);
-        }
-        Set<UUID> removed = new HashSet<>(existing.keySet());
-        removed.removeAll(kept);
+        OrderedLists.Merged<CampaignState> merged = OrderedLists.merge(list,
+                states.findBySessionIdOrderBySortOrder(sessionId), CampaignStateDto::id, CampaignState::getId,
+                (s, i) -> new CampaignState(sessionId, s.name().trim(), s.icon(), s.hasDuration(), s.mayAct(), i),
+                (s, state, i) -> {
+                    if (state.isHasDuration() && !s.hasDuration()) {
+                        untimed.add(state.getId());
+                    }
+                    if (state.isMayAct() && !s.mayAct()) {
+                        stopped.add(state.getId());
+                    }
+                    state.setName(s.name().trim());
+                    state.setIcon(s.icon());
+                    state.setHasDuration(s.hasDuration());
+                    state.setMayAct(s.mayAct());
+                    state.setSortOrder(i);
+                }, "Unknown state");
+        List<CampaignState> saved = merged.saved();
+        Set<UUID> removed = merged.removed();
 
         List<BoardEvent> events = new ArrayList<>();
         if (!removed.isEmpty() || !untimed.isEmpty() || !stopped.isEmpty()) {
@@ -167,16 +154,7 @@ public class CampaignStates {
         }
         Set<String> names = new HashSet<>();
         for (CampaignStateDto s : list) {
-            if (s == null || s.name() == null || s.name().isBlank()) {
-                throw Errors.badRequest("Every state needs a name");
-            }
-            String name = s.name().trim();
-            if (name.length() > MAX_NAME) {
-                throw Errors.badRequest("State names can be at most " + MAX_NAME + " characters");
-            }
-            if (!names.add(name.toLowerCase(Locale.ROOT))) {
-                throw Errors.badRequest("There are two states called " + name);
-            }
+            ListNoun.STATE.checked(s == null ? null : s.name(), MAX_NAME, names);
             if (s.icon() == null || !ICONS.contains(s.icon())) {
                 throw Errors.badRequest("Unknown state icon");
             }
