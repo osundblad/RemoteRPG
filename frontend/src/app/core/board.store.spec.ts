@@ -279,7 +279,7 @@ describe('BoardStore', () => {
       event({ type: 'WALL_ADDED', mapId: 'm2' });
       event({ type: 'WALL_ADDED', mapId: 'm2' });
       expect(api.board).not.toHaveBeenCalled();
-      await changed({ type: 'MAP_UPDATED', mapId: null, map: { ...map('m2'), revealed: false } });
+      await changed({ type: 'MAP_UPDATED', mapId: 'm2', map: { ...map('m2'), revealed: false } });
 
       expect(api.board).toHaveBeenCalledExactlyOnceWith('s1', true, 'm2');
       await changed({ type: 'WALL_ADDED', mapId: 'm1' }); // the players' own event says what they get of it
@@ -482,7 +482,7 @@ describe('BoardStore', () => {
       expect(seen).toEqual([]);
     });
 
-    it('hands a player every GM view as it comes, also two in a row, and ignores one that is empty', async () => {
+    it('hands a player every GM view as it comes, also two in a row', async () => {
       const player: SessionInfo = { ...gm, participantId: 'p-bo', role: 'PLAYER' };
       const { store, connected, event } = setup(() => of(snapshot('m1', 'm2')), player);
       await connected();
@@ -491,7 +491,6 @@ describe('BoardStore', () => {
 
       event({ type: 'GM_VIEW', gmView: { mapId: 'm1', centerX: 0, centerY: 0, scale: 1 } });
       event({ type: 'GM_VIEW', gmView: { mapId: 'm2', centerX: 5, centerY: 5, scale: 2 } });
-      event({ type: 'GM_VIEW', gmView: null });
 
       expect(seen).toEqual(['m1', 'm2']);
     });

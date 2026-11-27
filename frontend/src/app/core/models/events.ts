@@ -63,56 +63,6 @@ export interface BoardSnapshot {
   sheetPanelLayout?: SheetLayout | null;
 }
 
-export type BoardEventType =
-  | 'TOKEN_ADDED'
-  | 'TOKEN_MOVED'
-  | 'TOKEN_UPDATED'
-  | 'TOKEN_REMOVED'
-  | 'STROKE_ADDED'
-  | 'STROKE_ERASED'
-  | 'STROKE_SPLIT'
-  | 'STROKES_CLEARED'
-  | 'PLAYER_STROKES_CLEARED'
-  | 'WALL_ADDED'
-  | 'WALL_UPDATED'
-  | 'WALL_REMOVED'
-  | 'NOTE_ADDED'
-  | 'NOTE_MOVED'
-  | 'NOTE_UPDATED'
-  | 'NOTE_REMOVED'
-  | 'OBJECT_ADDED'
-  | 'OBJECT_MOVED'
-  | 'OBJECT_UPDATED'
-  | 'OBJECT_REMOVED'
-  | 'FLOOR_ADDED'
-  | 'FLOOR_UPDATED'
-  | 'FLOOR_REMOVED'
-  | 'FOG_UPDATED'
-  | 'GLOWS_UPDATED'
-  | 'MAP_ADDED'
-  | 'MAP_IMPORTED'
-  | 'MAP_UPDATED'
-  | 'MAP_REMOVED'
-  | 'SETTINGS_CHANGED'
-  | 'SESSION_RENAMED'
-  | 'STATES_CHANGED'
-  | 'HIT_POINTS_CHANGED'
-  | 'STATS_CHANGED'
-  | 'SKILLS_CHANGED'
-  | 'GEAR_CHANGED'
-  | 'SHEET_LAYOUT_CHANGED'
-  | 'SHEET_CHANGED'
-  | 'PARTICIPANT_JOINED'
-  | 'PARTICIPANT_CONNECTED'
-  | 'PARTICIPANT_AWAY'
-  | 'PARTICIPANT_DISCONNECTED'
-  | 'PARTICIPANT_REMOVED'
-  | 'PARTICIPANT_UPDATED'
-  | 'GM_VIEW_REQUEST'
-  | 'GM_VIEW'
-  | 'PING'
-  | 'ROLLED';
-
 /** Someone pointed at a spot on a map. With {@code pull} (GM only) everybody's view jumps there. */
 export interface Ping {
   participantId: string;
@@ -129,70 +79,235 @@ export interface GmView {
   scale: number;
 }
 
-export interface BoardEvent {
-  type: BoardEventType;
-  /** The map the event concerns; null for campaign wide events. */
+/**
+ * What every event has: its type, the map it concerns (null for campaign wide events) and whether it is settled
+ * (false for the steps of a drag, which the server has not stored).
+ */
+interface EventOf<T extends string> {
+  type: T;
   mapId: string | null;
-  token: Token | null;
-  tokenId: string | null;
-  /** False for in-flight drag updates that the server has not persisted. */
   settled: boolean;
-  stroke: Stroke | null;
-  strokeId: string | null;
-  /** Set for STROKE_SPLIT: what is left of the drawing {@code strokeId}, in its place. */
-  strokes?: Stroke[] | null;
-  participant: Participant | null;
-  /** Set for SETTINGS_CHANGED. */
-  settings: SessionSettings | null;
-  /** Set for SESSION_RENAMED: the campaign's new name. */
-  sessionName?: string | null;
-  wall: Wall | null;
-  wallId: string | null;
-  note: Note | null;
-  noteId: string | null;
-  fogUpdate: FogUpdate | null;
-  /** Set for GLOWS_UPDATED: where the lights of the map shine now. */
-  glows?: Glow[] | null;
-  /** Set for MAP_ADDED, MAP_UPDATED and MAP_IMPORTED (whose content a new snapshot brings). */
-  map: MapInfo | null;
-  /** Set for GM_VIEW: where the GM is looking, sent to a player who asked to follow. */
-  gmView: GmView | null;
-  /** Set for PING. */
-  ping?: Ping | null;
-  /** Set for ROLLED. */
-  roll?: Roll | null;
-  /** Set for FLOOR_ADDED and FLOOR_UPDATED. */
-  floor?: Floor | null;
-  /** Set for FLOOR_REMOVED. */
-  floorId?: string | null;
-  /** Set for OBJECT_ADDED, OBJECT_MOVED and OBJECT_UPDATED. */
-  object?: MapObject | null;
-  /** Set for OBJECT_REMOVED. */
-  objectId?: string | null;
-  /** Set for STATES_CHANGED: the campaign's new list of states. */
-  states?: CampaignState[] | null;
-  /** Set for HIT_POINTS_CHANGED: the campaign's new hit point settings. */
-  hitPoints?: HitPoints | null;
-  /** Set for STATS_CHANGED: the campaign's new list of stats. */
-  stats?: CampaignStat[] | null;
-  /** Set for STATS_CHANGED: how sheets show stats with a temporary modifier. */
-  statModifierStyle?: StatModifierStyle | null;
-  /** Set for STATS_CHANGED: what every sheet shows worked out from its stats. */
-  derivedValues?: DerivedValue[] | null;
-  /** Set for STATS_CHANGED: the generator projects whose tables they may roll on, the one highest up first. */
-  tablesProjectIds?: string[] | null;
-  /** Set for STATS_CHANGED: the campaign's attributes. */
-  fields?: SheetField[] | null;
-  /** Set for SKILLS_CHANGED: the campaign's new list of skills. */
-  skills?: CampaignSkill[] | null;
-  /** Set for SKILLS_CHANGED: whether PCs/NPCs collect experience in their skills. */
-  trackExperience?: boolean | null;
-  /** Set for SHEET_CHANGED, which only the GM and the player controlling the PC get. */
-  sheet?: CharacterSheet | null;
-  /** Set for GEAR_CHANGED: the campaign's new library of gear. */
-  gear?: Gear[] | null;
-  /** For SHEET_LAYOUT_CHANGED: how the campaign's sheets are now laid out (null: the default layout). */
+}
+
+/** An event on one map. */
+interface MapEventOf<T extends string> extends EventOf<T> {
+  mapId: string;
+}
+
+/** A token was added, moved or changed: as it is now. */
+export interface TokenEvent extends MapEventOf<'TOKEN_ADDED' | 'TOKEN_MOVED' | 'TOKEN_UPDATED'> {
+  token: Token;
+}
+
+export interface TokenRemoved extends MapEventOf<'TOKEN_REMOVED'> {
+  tokenId: string;
+}
+
+export interface StrokeAdded extends MapEventOf<'STROKE_ADDED'> {
+  stroke: Stroke;
+}
+
+export interface StrokeErased extends MapEventOf<'STROKE_ERASED'> {
+  strokeId: string;
+}
+
+/** The drawing {@code strokeId} was erased in part: {@code strokes}, what is left of it (may be none), replace it. */
+export interface StrokeSplit extends MapEventOf<'STROKE_SPLIT'> {
+  strokeId: string;
+  strokes: Stroke[];
+}
+
+/** Every drawing of the map, or every one players drew, was cleared. */
+export type StrokesCleared = MapEventOf<'STROKES_CLEARED' | 'PLAYER_STROKES_CLEARED'>;
+
+export interface WallEvent extends MapEventOf<'WALL_ADDED' | 'WALL_UPDATED'> {
+  wall: Wall;
+}
+
+export interface WallRemoved extends MapEventOf<'WALL_REMOVED'> {
+  wallId: string;
+}
+
+export interface NoteEvent extends MapEventOf<'NOTE_ADDED' | 'NOTE_MOVED' | 'NOTE_UPDATED'> {
+  note: Note;
+}
+
+export interface NoteRemoved extends MapEventOf<'NOTE_REMOVED'> {
+  noteId: string;
+}
+
+export interface ObjectEvent extends MapEventOf<
+  'OBJECT_ADDED' | 'OBJECT_MOVED' | 'OBJECT_UPDATED'
+> {
+  object: MapObject;
+}
+
+export interface ObjectRemoved extends MapEventOf<'OBJECT_REMOVED'> {
+  objectId: string;
+}
+
+export interface FloorEvent extends MapEventOf<'FLOOR_ADDED' | 'FLOOR_UPDATED'> {
+  floor: Floor;
+}
+
+export interface FloorRemoved extends MapEventOf<'FLOOR_REMOVED'> {
+  floorId: string;
+}
+
+export interface FogUpdated extends MapEventOf<'FOG_UPDATED'> {
+  fogUpdate: FogUpdate;
+}
+
+/** Where the lights of the map shine now. */
+export interface GlowsUpdated extends MapEventOf<'GLOWS_UPDATED'> {
+  glows: Glow[];
+}
+
+/** A map was added, changed or imported (whose content a new snapshot brings); {@code mapId} is its id. */
+export interface MapInfoEvent extends MapEventOf<'MAP_ADDED' | 'MAP_UPDATED' | 'MAP_IMPORTED'> {
+  map: MapInfo;
+}
+
+/** A map was deleted, or (for the players) hidden. */
+export type MapRemoved = MapEventOf<'MAP_REMOVED'>;
+
+export interface SettingsChanged extends EventOf<'SETTINGS_CHANGED'> {
+  settings: SessionSettings;
+}
+
+/** The campaign got a new name. */
+export interface SessionRenamed extends EventOf<'SESSION_RENAMED'> {
+  sessionName: string;
+}
+
+/** The campaign's new list of states. */
+export interface StatesChanged extends EventOf<'STATES_CHANGED'> {
+  states: CampaignState[];
+}
+
+/** The campaign's new hit point settings. */
+export interface HitPointsChanged extends EventOf<'HIT_POINTS_CHANGED'> {
+  hitPoints: HitPoints;
+}
+
+/**
+ * The campaign's new list of stats, and what goes with them; what goes with them came later, and when missing stays as
+ * it was.
+ */
+export interface StatsChanged extends EventOf<'STATS_CHANGED'> {
+  stats: CampaignStat[];
+  /** How sheets show stats with a temporary modifier. */
+  statModifierStyle?: StatModifierStyle;
+  /** What every sheet shows worked out from its stats. */
+  derivedValues?: DerivedValue[];
+  /** The generator projects whose tables they may roll on, the one highest up first. */
+  tablesProjectIds?: string[];
+  /** The campaign's attributes. */
+  fields?: SheetField[];
+}
+
+/** The campaign's new list of skills. */
+export interface SkillsChanged extends EventOf<'SKILLS_CHANGED'> {
+  skills: CampaignSkill[];
+  /** Whether PCs/NPCs collect experience in their skills (missing: as it was). */
+  trackExperience?: boolean;
+}
+
+/** The campaign's new library of gear. */
+export interface GearChanged extends EventOf<'GEAR_CHANGED'> {
+  gear: Gear[];
+}
+
+export interface SheetLayoutChanged extends EventOf<'SHEET_LAYOUT_CHANGED'> {
+  /** How the campaign's sheets are now laid out (null or missing: the default layout). */
   sheetLayout?: SheetLayout | null;
-  /** For SHEET_LAYOUT_CHANGED: how the Sheet panel now shows them (null: as the full sheet). */
+  /** How the Sheet panel now shows them (null or missing: as the full sheet). */
   sheetPanelLayout?: SheetLayout | null;
 }
+
+/** A character's sheet changed; only the GM and the player controlling the PC get it. */
+export interface SheetChanged extends EventOf<'SHEET_CHANGED'> {
+  sheet: CharacterSheet;
+}
+
+/** Someone joined, came and went, changed or was removed. */
+export interface ParticipantEvent extends EventOf<
+  | 'PARTICIPANT_JOINED'
+  | 'PARTICIPANT_CONNECTED'
+  | 'PARTICIPANT_AWAY'
+  | 'PARTICIPANT_DISCONNECTED'
+  | 'PARTICIPANT_REMOVED'
+  | 'PARTICIPANT_UPDATED'
+> {
+  participant: Participant;
+}
+
+/** Asks the GM where they are looking (sent only to the GM). */
+export type GmViewRequest = EventOf<'GM_VIEW_REQUEST'>;
+
+/** Where the GM is looking, sent to a player who asked to follow. */
+export interface GmViewEvent extends MapEventOf<'GM_VIEW'> {
+  gmView: GmView;
+}
+
+export interface PingEvent extends MapEventOf<'PING'> {
+  ping: Ping;
+}
+
+export interface Rolled extends EventOf<'ROLLED'> {
+  roll: Roll;
+}
+
+/** What changes on one map. */
+export type MapContentEvent =
+  | TokenEvent
+  | TokenRemoved
+  | StrokeAdded
+  | StrokeErased
+  | StrokeSplit
+  | StrokesCleared
+  | WallEvent
+  | WallRemoved
+  | NoteEvent
+  | NoteRemoved
+  | ObjectEvent
+  | ObjectRemoved
+  | FloorEvent
+  | FloorRemoved
+  | FogUpdated
+  | GlowsUpdated;
+
+/** What changes in the campaign, outside its maps. */
+export type CampaignEvent =
+  | SettingsChanged
+  | SessionRenamed
+  | StatesChanged
+  | HitPointsChanged
+  | StatsChanged
+  | SkillsChanged
+  | GearChanged
+  | SheetLayoutChanged
+  | ParticipantEvent;
+
+/**
+ * What the server broadcasts on the board topics (and sends privately: sheets, hidden rolls), told apart by its
+ * {@code type}: each type has its own fields, all set. The players topic gets a filtered view of the GM's.
+ */
+export type BoardEvent =
+  | MapContentEvent
+  | MapInfoEvent
+  | MapRemoved
+  | CampaignEvent
+  | SheetChanged
+  | GmViewRequest
+  | GmViewEvent
+  | PingEvent
+  | Rolled;
+
+export type BoardEventType = BoardEvent['type'];
+
+/**
+ * The event of the type, or of one of the types. An intersection rather than Extract, which would miss a variant that
+ * several types share (TOKEN_MOVED of TokenEvent, say).
+ */
+export type BoardEventOf<T extends BoardEventType> = BoardEvent & { type: T };

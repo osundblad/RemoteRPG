@@ -1,6 +1,8 @@
 import {
   BoardEvent,
-  BoardEventType,
+  BoardEventOf,
+  CampaignEvent,
+  MapContentEvent,
   BoardSnapshot,
   Floor,
   MapInfo,
@@ -55,7 +57,7 @@ function upsert<T extends { id: string }>(list: readonly T[], item: T): T[] {
 }
 
 /** The drawings with {@code left}, what is left of the one with this id, in its place (at the end, if it is not there). */
-function split(strokes: readonly Stroke[], id: string | null, left: readonly Stroke[]): Stroke[] {
+function split(strokes: readonly Stroke[], id: string, left: readonly Stroke[]): Stroke[] {
   const index = strokes.findIndex((s) => s.id === id);
   return index === -1
     ? left.reduce<Stroke[]>((all, piece) => upsert(all, piece), [...strokes])
@@ -67,38 +69,88 @@ function stacked<T extends { stackOrder: number }>(things: T[]): T[] {
   return things.sort((a, b) => a.stackOrder - b.stackOrder);
 }
 
-const MAP_EVENTS = new Set(['MAP_ADDED', 'MAP_UPDATED', 'MAP_REMOVED']);
-/** The events that say there is a map. */
-const ANNOUNCES_MAP = new Set(['MAP_ADDED', 'MAP_UPDATED', 'MAP_IMPORTED']);
-const CAMPAIGN_EVENTS = new Set([
-  'SETTINGS_CHANGED',
-  'SESSION_RENAMED',
-  'STATES_CHANGED',
-  'HIT_POINTS_CHANGED',
-  'STATS_CHANGED',
-  'SKILLS_CHANGED',
-  'GEAR_CHANGED',
-  'SHEET_LAYOUT_CHANGED',
-  'PARTICIPANT_JOINED',
-  'PARTICIPANT_CONNECTED',
-  'PARTICIPANT_AWAY',
-  'PARTICIPANT_DISCONNECTED',
-  'PARTICIPANT_REMOVED',
-  'PARTICIPANT_UPDATED',
-]);
+/** The events that change the list of maps. */
+type MapListEvent = BoardEventOf<'MAP_ADDED' | 'MAP_UPDATED' | 'MAP_REMOVED'>;
+
+/**
+ * The types of each kind of event, as the keys of a record: the compiler holds them to exactly the types of the kind,
+ * so one added to the kind and not here (or here and not there) fails the build.
+ */
+const MAP_LIST_TYPES: Record<MapListEvent['type'], true> = {
+  MAP_ADDED: true,
+  MAP_UPDATED: true,
+  MAP_REMOVED: true,
+};
+const CAMPAIGN_TYPES: Record<CampaignEvent['type'], true> = {
+  SETTINGS_CHANGED: true,
+  SESSION_RENAMED: true,
+  STATES_CHANGED: true,
+  HIT_POINTS_CHANGED: true,
+  STATS_CHANGED: true,
+  SKILLS_CHANGED: true,
+  GEAR_CHANGED: true,
+  SHEET_LAYOUT_CHANGED: true,
+  PARTICIPANT_JOINED: true,
+  PARTICIPANT_CONNECTED: true,
+  PARTICIPANT_AWAY: true,
+  PARTICIPANT_DISCONNECTED: true,
+  PARTICIPANT_REMOVED: true,
+  PARTICIPANT_UPDATED: true,
+};
+const MAP_CONTENT_TYPES: Record<MapContentEvent['type'], true> = {
+  TOKEN_ADDED: true,
+  TOKEN_MOVED: true,
+  TOKEN_UPDATED: true,
+  TOKEN_REMOVED: true,
+  STROKE_ADDED: true,
+  STROKE_ERASED: true,
+  STROKE_SPLIT: true,
+  STROKES_CLEARED: true,
+  PLAYER_STROKES_CLEARED: true,
+  WALL_ADDED: true,
+  WALL_UPDATED: true,
+  WALL_REMOVED: true,
+  NOTE_ADDED: true,
+  NOTE_MOVED: true,
+  NOTE_UPDATED: true,
+  NOTE_REMOVED: true,
+  OBJECT_ADDED: true,
+  OBJECT_MOVED: true,
+  OBJECT_UPDATED: true,
+  OBJECT_REMOVED: true,
+  FLOOR_ADDED: true,
+  FLOOR_UPDATED: true,
+  FLOOR_REMOVED: true,
+  FOG_UPDATED: true,
+  GLOWS_UPDATED: true,
+};
+
+function isCampaignEvent(event: BoardEvent): event is CampaignEvent {
+  return Object.hasOwn(CAMPAIGN_TYPES, event.type);
+}
+
+function isMapListEvent(event: BoardEvent): event is MapListEvent {
+  return Object.hasOwn(MAP_LIST_TYPES, event.type);
+}
+
+function isMapContentEvent(event: BoardEvent): event is MapContentEvent {
+  return Object.hasOwn(MAP_CONTENT_TYPES, event.type);
+}
 
 /** Applies a server event to the board state. Pure and idempotent, so replays and duplicates are harmless. */
 export function applyEvent(state: BoardState, event: BoardEvent): BoardState {
-  if (CAMPAIGN_EVENTS.has(event.type)) {
+  if (isCampaignEvent(event)) {
     return applyCampaignEvent(state, event);
   }
-  if (MAP_EVENTS.has(event.type)) {
+  if (isMapListEvent(event)) {
     return applyMapEvent(state, event);
   }
-  // Everything else happens on one map. Unknown maps are ignored: the server only sends events for maps the
-  // receiver knows, and the store resyncs when a map shows up.
-  const mapId = event.mapId;
-  const map = mapId ? state.maps.find((m) => m.id === mapId) : undefined;
+  if (!isMapContentEvent(event)) {
+    return state; // a ping, a roll, a sheet: the store takes those elsewhere
+  }
+  // Unknown maps are ignored: the server only sends events for maps the receiver knows, and the store resyncs when a
+  // map shows up.
+  const map = state.maps.find((m) => m.id === event.mapId);
   if (!map) {
     return state;
   }
@@ -111,27 +163,30 @@ export function applyEvent(state: BoardState, event: BoardEvent): BoardState {
  * has to be loaded with a snapshot, because the server sends no events for hidden maps.
  */
 export function needsSync(state: BoardState, event: BoardEvent): boolean {
-  if (ANNOUNCES_MAP.has(event.type) && event.map) {
-    const id = event.map.id;
-    return !state.maps.some((m) => m.id === id);
+  switch (event.type) {
+    case 'MAP_ADDED':
+    case 'MAP_UPDATED':
+    case 'MAP_IMPORTED':
+      return !state.maps.some((m) => m.id === event.map.id);
+    default:
+      return false;
   }
-  return false;
 }
 
-function applyCampaignEvent(state: BoardState, event: BoardEvent): BoardState {
+function applyCampaignEvent(state: BoardState, event: CampaignEvent): BoardState {
   switch (event.type) {
     case 'SETTINGS_CHANGED':
-      return { ...state, settings: event.settings ?? state.settings };
+      return { ...state, settings: event.settings };
     case 'SESSION_RENAMED':
-      return { ...state, sessionName: event.sessionName ?? state.sessionName };
+      return { ...state, sessionName: event.sessionName };
     case 'STATES_CHANGED':
-      return { ...state, states: event.states ?? state.states };
+      return { ...state, states: event.states };
     case 'HIT_POINTS_CHANGED':
-      return { ...state, hitPoints: event.hitPoints ?? state.hitPoints };
+      return { ...state, hitPoints: event.hitPoints };
     case 'STATS_CHANGED':
       return {
         ...state,
-        stats: event.stats ?? state.stats,
+        stats: event.stats,
         statModifierStyle: event.statModifierStyle ?? state.statModifierStyle,
         derivedValues: event.derivedValues ?? state.derivedValues,
         tablesProjectIds: event.tablesProjectIds ?? state.tablesProjectIds,
@@ -140,11 +195,11 @@ function applyCampaignEvent(state: BoardState, event: BoardEvent): BoardState {
     case 'SKILLS_CHANGED':
       return {
         ...state,
-        skills: event.skills ?? state.skills,
+        skills: event.skills,
         trackExperience: event.trackExperience ?? state.trackExperience,
       };
     case 'GEAR_CHANGED':
-      return { ...state, gear: event.gear ?? state.gear };
+      return { ...state, gear: event.gear };
     case 'SHEET_LAYOUT_CHANGED':
       return {
         ...state,
@@ -152,34 +207,27 @@ function applyCampaignEvent(state: BoardState, event: BoardEvent): BoardState {
         sheetPanelLayout: event.sheetPanelLayout ?? null,
       };
     case 'PARTICIPANT_JOINED':
-      return event.participant
-        ? {
-            ...state,
-            participants: upsert<Participant>(state.participants, {
-              ...event.participant,
-              presence: 'CONNECTED',
-            }),
-          }
-        : state;
+      return {
+        ...state,
+        participants: upsert<Participant>(state.participants, {
+          ...event.participant,
+          presence: 'CONNECTED',
+        }),
+      };
     case 'PARTICIPANT_CONNECTED':
     case 'PARTICIPANT_AWAY':
     case 'PARTICIPANT_DISCONNECTED':
-      return event.participant
-        ? {
-            ...state,
-            participants: setPresence(
-              state.participants,
-              event.participant.id,
-              presenceFromEvent(event.type),
-            ),
-          }
-        : state;
+      return {
+        ...state,
+        participants: setPresence(
+          state.participants,
+          event.participant.id,
+          presenceFromEvent(event.type),
+        ),
+      };
     case 'PARTICIPANT_UPDATED': {
       // A changed role or owner, or someone a GM added: as they are, keeping how present they are.
       const updated = event.participant;
-      if (!updated) {
-        return state;
-      }
       const known = state.participants.find((p) => p.id === updated.id);
       return {
         ...state,
@@ -190,19 +238,17 @@ function applyCampaignEvent(state: BoardState, event: BoardEvent): BoardState {
       };
     }
     case 'PARTICIPANT_REMOVED':
-      return event.participant
-        ? {
-            ...state,
-            participants: state.participants.filter((p) => p.id !== event.participant!.id),
-          }
-        : state;
-    default:
-      return state;
+      return {
+        ...state,
+        participants: state.participants.filter((p) => p.id !== event.participant.id),
+      };
   }
 }
 
 /** The presence a PARTICIPANT_* presence event announces. */
-function presenceFromEvent(type: BoardEventType): Presence {
+function presenceFromEvent(
+  type: 'PARTICIPANT_CONNECTED' | 'PARTICIPANT_AWAY' | 'PARTICIPANT_DISCONNECTED',
+): Presence {
   if (type === 'PARTICIPANT_CONNECTED') {
     return 'CONNECTED';
   }
@@ -218,14 +264,11 @@ function setPresence(
   return participants.map((p) => (p.id === id ? { ...p, presence } : p));
 }
 
-function applyMapEvent(state: BoardState, event: BoardEvent): BoardState {
+function applyMapEvent(state: BoardState, event: MapListEvent): BoardState {
   switch (event.type) {
     case 'MAP_ADDED':
     case 'MAP_UPDATED': {
       const info = event.map;
-      if (!info) {
-        return state;
-      }
       const existing = state.maps.find((m) => m.id === info.id);
       return {
         ...state,
@@ -241,8 +284,6 @@ function applyMapEvent(state: BoardState, event: BoardEvent): BoardState {
     }
     case 'MAP_REMOVED':
       return { ...state, maps: state.maps.filter((m) => m.id !== event.mapId) };
-    default:
-      return state;
   }
 }
 
@@ -263,57 +304,50 @@ export function withMapOrder(state: BoardState, leftFirst: readonly string[]): B
   };
 }
 
-function applyMapContentEvent(map: MapState, event: BoardEvent): MapState {
+function applyMapContentEvent(map: MapState, event: MapContentEvent): MapState {
   switch (event.type) {
     case 'TOKEN_ADDED':
     case 'TOKEN_MOVED':
     case 'TOKEN_UPDATED':
-      return event.token ? { ...map, tokens: upsert<Token>(map.tokens, event.token) } : map;
+      return { ...map, tokens: upsert<Token>(map.tokens, event.token) };
     case 'TOKEN_REMOVED':
       return { ...map, tokens: map.tokens.filter((t) => t.id !== event.tokenId) };
     case 'STROKE_ADDED':
-      return event.stroke ? { ...map, strokes: upsert<Stroke>(map.strokes, event.stroke) } : map;
+      return { ...map, strokes: upsert<Stroke>(map.strokes, event.stroke) };
     case 'STROKE_ERASED':
       return { ...map, strokes: map.strokes.filter((s) => s.id !== event.strokeId) };
     case 'STROKE_SPLIT':
-      return { ...map, strokes: split(map.strokes, event.strokeId, event.strokes ?? []) };
+      return { ...map, strokes: split(map.strokes, event.strokeId, event.strokes) };
     case 'STROKES_CLEARED':
       return { ...map, strokes: [] };
     case 'PLAYER_STROKES_CLEARED':
       return { ...map, strokes: map.strokes.filter((s) => !s.playerDrawn) };
     case 'WALL_ADDED':
     case 'WALL_UPDATED':
-      return event.wall ? { ...map, walls: upsert<Wall>(map.walls, event.wall) } : map;
+      return { ...map, walls: upsert<Wall>(map.walls, event.wall) };
     case 'WALL_REMOVED':
       return { ...map, walls: map.walls.filter((w) => w.id !== event.wallId) };
     case 'NOTE_ADDED':
     case 'NOTE_MOVED':
     case 'NOTE_UPDATED':
-      return event.note ? { ...map, notes: upsert<Note>(map.notes, event.note) } : map;
+      return { ...map, notes: upsert<Note>(map.notes, event.note) };
     case 'NOTE_REMOVED':
       return { ...map, notes: map.notes.filter((n) => n.id !== event.noteId) };
     case 'OBJECT_ADDED':
     case 'OBJECT_MOVED':
     case 'OBJECT_UPDATED':
-      return event.object
-        ? { ...map, objects: stacked(upsert<MapObject>(map.objects, event.object)) }
-        : map;
+      return { ...map, objects: stacked(upsert<MapObject>(map.objects, event.object)) };
     case 'OBJECT_REMOVED':
       return { ...map, objects: map.objects.filter((o) => o.id !== event.objectId) };
     case 'FLOOR_ADDED':
     case 'FLOOR_UPDATED':
-      return event.floor
-        ? { ...map, floors: stacked(upsert<Floor>(map.floors ?? [], event.floor)) }
-        : map;
+      return { ...map, floors: stacked(upsert<Floor>(map.floors ?? [], event.floor)) };
     case 'FLOOR_REMOVED':
       return { ...map, floors: (map.floors ?? []).filter((f) => f.id !== event.floorId) };
     case 'GLOWS_UPDATED':
-      return { ...map, glows: event.glows ?? [] };
+      return { ...map, glows: event.glows };
     case 'FOG_UPDATED': {
       const update = event.fogUpdate;
-      if (!update) {
-        return map;
-      }
       const hiddenTokens = new Set(update.hiddenTokenIds);
       const hiddenStrokes = new Set(update.hiddenStrokeIds);
       let tokens = map.tokens.filter((t) => !hiddenTokens.has(t.id));
@@ -354,8 +388,6 @@ function applyMapContentEvent(map: MapState, event: BoardEvent): MapState {
         floors,
       };
     }
-    default:
-      return map;
   }
 }
 

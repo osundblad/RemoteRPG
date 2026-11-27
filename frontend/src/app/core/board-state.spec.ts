@@ -14,7 +14,7 @@ import {
   withObjectPlacement,
   withTokenPosition,
 } from './board-state';
-import { BoardEvent, MapObject, MapState, Note, Token } from './models';
+import { BoardEvent, CharacterSheet, MapObject, MapState, Note, Roll, Token } from './models';
 
 const token: Token = {
   id: 't1',
@@ -134,26 +134,9 @@ function withContent(content: Partial<MapState>): BoardState {
   return { ...empty, maps: [{ ...emptyMap, ...content }] };
 }
 
+/** An event on the map m1, settled, with the type and fields given (a token added unless said). */
 function event(partial: Partial<BoardEvent>): BoardEvent {
-  return {
-    type: 'TOKEN_ADDED',
-    mapId: 'm1',
-    token: null,
-    tokenId: null,
-    settled: true,
-    stroke: null,
-    strokeId: null,
-    participant: null,
-    settings: null,
-    wall: null,
-    wallId: null,
-    fogUpdate: null,
-    map: null,
-    gmView: null,
-    note: null,
-    noteId: null,
-    ...partial,
-  };
+  return { type: 'TOKEN_ADDED', mapId: 'm1', settled: true, ...partial } as BoardEvent;
 }
 
 describe('applyEvent', () => {
@@ -535,7 +518,7 @@ describe('applyEvent', () => {
     const glow = { x: 1, y: 2, radius: 3, color: '#ffffff', intensity: 1, polygon: '' };
     const lit = applyEvent(empty, event({ type: 'GLOWS_UPDATED', glows: [glow] }));
     expect(lit.maps[0].glows).toEqual([glow]);
-    const out = applyEvent(lit, event({ type: 'GLOWS_UPDATED', glows: null }));
+    const out = applyEvent(lit, event({ type: 'GLOWS_UPDATED', glows: [] }));
     expect(out.maps[0].glows).toEqual([]);
   });
 
@@ -630,7 +613,6 @@ describe('applyEvent', () => {
       expect(ids(state)).toEqual(['f1', 'f2']);
       state = applyEvent(state, event({ type: 'FLOOR_REMOVED', floorId: 'f1' }));
       expect(ids(state)).toEqual(['f2']);
-      expect(applyEvent(state, event({ type: 'FLOOR_ADDED' }))).toBe(state);
     });
 
     it('come and go with the fog, the same list when none does', () => {
@@ -803,6 +785,20 @@ describe('applyEvent', () => {
 
     it('ignores events of maps it does not know', () => {
       expect(applyEvent(empty, event({ type: 'TOKEN_ADDED', mapId: 'nope', token }))).toBe(empty);
+    });
+
+    it('leaves the board as it is for pings, views, rolls and sheets, which the store takes elsewhere', () => {
+      const others: BoardEvent[] = [
+        event({ type: 'PING', ping: { participantId: 'p', x: 1, y: 2, pull: false } }),
+        event({ type: 'GM_VIEW_REQUEST', mapId: null }),
+        event({ type: 'GM_VIEW', gmView: { mapId: 'm1', centerX: 0, centerY: 0, scale: 1 } }),
+        event({ type: 'ROLLED', mapId: null, roll: {} as Roll }),
+        event({ type: 'SHEET_CHANGED', mapId: null, sheet: {} as CharacterSheet }),
+        event({ type: 'MAP_IMPORTED', map: emptyMap }),
+      ];
+      for (const other of others) {
+        expect(applyEvent(empty, other)).toBe(empty);
+      }
     });
 
     it('removes a map', () => {

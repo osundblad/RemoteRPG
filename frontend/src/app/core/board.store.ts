@@ -336,7 +336,7 @@ export class BoardStore {
    * events for it, so it is loaded again as they would get it.
    */
   private changesViewedMap(event: BoardEvent, source: EventSource): boolean {
-    const mapId = event.mapId ?? event.map?.id;
+    const mapId = event.mapId;
     if (this.seesAsGm() || !mapId || mapId !== this.viewedMapId) {
       return false;
     }
@@ -590,17 +590,13 @@ export class BoardStore {
 
   private onEvent(event: BoardEvent, source: EventSource): void {
     if (event.type === 'SHEET_CHANGED') {
-      if (event.sheet) {
-        this.sheetChanged(event.sheet);
-      }
+      this.sheetChanged(event.sheet);
       return;
     }
     if (event.type === 'ROLLED') {
       // The GM gets a public roll on both board topics; the log takes each roll once.
-      if (event.roll) {
-        this.addRolls([event.roll]);
-        this.rolledLive(event.roll.id);
-      }
+      this.addRolls([event.roll]);
+      this.rolledLive(event.roll.id);
       return;
     }
     if (event.type === 'GM_VIEW_REQUEST') {
@@ -608,7 +604,7 @@ export class BoardStore {
       return;
     }
     if (event.type === 'GM_VIEW') {
-      if (!this.isGm() && event.gmView) {
+      if (!this.isGm()) {
         this.gmViews.next(event.gmView); // a player may now jump to the GM's view
       }
       return;
@@ -622,9 +618,7 @@ export class BoardStore {
       return;
     }
     if (event.type === 'PING') {
-      if (event.mapId && event.ping) {
-        this.pings.next({ mapId: event.mapId, ping: event.ping });
-      }
+      this.pings.next({ mapId: event.mapId, ping: event.ping });
       return;
     }
     if (this.buffer) {
@@ -632,13 +626,13 @@ export class BoardStore {
       return;
     }
     const moved = movedIn(event);
-    if (moved && !this.takesMove(moved, event.settled ?? false)) {
+    if (moved && !this.takesMove(moved, event.settled)) {
       return;
     }
-    if (event.type === 'MAP_ADDED' && event.map && this.seesAsGm() && this.askedForMap()) {
+    if (event.type === 'MAP_ADDED' && this.seesAsGm() && this.askedForMap()) {
       this.showMap(event.map.id); // this GM wants to work on the map they just added
     }
-    if (event.type === 'NOTE_UPDATED' && event.note && this.noteEditWaiting(event)) {
+    if (event.type === 'NOTE_UPDATED' && this.noteEditWaiting(event.mapId, event.note.id)) {
       return; // an older text of ours (or another GM's) that the text waiting to be sent from here replaces
     }
     const board = this.board();
@@ -648,14 +642,14 @@ export class BoardStore {
     }
     // Turning fog on or off changes which walls a player may see, and the fog update does not carry that change,
     // so reload the map's content from a snapshot.
-    if (event.type === 'MAP_UPDATED' && event.map && !this.seesAsGm()) {
-      const known = board?.maps.find((m) => m.id === event.map!.id);
+    if (event.type === 'MAP_UPDATED' && !this.seesAsGm()) {
+      const known = board?.maps.find((m) => m.id === event.map.id);
       if (known && known.fogEnabled !== event.map.fogEnabled) {
         void this.sync();
         return;
       }
     }
-    if (event.type === 'SESSION_RENAMED' && event.sessionName) {
+    if (event.type === 'SESSION_RENAMED') {
       this.campaignRenamed(event.sessionName);
       return;
     }
@@ -665,15 +659,11 @@ export class BoardStore {
 
   /** GM: a player the board has not seen before joined; see {@link newPlayers}. */
   private noteFirstJoin(event: BoardEvent, board: BoardState | null): void {
+    if (event.type !== 'PARTICIPANT_JOINED' || !board || !this.isGm()) {
+      return;
+    }
     const joined = event.participant;
-    if (
-      event.type !== 'PARTICIPANT_JOINED' ||
-      !joined ||
-      !board ||
-      !this.isGm() ||
-      joined.role !== 'PLAYER' ||
-      board.participants.some((p) => p.id === joined.id)
-    ) {
+    if (joined.role !== 'PLAYER' || board.participants.some((p) => p.id === joined.id)) {
       return;
     }
     this.newPlayers.update((list) => [...list, joined]);
@@ -782,9 +772,9 @@ export class BoardStore {
     }
   }
 
-  /** Whether a change of the event's note made here is waiting to be sent (see {@link updateNote}). */
-  private noteEditWaiting(event: BoardEvent): boolean {
-    const key = `map/${event.mapId}/note/update/${event.note?.id}`;
+  /** Whether a change of the note made here is waiting to be sent (see {@link updateNote}). */
+  private noteEditWaiting(mapId: string, noteId: string): boolean {
+    const key = `map/${mapId}/note/update/${noteId}`;
     return this.throttles.get(key)?.hasPending ?? false;
   }
 
@@ -841,11 +831,11 @@ interface Throttle {
 function movedIn(event: BoardEvent): string | undefined {
   switch (event.type) {
     case 'TOKEN_MOVED':
-      return event.token?.id;
+      return event.token.id;
     case 'NOTE_MOVED':
-      return event.note?.id;
+      return event.note.id;
     case 'OBJECT_MOVED':
-      return event.object?.id;
+      return event.object.id;
     default:
       return undefined;
   }
