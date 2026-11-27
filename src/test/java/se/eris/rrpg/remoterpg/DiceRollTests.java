@@ -29,6 +29,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /** Rolling dice: everybody sees a roll, except a hidden one, which only the GM and the roller see. */
 @ApplicationTest
@@ -76,12 +77,12 @@ class DiceRollTests {
     }
 
     private ParticipantPrincipal join(String joinCode, String name) {
-        SessionInfo info = members.join(new JoinSessionRequest(joinCode, name, null)).info();
+        SessionInfo info = members.join(new JoinSessionRequest(joinCode, name, null), null).info();
         return new ParticipantPrincipal(info.participantId(), sessionId, Role.PLAYER);
     }
 
     private List<UUID> rollsSeenBy(ParticipantPrincipal viewer) {
-        return snapshots.snapshot(viewer, sessionId).rolls().stream().map(RollDto::id).toList();
+        return board(snapshots, viewer, sessionId).rolls().stream().map(RollDto::id).toList();
     }
 
     @Test
@@ -143,7 +144,7 @@ class DiceRollTests {
         assertThat(rollsSeenBy(alice)).containsExactly(secret.id());
         assertThat(rollsSeenBy(bob)).isEmpty();
         // Seeing the board as the players do, the GM sees only the rolls all players see.
-        assertThat(snapshots.snapshot(gm, sessionId, true).rolls()).isEmpty();
+        assertThat(board(snapshots, gm, sessionId, true).rolls()).isEmpty();
     }
 
     @Test
@@ -155,7 +156,7 @@ class DiceRollTests {
         assertThat(filter.forPlayers(BoardEvent.rolled(tried))).isNull();
         assertThat(rollsSeenBy(gm)).containsExactly(tried.id());
         assertThat(rollsSeenBy(alice)).isEmpty();
-        assertThat(snapshots.snapshot(gm, sessionId, true).rolls()).extracting(RollDto::id).containsExactly(tried.id());
+        assertThat(board(snapshots, gm, sessionId, true).rolls()).extracting(RollDto::id).containsExactly(tried.id());
         // Only a GM's roll can be one: a player's is an ordinary roll.
         RollDto aliceRoll = dice.roll(alice, sessionId, new RollCommand("d20", false, null, false, true, null, null));
         assertThat(aliceRoll.preview()).isFalse();
@@ -164,7 +165,7 @@ class DiceRollTests {
 
     @Test
     void theGmRollsOnceForEachPcOnTheMapSortedByName() {
-        UUID mapId = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
+        UUID mapId = board(snapshots, gm, sessionId).maps().getFirst().id();
         UUID otherMap = maps.addMap(gm, sessionId, new AddMapCommand("Cellar")).map().id();
         UUID zed = token(mapId, TokenType.PC, "zed");
         UUID ada = token(mapId, TokenType.PC, "Ada");
@@ -191,7 +192,7 @@ class DiceRollTests {
 
     @Test
     void onlyTheGmRollsForAllPcsAndOnlyWhereThereArePcs() {
-        UUID mapId = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
+        UUID mapId = board(snapshots, gm, sessionId).maps().getFirst().id();
         assertThatThrownBy(() -> dice.roll(gm, sessionId, forEachPc("d20", false, mapId)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("no PCs");
         assertThatThrownBy(() -> dice.roll(gm, sessionId, forEachPc("d20", false, UUID.randomUUID())))

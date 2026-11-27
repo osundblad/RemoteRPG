@@ -254,9 +254,9 @@ class LibraryTests {
 
         @BeforeEach
         void setUp() {
-            campaign = sessions.create(new CreateSessionRequest("Library use", "Morgan"));
+            campaign = sessions.create(new CreateSessionRequest("Library use", "Morgan"), null);
             gm = new ParticipantPrincipal(campaign.participantId(), campaign.sessionId(), Role.GM);
-            SessionInfo joined = members.join(new JoinSessionRequest(campaign.joinCode(), "Alice", null)).info();
+            SessionInfo joined = members.join(new JoinSessionRequest(campaign.joinCode(), "Alice", null), null).info();
             player = new ParticipantPrincipal(joined.participantId(), campaign.sessionId(), Role.PLAYER);
             lion = upload(tag + " lion");
         }
@@ -291,7 +291,7 @@ class LibraryTests {
 
         @Test
         void isOnlyForTheCampaignsOneIsIn() {
-            SessionInfo other = sessions.create(new CreateSessionRequest("Other", "Robin"));
+            SessionInfo other = sessions.create(new CreateSessionRequest("Other", "Robin"), null);
 
             assertThatThrownBy(() -> library.copyToCampaign(gm, other.sessionId(), lion.id(), ImageType.OBJECT))
                     .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));

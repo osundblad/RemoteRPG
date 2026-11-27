@@ -53,10 +53,8 @@ public class FloorCommands {
     public BoardEvent addFloor(ParticipantPrincipal actor, UUID sessionId, UUID mapId, FloorCommand cmd) {
         access.gmMap(actor, sessionId, mapId);
         MapFloor floor = new MapFloor(sessionId, mapId, floors.maxStackOrder(mapId) + 1);
+        BoardValidation.requireNewId(floors, cmd.id(), "A floor with that id exists");
         if (cmd.id() != null) {
-            if (floors.existsById(cmd.id())) {
-                throw Errors.badRequest("A floor with that id exists");
-            }
             floor.setId(cmd.id());
         }
         set(floor, sessionId, cmd);

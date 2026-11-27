@@ -96,7 +96,7 @@ class BoardCacheSpringTests {
     }
 
     private MapBoardDto board(ParticipantPrincipal viewer) {
-        BoardSnapshot snapshot = snapshots.snapshot(viewer, sessionId);
+        BoardSnapshot snapshot = snapshots.snapshot(viewer, sessionId, false, null);
         return snapshot.maps().stream().filter(m -> m.id().equals(mapId)).findFirst().orElseThrow();
     }
 
@@ -108,11 +108,11 @@ class BoardCacheSpringTests {
 
     @BeforeEach
     void setUp() {
-        SessionInfo info = sessions.create(new CreateSessionRequest("Walled", "GM"));
+        SessionInfo info = sessions.create(new CreateSessionRequest("Walled", "GM"), null);
         sessionId = info.sessionId();
         gm = new ParticipantPrincipal(info.participantId(), sessionId, Role.GM);
-        mapId = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
-        SessionInfo alice = members.join(new JoinSessionRequest(info.joinCode(), "Alice", null)).info();
+        mapId = snapshots.snapshot(gm, sessionId, false, null).maps().getFirst().id();
+        SessionInfo alice = members.join(new JoinSessionRequest(info.joinCode(), "Alice", null), null).info();
         player = new ParticipantPrincipal(alice.participantId(), sessionId, Role.PLAYER);
         UUID pc = tokenCommands.addToken(gm, sessionId, mapId,
                 Dtos.addToken(TokenType.PC, "Alice", null, 210, 210, "#ff0000", alice.participantId(), null))
@@ -217,9 +217,9 @@ class BoardCacheSpringTests {
         undo.restore(gm, sessionId, new RestoreCommand(undoId));
         assertThat(board().strokes()).extracting(StrokeDto::id).containsExactly(gms, players);
 
-        drawingCommands.clearPlayerStrokes(gm, sessionId, mapId);
+        drawingCommands.clearPlayerStrokes(gm, sessionId, mapId, null);
         assertThat(board().strokes()).extracting(StrokeDto::id).containsExactly(gms);
-        drawingCommands.clearStrokes(gm, sessionId, mapId);
+        drawingCommands.clearStrokes(gm, sessionId, mapId, null);
         assertThat(board().strokes()).isEmpty();
     }
 

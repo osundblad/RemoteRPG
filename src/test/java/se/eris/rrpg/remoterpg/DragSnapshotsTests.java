@@ -93,7 +93,7 @@ class DragSnapshotsTests {
     }
 
     private ParticipantPrincipal player(String joinCode, String name) {
-        SessionInfo joined = members.join(new JoinSessionRequest(joinCode, name, null)).info();
+        SessionInfo joined = members.join(new JoinSessionRequest(joinCode, name, null), null).info();
         return new ParticipantPrincipal(joined.participantId(), sessionId, Role.PLAYER);
     }
 

@@ -46,10 +46,10 @@ class ImageUploadLimitsTests {
 
     @BeforeEach
     void setUp() {
-        SessionInfo info = sessions.create(new CreateSessionRequest("Pictures", "GM"));
+        SessionInfo info = sessions.create(new CreateSessionRequest("Pictures", "GM"), null);
         sessionId = info.sessionId();
         gm = new ParticipantPrincipal(info.participantId(), sessionId, Role.GM);
-        SessionInfo joined = members.join(new JoinSessionRequest(info.joinCode(), "Alice", null)).info();
+        SessionInfo joined = members.join(new JoinSessionRequest(info.joinCode(), "Alice", null), null).info();
         player = new ParticipantPrincipal(joined.participantId(), sessionId, Role.PLAYER);
     }
 

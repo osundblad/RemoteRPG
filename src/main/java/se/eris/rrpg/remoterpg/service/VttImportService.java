@@ -18,7 +18,6 @@ import se.eris.rrpg.remoterpg.fog.FogContext;
 import se.eris.rrpg.remoterpg.fog.Segment;
 import se.eris.rrpg.remoterpg.repository.MapFloorRepository;
 import se.eris.rrpg.remoterpg.repository.MapObjectRepository;
-import se.eris.rrpg.remoterpg.repository.StoredImageRepository;
 import se.eris.rrpg.remoterpg.repository.WallRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import tools.jackson.databind.json.JsonMapper;
@@ -68,7 +67,7 @@ public class VttImportService {
     }
 
     private final BoardAccess access;
-    private final StoredImageRepository images;
+    private final ImageService images;
     private final WallRepository walls;
     private final MapObjectRepository objects;
     private final MapFloorRepository floors;
@@ -78,7 +77,7 @@ public class VttImportService {
     private final UndoStash undo;
     private final JsonMapper json;
 
-    public VttImportService(BoardAccess access, StoredImageRepository images, WallRepository walls,
+    public VttImportService(BoardAccess access, ImageService images, WallRepository walls,
                             MapObjectRepository objects, MapFloorRepository floors, FogService fog,
                             LightChanges lightChanges, UndoStash undo, JsonMapper json) {
         this.objects = objects;

@@ -32,6 +32,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -85,10 +86,6 @@ public class CampaignMembers {
     }
 
     public record JoinResult(SessionInfo info, ParticipantDto participant) {
-    }
-
-    public JoinResult join(JoinSessionRequest request) {
-        return join(request, null);
     }
 
     /**
@@ -172,8 +169,26 @@ public class CampaignMembers {
      * admin or superadmin of the server.
      */
     ParticipantDto participantDto(Participant participant, Presence presence, GameSession session) {
-        return ParticipantDto.from(participant, presence, session.getOwnerUserId(),
-                userService.isAdmin(participant.getUserId()));
+        return participantDto(participant, presence, session, userService.isAdmin(participant.getUserId()));
+    }
+
+    private static ParticipantDto participantDto(Participant participant, Presence presence, GameSession session,
+                                                 boolean admin) {
+        return ParticipantDto.from(participant, presence, session.getOwnerUserId(), admin);
+    }
+
+    /**
+     * The campaign's members as everybody in it sees them now, in the order they joined: for the board. Which of their
+     * users are admins is read once for all of them.
+     */
+    List<ParticipantDto> participantDtos(GameSession session) {
+        List<Participant> members = participants.findBySessionIdOrderByCreatedAt(session.getId());
+        Set<UUID> admins = userService.adminsAmong(members.stream().map(Participant::getUserId)
+                .filter(Objects::nonNull).collect(Collectors.toSet()));
+        return members.stream()
+                .map(p -> participantDto(p, presence.presenceOf(session.getId(), p.getId()), session,
+                        p.getUserId() != null && admins.contains(p.getUserId())))
+                .toList();
     }
 
     /** The participant as everybody in the campaign sees them now, for the event telling them it changed. */
@@ -303,7 +318,7 @@ public class CampaignMembers {
                 throw Errors.forbidden("They have an account, and come back by signing in");
             }
         }
-        GameSession session = session(sessionId);
+        GameSession session = sessions.require(sessionId);
         return new RejoinKeyResponse(participant.newRejoinKey(), session.getJoinCode());
     }
 
@@ -314,7 +329,7 @@ public class CampaignMembers {
      */
     public List<BoardEvent> removeParticipant(ParticipantPrincipal actor, UUID sessionId, UUID participantId) {
         Authorization.requireGm(actor, sessionId);
-        GameSession session = session(sessionId);
+        GameSession session = sessions.require(sessionId);
         Participant member = member(sessionId, participantId);
         if (SessionService.isOwner(session, member) || member.getId().equals(actor.participantId())) {
             throw Errors.badRequest(SessionService.isOwner(session, member)
@@ -343,7 +358,7 @@ public class CampaignMembers {
      * back in their new role.
      */
     public BoardEvent setRole(ParticipantPrincipal actor, UUID sessionId, UUID participantId, Role role) {
-        GameSession session = session(sessionId);
+        GameSession session = sessions.require(sessionId);
         requireOwner(actor, session);
         if (role == null) {
             throw Errors.badRequest("A role is required");
@@ -364,7 +379,7 @@ public class CampaignMembers {
      * broadcast: both participants, as they are now.
      */
     public List<BoardEvent> transferOwnership(ParticipantPrincipal actor, UUID sessionId, UUID participantId) {
-        GameSession session = session(sessionId);
+        GameSession session = sessions.require(sessionId);
         requireOwner(actor, session);
         Participant next = member(sessionId, participantId);
         if (next.getRole() != Role.GM || next.getUserId() == null) {
@@ -389,7 +404,7 @@ public class CampaignMembers {
      */
     public BoardEvent addMember(ParticipantPrincipal actor, UUID sessionId, String email) {
         Authorization.requireGm(actor, sessionId);
-        GameSession session = session(sessionId);
+        GameSession session = sessions.require(sessionId);
         String normalized = Users.normalized(email);
         if (unknownEmails.exhausted(sessionId)) {
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
@@ -427,9 +442,5 @@ public class CampaignMembers {
     private Participant member(UUID sessionId, UUID participantId) {
         return participants.findByIdAndSessionId(participantId, sessionId)
                 .orElseThrow(() -> Errors.notFound("Participant not found"));
-    }
-
-    private GameSession session(UUID sessionId) {
-        return sessions.findById(sessionId).orElseThrow(() -> Errors.notFound("Session not found"));
     }
 }

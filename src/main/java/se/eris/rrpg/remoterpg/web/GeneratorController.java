@@ -33,6 +33,7 @@ import se.eris.rrpg.remoterpg.generator.TableJson;
 import se.eris.rrpg.remoterpg.security.GeneratorUser;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.CharacterSheets;
+import se.eris.rrpg.remoterpg.service.GeneratorRolls;
 import se.eris.rrpg.remoterpg.service.GeneratorService;
 import se.eris.rrpg.remoterpg.service.SampleTables;
 import se.eris.rrpg.remoterpg.service.Zips;
@@ -51,14 +52,16 @@ import java.util.UUID;
 public class GeneratorController {
 
     private final GeneratorService generator;
+    private final GeneratorRolls rolls;
     private final CharacterSheets characterSheets;
     private final BoardEventPublisher publisher;
     private final SampleTables samples;
 
-    public GeneratorController(GeneratorService generator, CharacterSheets characterSheets,
+    public GeneratorController(GeneratorService generator, GeneratorRolls rolls, CharacterSheets characterSheets,
                                BoardEventPublisher publisher, SampleTables samples) {
         this.samples = samples;
         this.generator = generator;
+        this.rolls = rolls;
         this.characterSheets = characterSheets;
         this.publisher = publisher;
     }
@@ -142,7 +145,7 @@ public class GeneratorController {
     @GetMapping("/projects/{projectId}/tables/{name}/variables")
     public List<GeneratorVariableDto> tableVariables(@PathVariable UUID projectId, @PathVariable String name,
                                                      GeneratorUser user) {
-        return generator.tableVariables(user.actor(), user.owner(), projectId, name);
+        return rolls.tableVariables(user.actor(), user.owner(), projectId, name);
     }
 
     @PutMapping("/projects/{projectId}/tables/{name}")
@@ -189,7 +192,7 @@ public class GeneratorController {
     @PostMapping("/projects/{projectId}/forms/{name}/roll")
     public List<String> rollForm(@PathVariable UUID projectId, @PathVariable String name,
                                  @RequestBody(required = false) GeneratorFormRollRequest body, GeneratorUser user) {
-        return generator.rollForm(user.actor(), user.owner(), projectId, name, body);
+        return rolls.rollForm(user.actor(), user.owner(), projectId, name, body);
     }
 
     /**
@@ -246,6 +249,6 @@ public class GeneratorController {
     @PostMapping("/projects/{projectId}/roll")
     public List<GeneratorRollResultDto> roll(@PathVariable UUID projectId,
                                              @Valid @RequestBody GeneratorRollRequest body, GeneratorUser user) {
-        return generator.roll(user.actor(), user.owner(), projectId, body);
+        return rolls.roll(user.actor(), user.owner(), projectId, body);
     }
 }

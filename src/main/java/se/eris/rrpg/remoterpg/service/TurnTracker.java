@@ -127,11 +127,7 @@ public class TurnTracker {
     /** Marks a PC or NPC as having acted this turn, or not. The GM marks any token, a player only those they control. */
     public BoardEvent setActed(ParticipantPrincipal actor, UUID sessionId, UUID mapId, SetActedCommand cmd) {
         turnsMap(access.mapFor(actor, sessionId, mapId));
-        if (cmd == null || cmd.tokenId() == null) {
-            throw Errors.badRequest("Token id is required");
-        }
-        Token token = tokens.findByIdAndMapId(cmd.tokenId(), mapId)
-                .orElseThrow(() -> Errors.notFound("Token not found"));
+        Token token = token(mapId, cmd == null ? null : cmd.tokenId());
         if (!actor.isGm() && !BoardAccess.controls(actor, token)) {
             throw Errors.forbidden("You can only mark your own token");
         }
@@ -191,8 +187,7 @@ public class TurnTracker {
         if (cmd == null || cmd.tokenId() == null || cmd.stateId() == null) {
             throw Errors.badRequest("Token and state are required");
         }
-        Token token = tokens.findByIdAndMapId(cmd.tokenId(), mapId)
-                .orElseThrow(() -> Errors.notFound("Token not found"));
+        Token token = token(mapId, cmd.tokenId());
         if (!actor.isGm() && !BoardAccess.controls(actor, token)) {
             throw Errors.forbidden("You can only change the states of your own token");
         }
@@ -255,5 +250,13 @@ public class TurnTracker {
 
     private static boolean heldBack(Token token, Set<UUID> noAction) {
         return token.getStates().stream().anyMatch(s -> noAction.contains(s.getStateId()));
+    }
+
+    /** The token on the map; 400 without an id, 404 when there is none. */
+    private Token token(UUID mapId, UUID tokenId) {
+        if (tokenId == null) {
+            throw Errors.badRequest("Token id is required");
+        }
+        return tokens.findByIdAndMapId(tokenId, mapId).orElseThrow(() -> Errors.notFound("Token not found"));
     }
 }

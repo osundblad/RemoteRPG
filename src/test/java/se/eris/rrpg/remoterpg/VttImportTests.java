@@ -61,6 +61,7 @@ import java.util.zip.ZipOutputStream;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /** Importing a Universal VTT file (dd2vtt) onto a map: its picture, size, walls, doors, windows, obstacles and lights. */
 @ApplicationTest
@@ -116,7 +117,7 @@ class VttImportTests {
     }
 
     private MapBoardDto map() {
-        return snapshots.snapshot(gm, sessionId).maps().getFirst();
+        return board(snapshots, gm, sessionId).maps().getFirst();
     }
 
     private List<Wall> mapWalls() {
@@ -348,7 +349,7 @@ class VttImportTests {
             importMap(vtt(OBSTACLES), ALL);
 
             assertThat(seenByPlayer()).contains(pc, beside).doesNotContain(behind);
-            assertThat(snapshots.snapshot(player, sessionId).maps().getFirst().objects()).isEmpty();
+            assertThat(board(snapshots, player, sessionId).maps().getFirst().objects()).isEmpty();
         }
     }
 
@@ -522,7 +523,7 @@ class VttImportTests {
 
     private List<UUID> seenByPlayer() {
         AwaitFog.done(fog);
-        return snapshots.snapshot(player, sessionId).maps().getFirst().tokens().stream().map(TokenDto::id).toList();
+        return board(snapshots, player, sessionId).maps().getFirst().tokens().stream().map(TokenDto::id).toList();
     }
 
     /** As maps are sold: the file in an archive with its pictures and a text. */

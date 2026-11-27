@@ -27,6 +27,7 @@ import se.eris.rrpg.remoterpg.store.PlayState;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Collection;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -173,6 +174,16 @@ public class LightService {
     /** Whether nothing is waiting to be sent. */
     public boolean updatesDone() {
         return updates.idle();
+    }
+
+    /** Forgets what was last sent about the maps, which are gone: deleted, or with their campaign. */
+    public void forget(Collection<UUID> mapIds) {
+        mapIds.forEach(sent::remove);
+    }
+
+    /** Whether what was last sent about the map is kept, to tell what changed when it is next worked out. */
+    boolean remembers(UUID mapId) {
+        return sent.containsKey(mapId);
     }
 
     private void send(UUID mapId) {

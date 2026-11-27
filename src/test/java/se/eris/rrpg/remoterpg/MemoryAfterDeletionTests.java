@@ -23,6 +23,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /**
  * What the server keeps of a campaign or a member in memory only (presence, the dice log, what may be undone) is
@@ -63,7 +64,7 @@ class MemoryAfterDeletionTests {
         presence.ping(sessionId, gm.participantId());
         presence.ping(sessionId, player.participantId());
         dice.roll(gm, sessionId, new RollCommand("d6", false, null, false, null, null, null));
-        UUID mapId = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
+        UUID mapId = board(snapshots, gm, sessionId).maps().getFirst().id();
         UUID noteId = UUID.randomUUID();
         notes.addNote(gm, sessionId, mapId, new AddNoteCommand(noteId, "Trap", 70, 70));
         undoId = UUID.randomUUID();

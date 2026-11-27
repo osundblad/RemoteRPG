@@ -127,7 +127,7 @@ class AdminWithoutCampaignTests {
      */
     @Test
     void theListOfEveryCampaignReadsNoneIntoMemory() {
-        SessionInfo unowned = sessions.create(new CreateSessionRequest("Nobody's", "Guest GM"));
+        SessionInfo unowned = sessions.create(new CreateSessionRequest("Nobody's", "Guest GM"), null);
         StoreProbe.forget(state, campaign.sessionId());
         StoreProbe.forget(state, unowned.sessionId());
 
@@ -147,9 +147,9 @@ class AdminWithoutCampaignTests {
      */
     @Test
     void theBrowsersLoginsAreListedWithoutReadingTheirCampaigns() {
-        SessionInfo guests = sessions.create(new CreateSessionRequest("Guests'", "Guest GM"));
-        SessionInfo joined = members.join(new JoinSessionRequest(guests.joinCode(), "Pippin", null)).info();
-        SessionInfo removed = members.join(new JoinSessionRequest(guests.joinCode(), "Merry", null)).info();
+        SessionInfo guests = sessions.create(new CreateSessionRequest("Guests'", "Guest GM"), null);
+        SessionInfo joined = members.join(new JoinSessionRequest(guests.joinCode(), "Pippin", null), null).info();
+        SessionInfo removed = members.join(new JoinSessionRequest(guests.joinCode(), "Merry", null), null).info();
         ParticipantPrincipal guestGm = new ParticipantPrincipal(guests.participantId(), guests.sessionId(), Role.GM);
         members.removeParticipant(guestGm, guests.sessionId(), removed.participantId());
         MockHttpServletRequest browser = browserOf(owner);
@@ -349,7 +349,7 @@ class AdminWithoutCampaignTests {
      */
     @Test
     void aSuperadminStillSwitchesInAsTheGameMasterOfACampaignTheyAreNotIn() {
-        SessionInfo old = sessions.create(new CreateSessionRequest("From before accounts", "Guest GM"));
+        SessionInfo old = sessions.create(new CreateSessionRequest("From before accounts", "Guest GM"), null);
         AppUser root = approvedUser("root");
         GameSession stored = campaigns.findById(old.sessionId()).orElseThrow();
         stored.setOwnerUserId(root.getId());

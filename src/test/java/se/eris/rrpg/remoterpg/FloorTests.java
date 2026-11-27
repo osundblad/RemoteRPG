@@ -56,6 +56,7 @@ import java.util.zip.ZipOutputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /** Floors: laying, changing and deleting them, what the players get of them, their textures, and archives. */
 @ApplicationTest
@@ -124,7 +125,7 @@ class FloorTests {
     }
 
     private MapBoardDto map(ParticipantPrincipal who) {
-        return snapshots.snapshot(who, sessionId).maps().stream().filter(m -> m.id().equals(mapId)).findFirst()
+        return board(snapshots, who, sessionId).maps().stream().filter(m -> m.id().equals(mapId)).findFirst()
                 .orElseThrow();
     }
 
@@ -232,7 +233,7 @@ class FloorTests {
     @Test
     void aTextureMustBeAFloorPictureOfTheCampaign() {
         UUID background = TestImages.storeBackground(images, gm, sessionId);
-        SessionInfo other = sessions.create(new CreateSessionRequest("Other", "GM"));
+        SessionInfo other = sessions.create(new CreateSessionRequest("Other", "GM"), null);
         UUID foreign = images.store(new ParticipantPrincipal(other.participantId(), other.sessionId(), Role.GM),
                 other.sessionId(), TestImages.png("x.png"), ImageType.FLOOR);
         for (UUID image : new UUID[]{background, foreign, UUID.randomUUID(), null}) {
@@ -466,7 +467,7 @@ class FloorTests {
             UUID background = TestImages.storeBackground(images, gm, sessionId);
             assertThatThrownBy(() -> floors.deleteTexture(gm, sessionId, background))
                     .hasMessageContaining("Texture not found");
-            SessionInfo other = sessions.create(new CreateSessionRequest("Other", "GM"));
+            SessionInfo other = sessions.create(new CreateSessionRequest("Other", "GM"), null);
             ParticipantPrincipal otherGm = new ParticipantPrincipal(other.participantId(), other.sessionId(), Role.GM);
             assertThatThrownBy(() -> floors.deleteTexture(otherGm, other.sessionId(), texture))
                     .hasMessageContaining("Texture not found");
@@ -477,7 +478,7 @@ class FloorTests {
         @Test
         void everyCampaignHasItsOwn() {
             UUID first = images.storeBuiltin(gm, sessionId, TestImages.png("x.png"), "planks@1");
-            SessionInfo other = sessions.create(new CreateSessionRequest("Other", "GM"));
+            SessionInfo other = sessions.create(new CreateSessionRequest("Other", "GM"), null);
             assertThat(images.storeBuiltin(new ParticipantPrincipal(other.participantId(), other.sessionId(), Role.GM),
                     other.sessionId(), TestImages.png("x.png"), "planks@1")).isNotEqualTo(first);
         }
@@ -504,12 +505,12 @@ class FloorTests {
 
         private List<FloorDto> imported(ParticipantPrincipal who, byte[] file) {
             UUID id = mapFiles.importMap(who, who.sessionId(), new ByteArrayInputStream(file)).mapId();
-            return snapshots.snapshot(who, who.sessionId()).maps().stream().filter(m -> m.id().equals(id)).findFirst()
+            return board(snapshots, who, who.sessionId()).maps().stream().filter(m -> m.id().equals(id)).findFirst()
                     .orElseThrow().floors();
         }
 
         private ParticipantPrincipal elsewhere() {
-            SessionInfo other = sessions.create(new CreateSessionRequest("Other", "GM"));
+            SessionInfo other = sessions.create(new CreateSessionRequest("Other", "GM"), null);
             return new ParticipantPrincipal(other.participantId(), other.sessionId(), Role.GM);
         }
 
@@ -534,7 +535,7 @@ class FloorTests {
         }
 
         private UUID mapOf(ParticipantPrincipal who) {
-            return snapshots.snapshot(who, who.sessionId()).maps().getLast().id();
+            return board(snapshots, who, who.sessionId()).maps().getLast().id();
         }
 
         @Test
@@ -553,7 +554,7 @@ class FloorTests {
             SessionInfo copy = archives.importArchive(new ByteArrayInputStream(out.toByteArray()), "Morgan", null);
             ParticipantPrincipal other = new ParticipantPrincipal(copy.participantId(), copy.sessionId(), Role.GM);
 
-            assertSame(snapshots.snapshot(other, copy.sessionId()).maps().getFirst().floors());
+            assertSame(board(snapshots, other, copy.sessionId()).maps().getFirst().floors());
             assertThat(images.listByType(other, copy.sessionId(), ImageType.FLOOR)).extracting(ImageDto::builtin)
                     .containsExactlyInAnyOrder("planks@1", null);
         }

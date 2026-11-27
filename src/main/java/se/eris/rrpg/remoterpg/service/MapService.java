@@ -26,6 +26,7 @@ import se.eris.rrpg.remoterpg.fog.FogContext;
 import se.eris.rrpg.remoterpg.repository.GameMapRepository;
 import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.store.PlayState;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -58,10 +59,14 @@ public class MapService {
     private final FogService fog;
     private final CharacterSheets sheets;
     private final LightChanges lights;
+    private final LightService light;
+    private final PlayState state;
 
     public MapService(GameMapRepository maps, BoardAccess access, FogService fog, CharacterSheets sheets,
-                      LightChanges lights) {
+                      LightChanges lights, LightService light, PlayState state) {
         this.lights = lights;
+        this.light = light;
+        this.state = state;
         this.sheets = sheets;
         this.maps = maps;
         this.access = access;
@@ -417,6 +422,8 @@ public class MapService {
         boolean revealed = map.isRevealed();
         maps.delete(map); // with its tokens, walls, objects, drawings, notes and fog
         sheets.deleteOrphans(sessionId);
+        // What the server keeps of it in memory goes once it is gone for good: when the deletion fails, it is kept.
+        state.afterCommit(() -> light.forget(List.of(mapId)));
         return BoardEvent.mapRemoved(mapId, revealed);
     }
 

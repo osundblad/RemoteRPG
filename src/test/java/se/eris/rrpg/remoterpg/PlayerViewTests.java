@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /** The GM looking at the board as the players see it. */
 @ApplicationTest
@@ -70,9 +71,9 @@ class PlayerViewTests {
         noteCommands.addNote(gm, sessionId, mapId, new AddNoteCommand(UUID.randomUUID(), "Trap", 40, 40));
         maps.addMap(gm, sessionId, new AddMapCommand("Hidden cellar"));
 
-        BoardSnapshot asGm = snapshots.snapshot(gm, sessionId);
-        BoardSnapshot asPlayers = snapshots.snapshot(gm, sessionId, true);
-        BoardSnapshot ofPlayer = snapshots.snapshot(player, sessionId);
+        BoardSnapshot asGm = board(snapshots, gm, sessionId);
+        BoardSnapshot asPlayers = board(snapshots, gm, sessionId, true);
+        BoardSnapshot ofPlayer = board(snapshots, player, sessionId);
 
         assertThat(asGm.maps()).hasSize(2);
         assertThat(asPlayers.maps()).extracting(MapBoardDto::id).containsExactly(mapId);
@@ -118,12 +119,12 @@ class PlayerViewTests {
     void theFlagChangesNothingForPlayers() {
         tokenCommands.addToken(gm, sessionId, mapId, Dtos.addToken(TokenType.NPC, "Lurker", null, 20, 20, "#00ff00", null, null));
 
-        assertThat(snapshots.snapshot(player, sessionId, false)).isEqualTo(snapshots.snapshot(player, sessionId, true));
+        assertThat(board(snapshots, player, sessionId, false)).isEqualTo(board(snapshots, player, sessionId, true));
     }
 
     @Test
     void theGmCanDrawLikeAPlayer() {
-        boardSettings.updateSettings(gm, sessionId, Dtos.sessionSettings(false, false, true));
+        boardSettings.updateSettings(gm, sessionId, Dtos.settings(false, false, true));
         List<Double> points = List.of(0.0, 0.0, 10.0, 10.0);
 
         var asPlayer = drawingCommands.addStroke(gm, sessionId, mapId, Dtos.addStroke("#000000", 3, points, true)).stroke();

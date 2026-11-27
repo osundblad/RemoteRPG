@@ -33,7 +33,11 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.zip.ZipException;
 
-/** Stores map and token images. Kept behind this service so the backing store can be swapped (S3, disk). */
+/**
+ * The campaigns' pictures (map backgrounds, tokens, objects, floors), kept in the database: every way of adding one
+ * (an upload, a library image copied in, an import or an archive) checks it here and saves it with {@link #save},
+ * and they are read, listed and renamed here.
+ */
 @Service
 @Transactional
 public class ImageService {
@@ -81,6 +85,12 @@ public class ImageService {
     private static final int MAX_FOLDER_LENGTH = 255;
 
     public UUID store(ParticipantPrincipal actor, UUID sessionId, MultipartFile file, ImageType type) {
+        return store(actor, sessionId, file, type, null);
+    }
+
+    /** {@link #store}, as the campaign's picture of a floor texture that comes with the app ({@code builtin}). */
+    private UUID store(ParticipantPrincipal actor, UUID sessionId, MultipartFile file, ImageType type,
+                       String builtin) {
         // Players may upload too, so they can set a picture on their own token.
         Authorization.requireMember(actor, sessionId);
         Upload upload = actor.isGm() ? readImage(file, Long.MAX_VALUE, null)
@@ -91,7 +101,12 @@ public class ImageService {
             requirePlayerRoom(sessionId, upload.data().length,
                     "The campaign's images are full; ask the game master to upload the picture");
         }
-        return images.save(new StoredImage(sessionId, name, type, upload.contentType(), upload.data())).getId();
+        StoredImage image = new StoredImage(sessionId, name, type, upload.contentType(), upload.data());
+        if (builtin != null) {
+            image.setBuiltin(builtin);
+            image.setFolder(BUILTIN_FOLDER);
+        }
+        return save(image).getId();
     }
 
     /** An uploaded picture, read and checked: its bytes and what kind of picture they are. */
@@ -128,14 +143,9 @@ public class ImageService {
             throw Errors.badRequest("Unknown floor texture");
         }
         // The campaign's turn: the same texture asked for twice at once is stored once.
-        sessions.findById(sessionId).orElseThrow(() -> Errors.notFound("Session not found"));
-        return images.findIdOfBuiltin(sessionId, builtin).orElseGet(() -> {
-            UUID id = store(actor, sessionId, file, ImageType.FLOOR);
-            StoredImage image = images.findById(id).orElseThrow();
-            image.setBuiltin(builtin);
-            image.setFolder(BUILTIN_FOLDER);
-            return id;
-        });
+        sessions.require(sessionId);
+        return images.findIdOfBuiltin(sessionId, builtin)
+                .orElseGet(() -> store(actor, sessionId, file, ImageType.FLOOR, builtin));
     }
 
     static boolean isBuiltin(String key) {
@@ -147,9 +157,7 @@ public class ImageService {
      * caller has checked that the campaign is theirs to change.
      */
     public ImageImportResult importLibrary(UUID sessionId, InputStream in, ImageType type) {
-        if (!sessions.existsById(sessionId)) {
-            throw Errors.notFound("Session not found");
-        }
+        sessions.require(sessionId);
         List<ImageDto> stored = new ArrayList<>();
         int read;
         try {
@@ -160,7 +168,7 @@ public class ImageService {
                 }
                 StoredImage image = new StoredImage(sessionId, nameFromFilename(path), type, contentType, data);
                 image.setFolder(folder(path.substring(0, Math.max(0, path.lastIndexOf('/')))));
-                stored.add(ImageDto.from(saveAndLetGo(image)));
+                stored.add(ImageDto.from(save(image)));
             });
         } catch (ZipException e) {
             throw Errors.badRequest("The file is not a valid ZIP archive");
@@ -181,17 +189,18 @@ public class ImageService {
      * same time are counted one after the other rather than each against the same total.
      */
     void requirePlayerRoom(UUID sessionId, long bytes, String message) {
-        sessions.findById(sessionId).orElseThrow(() -> Errors.notFound("Session not found"));
+        sessions.require(sessionId);
         if (images.totalBytesBySessionId(sessionId) + bytes > playerCampaignLimitBytes) {
             throw Errors.badRequest(message);
         }
     }
 
     /**
-     * Saves the image and lets go of it, so that importing many pictures holds one at a time in memory rather than all
-     * of them until the import is done.
+     * Saves a picture the caller has read and checked, and lets go of it: an import of many pictures holds one at a
+     * time in memory rather than all of them until it is done. The picture returned is no longer the transaction's, so
+     * what is changed in it later is not saved.
      */
-    StoredImage saveAndLetGo(StoredImage image) {
+    StoredImage save(StoredImage image) {
         StoredImage saved = images.save(image);
         entityManager.flush();
         entityManager.detach(saved);

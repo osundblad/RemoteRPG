@@ -26,6 +26,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /** The campaign's hit point settings: Total HP and the hit locations with their d20 rolls. */
 @ApplicationTest
@@ -57,7 +58,7 @@ class HitLocationTests {
     }
 
     private HitPointsDto current() {
-        return snapshots.snapshot(gm, sessionId).hitPoints();
+        return board(snapshots, gm, sessionId).hitPoints();
     }
 
     private BoardEvent save(boolean enabled, int die, HitLocationDto... locations) {
@@ -66,7 +67,7 @@ class HitLocationTests {
 
     @Test
     void aNewCampaignHasTotalHpAndAHumanoidOnD20WithoutTrackingHitPoints() {
-        HitPointsDto hitPoints = snapshots.snapshot(player, sessionId).hitPoints();
+        HitPointsDto hitPoints = board(snapshots, player, sessionId).hitPoints();
         assertThat(hitPoints.enabled()).isFalse();
         assertThat(hitPoints.totalHpUsed()).isTrue();
         assertThat(Dtos.defaultTable(hitPoints).die()).isEqualTo(20);
@@ -331,8 +332,8 @@ class HitLocationTests {
         assertThatThrownBy(() -> hitLocations.update(player, sessionId, current()))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
 
-        SessionInfo other = sessions.create(new CreateSessionRequest("Other", "Mallory"));
-        UUID foreign = Dtos.defaultTable(snapshots.snapshot(new ParticipantPrincipal(other.participantId(),
+        SessionInfo other = sessions.create(new CreateSessionRequest("Other", "Mallory"), null);
+        UUID foreign = Dtos.defaultTable(board(snapshots, new ParticipantPrincipal(other.participantId(),
                 other.sessionId(), Role.GM), other.sessionId()).hitPoints()).locations().getFirst().id();
         assertThatThrownBy(() -> save(true, 20, Dtos.hitLocation(foreign, "Stolen", 1, 2)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Unknown hit location");

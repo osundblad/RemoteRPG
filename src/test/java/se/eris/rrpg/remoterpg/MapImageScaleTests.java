@@ -22,6 +22,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /** The picture of a map can be scaled relative to the grid, so it can be lined up with it. */
 @ApplicationTest
@@ -59,7 +60,7 @@ class MapImageScaleTests {
     }
 
     private MapBoardDto map(ParticipantPrincipal who, UUID mapId) {
-        return snapshots.snapshot(who, sessionId).maps().stream().filter(m -> m.id().equals(mapId)).findFirst()
+        return board(snapshots, who, sessionId).maps().stream().filter(m -> m.id().equals(mapId)).findFirst()
                 .orElseThrow();
     }
 

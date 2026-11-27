@@ -55,7 +55,7 @@ class DisplayNameTests {
 
     private AppUser signIn(String name) {
         Account account = new Account(SignInProvider.DISCORD, UUID.randomUUID().toString(), null, false, name);
-        users.signedIn(account);
+        users.signedIn(account, null);
         return users.userOf(account).orElseThrow();
     }
 
@@ -82,7 +82,7 @@ class DisplayNameTests {
 
         // A superadmin of their own, signing in for the first time only here.
         Account head = Account.google(UUID.randomUUID().toString(), "first.head@example.com", true, "Admin Head");
-        users.signedIn(head);
+        users.signedIn(head, null);
         assertThat(users.userOf(head).orElseThrow().getDisplayName()).isEqualTo("Admin Head");
     }
 
@@ -126,7 +126,7 @@ class DisplayNameTests {
         otherAdmin.setAdmin(true);
         repository.save(otherAdmin);
         Account head = Account.google(UUID.randomUUID().toString(), "head@example.com", true, "Head");
-        users.signedIn(head);
+        users.signedIn(head, null);
         AppUser superadmin = users.userOf(head).orElseThrow();
         Actor admin = new Actor(ServerRole.ADMIN, null);
 
@@ -204,14 +204,14 @@ class DisplayNameTests {
 
     @Test
     void aGuestsNameIsTrimmed_andNeverLooksLikeAnAdmins() {
-        SessionInfo campaign = sessions.create(new CreateSessionRequest("Guests", "  Host  "));
+        SessionInfo campaign = sessions.create(new CreateSessionRequest("Guests", "  Host  "), null);
         assertThat(campaign.displayName()).isEqualTo("Host");
 
-        assertThatThrownBy(() -> members.join(new JoinSessionRequest(campaign.joinCode(), "Moderator", null)))
+        assertThatThrownBy(() -> members.join(new JoinSessionRequest(campaign.joinCode(), "Moderator", null), null))
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST));
-        assertThatThrownBy(() -> sessions.create(new CreateSessionRequest("Fake", "a d m i n")))
+        assertThatThrownBy(() -> sessions.create(new CreateSessionRequest("Fake", "a d m i n"), null))
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST));
-        assertThatThrownBy(() -> members.join(new JoinSessionRequest(campaign.joinCode(), "   ", null)))
+        assertThatThrownBy(() -> members.join(new JoinSessionRequest(campaign.joinCode(), "   ", null), null))
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST));
     }
 }

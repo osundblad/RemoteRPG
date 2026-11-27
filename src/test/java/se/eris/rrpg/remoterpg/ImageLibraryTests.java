@@ -55,10 +55,10 @@ class ImageLibraryTests {
 
     @BeforeEach
     void setUp() {
-        SessionInfo info = sessions.create(new CreateSessionRequest("Library", "Morgan"));
+        SessionInfo info = sessions.create(new CreateSessionRequest("Library", "Morgan"), null);
         gm = new ParticipantPrincipal(info.participantId(), info.sessionId(), Role.GM);
         sessionId = info.sessionId();
-        SessionInfo joined = members.join(new JoinSessionRequest(info.joinCode(), "Alice", null)).info();
+        SessionInfo joined = members.join(new JoinSessionRequest(info.joinCode(), "Alice", null), null).info();
         player = new ParticipantPrincipal(joined.participantId(), sessionId, Role.PLAYER);
     }
 

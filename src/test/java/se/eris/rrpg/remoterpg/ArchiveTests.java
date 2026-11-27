@@ -21,6 +21,7 @@ import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.PlacementAreasCommand;
 import se.eris.rrpg.remoterpg.dto.SetActedCommand;
 import se.eris.rrpg.remoterpg.dto.SetTurnCommand;
+import se.eris.rrpg.remoterpg.dto.SettingsChange;
 import se.eris.rrpg.remoterpg.dto.TurnsCommand;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.FogSettings;
@@ -33,7 +34,6 @@ import se.eris.rrpg.remoterpg.dto.FloorDto;
 import se.eris.rrpg.remoterpg.dto.NoteDto;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.SheetLayoutNode;
-import se.eris.rrpg.remoterpg.dto.SessionSettings;
 import se.eris.rrpg.remoterpg.dto.StrokeDto;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.dto.TokenStateDto;
@@ -106,6 +106,7 @@ import java.util.zip.ZipOutputStream;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 @ApplicationTest
 class ArchiveTests {
@@ -169,18 +170,18 @@ class ArchiveTests {
 
     @BeforeEach
     void setUp() {
-        SessionInfo info = sessions.create(new CreateSessionRequest("Lost Mine", "Morgan"));
+        SessionInfo info = sessions.create(new CreateSessionRequest("Lost Mine", "Morgan"), null);
         gm = new ParticipantPrincipal(info.participantId(), info.sessionId(), Role.GM);
         sessionId = info.sessionId();
         joinCode = info.joinCode();
-        mapId = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
-        SessionInfo joined = members.join(new JoinSessionRequest(joinCode, "Alice", null)).info();
+        mapId = board(snapshots, gm, sessionId).maps().getFirst().id();
+        SessionInfo joined = members.join(new JoinSessionRequest(joinCode, "Alice", null), null).info();
         player = new ParticipantPrincipal(joined.participantId(), sessionId, Role.PLAYER);
     }
 
     @Test
     void export_anExportedCampaignComesBackAsANewCampaignWithEverythingOnIt() throws IOException {
-        boardSettings.updateSettings(gm, sessionId, new SessionSettings(false, false, true, 24, TokenSnap.FREE));
+        boardSettings.updateSettings(gm, sessionId, new SettingsChange(false, false, true, 24, TokenSnap.FREE));
         UUID background = TestImages.storeBackground(images, gm, sessionId);
         maps.setImage(gm, sessionId, mapId, background, 1400, 1050);
         maps.setBackgroundColor(gm, sessionId, mapId, new BackgroundColorCommand("#123abc"));
@@ -235,8 +236,8 @@ class ArchiveTests {
                 .satisfies(p -> assertThat(p.getId()).isEqualTo(imported.participantId()));
 
         ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
-        var original = snapshots.snapshot(gm, sessionId);
-        var copy = snapshots.snapshot(newGm, imported.sessionId());
+        var original = board(snapshots, gm, sessionId);
+        var copy = board(snapshots, newGm, imported.sessionId());
         assertThat(copy.settings()).isEqualTo(original.settings());
         assertThat(copy.maps()).hasSize(2);
         Map<UUID, String> originalImages = imageNames(gm, sessionId);
@@ -312,7 +313,7 @@ class ArchiveTests {
 
         // Then
         ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
-        assertThat(snapshots.snapshot(newGm, imported.sessionId()).maps().getFirst().tokens())
+        assertThat(board(snapshots, newGm, imported.sessionId()).maps().getFirst().tokens())
                 .singleElement().extracting(TokenDto::rotation).isEqualTo(0.0);
     }
 
@@ -330,7 +331,7 @@ class ArchiveTests {
 
         // Then
         ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
-        WallDto wall = snapshots.snapshot(newGm, imported.sessionId()).maps().getFirst().walls().getFirst();
+        WallDto wall = board(snapshots, newGm, imported.sessionId()).maps().getFirst().walls().getFirst();
         assertThat(List.of(wall.x1(), wall.y1(), wall.x2(), wall.y2())).containsExactly(10.12, 20.99, 210.01, -3.14);
     }
 
@@ -351,7 +352,7 @@ class ArchiveTests {
 
         // Then
         ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
-        assertThat(snapshots.snapshot(newGm, imported.sessionId()).maps().getFirst().objects())
+        assertThat(board(snapshots, newGm, imported.sessionId()).maps().getFirst().objects())
                 .singleElement().extracting(MapObjectDto::blocksVision).isEqualTo(false);
     }
 
@@ -371,7 +372,7 @@ class ArchiveTests {
 
         // Then
         ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
-        assertThat(snapshots.snapshot(newGm, imported.sessionId()).maps().getFirst().objects())
+        assertThat(board(snapshots, newGm, imported.sessionId()).maps().getFirst().objects())
                 .singleElement().extracting(MapObjectDto::locked).isEqualTo(false);
     }
 
@@ -389,7 +390,7 @@ class ArchiveTests {
         SessionInfo imported = importArchive(new ByteArrayInputStream(archive));
 
         ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
-        assertThat(snapshots.snapshot(newGm, imported.sessionId()).maps().getFirst().objects())
+        assertThat(board(snapshots, newGm, imported.sessionId()).maps().getFirst().objects())
                 .singleElement().extracting(MapObjectDto::opacity).isEqualTo(1.0);
     }
 
@@ -407,7 +408,7 @@ class ArchiveTests {
         SessionInfo imported = importArchive(new ByteArrayInputStream(archive));
 
         ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
-        assertThat(snapshots.snapshot(newGm, imported.sessionId()).maps().getFirst().objects())
+        assertThat(board(snapshots, newGm, imported.sessionId()).maps().getFirst().objects())
                 .singleElement().extracting(MapObjectDto::visionLimit).isNull();
     }
 
@@ -423,7 +424,7 @@ class ArchiveTests {
         SessionInfo imported = importArchive(new ByteArrayInputStream(archive));
 
         ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
-        assertThat(snapshots.snapshot(newGm, imported.sessionId()).maps().getFirst().objects())
+        assertThat(board(snapshots, newGm, imported.sessionId()).maps().getFirst().objects())
                 .singleElement().extracting(MapObjectDto::color).isEqualTo("#808080");
     }
 
@@ -440,7 +441,7 @@ class ArchiveTests {
         SessionInfo imported = importArchive(new ByteArrayInputStream(archive));
 
         ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
-        assertThat(snapshots.snapshot(newGm, imported.sessionId()).maps().getFirst().objects())
+        assertThat(board(snapshots, newGm, imported.sessionId()).maps().getFirst().objects())
                 .singleElement().satisfies(o -> {
                     assertThat(o.round()).isFalse();
                     assertThat(o.height()).isEqualTo(1);
@@ -458,7 +459,7 @@ class ArchiveTests {
         SessionInfo imported = importArchive(new ByteArrayInputStream(archive));
 
         ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
-        assertThat(snapshots.snapshot(newGm, imported.sessionId()).maps().getFirst().backgroundColor())
+        assertThat(board(snapshots, newGm, imported.sessionId()).maps().getFirst().backgroundColor())
                 .isEqualTo("#2b2d36");
     }
 
@@ -474,7 +475,7 @@ class ArchiveTests {
         SessionInfo imported = importArchive(new ByteArrayInputStream(archive));
 
         ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
-        MapBoardDto map = snapshots.snapshot(newGm, imported.sessionId()).maps().getFirst();
+        MapBoardDto map = board(snapshots, newGm, imported.sessionId()).maps().getFirst();
         assertThat(map.pcArea()).isNull();
         assertThat(map.npcArea()).isNull();
         assertThat(map.objectArea()).isNull();
@@ -491,7 +492,7 @@ class ArchiveTests {
         SessionInfo imported = importArchive(new ByteArrayInputStream(archive));
 
         ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
-        assertThat(snapshots.snapshot(newGm, imported.sessionId()).maps().getFirst().defaultVisionRadius())
+        assertThat(board(snapshots, newGm, imported.sessionId()).maps().getFirst().defaultVisionRadius())
                 .isEqualTo(6);
     }
 
@@ -513,7 +514,7 @@ class ArchiveTests {
         SessionInfo imported = importArchive(new ByteArrayInputStream(archive));
 
         ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
-        MapBoardDto map = snapshots.snapshot(newGm, imported.sessionId()).maps().getFirst();
+        MapBoardDto map = board(snapshots, newGm, imported.sessionId()).maps().getFirst();
         assertThat(map.turnsEnabled()).isFalse();
         assertThat(map.turn()).isEqualTo(1);
         assertThat(map.tokens()).extracting(TokenDto::acted).containsOnly(false);
@@ -536,7 +537,7 @@ class ArchiveTests {
         SessionInfo imported = importArchive(new ByteArrayInputStream(export(sessionId)));
 
         ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
-        var snapshot = snapshots.snapshot(newGm, imported.sessionId());
+        var snapshot = board(snapshots, newGm, imported.sessionId());
         assertThat(snapshot.states()).extracting(CampaignStateDto::name)
                 .containsExactly("Stunned", "Prone", "Blind", "Paralyzed", "Disarmed", "Off balance", "Dead", "Burning");
         Map<UUID, String> names = new LinkedHashMap<>();
@@ -562,7 +563,7 @@ class ArchiveTests {
         SessionInfo imported = importArchive(new ByteArrayInputStream(archive));
 
         ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
-        var snapshot = snapshots.snapshot(newGm, imported.sessionId());
+        var snapshot = board(snapshots, newGm, imported.sessionId());
         assertThat(snapshot.states()).extracting(CampaignStateDto::name)
                 .containsExactly("Stunned", "Prone", "Blind", "Paralyzed", "Disarmed", "Off balance", "Dead");
         assertThat(snapshot.maps().getFirst().statesEnabled()).isFalse();
@@ -588,7 +589,7 @@ class ArchiveTests {
     private List<String> noActionStates(byte[] archive) {
         SessionInfo imported = importArchive(new ByteArrayInputStream(archive));
         ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
-        return snapshots.snapshot(newGm, imported.sessionId()).states().stream()
+        return board(snapshots, newGm, imported.sessionId()).states().stream()
                 .filter(s -> !s.mayAct()).map(CampaignStateDto::name).toList();
     }
 
@@ -602,7 +603,7 @@ class ArchiveTests {
         SessionInfo imported = importArchive(new ByteArrayInputStream(export(sessionId)));
 
         ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
-        HitPointsDto hitPoints = snapshots.snapshot(newGm, imported.sessionId()).hitPoints();
+        HitPointsDto hitPoints = board(snapshots, newGm, imported.sessionId()).hitPoints();
         assertThat(hitPoints.enabled()).isTrue();
         assertThat(hitPoints.totalHpUsed()).isTrue();
         assertThat(hitPoints.hitLocationsUsed()).isFalse();
@@ -620,7 +621,7 @@ class ArchiveTests {
 
     @Test
     void hitLocationTablesComeBackWithTheSheetsOnThemAndTheirHpAtOtherTables() throws IOException {
-        HitLocationTableDto humanoid = Dtos.defaultTable(snapshots.snapshot(gm, sessionId).hitPoints());
+        HitLocationTableDto humanoid = Dtos.defaultTable(board(snapshots, gm, sessionId).hitPoints());
         HitLocationTableDto beast = new HitLocationTableDto(null, "Beast", 6, List.of(
                 new HitLocationDto(null, "Hind legs", 1, 3, null, 1), new HitLocationDto(null, "Head", 4, 6, null, 2)),
                 new HitLocationDto.Box(0, 0, 1, 1));
@@ -636,7 +637,7 @@ class ArchiveTests {
         SessionInfo imported = importArchive(new ByteArrayInputStream(export(sessionId)));
 
         ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
-        var snapshot = snapshots.snapshot(newGm, imported.sessionId());
+        var snapshot = board(snapshots, newGm, imported.sessionId());
         assertThat(snapshot.hitPoints().tables()).extracting(HitLocationTableDto::name, HitLocationTableDto::die,
                 HitLocationTableDto::totalBox).containsExactly(
                 tuple("Humanoid", 20, humanoid.totalBox()), tuple("Beast", 6, new HitLocationDto.Box(0, 0, 1, 1)));
@@ -667,7 +668,7 @@ class ArchiveTests {
         SessionInfo imported = importArchive(new ByteArrayInputStream(archive));
 
         ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
-        HitPointsDto hitPoints = snapshots.snapshot(newGm, imported.sessionId()).hitPoints();
+        HitPointsDto hitPoints = board(snapshots, newGm, imported.sessionId()).hitPoints();
         assertThat(hitPoints.tables()).extracting(HitLocationTableDto::name).containsExactly("Humanoid");
         assertThat(Dtos.defaultTable(hitPoints).die()).isEqualTo(24);
         assertThat(Dtos.defaultTable(hitPoints).locations()).hasSize(7);
@@ -695,8 +696,8 @@ class ArchiveTests {
 
         SessionInfo imported = importArchive(new ByteArrayInputStream(export(sessionId)));
         ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
-        assertThat(snapshots.snapshot(newGm, imported.sessionId()).sheetLayout()).isEqualTo(layout);
-        assertThat(snapshots.snapshot(newGm, imported.sessionId()).sheetPanelLayout()).isEqualTo(panel);
+        assertThat(board(snapshots, newGm, imported.sessionId()).sheetLayout()).isEqualTo(layout);
+        assertThat(board(snapshots, newGm, imported.sessionId()).sheetPanelLayout()).isEqualTo(panel);
 
         SessionInfo older = importArchive(new ByteArrayInputStream(rewrite(export(sessionId), campaign -> {
             campaign.remove("sheetLayout");
@@ -704,8 +705,8 @@ class ArchiveTests {
             return campaign;
         })));
         ParticipantPrincipal olderGm = new ParticipantPrincipal(older.participantId(), older.sessionId(), Role.GM);
-        assertThat(snapshots.snapshot(olderGm, older.sessionId()).sheetLayout()).isNull();
-        assertThat(snapshots.snapshot(olderGm, older.sessionId()).sheetPanelLayout()).isNull();
+        assertThat(board(snapshots, olderGm, older.sessionId()).sheetLayout()).isNull();
+        assertThat(board(snapshots, olderGm, older.sessionId()).sheetPanelLayout()).isNull();
     }
 
     @Test
@@ -724,13 +725,13 @@ class ArchiveTests {
 
     @Test
     void statsAndSheetsComeBackWithTheirCurrentHp() throws IOException {
-        List<CampaignStatDto> stats = new ArrayList<>(snapshots.snapshot(gm, sessionId).stats());
+        List<CampaignStatDto> stats = new ArrayList<>(board(snapshots, gm, sessionId).stats());
         stats.set(0, new CampaignStatDto(stats.getFirst().id(), "Might", "MIG"));
         campaignStats.update(gm, sessionId, Dtos.updateCampaignStats(stats, StatModifierStyle.CHEVRON,
-                List.of(new se.eris.rrpg.remoterpg.domain.DerivedValue("Bonus", "weapons", "$MIG > 12 ? '+1' : ''")), null));
+                List.of(new se.eris.rrpg.remoterpg.domain.DerivedValue("Bonus", "weapons", "$MIG > 12 ? '+1' : ''")), null), null);
         campaignSkills.update(gm, sessionId, new UpdateCampaignSkillsRequest(List.of(
                 new CampaignSkillDto(null, "Combat", true), new CampaignSkillDto(null, "Dodge", false)), true));
-        HitLocationTableDto hp = Dtos.defaultTable(snapshots.snapshot(gm, sessionId).hitPoints());
+        HitLocationTableDto hp = Dtos.defaultTable(board(snapshots, gm, sessionId).hitPoints());
         hitLocations.update(gm, sessionId, Dtos.hitPoints(true, true, true, hp.die(), hp.locations(), false, null,
                 true));
         UUID charisma = stats.getLast().id();
@@ -760,7 +761,7 @@ class ArchiveTests {
         SessionInfo imported = importArchive(new ByteArrayInputStream(export(sessionId)));
 
         ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
-        var snapshot = snapshots.snapshot(newGm, imported.sessionId());
+        var snapshot = board(snapshots, newGm, imported.sessionId());
         assertThat(snapshot.stats()).extracting(CampaignStatDto::abbreviation)
                 .containsExactly("MIG", "AGI", "CON", "SIZ", "INT", "POW", "CHA");
         assertThat(snapshot.skills()).extracting(CampaignSkillDto::name, CampaignSkillDto::group)
@@ -800,7 +801,7 @@ class ArchiveTests {
 
     @Test
     void theRollButtonAndWhereHitLocationsAreRolledComeBack_andArchivesWithoutThemRollInTheLog() throws IOException {
-        HitLocationTableDto humanoid = Dtos.defaultTable(snapshots.snapshot(gm, sessionId).hitPoints());
+        HitLocationTableDto humanoid = Dtos.defaultTable(board(snapshots, gm, sessionId).hitPoints());
         HitLocationDto.Box corner = new HitLocationDto.Box(6, 0, 2, 2);
         hitLocations.update(gm, sessionId, new HitPointsDto(true, true, true, List.of(new HitLocationTableDto(
                 humanoid.id(), humanoid.name(), humanoid.die(), humanoid.locations(), humanoid.totalBox(), corner)),
@@ -809,7 +810,7 @@ class ArchiveTests {
 
         SessionInfo imported = importArchive(new ByteArrayInputStream(archive));
         ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
-        HitPointsDto hitPoints = snapshots.snapshot(newGm, imported.sessionId()).hitPoints();
+        HitPointsDto hitPoints = board(snapshots, newGm, imported.sessionId()).hitPoints();
         assertThat(Dtos.defaultTable(hitPoints).rollBox()).isEqualTo(corner);
         assertThat(hitPoints.hitRollsInLog()).isFalse();
 
@@ -821,7 +822,7 @@ class ArchiveTests {
         });
         SessionInfo fromOlder = importArchive(new ByteArrayInputStream(older));
         ParticipantPrincipal olderGm = new ParticipantPrincipal(fromOlder.participantId(), fromOlder.sessionId(), Role.GM);
-        HitPointsDto olderHitPoints = snapshots.snapshot(olderGm, fromOlder.sessionId()).hitPoints();
+        HitPointsDto olderHitPoints = board(snapshots, olderGm, fromOlder.sessionId()).hitPoints();
         assertThat(Dtos.defaultTable(olderHitPoints).rollBox()).isNull();
         assertThat(olderHitPoints.hitRollsInLog()).isTrue();
     }
@@ -836,7 +837,7 @@ class ArchiveTests {
         SessionInfo imported = importArchive(new ByteArrayInputStream(archive));
 
         ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
-        HitPointsDto hitPoints = snapshots.snapshot(newGm, imported.sessionId()).hitPoints();
+        HitPointsDto hitPoints = board(snapshots, newGm, imported.sessionId()).hitPoints();
         assertThat(hitPoints.enabled()).isFalse();
         assertThat(hitPoints.totalHpUsed()).isTrue();
         assertThat(hitPoints.hitLocationsUsed()).isTrue();
@@ -882,8 +883,8 @@ class ArchiveTests {
         SessionInfo imported = importArchive(new ByteArrayInputStream(zip(entries)));
 
         ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
-        assertThat(snapshots.snapshot(newGm, imported.sessionId()).maps())
-                .hasSameSizeAs(snapshots.snapshot(gm, sessionId).maps());
+        assertThat(board(snapshots, newGm, imported.sessionId()).maps())
+                .hasSameSizeAs(board(snapshots, gm, sessionId).maps());
     }
 
     @Test
@@ -953,10 +954,10 @@ class ArchiveTests {
                 List.of("Alv", "Dvärg"));
         se.eris.rrpg.remoterpg.domain.SheetField sight = new se.eris.rrpg.remoterpg.domain.SheetField("syn", null,
                 null, se.eris.rrpg.remoterpg.domain.SheetField.Type.NUMBER);
-        List<CampaignStatDto> stats = snapshots.snapshot(gm, sessionId).stats();
+        List<CampaignStatDto> stats = board(snapshots, gm, sessionId).stats();
         campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(stats, null,
                 List.of(new se.eris.rrpg.remoterpg.domain.DerivedValue("Folk", "stats", "$ras ?? '-'")), null,
-                List.of(race, sight)));
+                List.of(race, sight)), null);
         UUID elf = tokenCommands.addToken(gm, sessionId, mapId, Dtos.addToken(TokenType.PC, "Elf", null, 105,
                 105, "#ff0000", null, null)).token().id();
         characterSheets.replace(gm, sessionId, elf, new SheetInput(Map.of(), Map.of(), null, null, null, null, null,
@@ -965,7 +966,7 @@ class ArchiveTests {
         SessionInfo imported = importArchive(new ByteArrayInputStream(export(sessionId)));
 
         ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
-        var snapshot = snapshots.snapshot(newGm, imported.sessionId());
+        var snapshot = board(snapshots, newGm, imported.sessionId());
         assertThat(snapshot.fields()).containsExactly(race, sight);
         TokenDto copy = snapshot.maps().stream().flatMap(m -> m.tokens().stream())
                 .filter(t -> t.label().equals("Elf")).findFirst().orElseThrow();

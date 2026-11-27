@@ -41,6 +41,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /** A campaign has several maps; the GM decides which ones the players know about. */
 @ApplicationTest
@@ -86,11 +87,11 @@ class MultiMapTests {
     }
 
     private List<UUID> mapsSeenBy(ParticipantPrincipal who) {
-        return snapshots.snapshot(who, sessionId).maps().stream().map(MapBoardDto::id).toList();
+        return board(snapshots, who, sessionId).maps().stream().map(MapBoardDto::id).toList();
     }
 
     private MapBoardDto map(ParticipantPrincipal who, UUID mapId) {
-        return snapshots.snapshot(who, sessionId).maps().stream().filter(m -> m.id().equals(mapId)).findFirst()
+        return board(snapshots, who, sessionId).maps().stream().filter(m -> m.id().equals(mapId)).findFirst()
                 .orElseThrow();
     }
 
@@ -141,7 +142,7 @@ class MultiMapTests {
     void playersCannotTouchAMapThatIsHidden() {
         UUID rat = tokenCommands.addToken(gm, sessionId, dungeon,
                 Dtos.addToken(TokenType.NPC, "Rat", null, 10, 10, "#00ff00", null, null)).token().id();
-        boardSettings.updateSettings(gm, sessionId, Dtos.sessionSettings(true, true, true));
+        boardSettings.updateSettings(gm, sessionId, Dtos.settings(true, true, true));
 
         // Indistinguishable from a map that does not exist.
         assertThatThrownBy(() -> tokenCommands.moveToken(player, sessionId, dungeon, Dtos.moveToken(rat, 1, 1, true)))
@@ -152,7 +153,7 @@ class MultiMapTests {
         assertThatThrownBy(() -> drawingCommands.addStroke(player, sessionId, dungeon,
                 Dtos.addStroke("#000000", 3, List.of(0.0, 0.0, 1.0, 1.0))))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
-        assertThatThrownBy(() -> drawingCommands.clearPlayerStrokes(player, sessionId, dungeon))
+        assertThatThrownBy(() -> drawingCommands.clearPlayerStrokes(player, sessionId, dungeon, null))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
         assertThatThrownBy(() -> tokenCommands.moveToken(player, sessionId, UUID.randomUUID(), Dtos.moveToken(rat, 1, 1, true)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
@@ -237,9 +238,9 @@ class MultiMapTests {
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
 
         // Clearing drawings only affects one map.
-        drawingCommands.clearStrokes(gm, sessionId, town);
+        drawingCommands.clearStrokes(gm, sessionId, town, null);
         assertThat(map(gm, dungeon).strokes()).hasSize(1);
-        drawingCommands.clearStrokes(gm, sessionId, dungeon);
+        drawingCommands.clearStrokes(gm, sessionId, dungeon, null);
         assertThat(map(gm, dungeon).strokes()).isEmpty();
     }
 
@@ -264,7 +265,7 @@ class MultiMapTests {
                 Dtos.addToken(TokenType.PC, "Rat", null, 10, 10, "#00ff00", null, null));
         BoardEvent hiddenStroke = drawingCommands.addStroke(gm, sessionId, dungeon,
                 Dtos.addStroke("#000000", 3, List.of(0.0, 0.0, 1.0, 1.0)));
-        BoardEvent hiddenClear = drawingCommands.clearStrokes(gm, sessionId, dungeon);
+        BoardEvent hiddenClear = drawingCommands.clearStrokes(gm, sessionId, dungeon, null);
         BoardEvent shownToken = tokenCommands.addToken(gm, sessionId, town,
                 Dtos.addToken(TokenType.PC, "Dog", null, 10, 10, "#00ff00", null, null));
 
@@ -376,7 +377,7 @@ class MultiMapTests {
 
     @Test
     void mapsOfOtherCampaignsAreOutOfReach() {
-        SessionInfo other = sessions.create(new CreateSessionRequest("Other", "Mallory"));
+        SessionInfo other = sessions.create(new CreateSessionRequest("Other", "Mallory"), null);
         var mallory = new ParticipantPrincipal(other.participantId(), other.sessionId(), Role.GM);
 
         assertThatThrownBy(() -> maps.removeMap(mallory, other.sessionId(), town))

@@ -17,6 +17,7 @@ import se.eris.rrpg.remoterpg.dto.SampleSetDto;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
+import se.eris.rrpg.remoterpg.service.GeneratorRolls;
 import se.eris.rrpg.remoterpg.service.GeneratorService;
 import se.eris.rrpg.remoterpg.service.SampleTables;
 import se.eris.rrpg.remoterpg.service.SessionService;
@@ -39,6 +40,8 @@ class SampleTablesTests {
     @Autowired
     GeneratorService generator;
     @Autowired
+    GeneratorRolls rolls;
+    @Autowired
     SessionService sessions;
 
     @Autowired
@@ -49,9 +52,9 @@ class SampleTablesTests {
 
     @BeforeEach
     void setUp() {
-        SessionInfo info = sessions.create(new CreateSessionRequest("Samples", "GM"));
+        SessionInfo info = sessions.create(new CreateSessionRequest("Samples", "GM"), null);
         gm = new ParticipantPrincipal(info.participantId(), info.sessionId(), Role.GM);
-        SessionInfo joined = members.join(new JoinSessionRequest(info.joinCode(), "Alice", null)).info();
+        SessionInfo joined = members.join(new JoinSessionRequest(info.joinCode(), "Alice", null), null).info();
         player = new ParticipantPrincipal(joined.participantId(), joined.sessionId(), joined.role());
     }
 
@@ -75,10 +78,10 @@ class SampleTablesTests {
         assertThat(tables).hasSize(6).allSatisfy(t -> assertThat(t.problem()).isNull());
         assertThat(generator.forms(gm, OWNER, project)).extracting(GeneratorFormSummaryDto::name)
                 .containsExactlyInAnyOrder("krokodil.yaml", "orch ledare.yaml", "orch normal.yaml");
-        assertThat(generator.roll(gm, OWNER, project, new GeneratorRollRequest(tables.getFirst().name(), 1, List.of(),
+        assertThat(rolls.roll(gm, OWNER, project, new GeneratorRollRequest(tables.getFirst().name(), 1, List.of(),
                 "value=20"))).hasSize(1);
         assertThat(generator.table(gm, OWNER, project, "orchmöte").warnings()).isEmpty();
-        assertThat(generator.roll(gm, OWNER, project, Dtos.generatorRoll("orchmöte", 10, List.of())))
+        assertThat(rolls.roll(gm, OWNER, project, Dtos.generatorRoll("orchmöte", 10, List.of())))
                 .allSatisfy(roll -> {
                     long orcs = roll.made().stream().filter(m -> m.form().equals("orch normal.yaml")).count();
                     assertThat(roll.result()).isIn(orcs == 1

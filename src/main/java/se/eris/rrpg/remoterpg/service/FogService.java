@@ -26,11 +26,6 @@ import se.eris.rrpg.remoterpg.fog.Lamp;
 import se.eris.rrpg.remoterpg.fog.SeenWalls;
 import se.eris.rrpg.remoterpg.repository.FogStateRepository;
 import se.eris.rrpg.remoterpg.repository.GameMapRepository;
-import se.eris.rrpg.remoterpg.repository.MapFloorRepository;
-import se.eris.rrpg.remoterpg.repository.MapObjectRepository;
-import se.eris.rrpg.remoterpg.repository.StrokeRepository;
-import se.eris.rrpg.remoterpg.repository.TokenRepository;
-import se.eris.rrpg.remoterpg.repository.WallRepository;
 import se.eris.rrpg.remoterpg.store.CampaignRows;
 import se.eris.rrpg.remoterpg.store.Kind;
 import se.eris.rrpg.remoterpg.store.Kinds;
@@ -65,11 +60,6 @@ public class FogService {
 
     private final GameMapRepository maps;
     private final FogStateRepository states;
-    private final WallRepository walls;
-    private final TokenRepository tokens;
-    private final StrokeRepository strokes;
-    private final MapObjectRepository objects;
-    private final MapFloorRepository floors;
     private final ApplicationEventPublisher events;
     private final PlayState state;
 
@@ -116,21 +106,14 @@ public class FogService {
      * for, which no one can do before the service is made: the "this" escape javac warns of does no harm.
      */
     @SuppressWarnings("this-escape")
-    public FogService(GameMapRepository maps, FogStateRepository states, WallRepository walls,
-                      TokenRepository tokens, StrokeRepository strokes, MapObjectRepository objects,
-                      MapFloorRepository floors, ApplicationEventPublisher events, PlatformTransactionManager transactions,
-                      @Qualifier("fogExecutor") Executor fogExecutor, BoardCaches caches, PlayState state,
-                      LightChanges lights) {
+    public FogService(GameMapRepository maps, FogStateRepository states, ApplicationEventPublisher events,
+                      PlatformTransactionManager transactions, @Qualifier("fogExecutor") Executor fogExecutor,
+                      BoardCaches caches, PlayState state, LightChanges lights) {
         this.lights = lights;
         this.tokenCache = caches.tokens();
         this.caches = caches;
         this.maps = maps;
         this.states = states;
-        this.walls = walls;
-        this.tokens = tokens;
-        this.strokes = strokes;
-        this.objects = objects;
-        this.floors = floors;
         this.events = events;
         this.state = state;
         this.recalculations = CoalescingRunner.inOwnTransaction(fogExecutor, transactions, false,
@@ -276,7 +259,7 @@ public class FogService {
             if (map.isDark()) {
                 lights.changed(id);
             }
-            FogUpdate update = diff(id, before, FogContext.disabled(), null, map.isStateTurnsGmOnly(), null);
+            FogUpdate update = diff(map, before, FogContext.disabled(), null, null);
             events.publishEvent(new FogChanged(sessionId, id, BoardEvent.fogUpdated(id, FogUpdate.stateOnly(null)),
                     BoardEvent.fogUpdated(id, update)));
         }
@@ -450,19 +433,18 @@ public class FogService {
             lights.changed(id); // the players get the light of what they have explored
         }
         events.publishEvent(new FogChanged(map.getSessionId(), id, BoardEvent.fogUpdated(id, FogUpdate.stateOnly(dto)),
-                BoardEvent.fogUpdated(id, diff(id, before, after, dto, map.isStateTurnsGmOnly(), board))));
+                BoardEvent.fogUpdated(id, diff(map, before, after, dto, board))));
     }
 
     /** Which tokens, drawings, walls, objects and floors the players gain or lose when going from one state to the other. */
-    private FogUpdate diff(UUID mapId, FogContext before, FogContext after, FogDto dto, boolean hideStateTurns,
-                           Board read) {
+    private FogUpdate diff(GameMap map, FogContext before, FogContext after, FogDto dto, Board read) {
+        boolean hideStateTurns = map.isStateTurnsGmOnly();
         // Without the recalculation's board, the change being sent may be in this transaction: read it as it sees it.
-        Board board = read != null ? read : new Board(
-                walls.findByMapIdOrderByCreatedAt(mapId).stream().map(WallDto::from).toList(),
-                tokens.findByMapIdOrderByCreatedAt(mapId).stream().map(tokenCache::dto).toList(),
-                objects.findByMapIdOrderByStackOrderAscCreatedAtAsc(mapId).stream().map(MapObjectDto::from).toList(),
-                strokes.findByMapIdOrderByCreatedAt(mapId).stream().map(StrokeDto::from).toList(),
-                floors.findByMapIdStacked(mapId).stream().map(FloorDto::from).toList());
+        UUID sessionId = map.getSessionId();
+        UUID mapId = map.getId();
+        Board board = read != null ? read : new Board(caches.walls().onMap(sessionId, mapId),
+                tokenCache.onMap(sessionId, mapId), caches.objects().onMap(sessionId, mapId),
+                caches.strokes().onMap(sessionId, mapId), caches.floors().onMap(sessionId, mapId));
         // Fog updates are only sent to players, who never see the character id.
         Change<TokenDto> tokenChange = change(board.tokens(), before, after,
                 (fog, token) -> fog.tokenVisible(token.type(), token.revealed(), token.x(), token.y()),

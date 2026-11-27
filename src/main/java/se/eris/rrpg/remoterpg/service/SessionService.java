@@ -56,6 +56,7 @@ public class SessionService {
     private final CampaignStats campaignStats;
     private final DiceRolls diceRolls;
     private final UndoStash undo;
+    private final LightService lights;
     private final PlayState state;
     private final AppUserRepository users;
     /** The campaign's game master is one of its members, named and shown as they are. */
@@ -64,9 +65,11 @@ public class SessionService {
     public SessionService(GameSessionRepository sessions, ParticipantRepository participants, GameMapRepository maps,
                           StoredImageRepository images, PresenceTracker presence, CampaignStates campaignStates,
                           HitLocations hitLocations, CampaignStats campaignStats, DiceRolls diceRolls,
-                          AppUserRepository users, CampaignMembers members, UndoStash undo, PlayState state) {
+                          AppUserRepository users, CampaignMembers members, UndoStash undo, LightService lights,
+                          PlayState state) {
         this.members = members;
         this.undo = undo;
+        this.lights = lights;
         this.state = state;
         this.diceRolls = diceRolls;
         this.users = users;
@@ -136,7 +139,7 @@ public class SessionService {
      * display name. For a caller who has checked that the actor is an admin and the user approved.
      */
     public OwnerChange setOwner(UUID sessionId, UUID ownerUserId) {
-        GameSession session = session(sessionId);
+        GameSession session = sessions.require(sessionId);
         Optional<Participant> previous = session.getOwnerUserId() == null ? Optional.empty()
                 : participants.findBySessionIdAndUserId(sessionId, session.getOwnerUserId());
         session.setOwnerUserId(ownerUserId);
@@ -156,14 +159,6 @@ public class SessionService {
      * is not, or a new one when they are not in it (as for a campaign given to them before owners were always its
      * GMs). They never switch in as another person.
      */
-    public OwnerChange ownersGameMaster(UUID sessionId) {
-        GameSession session = session(sessionId);
-        if (session.getOwnerUserId() == null) {
-            throw Errors.notFound("The campaign has no owner");
-        }
-        return ownersGameMaster(session);
-    }
-
     private OwnerChange ownersGameMaster(GameSession session) {
         UUID userId = session.getOwnerUserId();
         Optional<Participant> existing = participants.findBySessionIdAndUserId(session.getId(), userId);
@@ -193,9 +188,10 @@ public class SessionService {
      * who was in it, whose connections the caller closes once it is gone.
      */
     public List<UUID> deleteCampaign(UUID sessionId) {
-        GameSession session = session(sessionId);
+        GameSession session = sessions.require(sessionId);
         List<UUID> inIt = participants.findBySessionIdOrderByCreatedAt(sessionId).stream()
                 .map(Participant::getId).toList();
+        List<UUID> mapIds = maps.findBySessionIdOrderBySortOrder(sessionId).stream().map(GameMap::getId).toList();
         images.deleteBySessionId(sessionId); // images predate the foreign-key cascades and have no session FK
         sessions.delete(session); // with everything of it (its sheet layouts are columns of its row)
         // What the server keeps of it in memory goes once it is gone for good: when the deletion fails, it is kept.
@@ -203,6 +199,7 @@ public class SessionService {
             presence.removeSession(sessionId);
             diceRolls.forget(sessionId);
             undo.forgetCampaign(sessionId);
+            lights.forget(mapIds);
         });
         return inIt;
     }
@@ -210,11 +207,11 @@ public class SessionService {
     /**
      * The game master of any campaign, with their rejoin key, for a superadmin switching to it (see AccessControl.md):
      * the owner's own participant when they are in it, else the first GM, such as the guest who ran a campaign from
-     * before user accounts. Nobody else switches in as another person (see {@link #ownersGameMaster(UUID)}).
+     * before user accounts. Nobody else switches in as another person (see {@link #ownersGameMaster(GameSession)}).
      */
     @Transactional(readOnly = true)
     public SessionInfo gameMasterOf(UUID sessionId) {
-        GameSession session = session(sessionId);
+        GameSession session = sessions.require(sessionId);
         Participant gm = participants.findBySessionIdOrderByCreatedAt(sessionId).stream()
                 .filter(member -> member.getRole() == Role.GM)
                 .min(Comparator.comparing((Participant member) -> !isOwner(session, member)))
@@ -225,22 +222,18 @@ public class SessionService {
     /**
      * The game master someone who may open the campaign switches in as (see AccessControl.md): a superadmin as its
      * game master ({@link #gameMasterOf}), changing nothing about them; its owner as their own participant, made one
-     * of its GMs when they are not ({@link #ownersGameMaster(UUID)}); in a campaign nobody owns, a GM of it
+     * of its GMs when they are not ({@link #ownersGameMaster(GameSession)}); in a campaign nobody owns, a GM of it
      * ({@code login}) as themselves.
      */
     public OwnerChange gameMasterToEnter(UUID sessionId, boolean superadmin, Optional<ParticipantPrincipal> login) {
         if (superadmin) {
             return new OwnerChange(gameMasterOf(sessionId), List.of(), null);
         }
-        GameSession session = session(sessionId);
+        GameSession session = sessions.require(sessionId);
         if (session.getOwnerUserId() != null) {
             return ownersGameMaster(session);
         }
         return new OwnerChange(me(login.orElseThrow()), List.of(), null);
-    }
-
-    public SessionInfo create(CreateSessionRequest request) {
-        return create(request, null);
     }
 
     /**
@@ -265,7 +258,7 @@ public class SessionService {
     /** GM: gives the campaign a new name (stripped), for everybody in it. */
     public BoardEvent rename(ParticipantPrincipal actor, UUID sessionId, String name) {
         Authorization.requireGm(actor, sessionId);
-        GameSession session = session(sessionId);
+        GameSession session = sessions.require(sessionId);
         session.setName(validName(name));
         return BoardEvent.sessionRenamed(session.getName());
     }
@@ -278,7 +271,7 @@ public class SessionService {
     /** GM: a new join code; the old one no longer lets anyone join. Returns the new code. */
     public String newJoinCode(ParticipantPrincipal actor, UUID sessionId) {
         Authorization.requireGm(actor, sessionId);
-        GameSession session = session(sessionId);
+        GameSession session = sessions.require(sessionId);
         session.setJoinCode(newJoinCode());
         return session.getJoinCode();
     }
@@ -286,7 +279,7 @@ public class SessionService {
     /** The user who owns the campaign, or null when nobody does. */
     @Transactional(readOnly = true)
     public UUID ownerOf(UUID sessionId) {
-        return session(sessionId)
+        return sessions.require(sessionId)
                 .getOwnerUserId();
     }
 
@@ -343,9 +336,5 @@ public class SessionService {
             code = sb.toString();
         } while (sessions.existsByJoinCode(code));
         return code;
-    }
-
-    private GameSession session(UUID sessionId) {
-        return sessions.findById(sessionId).orElseThrow(() -> Errors.notFound("Session not found"));
     }
 }

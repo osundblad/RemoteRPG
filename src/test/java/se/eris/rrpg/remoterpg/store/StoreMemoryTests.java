@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /**
  * A campaign goes from memory when nobody uses it, and is read back as it was when it is needed; lists of all
@@ -51,13 +52,13 @@ class StoreMemoryTests {
 
     @Test
     void aForgottenCampaignStaysOutOfMemoryForTheAdminsList_andIsReadBackAsItWasWhenOpened() {
-        SessionInfo info = sessions.create(new CreateSessionRequest("Idle", "GM"));
+        SessionInfo info = sessions.create(new CreateSessionRequest("Idle", "GM"), null);
         UUID id = info.sessionId();
         ParticipantPrincipal gm = new ParticipantPrincipal(info.participantId(), id, Role.GM);
-        UUID mapId = snapshots.snapshot(gm, id).maps().getFirst().id();
+        UUID mapId = board(snapshots, gm, id).maps().getFirst().id();
         tokenCommands.addToken(gm, id, mapId, Dtos.addToken(TokenType.NPC, "Orc", "Smelly", 35, 35, "#00ff00",
                 null, null));
-        List<TokenDto> before = snapshots.snapshot(gm, id).maps().getFirst().tokens();
+        List<TokenDto> before = board(snapshots, gm, id).maps().getFirst().tokens();
         long loads = store.loads();
 
         forget(id);
@@ -69,7 +70,7 @@ class StoreMemoryTests {
         assertThat(listed.mapCount()).isEqualTo(1);
         assertThat(store.isLoaded(id)).isFalse();
 
-        assertThat(snapshots.snapshot(gm, id).maps().getFirst().tokens()).isEqualTo(before);
+        assertThat(board(snapshots, gm, id).maps().getFirst().tokens()).isEqualTo(before);
         assertThat(store.isLoaded(id)).isTrue();
         assertThat(store.loads()).isEqualTo(loads + 1);
     }

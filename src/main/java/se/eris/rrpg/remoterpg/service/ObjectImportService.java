@@ -14,7 +14,6 @@ import se.eris.rrpg.remoterpg.dto.MapObjectDto;
 import se.eris.rrpg.remoterpg.dto.WallDto;
 import se.eris.rrpg.remoterpg.repository.GameMapRepository;
 import se.eris.rrpg.remoterpg.repository.MapObjectRepository;
-import se.eris.rrpg.remoterpg.repository.StoredImageRepository;
 import se.eris.rrpg.remoterpg.repository.WallRepository;
 import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
@@ -76,13 +75,13 @@ public class ObjectImportService {
 
     private final GameMapRepository maps;
     private final MapObjectRepository objects;
-    private final StoredImageRepository images;
+    private final ImageService images;
     private final WallRepository walls;
     private final FogService fog;
     private final JsonMapper json;
     private final MapRoom room;
 
-    public ObjectImportService(GameMapRepository maps, MapObjectRepository objects, StoredImageRepository images,
+    public ObjectImportService(GameMapRepository maps, MapObjectRepository objects, ImageService images,
                                WallRepository walls, FogService fog, JsonMapper json, MapRoom room) {
         this.maps = maps;
         this.room = room;

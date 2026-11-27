@@ -29,6 +29,11 @@ class ThumbnailsTests {
 
     private final Thumbnails thumbnails = new Thumbnails();
 
+    /** The image scaled down so its shorter side is about {@code size} pixels, as an image response serves it. */
+    private Thumbnails.Thumbnail of(StoredImage image, int size) {
+        return thumbnails.of(image.getId(), image.getContentType(), image::getData, size);
+    }
+
     /** Making copies writes no temporary files: ImageIO keeps its buffers in memory. */
     @Test
     void imageIoWritesNoTemporaryFiles() {
@@ -40,7 +45,7 @@ class ThumbnailsTests {
     void aBigMapBecomesASmallJpegWithItsShorterSideAtTheSize() throws IOException {
         StoredImage map = image("image/png", encode(noise(2000, 1000, false), "png"));
 
-        Thumbnails.Thumbnail thumbnail = thumbnails.of(map, 100);
+        Thumbnails.Thumbnail thumbnail = of(map, 100);
 
         assertThat(thumbnail.contentType()).isEqualTo("image/jpeg");
         BufferedImage decoded = decode(thumbnail.data());
@@ -53,7 +58,7 @@ class ThumbnailsTests {
     void transparencyIsKeptAsPng() throws IOException {
         StoredImage token = image("image/png", encode(noise(800, 800, true), "png"));
 
-        Thumbnails.Thumbnail thumbnail = thumbnails.of(token, 64);
+        Thumbnails.Thumbnail thumbnail = of(token, 64);
 
         assertThat(thumbnail.contentType()).isEqualTo("image/png");
         BufferedImage decoded = decode(thumbnail.data());
@@ -65,7 +70,7 @@ class ThumbnailsTests {
     void smallImagesAreNeverScaledUp() throws IOException {
         StoredImage icon = image("image/png", encode(noise(40, 40, false), "png"));
 
-        BufferedImage decoded = decode(thumbnails.of(icon, 128).data());
+        BufferedImage decoded = decode(of(icon, 128).data());
 
         assertThat(decoded.getWidth()).isEqualTo(40);
     }
@@ -75,7 +80,7 @@ class ThumbnailsTests {
         byte[] webp = {'R', 'I', 'F', 'F', 0, 0, 0, 0, 'W', 'E', 'B', 'P', 1, 2, 3};
         StoredImage image = image("image/webp", webp);
 
-        Thumbnails.Thumbnail thumbnail = thumbnails.of(image, 64);
+        Thumbnails.Thumbnail thumbnail = of(image, 64);
 
         assertThat(thumbnail.contentType()).isEqualTo("image/webp");
         assertThat(thumbnail.data()).isEqualTo(webp);
@@ -87,7 +92,7 @@ class ThumbnailsTests {
         byte[] webp = {'R', 'I', 'F', 'F', 0, 0, 0, 0, 'W', 'E', 'B', 'P', 1, 2, 3};
         StoredImage image = image("image/webp", webp);
 
-        assertThat(thumbnails.of(image, 64)).isNotSameAs(thumbnails.of(image, 64));
+        assertThat(of(image, 64)).isNotSameAs(of(image, 64));
     }
 
     @Test
@@ -98,7 +103,7 @@ class ThumbnailsTests {
         byte[] bomb = pngHeader(1, 100_000_000);
 
         assertThat(Thumbnails.read(bomb, 64)).isNull();
-        Thumbnails.Thumbnail thumbnail = thumbnails.of(image("image/png", bomb), 64);
+        Thumbnails.Thumbnail thumbnail = of(image("image/png", bomb), 64);
         assertThat(thumbnail.data()).isEqualTo(bomb);
     }
 
@@ -119,21 +124,21 @@ class ThumbnailsTests {
         Thread.currentThread().interrupt();
         Thumbnails.Thumbnail interrupted;
         try {
-            interrupted = thumbnails.of(map, 100);
+            interrupted = of(map, 100);
         } finally {
             assertThat(Thread.interrupted()).isTrue();
         }
 
         assertThat(interrupted.contentType()).isEqualTo("image/png");
         assertThat(interrupted.data()).isEqualTo(map.getData());
-        assertThat(thumbnails.of(map, 100).contentType()).isEqualTo("image/jpeg");
+        assertThat(of(map, 100).contentType()).isEqualTo("image/jpeg");
     }
 
     @Test
     void theSameThumbnailIsReused() throws IOException {
         StoredImage map = image("image/png", encode(noise(600, 400, false), "png"));
 
-        assertThat(thumbnails.of(map, 120)).isSameAs(thumbnails.of(map, 128));
+        assertThat(of(map, 120)).isSameAs(of(map, 128));
     }
 
     /** A small file of a vast, empty picture: a PNG decoder would unpack every row of it, so it is never decoded. */
@@ -142,7 +147,7 @@ class ThumbnailsTests {
         byte[] vast = pngHeader(46_000, 46_000);
 
         assertThat(Thumbnails.read(vast, 64)).isNull();
-        assertThat(thumbnails.of(image("image/png", vast), 64).data()).isEqualTo(vast);
+        assertThat(of(image("image/png", vast), 64).data()).isEqualTo(vast);
     }
 
     @Test

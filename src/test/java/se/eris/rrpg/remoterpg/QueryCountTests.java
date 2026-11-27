@@ -17,12 +17,15 @@ import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.UserStatus;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.Dtos;
+import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
+import se.eris.rrpg.remoterpg.dto.ParticipantDto;
 import se.eris.rrpg.remoterpg.repository.AppUserRepository;
 import se.eris.rrpg.remoterpg.repository.TokenRepository;
 import se.eris.rrpg.remoterpg.security.GeneratorOwner;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.security.UserAccess;
 import se.eris.rrpg.remoterpg.service.BoardSnapshots;
+import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.FogService;
 import se.eris.rrpg.remoterpg.service.LightService;
 import se.eris.rrpg.remoterpg.service.SessionService;
@@ -36,6 +39,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /**
  * How many statements common reads and writes cost: a campaign in memory is read with none, a campaign is loaded with
@@ -73,10 +77,13 @@ class QueryCountTests {
     UserAccess access;
     @Autowired
     GeneratorOwner owners;
+    @Autowired
+    CampaignMembers members;
 
     UUID sessionId;
     UUID mapId;
     ParticipantPrincipal gm;
+    String joinCode;
 
     @BeforeEach
     void setUp() {
@@ -86,6 +93,7 @@ class QueryCountTests {
         sessionId = made.sessionId();
         gm = made.gm();
         mapId = made.mapId();
+        joinCode = made.joinCode();
         for (int i = 0; i < 20; i++) {
             tokenCommands.addToken(gm, sessionId, mapId,
                     Dtos.addToken(TokenType.NPC, "Goblin " + i, null, 10 * i, 10, "#00ff00", null, null));
@@ -129,6 +137,35 @@ class QueryCountTests {
         assertThat(sql.statements()).singleElement().asString().startsWith("insert into token ");
     }
 
+    /** A signed-in user, an admin or not, joins the campaign. */
+    private void joinAsUser(String name, boolean admin) {
+        String tag = UUID.randomUUID().toString().substring(0, 8);
+        AppUser user = new AppUser(name + "-" + tag + "@example.com", name, name + " " + tag);
+        user.setStatus(UserStatus.APPROVED);
+        user.setAdmin(admin);
+        appUsers.save(user);
+        members.join(new JoinSessionRequest(joinCode, null, null), user.getId());
+    }
+
+    /** The board's people: which of their users are admins is read in one statement, however many of them there are. */
+    @Test
+    void theBoardReadsWhoIsAnAdminOnce_forAllTheMembers() {
+        joinAsUser("Admin", true);
+        sql.clear();
+        board(snapshots, gm, sessionId);
+        int few = sql.statements().size();
+
+        for (int i = 0; i < 3; i++) {
+            joinAsUser("Member " + i, false);
+        }
+        sql.clear();
+        var board = board(snapshots, gm, sessionId);
+
+        assertThat(sql.statements()).hasSize(few);
+        assertThat(sql.statements()).filteredOn(statement -> statement.contains("app_user")).hasSize(1);
+        assertThat(board.participants()).hasSize(5).filteredOn(ParticipantDto::admin).hasSize(1);
+    }
+
     /** The admin page's list of campaigns: the same few statements however many campaigns there are. */
     @Test
     void listingTheCampaignsCostsTheSameForMoreCampaigns() {
@@ -137,7 +174,7 @@ class QueryCountTests {
         int few = sql.statements().size();
 
         for (int i = 0; i < 3; i++) {
-            sessions.create(new CreateSessionRequest("More " + i, "GM"));
+            sessions.create(new CreateSessionRequest("More " + i, "GM"), null);
         }
         sql.clear();
         sessions.listAll((_, _) -> false);
@@ -153,7 +190,7 @@ class QueryCountTests {
     void theSignedInUserAndTheirRoleAreReadOnce() {
         String subject = UUID.randomUUID().toString();
         String email = "counted-" + subject + "@example.com";
-        users.signedIn(Users.Account.google(subject, email, true, "Counted"));
+        users.signedIn(Users.Account.google(subject, email, true, "Counted"), null);
         AppUser user = users.userOf(Users.Account.google(subject, email, true, "Counted")).orElseThrow();
         user.setStatus(UserStatus.APPROVED);
         appUsers.save(user);

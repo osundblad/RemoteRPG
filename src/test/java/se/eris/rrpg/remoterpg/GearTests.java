@@ -40,6 +40,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /** Armor points on the sheets, and gear: the campaign's library and the copies on sheets that are turned on and off. */
 @ApplicationTest
@@ -80,11 +81,11 @@ class GearTests {
         sessionId = made.sessionId();
         gm = made.gm();
         player = made.player();
-        UUID mapId = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
+        UUID mapId = board(snapshots, gm, sessionId).maps().getFirst().id();
         otherPlayer = made.join(members, "Bob");
         hero = tokenCommands.addToken(gm, sessionId, mapId, Dtos.addToken(TokenType.PC, "Hero", null, 35, 35,
                 "#ff0000", player.participantId(), null)).token().id();
-        cha = snapshots.snapshot(gm, sessionId).stats().stream().filter(s -> s.abbreviation().equals("CHA"))
+        cha = board(snapshots, gm, sessionId).stats().stream().filter(s -> s.abbreviation().equals("CHA"))
                 .findFirst().orElseThrow().id();
     }
 
@@ -95,19 +96,19 @@ class GearTests {
 
     @Test
     void armorIsOnlyOnWithHitPoints() {
-        HitLocationTableDto hp = Dtos.defaultTable(snapshots.snapshot(gm, sessionId).hitPoints());
+        HitLocationTableDto hp = Dtos.defaultTable(board(snapshots, gm, sessionId).hitPoints());
         BoardEvent off = hitLocations.update(gm, sessionId, Dtos.hitPoints(false, true, true, hp.die(),
                 hp.locations(), false, null, true));
         assertThat(off.hitPoints().armorEnabled()).isFalse();
 
         hitLocations.update(gm, sessionId, Dtos.hitPoints(true, true, true, hp.die(), hp.locations(), false, null,
                 true));
-        assertThat(snapshots.snapshot(player, sessionId).hitPoints().armorEnabled()).isTrue();
+        assertThat(board(snapshots, player, sessionId).hitPoints().armorEnabled()).isTrue();
     }
 
     @Test
     void sheetsHaveBaseArmorPointsFromTheFileAtTotalHpAndTheLocations() {
-        int head = Dtos.defaultTable(snapshots.snapshot(gm, sessionId).hitPoints()).locations().stream()
+        int head = Dtos.defaultTable(board(snapshots, gm, sessionId).hitPoints()).locations().stream()
                 .filter(l -> l.name().equals("Head")).findFirst().orElseThrow().number();
         CharacterSheetDto sheet = sheets.replace(gm, sessionId, hero, Dtos.sheetInput(null, null,
                 Dtos.sheetInputHp(12, Map.of("Head", 4, "Chest", 6), 2, Map.of(String.valueOf(head), 3, "chest", -1)),
@@ -126,7 +127,7 @@ class GearTests {
 
         assertThat(event.type()).isEqualTo(EventType.GEAR_CHANGED);
         assertThat(filter.forPlayers(event)).isEqualTo(event);
-        assertThat(snapshots.snapshot(player, sessionId).gear()).extracting(GearDto::name, GearDto::armor)
+        assertThat(board(snapshots, player, sessionId).gear()).extracting(GearDto::name, GearDto::armor)
                 .containsExactly(tuple("Dragonskin", List.of(new ArmorChange(null, 6))),
                         tuple("Chain byrnie", List.of(new ArmorChange(3, 5), new ArmorChange(4, 6))));
 
@@ -191,7 +192,7 @@ class GearTests {
                         Dtos.sheetInputGear("Boots", false, 1, Map.of(9, 2, 0, 3, 4, 0), null, Map.of("Dodge", -5)),
                         Dtos.sheetInputGear("boots", true, 1, null, null, null)))).sheet().sheet();
 
-        UUID str = snapshots.snapshot(gm, sessionId).stats().getFirst().id();
+        UUID str = board(snapshots, gm, sessionId).stats().getFirst().id();
         assertThat(sheet.gear()).extracting(GearDto::name, GearDto::active, GearDto::armor)
                 .containsExactly(tuple("Strength stone", true, List.of()),
                         tuple("Boots", false, List.of(new ArmorChange(null, 1), new ArmorChange(9, 2))));
@@ -255,8 +256,8 @@ class GearTests {
 
     @Test
     void tokensShowWeaponsWithTheDerivedValuesTheyReferenceFilledInWhileTheSheetKeepsTheReferences() {
-        campaignStats.update(gm, sessionId, Dtos.updateCampaignStats(snapshots.snapshot(gm, sessionId).stats(),
-                null, List.of(new DerivedValue("Bonus", "weapons", "$CHA > 12 ? '+1T6+1T6+1T6' : ''")), null));
+        campaignStats.update(gm, sessionId, Dtos.updateCampaignStats(board(snapshots, gm, sessionId).stats(),
+                null, List.of(new DerivedValue("Bonus", "weapons", "$CHA > 12 ? '+1T6+1T6+1T6' : ''")), null), null);
         String longName = "x".repeat(32) + "{bonus}";
 
         CharacterSheets.Change change = sheets.replace(gm, sessionId, hero, Dtos.sheetInput(Map.of("CHA", 14), null,

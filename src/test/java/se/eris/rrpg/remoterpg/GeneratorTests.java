@@ -30,6 +30,7 @@ import se.eris.rrpg.remoterpg.generator.EntryJson;
 import se.eris.rrpg.remoterpg.generator.TableJson;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
+import se.eris.rrpg.remoterpg.service.GeneratorRolls;
 import se.eris.rrpg.remoterpg.service.GeneratorService;
 import se.eris.rrpg.remoterpg.service.RollVariablesException;
 import se.eris.rrpg.remoterpg.service.SessionService;
@@ -74,6 +75,8 @@ class GeneratorTests {
     @Autowired
     GeneratorService generator;
     @Autowired
+    GeneratorRolls rolls;
+    @Autowired
     SessionService sessions;
 
     @Autowired
@@ -87,11 +90,11 @@ class GeneratorTests {
 
     @BeforeEach
     void setUp() {
-        SessionInfo a = sessions.create(new CreateSessionRequest("Alice campaign", "Alice"));
+        SessionInfo a = sessions.create(new CreateSessionRequest("Alice campaign", "Alice"), null);
         aliceGm = new ParticipantPrincipal(a.participantId(), a.sessionId(), Role.GM);
-        SessionInfo b = sessions.create(new CreateSessionRequest("Bob campaign", "Bob"));
+        SessionInfo b = sessions.create(new CreateSessionRequest("Bob campaign", "Bob"), null);
         bobGm = new ParticipantPrincipal(b.participantId(), b.sessionId(), Role.GM);
-        SessionInfo p = members.join(new JoinSessionRequest(a.joinCode(), "Pat", null)).info();
+        SessionInfo p = members.join(new JoinSessionRequest(a.joinCode(), "Pat", null), null).info();
         player = new ParticipantPrincipal(p.participantId(), a.sessionId(), Role.PLAYER);
         String unique = UUID.randomUUID().toString();
         alice = "alice-" + unique + "@example.com";
@@ -152,7 +155,7 @@ class GeneratorTests {
         assertThat(generator.searchPublic(aliceGm, alice, "wood " + alice)).isEmpty();
         assertThat(generator.project(bobGm, bob, open.id()).mine()).isFalse();
         assertThat(generator.table(bobGm, bob, open.id(), "paths").table().entries()).hasSize(1);
-        assertThat(generator.roll(bobGm, bob, open.id(), Dtos.generatorRoll("paths", 2, List.of())))
+        assertThat(rolls.roll(bobGm, bob, open.id(), Dtos.generatorRoll("paths", 2, List.of())))
                 .hasSize(2);
 
         assertThatThrownBy(() -> generator.createTable(bobGm, bob, open.id(), "mine"))
@@ -193,9 +196,9 @@ class GeneratorTests {
         assertThat(result.toFix()).singleElement(as(STRING)).startsWith("broken: not valid JSON (line 1, column ");
         assertThat(result.errors()).isEmpty();
         assertThat(result.undecided()).isEmpty();
-        List<GeneratorRollResultDto> rolls = generator.roll(aliceGm, alice, p.id(),
+        List<GeneratorRollResultDto> rolled = rolls.roll(aliceGm, alice, p.id(),
                 Dtos.generatorRoll("paths", 20, List.of()));
-        assertThat(rolls).hasSize(20).allSatisfy(roll -> {
+        assertThat(rolled).hasSize(20).allSatisfy(roll -> {
             assertThat(roll.result()).matches("turns (left|right) [1-9]00m");
             assertThat(roll.attributes()).containsEntry("kind", List.of("path"));
         });
@@ -305,18 +308,18 @@ class GeneratorTests {
         void areListedWithWhetherARollNeedsThem() {
             UUID id = uploadMoves("Listed variables", false).id();
 
-            assertThat(generator.tableVariables(aliceGm, alice, id, "moves")).containsExactly(
+            assertThat(rolls.tableVariables(aliceGm, alice, id, "moves")).containsExactly(
                     new GeneratorVariableDto("value", true, false), new GeneratorVariableDto("ras", false, true));
-            assertThat(generator.tableVariables(aliceGm, alice, id, "paths")).isEmpty();
+            assertThat(rolls.tableVariables(aliceGm, alice, id, "paths")).isEmpty();
         }
 
         @Test
         void ofTheTablesRolledAreListedToo_butNotOfOnesToFix() {
             UUID id = uploadMoves("Rolled variables", false).id();
 
-            assertThat(generator.tableVariables(aliceGm, alice, id, "journey")).containsExactly(
+            assertThat(rolls.tableVariables(aliceGm, alice, id, "journey")).containsExactly(
                     new GeneratorVariableDto("ras", false, true), new GeneratorVariableDto("value", false, false));
-            assertThat(generator.tableVariables(aliceGm, alice, id, "broken")).isEmpty();
+            assertThat(rolls.tableVariables(aliceGm, alice, id, "broken")).isEmpty();
         }
 
         @Test
@@ -324,12 +327,12 @@ class GeneratorTests {
             UUID hidden = uploadMoves("Hidden variables", false).id();
             UUID shared = uploadMoves("Shared variables", true).id();
 
-            assertThat(generator.tableVariables(bobGm, bob, shared, "moves")).hasSize(2);
-            assertThatThrownBy(() -> generator.tableVariables(bobGm, bob, hidden, "moves"))
+            assertThat(rolls.tableVariables(bobGm, bob, shared, "moves")).hasSize(2);
+            assertThatThrownBy(() -> rolls.tableVariables(bobGm, bob, hidden, "moves"))
                     .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.NOT_FOUND));
-            assertThatThrownBy(() -> generator.tableVariables(player, alice, shared, "moves"))
+            assertThatThrownBy(() -> rolls.tableVariables(player, alice, shared, "moves"))
                     .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
-            assertThatThrownBy(() -> generator.tableVariables(aliceGm, alice, hidden, "nope"))
+            assertThatThrownBy(() -> rolls.tableVariables(aliceGm, alice, hidden, "nope"))
                     .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.NOT_FOUND));
         }
 
@@ -338,7 +341,7 @@ class GeneratorTests {
         void thatAreMissingOrCannotBeReadAreTheFieldAtFault(String variables) {
             UUID id = uploadMoves("Faulty variables " + variables, false).id();
 
-            assertThatThrownBy(() -> generator.roll(aliceGm, alice, id,
+            assertThatThrownBy(() -> rolls.roll(aliceGm, alice, id,
                     new GeneratorRollRequest("moves", 1, null, variables)))
                     .isInstanceOf(RollVariablesException.class)
                     .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST));
@@ -348,9 +351,9 @@ class GeneratorTests {
         void areNotAtFaultForOtherErrors() {
             UUID id = uploadMoves("Other errors", false).id();
 
-            assertThatThrownBy(() -> generator.roll(aliceGm, alice, id, Dtos.generatorRoll("broken", 1, null)))
+            assertThatThrownBy(() -> rolls.roll(aliceGm, alice, id, Dtos.generatorRoll("broken", 1, null)))
                     .isNotInstanceOf(RollVariablesException.class);
-            assertThatThrownBy(() -> generator.roll(aliceGm, alice, id, new GeneratorRollRequest("journey", 1, null,
+            assertThatThrownBy(() -> rolls.roll(aliceGm, alice, id, new GeneratorRollRequest("journey", 1, null,
                     "value=1"))).isNotInstanceOf(RollVariablesException.class);
         }
 
@@ -358,10 +361,10 @@ class GeneratorTests {
         void aMissingTextIsExemplifiedInQuotes() {
             UUID id = uploadMoves("Text variables", false).id();
 
-            assertThatThrownBy(() -> generator.roll(aliceGm, alice, id, Dtos.generatorRoll("kind", 1, null)))
+            assertThatThrownBy(() -> rolls.roll(aliceGm, alice, id, Dtos.generatorRoll("kind", 1, null)))
                     .satisfies(e -> assertThat(((ResponseStatusException) e).getReason()).isEqualTo(
                             "The table kind needs the variable ras. Enter it under Variables, e.g. ras='...'"));
-            assertThat(generator.roll(aliceGm, alice, id, new GeneratorRollRequest("kind", 1, null, "ras='Alv'")))
+            assertThat(rolls.roll(aliceGm, alice, id, new GeneratorRollRequest("kind", 1, null, "ras='Alv'")))
                     .extracting(GeneratorRollResultDto::result).containsExactly("1");
         }
     }
@@ -386,7 +389,7 @@ class GeneratorTests {
         }
 
         private List<GeneratorRollResultDto> roll(UUID id, String table, int times, String variables) {
-            return generator.roll(aliceGm, alice, id, new GeneratorRollRequest(table, times, null, variables));
+            return rolls.roll(aliceGm, alice, id, new GeneratorRollRequest(table, times, null, variables));
         }
 
         private void count(UUID id, String count) {
@@ -407,7 +410,7 @@ class GeneratorTests {
                     new GeneratorMadeDto("orc.yaml", "type: NPC\nname: Orc 1 north\n"),
                     new GeneratorMadeDto("note.txt", "Beware"),
                     new GeneratorMadeDto("wolf.yaml", "type: NPC\nname: Wolf 2 orcs and a wolf\n"));
-            assertThat(generator.rollForm(aliceGm, alice, id, "wolf.yaml", null)).hasSize(1);
+            assertThat(rolls.rollForm(aliceGm, alice, id, "wolf.yaml", null)).hasSize(1);
             assertThat(roll(id, "paths", 1, "").getFirst().made()).isEmpty();
         }
 
@@ -428,7 +431,7 @@ class GeneratorTests {
 
             assertThat(roll(id, "band", 1, "n=3").getFirst().made()).hasSize(3);
             assertThat(roll(id, "band", 1, "n=0").getFirst().made()).isEmpty();
-            assertThat(generator.tableVariables(aliceGm, alice, id, "band"))
+            assertThat(rolls.tableVariables(aliceGm, alice, id, "band"))
                     .containsExactly(new GeneratorVariableDto("n", false, false));
             assertThatThrownBy(() -> roll(id, "band", 1, "")).isInstanceOf(RollVariablesException.class);
         }
@@ -506,12 +509,12 @@ class GeneratorTests {
         void cannotBeRolled_butTheOtherTablesCan() {
             GeneratorProjectDto p = uploadBroken("Rolled");
 
-            assertThatThrownBy(() -> generator.roll(aliceGm, alice, p.id(), Dtos.generatorRoll("loot", 1, List.of())))
+            assertThatThrownBy(() -> rolls.roll(aliceGm, alice, p.id(), Dtos.generatorRoll("loot", 1, List.of())))
                     .satisfies(e -> {
                         assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST);
                         assertThat(e.getMessage()).contains("needs fixing in the Raw tab");
                     });
-            assertThat(generator.roll(aliceGm, alice, p.id(), Dtos.generatorRoll("paths", 1, List.of())))
+            assertThat(rolls.roll(aliceGm, alice, p.id(), Dtos.generatorRoll("paths", 1, List.of())))
                     .hasSize(1);
         }
 
@@ -524,7 +527,7 @@ class GeneratorTests {
 
             assertThat(saved.problem()).isNull();
             assertThat(generator.table(aliceGm, alice, p.id(), "loot").raw()).isNull();
-            assertThat(generator.roll(aliceGm, alice, p.id(), Dtos.generatorRoll("loot", 1, List.of())))
+            assertThat(rolls.roll(aliceGm, alice, p.id(), Dtos.generatorRoll("loot", 1, List.of())))
                     .extracting(GeneratorRollResultDto::result).containsExactly("gold");
         }
 
@@ -580,7 +583,7 @@ class GeneratorTests {
 
         assertThat(result.added()).containsExactlyInAnyOrder("coins", "broken", "gems");
         assertThat(result.toFix()).singleElement(as(STRING)).startsWith("broken: not valid JSON5 (line 1");
-        assertThat(generator.roll(aliceGm, alice, p.id(), Dtos.generatorRoll("coins", 5, List.of())))
+        assertThat(rolls.roll(aliceGm, alice, p.id(), Dtos.generatorRoll("coins", 5, List.of())))
                 .allSatisfy(roll -> assertThat(roll.result()).matches("[1-6]0 gp"));
     }
 
@@ -607,13 +610,13 @@ class GeneratorTests {
         generator.createTable(aliceGm, alice, p.id(), "color");
         generator.saveTable(aliceGm, alice, p.id(), "color", new TableJson("color",
                 List.of(new EntryJson(1, null, "red", null, null, null, null, null, null)), List.of()));
-        assertThat(generator.roll(aliceGm, alice, p.id(), Dtos.generatorRoll("color", 3, List.of())))
+        assertThat(rolls.roll(aliceGm, alice, p.id(), Dtos.generatorRoll("color", 3, List.of())))
                 .extracting(GeneratorRollResultDto::result).containsOnly("red");
 
         generator.saveTable(aliceGm, alice, p.id(), "color", new TableJson("color",
                 List.of(new EntryJson(1, null, "blue", null, null, null, null, null, null)), List.of()));
 
-        assertThat(generator.roll(aliceGm, alice, p.id(), Dtos.generatorRoll("color", 3, List.of())))
+        assertThat(rolls.roll(aliceGm, alice, p.id(), Dtos.generatorRoll("color", 3, List.of())))
                 .extracting(GeneratorRollResultDto::result).containsOnly("blue");
     }
 
@@ -627,9 +630,9 @@ class GeneratorTests {
         // each roll makes its result and counts one for the table
         int fits = (int) (RollBudget.MAX_OUTPUT / (longText.length() + 1));
 
-        assertThat(generator.roll(aliceGm, alice, p.id(), Dtos.generatorRoll("long", fits, List.of())))
+        assertThat(rolls.roll(aliceGm, alice, p.id(), Dtos.generatorRoll("long", fits, List.of())))
                 .hasSize(fits);
-        assertThatThrownBy(() -> generator.roll(aliceGm, alice, p.id(),
+        assertThatThrownBy(() -> rolls.roll(aliceGm, alice, p.id(),
                 Dtos.generatorRoll("long", fits + 1, List.of())))
                 .satisfies(e -> {
                     assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST);
@@ -652,7 +655,7 @@ class GeneratorTests {
         String name = generator.createForm(aliceGm, alice, p.id(), new GeneratorFormRequest("many", form.toString()))
                 .name();
 
-        assertThatThrownBy(() -> generator.rollForm(aliceGm, alice, p.id(), name, new GeneratorFormRollRequest(1)))
+        assertThatThrownBy(() -> rolls.rollForm(aliceGm, alice, p.id(), name, new GeneratorFormRollRequest(1)))
                 .satisfies(e -> {
                     assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST);
                     assertThat(e.getMessage()).contains("made more than");
@@ -668,7 +671,7 @@ class GeneratorTests {
                 """), false);
         String doubling = "a='xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'" + ", a=$a+$a".repeat(26);
 
-        assertThatThrownBy(() -> generator.roll(aliceGm, alice, p.id(),
+        assertThatThrownBy(() -> rolls.roll(aliceGm, alice, p.id(),
                 new GeneratorRollRequest("plain", 1, null, doubling)))
                 .satisfies(e -> {
                     assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST);
@@ -688,11 +691,11 @@ class GeneratorTests {
                 """), false);
 
         assertThat(generator.table(aliceGm, alice, p.id(), "bonus").table().type()).isEqualTo("range");
-        assertThat(generator.roll(aliceGm, alice, p.id(), new GeneratorRollRequest("bonus", 1, null, "value=15")))
+        assertThat(rolls.roll(aliceGm, alice, p.id(), new GeneratorRollRequest("bonus", 1, null, "value=15")))
                 .extracting(GeneratorRollResultDto::result).containsExactly("d4");
-        assertThat(generator.roll(aliceGm, alice, p.id(), new GeneratorRollRequest("bonus", 1, null, "value=99")))
+        assertThat(rolls.roll(aliceGm, alice, p.id(), new GeneratorRollRequest("bonus", 1, null, "value=99")))
                 .extracting(GeneratorRollResultDto::result).containsExactly("d6");
-        assertThatThrownBy(() -> generator.roll(aliceGm, alice, p.id(), Dtos.generatorRoll("bonus", 1, null)))
+        assertThatThrownBy(() -> rolls.roll(aliceGm, alice, p.id(), Dtos.generatorRoll("bonus", 1, null)))
                 .satisfies(e -> {
                     assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST);
                     assertThat(((ResponseStatusException) e).getReason()).isEqualTo(
@@ -726,7 +729,7 @@ class GeneratorTests {
         assertThat(table.table().parameters()).containsExactly("race:elf");
         assertThat(table.table().attributes()).containsEntry("type", List.of("weapon"));
         assertThat(table.warnings()).containsExactly("weapon, row 2: there is no expression 1 for $1");
-        assertThat(generator.roll(aliceGm, alice, p.id(), Dtos.generatorRoll("weapon", 3, List.of())))
+        assertThat(rolls.roll(aliceGm, alice, p.id(), Dtos.generatorRoll("weapon", 3, List.of())))
                 .allSatisfy(roll -> {
                     assertThat(roll.result()).isEqualTo("elvish sword");
                     assertThat(roll.attributes()).containsEntry("type", List.of("weapon", "$1"));
@@ -909,12 +912,12 @@ class GeneratorTests {
         assertThat(result.errors()).isEmpty();
         assertThat(result.added()).hasSize(samples.size());
         for (String table : result.added()) {
-            assertThat(generator.roll(aliceGm, alice, p.id(), Dtos.generatorRoll(table, 50, List.of())))
+            assertThat(rolls.roll(aliceGm, alice, p.id(), Dtos.generatorRoll(table, 50, List.of())))
                     .as(table)
                     .hasSize(50)
                     .allSatisfy(roll -> assertThat(roll.result()).doesNotContain("$[").doesNotContain("${"));
         }
-        assertThat(generator.roll(aliceGm, alice, p.id(), Dtos.generatorRoll("vapen", 20, List.of())))
+        assertThat(rolls.roll(aliceGm, alice, p.id(), Dtos.generatorRoll("vapen", 20, List.of())))
                 .allSatisfy(roll -> assertThat(roll.attributes()).containsEntry("typ", List.of("vapen")));
     }
 
@@ -937,7 +940,7 @@ class GeneratorTests {
         assertThat(result.added()).hasSize(files.size());
         for (GeneratorFormSummaryDto summary : generator.forms(aliceGm, alice, p.id())) {
             assertThat(generator.form(aliceGm, alice, p.id(), summary.name()).warnings()).as(summary.name()).isEmpty();
-            assertThat(generator.rollForm(aliceGm, alice, p.id(), summary.name(), new GeneratorFormRollRequest(10)))
+            assertThat(rolls.rollForm(aliceGm, alice, p.id(), summary.name(), new GeneratorFormRollRequest(10)))
                     .as(summary.name())
                     .hasSize(10)
                     .allSatisfy(text -> assertThat(text).doesNotContain("$[").doesNotContain("${"));
@@ -955,7 +958,7 @@ class GeneratorTests {
 
         for (String table : List.of("närstridsvapen", "avståndsvapen", "kastvapen")) {
             assertThat(generator.table(aliceGm, alice, p.id(), table).warnings()).as(table).isEmpty();
-            assertThat(generator.roll(aliceGm, alice, p.id(), Dtos.generatorRoll(table, 30, List.of())))
+            assertThat(rolls.roll(aliceGm, alice, p.id(), Dtos.generatorRoll(table, 30, List.of())))
                     .as(table)
                     .allSatisfy(roll -> {
                         assertThat(roll.attributes()).containsKeys("skada", "sty_krav", "räckvidd", "vikt", "pris");
@@ -977,7 +980,7 @@ class GeneratorTests {
                 readBytes(DATA.resolve("Drakar & Demoner", "tables", "närstridsvapen.json"))), false);
 
         assertThat(generator.table(aliceGm, alice, p.id(), "närstridsvapen").warnings()).isEmpty();
-        assertThat(generator.roll(aliceGm, alice, p.id(),
+        assertThat(rolls.roll(aliceGm, alice, p.id(),
                 new GeneratorRollRequest("närstridsvapen", 100, List.of(), "sty=" + sty)))
                 .allSatisfy(roll -> {
                     int krav = Integer.parseInt(roll.attributes().get("sty_krav").getFirst());
@@ -998,15 +1001,15 @@ class GeneratorTests {
         generator.upload(aliceGm, alice, p.id(), Map.of("närstridsvapen.json",
                 readBytes(DATA.resolve("Drakar & Demoner", "tables", "närstridsvapen.json"))), false);
 
-        List<GeneratorRollResultDto> rolls = new ArrayList<>(); // 100 at a time, the most one request rolls
+        List<GeneratorRollResultDto> rolled = new ArrayList<>(); // 100 at a time, the most one request rolls
         for (int i = 0; i < 2; i++) {
-            rolls.addAll(generator.roll(aliceGm, alice, p.id(),
+            rolled.addAll(rolls.roll(aliceGm, alice, p.id(),
                     Dtos.generatorRoll("närstridsvapen", 100, List.of())));
         }
 
-        assertThat(rolls).anySatisfy(roll ->
+        assertThat(rolled).anySatisfy(roll ->
                 assertThat(Integer.parseInt(roll.attributes().get("sty_krav").getFirst())).isGreaterThanOrEqualTo(13));
-        assertThat(rolls.stream().map(GeneratorRollResultDto::result).distinct().count()).isGreaterThan(1);
+        assertThat(rolled.stream().map(GeneratorRollResultDto::result).distinct().count()).isGreaterThan(1);
     }
 
     /**
@@ -1034,7 +1037,7 @@ class GeneratorTests {
         assertThat(generator.table(aliceGm, alice, p.id(), "förflyttning").warnings()).isEmpty();
 
         String variables = "value=" + value + (race.isEmpty() ? "" : ", " + race);
-        assertThat(generator.roll(aliceGm, alice, p.id(), new GeneratorRollRequest("förflyttning", 20, List.of(),
+        assertThat(rolls.roll(aliceGm, alice, p.id(), new GeneratorRollRequest("förflyttning", 20, List.of(),
                 variables))).extracting(GeneratorRollResultDto::result).containsOnly(movement);
     }
 
@@ -1050,7 +1053,7 @@ class GeneratorTests {
         files.put("förflyttning.json", readBytes(DATA.resolve("Drakar & Demoner", "tables", "förflyttning.json")));
         generator.upload(aliceGm, alice, p.id(), files, false);
 
-        assertThat(generator.rollForm(aliceGm, alice, p.id(), "rörlig.yaml", new GeneratorFormRollRequest(1)))
+        assertThat(rolls.rollForm(aliceGm, alice, p.id(), "rörlig.yaml", new GeneratorFormRollRequest(1)))
                 .containsExactly("Alv: 10, dvärg: 7, människa: 9");
     }
 
@@ -1078,18 +1081,18 @@ class GeneratorTests {
 
         assertThat(generator.table(aliceGm, alice, p.id(), "skadebonus").table().value()).isEqualTo("$value");
         assertThat(generator.form(aliceGm, alice, p.id(), "orc.yaml").warnings()).isEmpty();
-        assertThat(generator.rollForm(aliceGm, alice, p.id(), "orc.yaml", new GeneratorFormRollRequest(1)))
+        assertThat(rolls.rollForm(aliceGm, alice, p.id(), "orc.yaml", new GeneratorFormRollRequest(1)))
                 .containsExactly("""
                         STO: 11
                         STY: 20
                         damage: 1T8+3d6
                         """);
-        assertThatThrownBy(() -> generator.roll(aliceGm, alice, p.id(), Dtos.generatorRoll("skadebonus", 1, null)))
+        assertThatThrownBy(() -> rolls.roll(aliceGm, alice, p.id(), Dtos.generatorRoll("skadebonus", 1, null)))
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST));
-        assertThat(generator.roll(aliceGm, alice, p.id(),
+        assertThat(rolls.roll(aliceGm, alice, p.id(),
                 new GeneratorRollRequest("skadebonus", 2, null, "a=max(10, 20), value = $a + 11")))
                 .extracting(GeneratorRollResultDto::result).containsExactly("3d6", "3d6");
-        assertThatThrownBy(() -> generator.roll(aliceGm, alice, p.id(),
+        assertThatThrownBy(() -> rolls.roll(aliceGm, alice, p.id(),
                 new GeneratorRollRequest("skadebonus", 1, null, "31")))
                 .satisfies(e -> {
                     assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST);
@@ -1109,14 +1112,14 @@ class GeneratorTests {
                 $[count] $[count#2] ${$n}
                 """), false);
 
-        List<String> same = generator.roll(aliceGm, alice, p.id(),
+        List<String> same = rolls.roll(aliceGm, alice, p.id(),
                         new GeneratorRollRequest("same", 5, null, "big=d(1000000)")).stream()
                 .map(GeneratorRollResultDto::result).toList();
         assertThat(same).hasSize(5).containsOnly(same.getFirst());
-        assertThat(generator.roll(aliceGm, alice, p.id(), new GeneratorRollRequest("count", 5, null, "n=1")))
+        assertThat(rolls.roll(aliceGm, alice, p.id(), new GeneratorRollRequest("count", 5, null, "n=1")))
                 .extracting(GeneratorRollResultDto::result).containsOnly("2");
 
-        assertThat(generator.rollForm(aliceGm, alice, p.id(), "twice.yaml", new GeneratorFormRollRequest(1)))
+        assertThat(rolls.rollForm(aliceGm, alice, p.id(), "twice.yaml", new GeneratorFormRollRequest(1)))
                 .containsExactly("1\n2 2 1\n");
     }
 
@@ -1131,7 +1134,7 @@ class GeneratorTests {
                 table: $[big]
                 """), false);
 
-        List<String> sheets = generator.rollForm(aliceGm, alice, p.id(), "npc.yaml", new GeneratorFormRollRequest(5));
+        List<String> sheets = rolls.rollForm(aliceGm, alice, p.id(), "npc.yaml", new GeneratorFormRollRequest(5));
         assertThat(sheets).hasSize(5).doesNotHaveDuplicates()
                 .allSatisfy(sheet -> {
                     String sto = sheet.lines().findFirst().orElseThrow().substring("STO: ".length());
@@ -1153,7 +1156,7 @@ class GeneratorTests {
         assertThat(form.warnings()).isEmpty();
         assertThat(generator.project(aliceGm, alice, p.id()).formCount()).isEqualTo(1);
 
-        assertThat(generator.rollForm(aliceGm, alice, p.id(), "orc.yaml", new GeneratorFormRollRequest(3)))
+        assertThat(rolls.rollForm(aliceGm, alice, p.id(), "orc.yaml", new GeneratorFormRollRequest(3)))
                 .hasSize(3)
                 .allSatisfy(text -> assertThat(text).matches("""
                         type: NPC
@@ -1176,7 +1179,7 @@ class GeneratorTests {
         assertThat(saved.name()).isEqualTo("npc.yaml");
         assertThat(saved.warnings()).containsExactly("There is no table called namn");
         assertThat(generator.forms(aliceGm, alice, p.id())).extracting(GeneratorFormSummaryDto::name).containsExactly("npc.yaml");
-        assertThatThrownBy(() -> generator.rollForm(aliceGm, alice, p.id(), "npc.yaml", null))
+        assertThatThrownBy(() -> rolls.rollForm(aliceGm, alice, p.id(), "npc.yaml", null))
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST));
         assertThatThrownBy(() -> generator.createForm(aliceGm, alice, p.id(), new GeneratorFormRequest("a/b", "")))
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST));
@@ -1217,12 +1220,12 @@ class GeneratorTests {
         generator.upload(aliceGm, alice, p.id(), files("a.json",
                 "{\"table\": {\"name\": \"a\", \"entries\": [{\"result\": \"$[missing]\"}]}}"), false);
 
-        assertThatThrownBy(() -> generator.roll(aliceGm, alice, p.id(), Dtos.generatorRoll("a", 1, null)))
+        assertThatThrownBy(() -> rolls.roll(aliceGm, alice, p.id(), Dtos.generatorRoll("a", 1, null)))
                 .satisfies(e -> {
                     assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST);
                     assertThat(e.getMessage()).contains("missing");
                 });
-        assertThatThrownBy(() -> generator.roll(aliceGm, alice, p.id(), Dtos.generatorRoll("a", 101, null)))
+        assertThatThrownBy(() -> rolls.roll(aliceGm, alice, p.id(), Dtos.generatorRoll("a", 101, null)))
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST));
     }
 }

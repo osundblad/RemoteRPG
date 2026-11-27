@@ -90,7 +90,7 @@ public class CampaignSkills {
         skills.deleteAllById(merged.removed());
         skills.saveAll(saved);
         List<CharacterSheets.Change> changes = characterSheets.renameSkills(sessionId, renamed);
-        GameSession session = sessions.findById(sessionId).orElseThrow(() -> Errors.notFound("Session not found"));
+        GameSession session = sessions.require(sessionId);
         if (request.trackExperience() != null) {
             session.setRules(session.getRules().withTrackExperience(request.trackExperience()));
         }

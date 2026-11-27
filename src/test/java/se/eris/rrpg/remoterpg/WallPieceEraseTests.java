@@ -21,6 +21,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /** Shift+erase takes out only the stretch of a wall between the walls crossing it. */
 @ApplicationTest
@@ -56,7 +57,7 @@ class WallPieceEraseTests {
     }
 
     private List<WallDto> walls() {
-        return snapshots.snapshot(gm, sessionId).maps().getFirst().walls();
+        return board(snapshots, gm, sessionId).maps().getFirst().walls();
     }
 
     @Test

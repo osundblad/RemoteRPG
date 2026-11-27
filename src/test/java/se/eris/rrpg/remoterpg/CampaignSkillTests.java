@@ -29,6 +29,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /** The campaign's list of skills with its groups: who edits it, the checks, and renames reaching the sheets. */
 @ApplicationTest
@@ -62,7 +63,7 @@ class CampaignSkillTests {
         sessionId = made.sessionId();
         gm = made.gm();
         player = made.player();
-        UUID mapId = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
+        UUID mapId = board(snapshots, gm, sessionId).maps().getFirst().id();
         hero = tokenCommands.addToken(gm, sessionId, mapId, Dtos.addToken(TokenType.PC, "Hero", null, 35, 35,
                 "#ff0000", player.participantId(), null)).token().id();
     }
@@ -81,7 +82,7 @@ class CampaignSkillTests {
 
     @Test
     void aNewCampaignHasNoSkillsAndTheGmSavesThemWithGroupsForEverybody() {
-        assertThat(snapshots.snapshot(player, sessionId).skills()).isEmpty();
+        assertThat(board(snapshots, player, sessionId).skills()).isEmpty();
 
         RulesUpdate update = campaignSkills.update(gm, sessionId, Dtos.updateCampaignSkills(List.of(
                 group("Uppfattning"), skill(" Lyssna "), skill("Upptäcka fara"), group("Tjuvfärdigheter"),
@@ -90,7 +91,7 @@ class CampaignSkillTests {
         assertThat(update.event().type()).isEqualTo(EventType.SKILLS_CHANGED);
         assertThat(filter.forPlayers(update.event())).isEqualTo(update.event());
         assertThat(update.sheets()).isEmpty();
-        assertThat(snapshots.snapshot(player, sessionId).skills())
+        assertThat(board(snapshots, player, sessionId).skills())
                 .isEqualTo(update.event().skills())
                 .extracting(CampaignSkillDto::name, CampaignSkillDto::group)
                 .containsExactly(
@@ -167,19 +168,19 @@ class CampaignSkillTests {
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("at most " + CampaignSkills.MAX_SKILLS);
 
         save(List.of(group("Same"), skill("Climb"), group("Same")));
-        assertThat(snapshots.snapshot(gm, sessionId).skills()).hasSize(3);
+        assertThat(board(snapshots, gm, sessionId).skills()).hasSize(3);
     }
 
     @Test
     void theGmTurnsTrackingExperienceOnWithTheListAndAnOlderClientLeavesItAlone() {
-        assertThat(snapshots.snapshot(gm, sessionId).trackExperience()).isFalse();
+        assertThat(board(snapshots, gm, sessionId).trackExperience()).isFalse();
         RulesUpdate update = campaignSkills.update(gm, sessionId,
                 new UpdateCampaignSkillsRequest(List.of(new CampaignSkillDto(null, "Dodge", false)), true));
         assertThat(update.event().trackExperience()).isTrue();
         assertThat(filter.forPlayers(update.event()).trackExperience()).isTrue();
-        assertThat(snapshots.snapshot(gm, sessionId).trackExperience()).isTrue();
+        assertThat(board(snapshots, gm, sessionId).trackExperience()).isTrue();
 
-        campaignSkills.update(gm, sessionId, Dtos.updateCampaignSkills(snapshots.snapshot(gm, sessionId).skills()));
-        assertThat(snapshots.snapshot(gm, sessionId).trackExperience()).isTrue();
+        campaignSkills.update(gm, sessionId, Dtos.updateCampaignSkills(board(snapshots, gm, sessionId).skills()));
+        assertThat(board(snapshots, gm, sessionId).trackExperience()).isTrue();
     }
 }

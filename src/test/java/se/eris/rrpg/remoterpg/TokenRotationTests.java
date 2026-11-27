@@ -22,6 +22,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /** Tokens are turned like objects: by whoever may move them, kept when only moved, and normalized to 0..360. */
 @ApplicationTest
@@ -153,7 +154,7 @@ class TokenRotationTests {
     }
 
     private TokenDto tokenOf(ParticipantPrincipal who, UUID tokenId) {
-        return snapshots.snapshot(who, sessionId).maps().stream()
+        return board(snapshots, who, sessionId).maps().stream()
                 .filter(m -> m.id().equals(mapId)).findFirst().orElseThrow()
                 .tokens().stream().filter(t -> t.id().equals(tokenId)).findFirst().orElseThrow();
     }

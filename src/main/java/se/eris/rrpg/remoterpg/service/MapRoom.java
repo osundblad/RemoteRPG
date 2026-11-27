@@ -70,8 +70,20 @@ public class MapRoom {
 
     /** Refuses {@code more} walls on the map past {@link BoardValidation#MAX_WALLS_PER_MAP}. */
     void requireWallRoom(UUID mapId, long more) {
+        requireWallRoom(mapId, more, "Too many walls");
+    }
+
+    /**
+     * As {@link #requireWallRoom(UUID, long)}, for erasing parts of walls, which leaves {@code more} walls where each
+     * erased stretch splits one in two.
+     */
+    void requireWallRoomToErase(UUID mapId, long more) {
+        requireWallRoom(mapId, more, "Erasing that would leave too many pieces; erase whole walls instead");
+    }
+
+    private void requireWallRoom(UUID mapId, long more, String message) {
         if (more > 0 && walls.countByMapId(mapId) + more > MAX_WALLS_PER_MAP) {
-            throw Errors.badRequest("Too many walls");
+            throw Errors.badRequest(message);
         }
     }
 
@@ -87,12 +99,27 @@ public class MapRoom {
      * {@code morePlayerDrawn} of them drawn by players past {@link BoardValidation#MAX_PLAYER_STROKES_PER_MAP}.
      */
     void requireStrokeRoom(UUID mapId, long more, long morePlayerDrawn) {
+        requireStrokeRoom(mapId, more, morePlayerDrawn, "Too many strokes; clear the drawing first",
+                "Too many player drawings; clear them first");
+    }
+
+    /**
+     * As {@link #requireStrokeRoom(UUID, long, long)}, for erasing parts of drawings, which leaves {@code more}
+     * drawings where each erased stretch splits one in two.
+     */
+    void requireStrokeRoomToErase(UUID mapId, long more, long morePlayerDrawn) {
+        String message = "Erasing that would leave too many pieces; erase whole drawings instead";
+        requireStrokeRoom(mapId, more, morePlayerDrawn, message, message);
+    }
+
+    private void requireStrokeRoom(UUID mapId, long more, long morePlayerDrawn, String tooMany,
+                                   String tooManyPlayerDrawn) {
         if (more > 0 && strokes.countByMapId(mapId) + more > MAX_STROKES_PER_MAP) {
-            throw Errors.badRequest("Too many strokes; clear the drawing first");
+            throw Errors.badRequest(tooMany);
         }
         if (morePlayerDrawn > 0
                 && strokes.countByMapIdAndPlayerDrawnTrue(mapId) + morePlayerDrawn > MAX_PLAYER_STROKES_PER_MAP) {
-            throw Errors.badRequest("Too many player drawings; clear them first");
+            throw Errors.badRequest(tooManyPlayerDrawn);
         }
     }
 

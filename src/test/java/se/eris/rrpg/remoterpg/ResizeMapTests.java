@@ -29,6 +29,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /** The GM grows or shrinks the board of a map by whole squares on any side, independently of its picture. */
 @ApplicationTest
@@ -72,7 +73,7 @@ class ResizeMapTests {
     }
 
     private MapBoardDto map(ParticipantPrincipal who, UUID mapId) {
-        return snapshots.snapshot(who, sessionId).maps().stream().filter(m -> m.id().equals(mapId)).findFirst()
+        return board(snapshots, who, sessionId).maps().stream().filter(m -> m.id().equals(mapId)).findFirst()
                 .orElseThrow();
     }
 

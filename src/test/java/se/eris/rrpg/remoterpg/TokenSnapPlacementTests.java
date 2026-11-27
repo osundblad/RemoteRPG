@@ -24,6 +24,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /**
  * The GM's token snap: tokens go anywhere by default, and on half squares or square centres once the GM says so,
@@ -63,7 +64,7 @@ class TokenSnapPlacementTests {
 
     @Test
     void tokensArePutDownFreelyByDefault() {
-        assertThat(snapshots.snapshot(player, sessionId).settings().tokenSnap()).isEqualTo(TokenSnap.FREE);
+        assertThat(board(snapshots, player, sessionId).settings().tokenSnap()).isEqualTo(TokenSnap.FREE);
         UUID id = addPc(12, 13);
 
         BoardEvent moved = move(player, id, 101, 52, true);
@@ -79,7 +80,7 @@ class TokenSnapPlacementTests {
         BoardEvent event = setSnap(gm, TokenSnap.HALF);
 
         assertThat(event.settings().tokenSnap()).isEqualTo(TokenSnap.HALF);
-        assertThat(snapshots.snapshot(player, sessionId).settings().tokenSnap()).isEqualTo(TokenSnap.HALF);
+        assertThat(board(snapshots, player, sessionId).settings().tokenSnap()).isEqualTo(TokenSnap.HALF);
         // The other rules stay as they were.
         assertThat(event.settings().playersDraw()).isTrue();
     }
@@ -149,7 +150,7 @@ class TokenSnapPlacementTests {
     }
 
     private TokenDto tokenOf(UUID map, UUID tokenId) {
-        return snapshots.snapshot(gm, sessionId).maps().stream()
+        return board(snapshots, gm, sessionId).maps().stream()
                 .filter(m -> m.id().equals(map)).findFirst().orElseThrow()
                 .tokens().stream().filter(t -> t.id().equals(tokenId)).findFirst().orElseThrow();
     }

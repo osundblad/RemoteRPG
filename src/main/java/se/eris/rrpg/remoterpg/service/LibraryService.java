@@ -216,7 +216,7 @@ public class LibraryService {
                 source.getData());
         copy.setFolder(COPY_FOLDER);
         copy.setLibraryImageId(source.getId());
-        return images.save(copy).getId();
+        return imageService.save(copy).getId();
     }
 
     // ---- Helpers --------------------------------------------------------------------------------------------------

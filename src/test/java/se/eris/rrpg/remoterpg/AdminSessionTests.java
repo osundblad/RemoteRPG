@@ -28,6 +28,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 @ApplicationTest
 class AdminSessionTests {
@@ -62,14 +63,14 @@ class AdminSessionTests {
 
     @BeforeEach
     void setUp() {
-        SessionInfo adminInfo = sessions.create(new CreateSessionRequest("Admin campaign", "Keeper GM"));
+        SessionInfo adminInfo = sessions.create(new CreateSessionRequest("Admin campaign", "Keeper GM"), null);
         admin = new ParticipantPrincipal(adminInfo.participantId(), adminInfo.sessionId(), Role.GM);
 
-        target = sessions.create(new CreateSessionRequest("Target campaign", "Target GM"));
-        targetMap = snapshots.snapshot(
+        target = sessions.create(new CreateSessionRequest("Target campaign", "Target GM"), null);
+        targetMap = board(snapshots,
                 new ParticipantPrincipal(target.participantId(), target.sessionId(), Role.GM), target.sessionId())
                 .maps().getFirst().id();
-        SessionInfo joined = members.join(new JoinSessionRequest(target.joinCode(), "Alice", null)).info();
+        SessionInfo joined = members.join(new JoinSessionRequest(target.joinCode(), "Alice", null), null).info();
         player = new ParticipantPrincipal(joined.participantId(), target.sessionId(), Role.PLAYER);
     }
 
@@ -171,7 +172,7 @@ class AdminSessionTests {
         // Switching hands out no key (only its hash is kept); the game master's own still brings them back
         assertThat(gm.rejoinKey()).isNull();
         SessionInfo entered = members.join(
-                new JoinSessionRequest(gm.joinCode(), gm.displayName(), target.rejoinKey())).info();
+                new JoinSessionRequest(gm.joinCode(), gm.displayName(), target.rejoinKey()), null).info();
         assertThat(entered.participantId()).isEqualTo(target.participantId());
         assertThat(entered.role()).isEqualTo(Role.GM);
     }
@@ -185,7 +186,7 @@ class AdminSessionTests {
                 .token().id();
         UUID imageId = imageRepository.save(
                 new StoredImage(target.sessionId(), "goblin", ImageType.TOKEN, "image/png", new byte[]{1})).getId();
-        SessionInfo other = sessions.create(new CreateSessionRequest("Untouched", "Their GM"));
+        SessionInfo other = sessions.create(new CreateSessionRequest("Untouched", "Their GM"), null);
         UUID othersImage = imageRepository.save(
                 new StoredImage(other.sessionId(), "orc", ImageType.TOKEN, "image/png", new byte[]{2})).getId();
 

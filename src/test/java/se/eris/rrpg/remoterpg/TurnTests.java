@@ -25,6 +25,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /** Per-map turn tracking: a counter, and who has acted in the current turn. */
 @ApplicationTest
@@ -64,7 +65,7 @@ class TurnTests {
     }
 
     private MapBoardDto map() {
-        return snapshots.snapshot(gm, sessionId).maps().getFirst();
+        return board(snapshots, gm, sessionId).maps().getFirst();
     }
 
     private boolean acted(UUID tokenId) {

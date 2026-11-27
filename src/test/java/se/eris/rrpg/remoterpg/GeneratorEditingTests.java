@@ -21,6 +21,7 @@ import se.eris.rrpg.remoterpg.generator.TableJson;
 import se.eris.rrpg.remoterpg.repository.GeneratorFormRepository;
 import se.eris.rrpg.remoterpg.repository.GeneratorTableRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.service.GeneratorRolls;
 import se.eris.rrpg.remoterpg.service.GeneratorService;
 import se.eris.rrpg.remoterpg.service.SessionService;
 
@@ -49,6 +50,8 @@ class GeneratorEditingTests {
     @Autowired
     GeneratorService generator;
     @Autowired
+    GeneratorRolls rolls;
+    @Autowired
     SessionService sessions;
     @Autowired
     GeneratorTableRepository tableRows;
@@ -63,9 +66,9 @@ class GeneratorEditingTests {
 
     @BeforeEach
     void setUp() {
-        SessionInfo a = sessions.create(new CreateSessionRequest("Alice campaign", "Alice"));
+        SessionInfo a = sessions.create(new CreateSessionRequest("Alice campaign", "Alice"), null);
         aliceGm = new ParticipantPrincipal(a.participantId(), a.sessionId(), Role.GM);
-        SessionInfo b = sessions.create(new CreateSessionRequest("Bob campaign", "Bob"));
+        SessionInfo b = sessions.create(new CreateSessionRequest("Bob campaign", "Bob"), null);
         bobGm = new ParticipantPrincipal(b.participantId(), b.sessionId(), Role.GM);
         String unique = UUID.randomUUID().toString();
         alice = "alice-" + unique + "@example.com";
@@ -143,7 +146,7 @@ class GeneratorEditingTests {
             generator.deleteProject(other);
 
             assertThat(generator.myProjects(aliceGm, alice).projects()).isEmpty();
-            assertThat(generator.tableNamesOf(project)).isEmpty();
+            assertThat(rolls.tableNamesOf(project)).isEmpty();
         }
     }
 
@@ -220,7 +223,7 @@ class GeneratorEditingTests {
                     false);
 
             assertThat(result.toFix()).containsExactly("ports: ports, row 1: attribute a is null");
-            assertThat(generator.roll(aliceGm, alice, project, new GeneratorRollRequest("towns", 1, null, null)))
+            assertThat(rolls.roll(aliceGm, alice, project, new GeneratorRollRequest("towns", 1, null, null)))
                     .singleElement().satisfies(r -> assertThat(r.result()).isIn("Hamlet", "Port"));
         }
 
@@ -230,12 +233,12 @@ class GeneratorEditingTests {
             tableRows.save(new GeneratorTable(project, "ports",
                     "{\"name\": \"ports\", \"entries\": [{\"result\": \"x\", \"attributes\": {\"a\": [null]}}]}"));
 
-            assertThatThrownBy(() -> generator.roll(aliceGm, alice, project,
+            assertThatThrownBy(() -> rolls.roll(aliceGm, alice, project,
                     new GeneratorRollRequest("towns", 1, null, null)))
                     .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST))
                     .hasMessageContaining("Table ports cannot be read");
             // A campaign rolling on the project is told the same, which its derived values report rather than fail on
-            assertThatThrownBy(() -> generator.tablesOf(project))
+            assertThatThrownBy(() -> rolls.tablesOf(project))
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessageContaining("Table ports cannot be read");
         }
@@ -244,7 +247,7 @@ class GeneratorEditingTests {
         void rollWithANullParameterInTheRequest() {
             generator.upload(aliceGm, alice, project, files("towns.json", TOWNS), false);
 
-            assertThat(generator.roll(aliceGm, alice, project,
+            assertThat(rolls.roll(aliceGm, alice, project,
                     new GeneratorRollRequest("towns", 1, Arrays.asList("big", null), null))).hasSize(1);
         }
 
@@ -252,7 +255,7 @@ class GeneratorEditingTests {
         void rollOnlyWhenThereIsOneByThatName() {
             generator.upload(aliceGm, alice, project, files("towns.json", TOWNS), false);
 
-            assertThatThrownBy(() -> generator.roll(aliceGm, alice, project,
+            assertThatThrownBy(() -> rolls.roll(aliceGm, alice, project,
                     new GeneratorRollRequest("cities", 1, null, null)))
                     .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.NOT_FOUND))
                     .hasMessageContaining("No table called cities");

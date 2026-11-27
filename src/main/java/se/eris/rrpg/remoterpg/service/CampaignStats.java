@@ -51,12 +51,12 @@ public class CampaignStats {
     private final CharacterSheetRepository sheets;
     private final GameSessionRepository sessions;
 
-    private final GeneratorService generator;
+    private final GeneratorRolls generator;
     private final CharacterSheets characterSheets;
     private final SheetLayouts sheetLayouts;
 
     public CampaignStats(CampaignStatRepository stats, CharacterSheetRepository sheets,
-                         GameSessionRepository sessions, GeneratorService generator, CharacterSheets characterSheets,
+                         GameSessionRepository sessions, GeneratorRolls generator, CharacterSheets characterSheets,
                          SheetLayouts sheetLayouts) {
         this.generator = generator;
         this.characterSheets = characterSheets;
@@ -93,14 +93,6 @@ public class CampaignStats {
     }
 
     /**
-     * Replaces the campaign's list (GM), and how modified stats are shown; the values of stats left out are deleted
-     * from every sheet.
-     */
-    public BoardEvent update(ParticipantPrincipal actor, UUID sessionId, UpdateCampaignStatsRequest request) {
-        return update(actor, sessionId, request, null);
-    }
-
-    /**
      * As {@link #update(ParticipantPrincipal, UUID, UpdateCampaignStatsRequest, String)}, with what follows from it in
      * the same transaction: the stats renamed in the sheet layouts, and every sheet matched to the stats again.
      */
@@ -113,8 +105,9 @@ public class CampaignStats {
     }
 
     /**
-     * As {@link #update(ParticipantPrincipal, UUID, UpdateCampaignStatsRequest)}; {@code owner} (the GM's generator
-     * owner, null: none) must be able to read a tables project the derived values are newly linked to.
+     * Replaces the campaign's list (GM), and how modified stats are shown; the values of stats left out are deleted
+     * from every sheet. {@code owner} (the GM's generator owner, null: none) must be able to read a tables project the
+     * derived values are newly linked to.
      */
     public BoardEvent update(ParticipantPrincipal actor, UUID sessionId, UpdateCampaignStatsRequest request,
                              String owner) {
@@ -124,7 +117,7 @@ public class CampaignStats {
         }
         List<CampaignStatDto> list = request.stats();
         validate(list);
-        GameSession session = sessions.findById(sessionId).orElseThrow(() -> Errors.notFound("Session not found"));
+        GameSession session = sessions.require(sessionId);
         Set<String> abbreviations = list.stream().map(s -> s.abbreviation().trim()).collect(Collectors.toSet());
         List<SheetField> fields;
         try {

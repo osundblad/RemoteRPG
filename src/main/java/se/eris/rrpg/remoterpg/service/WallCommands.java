@@ -166,8 +166,10 @@ public class WallCommands {
                 .map(Wall::segment)
                 .toList();
         double[] piece = WallPieces.pieceAt(segment, others, cmd.x(), cmd.y());
+        List<Segment> left = WallPieces.left(segment, List.of(piece));
+        room.requireWallRoomToErase(mapId, left.size() - 1);
         UndoStash.Deleted undoable = undo.entry(cmd.undoId(), sessionId, mapId, actor.participantId());
-        List<BoardEvent> events = replace(wall, WallPieces.left(segment, List.of(piece)), undoable);
+        List<BoardEvent> events = replace(wall, left, undoable);
         fog.autoRecalculate(mapId);
         return events;
     }
@@ -207,9 +209,7 @@ public class WallCommands {
             left.put(wall, pieces);
             more += pieces.size() - 1;
         }
-        if (more > 0 && walls.countByMapId(mapId) + more > MAX_WALLS_PER_MAP) {
-            throw Errors.badRequest("Erasing that would leave too many pieces; erase whole walls instead");
-        }
+        room.requireWallRoomToErase(mapId, more);
         if (left.isEmpty()) {
             return List.of();
         }
@@ -271,10 +271,8 @@ public class WallCommands {
 
     /** A new wall with the id the client made for it, so it can remove it again to undo building it. */
     private Wall withId(Wall wall, UUID id) {
+        requireNewId(walls, id, "A wall with that id exists");
         if (id != null) {
-            if (walls.existsById(id)) {
-                throw Errors.badRequest("A wall with that id exists");
-            }
             wall.setId(id);
         }
         return wall;

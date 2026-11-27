@@ -35,6 +35,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /**
  * Two changes made at the same time both stay: one is not written over with what the other read before it was saved.
@@ -142,7 +143,7 @@ class LostUpdateTests {
 
         AtomicReference<Thread> waiting = new AtomicReference<>();
         Future<Void> second = threads.submit(TurnWaits.noting(waiting, () -> {
-            boardSettings.updateSettings(gm, sessionId, Dtos.sessionSettings(false, false, true));
+            boardSettings.updateSettings(gm, sessionId, Dtos.settings(false, false, true));
             return null;
         }));
         TurnWaits.awaitWaitingForTurn(waiting);
@@ -159,13 +160,13 @@ class LostUpdateTests {
     /** Two states put on one token at the same time (the GM's and its player's) are both on it. */
     @Test
     void twoStatesPutOnATokenAtTheSameTimeAreBothOnIt() throws Exception {
-        UUID mapId = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
+        UUID mapId = board(snapshots, gm, sessionId).maps().getFirst().id();
         GameMap map = maps.findById(mapId).orElseThrow();
         map.setStatesEnabled(true);
         maps.save(map);
         UUID orc = tokenCommands.addToken(gm, sessionId, mapId, Dtos.addToken(TokenType.NPC, "Orc", null, 35, 35,
                 "#00ff00", null, null)).token().id();
-        List<CampaignStateDto> states = snapshots.snapshot(gm, sessionId).states();
+        List<CampaignStateDto> states = board(snapshots, gm, sessionId).states();
         UUID stunned = states.getFirst().id();
         UUID prone = states.get(1).id();
 

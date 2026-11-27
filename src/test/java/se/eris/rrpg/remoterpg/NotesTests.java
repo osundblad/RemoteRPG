@@ -23,6 +23,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /** GM-authored notes on a map: visibility, redaction and the GM-only commands. */
 @ApplicationTest
@@ -59,7 +60,7 @@ class NotesTests {
     }
 
     private List<NoteDto> notesOf(ParticipantPrincipal who) {
-        return snapshots.snapshot(who, sessionId).maps().stream()
+        return board(snapshots, who, sessionId).maps().stream()
                 .filter(m -> m.id().equals(mapId)).findFirst().orElseThrow()
                 .notes();
     }
@@ -106,9 +107,9 @@ class NotesTests {
     void aNoteCannotBeAddedWithTheIdOfANoteInAnotherCampaign_whichItWouldOtherwiseTakeOver() {
         UUID theirs = addNote();
         noteCommands.updateNote(gm, sessionId, mapId, new UpdateNoteCommand(theirs, "Secret door", "", "Behind the shelf", true));
-        SessionInfo mine = sessions.create(new CreateSessionRequest("Another campaign", "Mallory"));
+        SessionInfo mine = sessions.create(new CreateSessionRequest("Another campaign", "Mallory"), null);
         var otherGm = new ParticipantPrincipal(mine.participantId(), mine.sessionId(), Role.GM);
-        UUID myMap = snapshots.snapshot(otherGm, mine.sessionId()).maps().getFirst().id();
+        UUID myMap = board(snapshots, otherGm, mine.sessionId()).maps().getFirst().id();
 
         assertThatThrownBy(() -> noteCommands.addNote(otherGm, mine.sessionId(), myMap,
                 new AddNoteCommand(theirs, "Mine now", 1, 1)))

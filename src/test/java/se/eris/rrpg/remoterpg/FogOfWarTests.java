@@ -40,6 +40,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /**
  * Fog of war rules: hidden things never reach the players, and without auto recalculation, moving PCs around
@@ -111,7 +112,7 @@ class FogOfWarTests {
     /** The map as the participant gets it, once the automatic fog recalculations are done (see {@link AwaitFog}). */
     private MapBoardDto mapOf(ParticipantPrincipal who) {
         AwaitFog.done(fog);
-        return snapshots.snapshot(who, sessionId).maps().stream().filter(m -> m.id().equals(mapId)).findFirst()
+        return board(snapshots, who, sessionId).maps().stream().filter(m -> m.id().equals(mapId)).findFirst()
                 .orElseThrow();
     }
 
@@ -176,7 +177,7 @@ class FogOfWarTests {
         maps.setRevealed(gm, sessionId, mapId, new RevealMapCommand(false));
         assertThat(snapshots.previewMap(gm, sessionId, mapId, 1750, 1200).tokens()).extracting(TokenDto::id)
                 .contains(farNpc);
-        assertThat(snapshots.snapshot(player, sessionId).maps()).isEmpty();
+        assertThat(board(snapshots, player, sessionId).maps()).isEmpty();
         assertThatThrownBy(() -> snapshots.previewMap(gm, sessionId, UUID.randomUUID(), 100, 100))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
     }
@@ -305,7 +306,7 @@ class FogOfWarTests {
 
     @Test
     void playerDrawingsAreNeverHiddenByFog() {
-        boardSettings.updateSettings(gm, sessionId, Dtos.sessionSettings(false, false, true));
+        boardSettings.updateSettings(gm, sessionId, Dtos.settings(false, false, true));
 
         BoardEvent far = drawingCommands.addStroke(player, sessionId, mapId, Dtos.addStroke("#000000", 3,
                 List.of(1500.0, 1000.0, 1600.0, 1000.0)));
@@ -671,7 +672,7 @@ class FogOfWarTests {
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
         assertThatThrownBy(() -> tokenCommands.setVision(player, sessionId, mapId, Dtos.setVision(pc, 30)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
-        assertThatThrownBy(() -> boardSettings.updateSettings(player, sessionId, Dtos.sessionSettings(false, false, false)))
+        assertThatThrownBy(() -> boardSettings.updateSettings(player, sessionId, Dtos.settings(false, false, false)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
     }
 

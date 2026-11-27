@@ -21,6 +21,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 @ApplicationTest
 class TokenEditTests {
@@ -57,14 +58,14 @@ class TokenEditTests {
     }
 
     private TokenDto tokenOf(ParticipantPrincipal who) {
-        return snapshots.snapshot(who, sessionId).maps().stream()
+        return board(snapshots, who, sessionId).maps().stream()
                 .filter(m -> m.id().equals(mapId)).findFirst().orElseThrow()
                 .tokens().stream().filter(t -> t.id().equals(npcToken)).findFirst().orElseThrow();
     }
 
     @SuppressWarnings("SameParameterValue")
     private ParticipantPrincipal joinAs(String joinCode, String name) {
-        SessionInfo info = members.join(new JoinSessionRequest(joinCode, name, null)).info();
+        SessionInfo info = members.join(new JoinSessionRequest(joinCode, name, null), null).info();
         return new ParticipantPrincipal(info.participantId(), info.sessionId(), info.role());
     }
 
@@ -116,7 +117,7 @@ class TokenEditTests {
 
     @Test
     void playersCannotEditAnotherPlayersPc() {
-        ParticipantPrincipal bob = joinAs(snapshots.snapshot(gm, sessionId).joinCode(), "Bob");
+        ParticipantPrincipal bob = joinAs(board(snapshots, gm, sessionId).joinCode(), "Bob");
         UUID bobsPc = tokenCommands.addToken(gm, sessionId, mapId,
                 Dtos.addToken(TokenType.PC, "Bob", "", 20, 20, "#0000ff", bob.participantId(), null))
                 .token().id();
@@ -133,7 +134,7 @@ class TokenEditTests {
 
         tokenCommands.updateToken(player, sessionId, mapId, new UpdateTokenCommand(pcToken, "Sir Alice", "#ff00ff", null));
 
-        TokenDto forGm = snapshots.snapshot(gm, sessionId).maps().stream()
+        TokenDto forGm = board(snapshots, gm, sessionId).maps().stream()
                 .filter(m -> m.id().equals(mapId)).findFirst().orElseThrow()
                 .tokens().stream().filter(t -> t.id().equals(pcToken)).findFirst().orElseThrow();
         assertThat(forGm.label()).isEqualTo("Sir Alice");
@@ -147,7 +148,7 @@ class TokenEditTests {
                 Dtos.addToken(TokenType.NPC, "Ogre", "  " + "x".repeat(5000), 5, 5, "#00ff00", null, null))
                 .token();
         assertThat(added.description()).hasSize(2000).doesNotStartWith(" ");
-        assertThat(snapshots.snapshot(gm, sessionId).maps().getFirst().tokens().stream()
+        assertThat(board(snapshots, gm, sessionId).maps().getFirst().tokens().stream()
                 .filter(t -> t.id().equals(added.id())).findFirst().orElseThrow().description()).hasSize(2000);
     }
 
@@ -156,7 +157,7 @@ class TokenEditTests {
         var added = tokenCommands.addToken(gm, sessionId, mapId,
                 Dtos.addToken(TokenType.NPC, "Rat", null, 5, 5, "#00ff00", null, null)).token();
         assertThat(added.description()).isEmpty();
-        assertThat(snapshots.snapshot(gm, sessionId).maps().getFirst().tokens().stream()
+        assertThat(board(snapshots, gm, sessionId).maps().getFirst().tokens().stream()
                 .filter(t -> t.id().equals(added.id())).findFirst().orElseThrow().description()).isEmpty();
     }
 }

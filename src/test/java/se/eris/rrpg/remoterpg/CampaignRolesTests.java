@@ -25,6 +25,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /** The owner, the GMs and the players of a campaign (see AccessControl.md). */
 @ApplicationTest
@@ -79,14 +80,14 @@ class CampaignRolesTests {
         campaign = sessions.create(new CreateSessionRequest("Roles", "Owner"), ownerUser);
         owner = principal(campaign);
         alice = principal(members.join(new JoinSessionRequest(campaign.joinCode(), "Alice", null), aliceUser).info());
-        guest = principal(members.join(new JoinSessionRequest(campaign.joinCode(), "Gus", null)).info());
+        guest = principal(members.join(new JoinSessionRequest(campaign.joinCode(), "Gus", null), null).info());
     }
 
     @Test
     void theOwnerKnowsThemselvesAsOwner_andEverybodySeesWhoIs() {
         assertThat(sessions.me(owner).owner()).isTrue();
         assertThat(sessions.me(alice).owner()).isFalse();
-        assertThat(snapshots.snapshot(alice, campaign.sessionId()).participants())
+        assertThat(board(snapshots, alice, campaign.sessionId()).participants())
                 .filteredOn(ParticipantDto::owner).extracting(ParticipantDto::id)
                 .containsExactly(owner.participantId());
     }
@@ -98,7 +99,7 @@ class CampaignRolesTests {
         ownerAccount.setAdmin(true);
         users.save(ownerAccount);
 
-        var seen = snapshots.snapshot(alice, campaign.sessionId()).participants();
+        var seen = board(snapshots, alice, campaign.sessionId()).participants();
 
         assertThat(seen).filteredOn(ParticipantDto::admin).extracting(ParticipantDto::id)
                 .containsExactly(owner.participantId());
@@ -214,9 +215,9 @@ class CampaignRolesTests {
         String code = sessions.newJoinCode(owner, campaign.sessionId());
 
         assertThat(code).isNotEqualTo(campaign.joinCode());
-        assertThatThrownBy(() -> members.join(new JoinSessionRequest(campaign.joinCode(), "Late", null)))
+        assertThatThrownBy(() -> members.join(new JoinSessionRequest(campaign.joinCode(), "Late", null), null))
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.NOT_FOUND));
-        assertThat(members.join(new JoinSessionRequest(code, "Late", null)).info().sessionId())
+        assertThat(members.join(new JoinSessionRequest(code, "Late", null), null).info().sessionId())
                 .isEqualTo(campaign.sessionId());
         assertThatThrownBy(() -> sessions.newJoinCode(alice, campaign.sessionId()))
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
@@ -234,9 +235,9 @@ class CampaignRolesTests {
 
     @Test
     void inACampaignNobodyOwns_everyGmDoesWhatAnOwnerDoes() {
-        SessionInfo open = sessions.create(new CreateSessionRequest("Nobody's", "GM"));
+        SessionInfo open = sessions.create(new CreateSessionRequest("Nobody's", "GM"), null);
         ParticipantPrincipal gm = principal(open);
-        ParticipantPrincipal player = principal(members.join(new JoinSessionRequest(open.joinCode(), "P", null)).info());
+        ParticipantPrincipal player = principal(members.join(new JoinSessionRequest(open.joinCode(), "P", null), null).info());
 
         members.setRole(gm, open.sessionId(), player.participantId(), Role.GM);
 
@@ -254,7 +255,7 @@ class CampaignRolesTests {
         // Had they the key anyway, neither as a guest (in a private window) nor signed in as themselves does it work.
         String ownersKey = campaign.rejoinKey();
         JoinSessionRequest asOwner = new JoinSessionRequest(campaign.joinCode(), "Mallory", ownersKey);
-        assertThatThrownBy(() -> members.join(asOwner))
+        assertThatThrownBy(() -> members.join(asOwner, null))
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
         // Signed in, they get their own place back, whatever key they bring.
         assertThat(members.join(asOwner, aliceUser).info().participantId()).isEqualTo(alice.participantId());
@@ -280,7 +281,7 @@ class CampaignRolesTests {
         assertThat(back.participantId()).isEqualTo(owner.participantId());
 
         String guestKey = members.rejoinKeyOf(guest, campaign.sessionId(), guest.participantId()).rejoinKey();
-        SessionInfo guestBack = members.join(new JoinSessionRequest(campaign.joinCode(), "Gus", guestKey)).info();
+        SessionInfo guestBack = members.join(new JoinSessionRequest(campaign.joinCode(), "Gus", guestKey), null).info();
         assertThat(guestBack.participantId()).isEqualTo(guest.participantId());
     }
 }

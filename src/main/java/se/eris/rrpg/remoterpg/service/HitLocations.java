@@ -100,7 +100,7 @@ public class HitLocations {
 
     @Transactional(readOnly = true)
     public HitPointsDto get(UUID sessionId) {
-        return dto(session(sessionId), tables.findBySessionIdOrderBySortOrder(sessionId),
+        return dto(sessions.require(sessionId), tables.findBySessionIdOrderBySortOrder(sessionId),
                 locations.findBySessionIdOrderBySortOrder(sessionId));
     }
 
@@ -138,8 +138,7 @@ public class HitLocations {
         if (request.enabled() && !request.totalHpUsed() && (!request.hitLocationsUsed() || !anyLocation)) {
             throw Errors.badRequest("Hit points need Total HP or at least one hit location");
         }
-        GameSession session = sessions.findById(sessionId)
-                .orElseThrow(() -> Errors.notFound("Session not found"));
+        GameSession session = sessions.require(sessionId);
         session.setRules(session.getRules().withHitPointsEnabled(request.enabled())
                 .withTotalHpUsed(request.totalHpUsed()).withHitLocationsUsed(request.hitLocationsUsed())
                 .withLocationsReduceTotal(request.locationsReduceTotal()).withArmorEnabled(request.armorEnabled())
@@ -264,10 +263,6 @@ public class HitLocations {
                 rows.stream().sorted(Comparator.comparingInt(HitLocation::getSortOrder)).map(HitLocationDto::from)
                         .toList(),
                 table.getTotalBox(), table.getRollBox());
-    }
-
-    private GameSession session(UUID sessionId) {
-        return sessions.findById(sessionId).orElseThrow(() -> Errors.notFound("Session not found"));
     }
 
     private static String key(String name) {

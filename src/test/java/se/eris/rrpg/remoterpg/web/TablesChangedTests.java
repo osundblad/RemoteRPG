@@ -18,6 +18,7 @@ import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.CampaignStats;
 import se.eris.rrpg.remoterpg.service.CharacterSheets;
+import se.eris.rrpg.remoterpg.service.GeneratorRolls;
 import se.eris.rrpg.remoterpg.service.GeneratorService;
 import se.eris.rrpg.remoterpg.service.SampleTables;
 import se.eris.rrpg.remoterpg.service.SessionService;
@@ -36,6 +37,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /**
  * When a table project changes, or goes, the sheets of the campaigns whose derived values roll on its tables are sent
@@ -56,6 +58,8 @@ class TablesChangedTests {
     CharacterSheets sheets;
     @Autowired
     GeneratorService generator;
+    @Autowired
+    GeneratorRolls rolls;
     @Autowired
     SampleTables samples;
     @Autowired
@@ -78,11 +82,11 @@ class TablesChangedTests {
             published.add(new Published(change, StoreProbe.turnTaken(order, change.sessionId())));
             return null;
         }).when(publisher).publishSheet(any());
-        controller = new GeneratorController(generator, sheets, publisher, samples);
+        controller = new GeneratorController(generator, rolls, sheets, publisher, samples);
 
-        SessionInfo info = sessions.create(new CreateSessionRequest("Tables", "GM"));
+        SessionInfo info = sessions.create(new CreateSessionRequest("Tables", "GM"), null);
         gm = new ParticipantPrincipal(info.participantId(), info.sessionId(), Role.GM);
-        UUID mapId = snapshots.snapshot(gm, gm.sessionId()).maps().getFirst().id();
+        UUID mapId = board(snapshots, gm, gm.sessionId()).maps().getFirst().id();
         UUID hero = tokenCommands.addToken(gm, gm.sessionId(), mapId, Dtos.addToken(TokenType.PC, "Hero", null,
                 35, 35, "#ff0000", null, null)).token().id();
         // Without the sign-in gate every project is the local owner's, as the controller finds it
@@ -91,7 +95,7 @@ class TablesChangedTests {
                 {table: {name: 'bonus', type: 'range', value: '$value', entries: [{range: '*-*', result: '+1'}]}}"""
                 .getBytes(StandardCharsets.UTF_8)), false);
         campaignStats.update(gm, gm.sessionId(), Dtos.updateCampaignStats(
-                snapshots.snapshot(gm, gm.sessionId()).stats(), null,
+                board(snapshots, gm, gm.sessionId()).stats(), null,
                 List.of(new DerivedValue("Bonus", "stats", "$[bonus value=1]")), List.of(project)),
                 GeneratorOwner.LOCAL);
         sheets.replace(gm, gm.sessionId(), hero, Dtos.sheetInput(Map.of(), null, null, null, null, null, null, null));

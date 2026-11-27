@@ -42,6 +42,7 @@ import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /** A map for a Universal VTT file, and back again. */
 @ApplicationTest
@@ -198,7 +199,7 @@ class VttExportTests {
                 new ByteArrayInputStream(json.writeValueAsBytes(file)), new Options(true, false, null)).imported();
 
         assertThat(imported).isEqualTo(new VttImported(3, 0, 1, 1, 1, 0));
-        MapBoardDto map = snapshots.snapshot(gm, sessionId).maps().stream().filter(m -> m.id().equals(copy)).findFirst()
+        MapBoardDto map = board(snapshots, gm, sessionId).maps().stream().filter(m -> m.id().equals(copy)).findFirst()
                 .orElseThrow();
         assertThat(map.dark()).isTrue();
         assertThat(map.ambientLight()).isEqualTo("#101010");
@@ -238,7 +239,7 @@ class VttExportTests {
     }
 
     private List<MapObjectDto> blockers(UUID map) {
-        return snapshots.snapshot(gm, sessionId).maps().stream().filter(m -> m.id().equals(map)).findFirst()
+        return board(snapshots, gm, sessionId).maps().stream().filter(m -> m.id().equals(map)).findFirst()
                 .orElseThrow().objects().stream().filter(MapObjectDto::blocksVision).toList();
     }
 

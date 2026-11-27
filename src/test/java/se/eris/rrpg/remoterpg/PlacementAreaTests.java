@@ -22,6 +22,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /** Each map has an area for new PCs, one for new NPCs and one for new objects, which the GM can move and resize. */
 @ApplicationTest
@@ -53,7 +54,7 @@ class PlacementAreaTests {
     }
 
     private MapBoardDto map(ParticipantPrincipal who) {
-        return snapshots.snapshot(who, sessionId).maps().getFirst();
+        return board(snapshots, who, sessionId).maps().getFirst();
     }
 
     @Test

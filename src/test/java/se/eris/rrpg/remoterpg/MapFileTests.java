@@ -77,6 +77,7 @@ import java.util.zip.ZipOutputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /** Exporting a map as a file and importing such a file as a new map. */
 @ApplicationTest
@@ -183,7 +184,7 @@ class MapFileTests {
     }
 
     private MapBoardDto map(UUID id) {
-        return snapshots.snapshot(gm, sessionId).maps().stream().filter(m -> m.id().equals(id)).findFirst().orElseThrow();
+        return board(snapshots, gm, sessionId).maps().stream().filter(m -> m.id().equals(id)).findFirst().orElseThrow();
     }
 
     private byte[] export(boolean npcs, boolean pcs) throws IOException {
@@ -298,10 +299,10 @@ class MapFileTests {
         assertThat(importMap(file).mapImageId()).isEqualTo(background);
         assertThat(images.list(sessionId)).hasSize(before);
 
-        SessionInfo other = sessions.create(new CreateSessionRequest("Other", "GM"));
+        SessionInfo other = sessions.create(new CreateSessionRequest("Other", "GM"), null);
         ParticipantPrincipal otherGm = new ParticipantPrincipal(other.participantId(), other.sessionId(), Role.GM);
         UUID copy = mapFiles.importMap(otherGm, other.sessionId(), new ByteArrayInputStream(file)).mapId();
-        MapBoardDto map = snapshots.snapshot(otherGm, other.sessionId()).maps().stream()
+        MapBoardDto map = board(snapshots, otherGm, other.sessionId()).maps().stream()
                 .filter(m -> m.id().equals(copy)).findFirst().orElseThrow();
         assertThat(map.mapImageId()).isNotEqualTo(background);
         assertThat(images.list(other.sessionId())).hasSize(4);
@@ -335,11 +336,11 @@ class MapFileTests {
     class Refused {
 
         private void refused(byte[] file, String why) {
-            int maps = snapshots.snapshot(gm, sessionId).maps().size();
+            int maps = board(snapshots, gm, sessionId).maps().size();
             int pictures = images.list(sessionId).size();
             assertThatThrownBy(() -> importMap(file)).isInstanceOf(ResponseStatusException.class)
                     .hasMessageContaining(why);
-            assertThat(snapshots.snapshot(gm, sessionId).maps()).hasSize(maps);
+            assertThat(board(snapshots, gm, sessionId).maps()).hasSize(maps);
             assertThat(images.list(sessionId)).hasSize(pictures);
         }
 
@@ -373,7 +374,7 @@ class MapFileTests {
         @Test
         void isOneMoreMapThanACampaignHolds() throws IOException {
             byte[] file = export(false, false);
-            for (int i = snapshots.snapshot(gm, sessionId).maps().size(); i < 20; i++) {
+            for (int i = board(snapshots, gm, sessionId).maps().size(); i < 20; i++) {
                 maps.addMap(gm, sessionId, new AddMapCommand(null));
             }
 
@@ -409,7 +410,7 @@ class MapFileTests {
         BoardEvent event = mapFiles.importMap(gm, sessionId, new ByteArrayInputStream(response.getContentAsByteArray()));
         assertThat(event.type()).isEqualTo(EventType.MAP_IMPORTED);
         assertThat(playerFilter.forPlayers(event)).isNull();
-        assertThat(snapshots.snapshot(player, sessionId).maps()).extracting(MapBoardDto::id).doesNotContain(imported);
+        assertThat(board(snapshots, player, sessionId).maps()).extracting(MapBoardDto::id).doesNotContain(imported);
     }
 
     @Test

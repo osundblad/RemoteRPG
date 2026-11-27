@@ -41,8 +41,8 @@ class AdminGateTests {
     void setUp() throws Exception {
         browser = new HttpTestClient(port);
         // Created directly: over HTTP, creating a campaign needs a Google sign-in.
-        mine = sessions.create(new CreateSessionRequest("Mine", "Morgan"));
-        other = sessions.create(new CreateSessionRequest("Someone else's", "Robin"));
+        mine = sessions.create(new CreateSessionRequest("Mine", "Morgan"), null);
+        other = sessions.create(new CreateSessionRequest("Someone else's", "Robin"), null);
         HttpResponse<String> joined = send("POST", "/api/sessions/join",
                 "{\"joinCode\":\"" + mine.joinCode() + "\",\"displayName\":\"Morgan\",\"rejoinKey\":\""
                         + mine.rejoinKey() + "\"}");

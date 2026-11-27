@@ -32,6 +32,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
+import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /** Erasing the parts of drawings a sweep of the eraser touched, and undoing it. */
 @ApplicationTest
@@ -68,7 +69,7 @@ class EraseAlongTests {
         gm = made.gm();
         mapId = made.mapId();
         player = made.player();
-        boardSettings.updateSettings(gm, sessionId, Dtos.sessionSettings(false, false, true));
+        boardSettings.updateSettings(gm, sessionId, Dtos.settings(false, false, true));
     }
 
     private StrokeDto draw(ParticipantPrincipal who, List<Double> points) {
@@ -80,7 +81,7 @@ class EraseAlongTests {
     }
 
     private List<StrokeDto> drawings() {
-        return snapshots.snapshot(gm, sessionId).maps().getFirst().strokes();
+        return board(snapshots, gm, sessionId).maps().getFirst().strokes();
     }
 
     private List<BoardEvent> undo(ParticipantPrincipal who, UUID undoId) {
@@ -152,7 +153,7 @@ class EraseAlongTests {
     @Test
     void aPlayerWhoMayNotDrawMayNotErase() {
         draw(player, LINE);
-        boardSettings.updateSettings(gm, sessionId, Dtos.sessionSettings(false, false, false));
+        boardSettings.updateSettings(gm, sessionId, Dtos.settings(false, false, false));
 
         assertThatThrownBy(() -> erase(player, null, 50.0, 0.0))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");

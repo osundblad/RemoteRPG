@@ -174,10 +174,9 @@ public final class Dtos {
         return new RemoveTokenCommand(tokenId, null);
     }
 
-    /** Settings with the default door look, where tokens may be put down anywhere. */
-    public static SessionSettings sessionSettings(boolean playersMoveAnyPc, boolean playersAddTokens,
-                                                  boolean playersDraw) {
-        return new SessionSettings(playersMoveAnyPc, playersAddTokens, playersDraw,
+    /** Every rule, as a complete change: the default door look, and tokens put down anywhere. */
+    public static SettingsChange settings(boolean playersMoveAnyPc, boolean playersAddTokens, boolean playersDraw) {
+        return new SettingsChange(playersMoveAnyPc, playersAddTokens, playersDraw,
                 SessionSettings.DEFAULT_DOOR_THICKNESS, TokenSnap.FREE);
     }
 

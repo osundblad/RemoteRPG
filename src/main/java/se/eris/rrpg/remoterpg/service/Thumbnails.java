@@ -1,7 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
 import org.springframework.stereotype.Component;
-import se.eris.rrpg.remoterpg.domain.StoredImage;
 
 import javax.imageio.IIOImage;
 import javax.imageio.ImageIO;
@@ -92,16 +91,6 @@ public class Thumbnails {
     /** With a cache of {@code maxCachedBytes}, for tests. */
     Thumbnails(long maxCachedBytes) {
         this.maxCachedBytes = maxCachedBytes;
-    }
-
-    /** The image scaled down so its shorter side is about {@code size} pixels; never scaled up. */
-    public Thumbnail of(StoredImage image, int size) {
-        return of(image.getId(), image.getContentType(), image::getData, size);
-    }
-
-    /** As {@link #of(UUID, String, Supplier, int)}, with the original at hand. */
-    public Thumbnail of(UUID id, String contentType, byte[] data, int size) {
-        return of(id, contentType, () -> data, size);
     }
 
     /**

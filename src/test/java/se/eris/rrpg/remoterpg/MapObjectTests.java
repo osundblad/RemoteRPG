@@ -39,6 +39,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /** Pictures on a map: hidden until revealed, nameless for players, and moved by players only when allowed. */
 @ApplicationTest
@@ -103,7 +104,7 @@ class MapObjectTests {
     /** The objects the participant gets, once the automatic fog recalculations are done (see {@link AwaitFog}). */
     private List<MapObjectDto> objectsOf(ParticipantPrincipal who) {
         AwaitFog.done(fog);
-        return snapshots.snapshot(who, sessionId).maps().stream()
+        return board(snapshots, who, sessionId).maps().stream()
                 .filter(m -> m.id().equals(mapId)).findFirst().orElseThrow()
                 .objects();
     }
@@ -569,7 +570,7 @@ class MapObjectTests {
 
         private List<UUID> npcsSeen() {
             AwaitFog.done(fog);
-            return snapshots.snapshot(player, sessionId).maps().stream()
+            return board(snapshots, player, sessionId).maps().stream()
                     .filter(m -> m.id().equals(mapId)).findFirst().orElseThrow()
                     .tokens().stream().filter(t -> t.type() == TokenType.NPC).map(TokenDto::id).toList();
         }

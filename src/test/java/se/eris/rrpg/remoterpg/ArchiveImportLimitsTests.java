@@ -49,6 +49,7 @@ import java.util.zip.ZipOutputStream;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
+import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /**
  * What a campaign archive may not hold: each part of it is checked as the board's own commands check it, so an
@@ -86,11 +87,11 @@ class ArchiveImportLimitsTests {
 
     @BeforeEach
     void setUp() throws IOException {
-        SessionInfo info = sessions.create(new CreateSessionRequest("Archive limits", "Morgan"));
+        SessionInfo info = sessions.create(new CreateSessionRequest("Archive limits", "Morgan"), null);
         sessionId = info.sessionId();
         gm = new ParticipantPrincipal(info.participantId(), sessionId, Role.GM);
         if (exported == null) {
-            UUID mapId = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
+            UUID mapId = board(snapshots, gm, sessionId).maps().getFirst().id();
             UUID picture = images.store(gm, sessionId, TestImages.png("Goblin.png"), ImageType.TOKEN);
             tokenCommands.addToken(gm, sessionId, mapId,
                     Dtos.addToken(TokenType.NPC, "Goblin", null, 600, 300, "#00ff00", null, picture));

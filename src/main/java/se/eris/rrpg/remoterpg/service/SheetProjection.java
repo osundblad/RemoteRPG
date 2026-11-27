@@ -48,11 +48,11 @@ public class SheetProjection {
     public static final String TOTAL_HP = "Total HP";
 
     private final TokenRepository tokens;
-    private final GeneratorService generator;
+    private final GeneratorRolls generator;
     /** The campaign's tokens, and their characters' descriptions. */
     private final TokenCache tokenCache;
 
-    public SheetProjection(TokenRepository tokens, GeneratorService generator,
+    public SheetProjection(TokenRepository tokens, GeneratorRolls generator,
             TokenCache tokenCache) {
         this.tokenCache = tokenCache;
         this.tokens = tokens;

@@ -15,11 +15,13 @@ import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.repository.UserIdentityRepository;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -85,11 +87,6 @@ public class Users {
         this.identities = identities;
         this.campaigns = campaigns;
         this.auth = auth;
-    }
-
-    /** {@link #signedIn(Account, UUID)} with nobody signed in on the browser yet. */
-    public ServerRole signedIn(Account account) {
-        return signedIn(account, null);
     }
 
     /**
@@ -197,6 +194,17 @@ public class Users {
     /** Whether the user with this id (none: a guest) is an admin now. */
     public boolean isAdmin(UUID userId) {
         return userId != null && users.findById(userId).map(this::isAdmin).orElse(false);
+    }
+
+    /** Which of the users with these ids are admins now, read at once (a campaign's members, say). */
+    public Set<UUID> adminsAmong(Collection<UUID> userIds) {
+        if (userIds.isEmpty()) {
+            return Set.of();
+        }
+        return users.findAllById(userIds).stream()
+                .filter(this::isAdmin)
+                .map(AppUser::getId)
+                .collect(Collectors.toSet());
     }
 
     /** Whether the user is an approved admin, or a superadmin from the configuration. */

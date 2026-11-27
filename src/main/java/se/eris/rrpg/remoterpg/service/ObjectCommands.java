@@ -97,13 +97,8 @@ public class ObjectCommands {
     public List<BoardEvent> duplicateObject(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
                                             DuplicateObjectCommand cmd) {
         access.gmMap(actor, sessionId, mapId);
-        if (cmd.objectId() == null) {
-            throw Errors.badRequest("Object id is required");
-        }
         MapObject original = object(mapId, cmd.objectId());
-        if (cmd.copyId() != null && objects.existsById(cmd.copyId())) {
-            throw Errors.badRequest("Object already exists");
-        }
+        requireNewId(objects, cmd.copyId(), "Object already exists");
         room.requireObjectRoom(mapId, 1);
         List<Wall> originalWalls = walls.findByObjectIdOrderByCreatedAt(original.getId());
         room.requireWallRoom(mapId, originalWalls.size());
@@ -181,9 +176,6 @@ public class ObjectCommands {
     public List<BoardEvent> moveObject(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
                                        MoveObjectCommand cmd) {
         access.mapFor(actor, sessionId, mapId);
-        if (cmd.objectId() == null) {
-            throw Errors.badRequest("Object id is required");
-        }
         requireCoordinate(cmd.x());
         requireCoordinate(cmd.y());
         requireRotation(cmd.rotation());
@@ -260,9 +252,6 @@ public class ObjectCommands {
     public List<BoardEvent> updateObject(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
                                          UpdateObjectCommand cmd) {
         access.gmMap(actor, sessionId, mapId);
-        if (cmd.objectId() == null) {
-            throw Errors.badRequest("Object id is required");
-        }
         MapObject object = object(mapId, cmd.objectId());
         String name = objectName(cmd.name());
         access.requireImageOrNone(sessionId, cmd.imageId());
@@ -319,9 +308,6 @@ public class ObjectCommands {
     public List<BoardEvent> removeObject(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
                                          RemoveObjectCommand cmd) {
         access.gmMap(actor, sessionId, mapId);
-        if (cmd.objectId() == null) {
-            throw Errors.badRequest("Object id is required");
-        }
         MapObject object = object(mapId, cmd.objectId());
         List<Wall> objectWalls = walls.findByObjectIdOrderByCreatedAt(object.getId());
         walls.deleteAll(objectWalls);
@@ -339,8 +325,11 @@ public class ObjectCommands {
         return events;
     }
 
-    /** The object on the map; 404 when there is none. */
+    /** The object on the map; 400 without an id, 404 when there is none. */
     private MapObject object(UUID mapId, UUID objectId) {
+        if (objectId == null) {
+            throw Errors.badRequest("Object id is required");
+        }
         return objects.findByIdAndMapId(objectId, mapId).orElseThrow(() -> Errors.notFound("Object not found"));
     }
 }

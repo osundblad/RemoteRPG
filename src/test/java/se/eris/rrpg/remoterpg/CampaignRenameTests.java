@@ -23,6 +23,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /** Renaming a campaign: only its GM may, the name is checked as when creating, and everybody gets the new name. */
 @ApplicationTest
@@ -62,7 +63,7 @@ class CampaignRenameTests {
         assertThat(event.type()).isEqualTo(EventType.SESSION_RENAMED);
         assertThat(event.sessionName()).isEqualTo("Drakjakten i Ödemarken");
         assertThat(filter.forPlayers(event)).isEqualTo(event);
-        assertThat(snapshots.snapshot(player, sessionId).sessionName()).isEqualTo("Drakjakten i Ödemarken");
+        assertThat(board(snapshots, player, sessionId).sessionName()).isEqualTo("Drakjakten i Ödemarken");
         assertThat(sessions.me(player).sessionName()).isEqualTo("Drakjakten i Ödemarken");
         assertThat(sessions.me(gm).sessionName()).isEqualTo("Drakjakten i Ödemarken");
     }
@@ -73,18 +74,18 @@ class CampaignRenameTests {
                 .isInstanceOf(ResponseStatusException.class)
                 .satisfies(e -> assertThat(statusOf(e)).isEqualTo(HttpStatus.FORBIDDEN));
 
-        assertThat(snapshots.snapshot(gm, sessionId).sessionName()).isEqualTo("Old name");
+        assertThat(board(snapshots, gm, sessionId).sessionName()).isEqualTo("Old name");
     }
 
     @Test
     void theGmOfAnotherCampaignCannotRenameIt() {
-        SessionInfo other = sessions.create(new CreateSessionRequest("Other", "Other GM"));
+        SessionInfo other = sessions.create(new CreateSessionRequest("Other", "Other GM"), null);
         ParticipantPrincipal otherGm = new ParticipantPrincipal(other.participantId(), other.sessionId(), Role.GM);
 
         assertThatThrownBy(() -> sessions.rename(otherGm, sessionId, "Taken over"))
                 .isInstanceOf(ResponseStatusException.class);
 
-        assertThat(snapshots.snapshot(gm, sessionId).sessionName()).isEqualTo("Old name");
+        assertThat(board(snapshots, gm, sessionId).sessionName()).isEqualTo("Old name");
     }
 
     @ParameterizedTest
@@ -96,7 +97,7 @@ class CampaignRenameTests {
                 .hasMessageContaining("Campaign name must be 1-100 characters")
                 .satisfies(e -> assertThat(statusOf(e)).isEqualTo(HttpStatus.BAD_REQUEST));
 
-        assertThat(snapshots.snapshot(gm, sessionId).sessionName()).isEqualTo("Old name");
+        assertThat(board(snapshots, gm, sessionId).sessionName()).isEqualTo("Old name");
     }
 
     @Test
@@ -110,7 +111,7 @@ class CampaignRenameTests {
 
     @Test
     void aNewCampaignsNameIsStripped() {
-        SessionInfo created = sessions.create(new CreateSessionRequest("  Spaced  ", "GM"));
+        SessionInfo created = sessions.create(new CreateSessionRequest("  Spaced  ", "GM"), null);
 
         assertThat(created.sessionName()).isEqualTo("Spaced");
     }

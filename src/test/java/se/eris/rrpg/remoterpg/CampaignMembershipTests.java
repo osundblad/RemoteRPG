@@ -68,7 +68,7 @@ class CampaignMembershipTests {
 
     @Test
     void aGuestCreatesACampaignNobodyOwns() {
-        SessionInfo created = sessions.create(new CreateSessionRequest("Guest's", "Gus"));
+        SessionInfo created = sessions.create(new CreateSessionRequest("Guest's", "Gus"), null);
 
         assertThat(campaigns.findById(created.sessionId()).orElseThrow().getOwnerUserId()).isNull();
         assertThat(userOf(created.participantId())).isNull();
@@ -91,7 +91,7 @@ class CampaignMembershipTests {
     @Test
     void aGuestWhoSignsInAndJoinsWithTheirRejoinKeyBecomesTheirs() {
         SessionInfo campaign = sessions.create(new CreateSessionRequest("Table", "Olle"), olle);
-        SessionInfo guest = members.join(new JoinSessionRequest(campaign.joinCode(), "Alice", null)).info();
+        SessionInfo guest = members.join(new JoinSessionRequest(campaign.joinCode(), "Alice", null), null).info();
         assertThat(userOf(guest.participantId())).isNull();
 
         SessionInfo signedIn = members.join(
@@ -105,7 +105,7 @@ class CampaignMembershipTests {
     void aGuestJoinsWithoutAnyUser() {
         SessionInfo campaign = sessions.create(new CreateSessionRequest("Table", "Olle"), olle);
 
-        SessionInfo guest = members.join(new JoinSessionRequest(campaign.joinCode(), "Gus", null)).info();
+        SessionInfo guest = members.join(new JoinSessionRequest(campaign.joinCode(), "Gus", null), null).info();
 
         assertThat(userOf(guest.participantId())).isNull();
         assertThat(members.campaignsOf(olle)).hasSize(1);
@@ -127,7 +127,7 @@ class CampaignMembershipTests {
     /** A campaign someone imports gets a game master named as in their campaign login, else as their user. */
     @Test
     void anImportersNameIsTheirLoginsName_elseTheirUsers_elseGameMaster() {
-        SessionInfo guests = sessions.create(new CreateSessionRequest("Guest's", "Gus"));
+        SessionInfo guests = sessions.create(new CreateSessionRequest("Guest's", "Gus"), null);
         ParticipantPrincipal gus = new ParticipantPrincipal(guests.participantId(), guests.sessionId(), Role.GM);
 
         assertThat(members.importerName(gus, olle)).isEqualTo("Gus");
@@ -142,7 +142,7 @@ class CampaignMembershipTests {
     @Test
     void whoEntersACampaignAsItsGameMaster() {
         SessionInfo owned = sessions.create(new CreateSessionRequest("Mine", "Olle"), olle);
-        SessionInfo guests = sessions.create(new CreateSessionRequest("Guest's", "Gus"));
+        SessionInfo guests = sessions.create(new CreateSessionRequest("Guest's", "Gus"), null);
         ParticipantPrincipal gus = new ParticipantPrincipal(guests.participantId(), guests.sessionId(), Role.GM);
 
         SessionService.OwnerChange bySuperadmin = sessions.gameMasterToEnter(owned.sessionId(), true,

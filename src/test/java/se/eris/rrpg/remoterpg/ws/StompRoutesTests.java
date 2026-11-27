@@ -76,6 +76,7 @@ import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /**
  * Every STOMP destination of the board's handlers, through the WebSocket endpoint as a tab of the app meets it: each
@@ -592,7 +593,7 @@ class StompRoutesTests {
         private final Map<String, String> made = new HashMap<>();
 
         Board() {
-            SessionInfo info = sessions.create(new CreateSessionRequest("Stomp routes", "Morgan"));
+            SessionInfo info = sessions.create(new CreateSessionRequest("Stomp routes", "Morgan"), null);
             campaign = info.sessionId();
             joinCode = info.joinCode();
             gmLogin = new ParticipantPrincipal(info.participantId(), campaign, Role.GM);
@@ -612,7 +613,7 @@ class StompRoutesTests {
         }
 
         BoardSnapshot snapshot() {
-            return snapshots.snapshot(gmLogin, campaign);
+            return board(snapshots, gmLogin, campaign);
         }
 
         /** A player who joins, connected and listening to the players' topic. */
@@ -622,7 +623,7 @@ class StompRoutesTests {
 
         /** The login of a player who joins the campaign. */
         ParticipantPrincipal join(String name) {
-            SessionInfo joined = members.join(new JoinSessionRequest(joinCode, name, null)).info();
+            SessionInfo joined = members.join(new JoinSessionRequest(joinCode, name, null), null).info();
             return new ParticipantPrincipal(joined.participantId(), campaign, Role.PLAYER);
         }
 

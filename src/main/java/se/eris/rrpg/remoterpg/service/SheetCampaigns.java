@@ -33,7 +33,7 @@ public class SheetCampaigns {
 
     /** The campaign's rules, stats and hit location tables as they are now. */
     SheetCampaign load(UUID sessionId) {
-        GameSession session = sessions.findById(sessionId).orElseThrow(() -> Errors.notFound("Session not found"));
+        GameSession session = sessions.require(sessionId);
         return new SheetCampaign(session, stats.findBySessionIdOrderBySortOrder(sessionId), tables(sessionId));
     }
 

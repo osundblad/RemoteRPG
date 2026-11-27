@@ -34,6 +34,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /** PC/NPC states: the campaign's list, and the states tokens are in on maps that use them. */
 @ApplicationTest
@@ -78,13 +79,13 @@ class TokenStateTests {
                 "#ff0000", player.participantId(), null)).token().id();
         orc = tokenCommands.addToken(gm, sessionId, mapId, Dtos.addToken(TokenType.NPC, "Orc", null, 105, 35,
                 "#00ff00", null, null)).token().id();
-        List<CampaignStateDto> states = snapshots.snapshot(gm, sessionId).states();
+        List<CampaignStateDto> states = board(snapshots, gm, sessionId).states();
         stunned = states.getFirst();
         dead = states.getLast();
     }
 
     private List<TokenStateDto> statesOf(UUID tokenId) {
-        return snapshots.snapshot(gm, sessionId).maps().getFirst().tokens().stream()
+        return board(snapshots, gm, sessionId).maps().getFirst().tokens().stream()
                 .filter(t -> t.id().equals(tokenId)).findFirst().map(TokenDto::states).orElseThrow();
     }
 
@@ -98,7 +99,7 @@ class TokenStateTests {
 
     @Test
     void aNewCampaignHasTheDefaultStates() {
-        assertThat(snapshots.snapshot(player, sessionId).states())
+        assertThat(board(snapshots, player, sessionId).states())
                 .extracting(CampaignStateDto::name, CampaignStateDto::icon, CampaignStateDto::hasDuration,
                         CampaignStateDto::mayAct)
                 .containsExactly(
@@ -113,7 +114,7 @@ class TokenStateTests {
 
     @Test
     void statesAreOffUntilTheGmTurnsThemOnForTheMap() {
-        assertThat(snapshots.snapshot(gm, sessionId).maps().getFirst().statesEnabled()).isFalse();
+        assertThat(board(snapshots, gm, sessionId).maps().getFirst().statesEnabled()).isFalse();
         assertThatThrownBy(() -> set(gm, orc, stunned, true, null))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("not used");
         assertThatThrownBy(() -> turnTracker.setStatesEnabled(player, sessionId, mapId, new StatesCommand(true, null)))
@@ -177,7 +178,7 @@ class TokenStateTests {
     }
 
     private List<TokenStateDto> playerSees(UUID tokenId) {
-        return snapshots.snapshot(player, sessionId).maps().getFirst().tokens().stream()
+        return board(snapshots, player, sessionId).maps().getFirst().tokens().stream()
                 .filter(t -> t.id().equals(tokenId)).findFirst().map(TokenDto::states).orElseThrow();
     }
 
@@ -185,7 +186,7 @@ class TokenStateTests {
     void theTurnsLeftAreForTheGmOnlyUntilTheGmSharesThem() {
         enable();
         turnTracker.setTurnsEnabled(gm, sessionId, mapId, new TurnsCommand(true));
-        assertThat(snapshots.snapshot(gm, sessionId).maps().getFirst().stateTurnsGmOnly()).isTrue();
+        assertThat(board(snapshots, gm, sessionId).maps().getFirst().stateTurnsGmOnly()).isTrue();
         BoardEvent stunnedHero = set(gm, hero, stunned, true, 3);
         set(gm, hero, dead, true, null);
 
@@ -215,7 +216,7 @@ class TokenStateTests {
         set(gm, orc, stunned, true, 3);
         set(gm, hero, dead, true, null);
 
-        List<CampaignStateDto> list = new ArrayList<>(snapshots.snapshot(gm, sessionId).states());
+        List<CampaignStateDto> list = new ArrayList<>(board(snapshots, gm, sessionId).states());
         list.removeLast(); // Dead
         list.set(0, Dtos.campaignState(stunned.id(), "Dazed", "stunned", false));
         list.add(Dtos.campaignState(null, "Burning", "burning", true));
@@ -228,16 +229,16 @@ class TokenStateTests {
                 .containsExactlyInAnyOrder(orc, hero);
         assertThat(statesOf(hero)).isEmpty();
         assertThat(statesOf(orc)).containsExactly(new TokenStateDto(stunned.id(), null)); // no longer timed
-        assertThat(snapshots.snapshot(player, sessionId).states()).hasSize(7);
+        assertThat(board(snapshots, player, sessionId).states()).hasSize(7);
     }
 
     private boolean acted(UUID tokenId) {
-        return snapshots.snapshot(gm, sessionId).maps().getFirst().tokens().stream()
+        return board(snapshots, gm, sessionId).maps().getFirst().tokens().stream()
                 .filter(t -> t.id().equals(tokenId)).findFirst().map(TokenDto::acted).orElseThrow();
     }
 
     private CampaignStateDto state(String name) {
-        return snapshots.snapshot(gm, sessionId).states().stream()
+        return board(snapshots, gm, sessionId).states().stream()
                 .filter(s -> s.name().equals(name)).findFirst().orElseThrow();
     }
 
@@ -306,7 +307,7 @@ class TokenStateTests {
         set(gm, orc, prone, true, null);
         set(gm, hero, state("Blind"), true, null);
 
-        List<CampaignStateDto> list = snapshots.snapshot(gm, sessionId).states().stream()
+        List<CampaignStateDto> list = board(snapshots, gm, sessionId).states().stream()
                 .map(s -> s.id().equals(prone.id())
                         ? new CampaignStateDto(s.id(), s.name(), s.icon(), s.hasDuration(), false) : s)
                 .toList();
@@ -320,7 +321,7 @@ class TokenStateTests {
 
     @Test
     void theListIsCheckedAndOnlyTheGmMayEditIt() {
-        List<CampaignStateDto> list = snapshots.snapshot(gm, sessionId).states();
+        List<CampaignStateDto> list = board(snapshots, gm, sessionId).states();
         assertThatThrownBy(() -> campaignStates.update(player, sessionId, new UpdateCampaignStatesRequest(list)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
         assertThatThrownBy(() -> campaignStates.update(gm, sessionId, new UpdateCampaignStatesRequest(
@@ -334,8 +335,8 @@ class TokenStateTests {
                 List.of(Dtos.campaignState(null, " ", "dead", false)))))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("name");
 
-        SessionInfo other = sessions.create(new CreateSessionRequest("Other", "Mallory"));
-        UUID foreign = snapshots.snapshot(new ParticipantPrincipal(other.participantId(), other.sessionId(), Role.GM),
+        SessionInfo other = sessions.create(new CreateSessionRequest("Other", "Mallory"), null);
+        UUID foreign = board(snapshots, new ParticipantPrincipal(other.participantId(), other.sessionId(), Role.GM),
                 other.sessionId()).states().getFirst().id();
         assertThatThrownBy(() -> campaignStates.update(gm, sessionId, new UpdateCampaignStatesRequest(
                 List.of(Dtos.campaignState(foreign, "Stolen", "dead", false)))))
@@ -344,6 +345,6 @@ class TokenStateTests {
         assertThatThrownBy(() -> turnTracker.setTokenState(gm, sessionId, mapId,
                 new SetTokenStateCommand(orc, foreign, true, null)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
-        assertThat(snapshots.snapshot(gm, sessionId).states()).hasSize(7);
+        assertThat(board(snapshots, gm, sessionId).states()).hasSize(7);
     }
 }

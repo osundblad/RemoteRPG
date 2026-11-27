@@ -41,6 +41,7 @@ import java.util.stream.IntStream;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /**
  * Walls that belong to an object, such as a house's walls, door and windows from the object generator: placed with it
@@ -263,7 +264,7 @@ class ObjectWallsTests {
 
         SessionInfo copy = archives.importArchive(new ByteArrayInputStream(out.toByteArray()), "Morgan", null);
 
-        UUID copyMap = snapshots.snapshot(new ParticipantPrincipal(copy.participantId(), copy.sessionId(), Role.GM),
+        UUID copyMap = board(snapshots, new ParticipantPrincipal(copy.participantId(), copy.sessionId(), Role.GM),
                 copy.sessionId()).maps().getFirst().id();
         MapObject house = objects.findByMapIdOrderByStackOrderAscCreatedAtAsc(copyMap).getFirst();
         assertThat(walls.findByObjectIdOrderByCreatedAt(house.getId())).hasSize(3);

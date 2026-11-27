@@ -24,6 +24,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /** Several wall segments in one command, as a circle wall sends them. */
 @ApplicationTest
@@ -55,7 +56,7 @@ class AddWallsTests {
     }
 
     private List<WallDto> walls() {
-        return snapshots.snapshot(gm, sessionId).maps().getFirst().walls();
+        return board(snapshots, gm, sessionId).maps().getFirst().walls();
     }
 
     private static List<WallSegment> square() {

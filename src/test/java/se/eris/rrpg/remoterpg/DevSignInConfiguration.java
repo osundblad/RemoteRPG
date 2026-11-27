@@ -139,7 +139,7 @@ class DevSignInConfiguration {
             Users.Account account = UserAccess.accountOf(token).orElseThrow();
             boolean isNew = users.userOf(account).isEmpty();
             // Not linked to whoever was signed in on the browser: each persona stays a user of their own.
-            users.signedIn(account);
+            users.signedIn(account, null);
             if (isNew) {
                 startAs(persona.get(), users.userOf(account).orElseThrow());
             }

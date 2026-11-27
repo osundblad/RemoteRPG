@@ -1,0 +1,273 @@
+package se.eris.rrpg.remoterpg.service;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+import se.eris.rrpg.remoterpg.domain.GeneratorForm;
+import se.eris.rrpg.remoterpg.domain.GeneratorProject;
+import se.eris.rrpg.remoterpg.domain.GeneratorTable;
+import se.eris.rrpg.remoterpg.dto.GeneratorFormRollRequest;
+import se.eris.rrpg.remoterpg.dto.GeneratorMadeDto;
+import se.eris.rrpg.remoterpg.dto.GeneratorRollRequest;
+import se.eris.rrpg.remoterpg.dto.GeneratorRollResultDto;
+import se.eris.rrpg.remoterpg.dto.GeneratorVariableDto;
+import se.eris.rrpg.remoterpg.generator.FormFiller;
+import se.eris.rrpg.remoterpg.generator.TableJson;
+import se.eris.rrpg.remoterpg.generator.TableVariables;
+import se.eris.rrpg.remoterpg.generator.VariableContext;
+import se.eris.rrpg.remoterpg.generator.engine.BasicEvaluator;
+import se.eris.rrpg.remoterpg.generator.engine.Evaluator;
+import se.eris.rrpg.remoterpg.generator.engine.FormsToRoll;
+import se.eris.rrpg.remoterpg.generator.engine.Parameters;
+import se.eris.rrpg.remoterpg.generator.engine.RollBudget;
+import se.eris.rrpg.remoterpg.generator.engine.RollContext;
+import se.eris.rrpg.remoterpg.generator.engine.RollResult;
+import se.eris.rrpg.remoterpg.generator.engine.VariableNotInContextException;
+import se.eris.rrpg.remoterpg.generator.engine.table.Table;
+import se.eris.rrpg.remoterpg.generator.engine.table.TableEvaluation;
+import se.eris.rrpg.remoterpg.repository.GeneratorFormRepository;
+import se.eris.rrpg.remoterpg.repository.GeneratorProjectRepository;
+import se.eris.rrpg.remoterpg.repository.GeneratorTableRepository;
+import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * Rolling on the game masters' random table projects (see {@link GeneratorService} for the projects themselves, and
+ * who may use them): a table rolled, a form filled in, the variables a table reads, and the tables a campaign's derived
+ * values roll on. The tables rolled on lately are kept read ({@link ParsedTables}).
+ */
+@Service
+public class GeneratorRolls {
+
+    private static final int MAX_ROLLS = 100;
+    /** The most forms that the rows of the tables rolled by one request have filled in. */
+    private static final int MAX_MADE = 100;
+
+    private final GeneratorProjectRepository projects;
+    private final GeneratorTableRepository tables;
+    private final GeneratorFormRepository forms;
+    private final JsonMapper json;
+    private final Evaluator evaluator;
+    private final ParsedTables parsed;
+
+    public GeneratorRolls(GeneratorProjectRepository projects, GeneratorTableRepository tables,
+                          GeneratorFormRepository forms, JsonMapper json) {
+        this.projects = projects;
+        this.tables = tables;
+        this.forms = forms;
+        this.json = json;
+        this.evaluator = new BasicEvaluator();
+        this.parsed = new ParsedTables(tables, table -> parse(json, table));
+    }
+
+    /**
+     * The form filled in {@code times} times, each with rolls of its own.
+     */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public List<String> rollForm(ParticipantPrincipal actor, String owner, UUID projectId, String name,
+                                 GeneratorFormRollRequest request) {
+        GeneratorProject project = GeneratorService.readable(projects, actor, owner, projectId);
+        GeneratorForm form = GeneratorService.findForm(forms, projectId, name);
+        int times = rollTimes(request == null ? null : request.times());
+        List<Table> models = parsed.models(project);
+        // Every tag of every time the form is filled in draws on one budget: a request has a bound however it is made.
+        RollBudget.Output output = new RollBudget.Output();
+        List<String> results = new ArrayList<>(times);
+        for (int i = 0; i < times; i++) {
+            try {
+                String filled = FormFiller.fill(form.getContent(), models, evaluator, output);
+                output.spend(name, filled.length());
+                results.add(filled);
+            } catch (IllegalArgumentException | IllegalStateException e) {
+                throw Errors.badRequest(e.getMessage());
+            }
+        }
+        return results;
+    }
+
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public List<GeneratorRollResultDto> roll(ParticipantPrincipal actor, String owner, UUID projectId,
+                                             GeneratorRollRequest request) {
+        GeneratorProject project = GeneratorService.readable(projects, actor, owner, projectId);
+        int times = rollTimes(request.times());
+        tables.findByProjectIdAndName(projectId, request.table())
+                .filter(table -> table.getProblem() != null)
+                .ifPresent(table -> {
+                    throw Errors.badRequest("Table %s needs fixing in the Raw tab first: %s"
+                            .formatted(table.getName(), table.getProblem()));
+                });
+        List<Table> models = parsed.models(project);
+        if (models.stream().noneMatch(t -> t.getName().equals(request.table()))) {
+            throw Errors.notFound("No table called " + request.table());
+        }
+        List<String> parameters = request.parameters() == null ? List.of() : request.parameters();
+        RollBudget.Output output = new RollBudget.Output(); // shared by all the times, see RollBudget
+        // the variables are evaluated once and every roll gets the same values; what a roll sets stays in its own scope
+        VariableContext variables = VariableContext.newInstance();
+        try {
+            FormFiller.assignVariables(request.variables(), variables, output.timed(evaluator)::evalExpression);
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            throw new RollVariablesException(e.getMessage());
+        }
+        List<GeneratorRollResultDto> results = new ArrayList<>(times);
+        Map<String, String> formTexts = new HashMap<>();
+        int made = 0;
+        for (int i = 0; i < times; i++) {
+            try {
+                FormsToRoll toRoll = FormsToRoll.upTo(MAX_MADE);
+                RollResult result = TableEvaluation
+                        .fromTables(RollContext.of(evaluator, Parameters.from(parameters), variables.child(), output,
+                                toRoll), models)
+                        .roll(request.table());
+                made += toRoll.forms().stream().mapToInt(FormsToRoll.FormToRoll::count).sum();
+                if (made > MAX_MADE) {
+                    throw new IllegalStateException("The rolls fill in more than %d forms; roll fewer times"
+                            .formatted(MAX_MADE));
+                }
+                results.add(new GeneratorRollResultDto(result.string(), result.attributes().attributes(),
+                        fillIn(projectId, toRoll.forms(), formTexts, models, output)));
+            } catch (VariableNotInContextException e) {
+                throw new RollVariablesException("%s. Enter it under Variables, e.g. %s".formatted(e.getMessage(),
+                        example(projectId, request.table(), e.getVariable())));
+            } catch (IllegalArgumentException | IllegalStateException e) {
+                throw Errors.badRequest(e.getMessage());
+            }
+        }
+        return results;
+    }
+
+    /**
+     * The forms that a roll's rows have filled in, each time with rolls of its own.
+     *
+     * @param formTexts the forms read already in this request, by name
+     */
+    private List<GeneratorMadeDto> fillIn(UUID projectId, List<FormsToRoll.FormToRoll> toRoll,
+                                          Map<String, String> formTexts, List<Table> models, RollBudget.Output output) {
+        List<GeneratorMadeDto> made = new ArrayList<>();
+        for (FormsToRoll.FormToRoll roll : toRoll) {
+            String text = formTexts.computeIfAbsent(roll.form(), name -> forms.findByProjectIdAndName(projectId, name)
+                    .map(GeneratorForm::getContent)
+                    .orElseThrow(() -> new IllegalArgumentException(
+                            "Table %s rolls the form %s, which the project does not have"
+                                    .formatted(roll.table(), name))));
+            for (int i = 0; i < roll.count(); i++) {
+                String filled = FormFiller.fill(text, models, evaluator, output);
+                output.spend(roll.form(), filled.length());
+                made.add(new GeneratorMadeDto(roll.form(), filled));
+            }
+        }
+        return made;
+    }
+
+    /**
+     * The variables the table and those it rolls read, as it is saved: what may be given when rolling it. None for a
+     * table still to be fixed, which cannot be rolled.
+     */
+    @Transactional(readOnly = true)
+    public List<GeneratorVariableDto> tableVariables(ParticipantPrincipal actor, String owner, UUID projectId,
+                                                     String name) {
+        GeneratorService.readable(projects, actor, owner, projectId);
+        if (!tables.existsByProjectIdAndName(projectId, name)) {
+            throw Errors.notFound("No table called " + name);
+        }
+        return variablesOf(projectId, name).stream()
+                .map(v -> new GeneratorVariableDto(v.name(), v.required(), v.text()))
+                .toList();
+    }
+
+    private List<TableVariables.Variable> variablesOf(UUID projectId, String table) {
+        return TableVariables.of(table, name -> tables.findByProjectIdAndName(projectId, name)
+                .map(stored -> readTable(json, stored))
+                .orElse(null));
+    }
+
+    /** How a value is given to a variable the table reads: a text in quotes, or a number. */
+    private String example(UUID projectId, String table, String variable) {
+        boolean text = variablesOf(projectId, table).stream().anyMatch(v -> v.name().equals(variable) && v.text());
+        return variable + (text ? "='...'" : "=10");
+    }
+
+    private static int rollTimes(Integer requested) {
+        int times = requested == null ? 1 : requested;
+        if (times < 1 || times > MAX_ROLLS) {
+            throw Errors.badRequest("Roll 1 to %d times".formatted(MAX_ROLLS));
+        }
+        return times;
+    }
+
+    // ---- for campaigns: the tables their derived values roll on
+
+    /** Whether {@code owner} may read the project: theirs, or public. */
+    @Transactional(readOnly = true)
+    public boolean readableBy(String owner, UUID projectId) {
+        return projects.findById(projectId)
+                .map(p -> p.isPublicProject() || p.getOwner().equals(owner))
+                .orElse(false);
+    }
+
+    /** The names of the project's tables (none when it is gone). */
+    @Transactional(readOnly = true)
+    public Set<String> tableNamesOf(UUID projectId) {
+        return new HashSet<>(tables.findNamesByProjectId(projectId));
+    }
+
+    /**
+     * The project's tables to roll on, whoever asks: a campaign was linked to it by a GM who could read it.
+     *
+     * @throws IllegalArgumentException when the project is gone or a table cannot be read
+     */
+    @Transactional(readOnly = true, noRollbackFor = IllegalArgumentException.class)
+    public List<Table> tablesOf(UUID projectId) {
+        GeneratorProject project = projects.findById(projectId)
+                .orElseThrow(() -> new IllegalArgumentException("The tables project is gone"));
+        try {
+            return parsed.models(project);
+        } catch (ResponseStatusException e) {
+            throw new IllegalArgumentException(e.getReason(), e);
+        }
+    }
+
+    /**
+     * The tables of the projects to roll on, as {@link #tablesOf(UUID)}: of tables with the same name, the one of the
+     * project first in the list.
+     *
+     * @throws IllegalArgumentException when a project is gone or a table cannot be read
+     */
+    @Transactional(readOnly = true, noRollbackFor = IllegalArgumentException.class)
+    public List<Table> tablesOf(List<UUID> projectIds) {
+        Map<String, Table> byName = new LinkedHashMap<>();
+        for (UUID projectId : projectIds) {
+            for (Table table : tablesOf(projectId)) {
+                byName.putIfAbsent(table.getName(), table);
+            }
+        }
+        return List.copyOf(byName.values());
+    }
+
+    /** A stored table's content, named as the table is. */
+    static TableJson parse(JsonMapper json, GeneratorTable table) {
+        return json.readValue(table.getContent(), TableJson.class).withName(table.getName());
+    }
+
+    /** The table's content, or null when it cannot be read: to be fixed, or saved before it was checked. */
+    static TableJson readTable(JsonMapper json, GeneratorTable table) {
+        if (table.getProblem() != null) {
+            return null;
+        }
+        try {
+            return parse(json, table);
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+}

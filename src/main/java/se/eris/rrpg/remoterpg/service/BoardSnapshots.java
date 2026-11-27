@@ -4,16 +4,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.GameSession;
-import se.eris.rrpg.remoterpg.domain.Participant;
 import se.eris.rrpg.remoterpg.dto.AreaDto;
 import se.eris.rrpg.remoterpg.dto.BoardSnapshot;
 import se.eris.rrpg.remoterpg.dto.MapBoardDto;
-import se.eris.rrpg.remoterpg.dto.ParticipantDto;
-import se.eris.rrpg.remoterpg.dto.Presence;
 import se.eris.rrpg.remoterpg.fog.FogContext;
 import se.eris.rrpg.remoterpg.repository.GameMapRepository;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
-import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
@@ -30,11 +26,10 @@ import java.util.UUID;
 public class BoardSnapshots {
 
     private final GameSessionRepository sessions;
-    private final ParticipantRepository participants;
+    private final CampaignMembers members;
     private final GameMapRepository maps;
     private final FogService fog;
     private final LightService lights;
-    private final PresenceTracker presence;
     private final CampaignStates campaignStates;
     private final HitLocations hitLocations;
     private final CampaignStats campaignStats;
@@ -42,22 +37,20 @@ public class BoardSnapshots {
     private final CampaignGears campaignGears;
     private final DiceRolls diceRolls;
     private final SheetLayouts sheetLayouts;
-    private final Users userService;
     /** The campaign's tokens, and their characters' descriptions. */
     private final TokenCache tokenCache;
     private final BoardCaches caches;
 
-    public BoardSnapshots(GameSessionRepository sessions, ParticipantRepository participants, GameMapRepository maps,
-                          FogService fog, LightService lights, PresenceTracker presence,
+    public BoardSnapshots(GameSessionRepository sessions, CampaignMembers members, GameMapRepository maps,
+                          FogService fog, LightService lights,
                           CampaignStates campaignStates, HitLocations hitLocations, CampaignStats campaignStats,
                           CampaignSkills campaignSkills, CampaignGears campaignGears, DiceRolls diceRolls,
-                          SheetLayouts sheetLayouts, Users userService, BoardCaches caches) {
+                          SheetLayouts sheetLayouts, BoardCaches caches) {
         this.sessions = sessions;
-        this.participants = participants;
+        this.members = members;
         this.maps = maps;
         this.fog = fog;
         this.lights = lights;
-        this.presence = presence;
         this.campaignStates = campaignStates;
         this.hitLocations = hitLocations;
         this.campaignStats = campaignStats;
@@ -65,33 +58,19 @@ public class BoardSnapshots {
         this.campaignGears = campaignGears;
         this.diceRolls = diceRolls;
         this.sheetLayouts = sheetLayouts;
-        this.userService = userService;
         this.tokenCache = caches.tokens();
         this.caches = caches;
     }
 
-    @Transactional(readOnly = true)
-    public BoardSnapshot snapshot(ParticipantPrincipal actor, UUID sessionId) {
-        return snapshot(actor, sessionId, false);
-    }
-
     /**
      * The board as the caller sees it. With {@code asPlayers} the GM gets exactly what the players get, to check
-     * what they can see; for players the flag changes nothing.
-     */
-    @Transactional(readOnly = true)
-    public BoardSnapshot snapshot(ParticipantPrincipal actor, UUID sessionId, boolean asPlayers) {
-        return snapshot(actor, sessionId, asPlayers, null);
-    }
-
-    /**
-     * {@link #snapshot(ParticipantPrincipal, UUID, boolean)}, for the GM also with the map {@code besides} (null for
+     * what they can see; for players the flag changes nothing. The GM also gets the map {@code besides} (null for
      * none) when it is hidden from the players: as they would get it.
      */
     @Transactional(readOnly = true)
     public BoardSnapshot snapshot(ParticipantPrincipal actor, UUID sessionId, boolean asPlayers, UUID besides) {
         Authorization.requireMember(actor, sessionId);
-        GameSession session = session(sessionId);
+        GameSession session = sessions.require(sessionId);
         boolean seesAll = actor.isGm() && !asPlayers;
         // The GM gets every map; players only the revealed ones, and on those only what the fog lets through.
         List<MapBoardDto> boards = maps.findBySessionIdOrderBySortOrder(sessionId).stream()
@@ -104,9 +83,7 @@ public class BoardSnapshots {
                 actor.isGm() ? session.getJoinCode() : null,
                 BoardSettings.settingsOf(session),
                 boards,
-                participants.findBySessionIdOrderByCreatedAt(sessionId).stream()
-                        .map(p -> participantDto(p, presence.presenceOf(sessionId, p.getId()), session))
-                        .toList(),
+                members.participantDtos(session),
                 campaignStates.list(sessionId),
                 hitLocations.get(sessionId),
                 campaignStats.list(sessionId),
@@ -200,14 +177,5 @@ public class BoardSnapshots {
                 caches.floors().onMap(map.getSessionId(), mapId).stream()
                         .filter(f -> seesAll || known.floorVisible(f))
                         .toList());
-    }
-
-    private ParticipantDto participantDto(Participant participant, Presence presence, GameSession session) {
-        return ParticipantDto.from(participant, presence, session.getOwnerUserId(),
-                userService.isAdmin(participant.getUserId()));
-    }
-
-    private GameSession session(UUID sessionId) {
-        return sessions.findById(sessionId).orElseThrow(() -> Errors.notFound("Session not found"));
     }
 }

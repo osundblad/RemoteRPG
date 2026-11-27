@@ -257,7 +257,7 @@ class MapArchive {
             image.setBuiltin(builtin);
             image.setFolder(ImageService.folder(entry.folder()));
             image.setCreatedAt(createdAt(entry.createdAt()));
-            ids.put(entry.id(), imageService.saveAndLetGo(image).getId());
+            ids.put(entry.id(), imageService.save(image).getId());
         }
         return ids;
     }

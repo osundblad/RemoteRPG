@@ -144,7 +144,7 @@ class AdminUsersTests {
 
     @Test
     void aCampaignIsGivenToAnApprovedUserByEmail() {
-        SessionInfo campaign = sessions.create(new CreateSessionRequest("Handed over", "GM"));
+        SessionInfo campaign = sessions.create(new CreateSessionRequest("Handed over", "GM"), null);
         ParticipantPrincipal gm = new ParticipantPrincipal(campaign.participantId(), campaign.sessionId(), Role.GM);
 
         sessions.setOwner(campaign.sessionId(), users.approvedUserWithEmail(approved.getEmail().toUpperCase()).getId());

@@ -59,7 +59,7 @@ class CampaignSetupLimitsTests {
 
     @BeforeEach
     void setUp() {
-        SessionInfo info = sessions.create(new CreateSessionRequest("Setup campaign", "GM"));
+        SessionInfo info = sessions.create(new CreateSessionRequest("Setup campaign", "GM"), null);
         sessionId = info.sessionId();
         gm = new ParticipantPrincipal(info.participantId(), sessionId, Role.GM);
     }
@@ -98,14 +98,14 @@ class CampaignSetupLimitsTests {
         void areRefusedWhenTheyBreakTheRules(List<CampaignStatDto> stats, String why) {
             List<CampaignStatDto> before = campaignStats.list(sessionId);
 
-            refused(() -> campaignStats.update(gm, sessionId, Dtos.updateCampaignStats(stats, null, null, null)),
+            refused(() -> campaignStats.update(gm, sessionId, Dtos.updateCampaignStats(stats, null, null, null), null),
                     why);
             assertThat(campaignStats.list(sessionId)).isEqualTo(before);
         }
 
         @Test
         void areRequired() {
-            refused(() -> campaignStats.update(gm, sessionId, Dtos.updateCampaignStats(null, null, null, null)),
+            refused(() -> campaignStats.update(gm, sessionId, Dtos.updateCampaignStats(null, null, null, null), null),
                     "Stats are required");
         }
 
@@ -114,7 +114,7 @@ class CampaignSetupLimitsTests {
             List<UUID> projects = IntStream.range(0, 11).mapToObj(i -> UUID.randomUUID()).toList();
 
             refused(() -> campaignStats.update(gm, sessionId, Dtos.updateCampaignStats(
-                    campaignStats.list(sessionId), null, List.of(), projects)),
+                    campaignStats.list(sessionId), null, List.of(), projects), null),
                     "Derived values can roll on the tables of at most 10 projects");
         }
     }

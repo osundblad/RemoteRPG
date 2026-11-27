@@ -100,7 +100,7 @@ class StoredPositionsTests {
         UUID orc = token();
         tokenCommands.removeToken(gm, sessionId, mapId, new RemoveTokenCommand(orc, null));
         UUID kept = token();
-        UUID otherCampaign = sessions.create(new CreateSessionRequest("Other", "GM")).sessionId();
+        UUID otherCampaign = sessions.create(new CreateSessionRequest("Other", "GM"), null).sessionId();
 
         assertThat(positions.settled(sessionId, mapId, Kind.TOKEN, orc)).isNull();
         assertThat(positions.settled(otherCampaign, mapId, Kind.TOKEN, kept)).isNull();

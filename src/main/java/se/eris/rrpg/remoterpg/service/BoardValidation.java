@@ -3,8 +3,10 @@ package se.eris.rrpg.remoterpg.service;
 import se.eris.rrpg.remoterpg.domain.Light;
 import se.eris.rrpg.remoterpg.domain.Note;
 import se.eris.rrpg.remoterpg.domain.Wall;
+import se.eris.rrpg.remoterpg.repository.PlayRepository;
 
 import java.util.Locale;
+import java.util.UUID;
 import java.util.regex.Pattern;
 
 /**
@@ -14,6 +16,17 @@ import java.util.regex.Pattern;
 public final class BoardValidation {
 
     private BoardValidation() {
+    }
+
+    /**
+     * Refuses the id a client made for a new thing (so that it can remove the thing again to undo making it) when a
+     * thing of the kind has it already, on any map of any campaign: saving with it would overwrite that thing and move
+     * it here. No id passes; it is the server's to give.
+     */
+    static void requireNewId(PlayRepository<?> things, UUID id, String taken) {
+        if (id != null && things.existsById(id)) {
+            throw Errors.badRequest(taken);
+        }
     }
 
     static final double MAX_COORDINATE = 100_000;

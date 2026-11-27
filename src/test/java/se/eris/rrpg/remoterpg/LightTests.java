@@ -54,6 +54,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
+import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /** Objects that shine, tokens that carry a light, and what the players get of a dark map. */
 @ApplicationTest
@@ -140,7 +141,7 @@ class LightTests {
 
     private MapBoardDto map(ParticipantPrincipal as) {
         AwaitFog.done(fog);
-        return snapshots.snapshot(as, sessionId).maps().getFirst();
+        return board(snapshots, as, sessionId).maps().getFirst();
     }
 
     private MapObjectDto object(UUID id) {
@@ -442,7 +443,7 @@ class LightTests {
 
         SessionInfo copy = archives.importArchive(new ByteArrayInputStream(out.toByteArray()), "Morgan", null);
 
-        MapBoardDto map = snapshots.snapshot(new ParticipantPrincipal(copy.participantId(), copy.sessionId(), Role.GM),
+        MapBoardDto map = board(snapshots, new ParticipantPrincipal(copy.participantId(), copy.sessionId(), Role.GM),
                 copy.sessionId()).maps().getFirst();
         assertThat(map.dark()).isTrue();
         assertThat(map.ambientLight()).isEqualTo("#000000");

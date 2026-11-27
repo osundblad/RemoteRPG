@@ -24,6 +24,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /**
  * A campaign's tokens are read once for its boards, and every change shows in the next board read: the cache of
@@ -60,7 +61,7 @@ class TokenCacheSpringTests {
     }
 
     private List<TokenDto> tokensOn(UUID mapId) {
-        BoardSnapshot snapshot = snapshots.snapshot(gm, sessionId);
+        BoardSnapshot snapshot = board(snapshots, gm, sessionId);
         return snapshot.maps().stream().filter(m -> m.id().equals(mapId)).findFirst().orElseThrow().tokens();
     }
 
@@ -126,8 +127,8 @@ class TokenCacheSpringTests {
 
     @Test
     void aDeletedMapsTokensGo() {
-        assertThat(snapshots.snapshot(gm, sessionId).maps()).hasSize(2);
+        assertThat(board(snapshots, gm, sessionId).maps()).hasSize(2);
         maps.removeMap(gm, sessionId, second);
-        assertThat(snapshots.snapshot(gm, sessionId).maps()).extracting(m -> m.tokens().size()).containsExactly(5);
+        assertThat(board(snapshots, gm, sessionId).maps()).extracting(m -> m.tokens().size()).containsExactly(5);
     }
 }

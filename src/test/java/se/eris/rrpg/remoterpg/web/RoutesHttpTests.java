@@ -50,6 +50,7 @@ import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /**
  * Every route of the API's controllers, through Spring MVC and its security as a browser meets them: each one still
@@ -230,7 +231,7 @@ class RoutesHttpTests {
         String subject = UUID.randomUUID().toString();
         String email = "routes-" + subject + "@example.com";
         Users.Account account = Users.Account.google(subject, email, true, "Route Admin");
-        users.signedIn(account);
+        users.signedIn(account, null);
         AppUser user = users.userOf(account).orElseThrow();
         user.setStatus(UserStatus.APPROVED);
         user.setAdmin(true);
@@ -343,7 +344,7 @@ class RoutesHttpTests {
         @Test
         void getsASheetTheyChangeAsAPlayerSeesIt() throws Exception {
             ParticipantPrincipal gmLogin = gm.principal(Role.GM);
-            UUID mapId = snapshots.snapshot(gmLogin, gm.sessionId()).maps().getFirst().id();
+            UUID mapId = board(snapshots, gmLogin, gm.sessionId()).maps().getFirst().id();
             UUID hero = tokenCommands.addToken(gmLogin, gm.sessionId(), mapId, Dtos.addToken(TokenType.PC, "Hero",
                     null, 35, 35, "#ff0000", player.participantId(), null)).token().id();
             sheets.replace(player.principal(Role.PLAYER), gm.sessionId(), hero,

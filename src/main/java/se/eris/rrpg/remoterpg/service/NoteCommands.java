@@ -45,10 +45,7 @@ public class NoteCommands {
         if (cmd.id() == null) {
             throw Errors.badRequest("Note id is required");
         }
-        // Any note at all, on any map of any campaign: saving with a taken id would overwrite that note and move it here.
-        if (notes.existsById(cmd.id())) {
-            throw Errors.badRequest("Note already exists");
-        }
+        requireNewId(notes, cmd.id(), "Note already exists");
         requireCoordinate(cmd.x());
         requireCoordinate(cmd.y());
         room.requireNoteRoom(mapId, 1);
@@ -58,9 +55,6 @@ public class NoteCommands {
 
     public BoardEvent moveNote(ParticipantPrincipal actor, UUID sessionId, UUID mapId, MoveNoteCommand cmd) {
         access.gmMap(actor, sessionId, mapId);
-        if (cmd.noteId() == null) {
-            throw Errors.badRequest("Note id is required");
-        }
         requireCoordinate(cmd.x());
         requireCoordinate(cmd.y());
         Note note = note(mapId, cmd.noteId());
@@ -83,9 +77,6 @@ public class NoteCommands {
     /** Sets a note's title, its player and GM Markdown sections, and whether the players can see it yet. */
     public BoardEvent updateNote(ParticipantPrincipal actor, UUID sessionId, UUID mapId, UpdateNoteCommand cmd) {
         access.gmMap(actor, sessionId, mapId);
-        if (cmd.noteId() == null) {
-            throw Errors.badRequest("Note id is required");
-        }
         Note note = note(mapId, cmd.noteId());
         note.setTitle(noteTitle(cmd.title()));
         note.setPlayerText(noteText(cmd.playerText()));
@@ -96,17 +87,17 @@ public class NoteCommands {
 
     public BoardEvent removeNote(ParticipantPrincipal actor, UUID sessionId, UUID mapId, RemoveNoteCommand cmd) {
         access.gmMap(actor, sessionId, mapId);
-        if (cmd.noteId() == null) {
-            throw Errors.badRequest("Note id is required");
-        }
         Note note = note(mapId, cmd.noteId());
         notes.delete(note);
         undo.keep(cmd.undoId(), actor, sessionId, mapId, kept -> kept.notes.add(note));
         return BoardEvent.noteRemoved(mapId, note.getId());
     }
 
-    /** The note on the map; 404 when there is none. */
+    /** The note on the map; 400 without an id, 404 when there is none. */
     private Note note(UUID mapId, UUID noteId) {
+        if (noteId == null) {
+            throw Errors.badRequest("Note id is required");
+        }
         return notes.findByIdAndMapId(noteId, mapId).orElseThrow(() -> Errors.notFound("Note not found"));
     }
 }

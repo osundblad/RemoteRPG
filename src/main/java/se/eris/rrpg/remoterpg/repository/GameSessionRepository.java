@@ -1,7 +1,9 @@
 package se.eris.rrpg.remoterpg.repository;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
+import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.GameSession;
 import se.eris.rrpg.remoterpg.store.Kinds;
 import se.eris.rrpg.remoterpg.store.PlayState;
@@ -24,6 +26,11 @@ public class GameSessionRepository extends PlayRepository<GameSession> {
     public GameSessionRepository(PlayState state, JdbcTemplate jdbc) {
         super(state, Kinds.GAME_SESSION);
         this.jdbc = jdbc;
+    }
+
+    /** The campaign with this id, which a request names; 404 "Session not found" when there is none. */
+    public GameSession require(UUID id) {
+        return findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Session not found"));
     }
 
     public Optional<GameSession> findByJoinCode(String joinCode) {

@@ -23,6 +23,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /** Coming back as the same participant, and with it the same PC tokens. */
 @ApplicationTest
@@ -48,14 +49,14 @@ class RejoinTests {
 
     @BeforeEach
     void setUp() {
-        gmInfo = sessions.create(new CreateSessionRequest("Campaign", "GM"));
+        gmInfo = sessions.create(new CreateSessionRequest("Campaign", "GM"), null);
         sessionId = gmInfo.sessionId();
         gm = new ParticipantPrincipal(gmInfo.participantId(), sessionId, Role.GM);
-        mapId = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
+        mapId = board(snapshots, gm, sessionId).maps().getFirst().id();
     }
 
     private SessionInfo join(String name, String key) {
-        return members.join(new JoinSessionRequest(gmInfo.joinCode(), name, key)).info();
+        return members.join(new JoinSessionRequest(gmInfo.joinCode(), name, key), null).info();
     }
 
     /** A full campaign takes no new player, but those in it still come back with their keys. */
@@ -94,7 +95,7 @@ class RejoinTests {
         assertThat(again.participantId()).isEqualTo(alice.participantId());
         assertThat(again.role()).isEqualTo(Role.PLAYER);
         assertThat(again.rejoinKey()).isEqualTo(alice.rejoinKey());
-        assertThat(snapshots.snapshot(gm, sessionId).participants()).hasSize(2); // GM and Alice, no duplicate
+        assertThat(board(snapshots, gm, sessionId).participants()).hasSize(2); // GM and Alice, no duplicate
         var principal = new ParticipantPrincipal(again.participantId(), sessionId, Role.PLAYER);
         tokenCommands.moveToken(principal, sessionId, mapId, Dtos.moveToken(pc, 20, 20, true)); // still hers
     }
@@ -105,7 +106,7 @@ class RejoinTests {
 
         join("Alicia", alice.rejoinKey());
 
-        assertThat(snapshots.snapshot(gm, sessionId).participants()).extracting(ParticipantDto::displayName)
+        assertThat(board(snapshots, gm, sessionId).participants()).extracting(ParticipantDto::displayName)
                 .containsExactly("GM", "Alicia");
     }
 
@@ -118,15 +119,16 @@ class RejoinTests {
 
         assertThat(stranger.participantId()).isNotEqualTo(alice.participantId());
         assertThat(blank.participantId()).isNotEqualTo(alice.participantId());
-        assertThat(snapshots.snapshot(gm, sessionId).participants()).hasSize(4);
+        assertThat(board(snapshots, gm, sessionId).participants()).hasSize(4);
     }
 
     @Test
     void aKeyOnlyWorksInItsOwnCampaign() {
         SessionInfo alice = join("Alice", null);
-        SessionInfo other = sessions.create(new CreateSessionRequest("Other", "GM2"));
+        SessionInfo other = sessions.create(new CreateSessionRequest("Other", "GM2"), null);
 
-        SessionInfo joined = members.join(new JoinSessionRequest(other.joinCode(), "Alice", alice.rejoinKey())).info();
+        SessionInfo joined = members.join(new JoinSessionRequest(other.joinCode(), "Alice", alice.rejoinKey()), null)
+                .info();
 
         assertThat(joined.sessionId()).isEqualTo(other.sessionId());
         assertThat(joined.participantId()).isNotEqualTo(alice.participantId());
@@ -146,7 +148,7 @@ class RejoinTests {
         SessionInfo alice = join("Alice", null);
         var aliceAsPrincipal = new ParticipantPrincipal(alice.participantId(), sessionId, Role.PLAYER);
 
-        assertThat(snapshots.snapshot(aliceAsPrincipal, sessionId).participants().toString())
+        assertThat(board(snapshots, aliceAsPrincipal, sessionId).participants().toString())
                 .doesNotContain(alice.rejoinKey()).doesNotContain(gmInfo.rejoinKey());
     }
 
@@ -177,7 +179,7 @@ class RejoinTests {
         assertThatThrownBy(() -> members.rejoinKeyOf(gm, sessionId, UUID.randomUUID()))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
 
-        SessionInfo other = sessions.create(new CreateSessionRequest("Other", "GM2"));
+        SessionInfo other = sessions.create(new CreateSessionRequest("Other", "GM2"), null);
         var otherGm = new ParticipantPrincipal(other.participantId(), other.sessionId(), Role.GM);
         assertThatThrownBy(() -> members.rejoinKeyOf(otherGm, sessionId, alice.participantId()))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");

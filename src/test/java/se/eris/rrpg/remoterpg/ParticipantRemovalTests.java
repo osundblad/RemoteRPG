@@ -19,6 +19,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 @ApplicationTest
 class ParticipantRemovalTests {
@@ -65,9 +66,9 @@ class ParticipantRemovalTests {
         assertThat(events.getLast().participant().id()).isEqualTo(player.participantId());
 
         // The participant is gone, but the token stays on the board.
-        assertThat(snapshots.snapshot(gm, sessionId).participants())
+        assertThat(board(snapshots, gm, sessionId).participants())
                 .noneMatch(p -> p.id().equals(player.participantId()));
-        assertThat(snapshots.snapshot(gm, sessionId).maps().getFirst().tokens())
+        assertThat(board(snapshots, gm, sessionId).maps().getFirst().tokens())
                 .anyMatch(t -> t.id().equals(pcToken) && t.ownerParticipantId() == null);
     }
 

@@ -40,6 +40,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /**
  * A fog recalculation reads the board once, stores and sends nothing when an automatic one changes nothing, and leaves
@@ -88,11 +89,11 @@ class FogRecalculationTests {
     void setUp() {
         // What the classes before this one in the shared context left running would be counted as this test's
         AwaitFog.backgroundDone(fog, lights);
-        SessionInfo info = sessions.create(new CreateSessionRequest("Recalculated", "GM"));
+        SessionInfo info = sessions.create(new CreateSessionRequest("Recalculated", "GM"), null);
         sessionId = info.sessionId();
         gm = new ParticipantPrincipal(info.participantId(), sessionId, Role.GM);
-        mapId = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
-        SessionInfo alice = members.join(new JoinSessionRequest(info.joinCode(), "Alice", null)).info();
+        mapId = board(snapshots, gm, sessionId).maps().getFirst().id();
+        SessionInfo alice = members.join(new JoinSessionRequest(info.joinCode(), "Alice", null), null).info();
         pc = tokenCommands.addToken(gm, sessionId, mapId,
                 Dtos.addToken(TokenType.PC, "Alice", null, 210, 210, "#ff0000", alice.participantId(), null))
                 .token().id();
@@ -156,7 +157,7 @@ class FogRecalculationTests {
     void anAutomaticRecalculationSeesTheMovedPc_andItsReadServesTheBoard() {
         maps.updateFogSettings(gm, sessionId, mapId, new FogSettings(true, true));
         AwaitFog.done(fog);
-        snapshots.snapshot(gm, sessionId); // the token cache holds the PC west of the wall
+        board(snapshots, gm, sessionId); // the token cache holds the PC west of the wall
         // Beyond the wall from where the PC stands: not in sight.
         assertThat(fog.context(mapId).tokenVisible(TokenType.NPC, true, 420, 210)).isFalse();
 
@@ -167,7 +168,7 @@ class FogRecalculationTests {
 
         assertThat(fog.context(mapId).tokenVisible(TokenType.NPC, true, 420, 210)).isTrue();
         sql.clear();
-        snapshots.snapshot(gm, sessionId);
+        board(snapshots, gm, sessionId);
         assertThat(sql.statements()).noneMatch(statement -> statement.contains(" token "));
     }
 

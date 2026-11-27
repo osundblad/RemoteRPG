@@ -57,6 +57,7 @@ import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /**
  * What the board's commands refuse, and why: commands missing what they act on, values out of range, and the most
@@ -207,7 +208,7 @@ class BoardCommandLimitsTests {
 
             refused(() -> wallCommands.addWalls(gm, sessionId, mapId, new AddWallsCommand(chain, WallKind.WALL, null)),
                     "Wall is required");
-            assertThat(snapshots.snapshot(gm, sessionId).maps().getFirst().walls()).isEmpty();
+            assertThat(board(snapshots, gm, sessionId).maps().getFirst().walls()).isEmpty();
         }
 
         @Test

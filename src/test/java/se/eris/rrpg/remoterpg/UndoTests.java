@@ -74,6 +74,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /**
  * Undo: what is deleted with an undo id is kept, and its deleter puts it back as it was, with its own ids; drawings
@@ -136,7 +137,7 @@ class UndoTests {
     }
 
     private MapBoardDto map() {
-        return snapshots.snapshot(gm, sessionId).maps().stream().filter(m -> m.id().equals(mapId)).findFirst()
+        return board(snapshots, gm, sessionId).maps().stream().filter(m -> m.id().equals(mapId)).findFirst()
                 .orElseThrow();
     }
 
@@ -181,7 +182,7 @@ class UndoTests {
 
         @Test
         void putsBackAPlayersOwnPcForThemButNotForAnybodyElse() {
-            boardSettings.updateSettings(gm, sessionId, Dtos.sessionSettings(false, true, false));
+            boardSettings.updateSettings(gm, sessionId, Dtos.settings(false, true, false));
             UUID pc = tokenCommands.addToken(player, sessionId, mapId, Dtos.addToken(TokenType.PC, "Pip", null, 10, 10,
                     "#ff0000", null, null)).token().id();
             UUID undoId = UUID.randomUUID();
@@ -219,7 +220,7 @@ class UndoTests {
     class Later {
 
         private CampaignStateDto state(int index) {
-            return snapshots.snapshot(gm, sessionId).states().get(index);
+            return board(snapshots, gm, sessionId).states().get(index);
         }
 
         private void setState(UUID token, CampaignStateDto state) {
@@ -237,7 +238,7 @@ class UndoTests {
             setState(orc, prone);
             UUID undoId = UUID.randomUUID();
             tokenCommands.removeToken(gm, sessionId, mapId, new RemoveTokenCommand(orc, undoId));
-            List<CampaignStateDto> states = snapshots.snapshot(gm, sessionId).states();
+            List<CampaignStateDto> states = board(snapshots, gm, sessionId).states();
             campaignStates.update(gm, sessionId, new UpdateCampaignStatesRequest(states.subList(1, states.size())));
 
             restore(gm, undoId);
@@ -263,7 +264,7 @@ class UndoTests {
 
         @Test
         void putsBackASheetWithoutTheStatsAndTheHitLocationTableTheCampaignNoLongerHas() {
-            HitLocationTableDto humanoid = Dtos.defaultTable(snapshots.snapshot(gm, sessionId).hitPoints());
+            HitLocationTableDto humanoid = Dtos.defaultTable(board(snapshots, gm, sessionId).hitPoints());
             HitLocationTableDto beast = new HitLocationTableDto(null, "Beast", 6, List.of(
                     new HitLocationDto(null, "Hind legs", 1, 3, null, 1), new HitLocationDto(null, "Head", 4, 6, null, 2)),
                     new HitLocationDto.Box(0, 0, 1, 1));
@@ -274,9 +275,9 @@ class UndoTests {
             assertThat(characterSheets.get(gm, sessionId, wolf).locations()).hasSize(1);
             UUID undoId = UUID.randomUUID();
             tokenCommands.removeToken(gm, sessionId, mapId, new RemoveTokenCommand(wolf, undoId));
-            List<CampaignStatDto> stats = snapshots.snapshot(gm, sessionId).stats();
+            List<CampaignStatDto> stats = board(snapshots, gm, sessionId).stats();
             campaignStats.update(gm, sessionId, Dtos.updateCampaignStats(
-                    stats.stream().filter(s -> !s.abbreviation().equals("STR")).toList(), null, null, null));
+                    stats.stream().filter(s -> !s.abbreviation().equals("STR")).toList(), null, null, null), null);
             hitLocations.update(gm, sessionId, Dtos.hitPoints(true, true, true, List.of(humanoid), false, false));
 
             restore(gm, undoId);
@@ -334,7 +335,7 @@ class UndoTests {
 
         @Test
         void aPlayerCannotHaveMoreTokensThanTheirLimitByUndoing() {
-            boardSettings.updateSettings(gm, sessionId, Dtos.sessionSettings(false, true, false));
+            boardSettings.updateSettings(gm, sessionId, Dtos.settings(false, true, false));
             UUID undoId = UUID.randomUUID();
             for (int i = 0; i < BoardValidation.MAX_TOKENS_PER_PLAYER; i++) {
                 tokenCommands.removeToken(player, sessionId, mapId, new RemoveTokenCommand(addPc("Old " + i), undoId));
@@ -356,17 +357,17 @@ class UndoTests {
 
         @Test
         void aPlayerCannotPutBackTokensOnceTheGmNoLongerLetsPlayersAddThem() {
-            boardSettings.updateSettings(gm, sessionId, Dtos.sessionSettings(false, true, false));
+            boardSettings.updateSettings(gm, sessionId, Dtos.settings(false, true, false));
             UUID pc = addPc("Pip");
             UUID undoId = UUID.randomUUID();
             tokenCommands.removeToken(player, sessionId, mapId, new RemoveTokenCommand(pc, undoId));
-            boardSettings.updateSettings(gm, sessionId, Dtos.sessionSettings(false, false, false));
+            boardSettings.updateSettings(gm, sessionId, Dtos.settings(false, false, false));
 
             assertThatThrownBy(() -> restore(player, undoId))
                     .isInstanceOf(ResponseStatusException.class).hasMessageContaining("not allowed players to add");
             assertThat(map().tokens()).isEmpty();
 
-            boardSettings.updateSettings(gm, sessionId, Dtos.sessionSettings(false, true, false));
+            boardSettings.updateSettings(gm, sessionId, Dtos.settings(false, true, false));
             restore(player, undoId);
             assertThat(map().tokens()).extracting(TokenDto::id).containsExactly(pc);
         }
@@ -374,7 +375,7 @@ class UndoTests {
         /** Draw, clear with an undo, draw again, put back, and again: the drawings would grow without end. */
         @Test
         void aPlayerCannotDrawMoreThanTheirLimitByClearingAndUndoing() {
-            boardSettings.updateSettings(gm, sessionId, Dtos.sessionSettings(false, false, true));
+            boardSettings.updateSettings(gm, sessionId, Dtos.settings(false, false, true));
             for (int i = 0; i < BoardValidation.MAX_PLAYER_STROKES_PER_MAP; i++) {
                 drawingCommands.addStroke(player, sessionId, mapId, Dtos.addStroke("#000000", 2, List.of(0.0, (double) i, 10.0, (double) i)));
             }
@@ -493,7 +494,7 @@ class UndoTests {
 
         @Test
         void keepsPlayersFromErasingTheGmsDrawingsAsBefore() {
-            boardSettings.updateSettings(gm, sessionId, Dtos.sessionSettings(false, false, true));
+            boardSettings.updateSettings(gm, sessionId, Dtos.settings(false, false, true));
             UUID gms = drawingCommands.addStroke(gm, sessionId, mapId,
                     Dtos.addStroke("#000000", 2, List.of(0.0, 0.0, 10.0, 10.0))).stroke().id();
             assertThatThrownBy(() -> drawingCommands.eraseStroke(player, sessionId, mapId,

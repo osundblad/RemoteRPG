@@ -55,7 +55,7 @@ class UsersTests {
     void aNewUserWaitsForApproval() {
         Account account = account("new@example.com");
 
-        assertThat(users.signedIn(account)).isEqualTo(ServerRole.PENDING);
+        assertThat(users.signedIn(account, null)).isEqualTo(ServerRole.PENDING);
         assertThat(stored(account).getStatus()).isEqualTo(UserStatus.PENDING);
         assertThat(users.roleOf(account).canHost()).isFalse();
     }
@@ -64,7 +64,7 @@ class UsersTests {
     void aSuperadminFromTheConfigurationIsApprovedAtOnce() {
         Account boss = Account.google(UUID.randomUUID().toString(), "boss@EXAMPLE.com ", true, "Boss");
 
-        assertThat(users.signedIn(boss)).isEqualTo(ServerRole.SUPERADMIN);
+        assertThat(users.signedIn(boss, null)).isEqualTo(ServerRole.SUPERADMIN);
         assertThat(stored(boss).getStatus()).isEqualTo(UserStatus.APPROVED);
         assertThat(stored(boss).getEmail()).isEqualTo("boss@example.com");
     }
@@ -73,13 +73,13 @@ class UsersTests {
     void aSuperadminsEmailCountsOnlyWhenGoogleHasVerifiedIt() {
         Account claimed = Account.google(UUID.randomUUID().toString(), "boss@example.com", false, "Not boss");
 
-        assertThat(users.signedIn(claimed)).isEqualTo(ServerRole.PENDING);
+        assertThat(users.signedIn(claimed, null)).isEqualTo(ServerRole.PENDING);
     }
 
     @Test
     void aSuperadminCannotBeBlockedThroughTheDatabase() {
         Account boss = account("other.boss@example.com");
-        users.signedIn(boss);
+        users.signedIn(boss, null);
         AppUser user = stored(boss);
         user.setStatus(UserStatus.BLOCKED);
         repository.save(user);
@@ -90,7 +90,7 @@ class UsersTests {
     @Test
     void approvingBlockingAndMakingAdminTakeEffectAtOnce() {
         Account account = account("player@example.com");
-        users.signedIn(account);
+        users.signedIn(account, null);
 
         AppUser user = stored(account);
         user.setStatus(UserStatus.APPROVED);
@@ -106,32 +106,32 @@ class UsersTests {
         repository.save(user);
         assertThat(users.roleOf(account)).isEqualTo(ServerRole.BLOCKED);
         // Signing in again does not unblock.
-        assertThat(users.signedIn(account)).isEqualTo(ServerRole.BLOCKED);
+        assertThat(users.signedIn(account, null)).isEqualTo(ServerRole.BLOCKED);
     }
 
     @Test
     void aUserIsKnownByTheirAccount_evenWhenTheirEmailChanges() {
         Account before = account("old@example.com");
-        users.signedIn(before);
+        users.signedIn(before, null);
         AppUser user = stored(before);
         user.setStatus(UserStatus.APPROVED);
         repository.save(user);
 
         Account after = Account.google(before.subject(), "new.address@example.com", true, "Renamed");
-        assertThat(users.signedIn(after)).isEqualTo(ServerRole.USER);
+        assertThat(users.signedIn(after, null)).isEqualTo(ServerRole.USER);
         assertThat(stored(after).getEmail()).isEqualTo("new.address@example.com");
         assertThat(stored(after).getName()).isEqualTo("Renamed");
     }
 
     @Test
     void theFirstSuperadminIsGivenTheCampaignsFromBeforeUserAccounts() {
-        SessionInfo old = sessions.create(new CreateSessionRequest("From before accounts", "GM"));
+        SessionInfo old = sessions.create(new CreateSessionRequest("From before accounts", "GM"), null);
         Account second = account("other.boss@example.com");
-        users.signedIn(second);
+        users.signedIn(second, null);
         assertThat(campaigns.findById(old.sessionId()).orElseThrow().getOwnerUserId()).isNull();
 
         Account first = account("boss@example.com");
-        users.signedIn(first);
+        users.signedIn(first, null);
 
         assertThat(campaigns.findById(old.sessionId()).orElseThrow().getOwnerUserId()).isEqualTo(stored(first).getId());
     }
@@ -139,7 +139,7 @@ class UsersTests {
     @Test
     void aBlockedUserHasNoUser() {
         Account account = account("blocked@example.com");
-        users.signedIn(account);
+        users.signedIn(account, null);
         AppUser user = stored(account);
         assertThat(users.userOf(account)).map(AppUser::getId).contains(user.getId());
         user.setStatus(UserStatus.BLOCKED);
@@ -151,7 +151,7 @@ class UsersTests {
     @Test
     void aBlockedUserIsBlocked_butNeverASuperadmin() {
         Account account = account("to-block@example.com");
-        users.signedIn(account);
+        users.signedIn(account, null);
         AppUser user = stored(account);
         assertThat(users.isBlocked(user.getId())).isFalse();
         user.setStatus(UserStatus.BLOCKED);
@@ -159,7 +159,7 @@ class UsersTests {
         assertThat(users.isBlocked(user.getId())).isTrue();
 
         Account boss = account("boss@example.com");
-        users.signedIn(boss);
+        users.signedIn(boss, null);
         AppUser bossUser = stored(boss);
         bossUser.setStatus(UserStatus.BLOCKED);
         repository.save(bossUser);

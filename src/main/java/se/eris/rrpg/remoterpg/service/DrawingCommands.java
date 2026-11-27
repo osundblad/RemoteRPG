@@ -58,10 +58,8 @@ public class DrawingCommands {
         boolean playerDrawn = !actor.isGm() || cmd.drawnAsPlayer();
         room.requireStrokeRoom(mapId, 1, playerDrawn ? 1 : 0);
         Stroke draft = new Stroke(sessionId, mapId, cmd.color(), cmd.width(), PointValues.stored(points), playerDrawn);
+        requireNewId(strokes, cmd.id(), "A drawing with that id exists");
         if (cmd.id() != null) {
-            if (strokes.existsById(cmd.id())) {
-                throw Errors.badRequest("A drawing with that id exists");
-            }
             draft.setId(cmd.id());
         }
         draft.setAuthorParticipantId(actor.participantId());
@@ -117,11 +115,7 @@ public class DrawingCommands {
                 morePlayers += stroke.playerDrawn() ? pieces.size() - 1 : 0;
             }
         }
-        if (more > 0 && strokes.countByMapId(mapId) + more > MAX_STROKES_PER_MAP
-                || morePlayers > 0
-                && strokes.countByMapIdAndPlayerDrawnTrue(mapId) + morePlayers > MAX_PLAYER_STROKES_PER_MAP) {
-            throw Errors.badRequest("Erasing that would leave too many pieces; erase whole drawings instead");
-        }
+        room.requireStrokeRoomToErase(mapId, more, morePlayers);
         UndoStash.Deleted undoable = undo.entry(cmd.undoId(), sessionId, mapId, actor.participantId());
         List<BoardEvent> events = new ArrayList<>();
         left.forEach((id, pieces) -> events.add(replace(strokes.findById(id).orElseThrow(), pieces, undoable)));
@@ -149,12 +143,7 @@ public class DrawingCommands {
         return BoardEvent.strokeSplit(stroke.getMapId(), stroke.getId(), rest);
     }
 
-    /** GM only: removes every drawing, the GM's and the players'. */
-    public BoardEvent clearStrokes(ParticipantPrincipal actor, UUID sessionId, UUID mapId) {
-        return clearStrokes(actor, sessionId, mapId, null);
-    }
-
-    /** As {@link #clearStrokes(ParticipantPrincipal, UUID, UUID)}, keeping the drawings under {@code undoId}. */
+    /** GM only: removes every drawing, the GM's and the players', keeping them under {@code undoId} (null: not). */
     public BoardEvent clearStrokes(ParticipantPrincipal actor, UUID sessionId, UUID mapId, UUID undoId) {
         access.gmMap(actor, sessionId, mapId);
         List<Stroke> all = strokes.findByMapIdOrderByCreatedAt(mapId);
@@ -163,12 +152,10 @@ public class DrawingCommands {
         return BoardEvent.strokesCleared(mapId);
     }
 
-    /** The GM, and players when they may draw: removes all drawings made by players, and nothing else. */
-    public BoardEvent clearPlayerStrokes(ParticipantPrincipal actor, UUID sessionId, UUID mapId) {
-        return clearPlayerStrokes(actor, sessionId, mapId, null);
-    }
-
-    /** As {@link #clearPlayerStrokes(ParticipantPrincipal, UUID, UUID)}, keeping the drawings under {@code undoId}. */
+    /**
+     * The GM, and players when they may draw: removes all drawings made by players, and nothing else, keeping them
+     * under {@code undoId} (null: not).
+     */
     public BoardEvent clearPlayerStrokes(ParticipantPrincipal actor, UUID sessionId, UUID mapId, UUID undoId) {
         access.requireMayDraw(actor, sessionId, mapId);
         List<Stroke> players = strokes.findByMapIdOrderByCreatedAt(mapId).stream()
@@ -179,12 +166,10 @@ public class DrawingCommands {
         return BoardEvent.playerStrokesCleared(mapId);
     }
 
-    /** Anybody who may draw: removes the drawings they made themselves on the map, one erase event each. */
-    public List<BoardEvent> clearMyStrokes(ParticipantPrincipal actor, UUID sessionId, UUID mapId) {
-        return clearMyStrokes(actor, sessionId, mapId, null);
-    }
-
-    /** As {@link #clearMyStrokes(ParticipantPrincipal, UUID, UUID)}, keeping the drawings under {@code undoId}. */
+    /**
+     * Anybody who may draw: removes the drawings they made themselves on the map, one erase event each, keeping them
+     * under {@code undoId} (null: not).
+     */
     public List<BoardEvent> clearMyStrokes(ParticipantPrincipal actor, UUID sessionId, UUID mapId, UUID undoId) {
         access.requireMayDraw(actor, sessionId, mapId);
         List<Stroke> mine = strokes.findByMapIdAndAuthorParticipantId(mapId, actor.participantId());

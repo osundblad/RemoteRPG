@@ -23,6 +23,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /** New NPCs are the GM's secret until revealed; PCs are always known to the players. */
 @ApplicationTest
@@ -67,7 +68,7 @@ class NpcRevealTests {
     }
 
     private List<UUID> tokenIdsSeenBy(ParticipantPrincipal who) {
-        return snapshots.snapshot(who, sessionId).maps().getFirst().tokens().stream().map(TokenDto::id).toList();
+        return board(snapshots, who, sessionId).maps().getFirst().tokens().stream().map(TokenDto::id).toList();
     }
 
     @Test
@@ -88,7 +89,7 @@ class NpcRevealTests {
 
     @Test
     void onlyTheGmRevealsAndOnlyNpcs() {
-        boardSettings.updateSettings(gm, sessionId, Dtos.sessionSettings(true, true, true));
+        boardSettings.updateSettings(gm, sessionId, Dtos.settings(true, true, true));
         assertThatThrownBy(() -> tokenCommands.setTokenRevealed(player, sessionId, mapId, new RevealTokenCommand(npc, true)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
         assertThatThrownBy(() -> tokenCommands.setTokenRevealed(gm, sessionId, mapId, new RevealTokenCommand(pc, false)))

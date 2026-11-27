@@ -189,9 +189,6 @@ public class TokenCommands {
 
     public BoardEvent moveToken(ParticipantPrincipal actor, UUID sessionId, UUID mapId, MoveTokenCommand cmd) {
         access.mapFor(actor, sessionId, mapId);
-        if (cmd.tokenId() == null) {
-            throw Errors.badRequest("Token id is required");
-        }
         requireCoordinate(cmd.x());
         requireCoordinate(cmd.y());
         requireRotation(cmd.rotation());
@@ -239,9 +236,6 @@ public class TokenCommands {
     public List<BoardEvent> assignOwner(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
                                         AssignOwnerCommand cmd) {
         access.gmMap(actor, sessionId, mapId);
-        if (cmd.tokenId() == null) {
-            throw Errors.badRequest("Token id is required");
-        }
         Token token = token(mapId, cmd.tokenId());
         if (token.getType() != TokenType.PC) {
             throw Errors.badRequest("Only PC tokens can be controlled by a player");
@@ -266,9 +260,6 @@ public class TokenCommands {
      */
     public BoardEvent updateToken(ParticipantPrincipal actor, UUID sessionId, UUID mapId, UpdateTokenCommand cmd) {
         access.mapFor(actor, sessionId, mapId);
-        if (cmd.tokenId() == null) {
-            throw Errors.badRequest("Token id is required");
-        }
         Token token = token(mapId, cmd.tokenId());
         if (!actor.isGm() && !BoardAccess.controls(actor, token)) {
             throw Errors.forbidden("You can only edit your own token");
@@ -285,9 +276,6 @@ public class TokenCommands {
     /** The GM may remove any token; a player only one they own, and only while players may add tokens. */
     public BoardEvent removeToken(ParticipantPrincipal actor, UUID sessionId, UUID mapId, RemoveTokenCommand cmd) {
         access.mapFor(actor, sessionId, mapId);
-        if (cmd.tokenId() == null) {
-            throw Errors.badRequest("Token id is required");
-        }
         Token token = token(mapId, cmd.tokenId());
         if (!actor.isGm()) {
             if (!access.playersAddTokens(sessionId) || !BoardAccess.controls(actor, token)) {
@@ -316,9 +304,6 @@ public class TokenCommands {
     /** GM only: reveals an NPC to the players, or hides it from them again. PCs are always known to the players. */
     public BoardEvent setTokenRevealed(ParticipantPrincipal actor, UUID sessionId, UUID mapId, RevealTokenCommand cmd) {
         access.gmMap(actor, sessionId, mapId);
-        if (cmd.tokenId() == null) {
-            throw Errors.badRequest("Token id is required");
-        }
         Token token = token(mapId, cmd.tokenId());
         if (token.getType() != TokenType.NPC) {
             throw Errors.badRequest("Only NPC tokens can be hidden from the players");
@@ -329,9 +314,6 @@ public class TokenCommands {
 
     public BoardEvent setVision(ParticipantPrincipal actor, UUID sessionId, UUID mapId, SetVisionCommand cmd) {
         access.gmMap(actor, sessionId, mapId);
-        if (cmd.tokenId() == null) {
-            throw Errors.badRequest("Token id is required");
-        }
         int visionRadius = visionRadius(cmd.visionRadius());
         Token token = token(mapId, cmd.tokenId());
         token.setVisionRadius(visionRadius);
@@ -346,9 +328,6 @@ public class TokenCommands {
     /** The light a token carries: for the GM, and for a player who may move it. */
     public BoardEvent setLight(ParticipantPrincipal actor, UUID sessionId, UUID mapId, SetTokenLightCommand cmd) {
         access.mapFor(actor, sessionId, mapId);
-        if (cmd.tokenId() == null) {
-            throw Errors.badRequest("Token id is required");
-        }
         Token token = token(mapId, cmd.tokenId());
         if (!actor.isGm() && !access.mayMove(actor, sessionId, token)) {
             throw Errors.forbidden("You may not light this token");
@@ -359,8 +338,11 @@ public class TokenCommands {
         return BoardEvent.tokenUpdated(mapId, tokenCache.dto(saved));
     }
 
-    /** The token on the map; 404 when there is none. */
+    /** The token on the map; 400 without an id, 404 when there is none. */
     private Token token(UUID mapId, UUID tokenId) {
+        if (tokenId == null) {
+            throw Errors.badRequest("Token id is required");
+        }
         return tokens.findByIdAndMapId(tokenId, mapId).orElseThrow(() -> Errors.notFound("Token not found"));
     }
 }

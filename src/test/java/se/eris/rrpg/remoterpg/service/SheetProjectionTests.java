@@ -29,7 +29,7 @@ import static org.mockito.Mockito.when;
 class SheetProjectionTests {
 
     private final TokenRepository tokens = mock(TokenRepository.class);
-    private final GeneratorService generator = mock(GeneratorService.class);
+    private final GeneratorRolls generator = mock(GeneratorRolls.class);
     private final SheetProjection projection = new SheetProjection(tokens, generator, mock(TokenCache.class));
 
     /**

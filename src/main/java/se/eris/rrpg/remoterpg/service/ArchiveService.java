@@ -140,7 +140,7 @@ public class ArchiveService {
     /** The name of the campaign about to be exported, for a caller who has checked who may export it. */
     @Transactional(readOnly = true)
     public String exportName(UUID sessionId) {
-        return session(sessionId).getName();
+        return sessions.require(sessionId).getName();
     }
 
     /** A file name for the archive of a campaign called {@code name}. */
@@ -186,7 +186,7 @@ public class ArchiveService {
     /** Writes the campaign's archive to {@code out}, which is left open, for a caller who has checked who may. */
     @Transactional(readOnly = true)
     public void export(UUID sessionId, OutputStream out) throws IOException {
-        GameSession session = session(sessionId);
+        GameSession session = sessions.require(sessionId);
         List<ImageEntry> imageEntries = images.describeBySessionId(sessionId).stream()
                 .map(MapArchive::imageEntry)
                 .toList();
@@ -386,8 +386,4 @@ public class ArchiveService {
     }
 
     // ---- helpers ----
-
-    private GameSession session(UUID sessionId) {
-        return sessions.findById(sessionId).orElseThrow(() -> Errors.notFound("Session not found"));
-    }
 }

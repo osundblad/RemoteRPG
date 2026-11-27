@@ -56,10 +56,10 @@ class SignInMethodsTests {
     void discordWithTheSameVerifiedEmailIsTheSameUser() {
         String email = unique("both");
         Account viaGoogle = google(email);
-        users.signedIn(viaGoogle);
+        users.signedIn(viaGoogle, null);
 
         Account viaDiscord = discord(email.toUpperCase(), true);
-        users.signedIn(viaDiscord);
+        users.signedIn(viaDiscord, null);
 
         assertThat(userOf(viaDiscord).getId()).isEqualTo(userOf(viaGoogle).getId());
         assertThat(identities.findByUserIdIn(List.of(userOf(viaGoogle).getId()))).hasSize(2);
@@ -69,10 +69,10 @@ class SignInMethodsTests {
     void anUnverifiedEmailNeverJoinsSomeoneElse() {
         String email = unique("victim");
         Account viaGoogle = google(email);
-        users.signedIn(viaGoogle);
+        users.signedIn(viaGoogle, null);
 
         Account impostor = discord(email, false);
-        users.signedIn(impostor);
+        users.signedIn(impostor, null);
 
         assertThat(userOf(impostor).getId()).isNotEqualTo(userOf(viaGoogle).getId());
         assertThat(userOf(impostor).getEmail()).isNull();
@@ -81,12 +81,12 @@ class SignInMethodsTests {
     @Test
     void telegramIsANewPendingUserWithNoEmail_unlessSomeoneIsSignedInOnTheBrowser() {
         Account alone = telegram("Ann Andersson");
-        assertThat(users.signedIn(alone)).isEqualTo(ServerRole.PENDING);
+        assertThat(users.signedIn(alone, null)).isEqualTo(ServerRole.PENDING);
         assertThat(userOf(alone).getEmail()).isNull();
         assertThat(userOf(alone).getName()).isEqualTo("Ann Andersson");
 
         Account viaGoogle = google(unique("linker"));
-        users.signedIn(viaGoogle);
+        users.signedIn(viaGoogle, null);
         Account added = telegram("Linker");
         users.signedIn(added, userOf(viaGoogle).getId());
         assertThat(userOf(added).getId()).isEqualTo(userOf(viaGoogle).getId());
@@ -95,35 +95,35 @@ class SignInMethodsTests {
     @Test
     void aSuperadminIsOneWhicheverWayTheySignIn() {
         Account viaDiscord = discord("Chief@Example.com", true);
-        assertThat(users.signedIn(viaDiscord)).isEqualTo(ServerRole.SUPERADMIN);
+        assertThat(users.signedIn(viaDiscord, null)).isEqualTo(ServerRole.SUPERADMIN);
 
         Account viaTelegram = telegram("Chief");
         users.signedIn(viaTelegram, userOf(viaDiscord).getId());
         assertThat(users.roleOf(viaTelegram)).isEqualTo(ServerRole.SUPERADMIN);
 
         // An unverified claim to the address is nothing.
-        assertThat(users.signedIn(discord("chief@example.com", false))).isEqualTo(ServerRole.PENDING);
+        assertThat(users.signedIn(discord("chief@example.com", false), null)).isEqualTo(ServerRole.PENDING);
     }
 
     @Test
     void aBlockedUserIsBlockedWhicheverWayTheySignIn() {
         String email = unique("blocked");
         Account viaGoogle = google(email);
-        users.signedIn(viaGoogle);
+        users.signedIn(viaGoogle, null);
         AppUser user = userOf(viaGoogle);
         user.setStatus(UserStatus.BLOCKED);
         repository.save(user);
 
-        assertThat(users.signedIn(discord(email, true))).isEqualTo(ServerRole.BLOCKED);
+        assertThat(users.signedIn(discord(email, true), null)).isEqualTo(ServerRole.BLOCKED);
     }
 
     @Test
     void theUsersPageShowsHowEachSignsIn() {
         Account viaGoogle = google(unique("shown"));
-        users.signedIn(viaGoogle);
+        users.signedIn(viaGoogle, null);
         users.signedIn(telegram("Shown"), userOf(viaGoogle).getId());
         Account tgOnly = telegram("Only Telegram");
-        users.signedIn(tgOnly);
+        users.signedIn(tgOnly, null);
 
         var list = users.list(new Users.Actor(ServerRole.SUPERADMIN, null));
         assertThat(list).filteredOn(u -> u.id().equals(userOf(viaGoogle).getId())).singleElement()
@@ -138,7 +138,7 @@ class SignInMethodsTests {
 
     @Test
     void someoneWithoutAnEmailIsNeverFoundByOne() {
-        users.signedIn(telegram("No email"));
+        users.signedIn(telegram("No email"), null);
 
         assertThatThrownBy(() -> users.approvedUserWithEmail(" "))
                 .satisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode())

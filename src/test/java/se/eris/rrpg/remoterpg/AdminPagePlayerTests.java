@@ -55,9 +55,9 @@ class AdminPagePlayerTests {
 
     @BeforeEach
     void setUp() {
-        campaign = sessions.create(new CreateSessionRequest("Players' campaign", "GM"));
+        campaign = sessions.create(new CreateSessionRequest("Players' campaign", "GM"), null);
         gm = new ParticipantPrincipal(campaign.participantId(), campaign.sessionId(), Role.GM);
-        SessionInfo joined = members.join(new JoinSessionRequest(campaign.joinCode(), "Pat", null)).info();
+        SessionInfo joined = members.join(new JoinSessionRequest(campaign.joinCode(), "Pat", null), null).info();
         player = new ParticipantPrincipal(joined.participantId(), campaign.sessionId(), Role.PLAYER);
         image = images.save(new StoredImage(campaign.sessionId(), "cave", ImageType.BACKGROUND, "image/png",
                 new byte[]{1})).getId();
@@ -88,7 +88,7 @@ class AdminPagePlayerTests {
 
     @Test
     void theGameMasterOfAnotherCampaignManagesNothingOfIt() {
-        SessionInfo theirs = sessions.create(new CreateSessionRequest("Someone else's", "Mallory"));
+        SessionInfo theirs = sessions.create(new CreateSessionRequest("Someone else's", "Mallory"), null);
         var otherGm = new ParticipantPrincipal(theirs.participantId(), theirs.sessionId(), Role.GM);
         UUID id = campaign.sessionId();
         MockHttpServletRequest browser = new MockHttpServletRequest();

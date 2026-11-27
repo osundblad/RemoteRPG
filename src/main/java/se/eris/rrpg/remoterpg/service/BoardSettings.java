@@ -29,11 +29,6 @@ public class BoardSettings {
         this.sessions = sessions;
     }
 
-    /** Sets every rule as given; see {@link #updateSettings(ParticipantPrincipal, UUID, SettingsChange)}. */
-    public BoardEvent updateSettings(ParticipantPrincipal actor, UUID sessionId, SessionSettings settings) {
-        return updateSettings(actor, sessionId, SettingsChange.of(settings));
-    }
-
     /**
      * GM only: changes the rules given and keeps the rest as they are now, the campaign locked meanwhile, so changes
      * made at the same time (or one after the other before the first came back to the client) all stay.
@@ -44,8 +39,7 @@ public class BoardSettings {
         if (thickness != null) {
             requireDoorThickness(thickness);
         }
-        GameSession session = sessions.findById(sessionId)
-                .orElseThrow(() -> Errors.notFound("Session not found"));
+        GameSession session = sessions.require(sessionId);
         CampaignRules rules = session.getRules();
         if (change.playersMoveAnyPc() != null) {
             rules = rules.withPlayersMoveAnyPc(change.playersMoveAnyPc());

@@ -29,6 +29,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /** A sweep of the wall part eraser takes out only the stretches it went over. */
 @ApplicationTest
@@ -64,7 +65,7 @@ class WallPartsEraseTests {
     }
 
     private List<WallDto> walls() {
-        return snapshots.snapshot(gm, sessionId).maps().getFirst().walls();
+        return board(snapshots, gm, sessionId).maps().getFirst().walls();
     }
 
     private List<BoardEvent> erase(ParticipantPrincipal actor, Part... parts) {

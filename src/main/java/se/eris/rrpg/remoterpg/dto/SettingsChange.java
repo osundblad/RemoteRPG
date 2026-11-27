@@ -9,10 +9,4 @@ import se.eris.rrpg.remoterpg.domain.TokenSnap;
  */
 public record SettingsChange(Boolean playersMoveAnyPc, Boolean playersAddTokens, Boolean playersDraw,
                              Integer doorThickness, TokenSnap tokenSnap) {
-
-    /** All the rules, as a complete change. */
-    public static SettingsChange of(SessionSettings settings) {
-        return new SettingsChange(settings.playersMoveAnyPc(), settings.playersAddTokens(), settings.playersDraw(),
-                settings.doorThickness(), settings.tokenSnap());
-    }
 }
