@@ -35,9 +35,7 @@ final class FloorValues {
         String checkedPoints = points(points);
         within(tileSquares, MIN_TILE_SQUARES, MAX_TILE_SQUARES, "A repeat of the texture");
         within(softEdge, 0, MAX_SOFT_EDGE, "A soft edge");
-        if (!Double.isFinite(rotation)) {
-            throw Errors.badRequest("Rotation out of range");
-        }
+        BoardValidation.requireRotation(rotation);
         BoardValidation.requireCoordinate(offsetX);
         BoardValidation.requireCoordinate(offsetY);
         double checkedOpacity = BoardValidation.opacity(opacity);

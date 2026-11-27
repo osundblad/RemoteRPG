@@ -88,8 +88,7 @@ public class MapFileService {
 
     /** A file name for a map called {@code name}. */
     public static String fileName(String name) {
-        String safe = name.replaceAll("[^\\p{L}\\p{N} _-]+", "_").strip();
-        return (safe.isEmpty() ? "map" : safe) + ".rrpgmap.zip";
+        return Zips.fileName(name, "map", ".rrpgmap.zip");
     }
 
     /** GM only: writes the map's file to {@code out}, which is left open, with its NPCs and PCs as asked for. */
@@ -159,7 +158,6 @@ public class MapFileService {
         Map<UUID, UUID> imageIds = archive.importImages(sessionId, ArchiveFile.listOf(read.images()), file, true);
         Map<UUID, String> descriptions = new LinkedHashMap<>();
         UUID mapId = archive.importMap(sessionId, sortOrder, entry, imageIds, new HashMap<>(), descriptions, known);
-        tokens.flush();
         descriptions.forEach((characterId, description) ->
                 characterSheets.describe(sessionId, characterId, description));
         fog.autoRecalculate(mapId);

@@ -118,11 +118,11 @@ public class CampaignStore {
         if (id == null) {
             return null;
         }
-        UUID known = index.get(kind == Kinds.FOG_STATE ? Kinds.GAME_MAP : kind).get(id);
+        Kind<?> owner = Kinds.idKind(kind);
+        UUID known = index.get(owner).get(id);
         if (known != null) {
             return known;
         }
-        Kind<?> owner = kind == Kinds.FOG_STATE ? Kinds.GAME_MAP : kind;
         String column = owner.campaignColumn();
         List<UUID> found = jdbc.queryForList("select " + column + " from " + owner.table().name() + " where "
                 + owner.table().keys().getFirst() + " = ?", UUID.class, id);

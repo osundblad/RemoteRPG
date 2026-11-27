@@ -48,19 +48,9 @@ public record Kind<E>(String name, Class<E> type, RowTable<?> table, List<RowTab
         return (UUID) value(stored.row(), groupColumn);
     }
 
-    /** The thing's campaign; null for a kind without a campaign column (the fog). */
-    public UUID campaign(Stored stored) {
-        return campaignColumn == null ? null : (UUID) value(stored.row(), campaignColumn);
-    }
-
     @SuppressWarnings({"unchecked", "rawtypes"})
     private Object value(Record row, String column) {
         return ((RowTable) table).value(row, column);
-    }
-
-    /** Whether the kind is grouped by map rather than by campaign. */
-    public boolean byMap() {
-        return "map_id".equals(groupColumn);
     }
 
     /** Whether {@link #scopeOf} gives a map rather than a campaign (the fog's, which has no campaign column). */

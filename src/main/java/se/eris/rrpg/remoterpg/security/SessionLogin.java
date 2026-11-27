@@ -7,9 +7,9 @@ import org.springframework.stereotype.Component;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -38,7 +38,7 @@ public class SessionLogin {
             logins.remove(principal.participantId());
             logins.put(principal.participantId(), principal);
             while (logins.size() > MAX_LOGINS) {
-                logins.remove(logins.keySet().iterator().next());
+                logins.pollFirstEntry();
             }
             session.setAttribute(ATTRIBUTE, logins);
         }
@@ -67,9 +67,7 @@ public class SessionLogin {
         if (session == null) {
             return List.of();
         }
-        List<ParticipantPrincipal> all = new ArrayList<>(stored(session).values());
-        Collections.reverse(all);
-        return all;
+        return new ArrayList<>(stored(session).sequencedValues().reversed());
     }
 
     /** The login the request names, or the latest when it names none; empty when it names one the browser lacks. */
@@ -84,7 +82,7 @@ public class SessionLogin {
             named = queryParameter(request.getQueryString());
         }
         if (named == null || named.isBlank()) {
-            return logins.values().stream().reduce((first, second) -> second);
+            return Optional.ofNullable(logins.lastEntry()).map(Map.Entry::getValue);
         }
         try {
             return Optional.ofNullable(logins.get(UUID.fromString(named.trim())));

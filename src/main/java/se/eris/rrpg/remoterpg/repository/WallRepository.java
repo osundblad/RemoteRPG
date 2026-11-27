@@ -24,10 +24,6 @@ public class WallRepository extends PlayRepository<Wall> {
         return onMap(mapId, MADE);
     }
 
-    public List<Wall> findBySessionId(UUID sessionId) {
-        return inCampaign(sessionId, MADE);
-    }
-
     public Optional<Wall> findByIdAndMapId(UUID id, UUID mapId) {
         return onMap(id, mapId, Wall::getMapId);
     }

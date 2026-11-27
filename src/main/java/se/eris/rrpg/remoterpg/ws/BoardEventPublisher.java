@@ -12,6 +12,7 @@ import se.eris.rrpg.remoterpg.service.FogChanged;
 import se.eris.rrpg.remoterpg.service.FogService;
 
 import java.util.UUID;
+import java.util.function.Consumer;
 
 /**
  * Sends board events on two topics: the game master's topic gets everything, the players' topic only what
@@ -48,6 +49,11 @@ public class BoardEventPublisher {
         if (forPlayers != null) {
             template.convertAndSend(playersTopic(sessionId), forPlayers);
         }
+    }
+
+    /** Publishes each event it is given in the campaign, as {@link #publish}: for {@code events.forEach(...)}. */
+    public Consumer<BoardEvent> to(UUID sessionId) {
+        return event -> publish(sessionId, event);
     }
 
     /** Sends an event only to the game master (e.g. a player's request to follow the GM's view). */

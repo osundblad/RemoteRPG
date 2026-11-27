@@ -7,7 +7,6 @@ import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.domain.TokenState;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.CampaignStateDto;
-import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.dto.UpdateCampaignStatesRequest;
 import se.eris.rrpg.remoterpg.repository.CampaignStateRepository;
 import se.eris.rrpg.remoterpg.repository.GameMapRepository;
@@ -155,7 +154,6 @@ public class CampaignStates {
                     }
                 }
             }
-            tokens.flush();
         }
         states.deleteAllById(removed);
         states.saveAll(saved);

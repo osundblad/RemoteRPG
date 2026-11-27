@@ -8,8 +8,8 @@ import java.time.Duration;
 /**
  * How the play state is kept (see {@link CampaignStore}).
  *
- * @param flushDelay   how long changes of tokens, walls, objects, drawings, notes, sheets and fog wait before they are
- *                     written, so that many become one write; zero writes them once they commit
+ * @param flushDelay   how long changes of tokens, walls, objects, floors, drawings, notes, sheets and fog wait before
+ *                     they are written, so that many become one write; zero writes them once they commit
  * @param campaignIdle how long a campaign nobody uses stays in memory once everything of it is written
  * @param unwrittenDir where what could not be written when the server stopped is saved, as JSON, to be put back by hand
  */

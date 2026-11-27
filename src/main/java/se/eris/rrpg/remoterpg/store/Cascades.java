@@ -12,7 +12,7 @@ import java.util.UUID;
  * What the database's foreign keys do when a row goes, done to the campaign in memory as well, in the same commit: a
  * map's tokens go with it, a token's owner who leaves the campaign is cleared, a state that is deleted leaves the
  * tokens in it. Without this, what is kept would hold what the database dropped, and write it back later. The rules
- * are those of the migrations ({@code CascadesTests} compares them); a campaign that goes takes everything with it,
+ * are those of the migrations ({@code StoreSchemaTests} compares them); a campaign that goes takes everything with it,
  * and a thing's child rows go with the thing, so neither is a rule here.
  */
 final class Cascades {

@@ -93,11 +93,7 @@ public class SubscriptionGuard implements ChannelInterceptor {
 
     /** Whether the connection's campaign login is in the campaign; false without one. */
     private static boolean sentFrom(StompHeaderAccessor accessor, UUID campaign) {
-        try {
-            return Principals.from(accessor.getUser()).sessionId().equals(campaign);
-        } catch (RuntimeException noLogin) {
-            return false;
-        }
+        return Principals.find(accessor.getUser()).map(login -> login.sessionId().equals(campaign)).orElse(false);
     }
 
     /**
@@ -105,10 +101,8 @@ public class SubscriptionGuard implements ChannelInterceptor {
      * connection without a campaign login holds: the handlers and the topics refuse it themselves.
      */
     private boolean holds(StompHeaderAccessor accessor, boolean subscribing) {
-        ParticipantPrincipal login;
-        try {
-            login = Principals.from(accessor.getUser());
-        } catch (RuntimeException noLogin) {
+        ParticipantPrincipal login = Principals.find(accessor.getUser()).orElse(null);
+        if (login == null) {
             return true;
         }
         ConnectionCheck.Verdict verdict = subscribing ? check.now(login) : check.forCommand(login);

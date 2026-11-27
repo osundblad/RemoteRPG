@@ -8,8 +8,8 @@ import se.eris.rrpg.remoterpg.service.Users;
 
 /**
  * Who owns table projects: the user signed in on this browser, if they are approved (see
- * AccessControl.md). {@link CampaignLoginFilter} makes each request the tab's campaign login, so the Google sign-in is
- * read from the HTTP session. Without the Google gate everyone is the one {@value #LOCAL} owner.
+ * AccessControl.md). {@link CampaignLoginFilter} makes each request the tab's campaign login, so the sign-in is read
+ * from the HTTP session. Without the sign-in gate everyone is the one {@value #LOCAL} owner.
  */
 @Component
 public class GeneratorOwner {
@@ -25,7 +25,7 @@ public class GeneratorOwner {
     }
 
     /**
-     * The owner, or null when Google sign-in is required and nobody is signed in, or their user may not own projects
+     * The owner, or null when sign-in is required and nobody is signed in, or their user may not own projects
      * (not approved yet, or blocked).
      */
     public String of(HttpServletRequest request) {

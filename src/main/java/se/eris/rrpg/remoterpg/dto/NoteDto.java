@@ -11,6 +11,11 @@ public record NoteDto(UUID id, String title, String playerText, String gmText, d
                 n.isRevealed());
     }
 
+    /** The same note at another place. */
+    public NoteDto placed(double x, double y) {
+        return new NoteDto(id, title, playerText, gmText, x, y, revealed);
+    }
+
     /** The same note without its GM section, for players (the GM section is never revealed). */
     public NoteDto redacted() {
         return new NoteDto(id, title, playerText, null, x, y, revealed);

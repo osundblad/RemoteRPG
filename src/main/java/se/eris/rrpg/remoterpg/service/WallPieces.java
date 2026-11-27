@@ -74,16 +74,11 @@ final class WallPieces {
         if (from >= to) {
             return;
         }
-        double[] start = pointAt(wall, from);
-        double[] end = pointAt(wall, to);
+        double[] start = wall.pointAt(from);
+        double[] end = wall.pointAt(to);
         if (Math.hypot(end[0] - start[0], end[1] - start[1]) >= MIN_LENGTH) {
             pieces.add(new Segment(start[0], start[1], end[0], end[1]));
         }
-    }
-
-    /** The point {@code t} of the way along {@code wall}. */
-    static double[] pointAt(Segment wall, double t) {
-        return new double[]{wall.x1() + t * (wall.x2() - wall.x1()), wall.y1() + t * (wall.y2() - wall.y1())};
     }
 
     /** Where along {@code wall} (0 at its start, 1 at its end) {@code other} crosses or touches it. */

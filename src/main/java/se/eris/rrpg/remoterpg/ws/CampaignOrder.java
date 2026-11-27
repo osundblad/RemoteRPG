@@ -18,7 +18,7 @@ import java.util.regex.Pattern;
  * <p>
  * The commands sent over the WebSocket take the campaign's turn in {@link CampaignOrderInterceptor}, and the changes made
  * over HTTP in {@code se.eris.rrpg.remoterpg.web.CampaignOrderFilter}. The turns are kept in this server's memory: with
- * more than one server a campaign's players would have to be on the same one (see the review's notes on scaling out).
+ * more than one server a campaign's players would have to be on the same one (see "One instance" in CLAUDE.md).
  */
 @Component
 public class CampaignOrder {

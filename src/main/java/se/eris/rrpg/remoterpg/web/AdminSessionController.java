@@ -148,7 +148,7 @@ public class AdminSessionController {
 
     /** Tells the campaign what changed, and sends a player made GM back in as one. */
     private SessionInfo apply(UUID sessionId, SessionService.OwnerChange change) {
-        change.events().forEach(event -> publisher.publish(sessionId, event));
+        change.events().forEach(publisher.to(sessionId));
         if (change.promoted() != null) {
             sockets.close(change.promoted(), ParticipantSockets.ROLE_CHANGED);
         }
@@ -223,8 +223,8 @@ public class AdminSessionController {
 
     /**
      * Whether the caller may switch to the campaign and download it (see AccessControl.md): a superadmin, or its
-     * owner (the user signed in with Google on this browser). A campaign nobody owns is its own GMs'. Without the
-     * Google sign-in gate every game master may, as nobody signs in.
+     * owner (the user signed in on this browser). A campaign nobody owns is its own GMs'. Without the sign-in gate
+     * every game master may, as nobody signs in.
      */
     private boolean canOpen(Principal principal, Optional<ParticipantPrincipal> login, Optional<UUID> user,
                             UUID sessionId) {
@@ -238,12 +238,8 @@ public class AdminSessionController {
         }
     }
 
-    /** The caller's campaign login; empty for an admin who came here signed in with Google but in no campaign. */
+    /** The caller's campaign login; empty for an admin who came here signed in but in no campaign. */
     private static Optional<ParticipantPrincipal> login(Principal principal) {
-        try {
-            return Optional.of(Principals.from(principal));
-        } catch (ResponseStatusException none) {
-            return Optional.empty();
-        }
+        return Principals.find(principal);
     }
 }

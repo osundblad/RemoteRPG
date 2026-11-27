@@ -84,7 +84,7 @@ public class Authorization {
     /** Requires someone who may create campaigns, e.g. to import one. */
     public void requireHost(Principal principal) {
         if (!host(principal)) {
-            throw forbidden("Only an approved user signed in with Google may do that");
+            throw forbidden("Only an approved signed-in user may do that");
         }
     }
 

@@ -39,6 +39,7 @@ import se.eris.rrpg.remoterpg.security.Principals;
 import se.eris.rrpg.remoterpg.service.CharacterSheets;
 import se.eris.rrpg.remoterpg.service.GeneratorService;
 import se.eris.rrpg.remoterpg.service.SampleTables;
+import se.eris.rrpg.remoterpg.service.Zips;
 import se.eris.rrpg.remoterpg.ws.BoardEventPublisher;
 
 import java.io.IOException;
@@ -258,10 +259,9 @@ public class GeneratorController {
         ParticipantPrincipal actor = Principals.from(principal);
         String owner = owners.of(request);
         String name = generator.projectName(actor, owner, projectId);
-        String safe = name.replaceAll("[^\\p{L}\\p{N} _-]+", "_").strip();
         response.setContentType("application/zip");
         response.setHeader(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
-                .filename((safe.isEmpty() ? "tables" : safe) + ".tables.zip", StandardCharsets.UTF_8)
+                .filename(Zips.fileName(name, "tables", ".tables.zip"), StandardCharsets.UTF_8)
                 .build()
                 .toString());
         generator.download(actor, owner, projectId, response.getOutputStream());

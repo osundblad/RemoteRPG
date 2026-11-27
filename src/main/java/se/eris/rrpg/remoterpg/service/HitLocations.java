@@ -189,12 +189,9 @@ public class HitLocations {
         Set<UUID> removedLocations = existingLocations.values().stream().flatMap(List::stream)
                 .map(HitLocation::getId).filter(id -> !keptLocations.contains(id)).collect(Collectors.toSet());
         locations.deleteAllById(removedLocations);
-        locations.flush(); // a new location may take the number of a removed one
         tables.deleteAllById(existingTables.stream().map(HitLocationTable::getId)
                 .filter(id -> !keptTables.contains(id)).toList());
-        tables.flush();
         tables.saveAll(savedTables);
-        tables.flush();
         locations.saveAll(savedLocations);
 
         Map<UUID, List<HitLocation>> byTable = savedLocations.stream()

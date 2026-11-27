@@ -103,11 +103,7 @@ public class PlayState {
      * there is no such campaign.
      */
     public CampaignRows current(UUID campaignId) {
-        if (campaignId == null) {
-            return null;
-        }
-        UnitOfWork unit = unit();
-        return unit != null ? unit.current(campaignId, null) : store.committed(campaignId);
+        return current(campaignId, null);
     }
 
     /**
@@ -133,7 +129,7 @@ public class PlayState {
      */
     public UUID campaignOf(Kind<?> kind, UUID id) {
         UnitOfWork unit = unit();
-        if (unit != null && unit.holds(kind == Kinds.FOG_STATE ? Kinds.GAME_MAP : kind, id)) {
+        if (unit != null && unit.holds(Kinds.idKind(kind), id)) {
             return unit.campaign();
         }
         return store.campaignOf(kind, id);

@@ -112,7 +112,6 @@ public class CampaignSkills {
         Set<UUID> removed = new HashSet<>(existing.keySet());
         removed.removeAll(kept);
         skills.deleteAllById(removed);
-        skills.flush();
         skills.saveAll(saved);
         List<CharacterSheets.Change> changes = characterSheets.renameSkills(sessionId, renamed);
         GameSession session = sessions.findForUpdate(sessionId).orElseThrow(() -> Errors.notFound("Session not found"));

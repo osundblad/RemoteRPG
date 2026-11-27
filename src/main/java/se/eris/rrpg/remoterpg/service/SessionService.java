@@ -24,7 +24,6 @@ import se.eris.rrpg.remoterpg.dto.Presence;
 import se.eris.rrpg.remoterpg.dto.RejoinKeyResponse;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.fog.FogContext;
-import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.repository.AppUserRepository;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
@@ -169,8 +168,7 @@ public class SessionService {
      * display name. For a caller who has checked that the actor is an admin and the user approved.
      */
     public OwnerChange setOwner(UUID sessionId, UUID ownerUserId) {
-        GameSession session = sessions.findById(sessionId)
-                .orElseThrow(() -> Errors.notFound("Session not found"));
+        GameSession session = session(sessionId);
         Optional<Participant> previous = session.getOwnerUserId() == null ? Optional.empty()
                 : participants.findBySessionIdAndUserId(sessionId, session.getOwnerUserId());
         session.setOwnerUserId(ownerUserId);
@@ -191,8 +189,7 @@ public class SessionService {
      * GMs). They never switch in as another person.
      */
     public OwnerChange ownersGameMaster(UUID sessionId) {
-        GameSession session = sessions.findById(sessionId)
-                .orElseThrow(() -> Errors.notFound("Session not found"));
+        GameSession session = session(sessionId);
         if (session.getOwnerUserId() == null) {
             throw Errors.notFound("The campaign has no owner");
         }
@@ -229,8 +226,7 @@ public class SessionService {
      * who was in it, whose connections the caller closes once it is gone.
      */
     public List<UUID> deleteCampaign(UUID sessionId) {
-        GameSession session = sessions.findById(sessionId)
-                .orElseThrow(() -> Errors.notFound("Session not found"));
+        GameSession session = session(sessionId);
         List<UUID> members = participants.findBySessionIdOrderByCreatedAt(sessionId).stream()
                 .map(Participant::getId).toList();
         images.deleteBySessionId(sessionId); // images predate the foreign-key cascades and have no session FK
@@ -248,8 +244,7 @@ public class SessionService {
      */
     @Transactional(readOnly = true)
     public SessionInfo gameMasterOf(UUID sessionId) {
-        GameSession session = sessions.findById(sessionId)
-                .orElseThrow(() -> Errors.notFound("Session not found"));
+        GameSession session = session(sessionId);
         Participant gm = participants.findBySessionIdOrderByCreatedAt(sessionId).stream()
                 .filter(member -> member.getRole() == Role.GM)
                 .min(Comparator.comparing((Participant member) -> !isOwner(session, member)))
@@ -283,8 +278,7 @@ public class SessionService {
     /** GM: gives the campaign a new name (stripped), for everybody in it. */
     public BoardEvent rename(ParticipantPrincipal actor, UUID sessionId, String name) {
         Authorization.requireGm(actor, sessionId);
-        GameSession session = sessions.findById(sessionId)
-                .orElseThrow(() -> Errors.notFound("Session not found"));
+        GameSession session = session(sessionId);
         session.setName(validName(name));
         return BoardEvent.sessionRenamed(session.getName());
     }
@@ -454,8 +448,7 @@ public class SessionService {
                 throw Errors.forbidden("They have an account, and come back by signing in");
             }
         }
-        GameSession session = sessions.findById(sessionId)
-                .orElseThrow(() -> Errors.notFound("Session not found"));
+        GameSession session = session(sessionId);
         return new RejoinKeyResponse(participant.newRejoinKey(), session.getJoinCode());
     }
 
@@ -466,8 +459,7 @@ public class SessionService {
      */
     public List<BoardEvent> removeParticipant(ParticipantPrincipal actor, UUID sessionId, UUID participantId) {
         Authorization.requireGm(actor, sessionId);
-        GameSession session = sessions.findById(sessionId)
-                .orElseThrow(() -> Errors.notFound("Session not found"));
+        GameSession session = session(sessionId);
         Participant member = participants.findByIdAndSessionId(participantId, sessionId)
                 .orElseThrow(() -> Errors.notFound("Participant not found"));
         if (isOwner(session, member) || member.getId().equals(actor.participantId())) {
@@ -496,8 +488,7 @@ public class SessionService {
      * back in their new role.
      */
     public BoardEvent setRole(ParticipantPrincipal actor, UUID sessionId, UUID participantId, Role role) {
-        GameSession session = sessions.findById(sessionId)
-                .orElseThrow(() -> Errors.notFound("Session not found"));
+        GameSession session = session(sessionId);
         requireOwner(actor, session);
         if (role == null) {
             throw Errors.badRequest("A role is required");
@@ -519,8 +510,7 @@ public class SessionService {
      * broadcast: both participants, as they are now.
      */
     public List<BoardEvent> transferOwnership(ParticipantPrincipal actor, UUID sessionId, UUID participantId) {
-        GameSession session = sessions.findById(sessionId)
-                .orElseThrow(() -> Errors.notFound("Session not found"));
+        GameSession session = session(sessionId);
         requireOwner(actor, session);
         Participant next = participants.findByIdAndSessionId(participantId, sessionId)
                 .orElseThrow(() -> Errors.notFound("Participant not found"));
@@ -548,8 +538,7 @@ public class SessionService {
      */
     public BoardEvent addMember(ParticipantPrincipal actor, UUID sessionId, String email) {
         Authorization.requireGm(actor, sessionId);
-        GameSession session = sessions.findById(sessionId)
-                .orElseThrow(() -> Errors.notFound("Session not found"));
+        GameSession session = session(sessionId);
         String normalized = email == null ? "" : email.trim().toLowerCase(Locale.ROOT);
         if (unknownEmails.exhausted(sessionId)) {
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
@@ -574,8 +563,7 @@ public class SessionService {
     /** GM: a new join code; the old one no longer lets anyone join. Returns the new code. */
     public String newJoinCode(ParticipantPrincipal actor, UUID sessionId) {
         Authorization.requireGm(actor, sessionId);
-        GameSession session = sessions.findById(sessionId)
-                .orElseThrow(() -> Errors.notFound("Session not found"));
+        GameSession session = session(sessionId);
         session.setJoinCode(newJoinCode());
         return session.getJoinCode();
     }
@@ -583,8 +571,7 @@ public class SessionService {
     /** The user who owns the campaign, or null when nobody does. */
     @Transactional(readOnly = true)
     public UUID ownerOf(UUID sessionId) {
-        return sessions.findById(sessionId)
-                .orElseThrow(() -> Errors.notFound("Session not found"))
+        return session(sessionId)
                 .getOwnerUserId();
     }
 
@@ -637,8 +624,7 @@ public class SessionService {
     @Transactional(readOnly = true)
     public BoardSnapshot snapshot(ParticipantPrincipal actor, UUID sessionId, boolean asPlayers, UUID besides) {
         Authorization.requireMember(actor, sessionId);
-        GameSession session = sessions.findById(sessionId)
-                .orElseThrow(() -> Errors.notFound("Session not found"));
+        GameSession session = session(sessionId);
         boolean seesAll = actor.isGm() && !asPlayers;
         // The GM gets every map; players only the revealed ones, and on those only what the fog lets through.
         List<MapBoardDto> boards = maps.findBySessionIdOrderBySortOrder(sessionId).stream()
@@ -783,5 +769,9 @@ public class SessionService {
             code = sb.toString();
         } while (sessions.existsByJoinCode(code));
         return code;
+    }
+
+    private GameSession session(UUID sessionId) {
+        return sessions.findById(sessionId).orElseThrow(() -> Errors.notFound("Session not found"));
     }
 }

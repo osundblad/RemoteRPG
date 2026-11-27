@@ -72,7 +72,7 @@ class SecurityConfig {
         http
                 .authorizeHttpRequests(requests -> {
                     if (gateHosting) {
-                        // Only an approved user signed in with Google may create a game; joining stays open to everyone.
+                        // Only an approved signed-in user may create a game; joining stays open to everyone.
                         // Importing a campaign from an archive creates one too; an approved user needs no campaign
                         // of their own first (the /api/admin rule below would ask for one).
                         requests.requestMatchers(HttpMethod.POST, "/api/sessions", "/api/admin/sessions/import")

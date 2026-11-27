@@ -195,7 +195,7 @@ public class Users {
         return auth.isSuperadmin(user.getEmail()) || (user.isAdmin() && user.getStatus() == UserStatus.APPROVED);
     }
 
-    /** Every user, those waiting for approval first, then by email; for admins (see AccessControl.md). */
+    /** Every user, those waiting for approval first, then by display name; for admins (see AccessControl.md). */
     @Transactional(readOnly = true)
     public List<AdminUserDto> list(Actor actor) {
         requireAdmin(actor);

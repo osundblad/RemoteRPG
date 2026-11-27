@@ -86,11 +86,6 @@ public class ParticipantSockets implements WebSocketHandlerDecoratorFactory {
     }
 
     private static UUID participantOf(WebSocketSession session) {
-        try {
-            ParticipantPrincipal principal = Principals.from(session.getPrincipal());
-            return principal.participantId();
-        } catch (RuntimeException notLoggedIn) {
-            return null;
-        }
+        return Principals.find(session.getPrincipal()).map(ParticipantPrincipal::participantId).orElse(null);
     }
 }

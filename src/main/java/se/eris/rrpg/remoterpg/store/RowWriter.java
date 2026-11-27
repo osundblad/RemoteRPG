@@ -86,7 +86,7 @@ public class RowWriter {
         jdbc.batchUpdate(child.deleteByKey(), changes.stream().map(c -> new Object[]{c.id()}).toList(),
                 new int[]{java.sql.Types.OTHER});
         List<Object[]> rows = changes.stream().flatMap(c -> c.now().children(index).stream())
-                .map(row -> child.values((Record) row)).toList();
+                .map(child::values).toList();
         if (!rows.isEmpty()) {
             jdbc.batchUpdate(child.insert(), rows, child.sqlTypes());
         }

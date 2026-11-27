@@ -24,10 +24,6 @@ public class NoteRepository extends PlayRepository<Note> {
         return onMap(mapId, MADE);
     }
 
-    public List<Note> findBySessionId(UUID sessionId) {
-        return inCampaign(sessionId, MADE);
-    }
-
     public Optional<Note> findByIdAndMapId(UUID id, UUID mapId) {
         return onMap(id, mapId, Note::getMapId);
     }

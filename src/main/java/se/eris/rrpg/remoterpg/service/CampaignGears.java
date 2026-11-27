@@ -109,7 +109,6 @@ public class CampaignGears {
         Set<UUID> removed = new HashSet<>(existing.keySet());
         removed.removeAll(kept);
         gear.deleteAllById(removed);
-        gear.flush();
         gear.saveAll(saved);
         return BoardEvent.gearChanged(saved.stream().map(GearDto::from).toList());
     }
@@ -267,13 +266,10 @@ public class CampaignGears {
         return result;
     }
 
-    /** Gear as a file writes it, with stats by abbreviation; changes of stats the campaign no longer has are left out. */
-    public static SheetInput.Gear toFile(String name, Boolean active, GearEffects effects,
-                                         Map<UUID, String> abbreviationsById) {
-        return toFile(name, active, effects, abbreviationsById, null);
-    }
-
-    /** The same for a weapon ({@code weapon} not null), with its damage, skill and durability. */
+    /**
+     * Gear as a file writes it, with stats by abbreviation (changes of stats the campaign no longer has are left out),
+     * and for a weapon ({@code weapon} not null) its damage, skill and durability.
+     */
     public static SheetInput.Gear toFile(String name, Boolean active, GearEffects effects,
                                          Map<UUID, String> abbreviationsById, WeaponStats weapon) {
         WeaponStats w = weapon == null ? WeaponStats.NONE : weapon;

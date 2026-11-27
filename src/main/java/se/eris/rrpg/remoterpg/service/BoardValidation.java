@@ -68,7 +68,8 @@ public final class BoardValidation {
 
     private static final Pattern COLOR = Pattern.compile("^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$");
 
-    private static final Pattern WALL_COLOR = Pattern.compile("^#[0-9a-fA-F]{6}$");
+    /** A colour without see-through: walls, the grid, the background, lights. */
+    static final Pattern SOLID_COLOR = Pattern.compile("^#[0-9a-fA-F]{6}$");
 
     static final int MIN_DOOR_THICKNESS = 4;
 
@@ -144,7 +145,7 @@ public final class BoardValidation {
         if (!Double.isFinite(light.intensity()) || light.intensity() < MIN_LIGHT_INTENSITY || light.intensity() > 1) {
             throw Errors.badRequest("Brightness must be between " + MIN_LIGHT_INTENSITY + " and 1");
         }
-        if (light.color() == null || !light.color().matches("#[0-9a-fA-F]{6}")) {
+        if (light.color() == null || !SOLID_COLOR.matcher(light.color()).matches()) {
             throw Errors.badRequest("Light color must be a hex value like #aabbcc");
         }
         return new Light(Math.round(light.range() * 10) / 10.0, light.color().toLowerCase(Locale.ROOT),
@@ -157,6 +158,13 @@ public final class BoardValidation {
             throw Errors.badRequest("Dark sight must be between 0 and " + MAX_VISION_RADIUS + " squares");
         }
         return squares;
+    }
+
+    /** Refuses an angle that is no number (NaN, infinite); none ({@code null}) is fine. */
+    static void requireRotation(Double degrees) {
+        if (degrees != null && !Double.isFinite(degrees)) {
+            throw Errors.badRequest("Rotation out of range");
+        }
     }
 
     /** Any angle in degrees, as 0 (inclusive) to 360 (exclusive), kept to two decimals. */
@@ -189,7 +197,7 @@ public final class BoardValidation {
 
     /** Walls are always drawn solid: their color is {@code #rrggbb}, without an alpha byte. */
     static void requireWallColor(String color) {
-        if (color == null || !WALL_COLOR.matcher(color).matches()) {
+        if (color == null || !SOLID_COLOR.matcher(color).matches()) {
             throw Errors.badRequest("Wall color must be a hex value like #aabbcc");
         }
     }

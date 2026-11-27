@@ -5,11 +5,9 @@ import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.MapObjectDto;
 import se.eris.rrpg.remoterpg.dto.NoteDto;
-import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.repository.GameMapRepository;
 import se.eris.rrpg.remoterpg.repository.MapObjectRepository;
 import se.eris.rrpg.remoterpg.repository.NoteRepository;
-import se.eris.rrpg.remoterpg.repository.TokenRepository;
 
 import java.util.UUID;
 
@@ -26,18 +24,15 @@ public class StoredPositions {
     public enum Kind { TOKEN, OBJECT, NOTE }
 
     private final GameMapRepository maps;
-    private final TokenRepository tokens;
     private final MapObjectRepository objects;
     private final NoteRepository notes;
     /** The campaign's tokens, and their characters' descriptions. */
     private final TokenCache tokenCache;
 
-    public StoredPositions(GameMapRepository maps, TokenRepository tokens, MapObjectRepository objects,
-                           NoteRepository notes,
-            TokenCache tokenCache) {
+    public StoredPositions(GameMapRepository maps, MapObjectRepository objects, NoteRepository notes,
+                           TokenCache tokenCache) {
         this.tokenCache = tokenCache;
         this.maps = maps;
-        this.tokens = tokens;
         this.objects = objects;
         this.notes = notes;
     }

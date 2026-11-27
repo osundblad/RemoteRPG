@@ -32,7 +32,6 @@ import se.eris.rrpg.remoterpg.ws.ParticipantSockets;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
 /**
  * Lets the SPA find out whether it must offer signing in before someone can run a game, and how; and completes a

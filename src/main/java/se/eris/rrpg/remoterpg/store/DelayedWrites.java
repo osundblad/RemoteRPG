@@ -30,8 +30,8 @@ import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.LongSupplier;
 
 /**
- * The changes of the kinds written later ({@link Kind.Policy#DELAYED}: tokens, walls, objects, drawings, notes, sheets,
- * fog) wait here, per campaign, until the oldest has waited {@link StoreProperties#flushDelay()}; then all of the
+ * The changes of the kinds written later ({@link Kind.Policy#DELAYED}: tokens, walls, objects, floors, drawings, notes,
+ * sheets, fog) wait here, per campaign, until the oldest has waited {@link StoreProperties#flushDelay()}; then all of the
  * campaign's are written in one transaction, each thing once with what it is now (a token moved fifty times is one
  * update). What fails to be written waits again and is tried again a little later, so a campaign never goes from
  * memory with anything unwritten. With no delay, changes are written once they commit.

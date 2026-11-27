@@ -68,9 +68,11 @@ import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 
 /**
- * The game masters' random table projects, apart from campaigns. {@code owner} is the caller's Google email (or the
- * local owner without the Google gate), null when they have none: they may then use public projects only. Every
- * operation needs a game master; changes need the project's owner, reading the owner or a public project.
+ * The game masters' random table projects, apart from campaigns. {@code owner} is the caller's signed-in user (or the
+ * local owner without the sign-in gate; see GeneratorOwner), null when they have none: they may then use public
+ * projects only. What a caller asks for needs a game master; changes need the project's owner, reading the owner or a
+ * public project. The few methods without a caller (reading tables to roll on, a project deleted by the server) say
+ * so.
  */
 @Service
 public class GeneratorService {
@@ -624,9 +626,7 @@ public class GeneratorService {
     /** The names of the project's tables (none when it is gone). */
     @Transactional(readOnly = true)
     public Set<String> tableNamesOf(UUID projectId) {
-        return tables.findByProjectIdOrderByNameAsc(projectId).stream()
-                .map(GeneratorTable::getName)
-                .collect(java.util.stream.Collectors.toSet());
+        return tableNames(projectId);
     }
 
     /**

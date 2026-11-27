@@ -519,6 +519,11 @@ public final class Kinds {
             CAMPAIGN_SKILL, CAMPAIGN_STAT, CAMPAIGN_GEAR, HIT_LOCATION_TABLE, HIT_LOCATION, CHARACTER_SHEET, TOKEN,
             WALL, MAP_OBJECT, MAP_FLOOR, STROKE, NOTE, FOG_STATE);
 
+    /** The kind whose ids a thing of this kind is known by: the map's for the fog, which is kept per map. */
+    public static Kind<?> idKind(Kind<?> kind) {
+        return kind == FOG_STATE ? GAME_MAP : kind;
+    }
+
     /** The kind of an entity class. */
     @SuppressWarnings("unchecked")
     public static <E> Kind<E> of(Class<E> type) {

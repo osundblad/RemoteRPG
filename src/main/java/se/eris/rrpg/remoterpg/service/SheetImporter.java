@@ -51,6 +51,13 @@ public final class SheetImporter {
     }
 
     /**
+     * As {@link #apply(SheetCampaign, CharacterSheet, SheetInput, boolean, Map)}, the stats keeping their modifiers.
+     */
+    static void apply(SheetCampaign campaign, CharacterSheet sheet, SheetInput input, boolean gm) {
+        apply(campaign, sheet, input, gm, null);
+    }
+
+    /**
      * Puts the sheet file's values on a sheet, keeping current HP (capped at the new max). What cannot be used is left
      * out: names the campaign does not have, values that are missing or not from 0 to 999, and repeated names.
      * Experience is set for the skills the file gives it for (0 up), and is 0 for the others. Held experience is too,
@@ -58,10 +65,6 @@ public final class SheetImporter {
      * {@code modifiers} (by abbreviation) gives others, limited so the modified stat stays from 0 to the max value.
      * The campaign's stats and hit locations are those of {@code campaign}; nothing is read or saved here.
      */
-    static void apply(SheetCampaign campaign, CharacterSheet sheet, SheetInput input, boolean gm) {
-        apply(campaign, sheet, input, gm, null);
-    }
-
     static void apply(SheetCampaign campaign, CharacterSheet sheet, SheetInput input, boolean gm,
                       Map<String, Integer> modifiers) {
         if (input == null) {

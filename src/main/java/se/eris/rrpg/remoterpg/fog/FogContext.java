@@ -7,7 +7,6 @@ import se.eris.rrpg.remoterpg.dto.FogDto;
 import se.eris.rrpg.remoterpg.dto.MapObjectDto;
 import se.eris.rrpg.remoterpg.dto.WallDto;
 
-import java.util.List;
 
 import static se.eris.rrpg.remoterpg.domain.BoardGrid.SQUARE;
 

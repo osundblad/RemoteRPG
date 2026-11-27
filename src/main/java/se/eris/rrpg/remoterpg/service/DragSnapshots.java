@@ -18,6 +18,7 @@ import java.util.concurrent.ConcurrentMap;
 import java.util.function.LongSupplier;
 
 import static se.eris.rrpg.remoterpg.service.BoardValidation.requireCoordinate;
+import static se.eris.rrpg.remoterpg.service.BoardValidation.requireRotation;
 import static se.eris.rrpg.remoterpg.service.BoardValidation.rotation;
 
 /**
@@ -68,9 +69,7 @@ public class DragSnapshots {
         }
         requireCoordinate(cmd.x());
         requireCoordinate(cmd.y());
-        if (cmd.rotation() != null && !Double.isFinite(cmd.rotation())) {
-            throw Errors.badRequest("Rotation out of range");
-        }
+        requireRotation(cmd.rotation());
         double turned = cmd.rotation() == null ? token.rotation() : rotation(cmd.rotation());
         return BoardEvent.tokenMoved(mapId, token.placed(cmd.x(), cmd.y(), turned), false);
     }
@@ -89,9 +88,7 @@ public class DragSnapshots {
         }
         requireCoordinate(cmd.x());
         requireCoordinate(cmd.y());
-        if (!Double.isFinite(cmd.rotation())) {
-            throw Errors.badRequest("Rotation out of range");
-        }
+        requireRotation(cmd.rotation());
         return BoardEvent.objectMoved(mapId, object.placed(cmd.x(), cmd.y(), rotation(cmd.rotation())), false);
     }
 
@@ -106,8 +103,7 @@ public class DragSnapshots {
         }
         requireCoordinate(cmd.x());
         requireCoordinate(cmd.y());
-        return BoardEvent.noteMoved(mapId, new NoteDto(note.id(), note.title(), note.playerText(), note.gmText(),
-                cmd.x(), cmd.y(), note.revealed()), false);
+        return BoardEvent.noteMoved(mapId, note.placed(cmd.x(), cmd.y()), false);
     }
 
     /**

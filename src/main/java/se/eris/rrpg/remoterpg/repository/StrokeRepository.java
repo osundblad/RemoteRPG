@@ -24,10 +24,6 @@ public class StrokeRepository extends PlayRepository<Stroke> {
         return onMap(mapId, MADE);
     }
 
-    public List<Stroke> findBySessionId(UUID sessionId) {
-        return inCampaign(sessionId, MADE);
-    }
-
     public List<Stroke> findByMapIdAndAuthorParticipantId(UUID mapId, UUID authorParticipantId) {
         return where(onMap(mapId, MADE), s -> authorParticipantId.equals(s.getAuthorParticipantId()));
     }

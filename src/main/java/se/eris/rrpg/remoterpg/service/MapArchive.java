@@ -317,12 +317,12 @@ class MapArchive {
             throw Errors.badRequest("The grid opacity must be between " + Math.round(MapService.MIN_GRID_OPACITY * 100)
                     + "% and 100%");
         }
-        if (entry.gridColor() == null || !MapService.GRID_COLOR.matcher(entry.gridColor()).matches()) {
+        if (entry.gridColor() == null || !BoardValidation.SOLID_COLOR.matcher(entry.gridColor()).matches()) {
             throw Errors.badRequest("Grid color must be a hex value like #aabbcc");
         }
         String backgroundColor = entry.backgroundColor() == null ? GameMap.DEFAULT_BACKGROUND_COLOR
                 : entry.backgroundColor();
-        if (!MapService.GRID_COLOR.matcher(backgroundColor).matches()) {
+        if (!BoardValidation.SOLID_COLOR.matcher(backgroundColor).matches()) {
             throw Errors.badRequest("Background color must be a hex value like #aabbcc");
         }
         int defaultVision = entry.defaultVisionRadius() == null ? GameMap.DEFAULT_VISION_RADIUS
@@ -393,9 +393,7 @@ class MapArchive {
             if (entry.visionRadius() < 0 || entry.visionRadius() > BoardValidation.MAX_VISION_RADIUS) {
                 throw Errors.badRequest("Vision must be between 0 and " + BoardValidation.MAX_VISION_RADIUS + " squares");
             }
-            if (entry.rotation() != null && !Double.isFinite(entry.rotation())) {
-                throw Errors.badRequest("Rotation out of range");
-            }
+            BoardValidation.requireRotation(entry.rotation());
             Token token = new Token(sessionId, mapId, entry.type(), label, entry.x(), entry.y(), entry.color(), null,
                     imageId(entry.imageId(), imageIds));
             token.setVisionRadius(entry.visionRadius());
@@ -533,9 +531,7 @@ class MapArchive {
             stackOrder++; // exported in drawing order, the bottom one first
             BoardValidation.requireCoordinate(entry.x());
             BoardValidation.requireCoordinate(entry.y());
-            if (!Double.isFinite(entry.rotation())) {
-                throw Errors.badRequest("Rotation out of range");
-            }
+            BoardValidation.requireRotation(entry.rotation());
             boolean round = Boolean.TRUE.equals(entry.round());
             String color = entry.color() == null ? MapObject.DEFAULT_COLOR : entry.color();
             BoardValidation.requireColor(color);

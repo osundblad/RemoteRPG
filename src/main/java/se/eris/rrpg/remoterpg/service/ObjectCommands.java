@@ -46,8 +46,9 @@ public class ObjectCommands {
     private final MapObjectRepository objects;
     private final WallRepository walls;
     private final FogService fog;
-    /** What was deleted lately, for its deleter to put back. */
+    /** The drags under way, whose steps are relayed without reading the database. */
     private final DragSnapshots drags;
+    /** What was deleted lately, for its deleter to put back. */
     private final UndoStash undo;
 
     public ObjectCommands(BoardAccess access, StoredImageRepository images, MapObjectRepository objects,
@@ -101,8 +102,7 @@ public class ObjectCommands {
         if (cmd.objectId() == null) {
             throw Errors.badRequest("Object id is required");
         }
-        MapObject original = objects.findByIdAndMapId(cmd.objectId(), mapId)
-                .orElseThrow(() -> Errors.notFound("Object not found"));
+        MapObject original = object(mapId, cmd.objectId());
         if (cmd.copyId() != null && objects.existsById(cmd.copyId())) {
             throw Errors.badRequest("Object already exists");
         }
@@ -194,11 +194,8 @@ public class ObjectCommands {
         }
         requireCoordinate(cmd.x());
         requireCoordinate(cmd.y());
-        if (!Double.isFinite(cmd.rotation())) {
-            throw Errors.badRequest("Rotation out of range");
-        }
-        MapObject object = objects.findByIdAndMapId(cmd.objectId(), mapId)
-                .orElseThrow(() -> Errors.notFound("Object not found"));
+        requireRotation(cmd.rotation());
+        MapObject object = object(mapId, cmd.objectId());
         if (object.isLocked()) {
             throw Errors.forbidden("The object is locked in place");
         }
@@ -265,8 +262,7 @@ public class ObjectCommands {
         if (cmd.objectId() == null) {
             throw Errors.badRequest("Object id is required");
         }
-        MapObject object = objects.findByIdAndMapId(cmd.objectId(), mapId)
-                .orElseThrow(() -> Errors.notFound("Object not found"));
+        MapObject object = object(mapId, cmd.objectId());
         String name = objectName(cmd.name());
         requireImage(sessionId, cmd.imageId());
         requireImage(sessionId, cmd.overheadImageId());
@@ -325,8 +321,7 @@ public class ObjectCommands {
         if (cmd.objectId() == null) {
             throw Errors.badRequest("Object id is required");
         }
-        MapObject object = objects.findByIdAndMapId(cmd.objectId(), mapId)
-                .orElseThrow(() -> Errors.notFound("Object not found"));
+        MapObject object = object(mapId, cmd.objectId());
         List<Wall> objectWalls = walls.findByObjectIdOrderByCreatedAt(object.getId());
         walls.deleteAll(objectWalls);
         objects.delete(object);
@@ -348,5 +343,10 @@ public class ObjectCommands {
         if (imageId != null && !images.existsByIdAndSessionId(imageId, sessionId)) {
             throw Errors.badRequest("Unknown image");
         }
+    }
+
+    /** The object on the map; 404 when there is none. */
+    private MapObject object(UUID mapId, UUID objectId) {
+        return objects.findByIdAndMapId(objectId, mapId).orElseThrow(() -> Errors.notFound("Object not found"));
     }
 }

@@ -71,7 +71,7 @@ public class ImageService {
     private static final Pattern BUILTIN = Pattern.compile("[a-z][a-z-]{0,30}@[0-9]{1,4}");
     private static final String BUILTIN_FOLDER = "Floors";
     /** The longest name we keep; also the database column width. */
-    private static final int MAX_NAME_LENGTH = 100;
+    static final int MAX_NAME_LENGTH = 100;
     /**
      * The largest image a player may upload: plenty for a token picture. The game master may upload up to the server's
      * multipart limit (100 MB), for map backgrounds.
@@ -131,7 +131,10 @@ public class ImageService {
         return BUILTIN.matcher(key).matches();
     }
 
-    /** {@link #importLibrary(ParticipantPrincipal, UUID, InputStream, ImageType)} for a caller who has checked. */
+    /**
+     * Adds every image in a ZIP archive to the campaign, keeping the archive's folders as the images' folders; the
+     * caller has checked that the campaign is theirs to change.
+     */
     public ImageImportResult importLibrary(UUID sessionId, InputStream in, ImageType type) {
         if (!sessions.existsById(sessionId)) {
             throw Errors.notFound("Session not found");

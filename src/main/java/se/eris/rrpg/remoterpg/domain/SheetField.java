@@ -37,11 +37,6 @@ public record SheetField(String key, String label, List<String> choices, Type ty
         this(key, label, choices, Type.TEXT);
     }
 
-    /** What sheets call it: its label, or its key without one. */
-    public String shownLabel() {
-        return label == null || label.isBlank() ? key : label;
-    }
-
     /** Whether its values are numbers (not named as a getter, which the JSON would take for a property). */
     public boolean holdsNumbers() {
         return type == Type.NUMBER;

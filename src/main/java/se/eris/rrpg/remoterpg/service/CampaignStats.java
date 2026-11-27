@@ -179,7 +179,6 @@ public class CampaignStats {
         Set<UUID> removed = new HashSet<>(existing.keySet());
         removed.removeAll(kept);
         stats.deleteAllById(removed);
-        stats.flush();
         stats.saveAll(saved);
         if (request.statModifierStyle() != null) {
             session.setRules(session.getRules().withStatModifierStyle(request.statModifierStyle()));

@@ -33,7 +33,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import static se.eris.rrpg.remoterpg.domain.BoardGrid.SQUARE;
@@ -54,7 +53,6 @@ public class MapService {
     static final int MAX_IMAGE_OFFSET = MAX_WORLD_SIZE;
     static final double MIN_IMAGE_SCALE = 0.1;
     static final double MAX_IMAGE_SCALE = 4.0;
-    static final Pattern GRID_COLOR = Pattern.compile("^#[0-9a-fA-F]{6}$");
 
     private final GameMapRepository maps;
     private final BoardAccess access;
@@ -170,7 +168,7 @@ public class MapService {
     /** Sets the color of the grid lines, for everybody. */
     public BoardEvent setGridColor(ParticipantPrincipal actor, UUID sessionId, UUID mapId, GridColorCommand cmd) {
         GameMap map = access.gmMap(actor, sessionId, mapId);
-        if (cmd == null || cmd.color() == null || !GRID_COLOR.matcher(cmd.color()).matches()) {
+        if (cmd == null || cmd.color() == null || !BoardValidation.SOLID_COLOR.matcher(cmd.color()).matches()) {
             throw Errors.badRequest("Color must be a hex value like #aabbcc");
         }
         map.setGridColor(cmd.color().toLowerCase(java.util.Locale.ROOT));
@@ -181,7 +179,7 @@ public class MapService {
     public BoardEvent setBackgroundColor(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
                                          BackgroundColorCommand cmd) {
         GameMap map = access.gmMap(actor, sessionId, mapId);
-        if (cmd == null || cmd.color() == null || !GRID_COLOR.matcher(cmd.color()).matches()) {
+        if (cmd == null || cmd.color() == null || !BoardValidation.SOLID_COLOR.matcher(cmd.color()).matches()) {
             throw Errors.badRequest("Color must be a hex value like #aabbcc");
         }
         map.setBackgroundColor(cmd.color().toLowerCase(java.util.Locale.ROOT));
@@ -224,7 +222,7 @@ public class MapService {
     }
 
     static String ambientLight(String color) {
-        if (color == null || !GRID_COLOR.matcher(color).matches()) {
+        if (color == null || !BoardValidation.SOLID_COLOR.matcher(color).matches()) {
             throw Errors.badRequest("Ambient light must be a hex value like #aabbcc");
         }
         return color.toLowerCase(java.util.Locale.ROOT);

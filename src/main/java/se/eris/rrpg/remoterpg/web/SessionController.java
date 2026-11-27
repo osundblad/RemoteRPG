@@ -164,8 +164,8 @@ public class SessionController {
     }
 
     /**
-     * Creates a session; the caller becomes its game master and is logged in. A user signed in with Google owns it
-     * (see AccessControl.md).
+     * Creates a session; the caller becomes its game master and is logged in. A signed-in user owns it (see
+     * AccessControl.md).
      */
     @PostMapping("/sessions")
     public SessionInfo create(@Valid @RequestBody CreateSessionRequest request, HttpServletRequest httpRequest) {
@@ -251,7 +251,7 @@ public class SessionController {
 
     /**
      * Every campaign this browser is logged in to, the latest first, then the other campaigns of the user signed in
-     * with Google (from any device), for choosing one in a new tab. Open one with {@link #enter}.
+     * (from any device), for choosing one in a new tab. Open one with {@link #enter}.
      */
     @GetMapping("/me/logins")
     public List<SessionInfo> logins(HttpServletRequest request) {
@@ -364,7 +364,7 @@ public class SessionController {
     public List<CampaignStateDto> updateStates(@PathVariable UUID sessionId,
                                                @RequestBody UpdateCampaignStatesRequest request, Principal principal) {
         List<BoardEvent> events = campaignStates.update(Principals.from(principal), sessionId, request);
-        events.forEach(event -> publisher.publish(sessionId, event));
+        events.forEach(publisher.to(sessionId));
         return events.getFirst().states();
     }
 
@@ -375,7 +375,7 @@ public class SessionController {
         BoardEvent event = hitLocations.update(Principals.from(principal), sessionId, request);
         publisher.publish(sessionId, event);
         characterSheets.refreshSheets(sessionId).forEach(publisher::publishSheet);
-        characterSheets.refreshWounds(sessionId).forEach(e -> publisher.publish(sessionId, e));
+        characterSheets.refreshWounds(sessionId).forEach(publisher.to(sessionId));
         return event.hitPoints();
     }
 
@@ -433,7 +433,7 @@ public class SessionController {
     public SheetLayoutRequest updateSheetLayout(@PathVariable UUID sessionId, @RequestBody SheetLayoutRequest request,
                                                 Principal principal) {
         BoardEvent event = sheetLayouts.update(Principals.from(principal), sessionId,
-                request == null ? null : request.layout(), request == null ? null : request.panelLayout());
+                request.layout(), request.panelLayout());
         publisher.publish(sessionId, event);
         return new SheetLayoutRequest(event.sheetLayout(), event.sheetPanelLayout());
     }
@@ -584,7 +584,7 @@ public class SessionController {
             events = objectImports.importObjects(Principals.from(principal), sessionId, mapId,
                     file.getOriginalFilename(), in, x, y, fromCorner);
         }
-        events.forEach(event -> publisher.publish(sessionId, event));
+        events.forEach(publisher.to(sessionId));
         // The walls that come with the objects have events of their own.
         return Map.of("added", (int) events.stream().filter(e -> e.type() == EventType.OBJECT_ADDED).count());
     }
@@ -613,7 +613,7 @@ public class SessionController {
             result = vttImports.importMap(Principals.from(principal), sessionId, mapId, file.getOriginalFilename(), in,
                     new VttImportService.Options(obstacles, keepWalls, color, lights, keepLights, keepFloors, undoId));
         }
-        result.events().forEach(event -> publisher.publish(sessionId, event));
+        result.events().forEach(publisher.to(sessionId));
         return result.imported();
     }
 

@@ -121,7 +121,7 @@ public class WeightMods {
      * least 0, and at most the largest int rather than overflowing.
      */
     private static int times(int v, int n, int m) {
-        return (int) Math.clamp((long) v * n / m, 0, Integer.MAX_VALUE);
+        return Math.clamp((long) v * n / m, 0, Integer.MAX_VALUE);
     }
 
     private static IntUnaryOperator multiplication(String expression) {

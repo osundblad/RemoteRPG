@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.config;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 
@@ -11,6 +12,7 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
  * Also the threads that recalculate fog of war automatically, away from the requests that change the board.
  */
 @Configuration
+@EnableScheduling
 class SchedulingConfig {
 
     @Bean

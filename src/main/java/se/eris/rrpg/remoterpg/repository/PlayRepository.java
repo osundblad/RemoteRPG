@@ -49,10 +49,6 @@ public abstract class PlayRepository<E> {
         return entity;
     }
 
-    public <S extends E> S saveAndFlush(S entity) {
-        return save(entity);
-    }
-
     public <S extends E> List<S> saveAll(Iterable<S> entities) {
         List<S> saved = new ArrayList<>();
         entities.forEach(entity -> saved.add(save(entity)));
@@ -86,10 +82,6 @@ public abstract class PlayRepository<E> {
     /** A copy of the entity of its own, which no transaction holds: to keep after the thing is deleted. */
     public E copyOf(E entity) {
         return kind.toEntity().apply(kind.toStored().apply(entity));
-    }
-
-    /** Nothing to do: changes are written when the transaction commits, in the order the foreign keys need. */
-    public void flush() {
     }
 
     /** The campaign of an entity. */

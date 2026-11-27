@@ -25,8 +25,9 @@ public class NoteCommands {
 
     private final BoardAccess access;
     private final NoteRepository notes;
-    /** What was deleted lately, for its deleter to put back. */
+    /** The drags under way, whose steps are relayed without reading the database. */
     private final DragSnapshots drags;
+    /** What was deleted lately, for its deleter to put back. */
     private final UndoStash undo;
 
     public NoteCommands(BoardAccess access, NoteRepository notes, UndoStash undo, DragSnapshots drags) {
@@ -62,16 +63,14 @@ public class NoteCommands {
         }
         requireCoordinate(cmd.x());
         requireCoordinate(cmd.y());
-        Note note = notes.findByIdAndMapId(cmd.noteId(), mapId)
-                .orElseThrow(() -> Errors.notFound("Note not found"));
+        Note note = note(mapId, cmd.noteId());
         if (cmd.done()) {
             note.setX(cmd.x());
             note.setY(cmd.y());
             notes.save(note);
         }
         // In-flight drag updates are only relayed; mutating the managed entity would flush them to the database.
-        NoteDto moved = new NoteDto(note.getId(), note.getTitle(), note.getPlayerText(), note.getGmText(),
-                cmd.x(), cmd.y(), note.isRevealed());
+        NoteDto moved = NoteDto.from(note).placed(cmd.x(), cmd.y());
         if (cmd.done()) {
             drags.forget(actor, note.getId());
         } else {
@@ -87,8 +86,7 @@ public class NoteCommands {
         if (cmd.noteId() == null) {
             throw Errors.badRequest("Note id is required");
         }
-        Note note = notes.findByIdAndMapId(cmd.noteId(), mapId)
-                .orElseThrow(() -> Errors.notFound("Note not found"));
+        Note note = note(mapId, cmd.noteId());
         note.setTitle(noteTitle(cmd.title()));
         note.setPlayerText(noteText(cmd.playerText()));
         note.setGmText(noteText(cmd.gmText()));
@@ -101,10 +99,14 @@ public class NoteCommands {
         if (cmd.noteId() == null) {
             throw Errors.badRequest("Note id is required");
         }
-        Note note = notes.findByIdAndMapId(cmd.noteId(), mapId)
-                .orElseThrow(() -> Errors.notFound("Note not found"));
+        Note note = note(mapId, cmd.noteId());
         notes.delete(note);
         undo.keep(cmd.undoId(), actor, sessionId, mapId, kept -> kept.notes.add(note));
         return BoardEvent.noteRemoved(mapId, note.getId());
+    }
+
+    /** The note on the map; 404 when there is none. */
+    private Note note(UUID mapId, UUID noteId) {
+        return notes.findByIdAndMapId(noteId, mapId).orElseThrow(() -> Errors.notFound("Note not found"));
     }
 }

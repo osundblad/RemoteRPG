@@ -26,10 +26,6 @@ public class MapObjectRepository extends PlayRepository<MapObject> {
         return onMap(mapId, STACKED);
     }
 
-    public List<MapObject> findBySessionId(UUID sessionId) {
-        return inCampaign(sessionId, STACKED);
-    }
-
     public Optional<MapObject> findByIdAndMapId(UUID id, UUID mapId) {
         return onMap(id, mapId, MapObject::getMapId);
     }

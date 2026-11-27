@@ -198,7 +198,7 @@ public class BoardMessageController {
     @MessageMapping("/session/{sessionId}/map/{mapId}/token/copy")
     public void copyTokens(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload CopyTokensCommand cmd, Principal principal) {
         tokenCommands.copyTokens(Principals.from(principal), sessionId, mapId, cmd)
-                .forEach(event -> publisher.publish(sessionId, event));
+                .forEach(publisher.to(sessionId));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/token/move")
@@ -224,7 +224,7 @@ public class BoardMessageController {
     public void assignOwner(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload AssignOwnerCommand cmd,
                             Principal principal) {
         ParticipantPrincipal actor = Principals.from(principal);
-        tokenCommands.assignOwner(actor, sessionId, mapId, cmd).forEach(event -> publisher.publish(sessionId, event));
+        tokenCommands.assignOwner(actor, sessionId, mapId, cmd).forEach(publisher.to(sessionId));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/token/update")
@@ -322,7 +322,7 @@ public class BoardMessageController {
             publisher.publish(sessionId, relayed);
         } else {
             objectCommands.moveObject(actor, sessionId, mapId, cmd)
-                    .forEach(event -> publisher.publish(sessionId, event));
+                    .forEach(publisher.to(sessionId));
         }
         unfinished.moved(actor.participantId(), cmd.objectId(), Kind.OBJECT, sessionId, mapId, socketId, cmd.done());
     }
@@ -330,25 +330,25 @@ public class BoardMessageController {
     @MessageMapping("/session/{sessionId}/map/{mapId}/object/update")
     public void updateObject(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload UpdateObjectCommand cmd, Principal principal) {
         objectCommands.updateObject(Principals.from(principal), sessionId, mapId, cmd)
-                .forEach(event -> publisher.publish(sessionId, event));
+                .forEach(publisher.to(sessionId));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/object/duplicate")
     public void duplicateObject(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload DuplicateObjectCommand cmd, Principal principal) {
         objectCommands.duplicateObject(Principals.from(principal), sessionId, mapId, cmd)
-                .forEach(event -> publisher.publish(sessionId, event));
+                .forEach(publisher.to(sessionId));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/object/reorder")
     public void reorderObjects(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload ReorderObjectsCommand cmd, Principal principal) {
         objectCommands.reorderObjects(Principals.from(principal), sessionId, mapId, cmd)
-                .forEach(event -> publisher.publish(sessionId, event));
+                .forEach(publisher.to(sessionId));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/object/remove")
     public void removeObject(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload RemoveObjectCommand cmd, Principal principal) {
         objectCommands.removeObject(Principals.from(principal), sessionId, mapId, cmd)
-                .forEach(event -> publisher.publish(sessionId, event));
+                .forEach(publisher.to(sessionId));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/floor/add")
@@ -364,7 +364,7 @@ public class BoardMessageController {
     @MessageMapping("/session/{sessionId}/map/{mapId}/floor/reorder")
     public void reorderFloors(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload ReorderFloorsCommand cmd, Principal principal) {
         floorCommands.reorderFloors(Principals.from(principal), sessionId, mapId, cmd)
-                .forEach(event -> publisher.publish(sessionId, event));
+                .forEach(publisher.to(sessionId));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/floor/remove")
@@ -382,7 +382,7 @@ public class BoardMessageController {
     public void addWalls(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload AddWallsCommand cmd,
                          Principal principal) {
         wallCommands.addWalls(Principals.from(principal), sessionId, mapId, cmd)
-                .forEach(event -> publisher.publish(sessionId, event));
+                .forEach(publisher.to(sessionId));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/wall/toggle")
@@ -402,14 +402,14 @@ public class BoardMessageController {
     public void eraseWallPiece(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
                                @Payload EraseWallPieceCommand cmd, Principal principal) {
         wallCommands.eraseWallPiece(Principals.from(principal), sessionId, mapId, cmd)
-                .forEach(event -> publisher.publish(sessionId, event));
+                .forEach(publisher.to(sessionId));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/wall/erase-parts")
     public void eraseWallParts(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
                                @Payload EraseWallPartsCommand cmd, Principal principal) {
         wallCommands.eraseWallParts(Principals.from(principal), sessionId, mapId, cmd)
-                .forEach(event -> publisher.publish(sessionId, event));
+                .forEach(publisher.to(sessionId));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/wall/remove")
@@ -435,7 +435,7 @@ public class BoardMessageController {
     public void eraseAlong(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
                            @Payload EraseAlongCommand cmd, Principal principal) {
         drawingCommands.eraseAlong(Principals.from(principal), sessionId, mapId, cmd)
-                .forEach(event -> publisher.publish(sessionId, event));
+                .forEach(publisher.to(sessionId));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/stroke/clear")
@@ -458,13 +458,13 @@ public class BoardMessageController {
                                @Payload(required = false) UndoIdCommand cmd, Principal principal) {
         ParticipantPrincipal actor = Principals.from(principal);
         drawingCommands.clearMyStrokes(actor, sessionId, mapId, undoIdOf(cmd))
-                .forEach(event -> publisher.publish(sessionId, event));
+                .forEach(publisher.to(sessionId));
     }
 
     /** Puts back what the sender deleted with an undo id; see {@link UndoService#restore}. */
     @MessageMapping("/session/{sessionId}/undo/restore")
     public void restore(@DestinationVariable UUID sessionId, @Payload RestoreCommand cmd, Principal principal) {
-        undoService.restore(Principals.from(principal), sessionId, cmd).forEach(event -> publisher.publish(sessionId, event));
+        undoService.restore(Principals.from(principal), sessionId, cmd).forEach(publisher.to(sessionId));
     }
 
     private static UUID undoIdOf(UndoIdCommand cmd) {
@@ -481,7 +481,7 @@ public class BoardMessageController {
     @MessageMapping("/session/{sessionId}/maps/reorder")
     public void reorderMaps(@DestinationVariable UUID sessionId, @Payload ReorderMapsCommand cmd, Principal principal) {
         maps.reorderMaps(Principals.from(principal), sessionId, cmd)
-                .forEach(event -> publisher.publish(sessionId, event));
+                .forEach(publisher.to(sessionId));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/rename")
@@ -530,13 +530,13 @@ public class BoardMessageController {
     public void setTurnsEnabled(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
                                 @Payload TurnsCommand cmd, Principal principal) {
         turnTracker.setTurnsEnabled(Principals.from(principal), sessionId, mapId, cmd)
-                .forEach(event -> publisher.publish(sessionId, event));
+                .forEach(publisher.to(sessionId));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/turn/next")
     public void nextTurn(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, Principal principal) {
         turnTracker.nextTurn(Principals.from(principal), sessionId, mapId)
-                .forEach(event -> publisher.publish(sessionId, event));
+                .forEach(publisher.to(sessionId));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/turn/set")
@@ -555,7 +555,7 @@ public class BoardMessageController {
     public void setStatesEnabled(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
                                  @Payload StatesCommand cmd, Principal principal) {
         turnTracker.setStatesEnabled(Principals.from(principal), sessionId, mapId, cmd)
-                .forEach(event -> publisher.publish(sessionId, event));
+                .forEach(publisher.to(sessionId));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/token/state")
@@ -621,7 +621,7 @@ public class BoardMessageController {
         ParticipantPrincipal actor = Principals.from(principal);
         List<BoardEvent> events = sessions.removeParticipant(actor, sessionId, participantId);
         try {
-            events.forEach(event -> publisher.publish(sessionId, event));
+            events.forEach(publisher.to(sessionId));
         } finally {
             // Closed even if announcing it failed: the removal is saved, and an open connection would go on.
             sockets.close(participantId);
@@ -651,7 +651,7 @@ public class BoardMessageController {
                                   Principal principal) {
         ParticipantPrincipal actor = Principals.from(principal);
         sessions.transferOwnership(actor, sessionId, participantId)
-                .forEach(event -> publisher.publish(sessionId, event));
+                .forEach(publisher.to(sessionId));
     }
 
     // ---- pings ----

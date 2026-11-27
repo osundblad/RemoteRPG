@@ -215,7 +215,7 @@ public class CharacterSheets {
 
     /**
      * Sets the temporary modifier of one of a token's character's stats, e.g. -4 while poisoned; 0 takes it away. The
-     * stat with it stays from 0 to {@link #MAX_VALUE}.
+     * stat with it stays from 0 to {@link SheetImporter#MAX_VALUE}.
      */
     public Change setStatModifier(ParticipantPrincipal actor, UUID sessionId, UUID tokenId,
                                   SetStatModifierRequest request) {
@@ -338,11 +338,6 @@ public class CharacterSheets {
                         (long) s.experience() + s.heldExperience())).withHeldExperience(0))
                 .toList());
         return true;
-    }
-
-    /** Checks a sheet for a new character before its token is saved. */
-    public void checkNew(UUID sessionId, SheetInput input) {
-        apply(campaigns.load(sessionId), new CharacterSheet(UUID.randomUUID(), sessionId), input, false);
     }
 
     /**

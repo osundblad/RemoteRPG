@@ -39,10 +39,6 @@ public class TokenRepository extends PlayRepository<Token> {
         return onMap(mapId, BY_ID);
     }
 
-    public List<Token> findBySessionIdForUpdate(UUID sessionId) {
-        return inCampaign(sessionId, BY_ID);
-    }
-
     public Optional<Token> findByIdAndMapId(UUID id, UUID mapId) {
         return onMap(id, mapId, Token::getMapId);
     }

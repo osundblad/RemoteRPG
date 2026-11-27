@@ -252,7 +252,8 @@ public class LibraryService {
         if (trimmed.isEmpty()) {
             throw Errors.badRequest("A name is needed");
         }
-        return trimmed.length() > 100 ? trimmed.substring(0, 100) : trimmed;
+        return trimmed.length() > ImageService.MAX_NAME_LENGTH
+                ? trimmed.substring(0, ImageService.MAX_NAME_LENGTH) : trimmed;
     }
 
     private static String labelName(String name) {

@@ -22,7 +22,8 @@ import java.util.concurrent.ConcurrentMap;
  * it is now (see {@link SubscriptionGuard}), as {@link se.eris.rrpg.remoterpg.security.CampaignLoginFilter} does for
  * each HTTP request.
  * <p>
- * Subscribing, which decides what a connection hears from then on, is always checked against the database. Commands
+ * Subscribing, which decides what a connection hears from then on, is always checked against the participant as
+ * the play state has them now, and the user's block in the database. Commands
  * are many (a drag sends several a second), so what was found is kept for {@link #KEEP}; closing a participant's
  * connections forgets it (see {@link ParticipantSockets}), and so does the {@link #sweep} once it is older than that,
  * so everybody who ever sent a command is not remembered until a restart.

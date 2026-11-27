@@ -25,10 +25,6 @@ public class CampaignGear {
     /** Its damage, skill and the durability copies start at; null: not a weapon. */
     private WeaponStats weapon;
 
-    public boolean isWeapon() {
-        return weapon != null;
-    }
-
     public CampaignGear(UUID sessionId, String name, GearEffects effects, int sortOrder) {
         this.id = UUID.randomUUID();
         this.sessionId = sessionId;

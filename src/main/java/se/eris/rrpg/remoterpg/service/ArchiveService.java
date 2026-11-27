@@ -154,8 +154,7 @@ public class ArchiveService {
 
     /** A file name for the archive of a campaign called {@code name}. */
     public static String fileName(String name) {
-        String safe = name.replaceAll("[^\\p{L}\\p{N} _-]+", "_").strip();
-        return (safe.isEmpty() ? "campaign" : safe) + ".rrpg.zip";
+        return Zips.fileName(name, "campaign", ".rrpg.zip");
     }
 
     /** The archive's stat abbreviations (the defaults' when it has none). */
@@ -319,7 +318,6 @@ public class ArchiveService {
         for (int i = 0; i < mapEntries.size(); i++) {
             mapArchive.importMap(sessionId, i, mapEntries.get(i), imageIds, characterIds, descriptions, states);
         }
-        tokens.flush();
         Set<UUID> sheeted = new HashSet<>();
         for (SheetEntry sheet : ArchiveFile.listOf(archive.sheets())) {
             UUID characterId = sheet == null ? null : characterIds.get(sheet.characterId());

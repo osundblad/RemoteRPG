@@ -27,7 +27,7 @@ import java.util.Optional;
  * participant's role as it is now. A login whose participant no longer exists (removed by the GM, or the campaign
  * deleted), or is a user who has been blocked, authenticates nothing.
  * <p>
- * A Google sign-in kept in the HTTP session gets the roles its user has now (see {@link UserAccess}), not the ones it
+ * A sign-in (Google, Discord or Telegram) kept in the HTTP session gets the roles its user has now (see {@link UserAccess}), not the ones it
  * was signed in with, and they are added to the participant's; a blocked user's sign-in is dropped.
  */
 public class CampaignLoginFilter extends OncePerRequestFilter {
@@ -52,18 +52,18 @@ public class CampaignLoginFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        Authentication google = currentGoogleSignIn(strategy.getContext().getAuthentication());
+        Authentication signIn = currentSignIn(strategy.getContext().getAuthentication());
         ParticipantPrincipal principal = logins.selected(request).flatMap(this::current).orElse(null);
         SecurityContext context = strategy.createEmptyContext();
         if (principal != null) {
             List<GrantedAuthority> authorities = new ArrayList<>();
             authorities.add(new SimpleGrantedAuthority("ROLE_" + principal.role().name()));
-            if (google != null) {
-                authorities.addAll(google.getAuthorities());
+            if (signIn != null) {
+                authorities.addAll(signIn.getAuthorities());
             }
             context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(principal, null, authorities));
         } else {
-            context.setAuthentication(google);
+            context.setAuthentication(signIn);
         }
         strategy.setContext(context);
         chain.doFilter(request, response);
@@ -83,10 +83,10 @@ public class CampaignLoginFilter extends OncePerRequestFilter {
     }
 
     /**
-     * The Google sign-in with the roles its user has now, in place of those it was signed in with; null when there is
+     * The sign-in with the roles its user has now, in place of those it was signed in with; null when there is
      * none, or its user is blocked.
      */
-    private Authentication currentGoogleSignIn(Authentication stored) {
+    private Authentication currentSignIn(Authentication stored) {
         if (!(stored instanceof OAuth2AuthenticationToken token)) {
             return null;
         }

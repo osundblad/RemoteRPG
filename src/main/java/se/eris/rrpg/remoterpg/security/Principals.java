@@ -5,6 +5,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.security.Principal;
+import java.util.Optional;
 
 public final class Principals {
 
@@ -13,12 +14,17 @@ public final class Principals {
 
     /** Extracts the participant from a servlet or STOMP {@link Principal}; 401 if there is none. */
     public static ParticipantPrincipal from(Principal principal) {
+        return find(principal).orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Not logged in"));
+    }
+
+    /** The participant of a servlet or STOMP {@link Principal}; empty without a campaign login. */
+    public static Optional<ParticipantPrincipal> find(Principal principal) {
         if (principal instanceof Authentication auth && auth.getPrincipal() instanceof ParticipantPrincipal pp) {
-            return pp;
+            return Optional.of(pp);
         }
         if (principal instanceof ParticipantPrincipal pp) {
-            return pp;
+            return Optional.of(pp);
         }
-        throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Not logged in");
+        return Optional.empty();
     }
 }

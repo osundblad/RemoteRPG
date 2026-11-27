@@ -13,7 +13,6 @@ import se.eris.rrpg.remoterpg.dto.SetTokenStateCommand;
 import se.eris.rrpg.remoterpg.dto.StatesCommand;
 import se.eris.rrpg.remoterpg.dto.SetTurnCommand;
 import se.eris.rrpg.remoterpg.dto.TurnsCommand;
-import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.repository.CampaignStateRepository;
 import se.eris.rrpg.remoterpg.repository.GameMapRepository;
 import se.eris.rrpg.remoterpg.repository.TokenRepository;
@@ -38,19 +37,16 @@ public class TurnTracker {
     private final BoardAccess access;
     private final TokenRepository tokens;
     private final GameMapRepository maps;
-    private final FogService fog;
     private final CampaignStateRepository campaignStates;
     /** The campaign's tokens, and their characters' descriptions. */
     private final TokenCache tokenCache;
 
-    public TurnTracker(BoardAccess access, TokenRepository tokens, GameMapRepository maps, FogService fog,
-                       CampaignStateRepository campaignStates,
-            TokenCache tokenCache) {
+    public TurnTracker(BoardAccess access, TokenRepository tokens, GameMapRepository maps,
+                       CampaignStateRepository campaignStates, TokenCache tokenCache) {
         this.tokenCache = tokenCache;
         this.access = access;
         this.tokens = tokens;
         this.maps = maps;
-        this.fog = fog;
         this.campaignStates = campaignStates;
     }
 

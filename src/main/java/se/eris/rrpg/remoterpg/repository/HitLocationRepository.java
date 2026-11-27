@@ -23,9 +23,4 @@ public class HitLocationRepository extends PlayRepository<HitLocation> {
     public List<HitLocation> findBySessionIdOrderBySortOrder(UUID sessionId) {
         return inCampaign(sessionId, SORTED);
     }
-
-    public List<HitLocation> findByTableIdOrderBySortOrder(UUID tableId) {
-        UUID campaignId = state.campaignOf(Kinds.HIT_LOCATION_TABLE, tableId);
-        return where(inCampaign(campaignId, SORTED), l -> tableId.equals(l.getTableId()));
-    }
 }

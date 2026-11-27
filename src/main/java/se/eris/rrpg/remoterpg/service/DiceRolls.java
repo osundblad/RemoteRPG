@@ -3,14 +3,12 @@ package se.eris.rrpg.remoterpg.service;
 import org.springframework.stereotype.Service;
 import se.eris.rrpg.remoterpg.dice.DiceNotation;
 import se.eris.rrpg.remoterpg.domain.Participant;
-import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.dto.RollCommand;
 import se.eris.rrpg.remoterpg.dto.RollDto;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.repository.GameMapRepository;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
-import se.eris.rrpg.remoterpg.repository.TokenRepository;
 import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
@@ -38,18 +36,15 @@ public class DiceRolls {
 
     private final ParticipantRepository participants;
     private final GameMapRepository maps;
-    private final TokenRepository tokens;
     private final IntUnaryOperator random;
     private final ConcurrentMap<UUID, Deque<RollDto>> logs = new ConcurrentHashMap<>();
     /** The campaign's tokens, and their characters' descriptions. */
     private final TokenCache tokenCache;
 
-    public DiceRolls(ParticipantRepository participants, GameMapRepository maps, TokenRepository tokens,
-            TokenCache tokenCache) {
+    public DiceRolls(ParticipantRepository participants, GameMapRepository maps, TokenCache tokenCache) {
         this.tokenCache = tokenCache;
         this.participants = participants;
         this.maps = maps;
-        this.tokens = tokens;
         SecureRandom secure = new SecureRandom();
         this.random = sides -> secure.nextInt(sides) + 1;
     }

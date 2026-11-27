@@ -49,8 +49,9 @@ public class TokenCommands {
     private final GameSessionRepository sessions;
     private final FogService fog;
     private final CharacterSheets sheets;
-    /** What was deleted lately, for its deleter to put back. */
+    /** The drags under way, whose steps are relayed without reading the database. */
     private final DragSnapshots drags;
+    /** What was deleted lately, for its deleter to put back. */
     private final UndoStash undo;
     /** The campaign's tokens, and their characters' descriptions. */
     private final TokenCache tokenCache;
@@ -209,11 +210,8 @@ public class TokenCommands {
         }
         requireCoordinate(cmd.x());
         requireCoordinate(cmd.y());
-        if (cmd.rotation() != null && !Double.isFinite(cmd.rotation())) {
-            throw Errors.badRequest("Rotation out of range");
-        }
-        Token token = tokens.findByIdAndMapId(cmd.tokenId(), mapId)
-                .orElseThrow(() -> Errors.notFound("Token not found"));
+        requireRotation(cmd.rotation());
+        Token token = token(mapId, cmd.tokenId());
         if (!actor.isGm() && !access.mayMove(actor, sessionId, token)) {
             throw Errors.forbidden("You can only move your own PC token");
         }
@@ -260,8 +258,7 @@ public class TokenCommands {
         if (cmd.tokenId() == null) {
             throw Errors.badRequest("Token id is required");
         }
-        Token token = tokens.findByIdAndMapId(cmd.tokenId(), mapId)
-                .orElseThrow(() -> Errors.notFound("Token not found"));
+        Token token = token(mapId, cmd.tokenId());
         if (token.getType() != TokenType.PC) {
             throw Errors.badRequest("Only PC tokens can be controlled by a player");
         }
@@ -288,8 +285,7 @@ public class TokenCommands {
         if (cmd.tokenId() == null) {
             throw Errors.badRequest("Token id is required");
         }
-        Token token = tokens.findByIdAndMapId(cmd.tokenId(), mapId)
-                .orElseThrow(() -> Errors.notFound("Token not found"));
+        Token token = token(mapId, cmd.tokenId());
         if (!actor.isGm() && !actor.participantId().equals(token.getOwnerParticipantId())) {
             throw Errors.forbidden("You can only edit your own token");
         }
@@ -313,8 +309,7 @@ public class TokenCommands {
         if (cmd.tokenId() == null) {
             throw Errors.badRequest("Token id is required");
         }
-        Token token = tokens.findByIdAndMapId(cmd.tokenId(), mapId)
-                .orElseThrow(() -> Errors.notFound("Token not found"));
+        Token token = token(mapId, cmd.tokenId());
         if (!actor.isGm()) {
             boolean addAllowed = sessions.findById(sessionId).map(s -> s.getRules().playersAddTokens())
                     .orElse(false);
@@ -327,7 +322,6 @@ public class TokenCommands {
             sheets.orphanedWithout(token).ifPresent(kept.sheets::add);
         }
         tokens.delete(token);
-        tokens.flush();
         sheets.deleteOrphans(sessionId);
         if (kept != null) {
             // Detached by now: plain lists keep what it was in, had and was hurt in, for putting it back.
@@ -348,8 +342,7 @@ public class TokenCommands {
         if (cmd.tokenId() == null) {
             throw Errors.badRequest("Token id is required");
         }
-        Token token = tokens.findByIdAndMapId(cmd.tokenId(), mapId)
-                .orElseThrow(() -> Errors.notFound("Token not found"));
+        Token token = token(mapId, cmd.tokenId());
         if (token.getType() != TokenType.NPC) {
             throw Errors.badRequest("Only NPC tokens can be hidden from the players");
         }
@@ -365,8 +358,7 @@ public class TokenCommands {
         if (cmd.visionRadius() < 0 || cmd.visionRadius() > MAX_VISION_RADIUS) {
             throw Errors.badRequest("Vision must be between 0 and " + MAX_VISION_RADIUS + " squares");
         }
-        Token token = tokens.findByIdAndMapId(cmd.tokenId(), mapId)
-                .orElseThrow(() -> Errors.notFound("Token not found"));
+        Token token = token(mapId, cmd.tokenId());
         token.setVisionRadius(cmd.visionRadius());
         if (cmd.darkSight() != null) {
             token.setDarkSight(BoardValidation.darkSight(cmd.darkSight()));
@@ -382,8 +374,7 @@ public class TokenCommands {
         if (cmd.tokenId() == null) {
             throw Errors.badRequest("Token id is required");
         }
-        Token token = tokens.findByIdAndMapId(cmd.tokenId(), mapId)
-                .orElseThrow(() -> Errors.notFound("Token not found"));
+        Token token = token(mapId, cmd.tokenId());
         if (!actor.isGm() && !access.mayMove(actor, sessionId, token)) {
             throw Errors.forbidden("You may not light this token");
         }
@@ -391,5 +382,10 @@ public class TokenCommands {
         Token saved = tokens.save(token);
         fog.autoRecalculate(mapId);
         return BoardEvent.tokenUpdated(mapId, tokenCache.dto(saved));
+    }
+
+    /** The token on the map; 404 when there is none. */
+    private Token token(UUID mapId, UUID tokenId) {
+        return tokens.findByIdAndMapId(tokenId, mapId).orElseThrow(() -> Errors.notFound("Token not found"));
     }
 }
