@@ -45,7 +45,15 @@ class DerivedValuesTests {
     }
 
     private List<CharacterSheetDto.Value> of(CharacterSheet sheet, DerivedValue... derived) {
-        return DerivedValues.of(List.of(derived), stats, List.of(), sheet);
+        return withoutTables(List.of(derived), stats, List.of(), sheet);
+    }
+
+    /** The sheet's derived values when the campaign has no tables project, as the sheets work them out then. */
+    private static List<CharacterSheetDto.Value> withoutTables(List<DerivedValue> derived, List<CampaignStat> stats,
+                                                               List<SheetField> fields, CharacterSheet sheet) {
+        return DerivedValues.of(derived, stats, fields, sheet, () -> {
+            throw new IllegalArgumentException("The campaign has no tables project");
+        });
     }
 
     @Nested
@@ -104,7 +112,7 @@ class DerivedValuesTests {
 
         @Test
         void noDerivedValuesGiveNone() {
-            assertThat(DerivedValues.of(List.of(), stats, List.of(), sheet(1, 0, 1))).isEmpty();
+            assertThat(withoutTables(List.of(), stats, List.of(), sheet(1, 0, 1))).isEmpty();
         }
     }
 
@@ -323,7 +331,7 @@ class DerivedValuesTests {
 
         @Test
         void withoutTablesARollIsAnError() {
-            assertThat(DerivedValues.of(List.of(derived("B", "$[skadebonus value=1]")), stats, List.of(), sheet(1, 0, 1))
+            assertThat(withoutTables(List.of(derived("B", "$[skadebonus value=1]")), stats, List.of(), sheet(1, 0, 1))
                     .getFirst().error()).isEqualTo("The campaign has no tables project");
         }
 
@@ -345,15 +353,15 @@ class DerivedValuesTests {
         void checkingNeedsTheTablesOfTheProject() {
             Set<String> abbreviations = Set.of("STY", "STO");
             DerivedValues.validate(List.of(derived("B", "$[skadebonus value=$STY+$STO]")), abbreviations,
-                    Set.of("skadebonus"));
+                    "skadebonus"::equals);
             assertThatThrownBy(() -> DerivedValues.validate(List.of(derived("B", "$[skadebonus value=$STY]")),
                     abbreviations, null)).hasMessage("B: rolls on skadebonus, but the campaign has no tables project");
             assertThatThrownBy(() -> DerivedValues.validate(List.of(derived("B", "$[ingen]")), abbreviations,
-                    Set.of("skadebonus"))).hasMessage("B: the tables project has no table ingen");
+                    "skadebonus"::equals)).hasMessage("B: the tables project has no table ingen");
             assertThatThrownBy(() -> DerivedValues.validate(List.of(derived("B", "$[skadebonus value=$KAR]")),
-                    abbreviations, Set.of("skadebonus"))).hasMessage("B: there is no stat KAR");
+                    abbreviations, "skadebonus"::equals)).hasMessage("B: there is no stat KAR");
             assertThatThrownBy(() -> DerivedValues.validate(List.of(derived("B", "$[no-table]")), abbreviations,
-                    Set.of("skadebonus"))).hasMessageContaining("is not a roll");
+                    "skadebonus"::equals)).hasMessageContaining("is not a roll");
             DerivedValues.validate(List.of(derived("B", "$[whatever]")), abbreviations, DerivedValues.ANY_TABLE);
         }
 
@@ -361,7 +369,7 @@ class DerivedValuesTests {
         void aFieldIsReadLikeAStat_andAVariableWithAFallbackMustStillBeOne() {
             Set<String> readable = Set.of("STY", "STO", "ras");
             DerivedValues.validate(List.of(derived("A", "$ras"), derived("B", "$ras ?? 'Människa'"),
-                    derived("C", "$[skadebonus value=$STY, ras=$ras ?? '']")), readable, Set.of("skadebonus"));
+                    derived("C", "$[skadebonus value=$STY, ras=$ras ?? '']")), readable, "skadebonus"::equals);
             assertThatThrownBy(() -> DerivedValues.validate(List.of(derived("D", "$rsa ?? ''")), readable, null))
                     .hasMessage("D: there is no stat or attribute rsa");
         }
@@ -376,7 +384,7 @@ class DerivedValuesTests {
         void goodValuesPass() {
             DerivedValues.validate(List.of(derived("Skadebonus", SKADEBONUS),
                     new DerivedValue("Half STO", "stats", "1 / $STO"),
-                    new DerivedValue("Hidden", DerivedValue.NO_SECTION, "$STO")), abbreviations);
+                    new DerivedValue("Hidden", DerivedValue.NO_SECTION, "$STO")), abbreviations, null);
         }
 
         @ParameterizedTest(name = "{0}")
@@ -390,7 +398,7 @@ class DerivedValuesTests {
                 "dice|A|weapons|d(6)|A: a derived value cannot roll dice"}, delimiter = '|')
         void badValuesAreTold(String what, String name, String section, String formula, String message) {
             assertThatThrownBy(() -> DerivedValues.validate(List.of(
-                    new DerivedValue(name, section == null ? null : section.strip(), formula)), abbreviations))
+                    new DerivedValue(name, section == null ? null : section.strip(), formula)), abbreviations, null))
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessageContaining(message);
         }
@@ -398,7 +406,7 @@ class DerivedValuesTests {
         @Test
         void namesAreUniqueIgnoringCase() {
             assertThatThrownBy(() -> DerivedValues.validate(List.of(derived("Bonus", "$STY"),
-                    derived("bonus ", "$STO")), abbreviations))
+                    derived("bonus ", "$STO")), abbreviations, null))
                     .hasMessage("There are two derived values called bonus");
         }
 
@@ -407,7 +415,9 @@ class DerivedValuesTests {
             List<DerivedValue> many = java.util.stream.IntStream.rangeClosed(0, DerivedValues.MAX_VALUES)
                     .mapToObj(i -> derived("V" + i, "$STY")).toList();
 
-            assertThatThrownBy(() -> DerivedValues.validate(many, abbreviations)).hasMessageContaining("at most");
+            assertThatThrownBy(() -> DerivedValues.validate(many, abbreviations, null))
+                    .hasMessageContaining("at most");
+
         }
 
         @Test

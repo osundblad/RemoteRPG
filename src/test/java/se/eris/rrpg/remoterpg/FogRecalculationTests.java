@@ -24,6 +24,7 @@ import se.eris.rrpg.remoterpg.dto.RevealTokenCommand;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.SetVisionCommand;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.store.CampaignStore;
 import se.eris.rrpg.remoterpg.service.FogChanged;
 import se.eris.rrpg.remoterpg.service.DrawingCommands;
@@ -74,6 +75,9 @@ class FogRecalculationTests {
     SessionService sessions;
 
     @Autowired
+    CampaignMembers members;
+
+    @Autowired
     BoardSnapshots snapshots;
     @Autowired
     TokenCommands tokenCommands;
@@ -105,7 +109,7 @@ class FogRecalculationTests {
         sessionId = info.sessionId();
         gm = new ParticipantPrincipal(info.participantId(), sessionId, Role.GM);
         mapId = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
-        SessionInfo alice = sessions.join(new JoinSessionRequest(info.joinCode(), "Alice", null)).info();
+        SessionInfo alice = members.join(new JoinSessionRequest(info.joinCode(), "Alice", null)).info();
         pc = tokenCommands.addToken(gm, sessionId, mapId,
                 new AddTokenCommand(TokenType.PC, "Alice", null, 210, 210, "#ff0000", alice.participantId(), null))
                 .token().id();

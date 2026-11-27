@@ -30,9 +30,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.zip.ZipEntry;
 import java.util.zip.ZipException;
-import java.util.zip.ZipInputStream;
 
 import static se.eris.rrpg.remoterpg.domain.BoardGrid.SQUARE;
 
@@ -314,7 +312,7 @@ public class ObjectImportService {
     }
 
     /** "Forest.objects.zip" → "Forest"; "objects" when there is no name. */
-    static String archiveBase(String archiveName) {
+    private static String archiveBase(String archiveName) {
         String base = archiveName == null ? "" : archiveName.substring(archiveName.lastIndexOf('/') + 1).strip();
         String lower = base.toLowerCase(Locale.ROOT);
         for (String suffix : List.of(".objects.zip", ".zip")) {
@@ -329,25 +327,8 @@ public class ObjectImportService {
     /** Every file in the archive by its path, within the limits of the other archive imports. */
     private static Map<String, byte[]> read(InputStream in) {
         Map<String, byte[]> files = new HashMap<>();
-        long total = 0;
         try {
-            ZipInputStream zip = Zips.open(in);
-            ZipEntry entry;
-            while ((entry = zip.getNextEntry()) != null) {
-                String path = entry.getName().replace('\\', '/');
-                if (entry.isDirectory()) {
-                    continue;
-                }
-                if (files.size() >= ArchiveService.MAX_FILES) {
-                    throw Errors.badRequest("The archive has more than " + ArchiveService.MAX_FILES + " files");
-                }
-                byte[] data = ArchiveService.readAtMost(zip, ArchiveService.MAX_IMAGE_BYTES, path);
-                total += data.length;
-                if (total > ArchiveService.MAX_TOTAL_BYTES) {
-                    throw Errors.badRequest("The archive is too large when unpacked");
-                }
-                files.put(path, data);
-            }
+            Zips.forEachFile(Zips.open(in), Zips.Limits.ARCHIVE, _ -> true, files::put);
         } catch (ZipException e) {
             throw Errors.badRequest("The file is not a valid ZIP archive");
         } catch (IllegalArgumentException e) {

@@ -18,6 +18,7 @@ import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.BoardSnapshots;
+import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.ws.PlayerFilter;
 
@@ -35,6 +36,9 @@ class CampaignRenameTests {
     SessionService sessions;
 
     @Autowired
+    CampaignMembers members;
+
+    @Autowired
     BoardSnapshots snapshots;
     @Autowired
     PlayerFilter filter;
@@ -48,7 +52,7 @@ class CampaignRenameTests {
         SessionInfo gmInfo = sessions.create(new CreateSessionRequest("Old name", "GM"));
         sessionId = gmInfo.sessionId();
         gm = new ParticipantPrincipal(gmInfo.participantId(), sessionId, Role.GM);
-        SessionInfo p = sessions.join(new JoinSessionRequest(gmInfo.joinCode(), "Alice", null)).info();
+        SessionInfo p = members.join(new JoinSessionRequest(gmInfo.joinCode(), "Alice", null)).info();
         player = new ParticipantPrincipal(p.participantId(), sessionId, Role.PLAYER);
     }
 

@@ -24,6 +24,7 @@ import se.eris.rrpg.remoterpg.dto.UpdateCampaignSkillsRequest;
 import se.eris.rrpg.remoterpg.dto.UpdateCampaignStatsRequest;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
+import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.CampaignSkills;
 import se.eris.rrpg.remoterpg.service.CampaignStats;
 import se.eris.rrpg.remoterpg.service.BoardSnapshots;
@@ -53,6 +54,9 @@ class SheetLayoutTests {
     SessionService sessions;
 
     @Autowired
+    CampaignMembers members;
+
+    @Autowired
     BoardSnapshots snapshots;
     @Autowired
     SheetLayouts sheetLayouts;
@@ -78,7 +82,7 @@ class SheetLayoutTests {
         SessionInfo info = sessions.create(new CreateSessionRequest("Layout", "GM"));
         sessionId = info.sessionId();
         gm = new ParticipantPrincipal(info.participantId(), sessionId, Role.GM);
-        SessionInfo joined = sessions.join(new JoinSessionRequest(info.joinCode(), "Alice", null)).info();
+        SessionInfo joined = members.join(new JoinSessionRequest(info.joinCode(), "Alice", null)).info();
         player = new ParticipantPrincipal(joined.participantId(), sessionId, Role.PLAYER);
         campaignSkills.update(gm, sessionId, new UpdateCampaignSkillsRequest(List.of(
                 new CampaignSkillDto(null, "Combat", true), new CampaignSkillDto(null, "Sword", false),

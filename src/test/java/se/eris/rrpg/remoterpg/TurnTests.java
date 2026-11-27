@@ -20,6 +20,7 @@ import se.eris.rrpg.remoterpg.dto.SetTurnCommand;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.dto.TurnsCommand;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.TurnTracker;
 import se.eris.rrpg.remoterpg.service.BoardSnapshots;
@@ -38,6 +39,9 @@ class TurnTests {
 
     @Autowired
     SessionService sessions;
+
+    @Autowired
+    CampaignMembers members;
 
     @Autowired
     BoardSnapshots snapshots;
@@ -59,7 +63,7 @@ class TurnTests {
         sessionId = gmInfo.sessionId();
         gm = new ParticipantPrincipal(gmInfo.participantId(), sessionId, Role.GM);
         mapId = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
-        SessionInfo p = sessions.join(new JoinSessionRequest(gmInfo.joinCode(), "Alice", null)).info();
+        SessionInfo p = members.join(new JoinSessionRequest(gmInfo.joinCode(), "Alice", null)).info();
         player = new ParticipantPrincipal(p.participantId(), sessionId, Role.PLAYER);
         hero = tokenCommands.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.PC, "Hero", null, 35, 35,
                 "#ff0000", player.participantId(), null)).token().id();

@@ -22,12 +22,13 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.stream.Collectors;
+
+import static se.eris.rrpg.remoterpg.service.SheetImporter.key;
 
 /**
  * The campaign's library of gear (armor, items, effects) and weapons: what each piece changes while it is on, armor
@@ -171,10 +172,6 @@ public class CampaignGears {
         if (change < -MAX_CHANGE || change > MAX_CHANGE) {
             throw Errors.badRequest("The changes of " + name + " must be from -" + MAX_CHANGE + " to " + MAX_CHANGE);
         }
-    }
-
-    private static String key(String name) {
-        return name == null ? "" : name.trim().toLowerCase(Locale.ROOT);
     }
 
     /**

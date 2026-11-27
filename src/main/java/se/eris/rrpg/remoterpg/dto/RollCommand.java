@@ -14,14 +14,6 @@ import java.util.UUID;
 public record RollCommand(String notation, boolean hidden, UUID mapId, Boolean forPcs, Boolean preview, UUID id,
                           String label) {
 
-    public RollCommand(String notation, boolean hidden, UUID mapId, Boolean forPcs, Boolean preview) {
-        this(notation, hidden, mapId, forPcs, preview, null, null);
-    }
-
-    public RollCommand(String notation, boolean hidden, UUID mapId, Boolean forPcs) {
-        this(notation, hidden, mapId, forPcs, null);
-    }
-
     /** Whether the dice are rolled once for each PC. */
     public boolean rollsForPcs() {
         return Boolean.TRUE.equals(forPcs);
@@ -32,8 +24,4 @@ public record RollCommand(String notation, boolean hidden, UUID mapId, Boolean f
         return Boolean.TRUE.equals(preview);
     }
 
-    /** An ordinary roll. */
-    public static RollCommand of(String notation, boolean hidden) {
-        return new RollCommand(notation, hidden, null, false);
-    }
 }

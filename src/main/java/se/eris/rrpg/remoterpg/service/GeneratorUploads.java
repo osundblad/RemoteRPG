@@ -17,7 +17,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.zip.ZipEntry;
+
 import java.util.zip.ZipInputStream;
 
 import static se.eris.rrpg.remoterpg.service.GeneratorService.FORMS_FOLDER;
@@ -199,42 +199,55 @@ final class GeneratorUploads {
     }
 
     private void unzip(String fileName, byte[] bytes, Found found, List<String> errors) {
+        // A ZIP of a few MB may unpack to far more: what is read of it is bounded in count and size.
+        Zips.Limits limits = new Zips.Limits(MAX_ZIP_FILES, MAX_FILE_BYTES, MAX_ZIP_BYTES);
         try (ZipInputStream zip = Zips.open(new ByteArrayInputStream(bytes))) {
-            ZipEntry entry;
-            int files = 0;
-            long unpacked = 0;
-            while ((entry = zip.getNextEntry()) != null) {
-                String entryName = entry.getName();
-                String file = entryName.substring(entryName.lastIndexOf('/') + 1);
-                if (entry.isDirectory() || entryName.startsWith("__MACOSX/") || file.startsWith(".")) {
-                    continue;
+            Zips.forEachFile(zip, limits, GeneratorUploads::isTableOrForm, new Zips.FileUse() {
+                @Override
+                public void use(String path, byte[] content) {
+                    readFile(fileOf(path), content, inForms(path), found, errors);
                 }
-                boolean form = ("/" + entryName).contains("/" + FORMS_FOLDER);
-                if (!form && !FORM_EXTENSIONS.contains(extension(file)) && !Json5.EXTENSIONS.contains(extension(file))) {
-                    continue;
+
+                @Override
+                public void tooManyFiles(int max) {
+                    errors.add(fileName + ": only the first %d files were read".formatted(max));
                 }
-                // A ZIP of a few MB may unpack to far more: what is read of it is bounded in count and size.
-                if (++files > MAX_ZIP_FILES) {
-                    errors.add(fileName + ": only the first %d files were read".formatted(MAX_ZIP_FILES));
-                    return;
+
+                @Override
+                public void tooLarge(String path) {
+                    errors.add(path + ": larger than 5 MB");
                 }
-                byte[] content = zip.readNBytes(MAX_FILE_BYTES + 1);
-                if (content.length > MAX_FILE_BYTES) {
-                    errors.add(entryName + ": larger than 5 MB");
-                    continue;
-                }
-                unpacked += content.length;
-                if (unpacked > MAX_ZIP_BYTES) {
+
+                @Override
+                public void tooLargeUnpacked() {
                     errors.add(fileName + ": larger than %d MB unpacked; the rest was not read"
                             .formatted(MAX_ZIP_BYTES / 1024 / 1024));
-                    return;
                 }
-                readFile(file, content, form, found, errors);
-            }
+            });
         } catch (IOException | IllegalArgumentException e) {
             // IllegalArgumentException: an entry name that is not valid UTF-8.
             errors.add(fileName + ": not a ZIP file");
         }
+    }
+
+    /** Whether the file of a ZIP at {@code path} is read: a table or form file that is not hidden. */
+    private static boolean isTableOrForm(String path) {
+        String file = fileOf(path);
+        if (path.startsWith("__MACOSX/") || file.startsWith(".")) {
+            return false;
+        }
+        return inForms(path) || FORM_EXTENSIONS.contains(extension(file))
+                || Json5.EXTENSIONS.contains(extension(file));
+    }
+
+    /** The name of the file at {@code path} in a ZIP, without its folders. */
+    private static String fileOf(String path) {
+        return path.substring(path.lastIndexOf('/') + 1);
+    }
+
+    /** Whether the file at {@code path} in a ZIP is in a forms folder, so a form whatever its extension. */
+    private static boolean inForms(String path) {
+        return ("/" + path).contains("/" + FORMS_FOLDER);
     }
 
     private static String baseName(String fileName) {

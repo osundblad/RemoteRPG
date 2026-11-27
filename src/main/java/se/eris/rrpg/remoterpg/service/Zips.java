@@ -4,16 +4,119 @@ import java.io.BufferedInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Arrays;
+import java.util.function.Predicate;
+import java.util.zip.ZipEntry;
 import java.util.zip.ZipException;
 import java.util.zip.ZipInputStream;
 
-/** Opens uploaded ZIP archives that are read as they stream in, and names the ones made for download. */
+/**
+ * Opens uploaded ZIP archives that are read as they stream in, reads their files within limits, and names the ones made
+ * for download.
+ */
 public final class Zips {
+
+    /** The most a campaign archive's main file (campaign.json) may unpack to. */
+    static final long MAX_CAMPAIGN_BYTES = 50L * 1024 * 1024;
+    /** The most one picture in an archive may unpack to. */
+    static final long MAX_IMAGE_BYTES = 100L * 1024 * 1024;
+    /** Unpacked size of all entries together, so a small archive cannot unpack to fill the memory. */
+    static final long MAX_TOTAL_BYTES = 500L * 1024 * 1024;
+    /** The most files an imported archive may hold. */
+    static final int MAX_FILES = 2_000;
 
     /** The first bytes of a ZIP archive: a file's local header, or the end of an archive with no files. */
     private static final byte[][] SIGNATURES = {{'P', 'K', 3, 4}, {'P', 'K', 5, 6}};
 
     private Zips() {
+    }
+
+    /**
+     * How much of an archive {@link #forEachFile} reads: how many files, how large each may unpack to, and how large
+     * all of them together.
+     */
+    record Limits(int files, long fileBytes, long totalBytes) {
+
+        /** The limits of the archives of pictures, objects and maps imported into a campaign. */
+        static final Limits ARCHIVE = new Limits(MAX_FILES, MAX_IMAGE_BYTES, MAX_TOTAL_BYTES);
+    }
+
+    /**
+     * What {@link #forEachFile} does with each file of an archive, and when a limit is reached. Reaching one refuses
+     * the archive, unless the method for it is overridden to return, which stops reading (too many files, too large
+     * unpacked) or passes over the file (one file too large).
+     */
+    @FunctionalInterface
+    interface FileUse {
+
+        /** Uses a file of the archive: its path, with forward slashes, and what it unpacks to. */
+        void use(String path, byte[] data) throws IOException;
+
+        /** The archive holds more than {@code max} files. */
+        default void tooManyFiles(int max) {
+            throw Errors.badRequest("The archive has more than " + max + " files");
+        }
+
+        /** The file at {@code path} unpacks to more than one file may. */
+        default void tooLarge(String path) {
+            throw tooLargeInArchive(path);
+        }
+
+        /** The files read unpack to more than all of them together may. */
+        default void tooLargeUnpacked() {
+            throw Errors.badRequest("The archive is too large when unpacked");
+        }
+    }
+
+    /**
+     * Reads the files of the archive one after the other and hands each that {@code wanted} accepts (by its path, with
+     * forward slashes) to {@code use}, within the {@code limits}: only the files wanted count towards them; folders
+     * are passed over. Returns how many files were used.
+     */
+    static int forEachFile(ZipInputStream zip, Limits limits, Predicate<String> wanted, FileUse use)
+            throws IOException {
+        int files = 0;
+        int used = 0;
+        long total = 0;
+        ZipEntry entry;
+        while ((entry = zip.getNextEntry()) != null) {
+            String path = entry.getName().replace('\\', '/');
+            if (entry.isDirectory() || !wanted.test(path)) {
+                continue;
+            }
+            if (++files > limits.files()) {
+                use.tooManyFiles(limits.files());
+                return used;
+            }
+            byte[] data = zip.readNBytes(Math.toIntExact(limits.fileBytes() + 1));
+            if (data.length > limits.fileBytes()) {
+                use.tooLarge(path);
+                continue;
+            }
+            total += data.length;
+            if (total > limits.totalBytes()) {
+                use.tooLargeUnpacked();
+                return used;
+            }
+            use.use(path, data);
+            used++;
+        }
+        return used;
+    }
+
+    /**
+     * What {@code in} holds, refused as "{@code name} in the archive is too large" when that is over {@code max}
+     * bytes.
+     */
+    static byte[] readAtMost(InputStream in, long max, String name) throws IOException {
+        byte[] data = in.readNBytes(Math.toIntExact(max + 1));
+        if (data.length > max) {
+            throw tooLargeInArchive(name);
+        }
+        return data;
+    }
+
+    private static RuntimeException tooLargeInArchive(String name) {
+        return Errors.badRequest(name + " in the archive is too large");
     }
 
     /**

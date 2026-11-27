@@ -16,6 +16,7 @@ import se.eris.rrpg.remoterpg.dto.HitPointsDto;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.HitLocations;
 import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.SessionService;
@@ -37,6 +38,9 @@ class HitLocationTests {
     SessionService sessions;
 
     @Autowired
+    CampaignMembers members;
+
+    @Autowired
     BoardSnapshots snapshots;
     @Autowired
     HitLocations hitLocations;
@@ -52,7 +56,7 @@ class HitLocationTests {
         SessionInfo gmInfo = sessions.create(new CreateSessionRequest("Hit points", "GM"));
         sessionId = gmInfo.sessionId();
         gm = new ParticipantPrincipal(gmInfo.participantId(), sessionId, Role.GM);
-        SessionInfo p = sessions.join(new JoinSessionRequest(gmInfo.joinCode(), "Alice", null)).info();
+        SessionInfo p = members.join(new JoinSessionRequest(gmInfo.joinCode(), "Alice", null)).info();
         player = new ParticipantPrincipal(p.participantId(), sessionId, Role.PLAYER);
     }
 

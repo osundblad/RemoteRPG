@@ -16,6 +16,7 @@ import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.LibraryLabelDto;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.ImageService;
 import se.eris.rrpg.remoterpg.service.LibraryService;
 import se.eris.rrpg.remoterpg.service.SessionService;
@@ -34,6 +35,9 @@ class ImageUploadLimitsTests {
 
     @Autowired
     SessionService sessions;
+
+    @Autowired
+    CampaignMembers members;
     @Autowired
     ImageService images;
     @Autowired
@@ -48,7 +52,7 @@ class ImageUploadLimitsTests {
         SessionInfo info = sessions.create(new CreateSessionRequest("Pictures", "GM"));
         sessionId = info.sessionId();
         gm = new ParticipantPrincipal(info.participantId(), sessionId, Role.GM);
-        SessionInfo joined = sessions.join(new JoinSessionRequest(info.joinCode(), "Alice", null)).info();
+        SessionInfo joined = members.join(new JoinSessionRequest(info.joinCode(), "Alice", null)).info();
         player = new ParticipantPrincipal(joined.participantId(), sessionId, Role.PLAYER);
     }
 

@@ -75,10 +75,60 @@ public final class BoardValidation {
 
     static final int MAX_DOOR_THICKNESS = 40;
 
+    /** The longest token label, in characters. */
+    static final int MAX_TOKEN_LABEL = 50;
+
     public static void requireTurn(int turn) {
         if (turn < 1 || turn > MAX_TURN) {
             throw Errors.badRequest("Turn must be between 1 and " + MAX_TURN);
         }
+    }
+
+    /** Refuses a door thickness outside {@link #MIN_DOOR_THICKNESS} to {@link #MAX_DOOR_THICKNESS} pixels. */
+    static void requireDoorThickness(int pixels) {
+        if (pixels < MIN_DOOR_THICKNESS || pixels > MAX_DOOR_THICKNESS) {
+            throw Errors.badRequest("The door thickness must be between " + MIN_DOOR_THICKNESS + " and "
+                    + MAX_DOOR_THICKNESS + " pixels");
+        }
+    }
+
+    /** A token's label, trimmed: 1 to {@link #MAX_TOKEN_LABEL} characters. */
+    static String tokenLabel(String label) {
+        String trimmed = label == null ? "" : label.trim();
+        if (trimmed.isEmpty() || trimmed.length() > MAX_TOKEN_LABEL) {
+            throw Errors.badRequest("Token label must be 1-" + MAX_TOKEN_LABEL + " characters");
+        }
+        return trimmed;
+    }
+
+    /** How far a token sees, in squares: 0 to {@link #MAX_VISION_RADIUS}. */
+    static int visionRadius(int squares) {
+        if (squares < 0 || squares > MAX_VISION_RADIUS) {
+            throw Errors.badRequest("Vision must be between 0 and " + MAX_VISION_RADIUS + " squares");
+        }
+        return squares;
+    }
+
+    /** Refuses a wall whose ends are off the board or less than a pixel apart. */
+    static void requireWallSegment(double x1, double y1, double x2, double y2) {
+        requireCoordinate(x1);
+        requireCoordinate(y1);
+        requireCoordinate(x2);
+        requireCoordinate(y2);
+        if (Math.hypot(x2 - x1, y2 - y1) < 1) {
+            throw Errors.badRequest("Wall is too short");
+        }
+    }
+
+    /**
+     * A colour without see-through ({@code #rrggbb}), in lower case. One that is not is refused with
+     * "{@code what} must be a hex value like #aabbcc".
+     */
+    static String solidColor(String color, String what) {
+        if (color == null || !SOLID_COLOR.matcher(color).matches()) {
+            throw Errors.badRequest(what + " must be a hex value like #aabbcc");
+        }
+        return color.toLowerCase(Locale.ROOT);
     }
 
     static String noteTitle(String title) {
@@ -114,7 +164,7 @@ public final class BoardValidation {
             throw Errors.badRequest("Object size must be between " + MIN_OBJECT_SIZE + " and " + MAX_OBJECT_SIZE
                     + " squares");
         }
-        return Math.round(squares * 100) / 100.0;
+        return round(squares);
     }
 
     /** How opaque an object is drawn, from 0.1 to 1, kept to two decimals. */
@@ -122,7 +172,7 @@ public final class BoardValidation {
         if (!Double.isFinite(opacity) || opacity < 0.1 || opacity > 1) {
             throw Errors.badRequest("Opacity must be between 0.1 and 1");
         }
-        return Math.round(opacity * 100) / 100.0;
+        return round(opacity);
     }
 
     /** How far a PC sees inside darkness, in squares, or null for an object that is not darkness. */
@@ -145,11 +195,9 @@ public final class BoardValidation {
         if (!Double.isFinite(light.intensity()) || light.intensity() < MIN_LIGHT_INTENSITY || light.intensity() > 1) {
             throw Errors.badRequest("Brightness must be between " + MIN_LIGHT_INTENSITY + " and 1");
         }
-        if (light.color() == null || !SOLID_COLOR.matcher(light.color()).matches()) {
-            throw Errors.badRequest("Light color must be a hex value like #aabbcc");
-        }
-        return new Light(Math.round(light.range() * 10) / 10.0, light.color().toLowerCase(Locale.ROOT),
-                Math.round(light.intensity() * 100) / 100.0, light.shadows(), light.lit());
+        String color = solidColor(light.color(), "Light color");
+        return new Light(Math.round(light.range() * 10) / 10.0, color, round(light.intensity()), light.shadows(),
+                light.lit());
     }
 
     /** How far a token sees in the dark, in squares. */
@@ -169,7 +217,7 @@ public final class BoardValidation {
 
     /** Any angle in degrees, as 0 (inclusive) to 360 (exclusive), kept to two decimals. */
     static double rotation(double degrees) {
-        double normalized = Math.round(degrees * 100) / 100.0 % 360;
+        double normalized = round(degrees) % 360;
         return normalized < 0 ? normalized + 360 : normalized;
     }
 
@@ -197,12 +245,12 @@ public final class BoardValidation {
 
     /** Walls are always drawn solid: their color is {@code #rrggbb}, without an alpha byte. */
     static void requireWallColor(String color) {
-        if (color == null || !SOLID_COLOR.matcher(color).matches()) {
-            throw Errors.badRequest("Wall color must be a hex value like #aabbcc");
-        }
+        solidColor(color, "Wall color");
     }
 
+    /** The value kept to two decimals. */
     static double round(double value) {
+
         return Math.round(value * 100.0) / 100.0;
     }
 }

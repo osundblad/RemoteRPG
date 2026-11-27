@@ -8,9 +8,10 @@ import tools.jackson.databind.json.JsonMapper;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.zip.ZipEntry;
+
 import java.util.zip.ZipInputStream;
 
 /**
@@ -26,7 +27,10 @@ record VttFile(Resolution resolution,
                List<Portal> portals, List<Lamp> lights, Environment environment, byte[] image) {
 
     /** The most one file in an archive may unpack to: a picture of the most an image may be, in base64. */
-    private static final long MAX_BYTES = ArchiveService.MAX_IMAGE_BYTES / 3 * 4 + 10L * 1024 * 1024;
+    private static final long MAX_BYTES = Zips.MAX_IMAGE_BYTES / 3 * 4 + 10L * 1024 * 1024;
+
+    /** What is read of an archive: its maps, only one of which may be there, each of at most {@link #MAX_BYTES}. */
+    private static final Zips.Limits LIMITS = new Zips.Limits(Zips.MAX_FILES, MAX_BYTES, Long.MAX_VALUE);
 
     /** The names such a file may have: Dungeondraft's own, and those of others that write the format. */
     private static final List<String> EXTENSIONS = List.of(".dd2vtt", ".df2vtt", ".uvtt");
@@ -75,31 +79,24 @@ record VttFile(Resolution resolution,
         }
     }
 
+    /** A map file found in an archive, not read yet. */
+    private record Unread(String name, byte[] data) {
+    }
+
     private static Named unpacked(JsonMapper json, byte[] archive) throws IOException {
-        String name = null;
-        byte[] data = null;
-        int files = 0;
+        List<Unread> found = new ArrayList<>();
         try (ZipInputStream zip = Zips.open(new ByteArrayInputStream(archive))) {
-            ZipEntry entry;
-            while ((entry = zip.getNextEntry()) != null) {
-                String path = entry.getName().replace('\\', '/');
-                if (++files > ArchiveService.MAX_FILES) {
-                    throw Errors.badRequest("The archive has more than " + ArchiveService.MAX_FILES + " files");
-                }
-                if (entry.isDirectory() || ImageService.isHidden(path) || !isVtt(path)) {
-                    continue;
-                }
-                if (data != null) {
+            Zips.forEachFile(zip, LIMITS, path -> !ImageService.isHidden(path) && isVtt(path), (path, data) -> {
+                if (!found.isEmpty()) {
                     throw Errors.badRequest("The archive holds several maps; unpack it and import them one at a time");
                 }
-                name = path;
-                data = ArchiveService.readAtMost(zip, MAX_BYTES, path);
-            }
+                found.add(new Unread(path, data));
+            });
         }
-        if (data == null) {
+        if (found.isEmpty()) {
             throw Errors.badRequest("The archive holds no .dd2vtt, .df2vtt or .uvtt file");
         }
-        return new Named(name, parse(json, data));
+        return new Named(found.getFirst().name(), parse(json, found.getFirst().data()));
     }
 
     private static boolean isVtt(String path) {

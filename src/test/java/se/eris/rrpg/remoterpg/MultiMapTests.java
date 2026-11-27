@@ -31,6 +31,7 @@ import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.dto.UpdateTokenCommand;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.BoardSettings;
+import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.DrawingCommands;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.WallCommands;
@@ -54,6 +55,9 @@ class MultiMapTests {
 
     @Autowired
     SessionService sessions;
+
+    @Autowired
+    CampaignMembers members;
 
     @Autowired
     BoardSnapshots snapshots;
@@ -83,7 +87,7 @@ class MultiMapTests {
         SessionInfo gmInfo = sessions.create(new CreateSessionRequest("Campaign", "GM"));
         sessionId = gmInfo.sessionId();
         gm = new ParticipantPrincipal(gmInfo.participantId(), sessionId, Role.GM);
-        SessionInfo p = sessions.join(new JoinSessionRequest(gmInfo.joinCode(), "Alice", null)).info();
+        SessionInfo p = members.join(new JoinSessionRequest(gmInfo.joinCode(), "Alice", null)).info();
         player = new ParticipantPrincipal(p.participantId(), sessionId, Role.PLAYER);
         town = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
         dungeon = maps.addMap(gm, sessionId, new AddMapCommand("Dungeon")).map().id();

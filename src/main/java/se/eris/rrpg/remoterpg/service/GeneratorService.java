@@ -74,9 +74,9 @@ import java.util.zip.ZipOutputStream;
 @Service
 public class GeneratorService {
 
-    public static final int MAX_ROLLS = 100;
+    private static final int MAX_ROLLS = 100;
     /** The most forms that the rows of the tables rolled by one request have filled in. */
-    public static final int MAX_MADE = 100;
+    private static final int MAX_MADE = 100;
     private static final int SEARCH_LIMIT = 50;
     static final int MAX_FILE_BYTES = 5 * 1024 * 1024;
     /** A ZIP is read up to this many table and form files, and this many bytes of them unpacked in all. */

@@ -15,6 +15,7 @@ import se.eris.rrpg.remoterpg.dto.EventType;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.SessionService;
@@ -33,6 +34,9 @@ class ParticipantRemovalTests {
     SessionService sessions;
 
     @Autowired
+    CampaignMembers members;
+
+    @Autowired
     BoardSnapshots snapshots;
     @Autowired
     TokenCommands tokenCommands;
@@ -49,7 +53,7 @@ class ParticipantRemovalTests {
         sessionId = gmInfo.sessionId();
         gm = new ParticipantPrincipal(gmInfo.participantId(), sessionId, Role.GM);
         mapId = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
-        SessionInfo joined = sessions.join(new JoinSessionRequest(gmInfo.joinCode(), "Alice", null)).info();
+        SessionInfo joined = members.join(new JoinSessionRequest(gmInfo.joinCode(), "Alice", null)).info();
         player = new ParticipantPrincipal(joined.participantId(), sessionId, joined.role());
         pcToken = tokenCommands.addToken(gm, sessionId, mapId,
                 new AddTokenCommand(TokenType.PC, "Alice", null, 10, 10, "#ff0000", player.participantId(), null))
@@ -58,7 +62,7 @@ class ParticipantRemovalTests {
 
     @Test
     void removingAPlayerUnassignsTheirTokensAndDropsThemFromTheGame() {
-        List<BoardEvent> events = sessions.removeParticipant(gm, sessionId, player.participantId());
+        List<BoardEvent> events = members.removeParticipant(gm, sessionId, player.participantId());
 
         // The player's token is now a GM token (no owner), and the removal is announced.
         BoardEvent tokenUpdate = events.stream()
@@ -77,9 +81,9 @@ class ParticipantRemovalTests {
 
     @Test
     void onlyTheGmCanRemove_andTheGmCannotBeRemoved() {
-        assertThatThrownBy(() -> sessions.removeParticipant(player, sessionId, gm.participantId()))
+        assertThatThrownBy(() -> members.removeParticipant(player, sessionId, gm.participantId()))
                 .isInstanceOf(ResponseStatusException.class);
-        assertThatThrownBy(() -> sessions.removeParticipant(gm, sessionId, gm.participantId()))
+        assertThatThrownBy(() -> members.removeParticipant(gm, sessionId, gm.participantId()))
                 .isInstanceOf(ResponseStatusException.class);
     }
 }

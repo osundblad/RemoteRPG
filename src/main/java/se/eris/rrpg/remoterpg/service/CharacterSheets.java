@@ -13,7 +13,6 @@ import se.eris.rrpg.remoterpg.domain.CharacterSheet.StatValue;
 import se.eris.rrpg.remoterpg.domain.GameSession;
 import se.eris.rrpg.remoterpg.domain.HitLocation;
 import se.eris.rrpg.remoterpg.domain.Token;
-import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.TokenWeapon;
 import se.eris.rrpg.remoterpg.domain.WeaponStats;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
@@ -115,8 +114,7 @@ public class CharacterSheets {
         Set<UUID> allowed = new HashSet<>();
         for (TokenDto token : tokenCache.all(sessionId)) {
             byCharacter.computeIfAbsent(token.characterId(), _ -> new ArrayList<>()).add(token.id());
-            if (actor.isGm() || (token.type() == TokenType.PC
-                    && actor.participantId().equals(token.ownerParticipantId()))) {
+            if (actor.isGm() || BoardAccess.controls(actor, token.type(), token.ownerParticipantId())) {
                 allowed.add(token.characterId());
             }
         }
@@ -252,44 +250,59 @@ public class CharacterSheets {
         }
         CharacterSheet sheet = lockSheet(token)
                 .orElseGet(() -> new CharacterSheet(token.getCharacterId(), sessionId));
+        SheetCampaign campaign = campaigns.load(sessionId); // read once, for the check and the change
         List<SheetGear> pieces = new ArrayList<>(sheet.getGear());
         if (request.fromLibrary() != null) {
-            CampaignGear template = campaignGears.get(sessionId, request.fromLibrary());
-            checkRoomForGear(pieces, 1);
-            String name = uniqueGearName(pieces, template.getName());
-            WeaponStats weapon = template.getWeapon();
-            pieces.add(new SheetGear(UUID.randomUUID(), name, true, template.getEffects(),
-                    weapon == null ? null : weapon.withDurability(weapon.durabilityMax())));
+            addFromLibrary(sessionId, pieces, request.fromLibrary());
         } else if (request.add() != null) {
-            CampaignGears.validate(request.add(), campaigns.load(sessionId).stats().stream()
-                    .map(CampaignStat::getId).collect(Collectors.toSet()));
-            checkRoomForGear(pieces, request.add().size());
-            for (GearDto g : request.add()) {
-                String name = uniqueGearName(pieces, g.name().trim());
-                pieces.add(sheetGear(g, name, null));
-            }
+            addOwn(campaign, pieces, request.add());
         } else {
-            if ((request.active() == null) == (request.durability() == null)) {
-                throw Errors.badRequest("Give either whether the gear is on or the durability left");
-            }
-            int index = IntStream.range(0, pieces.size())
-                    .filter(i -> pieces.get(i).id().equals(request.gearId())).findFirst()
-                    .orElseThrow(() -> Errors.badRequest("The character has no such gear"));
-            SheetGear gear = pieces.get(index);
-            if (request.active() != null) {
-                pieces.set(index, gear.withActive(request.active()));
-            } else {
-                WeaponStats weapon = gear.weapon();
-                if (weapon == null || weapon.durabilityMax() == null) {
-                    throw Errors.badRequest(gear.name() + " has no durability");
-                }
-                pieces.set(index, gear.withWeapon(
-                        weapon.withDurability(Math.clamp(request.durability(), 0, weapon.durabilityMax()))));
-            }
+            changePiece(pieces, request);
         }
         sheet.setGear(pieces);
         sheets.save(sheet);
-        return change(sessionId, token.getCharacterId(), sheet);
+        return projection.change(campaign, token.getCharacterId(), sheet, false);
+    }
+
+    /** Adds a copy of a piece of the campaign's gear to {@code pieces}, on and, if a weapon, at full durability. */
+    private void addFromLibrary(UUID sessionId, List<SheetGear> pieces, UUID gearId) {
+        CampaignGear template = campaignGears.get(sessionId, gearId);
+        checkRoomForGear(pieces, 1);
+        String name = uniqueGearName(pieces, template.getName());
+        WeaponStats weapon = template.getWeapon();
+        pieces.add(new SheetGear(UUID.randomUUID(), name, true, template.getEffects(),
+                weapon == null ? null : weapon.withDurability(weapon.durabilityMax())));
+    }
+
+    /** Adds gear of the character's own to {@code pieces}, after checking it against the campaign's stats. */
+    private static void addOwn(SheetCampaign campaign, List<SheetGear> pieces, List<GearDto> added) {
+        CampaignGears.validate(added, campaign.stats().stream().map(CampaignStat::getId).collect(Collectors.toSet()));
+        checkRoomForGear(pieces, added.size());
+        for (GearDto g : added) {
+            String name = uniqueGearName(pieces, g.name().trim());
+            pieces.add(sheetGear(g, name, null));
+        }
+    }
+
+    /** Turns the piece of {@code pieces} the request names on or off, or sets the durability it has left. */
+    private static void changePiece(List<SheetGear> pieces, SheetGearRequest request) {
+        if ((request.active() == null) == (request.durability() == null)) {
+            throw Errors.badRequest("Give either whether the gear is on or the durability left");
+        }
+        int index = IntStream.range(0, pieces.size())
+                .filter(i -> pieces.get(i).id().equals(request.gearId())).findFirst()
+                .orElseThrow(() -> Errors.badRequest("The character has no such gear"));
+        SheetGear gear = pieces.get(index);
+        if (request.active() != null) {
+            pieces.set(index, gear.withActive(request.active()));
+        } else {
+            WeaponStats weapon = gear.weapon();
+            if (weapon == null || weapon.durabilityMax() == null) {
+                throw Errors.badRequest(gear.name() + " has no durability");
+            }
+            pieces.set(index, gear.withWeapon(
+                    weapon.withDurability(Math.clamp(request.durability(), 0, weapon.durabilityMax()))));
+        }
     }
 
     private static void checkRoomForGear(List<SheetGear> gear, int added) {
@@ -522,8 +535,8 @@ public class CharacterSheets {
         if (token == null) {
             throw Errors.notFound("Token not found");
         }
-        if (!actor.isGm() && !(token.getType() == TokenType.PC
-                && actor.participantId().equals(token.getOwnerParticipantId()))) {
+        if (!actor.isGm() && !BoardAccess.controls(actor, token.getType(), token.getOwnerParticipantId())) {
+
             throw Errors.forbidden("You can only see the sheets of the PCs you control");
         }
         return token;

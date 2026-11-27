@@ -353,7 +353,7 @@ public class Users {
     }
 
     /** The email trimmed and in lower case; null for none. */
-    private static String normalized(String email) {
+    static String normalized(String email) {
         String trimmed = email == null ? "" : email.trim().toLowerCase(Locale.ROOT);
         return trimmed.isEmpty() ? null : trimmed;
     }

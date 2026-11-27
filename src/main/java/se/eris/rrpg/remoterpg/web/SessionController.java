@@ -26,6 +26,7 @@ import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.security.Principals;
 import se.eris.rrpg.remoterpg.security.SessionLogin;
 import se.eris.rrpg.remoterpg.security.UserAccess;
+import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.Users;
 import se.eris.rrpg.remoterpg.ws.BoardEventPublisher;
@@ -51,6 +52,7 @@ import java.util.function.Supplier;
 public class SessionController {
 
     private final SessionService sessions;
+    private final CampaignMembers members;
     private final SessionLogin login;
     private final BoardEventPublisher publisher;
     private final JoinThrottle joinThrottle;
@@ -59,10 +61,12 @@ public class SessionController {
     private final ParticipantSockets sockets;
     private final ConnectionCheck connections;
 
-    public SessionController(SessionService sessions, SessionLogin login, BoardEventPublisher publisher,
-                             JoinThrottle joinThrottle, UserAccess users, Users userService, ParticipantSockets sockets,
-                             ConnectionCheck connections) {
+    public SessionController(SessionService sessions, CampaignMembers members, SessionLogin login,
+                             BoardEventPublisher publisher, JoinThrottle joinThrottle, UserAccess users,
+                             Users userService, ParticipantSockets sockets, ConnectionCheck connections) {
+
         this.sessions = sessions;
+        this.members = members;
         this.login = login;
         this.publisher = publisher;
         this.joinThrottle = joinThrottle;
@@ -89,8 +93,8 @@ public class SessionController {
      */
     @PostMapping("/sessions/join")
     public SessionInfo join(@Valid @RequestBody JoinSessionRequest request, HttpServletRequest httpRequest) {
-        SessionService.JoinResult result = throttled(httpRequest,
-                () -> sessions.join(request, users.currentUserId(httpRequest).orElse(null)));
+        CampaignMembers.JoinResult result = throttled(httpRequest,
+                () -> members.join(request, users.currentUserId(httpRequest).orElse(null)));
         SessionInfo info = result.info();
         logIn(info, httpRequest);
         publisher.publish(info.sessionId(), BoardEvent.participantJoined(result.participant()));
@@ -108,7 +112,7 @@ public class SessionController {
             if (joinCode.length() > JoinSessionRequest.MAX_JOIN_CODE) { // as long as one may be when joining
                 throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No session with that join code");
             }
-            return sessions.invite(joinCode);
+            return members.invite(joinCode);
         });
     }
 
@@ -173,7 +177,7 @@ public class SessionController {
                 // the campaign or the participant was deleted
             }
         }
-        users.currentUserId(request).ifPresent(userId -> sessions.campaignsOf(userId).stream()
+        users.currentUserId(request).ifPresent(userId -> members.campaignsOf(userId).stream()
                 .filter(info -> !listed.contains(info.participantId()))
                 .forEach(infos::add));
         return infos;
@@ -190,7 +194,7 @@ public class SessionController {
         Users.ServerRole role = UserAccess.signIn(request).flatMap(users::roleOf).orElse(Users.ServerRole.PENDING);
         AppUser renamed = userService.setDisplayName(new Users.Actor(role, me.getId()), me.getId(),
                 body.displayName());
-        publisher.publishEach(sessions.renameMember(renamed.getId(), renamed.getDisplayName()));
+        publisher.publishEach(members.renameMember(renamed.getId(), renamed.getDisplayName()));
         return Map.of("displayName", renamed.getDisplayName());
     }
 
@@ -204,7 +208,7 @@ public class SessionController {
         ParticipantPrincipal known = login.all(request).stream()
                 .filter(p -> p.participantId().equals(participantId))
                 .findFirst()
-                .orElseGet(() -> sessions.ownParticipant(users.currentUserId(request).orElse(null), participantId));
+                .orElseGet(() -> members.ownParticipant(users.currentUserId(request).orElse(null), participantId));
         // The role is checked again on every request; asPlayer makes a GM act as a player (see AccessControl.md).
         ParticipantPrincipal principal = new ParticipantPrincipal(known.participantId(), known.sessionId(),
                 known.role(), asPlayer);
@@ -229,6 +233,6 @@ public class SessionController {
     @GetMapping("/sessions/{sessionId}/participants/{participantId}/rejoin-key")
     public RejoinKeyResponse rejoinKey(@PathVariable UUID sessionId, @PathVariable UUID participantId,
                                        Principal principal) {
-        return sessions.rejoinKeyOf(Principals.from(principal), sessionId, participantId);
+        return members.rejoinKeyOf(Principals.from(principal), sessionId, participantId);
     }
 }

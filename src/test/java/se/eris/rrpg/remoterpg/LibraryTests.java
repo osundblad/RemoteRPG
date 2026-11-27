@@ -20,6 +20,7 @@ import se.eris.rrpg.remoterpg.dto.LibraryPage;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.repository.StoredImageRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.ImageService;
 import se.eris.rrpg.remoterpg.service.LibraryService;
 import se.eris.rrpg.remoterpg.service.SessionService;
@@ -47,6 +48,9 @@ class LibraryTests {
     LibraryService library;
     @Autowired
     SessionService sessions;
+
+    @Autowired
+    CampaignMembers members;
     @Autowired
     StoredImageRepository images;
 
@@ -252,7 +256,7 @@ class LibraryTests {
         void setUp() {
             campaign = sessions.create(new CreateSessionRequest("Library use", "Morgan"));
             gm = new ParticipantPrincipal(campaign.participantId(), campaign.sessionId(), Role.GM);
-            SessionInfo joined = sessions.join(new JoinSessionRequest(campaign.joinCode(), "Alice", null)).info();
+            SessionInfo joined = members.join(new JoinSessionRequest(campaign.joinCode(), "Alice", null)).info();
             player = new ParticipantPrincipal(joined.participantId(), campaign.sessionId(), Role.PLAYER);
             lion = upload(tag + " lion");
         }

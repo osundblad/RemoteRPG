@@ -17,7 +17,7 @@ import java.util.zip.ZipFile;
 
 /**
  * A ZIP archive being imported: its main file (JSON, or JSON5), read, and its other files, read one at a time when they
- * are needed ({@link #file}). What is read counts towards {@link ArchiveService#MAX_TOTAL_BYTES} unpacked.
+ * are needed ({@link #file}). What is read counts towards {@link Zips#MAX_TOTAL_BYTES} unpacked.
  */
 final class ArchiveFile implements AutoCloseable {
 
@@ -84,8 +84,8 @@ final class ArchiveFile implements AutoCloseable {
                 if (entry.isDirectory()) {
                     continue;
                 }
-                if (files.size() >= ArchiveService.MAX_FILES) {
-                    throw Errors.badRequest("The archive has more than " + ArchiveService.MAX_FILES + " files");
+                if (files.size() >= Zips.MAX_FILES) {
+                    throw Errors.badRequest("The archive has more than " + Zips.MAX_FILES + " files");
                 }
                 if (mainFile.equals(entry.getName()) || mainFile5.equals(entry.getName())) {
                     if (mainName != null) {
@@ -101,7 +101,7 @@ final class ArchiveFile implements AutoCloseable {
             }
             byte[] main;
             try (InputStream in = zip.getInputStream(zip.getEntry(mainName))) {
-                main = ArchiveService.readAtMost(in, ArchiveService.MAX_CAMPAIGN_BYTES, mainName);
+                main = Zips.readAtMost(in, Zips.MAX_CAMPAIGN_BYTES, mainName);
             }
             return new ArchiveFile(zip, what, mainName, main, files);
         } catch (IOException | IllegalArgumentException e) {
@@ -139,9 +139,9 @@ final class ArchiveFile implements AutoCloseable {
             return null;
         }
         try (InputStream in = zip.getInputStream(entry)) {
-            byte[] data = ArchiveService.readAtMost(in, ArchiveService.MAX_IMAGE_BYTES, name);
+            byte[] data = Zips.readAtMost(in, Zips.MAX_IMAGE_BYTES, name);
             total += data.length;
-            if (total > ArchiveService.MAX_TOTAL_BYTES) {
+            if (total > Zips.MAX_TOTAL_BYTES) {
                 throw Errors.badRequest("The archive is too large when unpacked");
             }
             return data;

@@ -136,11 +136,8 @@ public class DragSnapshots {
             }
             case TOKEN_ADDED, TOKEN_UPDATED, TOKEN_REMOVED, OBJECT_ADDED, OBJECT_UPDATED, OBJECT_REMOVED, NOTE_ADDED,
                  NOTE_UPDATED, NOTE_REMOVED -> forgetItem(itemOf(event));
-            case MAP_UPDATED, MAP_REMOVED -> {
-                UUID mapId = event.mapId() != null ? event.mapId() : event.map() != null ? event.map().id() : null;
-                snapshots.values().removeIf(s -> mapId == null ? s.sessionId().equals(sessionId)
-                        : s.mapId().equals(mapId));
-            }
+            // Both always say which map (see their BoardEvent factories).
+            case MAP_UPDATED, MAP_REMOVED -> snapshots.values().removeIf(s -> s.mapId().equals(event.mapId()));
             case SETTINGS_CHANGED, PARTICIPANT_REMOVED, PARTICIPANT_UPDATED ->
                     snapshots.values().removeIf(s -> s.sessionId().equals(sessionId));
             default -> {
@@ -180,16 +177,17 @@ public class DragSnapshots {
         }
     }
 
+    /** The token, object or note the event is about, as its BoardEvent factory gives it; null for another event. */
     private static UUID itemOf(BoardEvent event) {
-        if (event.token() != null) {
-            return event.token().id();
-        }
-        if (event.object() != null) {
-            return event.object().id();
-        }
-        if (event.note() != null) {
-            return event.note().id();
-        }
-        return event.tokenId() != null ? event.tokenId() : event.objectId() != null ? event.objectId() : event.noteId();
+        return switch (event.type()) {
+            case TOKEN_ADDED, TOKEN_MOVED, TOKEN_UPDATED -> event.token().id();
+            case TOKEN_REMOVED -> event.tokenId();
+            case OBJECT_ADDED, OBJECT_MOVED, OBJECT_UPDATED -> event.object().id();
+            case OBJECT_REMOVED -> event.objectId();
+            case NOTE_ADDED, NOTE_MOVED, NOTE_UPDATED -> event.note().id();
+            case NOTE_REMOVED -> event.noteId();
+            default -> null;
+        };
     }
+
 }

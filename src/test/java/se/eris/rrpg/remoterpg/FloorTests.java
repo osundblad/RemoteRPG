@@ -35,6 +35,7 @@ import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.SetVisionCommand;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.ArchiveService;
+import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.FloorCommands;
 import se.eris.rrpg.remoterpg.service.FogChanged;
 import se.eris.rrpg.remoterpg.service.FogService;
@@ -86,6 +87,9 @@ class FloorTests {
     SessionService sessions;
 
     @Autowired
+    CampaignMembers members;
+
+    @Autowired
     BoardSnapshots snapshots;
     @Autowired
     MapService maps;
@@ -125,7 +129,7 @@ class FloorTests {
         SessionInfo info = sessions.create(new CreateSessionRequest("Dungeon", "GM"));
         sessionId = info.sessionId();
         gm = new ParticipantPrincipal(info.participantId(), sessionId, Role.GM);
-        SessionInfo joined = sessions.join(new JoinSessionRequest(info.joinCode(), "Alice", null)).info();
+        SessionInfo joined = members.join(new JoinSessionRequest(info.joinCode(), "Alice", null)).info();
         player = new ParticipantPrincipal(joined.participantId(), sessionId, Role.PLAYER);
         mapId = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
         maps.setRevealed(gm, sessionId, mapId, new RevealMapCommand(true));
@@ -399,7 +403,8 @@ class FloorTests {
 
             assertThat(jdbc.queryForList("select distinct type from image where session_id = ?", String.class, sessionId))
                     .containsExactly("BACKGROUND");
-            assertThat(images.listBackgrounds(gm, sessionId)).extracting(ImageDto::id).containsExactly(cave);
+            assertThat(images.listByType(gm, sessionId, ImageType.BACKGROUND)).extracting(ImageDto::id)
+                    .containsExactly(cave);
             assertThat(images.listByType(gm, sessionId, ImageType.FLOOR)).extracting(ImageDto::id)
                     .containsExactlyInAnyOrder(planks, texture);
             assertThat(images.list(sessionId)).extracting(ImageDto::type)

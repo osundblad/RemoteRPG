@@ -17,6 +17,7 @@ import se.eris.rrpg.remoterpg.dto.MoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.ParticipantDto;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.SessionService;
@@ -33,6 +34,9 @@ class RejoinTests {
 
     @Autowired
     SessionService sessions;
+
+    @Autowired
+    CampaignMembers members;
 
     @Autowired
     BoardSnapshots snapshots;
@@ -55,14 +59,14 @@ class RejoinTests {
     }
 
     private SessionInfo join(String name, String key) {
-        return sessions.join(new JoinSessionRequest(gmInfo.joinCode(), name, key)).info();
+        return members.join(new JoinSessionRequest(gmInfo.joinCode(), name, key)).info();
     }
 
     /** A full campaign takes no new player, but those in it still come back with their keys. */
     @Test
     void aFullCampaignTakesNoNewPlayers_butTheOnesInItComeBack() {
         SessionInfo alice = join("Alice", null);
-        for (int i = 2; i < SessionService.MAX_PARTICIPANTS; i++) { // the GM and Alice are two
+        for (int i = 2; i < CampaignMembers.MAX_PARTICIPANTS; i++) { // the GM and Alice are two
             join("Player " + i, null);
         }
 
@@ -126,7 +130,7 @@ class RejoinTests {
         SessionInfo alice = join("Alice", null);
         SessionInfo other = sessions.create(new CreateSessionRequest("Other", "GM2"));
 
-        SessionInfo joined = sessions.join(new JoinSessionRequest(other.joinCode(), "Alice", alice.rejoinKey())).info();
+        SessionInfo joined = members.join(new JoinSessionRequest(other.joinCode(), "Alice", alice.rejoinKey())).info();
 
         assertThat(joined.sessionId()).isEqualTo(other.sessionId());
         assertThat(joined.participantId()).isNotEqualTo(alice.participantId());
@@ -158,30 +162,30 @@ class RejoinTests {
         var bobAsPrincipal = new ParticipantPrincipal(bob.participantId(), sessionId, Role.PLAYER);
 
         // The GM may get a new key for any participant, their own included: the earlier one stops working.
-        String forAlice = sessions.rejoinKeyOf(gm, sessionId, alice.participantId()).rejoinKey();
+        String forAlice = members.rejoinKeyOf(gm, sessionId, alice.participantId()).rejoinKey();
         assertThat(forAlice).hasSize(64).isNotEqualTo(alice.rejoinKey());
         assertThat(join("Alice", alice.rejoinKey()).participantId()).isNotEqualTo(alice.participantId());
         assertThat(join("Alice", forAlice).participantId()).isEqualTo(alice.participantId());
-        assertThat(sessions.rejoinKeyOf(gm, sessionId, gmInfo.participantId()).rejoinKey())
+        assertThat(members.rejoinKeyOf(gm, sessionId, gmInfo.participantId()).rejoinKey())
                 .hasSize(64).isNotEqualTo(gmInfo.rejoinKey());
         // A player may get their own, so they can save their own rejoin link.
-        String own = sessions.rejoinKeyOf(aliceAsPrincipal, sessionId, alice.participantId()).rejoinKey();
+        String own = members.rejoinKeyOf(aliceAsPrincipal, sessionId, alice.participantId()).rejoinKey();
         assertThat(join("Alice", own).participantId()).isEqualTo(alice.participantId());
         // The response carries the join code so the client can build a full link.
-        assertThat(sessions.rejoinKeyOf(aliceAsPrincipal, sessionId, alice.participantId()).joinCode())
+        assertThat(members.rejoinKeyOf(aliceAsPrincipal, sessionId, alice.participantId()).joinCode())
                 .isEqualTo(gmInfo.joinCode());
 
         // ...but not another participant's.
-        assertThatThrownBy(() -> sessions.rejoinKeyOf(bobAsPrincipal, sessionId, alice.participantId()))
+        assertThatThrownBy(() -> members.rejoinKeyOf(bobAsPrincipal, sessionId, alice.participantId()))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
-        assertThatThrownBy(() -> sessions.rejoinKeyOf(gm, sessionId, UUID.randomUUID()))
+        assertThatThrownBy(() -> members.rejoinKeyOf(gm, sessionId, UUID.randomUUID()))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
 
         SessionInfo other = sessions.create(new CreateSessionRequest("Other", "GM2"));
         var otherGm = new ParticipantPrincipal(other.participantId(), other.sessionId(), Role.GM);
-        assertThatThrownBy(() -> sessions.rejoinKeyOf(otherGm, sessionId, alice.participantId()))
+        assertThatThrownBy(() -> members.rejoinKeyOf(otherGm, sessionId, alice.participantId()))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
-        assertThatThrownBy(() -> sessions.rejoinKeyOf(otherGm, other.sessionId(), alice.participantId()))
+        assertThatThrownBy(() -> members.rejoinKeyOf(otherGm, other.sessionId(), alice.participantId()))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
     }
 

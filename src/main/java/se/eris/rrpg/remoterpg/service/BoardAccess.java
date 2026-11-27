@@ -8,10 +8,10 @@ import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.repository.GameMapRepository;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
+import se.eris.rrpg.remoterpg.repository.StoredImageRepository;
 import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
-import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -24,11 +24,14 @@ public class BoardAccess {
     private final ParticipantRepository participants;
     private final GameSessionRepository sessions;
     private final GameMapRepository maps;
+    private final StoredImageRepository images;
 
-    public BoardAccess(ParticipantRepository participants, GameSessionRepository sessions, GameMapRepository maps) {
+    public BoardAccess(ParticipantRepository participants, GameSessionRepository sessions, GameMapRepository maps,
+                       StoredImageRepository images) {
         this.participants = participants;
         this.sessions = sessions;
         this.maps = maps;
+        this.images = images;
     }
 
     /**
@@ -53,10 +56,34 @@ public class BoardAccess {
         if (token.getType() != TokenType.PC) {
             return false;
         }
-        if (actor.participantId().equals(token.getOwnerParticipantId())) {
+        if (controls(actor, token.getType(), token.getOwnerParticipantId())) {
             return true;
         }
         return sessions.findById(sessionId).map(s -> s.getRules().playersMoveAnyPc()).orElse(false);
+    }
+
+    /** Whether the participant controls a token of this type and owner: a PC token of theirs. */
+    static boolean controls(ParticipantPrincipal actor, TokenType type, UUID ownerParticipantId) {
+        return type == TokenType.PC && actor.participantId().equals(ownerParticipantId);
+    }
+
+    /** Whether the GM lets players add tokens in the campaign; not when the campaign is not found. */
+    boolean playersAddTokens(UUID sessionId) {
+        return sessions.findById(sessionId).map(s -> s.getRules().playersAddTokens()).orElse(false);
+    }
+
+    /** Refuses an image id that is not one of the campaign's images; none (null) is fine. */
+    void requireImageOrNone(UUID sessionId, UUID imageId) {
+        if (imageId != null) {
+            requireImage(sessionId, imageId);
+        }
+    }
+
+    /** Refuses an image id that is none (null) or not one of the campaign's images. */
+    void requireImage(UUID sessionId, UUID imageId) {
+        if (imageId == null || !images.existsByIdAndSessionId(imageId, sessionId)) {
+            throw Errors.badRequest("Unknown image");
+        }
     }
 
     void requireMayDraw(ParticipantPrincipal actor, UUID sessionId, UUID mapId) {

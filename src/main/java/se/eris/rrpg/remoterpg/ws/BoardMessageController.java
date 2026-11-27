@@ -76,6 +76,7 @@ import se.eris.rrpg.remoterpg.dto.WallIdCommand;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.security.Principals;
 import se.eris.rrpg.remoterpg.service.BoardSettings;
+import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.DiceRolls;
 import se.eris.rrpg.remoterpg.service.DragSnapshots;
 import se.eris.rrpg.remoterpg.service.DrawingCommands;
@@ -83,7 +84,6 @@ import se.eris.rrpg.remoterpg.service.FloorCommands;
 import se.eris.rrpg.remoterpg.service.MapService;
 import se.eris.rrpg.remoterpg.service.NoteCommands;
 import se.eris.rrpg.remoterpg.service.ObjectCommands;
-import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.StoredPositions.Kind;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.TurnTracker;
@@ -110,7 +110,7 @@ public class BoardMessageController {
     private final DrawingCommands drawingCommands;
     private final UndoService undoService;
     private final MapService maps;
-    private final SessionService sessions;
+    private final CampaignMembers members;
     private final PresenceService presence;
     private final BoardEventPublisher publisher;
     private final DiceRolls dice;
@@ -129,7 +129,7 @@ public class BoardMessageController {
                                   NoteCommands noteCommands, ObjectCommands objectCommands,
                                   FloorCommands floorCommands, WallCommands wallCommands,
                                   DrawingCommands drawingCommands, UndoService undoService, MapService maps,
-                                  SessionService sessions, PresenceService presence, BoardEventPublisher publisher,
+                                  CampaignMembers members, PresenceService presence, BoardEventPublisher publisher,
                                   DiceRolls dice, ParticipantSockets sockets, DragRelays drags,
                                   DragSnapshots dragSnapshots, UnfinishedDrags unfinished, GmViewRequests gmView,
                                   CommandThrottles throttles) {
@@ -150,7 +150,7 @@ public class BoardMessageController {
         this.drawingCommands = drawingCommands;
         this.undoService = undoService;
         this.maps = maps;
-        this.sessions = sessions;
+        this.members = members;
         this.presence = presence;
         this.publisher = publisher;
     }
@@ -585,7 +585,7 @@ public class BoardMessageController {
     public void removeParticipant(@DestinationVariable UUID sessionId, @DestinationVariable UUID participantId,
                                   Principal principal) {
         ParticipantPrincipal actor = Principals.from(principal);
-        List<BoardEvent> events = sessions.removeParticipant(actor, sessionId, participantId);
+        List<BoardEvent> events = members.removeParticipant(actor, sessionId, participantId);
         try {
             events.forEach(publisher.to(sessionId));
         } finally {
@@ -602,7 +602,7 @@ public class BoardMessageController {
     public void setRole(@DestinationVariable UUID sessionId, @DestinationVariable UUID participantId,
                         @Payload SetRoleCommand cmd, Principal principal) {
         ParticipantPrincipal actor = Principals.from(principal);
-        BoardEvent changed = sessions.setRole(actor, sessionId, participantId, cmd.role());
+        BoardEvent changed = members.setRole(actor, sessionId, participantId, cmd.role());
         try {
             publisher.publish(sessionId, changed);
         } finally {
@@ -616,7 +616,7 @@ public class BoardMessageController {
     public void transferOwnership(@DestinationVariable UUID sessionId, @DestinationVariable UUID participantId,
                                   Principal principal) {
         ParticipantPrincipal actor = Principals.from(principal);
-        sessions.transferOwnership(actor, sessionId, participantId)
+        members.transferOwnership(actor, sessionId, participantId)
                 .forEach(publisher.to(sessionId));
     }
 

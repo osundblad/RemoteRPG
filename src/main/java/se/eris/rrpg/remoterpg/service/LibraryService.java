@@ -20,7 +20,6 @@ import se.eris.rrpg.remoterpg.repository.StoredImageRepository;
 import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
-import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -116,30 +115,14 @@ public class LibraryService {
      * Only PNG, JPEG, GIF and WebP pictures are taken, of up to the configured size.
      */
     public LibraryImageDto upload(MultipartFile file, String name, Collection<UUID> labelIds, UUID uploadedBy) {
-        if (file == null || file.isEmpty()) {
-            throw Errors.badRequest("Empty file");
-        }
-        if (file.getSize() > maxUploadBytes) {
-            throw Errors.badRequest("Library images may be up to " + DataSize.ofBytes(maxUploadBytes).toMegabytes()
-                    + " MB");
-        }
-        byte[] data;
-        try {
-            data = file.getBytes();
-        } catch (IOException e) {
-            throw Errors.badRequest("Could not read upload");
-        }
-        String contentType = ImageService.detectContentType(data);
-        if (contentType == null) {
-            throw Errors.badRequest("Only PNG, JPEG, GIF and WebP images are supported");
-        }
-        ImageService.requireSize(data, "The picture");
+        ImageService.Upload upload = ImageService.readImage(file, maxUploadBytes,
+                "Library images may be up to " + DataSize.ofBytes(maxUploadBytes).toMegabytes() + " MB");
         String named = name == null || name.isBlank()
                 ? ImageService.nameFromFilename(file.getOriginalFilename())
                 : cleanName(name);
-        int[] size = ImageService.dimensions(data);
-        LibraryImage image = new LibraryImage(named, contentType, data, size == null ? null : size[0],
-                size == null ? null : size[1], uploadedBy);
+        int[] size = ImageService.dimensions(upload.data());
+        LibraryImage image = new LibraryImage(named, upload.contentType(), upload.data(),
+                size == null ? null : size[0], size == null ? null : size[1], uploadedBy);
         if (labelIds != null) {
             for (UUID labelId : labelIds) {
                 image.getLabels().add(label(labelId));
@@ -222,7 +205,9 @@ public class LibraryService {
         LibraryImage source = image(libraryImageId);
         if (!actor.isGm()) {
             if (source.getData().length > ImageService.MAX_PLAYER_UPLOAD_BYTES) {
-                throw Errors.badRequest("Players may use pictures of up to 10 MB");
+                throw Errors.badRequest("Players may use pictures of up to " + ImageService.MAX_PLAYER_UPLOAD_MB
+                        + " MB");
+
             }
             imageService.requirePlayerRoom(sessionId, source.getData().length,
                     "The campaign's images are full; ask the game master to add the picture");

@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.springframework.stereotype.Component;
+
 import se.eris.rrpg.remoterpg.domain.CampaignRules;
 import se.eris.rrpg.remoterpg.domain.CampaignStat;
 import se.eris.rrpg.remoterpg.domain.CharacterSheet;
@@ -28,8 +30,8 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
-import org.springframework.stereotype.Component;
 
 import static se.eris.rrpg.remoterpg.service.SheetImporter.*;
 
@@ -63,8 +65,11 @@ public class SheetProjection {
      */
     CharacterSheets.Change change(SheetCampaign campaign, UUID characterId, CharacterSheet sheet, boolean described) {
         UUID sessionId = campaign.session().getId();
+        // Worked out once, for the weapons on the tokens and both views of the sheet.
+        List<CharacterSheetDto.Value> values = sheet == null ? List.of()
+                : derivedValues(campaign.rules(), campaign.stats(), sheet);
         List<TokenWound> wounds = wounds(campaign, sheet);
-        List<TokenWeapon> weapons = weapons(campaign, sheet);
+        List<TokenWeapon> weapons = weapons(sheet, () -> values);
         List<BoardEvent> tokenEvents = new ArrayList<>();
         Set<UUID> owners = new HashSet<>();
         List<Token> characterTokens = tokens.findByCharacterId(characterId);
@@ -82,9 +87,10 @@ public class SheetProjection {
                 tokenEvents.add(event);
             }
         }
+        List<UUID> tokenIds = tokenIds(characterTokens);
         return new CharacterSheets.Change(sessionId,
-                BoardEvent.sheetChanged(dto(campaign, characterId, tokenIds(characterTokens), sheet, true)),
-                BoardEvent.sheetChanged(dto(campaign, characterId, tokenIds(characterTokens), sheet, false)), owners,
+                BoardEvent.sheetChanged(dto(campaign, characterId, tokenIds, sheet, true, values)),
+                BoardEvent.sheetChanged(dto(campaign, characterId, tokenIds, sheet, false, values)), owners,
                 tokenEvents);
     }
 
@@ -106,6 +112,14 @@ public class SheetProjection {
      * what a token's weapon can keep.
      */
     List<TokenWeapon> weapons(SheetCampaign campaign, CharacterSheet sheet) {
+        return weapons(sheet, () -> derivedValues(campaign.rules(), campaign.stats(), sheet));
+    }
+
+    /**
+     * The weapons that are on, as {@link #weapons(SheetCampaign, CharacterSheet)} gives them; the sheet's derived
+     * values are asked of {@code derived} only when a weapon refers to one.
+     */
+    private static List<TokenWeapon> weapons(CharacterSheet sheet, Supplier<List<CharacterSheetDto.Value>> derived) {
         if (sheet == null) {
             return List.of();
         }
@@ -115,7 +129,7 @@ public class SheetProjection {
         if (!referenced) {
             return on.stream().map(g -> new TokenWeapon(g.name(), g.weapon())).toList();
         }
-        List<CharacterSheetDto.Value> values = derivedValues(campaign.rules(), campaign.stats(), sheet);
+        List<CharacterSheetDto.Value> values = derived.get();
         return on.stream().map(g -> {
             String name = DerivedValues.fillIn(g.name(), values);
             WeaponStats weapon = g.weapon();
@@ -167,6 +181,16 @@ public class SheetProjection {
      */
     CharacterSheetDto dto(SheetCampaign campaign, UUID characterId, List<UUID> tokenIds, CharacterSheet sheet,
                           boolean gm) {
+        return dto(campaign, characterId, tokenIds, sheet, gm,
+                sheet == null ? List.of() : derivedValues(campaign.rules(), campaign.stats(), sheet));
+    }
+
+    /**
+     * The sheet as {@link #dto(SheetCampaign, UUID, List, CharacterSheet, boolean)} gives it, with the derived
+     * values {@code values}.
+     */
+    private static CharacterSheetDto dto(SheetCampaign campaign, UUID characterId, List<UUID> tokenIds,
+                                         CharacterSheet sheet, boolean gm, List<CharacterSheetDto.Value> values) {
         if (sheet == null) {
             return CharacterSheetDto.empty(characterId, tokenIds);
         }
@@ -195,8 +219,7 @@ public class SheetProjection {
                         .toList(),
                 sheet.getTotalAp(),
                 sheet.getGear().stream().map(GearDto::from).toList(),
-                table == null ? null : table.getId(), sheet.getDescription(),
-                derivedValues(campaign.rules(), campaignStats, sheet), sheet.getData().fields());
+                table == null ? null : table.getId(), sheet.getDescription(), values, sheet.getData().fields());
     }
 
     /** The campaign's derived values for the sheet, rolling on its tables project when a formula asks. */

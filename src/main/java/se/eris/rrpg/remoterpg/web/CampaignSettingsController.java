@@ -27,6 +27,7 @@ import se.eris.rrpg.remoterpg.dto.HitPointsDto;
 import se.eris.rrpg.remoterpg.security.Principals;
 import se.eris.rrpg.remoterpg.security.UserAccess;
 import se.eris.rrpg.remoterpg.service.CampaignGears;
+import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.CampaignStates;
 import se.eris.rrpg.remoterpg.service.CampaignSkills;
 import se.eris.rrpg.remoterpg.security.GeneratorOwner;
@@ -50,6 +51,7 @@ import java.util.UUID;
 public class CampaignSettingsController {
 
     private final SessionService sessions;
+    private final CampaignMembers members;
     private final BoardEventPublisher publisher;
     private final CampaignStates campaignStates;
     private final HitLocations hitLocations;
@@ -60,12 +62,14 @@ public class CampaignSettingsController {
     private final UserAccess users;
     private final SheetLayouts sheetLayouts;
 
-    public CampaignSettingsController(SessionService sessions, BoardEventPublisher publisher,
+    public CampaignSettingsController(SessionService sessions, CampaignMembers members,
+                                      BoardEventPublisher publisher,
                                       CampaignStates campaignStates, HitLocations hitLocations,
                                       CampaignStats campaignStats, CampaignSkills campaignSkills,
                                       CampaignGears campaignGears, GeneratorOwner owners, UserAccess users,
                                       SheetLayouts sheetLayouts) {
         this.sessions = sessions;
+        this.members = members;
         this.publisher = publisher;
         this.campaignStates = campaignStates;
         this.hitLocations = hitLocations;
@@ -81,7 +85,7 @@ public class CampaignSettingsController {
     @PostMapping("/sessions/{sessionId}/members")
     public void addMember(@PathVariable UUID sessionId, @Valid @RequestBody AddMemberRequest body,
                           Principal principal) {
-        publisher.publish(sessionId, sessions.addMember(Principals.from(principal), sessionId, body.email()));
+        publisher.publish(sessionId, members.addMember(Principals.from(principal), sessionId, body.email()));
     }
 
     /** GM: a new join code; the old one no longer lets anyone join. */
@@ -160,7 +164,7 @@ public class CampaignSettingsController {
     @GetMapping("/sessions/{sessionId}/sheet-layout/others")
     public List<SheetLayouts.Source> otherSheetLayouts(@PathVariable UUID sessionId, Principal principal,
                                                        HttpServletRequest request) {
-        List<SessionInfo> campaigns = users.currentUserId(request).map(sessions::campaignsOf).orElse(List.of());
+        List<SessionInfo> campaigns = users.currentUserId(request).map(members::campaignsOf).orElse(List.of());
         return sheetLayouts.others(Principals.from(principal), sessionId, campaigns);
     }
 

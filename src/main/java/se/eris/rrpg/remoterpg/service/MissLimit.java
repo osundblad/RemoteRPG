@@ -3,9 +3,9 @@ package se.eris.rrpg.remoterpg.service;
 import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.Deque;
-import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 import java.util.function.LongSupplier;
 
 /**
@@ -18,12 +18,18 @@ final class MissLimit {
     private final int limit;
     private final long windowMillis;
     private final LongSupplier clock;
-    private final Map<UUID, Deque<Long>> misses = new ConcurrentHashMap<>();
+    private final ConcurrentMap<UUID, Deque<Long>> misses;
 
     MissLimit(int limit, Duration window, LongSupplier clock) {
+        this(limit, window, clock, new ConcurrentHashMap<>());
+    }
+
+    /** Keeps the misses in {@code misses}, which a test can make look at a key in the middle of counting a miss. */
+    MissLimit(int limit, Duration window, LongSupplier clock, ConcurrentMap<UUID, Deque<Long>> misses) {
         this.limit = limit;
         this.windowMillis = window.toMillis();
         this.clock = clock;
+        this.misses = misses;
     }
 
     /**

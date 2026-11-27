@@ -5,7 +5,7 @@ import org.springframework.messaging.simp.SimpMessagingTemplate;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.service.DragSnapshots;
 import se.eris.rrpg.remoterpg.service.FogService;
-import se.eris.rrpg.remoterpg.service.SessionService.CampaignEvent;
+import se.eris.rrpg.remoterpg.service.CampaignMembers.CampaignEvent;
 
 import java.util.List;
 import java.util.UUID;

@@ -149,7 +149,9 @@ public class CampaignStats {
         if (request.derivedValues() != null) {
             Set<String> tableNames = tableNames(tablesProjects, session.getRules().tablesProjectIds(), owner);
             try {
-                DerivedValues.validate(request.derivedValues(), readable, tableNames);
+                DerivedValues.validate(request.derivedValues(), readable,
+                        tableNames == null ? null : tableNames::contains);
+
             } catch (IllegalArgumentException e) {
                 throw Errors.badRequest(e.getMessage());
             }

@@ -16,6 +16,7 @@ import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.dto.UpdateTokenCommand;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.SessionService;
@@ -31,6 +32,9 @@ class TokenEditTests {
 
     @Autowired
     SessionService sessions;
+
+    @Autowired
+    CampaignMembers members;
 
     @Autowired
     BoardSnapshots snapshots;
@@ -65,7 +69,7 @@ class TokenEditTests {
 
     @SuppressWarnings("SameParameterValue")
     private ParticipantPrincipal joinAs(String joinCode, String name) {
-        SessionInfo info = sessions.join(new JoinSessionRequest(joinCode, name, null)).info();
+        SessionInfo info = members.join(new JoinSessionRequest(joinCode, name, null)).info();
         return new ParticipantPrincipal(info.participantId(), info.sessionId(), info.role());
     }
 

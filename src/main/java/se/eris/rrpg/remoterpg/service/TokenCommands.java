@@ -20,7 +20,6 @@ import se.eris.rrpg.remoterpg.dto.SetVisionCommand;
 import se.eris.rrpg.remoterpg.dto.UpdateTokenCommand;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
-import se.eris.rrpg.remoterpg.repository.StoredImageRepository;
 import se.eris.rrpg.remoterpg.repository.TokenRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
@@ -45,7 +44,6 @@ public class TokenCommands {
 
     private final BoardAccess access;
     private final TokenRepository tokens;
-    private final StoredImageRepository images;
     private final GameSessionRepository sessions;
     private final FogService fog;
     private final CharacterSheets sheets;
@@ -56,16 +54,14 @@ public class TokenCommands {
     /** The campaign's tokens, and their characters' descriptions. */
     private final TokenCache tokenCache;
 
-    public TokenCommands(BoardAccess access, TokenRepository tokens, StoredImageRepository images,
-                         GameSessionRepository sessions, FogService fog, CharacterSheets sheets, UndoStash undo,
-                         DragSnapshots drags,
-            TokenCache tokenCache) {
+    public TokenCommands(BoardAccess access, TokenRepository tokens, GameSessionRepository sessions, FogService fog,
+                         CharacterSheets sheets, UndoStash undo, DragSnapshots drags, TokenCache tokenCache) {
         this.tokenCache = tokenCache;
         this.drags = drags;
         this.access = access;
         this.tokens = tokens;
-        this.images = images;
         this.sessions = sessions;
+
         this.fog = fog;
         this.sheets = sheets;
         this.undo = undo;
@@ -88,12 +84,9 @@ public class TokenCommands {
             type = cmd.type();
             owner = type == TokenType.PC ? access.requireOwner(sessionId, cmd.ownerParticipantId()) : null;
             imageId = cmd.imageId();
-            if (imageId != null && !images.existsByIdAndSessionId(imageId, sessionId)) {
-                throw Errors.badRequest("Unknown image");
-            }
+            access.requireImageOrNone(sessionId, imageId);
         } else {
-            boolean allowed = sessions.findById(sessionId).map(s -> s.getRules().playersAddTokens()).orElse(false);
-            if (!allowed) {
+            if (!access.playersAddTokens(sessionId)) {
                 throw Errors.forbidden("The game master has not allowed players to add tokens");
             }
             if (tokens.countByMapIdAndOwnerParticipantId(mapId, actor.participantId())
@@ -104,10 +97,7 @@ public class TokenCommands {
             owner = actor.participantId();
             imageId = null;
         }
-        String label = cmd.label() == null ? "" : cmd.label().trim();
-        if (label.isEmpty() || label.length() > 50) {
-            throw Errors.badRequest("Token label must be 1-50 characters");
-        }
+        String label = tokenLabel(cmd.label());
         requireCoordinate(cmd.x());
         requireCoordinate(cmd.y());
         requireColor(cmd.color());
@@ -289,14 +279,9 @@ public class TokenCommands {
         if (!actor.isGm() && !actor.participantId().equals(token.getOwnerParticipantId())) {
             throw Errors.forbidden("You can only edit your own token");
         }
-        String label = cmd.label() == null ? "" : cmd.label().trim();
-        if (label.isEmpty() || label.length() > 50) {
-            throw Errors.badRequest("Token label must be 1-50 characters");
-        }
+        String label = tokenLabel(cmd.label());
         requireColor(cmd.color());
-        if (cmd.imageId() != null && !images.existsByIdAndSessionId(cmd.imageId(), sessionId)) {
-            throw Errors.badRequest("Unknown image");
-        }
+        access.requireImageOrNone(sessionId, cmd.imageId());
         token.setLabel(label);
         token.setColor(cmd.color());
         token.setImageId(cmd.imageId());
@@ -311,9 +296,7 @@ public class TokenCommands {
         }
         Token token = token(mapId, cmd.tokenId());
         if (!actor.isGm()) {
-            boolean addAllowed = sessions.findById(sessionId).map(s -> s.getRules().playersAddTokens())
-                    .orElse(false);
-            if (!addAllowed || !actor.participantId().equals(token.getOwnerParticipantId())) {
+            if (!access.playersAddTokens(sessionId) || !actor.participantId().equals(token.getOwnerParticipantId())) {
                 throw Errors.forbidden("You can only remove a token you own");
             }
         }
@@ -355,11 +338,9 @@ public class TokenCommands {
         if (cmd.tokenId() == null) {
             throw Errors.badRequest("Token id is required");
         }
-        if (cmd.visionRadius() < 0 || cmd.visionRadius() > MAX_VISION_RADIUS) {
-            throw Errors.badRequest("Vision must be between 0 and " + MAX_VISION_RADIUS + " squares");
-        }
+        int visionRadius = visionRadius(cmd.visionRadius());
         Token token = token(mapId, cmd.tokenId());
-        token.setVisionRadius(cmd.visionRadius());
+        token.setVisionRadius(visionRadius);
         if (cmd.darkSight() != null) {
             token.setDarkSight(BoardValidation.darkSight(cmd.darkSight()));
         }

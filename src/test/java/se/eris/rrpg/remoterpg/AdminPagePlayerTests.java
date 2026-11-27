@@ -21,6 +21,7 @@ import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.repository.StoredImageRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.web.AdminSessionController;
 
@@ -41,6 +42,9 @@ class AdminPagePlayerTests {
     AdminSessionController admin;
     @Autowired
     SessionService sessions;
+
+    @Autowired
+    CampaignMembers members;
     @Autowired
     GameSessionRepository campaigns;
     @Autowired
@@ -55,7 +59,7 @@ class AdminPagePlayerTests {
     void setUp() {
         campaign = sessions.create(new CreateSessionRequest("Players' campaign", "GM"));
         gm = new ParticipantPrincipal(campaign.participantId(), campaign.sessionId(), Role.GM);
-        SessionInfo joined = sessions.join(new JoinSessionRequest(campaign.joinCode(), "Pat", null)).info();
+        SessionInfo joined = members.join(new JoinSessionRequest(campaign.joinCode(), "Pat", null)).info();
         player = new ParticipantPrincipal(joined.participantId(), campaign.sessionId(), Role.PLAYER);
         image = images.save(new StoredImage(campaign.sessionId(), "cave", ImageType.BACKGROUND, "image/png",
                 new byte[]{1})).getId();

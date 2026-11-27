@@ -15,6 +15,7 @@ import se.eris.rrpg.remoterpg.repository.AppUserRepository;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.SessionService;
 
 import java.util.UUID;
@@ -30,6 +31,9 @@ class CampaignMembershipTests {
 
     @Autowired
     SessionService sessions;
+
+    @Autowired
+    CampaignMembers members;
     @Autowired
     AppUserRepository users;
     @Autowired
@@ -60,7 +64,7 @@ class CampaignMembershipTests {
 
         assertThat(campaigns.findById(created.sessionId()).orElseThrow().getOwnerUserId()).isEqualTo(olle);
         assertThat(userOf(created.participantId())).isEqualTo(olle);
-        assertThat(sessions.campaignsOf(olle)).extracting(SessionInfo::sessionId, SessionInfo::role)
+        assertThat(members.campaignsOf(olle)).extracting(SessionInfo::sessionId, SessionInfo::role)
                 .containsExactly(tuple(created.sessionId(), Role.GM));
     }
 
@@ -76,23 +80,23 @@ class CampaignMembershipTests {
     void aUserWhoJoinsAgainGetsTheirOwnParticipantBack_withoutARejoinKey() {
         SessionInfo campaign = sessions.create(new CreateSessionRequest("Table", "Olle"), olle);
 
-        SessionInfo first = sessions.join(new JoinSessionRequest(campaign.joinCode(), "Alice", null), alice).info();
-        SessionInfo again = sessions.join(new JoinSessionRequest(campaign.joinCode(), "Ali", null), alice).info();
+        SessionInfo first = members.join(new JoinSessionRequest(campaign.joinCode(), "Alice", null), alice).info();
+        SessionInfo again = members.join(new JoinSessionRequest(campaign.joinCode(), "Ali", null), alice).info();
 
         assertThat(again.participantId()).isEqualTo(first.participantId());
         // A signed-in user is shown by their display name, whatever they type.
         assertThat(again.displayName()).isEqualTo(first.displayName()).isNotEqualTo("Ali");
-        assertThat(sessions.campaignsOf(alice)).extracting(SessionInfo::participantId)
+        assertThat(members.campaignsOf(alice)).extracting(SessionInfo::participantId)
                 .containsExactly(first.participantId());
     }
 
     @Test
     void aGuestWhoSignsInAndJoinsWithTheirRejoinKeyBecomesTheirs() {
         SessionInfo campaign = sessions.create(new CreateSessionRequest("Table", "Olle"), olle);
-        SessionInfo guest = sessions.join(new JoinSessionRequest(campaign.joinCode(), "Alice", null)).info();
+        SessionInfo guest = members.join(new JoinSessionRequest(campaign.joinCode(), "Alice", null)).info();
         assertThat(userOf(guest.participantId())).isNull();
 
-        SessionInfo signedIn = sessions.join(
+        SessionInfo signedIn = members.join(
                 new JoinSessionRequest(campaign.joinCode(), "Alice", guest.rejoinKey()), alice).info();
 
         assertThat(signedIn.participantId()).isEqualTo(guest.participantId());
@@ -103,22 +107,22 @@ class CampaignMembershipTests {
     void aGuestJoinsWithoutAnyUser() {
         SessionInfo campaign = sessions.create(new CreateSessionRequest("Table", "Olle"), olle);
 
-        SessionInfo guest = sessions.join(new JoinSessionRequest(campaign.joinCode(), "Gus", null)).info();
+        SessionInfo guest = members.join(new JoinSessionRequest(campaign.joinCode(), "Gus", null)).info();
 
         assertThat(userOf(guest.participantId())).isNull();
-        assertThat(sessions.campaignsOf(olle)).hasSize(1);
+        assertThat(members.campaignsOf(olle)).hasSize(1);
     }
 
     @Test
     void aUserLogsInAsTheirOwnParticipantOnly() {
         SessionInfo campaign = sessions.create(new CreateSessionRequest("Table", "Olle"), olle);
 
-        ParticipantPrincipal own = sessions.ownParticipant(olle, campaign.participantId());
+        ParticipantPrincipal own = members.ownParticipant(olle, campaign.participantId());
         assertThat(own.participantId()).isEqualTo(campaign.participantId());
         assertThat(own.isGm()).isTrue();
-        assertThatThrownBy(() -> sessions.ownParticipant(alice, campaign.participantId()))
+        assertThatThrownBy(() -> members.ownParticipant(alice, campaign.participantId()))
                 .isInstanceOf(ResponseStatusException.class);
-        assertThatThrownBy(() -> sessions.ownParticipant(null, campaign.participantId()))
+        assertThatThrownBy(() -> members.ownParticipant(null, campaign.participantId()))
                 .isInstanceOf(ResponseStatusException.class);
     }
 }

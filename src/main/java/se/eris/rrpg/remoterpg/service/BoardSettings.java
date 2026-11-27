@@ -41,9 +41,8 @@ public class BoardSettings {
     public BoardEvent updateSettings(ParticipantPrincipal actor, UUID sessionId, SettingsChange change) {
         Authorization.requireGm(actor, sessionId);
         Integer thickness = change.doorThickness();
-        if (thickness != null && (thickness < MIN_DOOR_THICKNESS || thickness > MAX_DOOR_THICKNESS)) {
-            throw Errors.badRequest("The door thickness must be between " + MIN_DOOR_THICKNESS + " and "
-                    + MAX_DOOR_THICKNESS + " pixels");
+        if (thickness != null) {
+            requireDoorThickness(thickness);
         }
         GameSession session = sessions.findById(sessionId)
                 .orElseThrow(() -> Errors.notFound("Session not found"));

@@ -1,0 +1,375 @@
+package se.eris.rrpg.remoterpg.service;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+import se.eris.rrpg.remoterpg.domain.AppUser;
+import se.eris.rrpg.remoterpg.domain.GameSession;
+import se.eris.rrpg.remoterpg.domain.Participant;
+import se.eris.rrpg.remoterpg.domain.Role;
+import se.eris.rrpg.remoterpg.domain.Token;
+import se.eris.rrpg.remoterpg.domain.UserStatus;
+import se.eris.rrpg.remoterpg.dto.BoardEvent;
+import se.eris.rrpg.remoterpg.dto.InviteInfo;
+import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
+import se.eris.rrpg.remoterpg.dto.ParticipantDto;
+import se.eris.rrpg.remoterpg.dto.Presence;
+import se.eris.rrpg.remoterpg.dto.RejoinKeyResponse;
+import se.eris.rrpg.remoterpg.dto.SessionInfo;
+import se.eris.rrpg.remoterpg.repository.AppUserRepository;
+import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
+import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
+import se.eris.rrpg.remoterpg.repository.TokenRepository;
+import se.eris.rrpg.remoterpg.security.Authorization;
+import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.store.PlayState;
+import se.eris.rrpg.remoterpg.ws.PresenceService;
+
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.stream.Collectors;
+
+/**
+ * The members of campaigns: joining one with its join code and coming back with a rejoin key, being added by email,
+ * removed, made a GM or a player, given the campaign, renamed, and the campaigns a user is in (see AccessControl.md).
+ * A campaign's own life, from being created to being deleted, is {@link SessionService}'s.
+ */
+@Service
+@Transactional
+public class CampaignMembers {
+
+    /**
+     * The most participants a campaign has. A join code lets anyone in, and each join without a rejoin key makes a new
+     * player, so without a limit someone with the code (a removed player, say) could fill the campaign's list.
+     */
+    public static final int MAX_PARTICIPANTS = 100;
+    public static final int MAX_UNKNOWN_EMAILS = 10;
+
+    /**
+     * Adding a member says whether anyone here has the email, which would let a GM find out who has an account by
+     * trying addresses: a campaign may try at most {@value #MAX_UNKNOWN_EMAILS} unknown ones an hour.
+     */
+    private final MissLimit unknownEmails = new MissLimit(MAX_UNKNOWN_EMAILS, Duration.ofHours(1),
+            System::currentTimeMillis);
+    private final GameSessionRepository sessions;
+    private final ParticipantRepository participants;
+    private final TokenRepository tokens;
+    private final PresenceService presence;
+    private final AppUserRepository users;
+    private final Users userService;
+    /** The campaign's tokens, and their characters' descriptions. */
+    private final TokenCache tokenCache;
+    /** For changes to several campaigns, one transaction each (see {@link #renameMember}). */
+    private final PlayState state;
+
+    public CampaignMembers(GameSessionRepository sessions, ParticipantRepository participants, TokenRepository tokens,
+                           PresenceService presence, AppUserRepository users, Users userService,
+                           TokenCache tokenCache, PlayState state) {
+        this.sessions = sessions;
+        this.participants = participants;
+        this.tokens = tokens;
+        this.presence = presence;
+        this.users = users;
+        this.userService = userService;
+        this.tokenCache = tokenCache;
+        this.state = state;
+    }
+
+    public record JoinResult(SessionInfo info, ParticipantDto participant) {
+    }
+
+    public JoinResult join(JoinSessionRequest request) {
+        return join(request, null);
+    }
+
+    /**
+     * The name of the campaign with this join code, for the page an invite link opens; nothing else of the campaign
+     * is told before joining. 404 for a code no campaign has.
+     */
+    @Transactional(readOnly = true)
+    public InviteInfo invite(String joinCode) {
+        return byJoinCode(joinCode).map(session -> new InviteInfo(session.getName()))
+                .orElseThrow(() -> Errors.notFound("No session with that join code"));
+    }
+
+    /**
+     * Joins the campaign with its join code. A signed-in {@code userId} who is in it already gets their participant
+     * back, rejoin key or not; a rejoin key of a guest links that guest to them; otherwise they join as a new player
+     * of theirs. Without a user (a guest), the rejoin key gives the participant back, or a new player joins. A rejoin
+     * key of someone with another account is refused: they come back by signing in, and nobody else may be them.
+     */
+    public JoinResult join(JoinSessionRequest request, UUID userId) {
+        GameSession session = byJoinCode(request.joinCode())
+                .orElseThrow(() -> Errors.notFound("No session with that join code"));
+        String name = nameFor(userId, request.displayName());
+        Optional<Participant> own = userId == null
+                ? Optional.empty()
+                : participants.findBySessionIdAndUserId(session.getId(), userId);
+        Participant participant = own.or(() -> rejoining(session, request.rejoinKey()))
+                .map(returning -> {
+                    if (returning.getUserId() != null && !returning.getUserId().equals(userId)) {
+                        throw Errors.forbidden(
+                                "That place in the campaign belongs to an account; sign in to come back");
+                    }
+                    returning.setDisplayName(name); // a returning player may pick a different name
+                    if (userId != null && returning.getUserId() == null) {
+                        returning.setUserId(userId); // a guest who signed in: theirs from now on
+                    }
+                    return returning;
+                })
+                .orElseGet(() -> {
+                    requireRoomFor(session.getId());
+                    Participant newPlayer = new Participant(session.getId(), name, Role.PLAYER);
+                    newPlayer.setUserId(userId);
+                    return participants.save(newPlayer);
+                });
+        return new JoinResult(SessionService.info(session, participant),
+                participantDto(participant, Presence.DISCONNECTED, session));
+    }
+
+    /** The campaign a join code, as typed (any case, spaces around it), lets in. */
+    private Optional<GameSession> byJoinCode(String typed) {
+        return sessions.findByJoinCode(typed.trim().toUpperCase(Locale.ROOT));
+    }
+
+    /**
+     * The name someone is shown by in a campaign: a signed-in user's display name (they are not asked for one), or
+     * the name a guest typed, trimmed and not one that looks like an admin's (see AccessControl.md).
+     */
+    String nameFor(UUID userId, String typed) {
+        if (userId != null) {
+            return users.findById(userId).map(AppUser::getDisplayName)
+                    .orElseThrow(() -> Errors.notFound("No such user"));
+        }
+        return DisplayNames.checked(typed, false);
+    }
+
+    /**
+     * The participant as everybody in the campaign sees them, with whether they own it and whether their user is an
+     * admin or superadmin of the server.
+     */
+    ParticipantDto participantDto(Participant participant, Presence presence, GameSession session) {
+        return ParticipantDto.from(participant, presence, session.getOwnerUserId(),
+                userService.isAdmin(participant.getUserId()));
+    }
+
+    /** The participant as everybody in the campaign sees them now, for the event telling them it changed. */
+    BoardEvent updated(Participant participant, GameSession session) {
+        return BoardEvent.participantUpdated(participantDto(participant,
+                presence.presenceOf(session.getId(), participant.getId()), session));
+    }
+
+    /** An event for one campaign. */
+    public record CampaignEvent(UUID sessionId, BoardEvent event) {
+    }
+
+    /**
+     * Gives the user's participants in every campaign their new display name; returns the event each campaign's
+     * players get, so they see the name change at once. Each campaign in a transaction of its own, in its turn: one
+     * transaction changes one campaign (see {@code CampaignStore}).
+     */
+    public List<CampaignEvent> renameMember(UUID userId, String displayName) {
+        List<CampaignEvent> events = new ArrayList<>();
+        for (Participant member : participants.findByUserIdOrderByCreatedAtDesc(userId)) {
+            state.inNewTransaction(() -> participants.findByIdAndSessionId(member.getId(), member.getSessionId())
+                    .ifPresent(participant -> sessions.findById(participant.getSessionId()).ifPresent(session -> {
+                        participant.setDisplayName(displayName);
+                        events.add(new CampaignEvent(session.getId(), updated(participant, session)));
+                    })));
+        }
+        return events;
+    }
+
+    /**
+     * The campaigns the user is in, the newest membership first: as committed, from the database, without reading them
+     * into memory.
+     */
+    @Transactional(readOnly = true)
+    public List<SessionInfo> campaignsOf(UUID userId) {
+        List<Participant> memberships = participants.findByUserIdOrderByCreatedAtDesc(userId);
+        Map<UUID, GameSession> campaigns = sessions.findCommitted(memberships.stream()
+                .map(Participant::getSessionId).collect(Collectors.toSet()));
+        return memberships.stream().filter(participant -> campaigns.containsKey(participant.getSessionId()))
+                .map(participant -> SessionService.info(campaigns.get(participant.getSessionId()), participant))
+                .toList();
+    }
+
+    /** The participants the user is, in every campaign: e.g. to cut them off when the user is blocked. */
+    @Transactional(readOnly = true)
+    public List<UUID> participantIdsOf(UUID userId) {
+        return participants.findByUserIdOrderByCreatedAtDesc(userId).stream().map(Participant::getId).toList();
+    }
+
+    /** The user's own participant, to log in as from any device; 404 when it is not theirs. */
+    @Transactional(readOnly = true)
+    public ParticipantPrincipal ownParticipant(UUID userId, UUID participantId) {
+        return participants.findById(participantId)
+                .filter(participant -> userId != null && userId.equals(participant.getUserId()))
+                .map(participant -> new ParticipantPrincipal(participant.getId(), participant.getSessionId(),
+                        participant.getRole()))
+                .orElseThrow(() -> Errors.notFound("Not your campaign"));
+    }
+
+    private Optional<Participant> rejoining(GameSession session, String rejoinKey) {
+        if (rejoinKey == null || rejoinKey.isBlank()) {
+            return Optional.empty();
+        }
+        // An unknown or stale key is not an error: the person simply joins as a new player.
+        String key = rejoinKey.trim();
+        Optional<Participant> found = participants.findBySessionIdAndRejoinKeyHash(session.getId(),
+                Participant.hashOf(key));
+        found.ifPresent(participant -> participant.setRejoinKey(key)); // still theirs, to keep on this browser
+        return found;
+    }
+
+    /**
+     * A new secret that lets a participant come back as themselves, with the session's join code so a full rejoin link
+     * can be built. Only a hash of each key is kept, so the key is made anew: the participant's earlier key, and any
+     * link with it, stops working (they stay in the game where they are logged in). Anyone may ask for their own; the
+     * game master may ask for a guest's (someone without an account), to send it to them. Someone with an account comes
+     * back by signing in, so nobody else gets their key: it would let a co-GM come back as the owner.
+     */
+    public RejoinKeyResponse rejoinKeyOf(ParticipantPrincipal actor, UUID sessionId, UUID participantId) {
+        Authorization.requireMember(actor, sessionId);
+        Participant participant = member(sessionId, participantId);
+        if (!actor.participantId().equals(participantId)) {
+            Authorization.requireGm(actor, sessionId);
+            if (participant.getUserId() != null) {
+                throw Errors.forbidden("They have an account, and come back by signing in");
+            }
+        }
+        GameSession session = session(sessionId);
+        return new RejoinKeyResponse(participant.newRejoinKey(), session.getJoinCode());
+    }
+
+    /**
+     * Removes someone from the game (see AccessControl.md): a GM removes players, the owner removes GMs; the owner
+     * cannot be removed. Every token they controlled is unassigned (its owner is cleared, so it becomes a
+     * GM-controlled token). Returns the events to broadcast: a token update per freed token, then the removal itself.
+     */
+    public List<BoardEvent> removeParticipant(ParticipantPrincipal actor, UUID sessionId, UUID participantId) {
+        Authorization.requireGm(actor, sessionId);
+        GameSession session = session(sessionId);
+        Participant member = member(sessionId, participantId);
+        if (SessionService.isOwner(session, member) || member.getId().equals(actor.participantId())) {
+            throw Errors.badRequest(SessionService.isOwner(session, member)
+                    ? "The campaign's owner cannot be removed"
+                    : "You cannot remove yourself");
+        }
+        if (member.getRole() == Role.GM) {
+            requireOwner(actor, session);
+        }
+        List<BoardEvent> events = new ArrayList<>();
+        for (Token token : tokens.findByOwnerParticipantId(participantId)) {
+            token.setOwnerParticipantId(null);
+            events.add(BoardEvent.tokenUpdated(token.getMapId(), tokenCache.dto(tokens.save(token))));
+        }
+        ParticipantDto removed = participantDto(member, Presence.DISCONNECTED, session);
+        participants.delete(member);
+        presence.remove(sessionId, participantId);
+        events.add(BoardEvent.participantRemoved(removed));
+        return events;
+    }
+
+    /**
+     * Owner: makes a participant a GM or a player (see AccessControl.md). Only someone signed in can be a GM, and the
+     * owner stays one. Returns the event to broadcast; the caller ends the participant's connections, so they come
+     * back in their new role.
+     */
+    public BoardEvent setRole(ParticipantPrincipal actor, UUID sessionId, UUID participantId, Role role) {
+        GameSession session = session(sessionId);
+        requireOwner(actor, session);
+        if (role == null) {
+            throw Errors.badRequest("A role is required");
+        }
+        Participant member = member(sessionId, participantId);
+        if (SessionService.isOwner(session, member) || member.getId().equals(actor.participantId())) {
+            throw Errors.badRequest("You stay a game master of your own campaign");
+        }
+        if (role == Role.GM && member.getUserId() == null && session.getOwnerUserId() != null) {
+            throw Errors.badRequest("Only someone signed in with Google can be a game master");
+        }
+        member.setRole(role);
+        return updated(member, session);
+    }
+
+    /**
+     * Owner: gives the campaign to another GM who is signed in (see AccessControl.md). Returns the events to
+     * broadcast: both participants, as they are now.
+     */
+    public List<BoardEvent> transferOwnership(ParticipantPrincipal actor, UUID sessionId, UUID participantId) {
+        GameSession session = session(sessionId);
+        requireOwner(actor, session);
+        Participant next = member(sessionId, participantId);
+        if (next.getRole() != Role.GM || next.getUserId() == null) {
+            throw Errors.badRequest("The campaign can only be given to a game master who is signed in");
+        }
+        Participant previous = participants.findById(actor.participantId()).orElseThrow();
+        session.setOwnerUserId(next.getUserId());
+        return List.of(previous, next).stream().map(p -> updated(p, session)).toList();
+    }
+
+    /** Refuses one more participant in a campaign that has {@link #MAX_PARTICIPANTS} already. */
+    private void requireRoomFor(UUID sessionId) {
+        if (participants.countBySessionId(sessionId) >= MAX_PARTICIPANTS) {
+            throw Errors.badRequest("The campaign has " + MAX_PARTICIPANTS
+                    + " participants, the most it can have; the GM can remove some");
+        }
+    }
+
+    /**
+     * GM: adds a user who has signed in (and is not blocked) as a player, by their email (see AccessControl.md); the
+     * campaign is then in their list. Returns the event to broadcast.
+     */
+    public BoardEvent addMember(ParticipantPrincipal actor, UUID sessionId, String email) {
+        Authorization.requireGm(actor, sessionId);
+        GameSession session = session(sessionId);
+        String normalized = Users.normalized(email);
+        if (unknownEmails.exhausted(sessionId)) {
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
+                    "Too many emails nobody here has; try again in an hour");
+        }
+        List<AppUser> withEmail = normalized == null ? List.of()
+                : users.findByEmailOrderByLastSignedInAtDesc(normalized);
+        AppUser user = withEmail.stream()
+                .filter(u -> u.getStatus() != UserStatus.BLOCKED)
+                .findFirst()
+                .orElseThrow(() -> {
+                    unknownEmails.miss(sessionId);
+                    return Errors.notFound("Nobody with that email has signed in here");
+                });
+        if (participants.findBySessionIdAndUserId(sessionId, user.getId()).isPresent()) {
+            throw Errors.badRequest(normalized + " is in the campaign already");
+        }
+        requireRoomFor(sessionId);
+        Participant member = new Participant(sessionId, user.getDisplayName(), Role.PLAYER);
+        member.setUserId(user.getId());
+        return BoardEvent.participantUpdated(participantDto(participants.save(member), Presence.DISCONNECTED, session));
+    }
+
+    /**
+     * Requires the campaign's owner, acting as a GM (see AccessControl.md). In a campaign nobody owns (made without
+     * Google sign-in), every GM may do what the owner does.
+     */
+    private void requireOwner(ParticipantPrincipal actor, GameSession session) {
+        UUID actorUserId = session.getOwnerUserId() == null ? null
+                : participants.findById(actor.participantId()).map(Participant::getUserId).orElse(null);
+        Authorization.requireOwner(actor, session.getId(), session.getOwnerUserId(), actorUserId);
+    }
+
+    /** The participant of the campaign; 404 when it has none of that id. */
+    private Participant member(UUID sessionId, UUID participantId) {
+        return participants.findByIdAndSessionId(participantId, sessionId)
+                .orElseThrow(() -> Errors.notFound("Participant not found"));
+    }
+
+    private GameSession session(UUID sessionId) {
+        return sessions.findById(sessionId).orElseThrow(() -> Errors.notFound("Session not found"));
+    }
+}

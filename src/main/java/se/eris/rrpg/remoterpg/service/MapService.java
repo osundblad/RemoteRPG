@@ -24,7 +24,6 @@ import se.eris.rrpg.remoterpg.dto.ResizeMapCommand;
 import se.eris.rrpg.remoterpg.dto.RevealMapCommand;
 import se.eris.rrpg.remoterpg.fog.FogContext;
 import se.eris.rrpg.remoterpg.repository.GameMapRepository;
-import se.eris.rrpg.remoterpg.repository.StoredImageRepository;
 import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
@@ -56,34 +55,44 @@ public class MapService {
 
     private final GameMapRepository maps;
     private final BoardAccess access;
-    private final StoredImageRepository images;
     private final FogService fog;
     private final CharacterSheets sheets;
     private final LightChanges lights;
 
-    public MapService(GameMapRepository maps, BoardAccess access, StoredImageRepository images, FogService fog,
-                      CharacterSheets sheets, LightChanges lights) {
+    public MapService(GameMapRepository maps, BoardAccess access, FogService fog, CharacterSheets sheets,
+                      LightChanges lights) {
         this.lights = lights;
         this.sheets = sheets;
         this.maps = maps;
         this.access = access;
-        this.images = images;
         this.fog = fog;
     }
 
     public BoardEvent addMap(ParticipantPrincipal actor, UUID sessionId, AddMapCommand cmd) {
         Authorization.requireGm(actor, sessionId);
-        long count = maps.countBySessionId(sessionId);
-        if (count >= MAX_MAPS) {
-            throw Errors.badRequest("A campaign can have at most " + MAX_MAPS + " maps");
-        }
+        List<GameMap> all = maps.findBySessionIdOrderBySortOrder(sessionId);
+        int sortOrder = nextSortOrder(all);
         String name = cmd == null || cmd.name() == null || cmd.name().isBlank()
-                ? "Map " + (count + 1)
+                ? "Map " + (all.size() + 1)
                 : validName(cmd.name());
-        int sortOrder = maps.findBySessionIdOrderBySortOrder(sessionId).stream()
-                .mapToInt(GameMap::getSortOrder).max().orElse(-1) + 1;
         GameMap map = maps.save(new GameMap(sessionId, name, sortOrder, false));
         return BoardEvent.mapAdded(MapDto.from(map));
+    }
+
+    /**
+     * Where a new map goes among the campaign's maps {@code all}: after the last. Refused when the campaign has as many
+     * maps as it can have.
+     */
+    static int nextSortOrder(List<GameMap> all) {
+        if (all.size() >= MAX_MAPS) {
+            throw tooManyMaps();
+        }
+        return all.stream().mapToInt(GameMap::getSortOrder).max().orElse(-1) + 1;
+    }
+
+    /** The error for a campaign with more maps than it can have. */
+    static RuntimeException tooManyMaps() {
+        return Errors.badRequest("A campaign can have at most " + MAX_MAPS + " maps");
     }
 
     /**
@@ -134,44 +143,64 @@ public class MapService {
     /** Scales the picture relative to the grid, so it can be lined up with it. The board itself does not change. */
     public BoardEvent setImageScale(ParticipantPrincipal actor, UUID sessionId, UUID mapId, ImageScaleCommand cmd) {
         GameMap map = access.gmMap(actor, sessionId, mapId);
-        if (cmd == null || !Double.isFinite(cmd.scale())
-                || cmd.scale() < MIN_IMAGE_SCALE || cmd.scale() > MAX_IMAGE_SCALE) {
+        double scale = cmd == null ? Double.NaN : cmd.scale(); // none is refused as no scale at all
+        requireImageScale(scale);
+        map.setImageScale(Math.round(scale * 10000) / 10000.0); // 0.01% steps
+        return BoardEvent.mapUpdated(MapDto.from(map));
+    }
+
+    /** Refuses a picture scale that is no number or outside {@link #MIN_IMAGE_SCALE} to {@link #MAX_IMAGE_SCALE}. */
+    static void requireImageScale(double scale) {
+        if (!Double.isFinite(scale) || scale < MIN_IMAGE_SCALE || scale > MAX_IMAGE_SCALE) {
             throw Errors.badRequest("The picture scale must be between " + Math.round(MIN_IMAGE_SCALE * 100) + "% and "
                     + Math.round(MAX_IMAGE_SCALE * 100) + "%");
         }
-        map.setImageScale(Math.round(cmd.scale() * 10000) / 10000.0); // 0.01% steps
-        return BoardEvent.mapUpdated(MapDto.from(map));
     }
 
     /** Moves the picture on the board, so it can be lined up with the grid. The board itself does not change. */
     public BoardEvent setImageOffset(ParticipantPrincipal actor, UUID sessionId, UUID mapId, ImageOffsetCommand cmd) {
         GameMap map = access.gmMap(actor, sessionId, mapId);
-        if (cmd == null || Math.abs(cmd.x()) > MAX_IMAGE_OFFSET || Math.abs(cmd.y()) > MAX_IMAGE_OFFSET) {
-            throw Errors.badRequest("The picture can be moved at most " + MAX_IMAGE_OFFSET + " pixels in each direction");
+        if (cmd == null) {
+            throw imageOffsetOutOfRange();
         }
+        requireImageOffset(cmd.x(), cmd.y());
         map.setImageOffsetX(cmd.x());
         map.setImageOffsetY(cmd.y());
         return BoardEvent.mapUpdated(MapDto.from(map));
     }
 
+    /** Refuses a picture moved more than {@link #MAX_IMAGE_OFFSET} pixels either way. */
+    static void requireImageOffset(int x, int y) {
+        if (Math.abs(x) > MAX_IMAGE_OFFSET || Math.abs(y) > MAX_IMAGE_OFFSET) {
+            throw imageOffsetOutOfRange();
+        }
+    }
+
+    private static RuntimeException imageOffsetOutOfRange() {
+        return Errors.badRequest("The picture can be moved at most " + MAX_IMAGE_OFFSET + " pixels in each direction");
+    }
+
     /** Sets how strongly the grid lines show, for everybody. */
     public BoardEvent setGridOpacity(ParticipantPrincipal actor, UUID sessionId, UUID mapId, GridOpacityCommand cmd) {
         GameMap map = access.gmMap(actor, sessionId, mapId);
-        if (cmd == null || !Double.isFinite(cmd.opacity()) || cmd.opacity() < MIN_GRID_OPACITY || cmd.opacity() > 1) {
+        double opacity = cmd == null ? Double.NaN : cmd.opacity(); // none is refused as no opacity at all
+        requireGridOpacity(opacity);
+        map.setGridOpacity(BoardValidation.round(opacity));
+        return BoardEvent.mapUpdated(MapDto.from(map));
+    }
+
+    /** Refuses a grid opacity that is no number or outside {@link #MIN_GRID_OPACITY} to 1. */
+    static void requireGridOpacity(double opacity) {
+        if (!Double.isFinite(opacity) || opacity < MIN_GRID_OPACITY || opacity > 1) {
             throw Errors.badRequest("The grid opacity must be between " + Math.round(MIN_GRID_OPACITY * 100)
                     + "% and 100%");
         }
-        map.setGridOpacity(Math.round(cmd.opacity() * 100) / 100.0);
-        return BoardEvent.mapUpdated(MapDto.from(map));
     }
 
     /** Sets the color of the grid lines, for everybody. */
     public BoardEvent setGridColor(ParticipantPrincipal actor, UUID sessionId, UUID mapId, GridColorCommand cmd) {
         GameMap map = access.gmMap(actor, sessionId, mapId);
-        if (cmd == null || cmd.color() == null || !BoardValidation.SOLID_COLOR.matcher(cmd.color()).matches()) {
-            throw Errors.badRequest("Color must be a hex value like #aabbcc");
-        }
-        map.setGridColor(cmd.color().toLowerCase(java.util.Locale.ROOT));
+        map.setGridColor(BoardValidation.solidColor(cmd == null ? null : cmd.color(), "Color"));
         return BoardEvent.mapUpdated(MapDto.from(map));
     }
 
@@ -179,10 +208,7 @@ public class MapService {
     public BoardEvent setBackgroundColor(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
                                          BackgroundColorCommand cmd) {
         GameMap map = access.gmMap(actor, sessionId, mapId);
-        if (cmd == null || cmd.color() == null || !BoardValidation.SOLID_COLOR.matcher(cmd.color()).matches()) {
-            throw Errors.badRequest("Color must be a hex value like #aabbcc");
-        }
-        map.setBackgroundColor(cmd.color().toLowerCase(java.util.Locale.ROOT));
+        map.setBackgroundColor(BoardValidation.solidColor(cmd == null ? null : cmd.color(), "Color"));
         return BoardEvent.mapUpdated(MapDto.from(map));
     }
 
@@ -222,10 +248,7 @@ public class MapService {
     }
 
     static String ambientLight(String color) {
-        if (color == null || !BoardValidation.SOLID_COLOR.matcher(color).matches()) {
-            throw Errors.badRequest("Ambient light must be a hex value like #aabbcc");
-        }
-        return color.toLowerCase(java.util.Locale.ROOT);
+        return BoardValidation.solidColor(color, "Ambient light");
     }
 
     /** Sets the vision PCs on the map get when it is activated. PCs that already see keep their own range. */
@@ -282,19 +305,23 @@ public class MapService {
     public BoardEvent setImage(ParticipantPrincipal actor, UUID sessionId, UUID mapId, UUID imageId, int width,
                                int height) {
         GameMap map = access.gmMap(actor, sessionId, mapId);
-        if (imageId == null || !images.existsByIdAndSessionId(imageId, sessionId)) {
-            throw Errors.badRequest("Unknown image");
-        }
-        if (width < 100 || height < 100 || width > MAX_WORLD_SIZE || height > MAX_WORLD_SIZE) {
-            throw Errors.badRequest("Map size must be between 100 and " + MAX_WORLD_SIZE + " pixels");
-        }
+        access.requireImage(sessionId, imageId);
+        requireWorldSize(width, height);
         FogContext before = fog.lockedContext(mapId);
         becomePicture(map, imageId, 1.0, width, height); // a new picture starts at its natural size
         fog.onWorldSizeChanged(map, before);
         return BoardEvent.mapUpdated(MapDto.from(map));
     }
 
+    /** Refuses a board less than 100 or more than {@link #MAX_WORLD_SIZE} pixels either way. */
+    static void requireWorldSize(int width, int height) {
+        if (width < 100 || height < 100 || width > MAX_WORLD_SIZE || height > MAX_WORLD_SIZE) {
+            throw Errors.badRequest("Map size must be between 100 and " + MAX_WORLD_SIZE + " pixels");
+        }
+    }
+
     /** Makes the picture, drawn at {@code scale}, the map's background, and the board {@code width} by {@code height}. */
+
     static void becomePicture(GameMap map, UUID imageId, double scale, int width, int height) {
         map.setMapImageId(imageId);
         map.setImageScale(scale);

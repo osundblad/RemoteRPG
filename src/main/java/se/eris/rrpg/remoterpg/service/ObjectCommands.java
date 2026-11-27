@@ -16,7 +16,6 @@ import se.eris.rrpg.remoterpg.dto.ReorderObjectsCommand;
 import se.eris.rrpg.remoterpg.dto.UpdateObjectCommand;
 import se.eris.rrpg.remoterpg.dto.WallDto;
 import se.eris.rrpg.remoterpg.repository.MapObjectRepository;
-import se.eris.rrpg.remoterpg.repository.StoredImageRepository;
 import se.eris.rrpg.remoterpg.repository.WallRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
@@ -42,7 +41,6 @@ import static se.eris.rrpg.remoterpg.service.BoardValidation.*;
 public class ObjectCommands {
 
     private final BoardAccess access;
-    private final StoredImageRepository images;
     private final MapObjectRepository objects;
     private final WallRepository walls;
     private final FogService fog;
@@ -51,11 +49,10 @@ public class ObjectCommands {
     /** What was deleted lately, for its deleter to put back. */
     private final UndoStash undo;
 
-    public ObjectCommands(BoardAccess access, StoredImageRepository images, MapObjectRepository objects,
-                          WallRepository walls, FogService fog, UndoStash undo, DragSnapshots drags) {
+    public ObjectCommands(BoardAccess access, MapObjectRepository objects, WallRepository walls, FogService fog,
+                          UndoStash undo, DragSnapshots drags) {
         this.drags = drags;
         this.access = access;
-        this.images = images;
         this.objects = objects;
         this.walls = walls;
         this.fog = fog;
@@ -69,7 +66,8 @@ public class ObjectCommands {
     public BoardEvent addObject(ParticipantPrincipal actor, UUID sessionId, UUID mapId, AddObjectCommand cmd) {
         access.gmMap(actor, sessionId, mapId);
         String name = objectName(cmd.name());
-        requireImage(sessionId, cmd.imageId());
+        // An object without a picture is drawn as a plain shape.
+        access.requireImageOrNone(sessionId, cmd.imageId());
         requireCoordinate(cmd.x());
         requireCoordinate(cmd.y());
         if (cmd.color() != null) {
@@ -135,10 +133,8 @@ public class ObjectCommands {
         ObjectFrame from = ObjectFrame.of(original);
         ObjectFrame to = ObjectFrame.of(copy);
         for (Wall wall : originalWalls) {
-            double[] start = to.follow(from, wall.getX1(), wall.getY1());
-            double[] end = to.follow(from, wall.getX2(), wall.getY2());
-            Wall twin = new Wall(sessionId, mapId, round(start[0]), round(start[1]), round(end[0]), round(end[1]),
-                    wall.getKind());
+            double[] ends = followed(wall, from, to);
+            Wall twin = new Wall(sessionId, mapId, ends[0], ends[1], ends[2], ends[3], wall.getKind());
             twin.setDoorOpen(wall.isDoorOpen());
             twin.setRevealed(wall.isRevealed());
             twin.setColor(wall.getColor());
@@ -240,15 +236,24 @@ public class ObjectCommands {
         }
         List<BoardEvent> events = new ArrayList<>();
         for (Wall wall : walls.findByObjectIdOrderByCreatedAt(object.getId())) {
-            double[] start = after.follow(before, wall.getX1(), wall.getY1());
-            double[] end = after.follow(before, wall.getX2(), wall.getY2());
-            wall.setX1(round(start[0]));
-            wall.setY1(round(start[1]));
-            wall.setX2(round(end[0]));
-            wall.setY2(round(end[1]));
+            double[] ends = followed(wall, before, after);
+            wall.setX1(ends[0]);
+            wall.setY1(ends[1]);
+            wall.setX2(ends[2]);
+            wall.setY2(ends[3]);
             events.add(BoardEvent.wallUpdated(object.getMapId(), WallDto.from(walls.save(wall))));
         }
         return events;
+    }
+
+    /**
+     * Where the ends of a wall of an object that was at {@code from} lie once it is at {@code to}, kept to two
+     * decimals: x1, y1, x2 and y2.
+     */
+    private static double[] followed(Wall wall, ObjectFrame from, ObjectFrame to) {
+        double[] start = to.follow(from, wall.getX1(), wall.getY1());
+        double[] end = to.follow(from, wall.getX2(), wall.getY2());
+        return new double[]{round(start[0]), round(start[1]), round(end[0]), round(end[1])};
     }
 
     /**
@@ -264,8 +269,8 @@ public class ObjectCommands {
         }
         MapObject object = object(mapId, cmd.objectId());
         String name = objectName(cmd.name());
-        requireImage(sessionId, cmd.imageId());
-        requireImage(sessionId, cmd.overheadImageId());
+        access.requireImageOrNone(sessionId, cmd.imageId());
+        access.requireImageOrNone(sessionId, cmd.overheadImageId());
         if (cmd.color() != null) {
             requireColor(cmd.color());
         }
@@ -336,13 +341,6 @@ public class ObjectCommands {
         events.add(BoardEvent.objectRemoved(mapId, object.getId()));
         objectWalls.forEach(wall -> events.add(BoardEvent.wallRemoved(mapId, wall.getId())));
         return events;
-    }
-
-    /** An object's image must belong to the campaign; an object without one is drawn as a plain shape. */
-    private void requireImage(UUID sessionId, UUID imageId) {
-        if (imageId != null && !images.existsByIdAndSessionId(imageId, sessionId)) {
-            throw Errors.badRequest("Unknown image");
-        }
     }
 
     /** The object on the map; 404 when there is none. */

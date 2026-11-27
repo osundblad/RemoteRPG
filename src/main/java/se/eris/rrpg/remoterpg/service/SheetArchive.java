@@ -26,6 +26,7 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import static se.eris.rrpg.remoterpg.service.ArchiveFile.listOf;
 import static se.eris.rrpg.remoterpg.service.SheetImporter.*;
 
 /** Character sheets in a campaign archive: written out by name, and read back into an imported campaign. */

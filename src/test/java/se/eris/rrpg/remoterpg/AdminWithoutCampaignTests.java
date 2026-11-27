@@ -34,6 +34,7 @@ import se.eris.rrpg.remoterpg.repository.AppUserRepository;
 import se.eris.rrpg.remoterpg.repository.UserIdentityRepository;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
+import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.web.AdminSessionController;
 
@@ -58,6 +59,9 @@ class AdminWithoutCampaignTests {
     AdminSessionController admin;
     @Autowired
     SessionService sessions;
+
+    @Autowired
+    CampaignMembers members;
     @Autowired
     GameSessionRepository campaigns;
     @Autowired
@@ -242,7 +246,7 @@ class AdminWithoutCampaignTests {
     void aCampaignGivenToOneOfItsPlayersMakesThemAGameMaster() {
         AppUser player = approvedUser("player");
         ParticipantPrincipal gm = new ParticipantPrincipal(campaign.participantId(), campaign.sessionId(), Role.GM);
-        sessions.addMember(gm, campaign.sessionId(), player.getEmail());
+        members.addMember(gm, campaign.sessionId(), player.getEmail());
 
         admin.setOwner(campaign.sessionId(), new SetOwnerRequest(player.getEmail()), signedIn("GM_ALLOWED", "ADMIN"));
 

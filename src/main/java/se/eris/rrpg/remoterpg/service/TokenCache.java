@@ -111,7 +111,7 @@ public class TokenCache {
     }
 
     /** Lists by map, none of them to be changed. */
-    static <T> Map<UUID, List<T>> frozen(Map<UUID, List<T>> byMap) {
+    private static <T> Map<UUID, List<T>> frozen(Map<UUID, List<T>> byMap) {
         Map<UUID, List<T>> frozen = new LinkedHashMap<>();
         byMap.forEach((map, list) -> frozen.put(map, List.copyOf(list)));
         return Collections.unmodifiableMap(frozen);

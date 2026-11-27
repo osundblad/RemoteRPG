@@ -143,11 +143,8 @@ public class MapFileService {
 
     private BoardEvent importMap(UUID sessionId, ArchiveFile file) {
         MapFile read = parse(file);
-        List<GameMap> present = maps.findBySessionIdOrderBySortOrder(sessionId);
-        if (present.size() >= MapService.MAX_MAPS) {
-            throw Errors.badRequest("A campaign can have at most " + MapService.MAX_MAPS + " maps");
-        }
-        int sortOrder = present.stream().mapToInt(GameMap::getSortOrder).max().orElse(-1) + 1;
+        int sortOrder = MapService.nextSortOrder(maps.findBySessionIdOrderBySortOrder(sessionId));
+
         Map<String, CampaignState> known = states.findBySessionIdOrderBySortOrder(sessionId).stream()
                 .collect(Collectors.toMap(CampaignState::getName, Function.identity(), (a, _) -> a));
         boolean acting = Boolean.TRUE.equals(read.map().turnsEnabled())

@@ -26,6 +26,7 @@ import se.eris.rrpg.remoterpg.dto.VttDocument.Point;
 import se.eris.rrpg.remoterpg.dto.VttImported;
 import se.eris.rrpg.remoterpg.repository.WallRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.ImageService;
 import se.eris.rrpg.remoterpg.service.MapService;
 import se.eris.rrpg.remoterpg.service.ObjectCommands;
@@ -56,6 +57,9 @@ class VttExportTests {
 
     @Autowired
     SessionService sessions;
+
+    @Autowired
+    CampaignMembers members;
 
     @Autowired
     BoardSnapshots snapshots;
@@ -90,7 +94,7 @@ class VttExportTests {
         SessionInfo info = sessions.create(new CreateSessionRequest("Dungeon", "GM"));
         sessionId = info.sessionId();
         gm = new ParticipantPrincipal(info.participantId(), sessionId, Role.GM);
-        SessionInfo joined = sessions.join(new JoinSessionRequest(info.joinCode(), "Alice", null)).info();
+        SessionInfo joined = members.join(new JoinSessionRequest(info.joinCode(), "Alice", null)).info();
         player = new ParticipantPrincipal(joined.participantId(), sessionId, Role.PLAYER);
         mapId = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
         maps.setImage(gm, sessionId, mapId, TestImages.storeBackground(images, gm, sessionId), 700, 455);

@@ -22,13 +22,16 @@ import se.eris.rrpg.remoterpg.generator.engine.table.TableEvaluation;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.IntUnaryOperator;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
+
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -44,8 +47,10 @@ public final class DerivedValues {
     public static final int MAX_VALUES = 20;
     public static final int MAX_NAME = 40;
 
+    private static final String ROLLS_DICE = "A derived value cannot roll dice";
+
     private static final IntUnaryOperator NO_DICE = _ -> {
-        throw new IllegalArgumentException("A derived value cannot roll dice");
+        throw new IllegalArgumentException(ROLLS_DICE);
     };
 
     /** Works out the expressions in the tables' rows, without dice. */
@@ -73,32 +78,9 @@ public final class DerivedValues {
     private static final Pattern REFERENCE = Pattern.compile("(?<!\\$)\\{([^{}\\r\\n]+)}");
 
     /** For checking derived values whose tables are not known (an imported campaign): every table name is fine. */
-    public static final Set<String> ANY_TABLE = new java.util.AbstractSet<>() {
-        @Override
-        public boolean contains(Object o) {
-            return true;
-        }
-
-        @Override
-        public java.util.Iterator<String> iterator() {
-            return java.util.Collections.emptyIterator();
-        }
-
-        @Override
-        public int size() {
-            return 0;
-        }
-    };
+    public static final Predicate<String> ANY_TABLE = _ -> true;
 
     private DerivedValues() {
-    }
-
-    /** Without tables: a formula that rolls one gets an error. */
-    public static List<CharacterSheetDto.Value> of(List<DerivedValue> derived, List<CampaignStat> stats,
-                                                   List<SheetField> fields, CharacterSheet sheet) {
-        return of(derived, stats, fields, sheet, () -> {
-            throw new IllegalArgumentException("The campaign has no tables project");
-        });
     }
 
     /**
@@ -232,21 +214,13 @@ public final class DerivedValues {
     }
 
     /**
-     * Checks the campaign's derived values against its stats' abbreviations.
-     *
-     * @throws IllegalArgumentException with what is wrong
-     */
-    public static void validate(List<DerivedValue> derived, Set<String> abbreviations) {
-        validate(derived, abbreviations, null);
-    }
-
-    /**
      * Checks the campaign's derived values against the names their formulas may read (its stats' abbreviations and its
-     * attributes' keys) and the names of the tables they may roll on (null: no tables project).
+     * attributes' keys) and the tables they may roll on: those {@code isTable} accepts by name (null: no tables
+     * project).
      *
      * @throws IllegalArgumentException with what is wrong
      */
-    public static void validate(List<DerivedValue> derived, Set<String> abbreviations, Set<String> tableNames) {
+    public static void validate(List<DerivedValue> derived, Set<String> abbreviations, Predicate<String> isTable) {
         if (derived.size() > MAX_VALUES) {
             throw new IllegalArgumentException("A campaign can have at most " + MAX_VALUES + " derived values");
         }
@@ -269,27 +243,26 @@ public final class DerivedValues {
             if (d.formula() == null || d.formula().isBlank()) {
                 throw new IllegalArgumentException(name + " needs a formula");
             }
-            checkTables(name, d.formula(), tableNames);
+            checkTables(name, d.formula(), isTable);
             ValidatingVariableContext context = new SampleStats();
             try {
                 DiceExpression.evaluate(d.formula().strip(), NO_DICE, context, DerivedValues::sampleRoll);
             } catch (IllegalArgumentException e) {
-                if (!e.getMessage().startsWith("A derived value cannot roll dice")) {
-                    throw new IllegalArgumentException("%s: %s".formatted(name, e.getMessage()));
-                }
-                throw new IllegalArgumentException(name + ": a derived value cannot roll dice");
+                String message = e.getMessage();
+                boolean dice = message != null && message.startsWith(ROLLS_DICE);
+                throw new IllegalArgumentException(name + ": " + (dice ? "a derived value cannot roll dice" : message),
+                        e);
             }
-            for (String variable : context.missingVariables()) {
+            // What a formula reads must be there, and what it reads with a fallback ($ras ?? '') need not be set, but
+            // a name no sheet has is still a mistake.
+            Map<String, String> read = new LinkedHashMap<>();
+            context.missingVariables().forEach(variable -> read.putIfAbsent(variable, "stat"));
+            context.optionalVariables().forEach(variable -> read.putIfAbsent(variable, "stat or attribute"));
+            read.forEach((variable, what) -> {
                 if (!abbreviations.contains(variable)) {
-                    throw new IllegalArgumentException("%s: there is no stat %s".formatted(name, variable));
+                    throw new IllegalArgumentException("%s: there is no %s %s".formatted(name, what, variable));
                 }
-            }
-            // read with a fallback ($ras ?? ''): it need not be set, but a name no sheet has is still a mistake
-            for (String variable : context.optionalVariables()) {
-                if (!abbreviations.contains(variable)) {
-                    throw new IllegalArgumentException("%s: there is no stat or attribute %s".formatted(name, variable));
-                }
-            }
+            });
         }
     }
 
@@ -303,7 +276,7 @@ public final class DerivedValues {
     }
 
     /** Every {@code $[...]} of the formula is a roll on a table of the project. */
-    private static void checkTables(String name, String formula, Set<String> tableNames) {
+    private static void checkTables(String name, String formula, Predicate<String> isTable) {
         Matcher tag = TABLE_TAG.matcher(formula);
         while (tag.find()) {
             FormFiller.TagParts parts;
@@ -312,11 +285,11 @@ public final class DerivedValues {
             } catch (IllegalArgumentException e) {
                 throw new IllegalArgumentException("%s: %s".formatted(name, e.getMessage()));
             }
-            if (tableNames == null) {
+            if (isTable == null) {
                 throw new IllegalArgumentException("%s: rolls on %s, but the campaign has no tables project"
                         .formatted(name, parts.table()));
             }
-            if (!tableNames.contains(parts.table())) {
+            if (!isTable.test(parts.table())) {
                 throw new IllegalArgumentException("%s: the tables project has no table %s"
                         .formatted(name, parts.table()));
             }

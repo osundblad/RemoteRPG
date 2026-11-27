@@ -55,6 +55,7 @@ import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.ArchiveService;
+import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.SheetLayouts;
 import se.eris.rrpg.remoterpg.service.BoardSettings;
 import se.eris.rrpg.remoterpg.service.DrawingCommands;
@@ -129,6 +130,9 @@ class ArchiveTests {
     SessionService sessions;
 
     @Autowired
+    CampaignMembers members;
+
+    @Autowired
     BoardSnapshots snapshots;
     @Autowired
     TokenCommands tokenCommands;
@@ -178,7 +182,7 @@ class ArchiveTests {
         sessionId = info.sessionId();
         joinCode = info.joinCode();
         mapId = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
-        SessionInfo joined = sessions.join(new JoinSessionRequest(joinCode, "Alice", null)).info();
+        SessionInfo joined = members.join(new JoinSessionRequest(joinCode, "Alice", null)).info();
         player = new ParticipantPrincipal(joined.participantId(), sessionId, Role.PLAYER);
     }
 

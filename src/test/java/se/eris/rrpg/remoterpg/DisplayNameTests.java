@@ -17,6 +17,7 @@ import se.eris.rrpg.remoterpg.dto.UpdateUserRequest;
 import se.eris.rrpg.remoterpg.repository.AppUserRepository;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.Users;
 import se.eris.rrpg.remoterpg.service.Users.Account;
@@ -39,6 +40,9 @@ class DisplayNameTests {
     AppUserRepository repository;
     @Autowired
     SessionService sessions;
+
+    @Autowired
+    CampaignMembers members;
     @Autowired
     ParticipantRepository participants;
 
@@ -159,14 +163,14 @@ class DisplayNameTests {
         AppUser player = signIn("Aragorn " + tag());
 
         SessionInfo campaign = sessions.create(new CreateSessionRequest("Fellowship", null), gm.getId());
-        SessionInfo joined = sessions.join(new JoinSessionRequest(campaign.joinCode(), "typed, ignored", null),
+        SessionInfo joined = members.join(new JoinSessionRequest(campaign.joinCode(), "typed, ignored", null),
                 player.getId()).info();
         assertThat(campaign.displayName()).isEqualTo(gm.getDisplayName());
         assertThat(joined.displayName()).isEqualTo(player.getDisplayName());
 
         String name = "Strider " + tag();
         users.setDisplayName(self(player), player.getId(), name);
-        var changes = sessions.renameMember(player.getId(), name);
+        var changes = members.renameMember(player.getId(), name);
 
         assertThat(changes).singleElement().satisfies(change -> {
             assertThat(change.sessionId()).isEqualTo(campaign.sessionId());
@@ -184,7 +188,7 @@ class DisplayNameTests {
         repository.save(added);
         SessionInfo campaign = sessions.create(new CreateSessionRequest("Lothlórien", null), gm.getId());
 
-        var event = sessions.addMember(new ParticipantPrincipal(campaign.participantId(), campaign.sessionId(),
+        var event = members.addMember(new ParticipantPrincipal(campaign.participantId(), campaign.sessionId(),
                 campaign.role()), campaign.sessionId(), added.getEmail());
 
         assertThat(event.participant().displayName()).isEqualTo(added.getDisplayName());
@@ -195,11 +199,11 @@ class DisplayNameTests {
         SessionInfo campaign = sessions.create(new CreateSessionRequest("Guests", "  Host  "));
         assertThat(campaign.displayName()).isEqualTo("Host");
 
-        assertThatThrownBy(() -> sessions.join(new JoinSessionRequest(campaign.joinCode(), "Moderator", null)))
+        assertThatThrownBy(() -> members.join(new JoinSessionRequest(campaign.joinCode(), "Moderator", null)))
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST));
         assertThatThrownBy(() -> sessions.create(new CreateSessionRequest("Fake", "a d m i n")))
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST));
-        assertThatThrownBy(() -> sessions.join(new JoinSessionRequest(campaign.joinCode(), "   ", null)))
+        assertThatThrownBy(() -> members.join(new JoinSessionRequest(campaign.joinCode(), "   ", null)))
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST));
     }
 }

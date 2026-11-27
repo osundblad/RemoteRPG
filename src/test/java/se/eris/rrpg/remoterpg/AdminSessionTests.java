@@ -20,6 +20,7 @@ import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.repository.StoredImageRepository;
 import se.eris.rrpg.remoterpg.repository.TokenRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.ImageService;
 import se.eris.rrpg.remoterpg.service.BoardSnapshots;
@@ -36,6 +37,9 @@ class AdminSessionTests {
 
     @Autowired
     SessionService sessions;
+
+    @Autowired
+    CampaignMembers members;
 
     @Autowired
     BoardSnapshots snapshots;
@@ -68,7 +72,7 @@ class AdminSessionTests {
         targetMap = snapshots.snapshot(
                 new ParticipantPrincipal(target.participantId(), target.sessionId(), Role.GM), target.sessionId())
                 .maps().getFirst().id();
-        SessionInfo joined = sessions.join(new JoinSessionRequest(target.joinCode(), "Alice", null)).info();
+        SessionInfo joined = members.join(new JoinSessionRequest(target.joinCode(), "Alice", null)).info();
         player = new ParticipantPrincipal(joined.participantId(), target.sessionId(), Role.PLAYER);
     }
 
@@ -143,7 +147,7 @@ class AdminSessionTests {
                 new StoredImage(target.sessionId(), "cave", ImageType.BACKGROUND, "image/png", new byte[]{1})).getId();
         imageRepository.save(new StoredImage(target.sessionId(), "goblin", ImageType.TOKEN, "image/png", new byte[]{1}));
 
-        assertThat(images.listBackgrounds(gm, target.sessionId()))
+        assertThat(images.listByType(gm, target.sessionId(), ImageType.BACKGROUND))
                 .extracting(image -> image.id())
                 .containsExactly(background);
     }
@@ -169,7 +173,7 @@ class AdminSessionTests {
         assertThat(gm.joinCode()).isEqualTo(target.joinCode());
         // Switching hands out no key (only its hash is kept); the game master's own still brings them back
         assertThat(gm.rejoinKey()).isNull();
-        SessionInfo entered = sessions.join(
+        SessionInfo entered = members.join(
                 new JoinSessionRequest(gm.joinCode(), gm.displayName(), target.rejoinKey())).info();
         assertThat(entered.participantId()).isEqualTo(target.participantId());
         assertThat(entered.role()).isEqualTo(Role.GM);

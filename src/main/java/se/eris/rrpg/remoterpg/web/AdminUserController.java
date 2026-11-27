@@ -13,7 +13,7 @@ import se.eris.rrpg.remoterpg.dto.AdminUserDto;
 import se.eris.rrpg.remoterpg.dto.UpdateUserRequest;
 import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.UserAccess;
-import se.eris.rrpg.remoterpg.service.SessionService;
+import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.Users;
 import se.eris.rrpg.remoterpg.ws.BoardEventPublisher;
 import se.eris.rrpg.remoterpg.ws.ParticipantSockets;
@@ -31,17 +31,17 @@ public class AdminUserController {
 
     private final Users users;
     private final UserAccess access;
-    private final SessionService sessions;
+    private final CampaignMembers members;
     private final ParticipantSockets sockets;
     private final BoardEventPublisher publisher;
     private final Authorization authorization;
 
-    public AdminUserController(Users users, UserAccess access, SessionService sessions, ParticipantSockets sockets,
+    public AdminUserController(Users users, UserAccess access, CampaignMembers members, ParticipantSockets sockets,
                                BoardEventPublisher publisher,
                                Authorization authorization) {
         this.users = users;
         this.access = access;
-        this.sessions = sessions;
+        this.members = members;
         this.sockets = sockets;
         this.publisher = publisher;
         this.authorization = authorization;
@@ -61,11 +61,11 @@ public class AdminUserController {
                                Authentication authentication, HttpServletRequest request) {
         AdminUserDto updated = users.update(actor(authentication, request), userId, body);
         if (updated.status() == UserStatus.BLOCKED) {
-            sessions.participantIdsOf(userId).forEach(sockets::close);
+            members.participantIdsOf(userId).forEach(sockets::close);
         }
         if (body.displayName() != null) {
             // Their name in every campaign they are in changes too, and its players see it at once.
-            publisher.publishEach(sessions.renameMember(userId, updated.displayName()));
+            publisher.publishEach(members.renameMember(userId, updated.displayName()));
         }
         return updated;
     }

@@ -6,11 +6,11 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
+import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.CharacterSheets;
 import se.eris.rrpg.remoterpg.service.DragSnapshots;
 import se.eris.rrpg.remoterpg.service.FogChanged;
 import se.eris.rrpg.remoterpg.service.FogService;
-import se.eris.rrpg.remoterpg.service.SessionService;
 
 import java.util.Collection;
 import java.util.UUID;
@@ -59,7 +59,7 @@ public class BoardEventPublisher {
     }
 
     /** Publishes each event in its own campaign, as {@link #publish}: e.g. a user's new name in every campaign. */
-    public void publishEach(Collection<SessionService.CampaignEvent> events) {
+    public void publishEach(Collection<CampaignMembers.CampaignEvent> events) {
         events.forEach(change -> publish(change.sessionId(), change.event()));
     }
 

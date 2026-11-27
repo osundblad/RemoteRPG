@@ -108,16 +108,6 @@ public class WallCommands {
         }
     }
 
-    private void requireWallSegment(double x1, double y1, double x2, double y2) {
-        requireCoordinate(x1);
-        requireCoordinate(y1);
-        requireCoordinate(x2);
-        requireCoordinate(y2);
-        if (Math.hypot(x2 - x1, y2 - y1) < 1) {
-            throw Errors.badRequest("Wall is too short");
-        }
-    }
-
     private Wall newWall(UUID sessionId, UUID mapId, double x1, double y1, double x2, double y2, WallKind kind,
                          String color) {
         Wall wall = new Wall(sessionId, mapId, round(x1), round(y1), round(x2), round(y2), kind);

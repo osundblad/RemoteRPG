@@ -36,7 +36,6 @@ import se.eris.rrpg.remoterpg.repository.TokenRepository;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -71,11 +70,6 @@ public class ArchiveService {
 
     static final String CAMPAIGN_FILE = "campaign.json";
     static final String CAMPAIGN_FILE_JSON5 = "campaign.json5";
-    static final long MAX_CAMPAIGN_BYTES = 50L * 1024 * 1024;
-    static final long MAX_IMAGE_BYTES = 100L * 1024 * 1024;
-    /** Unpacked size of all entries together, so a small archive cannot unpack to fill the memory. */
-    static final long MAX_TOTAL_BYTES = 500L * 1024 * 1024;
-    static final int MAX_FILES = 2_000;
     private static final int MAX_SESSION_NAME = SessionService.MAX_NAME_LENGTH;
 
     private final SessionService sessionService;
@@ -270,11 +264,8 @@ public class ArchiveService {
     private GameSession newSession(CampaignArchive archive, UUID userId) {
         GameSession session = new GameSession(ArchiveFile.text(archive.name(), MAX_SESSION_NAME, "Campaign name"),
                 sessionService.newJoinCode());
-        if (archive.doorThickness() < BoardValidation.MIN_DOOR_THICKNESS
-                || archive.doorThickness() > BoardValidation.MAX_DOOR_THICKNESS) {
-            throw Errors.badRequest("The door thickness must be between " + BoardValidation.MIN_DOOR_THICKNESS + " and "
-                    + BoardValidation.MAX_DOOR_THICKNESS + " pixels");
-        }
+        BoardValidation.requireDoorThickness(archive.doorThickness());
+
         HitPointsEntry hitPoints = archive.hitPoints();
         boolean hitPointsEnabled = hitPoints != null && hitPoints.enabled();
         session.setRules(new CampaignRules(archive.playersMoveAnyPc(), archive.playersAddTokens(),
@@ -335,8 +326,9 @@ public class ArchiveService {
             throw Errors.badRequest("A campaign needs at least one map");
         }
         if (mapEntries.size() > MapService.MAX_MAPS) {
-            throw Errors.badRequest("A campaign can have at most " + MapService.MAX_MAPS + " maps");
+            throw MapService.tooManyMaps();
         }
+
         mapEntries.sort(Comparator.comparingInt(MapEntry::sortOrder));
         for (int i = 0; i < mapEntries.size(); i++) {
             mapArchive.importMap(sessionId, i, mapEntries.get(i), imageIds, characterIds, descriptions, states);
@@ -382,21 +374,6 @@ public class ArchiveService {
                 .map(l -> l == null ? null
                         : new HitLocationDto(null, l.name(), l.rollFrom(), l.rollTo(), l.box(), l.number()))
                 .toList();
-    }
-
-    static byte[] readAtMost(InputStream in, long max, String name) throws IOException {
-        ByteArrayOutputStream buffer = new ByteArrayOutputStream();
-        byte[] chunk = new byte[64 * 1024];
-        long size = 0;
-        int read;
-        while ((read = in.read(chunk)) != -1) {
-            size += read;
-            if (size > max) {
-                throw Errors.badRequest(name + " in the archive is too large");
-            }
-            buffer.write(chunk, 0, read);
-        }
-        return buffer.toByteArray();
     }
 
     private CampaignArchive parse(String campaignFile, byte[] campaign) {

@@ -22,6 +22,7 @@ import se.eris.rrpg.remoterpg.dto.UpdateObjectCommand;
 import se.eris.rrpg.remoterpg.dto.UpdateTokenCommand;
 import se.eris.rrpg.remoterpg.repository.TokenRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.DragSnapshots;
 import se.eris.rrpg.remoterpg.service.FogService;
 import se.eris.rrpg.remoterpg.service.NoteCommands;
@@ -48,6 +49,9 @@ class DragSnapshotsTests {
 
     @Autowired
     SessionService sessions;
+
+    @Autowired
+    CampaignMembers members;
 
     @Autowired
     BoardSnapshots snapshots;
@@ -89,7 +93,7 @@ class DragSnapshotsTests {
     }
 
     private ParticipantPrincipal player(String joinCode, String name) {
-        SessionInfo joined = sessions.join(new JoinSessionRequest(joinCode, name, null)).info();
+        SessionInfo joined = members.join(new JoinSessionRequest(joinCode, name, null)).info();
         return new ParticipantPrincipal(joined.participantId(), sessionId, Role.PLAYER);
     }
 

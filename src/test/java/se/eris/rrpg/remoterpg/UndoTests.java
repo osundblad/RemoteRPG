@@ -59,6 +59,7 @@ import se.eris.rrpg.remoterpg.repository.CharacterSheetRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.BoardSettings;
 import se.eris.rrpg.remoterpg.service.BoardValidation;
+import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.CampaignStates;
 import se.eris.rrpg.remoterpg.service.CampaignStats;
 import se.eris.rrpg.remoterpg.service.DrawingCommands;
@@ -93,6 +94,9 @@ class UndoTests {
 
     @Autowired
     SessionService sessions;
+
+    @Autowired
+    CampaignMembers members;
 
     @Autowired
     BoardSnapshots snapshots;
@@ -138,7 +142,7 @@ class UndoTests {
         sessionId = gmInfo.sessionId();
         gm = new ParticipantPrincipal(gmInfo.participantId(), sessionId, Role.GM);
         mapId = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
-        SessionInfo info = sessions.join(new JoinSessionRequest(gmInfo.joinCode(), "Alice", null)).info();
+        SessionInfo info = members.join(new JoinSessionRequest(gmInfo.joinCode(), "Alice", null)).info();
         player = new ParticipantPrincipal(info.participantId(), info.sessionId(), info.role());
     }
 
@@ -260,7 +264,7 @@ class UndoTests {
                     "#ff0000", player.participantId(), null)).token().id();
             UUID undoId = UUID.randomUUID();
             tokenCommands.removeToken(gm, sessionId, mapId, new RemoveTokenCommand(pc, undoId));
-            sessions.removeParticipant(gm, sessionId, player.participantId());
+            members.removeParticipant(gm, sessionId, player.participantId());
 
             restore(gm, undoId);
 

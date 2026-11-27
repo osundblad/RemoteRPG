@@ -21,7 +21,7 @@ import se.eris.rrpg.remoterpg.dto.WallDto;
 import se.eris.rrpg.remoterpg.dto.RestoreCommand;
 import se.eris.rrpg.remoterpg.dto.StrokeDto;
 import se.eris.rrpg.remoterpg.repository.CampaignStateRepository;
-import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
+
 import se.eris.rrpg.remoterpg.repository.MapFloorRepository;
 import se.eris.rrpg.remoterpg.repository.MapObjectRepository;
 import se.eris.rrpg.remoterpg.repository.NoteRepository;
@@ -50,7 +50,6 @@ public class UndoService {
     private final BoardAccess access;
     private final TokenRepository tokens;
     private final StrokeRepository strokes;
-    private final GameSessionRepository sessions;
     private final WallRepository walls;
     private final NoteRepository notes;
     private final MapObjectRepository objects;
@@ -65,7 +64,7 @@ public class UndoService {
     private final TokenCache tokenCache;
 
     public UndoService(BoardAccess access, TokenRepository tokens, StrokeRepository strokes,
-                       GameSessionRepository sessions, WallRepository walls, NoteRepository notes,
+                       WallRepository walls, NoteRepository notes,
                        MapObjectRepository objects, MapFloorRepository floors, FogService fog,
                        CharacterSheets sheets,
                        CampaignStateRepository states, ParticipantRepository participants, UndoStash undo,
@@ -74,7 +73,6 @@ public class UndoService {
         this.access = access;
         this.tokens = tokens;
         this.strokes = strokes;
-        this.sessions = sessions;
         this.walls = walls;
         this.notes = notes;
         this.objects = objects;
@@ -190,7 +188,7 @@ public class UndoService {
 
     /**
      * Takes out of the tokens put back what was deleted while they were kept, as deleting it did on the tokens on the
-     * board (see {@link CampaignStates#update} and {@link SessionService#removeParticipant}): states the campaign no
+     * board (see {@link CampaignStates#update} and {@link CampaignMembers#removeParticipant}): states the campaign no
      * longer has, and an owner who is no longer in it. A PC whose character still has tokens on the board goes to
      * whoever controls them, as the GM may have given the character to someone else meanwhile.
      */
@@ -226,9 +224,7 @@ public class UndoService {
                                 List<Stroke> piecesLeft) {
         if (!backTokens.isEmpty()) {
             if (!actor.isGm()) {
-                boolean allowed = sessions.findById(sessionId).map(s -> s.getRules().playersAddTokens())
-                        .orElse(false);
-                if (!allowed) {
+                if (!access.playersAddTokens(sessionId)) {
                     throw Errors.forbidden("The game master has not allowed players to add tokens");
                 }
                 long mine = backTokens.stream()

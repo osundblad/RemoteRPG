@@ -31,9 +31,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
-import java.util.zip.ZipEntry;
 import java.util.zip.ZipException;
-import java.util.zip.ZipInputStream;
 
 /** Stores map and token images. Kept behind this service so the backing store can be swapped (S3, disk). */
 @Service
@@ -77,34 +75,52 @@ public class ImageService {
      * multipart limit (100 MB), for map backgrounds.
      */
     public static final long MAX_PLAYER_UPLOAD_BYTES = 10L * 1024 * 1024;
+    /** {@link #MAX_PLAYER_UPLOAD_BYTES} in whole megabytes, for messages. */
+    static final long MAX_PLAYER_UPLOAD_MB = DataSize.ofBytes(MAX_PLAYER_UPLOAD_BYTES).toMegabytes();
     /** The longest folder path we keep; also the database column width. */
     private static final int MAX_FOLDER_LENGTH = 255;
 
     public UUID store(ParticipantPrincipal actor, UUID sessionId, MultipartFile file, ImageType type) {
         // Players may upload too, so they can set a picture on their own token.
         Authorization.requireMember(actor, sessionId);
+        Upload upload = actor.isGm() ? readImage(file, Long.MAX_VALUE, null)
+                : readImage(file, MAX_PLAYER_UPLOAD_BYTES,
+                "Players may upload images of up to " + MAX_PLAYER_UPLOAD_MB + " MB");
+        String name = nameFromFilename(file.getOriginalFilename());
+        if (!actor.isGm()) {
+            requirePlayerRoom(sessionId, upload.data().length,
+                    "The campaign's images are full; ask the game master to upload the picture");
+        }
+        return images.save(new StoredImage(sessionId, name, type, upload.contentType(), upload.data())).getId();
+    }
+
+    /** An uploaded picture, read and checked: its bytes and what kind of picture they are. */
+    record Upload(byte[] data, String contentType) {
+    }
+
+    /**
+     * Reads an uploaded picture, refusing it when it is empty, larger than {@code maxBytes} (with the message
+     * {@code tooLarge}), not a PNG, JPEG, GIF or WebP picture, or wider or higher than {@link #MAX_SIDE}.
+     */
+    static Upload readImage(MultipartFile file, long maxBytes, String tooLarge) {
         if (file == null || file.isEmpty()) {
             throw Errors.badRequest("Empty file");
         }
-        if (!actor.isGm() && file.getSize() > MAX_PLAYER_UPLOAD_BYTES) {
-            throw Errors.badRequest("Players may upload images of up to 10 MB");
+        if (file.getSize() > maxBytes) {
+            throw Errors.badRequest(tooLarge);
         }
+        byte[] data;
         try {
-            byte[] data = file.getBytes();
-            String contentType = detectContentType(data);
-            if (contentType == null) {
-                throw Errors.badRequest("Only PNG, JPEG, GIF and WebP images are supported");
-            }
-            requireSize(data, "The picture");
-            String name = nameFromFilename(file.getOriginalFilename());
-            if (!actor.isGm()) {
-                requirePlayerRoom(sessionId, data.length,
-                        "The campaign's images are full; ask the game master to upload the picture");
-            }
-            return images.save(new StoredImage(sessionId, name, type, contentType, data)).getId();
+            data = file.getBytes();
         } catch (IOException e) {
             throw Errors.badRequest("Could not read upload");
         }
+        String contentType = detectContentType(data);
+        if (contentType == null) {
+            throw Errors.badRequest("Only PNG, JPEG, GIF and WebP images are supported");
+        }
+        requireSize(data, "The picture");
+        return new Upload(data, contentType);
     }
 
     /**
@@ -140,34 +156,17 @@ public class ImageService {
             throw Errors.notFound("Session not found");
         }
         List<ImageDto> stored = new ArrayList<>();
-        int skipped = 0;
-        int files = 0;
-        long total = 0;
+        int read;
         try {
-            ZipInputStream zip = Zips.open(in);
-            ZipEntry entry;
-            while ((entry = zip.getNextEntry()) != null) {
-                String path = entry.getName().replace('\\', '/');
-                if (entry.isDirectory() || isHidden(path)) {
-                    continue;
-                }
-                if (++files > ArchiveService.MAX_FILES) {
-                    throw Errors.badRequest("The archive has more than " + ArchiveService.MAX_FILES + " files");
-                }
-                byte[] data = ArchiveService.readAtMost(zip, ArchiveService.MAX_IMAGE_BYTES, path);
-                total += data.length;
-                if (total > ArchiveService.MAX_TOTAL_BYTES) {
-                    throw Errors.badRequest("The archive is too large when unpacked");
-                }
+            read = Zips.forEachFile(Zips.open(in), Zips.Limits.ARCHIVE, path -> !isHidden(path), (path, data) -> {
                 String contentType = detectContentType(data);
                 if (contentType == null || tooLarge(data)) {
-                    skipped++;
-                    continue;
+                    return; // passed over, and counted as such
                 }
                 StoredImage image = new StoredImage(sessionId, nameFromFilename(path), type, contentType, data);
                 image.setFolder(folder(path.substring(0, Math.max(0, path.lastIndexOf('/')))));
                 stored.add(ImageDto.from(saveAndLetGo(image)));
-            }
+            });
         } catch (ZipException e) {
             throw Errors.badRequest("The file is not a valid ZIP archive");
         } catch (IllegalArgumentException e) {
@@ -178,7 +177,7 @@ public class ImageService {
         if (stored.isEmpty()) {
             throw Errors.badRequest("The archive holds no PNG, JPEG, GIF or WebP images");
         }
-        return new ImageImportResult(stored, skipped);
+        return new ImageImportResult(stored, read - stored.size());
     }
 
     /**
@@ -276,12 +275,6 @@ public class ImageService {
     public List<ImageDto> listByType(ParticipantPrincipal actor, UUID sessionId, ImageType type) {
         Authorization.requireGm(actor, sessionId);
         return images.describeBySessionIdAndType(sessionId, type);
-    }
-
-    /** The background images of the actor's own campaign, newest first, for reuse as a map background. */
-    @Transactional(readOnly = true)
-    public List<ImageDto> listBackgrounds(ParticipantPrincipal actor, UUID sessionId) {
-        return listByType(actor, sessionId, ImageType.BACKGROUND);
     }
 
     /** Renames an image, for the admin page: the caller has checked who may. */

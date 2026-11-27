@@ -17,6 +17,7 @@ import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.SampleSetDto;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.GeneratorService;
 import se.eris.rrpg.remoterpg.service.SampleTables;
 import se.eris.rrpg.remoterpg.service.SessionService;
@@ -42,6 +43,9 @@ class SampleTablesTests {
     @Autowired
     SessionService sessions;
 
+    @Autowired
+    CampaignMembers members;
+
     ParticipantPrincipal gm;
     ParticipantPrincipal player;
 
@@ -49,7 +53,7 @@ class SampleTablesTests {
     void setUp() {
         SessionInfo info = sessions.create(new CreateSessionRequest("Samples", "GM"));
         gm = new ParticipantPrincipal(info.participantId(), info.sessionId(), Role.GM);
-        SessionInfo joined = sessions.join(new JoinSessionRequest(info.joinCode(), "Alice", null)).info();
+        SessionInfo joined = members.join(new JoinSessionRequest(info.joinCode(), "Alice", null)).info();
         player = new ParticipantPrincipal(joined.participantId(), joined.sessionId(), joined.role());
     }
 

@@ -328,7 +328,7 @@ public final class SheetImporter {
     }
     private static Map<String, SheetInput.Gear> byName(List<SheetInput.Gear> list) {
         Map<String, SheetInput.Gear> byName = new HashMap<>();
-        listOf(list).stream().filter(g -> g != null && g.name() != null)
+        ArchiveFile.listOf(list).stream().filter(g -> g != null && g.name() != null)
                 .forEach(g -> byName.putIfAbsent(key(g.name()), g));
         return byName;
     }
@@ -355,12 +355,11 @@ public final class SheetImporter {
         }
         return current;
     }
+    /** A name as names are compared: trimmed and in lower case; empty for none. */
     static String key(String name) {
         return name == null ? "" : name.trim().toLowerCase(Locale.ROOT);
     }
-    static <T> List<T> listOf(List<T> list) {
-        return list == null ? List.of() : list;
-    }
+
     static boolean valid(Integer value) {
         return value != null && value >= 0 && value <= MAX_VALUE;
     }

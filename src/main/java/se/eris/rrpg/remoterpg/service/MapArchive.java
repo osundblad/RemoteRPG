@@ -66,7 +66,6 @@ class MapArchive {
     private static final int MAX_FOG_BITMAP_BYTES = 64 * 1024;
     private static final int MAX_FOG_BYTES = 4 * 1024 * 1024;
     private static final int MAX_IMAGE_NAME = 100;
-    private static final int MAX_TOKEN_LABEL = 50;
 
     private final GameMapRepository maps;
     private final TokenRepository tokens;
@@ -219,8 +218,8 @@ class MapArchive {
      */
     Map<UUID, UUID> importImages(UUID sessionId, List<ImageEntry> entries, ArchiveFile files, boolean reuse) {
         Map<UUID, UUID> ids = new HashMap<>();
-        if (entries.size() > ArchiveService.MAX_FILES) {
-            throw Errors.badRequest("The archive has more than " + ArchiveService.MAX_FILES + " images");
+        if (entries.size() > Zips.MAX_FILES) {
+            throw Errors.badRequest("The archive has more than " + Zips.MAX_FILES + " images");
         }
         for (ImageEntry entry : entries) {
             if (entry == null || entry.id() == null || ids.containsKey(entry.id())) {
@@ -295,35 +294,15 @@ class MapArchive {
                            Map<String, CampaignState> states) {
         String name = ArchiveFile.text(entry.name(), MapService.MAX_NAME_LENGTH, "Map name");
         GameMap map = new GameMap(sessionId, name, sortOrder, entry.revealed());
-        if (entry.worldWidth() < 100 || entry.worldHeight() < 100 || entry.worldWidth() > MapService.MAX_WORLD_SIZE
-                || entry.worldHeight() > MapService.MAX_WORLD_SIZE) {
-            throw Errors.badRequest("Map size must be between 100 and " + MapService.MAX_WORLD_SIZE + " pixels");
-        }
+        MapService.requireWorldSize(entry.worldWidth(), entry.worldHeight());
         BoardValidation.requireCoordinate(entry.originX());
         BoardValidation.requireCoordinate(entry.originY());
-        if (!Double.isFinite(entry.imageScale()) || entry.imageScale() < MapService.MIN_IMAGE_SCALE
-                || entry.imageScale() > MapService.MAX_IMAGE_SCALE) {
-            throw Errors.badRequest("The picture scale must be between " + Math.round(MapService.MIN_IMAGE_SCALE * 100)
-                    + "% and " + Math.round(MapService.MAX_IMAGE_SCALE * 100) + "%");
-        }
-        if (Math.abs(entry.imageOffsetX()) > MapService.MAX_IMAGE_OFFSET
-                || Math.abs(entry.imageOffsetY()) > MapService.MAX_IMAGE_OFFSET) {
-            throw Errors.badRequest("The picture can be moved at most " + MapService.MAX_IMAGE_OFFSET
-                    + " pixels in each direction");
-        }
-        if (!Double.isFinite(entry.gridOpacity()) || entry.gridOpacity() < MapService.MIN_GRID_OPACITY
-                || entry.gridOpacity() > 1) {
-            throw Errors.badRequest("The grid opacity must be between " + Math.round(MapService.MIN_GRID_OPACITY * 100)
-                    + "% and 100%");
-        }
-        if (entry.gridColor() == null || !BoardValidation.SOLID_COLOR.matcher(entry.gridColor()).matches()) {
-            throw Errors.badRequest("Grid color must be a hex value like #aabbcc");
-        }
-        String backgroundColor = entry.backgroundColor() == null ? GameMap.DEFAULT_BACKGROUND_COLOR
-                : entry.backgroundColor();
-        if (!BoardValidation.SOLID_COLOR.matcher(backgroundColor).matches()) {
-            throw Errors.badRequest("Background color must be a hex value like #aabbcc");
-        }
+        MapService.requireImageScale(entry.imageScale());
+        MapService.requireImageOffset(entry.imageOffsetX(), entry.imageOffsetY());
+        MapService.requireGridOpacity(entry.gridOpacity());
+        String gridColor = BoardValidation.solidColor(entry.gridColor(), "Grid color");
+        String backgroundColor = BoardValidation.solidColor(entry.backgroundColor() == null
+                ? GameMap.DEFAULT_BACKGROUND_COLOR : entry.backgroundColor(), "Background color");
         int defaultVision = entry.defaultVisionRadius() == null ? GameMap.DEFAULT_VISION_RADIUS
                 : entry.defaultVisionRadius();
         MapService.requireDefaultVision(defaultVision);
@@ -339,8 +318,8 @@ class MapArchive {
         map.setImageOffsetX(entry.imageOffsetX());
         map.setImageOffsetY(entry.imageOffsetY());
         map.setGridOpacity(entry.gridOpacity());
-        map.setGridColor(entry.gridColor().toLowerCase(Locale.ROOT));
-        map.setBackgroundColor(backgroundColor.toLowerCase(Locale.ROOT));
+        map.setGridColor(gridColor);
+        map.setBackgroundColor(backgroundColor);
         map.setDark(Boolean.TRUE.equals(entry.dark()));
         map.setAmbientLight(entry.ambientLight() == null ? GameMap.DEFAULT_AMBIENT_LIGHT
                 : MapService.ambientLight(entry.ambientLight()));
@@ -385,17 +364,15 @@ class MapArchive {
             if (entry.type() == null) {
                 throw Errors.badRequest("Token type is required");
             }
-            String label = ArchiveFile.text(entry.label(), MAX_TOKEN_LABEL, "Token label");
+            String label = ArchiveFile.text(entry.label(), BoardValidation.MAX_TOKEN_LABEL, "Token label");
             BoardValidation.requireCoordinate(entry.x());
             BoardValidation.requireCoordinate(entry.y());
             BoardValidation.requireColor(entry.color());
-            if (entry.visionRadius() < 0 || entry.visionRadius() > BoardValidation.MAX_VISION_RADIUS) {
-                throw Errors.badRequest("Vision must be between 0 and " + BoardValidation.MAX_VISION_RADIUS + " squares");
-            }
+            int visionRadius = BoardValidation.visionRadius(entry.visionRadius());
             BoardValidation.requireRotation(entry.rotation());
             Token token = new Token(sessionId, mapId, entry.type(), label, entry.x(), entry.y(), entry.color(), null,
                     imageId(entry.imageId(), imageIds));
-            token.setVisionRadius(entry.visionRadius());
+            token.setVisionRadius(visionRadius);
             token.setDarkSight(entry.darkSight() == null ? 0 : BoardValidation.darkSight(entry.darkSight()));
             token.setLight(BoardValidation.light(entry.light()));
             token.setRotation(entry.rotation() == null ? 0 : BoardValidation.rotation(entry.rotation()));
@@ -438,20 +415,13 @@ class MapArchive {
             if (entry.kind() == null) {
                 throw Errors.badRequest("Wall kind is required");
             }
-            BoardValidation.requireCoordinate(entry.x1());
-            BoardValidation.requireCoordinate(entry.y1());
-            BoardValidation.requireCoordinate(entry.x2());
-            BoardValidation.requireCoordinate(entry.y2());
-            if (Math.hypot(entry.x2() - entry.x1(), entry.y2() - entry.y1()) < 1) {
-                throw Errors.badRequest("Wall is too short");
-            }
-            if (entry.color() != null) {
-                BoardValidation.requireWallColor(entry.color());
-            }
+            BoardValidation.requireWallSegment(entry.x1(), entry.y1(), entry.x2(), entry.y2());
+            String color = entry.color() == null ? null : BoardValidation.solidColor(entry.color(), "Wall color");
             Wall wall = new Wall(sessionId, mapId, entry.x1(), entry.y1(), entry.x2(), entry.y2(), entry.kind());
             wall.setDoorOpen(entry.doorOpen());
             wall.setRevealed(entry.revealed());
-            wall.setColor(entry.color() == null ? null : entry.color().toLowerCase(Locale.ROOT));
+            wall.setColor(color);
+
             wall.setCreatedAt(createdAt(entry.createdAt()));
             wall.setObjectId(entry.objectId() == null ? null : objectIds.get(entry.objectId()));
             UUID id = walls.save(wall).getId();

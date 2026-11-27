@@ -30,6 +30,7 @@ import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.generator.EntryJson;
 import se.eris.rrpg.remoterpg.generator.TableJson;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.GeneratorService;
 import se.eris.rrpg.remoterpg.service.RollVariablesException;
 import se.eris.rrpg.remoterpg.service.SessionService;
@@ -77,6 +78,9 @@ class GeneratorTests {
     @Autowired
     SessionService sessions;
 
+    @Autowired
+    CampaignMembers members;
+
     ParticipantPrincipal aliceGm;
     ParticipantPrincipal bobGm;
     ParticipantPrincipal player;
@@ -89,7 +93,7 @@ class GeneratorTests {
         aliceGm = new ParticipantPrincipal(a.participantId(), a.sessionId(), Role.GM);
         SessionInfo b = sessions.create(new CreateSessionRequest("Bob campaign", "Bob"));
         bobGm = new ParticipantPrincipal(b.participantId(), b.sessionId(), Role.GM);
-        SessionInfo p = sessions.join(new JoinSessionRequest(a.joinCode(), "Pat", null)).info();
+        SessionInfo p = members.join(new JoinSessionRequest(a.joinCode(), "Pat", null)).info();
         player = new ParticipantPrincipal(p.participantId(), a.sessionId(), Role.PLAYER);
         String unique = UUID.randomUUID().toString();
         alice = "alice-" + unique + "@example.com";

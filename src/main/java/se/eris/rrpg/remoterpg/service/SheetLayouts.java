@@ -96,8 +96,7 @@ public class SheetLayouts {
         Set<String> groups = groupNames(sessionId);
         List<String> abbreviations = stats.findBySessionIdOrderBySortOrder(sessionId).stream()
                 .map(CampaignStat::getAbbreviation).toList();
-        Layouts checked = new Layouts(checked(full, groups, abbreviations), checked(panel, groups, abbreviations));
-        store.save(sessionId, checked);
+        Layouts checked = saveChecked(sessionId, full, panel, groups, abbreviations);
         return BoardEvent.sheetLayoutChanged(checked.full(), checked.panel());
     }
 
@@ -107,9 +106,28 @@ public class SheetLayouts {
      */
     public void addTo(UUID sessionId, SheetLayoutNode full, SheetLayoutNode panel, Set<String> groupNames,
                       List<String> statAbbreviations) {
+        saveChecked(sessionId, full, panel, groupNames, statAbbreviations);
+    }
+
+    /** Saves both layouts, each checked against the skill groups and stats; the layouts as saved. */
+    private Layouts saveChecked(UUID sessionId, SheetLayoutNode full, SheetLayoutNode panel, Set<String> groupNames,
+                                List<String> statAbbreviations) {
         Layouts checked = new Layouts(checked(full, groupNames, statAbbreviations),
                 checked(panel, groupNames, statAbbreviations));
         store.save(sessionId, checked);
+        return checked;
+    }
+
+    /**
+     * Saves the {@code changed} layouts and returns the event telling everybody; null when they are as
+     * {@code before}.
+     */
+    private BoardEvent saveIfChanged(UUID sessionId, Layouts before, Layouts changed) {
+        if (changed.equals(before)) {
+            return null;
+        }
+        store.save(sessionId, changed);
+        return BoardEvent.sheetLayoutChanged(changed.full(), changed.panel());
     }
 
     /**
@@ -121,12 +139,8 @@ public class SheetLayouts {
         if (layouts.none() || renamed.isEmpty()) {
             return null;
         }
-        Layouts changed = new Layouts(renamedGroups(layouts.full(), renamed), renamedGroups(layouts.panel(), renamed));
-        if (changed.equals(layouts)) {
-            return null;
-        }
-        store.save(sessionId, changed);
-        return BoardEvent.sheetLayoutChanged(changed.full(), changed.panel());
+        return saveIfChanged(sessionId, layouts,
+                new Layouts(renamedGroups(layouts.full(), renamed), renamedGroups(layouts.panel(), renamed)));
     }
 
     private static SheetLayoutNode renamedGroups(SheetLayoutNode layout, Map<String, String> renamed) {
@@ -155,12 +169,8 @@ public class SheetLayouts {
         if (renamed.isEmpty()) {
             return null;
         }
-        Layouts changed = new Layouts(reordered(layouts.full(), renamed), reordered(layouts.panel(), renamed));
-        if (changed.equals(layouts)) {
-            return null;
-        }
-        store.save(sessionId, changed);
-        return BoardEvent.sheetLayoutChanged(changed.full(), changed.panel());
+        return saveIfChanged(sessionId, layouts,
+                new Layouts(reordered(layouts.full(), renamed), reordered(layouts.panel(), renamed)));
     }
 
     private static SheetLayoutNode reordered(SheetLayoutNode node, Map<String, String> renamed) {

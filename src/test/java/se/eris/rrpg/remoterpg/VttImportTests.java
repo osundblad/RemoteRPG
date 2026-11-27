@@ -11,6 +11,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.web.server.ResponseStatusException;
+import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.UndoService;
 import se.eris.rrpg.remoterpg.service.FloorCommands;
 import se.eris.rrpg.remoterpg.dto.RestoreCommand;
@@ -81,6 +82,9 @@ class VttImportTests {
     SessionService sessions;
 
     @Autowired
+    CampaignMembers members;
+
+    @Autowired
     BoardSnapshots snapshots;
     @Autowired
     VttImportService imports;
@@ -117,7 +121,7 @@ class VttImportTests {
         SessionInfo info = sessions.create(new CreateSessionRequest("Dungeon", "GM"));
         sessionId = info.sessionId();
         gm = new ParticipantPrincipal(info.participantId(), sessionId, Role.GM);
-        SessionInfo joined = sessions.join(new JoinSessionRequest(info.joinCode(), "Alice", null)).info();
+        SessionInfo joined = members.join(new JoinSessionRequest(info.joinCode(), "Alice", null)).info();
         player = new ParticipantPrincipal(joined.participantId(), sessionId, Role.PLAYER);
         mapId = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
     }
@@ -541,7 +545,7 @@ class VttImportTests {
 
         assertThat(result.imported()).isEqualTo(new VttImported(3, 1, 1, 1, 1, 0));
         assertThat(mapWalls()).hasSize(8);
-        assertThat(images.listBackgrounds(gm, sessionId)).singleElement()
+        assertThat(images.listByType(gm, sessionId, ImageType.BACKGROUND)).singleElement()
                 .satisfies(image -> assertThat(image.name()).isEqualTo("room-night"));
         assertThat(images.get(gm, sessionId, map().mapImageId()).getData()).isEqualTo(picture());
     }
