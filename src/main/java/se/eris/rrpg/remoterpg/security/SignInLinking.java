@@ -1,13 +1,11 @@
 package se.eris.rrpg.remoterpg.security;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpSession;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.time.Clock;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -48,8 +46,7 @@ public class SignInLinking {
         if (userId.isEmpty()) {
             return false;
         }
-        // A plain string, so a stored session never depends on a class of ours
-        request.getSession().setAttribute(ATTRIBUTE, userId.get() + " " + clock.instant().getEpochSecond());
+        OneTimeValues.keep(request.getSession(), ATTRIBUTE, userId.get().toString(), clock);
         return true;
     }
 
@@ -58,25 +55,15 @@ public class SignInLinking {
      * in on this browser, not long ago. Empty otherwise. Asking is used up either way.
      */
     public Optional<UUID> target(HttpServletRequest request) {
-        HttpSession session = request.getSession(false);
-        if (session == null) {
+        Optional<OneTimeValues.Kept> asked = OneTimeValues.take(request.getSession(false), ATTRIBUTE)
+                .filter(kept -> !kept.olderThan(MAX_AGE, clock));
+        if (asked.isEmpty()) {
             return Optional.empty();
         }
-        Object asked = session.getAttribute(ATTRIBUTE);
-        session.removeAttribute(ATTRIBUTE);
-        if (!(asked instanceof String text) || text.split(" ").length != 2) {
-            return Optional.empty();
-        }
-        String[] parts = text.split(" ");
         UUID userId;
-        Instant at;
         try {
-            userId = UUID.fromString(parts[0]);
-            at = Instant.ofEpochSecond(Long.parseLong(parts[1]));
+            userId = UUID.fromString(asked.get().value());
         } catch (IllegalArgumentException e) {
-            return Optional.empty();
-        }
-        if (at.isBefore(clock.instant().minus(MAX_AGE))) {
             return Optional.empty();
         }
         return access.currentUserId(request).filter(userId::equals);

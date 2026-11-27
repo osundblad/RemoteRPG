@@ -21,10 +21,10 @@ import java.util.UUID;
 @Component
 public class SessionLogin {
 
-    public static final String HEADER = "X-Participant-Id";
-    public static final String PARAM = "participant";
+    private static final String HEADER = "X-Participant-Id";
+    private static final String PARAM = "participant";
     /** Logins kept per browser; the oldest goes first. */
-    public static final int MAX_LOGINS = 20;
+    private static final int MAX_LOGINS = 20;
 
     private static final String ATTRIBUTE = SessionLogin.class.getName() + ".logins";
 

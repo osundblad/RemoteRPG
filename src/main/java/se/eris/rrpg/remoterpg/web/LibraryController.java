@@ -43,7 +43,8 @@ public class LibraryController {
     private final UserAccess users;
     private final Thumbnails thumbnails;
 
-    public LibraryController(LibraryService library, Authorization authorization, UserAccess users, Thumbnails thumbnails) {
+    public LibraryController(LibraryService library, Authorization authorization, UserAccess users,
+                             Thumbnails thumbnails) {
         this.library = library;
         this.authorization = authorization;
         this.users = users;

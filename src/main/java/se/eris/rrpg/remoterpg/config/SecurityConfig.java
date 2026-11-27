@@ -43,9 +43,10 @@ class SecurityConfig {
 
     /**
      * Where the app may load things from: only from itself, so that even text that got past the markdown sanitiser
-     * could not run a script, load a remote image or post a form elsewhere. Styles may be inline (Angular adds component
-     * styles that way); images may also be data: and blob: URLs (icons, uploaded previews, Pixi textures). The app may
-     * not be framed. Google sign-in is a navigation, which the policy does not restrict.
+     * could not run a script, load a remote image or post a form elsewhere. Styles may be inline (Angular adds
+     * component styles that way); images may also be data: and blob: URLs (icons, uploaded previews, Pixi textures).
+     * The app may not be framed. Signing in (Google, Discord, Telegram) is a navigation, which the policy does not
+     * restrict.
      */
     static final String CONTENT_SECURITY_POLICY = String.join("; ",
             "default-src 'self'",
@@ -65,7 +66,8 @@ class SecurityConfig {
                                             UserAccess userAccess, SignInLinking linking, Users users,
                                             ObjectProvider<ClientRegistrationRepository> clientRegistrations) {
         boolean gateHosting = auth.requireSignIn();
-        boolean googleAvailable = clientRegistrations.getIfAvailable() != null;
+        // Google's and Discord's clients; Telegram signs in without one (see AuthController)
+        boolean oauth2Clients = clientRegistrations.getIfAvailable() != null;
 
         http
                 .authorizeHttpRequests(requests -> {
@@ -101,19 +103,21 @@ class SecurityConfig {
                 .exceptionHandling(ex -> ex.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
                 // POST /api/logout (SessionController) logs out only the tab's campaign.
                 .logout(AbstractHttpConfigurer::disable)
-                .headers(headers -> headers.contentSecurityPolicy(csp -> csp.policyDirectives(CONTENT_SECURITY_POLICY)));
+                .headers(headers -> headers.contentSecurityPolicy(
+                        csp -> csp.policyDirectives(CONTENT_SECURITY_POLICY)));
 
-        if (gateHosting && googleAvailable) {
+        if (gateHosting && oauth2Clients) {
             http.oauth2Login(oauth -> oauth
                     .userInfoEndpoint(info -> info
                             .oidcUserService(oidcUserService(users, linking))
-                            .userService(discordUserService(users, linking)))
+                            .userService(oauth2UserService(users, linking)))
                     .defaultSuccessUrl("/", true)
                     .failureUrl("/?denied"));
         } else if (gateHosting) {
-            // Fail-safe: hosting is gated but no Google client is configured, so nobody can create games.
+            // Fail-safe: hosting is gated but neither Google nor Discord is set up, so only Telegram can sign in.
             log.warn("rrpg.auth.require-sign-in is true but no OAuth2 client is configured; "
-                    + "hosting is locked. Set the Google client-id/secret (prod profile) to enable sign-in.");
+                    + "only Telegram can sign in, if it is set up. Set the Google or Discord client-id/secret "
+                    + "(prod profile) to sign in with them.");
         }
         return http.build();
     }
@@ -133,16 +137,24 @@ class SecurityConfig {
     }
 
     /**
-     * Loads the Discord user (Discord is plain OAuth2, not OpenID Connect) and records the sign-in, as for Google:
-     * Discord gives the account's id, email, whether Discord verified it, and its names.
+     * Loads the user of a plain OAuth2 sign-in (not OpenID Connect: Discord's) and records the sign-in, as for Google,
+     * under the provider its client is registered for: Discord gives the account's id, email, whether Discord verified
+     * it, and its names.
      */
-    private OAuth2UserService<OAuth2UserRequest, OAuth2User> discordUserService(Users users, SignInLinking linking) {
+    private OAuth2UserService<OAuth2UserRequest, OAuth2User> oauth2UserService(Users users, SignInLinking linking) {
         DefaultOAuth2UserService delegate = new DefaultOAuth2UserService();
         return request -> {
+            SignInProvider provider = providerOf(request.getClientRegistration().getRegistrationId());
             OAuth2User user = delegate.loadUser(request);
-            refuseBlocked(users.signedIn(UserAccess.accountOf(SignInProvider.DISCORD, user), signedInUser(linking)));
+            refuseBlocked(users.signedIn(UserAccess.accountOf(provider, user), signedInUser(linking)));
             return user;
         };
+    }
+
+    /** The provider of an OAuth2 client's registration id; a client of no provider the app knows signs nobody in. */
+    static SignInProvider providerOf(String registrationId) {
+        return SignInProvider.ofRegistration(registrationId).orElseThrow(() -> new OAuth2AuthenticationException(
+                new OAuth2Error("unknown_provider"), "Signing in with " + registrationId + " is not set up"));
     }
 
     /**

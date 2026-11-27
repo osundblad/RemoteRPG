@@ -1,8 +1,11 @@
 package se.eris.rrpg.remoterpg.web;
 
+import jakarta.servlet.http.Cookie;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Clock;
@@ -160,6 +163,72 @@ class JoinThrottleTests {
         }
 
         assertThat(passed).hasValue(5); // the whole server's limit
+    }
+
+    @Nested
+    class GuardingARequest {
+
+        private static MockHttpServletRequest from(String browser, String address) {
+            MockHttpServletRequest request = new MockHttpServletRequest();
+            request.setRemoteAddr(address);
+            if (browser != null) {
+                request.setCookies(new Cookie(JoinThrottle.BROWSER_COOKIE, browser));
+            }
+            return request;
+        }
+
+        private void wrongCode(MockHttpServletRequest request) {
+            assertThatThrownBy(() -> throttle.guard(request, () -> {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No session with that join code");
+            })).isInstanceOf(ResponseStatusException.class);
+        }
+
+        @Test
+        void aWrongCodeCountsForTheBrowserInItsCookie() {
+            for (int i = 0; i < 3; i++) {
+                wrongCode(from("browser-1", SHARED));
+            }
+
+            assertTooMany(() -> throttle.guard(from("browser-1", SHARED), () -> "joined"));
+            assertThat(throttle.guard(from("browser-2", SHARED), () -> "joined")).isEqualTo("joined");
+        }
+
+        @Test
+        void aWrongCodeCountsForAnAddressOfItsOwn_withoutACookie() {
+            for (int i = 0; i < 3; i++) {
+                wrongCode(from(null, "203.0.113.7"));
+            }
+
+            assertTooMany(() -> throttle.guard(from("fresh-browser", "203.0.113.7"), () -> "joined"));
+        }
+
+        /** A right code, or a request refused for another reason or failing, says nothing about guessing. */
+        @Test
+        void onlyAWrongCodeCounts() {
+            for (int i = 0; i < 10; i++) {
+                assertThat(throttle.guard(from("browser-1", SHARED), () -> "joined")).isEqualTo("joined");
+                assertThatThrownBy(() -> throttle.guard(from("browser-1", SHARED), () -> {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Name is required");
+                })).isInstanceOf(ResponseStatusException.class);
+                assertThatThrownBy(() -> throttle.guard(from("browser-1", SHARED), () -> {
+                    throw new IllegalStateException("the database is gone");
+                })).isInstanceOf(IllegalStateException.class);
+            }
+
+            assertThatCode(() -> throttle.guard(from("browser-1", SHARED), () -> "joined"))
+                    .doesNotThrowAnyException();
+        }
+
+        @Test
+        void whatIsAskedIsNotDoneWhileTheBrowserIsStopped() {
+            for (int i = 0; i < 3; i++) {
+                wrongCode(from("browser-1", SHARED));
+            }
+            AtomicInteger done = new AtomicInteger();
+
+            assertTooMany(() -> throttle.guard(from("browser-1", SHARED), done::incrementAndGet));
+            assertThat(done).hasValue(0);
+        }
     }
 
     @Test

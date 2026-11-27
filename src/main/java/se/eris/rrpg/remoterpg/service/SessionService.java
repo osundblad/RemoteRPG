@@ -20,7 +20,6 @@ import se.eris.rrpg.remoterpg.repository.StoredImageRepository;
 import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.store.PlayState;
-import se.eris.rrpg.remoterpg.ws.PresenceService;
 
 import java.security.SecureRandom;
 import java.util.ArrayList;
@@ -51,7 +50,7 @@ public class SessionService {
     private final ParticipantRepository participants;
     private final GameMapRepository maps;
     private final StoredImageRepository images;
-    private final PresenceService presence;
+    private final PresenceTracker presence;
     private final CampaignStates campaignStates;
     private final HitLocations hitLocations;
     private final CampaignStats campaignStats;
@@ -63,7 +62,7 @@ public class SessionService {
     private final CampaignMembers members;
 
     public SessionService(GameSessionRepository sessions, ParticipantRepository participants, GameMapRepository maps,
-                          StoredImageRepository images, PresenceService presence, CampaignStates campaignStates,
+                          StoredImageRepository images, PresenceTracker presence, CampaignStates campaignStates,
                           HitLocations hitLocations, CampaignStats campaignStats, DiceRolls diceRolls,
                           AppUserRepository users, CampaignMembers members, UndoStash undo, PlayState state) {
         this.members = members;
@@ -221,6 +220,23 @@ public class SessionService {
                 .min(Comparator.comparing((Participant member) -> !isOwner(session, member)))
                 .orElseThrow(() -> Errors.notFound("The campaign has no game master"));
         return info(session, gm);
+    }
+
+    /**
+     * The game master someone who may open the campaign switches in as (see AccessControl.md): a superadmin as its
+     * game master ({@link #gameMasterOf}), changing nothing about them; its owner as their own participant, made one
+     * of its GMs when they are not ({@link #ownersGameMaster(UUID)}); in a campaign nobody owns, a GM of it
+     * ({@code login}) as themselves.
+     */
+    public OwnerChange gameMasterToEnter(UUID sessionId, boolean superadmin, Optional<ParticipantPrincipal> login) {
+        if (superadmin) {
+            return new OwnerChange(gameMasterOf(sessionId), List.of(), null);
+        }
+        GameSession session = session(sessionId);
+        if (session.getOwnerUserId() != null) {
+            return ownersGameMaster(session);
+        }
+        return new OwnerChange(me(login.orElseThrow()), List.of(), null);
     }
 
     public SessionInfo create(CreateSessionRequest request) {

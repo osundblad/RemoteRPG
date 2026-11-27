@@ -30,6 +30,7 @@ import se.eris.rrpg.remoterpg.security.Principals;
 import se.eris.rrpg.remoterpg.security.SessionLogin;
 import se.eris.rrpg.remoterpg.security.UserAccess;
 import se.eris.rrpg.remoterpg.service.ArchiveService;
+import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.ImageService;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.Thumbnails;
@@ -46,27 +47,32 @@ import java.util.UUID;
 
 /**
  * Administration of campaigns: every campaign for a server administrator, who need not be in a campaign themselves,
- * and only their own for any other game master (see {@link Authorization}).
+ * and only their own for any other game master (see {@link Authorization}). Each handler gets the caller's roles
+ * ({@code principal}) and their campaign login ({@code login}), which an administrator signed in but in no campaign
+ * does not have.
  */
 @RestController
 @RequestMapping("/api/admin/sessions")
 public class AdminSessionController {
 
     private final SessionService sessions;
+    private final CampaignMembers members;
     private final ImageService images;
     private final ArchiveService archives;
     private final Thumbnails thumbnails;
     private final Authorization authorization;
     private final UserAccess users;
     private final Users userService;
-    private final SessionLogin login;
+    private final SessionLogin logins;
     private final BoardEventPublisher publisher;
     private final ParticipantSockets sockets;
 
-    public AdminSessionController(SessionService sessions, ImageService images, ArchiveService archives,
-                                  Thumbnails thumbnails, Authorization authorization, UserAccess users, Users userService,
-                                  SessionLogin login, BoardEventPublisher publisher, ParticipantSockets sockets) {
-        this.login = login;
+    public AdminSessionController(SessionService sessions, CampaignMembers members, ImageService images,
+                                  ArchiveService archives, Thumbnails thumbnails, Authorization authorization,
+                                  UserAccess users, Users userService, SessionLogin logins,
+                                  BoardEventPublisher publisher, ParticipantSockets sockets) {
+        this.members = members;
+        this.logins = logins;
         this.publisher = publisher;
         this.sockets = sockets;
         this.authorization = authorization;
@@ -80,8 +86,8 @@ public class AdminSessionController {
 
     /** The campaigns the caller manages, each saying whether they may switch to it and download it. */
     @GetMapping
-    public List<AdminSessionDto> list(Principal principal, HttpServletRequest request) {
-        Optional<ParticipantPrincipal> login = login(principal);
+    public List<AdminSessionDto> list(Principal principal, Optional<ParticipantPrincipal> login,
+                                      HttpServletRequest request) {
         Optional<UUID> user = users.currentUserId(request);
         // A game master sees their own campaign; a player manages nothing. Only an admin gets here without a login.
         ParticipantPrincipal actor = authorization.serverAdmin(principal) ? null : Principals.from(principal);
@@ -105,20 +111,16 @@ public class AdminSessionController {
      * The owner comes in as their own participant, made one of its GMs when they are not (see
      * {@link SessionService#ownersGameMaster(UUID)}). A superadmin comes in as the campaign's game master (its owner's
      * participant, or the first GM), changing nothing about them: they do not rename the owner or take over a guest
-     * game master, as joining with their key would. In a campaign nobody owns, a GM comes in as themselves.
+     * game master, as joining with their key would. In a campaign nobody owns, a GM comes in as themselves (see
+     * {@link SessionService#gameMasterToEnter}).
      */
     @PostMapping("/{sessionId}/enter")
-    public SessionInfo enter(@PathVariable UUID sessionId, Principal principal, HttpServletRequest request) {
-        requireCanOpen(principal, request, sessionId);
-        SessionInfo gm;
-        if (authorization.superadmin(principal)) {
-            gm = sessions.gameMasterOf(sessionId);
-        } else if (sessions.ownerOf(sessionId) != null) {
-            gm = apply(sessionId, sessions.ownersGameMaster(sessionId));
-        } else {
-            gm = sessions.me(login(principal).orElseThrow()); // canOpen: a GM of this very campaign
-        }
-        login.login(new ParticipantPrincipal(gm.participantId(), sessionId, Role.GM), request);
+    public SessionInfo enter(@PathVariable UUID sessionId, Principal principal, Optional<ParticipantPrincipal> login,
+                             HttpServletRequest request) {
+        requireCanOpen(principal, login, request, sessionId);
+        SessionInfo gm = apply(sessionId, sessions.gameMasterToEnter(sessionId, authorization.superadmin(principal),
+                login));
+        logins.login(new ParticipantPrincipal(gm.participantId(), sessionId, Role.GM), request);
         return gm;
     }
 
@@ -144,45 +146,44 @@ public class AdminSessionController {
 
     /** Downloads the campaign as a ZIP archive: a campaign.json and every image. */
     @GetMapping("/{sessionId}/export")
-    public void export(@PathVariable UUID sessionId, Principal principal, HttpServletRequest request,
-                       HttpServletResponse response) throws IOException {
-        requireCanOpen(principal, request, sessionId);
+    public void export(@PathVariable UUID sessionId, Principal principal, Optional<ParticipantPrincipal> login,
+                       HttpServletRequest request, HttpServletResponse response) throws IOException {
+        requireCanOpen(principal, login, request, sessionId);
         ZipDownloads.attach(response, ArchiveService.fileName(archives.exportName(sessionId)));
         archives.export(sessionId, response.getOutputStream());
     }
 
     /**
-     * Creates a new campaign from an exported archive, with the caller as its game master: named as in their campaign
-     * login, or by their display name when they have none. Like creating a campaign, this needs an approved user
-     * when the hosting gate is on.
+     * Creates a new campaign from an exported archive, with the caller as its game master (named as
+     * {@link CampaignMembers#importerName} says). Like creating a campaign, this needs an approved user when the
+     * hosting gate is on.
      */
     @PostMapping(value = "/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public SessionInfo importArchive(@RequestParam("file") MultipartFile file, Principal principal,
-                                     HttpServletRequest request) throws IOException {
+                                     Optional<ParticipantPrincipal> login, HttpServletRequest request)
+            throws IOException {
         authorization.requireHost(principal);
-        // The checked names only: not the sign-in provider's, which could look like an admin's
-        String gmName = login(principal)
-                .map(actor -> sessions.me(actor).displayName())
-                .or(() -> users.currentUserId(request).flatMap(userService::displayNameOf))
-                .orElse("Game Master");
+        UUID userId = users.currentUserId(request).orElse(null);
+        // Read before the import, in a transaction of its own: one transaction changes one campaign only
+        String gmName = members.importerName(login.orElse(null), userId);
         try (InputStream in = file.getInputStream()) {
-            return archives.importArchive(in, gmName.length() > 50 ? gmName.substring(0, 50) : gmName,
-                    users.currentUserId(request).orElse(null));
+            return archives.importArchive(in, gmName, userId);
         }
     }
 
     @GetMapping("/{sessionId}/images")
-    public List<ImageDto> images(@PathVariable UUID sessionId, Principal principal) {
-        authorization.requireAdminOf(principal, login(principal).orElse(null), sessionId);
+    public List<ImageDto> images(@PathVariable UUID sessionId, Principal principal,
+                                 Optional<ParticipantPrincipal> login) {
+        authorization.requireAdminOf(principal, login.orElse(null), sessionId);
         return images.list(sessionId);
     }
 
     /** Adds every image in a ZIP archive to the campaign, keeping the archive's folders as the images' folders. */
     @PostMapping(value = "/{sessionId}/images/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ImageImportResult importImages(@PathVariable UUID sessionId, @RequestParam("file") MultipartFile file,
-                                          @RequestParam(defaultValue = "TOKEN") ImageType type, Principal principal)
-            throws IOException {
-        authorization.requireAdminOf(principal, login(principal).orElse(null), sessionId);
+                                          @RequestParam(defaultValue = "TOKEN") ImageType type, Principal principal,
+                                          Optional<ParticipantPrincipal> login) throws IOException {
+        authorization.requireAdminOf(principal, login.orElse(null), sessionId);
         try (InputStream in = file.getInputStream()) {
             return images.importLibrary(sessionId, in, type);
         }
@@ -190,26 +191,24 @@ public class AdminSessionController {
 
     @PatchMapping("/{sessionId}/images/{imageId}")
     public ImageDto renameImage(@PathVariable UUID sessionId, @PathVariable UUID imageId,
-                                @Valid @RequestBody RenameImageRequest request, Principal principal) {
-        authorization.requireAdminOf(principal, login(principal).orElse(null), sessionId);
+                                @Valid @RequestBody RenameImageRequest request, Principal principal,
+                                Optional<ParticipantPrincipal> login) {
+        authorization.requireAdminOf(principal, login.orElse(null), sessionId);
         return images.rename(sessionId, imageId, request.name());
     }
 
     @GetMapping("/{sessionId}/images/{imageId}/data")
     public ResponseEntity<byte[]> imageData(@PathVariable UUID sessionId, @PathVariable UUID imageId,
-                                            @RequestParam(required = false) Integer size, Principal principal) {
-        authorization.requireAdminOf(principal, login(principal).orElse(null), sessionId);
+                                            @RequestParam(required = false) Integer size, Principal principal,
+                                            Optional<ParticipantPrincipal> login) {
+        authorization.requireAdminOf(principal, login.orElse(null), sessionId);
         return ImageResponses.of(imageId, images.contentTypeForAdmin(sessionId, imageId),
                 () -> images.getForAdmin(sessionId, imageId).getData(), size, thumbnails);
     }
 
-    private void requireCanOpen(Principal principal, HttpServletRequest request, UUID sessionId) {
-        authorization.requireCanOpen(principal, login(principal), users.currentUserId(request),
-                sessions.ownerOf(sessionId), sessionId);
-    }
-
-    /** The caller's campaign login; empty for an admin who came here signed in but in no campaign. */
-    private static Optional<ParticipantPrincipal> login(Principal principal) {
-        return Principals.find(principal);
+    private void requireCanOpen(Principal principal, Optional<ParticipantPrincipal> login, HttpServletRequest request,
+                                UUID sessionId) {
+        authorization.requireCanOpen(principal, login, users.currentUserId(request), sessions.ownerOf(sessionId),
+                sessionId);
     }
 }

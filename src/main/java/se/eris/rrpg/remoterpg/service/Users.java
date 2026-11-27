@@ -70,6 +70,10 @@ public class Users {
         }
     }
 
+    /** An account's user (null when it has never signed in, or is blocked) and what it may do now. */
+    public record SignIn(AppUser user, ServerRole role) {
+    }
+
     private final AppUserRepository users;
     private final UserIdentityRepository identities;
     private final GameSessionRepository campaigns;
@@ -318,11 +322,22 @@ public class Users {
     /** The user of the account, unless they have never signed in or are blocked. */
     @Transactional(readOnly = true)
     public Optional<AppUser> userOf(Account account) {
-        if (roleOf(account) == ServerRole.BLOCKED) {
-            return Optional.empty();
-        }
-        return identities.findByProviderAndSubject(account.provider(), account.subject())
-                .flatMap(identity -> users.findById(identity.getUserId()));
+        return Optional.ofNullable(signInOf(account).user());
+    }
+
+    /**
+     * The account's user and what it may do now (as {@link #userOf} and {@link #roleOf}), with the user read once: for
+     * a request that needs both.
+     */
+    @Transactional(readOnly = true)
+    public SignIn signInOf(Account account) {
+        AppUser user = identities.findByProviderAndSubject(account.provider(), account.subject())
+                .flatMap(identity -> users.findById(identity.getUserId()))
+                .orElse(null);
+        ServerRole role = isSuperadmin(account) ? ServerRole.SUPERADMIN
+                : user == null ? ServerRole.PENDING
+                : roleOf(user);
+        return new SignIn(role == ServerRole.BLOCKED ? null : user, role);
     }
 
     /**
@@ -336,12 +351,17 @@ public class Users {
         }
         return identities.findByProviderAndSubject(account.provider(), account.subject())
                 .flatMap(identity -> users.findById(identity.getUserId()))
-                .map(user -> auth.isSuperadmin(user.getEmail()) ? ServerRole.SUPERADMIN : switch (user.getStatus()) {
-                    case BLOCKED -> ServerRole.BLOCKED;
-                    case PENDING -> ServerRole.PENDING;
-                    case APPROVED -> user.isAdmin() ? ServerRole.ADMIN : ServerRole.USER;
-                })
+                .map(this::roleOf)
                 .orElse(ServerRole.PENDING);
+    }
+
+    /** What a user who has signed in may do now. */
+    private ServerRole roleOf(AppUser user) {
+        return auth.isSuperadmin(user.getEmail()) ? ServerRole.SUPERADMIN : switch (user.getStatus()) {
+            case BLOCKED -> ServerRole.BLOCKED;
+            case PENDING -> ServerRole.PENDING;
+            case APPROVED -> user.isAdmin() ? ServerRole.ADMIN : ServerRole.USER;
+        };
     }
 
     /**

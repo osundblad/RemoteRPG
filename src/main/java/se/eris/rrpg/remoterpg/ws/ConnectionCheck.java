@@ -18,7 +18,7 @@ import java.util.concurrent.ConcurrentMap;
  * Whether a WebSocket connection's login still holds. A connection is logged in once, when it opens, so a removal, a
  * block or a change of role made since does not reach it by itself: the connections are closed when that happens, but
  * one opened at the same moment can slip through. Every message a client sends is checked against the participant as
- * it is now (see {@link SubscriptionGuard}), as {@link se.eris.rrpg.remoterpg.security.CampaignLoginFilter} does for
+ * it is now (see {@link InboundGuard}), as {@link se.eris.rrpg.remoterpg.security.CampaignLoginFilter} does for
  * each HTTP request.
  * <p>
  * Subscribing, which decides what a connection hears from then on, is always checked against the participant as

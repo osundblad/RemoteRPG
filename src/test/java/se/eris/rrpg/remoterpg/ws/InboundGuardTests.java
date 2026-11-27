@@ -28,10 +28,10 @@ import static org.mockito.Mockito.when;
  * A command for a campaign is let through only from a login in that campaign, whatever its handler checks; a
  * subscription only to the campaign's own topics that the login may hear.
  */
-class SubscriptionGuardTests {
+class InboundGuardTests {
 
     private final ConnectionCheck check = mock(ConnectionCheck.class);
-    private final SubscriptionGuard guard = new SubscriptionGuard(check, mock(ParticipantSockets.class));
+    private final InboundGuard guard = new InboundGuard(check, mock(ParticipantSockets.class));
     private final UUID campaign = UUID.randomUUID();
     private final ParticipantPrincipal player = new ParticipantPrincipal(UUID.randomUUID(), campaign, Role.PLAYER);
 

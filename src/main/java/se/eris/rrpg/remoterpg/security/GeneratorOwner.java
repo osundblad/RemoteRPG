@@ -3,8 +3,6 @@ package se.eris.rrpg.remoterpg.security;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.stereotype.Component;
 import se.eris.rrpg.remoterpg.config.RrpgAuthProperties;
-import se.eris.rrpg.remoterpg.service.Users;
-
 
 /**
  * Who owns table projects: the user signed in on this browser, if they are approved (see
@@ -38,13 +36,12 @@ public class GeneratorOwner {
 
     /**
      * {@code user:} and the signed-in user's id: projects belong to the user, whichever way they sign in and whatever
-     * their email (see migration V86). Null unless they are approved.
+     * their email (see migration V86). Null unless they are approved. The user and their role are read once.
      */
     private String approvedOwner(HttpServletRequest request) {
-        return UserAccess.signIn(request)
-                .filter(token -> users.roleOf(token).map(Users.ServerRole::canHost).orElse(false))
-                .flatMap(token -> users.currentUser(request))
-                .map(user -> "user:" + user.getId())
+        return users.currentSignIn(request)
+                .filter(signedIn -> signedIn.role().canHost() && signedIn.user() != null)
+                .map(signedIn -> "user:" + signedIn.user().getId())
                 .orElse(null);
     }
 }

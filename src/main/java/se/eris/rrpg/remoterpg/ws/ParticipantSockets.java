@@ -17,9 +17,11 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 
 /**
- * The open WebSocket connections of each participant, so that a removed player can be cut off: their subscriptions
- * end with the connection, and a new one is refused because their login no longer authenticates (see
- * {@link se.eris.rrpg.remoterpg.security.CampaignLoginFilter}).
+ * The open WebSocket connections of each participant, so that they can be closed when something about the participant
+ * changes: removed from the campaign, the campaign deleted, or their user blocked ({@link #REMOVED}), where their
+ * subscriptions end with the connection and a new one is refused because their login no longer authenticates (see
+ * {@link se.eris.rrpg.remoterpg.security.CampaignLoginFilter}); their role changed, the tab logged out or the browser
+ * signed out ({@link #ROLE_CHANGED}), where the app asks who it is now and connects again.
  */
 @Slf4j
 @Component

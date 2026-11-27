@@ -25,7 +25,6 @@ import se.eris.rrpg.remoterpg.repository.TokenRepository;
 import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.store.PlayState;
-import se.eris.rrpg.remoterpg.ws.PresenceService;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -64,7 +63,7 @@ public class CampaignMembers {
     private final GameSessionRepository sessions;
     private final ParticipantRepository participants;
     private final TokenRepository tokens;
-    private final PresenceService presence;
+    private final PresenceTracker presence;
     private final AppUserRepository users;
     private final Users userService;
     /** The campaign's tokens, and their characters' descriptions. */
@@ -73,7 +72,7 @@ public class CampaignMembers {
     private final PlayState state;
 
     public CampaignMembers(GameSessionRepository sessions, ParticipantRepository participants, TokenRepository tokens,
-                           PresenceService presence, AppUserRepository users, Users userService,
+                           PresenceTracker presence, AppUserRepository users, Users userService,
                            TokenCache tokenCache, PlayState state) {
         this.sessions = sessions;
         this.participants = participants;
@@ -152,6 +151,20 @@ public class CampaignMembers {
                     .orElseThrow(() -> Errors.notFound("No such user"));
         }
         return DisplayNames.checked(typed, false);
+    }
+
+    /**
+     * The name of the game master of a campaign someone imports: as in their campaign login ({@code login}, null for
+     * none), else the signed-in user's display name, else "Game Master". Only names that have passed the checks: not
+     * the sign-in provider's, which could look like an admin's.
+     */
+    @Transactional(readOnly = true)
+    public String importerName(ParticipantPrincipal login, UUID userId) {
+        Optional<String> inCampaign = login == null ? Optional.empty()
+                : participants.findByIdAndSessionId(login.participantId(), login.sessionId())
+                        .map(Participant::getDisplayName);
+        return inCampaign.or(() -> Optional.ofNullable(userId).flatMap(userService::displayNameOf))
+                .orElse("Game Master");
     }
 
     /**

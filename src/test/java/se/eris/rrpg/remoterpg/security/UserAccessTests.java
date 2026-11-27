@@ -26,6 +26,9 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -60,7 +63,7 @@ class UserAccessTests {
     @Test
     void theCurrentUserIsTheSignedInOne() {
         AppUser olle = new AppUser("olle@example.com", "Olle", "Olle");
-        when(users.userOf(any())).thenReturn(Optional.of(olle));
+        when(users.signInOf(any())).thenReturn(new Users.SignIn(olle, Users.ServerRole.USER));
 
         assertThat(access.currentUserId(signedIn())).contains(olle.getId());
     }
@@ -68,8 +71,24 @@ class UserAccessTests {
     @Test
     void thereIsNoCurrentUserWithoutASignIn_orForABlockedOne() {
         assertThat(access.currentUserId(new MockHttpServletRequest())).isEmpty();
-        when(users.userOf(any())).thenReturn(Optional.empty());
+        when(users.signInOf(any())).thenReturn(new Users.SignIn(null, Users.ServerRole.BLOCKED));
         assertThat(access.currentUserId(signedIn())).isEmpty();
+        assertThat(access.currentSignIn(signedIn())).isEmpty();
+    }
+
+    /** The user and their role come from one lookup, however much of them a request needs. */
+    @Test
+    void theCurrentSignInHasItsAccount_userAndRole_readOnce() {
+        AppUser olle = new AppUser("olle@example.com", "Olle", "Olle");
+        when(users.signInOf(any())).thenReturn(new Users.SignIn(olle, Users.ServerRole.ADMIN));
+
+        UserAccess.SignedIn signedIn = access.currentSignIn(signedIn()).orElseThrow();
+
+        assertThat(signedIn.account()).isEqualTo(Users.Account.google("42", "olle@example.com", true, "Olle"));
+        assertThat(signedIn.user()).isSameAs(olle);
+        assertThat(signedIn.role()).isEqualTo(Users.ServerRole.ADMIN);
+        verify(users, times(1)).signInOf(any());
+        verifyNoMoreInteractions(users);
     }
 
     @Nested

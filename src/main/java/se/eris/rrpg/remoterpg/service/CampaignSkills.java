@@ -34,13 +34,6 @@ public class CampaignSkills {
     public static final int MAX_ENTRIES = 150;
     public static final int MAX_NAME = SheetImporter.MAX_SKILL_NAME;
 
-    /**
-     * The saved list for everybody, the sheets a rename changed (for the GM and the players controlling them), and the
-     * sheet layout when a renamed group was placed in it (else null).
-     */
-    public record Update(BoardEvent event, List<CharacterSheets.Change> sheets, BoardEvent layout) {
-    }
-
     private final CampaignSkillRepository skills;
     private final CharacterSheets characterSheets;
     private final GameSessionRepository sessions;
@@ -69,7 +62,7 @@ public class CampaignSkills {
     }
 
     /** Replaces the campaign's list (GM), and whether experience is tracked; a skill renamed is renamed on every sheet. */
-    public Update update(ParticipantPrincipal actor, UUID sessionId, UpdateCampaignSkillsRequest request) {
+    public RulesUpdate update(ParticipantPrincipal actor, UUID sessionId, UpdateCampaignSkillsRequest request) {
         Authorization.requireGm(actor, sessionId);
         if (request == null || request.skills() == null) {
             throw Errors.badRequest("Skills are required");
@@ -101,8 +94,8 @@ public class CampaignSkills {
         if (request.trackExperience() != null) {
             session.setRules(session.getRules().withTrackExperience(request.trackExperience()));
         }
-        return new Update(BoardEvent.skillsChanged(saved.stream().map(CampaignSkillDto::from).toList(),
-                session.getRules().trackExperience()), changes, sheetLayouts.renameGroups(sessionId, renamedGroups));
+        return RulesUpdate.withLayout(BoardEvent.skillsChanged(saved.stream().map(CampaignSkillDto::from).toList(),
+                session.getRules().trackExperience()), sheetLayouts.renameGroups(sessionId, renamedGroups), changes);
     }
 
     private static void validate(List<CampaignSkillDto> list) {

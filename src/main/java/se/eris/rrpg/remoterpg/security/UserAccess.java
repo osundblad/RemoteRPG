@@ -23,11 +23,18 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * What a sign-in (Google, Discord or Telegram) may do right now: its role is worked out on every request (see {@link Users}), so the
- * authorities kept with the sign-in never go stale.
+ * What a sign-in (Google, Discord or Telegram) may do right now: its role is worked out on every request (see
+ * {@link Users}), so the authorities kept with the sign-in never go stale.
  */
 @Component
 public class UserAccess {
+
+    /**
+     * The sign-in on a browser as its user is now: the account it signed in with, its user (null when the account has
+     * none, which a sign-in records), and what it may do now.
+     */
+    public record SignedIn(Users.Account account, AppUser user, Users.ServerRole role) {
+    }
 
     private final Users users;
     private final ParticipantRepository participants;
@@ -96,9 +103,22 @@ public class UserAccess {
                 : Optional.empty();
     }
 
+    /**
+     * The sign-in on this browser with its user and role, read once for a request that needs more than one of them;
+     * empty for none, or a blocked user.
+     */
+    public Optional<SignedIn> currentSignIn(HttpServletRequest request) {
+        return signIn(request).flatMap(UserAccess::accountOf)
+                .map(account -> {
+                    Users.SignIn now = users.signInOf(account);
+                    return new SignedIn(account, now.user(), now.role());
+                })
+                .filter(signedIn -> signedIn.role() != Users.ServerRole.BLOCKED);
+    }
+
     /** The user signed in on this browser; empty for none, or a blocked one. */
     public Optional<AppUser> currentUser(HttpServletRequest request) {
-        return signIn(request).flatMap(UserAccess::accountOf).flatMap(users::userOf);
+        return currentSignIn(request).map(SignedIn::user);
     }
 
     /** The id of the user signed in on this browser; empty for none, or a blocked one. */

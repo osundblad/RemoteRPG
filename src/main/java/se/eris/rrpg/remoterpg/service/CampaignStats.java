@@ -55,13 +55,6 @@ public class CampaignStats {
     private final CharacterSheets characterSheets;
     private final SheetLayouts sheetLayouts;
 
-    /**
-     * A saved list of stats and what follows from it: the event for everybody, the sheet layout with renamed stats
-     * renamed (null when no layout has any of them), and every sheet matched to the stats again.
-     */
-    public record Update(BoardEvent event, BoardEvent layout, List<CharacterSheets.Change> sheets) {
-    }
-
     public CampaignStats(CampaignStatRepository stats, CharacterSheetRepository sheets,
                          GameSessionRepository sessions, GeneratorService generator, CharacterSheets characterSheets,
                          SheetLayouts sheetLayouts) {
@@ -111,12 +104,12 @@ public class CampaignStats {
      * As {@link #update(ParticipantPrincipal, UUID, UpdateCampaignStatsRequest, String)}, with what follows from it in
      * the same transaction: the stats renamed in the sheet layouts, and every sheet matched to the stats again.
      */
-    public Update updateWithSheets(ParticipantPrincipal actor, UUID sessionId, UpdateCampaignStatsRequest request,
+    public RulesUpdate updateWithSheets(ParticipantPrincipal actor, UUID sessionId, UpdateCampaignStatsRequest request,
                                    String owner) {
         List<CampaignStatDto> before = list(sessionId);
         BoardEvent event = update(actor, sessionId, request, owner);
         BoardEvent layout = sheetLayouts.statsRenamed(sessionId, before, event.stats());
-        return new Update(event, layout, characterSheets.refreshSheets(sessionId));
+        return RulesUpdate.withLayout(event, layout, characterSheets.refreshSheets(sessionId));
     }
 
     /**

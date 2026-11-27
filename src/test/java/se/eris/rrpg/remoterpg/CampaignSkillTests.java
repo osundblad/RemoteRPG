@@ -23,6 +23,7 @@ import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.CampaignSkills;
 import se.eris.rrpg.remoterpg.service.CharacterSheets;
 import se.eris.rrpg.remoterpg.service.BoardSnapshots;
+import se.eris.rrpg.remoterpg.service.RulesUpdate;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.ws.PlayerFilter;
 
@@ -91,7 +92,7 @@ class CampaignSkillTests {
     void aNewCampaignHasNoSkillsAndTheGmSavesThemWithGroupsForEverybody() {
         assertThat(snapshots.snapshot(player, sessionId).skills()).isEmpty();
 
-        CampaignSkills.Update update = campaignSkills.update(gm, sessionId, new UpdateCampaignSkillsRequest(List.of(
+        RulesUpdate update = campaignSkills.update(gm, sessionId, new UpdateCampaignSkillsRequest(List.of(
                 group("Uppfattning"), skill(" Lyssna "), skill("Upptäcka fara"), group("Tjuvfärdigheter"),
                 skill("Smyga"))));
 
@@ -129,7 +130,7 @@ class CampaignSkillTests {
         values.put("Swim", 20);
         sheets.replace(gm, sessionId, hero, new SheetInput(Map.of(), values, null));
 
-        CampaignSkills.Update update = campaignSkills.update(gm, sessionId, new UpdateCampaignSkillsRequest(List.of(
+        RulesUpdate update = campaignSkills.update(gm, sessionId, new UpdateCampaignSkillsRequest(List.of(
                 new CampaignSkillDto(saved.getFirst().id(), "Smyga", false))));
 
         assertThat(update.sheets()).hasSize(1);
@@ -146,7 +147,7 @@ class CampaignSkillTests {
         values.put("Hide", 30);
         sheets.replace(gm, sessionId, hero, new SheetInput(Map.of(), values, null));
 
-        CampaignSkills.Update update = campaignSkills.update(gm, sessionId, new UpdateCampaignSkillsRequest(List.of(
+        RulesUpdate update = campaignSkills.update(gm, sessionId, new UpdateCampaignSkillsRequest(List.of(
                 new CampaignSkillDto(saved.getFirst().id(), "hide", false))));
 
         assertThat(update.sheets()).isEmpty();
@@ -181,7 +182,7 @@ class CampaignSkillTests {
     @Test
     void theGmTurnsTrackingExperienceOnWithTheListAndAnOlderClientLeavesItAlone() {
         assertThat(snapshots.snapshot(gm, sessionId).trackExperience()).isFalse();
-        CampaignSkills.Update update = campaignSkills.update(gm, sessionId,
+        RulesUpdate update = campaignSkills.update(gm, sessionId,
                 new UpdateCampaignSkillsRequest(List.of(new CampaignSkillDto(null, "Dodge", false)), true));
         assertThat(update.event().trackExperience()).isTrue();
         assertThat(filter.forPlayers(update.event()).trackExperience()).isTrue();

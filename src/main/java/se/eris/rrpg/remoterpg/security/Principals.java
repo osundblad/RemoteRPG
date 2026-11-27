@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.security;
 
+import org.springframework.core.MethodParameter;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.server.ResponseStatusException;
@@ -26,5 +27,21 @@ public final class Principals {
             return Optional.of(pp);
         }
         return Optional.empty();
+    }
+
+    /**
+     * Whether a handler's parameter takes the campaign login: a {@link ParticipantPrincipal}, or an {@link Optional}
+     * of one for a handler that does without a login itself.
+     */
+    public static boolean isLogin(MethodParameter parameter) {
+        return parameter.nestedIfOptional().getNestedParameterType() == ParticipantPrincipal.class;
+    }
+
+    /**
+     * The value of a parameter that {@link #isLogin takes the login}, from the user of the request or message: the
+     * login, 401 "Not logged in" without one (as {@link #from}), or for an {@link Optional} the login if any.
+     */
+    public static Object login(MethodParameter parameter, Principal user) {
+        return parameter.getParameterType() == Optional.class ? find(user) : from(user);
     }
 }

@@ -5,7 +5,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
@@ -68,9 +67,12 @@ public class AuthController {
         this.discord = !discordClientId.isBlank() && !discordClientId.equals(UNSET);
     }
 
-    /** Worked out from the user as they are now, not as they were when they signed in. */
+    /**
+     * Worked out from the user as they are now, not as they were when they signed in. The sign-in is the one kept in
+     * the HTTP session, as for every request here (see {@link UserAccess#signIn}).
+     */
     @GetMapping("/status")
-    public AuthStatus status(Authentication authentication) {
+    public AuthStatus status(HttpServletRequest request) {
         if (!auth.requireSignIn()) {
             return new AuthStatus(false, true, null, null, List.of(), null, null, null);
         }
@@ -81,16 +83,14 @@ public class AuthController {
         if (telegram.enabled()) {
             providers.add(SignInProvider.TELEGRAM.name());
         }
-        Users.ServerRole role = access.roleOf(authentication)
-                .filter(r -> r != Users.ServerRole.BLOCKED)
-                .orElse(null);
-        String shown = role == null ? null : UserAccess.accountOf(authentication)
-                .map(account -> account.email() != null ? account.email() : account.name())
-                .orElse(null);
-        AppUser user = role == null ? null : UserAccess.accountOf(authentication)
-                .flatMap(users::userOf)
-                .orElse(null);
-        return new AuthStatus(true, role != null && role.canHost(), shown, role == null ? null : role.name(),
+        UserAccess.SignedIn signedIn = access.currentSignIn(request).orElse(null);
+        if (signedIn == null) {
+            return new AuthStatus(true, false, null, null, providers, telegram.botId(), null, null);
+        }
+        Users.Account account = signedIn.account();
+        AppUser user = signedIn.user();
+        return new AuthStatus(true, signedIn.role().canHost(),
+                account.email() != null ? account.email() : account.name(), signedIn.role().name(),
                 providers, telegram.botId(), user == null ? null : user.getDisplayName(),
                 user == null ? null : user.getId());
     }

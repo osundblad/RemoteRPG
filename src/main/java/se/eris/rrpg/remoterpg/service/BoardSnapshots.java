@@ -16,7 +16,6 @@ import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
-import se.eris.rrpg.remoterpg.ws.PresenceService;
 
 import java.util.List;
 import java.util.Objects;
@@ -35,7 +34,7 @@ public class BoardSnapshots {
     private final GameMapRepository maps;
     private final FogService fog;
     private final LightService lights;
-    private final PresenceService presence;
+    private final PresenceTracker presence;
     private final CampaignStates campaignStates;
     private final HitLocations hitLocations;
     private final CampaignStats campaignStats;
@@ -49,7 +48,7 @@ public class BoardSnapshots {
     private final BoardCaches caches;
 
     public BoardSnapshots(GameSessionRepository sessions, ParticipantRepository participants, GameMapRepository maps,
-                          FogService fog, LightService lights, PresenceService presence,
+                          FogService fog, LightService lights, PresenceTracker presence,
                           CampaignStates campaignStates, HitLocations hitLocations, CampaignStats campaignStats,
                           CampaignSkills campaignSkills, CampaignGears campaignGears, DiceRolls diceRolls,
                           SheetLayouts sheetLayouts, Users userService, BoardCaches caches) {

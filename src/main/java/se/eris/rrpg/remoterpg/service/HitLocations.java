@@ -75,13 +75,6 @@ public class HitLocations {
     private final GameSessionRepository sessions;
     private final CharacterSheets characterSheets;
 
-    /**
-     * Saved hit point settings and what follows from them: the event for everybody, every sheet matched to them again,
-     * and the tokens with their wounds put on again.
-     */
-    public record Update(BoardEvent event, List<CharacterSheets.Change> sheets, List<BoardEvent> wounds) {
-    }
-
     public HitLocations(HitLocationTableRepository tables, HitLocationRepository locations,
                         GameSessionRepository sessions, CharacterSheets characterSheets) {
         this.characterSheets = characterSheets;
@@ -124,9 +117,10 @@ public class HitLocations {
      * As {@link #update(ParticipantPrincipal, UUID, HitPointsDto)}, with what follows from it in the same transaction:
      * every sheet matched to the settings again, and the wounds put on the tokens again.
      */
-    public Update updateWithSheets(ParticipantPrincipal actor, UUID sessionId, HitPointsDto request) {
+    public RulesUpdate updateWithSheets(ParticipantPrincipal actor, UUID sessionId, HitPointsDto request) {
         BoardEvent event = update(actor, sessionId, request);
-        return new Update(event, characterSheets.refreshSheets(sessionId), characterSheets.refreshWounds(sessionId));
+        return RulesUpdate.withWounds(event, characterSheets.refreshSheets(sessionId),
+                characterSheets.refreshWounds(sessionId));
     }
 
     /**

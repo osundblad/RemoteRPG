@@ -11,6 +11,7 @@ import se.eris.rrpg.remoterpg.service.CharacterSheets;
 import se.eris.rrpg.remoterpg.service.DragSnapshots;
 import se.eris.rrpg.remoterpg.service.FogChanged;
 import se.eris.rrpg.remoterpg.service.FogService;
+import se.eris.rrpg.remoterpg.service.RulesUpdate;
 
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -85,6 +86,20 @@ public class BoardEventPublisher {
         change.owners().forEach(owner ->
                 template.convertAndSendToUser(owner.toString(), "/queue/sheet", change.playerSheet()));
         change.tokens().forEach(event -> publish(change.sessionId(), event));
+    }
+
+    /**
+     * Sends a change of the campaign's rules and what followed from it, in the order of {@link RulesUpdate}: the rules
+     * first, then the sheet layout, so a client has both before the sheets that use them, then the sheets and the
+     * tokens' wounds.
+     */
+    public void publishRules(UUID sessionId, RulesUpdate update) {
+        publish(sessionId, update.event());
+        if (update.layout() != null) {
+            publish(sessionId, update.layout());
+        }
+        update.sheets().forEach(this::publishSheet);
+        update.wounds().forEach(to(sessionId));
     }
 
     /**

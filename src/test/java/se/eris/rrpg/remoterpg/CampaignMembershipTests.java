@@ -18,6 +18,7 @@ import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.SessionService;
 
+import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -124,5 +125,39 @@ class CampaignMembershipTests {
                 .isInstanceOf(ResponseStatusException.class);
         assertThatThrownBy(() -> members.ownParticipant(null, campaign.participantId()))
                 .isInstanceOf(ResponseStatusException.class);
+    }
+
+    /** A campaign someone imports gets a game master named as in their campaign login, else as their user. */
+    @Test
+    void anImportersNameIsTheirLoginsName_elseTheirUsers_elseGameMaster() {
+        SessionInfo guests = sessions.create(new CreateSessionRequest("Guest's", "Gus"));
+        ParticipantPrincipal gus = new ParticipantPrincipal(guests.participantId(), guests.sessionId(), Role.GM);
+
+        assertThat(members.importerName(gus, olle)).isEqualTo("Gus");
+        assertThat(members.importerName(null, olle)).isEqualTo(users.findById(olle).orElseThrow().getDisplayName());
+        assertThat(members.importerName(null, null)).isEqualTo("Game Master");
+    }
+
+    /**
+     * Who switches in to a campaign as its game master: a superadmin as its GM, changing nothing; its owner as their
+     * own participant; in a campaign nobody owns, a GM of it as themselves.
+     */
+    @Test
+    void whoEntersACampaignAsItsGameMaster() {
+        SessionInfo owned = sessions.create(new CreateSessionRequest("Mine", "Olle"), olle);
+        SessionInfo guests = sessions.create(new CreateSessionRequest("Guest's", "Gus"));
+        ParticipantPrincipal gus = new ParticipantPrincipal(guests.participantId(), guests.sessionId(), Role.GM);
+
+        SessionService.OwnerChange bySuperadmin = sessions.gameMasterToEnter(owned.sessionId(), true,
+                Optional.empty());
+        assertThat(bySuperadmin.gameMaster().participantId()).isEqualTo(owned.participantId());
+        assertThat(bySuperadmin.events()).isEmpty();
+        assertThat(sessions.gameMasterToEnter(guests.sessionId(), true, Optional.empty()).gameMaster()
+                .participantId()).isEqualTo(guests.participantId());
+
+        assertThat(sessions.gameMasterToEnter(owned.sessionId(), false, Optional.empty()).gameMaster()
+                .participantId()).isEqualTo(owned.participantId());
+        assertThat(sessions.gameMasterToEnter(guests.sessionId(), false, Optional.of(gus)).gameMaster()
+                .participantId()).isEqualTo(guests.participantId());
     }
 }

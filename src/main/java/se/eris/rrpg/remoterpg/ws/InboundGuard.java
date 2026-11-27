@@ -27,12 +27,12 @@ import java.util.UUID;
  * dropped and their connections closed, so the app logs in again as they are now, or learns it is out.
  */
 @Component
-public class SubscriptionGuard implements ChannelInterceptor {
+public class InboundGuard implements ChannelInterceptor {
 
     private final ConnectionCheck check;
     private final ParticipantSockets sockets;
 
-    public SubscriptionGuard(ConnectionCheck check, ParticipantSockets sockets) {
+    public InboundGuard(ConnectionCheck check, ParticipantSockets sockets) {
         this.check = check;
         this.sockets = sockets;
     }

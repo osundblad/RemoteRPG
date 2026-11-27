@@ -11,33 +11,33 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import se.eris.rrpg.remoterpg.dto.AddMemberRequest;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
-import se.eris.rrpg.remoterpg.dto.CampaignStateDto;
 import se.eris.rrpg.remoterpg.dto.CampaignSkillDto;
 import se.eris.rrpg.remoterpg.dto.CampaignStatDto;
+import se.eris.rrpg.remoterpg.dto.CampaignStateDto;
 import se.eris.rrpg.remoterpg.dto.CampaignStatsDto;
 import se.eris.rrpg.remoterpg.dto.GearDto;
+import se.eris.rrpg.remoterpg.dto.HitPointsDto;
+import se.eris.rrpg.remoterpg.dto.SessionInfo;
+import se.eris.rrpg.remoterpg.dto.SessionNameDto;
 import se.eris.rrpg.remoterpg.dto.SheetLayoutRequest;
 import se.eris.rrpg.remoterpg.dto.UpdateCampaignGearRequest;
 import se.eris.rrpg.remoterpg.dto.UpdateCampaignSkillsRequest;
-import se.eris.rrpg.remoterpg.dto.UpdateCampaignStatsRequest;
-import se.eris.rrpg.remoterpg.dto.SessionInfo;
-import se.eris.rrpg.remoterpg.dto.SessionNameDto;
 import se.eris.rrpg.remoterpg.dto.UpdateCampaignStatesRequest;
-import se.eris.rrpg.remoterpg.dto.HitPointsDto;
-import se.eris.rrpg.remoterpg.security.Principals;
+import se.eris.rrpg.remoterpg.dto.UpdateCampaignStatsRequest;
+import se.eris.rrpg.remoterpg.security.GeneratorUser;
+import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.security.UserAccess;
 import se.eris.rrpg.remoterpg.service.CampaignGears;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
-import se.eris.rrpg.remoterpg.service.CampaignStates;
 import se.eris.rrpg.remoterpg.service.CampaignSkills;
-import se.eris.rrpg.remoterpg.security.GeneratorOwner;
+import se.eris.rrpg.remoterpg.service.CampaignStates;
 import se.eris.rrpg.remoterpg.service.CampaignStats;
 import se.eris.rrpg.remoterpg.service.HitLocations;
+import se.eris.rrpg.remoterpg.service.RulesUpdate;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.SheetLayouts;
 import se.eris.rrpg.remoterpg.ws.BoardEventPublisher;
 
-import java.security.Principal;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -58,7 +58,6 @@ public class CampaignSettingsController {
     private final CampaignStats campaignStats;
     private final CampaignSkills campaignSkills;
     private final CampaignGears campaignGears;
-    private final GeneratorOwner owners;
     private final UserAccess users;
     private final SheetLayouts sheetLayouts;
 
@@ -66,8 +65,7 @@ public class CampaignSettingsController {
                                       BoardEventPublisher publisher,
                                       CampaignStates campaignStates, HitLocations hitLocations,
                                       CampaignStats campaignStats, CampaignSkills campaignSkills,
-                                      CampaignGears campaignGears, GeneratorOwner owners, UserAccess users,
-                                      SheetLayouts sheetLayouts) {
+                                      CampaignGears campaignGears, UserAccess users, SheetLayouts sheetLayouts) {
         this.sessions = sessions;
         this.members = members;
         this.publisher = publisher;
@@ -76,7 +74,6 @@ public class CampaignSettingsController {
         this.campaignStats = campaignStats;
         this.campaignSkills = campaignSkills;
         this.campaignGears = campaignGears;
-        this.owners = owners;
         this.users = users;
         this.sheetLayouts = sheetLayouts;
     }
@@ -84,21 +81,21 @@ public class CampaignSettingsController {
     /** GM: adds a user who has signed in, by email, as a player; the campaign is then in their list. */
     @PostMapping("/sessions/{sessionId}/members")
     public void addMember(@PathVariable UUID sessionId, @Valid @RequestBody AddMemberRequest body,
-                          Principal principal) {
-        publisher.publish(sessionId, members.addMember(Principals.from(principal), sessionId, body.email()));
+                          ParticipantPrincipal actor) {
+        publisher.publish(sessionId, members.addMember(actor, sessionId, body.email()));
     }
 
     /** GM: a new join code; the old one no longer lets anyone join. */
     @PostMapping("/sessions/{sessionId}/join-code")
-    public Map<String, String> newJoinCode(@PathVariable UUID sessionId, Principal principal) {
-        return Map.of("joinCode", sessions.newJoinCode(Principals.from(principal), sessionId));
+    public Map<String, String> newJoinCode(@PathVariable UUID sessionId, ParticipantPrincipal actor) {
+        return Map.of("joinCode", sessions.newJoinCode(actor, sessionId));
     }
 
     /** GM: renames the campaign for everybody in it and returns the name as stored. */
     @PutMapping("/sessions/{sessionId}/name")
     public SessionNameDto rename(@PathVariable UUID sessionId, @RequestBody SessionNameDto request,
-                                 Principal principal) {
-        BoardEvent event = sessions.rename(Principals.from(principal), sessionId, request.name());
+                                 ParticipantPrincipal actor) {
+        BoardEvent event = sessions.rename(actor, sessionId, request.name());
         publisher.publish(sessionId, event);
         return new SessionNameDto(event.sessionName());
     }
@@ -106,8 +103,9 @@ public class CampaignSettingsController {
     /** GM: saves the campaign's list of PC/NPC states and returns it as stored. */
     @PutMapping("/sessions/{sessionId}/states")
     public List<CampaignStateDto> updateStates(@PathVariable UUID sessionId,
-                                               @RequestBody UpdateCampaignStatesRequest request, Principal principal) {
-        List<BoardEvent> events = campaignStates.update(Principals.from(principal), sessionId, request);
+                                               @RequestBody UpdateCampaignStatesRequest request,
+                                               ParticipantPrincipal actor) {
+        List<BoardEvent> events = campaignStates.update(actor, sessionId, request);
         events.forEach(publisher.to(sessionId));
         return events.getFirst().states();
     }
@@ -115,57 +113,49 @@ public class CampaignSettingsController {
     /** GM: saves the campaign's hit point settings and returns them as stored; the sheets are sent again. */
     @PutMapping("/sessions/{sessionId}/hit-points")
     public HitPointsDto updateHitPoints(@PathVariable UUID sessionId, @RequestBody HitPointsDto request,
-                                        Principal principal) {
-        HitLocations.Update update = hitLocations.updateWithSheets(Principals.from(principal), sessionId, request);
-        publisher.publish(sessionId, update.event());
-        update.sheets().forEach(publisher::publishSheet);
-        update.wounds().forEach(publisher.to(sessionId));
+                                        ParticipantPrincipal actor) {
+        RulesUpdate update = hitLocations.updateWithSheets(actor, sessionId, request);
+        publisher.publishRules(sessionId, update);
         return update.event().hitPoints();
     }
 
     /** GM: the campaign's stats, with how many sheets have a value for each. */
     @GetMapping("/sessions/{sessionId}/stats")
-    public CampaignStatsDto stats(@PathVariable UUID sessionId, Principal principal) {
-        return campaignStats.withCounts(Principals.from(principal), sessionId);
+    public CampaignStatsDto stats(@PathVariable UUID sessionId, ParticipantPrincipal actor) {
+        return campaignStats.withCounts(actor, sessionId);
     }
 
-    /** GM: saves the campaign's list of stats and returns it as stored; the sheets are sent again. */
+    /**
+     * GM: saves the campaign's list of stats and returns it as stored; the sheets are sent again. Its derived values
+     * may roll on the table projects of the user who saves them.
+     */
     @PutMapping("/sessions/{sessionId}/stats")
     public List<CampaignStatDto> updateStats(@PathVariable UUID sessionId,
-                                             @RequestBody UpdateCampaignStatsRequest request, Principal principal,
-                                             HttpServletRequest http) {
-        CampaignStats.Update update = campaignStats.updateWithSheets(Principals.from(principal), sessionId, request,
-                owners.of(http));
-        publisher.publish(sessionId, update.event());
-        if (update.layout() != null) {
-            publisher.publish(sessionId, update.layout());
-        }
-        update.sheets().forEach(publisher::publishSheet);
+                                             @RequestBody UpdateCampaignStatsRequest request, GeneratorUser user) {
+        RulesUpdate update = campaignStats.updateWithSheets(user.actor(), sessionId, request, user.owner());
+        publisher.publishRules(sessionId, update);
         return update.event().stats();
     }
 
     /** GM: saves the campaign's list of skills and returns it as stored; renamed skills are renamed on the sheets. */
     @PutMapping("/sessions/{sessionId}/skills")
     public List<CampaignSkillDto> updateSkills(@PathVariable UUID sessionId,
-                                               @RequestBody UpdateCampaignSkillsRequest request, Principal principal) {
-        CampaignSkills.Update update = campaignSkills.update(Principals.from(principal), sessionId, request);
-        publisher.publish(sessionId, update.event());
-        update.sheets().forEach(publisher::publishSheet);
-        if (update.layout() != null) {
-            publisher.publish(sessionId, update.layout());
-        }
+                                               @RequestBody UpdateCampaignSkillsRequest request,
+                                               ParticipantPrincipal actor) {
+        RulesUpdate update = campaignSkills.update(actor, sessionId, request);
+        publisher.publishRules(sessionId, update);
         return update.event().skills();
     }
 
     /**
-     * GM: the layouts of the signed-in user's other campaigns they are a GM of, to copy one into this campaign; none for
-     * a GM without an account.
+     * GM: the layouts of the signed-in user's other campaigns they are a GM of, to copy one into this campaign; none
+     * for a GM without an account.
      */
     @GetMapping("/sessions/{sessionId}/sheet-layout/others")
-    public List<SheetLayouts.Source> otherSheetLayouts(@PathVariable UUID sessionId, Principal principal,
+    public List<SheetLayouts.Source> otherSheetLayouts(@PathVariable UUID sessionId, ParticipantPrincipal actor,
                                                        HttpServletRequest request) {
         List<SessionInfo> campaigns = users.currentUserId(request).map(members::campaignsOf).orElse(List.of());
-        return sheetLayouts.others(Principals.from(principal), sessionId, campaigns);
+        return sheetLayouts.others(actor, sessionId, campaigns);
     }
 
     /**
@@ -174,8 +164,8 @@ public class CampaignSettingsController {
      */
     @PutMapping("/sessions/{sessionId}/sheet-layout")
     public SheetLayoutRequest updateSheetLayout(@PathVariable UUID sessionId, @RequestBody SheetLayoutRequest request,
-                                                Principal principal) {
-        BoardEvent event = sheetLayouts.update(Principals.from(principal), sessionId,
+                                                ParticipantPrincipal actor) {
+        BoardEvent event = sheetLayouts.update(actor, sessionId,
                 request.layout(), request.panelLayout());
         publisher.publish(sessionId, event);
         return new SheetLayoutRequest(event.sheetLayout(), event.sheetPanelLayout());
@@ -184,8 +174,8 @@ public class CampaignSettingsController {
     /** GM: saves the campaign's library of gear and returns it as stored; sheets keep their copies. */
     @PutMapping("/sessions/{sessionId}/gear")
     public List<GearDto> updateGear(@PathVariable UUID sessionId, @RequestBody UpdateCampaignGearRequest request,
-                                    Principal principal) {
-        BoardEvent event = campaignGears.update(Principals.from(principal), sessionId, request);
+                                    ParticipantPrincipal actor) {
+        BoardEvent event = campaignGears.update(actor, sessionId, request);
         publisher.publish(sessionId, event);
         return event.gear();
     }

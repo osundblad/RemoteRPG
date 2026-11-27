@@ -19,7 +19,6 @@ import se.eris.rrpg.remoterpg.dto.SetMapRequest;
 import se.eris.rrpg.remoterpg.dto.VttDocument;
 import se.eris.rrpg.remoterpg.dto.VttImported;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
-import se.eris.rrpg.remoterpg.security.Principals;
 import se.eris.rrpg.remoterpg.service.MapFileService;
 import se.eris.rrpg.remoterpg.service.MapService;
 import se.eris.rrpg.remoterpg.service.ObjectImportService;
@@ -29,7 +28,6 @@ import se.eris.rrpg.remoterpg.ws.BoardEventPublisher;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.security.Principal;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -60,15 +58,15 @@ public class MapFileController {
 
     @PutMapping("/sessions/{sessionId}/maps/{mapId}/image")
     public void setMapImage(@PathVariable UUID sessionId, @PathVariable UUID mapId,
-                            @Valid @RequestBody SetMapRequest request, Principal principal) {
-        BoardEvent event = maps.setImage(Principals.from(principal), sessionId, mapId, request.imageId(),
-                request.width(), request.height());
+                            @Valid @RequestBody SetMapRequest request, ParticipantPrincipal actor) {
+        BoardEvent event = maps.setImage(actor, sessionId, mapId, request.imageId(), request.width(),
+                request.height());
         publisher.publish(sessionId, event);
     }
 
     @DeleteMapping("/sessions/{sessionId}/maps/{mapId}/image")
-    public void clearMapImage(@PathVariable UUID sessionId, @PathVariable UUID mapId, Principal principal) {
-        publisher.publish(sessionId, maps.clearImage(Principals.from(principal), sessionId, mapId));
+    public void clearMapImage(@PathVariable UUID sessionId, @PathVariable UUID mapId, ParticipantPrincipal actor) {
+        publisher.publish(sessionId, maps.clearImage(actor, sessionId, mapId));
     }
 
     /**
@@ -85,10 +83,10 @@ public class MapFileController {
                                               @RequestParam(value = "y", defaultValue = "0") double y,
                                               @RequestParam(value = "fromCorner", defaultValue = "false")
                                               boolean fromCorner,
-                                              Principal principal) throws IOException {
+                                              ParticipantPrincipal actor) throws IOException {
         List<BoardEvent> events;
         try (InputStream in = file.getInputStream()) {
-            events = objectImports.importObjects(Principals.from(principal), sessionId, mapId,
+            events = objectImports.importObjects(actor, sessionId, mapId,
                     file.getOriginalFilename(), in, x, y, fromCorner);
         }
         events.forEach(publisher.to(sessionId));
@@ -98,10 +96,11 @@ public class MapFileController {
 
     /**
      * GM only: makes the map what a Universal VTT file ({@code .dd2vtt}, or a ZIP archive with one in it) holds: its
-     * picture, board size, walls, doors and windows, the walls drawn in {@code color}. {@code obstacles} says whether what blocks
-     * the view without being a wall (pillars, furniture) comes too, as locked objects, and {@code keepWalls} whether the walls
-     * and such objects already on the map stay; {@code lights} and {@code keepLights} likewise for its lights;
-     * the map's floors go without {@code keepFloors}, to be put back with {@code undoId}. Returns what was added; everybody gets it as they would changes made on the board.
+     * picture, board size, walls, doors and windows, the walls drawn in {@code color}. {@code obstacles} says whether
+     * what blocks the view without being a wall (pillars, furniture) comes too, as locked objects, and {@code
+     * keepWalls} whether the walls and such objects already on the map stay; {@code lights} and {@code keepLights}
+     * likewise for its lights; the map's floors go without {@code keepFloors}, to be put back with {@code undoId}.
+     * Returns what was added; everybody gets it as they would changes made on the board.
      */
     @PostMapping(value = "/sessions/{sessionId}/maps/{mapId}/vtt/import",
             consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -114,10 +113,10 @@ public class MapFileController {
                                  @RequestParam(value = "keepLights", defaultValue = "false") boolean keepLights,
                                  @RequestParam(value = "keepFloors", defaultValue = "true") boolean keepFloors,
                                  @RequestParam(value = "undoId", required = false) UUID undoId,
-                                 Principal principal) throws IOException {
+                                 ParticipantPrincipal actor) throws IOException {
         VttImportService.Result result;
         try (InputStream in = file.getInputStream()) {
-            result = vttImports.importMap(Principals.from(principal), sessionId, mapId, file.getOriginalFilename(), in,
+            result = vttImports.importMap(actor, sessionId, mapId, file.getOriginalFilename(), in,
                     new VttImportService.Options(obstacles, keepWalls, color, lights, keepLights, keepFloors, undoId));
         }
         result.events().forEach(publisher.to(sessionId));
@@ -131,31 +130,30 @@ public class MapFileController {
     @GetMapping("/sessions/{sessionId}/maps/{mapId}/export")
     public void exportMap(@PathVariable UUID sessionId, @PathVariable UUID mapId,
                           @RequestParam(value = "npcs", defaultValue = "false") boolean npcs,
-                          @RequestParam(value = "pcs", defaultValue = "false") boolean pcs, Principal principal,
+                          @RequestParam(value = "pcs", defaultValue = "false") boolean pcs, ParticipantPrincipal actor,
                           HttpServletResponse response) throws IOException {
-        ParticipantPrincipal actor = Principals.from(principal);
         ZipDownloads.attach(response, MapFileService.fileName(mapFiles.exportName(actor, sessionId, mapId)));
         mapFiles.export(actor, sessionId, mapId, npcs, pcs, response.getOutputStream());
     }
 
     /**
-     * GM only: the map for a Universal VTT file, but for its picture, which the client paints; with what belongs to hidden
-     * objects if asked for.
+     * GM only: the map for a Universal VTT file, but for its picture, which the client paints; with what belongs to
+     * hidden objects if asked for.
      */
     @GetMapping("/sessions/{sessionId}/maps/{mapId}/vtt/export")
     public VttDocument exportVtt(@PathVariable UUID sessionId, @PathVariable UUID mapId,
                                  @RequestParam(value = "hidden", defaultValue = "false") boolean hidden,
-                                 Principal principal) {
-        return vttExports.export(Principals.from(principal), sessionId, mapId, hidden);
+                                 ParticipantPrincipal actor) {
+        return vttExports.export(actor, sessionId, mapId, hidden);
     }
 
     /** GM only: adds the map of an exported file to the campaign, hidden from the players; returns its id. */
     @PostMapping(value = "/sessions/{sessionId}/maps/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public Map<String, UUID> importMap(@PathVariable UUID sessionId, @RequestParam("file") MultipartFile file,
-                                       Principal principal) throws IOException {
+                                       ParticipantPrincipal actor) throws IOException {
         BoardEvent event;
         try (InputStream in = file.getInputStream()) {
-            event = mapFiles.importMap(Principals.from(principal), sessionId, in);
+            event = mapFiles.importMap(actor, sessionId, in);
         }
         publisher.publish(sessionId, event);
         return Map.of("mapId", event.mapId());

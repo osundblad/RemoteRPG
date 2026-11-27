@@ -1,6 +1,5 @@
 package se.eris.rrpg.remoterpg.web;
 
-import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -13,7 +12,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
-import org.springframework.web.util.WebUtils;
 import se.eris.rrpg.remoterpg.domain.AppUser;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
@@ -23,7 +21,6 @@ import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.RejoinKeyResponse;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
-import se.eris.rrpg.remoterpg.security.Principals;
 import se.eris.rrpg.remoterpg.security.SessionLogin;
 import se.eris.rrpg.remoterpg.security.UserAccess;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
@@ -32,11 +29,9 @@ import se.eris.rrpg.remoterpg.service.Users;
 import se.eris.rrpg.remoterpg.ws.BoardEventPublisher;
 import se.eris.rrpg.remoterpg.ws.ParticipantSockets;
 
-import java.security.Principal;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.function.Supplier;
 
 /**
  * Campaign logins: creating a campaign, joining one (with its join code or an invite), the browser's logins and
@@ -87,7 +82,7 @@ public class SessionController {
      */
     @PostMapping("/sessions/join")
     public SessionInfo join(@Valid @RequestBody JoinSessionRequest request, HttpServletRequest httpRequest) {
-        CampaignMembers.JoinResult result = throttled(httpRequest,
+        CampaignMembers.JoinResult result = joinThrottle.guard(httpRequest,
                 () -> members.join(request, users.currentUserId(httpRequest).orElse(null)));
         SessionInfo info = result.info();
         logIn(info, httpRequest);
@@ -102,43 +97,12 @@ public class SessionController {
      */
     @GetMapping("/sessions/invite/{joinCode}")
     public InviteInfo invite(@PathVariable String joinCode, HttpServletRequest httpRequest) {
-        return throttled(httpRequest, () -> {
+        return joinThrottle.guard(httpRequest, () -> {
             if (joinCode.length() > JoinSessionRequest.MAX_JOIN_CODE) { // as long as one may be when joining
                 throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No session with that join code");
             }
             return members.invite(joinCode);
         });
-    }
-
-    /**
-     * Does what is asked with a join code as one attempt of the join throttle (see {@link JoinThrottle}): only a wrong
-     * code (a 404) counts, not a right one nor a request that failed for another reason.
-     */
-    private <T> T throttled(HttpServletRequest request, Supplier<T> withCode) {
-        JoinThrottle.Attempt attempt = joinThrottle.attempt(browserOf(request), request.getRemoteAddr());
-        T result;
-        try {
-            result = withCode.get();
-        } catch (ResponseStatusException e) {
-            if (e.getStatusCode() != HttpStatus.NOT_FOUND) {
-                attempt.cleared(); // only a wrong code counts
-            }
-            throw e;
-        } catch (RuntimeException e) {
-            attempt.cleared();
-            throw e;
-        }
-        attempt.cleared();
-        return result;
-    }
-
-    /**
-     * What tells this browser apart for the join throttle: its CSRF cookie, which it sends with every join. Null when
-     * it sent none.
-     */
-    private static String browserOf(HttpServletRequest request) {
-        Cookie cookie = WebUtils.getCookie(request, "XSRF-TOKEN");
-        return cookie == null ? null : cookie.getValue();
     }
 
     /** Logs this browser in to the campaign it just created or joined, in the role it has there. */
@@ -148,8 +112,8 @@ public class SessionController {
 
     /** Who am I? Lets the SPA resume after a page reload. */
     @GetMapping("/me")
-    public SessionInfo me(Principal principal) {
-        return sessions.me(Principals.from(principal));
+    public SessionInfo me(ParticipantPrincipal actor) {
+        return sessions.me(actor);
     }
 
     /**
@@ -170,8 +134,8 @@ public class SessionController {
     public Map<String, String> setDisplayName(@Valid @RequestBody DisplayNameRequest body, HttpServletRequest request) {
         AppUser me = users.currentUser(request)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Sign in first"));
-        Users.ServerRole role = UserAccess.signIn(request).flatMap(users::roleOf).orElse(Users.ServerRole.PENDING);
-        AppUser renamed = userService.setDisplayName(new Users.Actor(role, me.getId()), me.getId(),
+        // Their own name: no role is needed for that, only for renaming someone else
+        AppUser renamed = userService.setDisplayName(new Users.Actor(null, me.getId()), me.getId(),
                 body.displayName());
         members.renameMember(renamed.getId(), renamed.getDisplayName(), publisher::publish);
         return Map.of("displayName", renamed.getDisplayName());
@@ -198,8 +162,8 @@ public class SessionController {
 
     /** Logs the tab's campaign login out; the browser's other campaigns stay logged in. */
     @PostMapping("/logout")
-    public void logout(Principal principal, HttpServletRequest request) {
-        UUID participantId = Principals.from(principal).participantId();
+    public void logout(ParticipantPrincipal actor, HttpServletRequest request) {
+        UUID participantId = actor.participantId();
         login.logout(participantId, request);
         // The tab's connection ends with its login; the participant's other devices reconnect by themselves
         sockets.close(participantId, ParticipantSockets.ROLE_CHANGED);
@@ -211,7 +175,7 @@ public class SessionController {
      */
     @GetMapping("/sessions/{sessionId}/participants/{participantId}/rejoin-key")
     public RejoinKeyResponse rejoinKey(@PathVariable UUID sessionId, @PathVariable UUID participantId,
-                                       Principal principal) {
-        return members.rejoinKeyOf(Principals.from(principal), sessionId, participantId);
+                                       ParticipantPrincipal actor) {
+        return members.rejoinKeyOf(actor, sessionId, participantId);
     }
 }

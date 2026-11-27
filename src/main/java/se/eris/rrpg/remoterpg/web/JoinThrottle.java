@@ -1,11 +1,14 @@
 package se.eris.rrpg.remoterpg.web;
 
+import jakarta.servlet.http.Cookie;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.util.WebUtils;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -17,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 /**
@@ -36,6 +40,9 @@ import java.util.stream.Collectors;
  */
 @Component
 public class JoinThrottle {
+
+    /** The cookie that tells a browser apart: the CSRF cookie, which the app sends with every join. */
+    static final String BROWSER_COOKIE = "XSRF-TOKEN";
 
     private final int maxFailures;
     private final int maxFailuresTotal;
@@ -94,6 +101,32 @@ public class JoinThrottle {
             counted.forEach(recent -> recent.addLast(now));
             return new Attempt(counted, now);
         }
+    }
+
+    /**
+     * Does what is asked with a join code as one attempt from the request's browser and address: only a wrong code (a
+     * 404) counts, not a right one nor a request that failed for another reason. Refuses with 429 as {@link #attempt}
+     * does, without doing it.
+     */
+    public <T> T guard(HttpServletRequest request, Supplier<T> withCode) {
+        Attempt attempt = attempt(browserOf(request), request.getRemoteAddr());
+        boolean wrongCode = false;
+        try {
+            return withCode.get();
+        } catch (ResponseStatusException e) {
+            wrongCode = e.getStatusCode().value() == HttpStatus.NOT_FOUND.value();
+            throw e;
+        } finally {
+            if (!wrongCode) {
+                attempt.cleared();
+            }
+        }
+    }
+
+    /** What tells the request's browser apart: its {@value #BROWSER_COOKIE} cookie; null when it sent none. */
+    static String browserOf(HttpServletRequest request) {
+        Cookie cookie = WebUtils.getCookie(request, BROWSER_COOKIE);
+        return cookie == null ? null : cookie.getValue();
     }
 
     private static ResponseStatusException tooMany(String message) {

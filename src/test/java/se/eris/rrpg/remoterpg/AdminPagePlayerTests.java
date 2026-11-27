@@ -21,6 +21,7 @@ import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.repository.StoredImageRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.security.Principals;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.web.AdminSessionController;
@@ -76,12 +77,14 @@ class AdminPagePlayerTests {
         UUID id = campaign.sessionId();
         MockHttpServletRequest browser = new MockHttpServletRequest();
 
-        refused(() -> admin.images(id, player));
-        refused(() -> admin.renameImage(id, image, new RenameImageRequest("Mine now"), player));
-        refused(() -> admin.imageData(id, image, null, player));
-        refused(() -> admin.importImages(id, new MockMultipartFile("file", new byte[0]), ImageType.TOKEN, player));
-        refused(() -> admin.enter(id, player, browser));
-        refused(() -> admin.export(id, player, browser, new MockHttpServletResponse()));
+        refused(() -> admin.images(id, player, Principals.find(player)));
+        refused(() -> admin.renameImage(id, image, new RenameImageRequest("Mine now"), player,
+                Principals.find(player)));
+        refused(() -> admin.imageData(id, image, null, player, Principals.find(player)));
+        refused(() -> admin.importImages(id, new MockMultipartFile("file", new byte[0]), ImageType.TOKEN, player,
+                Principals.find(player)));
+        refused(() -> admin.enter(id, player, Principals.find(player), browser));
+        refused(() -> admin.export(id, player, Principals.find(player), browser, new MockHttpServletResponse()));
         refused(() -> admin.delete(id, player));
         assertThat(campaigns.existsById(id)).isTrue();
     }
@@ -93,19 +96,21 @@ class AdminPagePlayerTests {
         UUID id = campaign.sessionId();
         MockHttpServletRequest browser = new MockHttpServletRequest();
 
-        assertThat(admin.list(otherGm, browser)).extracting(s -> s.id()).containsExactly(theirs.sessionId());
-        refused(() -> admin.images(id, otherGm));
-        refused(() -> admin.enter(id, otherGm, browser));
-        refused(() -> admin.export(id, otherGm, browser, new MockHttpServletResponse()));
+        assertThat(admin.list(otherGm, Principals.find(otherGm), browser)).extracting(s -> s.id())
+                .containsExactly(theirs.sessionId());
+        refused(() -> admin.images(id, otherGm, Principals.find(otherGm)));
+        refused(() -> admin.enter(id, otherGm, Principals.find(otherGm), browser));
+        refused(() -> admin.export(id, otherGm, Principals.find(otherGm), browser, new MockHttpServletResponse()));
         refused(() -> admin.delete(id, otherGm));
         assertThat(campaigns.existsById(id)).isTrue();
-        assertThat(admin.list(player, browser)).isEmpty();
+        assertThat(admin.list(player, Principals.find(player), browser)).isEmpty();
     }
 
     @Test
     void itsGameMasterDoes() {
-        assertThat(admin.images(campaign.sessionId(), gm)).hasSize(1);
-        assertThat(admin.renameImage(campaign.sessionId(), image, new RenameImageRequest("Cave"), gm).name())
+        assertThat(admin.images(campaign.sessionId(), gm, Principals.find(gm))).hasSize(1);
+        assertThat(admin.renameImage(campaign.sessionId(), image, new RenameImageRequest("Cave"), gm,
+                Principals.find(gm)).name())
                 .isEqualTo("Cave");
     }
 }

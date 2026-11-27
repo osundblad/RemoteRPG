@@ -23,8 +23,8 @@ import java.util.UUID;
 
 /**
  * Handles each change to a campaign made over HTTP (a sheet, the campaign's stats, its members...) in the campaign's
- * turn (see {@link CampaignOrder}), as the commands sent over the WebSocket are: the turn is taken before the request is
- * handled and ended after, once its events have been sent.
+ * turn (see {@link CampaignOrder}), as the commands sent over the WebSocket are: the turn is taken before the request
+ * is handled and ended after, once its events have been sent.
  * <p>
  * The request's body is read whole before the turn is taken, so a client that is slow to send it holds up only its own
  * request, not every other change to the campaign (nor, through the commands waiting for that turn, the threads that

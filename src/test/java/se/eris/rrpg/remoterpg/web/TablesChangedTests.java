@@ -5,7 +5,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
-import org.springframework.mock.web.MockHttpServletRequest;
 import se.eris.rrpg.remoterpg.TestcontainersConfiguration;
 import se.eris.rrpg.remoterpg.domain.DerivedValue;
 import se.eris.rrpg.remoterpg.domain.Role;
@@ -18,6 +17,7 @@ import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.SheetInput;
 import se.eris.rrpg.remoterpg.dto.UpdateCampaignStatsRequest;
 import se.eris.rrpg.remoterpg.security.GeneratorOwner;
+import se.eris.rrpg.remoterpg.security.GeneratorUser;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.CampaignStats;
@@ -62,8 +62,6 @@ class TablesChangedTests {
     @Autowired
     GeneratorService generator;
     @Autowired
-    GeneratorOwner owners;
-    @Autowired
     SampleTables samples;
     @Autowired
     CampaignOrder order;
@@ -85,7 +83,7 @@ class TablesChangedTests {
             published.add(new Published(change, StoreProbe.turnTaken(order, change.sessionId())));
             return null;
         }).when(publisher).publishSheet(any());
-        controller = new GeneratorController(generator, owners, sheets, publisher, samples);
+        controller = new GeneratorController(generator, sheets, publisher, samples);
 
         SessionInfo info = sessions.create(new CreateSessionRequest("Tables", "GM"));
         gm = new ParticipantPrincipal(info.participantId(), info.sessionId(), Role.GM);
@@ -106,7 +104,7 @@ class TablesChangedTests {
 
     @Test
     void deletingTheProjectSendsTheSheetsThatRolledOnIt_inTheCampaignsTurn() {
-        controller.delete(project, gm, new MockHttpServletRequest());
+        controller.delete(project, new GeneratorUser(gm, GeneratorOwner.LOCAL));
 
         assertThat(published).singleElement().satisfies(sent -> {
             assertThat(sent.inTurn()).as("in the campaign's turn").isTrue();
@@ -119,7 +117,7 @@ class TablesChangedTests {
 
     @Test
     void deletingATableSendsTheSheetsThatRolledOnIt_inTheCampaignsTurn() {
-        controller.deleteTable(project, "bonus", gm, new MockHttpServletRequest());
+        controller.deleteTable(project, "bonus", new GeneratorUser(gm, GeneratorOwner.LOCAL));
 
         assertThat(published).singleElement().satisfies(sent -> {
             assertThat(sent.inTurn()).as("in the campaign's turn").isTrue();

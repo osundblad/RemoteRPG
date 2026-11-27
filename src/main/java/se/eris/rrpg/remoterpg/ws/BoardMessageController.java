@@ -74,7 +74,6 @@ import se.eris.rrpg.remoterpg.dto.UpdateObjectCommand;
 import se.eris.rrpg.remoterpg.dto.UpdateTokenCommand;
 import se.eris.rrpg.remoterpg.dto.WallIdCommand;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
-import se.eris.rrpg.remoterpg.security.Principals;
 import se.eris.rrpg.remoterpg.service.BoardSettings;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.DiceRolls;
@@ -90,9 +89,9 @@ import se.eris.rrpg.remoterpg.service.TurnTracker;
 import se.eris.rrpg.remoterpg.service.UndoService;
 import se.eris.rrpg.remoterpg.service.WallCommands;
 
-import java.security.Principal;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 /** STOMP commands from clients. Each command is validated by the board's services and then broadcast. */
 @Controller
@@ -156,281 +155,299 @@ public class BoardMessageController {
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/token/add")
-    public void addToken(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload AddTokenCommand cmd, Principal principal) {
-        ParticipantPrincipal actor = Principals.from(principal);
+    public void addToken(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                         @Payload AddTokenCommand cmd, ParticipantPrincipal actor) {
         publisher.publish(sessionId, tokenCommands.addToken(actor, sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/token/copy")
-    public void copyTokens(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload CopyTokensCommand cmd, Principal principal) {
-        tokenCommands.copyTokens(Principals.from(principal), sessionId, mapId, cmd)
+    public void copyTokens(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                           @Payload CopyTokensCommand cmd, ParticipantPrincipal actor) {
+        tokenCommands.copyTokens(actor, sessionId, mapId, cmd)
                 .forEach(publisher.to(sessionId));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/token/move")
-    public void moveToken(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload MoveTokenCommand cmd,
-                          @Header(SimpMessageHeaderAccessor.SESSION_ID_HEADER) String socketId, Principal principal) {
-        ParticipantPrincipal actor = Principals.from(principal);
-        if (!drags.allow(actor.participantId(), cmd.tokenId(), cmd.done())) {
+    public void moveToken(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                          @Payload MoveTokenCommand cmd,
+                          @Header(SimpMessageHeaderAccessor.SESSION_ID_HEADER) String socketId,
+                          ParticipantPrincipal actor) {
+        drag(actor, new Dragged(Kind.TOKEN, cmd.tokenId(), cmd.done(), sessionId, mapId, socketId),
+                () -> dragSnapshots.relayToken(actor, sessionId, mapId, cmd),
+                () -> List.of(tokenCommands.moveToken(actor, sessionId, mapId, cmd)));
+    }
+
+    /** One move of a drag of a token, note or object: what is dragged, where, and from which connection. */
+    private record Dragged(Kind kind, UUID id, boolean done, UUID sessionId, UUID mapId, String socketId) {
+    }
+
+    /**
+     * A move of the actor's drag: dropped when it comes too soon after the last one ({@link DragRelays}); else relayed
+     * without the database while the drag is under way, when it can be ({@link DragSnapshots}), or stored, and sent to
+     * the campaign; then kept as the drag's latest, so a drag that never ends is put back ({@link UnfinishedDrags}).
+     */
+    private void drag(ParticipantPrincipal actor, Dragged move, Supplier<BoardEvent> relay,
+                      Supplier<List<BoardEvent>> store) {
+        if (!drags.allow(actor.participantId(), move.id(), move.done())) {
             return;
         }
-        BoardEvent relayed = dragSnapshots.relayToken(actor, sessionId, mapId, cmd);
-        publisher.publish(sessionId, relayed != null ? relayed : tokenCommands.moveToken(actor, sessionId, mapId, cmd));
-        unfinished.moved(actor.participantId(), cmd.tokenId(), Kind.TOKEN, sessionId, mapId, socketId, cmd.done());
+        BoardEvent relayed = relay.get();
+        if (relayed != null) {
+            publisher.publish(move.sessionId(), relayed);
+        } else {
+            store.get().forEach(publisher.to(move.sessionId()));
+        }
+        unfinished.moved(actor.participantId(), move.id(), move.kind(), move.sessionId(), move.mapId(),
+                move.socketId(), move.done());
     }
 
     @MessageMapping("/session/{sessionId}/settings")
     public void updateSettings(@DestinationVariable UUID sessionId, @Payload SettingsChange cmd,
-                               Principal principal) {
-        ParticipantPrincipal actor = Principals.from(principal);
+                               ParticipantPrincipal actor) {
         publisher.publish(sessionId, boardSettings.updateSettings(actor, sessionId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/token/assign")
-    public void assignOwner(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload AssignOwnerCommand cmd,
-                            Principal principal) {
-        ParticipantPrincipal actor = Principals.from(principal);
+    public void assignOwner(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                            @Payload AssignOwnerCommand cmd, ParticipantPrincipal actor) {
         tokenCommands.assignOwner(actor, sessionId, mapId, cmd).forEach(publisher.to(sessionId));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/token/update")
-    public void updateToken(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload UpdateTokenCommand cmd,
-                            Principal principal) {
-        ParticipantPrincipal actor = Principals.from(principal);
+    public void updateToken(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                            @Payload UpdateTokenCommand cmd, ParticipantPrincipal actor) {
         publisher.publish(sessionId, tokenCommands.updateToken(actor, sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/token/remove")
-    public void removeToken(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload RemoveTokenCommand cmd,
-                            Principal principal) {
-        ParticipantPrincipal actor = Principals.from(principal);
+    public void removeToken(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                            @Payload RemoveTokenCommand cmd, ParticipantPrincipal actor) {
         publisher.publish(sessionId, tokenCommands.removeToken(actor, sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/token/reveal")
     public void revealToken(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
-                            @Payload RevealTokenCommand cmd, Principal principal) {
-        ParticipantPrincipal actor = Principals.from(principal);
+                            @Payload RevealTokenCommand cmd, ParticipantPrincipal actor) {
         publisher.publish(sessionId, tokenCommands.setTokenRevealed(actor, sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/token/vision")
-    public void setVision(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload SetVisionCommand cmd, Principal principal) {
-        ParticipantPrincipal actor = Principals.from(principal);
+    public void setVision(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                          @Payload SetVisionCommand cmd, ParticipantPrincipal actor) {
         publisher.publish(sessionId, tokenCommands.setVision(actor, sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/token/light")
     public void setTokenLight(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
-                              @Payload SetTokenLightCommand cmd, Principal principal) {
-        publisher.publish(sessionId, tokenCommands.setLight(Principals.from(principal), sessionId, mapId, cmd));
+                              @Payload SetTokenLightCommand cmd, ParticipantPrincipal actor) {
+        publisher.publish(sessionId, tokenCommands.setLight(actor, sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/light")
     public void setLight(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
-                         @Payload LightSettings cmd, Principal principal) {
-        publisher.publish(sessionId, maps.setLight(Principals.from(principal), sessionId, mapId, cmd));
+                         @Payload LightSettings cmd, ParticipantPrincipal actor) {
+        publisher.publish(sessionId, maps.setLight(actor, sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/fog/recalculate")
-    public void recalculateFog(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, Principal principal) {
-        wallCommands.recalculateFog(Principals.from(principal), sessionId, mapId);
+    public void recalculateFog(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                               ParticipantPrincipal actor) {
+        wallCommands.recalculateFog(actor, sessionId, mapId);
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/fog/reset")
-    public void resetExploration(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, Principal principal) {
-        wallCommands.resetExploration(Principals.from(principal), sessionId, mapId);
+    public void resetExploration(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                                 ParticipantPrincipal actor) {
+        wallCommands.resetExploration(actor, sessionId, mapId);
     }
 
     // ---- notes (GM only) ----
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/note/add")
-    public void addNote(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload AddNoteCommand cmd, Principal principal) {
-        publisher.publish(sessionId, noteCommands.addNote(Principals.from(principal), sessionId, mapId, cmd));
+    public void addNote(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                        @Payload AddNoteCommand cmd, ParticipantPrincipal actor) {
+        publisher.publish(sessionId, noteCommands.addNote(actor, sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/note/move")
-    public void moveNote(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload MoveNoteCommand cmd,
-                         @Header(SimpMessageHeaderAccessor.SESSION_ID_HEADER) String socketId, Principal principal) {
-        ParticipantPrincipal actor = Principals.from(principal);
-        if (!drags.allow(actor.participantId(), cmd.noteId(), cmd.done())) {
-            return;
-        }
-        BoardEvent relayed = dragSnapshots.relayNote(actor, sessionId, mapId, cmd);
-        publisher.publish(sessionId, relayed != null ? relayed : noteCommands.moveNote(actor, sessionId, mapId, cmd));
-        unfinished.moved(actor.participantId(), cmd.noteId(), Kind.NOTE, sessionId, mapId, socketId, cmd.done());
+    public void moveNote(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                         @Payload MoveNoteCommand cmd,
+                         @Header(SimpMessageHeaderAccessor.SESSION_ID_HEADER) String socketId,
+                         ParticipantPrincipal actor) {
+        drag(actor, new Dragged(Kind.NOTE, cmd.noteId(), cmd.done(), sessionId, mapId, socketId),
+                () -> dragSnapshots.relayNote(actor, sessionId, mapId, cmd),
+                () -> List.of(noteCommands.moveNote(actor, sessionId, mapId, cmd)));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/note/update")
-    public void updateNote(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload UpdateNoteCommand cmd, Principal principal) {
-        publisher.publish(sessionId, noteCommands.updateNote(Principals.from(principal), sessionId, mapId, cmd));
+    public void updateNote(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                           @Payload UpdateNoteCommand cmd, ParticipantPrincipal actor) {
+        publisher.publish(sessionId, noteCommands.updateNote(actor, sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/note/remove")
-    public void removeNote(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload RemoveNoteCommand cmd, Principal principal) {
-        publisher.publish(sessionId, noteCommands.removeNote(Principals.from(principal), sessionId, mapId, cmd));
+    public void removeNote(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                           @Payload RemoveNoteCommand cmd, ParticipantPrincipal actor) {
+        publisher.publish(sessionId, noteCommands.removeNote(actor, sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/object/add")
-    public void addObject(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload AddObjectCommand cmd, Principal principal) {
-        publisher.publish(sessionId, objectCommands.addObject(Principals.from(principal), sessionId, mapId, cmd));
+    public void addObject(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                          @Payload AddObjectCommand cmd, ParticipantPrincipal actor) {
+        publisher.publish(sessionId, objectCommands.addObject(actor, sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/object/move")
-    public void moveObject(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload MoveObjectCommand cmd,
-                           @Header(SimpMessageHeaderAccessor.SESSION_ID_HEADER) String socketId, Principal principal) {
-        ParticipantPrincipal actor = Principals.from(principal);
-        if (!drags.allow(actor.participantId(), cmd.objectId(), cmd.done())) {
-            return;
-        }
-        BoardEvent relayed = dragSnapshots.relayObject(actor, sessionId, mapId, cmd);
-        if (relayed != null) {
-            publisher.publish(sessionId, relayed);
-        } else {
-            objectCommands.moveObject(actor, sessionId, mapId, cmd)
-                    .forEach(publisher.to(sessionId));
-        }
-        unfinished.moved(actor.participantId(), cmd.objectId(), Kind.OBJECT, sessionId, mapId, socketId, cmd.done());
+    public void moveObject(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                           @Payload MoveObjectCommand cmd,
+                           @Header(SimpMessageHeaderAccessor.SESSION_ID_HEADER) String socketId,
+                           ParticipantPrincipal actor) {
+        drag(actor, new Dragged(Kind.OBJECT, cmd.objectId(), cmd.done(), sessionId, mapId, socketId),
+                () -> dragSnapshots.relayObject(actor, sessionId, mapId, cmd),
+                () -> objectCommands.moveObject(actor, sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/object/update")
-    public void updateObject(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload UpdateObjectCommand cmd, Principal principal) {
-        objectCommands.updateObject(Principals.from(principal), sessionId, mapId, cmd)
+    public void updateObject(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                             @Payload UpdateObjectCommand cmd, ParticipantPrincipal actor) {
+        objectCommands.updateObject(actor, sessionId, mapId, cmd)
                 .forEach(publisher.to(sessionId));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/object/duplicate")
-    public void duplicateObject(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload DuplicateObjectCommand cmd, Principal principal) {
-        objectCommands.duplicateObject(Principals.from(principal), sessionId, mapId, cmd)
+    public void duplicateObject(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                                @Payload DuplicateObjectCommand cmd, ParticipantPrincipal actor) {
+        objectCommands.duplicateObject(actor, sessionId, mapId, cmd)
                 .forEach(publisher.to(sessionId));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/object/reorder")
-    public void reorderObjects(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload ReorderObjectsCommand cmd, Principal principal) {
-        objectCommands.reorderObjects(Principals.from(principal), sessionId, mapId, cmd)
+    public void reorderObjects(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                               @Payload ReorderObjectsCommand cmd, ParticipantPrincipal actor) {
+        objectCommands.reorderObjects(actor, sessionId, mapId, cmd)
                 .forEach(publisher.to(sessionId));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/object/remove")
-    public void removeObject(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload RemoveObjectCommand cmd, Principal principal) {
-        objectCommands.removeObject(Principals.from(principal), sessionId, mapId, cmd)
+    public void removeObject(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                             @Payload RemoveObjectCommand cmd, ParticipantPrincipal actor) {
+        objectCommands.removeObject(actor, sessionId, mapId, cmd)
                 .forEach(publisher.to(sessionId));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/floor/add")
-    public void addFloor(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload FloorCommand cmd, Principal principal) {
-        publisher.publish(sessionId, floorCommands.addFloor(Principals.from(principal), sessionId, mapId, cmd));
+    public void addFloor(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                         @Payload FloorCommand cmd, ParticipantPrincipal actor) {
+        publisher.publish(sessionId, floorCommands.addFloor(actor, sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/floor/update")
-    public void updateFloor(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload FloorCommand cmd, Principal principal) {
-        publisher.publish(sessionId, floorCommands.updateFloor(Principals.from(principal), sessionId, mapId, cmd));
+    public void updateFloor(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                            @Payload FloorCommand cmd, ParticipantPrincipal actor) {
+        publisher.publish(sessionId, floorCommands.updateFloor(actor, sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/floor/reorder")
-    public void reorderFloors(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload ReorderFloorsCommand cmd, Principal principal) {
-        floorCommands.reorderFloors(Principals.from(principal), sessionId, mapId, cmd)
+    public void reorderFloors(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                              @Payload ReorderFloorsCommand cmd, ParticipantPrincipal actor) {
+        floorCommands.reorderFloors(actor, sessionId, mapId, cmd)
                 .forEach(publisher.to(sessionId));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/floor/remove")
-    public void removeFloor(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload RemoveFloorCommand cmd, Principal principal) {
-        publisher.publish(sessionId, floorCommands.removeFloor(Principals.from(principal), sessionId, mapId, cmd));
+    public void removeFloor(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                            @Payload RemoveFloorCommand cmd, ParticipantPrincipal actor) {
+        publisher.publish(sessionId, floorCommands.removeFloor(actor, sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/wall/add")
-    public void addWall(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload AddWallCommand cmd, Principal principal) {
-        ParticipantPrincipal actor = Principals.from(principal);
+    public void addWall(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                        @Payload AddWallCommand cmd, ParticipantPrincipal actor) {
         publisher.publish(sessionId, wallCommands.addWall(actor, sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/wall/add-many")
-    public void addWalls(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload AddWallsCommand cmd,
-                         Principal principal) {
-        wallCommands.addWalls(Principals.from(principal), sessionId, mapId, cmd)
+    public void addWalls(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                         @Payload AddWallsCommand cmd, ParticipantPrincipal actor) {
+        wallCommands.addWalls(actor, sessionId, mapId, cmd)
                 .forEach(publisher.to(sessionId));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/wall/toggle")
-    public void toggleDoor(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload WallIdCommand cmd, Principal principal) {
-        ParticipantPrincipal actor = Principals.from(principal);
+    public void toggleDoor(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                           @Payload WallIdCommand cmd, ParticipantPrincipal actor) {
         publisher.publish(sessionId, wallCommands.toggleDoor(actor, sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/wall/reveal")
-    public void revealSecretDoor(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload WallIdCommand cmd,
-                                 Principal principal) {
-        ParticipantPrincipal actor = Principals.from(principal);
+    public void revealSecretDoor(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                                 @Payload WallIdCommand cmd, ParticipantPrincipal actor) {
         publisher.publish(sessionId, wallCommands.revealSecretDoor(actor, sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/wall/erase-piece")
     public void eraseWallPiece(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
-                               @Payload EraseWallPieceCommand cmd, Principal principal) {
-        wallCommands.eraseWallPiece(Principals.from(principal), sessionId, mapId, cmd)
+                               @Payload EraseWallPieceCommand cmd, ParticipantPrincipal actor) {
+        wallCommands.eraseWallPiece(actor, sessionId, mapId, cmd)
                 .forEach(publisher.to(sessionId));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/wall/erase-parts")
     public void eraseWallParts(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
-                               @Payload EraseWallPartsCommand cmd, Principal principal) {
-        wallCommands.eraseWallParts(Principals.from(principal), sessionId, mapId, cmd)
+                               @Payload EraseWallPartsCommand cmd, ParticipantPrincipal actor) {
+        wallCommands.eraseWallParts(actor, sessionId, mapId, cmd)
                 .forEach(publisher.to(sessionId));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/wall/remove")
-    public void removeWall(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload WallIdCommand cmd, Principal principal) {
-        ParticipantPrincipal actor = Principals.from(principal);
+    public void removeWall(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                           @Payload WallIdCommand cmd, ParticipantPrincipal actor) {
         publisher.publish(sessionId, wallCommands.removeWall(actor, sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/stroke/add")
-    public void addStroke(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload AddStrokeCommand cmd, Principal principal) {
-        ParticipantPrincipal actor = Principals.from(principal);
+    public void addStroke(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                          @Payload AddStrokeCommand cmd, ParticipantPrincipal actor) {
         publisher.publish(sessionId, drawingCommands.addStroke(actor, sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/stroke/erase")
-    public void eraseStroke(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload EraseStrokeCommand cmd,
-                            Principal principal) {
-        ParticipantPrincipal actor = Principals.from(principal);
+    public void eraseStroke(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                            @Payload EraseStrokeCommand cmd, ParticipantPrincipal actor) {
         publisher.publish(sessionId, drawingCommands.eraseStroke(actor, sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/stroke/erase-along")
     public void eraseAlong(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
-                           @Payload EraseAlongCommand cmd, Principal principal) {
-        drawingCommands.eraseAlong(Principals.from(principal), sessionId, mapId, cmd)
+                           @Payload EraseAlongCommand cmd, ParticipantPrincipal actor) {
+        drawingCommands.eraseAlong(actor, sessionId, mapId, cmd)
                 .forEach(publisher.to(sessionId));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/stroke/clear")
     public void clearStrokes(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
-                             @Payload(required = false) UndoIdCommand cmd, Principal principal) {
-        ParticipantPrincipal actor = Principals.from(principal);
+                             @Payload(required = false) UndoIdCommand cmd, ParticipantPrincipal actor) {
         BoardEvent event = drawingCommands.clearStrokes(actor, sessionId, mapId, undoIdOf(cmd));
         publisher.publish(sessionId, event);
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/stroke/clear-players")
     public void clearPlayerStrokes(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
-                                   @Payload(required = false) UndoIdCommand cmd, Principal principal) {
-        ParticipantPrincipal actor = Principals.from(principal);
+                                   @Payload(required = false) UndoIdCommand cmd, ParticipantPrincipal actor) {
         publisher.publish(sessionId, drawingCommands.clearPlayerStrokes(actor, sessionId, mapId, undoIdOf(cmd)));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/stroke/clear-mine")
     public void clearMyStrokes(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
-                               @Payload(required = false) UndoIdCommand cmd, Principal principal) {
-        ParticipantPrincipal actor = Principals.from(principal);
+                               @Payload(required = false) UndoIdCommand cmd, ParticipantPrincipal actor) {
         drawingCommands.clearMyStrokes(actor, sessionId, mapId, undoIdOf(cmd))
                 .forEach(publisher.to(sessionId));
     }
 
     /** Puts back what the sender deleted with an undo id; see {@link UndoService#restore}. */
     @MessageMapping("/session/{sessionId}/undo/restore")
-    public void restore(@DestinationVariable UUID sessionId, @Payload RestoreCommand cmd, Principal principal) {
-        undoService.restore(Principals.from(principal), sessionId, cmd).forEach(publisher.to(sessionId));
+    public void restore(@DestinationVariable UUID sessionId, @Payload RestoreCommand cmd, ParticipantPrincipal actor) {
+        undoService.restore(actor, sessionId, cmd).forEach(publisher.to(sessionId));
     }
 
     private static UUID undoIdOf(UndoIdCommand cmd) {
@@ -440,138 +457,139 @@ public class BoardMessageController {
     // ---- maps ----
 
     @MessageMapping("/session/{sessionId}/maps/add")
-    public void addMap(@DestinationVariable UUID sessionId, @Payload AddMapCommand cmd, Principal principal) {
-        publisher.publish(sessionId, maps.addMap(Principals.from(principal), sessionId, cmd));
+    public void addMap(@DestinationVariable UUID sessionId, @Payload AddMapCommand cmd, ParticipantPrincipal actor) {
+        publisher.publish(sessionId, maps.addMap(actor, sessionId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/maps/reorder")
-    public void reorderMaps(@DestinationVariable UUID sessionId, @Payload ReorderMapsCommand cmd, Principal principal) {
-        maps.reorderMaps(Principals.from(principal), sessionId, cmd)
+    public void reorderMaps(@DestinationVariable UUID sessionId, @Payload ReorderMapsCommand cmd,
+                            ParticipantPrincipal actor) {
+        maps.reorderMaps(actor, sessionId, cmd)
                 .forEach(publisher.to(sessionId));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/rename")
     public void renameMap(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
-                          @Payload RenameMapCommand cmd, Principal principal) {
-        publisher.publish(sessionId, maps.renameMap(Principals.from(principal), sessionId, mapId, cmd));
+                          @Payload RenameMapCommand cmd, ParticipantPrincipal actor) {
+        publisher.publish(sessionId, maps.renameMap(actor, sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/reveal")
     public void revealMap(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
-                          @Payload RevealMapCommand cmd, Principal principal) {
-        publisher.publish(sessionId, maps.setRevealed(Principals.from(principal), sessionId, mapId, cmd));
+                          @Payload RevealMapCommand cmd, ParticipantPrincipal actor) {
+        publisher.publish(sessionId, maps.setRevealed(actor, sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/grid")
     public void setGrid(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
-                        @Payload GridCommand cmd, Principal principal) {
-        publisher.publish(sessionId, maps.setGridVisible(Principals.from(principal), sessionId, mapId, cmd));
+                        @Payload GridCommand cmd, ParticipantPrincipal actor) {
+        publisher.publish(sessionId, maps.setGridVisible(actor, sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/grid-color")
     public void setGridColor(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
-                             @Payload GridColorCommand cmd, Principal principal) {
-        publisher.publish(sessionId, maps.setGridColor(Principals.from(principal), sessionId, mapId, cmd));
+                             @Payload GridColorCommand cmd, ParticipantPrincipal actor) {
+        publisher.publish(sessionId, maps.setGridColor(actor, sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/background-color")
     public void setBackgroundColor(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
-                                   @Payload BackgroundColorCommand cmd, Principal principal) {
-        publisher.publish(sessionId, maps.setBackgroundColor(Principals.from(principal), sessionId, mapId, cmd));
+                                   @Payload BackgroundColorCommand cmd, ParticipantPrincipal actor) {
+        publisher.publish(sessionId, maps.setBackgroundColor(actor, sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/default-vision")
     public void setDefaultVision(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
-                                 @Payload DefaultVisionCommand cmd, Principal principal) {
-        publisher.publish(sessionId, maps.setDefaultVision(Principals.from(principal), sessionId, mapId, cmd));
+                                 @Payload DefaultVisionCommand cmd, ParticipantPrincipal actor) {
+        publisher.publish(sessionId, maps.setDefaultVision(actor, sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/placement-areas")
     public void setPlacementAreas(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
-                                  @Payload PlacementAreasCommand cmd, Principal principal) {
-        publisher.publish(sessionId, maps.setPlacementAreas(Principals.from(principal), sessionId, mapId, cmd));
+                                  @Payload PlacementAreasCommand cmd, ParticipantPrincipal actor) {
+        publisher.publish(sessionId, maps.setPlacementAreas(actor, sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/turns")
     public void setTurnsEnabled(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
-                                @Payload TurnsCommand cmd, Principal principal) {
-        turnTracker.setTurnsEnabled(Principals.from(principal), sessionId, mapId, cmd)
+                                @Payload TurnsCommand cmd, ParticipantPrincipal actor) {
+        turnTracker.setTurnsEnabled(actor, sessionId, mapId, cmd)
                 .forEach(publisher.to(sessionId));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/turn/next")
-    public void nextTurn(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, Principal principal) {
-        turnTracker.nextTurn(Principals.from(principal), sessionId, mapId)
+    public void nextTurn(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                         ParticipantPrincipal actor) {
+        turnTracker.nextTurn(actor, sessionId, mapId)
                 .forEach(publisher.to(sessionId));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/turn/set")
     public void setTurn(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
-                        @Payload SetTurnCommand cmd, Principal principal) {
-        publisher.publish(sessionId, turnTracker.setTurn(Principals.from(principal), sessionId, mapId, cmd));
+                        @Payload SetTurnCommand cmd, ParticipantPrincipal actor) {
+        publisher.publish(sessionId, turnTracker.setTurn(actor, sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/token/acted")
     public void setActed(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
-                         @Payload SetActedCommand cmd, Principal principal) {
-        publisher.publish(sessionId, turnTracker.setActed(Principals.from(principal), sessionId, mapId, cmd));
+                         @Payload SetActedCommand cmd, ParticipantPrincipal actor) {
+        publisher.publish(sessionId, turnTracker.setActed(actor, sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/states")
     public void setStatesEnabled(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
-                                 @Payload StatesCommand cmd, Principal principal) {
-        turnTracker.setStatesEnabled(Principals.from(principal), sessionId, mapId, cmd)
+                                 @Payload StatesCommand cmd, ParticipantPrincipal actor) {
+        turnTracker.setStatesEnabled(actor, sessionId, mapId, cmd)
                 .forEach(publisher.to(sessionId));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/token/state")
     public void setTokenState(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
-                              @Payload SetTokenStateCommand cmd, Principal principal) {
-        publisher.publish(sessionId, turnTracker.setTokenState(Principals.from(principal), sessionId, mapId, cmd));
+                              @Payload SetTokenStateCommand cmd, ParticipantPrincipal actor) {
+        publisher.publish(sessionId, turnTracker.setTokenState(actor, sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/image-scale")
     public void setImageScale(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
-                              @Payload ImageScaleCommand cmd, Principal principal) {
-        publisher.publish(sessionId, maps.setImageScale(Principals.from(principal), sessionId, mapId, cmd));
+                              @Payload ImageScaleCommand cmd, ParticipantPrincipal actor) {
+        publisher.publish(sessionId, maps.setImageScale(actor, sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/image-offset")
     public void setImageOffset(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
-                               @Payload ImageOffsetCommand cmd, Principal principal) {
-        publisher.publish(sessionId, maps.setImageOffset(Principals.from(principal), sessionId, mapId, cmd));
+                               @Payload ImageOffsetCommand cmd, ParticipantPrincipal actor) {
+        publisher.publish(sessionId, maps.setImageOffset(actor, sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/grid-opacity")
     public void setGridOpacity(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
-                               @Payload GridOpacityCommand cmd, Principal principal) {
-        publisher.publish(sessionId, maps.setGridOpacity(Principals.from(principal), sessionId, mapId, cmd));
+                               @Payload GridOpacityCommand cmd, ParticipantPrincipal actor) {
+        publisher.publish(sessionId, maps.setGridOpacity(actor, sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/size")
     public void resizeMap(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
-                          @Payload ResizeMapCommand cmd, Principal principal) {
-        publisher.publish(sessionId, maps.resizeMap(Principals.from(principal), sessionId, mapId, cmd));
+                          @Payload ResizeMapCommand cmd, ParticipantPrincipal actor) {
+        publisher.publish(sessionId, maps.resizeMap(actor, sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/fog-settings")
     public void updateFogSettings(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
-                                  @Payload FogSettings cmd, Principal principal) {
-        publisher.publish(sessionId, maps.updateFogSettings(Principals.from(principal), sessionId, mapId, cmd));
+                                  @Payload FogSettings cmd, ParticipantPrincipal actor) {
+        publisher.publish(sessionId, maps.updateFogSettings(actor, sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/remove")
     public void removeMap(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
-                          Principal principal) {
-        publisher.publish(sessionId, maps.removeMap(Principals.from(principal), sessionId, mapId));
+                          ParticipantPrincipal actor) {
+        publisher.publish(sessionId, maps.removeMap(actor, sessionId, mapId));
     }
 
     // ---- presence ----
 
     /** A client's heartbeat. Keeps the sender counted as present; the first ping announces them as connected. */
     @MessageMapping("/session/{sessionId}/ping")
-    public void ping(@DestinationVariable UUID sessionId, Principal principal) {
-        ParticipantPrincipal actor = Principals.from(principal);
+    public void ping(@DestinationVariable UUID sessionId, ParticipantPrincipal actor) {
         if (actor.sessionId().equals(sessionId)) {
             presence.ping(sessionId, actor.participantId());
         }
@@ -583,8 +601,7 @@ public class BoardMessageController {
      */
     @MessageMapping("/session/{sessionId}/participant/{participantId}/remove")
     public void removeParticipant(@DestinationVariable UUID sessionId, @DestinationVariable UUID participantId,
-                                  Principal principal) {
-        ParticipantPrincipal actor = Principals.from(principal);
+                                  ParticipantPrincipal actor) {
         List<BoardEvent> events = members.removeParticipant(actor, sessionId, participantId);
         try {
             events.forEach(publisher.to(sessionId));
@@ -600,8 +617,7 @@ public class BoardMessageController {
      */
     @MessageMapping("/session/{sessionId}/participant/{participantId}/role")
     public void setRole(@DestinationVariable UUID sessionId, @DestinationVariable UUID participantId,
-                        @Payload SetRoleCommand cmd, Principal principal) {
-        ParticipantPrincipal actor = Principals.from(principal);
+                        @Payload SetRoleCommand cmd, ParticipantPrincipal actor) {
         BoardEvent changed = members.setRole(actor, sessionId, participantId, cmd.role());
         try {
             publisher.publish(sessionId, changed);
@@ -614,8 +630,7 @@ public class BoardMessageController {
     /** Owner: gives the campaign to another GM who is signed in. */
     @MessageMapping("/session/{sessionId}/participant/{participantId}/owner")
     public void transferOwnership(@DestinationVariable UUID sessionId, @DestinationVariable UUID participantId,
-                                  Principal principal) {
-        ParticipantPrincipal actor = Principals.from(principal);
+                                  ParticipantPrincipal actor) {
         members.transferOwnership(actor, sessionId, participantId)
                 .forEach(publisher.to(sessionId));
     }
@@ -629,8 +644,7 @@ public class BoardMessageController {
      */
     @MessageMapping("/session/{sessionId}/map/{mapId}/ping")
     public void ping(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload PingCommand cmd,
-                     Principal principal) {
-        ParticipantPrincipal actor = Principals.from(principal);
+                     ParticipantPrincipal actor) {
         BoardEvent event = drawingCommands.ping(actor, sessionId, mapId, cmd);
         if (throttles.ping(actor.participantId())) {
             publisher.publish(sessionId, event);
@@ -644,8 +658,7 @@ public class BoardMessageController {
      * closer together than {@link CommandThrottles#ROLL_INTERVAL_MS} are refused.
      */
     @MessageMapping("/session/{sessionId}/roll")
-    public void roll(@DestinationVariable UUID sessionId, @Payload RollCommand cmd, Principal principal) {
-        ParticipantPrincipal actor = Principals.from(principal);
+    public void roll(@DestinationVariable UUID sessionId, @Payload RollCommand cmd, ParticipantPrincipal actor) {
         throttles.roll(actor.participantId());
         publisher.publishRoll(sessionId, BoardEvent.rolled(dice.roll(actor, sessionId, cmd)));
     }
@@ -654,14 +667,14 @@ public class BoardMessageController {
 
     /** A player asks where the game master is looking (see {@link GmViewRequests#request}). */
     @MessageMapping("/session/{sessionId}/gm-view/request")
-    public void requestGmView(@DestinationVariable UUID sessionId, Principal principal) {
-        gmView.request(Principals.from(principal), sessionId);
+    public void requestGmView(@DestinationVariable UUID sessionId, ParticipantPrincipal actor) {
+        gmView.request(actor, sessionId);
     }
 
     /** The game master shares their view with those who asked (see {@link GmViewRequests#share}). */
     @MessageMapping("/session/{sessionId}/gm-view/publish")
-    public void publishGmView(@DestinationVariable UUID sessionId, @Payload GmView cmd, Principal principal) {
-        gmView.share(Principals.from(principal), sessionId, cmd);
+    public void publishGmView(@DestinationVariable UUID sessionId, @Payload GmView cmd, ParticipantPrincipal actor) {
+        gmView.share(actor, sessionId, cmd);
     }
 
     // Errors go only to the tab (WebSocket session) that sent the command, not to every tab of the participant.

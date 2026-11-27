@@ -44,7 +44,7 @@ public class Authorization {
     }
 
     /** Whether the caller may create (or import) campaigns: anyone without the gate, else an approved user. */
-    public boolean host(Principal principal) {
+    private boolean host(Principal principal) {
         return !auth.requireSignIn() || has(principal, RrpgAuthProperties.HOST_ROLE);
     }
 

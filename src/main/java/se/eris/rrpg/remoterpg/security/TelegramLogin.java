@@ -82,8 +82,7 @@ public class TelegramLogin {
         byte[] bytes = new byte[32];
         random.nextBytes(bytes);
         String nonce = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
-        // A plain string, so a stored session never depends on a class of ours
-        session.setAttribute(STARTED, nonce + " " + clock.instant().getEpochSecond());
+        OneTimeValues.keep(session, STARTED, nonce, clock);
         return nonce;
     }
 
@@ -93,17 +92,12 @@ public class TelegramLogin {
      * @throws IllegalArgumentException when no sign-in was started there, the nonce is not its own, or it is too old
      */
     public void requireStarted(HttpSession session, String nonce) {
-        Object started = session == null ? null : session.getAttribute(STARTED);
-        if (session != null) {
-            session.removeAttribute(STARTED);
-        }
-        String[] parts = started instanceof String text ? text.split(" ") : new String[0];
-        if (parts.length != 2 || nonce == null || !MessageDigest.isEqual(
-                parts[0].getBytes(StandardCharsets.US_ASCII), nonce.getBytes(StandardCharsets.US_ASCII))) {
+        OneTimeValues.Kept started = OneTimeValues.take(session, STARTED).orElse(null);
+        if (started == null || nonce == null || !MessageDigest.isEqual(
+                started.value().getBytes(StandardCharsets.US_ASCII), nonce.getBytes(StandardCharsets.US_ASCII))) {
             throw new IllegalArgumentException("This sign-in with Telegram was not started here; start it again");
         }
-        Instant startedAt = Instant.ofEpochSecond(Long.parseLong(parts[1]));
-        if (startedAt.isBefore(clock.instant().minus(START_MAX_AGE))) {
+        if (started.olderThan(START_MAX_AGE, clock)) {
             throw new IllegalArgumentException("The sign-in with Telegram took too long; start it again");
         }
     }

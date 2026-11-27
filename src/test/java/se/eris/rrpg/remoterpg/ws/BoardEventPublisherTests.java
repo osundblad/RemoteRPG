@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg.ws;
 
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.CharacterSheetDto;
@@ -9,18 +10,23 @@ import se.eris.rrpg.remoterpg.service.CampaignMembers.CampaignEvent;
 import se.eris.rrpg.remoterpg.service.CharacterSheets;
 import se.eris.rrpg.remoterpg.service.DragSnapshots;
 import se.eris.rrpg.remoterpg.service.FogService;
+import se.eris.rrpg.remoterpg.service.RulesUpdate;
 
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
-/** Events of several campaigns at once go each to its own campaign; a sheet only to those who may see it. */
+/**
+ * Events of several campaigns at once go each to its own campaign; a sheet only to those who may see it; a change of
+ * the rules before what follows from it.
+ */
 class BoardEventPublisherTests {
 
     private final SimpMessagingTemplate template = mock(SimpMessagingTemplate.class);
@@ -69,6 +75,37 @@ class BoardEventPublisherTests {
         verify(template).convertAndSendToUser(bob.toString(), "/queue/sheet", playerSheet);
         verify(template).convertAndSend(BoardEventPublisher.gmTopic(campaign), wounds);
         verify(template).convertAndSend(BoardEventPublisher.playersTopic(campaign), wounds);
+        verifyNoMoreInteractions(template);
+    }
+
+    /** The rules, then the layout, so a client has both before the sheets that use them; the wounds last. */
+    @Test
+    void aChangeOfTheRulesGoesOutBeforeTheLayout_theSheetsAndTheWounds() {
+        UUID campaign = UUID.randomUUID();
+        BoardEvent rules = BoardEvent.skillsChanged(List.of(), true);
+        BoardEvent layout = BoardEvent.sheetLayoutChanged(null, null);
+        BoardEvent sheet = BoardEvent.sheetChanged(mock(CharacterSheetDto.class));
+        BoardEvent wounds = BoardEvent.tokenUpdated(UUID.randomUUID(), mock(TokenDto.class));
+
+        publisher.publishRules(campaign, new RulesUpdate(rules, layout,
+                List.of(new CharacterSheets.Change(campaign, sheet, sheet, Set.of(), List.of())), List.of(wounds)));
+
+        InOrder order = inOrder(template);
+        order.verify(template).convertAndSend(BoardEventPublisher.gmTopic(campaign), rules);
+        order.verify(template).convertAndSend(BoardEventPublisher.gmTopic(campaign), layout);
+        order.verify(template).convertAndSend(BoardEventPublisher.gmTopic(campaign), sheet);
+        order.verify(template).convertAndSend(BoardEventPublisher.gmTopic(campaign), wounds);
+        verifyNoMoreInteractions(template); // the players' filter lets nothing through here
+    }
+
+    @Test
+    void aChangeOfTheRulesWithoutALayoutSendsNone() {
+        UUID campaign = UUID.randomUUID();
+        BoardEvent rules = BoardEvent.skillsChanged(List.of(), false);
+
+        publisher.publishRules(campaign, RulesUpdate.withWounds(rules, List.of(), List.of()));
+
+        verify(template).convertAndSend(BoardEventPublisher.gmTopic(campaign), rules);
         verifyNoMoreInteractions(template);
     }
 }

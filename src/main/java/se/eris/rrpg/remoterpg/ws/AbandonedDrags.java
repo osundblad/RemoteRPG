@@ -14,8 +14,8 @@ import se.eris.rrpg.remoterpg.store.CampaignOrder;
  * only the final move stores a position, so they would keep showing it where the server never put it (until they
  * reload). Such a drag is ended, and everybody sent where the item is stored, as a finished move is sent, when the
  * connection that dragged closes, and when the drag has sent nothing for {@link #IDLE_MS} (far longer than anybody
- * holds a drag still). It is done in the campaign's turn (see {@link CampaignOrder}), as a command is; the sweep runs on
- * the one thread every {@code @Scheduled} task shares, so it does not wait for a turn another holds (a long import,
+ * holds a drag still). It is done in the campaign's turn (see {@link CampaignOrder}), as a command is; the sweep runs
+ * on the one thread every {@code @Scheduled} task shares, so it does not wait for a turn another holds (a long import,
  * say) but leaves that campaign's drags for its next round.
  */
 @Slf4j

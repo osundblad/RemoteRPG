@@ -65,8 +65,8 @@ public class UnfinishedDrags {
     }
 
     /**
-     * Ends the drag, as one of {@link #from} or {@link #idleFor} found it, unless it went on meanwhile (another position
-     * or its final move came): whether it was ended, and is to be put right.
+     * Ends the drag, as one of {@link #from} or {@link #idleFor} found it, unless it went on meanwhile (another
+     * position or its final move came): whether it was ended, and is to be put right.
      */
     public boolean end(Drag drag) {
         return drags.remove(new Key(drag.participantId(), drag.itemId()), drag);

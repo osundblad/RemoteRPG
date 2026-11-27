@@ -1,6 +1,5 @@
 package se.eris.rrpg.remoterpg.web;
 
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import org.springframework.http.MediaType;
@@ -31,9 +30,8 @@ import se.eris.rrpg.remoterpg.dto.GeneratorVariableDto;
 import se.eris.rrpg.remoterpg.dto.SampleSetDto;
 import se.eris.rrpg.remoterpg.dto.SampleSetRequest;
 import se.eris.rrpg.remoterpg.generator.TableJson;
-import se.eris.rrpg.remoterpg.security.GeneratorOwner;
+import se.eris.rrpg.remoterpg.security.GeneratorUser;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
-import se.eris.rrpg.remoterpg.security.Principals;
 import se.eris.rrpg.remoterpg.service.CharacterSheets;
 import se.eris.rrpg.remoterpg.service.GeneratorService;
 import se.eris.rrpg.remoterpg.service.SampleTables;
@@ -41,7 +39,6 @@ import se.eris.rrpg.remoterpg.service.Zips;
 import se.eris.rrpg.remoterpg.ws.BoardEventPublisher;
 
 import java.io.IOException;
-import java.security.Principal;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -54,16 +51,14 @@ import java.util.UUID;
 public class GeneratorController {
 
     private final GeneratorService generator;
-    private final GeneratorOwner owners;
     private final CharacterSheets characterSheets;
     private final BoardEventPublisher publisher;
     private final SampleTables samples;
 
-    public GeneratorController(GeneratorService generator, GeneratorOwner owners, CharacterSheets characterSheets,
+    public GeneratorController(GeneratorService generator, CharacterSheets characterSheets,
                                BoardEventPublisher publisher, SampleTables samples) {
         this.samples = samples;
         this.generator = generator;
-        this.owners = owners;
         this.characterSheets = characterSheets;
         this.publisher = publisher;
     }
@@ -77,44 +72,41 @@ public class GeneratorController {
     }
 
     @GetMapping("/projects")
-    public GeneratorProjectsDto myProjects(Principal principal, HttpServletRequest request) {
-        return generator.myProjects(Principals.from(principal), owners.of(request));
+    public GeneratorProjectsDto myProjects(GeneratorUser user) {
+        return generator.myProjects(user.actor(), user.owner());
     }
 
     @GetMapping("/projects/public")
-    public List<GeneratorProjectDto> searchPublic(@RequestParam(defaultValue = "") String q, Principal principal,
-                                                  HttpServletRequest request) {
-        return generator.searchPublic(Principals.from(principal), owners.of(request), q);
+    public List<GeneratorProjectDto> searchPublic(@RequestParam(defaultValue = "") String q, GeneratorUser user) {
+        return generator.searchPublic(user.actor(), user.owner(), q);
     }
 
     @PostMapping("/projects")
-    public GeneratorProjectDto create(@Valid @RequestBody GeneratorProjectRequest body, Principal principal,
-                                      HttpServletRequest request) {
-        return generator.create(Principals.from(principal), owners.of(request), body);
+    public GeneratorProjectDto create(@Valid @RequestBody GeneratorProjectRequest body, GeneratorUser user) {
+        return generator.create(user.actor(), user.owner(), body);
     }
 
     @GetMapping("/projects/{projectId}")
-    public GeneratorProjectDto project(@PathVariable UUID projectId, Principal principal,
-                                       HttpServletRequest request) {
-        return generator.project(Principals.from(principal), owners.of(request), projectId);
+    public GeneratorProjectDto project(@PathVariable UUID projectId, GeneratorUser user) {
+        return generator.project(user.actor(), user.owner(), projectId);
     }
 
     @PutMapping("/projects/{projectId}")
     public GeneratorProjectDto update(@PathVariable UUID projectId, @Valid @RequestBody GeneratorProjectRequest body,
-                                      Principal principal, HttpServletRequest request) {
-        return generator.update(Principals.from(principal), owners.of(request), projectId, body);
+                                      GeneratorUser user) {
+        return generator.update(user.actor(), user.owner(), projectId, body);
     }
 
     @DeleteMapping("/projects/{projectId}")
-    public void delete(@PathVariable UUID projectId, Principal principal, HttpServletRequest request) {
-        generator.delete(Principals.from(principal), owners.of(request), projectId);
+    public void delete(@PathVariable UUID projectId, GeneratorUser user) {
+        generator.delete(user.actor(), user.owner(), projectId);
         tablesChanged(projectId); // the derived values that rolled on its tables say it is gone
     }
 
     /** The sample tables that come with the app, a set per system, for starting a project from. */
     @GetMapping("/samples")
-    public List<SampleSetDto> samples(Principal principal) {
-        return samples.list(Principals.from(principal));
+    public List<SampleSetDto> samples(ParticipantPrincipal actor) {
+        return samples.list(actor);
     }
 
     /**
@@ -123,97 +115,87 @@ public class GeneratorController {
      */
     @PostMapping("/projects/{projectId}/samples")
     public GeneratorUploadResult addSamples(@PathVariable UUID projectId, @Valid @RequestBody SampleSetRequest body,
-                                            Principal principal, HttpServletRequest request) {
-        GeneratorUploadResult result = generator.upload(Principals.from(principal), owners.of(request), projectId,
+                                            GeneratorUser user) {
+        GeneratorUploadResult result = generator.upload(user.actor(), user.owner(), projectId,
                 samples.files(body.name()), false);
         tablesChanged(projectId);
         return result;
     }
 
     @GetMapping("/projects/{projectId}/tables")
-    public List<GeneratorTableSummaryDto> tables(@PathVariable UUID projectId, Principal principal,
-                                                 HttpServletRequest request) {
-        return generator.tables(Principals.from(principal), owners.of(request), projectId);
+    public List<GeneratorTableSummaryDto> tables(@PathVariable UUID projectId, GeneratorUser user) {
+        return generator.tables(user.actor(), user.owner(), projectId);
     }
 
     @PostMapping("/projects/{projectId}/tables")
     public GeneratorTableDto createTable(@PathVariable UUID projectId,
-                                         @Valid @RequestBody CreateGeneratorTableRequest body,
-                                         Principal principal, HttpServletRequest request) {
-        return generator.createTable(Principals.from(principal), owners.of(request), projectId, body.name());
+                                         @Valid @RequestBody CreateGeneratorTableRequest body, GeneratorUser user) {
+        return generator.createTable(user.actor(), user.owner(), projectId, body.name());
     }
 
     @GetMapping("/projects/{projectId}/tables/{name}")
-    public GeneratorTableDto table(@PathVariable UUID projectId, @PathVariable String name, Principal principal,
-                                   HttpServletRequest request) {
-        return generator.table(Principals.from(principal), owners.of(request), projectId, name);
+    public GeneratorTableDto table(@PathVariable UUID projectId, @PathVariable String name, GeneratorUser user) {
+        return generator.table(user.actor(), user.owner(), projectId, name);
     }
 
     /** The variables a roll of the table reads, to be given with it. */
     @GetMapping("/projects/{projectId}/tables/{name}/variables")
     public List<GeneratorVariableDto> tableVariables(@PathVariable UUID projectId, @PathVariable String name,
-                                                     Principal principal, HttpServletRequest request) {
-        return generator.tableVariables(Principals.from(principal), owners.of(request), projectId, name);
+                                                     GeneratorUser user) {
+        return generator.tableVariables(user.actor(), user.owner(), projectId, name);
     }
 
     @PutMapping("/projects/{projectId}/tables/{name}")
     public GeneratorTableDto saveTable(@PathVariable UUID projectId, @PathVariable String name,
-                                       @RequestBody TableJson body, Principal principal,
-                                       HttpServletRequest request) {
-        GeneratorTableDto saved = generator.saveTable(Principals.from(principal), owners.of(request), projectId, name,
-                body);
+                                       @RequestBody TableJson body, GeneratorUser user) {
+        GeneratorTableDto saved = generator.saveTable(user.actor(), user.owner(), projectId, name, body);
         tablesChanged(projectId);
         return saved;
     }
 
     @DeleteMapping("/projects/{projectId}/tables/{name}")
-    public void deleteTable(@PathVariable UUID projectId, @PathVariable String name, Principal principal,
-                            HttpServletRequest request) {
-        generator.deleteTable(Principals.from(principal), owners.of(request), projectId, name);
+    public void deleteTable(@PathVariable UUID projectId, @PathVariable String name, GeneratorUser user) {
+        generator.deleteTable(user.actor(), user.owner(), projectId, name);
         tablesChanged(projectId);
     }
 
     @GetMapping("/projects/{projectId}/forms")
-    public List<GeneratorFormSummaryDto> forms(@PathVariable UUID projectId, Principal principal,
-                                               HttpServletRequest request) {
-        return generator.forms(Principals.from(principal), owners.of(request), projectId);
+    public List<GeneratorFormSummaryDto> forms(@PathVariable UUID projectId, GeneratorUser user) {
+        return generator.forms(user.actor(), user.owner(), projectId);
     }
 
     @PostMapping("/projects/{projectId}/forms")
     public GeneratorFormDto createForm(@PathVariable UUID projectId, @Valid @RequestBody GeneratorFormRequest body,
-                                       Principal principal, HttpServletRequest request) {
-        return generator.createForm(Principals.from(principal), owners.of(request), projectId, body);
+                                       GeneratorUser user) {
+        return generator.createForm(user.actor(), user.owner(), projectId, body);
     }
 
     @GetMapping("/projects/{projectId}/forms/{name}")
-    public GeneratorFormDto form(@PathVariable UUID projectId, @PathVariable String name, Principal principal,
-                                 HttpServletRequest request) {
-        return generator.form(Principals.from(principal), owners.of(request), projectId, name);
+    public GeneratorFormDto form(@PathVariable UUID projectId, @PathVariable String name, GeneratorUser user) {
+        return generator.form(user.actor(), user.owner(), projectId, name);
     }
 
     @PutMapping("/projects/{projectId}/forms/{name}")
     public GeneratorFormDto saveForm(@PathVariable UUID projectId, @PathVariable String name,
-                                     @Valid @RequestBody GeneratorFormRequest body, Principal principal,
-                                     HttpServletRequest request) {
-        return generator.saveForm(Principals.from(principal), owners.of(request), projectId, name, body);
+                                     @Valid @RequestBody GeneratorFormRequest body, GeneratorUser user) {
+        return generator.saveForm(user.actor(), user.owner(), projectId, name, body);
     }
 
     @DeleteMapping("/projects/{projectId}/forms/{name}")
-    public void deleteForm(@PathVariable UUID projectId, @PathVariable String name, Principal principal,
-                           HttpServletRequest request) {
-        generator.deleteForm(Principals.from(principal), owners.of(request), projectId, name);
+    public void deleteForm(@PathVariable UUID projectId, @PathVariable String name, GeneratorUser user) {
+        generator.deleteForm(user.actor(), user.owner(), projectId, name);
     }
 
     @PostMapping("/projects/{projectId}/forms/{name}/roll")
     public List<String> rollForm(@PathVariable UUID projectId, @PathVariable String name,
-                                 @RequestBody(required = false) GeneratorFormRollRequest body, Principal principal,
-                                 HttpServletRequest request) {
-        return generator.rollForm(Principals.from(principal), owners.of(request), projectId, name, body);
+                                 @RequestBody(required = false) GeneratorFormRollRequest body, GeneratorUser user) {
+        return generator.rollForm(user.actor(), user.owner(), projectId, name, body);
     }
 
     /**
      * Adds the uploaded table and form files. {@code tableFiles}, {@code formFiles} and {@code skipFiles} name the
-     * .json/.json5 files that an earlier upload returned as undecided, as the uploader chose; skipped ones are left out.
+     * .json/.json5 files that an earlier upload returned as undecided, as the uploader chose; skipped ones are left
+     * out.
      */
     @PostMapping(value = "/projects/{projectId}/tables/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public GeneratorUploadResult upload(@PathVariable UUID projectId, @RequestParam("files") List<MultipartFile> files,
@@ -221,15 +203,13 @@ public class GeneratorController {
                                         @RequestParam(required = false) List<String> tableFiles,
                                         @RequestParam(required = false) List<String> formFiles,
                                         @RequestParam(required = false) List<String> skipFiles,
-                                        Principal principal, HttpServletRequest request) throws IOException {
-        ParticipantPrincipal actor = Principals.from(principal);
-        String owner = owners.of(request);
+                                        GeneratorUser user) throws IOException {
         // Who may, and how large the files are, before anything is read into memory
         Map<String, Long> sizes = new LinkedHashMap<>();
         for (MultipartFile file : files) {
             sizes.merge(fileName(file), file.getSize(), Math::max);
         }
-        generator.requireUpload(actor, owner, projectId, sizes);
+        generator.requireUpload(user.actor(), user.owner(), projectId, sizes);
         Map<String, byte[]> contents = new LinkedHashMap<>();
         for (MultipartFile file : files) {
             contents.put(fileName(file), file.getBytes());
@@ -244,7 +224,8 @@ public class GeneratorController {
         if (skipFiles != null) {
             skipFiles.forEach(name -> kinds.put(name, GeneratorService.FileKind.SKIP));
         }
-        GeneratorUploadResult result = generator.upload(actor, owner, projectId, contents, replace, kinds);
+        GeneratorUploadResult result = generator.upload(user.actor(), user.owner(), projectId, contents, replace,
+                kinds);
         tablesChanged(projectId);
         return result;
     }
@@ -255,18 +236,16 @@ public class GeneratorController {
 
     /** Every table of the project as magic-item table files in a ZIP. */
     @GetMapping("/projects/{projectId}/download")
-    public void download(@PathVariable UUID projectId, Principal principal, HttpServletRequest request,
-                         HttpServletResponse response) throws IOException {
-        ParticipantPrincipal actor = Principals.from(principal);
-        String owner = owners.of(request);
-        String name = generator.projectName(actor, owner, projectId);
+    public void download(@PathVariable UUID projectId, GeneratorUser user, HttpServletResponse response)
+            throws IOException {
+        String name = generator.projectName(user.actor(), user.owner(), projectId);
         ZipDownloads.attach(response, Zips.fileName(name, "tables", ".tables.zip"));
-        generator.download(actor, owner, projectId, response.getOutputStream());
+        generator.download(user.actor(), user.owner(), projectId, response.getOutputStream());
     }
 
     @PostMapping("/projects/{projectId}/roll")
-    public List<GeneratorRollResultDto> roll(@PathVariable UUID projectId, @Valid @RequestBody GeneratorRollRequest body,
-                                             Principal principal, HttpServletRequest request) {
-        return generator.roll(Principals.from(principal), owners.of(request), projectId, body);
+    public List<GeneratorRollResultDto> roll(@PathVariable UUID projectId,
+                                             @Valid @RequestBody GeneratorRollRequest body, GeneratorUser user) {
+        return generator.roll(user.actor(), user.owner(), projectId, body);
     }
 }

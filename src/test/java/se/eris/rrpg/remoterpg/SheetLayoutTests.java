@@ -28,6 +28,7 @@ import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.CampaignSkills;
 import se.eris.rrpg.remoterpg.service.CampaignStats;
 import se.eris.rrpg.remoterpg.service.BoardSnapshots;
+import se.eris.rrpg.remoterpg.service.RulesUpdate;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.SheetLayoutStore;
 import se.eris.rrpg.remoterpg.service.SheetLayouts;
@@ -282,7 +283,7 @@ class SheetLayoutTests {
         CampaignSkillDto combat = list.getFirst();
         list.set(0, new CampaignSkillDto(combat.id(), "Fighting", true));
 
-        CampaignSkills.Update update = campaignSkills.update(gm, sessionId, new UpdateCampaignSkillsRequest(list));
+        RulesUpdate update = campaignSkills.update(gm, sessionId, new UpdateCampaignSkillsRequest(list));
 
         SheetLayoutNode moved = update.layout().sheetLayout().children().getFirst().children().get(1);
         assertThat(moved.id()).isEqualTo("cb");
@@ -352,7 +353,7 @@ class SheetLayoutTests {
 
         List<CampaignSkillDto> list = new ArrayList<>(snapshots.snapshot(gm, sessionId).skills());
         list.set(0, new CampaignSkillDto(list.getFirst().id(), "Fighting", true));
-        CampaignSkills.Update update = campaignSkills.update(gm, sessionId, new UpdateCampaignSkillsRequest(list));
+        RulesUpdate update = campaignSkills.update(gm, sessionId, new UpdateCampaignSkillsRequest(list));
         assertThat(update.layout().sheetPanelLayout().children().get(1).part()).isEqualTo("skills:Fighting");
         assertThat(update.layout().sheetLayout().children().getFirst().children().get(1).part())
                 .isEqualTo("skills:Fighting");

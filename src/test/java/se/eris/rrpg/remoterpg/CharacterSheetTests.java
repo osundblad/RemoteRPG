@@ -56,6 +56,7 @@ import se.eris.rrpg.remoterpg.service.SheetArchive;
 import se.eris.rrpg.remoterpg.service.HitLocations;
 import se.eris.rrpg.remoterpg.service.MapService;
 import se.eris.rrpg.remoterpg.service.BoardSnapshots;
+import se.eris.rrpg.remoterpg.service.RulesUpdate;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.ws.PlayerFilter;
 
@@ -412,7 +413,7 @@ class CharacterSheetTests {
             sheets.replace(gm, sessionId, orc, withFields(map("titel", "Hövding")));
             List<CampaignStatDto> stats = snapshots.snapshot(gm, sessionId).stats();
 
-            CampaignStats.Update update = campaignStats.updateWithSheets(gm, sessionId,
+            RulesUpdate update = campaignStats.updateWithSheets(gm, sessionId,
                     new UpdateCampaignStatsRequest(stats, null, null, null, List.of(number("titel"))), null);
 
             assertThat(sheets.get(gm, sessionId, orc).fields()).isEmpty();
@@ -878,7 +879,7 @@ class CharacterSheetTests {
         trackHitPoints(false, true);
         assertThat(token(orc).wounds()).extracting(WoundDto::name).containsExactly("Chest", "Head");
         // Saved as the GM's page saves it: with the sheets and the tokens' wounds that follow, to send them
-        HitLocations.Update update = hitLocations.updateWithSheets(gm, sessionId, new HitPointsDto(false, true, true,
+        RulesUpdate update = hitLocations.updateWithSheets(gm, sessionId, new HitPointsDto(false, true, true,
                 20, snapshots.snapshot(gm, sessionId).hitPoints().defaultTable().locations()));
         assertThat(token(orc).wounds()).isEmpty();
         // The sheets matched again carry their tokens' wounds; the wounds put on after that find nothing more to do

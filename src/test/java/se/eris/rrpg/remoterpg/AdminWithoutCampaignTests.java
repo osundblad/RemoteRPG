@@ -22,6 +22,7 @@ import se.eris.rrpg.remoterpg.domain.GameSession;
 import se.eris.rrpg.remoterpg.domain.Participant;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.security.Principals;
 import se.eris.rrpg.remoterpg.security.SessionLogin;
 import se.eris.rrpg.remoterpg.domain.SignInProvider;
 import se.eris.rrpg.remoterpg.domain.UserIdentity;
@@ -46,6 +47,7 @@ import java.security.Principal;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -132,7 +134,7 @@ class AdminWithoutCampaignTests {
         StoreProbe.forget(state, campaign.sessionId());
         StoreProbe.forget(state, unowned.sessionId());
 
-        List<AdminSessionDto> listed = admin.list(signedIn("GM_ALLOWED", "ADMIN"), browserOf(owner));
+        List<AdminSessionDto> listed = admin.list(signedIn("GM_ALLOWED", "ADMIN"), Optional.empty(), browserOf(owner));
 
         assertThat(listed).filteredOn(s -> s.id().equals(campaign.sessionId())).singleElement()
                 .extracting(AdminSessionDto::canOpen).as("the owner's").isEqualTo(true);
@@ -181,7 +183,7 @@ class AdminWithoutCampaignTests {
     void onlyAHostMayImportACampaign() {
         MockMultipartFile archive = new MockMultipartFile("file", "c.rrpg.zip", "application/zip", new byte[]{1});
 
-        assertThatThrownBy(() -> admin.importArchive(archive, signedIn(), browserOf(owner)))
+        assertThatThrownBy(() -> admin.importArchive(archive, signedIn(), Optional.empty(), browserOf(owner)))
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
     }
 
@@ -190,12 +192,13 @@ class AdminWithoutCampaignTests {
         Principal adminUser = signedIn("GM_ALLOWED", "ADMIN");
         MockHttpServletRequest browser = browserOf(approvedUser("admin"));
 
-        assertThat(admin.list(adminUser, browser)).filteredOn(s -> s.id().equals(campaign.sessionId()))
+        assertThat(admin.list(adminUser, Principals.find(adminUser), browser))
+                .filteredOn(s -> s.id().equals(campaign.sessionId()))
                 .singleElement().extracting(AdminSessionDto::canOpen).isEqualTo(false);
-        assertThat(admin.images(campaign.sessionId(), adminUser)).isEmpty();
-        assertThatThrownBy(() -> admin.enter(campaign.sessionId(), adminUser, browser))
+        assertThat(admin.images(campaign.sessionId(), adminUser, Principals.find(adminUser))).isEmpty();
+        assertThatThrownBy(() -> admin.enter(campaign.sessionId(), adminUser, Principals.find(adminUser), browser))
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
-        assertThatThrownBy(() -> admin.export(campaign.sessionId(), adminUser, browser,
+        assertThatThrownBy(() -> admin.export(campaign.sessionId(), adminUser, Principals.find(adminUser), browser,
                 new MockHttpServletResponse()))
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
 
@@ -208,11 +211,12 @@ class AdminWithoutCampaignTests {
         Principal superadmin = signedIn("GM_ALLOWED", "ADMIN", "SUPERADMIN");
         MockHttpServletRequest browser = browserOf(approvedUser("root"));
 
-        assertThat(admin.list(superadmin, browser)).filteredOn(s -> s.id().equals(campaign.sessionId()))
+        assertThat(admin.list(superadmin, Principals.find(superadmin), browser))
+                .filteredOn(s -> s.id().equals(campaign.sessionId()))
                 .singleElement().extracting(AdminSessionDto::canOpen).isEqualTo(true);
         String ownersName = sessions.me(new ParticipantPrincipal(campaign.participantId(), campaign.sessionId(),
                 Role.GM)).displayName();
-        assertThat(admin.enter(campaign.sessionId(), superadmin, browser).participantId())
+        assertThat(admin.enter(campaign.sessionId(), superadmin, Principals.find(superadmin), browser).participantId())
                 .isEqualTo(campaign.participantId());
         // The browser is in the campaign as its game master, and the owner keeps their name.
         assertThat(logins.selected(browser)).hasValueSatisfying(login -> {
@@ -222,13 +226,13 @@ class AdminWithoutCampaignTests {
         assertThat(sessions.me(new ParticipantPrincipal(campaign.participantId(), campaign.sessionId(), Role.GM))
                 .displayName()).isEqualTo(ownersName);
         MockHttpServletResponse exported = new MockHttpServletResponse();
-        admin.export(campaign.sessionId(), superadmin, browser, exported);
+        admin.export(campaign.sessionId(), superadmin, Principals.find(superadmin), browser, exported);
         assertThat(exported.getContentAsByteArray()).isNotEmpty();
 
         // An import names its GM by the superadmin's display name, as they are in no campaign.
         SessionInfo imported = admin.importArchive(
                 new MockMultipartFile("file", "c.rrpg.zip", "application/zip", exported.getContentAsByteArray()),
-                superadmin, browser);
+                superadmin, Principals.find(superadmin), browser);
         assertThat(imported.role().name()).isEqualTo("GM");
     }
 
@@ -240,7 +244,7 @@ class AdminWithoutCampaignTests {
     void anImportNamesItsGmByTheUsersDisplayName_notTheProviders() throws Exception {
         Principal approved = signedIn("GM_ALLOWED");
         MockHttpServletResponse exported = new MockHttpServletResponse();
-        admin.export(campaign.sessionId(), approved, browserOf(owner), exported);
+        admin.export(campaign.sessionId(), approved, Principals.find(approved), browserOf(owner), exported);
         String tag = UUID.randomUUID().toString().substring(0, 8);
         AppUser importer = new AppUser("importer-" + tag + "@example.com", "\u0410dministrator", "Kim " + tag);
         importer.setStatus(UserStatus.APPROVED);
@@ -249,7 +253,7 @@ class AdminWithoutCampaignTests {
 
         SessionInfo imported = admin.importArchive(
                 new MockMultipartFile("file", "c.rrpg.zip", "application/zip", exported.getContentAsByteArray()),
-                approved, browserOf(importer));
+                approved, Principals.find(approved), browserOf(importer));
 
         assertThat(sessions.me(new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM))
                 .displayName()).isEqualTo("Kim " + tag);
@@ -259,16 +263,16 @@ class AdminWithoutCampaignTests {
     void theOwnerSwitchesToAndDownloadsTheirOwn_anotherUserDoesNot() throws Exception {
         Principal approved = signedIn("GM_ALLOWED");
 
-        SessionInfo gm = admin.enter(campaign.sessionId(), approved, browserOf(owner));
+        SessionInfo gm = admin.enter(campaign.sessionId(), approved, Principals.find(approved), browserOf(owner));
         assertThat(gm.participantId()).isEqualTo(campaign.participantId());
         MockHttpServletResponse exported = new MockHttpServletResponse();
-        admin.export(campaign.sessionId(), approved, browserOf(owner), exported);
+        admin.export(campaign.sessionId(), approved, Principals.find(approved), browserOf(owner), exported);
         assertThat(exported.getContentAsByteArray()).isNotEmpty();
 
         MockHttpServletRequest someoneElse = browserOf(approvedUser("other"));
-        assertThatThrownBy(() -> admin.enter(campaign.sessionId(), approved, someoneElse))
+        assertThatThrownBy(() -> admin.enter(campaign.sessionId(), approved, Principals.find(approved), someoneElse))
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
-        assertThatThrownBy(() -> admin.export(campaign.sessionId(), approved, someoneElse,
+        assertThatThrownBy(() -> admin.export(campaign.sessionId(), approved, Principals.find(approved), someoneElse,
                 new MockHttpServletResponse()))
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
     }
@@ -277,9 +281,9 @@ class AdminWithoutCampaignTests {
     void withoutTheAdminRoleOrACampaignLoginTheListIsClosed() {
         Principal approved = signedIn("GM_ALLOWED");
 
-        assertThatThrownBy(() -> admin.list(approved, new MockHttpServletRequest()))
+        assertThatThrownBy(() -> admin.list(approved, Principals.find(approved), new MockHttpServletRequest()))
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.UNAUTHORIZED));
-        assertThatThrownBy(() -> admin.images(campaign.sessionId(), approved))
+        assertThatThrownBy(() -> admin.images(campaign.sessionId(), approved, Principals.find(approved)))
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
         assertThatThrownBy(() -> admin.delete(campaign.sessionId(), approved))
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
@@ -307,7 +311,7 @@ class AdminWithoutCampaignTests {
         assertThat(participants.findById(campaign.participantId()).orElseThrow().getRole()).isEqualTo(Role.GM);
 
         MockHttpServletRequest browser = browserOf(next);
-        SessionInfo entered = admin.enter(campaign.sessionId(), signedIn("GM_ALLOWED"), browser);
+        SessionInfo entered = admin.enter(campaign.sessionId(), signedIn("GM_ALLOWED"), Optional.empty(), browser);
 
         assertThat(entered.participantId()).isEqualTo(joined.getId()).isNotEqualTo(campaign.participantId());
         assertThat(loggedInAs(browser).getUserId()).isEqualTo(next.getId());
@@ -335,7 +339,7 @@ class AdminWithoutCampaignTests {
         campaigns.save(stored);
 
         MockHttpServletRequest browser = browserOf(given);
-        SessionInfo entered = admin.enter(campaign.sessionId(), signedIn("GM_ALLOWED"), browser);
+        SessionInfo entered = admin.enter(campaign.sessionId(), signedIn("GM_ALLOWED"), Optional.empty(), browser);
 
         assertThat(entered.participantId()).isNotEqualTo(campaign.participantId());
         assertThat(loggedInAs(browser).getUserId()).isEqualTo(given.getId());
@@ -355,7 +359,7 @@ class AdminWithoutCampaignTests {
         campaigns.save(stored);
 
         SessionInfo entered = admin.enter(old.sessionId(), signedIn("GM_ALLOWED", "ADMIN", "SUPERADMIN"),
-                browserOf(root));
+                Optional.empty(), browserOf(root));
 
         assertThat(entered.participantId()).isEqualTo(old.participantId());
         assertThat(participants.findBySessionIdOrderByCreatedAt(old.sessionId())).hasSize(1);

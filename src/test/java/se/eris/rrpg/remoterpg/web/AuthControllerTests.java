@@ -1,7 +1,9 @@
 package se.eris.rrpg.remoterpg.web;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockHttpServletRequest;
 import se.eris.rrpg.remoterpg.config.RrpgAuthProperties;
+import se.eris.rrpg.remoterpg.dto.AuthStatus;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.security.SessionLogin;
 import se.eris.rrpg.remoterpg.security.SignInLinking;
@@ -27,17 +29,22 @@ class AuthControllerTests {
                 new ParticipantSockets(mock(ConnectionCheck.class)), discordClientId);
     }
 
+    /** The status for a browser nobody is signed in on. */
+    private static AuthStatus status(AuthController controller) {
+        return controller.status(new MockHttpServletRequest());
+    }
+
     @Test
     void offersOnlyWhatIsSetUp() {
-        assertThat(controller(true, AuthController.UNSET, "").status(null).providers()).containsExactly("GOOGLE");
-        assertThat(controller(true, "", "").status(null).providers()).containsExactly("GOOGLE");
-        assertThat(controller(true, "abc", "42:token").status(null).providers())
+        assertThat(status(controller(true, AuthController.UNSET, "")).providers()).containsExactly("GOOGLE");
+        assertThat(status(controller(true, "", "")).providers()).containsExactly("GOOGLE");
+        assertThat(status(controller(true, "abc", "42:token")).providers())
                 .containsExactly("GOOGLE", "DISCORD", "TELEGRAM");
-        assertThat(controller(true, "abc", "42:token").status(null).telegramBotId()).isEqualTo("42");
+        assertThat(status(controller(true, "abc", "42:token")).telegramBotId()).isEqualTo("42");
     }
 
     @Test
     void offersNothingWithoutTheSignInGate() {
-        assertThat(controller(false, "abc", "42:token").status(null).providers()).isEmpty();
+        assertThat(status(controller(false, "abc", "42:token")).providers()).isEmpty();
     }
 }

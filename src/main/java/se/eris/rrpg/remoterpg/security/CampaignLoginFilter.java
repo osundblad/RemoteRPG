@@ -26,8 +26,9 @@ import java.util.Optional;
  * participant's role as it is now. A login whose participant no longer exists (removed by the GM, or the campaign
  * deleted), or is a user who has been blocked, authenticates nothing.
  * <p>
- * A sign-in (Google, Discord or Telegram) kept in the HTTP session gets the roles its user has now (see {@link UserAccess}), not the ones it
- * was signed in with, and they are added to the participant's; a blocked user's sign-in is dropped.
+ * A sign-in (Google, Discord or Telegram) kept in the HTTP session gets the roles its user has now (see
+ * {@link UserAccess}), not the ones it was signed in with, and they are added to the participant's; a blocked user's
+ * sign-in is dropped.
  */
 public class CampaignLoginFilter extends OncePerRequestFilter {
 

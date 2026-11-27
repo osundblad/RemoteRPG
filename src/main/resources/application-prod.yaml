@@ -1,6 +1,7 @@
-# Production profile: hosting a game requires a Google sign-in from an approved account (see AccessControl.md).
-# Activate with SPRING_PROFILES_ACTIVE=prod and provide the Google client credentials and the
-# superadmins (see .env / docker-compose.yaml). Joining a game never requires a login.
+# Production profile: hosting a game requires signing in (with Google, Discord or Telegram) to an approved account
+# (see AccessControl.md). Activate with SPRING_PROFILES_ACTIVE=prod and provide the Google client credentials (and
+# Discord's and the Telegram bot's, to offer them) and the superadmins (see .env / docker-compose.yaml). Joining a game
+# never requires a login.
 spring:
   security:
     oauth2:

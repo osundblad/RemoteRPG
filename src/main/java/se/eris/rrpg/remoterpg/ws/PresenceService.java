@@ -1,11 +1,12 @@
 package se.eris.rrpg.remoterpg.ws;
 
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.ParticipantDto;
 import se.eris.rrpg.remoterpg.dto.Presence;
+import se.eris.rrpg.remoterpg.service.PresenceTracker;
 
 import java.util.Map;
 import java.util.Objects;
@@ -20,7 +21,7 @@ import java.util.function.LongSupplier;
  * tab), and DISCONNECTED once it lapses past {@link #TIMEOUT_MS}. A sweep announces the ones whose state changed.
  */
 @Service
-public class PresenceService {
+public class PresenceService implements PresenceTracker {
 
     /** A participant is shown as merely away once no ping has arrived for this long. */
     static final long AWAY_MS = 15_000;
@@ -69,12 +70,14 @@ public class PresenceService {
     }
 
     /** The current presence of a participant, computed from how long ago they last pinged. */
+    @Override
     public Presence presenceOf(UUID sessionId, UUID participantId) {
         Long seen = lastSeen.getOrDefault(sessionId, new ConcurrentHashMap<>()).get(participantId);
         return seen == null ? Presence.DISCONNECTED : presenceFor(now() - seen);
     }
 
     /** Forgets a participant (e.g., when the GM removes them), without announcing a disconnect. */
+    @Override
     public void remove(UUID sessionId, UUID participantId) {
         Map<UUID, Long> seen = lastSeen.get(sessionId);
         if (seen != null) {
@@ -87,6 +90,7 @@ public class PresenceService {
     }
 
     /** Forgets every heartbeat after a campaign is deleted. */
+    @Override
     public void removeSession(UUID sessionId) {
         lastSeen.remove(sessionId);
         announced.remove(sessionId);
