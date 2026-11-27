@@ -56,7 +56,7 @@ public class BoardAccess {
         if (token.getType() != TokenType.PC) {
             return false;
         }
-        if (controls(actor, token.getType(), token.getOwnerParticipantId())) {
+        if (controls(actor, token)) {
             return true;
         }
         return sessions.findById(sessionId).map(s -> s.getRules().playersMoveAnyPc()).orElse(false);
@@ -67,9 +67,24 @@ public class BoardAccess {
         return type == TokenType.PC && actor.participantId().equals(ownerParticipantId);
     }
 
+    /**
+     * Whether the participant controls the token: a PC token of theirs. Only PCs are ever given an owner, so this is
+     * whether they own it.
+     */
+    static boolean controls(ParticipantPrincipal actor, Token token) {
+        return controls(actor, token.getType(), token.getOwnerParticipantId());
+    }
+
     /** Whether the GM lets players add tokens in the campaign; not when the campaign is not found. */
     boolean playersAddTokens(UUID sessionId) {
         return sessions.findById(sessionId).map(s -> s.getRules().playersAddTokens()).orElse(false);
+    }
+
+    /** Refuses a player adding tokens (or putting back those they deleted) while the GM does not let players. */
+    void requirePlayersAddTokens(UUID sessionId) {
+        if (!playersAddTokens(sessionId)) {
+            throw Errors.forbidden("The game master has not allowed players to add tokens");
+        }
     }
 
     /** Refuses an image id that is not one of the campaign's images; none (null) is fine. */

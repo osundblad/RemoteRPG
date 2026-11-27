@@ -170,7 +170,7 @@ class MapFileTests {
         wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(0, 280, 210, 280, WallKind.SECRET_DOOR));
         objectImports.importObjects(gm, sessionId, mapId, "House.zip", new ByteArrayInputStream(ObjectsArchives.of(
                 "[{\"name\":\"House\",\"width\":4,\"height\":3,\"walls\":"
-                        + "[{\"x1\":-2,\"y1\":-1.5,\"x2\":2,\"y2\":-1.5,\"kind\":\"WALL\"}]}]")), 350, 350);
+                        + "[{\"x1\":-2,\"y1\":-1.5,\"x2\":2,\"y2\":-1.5,\"kind\":\"WALL\"}]}]")), 350, 350, false);
         drawings.addStroke(gm, sessionId, mapId, new AddStrokeCommand("#123456", 3, List.of(10.0, 10.0, 50.5, 60.25)));
         UUID noteId = UUID.randomUUID();
         notes.addNote(gm, sessionId, mapId, new AddNoteCommand(noteId, "Clue", 70, 70));

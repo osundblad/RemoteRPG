@@ -20,6 +20,7 @@ import se.eris.rrpg.remoterpg.dto.GeneratorUploadResult;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.generator.EntryJson;
 import se.eris.rrpg.remoterpg.generator.TableJson;
+import se.eris.rrpg.remoterpg.repository.GeneratorFormRepository;
 import se.eris.rrpg.remoterpg.repository.GeneratorTableRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.GeneratorService;
@@ -54,6 +55,8 @@ class GeneratorEditingTests {
     SessionService sessions;
     @Autowired
     GeneratorTableRepository tableRows;
+    @Autowired
+    GeneratorFormRepository formRows;
 
     ParticipantPrincipal aliceGm;
     ParticipantPrincipal bobGm;
@@ -175,6 +178,32 @@ class GeneratorEditingTests {
         }
 
         @Test
+        void areNotRenamedOntoAnother() {
+            generator.upload(aliceGm, alice, project, files("towns.json", TOWNS), false);
+            generator.createTable(aliceGm, alice, project, "villages");
+            TableJson renamed = new TableJson("towns",
+                    List.of(new EntryJson(1, null, "Farm", null, null, null, null, null, null)), List.of());
+
+            assertThatThrownBy(() -> generator.saveTable(aliceGm, alice, project, "villages", renamed))
+                    .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST))
+                    .hasMessageContaining("There is already a table called towns");
+        }
+
+        @Test
+        void andFormsAreKnownByName_withoutReadingThem() {
+            generator.upload(aliceGm, alice, project, files("towns.json", TOWNS, "town.txt", "A $[towns]."), false);
+            generator.createTable(aliceGm, alice, project, "villages");
+
+            assertThat(tableRows.findNamesByProjectId(project)).containsExactlyInAnyOrder("towns", "villages");
+            assertThat(tableRows.existsByProjectIdAndName(project, "towns")).isTrue();
+            assertThat(tableRows.existsByProjectIdAndName(project, "town")).isFalse();
+            assertThat(formRows.findNamesByProjectId(project)).containsExactly("town.txt");
+            assertThat(formRows.existsByProjectIdAndName(project, "town.txt")).isTrue();
+            assertThat(formRows.existsByProjectIdAndName(project, "towns")).isFalse();
+            assertThat(tableRows.findNamesByProjectId(UUID.randomUUID())).isEmpty();
+        }
+
+        @Test
         void areNotSavedWithANullWhereAValueBelongs() {
             generator.createTable(aliceGm, alice, project, "villages");
             TableJson nullParameter = new TableJson("villages", List.of(
@@ -276,6 +305,22 @@ class GeneratorEditingTests {
 
     @Nested
     class Uploads {
+
+        @Test
+        void keepATableThatFailsItsChecksToBeFixed_onlyWhenItIsNotTooLarge() {
+            String large = "x".repeat(210_000);
+            GeneratorUploadResult result = generator.upload(aliceGm, alice, project, files(
+                    "towns.json", TOWNS,
+                    "ports.json", "{\"table\": {\"name\": \"ports\", \"entries\": [{\"result\": \"" + large
+                            + "\", \"attributes\": {\"a\": null}}]}}"),
+                    false);
+
+            assertThat(result.added()).containsExactly("towns");
+            assertThat(result.toFix()).isEmpty();
+            assertThat(result.errors())
+                    .containsExactly("ports: ports, row 1: attribute a is null; too large to keep");
+            assertThat(tableRows.existsByProjectIdAndName(project, "ports")).isFalse();
+        }
 
         @Test
         void sayWhichFilesAreNeitherTablesNorForms() {

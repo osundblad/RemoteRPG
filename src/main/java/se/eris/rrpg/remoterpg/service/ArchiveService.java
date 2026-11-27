@@ -32,7 +32,6 @@ import se.eris.rrpg.remoterpg.repository.GameMapRepository;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.repository.StoredImageRepository;
-import se.eris.rrpg.remoterpg.repository.TokenRepository;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -76,7 +75,6 @@ public class ArchiveService {
     private final GameSessionRepository sessions;
     private final ParticipantRepository participants;
     private final GameMapRepository maps;
-    private final TokenRepository tokens;
     private final StoredImageRepository images;
     private final MapArchive mapArchive;
     private final CampaignStates campaignStates;
@@ -91,7 +89,7 @@ public class ArchiveService {
     private final JsonMapper json5;
 
     public ArchiveService(SessionService sessionService, GameSessionRepository sessions,
-                          ParticipantRepository participants, GameMapRepository maps, TokenRepository tokens,
+                          ParticipantRepository participants, GameMapRepository maps,
                           StoredImageRepository images, MapArchive mapArchive,
                           CampaignStates campaignStates, HitLocations hitLocations, CampaignStats campaignStats,
                           CharacterSheets characterSheets, SheetArchive sheetArchive,
@@ -110,7 +108,6 @@ public class ArchiveService {
         this.sessions = sessions;
         this.participants = participants;
         this.maps = maps;
-        this.tokens = tokens;
         this.images = images;
         this.json = json;
         this.json5 = Json5.reader(json);
@@ -175,7 +172,7 @@ public class ArchiveService {
         if (derived.isEmpty()) {
             return List.of();
         }
-        Set<String> abbreviations = new java.util.HashSet<>(abbreviations(archive));
+        Set<String> abbreviations = new HashSet<>(abbreviations(archive));
         abbreviations.addAll(SheetFields.keys(fields(archive)));
         try {
             // the tables project stays behind: the GM links one again
@@ -262,7 +259,7 @@ public class ArchiveService {
 
     /** The archive's campaign with its rules and hit location tables, owned by {@code userId} (null: nobody). */
     private GameSession newSession(CampaignArchive archive, UUID userId) {
-        GameSession session = new GameSession(ArchiveFile.text(archive.name(), MAX_SESSION_NAME, "Campaign name"),
+        GameSession session = new GameSession(BoardValidation.name(archive.name(), MAX_SESSION_NAME, "Campaign name"),
                 sessionService.newJoinCode());
         BoardValidation.requireDoorThickness(archive.doorThickness());
 

@@ -9,6 +9,11 @@ import se.eris.rrpg.remoterpg.domain.WallKind;
 import se.eris.rrpg.remoterpg.dto.EraseWallPartsCommand;
 import se.eris.rrpg.remoterpg.dto.EraseWallPartsCommand.Part;
 import se.eris.rrpg.remoterpg.dto.EraseWallPartsCommand.Span;
+import se.eris.rrpg.remoterpg.repository.MapFloorRepository;
+import se.eris.rrpg.remoterpg.repository.MapObjectRepository;
+import se.eris.rrpg.remoterpg.repository.NoteRepository;
+import se.eris.rrpg.remoterpg.repository.StrokeRepository;
+import se.eris.rrpg.remoterpg.repository.TokenRepository;
 import se.eris.rrpg.remoterpg.repository.WallRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
@@ -34,7 +39,9 @@ class WallCommandsTests {
     private final WallRepository walls = mock(WallRepository.class);
     private final FogService fog = mock(FogService.class);
     private final WallCommands commands =
-            new WallCommands(mock(BoardAccess.class), walls, fog, mock(UndoStash.class));
+            new WallCommands(mock(BoardAccess.class), walls, fog, mock(UndoStash.class), new MapRoom(
+                    mock(TokenRepository.class), mock(MapObjectRepository.class), walls, mock(NoteRepository.class),
+                    mock(StrokeRepository.class), mock(MapFloorRepository.class)));
 
     @BeforeEach
     void setUp() {

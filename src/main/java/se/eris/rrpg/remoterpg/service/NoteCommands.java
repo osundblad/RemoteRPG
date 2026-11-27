@@ -29,9 +29,11 @@ public class NoteCommands {
     private final DragSnapshots drags;
     /** What was deleted lately, for its deleter to put back. */
     private final UndoStash undo;
+    private final MapRoom room;
 
-    public NoteCommands(BoardAccess access, NoteRepository notes, UndoStash undo, DragSnapshots drags) {
+    public NoteCommands(BoardAccess access, NoteRepository notes, UndoStash undo, DragSnapshots drags, MapRoom room) {
         this.drags = drags;
+        this.room = room;
         this.access = access;
         this.notes = notes;
         this.undo = undo;
@@ -49,9 +51,7 @@ public class NoteCommands {
         }
         requireCoordinate(cmd.x());
         requireCoordinate(cmd.y());
-        if (notes.countByMapId(mapId) >= MAX_NOTES_PER_MAP) {
-            throw Errors.badRequest("Too many notes");
-        }
+        room.requireNoteRoom(mapId, 1);
         Note note = notes.save(new Note(cmd.id(), sessionId, mapId, noteTitle(cmd.title()), cmd.x(), cmd.y()));
         return BoardEvent.noteAdded(mapId, NoteDto.from(note));
     }

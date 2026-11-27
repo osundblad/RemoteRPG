@@ -58,6 +58,10 @@ import static se.eris.rrpg.remoterpg.service.SheetImporter.*;
  * This is where sheets are changed; a sheet file is read by {@link SheetImporter}, what a sheet looks like and puts
  * on its tokens is {@link SheetProjection}, and archives are {@link SheetArchive}. Each command reads the campaign's
  * rules, stats and hit locations once ({@link SheetCampaigns}).
+ * <p>
+ * Reading the sheet a command changes holds the campaign's turn (see {@code CampaignStore}) for the rest of the
+ * transaction, so another change of it waits rather than one of the two being lost, and the tokens it read are as
+ * committed.
  */
 @Service
 @Transactional
@@ -134,7 +138,7 @@ public class CharacterSheets {
      */
     public Change replace(ParticipantPrincipal actor, UUID sessionId, UUID tokenId, SheetInput input) {
         Token token = accessible(actor, sessionId, tokenId);
-        CharacterSheet sheet = lockSheet(token)
+        CharacterSheet sheet = sheets.findById(token.getCharacterId())
                 .orElseGet(() -> new CharacterSheet(token.getCharacterId(), sessionId));
         SheetCampaign campaign = campaigns.load(sessionId);
         apply(campaign, sheet, input, actor.isGm());
@@ -156,7 +160,7 @@ public class CharacterSheets {
         if (request == null) {
             throw Errors.badRequest("The current HP is required");
         }
-        CharacterSheet sheet = lockSheet(token)
+        CharacterSheet sheet = sheets.findById(token.getCharacterId())
                 .orElseThrow(() -> Errors.badRequest("The character has no sheet"));
         SheetCampaign campaign = campaigns.load(sessionId);
         int current = request.current();
@@ -197,7 +201,7 @@ public class CharacterSheets {
         if (request.experience() != null && request.experience() < 0) {
             throw Errors.badRequest("Experience cannot be below 0");
         }
-        CharacterSheet sheet = lockSheet(token)
+        CharacterSheet sheet = sheets.findById(token.getCharacterId())
                 .orElseThrow(() -> Errors.badRequest("The character has no sheet"));
         List<SkillValue> skills = new ArrayList<>(sheet.getSkills());
         int index = IntStream.range(0, skills.size())
@@ -223,7 +227,7 @@ public class CharacterSheets {
         if (request == null || request.statId() == null || request.modifier() == null) {
             throw Errors.badRequest("The stat and the modifier are required");
         }
-        CharacterSheet sheet = lockSheet(token)
+        CharacterSheet sheet = sheets.findById(token.getCharacterId())
                 .orElseThrow(() -> Errors.badRequest("The character has no sheet"));
         StatValue stat = sheet.getStats().stream().filter(s -> s.getStatId().equals(request.statId())).findFirst()
                 .orElseThrow(() -> Errors.badRequest("The character has no value for that stat"));
@@ -250,7 +254,7 @@ public class CharacterSheets {
         if (given != 1) {
             throw Errors.badRequest("Give either the gear to add or the gear to turn on or off");
         }
-        CharacterSheet sheet = lockSheet(token)
+        CharacterSheet sheet = sheets.findById(token.getCharacterId())
                 .orElseGet(() -> new CharacterSheet(token.getCharacterId(), sessionId));
         SheetCampaign campaign = campaigns.load(sessionId); // read once, for the check and the change
         List<SheetGear> pieces = new ArrayList<>(sheet.getGear());
@@ -529,14 +533,6 @@ public class CharacterSheets {
         return sheet == null ? List.of() : projection.weapons(campaigns.load(sheet.getSessionId()), sheet);
     }
 
-    /**
-     * The sheet of the token's character, to change: the change holds the campaign's turn (see {@code CampaignStore}),
-     * so another change of it waits rather than one of the two being lost, and the tokens it read are as committed.
-     */
-    private Optional<CharacterSheet> lockSheet(Token token) {
-        return sheets.findById(token.getCharacterId());
-    }
-
     private Token accessible(ParticipantPrincipal actor, UUID sessionId, UUID tokenId) {
         Authorization.requireMember(actor, sessionId);
         Token token = tokenId == null ? null : tokens.findById(tokenId)
@@ -544,7 +540,7 @@ public class CharacterSheets {
         if (token == null) {
             throw Errors.notFound("Token not found");
         }
-        if (!actor.isGm() && !BoardAccess.controls(actor, token.getType(), token.getOwnerParticipantId())) {
+        if (!actor.isGm() && !BoardAccess.controls(actor, token)) {
 
             throw Errors.forbidden("You can only see the sheets of the PCs you control");
         }

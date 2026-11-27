@@ -132,7 +132,7 @@ public class TurnTracker {
         }
         Token token = tokens.findByIdAndMapId(cmd.tokenId(), mapId)
                 .orElseThrow(() -> Errors.notFound("Token not found"));
-        if (!actor.isGm() && !actor.participantId().equals(token.getOwnerParticipantId())) {
+        if (!actor.isGm() && !BoardAccess.controls(actor, token)) {
             throw Errors.forbidden("You can only mark your own token");
         }
         token.setActed(cmd.acted());
@@ -193,7 +193,7 @@ public class TurnTracker {
         }
         Token token = tokens.findByIdAndMapId(cmd.tokenId(), mapId)
                 .orElseThrow(() -> Errors.notFound("Token not found"));
-        if (!actor.isGm() && !actor.participantId().equals(token.getOwnerParticipantId())) {
+        if (!actor.isGm() && !BoardAccess.controls(actor, token)) {
             throw Errors.forbidden("You can only change the states of your own token");
         }
         CampaignState state = campaignStates.findById(cmd.stateId())
@@ -208,9 +208,7 @@ public class TurnTracker {
                 if (!map.isTurnsEnabled()) {
                     throw Errors.badRequest("Turns are not tracked on this map");
                 }
-                if (cmd.turns() < 1 || cmd.turns() > MAX_STATE_TURNS) {
-                    throw Errors.badRequest("Turns must be between 1 and " + MAX_STATE_TURNS);
-                }
+                requireStateTurns(cmd.turns());
             }
             token.getStates().add(new TokenState(state.getId(), cmd.turns()));
             if (!state.isMayAct() && map.isTurnsEnabled()) {

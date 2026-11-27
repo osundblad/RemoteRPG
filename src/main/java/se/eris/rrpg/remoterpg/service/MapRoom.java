@@ -1,0 +1,117 @@
+package se.eris.rrpg.remoterpg.service;
+
+import org.springframework.stereotype.Component;
+import se.eris.rrpg.remoterpg.domain.MapFloor;
+import se.eris.rrpg.remoterpg.repository.MapFloorRepository;
+import se.eris.rrpg.remoterpg.repository.MapObjectRepository;
+import se.eris.rrpg.remoterpg.repository.NoteRepository;
+import se.eris.rrpg.remoterpg.repository.StrokeRepository;
+import se.eris.rrpg.remoterpg.repository.TokenRepository;
+import se.eris.rrpg.remoterpg.repository.WallRepository;
+
+import java.util.List;
+import java.util.UUID;
+
+import static se.eris.rrpg.remoterpg.service.BoardValidation.MAX_NOTES_PER_MAP;
+import static se.eris.rrpg.remoterpg.service.BoardValidation.MAX_OBJECTS_PER_MAP;
+import static se.eris.rrpg.remoterpg.service.BoardValidation.MAX_PLAYER_STROKES_PER_MAP;
+import static se.eris.rrpg.remoterpg.service.BoardValidation.MAX_STROKES_PER_MAP;
+import static se.eris.rrpg.remoterpg.service.BoardValidation.MAX_TOKENS_PER_MAP;
+import static se.eris.rrpg.remoterpg.service.BoardValidation.MAX_TOKENS_PER_PLAYER;
+import static se.eris.rrpg.remoterpg.service.BoardValidation.MAX_WALLS_PER_MAP;
+
+/**
+ * Whether a map has room for more: the limits of what one map holds, checked by everything that adds to it (the board
+ * commands, the imports and putting back what was deleted) with the same messages. Adding nothing ({@code more} 0) is
+ * never refused. It runs in the transaction of the command that asks.
+ */
+@Component
+public class MapRoom {
+
+    private final TokenRepository tokens;
+    private final MapObjectRepository objects;
+    private final WallRepository walls;
+    private final NoteRepository notes;
+    private final StrokeRepository strokes;
+    private final MapFloorRepository floors;
+
+    public MapRoom(TokenRepository tokens, MapObjectRepository objects, WallRepository walls, NoteRepository notes,
+                   StrokeRepository strokes, MapFloorRepository floors) {
+        this.tokens = tokens;
+        this.objects = objects;
+        this.walls = walls;
+        this.notes = notes;
+        this.strokes = strokes;
+        this.floors = floors;
+    }
+
+    /** Refuses {@code more} tokens on the map past {@link BoardValidation#MAX_TOKENS_PER_MAP}. */
+    void requireTokenRoom(UUID mapId, long more) {
+        if (more > 0 && tokens.countByMapId(mapId) + more > MAX_TOKENS_PER_MAP) {
+            throw Errors.badRequest("Too many tokens");
+        }
+    }
+
+    /**
+     * Refuses {@code more} tokens of a player's own on the map past {@link BoardValidation#MAX_TOKENS_PER_PLAYER}.
+     */
+    void requirePlayerTokenRoom(UUID mapId, UUID participantId, long more) {
+        if (more > 0 && tokens.countByMapIdAndOwnerParticipantId(mapId, participantId) + more > MAX_TOKENS_PER_PLAYER) {
+            throw Errors.badRequest("You can have at most " + MAX_TOKENS_PER_PLAYER + " tokens");
+        }
+    }
+
+    /** Refuses {@code more} objects on the map past {@link BoardValidation#MAX_OBJECTS_PER_MAP}. */
+    void requireObjectRoom(UUID mapId, long more) {
+        if (more > 0 && objects.countByMapId(mapId) + more > MAX_OBJECTS_PER_MAP) {
+            throw Errors.badRequest("Too many objects");
+        }
+    }
+
+    /** Refuses {@code more} walls on the map past {@link BoardValidation#MAX_WALLS_PER_MAP}. */
+    void requireWallRoom(UUID mapId, long more) {
+        if (more > 0 && walls.countByMapId(mapId) + more > MAX_WALLS_PER_MAP) {
+            throw Errors.badRequest("Too many walls");
+        }
+    }
+
+    /** Refuses {@code more} notes on the map past {@link BoardValidation#MAX_NOTES_PER_MAP}. */
+    void requireNoteRoom(UUID mapId, long more) {
+        if (more > 0 && notes.countByMapId(mapId) + more > MAX_NOTES_PER_MAP) {
+            throw Errors.badRequest("Too many notes");
+        }
+    }
+
+    /**
+     * Refuses {@code more} drawings on the map past {@link BoardValidation#MAX_STROKES_PER_MAP}, and
+     * {@code morePlayerDrawn} of them drawn by players past {@link BoardValidation#MAX_PLAYER_STROKES_PER_MAP}.
+     */
+    void requireStrokeRoom(UUID mapId, long more, long morePlayerDrawn) {
+        if (more > 0 && strokes.countByMapId(mapId) + more > MAX_STROKES_PER_MAP) {
+            throw Errors.badRequest("Too many strokes; clear the drawing first");
+        }
+        if (morePlayerDrawn > 0
+                && strokes.countByMapIdAndPlayerDrawnTrue(mapId) + morePlayerDrawn > MAX_PLAYER_STROKES_PER_MAP) {
+            throw Errors.badRequest("Too many player drawings; clear them first");
+        }
+    }
+
+    /**
+     * Refuses floors {@code more} on the map, or {@code changed} as it now is, past the limits of a map's floors: their
+     * number ({@link FloorValues#MAX_FLOORS_PER_MAP}) and their corners in all
+     * ({@link FloorValues#MAX_CORNERS_PER_MAP}).
+     */
+    void requireFloorRoom(UUID mapId, List<MapFloor> more, MapFloor changed) {
+        List<MapFloor> present = floors.findByMapIdStacked(mapId);
+        if (present.size() + more.size() > FloorValues.MAX_FLOORS_PER_MAP && !more.isEmpty()) {
+            throw Errors.badRequest("Too many floors");
+        }
+        long corners = present.stream().filter(f -> changed == null || !f.getId().equals(changed.getId()))
+                .mapToLong(f -> FloorValues.corners(f.getPoints())).sum()
+                + more.stream().mapToLong(f -> FloorValues.corners(f.getPoints())).sum()
+                + (changed == null ? 0 : FloorValues.corners(changed.getPoints()));
+        if (corners > FloorValues.MAX_CORNERS_PER_MAP) {
+            throw Errors.badRequest("The map's floors have too many corners");
+        }
+    }
+}

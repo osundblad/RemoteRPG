@@ -420,11 +420,8 @@ public class MapService {
         return BoardEvent.mapRemoved(mapId, revealed);
     }
 
+    /** The name stripped (of Unicode's white space too); 1-{@link #MAX_NAME_LENGTH} characters. */
     private static String validName(String name) {
-        String trimmed = name == null ? "" : name.trim();
-        if (trimmed.isEmpty() || trimmed.length() > MAX_NAME_LENGTH) {
-            throw Errors.badRequest("Map name must be 1-" + MAX_NAME_LENGTH + " characters");
-        }
-        return trimmed;
+        return BoardValidation.name(name, MAX_NAME_LENGTH, "Map name");
     }
 }

@@ -157,15 +157,6 @@ final class ArchiveFile implements AutoCloseable {
         zip.close();
     }
 
-    /** A name in an archive, trimmed: 1 to {@code max} characters. */
-    static String text(String value, int max, String what) {
-        String trimmed = value == null ? "" : value.strip();
-        if (trimmed.isEmpty() || trimmed.length() > max) {
-            throw Errors.badRequest(what + " must be 1-" + max + " characters");
-        }
-        return trimmed;
-    }
-
     /** The list, empty when the archive has none. */
     static <T> List<T> listOf(List<T> list) {
         return list == null ? List.of() : list;

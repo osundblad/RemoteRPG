@@ -483,7 +483,7 @@ class LightTests {
         objectImports.importObjects(gm, sessionId, mapId, "Lamps.zip", new ByteArrayInputStream(ObjectsArchives.of(
                 "[{\"name\":\"Lamp\",\"width\":1,\"height\":1,\"light\":{\"range\":4,\"color\":\"#ffeeaa\","
                         + "\"intensity\":0.5,\"shadows\":true,\"lit\":true}},"
-                        + "{\"name\":\"Chest\",\"width\":1,\"height\":1}]")), 350, 350);
+                        + "{\"name\":\"Chest\",\"width\":1,\"height\":1}]")), 350, 350, false);
 
         assertThat(map(gm).objects()).filteredOn(o -> o.name().equals("Lamp")).singleElement()
                 .extracting(MapObjectDto::light).isEqualTo(new Light(4, "#ffeeaa", 0.5, true, true));

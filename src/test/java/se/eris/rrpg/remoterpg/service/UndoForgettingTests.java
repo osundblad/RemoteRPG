@@ -62,6 +62,13 @@ class UndoForgettingTests {
         }).when(stash).forget(any(), any());
     }
 
+    /** The limits of the maps, over the campaign in memory. */
+    private MapRoom room() {
+        return new MapRoom(new TokenRepository(play.state()), new MapObjectRepository(play.state()),
+                new WallRepository(play.state()), new NoteRepository(play.state()), new StrokeRepository(play.state()),
+                new MapFloorRepository(play.state()));
+    }
+
     /** Whether another thread finds the campaign's turn taken (it takes and gives it back when it is free). */
     private boolean turnTakenByAnother() {
         return CompletableFuture.supplyAsync(() -> {
@@ -80,7 +87,7 @@ class UndoForgettingTests {
         StoredImage texture = new StoredImage(campaign, "Stone", ImageType.FLOOR, "image/png", new byte[0]);
         when(images.findByIdAndSessionId(texture.getId(), campaign)).thenReturn(Optional.of(texture));
         FloorCommands floors = new FloorCommands(mock(BoardAccess.class), new MapFloorRepository(play.state()), images,
-                stash, play.state());
+                stash, play.state(), room());
 
         play.inTransaction(() -> {
             floors.deleteTexture(gm, campaign, texture.getId());
@@ -100,7 +107,7 @@ class UndoForgettingTests {
                 new StrokeRepository(play.state()), new WallRepository(play.state()), new NoteRepository(play.state()),
                 new MapObjectRepository(play.state()), new MapFloorRepository(play.state()), mock(FogService.class),
                 mock(CharacterSheets.class), new CampaignStateRepository(play.state()),
-                new ParticipantRepository(play.state()), stash, new TokenCache(play.state()), play.state());
+                new ParticipantRepository(play.state()), stash, new TokenCache(play.state()), play.state(), room());
 
         play.inTransaction(() -> {
             assertThat(undo.restore(gm, campaign, new RestoreCommand(undoId))).hasSize(1);

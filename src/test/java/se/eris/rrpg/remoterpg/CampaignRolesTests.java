@@ -128,7 +128,8 @@ class CampaignRolesTests {
         assertThatThrownBy(() -> members.setRole(asGm(alice), campaign.sessionId(), guest.participantId(), Role.GM))
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
         assertThatThrownBy(() -> members.setRole(owner, campaign.sessionId(), guest.participantId(), Role.GM))
-                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST));
+                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST))
+                .hasMessageContaining("Only someone signed in can be a game master");
         assertThatThrownBy(() -> members.setRole(owner, campaign.sessionId(), owner.participantId(), Role.PLAYER))
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST));
     }

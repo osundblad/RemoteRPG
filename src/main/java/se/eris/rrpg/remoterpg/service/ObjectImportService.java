@@ -80,22 +80,17 @@ public class ObjectImportService {
     private final WallRepository walls;
     private final FogService fog;
     private final JsonMapper json;
+    private final MapRoom room;
 
     public ObjectImportService(GameMapRepository maps, MapObjectRepository objects, StoredImageRepository images,
-                               WallRepository walls, FogService fog, JsonMapper json) {
+                               WallRepository walls, FogService fog, JsonMapper json, MapRoom room) {
         this.maps = maps;
+        this.room = room;
         this.objects = objects;
         this.images = images;
         this.walls = walls;
         this.fog = fog;
         this.json = json;
-    }
-
-    /** As {@link #importObjects(ParticipantPrincipal, UUID, UUID, String, InputStream, double, double, boolean)}, centred. */
-    @Transactional
-    public List<BoardEvent> importObjects(ParticipantPrincipal actor, UUID sessionId, UUID mapId, String archiveName,
-                                          InputStream in, double x, double y) {
-        return importObjects(actor, sessionId, mapId, archiveName, in, x, y, false);
     }
 
     /**
@@ -113,6 +108,20 @@ public class ObjectImportService {
         }
         BoardValidation.requireCoordinate(x);
         BoardValidation.requireCoordinate(y);
+        Archive archive = readArchive(in);
+        room.requireObjectRoom(mapId, archive.entries().size());
+        room.requireWallRoom(mapId, archive.entries().stream()
+                .mapToLong(o -> o.walls() == null ? 0 : o.walls().size()).sum());
+        String folder = ImageService.folder("Objects/" + archiveBase(archiveName));
+        return place(sessionId, mapId, folder, archive, x, y, fromCorner);
+    }
+
+    /** An objects archive as read: the objects {@value #OBJECTS_FILE} lists, and every file in it by its path. */
+    private record Archive(List<ObjectEntry> entries, Map<String, byte[]> files) {
+    }
+
+    /** Reads the archive, refusing one without a list of objects in {@value #OBJECTS_FILE}, or with too many. */
+    private Archive readArchive(InputStream in) {
         Map<String, byte[]> files = read(in);
         byte[] description = files.get(OBJECTS_FILE);
         if (description == null) {
@@ -133,35 +142,39 @@ public class ObjectImportService {
         if (file.objects().stream().anyMatch(Objects::isNull)) {
             throw Errors.badRequest(OBJECTS_FILE + " has an empty object");
         }
-        if (objects.countByMapId(mapId) + file.objects().size() > BoardValidation.MAX_OBJECTS_PER_MAP) {
-            throw Errors.badRequest("Too many objects");
-        }
-        long wallCount = file.objects().stream().mapToLong(o -> o.walls() == null ? 0 : o.walls().size()).sum();
-        if (wallCount > 0 && walls.countByMapId(mapId) + wallCount > BoardValidation.MAX_WALLS_PER_MAP) {
-            throw Errors.badRequest("Too many walls");
-        }
+        return new Archive(file.objects(), files);
+    }
 
-        String folder = ImageService.folder("Objects/" + archiveBase(archiveName));
-        Map<String, UUID> stored = new HashMap<>();
+    /**
+     * Places the archive's objects on the map, on top of the others and laid out as {@link #layOut} does, with their
+     * walls, and stores their pictures in {@code folder}. Every object and wall is checked before any picture is
+     * stored, so an archive refused stores nothing.
+     */
+    private List<BoardEvent> place(UUID sessionId, UUID mapId, String folder, Archive archive, double x, double y,
+                                   boolean fromCorner) {
+        List<ObjectEntry> entries = archive.entries();
         List<MapObject> placed = new ArrayList<>();
         int stackOrder = objects.maxStackOrder(mapId);
-        for (ObjectEntry entry : file.objects()) {
-            MapObject object = object(sessionId, mapId, entry, ++stackOrder);
+        for (ObjectEntry entry : entries) {
+            placed.add(object(sessionId, mapId, entry, ++stackOrder));
+        }
+        layOut(placed, x, y, fromCorner);
+        List<Wall> objectWalls = new ArrayList<>();
+        for (int i = 0; i < placed.size(); i++) {
+            objectWalls.addAll(wallsOf(placed.get(i), entries.get(i)));
+        }
+        Map<String, UUID> stored = new HashMap<>();
+        for (int i = 0; i < placed.size(); i++) {
+            MapObject object = placed.get(i);
+            ObjectEntry entry = entries.get(i);
             if (entry.image() != null && !entry.image().isBlank()) {
                 object.setImageId(stored.computeIfAbsent(entry.image(),
-                        path -> storeImage(sessionId, folder, path, files.get(path))));
+                        path -> storeImage(sessionId, folder, path, archive.files().get(path))));
             }
             if (entry.overheadImage() != null && !entry.overheadImage().isBlank()) {
                 object.setOverheadImageId(stored.computeIfAbsent(entry.overheadImage(),
-                        path -> storeImage(sessionId, folder, path, files.get(path))));
+                        path -> storeImage(sessionId, folder, path, archive.files().get(path))));
             }
-            placed.add(object);
-        }
-        layOut(placed, x, y, fromCorner);
-        // Checked before anything is saved, so a wrong wall leaves the map as it was.
-        List<Wall> objectWalls = new ArrayList<>();
-        for (int i = 0; i < placed.size(); i++) {
-            objectWalls.addAll(wallsOf(placed.get(i), file.objects().get(i)));
         }
         List<BoardEvent> events = new ArrayList<>();
         boolean affectsVision = false;
@@ -254,11 +267,8 @@ public class ObjectImportService {
         if (data == null) {
             throw Errors.badRequest("The archive has no image \"" + path + "\"");
         }
-        String contentType = ImageService.detectContentType(data);
-        if (contentType == null) {
-            throw Errors.badRequest("\"" + path + "\" is not a PNG, JPEG, GIF or WebP image");
-        }
-        ImageService.requireSize(data, "\"" + path + "\"");
+        String contentType = ImageService.pictureType(data,
+                "\"" + path + "\" is not a PNG, JPEG, GIF or WebP image", "\"" + path + "\"");
         StoredImage image = new StoredImage(sessionId, ImageService.nameFromFilename(path), ImageType.OBJECT,
                 contentType, data);
         image.setFolder(folder);

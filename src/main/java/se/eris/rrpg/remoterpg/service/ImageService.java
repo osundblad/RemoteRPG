@@ -115,12 +115,7 @@ public class ImageService {
         } catch (IOException e) {
             throw Errors.badRequest("Could not read upload");
         }
-        String contentType = detectContentType(data);
-        if (contentType == null) {
-            throw Errors.badRequest("Only PNG, JPEG, GIF and WebP images are supported");
-        }
-        requireSize(data, "The picture");
-        return new Upload(data, contentType);
+        return new Upload(data, pictureType(data, "Only PNG, JPEG, GIF and WebP images are supported", "The picture"));
     }
 
     /**
@@ -201,6 +196,20 @@ public class ImageService {
         entityManager.flush();
         entityManager.detach(saved);
         return saved;
+    }
+
+    /**
+     * What kind of picture the bytes are, as their content type, checked as every picture stored is: refused with the
+     * message {@code notPicture} when they are no PNG, JPEG, GIF or WebP picture, and as {@link #requireSize} refuses
+     * one too large, with {@code what} as its name.
+     */
+    static String pictureType(byte[] data, String notPicture, String what) {
+        String contentType = detectContentType(data);
+        if (contentType == null) {
+            throw Errors.badRequest(notPicture);
+        }
+        requireSize(data, what);
+        return contentType;
     }
 
     /**

@@ -340,7 +340,7 @@ public class CampaignMembers {
             throw Errors.badRequest("You stay a game master of your own campaign");
         }
         if (role == Role.GM && member.getUserId() == null && session.getOwnerUserId() != null) {
-            throw Errors.badRequest("Only someone signed in with Google can be a game master");
+            throw Errors.badRequest("Only someone signed in can be a game master");
         }
         member.setRole(role);
         return updated(member, session);
@@ -402,7 +402,7 @@ public class CampaignMembers {
 
     /**
      * Requires the campaign's owner, acting as a GM (see AccessControl.md). In a campaign nobody owns (made without
-     * Google sign-in), every GM may do what the owner does.
+     * signing in), every GM may do what the owner does.
      */
     private void requireOwner(ParticipantPrincipal actor, GameSession session) {
         UUID actorUserId = session.getOwnerUserId() == null ? null

@@ -130,10 +130,11 @@ class GeneratorTests {
     }
 
     @Test
-    void withoutAGoogleSignInAGameMasterOwnsNothing() {
+    void withoutASignInAGameMasterOwnsNothing() {
         assertThat(generator.myProjects(aliceGm, null).canOwn()).isFalse();
         assertThatThrownBy(() -> generator.create(aliceGm, null, new GeneratorProjectRequest("X", "", false)))
-                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
+                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN))
+                .hasMessageContaining("Sign in to have table projects of your own");
     }
 
     @Test

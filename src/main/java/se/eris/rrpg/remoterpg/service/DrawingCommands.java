@@ -34,9 +34,12 @@ public class DrawingCommands {
     private final StrokeCache strokeCache;
     /** What was deleted lately, for its deleter to put back. */
     private final UndoStash undo;
+    private final MapRoom room;
 
-    public DrawingCommands(BoardAccess access, StrokeRepository strokes, StrokeCache strokeCache, UndoStash undo) {
+    public DrawingCommands(BoardAccess access, StrokeRepository strokes, StrokeCache strokeCache, UndoStash undo,
+                           MapRoom room) {
         this.access = access;
+        this.room = room;
         this.strokes = strokes;
         this.strokeCache = strokeCache;
         this.undo = undo;
@@ -52,13 +55,8 @@ public class DrawingCommands {
         requireStrokeWidth(cmd.width());
         List<Double> points = cmd.points();
         PointValues.requireStroke(points);
-        if (strokes.countByMapId(mapId) >= MAX_STROKES_PER_MAP) {
-            throw Errors.badRequest("Too many strokes; clear the drawing first");
-        }
         boolean playerDrawn = !actor.isGm() || cmd.drawnAsPlayer();
-        if (playerDrawn && strokes.countByMapIdAndPlayerDrawnTrue(mapId) >= MAX_PLAYER_STROKES_PER_MAP) {
-            throw Errors.badRequest("Too many player drawings; clear them first");
-        }
+        room.requireStrokeRoom(mapId, 1, playerDrawn ? 1 : 0);
         Stroke draft = new Stroke(sessionId, mapId, cmd.color(), cmd.width(), PointValues.stored(points), playerDrawn);
         if (cmd.id() != null) {
             if (strokes.existsById(cmd.id())) {

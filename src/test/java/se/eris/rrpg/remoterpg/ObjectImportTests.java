@@ -83,7 +83,7 @@ class ObjectImportTests {
 
     private List<BoardEvent> importArchive(ParticipantPrincipal actor, byte[] archive) {
         return imports.importObjects(actor, sessionId, mapId, "Forest.objects.zip",
-                new ByteArrayInputStream(archive), 700, 700);
+                new ByteArrayInputStream(archive), 700, 700, false);
     }
 
     private List<MapObject> onMap() {
@@ -197,7 +197,8 @@ class ObjectImportTests {
         double edge = 100_000;
         byte[] archive = objectsArchive("[{\"name\":\"A\",\"width\":4},{\"name\":\"B\",\"width\":4}]");
 
-        imports.importObjects(gm, sessionId, mapId, "Edge.objects.zip", new ByteArrayInputStream(archive), edge, -edge);
+        imports.importObjects(gm, sessionId, mapId, "Edge.objects.zip", new ByteArrayInputStream(archive), edge, -edge,
+                false);
 
         assertThat(onMap()).hasSize(2).allSatisfy(o -> {
             assertThat(Math.abs(o.getX())).isLessThanOrEqualTo(edge);

@@ -207,13 +207,6 @@ public class UndoStash {
         byUndoId.remove(undoId, deleted);
     }
 
-    /** {@link #peek} and {@link #forget} in one. */
-    synchronized Deleted take(UUID undoId, UUID sessionId, UUID actorId) {
-        Deleted deleted = peek(undoId, sessionId, actorId);
-        forget(undoId, deleted);
-        return deleted;
-    }
-
     /**
      * Forgets the campaign's deleted floors with this texture, now that it is deleted: put back, they would have no
      * texture. The rest of each deletion can still be put back; one left with nothing is forgotten, so undoing it is

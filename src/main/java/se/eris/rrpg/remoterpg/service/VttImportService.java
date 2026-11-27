@@ -109,11 +109,8 @@ public class VttImportService {
         VttFile file = named.file();
         int columns = squares(file.resolution().size().x());
         int rows = squares(file.resolution().size().y());
-        String contentType = ImageService.detectContentType(file.image());
-        if (contentType == null) {
-            throw Errors.badRequest("The file's picture is not a PNG, JPEG, GIF or WebP image");
-        }
-        ImageService.requireSize(file.image(), "The file's picture");
+        String contentType = ImageService.pictureType(file.image(),
+                "The file's picture is not a PNG, JPEG, GIF or WebP image", "The file's picture");
         double scale = scale(file);
 
         List<Wall> present = walls.findByMapIdOrderByCreatedAt(mapId);

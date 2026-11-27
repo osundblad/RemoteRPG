@@ -1,6 +1,11 @@
 package se.eris.rrpg.remoterpg.service;
 
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.slf4j.Logger;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.TransactionStatus;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -15,6 +20,11 @@ import java.util.function.Consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 class CoalescingRunnerTests {
 
@@ -160,5 +170,37 @@ class CoalescingRunnerTests {
         assertThat(runner.idle()).isTrue();
         assertThat(seenByLastRun).hasValue(8000); // the last run started after the last request
         assertThat(runs.get()).isLessThan(8000);
+    }
+
+    @Test
+    void inItsOwnTransaction_eachRunIsANewTransaction_andAFailureIsLoggedAndRolledBack() {
+        PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
+        TransactionStatus status = mock(TransactionStatus.class);
+        when(transactions.getTransaction(any())).thenReturn(status);
+        Logger log = mock(Logger.class);
+        IllegalStateException failure = new IllegalStateException("broken");
+        CoalescingRunner<String> runner = CoalescingRunner.inOwnTransaction(queued::add, transactions, true, key -> {
+            ran.add(key);
+            if (key.equals("bad")) {
+                throw failure;
+            }
+        }, log, "Working on {} failed");
+
+        runner.request("good");
+        runNext();
+        runner.request("bad");
+        runNext();
+
+        assertThat(ran).containsExactly("good", "bad");
+        ArgumentCaptor<TransactionDefinition> definition = ArgumentCaptor.forClass(TransactionDefinition.class);
+        verify(transactions, times(2)).getTransaction(definition.capture());
+        assertThat(definition.getAllValues()).allSatisfy(d -> {
+            assertThat(d.getPropagationBehavior()).isEqualTo(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+            assertThat(d.isReadOnly()).isTrue();
+        });
+        verify(transactions).commit(status);
+        verify(transactions).rollback(status);
+        verify(log).warn("Working on {} failed", "bad", failure);
+        assertThat(runner.idle()).isTrue();
     }
 }

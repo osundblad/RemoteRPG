@@ -180,7 +180,7 @@ class VttExportTests {
         object("Hidden", false, true, null);
         objectImports.importObjects(gm, sessionId, mapId, "House.zip", new ByteArrayInputStream(ObjectsArchives.of(
                 "[{\"name\":\"House\",\"width\":4,\"height\":3,\"walls\":"
-                        + "[{\"x1\":-2,\"y1\":-1.5,\"x2\":2,\"y2\":-1.5,\"kind\":\"WALL\"}]}]")), 350, 210);
+                        + "[{\"x1\":-2,\"y1\":-1.5,\"x2\":2,\"y2\":-1.5,\"kind\":\"WALL\"}]}]")), 350, 210, false);
 
         assertThat(export(false).objectsLineOfSight()).containsExactly(points(4, 2.5, 6, 2.5, 6, 3.5, 4, 3.5, 4, 2.5));
         assertThat(export(false).lineOfSight()).isEmpty();

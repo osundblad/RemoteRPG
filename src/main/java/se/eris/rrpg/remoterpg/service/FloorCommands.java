@@ -37,10 +37,12 @@ public class FloorCommands {
     /** What was deleted lately, for its deleter to put back. */
     private final UndoStash undo;
     private final PlayState state;
+    private final MapRoom room;
 
     public FloorCommands(BoardAccess access, MapFloorRepository floors, StoredImageRepository images, UndoStash undo,
-                         PlayState state) {
+                         PlayState state, MapRoom room) {
         this.access = access;
+        this.room = room;
         this.floors = floors;
         this.images = images;
         this.undo = undo;
@@ -58,7 +60,7 @@ public class FloorCommands {
             floor.setId(cmd.id());
         }
         set(floor, sessionId, cmd);
-        requireRoom(floors, mapId, List.of(floor), null);
+        room.requireFloorRoom(mapId, List.of(floor), null);
         return BoardEvent.floorAdded(mapId, FloorDto.from(floors.save(floor)));
     }
 
@@ -67,7 +69,7 @@ public class FloorCommands {
         access.gmMap(actor, sessionId, mapId);
         MapFloor floor = floor(cmd.id(), mapId);
         set(floor, sessionId, cmd);
-        requireRoom(floors, mapId, List.of(), floor);
+        room.requireFloorRoom(mapId, List.of(), floor);
         return BoardEvent.floorUpdated(mapId, FloorDto.from(floors.save(floor)));
     }
 
@@ -145,20 +147,5 @@ public class FloorCommands {
         FloorValues.set(floor, cmd.name(), cmd.points(), cmd.tileSquares(), cmd.rotation(), cmd.offsetX(),
                 cmd.offsetY(), cmd.softEdge(), cmd.opacity());
         floor.setImageId(cmd.imageId());
-    }
-
-    /** Refuses floors {@code more} on the map, or {@code changed} as it now is, past the limits of a map's floors. */
-    static void requireRoom(MapFloorRepository floors, UUID mapId, List<MapFloor> more, MapFloor changed) {
-        List<MapFloor> present = floors.findByMapIdStacked(mapId);
-        if (present.size() + more.size() > FloorValues.MAX_FLOORS_PER_MAP && !more.isEmpty()) {
-            throw Errors.badRequest("Too many floors");
-        }
-        long corners = present.stream().filter(f -> changed == null || !f.getId().equals(changed.getId()))
-                .mapToLong(f -> FloorValues.corners(f.getPoints())).sum()
-                + more.stream().mapToLong(f -> FloorValues.corners(f.getPoints())).sum()
-                + (changed == null ? 0 : FloorValues.corners(changed.getPoints()));
-        if (corners > FloorValues.MAX_CORNERS_PER_MAP) {
-            throw Errors.badRequest("The map's floors have too many corners");
-        }
     }
 }

@@ -36,9 +36,11 @@ public class WallCommands {
     private final FogService fog;
     /** What was deleted lately, for its deleter to put back. */
     private final UndoStash undo;
+    private final MapRoom room;
 
-    public WallCommands(BoardAccess access, WallRepository walls, FogService fog, UndoStash undo) {
+    public WallCommands(BoardAccess access, WallRepository walls, FogService fog, UndoStash undo, MapRoom room) {
         this.access = access;
+        this.room = room;
         this.walls = walls;
         this.fog = fog;
         this.undo = undo;
@@ -60,9 +62,7 @@ public class WallCommands {
         access.gmMap(actor, sessionId, mapId);
         requireWallKindAndColor(cmd.kind(), cmd.color());
         requireWallSegment(cmd.x1(), cmd.y1(), cmd.x2(), cmd.y2());
-        if (walls.countByMapId(mapId) >= MAX_WALLS_PER_MAP) {
-            throw Errors.badRequest("Too many walls");
-        }
+        room.requireWallRoom(mapId, 1);
         Wall wall = walls.save(withId(newWall(sessionId, mapId, cmd.x1(), cmd.y1(), cmd.x2(), cmd.y2(), cmd.kind(),
                 cmd.color()), cmd.id()));
         fog.autoRecalculate(mapId);
@@ -86,9 +86,7 @@ public class WallCommands {
             }
             requireWallSegment(s.x1(), s.y1(), s.x2(), s.y2());
         }
-        if (walls.countByMapId(mapId) + segments.size() > MAX_WALLS_PER_MAP) {
-            throw Errors.badRequest("Too many walls");
-        }
+        room.requireWallRoom(mapId, segments.size());
         List<BoardEvent> events = new ArrayList<>();
         for (AddWallsCommand.WallSegment s : segments) {
             Wall wall = walls.save(withId(newWall(sessionId, mapId, s.x1(), s.y1(), s.x2(), s.y2(), cmd.kind(),

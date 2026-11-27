@@ -229,7 +229,7 @@ public class SessionService {
 
     /**
      * A new campaign with the caller as its game master. A signed-in {@code userId} owns it and is its GM (see
-     * AccessControl.md); null creates it for a guest GM, as without the Google sign-in gate.
+     * AccessControl.md); null creates it for a guest GM, as without the sign-in gate.
      */
     public SessionInfo create(CreateSessionRequest request, UUID userId) {
         String gmName = members.nameFor(userId, request.displayName());
@@ -256,11 +256,7 @@ public class SessionService {
 
     /** The name stripped; 1-{@link #MAX_NAME_LENGTH} characters. */
     static String validName(String name) {
-        String stripped = name == null ? "" : name.strip();
-        if (stripped.isEmpty() || stripped.length() > MAX_NAME_LENGTH) {
-            throw Errors.badRequest("Campaign name must be 1-" + MAX_NAME_LENGTH + " characters");
-        }
-        return stripped;
+        return BoardValidation.name(name, MAX_NAME_LENGTH, "Campaign name");
     }
 
     /** GM: a new join code; the old one no longer lets anyone join. Returns the new code. */

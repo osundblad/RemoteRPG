@@ -48,10 +48,12 @@ public class ObjectCommands {
     private final DragSnapshots drags;
     /** What was deleted lately, for its deleter to put back. */
     private final UndoStash undo;
+    private final MapRoom room;
 
     public ObjectCommands(BoardAccess access, MapObjectRepository objects, WallRepository walls, FogService fog,
-                          UndoStash undo, DragSnapshots drags) {
+                          UndoStash undo, DragSnapshots drags, MapRoom room) {
         this.drags = drags;
+        this.room = room;
         this.access = access;
         this.objects = objects;
         this.walls = walls;
@@ -73,9 +75,7 @@ public class ObjectCommands {
         if (cmd.color() != null) {
             requireColor(cmd.color());
         }
-        if (objects.countByMapId(mapId) >= MAX_OBJECTS_PER_MAP) {
-            throw Errors.badRequest("Too many objects");
-        }
+        room.requireObjectRoom(mapId, 1);
         double width = objectSize(cmd.width());
         MapObject object = new MapObject(sessionId, mapId, name, cmd.imageId(), cmd.x(), cmd.y(), width,
                 cmd.round() ? width : objectSize(cmd.height()), objects.maxStackOrder(mapId) + 1);
@@ -104,13 +104,9 @@ public class ObjectCommands {
         if (cmd.copyId() != null && objects.existsById(cmd.copyId())) {
             throw Errors.badRequest("Object already exists");
         }
-        if (objects.countByMapId(mapId) >= MAX_OBJECTS_PER_MAP) {
-            throw Errors.badRequest("Too many objects");
-        }
+        room.requireObjectRoom(mapId, 1);
         List<Wall> originalWalls = walls.findByObjectIdOrderByCreatedAt(original.getId());
-        if (!originalWalls.isEmpty() && walls.countByMapId(mapId) + originalWalls.size() > MAX_WALLS_PER_MAP) {
-            throw Errors.badRequest("Too many walls");
-        }
+        room.requireWallRoom(mapId, originalWalls.size());
         MapObject copy = new MapObject(sessionId, mapId, original.getName(), original.getImageId(),
                 offset(original.getX()), offset(original.getY()), original.getWidth(), original.getHeight(),
                 objects.maxStackOrder(mapId) + 1);

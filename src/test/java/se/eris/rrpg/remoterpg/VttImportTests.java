@@ -311,7 +311,7 @@ class VttImportTests {
         @Test
         void takeThePlaceOfThoseImportedBefore_wallsAndAll_unlessTheyAreKept() {
             objectImports.importObjects(gm, sessionId, mapId, "Rock.zip", new ByteArrayInputStream(ObjectsArchives.of(
-                    "[{\"name\":\"Rock\",\"width\":1,\"height\":1,\"blocksVision\":true}]")), 350, 350);
+                    "[{\"name\":\"Rock\",\"width\":1,\"height\":1,\"blocksVision\":true}]")), 350, 350, false);
             importMap(vtt(OBSTACLES), ALL);
 
             List<BoardEvent> events = importMap(vtt(OBSTACLES), ALL).events();
@@ -414,7 +414,7 @@ class VttImportTests {
         void takeThePlaceOfThoseThatAreNothingElse_unlessTheyAreKept() {
             objectImports.importObjects(gm, sessionId, mapId, "Fire.zip", new ByteArrayInputStream(ObjectsArchives.of(
                     "[{\"name\":\"Fire\",\"width\":1,\"height\":1,\"light\":{\"range\":4,\"color\":\"#ffeeaa\","
-                            + "\"intensity\":0.5,\"shadows\":true,\"lit\":true}}]")), 350, 350);
+                            + "\"intensity\":0.5,\"shadows\":true,\"lit\":true}}]")), 350, 350, false);
             importMap(lit("ff000000", TORCH), ALL);
 
             importMap(lit("ff000000", TORCH), ALL);
@@ -457,7 +457,7 @@ class VttImportTests {
                     new AddWallCommand(0, 0, 700, 0, WallKind.WALL, null)).wall().id();
             objectImports.importObjects(gm, sessionId, mapId, "House.zip", new ByteArrayInputStream(ObjectsArchives.of(
                     "[{\"name\":\"House\",\"width\":4,\"height\":3,\"walls\":"
-                            + "[{\"x1\":-2,\"y1\":-1.5,\"x2\":2,\"y2\":-1.5,\"kind\":\"WALL\"}]}]")), 350, 350);
+                            + "[{\"x1\":-2,\"y1\":-1.5,\"x2\":2,\"y2\":-1.5,\"kind\":\"WALL\"}]}]")), 350, 350, false);
         }
 
         @Test

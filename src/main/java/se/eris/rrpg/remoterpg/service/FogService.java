@@ -6,10 +6,8 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionTemplate;
 import se.eris.rrpg.remoterpg.domain.FogState;
 import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.TokenType;
@@ -131,15 +129,8 @@ public class FogService {
         this.floors = floors;
         this.events = events;
         this.state = state;
-        TransactionTemplate ownTransaction = new TransactionTemplate(transactions);
-        ownTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-        this.recalculations = new CoalescingRunner<>(fogExecutor, mapId -> {
-            try {
-                ownTransaction.executeWithoutResult(_ -> recalculateIfAutomatic(mapId));
-            } catch (RuntimeException e) {
-                LOG.warn("Recalculating the fog of war of map {} failed", mapId, e);
-            }
-        });
+        this.recalculations = CoalescingRunner.inOwnTransaction(fogExecutor, transactions, false,
+                this::recalculateIfAutomatic, LOG, "Recalculating the fog of war of map {} failed");
     }
 
     /**

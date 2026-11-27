@@ -17,14 +17,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-
 import java.util.zip.ZipInputStream;
 
-import static se.eris.rrpg.remoterpg.service.GeneratorService.FORMS_FOLDER;
-import static se.eris.rrpg.remoterpg.service.GeneratorService.MAX_FILE_BYTES;
-import static se.eris.rrpg.remoterpg.service.GeneratorService.MAX_FORM_CHARS;
-import static se.eris.rrpg.remoterpg.service.GeneratorService.MAX_ZIP_BYTES;
-import static se.eris.rrpg.remoterpg.service.GeneratorService.MAX_ZIP_FILES;
 import static se.eris.rrpg.remoterpg.service.GeneratorService.extension;
 import static se.eris.rrpg.remoterpg.service.GeneratorService.formName;
 
@@ -34,6 +28,17 @@ import static se.eris.rrpg.remoterpg.service.GeneratorService.formName;
  */
 final class GeneratorUploads {
 
+    /** The largest table or form file an upload may hold, in bytes, alone or in a ZIP. */
+    static final int MAX_FILE_BYTES = 5 * 1024 * 1024;
+    /**
+     * A ZIP is read up to 2000 table and form files, each up to {@link #MAX_FILE_BYTES}, and 50 MB of them unpacked in
+     * all: a ZIP of a few MB may unpack to far more.
+     */
+    static final Zips.Limits ZIP_LIMITS = new Zips.Limits(2_000, MAX_FILE_BYTES, 50L * 1024 * 1024);
+    /** The longest form, in characters; also the longest table kept as uploaded to be fixed. */
+    static final int MAX_FORM_CHARS = 200_000;
+    /** The folder of a ZIP whose files are forms, whatever their extension. */
+    static final String FORMS_FOLDER = "forms/";
     private static final Set<String> FORM_EXTENSIONS = Set.of("yaml", "yml", "txt", "md");
 
     private final JsonMapper json;
@@ -151,13 +156,18 @@ final class GeneratorUploads {
         String name = baseName(fileName).strip().replaceAll("[^\\p{L}\\p{N}_]+", "_");
         if (name.isEmpty()) {
             errors.add(fileName + ": " + problem);
-        } else if (text.length() > MAX_FORM_CHARS) {
+        } else if (!keepsToFix(text)) {
             errors.add(fileName + ": " + problem + "; too large to keep");
         } else if (found.hasTable(name)) {
             errors.add(fileName + ": another file also has table " + name);
         } else {
             found.toFix.put(name, new ToFix(text, problem));
         }
+    }
+
+    /** Whether a table that cannot be used yet is small enough to keep as it is, to be fixed: as long as a form. */
+    static boolean keepsToFix(String text) {
+        return text.length() <= MAX_FORM_CHARS;
     }
 
     /** Where and why a file did not parse, e.g. "line 3, column 7: Unexpected character ('}')". */
@@ -200,9 +210,8 @@ final class GeneratorUploads {
 
     private void unzip(String fileName, byte[] bytes, Found found, List<String> errors) {
         // A ZIP of a few MB may unpack to far more: what is read of it is bounded in count and size.
-        Zips.Limits limits = new Zips.Limits(MAX_ZIP_FILES, MAX_FILE_BYTES, MAX_ZIP_BYTES);
         try (ZipInputStream zip = Zips.open(new ByteArrayInputStream(bytes))) {
-            Zips.forEachFile(zip, limits, GeneratorUploads::isTableOrForm, new Zips.FileUse() {
+            Zips.forEachFile(zip, ZIP_LIMITS, GeneratorUploads::isTableOrForm, new Zips.FileUse() {
                 @Override
                 public void use(String path, byte[] content) {
                     readFile(fileOf(path), content, inForms(path), found, errors);
@@ -221,7 +230,7 @@ final class GeneratorUploads {
                 @Override
                 public void tooLargeUnpacked() {
                     errors.add(fileName + ": larger than %d MB unpacked; the rest was not read"
-                            .formatted(MAX_ZIP_BYTES / 1024 / 1024));
+                            .formatted(ZIP_LIMITS.totalBytes() / 1024 / 1024));
                 }
             });
         } catch (IOException | IllegalArgumentException e) {

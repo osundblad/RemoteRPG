@@ -66,8 +66,7 @@ public class SheetProjection {
     CharacterSheets.Change change(SheetCampaign campaign, UUID characterId, CharacterSheet sheet, boolean described) {
         UUID sessionId = campaign.session().getId();
         // Worked out once, for the weapons on the tokens and both views of the sheet.
-        List<CharacterSheetDto.Value> values = sheet == null ? List.of()
-                : derivedValues(campaign.rules(), campaign.stats(), sheet);
+        List<CharacterSheetDto.Value> values = derivedValues(campaign.rules(), campaign.stats(), sheet);
         List<TokenWound> wounds = wounds(campaign, sheet);
         List<TokenWeapon> weapons = weapons(sheet, () -> values);
         List<BoardEvent> tokenEvents = new ArrayList<>();

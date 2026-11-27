@@ -53,10 +53,13 @@ public class TokenCommands {
     private final UndoStash undo;
     /** The campaign's tokens, and their characters' descriptions. */
     private final TokenCache tokenCache;
+    private final MapRoom room;
 
     public TokenCommands(BoardAccess access, TokenRepository tokens, GameSessionRepository sessions, FogService fog,
-                         CharacterSheets sheets, UndoStash undo, DragSnapshots drags, TokenCache tokenCache) {
+                         CharacterSheets sheets, UndoStash undo, DragSnapshots drags, TokenCache tokenCache,
+                         MapRoom room) {
         this.tokenCache = tokenCache;
+        this.room = room;
         this.drags = drags;
         this.access = access;
         this.tokens = tokens;
@@ -86,13 +89,8 @@ public class TokenCommands {
             imageId = cmd.imageId();
             access.requireImageOrNone(sessionId, imageId);
         } else {
-            if (!access.playersAddTokens(sessionId)) {
-                throw Errors.forbidden("The game master has not allowed players to add tokens");
-            }
-            if (tokens.countByMapIdAndOwnerParticipantId(mapId, actor.participantId())
-                    >= MAX_TOKENS_PER_PLAYER) {
-                throw Errors.badRequest("You can have at most " + MAX_TOKENS_PER_PLAYER + " tokens");
-            }
+            access.requirePlayersAddTokens(sessionId);
+            room.requirePlayerTokenRoom(mapId, actor.participantId(), 1);
             type = TokenType.PC;
             owner = actor.participantId();
             imageId = null;
@@ -101,9 +99,7 @@ public class TokenCommands {
         requireCoordinate(cmd.x());
         requireCoordinate(cmd.y());
         requireColor(cmd.color());
-        if (tokens.countByMapId(mapId) >= MAX_TOKENS_PER_MAP) {
-            throw Errors.badRequest("Too many tokens");
-        }
+        room.requireTokenRoom(mapId, 1);
         TokenSnap snap = snapOf(sessionId);
         Token token = new Token(sessionId, mapId, type, label, snap.snap(cmd.x()), snap.snap(cmd.y()), cmd.color(),
                 owner, imageId);
@@ -165,9 +161,7 @@ public class TokenCommands {
                 .sorted(Comparator.comparingInt(t -> ids.indexOf(t.getId())))
                 .filter(t -> present.add(t.getCharacterId()))
                 .toList();
-        if (here.size() + sources.size() > MAX_TOKENS_PER_MAP) {
-            throw Errors.badRequest("Too many tokens");
-        }
+        room.requireTokenRoom(mapId, sources.size());
         TokenSnap snap = snapOf(sessionId);
         List<BoardEvent> events = new ArrayList<>();
         for (int i = 0; i < sources.size(); i++) {
@@ -276,7 +270,7 @@ public class TokenCommands {
             throw Errors.badRequest("Token id is required");
         }
         Token token = token(mapId, cmd.tokenId());
-        if (!actor.isGm() && !actor.participantId().equals(token.getOwnerParticipantId())) {
+        if (!actor.isGm() && !BoardAccess.controls(actor, token)) {
             throw Errors.forbidden("You can only edit your own token");
         }
         String label = tokenLabel(cmd.label());
@@ -296,7 +290,7 @@ public class TokenCommands {
         }
         Token token = token(mapId, cmd.tokenId());
         if (!actor.isGm()) {
-            if (!access.playersAddTokens(sessionId) || !actor.participantId().equals(token.getOwnerParticipantId())) {
+            if (!access.playersAddTokens(sessionId) || !BoardAccess.controls(actor, token)) {
                 throw Errors.forbidden("You can only remove a token you own");
             }
         }

@@ -102,7 +102,7 @@ class ObjectWallsTests {
 
     private List<BoardEvent> importHouse(String json) {
         return imports.importObjects(gm, sessionId, mapId, "Village.objects.zip",
-                new ByteArrayInputStream(ObjectsArchives.of(json)), 700, 700);
+                new ByteArrayInputStream(ObjectsArchives.of(json)), 700, 700, false);
     }
 
     private MapObject house() {
@@ -294,6 +294,19 @@ class ObjectWallsTests {
                     .hasMessageContaining("too short");
             assertThat(objects.findByMapIdOrderByStackOrderAscCreatedAtAsc(mapId)).isEmpty();
             assertThat(walls.findByMapIdOrderByCreatedAt(mapId)).isEmpty();
+        }
+
+        @Test
+        void wallsAreCheckedBeforeAnyPictureIsStored() {
+            // The first object's picture is not in the archive, the second's wall is too short: the wall is found
+            // wrong first, as the walls are checked before the pictures are stored.
+            assertThatThrownBy(() -> importHouse("""
+                    [{"name":"Tree","width":1,"image":"missing.png"},
+                     {"name":"Hut","width":2,"walls":[{"x1":0,"y1":0,"x2":0.001,"y2":0,"kind":"WALL"}]}]"""))
+                    .hasMessageContaining("too short");
+            assertThatThrownBy(() -> importHouse("""
+                    [{"name":"Tree","width":1,"image":"missing.png"}]"""))
+                    .hasMessageContaining("The archive has no image \"missing.png\"");
         }
 
         @Test

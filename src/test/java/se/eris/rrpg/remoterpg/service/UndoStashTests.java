@@ -43,6 +43,13 @@ class UndoStashTests {
         }
     }
 
+    /** What an undo does with the stash: {@link UndoStash#peek} and {@link UndoStash#forget} in one. */
+    private static UndoStash.Deleted take(UndoStash stash, UUID undoId, UUID sessionId, UUID actorId) {
+        UndoStash.Deleted deleted = stash.peek(undoId, sessionId, actorId);
+        stash.forget(undoId, deleted);
+        return deleted;
+    }
+
     private MapFloor floorWith(UUID sessionId, UUID imageId) {
         MapFloor floor = new MapFloor(sessionId, map, 1);
         floor.setImageId(imageId);
@@ -101,7 +108,7 @@ class UndoStashTests {
 
         clock.now = clock.now.plus(Duration.ofMinutes(31));
 
-        assertThatThrownBy(() -> stash.take(undoId, session, gm))
+        assertThatThrownBy(() -> take(stash, undoId, session, gm))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Too late to undo");
     }
 
@@ -119,9 +126,9 @@ class UndoStashTests {
         }
         stash.entry(otherCampaigns, UUID.randomUUID(), map, gm);
 
-        assertThatThrownBy(() -> stash.take(oldest, session, gm)).isInstanceOf(ResponseStatusException.class);
-        assertThat(stash.take(middle, session, gm)).isNotNull();
-        assertThat(stash.take(newest, session, gm)).isNotNull();
+        assertThatThrownBy(() -> take(stash, oldest, session, gm)).isInstanceOf(ResponseStatusException.class);
+        assertThat(take(stash, middle, session, gm)).isNotNull();
+        assertThat(take(stash, newest, session, gm)).isNotNull();
     }
 
     @Test
@@ -130,10 +137,10 @@ class UndoStashTests {
         UUID undoId = UUID.randomUUID();
         stash.entry(undoId, session, map, gm);
 
-        assertThatThrownBy(() -> stash.take(undoId, session, UUID.randomUUID()))
+        assertThatThrownBy(() -> take(stash, undoId, session, UUID.randomUUID()))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Only the one who deleted it");
-        assertThat(stash.take(undoId, session, gm)).isNotNull();
-        assertThatThrownBy(() -> stash.take(undoId, session, gm)).isInstanceOf(ResponseStatusException.class);
+        assertThat(take(stash, undoId, session, gm)).isNotNull();
+        assertThatThrownBy(() -> take(stash, undoId, session, gm)).isInstanceOf(ResponseStatusException.class);
     }
 
     @Test

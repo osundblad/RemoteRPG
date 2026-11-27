@@ -84,6 +84,25 @@ public final class BoardValidation {
         }
     }
 
+    /** Refuses a number of turns a state lasts outside 1 to {@link #MAX_STATE_TURNS}. */
+    static void requireStateTurns(int turns) {
+        if (turns < 1 || turns > MAX_STATE_TURNS) {
+            throw Errors.badRequest("Turns must be between 1 and " + MAX_STATE_TURNS);
+        }
+    }
+
+    /**
+     * A name (of a campaign, a map, a token in an archive) stripped of leading and trailing white space, Unicode's
+     * too: 1 to {@code max} characters, else refused with "{@code what} must be 1-{@code max} characters".
+     */
+    static String name(String value, int max, String what) {
+        String stripped = value == null ? "" : value.strip();
+        if (stripped.isEmpty() || stripped.length() > max) {
+            throw Errors.badRequest(what + " must be 1-" + max + " characters");
+        }
+        return stripped;
+    }
+
     /** Refuses a stroke width that is no number or outside 0.5 to {@link #MAX_STROKE_WIDTH} map pixels. */
     static void requireStrokeWidth(double width) {
         if (!Double.isFinite(width) || width < 0.5 || width > MAX_STROKE_WIDTH) {

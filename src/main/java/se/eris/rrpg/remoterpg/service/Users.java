@@ -24,9 +24,9 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 /**
- * The people who sign in with Google, and what each may do on the server (see AccessControl.md). The role is worked
- * out afresh on every request from the database and the configuration, so approving, blocking or making someone admin
- * takes effect at once.
+ * The people who sign in (with Google, Discord or Telegram), and what each may do on the server (see
+ * AccessControl.md). The role is worked out afresh on every request from the database and the configuration, so
+ * approving, blocking or making someone admin takes effect at once.
  */
 @Service
 @Transactional
@@ -270,7 +270,7 @@ public class Users {
         users.save(user);
     }
 
-    /** The approved user with the email (as Google last gave it); 404 when there is none. */
+    /** The approved user with the email (as their sign-in last gave it); 404 when there is none. */
     @Transactional(readOnly = true)
     public AppUser approvedUserWithEmail(String email) {
         String normalized = normalized(email);
@@ -345,8 +345,8 @@ public class Users {
     }
 
     /**
-     * Whether the account is a superadmin's: its email is in the configuration, and Google has verified that the
-     * account holds that email (so nobody can claim a superadmin's address).
+     * Whether the account is a superadmin's: its email is in the configuration, and the provider it signed in with
+     * has verified that the account holds that email (so nobody can claim a superadmin's address).
      */
     private boolean isSuperadmin(Account account) {
         return account.emailVerified() && auth.isSuperadmin(account.email());

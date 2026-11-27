@@ -39,14 +39,13 @@ final class ParsedTables {
         if (kept != null && kept.updatedAt().equals(project.getUpdatedAt())) {
             return kept.models();
         }
-        long[] size = {0};
-        List<Table> models = List.copyOf(parse(project.getId(), size));
-        if (size[0] <= MAX_PARSED_CHARS) {
+        Read read = parse(project.getId());
+        if (read.characters() <= MAX_PARSED_CHARS) {
             synchronized (parsed) {
-                parsed.put(project.getId(), new Parsed(project.getUpdatedAt(), models));
+                parsed.put(project.getId(), new Parsed(project.getUpdatedAt(), read.models()));
             }
         }
-        return models;
+        return read.models();
     }
 
     /** The tables of a project as read when it was last changed at {@code updatedAt}. */
@@ -66,11 +65,16 @@ final class ParsedTables {
         }
     };
 
-    /** Reads the project's tables, adding the characters read to {@code size[0]}. */
-    private List<Table> parse(UUID projectId, long[] size) {
+    /** A project's tables as read, and how many characters of stored tables that took. */
+    private record Read(List<Table> models, long characters) {
+    }
+
+    /** Reads the project's tables. */
+    private Read parse(UUID projectId) {
         List<Table> models = new ArrayList<>();
+        long characters = 0;
         for (GeneratorTable table : tables.findByProjectIdOrderByNameAsc(projectId)) {
-            size[0] += table.getContent() == null ? 0 : table.getContent().length();
+            characters += table.getContent() == null ? 0 : table.getContent().length();
             if (table.getProblem() != null) {
                 continue; // still to be fixed; rolling it says so
             }
@@ -85,6 +89,6 @@ final class ParsedTables {
                         .formatted(table.getName()));
             }
         }
-        return models;
+        return new Read(List.copyOf(models), characters);
     }
 }

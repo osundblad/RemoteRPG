@@ -1,5 +1,10 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.slf4j.Logger;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
+
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.Executor;
@@ -29,6 +34,26 @@ public final class CoalescingRunner<K> {
     public CoalescingRunner(Executor executor, Consumer<K> task) {
         this.executor = executor;
         this.task = task;
+    }
+
+    /**
+     * A runner for work done in the background after a change commits: each run is a transaction of its own (a new one,
+     * read-only with {@code readOnly}), and what it throws is logged as a warning, {@code failed} with the key for its
+     * {@code {}}, and ends that run only.
+     */
+    public static <K> CoalescingRunner<K> inOwnTransaction(Executor executor, PlatformTransactionManager transactions,
+                                                          boolean readOnly, Consumer<K> task, Logger log,
+                                                          String failed) {
+        TransactionTemplate own = new TransactionTemplate(transactions);
+        own.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        own.setReadOnly(readOnly);
+        return new CoalescingRunner<>(executor, key -> {
+            try {
+                own.executeWithoutResult(_ -> task.accept(key));
+            } catch (RuntimeException e) {
+                log.warn(failed, key, e);
+            }
+        });
     }
 
     /** Asks for a run for the key: one is queued unless one is waiting already. */

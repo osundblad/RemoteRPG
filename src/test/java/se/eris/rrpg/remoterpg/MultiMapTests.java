@@ -352,8 +352,12 @@ class MultiMapTests {
     void mapsCanBeRenamedAndRemovedButTheLastOneStays() {
         assertThat(maps.renameMap(gm, sessionId, dungeon, new RenameMapCommand("  Crypt ")).map().name())
                 .isEqualTo("Crypt");
+        // Unicode's spaces too, as a campaign's name is
+        assertThat(maps.renameMap(gm, sessionId, dungeon, new RenameMapCommand("\u2003Crypt\u3000")).map().name())
+                .isEqualTo("Crypt");
         assertThatThrownBy(() -> maps.renameMap(gm, sessionId, dungeon, new RenameMapCommand(" ")))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400")
+                .hasMessageContaining("Map name must be 1-50 characters");
 
         tokenCommands.addToken(gm, sessionId, dungeon, new AddTokenCommand(TokenType.NPC, "Rat", null, 10, 10, "#00ff00", null, null));
         BoardEvent removed = maps.removeMap(gm, sessionId, dungeon);

@@ -107,10 +107,15 @@ public class HitLocations {
 
     @Transactional(readOnly = true)
     public HitPointsDto get(UUID sessionId) {
-        GameSession session = session(sessionId);
-        Map<UUID, List<HitLocation>> byTable = locations.findBySessionIdOrderBySortOrder(sessionId).stream()
+        return dto(session(sessionId), tables.findBySessionIdOrderBySortOrder(sessionId),
+                locations.findBySessionIdOrderBySortOrder(sessionId));
+    }
+
+    /** The settings of the campaign with these tables, in their order, each with its own of these locations. */
+    private static HitPointsDto dto(GameSession session, List<HitLocationTable> tables, List<HitLocation> locations) {
+        Map<UUID, List<HitLocation>> byTable = locations.stream()
                 .collect(Collectors.groupingBy(HitLocation::getTableId));
-        return dto(session, tables.findBySessionIdOrderBySortOrder(sessionId).stream()
+        return dto(session, tables.stream()
                 .map(t -> dto(t, byTable.getOrDefault(t.getId(), List.of())))
                 .toList());
     }
@@ -148,11 +153,7 @@ public class HitLocations {
         sessions.save(session);
 
         Saved saved = replaceTables(sessionId, list);
-        Map<UUID, List<HitLocation>> byTable = saved.locations().stream()
-                .collect(Collectors.groupingBy(HitLocation::getTableId));
-        return BoardEvent.hitPointsChanged(dto(session, saved.tables().stream()
-                .map(t -> dto(t, byTable.getOrDefault(t.getId(), List.of())))
-                .toList()));
+        return BoardEvent.hitPointsChanged(dto(session, saved.tables(), saved.locations()));
     }
 
     /** The campaign's tables and their locations as saved, in the order of the list. */

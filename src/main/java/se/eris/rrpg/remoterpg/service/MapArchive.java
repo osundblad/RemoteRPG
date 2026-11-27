@@ -65,7 +65,6 @@ class MapArchive {
     /** The fog bitmaps are at most {@code FogGrid.MAX_CELLS} bits; the fields of vision are larger. */
     private static final int MAX_FOG_BITMAP_BYTES = 64 * 1024;
     private static final int MAX_FOG_BYTES = 4 * 1024 * 1024;
-    private static final int MAX_IMAGE_NAME = 100;
 
     private final GameMapRepository maps;
     private final TokenRepository tokens;
@@ -79,11 +78,14 @@ class MapArchive {
     private final EntityManager entityManager;
     /** The campaign's tokens, and their characters' descriptions. */
     private final TokenCache tokenCache;
+    private final ImageService imageService;
 
     MapArchive(GameMapRepository maps, TokenRepository tokens, WallRepository walls, StrokeRepository strokes,
                NoteRepository notes, MapObjectRepository objects, MapFloorRepository floors,
                StoredImageRepository images,
-               FogStateRepository fogStates, EntityManager entityManager, TokenCache tokenCache) {
+               FogStateRepository fogStates, EntityManager entityManager, TokenCache tokenCache,
+               ImageService imageService) {
+        this.imageService = imageService;
         this.maps = maps;
         this.tokens = tokens;
         this.walls = walls;
@@ -242,27 +244,20 @@ class MapArchive {
                 ids.put(entry.id(), present);
                 continue;
             }
-            String contentType = ImageService.detectContentType(data);
-            if (contentType == null) {
-                throw Errors.badRequest("Only PNG, JPEG, GIF and WebP images are supported: " + entry.file());
-            }
-            ImageService.requireSize(data, entry.file());
+            String contentType = ImageService.pictureType(data,
+                    "Only PNG, JPEG, GIF and WebP images are supported: " + entry.file(), entry.file());
             String name = entry.name() == null ? "" : entry.name().strip();
             if (name.isEmpty()) {
                 name = "image";
-            } else if (name.length() > MAX_IMAGE_NAME) {
-                name = name.substring(0, MAX_IMAGE_NAME);
+            } else if (name.length() > ImageService.MAX_NAME_LENGTH) {
+                name = name.substring(0, ImageService.MAX_NAME_LENGTH);
             }
             StoredImage image = new StoredImage(sessionId, name,
                     Boolean.TRUE.equals(entry.floor()) ? ImageType.FLOOR : entry.type(), contentType, data);
             image.setBuiltin(builtin);
             image.setFolder(ImageService.folder(entry.folder()));
             image.setCreatedAt(createdAt(entry.createdAt()));
-            StoredImage saved = images.save(image);
-            // Let go of the picture once it is written, so the import holds one at a time
-            entityManager.flush();
-            entityManager.detach(saved);
-            ids.put(entry.id(), saved.getId());
+            ids.put(entry.id(), imageService.saveAndLetGo(image).getId());
         }
         return ids;
     }
@@ -292,7 +287,7 @@ class MapArchive {
     UUID importMap(UUID sessionId, int sortOrder, MapEntry entry, Map<UUID, UUID> imageIds,
                            Map<UUID, UUID> characterIds, Map<UUID, String> descriptions,
                            Map<String, CampaignState> states) {
-        String name = ArchiveFile.text(entry.name(), MapService.MAX_NAME_LENGTH, "Map name");
+        String name = BoardValidation.name(entry.name(), MapService.MAX_NAME_LENGTH, "Map name");
         GameMap map = new GameMap(sessionId, name, sortOrder, entry.revealed());
         MapService.requireWorldSize(entry.worldWidth(), entry.worldHeight());
         BoardValidation.requireCoordinate(entry.originX());
@@ -364,7 +359,7 @@ class MapArchive {
             if (entry.type() == null) {
                 throw Errors.badRequest("Token type is required");
             }
-            String label = ArchiveFile.text(entry.label(), BoardValidation.MAX_TOKEN_LABEL, "Token label");
+            String label = BoardValidation.name(entry.label(), BoardValidation.MAX_TOKEN_LABEL, "Token label");
             BoardValidation.requireCoordinate(entry.x());
             BoardValidation.requireCoordinate(entry.y());
             BoardValidation.requireColor(entry.color());
@@ -384,8 +379,8 @@ class MapArchive {
                     throw Errors.badRequest("Token " + label + " is in a state the campaign does not have");
                 }
                 Integer turns = state.isHasDuration() ? s.turnsLeft() : null;
-                if (turns != null && (turns < 1 || turns > BoardValidation.MAX_STATE_TURNS)) {
-                    throw Errors.badRequest("Turns must be between 1 and " + BoardValidation.MAX_STATE_TURNS);
+                if (turns != null) {
+                    BoardValidation.requireStateTurns(turns);
                 }
                 if (token.getStates().stream().noneMatch(t -> t.getStateId().equals(state.getId()))) {
                     token.getStates().add(new TokenState(state.getId(), turns));

@@ -60,7 +60,6 @@ import java.util.Map;
 import java.util.Set;
 import org.springframework.web.server.ResponseStatusException;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -78,13 +77,7 @@ public class GeneratorService {
     /** The most forms that the rows of the tables rolled by one request have filled in. */
     private static final int MAX_MADE = 100;
     private static final int SEARCH_LIMIT = 50;
-    static final int MAX_FILE_BYTES = 5 * 1024 * 1024;
-    /** A ZIP is read up to this many table and form files, and this many bytes of them unpacked in all. */
-    static final int MAX_ZIP_FILES = 2_000;
-    static final long MAX_ZIP_BYTES = 50L * 1024 * 1024;
-    static final int MAX_FORM_CHARS = 200_000;
     private static final int MAX_NAME_LENGTH = 100;
-    static final String FORMS_FOLDER = "forms/";
 
     private final GeneratorProjectRepository projects;
     private final GeneratorTableRepository tables;
@@ -140,12 +133,10 @@ public class GeneratorService {
     public GeneratorProjectDto create(ParticipantPrincipal actor, String owner, GeneratorProjectRequest request) {
         Authorization.requireGm(actor);
         if (owner == null) {
-            throw Errors.forbidden("Sign in with Google to have table projects of your own");
+            throw Errors.forbidden("Sign in to have table projects of your own");
         }
         String name = request.name().strip();
-        if (projects.existsByOwnerAndNameIgnoreCase(owner, name)) {
-            throw Errors.badRequest("You already have a project called " + name);
-        }
+        requireNoProject(owner, name);
         GeneratorProject project = new GeneratorProject(owner, displayName(actor), name);
         project.setDescription(request.description() == null ? "" : request.description().strip());
         project.setPublicProject(request.isPublic());
@@ -157,8 +148,8 @@ public class GeneratorService {
                                       GeneratorProjectRequest request) {
         GeneratorProject project = owned(actor, owner, projectId);
         String name = request.name().strip();
-        if (!name.equalsIgnoreCase(project.getName()) && projects.existsByOwnerAndNameIgnoreCase(owner, name)) {
-            throw Errors.badRequest("You already have a project called " + name);
+        if (!name.equalsIgnoreCase(project.getName())) {
+            requireNoProject(owner, name);
         }
         project.setName(name);
         project.setDescription(request.description() == null ? "" : request.description().strip());
@@ -212,9 +203,7 @@ public class GeneratorService {
         TableJson content = new TableJson(trimmed,
                 List.of(new EntryJson(1, null, "", null, null, null, null, null, null)), List.of());
         requireValid(projectId, content, tableNames(projectId));
-        if (tables.findByProjectIdAndName(projectId, trimmed).isPresent()) {
-            throw Errors.badRequest("There is already a table called " + trimmed);
-        }
+        requireNoTable(projectId, trimmed);
         GeneratorTable table = tables.save(new GeneratorTable(projectId, trimmed, write(content)));
         touch(actor, project);
         return new GeneratorTableDto(table.getName(), content, List.of(), table.getUpdatedAt());
@@ -234,8 +223,8 @@ public class GeneratorService {
         }
         String newName = content.name() == null ? name : TableJson.tableName(content.name());
         TableJson named = content.withTableNames().withName(newName);
-        if (!newName.equals(name) && tables.findByProjectIdAndName(projectId, newName).isPresent()) {
-            throw Errors.badRequest("There is already a table called " + newName);
+        if (!newName.equals(name)) {
+            requireNoTable(projectId, newName);
         }
         Set<String> names = tableNames(projectId);
         names.remove(name);
@@ -279,9 +268,7 @@ public class GeneratorService {
                                        GeneratorFormRequest request) {
         GeneratorProject project = owned(actor, owner, projectId);
         String name = formName(request.name());
-        if (forms.findByProjectIdAndName(projectId, name).isPresent()) {
-            throw Errors.badRequest("There is already a form called " + name);
-        }
+        requireNoForm(projectId, name);
         GeneratorForm form = forms.save(new GeneratorForm(projectId, name, formContent(request.content())));
         touch(actor, project);
         return toDto(form);
@@ -297,10 +284,8 @@ public class GeneratorService {
         GeneratorProject project = owned(actor, owner, projectId);
         GeneratorForm form = findForm(projectId, name);
         String newName = formName(request.name());
-        if (!newName.equals(name) && forms.findByProjectIdAndName(projectId, newName).isPresent()) {
-            throw Errors.badRequest("There is already a form called " + newName);
-        }
         if (!newName.equals(name)) {
+            requireNoForm(projectId, newName);
             renameInTables(projectId, name, newName);
         }
         form.setName(newName);
@@ -394,10 +379,14 @@ public class GeneratorService {
         found.tables.forEach((name, content) -> {
             TableValidator.Result result = TableValidator.validate(content, names, formNames);
             if (!result.errors().isEmpty()) {
-                // Kept as it was uploaded, so it can be fixed in the Raw tab.
-                found.toFix.put(name, new GeneratorUploads.ToFix(
-                        json.writerWithDefaultPrettyPrinter().writeValueAsString(content),
-                        String.join("; ", result.errors())));
+                // Kept as it was uploaded, so it can be fixed in the Raw tab, when it is not too large to keep.
+                String text = json.writerWithDefaultPrettyPrinter().writeValueAsString(content);
+                String problem = String.join("; ", result.errors());
+                if (GeneratorUploads.keepsToFix(text)) {
+                    found.toFix.put(name, new GeneratorUploads.ToFix(text, problem));
+                } else {
+                    errors.add(name + ": " + problem + "; too large to keep");
+                }
                 return;
             }
             saveUploadedTable(projectId, name, write(content), null, replace, added, replaced, conflicts);
@@ -472,7 +461,7 @@ public class GeneratorService {
             zip.closeEntry();
         }
         for (GeneratorForm form : forms.findByProjectIdOrderByNameAsc(projectId)) {
-            zip.putNextEntry(new ZipEntry(FORMS_FOLDER + entryName(form.getName())));
+            zip.putNextEntry(new ZipEntry(GeneratorUploads.FORMS_FOLDER + entryName(form.getName())));
             zip.write(form.getContent().getBytes(StandardCharsets.UTF_8));
             zip.closeEntry();
         }
@@ -567,7 +556,7 @@ public class GeneratorService {
     public List<GeneratorVariableDto> tableVariables(ParticipantPrincipal actor, String owner, UUID projectId,
                                                      String name) {
         readable(actor, owner, projectId);
-        if (tables.findByProjectIdAndName(projectId, name).isEmpty()) {
+        if (!tables.existsByProjectIdAndName(projectId, name)) {
             throw Errors.notFound("No table called " + name);
         }
         return variablesOf(projectId, name).stream()
@@ -670,15 +659,17 @@ public class GeneratorService {
 
     /**
      * Refuses an upload before its files are read: the project must be the actor's, and each file within what an
-     * upload may hold (a ZIP up to {@value #MAX_ZIP_BYTES} bytes, anything else up to {@value #MAX_FILE_BYTES}), so
-     * nobody makes the server read large files it would refuse anyway.
+     * upload may hold (a ZIP up to as many bytes as it may unpack to, see {@link GeneratorUploads#ZIP_LIMITS}, anything
+     * else up to {@value GeneratorUploads#MAX_FILE_BYTES}), so nobody makes the server read large files it would refuse
+     * anyway.
      */
     @Transactional(readOnly = true)
     public void requireUpload(ParticipantPrincipal actor, String owner, UUID projectId,
                               Map<String, Long> fileSizes) {
         owned(actor, owner, projectId);
         fileSizes.forEach((fileName, size) -> {
-            long max = fileName.toLowerCase(Locale.ROOT).endsWith(".zip") ? MAX_ZIP_BYTES : MAX_FILE_BYTES;
+            long max = fileName.toLowerCase(Locale.ROOT).endsWith(".zip") ? GeneratorUploads.ZIP_LIMITS.totalBytes()
+                    : GeneratorUploads.MAX_FILE_BYTES;
             if (size > max) {
                 throw Errors.badRequest("%s: a file may be at most %d MB".formatted(fileName, max / (1024 * 1024)));
             }
@@ -691,6 +682,27 @@ public class GeneratorService {
             throw Errors.forbidden("Only the project's owner can change it");
         }
         return project;
+    }
+
+    /** Refuses a project name the owner has already (in any case). */
+    private void requireNoProject(String owner, String name) {
+        if (projects.existsByOwnerAndNameIgnoreCase(owner, name)) {
+            throw Errors.badRequest("You already have a project called " + name);
+        }
+    }
+
+    /** Refuses a table name the project has already. */
+    private void requireNoTable(UUID projectId, String name) {
+        if (tables.existsByProjectIdAndName(projectId, name)) {
+            throw Errors.badRequest("There is already a table called " + name);
+        }
+    }
+
+    /** Refuses a form name the project has already. */
+    private void requireNoForm(UUID projectId, String name) {
+        if (forms.existsByProjectIdAndName(projectId, name)) {
+            throw Errors.badRequest("There is already a form called " + name);
+        }
     }
 
     private void touch(ParticipantPrincipal actor, GeneratorProject project) {
@@ -747,8 +759,8 @@ public class GeneratorService {
 
     private static String formContent(String content) {
         String text = content == null ? "" : content;
-        if (text.length() > MAX_FORM_CHARS) {
-            throw Errors.badRequest("A form has at most %d characters".formatted(MAX_FORM_CHARS));
+        if (text.length() > GeneratorUploads.MAX_FORM_CHARS) {
+            throw Errors.badRequest("A form has at most %d characters".formatted(GeneratorUploads.MAX_FORM_CHARS));
         }
         return text;
     }
@@ -758,16 +770,14 @@ public class GeneratorService {
         return dot > 0 && dot < fileName.length() - 1 ? fileName.substring(dot + 1).toLowerCase(Locale.ROOT) : "";
     }
 
+    /** The names of the project's tables, to change as the caller likes. */
     private Set<String> tableNames(UUID projectId) {
-        return tables.findByProjectIdOrderByNameAsc(projectId).stream()
-                .map(GeneratorTable::getName)
-                .collect(Collectors.toCollection(HashSet::new));
+        return new HashSet<>(tables.findNamesByProjectId(projectId));
     }
 
+    /** The names of the project's forms, to change as the caller likes. */
     private Set<String> formNames(UUID projectId) {
-        return forms.findByProjectIdOrderByNameAsc(projectId).stream()
-                .map(GeneratorForm::getName)
-                .collect(Collectors.toCollection(HashSet::new));
+        return new HashSet<>(forms.findNamesByProjectId(projectId));
     }
 
     private List<String> requireValid(UUID projectId, TableJson content, Set<String> projectTables) {
