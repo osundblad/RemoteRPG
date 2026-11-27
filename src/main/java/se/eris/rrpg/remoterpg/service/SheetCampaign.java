@@ -8,11 +8,13 @@ import se.eris.rrpg.remoterpg.domain.SheetField;
 import se.eris.rrpg.remoterpg.domain.HitLocation;
 import se.eris.rrpg.remoterpg.domain.HitLocationTable;
 import se.eris.rrpg.remoterpg.generator.engine.RollBudget;
+import se.eris.rrpg.remoterpg.generator.engine.table.Table;
 
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 import static se.eris.rrpg.remoterpg.service.SheetImporter.key;
@@ -20,8 +22,9 @@ import static se.eris.rrpg.remoterpg.service.SheetImporter.key;
 /**
  * What a campaign's character sheets are read against: its rules, its stats in order and its hit location tables. A
  * command loads it once (see {@link SheetCampaigns}), however many sheets it reads or writes, and the derived values of
- * all those sheets share one time limit ({@link #derivedBudget}), so that a command that works out every sheet of a
- * campaign holds the campaign's turn no longer than one sheet may.
+ * all those sheets share one time limit ({@link #derivedBudget}) and the tables they roll on, read once
+ * ({@link #derivedTables}), so that a command that works out every sheet of a campaign holds the campaign's turn no
+ * longer than one sheet may.
  */
 record SheetCampaign(GameSession session, List<CampaignStat> stats, Tables tables, DerivedBudget derived) {
 
@@ -35,10 +38,26 @@ record SheetCampaign(GameSession session, List<CampaignStat> stats, Tables table
         return derived.output();
     }
 
-    /** The time limit of the derived values, which starts once the first of them is worked out. */
+    /**
+     * The tables the derived values roll on: as {@code read} gives them when first asked for, then the same for every
+     * sheet worked out against this campaign, and so is a failure to read them. A large tables project is not kept read
+     * between commands (see {@code ParsedTables}), and reading it again for each sheet would take far longer than the
+     * time limit.
+     */
+    Supplier<List<Table>> derivedTables(Supplier<List<Table>> read) {
+        return () -> derived.tables(read);
+    }
+
+    /**
+     * The time limit of the derived values, which starts once the first of them is worked out, and the tables they
+     * roll on, read once the first of them rolls one.
+     */
     static final class DerivedBudget {
 
         private RollBudget.Output output;
+        private List<Table> tables;
+        /** Why the tables could not be read, given again to every sheet that asks for them. */
+        private RuntimeException unreadable;
 
         DerivedBudget() {
         }
@@ -53,6 +72,21 @@ record SheetCampaign(GameSession session, List<CampaignStat> stats, Tables table
                 output = DerivedValues.budget();
             }
             return output;
+        }
+
+        List<Table> tables(Supplier<List<Table>> read) {
+            if (unreadable != null) {
+                throw unreadable;
+            }
+            if (tables == null) {
+                try {
+                    tables = read.get();
+                } catch (RuntimeException e) {
+                    unreadable = e;
+                    throw e;
+                }
+            }
+            return tables;
         }
     }
 

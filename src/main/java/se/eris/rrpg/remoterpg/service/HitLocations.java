@@ -115,12 +115,13 @@ public class HitLocations {
 
     /**
      * As {@link #update(ParticipantPrincipal, UUID, HitPointsDto)}, with what follows from it in the same transaction:
-     * every sheet matched to the settings again, and the wounds put on the tokens again.
+     * every sheet matched to the settings again, and the wounds put on the tokens again (see
+     * {@link CharacterSheets#refreshSheetsAndWounds}).
      */
     public RulesUpdate updateWithSheets(ParticipantPrincipal actor, UUID sessionId, HitPointsDto request) {
         BoardEvent event = update(actor, sessionId, request);
-        return RulesUpdate.withWounds(event, characterSheets.refreshSheets(sessionId),
-                characterSheets.refreshWounds(sessionId));
+        CharacterSheets.Refreshed refreshed = characterSheets.refreshSheetsAndWounds(sessionId);
+        return RulesUpdate.withWounds(event, refreshed.sheets(), refreshed.wounds());
     }
 
     /**

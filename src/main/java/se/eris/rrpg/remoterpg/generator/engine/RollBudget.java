@@ -112,9 +112,14 @@ public final class RollBudget {
 
         /** Fails once the request has rolled for longer than its time limit, {@code what} being the table last rolled. */
         public void checkTime(String what) {
-            if (clock.getAsLong() > deadline) {
+            if (timeUp()) {
                 throw tookTooLong("[" + what + "]");
             }
+        }
+
+        /** Whether the request has rolled for longer than its time limit. */
+        public boolean timeUp() {
+            return clock.getAsLong() > deadline;
         }
 
         /**
@@ -155,7 +160,7 @@ public final class RollBudget {
             }
 
             private void checkTime(String expression) {
-                if (output.clock.getAsLong() > output.deadline) {
+                if (output.timeUp()) {
                     throw output.tookTooLong("${%s}".formatted(expression.length() <= SHOWN
                             ? expression : expression.substring(0, SHOWN) + "..."));
                 }

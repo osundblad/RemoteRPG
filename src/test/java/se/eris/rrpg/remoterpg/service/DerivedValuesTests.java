@@ -325,8 +325,51 @@ class DerivedValuesTests {
                             java.time.Duration.ofNanos(1_000), clock::incrementAndGet));
 
             assertThat(stopped.getFirst().value()).isNull();
-            assertThat(stopped.getFirst().error()).contains("took more than").contains("[bonus]");
+            assertThat(stopped.getFirst().error()).isEqualTo(DerivedValues.NOT_IN_TIME);
+            assertThat(DerivedValues.notInTime(stopped.getFirst())).isTrue();
             assertThat(inTime.getFirst().value()).isEqualTo("+T4");
+        }
+
+        /**
+         * Once the time is up, the tables are not asked for (reading a large project takes long), and a value that
+         * rolls one is not worked out; one that rolls none still is. Another problem, after the time is up too, is
+         * given as it is.
+         */
+        @Test
+        void onceTheTimeIsUpTheTablesAreNotAskedFor() {
+            java.util.concurrent.atomic.AtomicLong clock = new java.util.concurrent.atomic.AtomicLong();
+            var output = new se.eris.rrpg.remoterpg.generator.engine.RollBudget.Output(java.time.Duration.ofNanos(10),
+                    clock::get);
+            clock.addAndGet(100);
+
+            List<CharacterSheetDto.Value> values = DerivedValues.of(List.of(derived("A", "$STY"),
+                    derived("B", "$[skadebonus value=$STY]"), derived("C", "$NONE + $[skadebonus value=1]")), stats,
+                    List.of(), sheet(10, 0, 10), () -> {
+                        throw new AssertionError("not asked");
+                    }, output);
+
+            assertThat(values).extracting(CharacterSheetDto.Value::value).containsExactly("10", null, null);
+            assertThat(values).extracting(CharacterSheetDto.Value::error)
+                    .containsExactly(null, DerivedValues.NOT_IN_TIME, values.get(2).error());
+            assertThat(values.get(2).error()).isNotEqualTo(DerivedValues.NOT_IN_TIME);
+        }
+
+        /** A text refers to a value not worked out in time when one of its references names it. */
+        @ParameterizedTest
+        @CsvSource(nullValues = "null", value = {
+                "1T8{ Late }, true",
+                "1T8{early}, false",
+                "1T8{late, false",
+                "1T8, false",
+                "null, false",
+                "{other}{LATE}, true"})
+        void refersToNotInTime(String text, boolean refers) {
+            List<CharacterSheetDto.Value> values = List.of(
+                    new CharacterSheetDto.Value("early", "weapons", "+T4", null),
+                    new CharacterSheetDto.Value("Late", "weapons", null, DerivedValues.NOT_IN_TIME),
+                    new CharacterSheetDto.Value("other", "weapons", null, "Something else"));
+            assertThat(DerivedValues.refersToNotInTime(text, values)).isEqualTo(refers);
+            assertThat(DerivedValues.refersToNotInTime(text, values.subList(0, 1))).isFalse();
         }
 
         @Test

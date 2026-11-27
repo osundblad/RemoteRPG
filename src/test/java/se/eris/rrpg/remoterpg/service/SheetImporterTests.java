@@ -293,6 +293,39 @@ class SheetImporterTests {
         assertThat(sheet.getData().fields()).containsExactly(Map.entry("ras", "Alv"));
     }
 
+    /**
+     * A copy kept before the sizes were checked may also hold more stats or hit locations, or longer names, than a
+     * file may give now; rematching leaves those out rather than refusing (which would refuse the change of the
+     * campaign's stats or hit points for every sheet), and keeps the ones it can.
+     */
+    @Test
+    void rematchingACopyKeptBeforeTheSizesWereCheckedKeepsWhatItCan() {
+        String tooLong = "x".repeat(SheetImporter.MAX_SHEET_NAME + 1);
+        Map<String, Integer> stats = map(tooLong, 1, "STR", 14);
+        stats.putAll(entries(SheetImporter.MAX_SHEET_ENTRIES));
+        stats.put("DEX", 12); // past the most a file may give
+        Map<String, Integer> locations = map(tooLong, 3, "1", 6);
+        locations.putAll(entries(SheetImporter.MAX_SHEET_ENTRIES));
+        Map<String, Integer> locationAp = map(tooLong, 1, "1", 2);
+        locationAp.putAll(entries(SheetImporter.MAX_SHEET_ENTRIES));
+        CharacterSheet sheet = new CharacterSheet(UUID.randomUUID(), sessionId);
+        sheet.setSource(JsonMapper.builder().build().writeValueAsString(new SheetInput(stats, null,
+                new SheetInput.Hp(10, locations, 1, locationAp, "t".repeat(SheetImporter.MAX_SHEET_NAME + 1)), null,
+                null, null, null, null, null)));
+
+        SheetImporter.rematch(campaign, sheet);
+
+        assertThat(sheet.getStats()).extracting(CharacterSheet.StatValue::getStatId).containsExactly(str.getId());
+        assertThat(sheet.getLocations()).singleElement().satisfies(l -> {
+            assertThat(l.getLocationId()).isEqualTo(head.getId());
+            assertThat(l.getMaxHp()).isEqualTo(6);
+            assertThat(l.getAp()).isEqualTo(2);
+        });
+        assertThat(sheet.getTotalHpMax()).isEqualTo(10);
+        assertThat(sheet.getTotalAp()).isEqualTo(1);
+        assertThat(sheet.getHitLocationTableId()).isNull();
+    }
+
     @ParameterizedTest
     @MethodSource
     void sizes(SheetInput input, String message) {

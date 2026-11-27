@@ -390,7 +390,10 @@ lowering STY lowers the bonus at once. A formula cannot roll dice, and neither c
 or a table of one row, rolls none), so a sheet shows the same value every time. A sheet without a stat the formula
 reads shows `–`; rest the pointer on it to see why. Derived values go with the campaign settings file and the
 campaign archive; the tables projects do not (add them again after importing an archive). Changing a table of one
-of the projects sends the sheets, and the weapons their tokens show, again with the new values.
+of the projects sends the sheets, and the weapons their tokens show, again with the new values. A change that works
+out many sheets at once (such as that, or changing the stats) has 2 seconds for all their tables together; the values
+past that show `–` ("Not worked out: the campaign's sheets took too long together"), and those sheets' tokens keep the
+weapons they showed until the sheet changes again.
 
 A derived value whose section is **None** (`section: none`) is shown in no section. It is still worked out: text can use
 it by `{name}` (see below), and a sheet layout that places it on its own shows it. It is left off the sheet, not kept

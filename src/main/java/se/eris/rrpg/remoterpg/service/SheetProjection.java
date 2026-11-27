@@ -68,7 +68,7 @@ public class SheetProjection {
         // Worked out once, for the weapons on the tokens and both views of the sheet.
         List<CharacterSheetDto.Value> values = derivedValues(campaign, sheet);
         List<TokenWound> wounds = wounds(campaign, sheet);
-        List<TokenWeapon> weapons = weapons(sheet, () -> values);
+        List<TokenWeapon> weapons = weapons(sheet, () -> values, true);
         List<BoardEvent> tokenEvents = new ArrayList<>();
         Set<UUID> owners = new HashSet<>();
         List<Token> characterTokens = tokens.findByCharacterId(sessionId, characterId);
@@ -93,15 +93,20 @@ public class SheetProjection {
                 tokenEvents);
     }
 
-    /** Puts the wounds and weapons on the token, saved; the event when they changed, else null. */
+    /**
+     * Puts the wounds and weapons on the token, saved; the event when they changed, else null.
+     *
+     * @param weapons null to keep the token's weapons (see {@link #tokenWeapons})
+     */
     BoardEvent setWounds(Token token, List<TokenWound> wounds, List<TokenWeapon> weapons) {
-        if (token.getWounds().equals(wounds) && token.getWeapons().equals(weapons)) {
+        List<TokenWeapon> put = weapons == null ? List.copyOf(token.getWeapons()) : weapons;
+        if (token.getWounds().equals(wounds) && token.getWeapons().equals(put)) {
             return null;
         }
         token.getWounds().clear();
         token.getWounds().addAll(wounds);
         token.getWeapons().clear();
-        token.getWeapons().addAll(weapons);
+        token.getWeapons().addAll(put);
         return BoardEvent.tokenUpdated(token.getMapId(), tokenCache.dto(tokens.save(token)));
     }
 
@@ -111,14 +116,26 @@ public class SheetProjection {
      * what a token's weapon can keep.
      */
     List<TokenWeapon> weapons(SheetCampaign campaign, CharacterSheet sheet) {
-        return weapons(sheet, () -> derivedValues(campaign, sheet));
+        return weapons(sheet, () -> derivedValues(campaign, sheet), false);
+    }
+
+    /**
+     * The weapons to put on the sheet's tokens, as {@link #weapons(SheetCampaign, CharacterSheet)} gives them; null
+     * when a value one of them refers to was not worked out as the command's time was up
+     * ({@link DerivedValues#NOT_IN_TIME}), so that the tokens keep the weapons they show rather than the reference as
+     * written, until the sheets are worked out again.
+     */
+    List<TokenWeapon> tokenWeapons(SheetCampaign campaign, CharacterSheet sheet) {
+        return weapons(sheet, () -> derivedValues(campaign, sheet), true);
     }
 
     /**
      * The weapons that are on, as {@link #weapons(SheetCampaign, CharacterSheet)} gives them; the sheet's derived
-     * values are asked of {@code derived} only when a weapon refers to one.
+     * values are asked of {@code derived} only when a weapon refers to one. With {@code forTokens}, null as
+     * {@link #tokenWeapons} gives it.
      */
-    private static List<TokenWeapon> weapons(CharacterSheet sheet, Supplier<List<CharacterSheetDto.Value>> derived) {
+    private static List<TokenWeapon> weapons(CharacterSheet sheet, Supplier<List<CharacterSheetDto.Value>> derived,
+                                             boolean forTokens) {
         if (sheet == null) {
             return List.of();
         }
@@ -129,6 +146,10 @@ public class SheetProjection {
             return on.stream().map(g -> new TokenWeapon(g.name(), g.weapon())).toList();
         }
         List<CharacterSheetDto.Value> values = derived.get();
+        if (forTokens && on.stream().anyMatch(g -> DerivedValues.refersToNotInTime(g.name(), values)
+                || g.weapon() != null && DerivedValues.refersToNotInTime(g.weapon().damage(), values))) {
+            return null;
+        }
         return on.stream().map(g -> {
             String name = DerivedValues.fillIn(g.name(), values);
             WeaponStats weapon = g.weapon();
@@ -229,11 +250,12 @@ public class SheetProjection {
     private List<CharacterSheetDto.Value> derivedValues(SheetCampaign campaign, CharacterSheet sheet) {
         CampaignRules rules = campaign.rules();
         List<UUID> projects = rules.tablesProjectIds();
-        return DerivedValues.of(rules.derivedValues(), campaign.stats(), rules.fields(), sheet, () -> {
-            if (projects.isEmpty()) {
-                throw new IllegalArgumentException("The campaign has no tables project");
-            }
-            return generator.tablesOf(projects);
-        }, campaign.derivedBudget());
+        return DerivedValues.of(rules.derivedValues(), campaign.stats(), rules.fields(), sheet,
+                campaign.derivedTables(() -> {
+                    if (projects.isEmpty()) {
+                        throw new IllegalArgumentException("The campaign has no tables project");
+                    }
+                    return generator.tablesOf(projects);
+                }), campaign.derivedBudget());
     }
 }

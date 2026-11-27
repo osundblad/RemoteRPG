@@ -261,11 +261,15 @@ public final class SheetImporter {
         });
         // the fields as last given, so a value comes back when its field or choice does; else those the sheet has,
         // so one whose field or choice is gone goes
-        // (a copy kept before the attributes were checked may have more, or longer keys, than a file may give now;
-        // those could never be kept, so they are left out rather than refused)
+        // (a copy kept before the sizes were checked may have more stats, hit locations or attributes, or longer
+        // names, than a file may give now; those could never be kept, so they are left out rather than refused)
         Map<String, String> fields = source.fields() != null ? withinSize(source.fields()) : sheet.getData().fields();
-        apply(campaign, sheet, new SheetInput(source.stats(), skills, source.hp(), experience, null, null, null, null,
-                fields), false);
+        SheetInput.Hp hp = source.hp() == null ? null : new SheetInput.Hp(source.hp().total(),
+                withinSize(source.hp().locations()), source.hp().ap(), withinSize(source.hp().locationAp()),
+                source.hp().table() == null || source.hp().table().length() > MAX_SHEET_NAME ? null
+                        : source.hp().table());
+        apply(campaign, sheet, new SheetInput(withinSize(source.stats()), skills, hp, experience, null, null, null,
+                null, fields), false);
 
         Map<String, UUID> statIds = new HashMap<>();
         campaign.stats().forEach(s -> statIds.put(key(s.getAbbreviation()), s.getId()));
@@ -357,9 +361,15 @@ public final class SheetImporter {
         }
         sheet.setSource(source);
     }
-    /** The first {@link #MAX_SHEET_ENTRIES} of the values whose keys are at most {@link #MAX_SHEET_NAME} long. */
-    private static Map<String, String> withinSize(Map<String, String> values) {
-        Map<String, String> within = new LinkedHashMap<>();
+    /**
+     * The first {@link #MAX_SHEET_ENTRIES} of the values whose keys are at most {@link #MAX_SHEET_NAME} long; null for
+     * none.
+     */
+    private static <V> Map<String, V> withinSize(Map<String, V> values) {
+        if (values == null) {
+            return null;
+        }
+        Map<String, V> within = new LinkedHashMap<>();
         values.forEach((key, value) -> {
             if (within.size() < MAX_SHEET_ENTRIES && key.length() <= MAX_SHEET_NAME) {
                 within.put(key, value);

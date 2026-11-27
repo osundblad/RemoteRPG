@@ -396,14 +396,45 @@ public class CharacterSheets {
      * changed; returns every sheet, with the wounds and weapons on its tokens.
      */
     public List<Change> refreshSheets(UUID sessionId) {
+        // read once for every sheet
+        return refreshSheets(campaigns.load(sessionId), sheets.findBySessionId(sessionId));
+    }
+
+    private List<Change> refreshSheets(SheetCampaign campaign, List<CharacterSheet> all) {
         List<Change> changes = new ArrayList<>();
-        SheetCampaign campaign = campaigns.load(sessionId); // read once for every sheet
-        for (CharacterSheet sheet : sheets.findBySessionId(sessionId)) {
+        for (CharacterSheet sheet : all) {
             rematch(campaign, sheet);
             sheets.save(sheet);
             changes.add(projection.change(campaign, sheet.getCharacterId(), sheet, false));
         }
         return changes;
+    }
+
+    /** The sheets {@link #refreshSheetsAndWounds} matched again, and the other tokens whose wounds it put on again. */
+    public record Refreshed(List<Change> sheets, List<BoardEvent> wounds) {
+    }
+
+    /**
+     * As {@link #refreshSheets} and then {@link #refreshWounds}, e.g. after the hit point settings changed, against
+     * one reading of the campaign, so that the derived values are worked out once for each sheet, within the one time
+     * limit: the tokens of characters with a sheet get their wounds and weapons with their sheet's change, and only
+     * the others have theirs put on again (none, as they have no sheet).
+     */
+    public Refreshed refreshSheetsAndWounds(UUID sessionId) {
+        SheetCampaign campaign = campaigns.load(sessionId);
+        List<CharacterSheet> all = sheets.findBySessionId(sessionId);
+        List<Change> changes = refreshSheets(campaign, all);
+        Set<UUID> withSheets = all.stream().map(CharacterSheet::getCharacterId).collect(Collectors.toSet());
+        List<BoardEvent> wounds = new ArrayList<>();
+        for (Token token : tokens.findBySessionId(sessionId)) {
+            if (!withSheets.contains(token.getCharacterId())) {
+                BoardEvent event = projection.setWounds(token, List.of(), List.of());
+                if (event != null) {
+                    wounds.add(event);
+                }
+            }
+        }
+        return new Refreshed(changes, wounds);
     }
 
     /**
@@ -442,12 +473,16 @@ public class CharacterSheets {
         List<BoardEvent> events = new ArrayList<>();
         // worked out once for each character, however many tokens (copies) it has
         Map<UUID, List<TokenWound>> wounds = new HashMap<>();
+        // null, kept as such, when the tokens keep the weapons they have (see SheetProjection.tokenWeapons)
         Map<UUID, List<TokenWeapon>> weapons = new HashMap<>();
         for (Token token : tokens.findBySessionId(sessionId)) {
             CharacterSheet sheet = bySheet.get(token.getCharacterId());
+            if (!weapons.containsKey(token.getCharacterId())) {
+                weapons.put(token.getCharacterId(), projection.tokenWeapons(campaign, sheet));
+            }
             BoardEvent event = projection.setWounds(token,
                     wounds.computeIfAbsent(token.getCharacterId(), _ -> SheetProjection.wounds(campaign, sheet)),
-                    weapons.computeIfAbsent(token.getCharacterId(), _ -> projection.weapons(campaign, sheet)));
+                    weapons.get(token.getCharacterId()));
             if (event != null) {
                 events.add(event);
             }

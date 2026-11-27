@@ -54,6 +54,12 @@ public final class DerivedValues {
      */
     public static final Duration MAX_DURATION = Duration.ofSeconds(2);
 
+    /**
+     * The problem of a value not worked out as the time of the command was up: that of every sheet it works out
+     * together, so it need not be this sheet, or this value, that took long.
+     */
+    public static final String NOT_IN_TIME = "Not worked out: the campaign's sheets took too long together";
+
     private static final String ROLLS_DICE = "A derived value cannot roll dice";
 
     private static final IntUnaryOperator NO_DICE = _ -> {
@@ -113,7 +119,8 @@ public final class DerivedValues {
     /**
      * {@link #of(List, List, List, CharacterSheet, Supplier)} with every roll the sheet's values make sharing
      * {@code output}: that of the command, which the other sheets it works out share too (or another time limit or
-     * clock, for tests). Once its time is up, each value that rolls a table has the problem in place of a value.
+     * clock, for tests). Once its time is up, each value that rolls a table has the problem {@link #NOT_IN_TIME} in
+     * place of a value, and its tables are not asked for.
      */
     static List<CharacterSheetDto.Value> of(List<DerivedValue> derived, List<CampaignStat> stats,
                                             List<SheetField> fields, CharacterSheet sheet,
@@ -130,10 +137,37 @@ public final class DerivedValues {
                 values.add(new CharacterSheetDto.Value(d.name(), d.section(),
                         DiceExpression.evaluate(d.formula(), NO_DICE, variables.child(), roller), null));
             } catch (IllegalArgumentException | IllegalStateException e) {
-                values.add(new CharacterSheetDto.Value(d.name(), d.section(), null, e.getMessage()));
+                boolean late = e instanceof RollBudget.RollTooLargeException && output.timeUp();
+                values.add(new CharacterSheetDto.Value(d.name(), d.section(), null,
+                        late ? NOT_IN_TIME : e.getMessage()));
             }
         }
         return values;
+    }
+
+    /** Whether the value was not worked out as the time of the command was up (see {@link #NOT_IN_TIME}). */
+    public static boolean notInTime(CharacterSheetDto.Value value) {
+        return NOT_IN_TIME.equals(value.error());
+    }
+
+    /** Whether the text refers to one of the values that was not worked out in time, see {@link #fillIn}. */
+    public static boolean refersToNotInTime(String text, List<CharacterSheetDto.Value> values) {
+        if (text == null || text.indexOf('{') < 0) {
+            return false;
+        }
+        Set<String> late = new HashSet<>();
+        for (CharacterSheetDto.Value v : values) {
+            if (notInTime(v)) {
+                late.add(v.name().strip().toLowerCase(Locale.ROOT));
+            }
+        }
+        Matcher reference = REFERENCE.matcher(text);
+        while (!late.isEmpty() && reference.find()) {
+            if (late.contains(reference.group(1).strip().toLowerCase(Locale.ROOT))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Whether the text has a {@code {name}} reference that {@link #fillIn} would look up. */
@@ -163,13 +197,15 @@ public final class DerivedValues {
 
     /**
      * Rolls {@code $[...]} as forms do: the tag's parameters and {@code name=expression} variables, then the part.
-     * Every roll the sheet's values make shares {@code output}, and its time limit is checked before each variable.
+     * Every roll the sheet's values make shares {@code output}, and its time limit is checked before each variable, and
+     * before the tables are asked for, which may read a large tables project.
      */
     private static DiceExpression.TableRoller roller(Supplier<List<Table>> tables, RollBudget.Output output) {
         return new DiceExpression.TableRoller() {
             @Override
             public String roll(String tag, VariableContext variables) {
                 FormFiller.TagParts parts = FormFiller.readTag(tag);
+                output.checkTime(parts.table());
                 List<Table> models = tables.get();
                 RollResult result = FormFiller.roll(parts.table(), parts.parameters(), variables,
                         (roll, scope) -> TableEvaluation.fromTables(
