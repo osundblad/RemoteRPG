@@ -1,8 +1,9 @@
 package se.eris.rrpg.remoterpg.ws;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;
-import org.springframework.messaging.MessagingException;
 import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.messaging.support.ChannelInterceptor;
@@ -25,9 +26,15 @@ import java.util.UUID;
  * Every command and subscription is also checked against the participant as they are now ({@link ConnectionCheck}):
  * when they were removed or blocked, or are no longer a game master while the connection is a GM's, the message is
  * dropped and their connections closed, so the app logs in again as they are now, or learns it is out.
+ * <p>
+ * What is refused is dropped, not thrown: the sender is not told either way (its commands are queued, and nothing
+ * comes back for a dropped one), and an exception here would be logged as an error with its stack trace for every
+ * frame, so a client sending refused frames over and over could fill the server's log. It is logged at debug level.
  */
 @Component
 public class InboundGuard implements ChannelInterceptor {
+
+    private static final Logger log = LoggerFactory.getLogger(InboundGuard.class);
 
     private final ConnectionCheck check;
     private final ParticipantSockets sockets;
@@ -51,12 +58,12 @@ public class InboundGuard implements ChannelInterceptor {
         if (StompCommand.SEND.equals(accessor.getCommand())) {
             String destination = accessor.getDestination();
             if (destination == null || !destination.startsWith(APP_PREFIX)) {
-                throw new MessagingException("Sending not allowed: " + destination);
+                return refused("Sending", destination, accessor);
             }
             // A command is for a campaign, and comes from a login in that campaign, whatever its handler checks
             UUID campaign = campaignOf(destination);
             if (campaign == null || !sentFrom(accessor, campaign)) {
-                throw new MessagingException("Sending not allowed: " + destination);
+                return refused("Sending", destination, accessor);
             }
             return holds(accessor, false) ? message : null;
         }
@@ -67,17 +74,21 @@ public class InboundGuard implements ChannelInterceptor {
             return null;
         }
         String destination = accessor.getDestination();
-        if (destination == null) {
-            throw new MessagingException("Missing destination");
-        }
-        if (destination.startsWith(USER_QUEUE_PREFIX)) {
+        if (destination != null && destination.startsWith(USER_QUEUE_PREFIX)) {
             return message;
         }
-        if (destination.startsWith(SESSION_TOPIC_PREFIX)
-                && mayListen(Principals.from(accessor.getUser()), destination)) {
+        ParticipantPrincipal login = Principals.find(accessor.getUser()).orElse(null);
+        if (destination != null && login != null && destination.startsWith(SESSION_TOPIC_PREFIX)
+                && mayListen(login, destination)) {
             return message;
         }
-        throw new MessagingException("Subscription not allowed: " + destination);
+        return refused("Subscribing", destination, accessor);
+    }
+
+    /** Drops a frame the guard refuses, noting it at debug level only (see the class comment). */
+    private static Message<?> refused(String what, String destination, StompHeaderAccessor accessor) {
+        log.debug("{} to {} refused in session {}", what, destination, accessor.getSessionId());
+        return null;
     }
 
     /**

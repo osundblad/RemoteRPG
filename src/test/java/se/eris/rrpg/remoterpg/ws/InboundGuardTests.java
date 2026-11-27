@@ -5,7 +5,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.messaging.Message;
-import org.springframework.messaging.MessagingException;
 import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.messaging.support.MessageBuilder;
@@ -19,7 +18,6 @@ import java.util.Locale;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -58,8 +56,8 @@ class InboundGuardTests {
     void aCommandForAnotherCampaignIsRefused() {
         when(check.forCommand(any())).thenReturn(ConnectionCheck.Verdict.HOLDS);
 
-        assertThatThrownBy(() -> guard.preSend(send("/app/session/" + UUID.randomUUID() + "/roll", login(player)),
-                null)).isInstanceOf(MessagingException.class);
+        assertThat(guard.preSend(send("/app/session/" + UUID.randomUUID() + "/roll", login(player)), null))
+                .as("dropped").isNull();
     }
 
     @Test
@@ -83,8 +81,7 @@ class InboundGuardTests {
         String spelled = "a2b3c4d-e1f-4a2b-8c3d-e1f2a3b4c5d";
         assertThat(UUID.fromString(spelled)).isEqualTo(leadingZeros);
 
-        assertThatThrownBy(() -> guard.preSend(send("/app/session/" + spelled + "/roll", login(there)), null))
-                .isInstanceOf(MessagingException.class);
+        assertThat(guard.preSend(send("/app/session/" + spelled + "/roll", login(there)), null)).as("dropped").isNull();
     }
 
     /** Every handler is a campaign's: a command not for the campaign right after /app/session/ is refused. */
@@ -94,14 +91,12 @@ class InboundGuardTests {
     void aCommandForNoCampaignWrittenAsOneIsRefused(String destination) {
         when(check.forCommand(any())).thenReturn(ConnectionCheck.Verdict.HOLDS);
 
-        assertThatThrownBy(() -> guard.preSend(send(destination.formatted(campaign), login(player)), null))
-                .isInstanceOf(MessagingException.class);
+        assertThat(guard.preSend(send(destination.formatted(campaign), login(player)), null)).as("dropped").isNull();
     }
 
     @Test
     void aCommandForACampaignWithoutACampaignLoginIsRefused() {
-        assertThatThrownBy(() -> guard.preSend(send("/app/session/" + campaign + "/roll", null), null))
-                .isInstanceOf(MessagingException.class);
+        assertThat(guard.preSend(send("/app/session/" + campaign + "/roll", null), null)).as("dropped").isNull();
     }
 
     @Nested
@@ -122,11 +117,7 @@ class InboundGuardTests {
 
         private boolean allowed(String destination, ParticipantPrincipal participant) {
             Message<byte[]> subscription = subscribe(destination, login(participant));
-            try {
-                return guard.preSend(subscription, null) == subscription;
-            } catch (MessagingException refused) {
-                return false;
-            }
+            return guard.preSend(subscription, null) == subscription;
         }
 
         @Test

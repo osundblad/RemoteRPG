@@ -4,8 +4,11 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpHeaders;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.handler.DestinationPatternsMessageCondition;
@@ -377,6 +380,27 @@ class StompRoutesTests {
         assertThat(theirs.gm.sync()).isEmpty();
         assertThat(theirs.snapshot().maps().getFirst().name()).isEqualTo("Map 1");
         assertThat(mine.gm.isOpen()).isTrue();
+    }
+
+    /**
+     * What the guard refuses is dropped quietly: no error with a stack trace is logged for it, so a client sending
+     * refused frames over and over cannot fill the server's log. Sending straight to a topic, a command for another
+     * campaign, and a subscription to another campaign's topic.
+     */
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void whatTheGuardRefusesIsDroppedWithoutLoggingAnError(CapturedOutput output) {
+        Board mine = new Board();
+        Board theirs = new Board();
+
+        mine.gm.send(BoardEventPublisher.playersTopic(mine.campaign), "{\"type\":\"PING\"}");
+        mine.gm.send(theirs.mapCommand("rename"), "{\"name\":\"Taken\"}");
+        mine.gm.subscribe(BoardEventPublisher.gmTopic(theirs.campaign));
+
+        assertThat(mine.gm.sync()).isEmpty();
+        assertThat(mine.gm.isOpen()).isTrue();
+        assertThat(output.getAll()).doesNotContain("Failed to send message").doesNotContain("MessagingException")
+                .doesNotContain("not allowed");
     }
 
     /**
