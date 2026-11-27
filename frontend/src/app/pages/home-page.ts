@@ -539,9 +539,9 @@ export class HomePage implements OnInit {
   }
 
   async ngOnInit(): Promise<void> {
-    // A failed Google sign-in bounces back here with ?denied.
+    // A sign-in refused (Google, Discord or Telegram) bounces back here with ?denied.
     if (typeof window !== 'undefined' && window.location.search.includes('denied')) {
-      this.error.set('That Google account is blocked.');
+      this.error.set('That account is blocked.');
     }
     // Asked afresh, not from the cache: an account an admin approved meanwhile can host without a reload. If the
     // server cannot be asked, hosting is assumed open; the server still enforces the real rule.

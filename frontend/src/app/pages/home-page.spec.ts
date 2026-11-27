@@ -102,6 +102,19 @@ describe('HomePage hosting gate', () => {
     expect(el.querySelector('input[name="sessionName"]')).toBeNull();
   });
 
+  it('says the account is blocked when a sign-in was refused, whichever way it signed in', async () => {
+    const before = window.location.href;
+    history.replaceState(null, '', '?denied');
+    try {
+      const el = await render({ loginRequired: true, canHost: false, email: null });
+
+      expect(el.textContent).toContain('That account is blocked.');
+      expect(el.textContent).not.toContain('Google account');
+    } finally {
+      history.replaceState(null, '', before);
+    }
+  });
+
   it('offers each way to sign in the server has, Telegram through its login page', async () => {
     const el = await render({
       loginRequired: true,

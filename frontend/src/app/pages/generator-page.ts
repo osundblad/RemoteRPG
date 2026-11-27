@@ -38,8 +38,8 @@ const SEARCH_DELAY_MS = 300;
           <p class="empty" role="status">Loading projects...</p>
         } @else if (!canOwn()) {
           <p class="banner warning">
-            Sign in with Google on the start page to have table projects of your own. You can still
-            use the public projects below.
+            Sign in on the start page to have table projects of your own. You can still use the
+            public projects below.
           </p>
         } @else {
           @if (mine().length === 0) {
