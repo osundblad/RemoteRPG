@@ -17,9 +17,11 @@ features as users see them.
   has one), `GeneratorTests` (tables and forms upload, validate and roll) and
   `frontend/src/app/core/bundled-gear.spec.ts` (the gear files match their tables). When the data in `systems/`
   changes, update the copies too; fix the data rather than the test when a form or table is wrong.
-- Before calling a change done: the affected suites pass; for frontend changes also `npx ng lint`,
-  `npx tsc --noEmit -p tsconfig.app.json`, `npx tsc --noEmit -p tsconfig.spec.json` and `npx ng build` succeed.
-  CI (`.github/workflows/ci.yml`) runs all of these on every push.
+- Before calling a change done: the affected suites pass; for backend changes also `./mvnw verify`, which runs the
+  whole suite and checks the JaCoCo coverage floors (lines and branches, in `pom.xml`) that `./mvnw test` leaves out
+  (compiler warnings fail either); for frontend changes also `npx ng lint`, `npx tsc --noEmit -p tsconfig.app.json`,
+  `npx tsc --noEmit -p tsconfig.spec.json` and `npx ng build` succeed. CI (`.github/workflows/ci.yml`) runs all of
+  these on every push.
 
 ## Code style
 
