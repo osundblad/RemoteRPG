@@ -68,9 +68,13 @@ public final class Visibility {
     /**
      * What the origin sees among walls and darkness. A line of sight ends at the first wall, or once it has run
      * {@link Darkness#depth()} into a darkness, which holds for an origin inside the darkness as well. A darkness
-     * thinner than its depth can be seen through.
+     * thinner than its depth can be seen through. A radius of 0 or less sees nothing: an empty polygon.
      */
     public static Sight sight(double ox, double oy, double radius, List<Segment> walls, List<Darkness> darkness) {
+        if (radius <= 0) {
+            // The box would shrink to a point, and the rays would end at infinity.
+            return new Sight(new double[0], List.of());
+        }
         // The box guarantees every ray hits something. Walls are cut off at it, so a ray also passes where a wall
         // leaves the box: otherwise the nearest hit could switch from the wall to the box between two rays.
         double r = radius * 1.5;

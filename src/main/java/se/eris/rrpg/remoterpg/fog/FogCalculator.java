@@ -58,6 +58,10 @@ public final class FogCalculator {
         Lit lit = lamps == null ? null : new Lit(lamps.stream()
                 .map(lamp -> new Lit.Shining(lamp, shine(scene, lamp))).toList(), visible.emptied());
         for (Eye eye : eyes) {
+            if (eye.radiusSquares() <= 0) {
+                // It sees nothing, not even its own spot, as a PC without vision is not an eye at all (see FogService).
+                continue;
+            }
             double radius = (double) eye.radiusSquares() * SQUARE;
             if (lit == null) {
                 look(scene, eye.x(), eye.y(), radius, visible, seenWalls, seenObjects, views);

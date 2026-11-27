@@ -107,21 +107,30 @@ public final class ResultTemplate {
 
     /**
      * The parts with their references and inline expressions filled in: only {@link Text} and {@link Roll} are left.
+     * Fails, as {@link RollBudget#checkLength} does, before the text would grow too long, counting every piece of the
+     * text, so a row of many long {@code ${...}} stops at the first that makes it too long.
      */
     public static List<Part> fill(List<Part> parts, List<String> values, Evaluator evaluator,
-                                  VariableContext variables) {
+                                  VariableContext variables, RollBudget budget, String tableName) {
         List<Part> filled = new ArrayList<>(parts.size());
         StringBuilder text = new StringBuilder();
+        long length = 0;
         for (Part part : parts) {
-            switch (part) {
-                case Text(String literal) -> text.append(literal);
-                case Ref(int n) -> text.append(ref(n, values, "$" + n));
+            String piece = switch (part) {
+                case Text(String literal) -> literal;
+                case Ref(int n) -> ref(n, values, "$" + n);
                 // a VariableNotInContextException is passed on: a form waits for the variable and rolls again
-                case Inline(String expression) -> text.append(evaluate(expression, values, evaluator, variables));
+                case Inline(String expression) -> evaluate(expression, values, evaluator, variables);
                 case Roll roll -> {
                     flush(text, filled);
                     filled.add(roll);
+                    yield null;
                 }
+            };
+            if (piece != null) {
+                length += piece.length();
+                budget.checkLength(tableName, length);
+                text.append(piece);
             }
         }
         flush(text, filled);
@@ -138,11 +147,17 @@ public final class ResultTemplate {
                 n -> n >= 1 && n <= values.size() ? literal(values.get(n - 1)) : "$" + n), variables);
     }
 
-    /** The text with its references and inline expressions filled in; a {@code $[table]} stays as it is written. */
-    public static String apply(String text, List<String> values, Evaluator evaluator, VariableContext variables) {
+    /**
+     * The text with its references and inline expressions filled in; a {@code $[table]} stays as it is written. Fails,
+     * as {@link RollBudget#checkLength} does, before the text would grow too long.
+     */
+    public static String apply(String text, List<String> values, Evaluator evaluator, VariableContext variables,
+                               RollBudget budget, String tableName) {
         StringBuilder out = new StringBuilder(text.length());
-        for (Part part : fill(parse(text), values, evaluator, variables)) {
-            out.append(part instanceof Roll roll ? roll.written() : ((Text) part).text());
+        for (Part part : fill(parse(text), values, evaluator, variables, budget, tableName)) {
+            String piece = part instanceof Roll roll ? roll.written() : ((Text) part).text();
+            budget.checkLength(tableName, (long) out.length() + piece.length());
+            out.append(piece);
         }
         return out.toString();
     }

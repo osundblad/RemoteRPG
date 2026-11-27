@@ -26,6 +26,7 @@ import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.store.DelayedWrites;
 import se.eris.rrpg.remoterpg.store.PlayState;
+import se.eris.rrpg.remoterpg.store.StoreProbe;
 
 import java.util.List;
 import java.util.Map;
@@ -78,7 +79,7 @@ class HotPathTests {
         orc = tokenCommands.addToken(gm, sessionId, mapId, Dtos.addToken(TokenType.NPC, "Orc", null, 35, 35,
                 "#00ff00", null, null)).token().id();
         sheets.replace(gm, sessionId, orc, Dtos.sheetInput(Map.of(), Map.of(), new SheetInput.Hp(15, Map.of())));
-        state.writeNow(sessionId);
+        StoreProbe.writeNow(state, sessionId);
     }
 
     /** Runs the work, which must take no connection and send no statement. */
@@ -154,7 +155,7 @@ class HotPathTests {
         assertThat(jdbc.queryForObject("select x from token where id = ?", Double.class, orc)).isEqualTo(35);
 
         sql.clear();
-        assertThat(state.writeNow(sessionId)).isTrue();
+        assertThat(StoreProbe.writeNow(state, sessionId)).isTrue();
 
         assertThat(jdbc.queryForObject("select x from token where id = ?", Double.class, orc)).isEqualTo(210);
         assertThat(sql.statements()).filteredOn(statement -> statement.startsWith("insert into token ")).hasSize(1);

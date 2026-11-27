@@ -207,11 +207,6 @@ public class PlayState {
         }
     }
 
-    /** Writes what waits of a campaign now (before reading it from the database); false when that failed. */
-    public boolean writeNow(UUID campaignId) {
-        return delayed.writeNow(campaignId);
-    }
-
     /** The unit of work of the transaction under way; null without one. */
     private UnitOfWork unit() {
         if (!TransactionSynchronizationManager.isActualTransactionActive()) {

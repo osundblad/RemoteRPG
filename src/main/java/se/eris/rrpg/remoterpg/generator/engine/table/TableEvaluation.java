@@ -75,7 +75,6 @@ public class TableEvaluation {
                 inExpressions.add(rolled);
                 return rolled.string();
             }));
-            context.budget().made(table.getName(), entry.attributeSize());
             context.forms().add(table.getName(), entry);
             List<RollResult> evaluated = entry.getEvaluations().stream()
                     .map(evaluation -> rollFrom(table, evaluation, depth))

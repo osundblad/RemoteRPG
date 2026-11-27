@@ -88,8 +88,9 @@ public final class WeightTable extends Table {
         WeightTableEntry entry = entries.get(index);
         context.usedLimits().addUse(entry);
         context.parameters().addAll(entry.getParameters());
-        return entry.getExpressions().evaluate(entry, context.random(), context.variables())
-                .withAttributesFirst(getAttributes());
+        return entry.getExpressions()
+                .evaluate(entry, context.random(), context.variables(), context.budget(), getName())
+                .withAttributesFirst(getAttributes(), context.budget(), getName());
     }
 
 }

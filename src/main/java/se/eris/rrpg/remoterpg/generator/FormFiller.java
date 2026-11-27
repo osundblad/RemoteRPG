@@ -92,6 +92,9 @@ public final class FormFiller {
         List<Part> parts = FormParser.parse(form).parts();
         Map<String, List<String>> parameters = rollParameters(parts, null);
         Map<String, RollResult> rolls = new HashMap<>();
+        // What the filled-in form holds so far: its literal text and each part filled in, counted as it is made, so a
+        // form of many long tags or expressions stops before it makes them all.
+        long made = parts.stream().mapToLong(part -> part instanceof Text text ? text.text().length() : 0).sum();
 
         // Pass after pass, as long as some part waits for a variable that an earlier pass set. A part that is filled in
         // becomes plain text, never read again as a form: a table result holding a tag, or the "$[" of an escaped "$$[",
@@ -107,7 +110,9 @@ public final class FormFiller {
                     case Text text -> next.add(text);
                     case Expr expr -> {
                         try {
-                            next.add(new Text(expressions.apply(expr.expression(), context)));
+                            String value = expressions.apply(expr.expression(), context);
+                            made = counted(made, value);
+                            next.add(new Text(value));
                             progressed = true;
                         } catch (VariableNotInContextException notInContext) {
                             waiting++;
@@ -118,7 +123,9 @@ public final class FormFiller {
                         try {
                             RollResult roll = rolls.computeIfAbsent(tag.key(), key -> roll(tag.table(),
                                     parameters.getOrDefault(key, List.of()), context, roller, expressions));
-                            next.add(new Text(partOf(roll, tag.table(), tag.part())));
+                            String value = partOf(roll, tag.table(), tag.part());
+                            made = counted(made, value);
+                            next.add(new Text(value));
                             progressed = true;
                         } catch (VariableNotInContextException notInContext) {
                             waiting++;
@@ -139,12 +146,25 @@ public final class FormFiller {
                 case Tag tag -> tag.raw();
             };
             if ((long) out.length() + piece.length() > MAX_OUTPUT_LENGTH) {
-                throw new IllegalStateException("The filled-in form is longer than %d characters"
-                        .formatted(MAX_OUTPUT_LENGTH));
+                throw tooLong();
             }
             out.append(piece);
         }
         return out.toString();
+    }
+
+    /** {@code made} with {@code value} added; fails once the filled-in form would be longer than it may be. */
+    private static long counted(long made, String value) {
+        long total = made + value.length();
+        if (total > MAX_OUTPUT_LENGTH) {
+            throw tooLong();
+        }
+        return total;
+    }
+
+    private static IllegalStateException tooLong() {
+        return new IllegalStateException("The filled-in form is longer than %d characters"
+                .formatted(MAX_OUTPUT_LENGTH));
     }
 
     /** What is between {@code $[} and {@code ]}: the table, its label and part (null: none) and its parameters. */

@@ -432,4 +432,54 @@ class FormFillerTests {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("effekt values of [t] are longer than");
     }
+
+    /**
+     * Each tag of an attribute joins its values anew: a form writing a long attribute many times stops once it is
+     * longer than a form may be, before it joins the rest (counted by the expression after each tag).
+     */
+    @Test
+    void aFormThatWritesALongAttributeOverAndOverStopsOnceItIsTooLong() {
+        String almost = "e".repeat(RollBudget.MAX_RESULT_LENGTH - 2);
+        BiFunction<FormFiller.Roll, VariableContext, RollResult> longValue = (roll, variables) ->
+                new RollResult("r", Attributes.from("effekt", almost));
+        int[] expressions = {0};
+
+        assertThatThrownBy(() -> FormFiller.fill("$[t.effekt]${1}".repeat(100), longValue, (expression, context) -> {
+            expressions[0]++;
+            return DiceExpression.evaluate(expression, range -> range, context);
+        }))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("The filled-in form is longer than " + FormFiller.MAX_OUTPUT_LENGTH + " characters");
+        assertThat(expressions[0]).isEqualTo(FormFiller.MAX_OUTPUT_LENGTH / almost.length());
+    }
+
+    /**
+     * Each expression joining a long variable makes a new long text: a form of many stops once it is longer than a
+     * form may be, before it works out the rest.
+     */
+    @Test
+    void aFormOfManyLongExpressionsStopsOnceItIsTooLong() {
+        // $a doubles to 81920 characters, writing each of its values on the way (163830 characters in all)
+        String form = "${a='xxxxxxxxxx'}" + "${a=$a+$a}".repeat(13) + "${$a+'x'}".repeat(100);
+        int[] expressions = {0};
+
+        assertThatThrownBy(() -> FormFiller.fill(form, roller, (expression, context) -> {
+            expressions[0]++;
+            return DiceExpression.evaluate(expression, range -> range, context);
+        }))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("The filled-in form is longer than " + FormFiller.MAX_OUTPUT_LENGTH + " characters");
+        // (1000000 - 163830) / 81921 = 10.2, so the 11th fails
+        assertThat(expressions[0]).isEqualTo(14 + 11);
+    }
+
+    /** What still waits for a variable is written as it is, and counts towards the form's length as well. */
+    @Test
+    void whatStillWaitsCountsTowardsTheLongestForm() {
+        String full = "x".repeat(FormFiller.MAX_OUTPUT_LENGTH - "${$nope}".length());
+
+        assertThat(fill(full + "${$nope}")).hasSize(FormFiller.MAX_OUTPUT_LENGTH);
+        assertThatThrownBy(() -> fill(full + "x${$nope}"))
+                .hasMessage("The filled-in form is longer than " + FormFiller.MAX_OUTPUT_LENGTH + " characters");
+    }
 }

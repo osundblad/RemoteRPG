@@ -33,8 +33,11 @@ public class Expressions {
         this.expressions = expressions;
     }
 
-    public EvaluatedTableEntry evaluate(TableEntryBase entry, Evaluator evaluator, VariableContext variables) {
-        return EvaluatedTableEntry.from(entry, evaluate(evaluator, variables), evaluator, variables);
+    /** The entry of the table with these expressions worked out, see {@link EvaluatedTableEntry#from}. */
+    public EvaluatedTableEntry evaluate(TableEntryBase entry, Evaluator evaluator, VariableContext variables,
+                                        RollBudget budget, String tableName) {
+        return EvaluatedTableEntry.from(entry, evaluate(evaluator, variables), evaluator, variables, budget,
+                tableName);
     }
 
     /** The value of each expression, in order. */

@@ -16,11 +16,20 @@ public class EvaluatedTableEntry {
     /** The forms to fill in and how many times, worked out when they are asked for. */
     private final Supplier<Map<String, String>> forms;
 
-    /** The entry with its expression values and inline expressions filled in, see {@link ResultTemplate}. */
+    /**
+     * The entry of the table with its expression values and inline expressions filled in, see {@link ResultTemplate}.
+     * The result and each attribute value fail before they would grow longer than a result may be, and each attribute
+     * value counts against what the request may make as it is made: its characters and one for the value (see
+     * {@link RollBudget.Output}).
+     */
     public static EvaluatedTableEntry from(TableEntryBase entry, List<String> values, Evaluator evaluator,
-                                           VariableContext variables) {
-        UnaryOperator<String> fill = text -> ResultTemplate.apply(text, values, evaluator, variables);
-        EvaluatableString result = entry.result().fill(values, evaluator, variables);
+                                           VariableContext variables, RollBudget budget, String tableName) {
+        UnaryOperator<String> fill = text -> {
+            String value = ResultTemplate.apply(text, values, evaluator, variables, budget, tableName);
+            budget.made(tableName, value.length() + 1L);
+            return value;
+        };
+        EvaluatableString result = entry.result().fill(values, evaluator, variables, budget, tableName);
         Attributes attributes = entry.getAttributes().mapValues(fill);
         return new EvaluatedTableEntry(result, attributes, () -> {
             Map<String, String> counts = new LinkedHashMap<>();
@@ -41,9 +50,16 @@ public class EvaluatedTableEntry {
         this.forms = forms;
     }
 
-    /** This entry with {@code first} merged in ahead of its own attributes. */
-    public EvaluatedTableEntry withAttributesFirst(Attributes first) {
-        return first.isEmpty() ? this : new EvaluatedTableEntry(result, first.merge(attributes), forms);
+    /**
+     * This entry with {@code first}, the attributes of the table rolled, merged in ahead of its own; they count against
+     * what the request may make, as the entry's own do.
+     */
+    public EvaluatedTableEntry withAttributesFirst(Attributes first, RollBudget budget, String tableName) {
+        if (first.isEmpty()) {
+            return this;
+        }
+        budget.made(tableName, size(first));
+        return new EvaluatedTableEntry(result, first.merge(attributes), forms);
     }
 
     /**
@@ -66,11 +82,8 @@ public class EvaluatedTableEntry {
         return result.apply(evaluations, budget, tableName).merge(attributes);
     }
 
-    /**
-     * What the entry's own attribute values make: their characters, and one for each value (see
-     * {@link RollBudget.Output}).
-     */
-    public long attributeSize() {
+    /** What attribute values make: their characters, and one for each value (see {@link RollBudget.Output}). */
+    private static long size(Attributes attributes) {
         return attributes.attributes().values().stream()
                 .flatMap(List::stream)
                 .mapToLong(value -> value.length() + 1L)

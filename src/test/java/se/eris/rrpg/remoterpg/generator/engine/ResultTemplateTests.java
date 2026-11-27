@@ -28,7 +28,7 @@ class ResultTemplateTests {
     }
 
     private String apply(String text, List<String> values, VariableContext variables) {
-        return ResultTemplate.apply(text, values, max, variables);
+        return ResultTemplate.apply(text, values, max, variables, new RollBudget(), "t");
     }
 
     @Test
@@ -84,8 +84,22 @@ class ResultTemplateTests {
     void aTableRollStaysAsWrittenAndBracketsAreText() {
         assertThat(apply("$[metal] and [metal]", List.of())).isEqualTo("$[metal] and [metal]");
         assertThat(ResultTemplate.fill(ResultTemplate.parse("a $[metal] b"), List.of(), max,
-                VariableContext.newInstance())).containsExactly(new ResultTemplate.Text("a "),
+                VariableContext.newInstance(), new RollBudget(), "t")).containsExactly(new ResultTemplate.Text("a "),
                 new ResultTemplate.Roll("metal"), new ResultTemplate.Text(" b"));
+    }
+
+    /** A text filled in is at most as long as a result may be, a table roll written as it is counted too. */
+    @Test
+    void aTextFilledInIsAtMostAsLongAsAResult() {
+        VariableContext variables = VariableContext.newInstance();
+        variables.put("a", "x".repeat(RollBudget.MAX_RESULT_LENGTH - 2));
+
+        assertThat(apply("${$a}ab", List.of(), variables)).hasSize(RollBudget.MAX_RESULT_LENGTH);
+        assertThatThrownBy(() -> apply("${$a}abc", List.of(), variables))
+                .isInstanceOf(RollBudget.RollTooLargeException.class)
+                .hasMessage("The result of [t] is longer than " + RollBudget.MAX_RESULT_LENGTH + " characters");
+        assertThatThrownBy(() -> apply("${$a}$[metal]", List.of(), variables))
+                .hasMessage("The result of [t] is longer than " + RollBudget.MAX_RESULT_LENGTH + " characters");
     }
 
     @Test

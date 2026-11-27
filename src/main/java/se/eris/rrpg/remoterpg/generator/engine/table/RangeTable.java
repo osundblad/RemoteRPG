@@ -147,6 +147,7 @@ public final class RangeTable extends Table {
         parameters.addAll(entry.getParameters());
         context.usedLimits().addUse(entry);
         VariableContext row = context.variables().child();
-        return entry.getExpressions().evaluate(entry, context.random(), row).withAttributesFirst(getAttributes());
+        return entry.getExpressions().evaluate(entry, context.random(), row, context.budget(), getName())
+                .withAttributesFirst(getAttributes(), context.budget(), getName());
     }
 }

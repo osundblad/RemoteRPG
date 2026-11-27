@@ -25,6 +25,7 @@ import se.eris.rrpg.remoterpg.generator.engine.WeightMods;
 
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -535,6 +536,65 @@ class WeightTableTests {
                 .hasMessageContaining("made more than");
     }
 
+    /**
+     * A row whose many {@code ${...}} each make a long text stops once its result is too long, before it works out the
+     * rest: the thousand would make fifty million characters.
+     */
+    @Test
+    void aResultOfManyLongExpressionsStopsOnceItIsTooLong_beforeTheRestAreWorkedOut() {
+        WeightTable table = WeightTable.from("t", Set.of(WeightRows.from(1,
+                new EvaluatableString("${$a}".repeat(1000)))));
+        CountingEvaluator counting = new CountingEvaluator();
+
+        assertThatThrownBy(() -> TableEvaluation.fromTables(RollContext.of(counting, Parameters.empty(),
+                halfOfAResult()), List.of(table)).roll("t"))
+                .isInstanceOf(RollBudget.RollTooLargeException.class)
+                .hasMessageContaining("The result of [t] is longer than " + RollBudget.MAX_RESULT_LENGTH);
+        assertThat(counting.expressions).isEqualTo(3);
+    }
+
+    /** An attribute value is at most as long as a result may be, and stops growing once it is too long. */
+    @Test
+    void anAttributeValueOfManyLongExpressionsStopsOnceItIsTooLong() {
+        WeightTable table = WeightTable.from("t", Set.of(WeightRows.from(1,
+                new EvaluatableString(""), Attributes.from("note", "${$a}".repeat(1000)))));
+        CountingEvaluator counting = new CountingEvaluator();
+
+        assertThatThrownBy(() -> TableEvaluation.fromTables(RollContext.of(counting, Parameters.empty(),
+                halfOfAResult()), List.of(table)).roll("t"))
+                .isInstanceOf(RollBudget.RollTooLargeException.class)
+                .hasMessageContaining("The result of [t] is longer than " + RollBudget.MAX_RESULT_LENGTH);
+        assertThat(counting.expressions).isEqualTo(3);
+    }
+
+    /**
+     * An entry's attribute values count against what the request may make as each is made, so the request stops
+     * before it makes the rest of them.
+     */
+    @Test
+    void attributeValuesCountAgainstWhatTheRequestMayMake_asEachIsMade() {
+        String[] notes = new String[100];
+        Arrays.fill(notes, "${$a}");
+        WeightTable table = WeightTable.from("t", Set.of(WeightRows.from(1,
+                new EvaluatableString(""), Attributes.from("note", notes))));
+        VariableContext variables = VariableContext.newInstance();
+        variables.put("a", "a".repeat(RollBudget.MAX_RESULT_LENGTH - 1));
+        CountingEvaluator counting = new CountingEvaluator();
+
+        assertThatThrownBy(() -> TableEvaluation.fromTables(RollContext.of(counting, Parameters.empty(), variables),
+                List.of(table)).roll("t"))
+                .isInstanceOf(RollBudget.RollTooLargeException.class)
+                .hasMessageContaining("made more than " + RollBudget.MAX_OUTPUT);
+        assertThat(counting.expressions).isEqualTo((int) (RollBudget.MAX_OUTPUT / RollBudget.MAX_RESULT_LENGTH));
+    }
+
+    /** Variables in which {@code $a} is a text half as long as a result may be. */
+    private static VariableContext halfOfAResult() {
+        VariableContext variables = VariableContext.newInstance();
+        variables.put("a", "x".repeat(RollBudget.MAX_RESULT_LENGTH / 2));
+        return variables;
+    }
+
     @Test
     void theRollsOfOneRequestShareWhatItMayMake() {
         String longText = "x".repeat(RollBudget.MAX_RESULT_LENGTH / 2);
@@ -663,7 +723,8 @@ class WeightTableTests {
         assertThat(new EvaluatableString("prefix$[table1]$[table2][suffix]")
                 .apply(List.of(RollResult.of("11"), RollResult.of("22")), new RollBudget(), "t").string())
                 .isEqualTo("prefix1122[suffix]");
-        assertThat(new EvaluatableString("$$[metal] costs $$5").fill(List.of(), random, VariableContext.newInstance())
+        assertThat(new EvaluatableString("$$[metal] costs $$5").fill(List.of(), random, VariableContext.newInstance(),
+                        new RollBudget(), "t")
                 .apply(List.of(), new RollBudget(), "t").string()).isEqualTo("$[metal] costs $5");
     }
 }

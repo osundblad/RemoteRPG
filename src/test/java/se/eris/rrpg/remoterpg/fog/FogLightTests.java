@@ -227,6 +227,26 @@ class FogLightTests {
         assertThat(sees(6, 10)).isFalse();
     }
 
+    /**
+     * A PC that sees no distance (the GM's preview PC on a map whose default vision is 0) sees nothing, not even a lit
+     * spot it stands on, and tells the players no field of vision, on a dark map and on one that is not.
+     */
+    @Test
+    void aPcThatSeesNoDistanceSeesNothing_norTellsAnything() {
+        wall(5, 0, 5, 20);
+        lamp(3, 10, 5);
+        eye(3, 10, 0, 0);
+
+        look();
+
+        assertThat(visible.cardinality()).isZero();
+        assertThat(seen.sight()).isEmpty();
+        assertThat(seen.litSight()).isEmpty();
+        FogGrid day = FogGrid.empty(0, 0, SIZE, SIZE);
+        assertThat(FogCalculator.see(walls, objects, eyes, null, day, SeenWalls.none()).sight()).isEmpty();
+        assertThat(day.cardinality()).isZero();
+    }
+
     @Test
     void aMapThatIsNotDarkIsSeenAsEver() {
         wall(10, 0, 10, 20);

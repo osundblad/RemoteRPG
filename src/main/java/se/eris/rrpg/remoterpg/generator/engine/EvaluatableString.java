@@ -77,9 +77,13 @@ public class EvaluatableString {
         return parts.stream().filter(p -> p instanceof Roll).map(p -> ((Roll) p).table()).toList();
     }
 
-    /** With the entry's expression values and inline expressions filled in; the table rolls are left. */
-    public EvaluatableString fill(List<String> values, Evaluator evaluator, VariableContext variables) {
-        List<Part> filled = ResultTemplate.fill(parts, values, evaluator, variables);
+    /**
+     * With the entry's expression values and inline expressions filled in; the table rolls are left. Fails before the
+     * text would grow too long, see {@link ResultTemplate#fill}.
+     */
+    public EvaluatableString fill(List<String> values, Evaluator evaluator, VariableContext variables,
+                                  RollBudget budget, String tableName) {
+        List<Part> filled = ResultTemplate.fill(parts, values, evaluator, variables, budget, tableName);
         return new EvaluatableString(filled);
     }
 

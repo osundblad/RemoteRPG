@@ -29,6 +29,17 @@ class VisibilityTests {
         assertThat(grid.at(660, 660)).isFalse(); // inside the box but outside the circle
     }
 
+    /** A view that reaches no distance sees nothing: no polygon (rather than one of infinite or undefined corners). */
+    @ParameterizedTest
+    @ValueSource(doubles = {0, -70})
+    void aViewOfNoRadiusIsEmpty(double radius) {
+        Visibility.Sight sight = Visibility.sight(500, 500, radius, List.of(new Segment(600, 400, 600, 600)),
+                List.of(new Visibility.Darkness(new double[]{400, 400, 450, 400, 450, 450}, 10)));
+
+        assertThat(sight.polygon()).isEmpty();
+        assertThat(sight.glimpses()).isEmpty();
+    }
+
     @Test
     void aWallCastsAShadow() {
         List<Segment> wall = List.of(new Segment(600, 400, 600, 600));

@@ -640,7 +640,10 @@ class GeneratorTests {
                 });
     }
 
-    /** A form's tags, each with a label of its own, share what the request may make. */
+    /**
+     * A form's tags, each with a label of its own, share what the request may make. They write an attribute the row
+     * does not have, so the form itself stays short while each roll makes a long result and note.
+     */
     @Test
     void theTagsOfAFormShareWhatItMayMake() {
         GeneratorProjectDto p = project("Long form", false);
@@ -650,7 +653,7 @@ class GeneratorTests {
                         + "']}}]}}"), false);
         StringBuilder form = new StringBuilder();
         for (int i = 1; i <= 100; i++) {
-            form.append("$[long#").append(i).append(".note]");
+            form.append("$[long#").append(i).append(".other]");
         }
         String name = generator.createForm(aliceGm, alice, p.id(), new GeneratorFormRequest("many", form.toString()))
                 .name();
