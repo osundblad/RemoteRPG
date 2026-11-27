@@ -25,7 +25,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @Import({TestcontainersConfiguration.class, DevSignInConfiguration.class})
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
-        "rrpg.auth.require-google-login=true",
+        "rrpg.auth.require-sign-in=true",
         "rrpg.auth.superadmins=superadmin@dev.test",
         "rrpg.dev.sign-in=true"})
 class DevSignInTests {

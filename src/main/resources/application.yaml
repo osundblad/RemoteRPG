@@ -61,10 +61,10 @@ rrpg:
   # Extra allowed WebSocket origins (patterns). Same-origin is always allowed.
   allowed-origins: ${RRPG_ALLOWED_ORIGINS:}
   auth:
-    # Off by default: anyone can run a game (development and tests need no Google setup).
-    # The prod profile turns this on and wires Google sign-in (see application-prod.yaml).
-    require-google-login: false
-    # Superadmins' emails, when require-google-login is on. Comma-separated via RRPG_SUPERADMINS.
+    # Off by default: anyone can run a game (development and tests need no sign-in set up).
+    # The prod profile turns this on and wires the sign-ins (see application-prod.yaml).
+    require-sign-in: false
+    # Superadmins' emails, when require-sign-in is on. Comma-separated via RRPG_SUPERADMINS.
     superadmins: ${RRPG_SUPERADMINS:}
     # Telegram sign-in (see README): the bot's token from @BotFather; empty leaves Telegram out.
     telegram:

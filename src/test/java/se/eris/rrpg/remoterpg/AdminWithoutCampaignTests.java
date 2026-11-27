@@ -51,7 +51,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * campaign, but only a campaign's owner or a superadmin switches to it and downloads it.
  */
 @Import(TestcontainersConfiguration.class)
-@SpringBootTest(properties = "rrpg.auth.require-google-login=true")
+@SpringBootTest(properties = "rrpg.auth.require-sign-in=true")
 class AdminWithoutCampaignTests {
 
     @Autowired

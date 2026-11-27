@@ -28,5 +28,5 @@ spring:
 
 rrpg:
   auth:
-    require-google-login: true
+    require-sign-in: true
     superadmins: ${RRPG_SUPERADMINS:}

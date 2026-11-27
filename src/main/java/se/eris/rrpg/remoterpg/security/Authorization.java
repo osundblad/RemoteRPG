@@ -35,17 +35,17 @@ public class Authorization {
 
     /** Whether the caller may manage every campaign of the server and its users: an admin or superadmin. */
     public boolean serverAdmin(Principal principal) {
-        return auth.requireGoogleLogin() && has(principal, RrpgAuthProperties.ADMIN_ROLE);
+        return auth.requireSignIn() && has(principal, RrpgAuthProperties.ADMIN_ROLE);
     }
 
     /** Whether the caller is a superadmin; without the gate nobody signs in, so nobody is one. */
     public boolean superadmin(Principal principal) {
-        return auth.requireGoogleLogin() && has(principal, RrpgAuthProperties.SUPERADMIN_ROLE);
+        return auth.requireSignIn() && has(principal, RrpgAuthProperties.SUPERADMIN_ROLE);
     }
 
     /** Whether the caller may create (or import) campaigns: anyone without the gate, else an approved user. */
     public boolean host(Principal principal) {
-        return !auth.requireGoogleLogin() || has(principal, RrpgAuthProperties.HOST_ROLE);
+        return !auth.requireSignIn() || has(principal, RrpgAuthProperties.HOST_ROLE);
     }
 
     /**
@@ -53,7 +53,7 @@ public class Authorization {
      * nobody signs in, any game master (players browse it only).
      */
     public boolean libraryEditor(Principal principal) {
-        return auth.requireGoogleLogin()
+        return auth.requireSignIn()
                 ? has(principal, RrpgAuthProperties.ADMIN_ROLE)
                 : has(principal, "GM") || has(principal, RrpgAuthProperties.ADMIN_ROLE);
     }

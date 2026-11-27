@@ -71,7 +71,7 @@ public class AuthController {
     /** Worked out from the user as they are now, not as they were when they signed in. */
     @GetMapping("/status")
     public AuthStatus status(Authentication authentication) {
-        if (!auth.requireGoogleLogin()) {
+        if (!auth.requireSignIn()) {
             return new AuthStatus(false, true, null, null, List.of(), null, null, null);
         }
         List<String> providers = new ArrayList<>(List.of(SignInProvider.GOOGLE.name()));
@@ -163,7 +163,7 @@ public class AuthController {
     }
 
     private void requireTelegram() {
-        if (!auth.requireGoogleLogin() || !telegram.enabled()) {
+        if (!auth.requireSignIn() || !telegram.enabled()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Telegram sign-in is not set up");
         }
     }

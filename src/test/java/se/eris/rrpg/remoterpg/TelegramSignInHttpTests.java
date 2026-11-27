@@ -23,7 +23,7 @@ import static se.eris.rrpg.remoterpg.security.TelegramLoginTests.signedByTelegra
 /** Signing in with Telegram over HTTP: what Telegram's login page gives is posted, and the browser is signed in. */
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {"rrpg.auth.require-google-login=true", "rrpg.auth.telegram.bot-token=123456:test-secret"})
+        properties = {"rrpg.auth.require-sign-in=true", "rrpg.auth.telegram.bot-token=123456:test-secret"})
 class TelegramSignInHttpTests {
 
     @LocalServerPort

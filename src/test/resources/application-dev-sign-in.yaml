@@ -3,7 +3,7 @@
 # Hosting needs a sign-in, as in production, and the made-up superadmin is one.
 rrpg:
   auth:
-    require-google-login: true
+    require-sign-in: true
     superadmins: superadmin@dev.test
   dev:
     sign-in: true

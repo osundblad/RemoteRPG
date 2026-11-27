@@ -5,12 +5,13 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import java.util.List;
 
 /**
- * Who may do what on the server (see AccessControl.md). When {@link #requireGoogleLogin()} is on, people sign in with
- * Google; the {@link #superadmins()} are named here, in configuration, so that nobody can lock them out through the
- * database. Off by default, so development and tests need no Google setup.
+ * Who may do what on the server (see AccessControl.md). When {@link #requireSignIn()} is on, people sign in (with
+ * Google, Discord or Telegram) to run games and own them; the {@link #superadmins()} are named here, in configuration,
+ * so that nobody can lock them out through the database. Off by default, so development and tests need no sign-in
+ * set up.
  */
 @ConfigurationProperties(prefix = "rrpg.auth")
-public record RrpgAuthProperties(boolean requireGoogleLogin, List<String> superadmins) {
+public record RrpgAuthProperties(boolean requireSignIn, List<String> superadmins) {
 
     /** The authority of a user who may create campaigns (an approved user); {@code POST /api/sessions} requires it. */
     public static final String HOST_ROLE = "GM_ALLOWED";

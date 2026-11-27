@@ -21,7 +21,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = "rrpg.auth.require-google-login=true")
+        properties = "rrpg.auth.require-sign-in=true")
 class HostingGateTests {
 
     @LocalServerPort

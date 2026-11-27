@@ -33,7 +33,7 @@ public class GeneratorOwner {
         if (owner != null) {
             return owner;
         }
-        return auth.requireGoogleLogin() ? null : LOCAL;
+        return auth.requireSignIn() ? null : LOCAL;
     }
 
     /**

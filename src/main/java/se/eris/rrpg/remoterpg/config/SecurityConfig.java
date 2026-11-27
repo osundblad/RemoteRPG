@@ -64,7 +64,7 @@ class SecurityConfig {
     SecurityFilterChain securityFilterChain(HttpSecurity http, RrpgAuthProperties auth, SessionLogin logins,
                                             UserAccess userAccess, SignInLinking linking, Users users,
                                             ObjectProvider<ClientRegistrationRepository> clientRegistrations) {
-        boolean gateHosting = auth.requireGoogleLogin();
+        boolean gateHosting = auth.requireSignIn();
         boolean googleAvailable = clientRegistrations.getIfAvailable() != null;
 
         http
@@ -112,7 +112,7 @@ class SecurityConfig {
                     .failureUrl("/?denied"));
         } else if (gateHosting) {
             // Fail-safe: hosting is gated but no Google client is configured, so nobody can create games.
-            log.warn("rrpg.auth.require-google-login is true but no OAuth2 client is configured; "
+            log.warn("rrpg.auth.require-sign-in is true but no OAuth2 client is configured; "
                     + "hosting is locked. Set the Google client-id/secret (prod profile) to enable sign-in.");
         }
         return http.build();
