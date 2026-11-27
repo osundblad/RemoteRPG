@@ -12,6 +12,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.List;
 import java.util.function.Function;
 import java.util.stream.Stream;
@@ -47,6 +48,30 @@ class ArchiveFileTests {
             throw new UncheckedIOException(e);
         }
         return bytes.toByteArray();
+    }
+
+    /**
+     * The archive with the compressed data of its file {@code name} made corrupt: its first byte starts a block of the
+     * type DEFLATE keeps for none.
+     */
+    private static byte[] corrupt(byte[] archive, String name) {
+        byte[] corrupt = archive.clone();
+        byte[] nameBytes = name.getBytes(StandardCharsets.UTF_8);
+        // The first time the name is written is in the file's own header, 30 bytes in, before its extra field.
+        int at = indexOf(corrupt, nameBytes);
+        int header = at - 30;
+        int extra = (corrupt[header + 28] & 0xff) | (corrupt[header + 29] & 0xff) << 8;
+        corrupt[at + nameBytes.length + extra] = (byte) 0xff;
+        return corrupt;
+    }
+
+    private static int indexOf(byte[] bytes, byte[] part) {
+        for (int i = 0; i + part.length <= bytes.length; i++) {
+            if (Arrays.equals(bytes, i, i + part.length, part, 0, part.length)) {
+                return i;
+            }
+        }
+        throw new IllegalArgumentException("not in the archive");
     }
 
     /** What {@code use} makes of the archive, read within the small limits as a campaign archive. */
@@ -90,6 +115,12 @@ class ArchiveFileTests {
                 arguments("both main files",
                         zip("campaign.json", MAIN, "campaign.json5", MAIN), List.of(),
                         "The archive has both campaign.json and campaign.json5"),
+                arguments("a main file whose compressed data is corrupt",
+                        corrupt(zip("campaign.json", MAIN, "a.png", "a"), "campaign.json"), List.of(),
+                        "The file is not a valid campaign archive"),
+                arguments("another file whose compressed data is corrupt",
+                        corrupt(zip("campaign.json", MAIN, "a.png", "aaaaaaaa"), "a.png"), List.of("a.png"),
+                        "The file is not a valid campaign archive"),
                 arguments("no archive at all",
                         "campaign".getBytes(StandardCharsets.UTF_8), List.of(),
                         "The file is not a valid campaign archive"));

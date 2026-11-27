@@ -1,0 +1,39 @@
+type: PC
+name: Jöns
+stats:
+  STY: 17
+  SMI: 21
+  FYS: 17
+  STO: 14
+  INT: 16
+  PSY: 15
+  KAR: 16
+skills:
+  Finna Ting: 14
+  Lyssna: 13
+  Provsmaka:
+  Upptäcka fara: 13
+hp:
+  total: 24
+  locations:
+    1:
+      name: Höger ben
+      hp: 7
+    2:
+      name: Vänster ben
+      hp: 7
+    3:
+      name: Mage
+      hp: 7
+    4:
+      name: Bröstkorg
+      hp: 8
+    5:
+      name: Höger arm
+      hp: 6
+    6:
+      name: Vänster arm
+      hp: 6
+    7:
+      name: Huvud
+      hp: 7

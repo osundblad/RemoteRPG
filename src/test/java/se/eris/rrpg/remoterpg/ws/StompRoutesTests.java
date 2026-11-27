@@ -304,7 +304,9 @@ class StompRoutesTests {
         tabs.forEach(Tab::closeNormally);
         await().atMost(WAIT).until(fog::recalculationsDone);
         await().atMost(WAIT).until(lights::updatesDone);
-        assertThat(unfinished.remembered()).as("drags left under way").isZero();
+        // Only this test's own: a connection of an earlier test class may still be closing.
+        assertThat(tabs).as("drags left under way")
+                .allSatisfy(tab -> assertThat(unfinished.from(tab.getId())).isEmpty());
     }
 
     /** The destinations of the board's handlers, from Spring's mapping, as a client sends to them. */
@@ -483,14 +485,14 @@ class StompRoutesTests {
             assertThat(moved.body().path("settled").asBoolean()).isTrue();
             assertThat(moved.body().path("token").path("x").asDouble()).isEqualTo(205);
         });
-        assertThat(unfinished.remembered()).isZero();
+        assertThat(unfinished.from(board.gm.getId())).isEmpty();
 
         Tab dragging = board.connect(board.gmLogin);
         dragging.commandAnswer(move, "{\"tokenId\":\"" + token + "\",\"x\":400,\"y\":400,\"done\":false}");
-        assertThat(unfinished.remembered()).isOne();
+        assertThat(unfinished.from(dragging.getId())).hasSize(1);
         dragging.closeNormally();
 
-        assertThat(unfinished.remembered()).isZero();
+        assertThat(unfinished.from(dragging.getId())).isEmpty();
         assertThat(board.gm.sync()).filteredOn(frame -> "TOKEN_MOVED".equals(frame.eventType()))
                 .map(frame -> frame.body().path("token").path("x").asDouble() + " "
                         + frame.body().path("settled").asBoolean())
@@ -503,16 +505,15 @@ class StompRoutesTests {
      */
     @Test
     void aSecondSubscriptionToATopicIsRefused_soEachEventComesOnce() {
-        int connections = guard.connections();
         Board board = new Board();
 
         board.gm.subscribe(BoardEventPublisher.gmTopic(board.campaign));
         List<Frame> answer = board.gm.commandAnswer(board.mapCommand("rename"), "{\"name\":\"Once\"}");
 
         assertThat(answer).filteredOn(frame -> "MAP_UPDATED".equals(frame.eventType())).hasSize(1);
-        assertThat(guard.connections()).isEqualTo(connections + 1);
+        assertThat(guard.keepsSubscriptionsOf(board.gm.getId())).isTrue();
         board.gm.closeNormally();
-        assertThat(guard.connections()).isEqualTo(connections);
+        assertThat(guard.keepsSubscriptionsOf(board.gm.getId())).isFalse();
     }
 
     /** The commands clients send are handled each on a virtual thread (see WebSocketConfig). */

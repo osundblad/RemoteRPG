@@ -33,6 +33,7 @@ import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static se.eris.rrpg.remoterpg.Refusals.refused;
 
 /**
  * The image library (see AccessControl.md): uploading and labelling (who may is the web layer's check, see
@@ -94,13 +95,12 @@ class LibraryTests {
         @Test
         void takesOnlyPictures_ofUpToTheSizeLimit() {
             MockMultipartFile text = new MockMultipartFile("file", "a.png", "image/png", "not a picture".getBytes());
-            // Over the 20 KB the tests configure; the size is checked before the contents.
-            MockMultipartFile big = new MockMultipartFile("file", "big.png", "image/png", new byte[30 * 1024]);
+            // Over the 1 MB the tests configure (see ApplicationTest); the size is checked before the contents.
+            MockMultipartFile big = new MockMultipartFile("file", "big.png", "image/png", new byte[1024 * 1024 + 1]);
 
-            assertThatThrownBy(() -> library.upload(text, null, List.of(), null))
-                    .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST));
-            assertThatThrownBy(() -> library.upload(big, null, List.of(), null))
-                    .hasMessageContaining("up to");
+            refused(() -> library.upload(text, null, List.of(), null), HttpStatus.BAD_REQUEST, "Only PNG, JPEG");
+            refused(() -> library.upload(big, null, List.of(), null), HttpStatus.BAD_REQUEST,
+                    "Library images may be up to 1 MB");
         }
 
         @Test

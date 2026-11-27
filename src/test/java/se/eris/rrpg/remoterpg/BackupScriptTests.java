@@ -14,13 +14,17 @@ import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.Statement;
 import java.time.Duration;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
 /**
- * backup/backup.sh as the backup service runs it (docker-compose.yaml), in the Postgres image of that service, until
- * it has started up: how it finds the state a backup cut short left behind when it starts.
+ * backup/backup.sh as the backup service runs it (docker-compose.yaml), in the Postgres image of that service: how it
+ * finds the state a backup cut short left behind when it starts, a backup asked for (the dump, what is written to
+ * backup_state, and which older backups are kept), and a backup to Google Drive when no folder is set up for it.
  */
 class BackupScriptTests {
 
@@ -105,12 +109,92 @@ class BackupScriptTests {
     }
 
     /**
+     * A backup asked for is written to the local folder under its own name once it is finished, said in backup_state
+     * with its size, and the older backups are pruned: the newest BACKUP_KEEP_DAILY (the new one among them) are kept,
+     * and of the rest the newest of each of the last BACKUP_KEEP_WEEKLY ISO weeks (Monday to Sunday); a file named
+     * otherwise is left alone.
+     */
+    @Test
+    void aBackupAskedForIsWritten_andTheOlderOnesPruned() throws Exception {
+        execute("UPDATE backup_state SET destination = 'LOCAL', requested_at = now() WHERE id = 1");
+        // Ten ISO weeks of 2026 (the 2nd to the 11th), with backups on the Monday, the Thursday and late on the Sunday
+        List<String> older = new ArrayList<>();
+        LocalDate monday = LocalDate.of(2026, 1, 5);
+        for (int week = 0; week < 10; week++) {
+            older.add(dump(monday.plusWeeks(week), "0400"));
+            older.add(dump(monday.plusWeeks(week).plusDays(3), "0400"));
+            older.add(dump(monday.plusWeeks(week).plusDays(6), "2330"));
+        }
+        StringBuilder touch = new StringBuilder("cd /backups/local && touch remoterpg-notes.dump");
+        older.forEach(name -> touch.append(' ').append(name));
+        assertThat(postgres.execInContainer("sh", "-c", touch.toString()).getExitCode()).isZero();
+
+        String run = runUntil("BACKUP_KEEP_DAILY=5 BACKUP_KEEP_WEEKLY=3", "last_finished_at IS NOT NULL");
+
+        assertThat(run).contains("Backing up (asked for) to LOCAL");
+        assertThat(value("SELECT last_succeeded::text FROM backup_state")).as(run).isEqualTo("true");
+        assertThat(value("SELECT last_message FROM backup_state")).isNull();
+        assertThat(value("SELECT last_destination FROM backup_state")).isEqualTo("LOCAL");
+        String file = value("SELECT last_file FROM backup_state");
+        assertThat(file).matches("remoterpg-\\d{4}-\\d{2}-\\d{2}-\\d{4}\\.dump");
+        String size = postgres.execInContainer("stat", "-c", "%s", "/backups/local/" + file).getStdout().strip();
+        assertThat(value("SELECT last_size::text FROM backup_state")).isEqualTo(size);
+        ExecResult contents = postgres.execInContainer("pg_restore", "-l", "/backups/local/" + file);
+        assertThat(contents.getExitCode()).as(contents.getStderr()).isZero();
+        assertThat(contents.getStdout()).contains("TABLE public backup_state");
+
+        // The new one and the four newest before it; then of week 10 its Thursday (its Sunday is among the newest),
+        // of week 9 its Sunday (1 March, of that week rather than the next) and of week 8 its Sunday. No half-written
+        // file is left.
+        assertThat(files("/backups/local")).containsExactlyInAnyOrder(file, "remoterpg-notes.dump",
+                "remoterpg-2026-03-15-2330.dump", "remoterpg-2026-03-12-0400.dump", "remoterpg-2026-03-09-0400.dump",
+                "remoterpg-2026-03-08-2330.dump",
+                "remoterpg-2026-03-05-0400.dump",
+                "remoterpg-2026-03-01-2330.dump",
+                "remoterpg-2026-02-22-2330.dump");
+    }
+
+    /** To Google Drive, the default destination, with no folder set up for it (no GOOGLE_DRIVE_SET): it fails. */
+    @Test
+    void aBackupToGoogleDriveWithoutItsFolderFails_sayingSo() throws Exception {
+        execute("UPDATE backup_state SET requested_at = now() WHERE id = 1");
+
+        String run = runUntil("last_finished_at IS NOT NULL");
+
+        assertThat(run).contains("Google Drive: false");
+        assertThat(value("SELECT last_succeeded::text FROM backup_state")).isEqualTo("false");
+        assertThat(value("SELECT last_destination FROM backup_state")).isEqualTo("GOOGLE_DRIVE");
+        assertThat(value("SELECT google_drive_available::text FROM backup_state")).isEqualTo("false");
+        assertThat(value("SELECT last_message FROM backup_state"))
+                .isEqualTo("No Google Drive folder is set up (BACKUP_GOOGLE_DRIVE_DIR); choose Local folder or set it");
+        assertThat(value("SELECT last_file FROM backup_state")).isNull();
+        assertThat(files("/backups/google-drive")).isEmpty();
+        assertThat(files("/backups/local")).isEmpty();
+    }
+
+    private static String dump(LocalDate day, String time) {
+        return "remoterpg-" + day + "-" + time + ".dump";
+    }
+
+    /** The names of the files in a folder of the container, those starting with a dot too. */
+    private static List<String> files(String dir) throws Exception {
+        ExecResult listed = postgres.execInContainer("ls", "-A", dir);
+        assertThat(listed.getExitCode()).as(listed.getStderr()).isZero();
+        return listed.getStdout().lines().filter(line -> !line.isBlank()).toList();
+    }
+
+    /**
      * Starts the script, waits until backup_state meets the condition (the script has started up and looked whether a
      * backup is due: {@code seen_at IS NOT NULL}, say), and stops it. What it wrote to its standard output.
      */
     private static String runUntil(String condition) throws Exception {
+        return runUntil("", condition);
+    }
+
+    /** As {@link #runUntil(String)}, with environment variables for the script ("NAME=value ...", or none). */
+    private static String runUntil(String environment, String condition) throws Exception {
         ExecResult started = postgres.execInContainer("sh", "-c",
-                "nohup sh " + SCRIPT + " > " + OUTPUT + " 2>&1 & echo $! > " + PID);
+                environment + " nohup sh " + SCRIPT + " > " + OUTPUT + " 2>&1 & echo $! > " + PID);
         assertThat(started.getExitCode()).as(started.getStderr()).isZero();
         try {
             await("the backup script").atMost(Duration.ofSeconds(30)).pollInterval(Duration.ofMillis(50))

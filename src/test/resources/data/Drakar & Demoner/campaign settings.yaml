@@ -107,6 +107,41 @@ hit points:
           name: Huvud
           rolls: 19-20
           box: 3,0,2,2
+    Fyrbenta kräldjur:
+      die: 20
+      locations:
+        1:
+          name: Svans
+          rolls: 1-2
+          box: 3,6,2,3
+        2:
+          name: Höger bakben
+          rolls: 3-4
+          box: 0,4,2,2
+        3:
+          name: Vänster bakben
+          rolls: 5-6
+          box: 6,4,2,2
+        4:
+          name: Bål / Rygg / Mage
+          rolls: 7-10
+          box: 2,4,4,2
+        5:
+          name: Bröstkorg
+          rolls: 11-14
+          box: 2,2,4,2
+        6:
+          name: Höger framben
+          rolls: 15-16
+          box: 0,2,2,2
+        7:
+          name: Vänster framben
+          rolls: 17-18
+          box: 6,2,2,2
+        8:
+          name: Huvud
+          rolls: 19-20
+          box: 3,0,2,2
 derived values:
   skadebonus:
     section: none

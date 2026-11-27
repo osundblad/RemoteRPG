@@ -25,11 +25,25 @@ import java.lang.annotation.Target;
  * <p>
  * The test classes share the application's memory too: the campaigns each one makes stay, and what runs in the
  * background (fog recalculations, light updates) may still be running when the next class starts.
+ * <p>
+ * The settings only these tests need are its properties rather than in the tests' {@code config/application.yaml},
+ * which the development server ({@code ./mvnw spring-boot:test-run}) reads too (see {@code TestSettingsTests}):
+ * <ul>
+ *     <li>the superadmins of SignInMethodsTests, AdminUsersTests and DisplayNameTests, so that those share this
+ *     context; the first one never signs in, as the first superadmin's sign-in is given every campaign without an
+ *     owner, and the shared database holds those of every test class;</li>
+ *     <li>what players may fill a campaign with, small enough for ImageLibraryTests to reach;</li>
+ *     <li>the largest library image, small enough for LibraryTests to reach without a large picture.</li>
+ * </ul>
  */
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
 @Documented
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
+        "rrpg.auth.superadmins=nobody.signs.in@example.com, chief@example.com, root@example.com, head@example.com, "
+                + "first.head@example.com",
+        "rrpg.images.player-campaign-limit=25MB",
+        "rrpg.library.max-upload=1MB"})
 @Import({TestcontainersConfiguration.class, FogChangeRecorder.class, BrokerMessageRecorder.class, CountedSql.class,
         MockMvcAsServed.class})
 @AutoConfigureMockMvc

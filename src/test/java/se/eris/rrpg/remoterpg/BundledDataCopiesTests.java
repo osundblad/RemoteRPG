@@ -17,17 +17,21 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * The tests' copies of the bundled systems ({@code src/test/resources/data}) are the files of {@code systems/}, so the
- * tests that check them ({@code GeneratorTests}, {@code bundled-gear.spec.ts}, the bundled derived values) check what
- * is shipped. The copies may hold test data of their own, such as RuneQuest's tables, which {@code systems/} does not
- * have.
+ * tests that check them ({@code GeneratorTests}, {@code bundled-gear.spec.ts}, {@code bundled-sheets.spec.ts}, the
+ * bundled derived values) check what is shipped. The copies may hold test data of their own, such as RuneQuest's
+ * tables, which {@code systems/} does not have.
  */
 class BundledDataCopiesTests {
 
     private static final Path SYSTEMS = Path.of("systems");
     private static final Path COPIES = Path.of("src", "test", "resources", "data");
 
-    /** The folders of a system that are copied in full: what the tests roll and upload. */
-    private static final Set<String> COPIED_FOLDERS = Set.of("tables", "gear");
+    /**
+     * The folders and files of a system that are copied in full: what the tests roll, upload and read (the sheets of
+     * characters and monsters against the campaign settings).
+     */
+    private static final Set<String> COPIED = Set.of("tables", "gear", "characters", "monsters",
+            "campaign settings.yaml");
 
     @Test
     void everyCopyIsTheSameAsItsOriginal() {
@@ -42,11 +46,11 @@ class BundledDataCopiesTests {
     }
 
     @Test
-    void everyBundledTableAndGearFileHasACopy() {
+    void everyBundledTableGearSheetAndSettingsFileHasACopy() {
         Map<String, Path> copies = files(COPIES);
 
         assertThat(files(SYSTEMS).keySet().stream()
-                .filter(file -> COPIED_FOLDERS.contains(file.split("/")[1]))
+                .filter(file -> COPIED.contains(file.split("/")[1]))
                 .filter(file -> !copies.containsKey(file)))
                 .as("files of systems/ without a copy in %s", COPIES)
                 .isEmpty();

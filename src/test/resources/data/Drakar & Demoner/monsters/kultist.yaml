@@ -1,0 +1,49 @@
+type: NPC
+name: Kultist
+stats:
+  STY: 18
+  SMI: 16
+  FYS: 15
+  STO: 12
+  INT: 9
+  PSY: 10
+  KAR: 8
+skills:
+  # Uppfattning
+  Lyssna: 9
+  Upptäcka fara: 8
+  # Tjuvfärdigheter
+  Smyga: 12
+  Smyga Osedd: 10
+  Gömma Sig: 14
+hp:
+  total: 14
+  locations:
+    1:
+      name: Höger ben
+      hp: 5
+      ap:
+    2:
+      name: Vänster ben
+      hp: 5
+      ap:
+    3:
+      name: Mage
+      hp: 5
+      ap:
+    4:
+      name: Bröstkorg
+      hp: 6
+      ap:
+    5:
+      name: Höger arm
+      hp: 4
+      ap:
+    6:
+      name: Vänster arm
+      hp: 4
+      ap:
+    7:
+      name: Huvud
+      hp: 5
+      ap:

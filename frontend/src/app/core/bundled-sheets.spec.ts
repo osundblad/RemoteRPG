@@ -1,0 +1,112 @@
+import dragonbaneSettings from '../../../../src/test/resources/data/Drakar & Demoner/campaign settings.yaml' with {
+  loader: 'text',
+};
+import dndSettings from '../../../../src/test/resources/data/Dungeons & Dragons/campaign settings.yaml' with {
+  loader: 'text',
+};
+import runequestSettings from '../../../../src/test/resources/data/RuneQuest/campaign settings.yaml' with {
+  loader: 'text',
+};
+import jons from '../../../../src/test/resources/data/Drakar & Demoner/characters/Jöns.yaml' with {
+  loader: 'text',
+};
+import lina from '../../../../src/test/resources/data/Drakar & Demoner/characters/Lina.yaml' with {
+  loader: 'text',
+};
+import krokodil from '../../../../src/test/resources/data/Drakar & Demoner/monsters/krokodil.yaml' with {
+  loader: 'text',
+};
+import kultist from '../../../../src/test/resources/data/Drakar & Demoner/monsters/kultist.yaml' with {
+  loader: 'text',
+};
+import orch from '../../../../src/test/resources/data/Drakar & Demoner/monsters/orch.yaml' with {
+  loader: 'text',
+};
+import eliteGuard from '../../../../src/test/resources/data/Drakar & Demoner/monsters/reptilman elitvakt.yaml' with {
+  loader: 'text',
+};
+import guard from '../../../../src/test/resources/data/Drakar & Demoner/monsters/reptilman vakt.yaml' with {
+  loader: 'text',
+};
+import sraka from '../../../../src/test/resources/data/Drakar & Demoner/monsters/sraka.yaml' with {
+  loader: 'text',
+};
+import { STATE_ICONS } from '../ui/icons';
+import { campaignSettingsFromYaml } from './campaign-settings-yaml';
+import { sheetFromYaml, sheetTable, withoutUnknownNames } from './sheet-yaml';
+
+/** The bundled systems' settings files, read as the Campaign page reads one. */
+function settings(text: string) {
+  const read = campaignSettingsFromYaml(text, STATE_ICONS);
+  if (!read.ok) {
+    throw new Error(read.problems.join(' '));
+  }
+  return read;
+}
+
+describe.each([
+  { system: 'Drakar & Demoner', text: dragonbaneSettings },
+  { system: 'Dungeons & Dragons', text: dndSettings },
+  { system: 'RuneQuest', text: runequestSettings },
+])('the bundled campaign settings of $system', ({ text }) => {
+  it('read without anything left out', () => {
+    expect(settings(text).ignored).toEqual([]);
+  });
+});
+
+/**
+ * The sheet files of Drakar & Demoner's characters and monsters (the copies in src/test/resources/data), with the stats
+ * they leave empty: a crocodile has no KAR.
+ */
+const SHEETS: { file: string; text: string; type: string; name: string; empty?: string[] }[] = [
+  { file: 'characters/Jöns.yaml', text: jons, type: 'PC', name: 'Jöns' },
+  { file: 'characters/Lina.yaml', text: lina, type: 'PC', name: 'Lina' },
+  { file: 'monsters/krokodil.yaml', text: krokodil, type: 'NPC', name: 'Krokodil', empty: ['KAR'] },
+  { file: 'monsters/kultist.yaml', text: kultist, type: 'NPC', name: 'Kultist' },
+  { file: 'monsters/orch.yaml', text: orch, type: 'NPC', name: 'Orch' },
+  {
+    file: 'monsters/reptilman elitvakt.yaml',
+    text: eliteGuard,
+    type: 'NPC',
+    name: 'Reptil-Elitvakt',
+  },
+  { file: 'monsters/reptilman vakt.yaml', text: guard, type: 'NPC', name: 'Reptil-Vakt' },
+  { file: 'monsters/sraka.yaml', text: sraka, type: 'NPC', name: 'Sra’ka' },
+];
+
+describe.each(SHEETS)('the bundled Drakar & Demoner sheet $file', (sheet) => {
+  /**
+   * As the character sheet panel reads an uploaded file: the file, its hit location table among the campaign's, then
+   * the stats, hit locations and attributes the campaign has.
+   */
+  it("reads against the system's campaign settings without anything left out", () => {
+    const campaign = settings(dragonbaneSettings);
+    const read = sheetFromYaml(sheet.text);
+    if (!read.ok) {
+      throw new Error(read.problems.join(' '));
+    }
+    const table = sheetTable(read.sheet, campaign.hitPoints);
+    const known = withoutUnknownNames(
+      table.sheet,
+      campaign.stats,
+      table.table?.locations ?? [],
+      campaign.fields,
+    );
+
+    expect(read.ignored).toEqual([]);
+    expect(table.ignored).toEqual([]);
+    expect(known.ignored).toEqual([]);
+    expect(read.type).toBe(sheet.type);
+    expect(read.name).toBe(sheet.name);
+    // Every stat but those left empty, and every hit location of its table, has its value.
+    expect(Object.keys(read.sheet.stats).sort()).toEqual(
+      campaign.stats
+        .map((s) => s.abbreviation)
+        .filter((s) => !sheet.empty?.includes(s))
+        .sort(),
+    );
+    expect(Object.keys(read.sheet.hp.locations)).toEqual(
+      table.table!.locations.map((l) => String(l.number)),
+    );
+  });
+});

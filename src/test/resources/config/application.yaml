@@ -1,17 +1,9 @@
 # Settings for the tests, over src/main/resources/application.yaml (profile files, such as the dev run's, still win).
+# The development server (./mvnw spring-boot:test-run) runs on the test classpath and reads this file too, so it
+# holds only what suits both (TestSettingsTests checks that); the settings for some tests only are the properties of
+# their annotation, such as ApplicationTest's.
 rrpg:
   store:
-    # Changes are written once they commit, so that a test reads them from the database at once.
+    # Changes are written once they commit, so that a test reads them from the database at once (the dev profile
+    # sets its own).
     flush-delay: 0s
-  auth:
-    # The superadmins of SignInMethodsTests, AdminUsersTests and DisplayNameTests, here so that those share the context
-    # of the others (see ApplicationTest). The first one never signs in: the first superadmin's sign-in is given every
-    # campaign without an owner, and the shared database holds those of every test class.
-    superadmins: >-
-      nobody.signs.in@example.com, chief@example.com, root@example.com, head@example.com, first.head@example.com
-  images:
-    # What players may fill a campaign with, small enough for ImageLibraryTests to reach.
-    player-campaign-limit: 25MB
-  library:
-    # The largest library image, small enough for LibraryTests to reach without a large picture.
-    max-upload: 20KB

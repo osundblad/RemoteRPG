@@ -1,0 +1,56 @@
+type: NPC
+name: Sra’ka
+stats:
+  STY: 14
+  SMI: 15
+  FYS: 16
+  STO: 14
+  INT: 17
+  PSY: 19
+  KAR: 12
+skills:
+  # Vapen
+  Svärd/Vågformad dolk T8+1: 16
+  Svanspiska T10: 14
+  Undvika: 12
+  # Uppfattning
+  Finna Ting: 15
+  Lyssna: 9
+  Upptäcka fara: 8
+  # Tjuvfärdigheter
+  Smyga: 12
+  Smyga Osedd: 10
+  Gömma Sig: 14
+hp:
+  total: 16
+  locations:
+    1:
+      name: Höger ben
+      hp: 6
+      ap: 4
+    2:
+      name: Vänster ben
+      hp: 6
+      ap: 4
+    3:
+      name: Mage
+      hp: 6
+      ap: 4
+    4:
+      name: Bröstkorg
+      hp: 8
+      ap: 4
+    5:
+      name: Höger arm
+      hp: 5
+      ap: 4
+    6:
+      name: Vänster arm
+      hp: 5
+      ap: 4
+    7:
+      name: Huvud
+      hp: 6
+      ap: 4
+gear:
+  Krokodilpansar: { ap: { all: 4 } }

@@ -3,6 +3,9 @@ package se.eris.rrpg.remoterpg;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
@@ -20,17 +23,26 @@ import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.SessionService;
 
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
+import static se.eris.rrpg.remoterpg.Refusals.refused;
 
 /** Objects archives from the object generator page, imported onto a map (see USAGE.md). */
 @ApplicationTest
@@ -263,6 +275,70 @@ class ObjectImportTests {
             assertThatThrownBy(() -> importArchive(gm, zip(Map.of("objects.json",
                     "{\"format\":\"something else\",\"objects\":[]}".getBytes(StandardCharsets.UTF_8)))))
                     .hasMessageContaining("lists no objects");
+        }
+
+        /** Objects of a metre, or {@code count} of them. */
+        private static String objects(int count) {
+            return IntStream.range(0, count).mapToObj(i -> "{\"name\":\"O" + i + "\",\"width\":1}")
+                    .collect(Collectors.joining(",", "[", "]"));
+        }
+
+        /** An object of 4 squares with {@code count} walls across its middle. */
+        private static String withWalls(int count) {
+            return "[{\"name\":\"House\",\"width\":4,\"walls\":" + IntStream.range(0, count)
+                    .mapToObj(_ -> "{\"x1\":-1,\"y1\":0,\"x2\":1,\"y2\":0,\"kind\":\"WALL\"}")
+                    .collect(Collectors.joining(",", "[", "]")) + "}]";
+        }
+
+        /** An archive of one file, its name written in Latin-1: "å" is not UTF-8 there. */
+        private static byte[] latin1Name() {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            try (ZipOutputStream zip = new ZipOutputStream(out, StandardCharsets.ISO_8859_1)) {
+                zip.putNextEntry(new ZipEntry("tråd.png"));
+                zip.write(ObjectsArchives.PNG);
+                zip.closeEntry();
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+            return out.toByteArray();
+        }
+
+        static Stream<Arguments> refusals() {
+            return Stream.of(
+                    arguments("objects.json that is not JSON",
+                            zip(Map.of("objects.json", "{\"objects\":[".getBytes(StandardCharsets.UTF_8))),
+                            "objects.json is not valid: "),
+                    arguments("more objects than an archive may hold (200)", objectsArchive(objects(201)),
+                            "An archive holds at most 200 objects"),
+                    arguments("an object without a width", objectsArchive("[{\"name\":\"Rock\"}]"),
+                            "Object \"Rock\" has no width"),
+                    arguments("an object with more walls than one command may add (128)",
+                            objectsArchive(withWalls(129)), "Object \"House\" has more than 128 walls"),
+                    arguments("a wall without a kind",
+                            objectsArchive("[{\"name\":\"House\",\"width\":4,\"walls\":[{\"x1\":-1,\"y1\":0,"
+                                    + "\"x2\":1,\"y2\":0}]}]"),
+                            "A wall of object \"House\" has no kind"),
+                    arguments("a wall outside its object",
+                            objectsArchive("[{\"name\":\"House\",\"width\":4,\"walls\":[{\"x1\":-1,\"y1\":0,"
+                                    + "\"x2\":3,\"y2\":0,\"kind\":\"WALL\"}]}]"),
+                            "A wall of object \"House\" lies outside it"),
+                    arguments("a wall shorter than a pixel",
+                            objectsArchive("[{\"name\":\"House\",\"width\":4,\"walls\":[{\"x1\":0,\"y1\":0,"
+                                    + "\"x2\":0,\"y2\":0,\"kind\":\"WALL\"}]}]"),
+                            "A wall of object \"House\" is too short"),
+                    arguments("no ZIP archive", "objects".getBytes(StandardCharsets.UTF_8),
+                            "The file is not a valid ZIP archive"),
+                    arguments("a ZIP archive without files", zip(Map.of()), "The file is not a valid ZIP archive"),
+                    // Java's ZIP reader takes the name for a broken entry (a ZipException), so the message for
+                    // names that are not UTF-8 is for JDKs that throw an IllegalArgumentException instead.
+                    arguments("a file name that is not UTF-8", latin1Name(), "The file is not a valid ZIP archive"));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("refusals")
+        void whenTheArchiveBreaksTheRules(String what, byte[] archive, String reason) {
+            refused(() -> importArchive(gm, archive), HttpStatus.BAD_REQUEST, reason);
+            assertThat(onMap()).as(what).isEmpty();
         }
     }
 }

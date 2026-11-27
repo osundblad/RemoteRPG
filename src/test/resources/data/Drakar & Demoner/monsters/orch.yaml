@@ -1,0 +1,51 @@
+type: NPC
+name: Orch
+stats:
+  STY: 14
+  SMI: 12
+  FYS: 11
+  STO: 11
+  INT: 8
+  PSY: 11
+  KAR: 7
+skills:
+  # Uppfattning
+  Finna Ting:
+  Lyssna: 4
+  Upptäcka fara: 6
+  # Tjuvfärdigheter
+  Smyga: 5
+  Smyga Osedd:
+  Gömma Sig: 6
+gear:
+hp:
+  total: 12
+  locations:
+    1:
+      name: Höger ben
+      hp: 5
+      ap:
+    2:
+      name: Vänster ben
+      hp: 5
+      ap:
+    3:
+      name: Mage
+      hp: 5
+      ap:
+    4:
+      name: Bröstkorg
+      hp: 6
+      ap:
+    5:
+      name: Höger arm
+      hp: 4
+      ap:
+    6:
+      name: Vänster arm
+      hp: 4
+      ap:
+    7:
+      name: Huvud
+      hp: 5
+      ap:

@@ -1,0 +1,41 @@
+version: 1
+stats:
+  STR: Strength
+  DEX: Dexterity
+  CON: Constitution
+  INT: Intelligence
+  WIS: Wisdom
+  CHA: Charisma
+states:
+  Stunned:
+    icon: stunned
+    turns: true
+    may act: false
+  Prone:
+    icon: prone
+    turns: true
+    may act: true
+  Blind:
+    icon: blind
+    turns: true
+    may act: true
+  Paralyzed:
+    icon: paralyzed
+    turns: true
+    may act: false
+  Disarmed:
+    icon: disarmed
+    turns: true
+    may act: true
+  Off balance:
+    icon: off-balance
+    turns: true
+    may act: true
+  Dead:
+    icon: dead
+    turns: false
+    may act: false
+hit points:
+  track: true
+  total hp: true
+  hit locations: false

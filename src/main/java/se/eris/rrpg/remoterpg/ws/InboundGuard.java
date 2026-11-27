@@ -146,6 +146,14 @@ public class InboundGuard implements ChannelInterceptor {
         return subscriptions.size();
     }
 
+    /**
+     * Whether the connection has subscriptions kept, for tests that share the application with others, whose
+     * connections may still be closing: none once it has ended.
+     */
+    boolean keepsSubscriptionsOf(String connection) {
+        return subscriptions.containsKey(connection);
+    }
+
     /** Drops a frame the guard refuses, noting it at debug level only (see the class comment). */
     private static Message<?> refused(String what, String destination, StompHeaderAccessor accessor) {
         log.debug("{} to {} refused in session {}", what, destination, accessor.getSessionId());
