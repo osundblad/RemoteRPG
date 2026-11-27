@@ -49,6 +49,11 @@ import java.util.stream.Collectors;
  * (behind Docker every browser comes from one shared address, and the cookie is the browser's to choose). Such a
  * browser is counted, instead of by its cookie, by who it is known as: its user and each of its campaign logins, which
  * cannot be had anew as a cookie can. Its wrong codes still count towards the server's limit for the others.
+ * <p>
+ * Known browsers have a server-wide limit of their own, {@code max-failures-known-total} (300): with one right code,
+ * anybody can make new participants (each a login that gets its own {@code max-failures}), so without it guessing
+ * would only be slowed by how fast they are made. The others' wrong codes do not count towards it, so they still
+ * cannot stop a known browser's joins.
  */
 @Component
 public class JoinThrottle {
@@ -58,6 +63,7 @@ public class JoinThrottle {
 
     private final int maxFailures;
     private final int maxFailuresTotal;
+    private final int maxFailuresKnownTotal;
     private final Set<String> sharedAddresses;
     private final Duration window;
     private final Clock clock;
@@ -68,27 +74,31 @@ public class JoinThrottle {
     private final Map<String, Deque<Instant>> failures = new ConcurrentHashMap<>();
     /** The recent wrong codes of the whole server. */
     private final Deque<Instant> total = new ArrayDeque<>();
+    /** The recent wrong codes of the browsers someone is known on, of the whole server. */
+    private final Deque<Instant> knownTotal = new ArrayDeque<>();
     /** Who a request's browser is known as (see {@link #knownAs}); empty for nobody. */
     private final Function<HttpServletRequest, List<String>> known;
 
     @Autowired
     public JoinThrottle(@Value("${rrpg.join.max-failures:10}") int maxFailures,
                         @Value("${rrpg.join.max-failures-total:300}") int maxFailuresTotal,
+                        @Value("${rrpg.join.max-failures-known-total:300}") int maxFailuresKnownTotal,
                         @Value("${rrpg.join.shared-addresses:}") Set<String> sharedAddresses,
                         @Value("${rrpg.join.window:10m}") Duration window, SessionLogin logins, UserAccess users) {
-        this(maxFailures, maxFailuresTotal, sharedAddresses, window, Clock.systemUTC(),
+        this(maxFailures, maxFailuresTotal, maxFailuresKnownTotal, sharedAddresses, window, Clock.systemUTC(),
                 request -> knownAs(users.currentUserId(request), logins.all(request)));
     }
 
     JoinThrottle(int maxFailures, int maxFailuresTotal, Set<String> sharedAddresses, Duration window, Clock clock) {
-        this(maxFailures, maxFailuresTotal, sharedAddresses, window, clock, _ -> List.of());
+        this(maxFailures, maxFailuresTotal, maxFailuresTotal, sharedAddresses, window, clock, _ -> List.of());
     }
 
-    JoinThrottle(int maxFailures, int maxFailuresTotal, Set<String> sharedAddresses, Duration window, Clock clock,
-                 Function<HttpServletRequest, List<String>> known) {
+    JoinThrottle(int maxFailures, int maxFailuresTotal, int maxFailuresKnownTotal, Set<String> sharedAddresses,
+                 Duration window, Clock clock, Function<HttpServletRequest, List<String>> known) {
         this.known = known;
         this.maxFailures = maxFailures;
         this.maxFailuresTotal = maxFailuresTotal;
+        this.maxFailuresKnownTotal = maxFailuresKnownTotal;
         this.sharedAddresses = sharedAddresses.stream().map(String::strip).filter(a -> !a.isEmpty())
                 .collect(Collectors.toUnmodifiableSet());
         this.window = window;
@@ -108,13 +118,15 @@ public class JoinThrottle {
     /**
      * Starts a join attempt from a browser told apart by the keys (none when there is nothing to tell it by) at the
      * address, as {@link #attempt(String, String)} does; the server's limit holds it up only when {@code limited}
-     * (it is no browser someone is known on), though it counts towards that limit either way.
+     * (it is no browser someone is known on), though it counts towards that limit either way. One that is not limited
+     * so is held up by, and counted towards, the server's limit of the browsers someone is known on.
      */
     Attempt attempt(List<String> keys, String address, boolean limited) {
         synchronized (total) {
             Instant now = clock.instant();
             forgetOld(total, now);
-            if (limited && total.size() >= maxFailuresTotal) {
+            forgetOld(knownTotal, now);
+            if (limited ? total.size() >= maxFailuresTotal : knownTotal.size() >= maxFailuresKnownTotal) {
                 throw tooMany("Too many wrong join codes have been tried lately; try again in a few minutes");
             }
             List<Deque<Instant>> counted = new ArrayList<>();
@@ -129,6 +141,9 @@ public class JoinThrottle {
                 }
             }
             counted.add(total);
+            if (!limited) {
+                counted.add(knownTotal);
+            }
             counted.forEach(recent -> recent.addLast(now));
             return new Attempt(counted, now);
         }
@@ -199,6 +214,7 @@ public class JoinThrottle {
         synchronized (total) {
             Instant now = clock.instant();
             forgetOld(total, now);
+            forgetOld(knownTotal, now);
             failures.values().removeIf(recent -> {
                 forgetOld(recent, now);
                 return recent.isEmpty();

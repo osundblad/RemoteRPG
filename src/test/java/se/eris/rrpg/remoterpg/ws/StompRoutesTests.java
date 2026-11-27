@@ -26,6 +26,8 @@ import org.springframework.messaging.support.MessageHeaderAccessor;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
+import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
 import org.springframework.web.servlet.HandlerMapping;
 import org.springframework.web.servlet.handler.SimpleUrlHandlerMapping;
 import org.springframework.web.socket.CloseStatus;
@@ -578,6 +580,53 @@ class StompRoutesTests {
         Tab again = board.connect(board.gmLogin);
         assertThat(again.isOpen()).isTrue();
         assertThat(again.sync()).isEmpty();
+    }
+
+    /** A connection without a campaign login (a sign-in alone) is refused, as Spring Security refuses its handshake. */
+    @Test
+    void aConnectionWithoutACampaignLoginIsRefused() {
+        Tab signedIn = new Tab(new OAuth2AuthenticationToken(new DefaultOAuth2User(List.of(), Map.of("sub", "1"),
+                "sub"), List.of(), "google"));
+
+        assertThat(signedIn.closeStatus()).isEqualTo(ParticipantSockets.NOT_LOGGED_IN);
+    }
+
+    /**
+     * A connection's commands wait in memory, one behind the other, while one of them waits for its campaign's turn:
+     * once those waiting come to more than {@link WaitingFrames#MAX_BYTES}, the connection is closed, and what it had
+     * waiting is dropped. What has been handled no longer counts, so a connection may send that much again and again.
+     */
+    @Test
+    void aConnectionWithTooMuchWaitingIsClosed_whatWasHandledNoLongerCounts() {
+        Board board = new Board();
+        String large = "\"" + "x".repeat(100_000) + "\""; // JSON, but no command's
+        int fits = (int) (WaitingFrames.MAX_BYTES / 100_000) - 2;
+        for (int round = 0; round < 2; round++) {
+            order.lock(board.campaign);
+            try {
+                for (int i = 0; i < fits; i++) {
+                    board.gm.send(board.mapCommand("rename"), large);
+                }
+                assertThat(board.gm.isOpen()).isTrue();
+            } finally {
+                order.unlock(board.campaign);
+            }
+            assertThat(board.gm.sync()).filteredOn(Frame::isError).map(Frame::errorMessage)
+                    .containsOnly("Invalid command");
+        }
+
+        order.lock(board.campaign);
+        try {
+            for (int i = 0; i < 2 * fits && board.gm.isOpen(); i++) {
+                board.gm.send(board.mapCommand("rename"), large);
+            }
+            assertThat(board.gm.closeStatus()).isEqualTo(ParticipantSockets.TOO_MUCH_WAITING);
+        } finally {
+            order.unlock(board.campaign);
+        }
+        // The campaign goes on (another participant's tab: the game master's own may still hear of the command that
+        // was under way, which their errors queue sends every tab of theirs)
+        assertThat(board.player().sync()).isEmpty();
     }
 
     /**

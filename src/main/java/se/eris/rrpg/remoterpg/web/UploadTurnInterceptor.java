@@ -13,7 +13,8 @@ import java.util.UUID;
  * {@link CampaignOrder}), as {@link CampaignOrderFilter} does every other change: the events it sends then come in
  * the order the changes were made. The turn is taken only once the upload has arrived, as Spring reads the whole of it
  * before the handler is chosen, so a large file on a slow line holds up only its own request; it ends once the handler
- * is done and its events have been sent.
+ * is done and its events have been sent. Only an upload that may change the campaign waits for its turn (see
+ * {@link TurnTaking#mayChange}).
  */
 @Component
 public class UploadTurnInterceptor implements HandlerInterceptor {
@@ -33,7 +34,7 @@ public class UploadTurnInterceptor implements HandlerInterceptor {
             return true;
         }
         UUID campaign = CampaignOrder.campaignOf(request.getRequestURI());
-        if (campaign != null) {
+        if (campaign != null && TurnTaking.mayChange(request, campaign)) {
             order.lock(campaign);
             request.setAttribute(TAKEN, campaign);
         }

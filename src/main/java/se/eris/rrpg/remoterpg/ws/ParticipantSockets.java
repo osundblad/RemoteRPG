@@ -23,7 +23,9 @@ import java.util.concurrent.ConcurrentMap;
  * subscriptions end with the connection and a new one is refused because their login no longer authenticates (see
  * {@link se.eris.rrpg.remoterpg.security.CampaignLoginFilter}); their role changed, the tab logged out or the browser
  * signed out ({@link #ROLE_CHANGED}), where the app asks who it is now and connects again. A participant has at most
- * {@value #MAX_CONNECTIONS} open at once; one more is refused ({@link #TOO_MANY}).
+ * {@value #MAX_CONNECTIONS} open at once; one more is refused ({@link #TOO_MANY}), as is one without a campaign login
+ * ({@link #NOT_LOGGED_IN}), which the app never opens. A connection that has sent more than it may have waiting to be
+ * handled is closed ({@link #TOO_MUCH_WAITING}, see {@link WaitingFrames}).
  */
 @Slf4j
 @Component
@@ -45,14 +47,25 @@ public class ParticipantSockets implements WebSocketHandlerDecoratorFactory {
      * app tries again later, as it does after any other close.
      */
     static final CloseStatus TOO_MANY = new CloseStatus(4002, "Too many connections");
+    /**
+     * Sent to a connection that has sent more than {@link WaitingFrames#MAX_BYTES} that still waits to be handled: the
+     * commands it has waiting are dropped. The app connects again, as after any other close.
+     */
+    static final CloseStatus TOO_MUCH_WAITING = new CloseStatus(4003, "Too many commands waiting");
+    /** Sent to a connection without a campaign login, which Spring Security does not let through anyway. */
+    static final CloseStatus NOT_LOGGED_IN = CloseStatus.POLICY_VIOLATION.withReason("Not logged in to a campaign");
     /** The attribute that marks a connection refused, whose frames and closing are not handed on. */
     private static final String REFUSED_ATTRIBUTE = ParticipantSockets.class.getName() + ".refused";
+    /** The attribute that holds what the connection has waiting to be handled (see {@link WaitingFrames}). */
+    private static final String WAITING_ATTRIBUTE = ParticipantSockets.class.getName() + ".waiting";
 
     private final ConcurrentMap<UUID, Set<WebSocketSession>> open = new ConcurrentHashMap<>();
     private final ConnectionCheck check;
+    private final WaitingFrames waiting;
 
-    public ParticipantSockets(ConnectionCheck check) {
+    public ParticipantSockets(ConnectionCheck check, WaitingFrames waiting) {
         this.check = check;
+        this.waiting = waiting;
     }
 
     @Override
@@ -61,19 +74,26 @@ public class ParticipantSockets implements WebSocketHandlerDecoratorFactory {
             @Override
             public void afterConnectionEstablished(WebSocketSession session) throws Exception {
                 UUID participantId = participantOf(session);
-                if (participantId != null && !opened(participantId, session)) {
+                CloseStatus refusal = participantId == null ? NOT_LOGGED_IN
+                        : opened(participantId, session) ? null : TOO_MANY;
+                if (refusal != null) {
                     // Never handed on: none of its frames is handled, and its closing is not either
                     session.getAttributes().put(REFUSED_ATTRIBUTE, Boolean.TRUE);
-                    session.close(TOO_MANY);
+                    session.close(refusal);
                     return;
                 }
+                session.getAttributes().put(WAITING_ATTRIBUTE, new WaitingFrames.Connection());
                 super.afterConnectionEstablished(session);
             }
 
             @Override
             public void handleMessage(WebSocketSession session, WebSocketMessage<?> message) throws Exception {
-                if (!refused(session)) {
-                    super.handleMessage(session, message);
+                if (refused(session)) {
+                    return;
+                }
+                if (!waiting.receive(waitingOf(session), message.getPayloadLength(),
+                        () -> super.handleMessage(session, message))) {
+                    session.close(TOO_MUCH_WAITING);
                 }
             }
 
@@ -82,13 +102,11 @@ public class ParticipantSockets implements WebSocketHandlerDecoratorFactory {
                 if (refused(session)) {
                     return;
                 }
-                UUID participantId = participantOf(session);
-                if (participantId != null) {
-                    open.computeIfPresent(participantId, (_, sessions) -> {
-                        sessions.remove(session);
-                        return sessions.isEmpty() ? null : sessions;
-                    });
-                }
+                // Not refused, so it has a participant
+                open.computeIfPresent(participantOf(session), (_, sessions) -> {
+                    sessions.remove(session);
+                    return sessions.isEmpty() ? null : sessions;
+                });
                 super.afterConnectionClosed(session, status);
             }
         };
@@ -112,6 +130,11 @@ public class ParticipantSockets implements WebSocketHandlerDecoratorFactory {
 
     private static boolean refused(WebSocketSession session) {
         return Boolean.TRUE.equals(session.getAttributes().get(REFUSED_ATTRIBUTE));
+    }
+
+    /** What the connection has waiting to be handled; it is an open connection's, which has one from the start. */
+    private static WaitingFrames.Connection waitingOf(WebSocketSession session) {
+        return (WaitingFrames.Connection) session.getAttributes().get(WAITING_ATTRIBUTE);
     }
 
     /** Closes every open connection of the participant, e.g. when the GM removes them from the game. */

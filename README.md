@@ -378,6 +378,7 @@ Environment variables used by the app:
 | `DB_USER`, `DB_PASSWORD`                   | (none: required)                             | Database credentials                                   |
 | `RRPG_ALLOWED_ORIGINS`                     | (empty: same origin only)                    | Extra allowed WebSocket origins, comma separated       |
 | `SERVER_SERVLET_SESSION_COOKIE_SECURE`     | `false`                                      | Set `true` when served over HTTPS (Compose does this)  |
+| `SERVER_SERVLET_SESSION_COOKIE_NAME`       | `SESSION` (Compose: `__Host-SESSION`)        | The session cookie; a `__Host-` name only over HTTPS, so no other site can plant a session. Changing it signs everybody out once |
 | `RRPG_SUPERADMINS`                         | (empty)                                      | Superadmins' emails, comma separated (prod profile)    |
 | `DISCORD_CLIENT_ID`                        | `unset`                                      | Discord sign-in (prod profile); unset leaves it out    |
 | `BACKUP_GOOGLE_DRIVE_DIR`                  | (empty: no Google Drive)                     | Folder Google Drive syncs, for backups (see Backups)   |
@@ -389,9 +390,13 @@ Environment variables used by the app:
 | `RRPG_IMAGES_PLAYERCAMPAIGNLIMIT`          | `1GB`                                        | Players may upload while a campaign's images are below |
 | `RRPG_JOIN_MAXFAILURES`                    | `10`                                         | Wrong join codes a browser, or an address, may try per window |
 | `RRPG_JOIN_MAXFAILURESTOTAL`               | `300`                                        | Wrong join codes the whole server takes per window     |
+| `RRPG_JOIN_MAXFAILURESKNOWNTOTAL`          | `300`                                        | Wrong join codes the whole server takes per window from browsers signed in or with a campaign login, which the others' do not stop |
 | `RRPG_JOIN_SHARED_ADDRESSES`               | (empty; Compose: `192.168.65.1`)             | Addresses of many people, not counted on their own: behind Docker Desktop on a Mac every player arrives from its gateway |
 | `RRPG_JOIN_WINDOW`                         | `10m`                                        | That window                                            |
 | `RRPG_MAXBODY`                            | `6MB`                                        | Largest request body other than a file upload (JSON)   |
+| `RRPG_MAXOPENBODY`                         | `16KB`                                       | Largest request body of the routes open to anybody (signing in, creating and joining a campaign) |
+| `RRPG_MAXBUFFERED`                         | `256MB`                                      | Request bodies held in memory at once by changes waiting for their campaign's turn; past it, 503 |
+| `RRPG_REQUESTSINFLIGHT`                    | `16`                                         | Requests one browser (or address without a session) has handled at once; more wait, then 429 |
 | `RRPG_STORE_FLUSHDELAY`                    | `5s`                                         | How long moves, drawings, notes, sheets and fog wait in memory before they are written; a crash loses at most this |
 | `RRPG_STORE_CAMPAIGNIDLE`                  | `30m`                                        | How long a campaign nobody uses stays in memory, once everything of it is written |
 | `RRPG_STORE_UNWRITTENDIR`                  | (the temporary folder)                       | Where what could not be written when the app stopped is saved, as JSON |

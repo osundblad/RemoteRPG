@@ -14,6 +14,10 @@ spring:
       # Connections come with auto-commit off, so a transaction takes one only when it sends SQL: a move, a drawing or
       # a change of hit points is kept in memory and written later (see rrpg.store), and needs none.
       auto-commit: false
+      # More than one caller may have requests under way at once (rrpg.requests-in-flight, see RequestsInFlight), so
+      # no one caller can take them all. A request holds one only while it reads or writes: a picture is loaded in
+      # its transaction and sent after. Postgres allows 100 unless told otherwise.
+      maximum-pool-size: 20
   jpa:
     open-in-view: false
     hibernate:
@@ -50,7 +54,9 @@ server:
   shutdown: graceful
   servlet:
     session:
-      timeout: 12h
+      # A session without a login or sign-in (a sign-in under way, which anybody can start) is kept for this long
+      # while unused; one with a login or sign-in for 12 hours (see SessionLogin.prepareForLogin).
+      timeout: 30m
       cookie:
         http-only: true
         same-site: lax

@@ -99,8 +99,10 @@ All five phases below are built.
   users who may host, who may change the image library) and, in a campaign, its members, game masters and owner.
   Services and controllers ask it, giving who is asking. The URL rules in `SecurityConfig` only say who must be signed
   in for a path; the board's rules about maps and tokens (`BoardAccess`) build on the campaign checks.
-- A WebSocket command for a campaign (`/app/session/{id}/...`) is refused unless the connection's campaign login is in
-  that campaign, before any handler sees it.
+- The WebSocket opens only for a campaign login (a sign-in alone opens none), and a WebSocket command for a campaign
+  (`/app/session/{id}/...`) is refused unless the connection's campaign login is in that campaign, before any handler
+  sees it. A change over HTTP waits for its campaign's turn only when its campaign login is in that campaign or the
+  browser is signed in; anybody else is refused without holding up the campaign.
 
 ## Existing campaigns
 

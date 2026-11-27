@@ -7,6 +7,7 @@ import org.springframework.security.oauth2.client.authentication.OAuth2Authentic
 import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
 import org.springframework.stereotype.Component;
 import se.eris.rrpg.remoterpg.domain.SignInProvider;
+import se.eris.rrpg.remoterpg.dto.TelegramSignIn;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -16,7 +17,6 @@ import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
@@ -46,9 +46,6 @@ public class TelegramLogin {
     static final Duration START_MAX_AGE = Duration.ofMinutes(15);
     /** The session attribute holding the started sign-in: its nonce and the epoch second it was started. */
     static final String STARTED = TelegramLogin.class.getName() + ".started";
-    /** The fields Telegram signs; anything else is refused. */
-    private static final List<String> FIELDS = List.of("id", "first_name", "last_name", "username", "photo_url",
-            "auth_date", "hash");
 
     private final String botToken;
     private final Clock clock;
@@ -103,39 +100,35 @@ public class TelegramLogin {
     }
 
     /**
-     * The sign-in from Telegram's fields, once their hash and age are checked.
+     * The sign-in from Telegram's fields, once their hash and age are checked. The fields signed are those given, each
+     * as {@code key=value} in the order of their names, as Telegram signs them.
      *
      * @throws IllegalArgumentException when Telegram did not sign them, or they are too old
      */
-    public OAuth2AuthenticationToken verify(Map<String, Object> fields) {
+    public OAuth2AuthenticationToken verify(TelegramSignIn.Result fields) {
         if (!enabled()) {
             throw new IllegalArgumentException("Telegram sign-in is not set up");
         }
-        if (fields == null || !(fields.get("hash") instanceof String hash) || fields.get("id") == null
-                || fields.get("auth_date") == null || !FIELDS.containsAll(fields.keySet())) {
+        if (fields == null || fields.hash() == null || fields.id() == null || fields.authDate() == null) {
             throw new IllegalArgumentException("Not a sign-in from Telegram");
         }
         Map<String, String> signed = new TreeMap<>();
-        fields.forEach((key, value) -> {
-            if (!key.equals("hash") && value != null) {
-                signed.put(key, value.toString());
-            }
-        });
+        signed.put("id", fields.id().toString());
+        signed.put("auth_date", fields.authDate().toString());
+        putGiven(signed, "first_name", fields.firstName());
+        putGiven(signed, "last_name", fields.lastName());
+        putGiven(signed, "username", fields.username());
+        putGiven(signed, "photo_url", fields.photoUrl());
         String data = signed.entrySet().stream()
                 .map(entry -> entry.getKey() + "=" + entry.getValue())
                 .collect(Collectors.joining("\n"));
         if (!MessageDigest.isEqual(sign(data).getBytes(StandardCharsets.US_ASCII),
-                hash.toLowerCase(Locale.ROOT).getBytes(StandardCharsets.US_ASCII))) {
+                fields.hash().toLowerCase(Locale.ROOT).getBytes(StandardCharsets.US_ASCII))) {
             throw new IllegalArgumentException("Not a sign-in from Telegram");
         }
-        Instant signedAt;
-        try {
-            signedAt = Instant.ofEpochSecond(Long.parseLong(signed.get("auth_date")));
-        } catch (NumberFormatException e) {
-            throw new IllegalArgumentException("Not a sign-in from Telegram");
-        }
-        Instant now = clock.instant();
-        if (signedAt.isBefore(now.minus(MAX_AGE)) || signedAt.isAfter(now.plus(Duration.ofMinutes(1)))) {
+        long signedAt = fields.authDate();
+        long now = clock.instant().getEpochSecond();
+        if (signedAt < now - MAX_AGE.toSeconds() || signedAt > now + Duration.ofMinutes(1).toSeconds()) {
             throw new IllegalArgumentException("The sign-in from Telegram is too old; sign in again");
         }
         Map<String, Object> attributes = new LinkedHashMap<>(signed);
@@ -143,6 +136,13 @@ public class TelegramLogin {
         DefaultOAuth2User user = new DefaultOAuth2User(List.of(), attributes, "id");
         return new OAuth2AuthenticationToken(user, user.getAuthorities(),
                 SignInProvider.TELEGRAM.registrationId());
+    }
+
+    /** Puts the field among those signed when Telegram gave it. */
+    private static void putGiven(Map<String, String> signed, String key, String value) {
+        if (value != null) {
+            signed.put(key, value);
+        }
     }
 
     /** The hex HMAC-SHA-256 of the data, keyed with the SHA-256 of the bot's token, as Telegram signs. */

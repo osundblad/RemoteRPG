@@ -130,8 +130,9 @@ public class AuthController {
         } catch (OAuth2AuthenticationException blocked) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, blocked.getMessage());
         }
-        // Against session fixation, as for Google's and Discord's sign-ins (see SecurityConfig)
-        SessionLogin.renewIdOnFirstLogin(request);
+        // Against session fixation, and kept as long as a login, as for Google's and Discord's sign-ins (see
+        // SecurityConfig)
+        SessionLogin.prepareForLogin(request);
         SecurityContext context = SecurityContextHolder.createEmptyContext();
         context.setAuthentication(token);
         contexts.saveContext(context, request, response);

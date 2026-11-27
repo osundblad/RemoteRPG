@@ -9,6 +9,7 @@ import java.io.Serial;
 import java.io.Serializable;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -30,7 +31,10 @@ import java.util.UUID;
  * <p>
  * The session gets a new id when it gets its first login or sign-in, against session fixation (see
  * {@link #renewIdOnFirstLogin}), and not again: a request of another tab that read the session before would write the
- * old id back when it ends, and the browser, which has the new one, would lose its session.
+ * old id back when it ends, and the browser, which has the new one, would lose its session. That leaves a session
+ * somebody else planted once it holds their login (a guest's, say) to whoever logs in on it later; so in production its
+ * cookie is named {@code __Host-SESSION} (see docker-compose.yaml), which browsers take only from this host itself over
+ * HTTPS, for every path and no other domain: neither a sibling subdomain nor a plain-HTTP response can plant one.
  */
 @Component
 public class SessionLogin {
@@ -39,6 +43,8 @@ public class SessionLogin {
     private static final String PARAM = "participant";
     /** Logins kept per browser; the oldest goes first. */
     private static final int MAX_LOGINS = 20;
+    /** How long a session with a login or sign-in is kept while unused. */
+    public static final Duration KEPT_LOGGED_IN = Duration.ofHours(12);
 
     /** What the attribute of each login is named, before the participant's id. */
     static final String PREFIX = SessionLogin.class.getName() + ".login.";
@@ -52,7 +58,7 @@ public class SessionLogin {
     }
 
     public void login(ParticipantPrincipal principal, HttpServletRequest request) {
-        renewIdOnFirstLogin(request);
+        prepareForLogin(request);
         HttpSession session = request.getSession(true);
         moveAllInOne(session);
         List<Kept> logins = new ArrayList<>(stored(session));
@@ -62,6 +68,16 @@ public class SessionLogin {
                 new Kept(principal, Math.max(System.currentTimeMillis(), latest + 1)));
         logins.stream().sorted(Comparator.comparingLong(Kept::at).reversed()).skip(MAX_LOGINS - 1)
                 .forEach(oldest -> session.removeAttribute(PREFIX + oldest.login().participantId()));
+    }
+
+    /**
+     * Readies the browser's HTTP session for a login or sign-in about to be kept in it: a new id when it is the first
+     * ({@link #renewIdOnFirstLogin}), and kept {@link #KEPT_LOGGED_IN} while unused. A session without one (a sign-in
+     * under way, which anybody can start) is kept only {@code server.servlet.session.timeout}, 30 minutes.
+     */
+    public static void prepareForLogin(HttpServletRequest request) {
+        renewIdOnFirstLogin(request);
+        request.getSession(true).setMaxInactiveInterval((int) KEPT_LOGGED_IN.toSeconds());
     }
 
     /**

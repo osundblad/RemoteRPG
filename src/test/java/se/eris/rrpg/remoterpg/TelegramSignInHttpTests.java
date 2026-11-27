@@ -2,13 +2,20 @@ package se.eris.rrpg.remoterpg;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.session.Session;
+import org.springframework.session.jdbc.JdbcIndexedSessionRepository;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.Base64;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -21,6 +28,8 @@ class TelegramSignInHttpTests {
 
     @LocalServerPort
     int port;
+    @Autowired
+    JdbcIndexedSessionRepository httpSessions;
 
     private final ObjectMapper json = new ObjectMapper();
     private HttpTestClient browser;
@@ -166,6 +175,62 @@ class TelegramSignInHttpTests {
     @Test
     void askingToAddASignInNeedsSomebodySignedIn() throws Exception {
         assertThat(postJson("/api/auth/link", Map.of()).statusCode()).isEqualTo(401);
+    }
+
+    /** The HTTP session of this browser, as kept in the database. */
+    private Session httpSession() {
+        String id = new String(Base64.getDecoder().decode(browser.cookie("SESSION")), StandardCharsets.UTF_8);
+        return httpSessions.findById(id);
+    }
+
+    /**
+     * Anybody can start a sign-in, which makes an HTTP session: it is kept 30 minutes while unused, not the 12 hours
+     * of one that a sign-in is kept in.
+     */
+    @Test
+    void aSessionIsKeptLongOnlyOnceSignedIn() throws Exception {
+        String nonce = start();
+        assertThat(httpSession().getMaxInactiveInterval()).isEqualTo(Duration.ofMinutes(30));
+
+        assertThat(post(nonce, signedByTelegram("123456:test-secret", Instant.now(), uniqueId(), "Kept")))
+                .isEqualTo(200);
+
+        assertThat(httpSession().getMaxInactiveInterval()).isEqualTo(Duration.ofHours(12));
+    }
+
+    /** Only what Telegram signs is read: anything else in the result is left out, however large, and not built. */
+    @Test
+    void whatTelegramDoesNotSendIsLeftOut() throws Exception {
+        Map<String, Object> fields = new HashMap<>(signedByTelegram("123456:test-secret", Instant.now(),
+                uniqueId(), "Extra"));
+        fields.put("admin", Map.of("nested", List.of(List.of(List.of("deep")))));
+
+        assertThat(post(start(), fields)).isEqualTo(200);
+        assertThat(status().get("displayName").asString()).startsWith("Extra");
+    }
+
+    /** The routes open to anybody take small bodies only: a large one is refused before anything reads it. */
+    @Test
+    void aLargeBodyToARouteOpenToAnybodyIsRefused() throws Exception {
+        Map<String, Object> fields = new HashMap<>(signedByTelegram("123456:test-secret", Instant.now()));
+        fields.put("padding", "x".repeat(20_000));
+
+        HttpResponse<String> refused = postJson("/api/auth/telegram", Map.of("nonce", start(), "result", fields));
+
+        assertThat(refused.statusCode()).isEqualTo(413);
+    }
+
+    /**
+     * The WebSocket is a campaign's: a browser signed in, but not logged in to a campaign, cannot open one (the app
+     * always connects as a campaign login). Without even a sign-in it is asked to sign in.
+     */
+    @Test
+    void aSignInWithoutACampaignLoginOpensNoWebSocket() throws Exception {
+        assertThat(browser.get("/ws").statusCode()).isEqualTo(401);
+
+        signIn(uniqueId(), "Socketless");
+
+        assertThat(browser.get("/ws").statusCode()).isEqualTo(403);
     }
 
     @Test

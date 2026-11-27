@@ -67,6 +67,22 @@ class SessionLoginTests {
     }
 
     /**
+     * A session with a login is kept 12 hours while unused, though one without (a sign-in under way, which anybody
+     * can start) is kept for as long as the server's setting says, 30 minutes.
+     */
+    @Test
+    void aSessionWithALoginIsKeptTwelveHours() {
+        request.getSession(true).setMaxInactiveInterval(30 * 60);
+
+        logins.login(login(), request);
+
+        assertThat(request.getSession().getMaxInactiveInterval()).isEqualTo(12 * 60 * 60);
+        MockHttpServletRequest signingIn = new MockHttpServletRequest();
+        SessionLogin.prepareForLogin(signingIn);
+        assertThat(signingIn.getSession().getMaxInactiveInterval()).isEqualTo(12 * 60 * 60);
+    }
+
+    /**
      * Against session fixation, a session the browser had before its first login gets a new id; once logged in, it
      * keeps its id (another tab's request that read the session before would write the old id back).
      */

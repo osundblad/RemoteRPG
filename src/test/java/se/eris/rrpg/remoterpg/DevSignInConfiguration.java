@@ -26,6 +26,7 @@ import se.eris.rrpg.remoterpg.domain.AppUser;
 import se.eris.rrpg.remoterpg.domain.SignInProvider;
 import se.eris.rrpg.remoterpg.domain.UserStatus;
 import se.eris.rrpg.remoterpg.repository.AppUserRepository;
+import se.eris.rrpg.remoterpg.security.SessionLogin;
 import se.eris.rrpg.remoterpg.security.UserAccess;
 import se.eris.rrpg.remoterpg.service.Users;
 
@@ -170,7 +171,9 @@ class DevSignInConfiguration {
             newSession(servlet);
             SecurityContext context = SecurityContextHolder.createEmptyContext();
             context.setAuthentication(token);
-            // Where HttpSessionSecurityContextRepository keeps it, and UserAccess reads it from.
+            // Kept as long as a real sign-in's session; where HttpSessionSecurityContextRepository keeps it, and
+            // UserAccess reads it from.
+            SessionLogin.prepareForLogin(servlet);
             servlet.getSession(true).setAttribute(
                     HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY, context);
             return ServerResponse.seeOther(URI.create("/")).build();

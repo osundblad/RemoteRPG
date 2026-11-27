@@ -4,6 +4,7 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ReadListener;
 import jakarta.servlet.ServletInputStream;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.messaging.Message;
@@ -12,8 +13,14 @@ import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.messaging.support.MessageBuilder;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.security.core.context.SecurityContextImpl;
+import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
+import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.util.unit.DataSize;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
+import se.eris.rrpg.remoterpg.domain.Role;
+import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.store.CampaignOrder;
 import se.eris.rrpg.remoterpg.web.CampaignOrderFilter;
 import se.eris.rrpg.remoterpg.web.UploadTurnInterceptor;
@@ -38,6 +45,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** One campaign's changes are handled one at a time, each with its events; other campaigns do not wait. */
 class CampaignOrderTests {
@@ -126,7 +134,7 @@ class CampaignOrderTests {
 
     @Test
     void aChangeOverHttpIsHandledInItsCampaignsTurn_readingAndUploadsAreNot() throws Exception {
-        CampaignOrderFilter filter = new CampaignOrderFilter(order);
+        CampaignOrderFilter filter = filter();
         CountDownLatch inside = new CountDownLatch(1);
         CountDownLatch leave = new CountDownLatch(1);
         FilterChain held = (request, response) -> {
@@ -140,7 +148,7 @@ class CampaignOrderTests {
 
         CompletableFuture<Void> change = onItsOwnThread(() -> {
             try {
-                filter.doFilter(new MockHttpServletRequest("PUT", "/api/sessions/" + campaign + "/stats"),
+                filter.doFilter(loggedIn(new MockHttpServletRequest("PUT", "/api/sessions/" + campaign + "/stats")),
                         new MockHttpServletResponse(), held);
             } catch (Exception e) {
                 throw new IllegalStateException(e);
@@ -200,7 +208,137 @@ class CampaignOrderTests {
     private MockHttpServletRequest upload() {
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/sessions/" + campaign + "/images");
         request.setContentType("multipart/form-data; boundary=x");
+        return loggedIn(request);
+    }
+
+    /** The request, as a game master of the campaign's. */
+    private MockHttpServletRequest loggedIn(MockHttpServletRequest request) {
+        request.setUserPrincipal(new ParticipantPrincipal(UUID.randomUUID(), campaign, Role.GM));
         return request;
+    }
+
+    /** The filter, with the usual largest body and 256 MB of bodies at once. */
+    private CampaignOrderFilter filter() {
+        return new CampaignOrderFilter(order, DataSize.ofMegabytes(6), DataSize.ofMegabytes(256));
+    }
+
+    /**
+     * Only a request that may change the campaign waits for its turn: a login of another campaign is refused by the
+     * handler, and does not hold up the campaign meanwhile. A browser signed in (an admin, an owner) does wait.
+     */
+    @Test
+    void aLoginOfAnotherCampaignTakesNoTurn_aSignInDoes() throws Exception {
+        CampaignOrderFilter filter = filter();
+        UploadTurnInterceptor interceptor = new UploadTurnInterceptor(order);
+        MockHttpServletRequest change = new MockHttpServletRequest("PUT", "/api/sessions/" + campaign + "/stats");
+        change.setUserPrincipal(new ParticipantPrincipal(UUID.randomUUID(), other, Role.GM));
+        MockHttpServletRequest upload = upload();
+        upload.setUserPrincipal(new ParticipantPrincipal(UUID.randomUUID(), other, Role.GM));
+        MockHttpServletRequest stranger = new MockHttpServletRequest("PUT", "/api/sessions/" + campaign + "/stats");
+        AtomicInteger handled = new AtomicInteger();
+
+        order.lock(campaign);
+        try {
+            onItsOwnThread(() -> {
+                try {
+                    filter.doFilter(change, new MockHttpServletResponse(), (rq, rs) -> handled.incrementAndGet());
+                    filter.doFilter(stranger, new MockHttpServletResponse(), (rq, rs) -> handled.incrementAndGet());
+                    assertThat(interceptor.preHandle(upload, new MockHttpServletResponse(), new Object())).isTrue();
+                    interceptor.afterCompletion(upload, new MockHttpServletResponse(), new Object(), null);
+                } catch (Exception e) {
+                    throw new IllegalStateException(e);
+                }
+            }).get(5, TimeUnit.SECONDS);
+        } finally {
+            order.unlock(campaign);
+        }
+        assertThat(handled).hasValue(2);
+
+        MockHttpServletRequest admin = new MockHttpServletRequest("PUT", "/api/sessions/" + campaign + "/stats");
+        admin.setUserPrincipal(new ParticipantPrincipal(UUID.randomUUID(), other, Role.GM));
+        admin.getSession(true).setAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY,
+                new SecurityContextImpl(new OAuth2AuthenticationToken(new DefaultOAuth2User(List.of(),
+                        Map.of("sub", "admin"), "sub"), List.of(), "google")));
+        AtomicBoolean inTurn = new AtomicBoolean();
+        filter.doFilter(admin, new MockHttpServletResponse(), (rq, rs) -> {
+            try {
+                inTurn.set(!free(campaign));
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        });
+        assertThat(inTurn).isTrue();
+    }
+
+    /**
+     * The bodies held at once, by every change together, have a limit: a change past it is refused with 503 at once,
+     * before its body is read, and one that does not say how large it is counts as the largest body. Once a change has
+     * been handled its body no longer counts.
+     */
+    @Test
+    void bodiesPastTheLimitOfAllHeldAtOnceAreRefused() throws Exception {
+        CampaignOrderFilter filter = new CampaignOrderFilter(order, DataSize.ofBytes(100), DataSize.ofBytes(150));
+        CountDownLatch inside = new CountDownLatch(1);
+        CountDownLatch leave = new CountDownLatch(1);
+        CompletableFuture<Void> holding = onItsOwnThread(() -> {
+            try {
+                filter.doFilter(sized(100), new MockHttpServletResponse(), (rq, rs) -> {
+                    inside.countDown();
+                    try {
+                        leave.await(5, TimeUnit.SECONDS);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                });
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        });
+        assertThat(inside.await(5, TimeUnit.SECONDS)).isTrue();
+
+        MockHttpServletResponse refused = new MockHttpServletResponse();
+        AtomicBoolean handled = new AtomicBoolean();
+        filter.doFilter(sized(60), refused, (rq, rs) -> handled.set(true));
+        assertThat(refused.getStatus()).isEqualTo(503);
+        assertThat(refused.getContentAsString()).contains("busy");
+        assertThat(handled).isFalse();
+        // Another campaign's change, whose turn is free, that fits beside the one held
+        MockHttpServletRequest elsewhere = new MockHttpServletRequest("PUT", "/api/sessions/" + other + "/name");
+        elsewhere.setContent(new byte[50]);
+        elsewhere.setUserPrincipal(new ParticipantPrincipal(UUID.randomUUID(), other, Role.GM));
+        filter.doFilter(elsewhere, new MockHttpServletResponse(), (rq, rs) -> handled.set(true));
+        assertThat(handled).isTrue();
+
+        leave.countDown();
+        holding.get(5, TimeUnit.SECONDS);
+        MockHttpServletRequest chunked = new MockHttpServletRequest("PUT", "/api/sessions/" + campaign + "/name") {
+            @Override
+            public long getContentLengthLong() {
+                return -1;
+            }
+        };
+        loggedIn(chunked);
+        MockHttpServletResponse answered = new MockHttpServletResponse();
+        filter.doFilter(chunked, answered, (rq, rs) -> filter.doFilter(sized(60), (HttpServletResponse) rs,
+                (r, s) -> { }));
+        assertThat(answered.getStatus()).as("a chunked body counts as the largest").isEqualTo(503);
+    }
+
+    /** The bodies held at once have room for the largest body, and are counted in an int's bytes. */
+    @Test
+    void theLimitOfBodiesHeldAtOnceHoldsTheLargestBody_andIsLessThanTwoGigabytes() {
+        assertThatThrownBy(() -> new CampaignOrderFilter(order, DataSize.ofMegabytes(6), DataSize.ofMegabytes(5)))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new CampaignOrderFilter(order, DataSize.ofMegabytes(6), DataSize.ofGigabytes(2)))
+                .hasMessageContaining("below 2 GB");
+    }
+
+    /** A change of the campaign, as its game master, whose body is that many bytes and says so. */
+    private MockHttpServletRequest sized(int bytes) {
+        MockHttpServletRequest request = new MockHttpServletRequest("PUT", "/api/sessions/" + campaign + "/name");
+        request.setContentType("application/json");
+        request.setContent(new byte[bytes]);
+        return loggedIn(request);
     }
 
     @Test
@@ -316,7 +454,7 @@ class CampaignOrderTests {
             }
         };
         request.setContentType("application/json");
-        return request;
+        return loggedIn(request);
     }
 
     /**
@@ -325,7 +463,7 @@ class CampaignOrderTests {
      */
     @Test
     void aChangeOverHttpIsReadWholeBeforeItWaitsForTheTurn() throws Exception {
-        CampaignOrderFilter filter = new CampaignOrderFilter(order);
+        CampaignOrderFilter filter = filter();
         String json = "{\"name\":\"Slow line\"}";
         CountDownLatch readToTheEnd = new CountDownLatch(1);
         AtomicReference<String> fromStream = new AtomicReference<>();
@@ -365,7 +503,7 @@ class CampaignOrderTests {
     /** A form's fields are read by the servlet container, before the turn; the request goes on as it is. */
     @Test
     void aFormsFieldsAreReadBeforeTheTurn() throws Exception {
-        CampaignOrderFilter filter = new CampaignOrderFilter(order);
+        CampaignOrderFilter filter = filter();
         CountDownLatch fieldsRead = new CountDownLatch(1);
         MockHttpServletRequest form = new MockHttpServletRequest("POST", "/api/sessions/" + campaign + "/x") {
             @Override
@@ -376,6 +514,7 @@ class CampaignOrderTests {
         };
         form.setContentType("application/x-www-form-urlencoded");
         form.addParameter("name", "Form");
+        loggedIn(form);
         AtomicReference<String> seen = new AtomicReference<>();
 
         CompletableFuture<Void> handled;
@@ -405,9 +544,9 @@ class CampaignOrderTests {
      */
     @Test
     void aBodyPastTheLimitIsRefusedBeforeTheTurn() throws Exception {
-        RequestBodyLimit limit = new RequestBodyLimit(DataSize.ofBytes(16),
+        RequestBodyLimit limit = new RequestBodyLimit(DataSize.ofBytes(16), DataSize.ofBytes(16),
                 new StaticListableBeanFactory().getBeanProvider(RequestMappingHandlerMapping.class));
-        CampaignOrderFilter filter = new CampaignOrderFilter(order);
+        CampaignOrderFilter filter = filter();
         MockHttpServletRequest unsized = change(new byte[100], new CountDownLatch(1));
         MockHttpServletRequest chunked = new MockHttpServletRequest("PUT", unsized.getRequestURI()) {
             @Override
@@ -421,6 +560,7 @@ class CampaignOrderTests {
             }
         };
         chunked.setContentType("application/json");
+        loggedIn(chunked);
         MockHttpServletResponse response = new MockHttpServletResponse();
         AtomicBoolean handled = new AtomicBoolean();
 

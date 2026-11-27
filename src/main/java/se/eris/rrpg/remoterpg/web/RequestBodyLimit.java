@@ -22,6 +22,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.servlet.mvc.method.RequestMappingInfo;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 import org.springframework.web.util.pattern.PathPattern;
+import se.eris.rrpg.remoterpg.security.SignInPaths;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -39,20 +40,30 @@ import java.util.Set;
  * Spring parses a multipart body (to disk, up to 100 MB) before it chooses a handler, so otherwise anybody could make
  * the server do that on any URL, also one that needs no login. The refusal is written here rather than sent as an
  * error: the error page is dispatched through Spring again, which would parse the body after all.
+ * <p>
+ * The routes open to anybody, signed in or not ({@link #isOpen}: signing in, creating and joining a campaign, an
+ * invite's campaign), take small bodies only, {@code rrpg.max-open-body} (16 KB unless set): their bodies are a few
+ * names and codes, and anybody could otherwise make the server read, and build objects of, megabytes of JSON.
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class RequestBodyLimit extends OncePerRequestFilter {
 
+    /** The paths open to anybody besides signing in and invites (see {@link #isOpen}). */
+    private static final Set<String> OPEN_PATHS = Set.of("/api/sessions", "/api/sessions/join", "/api/me/logins");
+
     private final long maxBytes;
+    private final long maxOpenBytes;
     private final ObjectProvider<RequestMappingHandlerMapping> mapping;
     /** The routes that take a file upload, read from Spring's mapping when first needed. */
     private volatile List<Upload> uploads;
 
     public RequestBodyLimit(@Value("${rrpg.max-body:6MB}") DataSize maxBody,
+                            @Value("${rrpg.max-open-body:16KB}") DataSize maxOpenBody,
                             @Qualifier("requestMappingHandlerMapping")
                             ObjectProvider<RequestMappingHandlerMapping> mapping) {
         this.maxBytes = maxBody.toBytes();
+        this.maxOpenBytes = Math.min(maxOpenBody.toBytes(), maxBytes);
         this.mapping = mapping;
     }
 
@@ -75,12 +86,29 @@ public class RequestBodyLimit extends OncePerRequestFilter {
             }
             return;
         }
-        if (request.getContentLengthLong() > maxBytes) {
-            response.sendError(HttpStatus.CONTENT_TOO_LARGE.value(),
-                    "A request may be at most " + DataSize.ofBytes(maxBytes).toMegabytes() + " MB");
+        long limit = isOpen(request) ? maxOpenBytes : maxBytes;
+        if (request.getContentLengthLong() > limit) {
+            response.sendError(HttpStatus.CONTENT_TOO_LARGE.value(), "A request may be at most " + size(limit));
             return;
         }
-        chain.doFilter(request.getContentLengthLong() < 0 ? new Limited(request, maxBytes) : request, response);
+        chain.doFilter(request.getContentLengthLong() < 0 ? new Limited(request, limit) : request, response);
+    }
+
+    /**
+     * Whether the request is for a route open to anybody, signed in or not (see SecurityConfig): signing in
+     * ({@link SignInPaths}), creating a campaign (open while hosting needs no sign-in), joining one, the campaign of an
+     * invite and the browser's logins. By the path as sent: one written otherwise (with {@code //}, {@code ;} or
+     * {@code ..}) is refused by Spring Security's firewall before its body is read.
+     */
+    static boolean isOpen(HttpServletRequest request) {
+        String path = request.getRequestURI().substring(request.getContextPath().length());
+        return SignInPaths.contains(path) || OPEN_PATHS.contains(path) || path.startsWith("/api/sessions/invite/");
+    }
+
+    /** The size in megabytes, or in kilobytes when less than one. */
+    private static String size(long bytes) {
+        DataSize size = DataSize.ofBytes(bytes);
+        return size.toMegabytes() > 0 ? size.toMegabytes() + " MB" : size.toKilobytes() + " KB";
     }
 
     /** Whether the request is for a route that takes a file upload, by its method and path. */

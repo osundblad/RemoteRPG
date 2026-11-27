@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
+import se.eris.rrpg.remoterpg.dto.TelegramSignIn;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -48,9 +49,16 @@ public class TelegramLoginTests {
         return fields;
     }
 
+    /** The fields as the server reads them from the JSON Telegram's login page gave. */
+    private static TelegramSignIn.Result result(Map<String, Object> fields) {
+        return new TelegramSignIn.Result((Long) fields.get("id"), (String) fields.get("first_name"),
+                (String) fields.get("last_name"), (String) fields.get("username"), (String) fields.get("photo_url"),
+                (Long) fields.get("auth_date"), (String) fields.get("hash"));
+    }
+
     @Test
     void acceptsWhatTelegramSigned() throws Exception {
-        OAuth2AuthenticationToken token = telegram.verify(signedByTelegram(TOKEN, NOW.minusSeconds(30)));
+        OAuth2AuthenticationToken token = telegram.verify(result(signedByTelegram(TOKEN, NOW.minusSeconds(30))));
 
         assertThat(token.getAuthorizedClientRegistrationId()).isEqualTo("telegram");
         assertThat(token.getPrincipal().getName()).isEqualTo("4711");
@@ -62,28 +70,61 @@ public class TelegramLoginTests {
         Map<String, Object> fields = signedByTelegram(TOKEN, NOW);
         fields.put("id", 1L); // someone else
 
-        assertThatThrownBy(() -> telegram.verify(fields)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> telegram.verify(result(fields))).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
     void refusesWhatAnotherBotSigned() throws Exception {
-        assertThatThrownBy(() -> telegram.verify(signedByTelegram("999:other", NOW)))
+        assertThatThrownBy(() -> telegram.verify(result(signedByTelegram("999:other", NOW))))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
     void refusesAnOldSignIn() throws Exception {
-        assertThatThrownBy(() -> telegram.verify(signedByTelegram(TOKEN,
-                NOW.minus(TelegramLogin.MAX_AGE).minus(Duration.ofSeconds(1)))))
+        assertThatThrownBy(() -> telegram.verify(result(signedByTelegram(TOKEN,
+                NOW.minus(TelegramLogin.MAX_AGE).minus(Duration.ofSeconds(1))))))
                 .hasMessageContaining("too old");
     }
 
     @Test
-    void refusesFieldsTelegramDoesNotSend() throws Exception {
-        Map<String, Object> fields = signedByTelegram(TOKEN, NOW);
-        fields.put("admin", true);
+    void refusesASignInFromTheFuture() throws Exception {
+        assertThatThrownBy(() -> telegram.verify(result(signedByTelegram(TOKEN, NOW.plus(Duration.ofMinutes(2))))))
+                .hasMessageContaining("too old");
+    }
 
-        assertThatThrownBy(() -> telegram.verify(fields)).isInstanceOf(IllegalArgumentException.class);
+    /** The other fields Telegram signs (a last name, a photo) count towards the hash as the others do. */
+    @Test
+    void acceptsEveryFieldTelegramSigns() {
+        long at = NOW.getEpochSecond();
+        String data = "auth_date=" + at + "\nfirst_name=Ann\nid=12\nlast_name=Berg\nphoto_url=https://t.me/a.jpg"
+                + "\nusername=ann";
+        TelegramSignIn.Result fields = new TelegramSignIn.Result(12L, "Ann", "Berg", "ann", "https://t.me/a.jpg", at,
+                telegram.sign(data));
+
+        OAuth2AuthenticationToken token = telegram.verify(fields);
+
+        assertThat(token.getPrincipal().getAttributes()).containsEntry("last_name", "Berg")
+                .containsEntry("photo_url", "https://t.me/a.jpg").doesNotContainKey("auth_date");
+        assertThat(TelegramLogin.displayName(token.getPrincipal().getAttributes())).isEqualTo("Ann Berg");
+    }
+
+    @Test
+    void refusesFieldsWithoutAHashIdOrTime() throws Exception {
+        TelegramSignIn.Result fields = result(signedByTelegram(TOKEN, NOW));
+
+        assertThatThrownBy(() -> telegram.verify(null)).hasMessageContaining("Not a sign-in");
+        assertThatThrownBy(() -> telegram.verify(new TelegramSignIn.Result(fields.id(), fields.firstName(), null,
+                fields.username(), null, fields.authDate(), null))).hasMessageContaining("Not a sign-in");
+        assertThatThrownBy(() -> telegram.verify(new TelegramSignIn.Result(null, fields.firstName(), null,
+                fields.username(), null, fields.authDate(), fields.hash()))).hasMessageContaining("Not a sign-in");
+        assertThatThrownBy(() -> telegram.verify(new TelegramSignIn.Result(fields.id(), fields.firstName(), null,
+                fields.username(), null, null, fields.hash()))).hasMessageContaining("Not a sign-in");
+    }
+
+    @Test
+    void refusesEverythingWithoutABot() throws Exception {
+        assertThatThrownBy(() -> new TelegramLogin("").verify(result(signedByTelegram(TOKEN, NOW))))
+                .hasMessageContaining("not set up");
     }
 
     @Test

@@ -258,7 +258,8 @@ class JoinThrottleTests {
     @Nested
     class ABrowserSomeoneIsKnownOn {
 
-        private final JoinThrottle throttle = new JoinThrottle(3, 5, Set.of(SHARED), Duration.ofMinutes(10), clock,
+        /** As the class's throttle, and 6 wrong codes for the known browsers of the whole server. */
+        private final JoinThrottle throttle = new JoinThrottle(3, 5, 6, Set.of(SHARED), Duration.ofMinutes(10), clock,
                 request -> request.getHeader("Known-As") == null ? List.of() : List.of(request.getHeader("Known-As")));
 
         private static MockHttpServletRequest from(String browser, String knownAs) {
@@ -305,6 +306,34 @@ class JoinThrottleTests {
             }
 
             assertTooMany(() -> throttle.guard(from("stranger", null), () -> "joined"));
+        }
+
+        /**
+         * With a right code anybody can make new participants, each known as a login of its own: the known browsers'
+         * wrong codes have a server-wide limit of their own, which holds up every known browser, also a new one.
+         */
+        @Test
+        void knownBrowsersAreStoppedTogetherOnceTheirOwnServerLimitIsUsedUp() {
+            for (int i = 0; i < 6; i++) {
+                wrongCode(from("cookie-" + i, "p:" + i));
+            }
+
+            assertTooMany(() -> throttle.guard(from("cookie-new", "p:new"), () -> "joined"));
+            clock.now = clock.now.plus(Duration.ofMinutes(11));
+            assertThat(throttle.guard(from("cookie-new", "p:new"), () -> "joined")).isEqualTo("joined");
+        }
+
+        /** The others' wrong codes do not count towards the known browsers' limit: they cannot stop those joins. */
+        @Test
+        void othersWrongCodesLeaveTheKnownBrowsersLimitAlone() {
+            for (int i = 0; i < 5; i++) {
+                wrongCode(from("guesser-" + i, null));
+            }
+            for (int i = 0; i < 5; i++) {
+                wrongCode(from("cookie-" + i, "p:" + i));
+            }
+
+            assertThat(throttle.guard(from("cookie-new", "p:new"), () -> "joined")).isEqualTo("joined");
         }
 
         @Test

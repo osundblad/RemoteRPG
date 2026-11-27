@@ -1,5 +1,8 @@
 package se.eris.rrpg.remoterpg.config;
 
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.SmartInitializingSingleton;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.context.annotation.Bean;
@@ -10,14 +13,19 @@ import org.springframework.messaging.simp.annotation.support.SimpAnnotationMetho
 import org.springframework.messaging.simp.config.ChannelRegistration;
 import org.springframework.messaging.simp.config.MessageBrokerRegistry;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
+import org.springframework.web.socket.WebSocketHandler;
 import org.springframework.web.socket.config.annotation.EnableWebSocketMessageBroker;
 import org.springframework.web.socket.config.annotation.StompEndpointRegistry;
 import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerConfigurer;
 import org.springframework.web.socket.config.annotation.WebSocketTransportRegistration;
+import org.springframework.web.socket.handler.WebSocketHandlerDecorator;
+import org.springframework.web.socket.messaging.StompSubProtocolHandler;
+import org.springframework.web.socket.messaging.SubProtocolWebSocketHandler;
 import se.eris.rrpg.remoterpg.ws.CampaignOrderInterceptor;
 import se.eris.rrpg.remoterpg.ws.InboundGuard;
 import se.eris.rrpg.remoterpg.ws.ParticipantSockets;
 import se.eris.rrpg.remoterpg.ws.StompLoginResolver;
+import se.eris.rrpg.remoterpg.ws.WaitingFrames;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -30,13 +38,16 @@ class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     private final InboundGuard inboundGuard;
     private final CampaignOrderInterceptor campaignOrder;
     private final ParticipantSockets participantSockets;
+    private final WaitingFrames waitingFrames;
     private final String[] extraAllowedOrigins;
 
     WebSocketConfig(InboundGuard inboundGuard, CampaignOrderInterceptor campaignOrder,
-                    ParticipantSockets participantSockets, @Value("${rrpg.allowed-origins:}") String allowedOrigins) {
+                    ParticipantSockets participantSockets, WaitingFrames waitingFrames,
+                    @Value("${rrpg.allowed-origins:}") String allowedOrigins) {
         this.inboundGuard = inboundGuard;
         this.campaignOrder = campaignOrder;
         this.participantSockets = participantSockets;
+        this.waitingFrames = waitingFrames;
         this.extraAllowedOrigins = Arrays.stream(allowedOrigins.split(","))
                 .map(String::trim)
                 .filter(s -> !s.isEmpty())
@@ -83,8 +94,27 @@ class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     @Override
     public void configureClientInboundChannel(ChannelRegistration registration) {
         registration.executor(inboundExecutor());
-        // The guard first: a message it drops never waits for its campaign's turn
-        registration.interceptors(inboundGuard, campaignOrder);
+        // What waits is counted until it leaves its connection's queue, whatever the others do with it (see
+        // WaitingFrames); then the guard: a message it drops never waits for its campaign's turn
+        registration.interceptors(waitingFrames, inboundGuard, campaignOrder);
+    }
+
+    /**
+     * Has the STOMP handler mark each command it reads with the WebSocket message it came in (see
+     * {@link WaitingFrames}), once every bean is made: the handler is made with the endpoint's registry.
+     */
+    @Bean
+    SmartInitializingSingleton markWaitingFrames(
+            @Qualifier("subProtocolWebSocketHandler") ObjectProvider<WebSocketHandler> handler) {
+        return () -> {
+            SubProtocolWebSocketHandler subProtocols =
+                    (SubProtocolWebSocketHandler) WebSocketHandlerDecorator.unwrap(handler.getObject());
+            subProtocols.getProtocolHandlers().stream()
+                    .filter(StompSubProtocolHandler.class::isInstance)
+                    .map(StompSubProtocolHandler.class::cast)
+                    // Spring sets none of its own
+                    .forEach(stomp -> stomp.setHeaderInitializer(waitingFrames));
+        };
     }
 
     /** The executor of the commands clients send: a virtual thread for each (see above). */

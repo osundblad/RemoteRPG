@@ -25,6 +25,7 @@ import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
 import org.springframework.security.web.savedrequest.NullRequestCache;
+import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.security.CampaignLoginFilter;
 import se.eris.rrpg.remoterpg.security.CsrfCookieFilter;
 import se.eris.rrpg.remoterpg.security.SessionLogin;
@@ -88,7 +89,9 @@ class SecurityConfig {
                             .requestMatchers("/api/admin/users/**").hasRole(RrpgAuthProperties.ADMIN_ROLE)
                             // GMs manage their own campaign; admins every one, in a campaign or not
                             .requestMatchers("/api/admin/**").hasAnyRole("GM", RrpgAuthProperties.ADMIN_ROLE)
-                            .requestMatchers("/api/**", "/ws/**").authenticated()
+                            // The WebSocket is a campaign's: a sign-in without a campaign login opens none
+                            .requestMatchers("/ws/**").hasAnyRole(Role.GM.name(), Role.PLAYER.name())
+                            .requestMatchers("/api/**").authenticated()
                             .anyRequest().permitAll();
                 })
                 // The Angular app reads the XSRF-TOKEN cookie and echoes it in X-XSRF-TOKEN.
@@ -130,11 +133,11 @@ class SecurityConfig {
 
     /**
      * Gives the session a new id at a Google or Discord sign-in only when it is the browser's first login or sign-in,
-     * as a campaign login does (see {@link SessionLogin#renewIdOnFirstLogin}): one more would be undone by another
-     * tab's request that read the session before and ends after. It takes the place of Spring Security's own, which
-     * gives a new id at every sign-in, where Spring Security makes that; set so, rather than as the session
-     * management's own strategy, as that would add a filter reading the session for every request, the app's files
-     * too.
+     * as a campaign login does (see {@link SessionLogin#prepareForLogin}): one more would be undone by another tab's
+     * request that read the session before and ends after; and keeps the session as long as a login. It takes the
+     * place of Spring Security's own, which gives a new id at every sign-in, where Spring Security makes that; set so,
+     * rather than as the session management's own strategy, as that would add a filter reading the session for every
+     * request, the app's files too.
      */
     static final ObjectPostProcessor<SessionAuthenticationStrategy> RENEW_ID_ON_FIRST_LOGIN =
             new ObjectPostProcessor<SessionAuthenticationStrategy>() {
@@ -145,7 +148,7 @@ class SecurityConfig {
                         return strategy;
                     }
                     SessionAuthenticationStrategy renewOnFirst = (_, request, _) ->
-                            SessionLogin.renewIdOnFirstLogin(request);
+                            SessionLogin.prepareForLogin(request);
                     return (O) renewOnFirst;
                 }
             };

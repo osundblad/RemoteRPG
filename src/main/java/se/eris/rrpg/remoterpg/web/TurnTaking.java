@@ -1,8 +1,11 @@
 package se.eris.rrpg.remoterpg.web;
 
 import jakarta.servlet.http.HttpServletRequest;
+import se.eris.rrpg.remoterpg.security.Principals;
+import se.eris.rrpg.remoterpg.security.UserAccess;
 
 import java.util.Set;
+import java.util.UUID;
 
 /**
  * When a request about a campaign takes the campaign's turn (see {@code store.CampaignOrder}), by its method and body:
@@ -30,5 +33,16 @@ enum TurnTaking {
             return NONE;
         }
         return Multipart.is(request) ? ONCE_UPLOADED : ONCE_THE_BODY_IS_READ;
+    }
+
+    /**
+     * Whether the request may change the campaign at all, and so waits for its turn: its campaign login is one of the
+     * campaign's, or the browser is signed in (an admin, or a campaign's owner, acts on campaigns they are not logged
+     * in to). Anybody else is refused by the handler, which they reach without waiting for the turn: a login of one
+     * campaign cannot hold up another campaign's changes, nor the commands waiting for that campaign's turn.
+     */
+    static boolean mayChange(HttpServletRequest request, UUID campaign) {
+        return Principals.find(request.getUserPrincipal()).map(login -> login.sessionId().equals(campaign))
+                .orElse(false) || UserAccess.signIn(request).isPresent();
     }
 }
