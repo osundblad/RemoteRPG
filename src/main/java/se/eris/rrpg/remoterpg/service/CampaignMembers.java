@@ -272,7 +272,8 @@ public class CampaignMembers {
         }
         ParticipantDto removed = participantDto(member, Presence.DISCONNECTED, session);
         participants.delete(member);
-        presence.remove(sessionId, participantId);
+        // Their presence is forgotten once they are gone for good: when the removal fails, they are still there.
+        state.afterCommit(() -> presence.remove(sessionId, participantId));
         events.add(BoardEvent.participantRemoved(removed));
         return events;
     }

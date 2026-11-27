@@ -417,7 +417,9 @@ class MapArchive {
             }
             BoardValidation.requireWallSegment(entry.x1(), entry.y1(), entry.x2(), entry.y2());
             String color = entry.color() == null ? null : BoardValidation.solidColor(entry.color(), "Wall color");
-            Wall wall = new Wall(sessionId, mapId, entry.x1(), entry.y1(), entry.x2(), entry.y2(), entry.kind());
+            // Kept to two decimals, as the board keeps the walls drawn on it.
+            Wall wall = new Wall(sessionId, mapId, BoardValidation.round(entry.x1()), BoardValidation.round(entry.y1()),
+                    BoardValidation.round(entry.x2()), BoardValidation.round(entry.y2()), entry.kind());
             wall.setDoorOpen(entry.doorOpen());
             wall.setRevealed(entry.revealed());
             wall.setColor(color);
@@ -457,9 +459,7 @@ class MapArchive {
         limit(entries, BoardValidation.MAX_STROKES_PER_MAP, "drawings");
         for (StrokeEntry entry : entries) {
             BoardValidation.requireColor(entry.color());
-            if (!Double.isFinite(entry.width()) || entry.width() < 0.5) {
-                throw Errors.badRequest("Stroke width must be at least 0.5");
-            }
+            BoardValidation.requireStrokeWidth(entry.width());
             PointValues.requireStroke(entry.points());
             Stroke stroke = new Stroke(sessionId, mapId, entry.color(), entry.width(),
                     PointValues.stored(entry.points()), entry.playerDrawn());

@@ -2,8 +2,6 @@ package se.eris.rrpg.remoterpg.service;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.MapFloor;
 import se.eris.rrpg.remoterpg.domain.StoredImage;
@@ -16,6 +14,7 @@ import se.eris.rrpg.remoterpg.repository.MapFloorRepository;
 import se.eris.rrpg.remoterpg.repository.StoredImageRepository;
 import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.store.PlayState;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -37,12 +36,15 @@ public class FloorCommands {
     private final StoredImageRepository images;
     /** What was deleted lately, for its deleter to put back. */
     private final UndoStash undo;
+    private final PlayState state;
 
-    public FloorCommands(BoardAccess access, MapFloorRepository floors, StoredImageRepository images, UndoStash undo) {
+    public FloorCommands(BoardAccess access, MapFloorRepository floors, StoredImageRepository images, UndoStash undo,
+                         PlayState state) {
         this.access = access;
         this.floors = floors;
         this.images = images;
         this.undo = undo;
+        this.state = state;
     }
 
     /** GM only: lays a new floor on top of the others. */
@@ -124,14 +126,8 @@ public class FloorCommands {
                     : "Used by " + used + " floors: change or delete them first");
         }
         images.delete(image);
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCompletion(int status) {
-                if (status == STATUS_COMMITTED) {
-                    undo.forgetFloorsWith(sessionId, imageId);
-                }
-            }
-        });
+        // While the campaign's turn is still held, so no undo puts such a floor back in between.
+        state.afterCommit(() -> undo.forgetFloorsWith(sessionId, imageId));
     }
 
     private MapFloor floor(UUID id, UUID mapId) {

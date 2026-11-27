@@ -19,6 +19,7 @@ import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.repository.StoredImageRepository;
 import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.store.PlayState;
 import se.eris.rrpg.remoterpg.ws.PresenceService;
 
 import java.security.SecureRandom;
@@ -55,7 +56,8 @@ public class SessionService {
     private final HitLocations hitLocations;
     private final CampaignStats campaignStats;
     private final DiceRolls diceRolls;
-    private final SheetLayouts sheetLayouts;
+    private final UndoStash undo;
+    private final PlayState state;
     private final AppUserRepository users;
     /** The campaign's game master is one of its members, named and shown as they are. */
     private final CampaignMembers members;
@@ -63,9 +65,10 @@ public class SessionService {
     public SessionService(GameSessionRepository sessions, ParticipantRepository participants, GameMapRepository maps,
                           StoredImageRepository images, PresenceService presence, CampaignStates campaignStates,
                           HitLocations hitLocations, CampaignStats campaignStats, DiceRolls diceRolls,
-                          AppUserRepository users, SheetLayouts sheetLayouts, CampaignMembers members) {
+                          AppUserRepository users, CampaignMembers members, UndoStash undo, PlayState state) {
         this.members = members;
-        this.sheetLayouts = sheetLayouts;
+        this.undo = undo;
+        this.state = state;
         this.diceRolls = diceRolls;
         this.users = users;
         this.campaignStates = campaignStates;
@@ -186,10 +189,13 @@ public class SessionService {
         List<UUID> inIt = participants.findBySessionIdOrderByCreatedAt(sessionId).stream()
                 .map(Participant::getId).toList();
         images.deleteBySessionId(sessionId); // images predate the foreign-key cascades and have no session FK
-        sessions.delete(session); // with everything of it
-        presence.removeSession(sessionId);
-        diceRolls.forget(sessionId);
-        sheetLayouts.forget(sessionId);
+        sessions.delete(session); // with everything of it (its sheet layouts are columns of its row)
+        // What the server keeps of it in memory goes once it is gone for good: when the deletion fails, it is kept.
+        state.afterCommit(() -> {
+            presence.removeSession(sessionId);
+            diceRolls.forget(sessionId);
+            undo.forgetCampaign(sessionId);
+        });
         return inIt;
     }
 

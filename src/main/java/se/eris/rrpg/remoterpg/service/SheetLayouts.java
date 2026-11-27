@@ -220,11 +220,6 @@ public class SheetLayouts {
                 .toList();
     }
 
-    /** The campaign is gone: so are its layouts. */
-    public void forget(UUID sessionId) {
-        store.remove(sessionId);
-    }
-
     private Set<String> groupNames(UUID sessionId) {
         Set<String> names = new HashSet<>();
         for (CampaignSkill skill : skills.findBySessionIdOrderBySortOrder(sessionId)) {

@@ -125,7 +125,7 @@ public class GeneratorService {
     @Transactional(readOnly = true)
     public List<GeneratorProjectDto> searchPublic(ParticipantPrincipal actor, String owner, String query) {
         Authorization.requireGm(actor);
-        String q = query == null ? "" : query.strip();
+        String q = LikePatterns.escape(query == null ? "" : query.strip());
         return projects.searchPublic(owner == null ? "" : owner, q, Limit.of(SEARCH_LIMIT)).stream()
                 .map(p -> toDto(p, owner))
                 .toList();

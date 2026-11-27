@@ -49,9 +49,7 @@ public class DrawingCommands {
     public BoardEvent addStroke(ParticipantPrincipal actor, UUID sessionId, UUID mapId, AddStrokeCommand cmd) {
         access.requireMayDraw(actor, sessionId, mapId);
         requireColor(cmd.color());
-        if (!Double.isFinite(cmd.width()) || cmd.width() < 0.5 || cmd.width() > MAX_STROKE_WIDTH) {
-            throw Errors.badRequest("Stroke width must be from 0.5 to " + (int) MAX_STROKE_WIDTH);
-        }
+        requireStrokeWidth(cmd.width());
         List<Double> points = cmd.points();
         PointValues.requireStroke(points);
         if (strokes.countByMapId(mapId) >= MAX_STROKES_PER_MAP) {

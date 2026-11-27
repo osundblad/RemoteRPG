@@ -25,6 +25,4 @@ public interface SheetLayoutStore {
     Optional<Layouts> find(UUID sessionId);
 
     void save(UUID sessionId, Layouts layouts);
-
-    void remove(UUID sessionId);
 }

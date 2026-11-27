@@ -146,15 +146,18 @@ public class CampaignStats {
         List<UUID> tablesProjects = request.derivedValues() == null
                 ? session.getRules().tablesProjectIds()
                 : request.tablesProjectIds() == null ? List.of() : request.tablesProjectIds();
-        if (request.derivedValues() != null) {
-            Set<String> tableNames = tableNames(tablesProjects, session.getRules().tablesProjectIds(), owner);
-            try {
+        Set<String> tableNames = request.derivedValues() == null ? null
+                : tableNames(tablesProjects, session.getRules().tablesProjectIds(), owner);
+        try {
+            if (request.derivedValues() != null) {
                 DerivedValues.validate(request.derivedValues(), readable,
                         tableNames == null ? null : tableNames::contains);
-
-            } catch (IllegalArgumentException e) {
-                throw Errors.badRequest(e.getMessage());
+            } else {
+                // The derived values kept must still read only what there is: the stats and attributes may be others.
+                DerivedValues.validate(session.getRules().derivedValues(), readable, DerivedValues.ANY_TABLE);
             }
+        } catch (IllegalArgumentException e) {
+            throw Errors.badRequest(e.getMessage());
         }
         OrderedLists.Merged<CampaignStat> merged = OrderedLists.merge(list,
                 stats.findBySessionIdOrderBySortOrder(sessionId), CampaignStatDto::id, CampaignStat::getId,
@@ -173,13 +176,6 @@ public class CampaignStats {
         if (request.derivedValues() != null) {
             session.setRules(session.getRules().withDerivedValues(DerivedValues.cleaned(request.derivedValues()))
                     .withTablesProjectIds(tablesProjects));
-        } else if (request.fields() != null) {
-            // the derived values kept must still read only what there is
-            try {
-                DerivedValues.validate(session.getRules().derivedValues(), readable, DerivedValues.ANY_TABLE);
-            } catch (IllegalArgumentException e) {
-                throw Errors.badRequest(e.getMessage());
-            }
         }
         session.setRules(session.getRules().withFields(fields));
         return BoardEvent.statsChanged(saved.stream().map(CampaignStatDto::from).toList(),

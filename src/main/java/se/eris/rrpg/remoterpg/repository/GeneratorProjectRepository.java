@@ -15,13 +15,16 @@ public interface GeneratorProjectRepository extends JpaRepository<GeneratorProje
 
     boolean existsByOwnerAndNameIgnoreCase(String owner, String name);
 
-    /** Public projects of other owners whose name or description contains the query, ignoring case. */
+    /**
+     * Public projects of other owners whose name, description or owner's name contains the query, ignoring case. The
+     * query is a {@code like} pattern escaped with a backslash: escape its {@code %} and {@code _} to find them.
+     */
     @Query("""
             select p from GeneratorProject p
             where p.publicProject = true and p.owner <> :owner
-              and (lower(p.name) like lower(concat('%', :query, '%'))
-                   or lower(p.description) like lower(concat('%', :query, '%'))
-                   or lower(p.ownerName) like lower(concat('%', :query, '%')))
+              and (lower(p.name) like lower(concat('%', :query, '%')) escape '\\'
+                   or lower(p.description) like lower(concat('%', :query, '%')) escape '\\'
+                   or lower(p.ownerName) like lower(concat('%', :query, '%')) escape '\\')
             order by lower(p.name)
             """)
     List<GeneratorProject> searchPublic(@Param("owner") String owner, @Param("query") String query, Limit limit);

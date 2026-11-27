@@ -325,6 +325,24 @@ class ArchiveTests {
     }
 
     @Test
+    void importArchive_wallsAreKeptToTwoDecimals_asTheBoardKeepsThem() throws IOException {
+        wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(0, 0, 210, 0, WallKind.WALL, null));
+        byte[] archive = rewrite(export(sessionId), campaign -> {
+            campaign.get("maps").forEach(map -> map.get("walls").forEach(wall -> ((ObjectNode) wall)
+                    .put("x1", 10.123456).put("y1", 20.987654).put("x2", 210.006).put("y2", -3.14159)));
+            return campaign;
+        });
+
+        // When
+        SessionInfo imported = importArchive(new ByteArrayInputStream(archive));
+
+        // Then
+        ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
+        WallDto wall = snapshots.snapshot(newGm, imported.sessionId()).maps().getFirst().walls().getFirst();
+        assertThat(List.of(wall.x1(), wall.y1(), wall.x2(), wall.y2())).containsExactly(10.12, 20.99, 210.01, -3.14);
+    }
+
+    @Test
     void importArchive_objectsFromArchivesMadeBeforeTheyCouldBlockTheViewDoNotBlockIt() throws IOException {
         UUID table = images.store(gm, sessionId, TestImages.png("Table.png"), ImageType.OBJECT);
         UUID objectId = objectCommands.addObject(gm, sessionId, mapId, new AddObjectCommand("Table", table, 140, 175, 2, 1, false, null, null))

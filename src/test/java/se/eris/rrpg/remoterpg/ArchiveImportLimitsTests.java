@@ -183,7 +183,9 @@ class ArchiveImportLimitsTests {
                 arguments("a wall of no length", (Consumer<ObjectNode>) c -> first(c, "walls").put("x2", 0.0),
                         "Wall is too short"),
                 arguments("a hairline drawing", (Consumer<ObjectNode>) c -> first(c, "strokes").put("width", 0.1),
-                        "Stroke width must be at least 0.5"),
+                        "Stroke width must be from 0.5 to 1000"),
+                arguments("a drawing wider than the pen's widest", (Consumer<ObjectNode>) c -> first(c, "strokes")
+                        .put("width", 1000.5), "Stroke width must be from 0.5 to 1000"),
                 arguments("a drawing with a lone value", (Consumer<ObjectNode>) c -> first(c, "strokes").putArray("points")
                         .add(1.0).add(2.0).add(3.0), "Invalid stroke points"),
                 arguments("fog that is not Base64", (Consumer<ObjectNode>) c -> map(c).putObject("fog")

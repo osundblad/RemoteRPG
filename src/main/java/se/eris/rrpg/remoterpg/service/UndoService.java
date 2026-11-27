@@ -2,8 +2,6 @@ package se.eris.rrpg.remoterpg.service;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import se.eris.rrpg.remoterpg.domain.CampaignState;
 import se.eris.rrpg.remoterpg.domain.MapFloor;
 import se.eris.rrpg.remoterpg.domain.MapObject;
@@ -31,6 +29,7 @@ import se.eris.rrpg.remoterpg.repository.TokenRepository;
 import se.eris.rrpg.remoterpg.repository.WallRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.store.CampaignOrder;
+import se.eris.rrpg.remoterpg.store.PlayState;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -62,14 +61,16 @@ public class UndoService {
     private final UndoStash undo;
     /** The campaign's tokens, and their characters' descriptions. */
     private final TokenCache tokenCache;
+    private final PlayState state;
 
     public UndoService(BoardAccess access, TokenRepository tokens, StrokeRepository strokes,
                        WallRepository walls, NoteRepository notes,
                        MapObjectRepository objects, MapFloorRepository floors, FogService fog,
                        CharacterSheets sheets,
                        CampaignStateRepository states, ParticipantRepository participants, UndoStash undo,
-            TokenCache tokenCache) {
+                       TokenCache tokenCache, PlayState state) {
         this.tokenCache = tokenCache;
+        this.state = state;
         this.access = access;
         this.tokens = tokens;
         this.strokes = strokes;
@@ -174,16 +175,12 @@ public class UndoService {
         return events;
     }
 
-    /** Forgets what is put back once the transaction has saved it. When it fails instead, it stays kept, for a later undo. */
+    /**
+     * Forgets what is put back once the transaction has saved it, while the campaign's turn is still held, so a second
+     * undo of the same id finds it gone. When the transaction fails instead, it stays kept, for a later undo.
+     */
     private void forgetOnceSaved(UUID undoId, UndoStash.Deleted kept) {
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCompletion(int status) {
-                if (status == STATUS_COMMITTED) {
-                    undo.forget(undoId, kept);
-                }
-            }
-        });
+        state.afterCommit(() -> undo.forget(undoId, kept));
     }
 
     /**

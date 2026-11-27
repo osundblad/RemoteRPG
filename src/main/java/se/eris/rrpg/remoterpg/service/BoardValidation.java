@@ -84,6 +84,13 @@ public final class BoardValidation {
         }
     }
 
+    /** Refuses a stroke width that is no number or outside 0.5 to {@link #MAX_STROKE_WIDTH} map pixels. */
+    static void requireStrokeWidth(double width) {
+        if (!Double.isFinite(width) || width < 0.5 || width > MAX_STROKE_WIDTH) {
+            throw Errors.badRequest("Stroke width must be from 0.5 to " + (int) MAX_STROKE_WIDTH);
+        }
+    }
+
     /** Refuses a door thickness outside {@link #MIN_DOOR_THICKNESS} to {@link #MAX_DOOR_THICKNESS} pixels. */
     static void requireDoorThickness(int pixels) {
         if (pixels < MIN_DOOR_THICKNESS || pixels > MAX_DOOR_THICKNESS) {

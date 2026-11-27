@@ -50,9 +50,6 @@ class SheetLayoutsUnitTests {
 
         store.save(sessionId, Layouts.NONE);
         assertThat(store.find(sessionId)).isEmpty();
-        store.save(sessionId, saved);
-        store.remove(sessionId);
-        assertThat(store.find(sessionId)).isEmpty();
     }
 
     @Test

@@ -69,7 +69,7 @@ public class LibraryService {
      */
     @Transactional(readOnly = true)
     public LibraryPage search(String name, Collection<UUID> labelIds, int page) {
-        String pattern = "%" + (name == null ? "" : escapeLike(name.trim().toLowerCase(Locale.ROOT))) + "%";
+        String pattern = "%" + (name == null ? "" : LikePatterns.escape(name.trim().toLowerCase(Locale.ROOT))) + "%";
         List<UUID> wanted = labelIds == null ? List.of() : labelIds.stream().distinct().toList();
         // An empty list cannot be bound to "in"; with no labels wanted the condition is not looked at anyway.
         List<UUID> bound = wanted.isEmpty() ? List.of(new UUID(0, 0)) : wanted;
@@ -248,10 +248,5 @@ public class LibraryService {
             throw Errors.badRequest("A label's name is 1 to " + MAX_LABEL_LENGTH + " characters");
         }
         return trimmed;
-    }
-
-    /** % and _ in a search mean themselves, not "anything". */
-    private static String escapeLike(String text) {
-        return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
     }
 }

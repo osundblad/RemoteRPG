@@ -166,6 +166,23 @@ class GeneratorTests {
     }
 
     @Test
+    void searchingPublicProjects_findsPercentUnderscoreAndBackslashAsThemselves() {
+        GeneratorProjectDto half = project("Loot 50% off " + alice, true);
+        project("Loot 50 gold off " + alice, true);
+        GeneratorProjectDto underscored = project("Name_x " + alice, true);
+        project("Name-x " + alice, true);
+        GeneratorProjectDto path = project("C:\\loot " + alice, true);
+        project("C:loot " + alice, true);
+
+        assertThat(generator.searchPublic(bobGm, bob, "50% off " + alice)).extracting(GeneratorProjectDto::id)
+                .containsExactly(half.id());
+        assertThat(generator.searchPublic(bobGm, bob, "name_x " + alice)).extracting(GeneratorProjectDto::id)
+                .containsExactly(underscored.id());
+        assertThat(generator.searchPublic(bobGm, bob, "c:\\loot " + alice)).extracting(GeneratorProjectDto::id)
+                .containsExactly(path.id());
+    }
+
+    @Test
     void uploadedMagicItemTablesRoll() {
         GeneratorProjectDto p = project("Upload", false);
 

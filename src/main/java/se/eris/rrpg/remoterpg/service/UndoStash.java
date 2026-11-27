@@ -225,6 +225,11 @@ public class UndoStash {
                 && deleted.isEmpty());
     }
 
+    /** Forgets everything the campaign deleted, now that the campaign itself is deleted. */
+    public synchronized void forgetCampaign(UUID sessionId) {
+        byUndoId.values().removeIf(deleted -> deleted.sessionId.equals(sessionId));
+    }
+
     private static RuntimeException tooLate() {
         return Errors.notFound("Too late to undo that: it is no longer kept");
     }

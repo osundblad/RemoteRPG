@@ -23,9 +23,4 @@ public class InMemorySheetLayoutStore implements SheetLayoutStore {
             layouts.put(sessionId, saved);
         }
     }
-
-    @Override
-    public void remove(UUID sessionId) {
-        layouts.remove(sessionId);
-    }
 }

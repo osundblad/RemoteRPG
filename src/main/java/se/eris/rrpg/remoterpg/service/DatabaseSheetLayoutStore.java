@@ -38,9 +38,4 @@ public class DatabaseSheetLayoutStore implements SheetLayoutStore {
             session.setSheetPanelLayout(layouts.panel());
         });
     }
-
-    @Override
-    public void remove(UUID sessionId) {
-        save(sessionId, Layouts.NONE);
-    }
 }

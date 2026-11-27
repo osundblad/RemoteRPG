@@ -731,6 +731,27 @@ class CharacterSheetTests {
     }
 
     @Test
+    void removingOrRenamingAStatTheKeptDerivedValuesRead_isRefused() {
+        List<CampaignStatDto> stats = snapshots.snapshot(gm, sessionId).stats();
+        DerivedValue bonus = new DerivedValue("Bonus", "weapons", "$STR + 1");
+        campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(stats, null, List.of(bonus), null));
+        CampaignStatDto str = stats.getFirst();
+        List<CampaignStatDto> renamed = new ArrayList<>(stats);
+        renamed.set(0, new CampaignStatDto(str.id(), str.name(), "STY"));
+
+        assertThatThrownBy(() -> campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(
+                stats.subList(1, stats.size()), null, null, null)))
+                .as("removed").isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("there is no stat STR");
+        assertThatThrownBy(() -> campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(renamed, null,
+                null, null)))
+                .as("renamed").isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("there is no stat STR");
+        assertThat(snapshots.snapshot(gm, sessionId).stats()).isEqualTo(stats);
+        assertThat(snapshots.snapshot(gm, sessionId).derivedValues()).containsExactly(bonus);
+    }
+
+    @Test
     void theSheetsAreSentAgainAsTheyReadAfterTheSettingsChange() {
         sheets.replace(gm, sessionId, hero, orcSheet(5));
         List<CampaignStatDto> stats = snapshots.snapshot(gm, sessionId).stats();
