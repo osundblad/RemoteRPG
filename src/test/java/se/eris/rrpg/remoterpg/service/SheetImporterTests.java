@@ -13,12 +13,14 @@ import se.eris.rrpg.remoterpg.domain.GameSession;
 import se.eris.rrpg.remoterpg.domain.GearEffects;
 import se.eris.rrpg.remoterpg.domain.HitLocation;
 import se.eris.rrpg.remoterpg.domain.HitLocationTable;
+import se.eris.rrpg.remoterpg.domain.SheetField;
 import se.eris.rrpg.remoterpg.domain.SheetGear;
 import se.eris.rrpg.remoterpg.domain.SkillValue;
 import se.eris.rrpg.remoterpg.domain.WeaponStats;
 import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.GearDto;
 import se.eris.rrpg.remoterpg.dto.SheetInput;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -198,6 +200,12 @@ class SheetImporterTests {
                         gear(List.of(new SheetInput.Gear("Mail", null, null, locations(most + 1), null, null, null,
                                 null, null, null)), null),
                         "A piece of gear has at most 300 locations"),
+                refused("301 attributes", new SheetInput(null, null, null, null, null, null, null, null,
+                                texts(most + 1, "x")),
+                        "A sheet has at most 300 attributes"),
+                refused("an attribute keyed with 101 characters", new SheetInput(null, null, null, null, null, null,
+                                null, null, Map.of(longName, "x")),
+                        "A name in a sheet's attributes has at most 100 characters"),
                 refused("a description of 4001 characters",
                         new SheetInput(null, null, null, null, null, null, null, "d".repeat(4001), null),
                         "A description has at most 4000 characters"),
@@ -205,7 +213,84 @@ class SheetImporterTests {
                         new SheetInput.Hp(1, entries(most), 1, entries(most), "t".repeat(100)), entries(most),
                         entries(most), Arrays.asList(null, new SheetInput.Gear("n".repeat(100), null, null,
                                 locations(most), entries(most), entries(most), null, null, null, null)),
-                        List.of(weapon), "d".repeat(4000), null), null));
+                        List.of(weapon), "d".repeat(4000), texts(most, "x")), null));
+    }
+
+    /** {@code count} texts keyed apart, each {@code value}. */
+    private static Map<String, String> texts(int count, String value) {
+        Map<String, String> map = new LinkedHashMap<>();
+        for (int i = 0; i < count; i++) {
+            map.put("A" + i, value);
+        }
+        return map;
+    }
+
+    /** The kept copy leaves out the description and the attribute values too long for a sheet to keep. */
+    @Test
+    void theKeptCopyLeavesOutWhatNoSheetKeeps() {
+        CharacterSheet sheet = new CharacterSheet(UUID.randomUUID(), sessionId);
+        Map<String, String> fields = new LinkedHashMap<>();
+        fields.put("ras", "Alv");
+        fields.put("hand", " " + "v".repeat(SheetFields.MAX_VALUE) + " ");
+        fields.put("long", "v".repeat(SheetFields.MAX_VALUE + 1));
+        fields.put("none", null);
+        fields.put(null, "x");
+
+        SheetImporter.remember(sheet, new SheetInput(map("STR", 9), null, null, null, null, null, null, "Tall",
+                fields));
+
+        assertThat(sheet.getSource()).contains("\"STR\":9", "\"ras\":\"Alv\"", "\"hand\"")
+                .doesNotContain("Tall", "\"long\"", "\"none\"", "\"x\"");
+    }
+
+    /**
+     * A file within every count and name limit can still be large (gear changing hundreds of stats with long names);
+     * its kept copy, parsed again for every sheet when the campaign's stats change, is refused over 256 KB.
+     */
+    @Test
+    void aSheetFileWhoseKeptCopyIsTooLargeIsRefused() {
+        Map<String, Integer> stats = new LinkedHashMap<>();
+        for (int i = 0; i < SheetImporter.MAX_SHEET_ENTRIES; i++) {
+            stats.put("%03d".formatted(i) + "s".repeat(SheetImporter.MAX_SHEET_NAME - 3), 1);
+        }
+        List<SheetInput.Gear> gear = new ArrayList<>();
+        for (int i = 0; i < 10; i++) {
+            gear.add(new SheetInput.Gear("G" + i, null, null, null, stats, null, null, null, null, null));
+        }
+        SheetInput input = new SheetInput(null, null, null, null, null, gear, null, null, null);
+        CharacterSheet sheet = new CharacterSheet(UUID.randomUUID(), sessionId);
+        SheetImporter.requireSize(input);
+
+        assertThatThrownBy(() -> SheetImporter.remember(sheet, input))
+                .isInstanceOfSatisfying(ResponseStatusException.class, e -> {
+                    assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+                    assertThat(e.getReason()).isEqualTo("A sheet file has at most 256 KB besides its description");
+                });
+        assertThat(sheet.getSource()).isNull();
+
+        SheetImporter.remember(sheet, new SheetInput(null, null, null, null, null, gear.subList(0, 7), null,
+                null, null));
+        assertThat(sheet.getSource().length()).isLessThanOrEqualTo(SheetImporter.MAX_SOURCE);
+    }
+
+    /**
+     * A copy kept before the attributes were checked may hold more of them, or longer keys, than a file may give now;
+     * rematching leaves those out (none could be kept) rather than refusing, and keeps the ones it can.
+     */
+    @Test
+    void rematchingACopyKeptBeforeTheAttributesWereCheckedKeepsWhatItCan() {
+        session.setRules(session.getRules().withFields(List.of(new SheetField("ras", null, List.of()))));
+        Map<String, String> fields = new LinkedHashMap<>();
+        fields.put("r".repeat(SheetImporter.MAX_SHEET_NAME + 1), "x");
+        fields.put("ras", "Alv");
+        fields.putAll(texts(SheetImporter.MAX_SHEET_ENTRIES + 1, "x"));
+        CharacterSheet sheet = new CharacterSheet(UUID.randomUUID(), sessionId);
+        sheet.setSource(JsonMapper.builder().build().writeValueAsString(new SheetInput(null, null, null, null, null,
+                null, null, null, fields)));
+
+        SheetImporter.rematch(campaign, sheet);
+
+        assertThat(sheet.getData().fields()).containsExactly(Map.entry("ras", "Alv"));
     }
 
     @ParameterizedTest

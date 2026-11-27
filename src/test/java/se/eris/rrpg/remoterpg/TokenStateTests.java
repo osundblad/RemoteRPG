@@ -170,6 +170,30 @@ class TokenStateTests {
         assertThat(statesOf(hero)).containsExactly(new TokenStateDto(stunned.id(), null));
     }
 
+    /** The tokens keep their states while the map's states are off: new turns neither count them down nor clear them. */
+    @Test
+    void newTurnLeavesTheStatesAloneWhileTheyAreOff() {
+        enable();
+        turnTracker.setTurnsEnabled(gm, sessionId, mapId, new TurnsCommand(true));
+        set(gm, orc, stunned, true, 2);
+        set(gm, hero, stunned, true, 1);
+        turnTracker.setStatesEnabled(gm, sessionId, mapId, new StatesCommand(false, null));
+
+        List<BoardEvent> events = turnTracker.nextTurn(gm, sessionId, mapId);
+        turnTracker.nextTurn(gm, sessionId, mapId);
+
+        assertThat(statesOf(orc)).containsExactly(new TokenStateDto(stunned.id(), 2));
+        assertThat(statesOf(hero)).containsExactly(new TokenStateDto(stunned.id(), 1));
+        // only the acted marks change: nothing holds a token back while the states are off
+        assertThat(events).filteredOn(e -> e.type() == EventType.TOKEN_UPDATED)
+                .extracting(e -> e.token().id()).containsExactlyInAnyOrder(orc, hero);
+
+        enable();
+        turnTracker.nextTurn(gm, sessionId, mapId);
+        assertThat(statesOf(orc)).containsExactly(new TokenStateDto(stunned.id(), 1));
+        assertThat(statesOf(hero)).isEmpty();
+    }
+
     private List<TokenStateDto> playerSees(UUID tokenId) {
         return board(snapshots, player, sessionId).maps().getFirst().tokens().stream()
                 .filter(t -> t.id().equals(tokenId)).findFirst().map(TokenDto::states).orElseThrow();

@@ -194,7 +194,10 @@ class MapArchive {
     /** Writes the pictures' files to the archive, one at a time, so a large campaign is never in memory all at once. */
     void writeImages(List<ImageEntry> entries, ZipOutputStream zip) throws IOException {
         for (ImageEntry entry : entries) {
-            StoredImage image = images.findById(entry.id()).orElseThrow();
+            // An export takes no turn, so a picture listed a moment ago can have been deleted meanwhile; the archive
+            // already lists it, and could not be imported without its file.
+            StoredImage image = images.findById(entry.id()).orElseThrow(() -> Errors.conflict(
+                    "A picture was deleted while the file was being made; download it again"));
             byte[] data = image.getData();
             zip.putNextEntry(uncompressed(entry.file(), data));
             zip.write(data);

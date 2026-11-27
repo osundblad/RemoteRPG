@@ -201,14 +201,63 @@ class ThumbnailsTests {
             loads.incrementAndGet();
             return icon;
         }, 128);
-        assertThat(loads).hasValue(2); // to decode it, then to serve it
+        assertThat(loads).hasValue(1); // to decode it, and those bytes are served
         Thumbnails.Thumbnail again = thumbnails.of(id, "image/png", () -> {
             loads.incrementAndGet();
             return icon;
         }, 128);
 
         assertThat(again.data()).isEqualTo(icon);
-        assertThat(loads).hasValue(3); // only to serve it
+        assertThat(loads).hasValue(2); // only to serve it
+    }
+
+    /**
+     * While both decoding turns are taken, another cold copy waits without loading its original, so many requests at
+     * once hold no more originals than are decoded.
+     */
+    @Test
+    void anOriginalIsLoadedOnlyOnceItIsTheRequestsTurnToDecode() throws Exception {
+        byte[] map = encode(noise(600, 400, false), "png");
+        CountDownLatch bothLoading = new CountDownLatch(Thumbnails.MAX_DECODING);
+        CountDownLatch letGo = new CountDownLatch(1);
+        AtomicInteger waitingLoads = new AtomicInteger();
+        try (ExecutorService pool = Executors.newFixedThreadPool(Thumbnails.MAX_DECODING)) {
+            List<Future<Thumbnails.Thumbnail>> taking = new ArrayList<>();
+            for (int i = 0; i < Thumbnails.MAX_DECODING; i++) {
+                taking.add(pool.submit(() -> thumbnails.of(UUID.randomUUID(), "image/png", () -> {
+                    bothLoading.countDown();
+                    try {
+                        letGo.await();
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                    return map;
+                }, 128)));
+            }
+            Thread waiting;
+            try {
+                assertThat(bothLoading.await(10, TimeUnit.SECONDS)).isTrue();
+                waiting = Thread.ofPlatform().start(() -> thumbnails.of(UUID.randomUUID(), "image/png", () -> {
+                    waitingLoads.incrementAndGet();
+                    return map;
+                }, 128));
+                long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+                while (waiting.isAlive() && waiting.getState() != Thread.State.WAITING
+                        && System.nanoTime() < until) {
+                    Thread.onSpinWait();
+                }
+
+                assertThat(waiting.getState()).isEqualTo(Thread.State.WAITING);
+                assertThat(waitingLoads).hasValue(0);
+            } finally {
+                letGo.countDown(); // so a failure above does not leave the pool waiting for ever
+            }
+            for (Future<Thumbnails.Thumbnail> each : taking) {
+                assertThat(each.get(10, TimeUnit.SECONDS).contentType()).isEqualTo("image/jpeg");
+            }
+            waiting.join(TimeUnit.SECONDS.toMillis(10));
+        }
+        assertThat(waitingLoads).hasValue(1);
     }
 
     @Test

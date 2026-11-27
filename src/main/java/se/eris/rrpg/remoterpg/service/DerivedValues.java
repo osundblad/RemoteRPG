@@ -19,6 +19,7 @@ import se.eris.rrpg.remoterpg.generator.engine.RollResult;
 import se.eris.rrpg.remoterpg.generator.engine.table.Table;
 import se.eris.rrpg.remoterpg.generator.engine.table.TableEvaluation;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -46,6 +47,12 @@ public final class DerivedValues {
 
     public static final int MAX_VALUES = 20;
     public static final int MAX_NAME = 40;
+    /**
+     * How long the derived values of all the sheets one command works out may roll on tables, together; such a command
+     * holds its campaign's turn. Far less than a form may take ({@link RollBudget#MAX_DURATION}), as a derived value
+     * rolls no dice, only tables that give a value from the stats.
+     */
+    public static final Duration MAX_DURATION = Duration.ofSeconds(2);
 
     private static final String ROLLS_DICE = "A derived value cannot roll dice";
 
@@ -92,12 +99,21 @@ public final class DerivedValues {
     public static List<CharacterSheetDto.Value> of(List<DerivedValue> derived, List<CampaignStat> stats,
                                                    List<SheetField> fields, CharacterSheet sheet,
                                                    Supplier<List<Table>> tables) {
-        return of(derived, stats, fields, sheet, tables, new RollBudget.Output());
+        return of(derived, stats, fields, sheet, tables, budget());
     }
 
     /**
-     * {@link #of(List, List, List, CharacterSheet, Supplier)} with every roll the sheet's values make sharing {@code output}
-     * (another time limit or clock, for tests).
+     * A new budget for derived values, with the time limit {@link #MAX_DURATION}: one for each command, which every
+     * sheet it works out shares (see {@link SheetCampaign#derivedBudget}).
+     */
+    public static RollBudget.Output budget() {
+        return new RollBudget.Output(MAX_DURATION);
+    }
+
+    /**
+     * {@link #of(List, List, List, CharacterSheet, Supplier)} with every roll the sheet's values make sharing
+     * {@code output}: that of the command, which the other sheets it works out share too (or another time limit or
+     * clock, for tests). Once its time is up, each value that rolls a table has the problem in place of a value.
      */
     static List<CharacterSheetDto.Value> of(List<DerivedValue> derived, List<CampaignStat> stats,
                                             List<SheetField> fields, CharacterSheet sheet,

@@ -15,6 +15,7 @@ import se.eris.rrpg.remoterpg.domain.GameSession;
 import se.eris.rrpg.remoterpg.domain.HitLocation;
 import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.domain.TokenWeapon;
+import se.eris.rrpg.remoterpg.domain.TokenWound;
 import se.eris.rrpg.remoterpg.domain.WeaponStats;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.CharacterSheetDto;
@@ -439,10 +440,14 @@ public class CharacterSheets {
                 .collect(Collectors.toMap(CharacterSheet::getCharacterId, Function.identity()));
         SheetCampaign campaign = campaigns.load(sessionId);
         List<BoardEvent> events = new ArrayList<>();
+        // worked out once for each character, however many tokens (copies) it has
+        Map<UUID, List<TokenWound>> wounds = new HashMap<>();
+        Map<UUID, List<TokenWeapon>> weapons = new HashMap<>();
         for (Token token : tokens.findBySessionId(sessionId)) {
             CharacterSheet sheet = bySheet.get(token.getCharacterId());
-            BoardEvent event = projection.setWounds(token, SheetProjection.wounds(campaign, sheet),
-                    projection.weapons(campaign, sheet));
+            BoardEvent event = projection.setWounds(token,
+                    wounds.computeIfAbsent(token.getCharacterId(), _ -> SheetProjection.wounds(campaign, sheet)),
+                    weapons.computeIfAbsent(token.getCharacterId(), _ -> projection.weapons(campaign, sheet)));
             if (event != null) {
                 events.add(event);
             }

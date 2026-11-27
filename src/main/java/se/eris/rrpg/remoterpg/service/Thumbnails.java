@@ -36,7 +36,9 @@ import java.util.function.Supplier;
  * <p>
  * Decoding is costly in time and memory, so each copy is made once even when it is asked for by many at the same
  * moment, at most {@link #MAX_DECODING} are made at a time, and the cache holds at most {@link #MAX_CACHED_BYTES}.
- * The original is loaded only when a copy has to be made, or when it is what is served.
+ * The original is loaded only when a copy has to be made, or when it is what is served, and once a request may decode:
+ * those waiting their turn hold no originals. A request that loaded the original to find it is what is served serves
+ * those bytes rather than loading them again.
  */
 @Component
 public class Thumbnails {
@@ -100,37 +102,45 @@ public class Thumbnails {
      */
     public Thumbnail of(UUID id, String contentType, Supplier<byte[]> original, int size) {
         Key key = new Key(id, snap(size));
-        Thumbnail made;
+        Thumbnail cached;
         synchronized (cache) {
-            made = cache.get(key);
+            cached = cache.get(key);
         }
-        if (made == null) {
-            made = make(key, original);
+        Made made = cached == null ? make(key, original) : new Made(cached, null);
+        if (made.thumbnail() != ORIGINAL) {
+            return made.thumbnail();
         }
-        return made == ORIGINAL ? new Thumbnail(contentType, original.get()) : made;
+        return new Thumbnail(contentType, made.original() != null ? made.original() : original.get());
+    }
+
+    /**
+     * A copy, or {@link #ORIGINAL}, with the original when this request loaded it (to serve it without loading it
+     * again), else null.
+     */
+    private record Made(Thumbnail thumbnail, byte[] original) {
     }
 
     /** Makes the copy once for everybody who asks for it meanwhile, and caches it. */
-    private Thumbnail make(Key key, Supplier<byte[]> original) {
+    private Made make(Key key, Supplier<byte[]> original) {
         CompletableFuture<Thumbnail> mine = new CompletableFuture<>();
         CompletableFuture<Thumbnail> running = making.putIfAbsent(key, mine);
         if (running != null) {
             try {
-                return running.join();
+                return new Made(running.join(), null);
             } catch (CompletionException e) {
                 throw e.getCause() instanceof RuntimeException cause ? cause : e;
             }
         }
         try {
-            Thumbnail made = decodeInTurn(original.get(), key.size());
-            if (made == NOT_MADE) {
+            Made made = decodeInTurn(original, key.size());
+            if (made.thumbnail() == NOT_MADE) {
                 mine.complete(ORIGINAL);
-                return ORIGINAL;
+                return new Made(ORIGINAL, null);
             }
-            Thumbnail kept = made == null ? ORIGINAL : made;
+            Thumbnail kept = made.thumbnail() == null ? ORIGINAL : made.thumbnail();
             remember(key, kept);
             mine.complete(kept);
-            return kept;
+            return new Made(kept, made.original());
         } catch (RuntimeException e) {
             mine.completeExceptionally(e);
             throw e;
@@ -139,15 +149,20 @@ public class Thumbnails {
         }
     }
 
-    private Thumbnail decodeInTurn(byte[] original, int size) {
+    /**
+     * Loads the original and makes the copy once it is this request's turn, so those waiting hold no originals; the
+     * copy is null when the original is to be served, and {@link #NOT_MADE} when the wait was interrupted.
+     */
+    private Made decodeInTurn(Supplier<byte[]> original, int size) {
         try {
             decoding.acquire();
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            return NOT_MADE;
+            return new Made(NOT_MADE, null);
         }
         try {
-            return make(original, size);
+            byte[] loaded = original.get();
+            return new Made(make(loaded, size), loaded);
         } finally {
             decoding.release();
         }

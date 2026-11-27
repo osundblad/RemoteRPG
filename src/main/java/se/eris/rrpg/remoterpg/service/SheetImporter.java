@@ -44,6 +44,11 @@ public final class SheetImporter {
      */
     static final int MAX_SHEET_ENTRIES = 300;
     static final int MAX_SHEET_NAME = 100;
+    /**
+     * The most characters a sheet file's kept copy may have (see {@link #remember}): many times a real sheet's, which
+     * is a few KB, as every copy in the campaign is parsed again when its stats change.
+     */
+    static final int MAX_SOURCE = 256 * 1024;
     /** As a token's description is kept (BoardValidation#description), with room for spaces trimmed off. */
     private static final int MAX_SHEET_DESCRIPTION = 4000;
 
@@ -256,7 +261,9 @@ public final class SheetImporter {
         });
         // the fields as last given, so a value comes back when its field or choice does; else those the sheet has,
         // so one whose field or choice is gone goes
-        Map<String, String> fields = source.fields() != null ? source.fields() : sheet.getData().fields();
+        // (a copy kept before the attributes were checked may have more, or longer keys, than a file may give now;
+        // those could never be kept, so they are left out rather than refused)
+        Map<String, String> fields = source.fields() != null ? withinSize(source.fields()) : sheet.getData().fields();
         apply(campaign, sheet, new SheetInput(source.stats(), skills, source.hp(), experience, null, null, null, null,
                 fields), false);
 
@@ -272,7 +279,10 @@ public final class SheetImporter {
         }).toList());
     }
 
-    /** Refuses a sheet file with more entries of a kind, or longer names, than {@link #MAX_SHEET_ENTRIES} allows. */
+    /**
+     * Refuses a sheet file with more entries of a kind (attributes too), or longer names, than
+     * {@link #MAX_SHEET_ENTRIES} and {@link #MAX_SHEET_NAME} allow.
+     */
     static void requireSize(SheetInput input) {
         entries("stats", input.stats());
         entries("skills", input.skills());
@@ -304,11 +314,12 @@ public final class SheetImporter {
                 }
             }
         }
+        entries("attributes", input.fields());
         if (input.description() != null && input.description().length() > MAX_SHEET_DESCRIPTION) {
             throw Errors.badRequest("A description has at most %d characters".formatted(MAX_SHEET_DESCRIPTION));
         }
     }
-    private static void entries(String what, Map<String, Integer> values) {
+    private static void entries(String what, Map<String, ?> values) {
         if (values == null) {
             return;
         }
@@ -322,9 +333,39 @@ public final class SheetImporter {
             throw Errors.badRequest("A name in a sheet's %s has at most %d characters".formatted(what, MAX_SHEET_NAME));
         }
     }
+    /**
+     * Keeps the sheet file on the sheet, to be matched again when the campaign's stats change: without its description,
+     * nor the attribute values too long for a sheet to keep (see {@link SheetFields#kept}). A file whose copy would be
+     * over {@link #MAX_SOURCE} characters is refused, as each copy is parsed again on every change of the stats.
+     */
     static void remember(CharacterSheet sheet, SheetInput input) {
-        sheet.setSource(JSON.writeValueAsString(new SheetInput(input.stats(), input.skills(), input.hp(),
-                input.experience(), input.heldExperience(), input.gear(), input.weapons(), null, input.fields())));
+        Map<String, String> fields = null;
+        if (input.fields() != null) {
+            fields = new LinkedHashMap<>();
+            for (var e : input.fields().entrySet()) {
+                if (e.getKey() != null && e.getValue() != null
+                        && e.getValue().strip().length() <= SheetFields.MAX_VALUE) {
+                    fields.put(e.getKey(), e.getValue());
+                }
+            }
+        }
+        String source = JSON.writeValueAsString(new SheetInput(input.stats(), input.skills(), input.hp(),
+                input.experience(), input.heldExperience(), input.gear(), input.weapons(), null, fields));
+        if (source.length() > MAX_SOURCE) {
+            throw Errors.badRequest("A sheet file has at most %d KB besides its description"
+                    .formatted(MAX_SOURCE / 1024));
+        }
+        sheet.setSource(source);
+    }
+    /** The first {@link #MAX_SHEET_ENTRIES} of the values whose keys are at most {@link #MAX_SHEET_NAME} long. */
+    private static Map<String, String> withinSize(Map<String, String> values) {
+        Map<String, String> within = new LinkedHashMap<>();
+        values.forEach((key, value) -> {
+            if (within.size() < MAX_SHEET_ENTRIES && key.length() <= MAX_SHEET_NAME) {
+                within.put(key, value);
+            }
+        });
+        return within;
     }
     private static Map<String, SheetInput.Gear> byName(List<SheetInput.Gear> list) {
         Map<String, SheetInput.Gear> byName = new HashMap<>();

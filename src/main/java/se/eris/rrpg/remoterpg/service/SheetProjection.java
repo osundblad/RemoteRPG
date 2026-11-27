@@ -66,7 +66,7 @@ public class SheetProjection {
     CharacterSheets.Change change(SheetCampaign campaign, UUID characterId, CharacterSheet sheet, boolean described) {
         UUID sessionId = campaign.session().getId();
         // Worked out once, for the weapons on the tokens and both views of the sheet.
-        List<CharacterSheetDto.Value> values = derivedValues(campaign.rules(), campaign.stats(), sheet);
+        List<CharacterSheetDto.Value> values = derivedValues(campaign, sheet);
         List<TokenWound> wounds = wounds(campaign, sheet);
         List<TokenWeapon> weapons = weapons(sheet, () -> values);
         List<BoardEvent> tokenEvents = new ArrayList<>();
@@ -111,7 +111,7 @@ public class SheetProjection {
      * what a token's weapon can keep.
      */
     List<TokenWeapon> weapons(SheetCampaign campaign, CharacterSheet sheet) {
-        return weapons(sheet, () -> derivedValues(campaign.rules(), campaign.stats(), sheet));
+        return weapons(sheet, () -> derivedValues(campaign, sheet));
     }
 
     /**
@@ -182,7 +182,7 @@ public class SheetProjection {
     CharacterSheetDto dto(SheetCampaign campaign, UUID characterId, List<UUID> tokenIds, CharacterSheet sheet,
                           boolean gm) {
         return dto(campaign, characterId, tokenIds, sheet, gm,
-                sheet == null ? List.of() : derivedValues(campaign.rules(), campaign.stats(), sheet));
+                sheet == null ? List.of() : derivedValues(campaign, sheet));
     }
 
     /**
@@ -222,15 +222,18 @@ public class SheetProjection {
                 table == null ? null : table.getId(), sheet.getDescription(), values, sheet.getData().fields());
     }
 
-    /** The campaign's derived values for the sheet, rolling on its tables project when a formula asks. */
-    private List<CharacterSheetDto.Value> derivedValues(CampaignRules rules, List<CampaignStat> campaignStats,
-                                                         CharacterSheet sheet) {
+    /**
+     * The campaign's derived values for the sheet, rolling on its tables project when a formula asks, within the time
+     * that every sheet worked out against {@code campaign} shares.
+     */
+    private List<CharacterSheetDto.Value> derivedValues(SheetCampaign campaign, CharacterSheet sheet) {
+        CampaignRules rules = campaign.rules();
         List<UUID> projects = rules.tablesProjectIds();
-        return DerivedValues.of(rules.derivedValues(), campaignStats, rules.fields(), sheet, () -> {
+        return DerivedValues.of(rules.derivedValues(), campaign.stats(), rules.fields(), sheet, () -> {
             if (projects.isEmpty()) {
                 throw new IllegalArgumentException("The campaign has no tables project");
             }
             return generator.tablesOf(projects);
-        });
+        }, campaign.derivedBudget());
     }
 }

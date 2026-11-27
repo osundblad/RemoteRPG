@@ -7,6 +7,7 @@ import se.eris.rrpg.remoterpg.domain.GameSession;
 import se.eris.rrpg.remoterpg.domain.SheetField;
 import se.eris.rrpg.remoterpg.domain.HitLocation;
 import se.eris.rrpg.remoterpg.domain.HitLocationTable;
+import se.eris.rrpg.remoterpg.generator.engine.RollBudget;
 
 import java.util.List;
 import java.util.Map;
@@ -18,9 +19,42 @@ import static se.eris.rrpg.remoterpg.service.SheetImporter.key;
 
 /**
  * What a campaign's character sheets are read against: its rules, its stats in order and its hit location tables. A
- * command loads it once (see {@link SheetCampaigns}), however many sheets it reads or writes.
+ * command loads it once (see {@link SheetCampaigns}), however many sheets it reads or writes, and the derived values of
+ * all those sheets share one time limit ({@link #derivedBudget}), so that a command that works out every sheet of a
+ * campaign holds the campaign's turn no longer than one sheet may.
  */
-record SheetCampaign(GameSession session, List<CampaignStat> stats, Tables tables) {
+record SheetCampaign(GameSession session, List<CampaignStat> stats, Tables tables, DerivedBudget derived) {
+
+    /** With a time limit for derived values of its own. */
+    SheetCampaign(GameSession session, List<CampaignStat> stats, Tables tables) {
+        this(session, stats, tables, new DerivedBudget());
+    }
+
+    /** What every derived value worked out against this campaign shares (see {@link DerivedValues#budget}). */
+    RollBudget.Output derivedBudget() {
+        return derived.output();
+    }
+
+    /** The time limit of the derived values, which starts once the first of them is worked out. */
+    static final class DerivedBudget {
+
+        private RollBudget.Output output;
+
+        DerivedBudget() {
+        }
+
+        /** With this budget from the start (another time limit or clock), for tests. */
+        DerivedBudget(RollBudget.Output output) {
+            this.output = output;
+        }
+
+        RollBudget.Output output() {
+            if (output == null) {
+                output = DerivedValues.budget();
+            }
+            return output;
+        }
+    }
 
     CampaignRules rules() {
         return session.getRules();

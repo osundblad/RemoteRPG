@@ -74,7 +74,8 @@ public class TurnTracker {
 
     /**
      * The New turn button (GM): the counter moves on by one, the states that last turns count down, and nobody has
-     * acted any more, except those still in a state that keeps them from acting.
+     * acted any more, except those still in a state that keeps them from acting. On a map whose states are off the
+     * tokens keep their states as they are, neither counted down nor cleared (see {@link #setStatesEnabled}).
      */
     public List<BoardEvent> nextTurn(ParticipantPrincipal actor, UUID sessionId, UUID mapId) {
         GameMap map = turnsMap(access.gmMap(actor, sessionId, mapId));
@@ -87,7 +88,7 @@ public class TurnTracker {
         Set<UUID> noAction = noActionStates(map);
         for (Token token : tokens.findByMapIdOrderByCreatedAt(mapId)) {
             boolean wasActed = token.isActed();
-            boolean changed = countDownStates(token);
+            boolean changed = map.isStatesEnabled() && countDownStates(token);
             token.setActed(heldBack(token, noAction));
             if (changed || token.isActed() != wasActed) {
                 events.add(BoardEvent.tokenUpdated(mapId, tokenCache.dto(tokens.save(token))));
