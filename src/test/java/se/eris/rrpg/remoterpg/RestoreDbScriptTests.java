@@ -37,7 +37,7 @@ class RestoreDbScriptTests {
     static PostgreSQLContainer postgres;
 
     @BeforeAll
-    static void start() {
+    static void start() throws SQLException {
         // The backup service's image (docker-compose.yaml), with its settings: the live database is PGDATABASE
         postgres = new PostgreSQLContainer(TestcontainersConfiguration.POSTGRES)
                 .withDatabaseName("remoterpg")
@@ -45,6 +45,12 @@ class RestoreDbScriptTests {
                 .withEnv("PGUSER", "test")
                 .withCopyFileToContainer(MountableFile.forHostPath("backup/restore-db.sh"), SCRIPT);
         postgres.start();
+        // The databases the tests start from, migrated once; as templates they are neither listed nor dropped
+        for (String version : List.of("85", "latest")) {
+            execute("postgres", "CREATE DATABASE " + template(version));
+            migrate(template(version), version);
+            execute("postgres", "ALTER DATABASE " + template(version) + " IS_TEMPLATE true");
+        }
     }
 
     @AfterAll
@@ -123,9 +129,8 @@ class RestoreDbScriptTests {
 
     @Test
     void refusesADatabaseFromANewerRemoteRpg() throws Exception {
-        migrate("remoterpg", "85");
-        execute("postgres", "CREATE DATABASE remoterpg_restore");
-        migrate("remoterpg_restore", "latest");
+        migrated("remoterpg", "85");
+        migrated("remoterpg_restore", "latest");
 
         ExecResult check = script("check", "remoterpg_restore");
         ExecResult swap = script("swap", "remoterpg_restore");
@@ -139,7 +144,7 @@ class RestoreDbScriptTests {
 
     @Test
     void aBackupThatDoesNotRestoreChangesNothing() throws Exception {
-        migrate("remoterpg", "latest");
+        migrated("remoterpg", "latest");
         execute("remoterpg", insertUser("Ann"));
         inContainer("pg_dump", "-Fc", "-f", "/tmp/whole.dump");
         inContainer("sh", "-c", "head -c $(($(stat -c %s /tmp/whole.dump) / 2)) /tmp/whole.dump > " + BACKUP);
@@ -176,8 +181,7 @@ class RestoreDbScriptTests {
     /** On a server whose app never started: the live database is empty, and is kept all the same. */
     @Test
     void restoresOverAnEmptyDatabase() throws Exception {
-        execute("postgres", "CREATE DATABASE remoterpg_restore");
-        migrate("remoterpg_restore", "85");
+        migrated("remoterpg_restore", "85");
         execute("remoterpg_restore", insertUser("Ann"));
 
         ExecResult check = script("check", "remoterpg_restore");
@@ -221,7 +225,7 @@ class RestoreDbScriptTests {
 
     /** Live at the newest schema with Ann and Bob, and a backup from schema version 85, when only Ann was there. */
     private void liveWithAnOlderBackup() throws Exception {
-        migrate("remoterpg", "85");
+        migrated("remoterpg", "85");
         execute("remoterpg", insertUser("Ann"), "INSERT INTO game_session (id, name, join_code, created_at, rules) "
                         + "VALUES (gen_random_uuid(), 'Old campaign', 'OLDCODE1', now(), '{}')",
                 // The backup container says a backup is under way while it makes it, so the backup holds that
@@ -250,6 +254,20 @@ class RestoreDbScriptTests {
     private static void inContainer(String... command) throws Exception {
         ExecResult result = postgres.execInContainer(command);
         assertThat(result.getExitCode()).as(result.getStderr()).isZero();
+    }
+
+    /** The template of a database migrated from empty to the version. */
+    private static String template(String version) {
+        return "template_" + version;
+    }
+
+    /**
+     * Makes the database anew as migrated from empty to the version, 85 or the latest: a copy of the template migrated
+     * once for the class, which is quicker than migrating each time.
+     */
+    private static void migrated(String database, String version) throws SQLException {
+        execute("postgres", "DROP DATABASE IF EXISTS \"" + database + "\" WITH (FORCE)",
+                "CREATE DATABASE \"" + database + "\" TEMPLATE " + template(version));
     }
 
     private static void migrate(String database, String target) {

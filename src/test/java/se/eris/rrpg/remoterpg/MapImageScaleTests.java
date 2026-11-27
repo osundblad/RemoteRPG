@@ -3,7 +3,7 @@ package se.eris.rrpg.remoterpg;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.EventType;
@@ -21,7 +21,7 @@ import se.eris.rrpg.remoterpg.ws.PlayerFilter;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static se.eris.rrpg.remoterpg.Refusals.refused;
 import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /** The picture of a map can be scaled relative to the grid, so it can be lined up with it. */
@@ -88,18 +88,17 @@ class MapImageScaleTests {
 
     @Test
     void onlyTheGmMayScale() {
-        assertThatThrownBy(() -> maps.setImageScale(player, sessionId, town, new ImageScaleCommand(2)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        refused(() -> maps.setImageScale(player, sessionId, town, new ImageScaleCommand(2)),
+                HttpStatus.FORBIDDEN, "Only the game master");
     }
 
     @Test
     void theScaleIsLimited() {
         for (double bad : new double[]{0, 0.09, 4.01, -1, Double.NaN, Double.POSITIVE_INFINITY}) {
-            assertThatThrownBy(() -> maps.setImageScale(gm, sessionId, town, new ImageScaleCommand(bad)))
-                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+            refused(() -> maps.setImageScale(gm, sessionId, town, new ImageScaleCommand(bad)),
+                    HttpStatus.BAD_REQUEST, "between 10% and 400%");
         }
-        assertThatThrownBy(() -> maps.setImageScale(gm, sessionId, town, null))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+        refused(() -> maps.setImageScale(gm, sessionId, town, null), HttpStatus.BAD_REQUEST, "between 10% and 400%");
         maps.setImageScale(gm, sessionId, town, new ImageScaleCommand(0.1));
         assertThat(map(gm, town).imageScale()).isEqualTo(0.1);
         maps.setImageScale(gm, sessionId, town, new ImageScaleCommand(4));
@@ -138,14 +137,13 @@ class MapImageScaleTests {
 
     @Test
     void onlyTheGmMayMoveThePictureAndItStaysWithinLimits() {
-        assertThatThrownBy(() -> maps.setImageOffset(player, sessionId, town, new ImageOffsetCommand(1, 1)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
-        assertThatThrownBy(() -> maps.setImageOffset(gm, sessionId, town, new ImageOffsetCommand(20_001, 0)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
-        assertThatThrownBy(() -> maps.setImageOffset(gm, sessionId, town, new ImageOffsetCommand(0, -20_001)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
-        assertThatThrownBy(() -> maps.setImageOffset(gm, sessionId, town, null))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+        refused(() -> maps.setImageOffset(player, sessionId, town, new ImageOffsetCommand(1, 1)),
+                HttpStatus.FORBIDDEN, "Only the game master");
+        refused(() -> maps.setImageOffset(gm, sessionId, town, new ImageOffsetCommand(20_001, 0)),
+                HttpStatus.BAD_REQUEST, "at most 20000 pixels");
+        refused(() -> maps.setImageOffset(gm, sessionId, town, new ImageOffsetCommand(0, -20_001)),
+                HttpStatus.BAD_REQUEST, "at most 20000 pixels");
+        refused(() -> maps.setImageOffset(gm, sessionId, town, null), HttpStatus.BAD_REQUEST, "at most 20000 pixels");
         maps.setImageOffset(gm, sessionId, town, new ImageOffsetCommand(-20_000, 20_000));
         assertThat(map(gm, town).imageOffsetX()).isEqualTo(-20_000);
     }
@@ -183,8 +181,7 @@ class MapImageScaleTests {
 
     @Test
     void onlyTheGmMayRemoveThePicture() {
-        assertThatThrownBy(() -> maps.clearImage(player, sessionId, town))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        refused(() -> maps.clearImage(player, sessionId, town), HttpStatus.FORBIDDEN, "Only the game master");
     }
 
     @Test

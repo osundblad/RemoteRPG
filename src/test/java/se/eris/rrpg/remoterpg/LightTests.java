@@ -5,7 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 import se.eris.rrpg.remoterpg.domain.Light;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.TokenType;
@@ -54,6 +54,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
+import static se.eris.rrpg.remoterpg.Refusals.refused;
 import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /** Objects that shine, tokens that carry a light, and what the players get of a dark map. */
@@ -202,8 +203,8 @@ class LightTests {
 
         UUID npc = npc(3, 3);
         maps.setRevealed(gm, sessionId, mapId, new RevealMapCommand(true));
-        assertThatThrownBy(() -> tokens.setLight(player, sessionId, mapId, new SetTokenLightCommand(npc, TORCH)))
-                .isInstanceOf(ResponseStatusException.class);
+        refused(() -> tokens.setLight(player, sessionId, mapId, new SetTokenLightCommand(npc, TORCH)),
+                HttpStatus.FORBIDDEN, "may not light");
         assertThatThrownBy(() -> tokens.setLight(gm, sessionId, mapId, new SetTokenLightCommand(null, TORCH)))
                 .hasMessageContaining("Token id");
     }
@@ -232,8 +233,8 @@ class LightTests {
         assertThat(map(gm).ambientLight()).isEqualTo("#aabbcc");
         assertThat(map(gm).bakedLighting()).isTrue();
 
-        assertThatThrownBy(() -> maps.setLight(player, sessionId, mapId, Dtos.lightSettings(true, "#000000", false)))
-                .isInstanceOf(ResponseStatusException.class);
+        refused(() -> maps.setLight(player, sessionId, mapId, Dtos.lightSettings(true, "#000000", false)),
+                HttpStatus.FORBIDDEN, "Only the game master");
         assertThatThrownBy(() -> maps.setLight(gm, sessionId, mapId, Dtos.lightSettings(true, "dim", false)))
                 .hasMessageContaining("Ambient light");
         assertThatThrownBy(() -> maps.setLight(gm, sessionId, mapId, null)).hasMessageContaining("required");

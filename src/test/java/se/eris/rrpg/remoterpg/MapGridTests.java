@@ -3,7 +3,7 @@ package se.eris.rrpg.remoterpg;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.DefaultVisionCommand;
@@ -23,7 +23,7 @@ import se.eris.rrpg.remoterpg.ws.PlayerFilter;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static se.eris.rrpg.remoterpg.Refusals.refused;
 import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /** The grid over a map can be switched off by the GM, per map. */
@@ -86,8 +86,8 @@ class MapGridTests {
 
     @Test
     void onlyTheGmMayChangeIt() {
-        assertThatThrownBy(() -> maps.setGridVisible(player, sessionId, town, new GridCommand(false)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        refused(() -> maps.setGridVisible(player, sessionId, town, new GridCommand(false)),
+                HttpStatus.FORBIDDEN, "Only the game master");
     }
 
     @Test
@@ -110,11 +110,11 @@ class MapGridTests {
 
     @Test
     void onlyTheGmMayChangeTheGridColorAndItMustBeAHexColor() {
-        assertThatThrownBy(() -> maps.setGridColor(player, sessionId, town, new GridColorCommand("#000000")))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        refused(() -> maps.setGridColor(player, sessionId, town, new GridColorCommand("#000000")),
+                HttpStatus.FORBIDDEN, "Only the game master");
         for (String bad : new String[]{null, "", "red", "#fff", "#12345g", "#ff000080", "javascript:1"}) {
-            assertThatThrownBy(() -> maps.setGridColor(gm, sessionId, town, new GridColorCommand(bad)))
-                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+            refused(() -> maps.setGridColor(gm, sessionId, town, new GridColorCommand(bad)),
+                    HttpStatus.BAD_REQUEST, "hex value");
         }
         assertThat(map(gm, town).gridColor()).isEqualTo("#ffffff");
     }
@@ -130,11 +130,11 @@ class MapGridTests {
         assertThat(map(player, town).backgroundColor()).isEqualTo("#3a5f0b");
         assertThat(map(gm, dungeon).backgroundColor()).isEqualTo("#2b2d36");
 
-        assertThatThrownBy(() -> maps.setBackgroundColor(player, sessionId, town, new BackgroundColorCommand("#000000")))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        refused(() -> maps.setBackgroundColor(player, sessionId, town, new BackgroundColorCommand("#000000")),
+                HttpStatus.FORBIDDEN, "Only the game master");
         for (String bad : new String[]{null, "red", "#fff", "#ff000080"}) {
-            assertThatThrownBy(() -> maps.setBackgroundColor(gm, sessionId, town, new BackgroundColorCommand(bad)))
-                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+            refused(() -> maps.setBackgroundColor(gm, sessionId, town, new BackgroundColorCommand(bad)),
+                    HttpStatus.BAD_REQUEST, "hex value");
         }
         assertThat(map(gm, town).backgroundColor()).isEqualTo("#3a5f0b");
     }
@@ -150,14 +150,13 @@ class MapGridTests {
         assertThat(map(player, town).defaultVisionRadius()).isEqualTo(2);
         assertThat(map(gm, dungeon).defaultVisionRadius()).isEqualTo(6);
 
-        assertThatThrownBy(() -> maps.setDefaultVision(player, sessionId, town, new DefaultVisionCommand(4)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        refused(() -> maps.setDefaultVision(player, sessionId, town, new DefaultVisionCommand(4)),
+                HttpStatus.FORBIDDEN, "Only the game master");
         for (int bad : new int[]{0, -1, 31}) {
-            assertThatThrownBy(() -> maps.setDefaultVision(gm, sessionId, town, new DefaultVisionCommand(bad)))
-                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+            refused(() -> maps.setDefaultVision(gm, sessionId, town, new DefaultVisionCommand(bad)),
+                    HttpStatus.BAD_REQUEST, "between 1 and 30 squares");
         }
-        assertThatThrownBy(() -> maps.setDefaultVision(gm, sessionId, town, null))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+        refused(() -> maps.setDefaultVision(gm, sessionId, town, null), HttpStatus.BAD_REQUEST, "Vision is required");
         assertThat(map(gm, town).defaultVisionRadius()).isEqualTo(2);
     }
 
@@ -175,14 +174,13 @@ class MapGridTests {
 
     @Test
     void onlyTheGmMayChangeTheGridOpacityAndItIsLimited() {
-        assertThatThrownBy(() -> maps.setGridOpacity(player, sessionId, town, new GridOpacityCommand(0.8)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        refused(() -> maps.setGridOpacity(player, sessionId, town, new GridOpacityCommand(0.8)),
+                HttpStatus.FORBIDDEN, "Only the game master");
         for (double bad : new double[]{0, 0.04, 1.01, -1, Double.NaN, Double.POSITIVE_INFINITY}) {
-            assertThatThrownBy(() -> maps.setGridOpacity(gm, sessionId, town, new GridOpacityCommand(bad)))
-                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+            refused(() -> maps.setGridOpacity(gm, sessionId, town, new GridOpacityCommand(bad)),
+                    HttpStatus.BAD_REQUEST, "grid opacity");
         }
-        assertThatThrownBy(() -> maps.setGridOpacity(gm, sessionId, town, null))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+        refused(() -> maps.setGridOpacity(gm, sessionId, town, null), HttpStatus.BAD_REQUEST, "grid opacity");
         maps.setGridOpacity(gm, sessionId, town, new GridOpacityCommand(0.05));
         assertThat(map(gm, town).gridOpacity()).isEqualTo(0.05);
         maps.setGridOpacity(gm, sessionId, town, new GridOpacityCommand(1));

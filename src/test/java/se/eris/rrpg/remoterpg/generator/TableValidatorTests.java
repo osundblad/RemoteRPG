@@ -3,6 +3,8 @@ package se.eris.rrpg.remoterpg.generator;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import tools.jackson.databind.json.JsonMapper;
@@ -11,8 +13,10 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.params.provider.Arguments.argumentSet;
 
 class TableValidatorTests {
 
@@ -334,6 +338,106 @@ class TableValidatorTests {
 
             assertThat(table.withTableNames().name()).isEqualTo("a_t");
             assertThat(table.withTableNames().subTables()).containsExactly((TableJson) null);
+        }
+    }
+
+    /**
+     * Each check of a table, its rows' limits, ranges, fallbacks, expressions and sub-tables, with the errors and
+     * warnings it gives, and the values at its limits that give none. The tables are written in JSON with ' for ".
+     */
+    @Nested
+    class Checks {
+
+        private static final JsonMapper JSON = JsonMapper.builder().build();
+        private static final String FALLBACK_DOES_NOTHING =
+                "t, row 2: a fallback row is never drawn, so its weight, weight mods and limits do nothing";
+        private static final String MODIFIERS = "is not =N, *N, *N/M, /N, +N, -N or X";
+
+        private static Arguments table(String name, String json, List<String> errors, List<String> warnings) {
+            return argumentSet(name, json, errors, warnings);
+        }
+
+        /** A weight table "t" with a row "x" and this row. */
+        private static String withRow(String row) {
+            return "{'name': 't', 'entries': [{'result': 'x'}, " + row + "]}";
+        }
+
+        /** A range table "r" with these rows. */
+        private static String range(String... rows) {
+            return "{'name': 'r', 'type': 'range', 'entries': [" + String.join(", ", rows) + "]}";
+        }
+
+        static Stream<Arguments> checks() {
+            List<String> none = List.of();
+            return Stream.of(
+                    table("a table without a name", "{'entries': [{'result': 'x'}]}", List.of(
+                            "The table: a table name may only have letters, digits and _ (underscore will show as"
+                                    + " space)"), none),
+                    table("a sub-table without a name",
+                            "{'name': 't', 'entries': [{'result': 'x'}], 'subTables': [{'entries': "
+                                    + "[{'result': 'y'}]}]}",
+                            List.of("t > null: a table name may only have letters, digits and _ (underscore will show"
+                                    + " as space)"), none),
+                    table("two sub-tables of one name", "{'name': 't', 'entries': [{'result': '$[s]'}], 'subTables': "
+                                    + "[{'name': 's', 'entries': [{'result': 'y'}]}, {'name': 's', 'entries': "
+                                    + "[{'result': 'z'}]}]}",
+                            List.of("t: two sub-tables are called s"), none),
+                    table("a blank value of a weight table is none",
+                            "{'name': 't', 'value': ' ', 'entries': [{'result': 'x'}]}", none, none),
+                    table("a weight and limit of 0", withRow("{'result': 'y', 'weight': 0, 'limit': 0}"), none, none),
+                    table("a weight of -1", withRow("{'result': 'y', 'weight': -1}"),
+                            List.of("t, row 2: the weight cannot be negative"), none),
+                    table("a limit of -1", withRow("{'result': 'y', 'limit': -1}"),
+                            List.of("t, row 2: the limit cannot be negative"), none),
+                    table("shared limits of 0 and more", withRow("{'result': 'y', 'limits': {'a': 0, 'g:b': 2}}"),
+                            none, none),
+                    table("a shared limit without a name", withRow("{'result': 'y', 'limits': {' ': 1}}"),
+                            List.of("t, row 2: limit   needs a name and a number of at least 0"), none),
+                    table("a shared limit without a number", withRow("{'result': 'y', 'limits': {'a': null}}"),
+                            List.of("t, row 2: limit a needs a name and a number of at least 0"), none),
+                    table("a shared limit of -1", withRow("{'result': 'y', 'limits': {'a': -1}}"),
+                            List.of("t, row 2: limit a needs a name and a number of at least 0"), none),
+                    table("a weight modifier of nothing", withRow("{'result': 'y', 'weightMods': {'race:elf': null}}"),
+                            List.of("t, row 2: weight modifier race:elf: null " + MODIFIERS), none),
+                    table("a blank expression", withRow("{'result': '$1', 'expressions': [' ']}"),
+                            List.of("t, row 2: an expression is empty"), none),
+                    table("a result's $0", withRow("{'result': '$0 gp', 'expressions': ['d(6)']}"), none,
+                            List.of("t, row 2: there is no expression 0 for $0")),
+                    table("a form's count of $0", withRow("{'result': 'y', 'forms': {'orc.yaml': '$0'}}"), none,
+                            List.of("t, row 2: the number of the form orc.yaml: there is no expression 0 for $0")),
+                    table("ranges at their ends", range("{'range': '*-0', 'result': 'a'}",
+                            "{'range': '1-4', 'result': 'b'}", "{'range': '5-*', 'result': 'c'}"), none, none),
+                    table("a row without a range", range("{'result': 'a'}"),
+                            List.of("r, row 1: the range (none) is not like 1-4, 5-*, *-0 or *"), none),
+                    table("a row with a blank range", range("{'range': ' ', 'result': 'a'}"),
+                            List.of("r, row 1: the range (none) is not like 1-4, 5-*, *-0 or *"), none),
+                    table("a range without its end", range("{'range': '1-', 'result': 'a'}"),
+                            List.of("r, row 1: the range 1- is not like 1-4, 5-*, *-0 or *"), none),
+                    table("two rows of the rest",
+                            range("{'range': '*', 'result': 'a'}", "{'range': ' * ', 'result': 'b'}"),
+                            List.of("r, row 2: only one row can have the range *"), none),
+                    table("overlapping ranges", range("{'range': '1-4', 'result': 'a'}",
+                                    "{'range': ' 3-6 ', 'result': 'b'}"),
+                            List.of("r, row 2: the range 3-6 overlaps another row"), none),
+                    table("a fallback row with no weight mods or limits",
+                            withRow("{'result': 'y', 'fallback': true, 'weightMods': {}, 'limits': {}}"), none, none),
+                    table("a fallback row's weight mods",
+                            withRow("{'result': 'y', 'fallback': true, 'weightMods': {'race:elf': 'X'}}"), none,
+                            List.of(FALLBACK_DOES_NOTHING)),
+                    table("a fallback row's limit", withRow("{'result': 'y', 'fallback': true, 'limit': 1}"), none,
+                            List.of(FALLBACK_DOES_NOTHING)),
+                    table("a fallback row's shared limits",
+                            withRow("{'result': 'y', 'fallback': true, 'limits': {'a': 1}}"), none,
+                            List.of(FALLBACK_DOES_NOTHING)));
+        }
+
+        @ParameterizedTest
+        @MethodSource
+        void checks(String json, List<String> errors, List<String> warnings) {
+            TableValidator.Result checked = validate(JSON.readValue(json.replace('\'', '"'), TableJson.class));
+
+            assertThat(checked.errors()).containsExactlyElementsOf(errors);
+            assertThat(checked.warnings()).containsExactlyElementsOf(warnings);
         }
     }
 }

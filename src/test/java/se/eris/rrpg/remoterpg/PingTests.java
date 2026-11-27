@@ -3,7 +3,7 @@ package se.eris.rrpg.remoterpg;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.EventType;
@@ -19,7 +19,8 @@ import se.eris.rrpg.remoterpg.ws.PlayerFilter;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static se.eris.rrpg.remoterpg.Refusals.refused;
+
 
 /** Pointing at the map: anyone may ping a map they can see; only the GM pulls everybody's view along. */
 @ApplicationTest
@@ -78,13 +79,13 @@ class PingTests {
 
         BoardEvent gmPing = drawingCommands.ping(gm, sessionId, cellar, new PingCommand(5, 5, null));
         assertThat(filter.forPlayers(gmPing)).isNull();
-        assertThatThrownBy(() -> drawingCommands.ping(player, sessionId, cellar, new PingCommand(5, 5, null)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
+        refused(() -> drawingCommands.ping(player, sessionId, cellar, new PingCommand(5, 5, null)),
+                HttpStatus.NOT_FOUND, "Map not found");
     }
 
     @Test
     void rejectsPingsOffTheBoard() {
-        assertThatThrownBy(() -> drawingCommands.ping(gm, sessionId, mapId, new PingCommand(Double.NaN, 0, null)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+        refused(() -> drawingCommands.ping(gm, sessionId, mapId, new PingCommand(Double.NaN, 0, null)),
+                HttpStatus.BAD_REQUEST, "Coordinate out of range");
     }
 }

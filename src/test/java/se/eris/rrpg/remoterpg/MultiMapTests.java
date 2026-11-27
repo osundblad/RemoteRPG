@@ -3,7 +3,7 @@ package se.eris.rrpg.remoterpg;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.WallKind;
@@ -39,8 +39,8 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static se.eris.rrpg.remoterpg.Refusals.refused;
 import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /** A campaign has several maps; the GM decides which ones the players know about. */
@@ -111,16 +111,15 @@ class MultiMapTests {
 
     @Test
     void onlyTheGmManagesMaps() {
-        assertThatThrownBy(() -> maps.addMap(player, sessionId, new AddMapCommand("Mine")))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
-        assertThatThrownBy(() -> maps.setRevealed(player, sessionId, dungeon, new RevealMapCommand(true)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
-        assertThatThrownBy(() -> maps.renameMap(player, sessionId, town, new RenameMapCommand("Hacked")))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
-        assertThatThrownBy(() -> maps.removeMap(player, sessionId, town))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
-        assertThatThrownBy(() -> maps.updateFogSettings(player, sessionId, town, new FogSettings(true, true)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        refused(() -> maps.addMap(player, sessionId, new AddMapCommand("Mine")),
+                HttpStatus.FORBIDDEN, "Only the game master");
+        refused(() -> maps.setRevealed(player, sessionId, dungeon, new RevealMapCommand(true)),
+                HttpStatus.FORBIDDEN, "Only the game master");
+        refused(() -> maps.renameMap(player, sessionId, town, new RenameMapCommand("Hacked")),
+                HttpStatus.FORBIDDEN, "Only the game master");
+        refused(() -> maps.removeMap(player, sessionId, town), HttpStatus.FORBIDDEN, "Only the game master");
+        refused(() -> maps.updateFogSettings(player, sessionId, town, new FogSettings(true, true)),
+                HttpStatus.FORBIDDEN, "Only the game master");
     }
 
     @Test
@@ -145,18 +144,17 @@ class MultiMapTests {
         boardSettings.updateSettings(gm, sessionId, Dtos.settings(true, true, true));
 
         // Indistinguishable from a map that does not exist.
-        assertThatThrownBy(() -> tokenCommands.moveToken(player, sessionId, dungeon, Dtos.moveToken(rat, 1, 1, true)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
-        assertThatThrownBy(() -> tokenCommands.addToken(player, sessionId, dungeon,
-                Dtos.addToken(TokenType.PC, "Sneak", null, 1, 1, "#000000", null, null)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
-        assertThatThrownBy(() -> drawingCommands.addStroke(player, sessionId, dungeon,
-                Dtos.addStroke("#000000", 3, List.of(0.0, 0.0, 1.0, 1.0))))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
-        assertThatThrownBy(() -> drawingCommands.clearPlayerStrokes(player, sessionId, dungeon, null))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
-        assertThatThrownBy(() -> tokenCommands.moveToken(player, sessionId, UUID.randomUUID(), Dtos.moveToken(rat, 1, 1, true)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
+        refused(() -> tokenCommands.moveToken(player, sessionId, dungeon, Dtos.moveToken(rat, 1, 1, true)),
+                HttpStatus.NOT_FOUND, "Map not found");
+        refused(() -> tokenCommands.addToken(player, sessionId, dungeon,
+                Dtos.addToken(TokenType.PC, "Sneak", null, 1, 1, "#000000", null, null)),
+                HttpStatus.NOT_FOUND, "Map not found");
+        refused(() -> drawingCommands.addStroke(player, sessionId, dungeon,
+                Dtos.addStroke("#000000", 3, List.of(0.0, 0.0, 1.0, 1.0))), HttpStatus.NOT_FOUND, "Map not found");
+        refused(() -> drawingCommands.clearPlayerStrokes(player, sessionId, dungeon, null),
+                HttpStatus.NOT_FOUND, "Map not found");
+        refused(() -> tokenCommands.moveToken(player, sessionId, UUID.randomUUID(), Dtos.moveToken(rat, 1, 1, true)),
+                HttpStatus.NOT_FOUND, "Map not found");
 
         reveal(dungeon, true);
         assertThat(drawingCommands.addStroke(player, sessionId, dungeon,
@@ -193,12 +191,11 @@ class MultiMapTests {
         reveal(dungeon, true);
         assertThat(map(player, dungeon).tokens()).extracting(TokenDto::characterId).containsOnlyNulls();
 
-        assertThatThrownBy(() -> tokenCommands.copyTokens(player, sessionId, dungeon,
-                Dtos.copyTokens(List.of(hireling), 0, 0)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
-        assertThatThrownBy(() -> tokenCommands.copyTokens(gm, sessionId, dungeon,
-                Dtos.copyTokens(java.util.Arrays.asList(aria, null), 0, 0)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+        refused(() -> tokenCommands.copyTokens(player, sessionId, dungeon,
+                Dtos.copyTokens(List.of(hireling), 0, 0)), HttpStatus.FORBIDDEN, "Only the game master");
+        refused(() -> tokenCommands.copyTokens(gm, sessionId, dungeon,
+                Dtos.copyTokens(java.util.Arrays.asList(aria, null), 0, 0)),
+                HttpStatus.BAD_REQUEST, "Token id is required");
     }
 
     @Test
@@ -213,9 +210,8 @@ class MultiMapTests {
 
         assertThat(copied).extracting(e -> e.token().label(), e -> e.token().x(), e -> e.token().y())
                 .containsExactly(tuple("Aria", 35.0, 35.0), tuple("Rat", 35.0, 1365.0));
-        assertThatThrownBy(() -> tokenCommands.copyTokens(gm, sessionId, town, new CopyTokensCommand(List.of(aria), 0, 0,
-                List.of())))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+        refused(() -> tokenCommands.copyTokens(gm, sessionId, town, new CopyTokensCommand(List.of(aria), 0, 0,
+                List.of())), HttpStatus.BAD_REQUEST, "A position is needed for every token");
     }
 
     @Test
@@ -234,8 +230,8 @@ class MultiMapTests {
         assertThat(map(gm, dungeon).strokes()).hasSize(1);
 
         // A token cannot be moved through the wrong map.
-        assertThatThrownBy(() -> tokenCommands.moveToken(gm, sessionId, dungeon, Dtos.moveToken(pc, 1, 1, true)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
+        refused(() -> tokenCommands.moveToken(gm, sessionId, dungeon, Dtos.moveToken(pc, 1, 1, true)),
+                HttpStatus.NOT_FOUND, "Token not found");
 
         // Clearing drawings only affects one map.
         drawingCommands.clearStrokes(gm, sessionId, town, null);
@@ -316,15 +312,15 @@ class MultiMapTests {
 
     @Test
     void theMapOrderMustListEveryMapAndOnlyTheGmChangesIt() {
-        assertThatThrownBy(() -> maps.reorderMaps(player, sessionId, new ReorderMapsCommand(List.of(dungeon, town))))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
-        assertThatThrownBy(() -> maps.reorderMaps(gm, sessionId, new ReorderMapsCommand(List.of(dungeon))))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("out of date");
-        assertThatThrownBy(() -> maps.reorderMaps(gm, sessionId,
-                new ReorderMapsCommand(List.of(dungeon, town, UUID.randomUUID()))))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("out of date");
-        assertThatThrownBy(() -> maps.reorderMaps(gm, sessionId, new ReorderMapsCommand(List.of(dungeon, dungeon))))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("out of date");
+        refused(() -> maps.reorderMaps(player, sessionId, new ReorderMapsCommand(List.of(dungeon, town))),
+                HttpStatus.FORBIDDEN, "Only the game master");
+        refused(() -> maps.reorderMaps(gm, sessionId, new ReorderMapsCommand(List.of(dungeon))),
+                HttpStatus.BAD_REQUEST, "out of date");
+        refused(() -> maps.reorderMaps(gm, sessionId,
+                new ReorderMapsCommand(List.of(dungeon, town, UUID.randomUUID()))),
+                HttpStatus.BAD_REQUEST, "out of date");
+        refused(() -> maps.reorderMaps(gm, sessionId, new ReorderMapsCommand(List.of(dungeon, dungeon))),
+                HttpStatus.BAD_REQUEST, "out of date");
         assertThat(mapsSeenBy(gm)).containsExactly(town, dungeon);
     }
 
@@ -333,8 +329,7 @@ class MultiMapTests {
         UUID image = TestImages.storeBackground(images, gm, sessionId);
         maps.setImage(gm, sessionId, dungeon, image, 1000, 800);
 
-        assertThatThrownBy(() -> images.get(player, sessionId, image))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
+        refused(() -> images.get(player, sessionId, image), HttpStatus.NOT_FOUND, "Image not found");
         assertThat(images.get(gm, sessionId, image)).isNotNull();
 
         reveal(dungeon, true);
@@ -348,9 +343,8 @@ class MultiMapTests {
         // Unicode's spaces too, as a campaign's name is
         assertThat(maps.renameMap(gm, sessionId, dungeon, new RenameMapCommand("\u2003Crypt\u3000")).map().name())
                 .isEqualTo("Crypt");
-        assertThatThrownBy(() -> maps.renameMap(gm, sessionId, dungeon, new RenameMapCommand(" ")))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400")
-                .hasMessageContaining("Map name must be 1-50 characters");
+        refused(() -> maps.renameMap(gm, sessionId, dungeon, new RenameMapCommand(" ")),
+                HttpStatus.BAD_REQUEST, "Map name must be 1-50 characters");
 
         tokenCommands.addToken(gm, sessionId, dungeon, Dtos.addToken(TokenType.NPC, "Rat", null, 10, 10, "#00ff00", null, null));
         BoardEvent removed = maps.removeMap(gm, sessionId, dungeon);
@@ -358,11 +352,10 @@ class MultiMapTests {
         // The dungeon was hidden: the players do not learn that it was there
         assertThat(filter.forPlayers(removed)).isNull();
         assertThat(mapsSeenBy(gm)).containsExactly(town);
-        assertThatThrownBy(() -> tokenCommands.moveToken(gm, sessionId, dungeon, Dtos.moveToken(UUID.randomUUID(), 1, 1, true)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
+        refused(() -> tokenCommands.moveToken(gm, sessionId, dungeon, Dtos.moveToken(UUID.randomUUID(), 1, 1, true)),
+                HttpStatus.NOT_FOUND, "Map not found");
 
-        assertThatThrownBy(() -> maps.removeMap(gm, sessionId, town))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+        refused(() -> maps.removeMap(gm, sessionId, town), HttpStatus.BAD_REQUEST, "A campaign needs at least one map");
     }
 
     @Test
@@ -371,8 +364,8 @@ class MultiMapTests {
             maps.addMap(gm, sessionId, new AddMapCommand(""));
         }
         assertThat(mapsSeenBy(gm)).hasSize(20);
-        assertThatThrownBy(() -> maps.addMap(gm, sessionId, new AddMapCommand("One too many")))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+        refused(() -> maps.addMap(gm, sessionId, new AddMapCommand("One too many")),
+                HttpStatus.BAD_REQUEST, "A campaign can have at most 20 maps");
     }
 
     @Test
@@ -380,13 +373,11 @@ class MultiMapTests {
         SessionInfo other = sessions.create(new CreateSessionRequest("Other", "Mallory"), null);
         var mallory = new ParticipantPrincipal(other.participantId(), other.sessionId(), Role.GM);
 
-        assertThatThrownBy(() -> maps.removeMap(mallory, other.sessionId(), town))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
-        assertThatThrownBy(() -> maps.removeMap(mallory, sessionId, town))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
-        assertThatThrownBy(() -> tokenCommands.addToken(mallory, other.sessionId(), town,
-                Dtos.addToken(TokenType.NPC, "X", null, 1, 1, "#000000", null, null)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
+        refused(() -> maps.removeMap(mallory, other.sessionId(), town), HttpStatus.NOT_FOUND, "Map not found");
+        refused(() -> maps.removeMap(mallory, sessionId, town), HttpStatus.FORBIDDEN, "Not a participant");
+        refused(() -> tokenCommands.addToken(mallory, other.sessionId(), town,
+                Dtos.addToken(TokenType.NPC, "X", null, 1, 1, "#000000", null, null)),
+                HttpStatus.NOT_FOUND, "Map not found");
     }
 
     @Test

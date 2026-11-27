@@ -3,7 +3,7 @@ package se.eris.rrpg.remoterpg;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 import se.eris.rrpg.remoterpg.domain.AppUser;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
@@ -20,8 +20,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static se.eris.rrpg.remoterpg.Refusals.refused;
 
 /** Campaigns and their members who sign in with Google (see AccessControl.md), next to guests. */
 @ApplicationTest
@@ -118,10 +118,10 @@ class CampaignMembershipTests {
         ParticipantPrincipal own = members.ownParticipant(olle, campaign.participantId());
         assertThat(own.participantId()).isEqualTo(campaign.participantId());
         assertThat(own.isGm()).isTrue();
-        assertThatThrownBy(() -> members.ownParticipant(alice, campaign.participantId()))
-                .isInstanceOf(ResponseStatusException.class);
-        assertThatThrownBy(() -> members.ownParticipant(null, campaign.participantId()))
-                .isInstanceOf(ResponseStatusException.class);
+        refused(() -> members.ownParticipant(alice, campaign.participantId()),
+                HttpStatus.NOT_FOUND, "Not your campaign");
+        refused(() -> members.ownParticipant(null, campaign.participantId()),
+                HttpStatus.NOT_FOUND, "Not your campaign");
     }
 
     /** A campaign someone imports gets a game master named as in their campaign login, else as their user. */

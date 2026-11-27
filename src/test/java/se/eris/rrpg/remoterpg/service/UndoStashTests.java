@@ -1,7 +1,7 @@
 package se.eris.rrpg.remoterpg.service;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 import se.eris.rrpg.remoterpg.domain.MapFloor;
 import se.eris.rrpg.remoterpg.domain.Stroke;
 
@@ -15,6 +15,8 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static se.eris.rrpg.remoterpg.Refusals.refused;
+
 
 /** The undo stash keeps deletions a while, for their deleter only, and a campaign's newest few. */
 class UndoStashTests {
@@ -93,10 +95,10 @@ class UndoStashTests {
         UndoStash.Deleted first = stash.entry(undoId, session, map, gm);
 
         assertThat(stash.entry(undoId, session, map, gm)).isSameAs(first);
-        assertThatThrownBy(() -> stash.entry(undoId, session, map, UUID.randomUUID()))
-                .isInstanceOf(ResponseStatusException.class);
-        assertThatThrownBy(() -> stash.entry(undoId, session, UUID.randomUUID(), gm))
-                .isInstanceOf(ResponseStatusException.class);
+        refused(() -> stash.entry(undoId, session, map, UUID.randomUUID()),
+                HttpStatus.BAD_REQUEST, "That undo id is in use");
+        refused(() -> stash.entry(undoId, session, UUID.randomUUID(), gm),
+                HttpStatus.BAD_REQUEST, "That undo id is in use");
     }
 
     @Test
@@ -108,8 +110,7 @@ class UndoStashTests {
 
         clock.now = clock.now.plus(Duration.ofMinutes(31));
 
-        assertThatThrownBy(() -> take(stash, undoId, session, gm))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Too late to undo");
+        refused(() -> take(stash, undoId, session, gm), HttpStatus.NOT_FOUND, "Too late to undo");
     }
 
     @Test
@@ -126,7 +127,7 @@ class UndoStashTests {
         }
         stash.entry(otherCampaigns, UUID.randomUUID(), map, gm);
 
-        assertThatThrownBy(() -> take(stash, oldest, session, gm)).isInstanceOf(ResponseStatusException.class);
+        refused(() -> take(stash, oldest, session, gm), HttpStatus.NOT_FOUND, "Too late to undo");
         assertThat(take(stash, middle, session, gm)).isNotNull();
         assertThat(take(stash, newest, session, gm)).isNotNull();
     }
@@ -137,10 +138,10 @@ class UndoStashTests {
         UUID undoId = UUID.randomUUID();
         stash.entry(undoId, session, map, gm);
 
-        assertThatThrownBy(() -> take(stash, undoId, session, UUID.randomUUID()))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Only the one who deleted it");
+        refused(() -> take(stash, undoId, session, UUID.randomUUID()),
+                HttpStatus.FORBIDDEN, "Only the one who deleted it");
         assertThat(take(stash, undoId, session, gm)).isNotNull();
-        assertThatThrownBy(() -> take(stash, undoId, session, gm)).isInstanceOf(ResponseStatusException.class);
+        refused(() -> take(stash, undoId, session, gm), HttpStatus.NOT_FOUND, "Too late to undo");
     }
 
     @Test

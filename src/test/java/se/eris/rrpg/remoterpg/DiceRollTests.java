@@ -3,7 +3,7 @@ package se.eris.rrpg.remoterpg;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
@@ -27,8 +27,8 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static se.eris.rrpg.remoterpg.Refusals.refused;
 import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /** Rolling dice: everybody sees a roll, except a hidden one, which only the GM and the roller see. */
@@ -115,11 +115,11 @@ class DiceRollTests {
         assertThat(roll.label()).isEqualTo("Hit location of Orc");
         assertThat(rollsSeenBy(bob)).containsExactly(id);
         assertThat(dice.roll(alice, sessionId, ordinary("d6", false)).label()).isNull();
-        assertThatThrownBy(() -> dice.roll(bob, sessionId, new RollCommand("d20", false, null, false, null, id, null)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("already a roll with that id");
-        assertThatThrownBy(() -> dice.roll(bob, sessionId,
-                new RollCommand("d20", false, null, false, null, null, "x".repeat(81))))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("at most 80 characters");
+        refused(() -> dice.roll(bob, sessionId, new RollCommand("d20", false, null, false, null, id, null)),
+                HttpStatus.BAD_REQUEST, "already a roll with that id");
+        refused(() -> dice.roll(bob, sessionId,
+                new RollCommand("d20", false, null, false, null, null, "x".repeat(81))),
+                HttpStatus.BAD_REQUEST, "at most 80 characters");
         assertThat(dice.roll(bob, sessionId, new RollCommand("d20", false, null, false, null, null, "  ")).label())
                 .isNull();
     }
@@ -193,14 +193,13 @@ class DiceRollTests {
     @Test
     void onlyTheGmRollsForAllPcsAndOnlyWhereThereArePcs() {
         UUID mapId = board(snapshots, gm, sessionId).maps().getFirst().id();
-        assertThatThrownBy(() -> dice.roll(gm, sessionId, forEachPc("d20", false, mapId)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("no PCs");
-        assertThatThrownBy(() -> dice.roll(gm, sessionId, forEachPc("d20", false, UUID.randomUUID())))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Choose a map");
+        refused(() -> dice.roll(gm, sessionId, forEachPc("d20", false, mapId)), HttpStatus.BAD_REQUEST, "no PCs");
+        refused(() -> dice.roll(gm, sessionId, forEachPc("d20", false, UUID.randomUUID())),
+                HttpStatus.BAD_REQUEST, "Choose a map");
 
         token(mapId, TokenType.PC, "Ada");
-        assertThatThrownBy(() -> dice.roll(alice, sessionId, forEachPc("d20", false, mapId)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        refused(() -> dice.roll(alice, sessionId, forEachPc("d20", false, mapId)),
+                HttpStatus.FORBIDDEN, "Only the game master");
         assertThat(rollsSeenBy(gm)).isEmpty();
     }
 
@@ -211,18 +210,15 @@ class DiceRollTests {
 
     @Test
     void diceThatCannotBeReadAreRefused() {
-        assertThatThrownBy(() -> dice.roll(alice, sessionId, ordinary("2d6*2", false)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Unexpected '*'");
-        assertThatThrownBy(() -> dice.roll(alice, sessionId, ordinary(null, false)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Enter dice");
+        refused(() -> dice.roll(alice, sessionId, ordinary("2d6*2", false)), HttpStatus.BAD_REQUEST, "Unexpected '*'");
+        refused(() -> dice.roll(alice, sessionId, ordinary(null, false)), HttpStatus.BAD_REQUEST, "Enter dice");
         assertThat(rollsSeenBy(gm)).isEmpty();
     }
 
     @Test
     void onlyParticipantsRoll() {
         ParticipantPrincipal stranger = new ParticipantPrincipal(UUID.randomUUID(), UUID.randomUUID(), Role.GM);
-        assertThatThrownBy(() -> dice.roll(stranger, sessionId, ordinary("d6", false)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        refused(() -> dice.roll(stranger, sessionId, ordinary("d6", false)), HttpStatus.FORBIDDEN, "Not a participant");
     }
 
     @Test

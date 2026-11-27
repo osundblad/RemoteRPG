@@ -3,10 +3,11 @@ package se.eris.rrpg.remoterpg.service;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static se.eris.rrpg.remoterpg.Refusals.refused;
+
 
 class DisplayNamesTests {
 
@@ -18,14 +19,14 @@ class DisplayNamesTests {
     @ParameterizedTest
     @ValueSource(strings = {"", "   "})
     void refusesAnEmptyName(String name) {
-        assertThatThrownBy(() -> DisplayNames.clean(name)).isInstanceOf(ResponseStatusException.class);
+        refused(() -> DisplayNames.clean(name), HttpStatus.BAD_REQUEST, "A name has 1-50 characters");
     }
 
     @Test
     void refusesALongName() {
         assertThat(DisplayNames.clean("x".repeat(DisplayNames.MAX_LENGTH))).hasSize(DisplayNames.MAX_LENGTH);
-        assertThatThrownBy(() -> DisplayNames.clean("x".repeat(DisplayNames.MAX_LENGTH + 1)))
-                .isInstanceOf(ResponseStatusException.class);
+        refused(() -> DisplayNames.clean("x".repeat(DisplayNames.MAX_LENGTH + 1)),
+                HttpStatus.BAD_REQUEST, "A name has 1-50 characters");
     }
 
     @ParameterizedTest
@@ -49,9 +50,7 @@ class DisplayNamesTests {
     @Test
     void keepsAdminNamesForAdmins() {
         assertThat(DisplayNames.checked(" Admin Olle ", true)).isEqualTo("Admin Olle");
-        assertThatThrownBy(() -> DisplayNames.checked("Admin Olle", false))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("only for admins");
+        refused(() -> DisplayNames.checked("Admin Olle", false), HttpStatus.BAD_REQUEST, "only for admins");
         assertThat(DisplayNames.checked("Olle", false)).isEqualTo("Olle");
     }
 }

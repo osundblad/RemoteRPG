@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg;
 
+import org.springframework.http.HttpStatus;
 import se.eris.rrpg.remoterpg.domain.DerivedValue;
 import se.eris.rrpg.remoterpg.domain.GearEffects;
 import se.eris.rrpg.remoterpg.dto.Dtos;
@@ -10,7 +11,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import se.eris.rrpg.remoterpg.domain.CharacterSheet;
 import org.junit.jupiter.api.Nested;
-import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.GearEffects.StatChange;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.StatModifierStyle;
@@ -62,6 +62,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static se.eris.rrpg.remoterpg.Refusals.refused;
 import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /** The campaign's stats, and the PC/NPC sheets: who sees them, uploads, current HP, and wounds on the tokens. */
@@ -183,12 +184,10 @@ class CharacterSheetTests {
         assertThat(change.owners()).containsExactly(player.participantId());
         assertThat(sheets.get(player, sessionId, hero).total().max()).isEqualTo(15);
 
-        assertThatThrownBy(() -> sheets.get(otherPlayer, sessionId, hero))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("PCs you control");
-        assertThatThrownBy(() -> sheets.get(player, sessionId, orc))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("PCs you control");
-        assertThatThrownBy(() -> sheets.replace(otherPlayer, sessionId, hero, orcSheet(4)))
-                .isInstanceOf(ResponseStatusException.class);
+        refused(() -> sheets.get(otherPlayer, sessionId, hero), HttpStatus.FORBIDDEN, "PCs you control");
+        refused(() -> sheets.get(player, sessionId, orc), HttpStatus.FORBIDDEN, "PCs you control");
+        refused(() -> sheets.replace(otherPlayer, sessionId, hero, orcSheet(4)),
+                HttpStatus.FORBIDDEN, "PCs you control");
     }
 
     @Test
@@ -203,7 +202,7 @@ class CharacterSheetTests {
         assertThat(sheets.visible(player, sessionId).getFirst()).isEqualTo(sheets.get(player, sessionId, hero));
         assertThat(sheets.visible(otherPlayer, sessionId)).isEmpty();
         ParticipantPrincipal stranger = new ParticipantPrincipal(UUID.randomUUID(), UUID.randomUUID(), Role.GM);
-        assertThatThrownBy(() -> sheets.visible(stranger, sessionId)).isInstanceOf(ResponseStatusException.class);
+        refused(() -> sheets.visible(stranger, sessionId), HttpStatus.FORBIDDEN, "Not a participant");
     }
 
     @Test
@@ -265,9 +264,8 @@ class CharacterSheetTests {
                 new CharacterSheetDto.LocationHp(locationId("Abdomen"), 5, 5),
                 new CharacterSheetDto.LocationHp(locationId("Chest"), 7, -2),
                 new CharacterSheetDto.LocationHp(locationId("Head"), 3, 3));
-        assertThatThrownBy(() -> sheets.setCurrentHp(gm, sessionId, orc,
-                new SetCurrentHpRequest(locationId("Head"), 4)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("from -999 to 3");
+        refused(() -> sheets.setCurrentHp(gm, sessionId, orc,
+                new SetCurrentHpRequest(locationId("Head"), 4)), HttpStatus.BAD_REQUEST, "from -999 to 3");
     }
 
     @Test
@@ -280,12 +278,12 @@ class CharacterSheetTests {
                 new SetStatModifierRequest(str, -4));
         assertThat(change.sheet().sheet().stats().getFirst()).isEqualTo(new CharacterSheetDto.StatValue(str, 13, -4));
         assertThat(change.playerSheet().sheet().stats().getFirst().modifier()).isEqualTo(-4);
-        assertThatThrownBy(() -> sheets.setStatModifier(player, sessionId, hero, new SetStatModifierRequest(str, -14)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("from 0 to 999");
-        assertThatThrownBy(() -> sheets.setStatModifier(player, sessionId, hero, new SetStatModifierRequest(agi, 1)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("no value for that stat");
-        assertThatThrownBy(() -> sheets.setStatModifier(otherPlayer, sessionId, hero,
-                new SetStatModifierRequest(str, 1))).isInstanceOf(ResponseStatusException.class);
+        refused(() -> sheets.setStatModifier(player, sessionId, hero, new SetStatModifierRequest(str, -14)),
+                HttpStatus.BAD_REQUEST, "from 0 to 999");
+        refused(() -> sheets.setStatModifier(player, sessionId, hero, new SetStatModifierRequest(agi, 1)),
+                HttpStatus.BAD_REQUEST, "no value for that stat");
+        refused(() -> sheets.setStatModifier(otherPlayer, sessionId, hero,
+                new SetStatModifierRequest(str, 1)), HttpStatus.FORBIDDEN, "PCs you control");
 
         CharacterSheetDto sheet = sheets.replace(gm, sessionId, hero, Dtos.sheetInput(map("STR", 3, "CON", 14), null,
                 null)).sheet().sheet();
@@ -328,11 +326,11 @@ class CharacterSheetTests {
         }
 
         @org.junit.jupiter.params.ParameterizedTest
-        @org.junit.jupiter.params.provider.ValueSource(strings = {"1ras", "my race", "STR", "str",
-                "abcdefghijklmnopqrstu"})
-        void aKeyIsAVariableNameThatNoStatHas(String key) {
-            assertThatThrownBy(() -> saveFields(new se.eris.rrpg.remoterpg.domain.SheetField(key, null, null)))
-                    .isInstanceOf(ResponseStatusException.class);
+        @org.junit.jupiter.params.provider.CsvSource({"1ras, is a letter", "my race, is a letter",
+                "STR, has the name of a stat", "str, has the name of a stat", "abcdefghijklmnopqrstu, is a letter"})
+        void aKeyIsAVariableNameThatNoStatHas(String key, String why) {
+            refused(() -> saveFields(new se.eris.rrpg.remoterpg.domain.SheetField(key, null, null)),
+                    HttpStatus.BAD_REQUEST, why);
         }
 
         @Test
@@ -636,13 +634,13 @@ class CharacterSheetTests {
                 "someone@else.com");
         assertThat(board(snapshots, gm, sessionId).tablesProjectIds()).containsExactly(project);
 
-        assertThatThrownBy(() -> campaignStats.update(gm, sessionId,
-                Dtos.updateCampaignStats(stats, null, List.of(bonus), null), owner))
-                .as("unlinked while a formula rolls on it").isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("no tables project");
-        assertThatThrownBy(() -> campaignStats.update(gm, sessionId, Dtos.updateCampaignStats(stats, null,
-                List.of(new DerivedValue("X", "stats", "$[missing]")), List.of(project)), owner))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("has no table missing");
+        // Unlinked while a formula rolls on it.
+        refused(() -> campaignStats.update(gm, sessionId,
+                Dtos.updateCampaignStats(stats, null, List.of(bonus), null), owner),
+                HttpStatus.BAD_REQUEST, "no tables project");
+        refused(() -> campaignStats.update(gm, sessionId, Dtos.updateCampaignStats(stats, null,
+                List.of(new DerivedValue("X", "stats", "$[missing]")), List.of(project)), owner),
+                HttpStatus.BAD_REQUEST, "has no table missing");
 
         generator.delete(gm, owner, project);
         assertThat(sheets.get(gm, sessionId, hero).values()).extracting(CharacterSheetDto.Value::error)
@@ -667,10 +665,10 @@ class CharacterSheetTests {
         List<DerivedValue> values = List.of(new DerivedValue("Both", "stats", "$[bonus value=1] + ' ' + $[extra value=1]"));
         sheets.replace(gm, sessionId, hero, orcSheet(5));
 
-        assertThatThrownBy(() -> campaignStats.update(gm, sessionId,
-                Dtos.updateCampaignStats(stats, null, values, List.of(rules)), owner))
-                .as("extra is only in the other project").isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("has no table extra");
+        // The table extra is only in the other project.
+        refused(() -> campaignStats.update(gm, sessionId,
+                Dtos.updateCampaignStats(stats, null, values, List.of(rules)), owner),
+                HttpStatus.BAD_REQUEST, "has no table extra");
         campaignStats.update(gm, sessionId, Dtos.updateCampaignStats(stats, null, values, List.of(house, rules)),
                 owner);
         assertThat(board(snapshots, gm, sessionId).tablesProjectIds()).containsExactly(house, rules);
@@ -684,9 +682,9 @@ class CharacterSheetTests {
                 .containsExactly("rules extra");
         assertThat(sheets.refreshForTables(house, _ -> { })).hasSize(1);
 
-        assertThatThrownBy(() -> campaignStats.update(gm, sessionId,
-                Dtos.updateCampaignStats(stats, null, values, List.of(rules, house, rules)), owner))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("listed once");
+        refused(() -> campaignStats.update(gm, sessionId,
+                Dtos.updateCampaignStats(stats, null, values, List.of(rules, house, rules)), owner),
+                HttpStatus.BAD_REQUEST, "listed once");
     }
 
     @Test
@@ -695,12 +693,12 @@ class CharacterSheetTests {
         UUID shared = generator.create(gm, "other@example.com", new GeneratorProjectRequest("Shared", "", true)).id();
         List<CampaignStatDto> stats = board(snapshots, gm, sessionId).stats();
 
-        assertThatThrownBy(() -> campaignStats.update(gm, sessionId,
-                Dtos.updateCampaignStats(stats, null, List.of(), List.of(mine)), "gm@example.com"))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("No such tables project");
-        assertThatThrownBy(() -> campaignStats.update(gm, sessionId,
-                Dtos.updateCampaignStats(stats, null, List.of(), List.of(UUID.randomUUID())), "gm@example.com"))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("No such tables project");
+        refused(() -> campaignStats.update(gm, sessionId,
+                Dtos.updateCampaignStats(stats, null, List.of(), List.of(mine)), "gm@example.com"),
+                HttpStatus.BAD_REQUEST, "No such tables project");
+        refused(() -> campaignStats.update(gm, sessionId,
+                Dtos.updateCampaignStats(stats, null, List.of(), List.of(UUID.randomUUID())), "gm@example.com"),
+                HttpStatus.BAD_REQUEST, "No such tables project");
         campaignStats.update(gm, sessionId, Dtos.updateCampaignStats(stats, null, List.of(), List.of(shared)),
                 "gm@example.com");
         assertThat(board(snapshots, gm, sessionId).tablesProjectIds()).containsExactly(shared);
@@ -712,16 +710,16 @@ class CharacterSheetTests {
     void badDerivedValuesAreRefused() {
         List<CampaignStatDto> stats = board(snapshots, gm, sessionId).stats();
 
-        assertThatThrownBy(() -> campaignStats.update(gm, sessionId, Dtos.updateCampaignStats(stats, null,
-                List.of(new DerivedValue("Bonus", "weapons", "$STY + 1")), null), null))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("there is no stat STY");
-        assertThatThrownBy(() -> campaignStats.update(gm, sessionId, Dtos.updateCampaignStats(
+        refused(() -> campaignStats.update(gm, sessionId, Dtos.updateCampaignStats(stats, null,
+                List.of(new DerivedValue("Bonus", "weapons", "$STY + 1")), null), null),
+                HttpStatus.BAD_REQUEST, "there is no stat STY");
+        // A stat removed in the same save.
+        refused(() -> campaignStats.update(gm, sessionId, Dtos.updateCampaignStats(
                 stats.subList(1, stats.size()), null, List.of(new DerivedValue("Bonus", "weapons", "$STR")), null),
-                null))
-                .as("a stat removed in the same save").isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("there is no stat STR");
-        assertThatThrownBy(() -> campaignStats.update(player, sessionId, Dtos.updateCampaignStats(stats, null,
-                List.of(new DerivedValue("Bonus", "weapons", "$STR")), null), null)).isInstanceOf(ResponseStatusException.class);
+                null), HttpStatus.BAD_REQUEST, "there is no stat STR");
+        refused(() -> campaignStats.update(player, sessionId, Dtos.updateCampaignStats(stats, null,
+                List.of(new DerivedValue("Bonus", "weapons", "$STR")), null), null),
+                HttpStatus.FORBIDDEN, "Only the game master");
         assertThat(board(snapshots, gm, sessionId).derivedValues()).isEmpty();
     }
 
@@ -734,14 +732,13 @@ class CharacterSheetTests {
         List<CampaignStatDto> renamed = new ArrayList<>(stats);
         renamed.set(0, new CampaignStatDto(str.id(), str.name(), "STY"));
 
-        assertThatThrownBy(() -> campaignStats.update(gm, sessionId, Dtos.updateCampaignStats(
-                stats.subList(1, stats.size()), null, null, null), null))
-                .as("removed").isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("there is no stat STR");
-        assertThatThrownBy(() -> campaignStats.update(gm, sessionId, Dtos.updateCampaignStats(renamed, null,
-                null, null), null))
-                .as("renamed").isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("there is no stat STR");
+        // STR removed.
+        refused(() -> campaignStats.update(gm, sessionId, Dtos.updateCampaignStats(
+                stats.subList(1, stats.size()), null, null, null), null),
+                HttpStatus.BAD_REQUEST, "there is no stat STR");
+        // STR renamed.
+        refused(() -> campaignStats.update(gm, sessionId, Dtos.updateCampaignStats(renamed, null,
+                null, null), null), HttpStatus.BAD_REQUEST, "there is no stat STR");
         assertThat(board(snapshots, gm, sessionId).stats()).isEqualTo(stats);
         assertThat(board(snapshots, gm, sessionId).derivedValues()).containsExactly(bonus);
     }
@@ -814,8 +811,8 @@ class CharacterSheetTests {
         assertThat(sheet.total()).isEqualTo(new CharacterSheetDto.Hp(15, 15)); // healed back, never above the max
         sheet = sheets.setCurrentHp(gm, sessionId, hero, new SetCurrentHpRequest(null, 7)).sheet().sheet();
         assertThat(sheet.locations()).contains(new CharacterSheetDto.LocationHp(head, 5, 5)); // only that way round
-        assertThatThrownBy(() -> sheets.setCurrentHp(otherPlayer, sessionId, hero, new SetCurrentHpRequest(head, 1)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        refused(() -> sheets.setCurrentHp(otherPlayer, sessionId, hero, new SetCurrentHpRequest(head, 1)),
+                HttpStatus.FORBIDDEN, "PCs you control");
     }
 
     @Test
@@ -953,10 +950,8 @@ class CharacterSheetTests {
                 .containsOnly(otherPlayer.participantId());
         assertThat(anyToken(hero).ownerParticipantId()).isEqualTo(otherPlayer.participantId());
         // The sheet is the new player's alone: the one who had it can no longer read or change it through the copy
-        assertThatThrownBy(() -> sheets.get(player, sessionId, hero))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("PCs you control");
-        assertThatThrownBy(() -> sheets.replace(player, sessionId, hero, orcSheet(3)))
-                .isInstanceOf(ResponseStatusException.class);
+        refused(() -> sheets.get(player, sessionId, hero), HttpStatus.FORBIDDEN, "PCs you control");
+        refused(() -> sheets.replace(player, sessionId, hero, orcSheet(3)), HttpStatus.FORBIDDEN, "PCs you control");
         assertThat(sheets.visible(player, sessionId)).isEmpty();
         CharacterSheets.Change change = sheets.replace(otherPlayer, sessionId, hero, orcSheet(3));
         assertThat(change.owners()).containsExactly(otherPlayer.participantId());
@@ -1017,12 +1012,11 @@ class CharacterSheetTests {
         assertThat(filter.forPlayers(event)).isEqualTo(event);
         assertThat(sheets.get(gm, sessionId, orc).stats())
                 .containsExactly(Dtos.sheetStatValue(stats.get(0).id(), 13));
-        assertThatThrownBy(() -> campaignStats.update(gm, sessionId, Dtos.updateCampaignStats(List.of(
+        refused(() -> campaignStats.update(gm, sessionId, Dtos.updateCampaignStats(List.of(
                 new CampaignStatDto(null, "Luck", "LCK"), new CampaignStatDto(null, "Lore", "lck")), null, null, null),
-                null))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("abbreviation");
-        assertThatThrownBy(() -> campaignStats.update(player, sessionId, Dtos.updateCampaignStats(edited, null, null, null), null))
-                .isInstanceOf(ResponseStatusException.class);
+                null), HttpStatus.BAD_REQUEST, "abbreviation");
+        refused(() -> campaignStats.update(player, sessionId, Dtos.updateCampaignStats(edited, null, null, null), null),
+                HttpStatus.FORBIDDEN, "Only the game master");
     }
 
     @Test
@@ -1104,19 +1098,19 @@ class CharacterSheetTests {
         assertThat(change.sheetFor(player).skills().getFirst().experience()).isEqualTo(5);
         assertThat(sheets.get(player, sessionId, hero).skills().getFirst().experience()).isEqualTo(5);
 
-        assertThatThrownBy(() -> sheets.setExperience(player, sessionId, hero, Dtos.setExperience("Dodge", -1)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("below 0");
-        assertThatThrownBy(() -> sheets.setExperience(player, sessionId, hero, Dtos.setExperience("Swim", 1)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("no skill Swim");
-        assertThatThrownBy(() -> sheets.setExperience(otherPlayer, sessionId, hero,
-                Dtos.setExperience("Dodge", 1))).isInstanceOf(ResponseStatusException.class);
+        refused(() -> sheets.setExperience(player, sessionId, hero, Dtos.setExperience("Dodge", -1)),
+                HttpStatus.BAD_REQUEST, "below 0");
+        refused(() -> sheets.setExperience(player, sessionId, hero, Dtos.setExperience("Swim", 1)),
+                HttpStatus.BAD_REQUEST, "no skill Swim");
+        refused(() -> sheets.setExperience(otherPlayer, sessionId, hero,
+                Dtos.setExperience("Dodge", 1)), HttpStatus.FORBIDDEN, "PCs you control");
 
         sheets.setExperience(player, sessionId, hero, new SetExperienceRequest("Dodge", null, 1));
         assertThat(sheets.get(player, sessionId, hero).skills().getLast().experience()).isEqualTo(3);
         sheets.setExperience(player, sessionId, hero, new SetExperienceRequest("Dodge", null, -5));
         assertThat(sheets.get(player, sessionId, hero).skills().getLast().experience()).isEqualTo(0);
-        assertThatThrownBy(() -> sheets.setExperience(player, sessionId, hero, new SetExperienceRequest("Dodge", 1, 1)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("either");
+        refused(() -> sheets.setExperience(player, sessionId, hero, new SetExperienceRequest("Dodge", 1, 1)),
+                HttpStatus.BAD_REQUEST, "either");
 
         sheets.replace(player, sessionId, hero, Dtos.sheetInput(map(), map("Broadsword", 75), null));
         assertThat(sheets.get(player, sessionId, hero).skills()).containsExactly(
@@ -1148,8 +1142,7 @@ class CharacterSheetTests {
         assertThat(sheets.get(gm, sessionId, hero).skills()).containsExactly(
                 new CharacterSheetDto.Skill("Dodge", 31, 5, 2));
 
-        assertThatThrownBy(() -> sheets.grantAllHeldExperience(player, sessionId))
-                .isInstanceOf(ResponseStatusException.class);
+        refused(() -> sheets.grantAllHeldExperience(player, sessionId), HttpStatus.FORBIDDEN, "Only the game master");
         assertThat(sheets.grantAllHeldExperience(gm, sessionId)).hasSize(1);
         assertThat(sheets.get(player, sessionId, hero).skills()).containsExactly(
                 Dtos.sheetSkill("Dodge", 31, 7));
@@ -1180,10 +1173,12 @@ class CharacterSheetTests {
         SheetInput longDescription = Dtos.sheetInput(Map.of(), Map.of(), new SheetInput.Hp(10, Map.of()), null, null,
                 null, "d".repeat(4001));
 
-        for (SheetInput tooLarge : List.of(tooManySkills, longName, manyWeapons, longDescription)) {
-            assertThatThrownBy(() -> sheets.replace(gm, sessionId, orc, tooLarge))
-                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
-        }
+        refused(() -> sheets.replace(gm, sessionId, orc, tooManySkills), HttpStatus.BAD_REQUEST, "at most 300 skills");
+        refused(() -> sheets.replace(gm, sessionId, orc, longName), HttpStatus.BAD_REQUEST, "at most 100 characters");
+        refused(() -> sheets.replace(gm, sessionId, orc, manyWeapons), HttpStatus.BAD_REQUEST,
+                "at most 300 pieces of gear");
+        refused(() -> sheets.replace(gm, sessionId, orc, longDescription), HttpStatus.BAD_REQUEST,
+                "at most 4000 characters");
         // A sheet of a sensible size still goes on
         sheets.replace(gm, sessionId, orc, orcSheet(5));
     }

@@ -3,7 +3,7 @@ package se.eris.rrpg.remoterpg;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 import se.eris.rrpg.remoterpg.domain.WallKind;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.Dtos;
@@ -19,8 +19,8 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static se.eris.rrpg.remoterpg.Refusals.refused;
 import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /** Shift+erase takes out only the stretch of a wall between the walls crossing it. */
@@ -104,8 +104,8 @@ class WallPieceEraseTests {
         UUID door = wall(0, 0, 70, 0, WallKind.DOOR);
         wall(35, -35, 35, 35, WallKind.WALL);
 
-        assertThatThrownBy(() -> wallCommands.eraseWallPiece(gm, sessionId, mapId, Dtos.eraseWallPiece(door, 10, 0)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("plain walls");
+        refused(() -> wallCommands.eraseWallPiece(gm, sessionId, mapId, Dtos.eraseWallPiece(door, 10, 0)),
+                HttpStatus.BAD_REQUEST, "plain walls");
         assertThat(walls()).hasSize(2);
     }
 
@@ -114,8 +114,8 @@ class WallPieceEraseTests {
         UUID wall = wall(0, 0, 420, 0, WallKind.WALL);
         wall(175, 0, 245, 0, WallKind.DOOR);
 
-        assertThatThrownBy(() -> wallCommands.eraseWallPiece(player, sessionId, mapId, Dtos.eraseWallPiece(wall, 10, 0)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        refused(() -> wallCommands.eraseWallPiece(player, sessionId, mapId, Dtos.eraseWallPiece(wall, 10, 0)),
+                HttpStatus.FORBIDDEN, "Only the game master");
 
         wallCommands.eraseWallPiece(gm, sessionId, mapId, Dtos.eraseWallPiece(wall, 210, 0));
         assertThat(walls()).extracting(WallDto::x1, WallDto::x2, WallDto::kind).containsExactlyInAnyOrder(

@@ -5,7 +5,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.GameSession;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.Token;
@@ -27,9 +26,9 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static se.eris.rrpg.remoterpg.Refusals.refused;
 import static se.eris.rrpg.remoterpg.service.BoardValidation.MAX_NOTES_PER_MAP;
 import static se.eris.rrpg.remoterpg.service.BoardValidation.MAX_OBJECTS_PER_MAP;
 import static se.eris.rrpg.remoterpg.service.BoardValidation.MAX_PLAYER_STROKES_PER_MAP;
@@ -49,13 +48,6 @@ class MapRoomTests {
     private final StrokeRepository strokes = mock(StrokeRepository.class);
     private final MapRoom room = new MapRoom(tokens, objects, walls, notes, strokes, mock(MapFloorRepository.class));
 
-    private static void refused(Runnable check, String message) {
-        assertThatThrownBy(check::run)
-                .isInstanceOfSatisfying(ResponseStatusException.class,
-                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST))
-                .hasMessageContaining(message);
-    }
-
     @ParameterizedTest
     @CsvSource({"0, 1, true", "499, 1, true", "500, 1, false", "498, 3, false", "500, 0, true"})
     void tokens(long present, long more, boolean room) {
@@ -64,7 +56,7 @@ class MapRoomTests {
         if (room) {
             assertThatCode(check::run).doesNotThrowAnyException();
         } else {
-            refused(check, "Too many tokens");
+            refused(check::run, HttpStatus.BAD_REQUEST, "Too many tokens");
         }
     }
 
@@ -74,7 +66,7 @@ class MapRoomTests {
 
         assertThatCode(() -> room.requirePlayerTokenRoom(mapId, player, 1)).doesNotThrowAnyException();
         refused(() -> room.requirePlayerTokenRoom(mapId, player, 2),
-                "You can have at most " + MAX_TOKENS_PER_PLAYER + " tokens");
+                HttpStatus.BAD_REQUEST, "You can have at most " + MAX_TOKENS_PER_PLAYER + " tokens");
     }
 
     @Test
@@ -83,12 +75,12 @@ class MapRoomTests {
         when(walls.countByMapId(mapId)).thenReturn((long) MAX_WALLS_PER_MAP - 2);
         when(notes.countByMapId(mapId)).thenReturn((long) MAX_NOTES_PER_MAP - 1);
 
-        refused(() -> room.requireObjectRoom(mapId, 1), "Too many objects");
+        refused(() -> room.requireObjectRoom(mapId, 1), HttpStatus.BAD_REQUEST, "Too many objects");
         assertThatCode(() -> room.requireObjectRoom(mapId, 0)).doesNotThrowAnyException();
         assertThatCode(() -> room.requireWallRoom(mapId, 2)).doesNotThrowAnyException();
-        refused(() -> room.requireWallRoom(mapId, 3), "Too many walls");
+        refused(() -> room.requireWallRoom(mapId, 3), HttpStatus.BAD_REQUEST, "Too many walls");
         assertThatCode(() -> room.requireNoteRoom(mapId, 1)).doesNotThrowAnyException();
-        refused(() -> room.requireNoteRoom(mapId, 2), "Too many notes");
+        refused(() -> room.requireNoteRoom(mapId, 2), HttpStatus.BAD_REQUEST, "Too many notes");
     }
 
     @Test
@@ -97,8 +89,10 @@ class MapRoomTests {
         when(strokes.countByMapIdAndPlayerDrawnTrue(mapId)).thenReturn((long) MAX_PLAYER_STROKES_PER_MAP);
 
         assertThatCode(() -> room.requireStrokeRoom(mapId, 1, 0)).doesNotThrowAnyException();
-        refused(() -> room.requireStrokeRoom(mapId, 2, 0), "Too many strokes; clear the drawing first");
-        refused(() -> room.requireStrokeRoom(mapId, 1, 1), "Too many player drawings; clear them first");
+        refused(() -> room.requireStrokeRoom(mapId, 2, 0),
+                HttpStatus.BAD_REQUEST, "Too many strokes; clear the drawing first");
+        refused(() -> room.requireStrokeRoom(mapId, 1, 1),
+                HttpStatus.BAD_REQUEST, "Too many player drawings; clear them first");
         assertThatCode(() -> room.requireStrokeRoom(mapId, -1, -1)).as("fewer than before").doesNotThrowAnyException();
     }
 
@@ -119,12 +113,11 @@ class MapRoomTests {
             assertThatCode(() -> access.requirePlayersAddTokens(session.getId())).doesNotThrowAnyException();
 
             session.setRules(session.getRules().withPlayersAddTokens(false));
-            assertThatThrownBy(() -> access.requirePlayersAddTokens(session.getId()))
-                    .isInstanceOfSatisfying(ResponseStatusException.class,
-                            e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN))
-                    .hasMessageContaining("The game master has not allowed players to add tokens");
-            assertThatThrownBy(() -> access.requirePlayersAddTokens(UUID.randomUUID()))
-                    .as("no such campaign").isInstanceOf(ResponseStatusException.class);
+            refused(() -> access.requirePlayersAddTokens(session.getId()), HttpStatus.FORBIDDEN,
+                    "The game master has not allowed players to add tokens");
+            // No such campaign: refused as one whose GM does not let players add tokens.
+            refused(() -> access.requirePlayersAddTokens(UUID.randomUUID()),
+                    HttpStatus.FORBIDDEN, "not allowed players to add tokens");
         }
 
         @Test

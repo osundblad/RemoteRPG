@@ -3,7 +3,7 @@ package se.eris.rrpg.remoterpg;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.Dtos;
@@ -22,7 +22,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static se.eris.rrpg.remoterpg.Refusals.refused;
 import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /** New NPCs are the GM's secret until revealed; PCs are always known to the players. */
@@ -90,10 +90,10 @@ class NpcRevealTests {
     @Test
     void onlyTheGmRevealsAndOnlyNpcs() {
         boardSettings.updateSettings(gm, sessionId, Dtos.settings(true, true, true));
-        assertThatThrownBy(() -> tokenCommands.setTokenRevealed(player, sessionId, mapId, new RevealTokenCommand(npc, true)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
-        assertThatThrownBy(() -> tokenCommands.setTokenRevealed(gm, sessionId, mapId, new RevealTokenCommand(pc, false)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+        refused(() -> tokenCommands.setTokenRevealed(player, sessionId, mapId, new RevealTokenCommand(npc, true)),
+                HttpStatus.FORBIDDEN, "Only the game master");
+        refused(() -> tokenCommands.setTokenRevealed(gm, sessionId, mapId, new RevealTokenCommand(pc, false)),
+                HttpStatus.BAD_REQUEST, "Only NPC tokens can be hidden from the players");
         assertThat(tokenIdsSeenBy(player)).containsExactly(pc);
     }
 }

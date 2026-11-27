@@ -11,9 +11,12 @@ import se.eris.rrpg.remoterpg.dto.AddNoteCommand;
 import se.eris.rrpg.remoterpg.dto.AddStrokeCommand;
 import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.MoveNoteCommand;
+import se.eris.rrpg.remoterpg.dto.MapBoardDto;
 import se.eris.rrpg.remoterpg.dto.MoveTokenCommand;
+import se.eris.rrpg.remoterpg.dto.NoteDto;
 import se.eris.rrpg.remoterpg.dto.SetCurrentHpRequest;
 import se.eris.rrpg.remoterpg.dto.SheetInput;
+import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.CharacterSheets;
 import se.eris.rrpg.remoterpg.service.DrawingCommands;
@@ -29,6 +32,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /**
  * What a board in play does all the time (moving tokens, drawing, notes, hit points) needs no database: the changes are
@@ -85,16 +89,30 @@ class HotPathTests {
         assertThat(sql.connections()).isZero();
     }
 
+    /** The campaign's map as the GM gets it, to see that the work was done. */
+    private MapBoardDto map() {
+        return board(snapshots, gm, sessionId).maps().stream().filter(m -> m.id().equals(mapId)).findFirst()
+                .orElseThrow();
+    }
+
     @Test
     void aMoveThatEndsADrag() {
         withoutTheDatabase(() -> tokenCommands.moveToken(gm, sessionId, mapId,
                 new MoveTokenCommand(orc, 140, 70, null, true)));
+
+        assertThat(map().tokens()).filteredOn(t -> t.id().equals(orc)).singleElement()
+                .extracting(TokenDto::x, TokenDto::y).containsExactly(140.0, 70.0);
     }
 
     @Test
     void aDrawing() {
         withoutTheDatabase(() -> drawingCommands.addStroke(gm, sessionId, mapId,
                 new AddStrokeCommand("#123456", 3, List.of(10.0, 10.0, 50.0, 60.0), null, null)));
+
+        assertThat(map().strokes()).singleElement().satisfies(stroke -> {
+            assertThat(stroke.color()).isEqualTo("#123456");
+            assertThat(stroke.points()).containsExactly(10.0, 10.0, 50.0, 60.0);
+        });
     }
 
     @Test
@@ -103,11 +121,16 @@ class HotPathTests {
         noteCommands.addNote(gm, sessionId, mapId, new AddNoteCommand(note, "Trap", 70, 70)); // checks its id is new
         withoutTheDatabase(() -> noteCommands.moveNote(gm, sessionId, mapId,
                 new MoveNoteCommand(note, 140, 140, true)));
+
+        assertThat(map().notes()).singleElement().extracting(NoteDto::id, NoteDto::title, NoteDto::x, NoteDto::y)
+                .containsExactly(note, "Trap", 140.0, 140.0);
     }
 
     @Test
     void aChangeOfHitPoints() {
         withoutTheDatabase(() -> sheets.setCurrentHp(gm, sessionId, orc, new SetCurrentHpRequest(null, 10)));
+
+        assertThat(sheets.get(gm, sessionId, orc).total().current()).isEqualTo(10);
     }
 
     @Test

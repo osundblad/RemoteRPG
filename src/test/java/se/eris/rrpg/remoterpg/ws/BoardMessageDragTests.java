@@ -29,7 +29,6 @@ import java.util.UUID;
 import java.util.function.Consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.mock;
@@ -38,6 +37,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static se.eris.rrpg.remoterpg.Refusals.refused;
 
 /**
  * A drag of a token, note or object, one move at a time: a move too soon after the last is dropped; one under way is
@@ -160,8 +160,8 @@ class BoardMessageDragTests {
         when(tokens.moveToken(gm, sessionId, mapId, move)).thenThrow(new ResponseStatusException(HttpStatus.NOT_FOUND,
                 "Token not found"));
 
-        assertThatThrownBy(() -> controller.moveToken(sessionId, mapId, move, "tab-1", gm))
-                .isInstanceOf(ResponseStatusException.class);
+        refused(() -> controller.moveToken(sessionId, mapId, move, "tab-1", gm),
+                HttpStatus.NOT_FOUND, "Token not found");
 
         assertThat(drags.tracked()).isZero();
         verifyNoInteractions(unfinished);
@@ -174,8 +174,8 @@ class BoardMessageDragTests {
         when(snapshots.relayNote(gm, sessionId, mapId, move)).thenThrow(new ResponseStatusException(
                 HttpStatus.FORBIDDEN, "Only the game master can do that"));
 
-        assertThatThrownBy(() -> controller.moveNote(sessionId, mapId, move, "tab-1", gm))
-                .isInstanceOf(ResponseStatusException.class);
+        refused(() -> controller.moveNote(sessionId, mapId, move, "tab-1", gm),
+                HttpStatus.FORBIDDEN, "Only the game master");
 
         assertThat(drags.tracked()).isZero();
     }

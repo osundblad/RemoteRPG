@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.ImageType;
@@ -29,8 +30,8 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static se.eris.rrpg.remoterpg.Refusals.refused;
 
 /** Importing a ZIP file of images, with its folders, into a campaign's image library. */
 @ApplicationTest
@@ -68,9 +69,8 @@ class ImageLibraryTests {
         System.arraycopy(PNG, 0, large, 0, PNG.length);
         byte[] limit = Arrays.copyOf(large, (int) ImageService.MAX_PLAYER_UPLOAD_BYTES);
 
-        assertThatThrownBy(() -> images.store(player, sessionId, upload(large), ImageType.TOKEN))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("up to 10 MB");
+        refused(() -> images.store(player, sessionId, upload(large), ImageType.TOKEN),
+                HttpStatus.BAD_REQUEST, "up to 10 MB");
         assertThat(images.store(player, sessionId, upload(limit), ImageType.TOKEN)).isNotNull();
         assertThat(images.store(gm, sessionId, upload(large), ImageType.BACKGROUND)).isNotNull();
     }
@@ -110,9 +110,8 @@ class ImageLibraryTests {
 
         images.store(player, sessionId, upload(nineMb), ImageType.TOKEN);
         images.store(player, sessionId, upload(nineMb), ImageType.TOKEN); // 18 MB of the 25 MB
-        assertThatThrownBy(() -> images.store(player, sessionId, upload(nineMb), ImageType.TOKEN))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("images are full");
+        refused(() -> images.store(player, sessionId, upload(nineMb), ImageType.TOKEN),
+                HttpStatus.BAD_REQUEST, "images are full");
         assertThat(images.store(gm, sessionId, upload(nineMb), ImageType.BACKGROUND)).isNotNull();
     }
 
@@ -160,9 +159,8 @@ class ImageLibraryTests {
         byte[] vast = TestImages.pngOfSize(ImageService.MAX_SIDE + 1, 100);
         byte[] fits = TestImages.pngOfSize(ImageService.MAX_SIDE, ImageService.MAX_SIDE);
 
-        assertThatThrownBy(() -> images.store(gm, sessionId, new MockMultipartFile("file", "vast.png", "image/png",
-                vast), ImageType.BACKGROUND))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("at most " + ImageService.MAX_SIDE);
+        refused(() -> images.store(gm, sessionId, new MockMultipartFile("file", "vast.png", "image/png",
+                vast), ImageType.BACKGROUND), HttpStatus.BAD_REQUEST, "at most " + ImageService.MAX_SIDE);
         assertThat(images.store(gm, sessionId, new MockMultipartFile("file", "fits.png", "image/png", fits),
                 ImageType.BACKGROUND)).isNotNull();
 
@@ -176,26 +174,25 @@ class ImageLibraryTests {
 
     @Test
     void anArchiveWithoutImagesIsRejected() {
-        assertThatThrownBy(() -> importLibrary(Map.of("notes.txt", "hello".getBytes())))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
-        assertThatThrownBy(() -> images.importLibrary(sessionId, new ByteArrayInputStream(PNG), ImageType.TOKEN))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+        refused(() -> importLibrary(Map.of("notes.txt", "hello".getBytes())),
+                HttpStatus.BAD_REQUEST, "holds no PNG, JPEG, GIF or WebP images");
+        refused(() -> images.importLibrary(sessionId, new ByteArrayInputStream(PNG), ImageType.TOKEN),
+                HttpStatus.BAD_REQUEST, "The file is not a valid ZIP archive");
         assertThat(images.list(sessionId)).isEmpty();
     }
 
     @Test
     void aFileThatIsNoZipIsSaidToBeNone_ratherThanAnArchiveWithoutImages() {
-        assertThatThrownBy(() -> images.importLibrary(sessionId, new ByteArrayInputStream(PNG), ImageType.TOKEN))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("The file is not a valid ZIP archive");
+        refused(() -> images.importLibrary(sessionId, new ByteArrayInputStream(PNG), ImageType.TOKEN),
+                HttpStatus.BAD_REQUEST, "The file is not a valid ZIP archive");
     }
 
     @Test
     void theCampaignMustExist() {
         Map<String, byte[]> files = Map.of("Goblin.png", PNG);
 
-        assertThatThrownBy(() -> images.importLibrary(UUID.randomUUID(), zip(files), ImageType.TOKEN))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
+        refused(() -> images.importLibrary(UUID.randomUUID(), zip(files), ImageType.TOKEN),
+                HttpStatus.NOT_FOUND, "Session not found");
     }
 
     @Test

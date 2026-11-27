@@ -3,13 +3,14 @@ package se.eris.rrpg.remoterpg.service;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 
 import java.nio.charset.StandardCharsets;
 import java.util.zip.CRC32;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static se.eris.rrpg.remoterpg.Refusals.refused;
+
 
 /** How an uploaded picture is named, filed and recognised. */
 class ImageNamesTests {
@@ -75,17 +76,15 @@ class ImageNamesTests {
     @Test
     void aStoredPictureIsOneOfTheFourKinds_noLargerThanTheMostAServerHandles() {
         assertThat(ImageService.pictureType(bytes("FFD8FFE0"), "No picture", "The picture")).isEqualTo("image/jpeg");
-        assertThatThrownBy(() -> ImageService.pictureType(bytes("3C7376673E"), "x.svg is no picture", "x.svg"))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("x.svg is no picture");
+        refused(() -> ImageService.pictureType(bytes("3C7376673E"), "x.svg is no picture", "x.svg"),
+                HttpStatus.BAD_REQUEST, "x.svg is no picture");
         // The PNG signature, then a header claiming a picture one pixel wider than the most.
         String header = "49484452" + "%08X".formatted(ImageService.MAX_SIDE + 1) + "00000001" + "0800000000";
         CRC32 crc = new CRC32();
         crc.update(bytes(header));
         byte[] wide = bytes("89504E470D0A1A0A" + "0000000D" + header + "%08X".formatted(crc.getValue()));
-        assertThatThrownBy(() -> ImageService.pictureType(wide, "No picture", "wide.png"))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("wide.png may be at most " + ImageService.MAX_SIDE + " pixels wide and high");
+        refused(() -> ImageService.pictureType(wide, "No picture", "wide.png"),
+                HttpStatus.BAD_REQUEST, "wide.png may be at most " + ImageService.MAX_SIDE + " pixels wide and high");
     }
 
     private static byte[] bytes(String hex) {

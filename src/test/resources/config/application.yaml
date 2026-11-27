@@ -12,3 +12,6 @@ rrpg:
   images:
     # What players may fill a campaign with, small enough for ImageLibraryTests to reach.
     player-campaign-limit: 25MB
+  library:
+    # The largest library image, small enough for LibraryTests to reach without a large picture.
+    max-upload: 20KB

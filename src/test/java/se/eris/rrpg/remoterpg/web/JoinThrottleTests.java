@@ -26,6 +26,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static se.eris.rrpg.remoterpg.Refusals.refused;
 
 /**
  * Wrong join codes are counted per browser, per address of its own, and for the whole server, whose limit does not hold
@@ -186,9 +187,9 @@ class JoinThrottleTests {
         }
 
         private void wrongCode(MockHttpServletRequest request) {
-            assertThatThrownBy(() -> throttle.guard(request, () -> {
+            refused(() -> throttle.guard(request, () -> {
                 throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No session with that join code");
-            })).isInstanceOf(ResponseStatusException.class);
+            }), HttpStatus.NOT_FOUND, "No session with that join code");
         }
 
         @Test
@@ -215,9 +216,9 @@ class JoinThrottleTests {
         void onlyAWrongCodeCounts() {
             for (int i = 0; i < 10; i++) {
                 assertThat(throttle.guard(from("browser-1", SHARED), () -> "joined")).isEqualTo("joined");
-                assertThatThrownBy(() -> throttle.guard(from("browser-1", SHARED), () -> {
+                refused(() -> throttle.guard(from("browser-1", SHARED), () -> {
                     throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Name is required");
-                })).isInstanceOf(ResponseStatusException.class);
+                }), HttpStatus.BAD_REQUEST, "Name is required");
                 assertThatThrownBy(() -> throttle.guard(from("browser-1", SHARED), () -> {
                     throw new IllegalStateException("the database is gone");
                 })).isInstanceOf(IllegalStateException.class);

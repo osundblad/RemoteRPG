@@ -1,22 +1,38 @@
 package se.eris.rrpg.remoterpg.service;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.CampaignStat;
 import se.eris.rrpg.remoterpg.domain.CharacterSheet;
 import se.eris.rrpg.remoterpg.domain.GameSession;
+import se.eris.rrpg.remoterpg.domain.GearEffects;
 import se.eris.rrpg.remoterpg.domain.HitLocation;
 import se.eris.rrpg.remoterpg.domain.HitLocationTable;
+import se.eris.rrpg.remoterpg.domain.SheetGear;
+import se.eris.rrpg.remoterpg.domain.SkillValue;
+import se.eris.rrpg.remoterpg.domain.WeaponStats;
 import se.eris.rrpg.remoterpg.dto.Dtos;
+import se.eris.rrpg.remoterpg.dto.GearDto;
 import se.eris.rrpg.remoterpg.dto.SheetInput;
 
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.params.provider.Arguments.argumentSet;
 
 /**
  * A sheet file is put on a sheet against the campaign given, with nothing read or saved: the stats and hit locations
@@ -83,5 +99,277 @@ class SheetImporterTests {
         assertThatThrownBy(() -> SheetImporter.apply(campaign, new CharacterSheet(UUID.randomUUID(), sessionId),
                 Dtos.sheetInput(stats, null, null, null, null, null, null, null), true))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("at most");
+    }
+
+    /** {@code count} entries named apart, each 1. */
+    private static Map<String, Integer> entries(int count) {
+        Map<String, Integer> map = new LinkedHashMap<>();
+        for (int i = 0; i < count; i++) {
+            map.put("E" + i, 1);
+        }
+        return map;
+    }
+
+    /** {@code count} locations numbered from 1, each 1. */
+    private static Map<Integer, Integer> locations(int count) {
+        Map<Integer, Integer> map = new LinkedHashMap<>();
+        for (int i = 1; i <= count; i++) {
+            map.put(i, 1);
+        }
+        return map;
+    }
+
+    private static List<SheetInput.Gear> gearList(int count) {
+        List<SheetInput.Gear> list = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            list.add(gear("G" + i));
+        }
+        return list;
+    }
+
+    private static SheetInput.Gear gear(String name) {
+        return new SheetInput.Gear(name, null, null, null, null, null, null, null, null, null);
+    }
+
+    private static SheetInput input(Map<String, Integer> stats, Map<String, Integer> skills,
+                                    Map<String, Integer> experience, Map<String, Integer> heldExperience) {
+        return new SheetInput(stats, skills, null, experience, heldExperience, null, null, null, null);
+    }
+
+    private static SheetInput hp(SheetInput.Hp hp) {
+        return new SheetInput(null, null, hp, null, null, null, null, null, null);
+    }
+
+    private static SheetInput gear(List<SheetInput.Gear> gear, List<SheetInput.Gear> weapons) {
+        return new SheetInput(null, null, null, null, null, gear, weapons, null, null);
+    }
+
+    private static Arguments refused(String name, SheetInput input, String message) {
+        return argumentSet(name, input, message);
+    }
+
+    /** The size of a sheet file: each kind of entry, name and the description at and past its limit. */
+    static Stream<Arguments> sizes() {
+        String longName = "n".repeat(SheetImporter.MAX_SHEET_NAME + 1);
+        int most = SheetImporter.MAX_SHEET_ENTRIES;
+        SheetInput.Gear weapon = new SheetInput.Gear("Axe", null, null, null, null, null, "d".repeat(100), 9, 9,
+                "k".repeat(100));
+        return Stream.of(
+                refused("no sheet", null, "The sheet is required"),
+                refused("301 stats", input(entries(most + 1), null, null, null), "A sheet has at most 300 stats"),
+                refused("a stat named with 101 characters", input(map(longName, 1), null, null, null),
+                        "A name in a sheet's stats has at most 100 characters"),
+                refused("301 skills", input(null, entries(most + 1), null, null), "A sheet has at most 300 skills"),
+                refused("experience of a skill named with 101 characters", input(null, null, map(longName, 1), null),
+                        "A name in a sheet's experience has at most 100 characters"),
+                refused("held experience of 301 skills", input(null, null, null, entries(most + 1)),
+                        "A sheet has at most 300 held experience"),
+                refused("301 hit locations", hp(new SheetInput.Hp(1, entries(most + 1))),
+                        "A sheet has at most 300 hit locations"),
+                refused("armor at a hit location named with 101 characters",
+                        hp(new SheetInput.Hp(1, null, null, map(longName, 1), null)),
+                        "A name in a sheet's armor points by location has at most 100 characters"),
+                refused("a hit location table named with 101 characters",
+                        hp(new SheetInput.Hp(1, null, null, null, longName)),
+                        "A name in a sheet's hit location table has at most 100 characters"),
+                refused("301 pieces of gear", gear(gearList(most + 1), null),
+                        "A sheet has at most 300 pieces of gear and weapons"),
+                refused("301 weapons", gear(null, gearList(most + 1)),
+                        "A sheet has at most 300 pieces of gear and weapons"),
+                refused("gear named with 101 characters", gear(List.of(gear(longName)), null),
+                        "A name in a sheet's gear has at most 100 characters"),
+                refused("damage of 101 characters",
+                        gear(null, List.of(new SheetInput.Gear("Axe", null, null, null, null, null, longName, null,
+                                null, null))),
+                        "A name in a sheet's damage has at most 100 characters"),
+                refused("a weapon's skill of 101 characters",
+                        gear(null, List.of(new SheetInput.Gear("Axe", null, null, null, null, null, null, null, null,
+                                longName))),
+                        "A name in a sheet's skill has at most 100 characters"),
+                refused("gear changing 301 stats",
+                        gear(List.of(new SheetInput.Gear("Ring", null, null, null, entries(most + 1), null, null,
+                                null, null, null)), null),
+                        "A sheet has at most 300 gear stats"),
+                refused("gear changing a skill named with 101 characters",
+                        gear(List.of(new SheetInput.Gear("Ring", null, null, null, null, map(longName, 1), null,
+                                null, null, null)), null),
+                        "A name in a sheet's gear skills has at most 100 characters"),
+                refused("gear at 301 locations",
+                        gear(List.of(new SheetInput.Gear("Mail", null, null, locations(most + 1), null, null, null,
+                                null, null, null)), null),
+                        "A piece of gear has at most 300 locations"),
+                refused("a description of 4001 characters",
+                        new SheetInput(null, null, null, null, null, null, null, "d".repeat(4001), null),
+                        "A description has at most 4000 characters"),
+                argumentSet("every kind at its most", new SheetInput(entries(most), entries(most),
+                        new SheetInput.Hp(1, entries(most), 1, entries(most), "t".repeat(100)), entries(most),
+                        entries(most), Arrays.asList(null, new SheetInput.Gear("n".repeat(100), null, null,
+                                locations(most), entries(most), entries(most), null, null, null, null)),
+                        List.of(weapon), "d".repeat(4000), null), null));
+    }
+
+    @ParameterizedTest
+    @MethodSource
+    void sizes(SheetInput input, String message) {
+        CharacterSheet sheet = new CharacterSheet(UUID.randomUUID(), sessionId);
+        if (message == null) {
+            assertThatCode(() -> SheetImporter.apply(campaign, sheet, input, true)).doesNotThrowAnyException();
+        } else {
+            assertThatThrownBy(() -> SheetImporter.apply(campaign, sheet, input, true))
+                    .isInstanceOfSatisfying(ResponseStatusException.class, e -> {
+                        assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+                        assertThat(e.getReason()).isEqualTo(message);
+                    });
+        }
+    }
+
+    /** What of a file's stats, skills, experience and hit locations is used, and what is left out. */
+    static Stream<Arguments> leftOut() {
+        Map<String, Integer> stats = map(null, 5, "POW", 5, "STR", null, "Str", -1, "str", 1000, " str ", 7,
+                "STR ", 8);
+        Map<String, Integer> skills = map(null, 1, "s".repeat(41), 1, "Swords", 1000, "Bows", null, " Swords ", 50,
+                "swords", 60);
+        Map<String, Integer> experience = map("swords", -1, "Swords", null, " SWORDS ", 5, "Swords ", 9);
+        Map<String, Integer> held = map("swords", -1, "Swords", null, "swords ", 3, "SWORDS", 4);
+        Function<CharacterSheet, Object> statValues = s -> s.getStats().stream()
+                .map(v -> v.getValue() + "/" + v.getModifier()).toList();
+        Function<CharacterSheet, Object> skillsOf = CharacterSheet::getSkills;
+        Function<CharacterSheet, Object> locationValues = s -> s.getLocations().stream()
+                .map(l -> l.getMaxHp() + "/" + l.getAp()).toList();
+        return Stream.of(
+                argumentSet("unknown, missing and out-of-range stat values, and a stat's second",
+                        input(stats, null, null, null), true, statValues, List.of("7/0")),
+                argumentSet("skills without a name, with a long one, with a missing or out-of-range value, and a"
+                                + " skill's second",
+                        input(null, skills, null, null), true, skillsOf,
+                        List.of(new SkillValue("Swords", 50, 0, 0))),
+                argumentSet("experience and held experience below 0 or missing, and a skill's second",
+                        input(null, map("Swords", 50), experience, held), true,
+                        skillsOf,
+                        List.of(new SkillValue("Swords", 50, 5, 3))),
+                argumentSet("held experience from a player is left out",
+                        input(null, map("Swords", 50), null, held), false,
+                        skillsOf,
+                        List.of(new SkillValue("Swords", 50, 0, 0))),
+                argumentSet("the 101st skill is left out", input(null, entries(SheetImporter.MAX_SKILLS + 1), null,
+                                null), true, (Function<CharacterSheet, Object>) s -> s.getSkills().size(),
+                        SheetImporter.MAX_SKILLS),
+                argumentSet("unknown hit locations, HP out of range and a location's second",
+                        hp(new SheetInput.Hp(10, map("9", 5, "1", 1000, " 1 ", 4, "Head", 6), null,
+                                map("9", 1, "1", -1, "Head", 3, "head", 2), null)), true, locationValues,
+                        List.of("4/3")),
+                argumentSet("no hit locations", hp(new SheetInput.Hp(12, null)), true, locationValues, List.of()));
+    }
+
+    @ParameterizedTest
+    @MethodSource
+    void leftOut(SheetInput input, boolean gm, Function<CharacterSheet, Object> read, Object expected) {
+        CharacterSheet sheet = new CharacterSheet(UUID.randomUUID(), sessionId);
+
+        SheetImporter.apply(campaign, sheet, input, gm);
+
+        assertThat(read.apply(sheet)).isEqualTo(expected);
+    }
+
+    /** A modifier given for a stat replaces the one it had, limited so the stat stays from 0 to 999. */
+    static Stream<Arguments> modifiers() {
+        return Stream.of(
+                argumentSet("a modifier is kept", map("str", 5), 5),
+                argumentSet("one for a stat the campaign does not have is left out", map("POW", 5), 2),
+                argumentSet("a missing one is left out", map("STR", null), 2),
+                argumentSet("one above the most is limited", map("STR", 2000), 989),
+                argumentSet("one below the least is limited", map("STR", -50), -10));
+    }
+
+    @ParameterizedTest
+    @MethodSource
+    void modifiers(Map<String, Integer> modifiers, int modifier) {
+        CharacterSheet sheet = new CharacterSheet(UUID.randomUUID(), sessionId);
+        sheet.getStats().add(new CharacterSheet.StatValue(str.getId(), 10, 2));
+
+        SheetImporter.apply(campaign, sheet, input(map("STR", 10), null, null, null), true, modifiers);
+
+        assertThat(sheet.getStats()).singleElement().extracting(CharacterSheet.StatValue::getModifier)
+                .isEqualTo(modifier);
+    }
+
+    /** What is left of a weapon put on a sheet, given the one of its name it replaces. */
+    static Stream<Arguments> durabilityLeft() {
+        GearEffects none = GearEffects.NONE;
+        return Stream.of(
+                argumentSet("all of it, replacing nothing", 10, null, null, 10),
+                argumentSet("all of it, replacing gear that is no weapon", 10, null,
+                        new SheetGear(UUID.randomUUID(), "Axe", true, none), 10),
+                argumentSet("what the weapon it replaces had", 10, null,
+                        new SheetGear(UUID.randomUUID(), "Axe", true, none, new WeaponStats(null, null, 20, 4)), 4),
+                argumentSet("what the weapon it replaces had, at most the max", 10, null,
+                        new SheetGear(UUID.randomUUID(), "Axe", true, none, new WeaponStats(null, null, 20, 15)), 10),
+                argumentSet("what the file gives", 10, 7,
+                        new SheetGear(UUID.randomUUID(), "Axe", true, none, new WeaponStats(null, null, 20, 4)), 7),
+                argumentSet("none without a max", null, null,
+                        new SheetGear(UUID.randomUUID(), "Axe", true, none, new WeaponStats(null, null, 20, 4)),
+                        null));
+    }
+
+    @ParameterizedTest
+    @MethodSource
+    void durabilityLeft(Integer max, Integer left, SheetGear before, Integer expected) {
+        GearDto axe = new GearDto(null, "Axe", null, null, null, null, true, "1T8", left, max, null);
+
+        assertThat(SheetImporter.sheetGear(axe, "Axe", before).weapon().durability()).isEqualTo(expected);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"-1000, 10, The current HP must be from -999 to 10", "11, 10, The current HP must be from -999 to 10",
+            "-999, 10,", "10, 10,"})
+    void currentHpIsFromMinus999ToTheMax(int current, int max, String message) {
+        if (message == null) {
+            assertThat(SheetImporter.currentHp(current, max)).isEqualTo(current);
+        } else {
+            assertThatThrownBy(() -> SheetImporter.currentHp(current, max))
+                    .isInstanceOfSatisfying(ResponseStatusException.class, e -> {
+                        assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+                        assertThat(e.getReason()).isEqualTo(message);
+                    });
+        }
+    }
+
+    @Test
+    void rematchingASheetWithoutAFileLeavesItAsItIs() {
+        CharacterSheet sheet = new CharacterSheet(UUID.randomUUID(), sessionId);
+        sheet.setTotalHpMax(7);
+
+        SheetImporter.rematch(campaign, sheet);
+
+        assertThat(sheet.getTotalHpMax()).isEqualTo(7);
+        assertThat(sheet.getStats()).isEmpty();
+    }
+
+    /**
+     * Rematching gives the sheet's gear and weapons the stat changes of the file's piece of their name; a piece the
+     * file has not, and the file's pieces without a name, change nothing.
+     */
+    @Test
+    void rematchingGivesGearTheFilesStatChanges_byNameAndKind() {
+        CharacterSheet sheet = new CharacterSheet(UUID.randomUUID(), sessionId);
+        SheetInput.Gear ring = new SheetInput.Gear("Ring", null, null, null, map("str", 2), null, null, null, null,
+                null);
+        SheetInput.Gear axe = new SheetInput.Gear("Axe", null, null, null, map("DEX", 1), null, null, null, null,
+                null);
+        SheetImporter.remember(sheet, new SheetInput(null, null, null, null, null,
+                Arrays.asList(null, gear(null), ring), List.of(axe), null, null));
+        SheetGear cloak = new SheetGear(UUID.randomUUID(), "Cloak", true, GearEffects.NONE);
+        sheet.setGear(List.of(new SheetGear(UUID.randomUUID(), "ring", true, GearEffects.NONE),
+                new SheetGear(UUID.randomUUID(), "Axe", true, GearEffects.NONE, new WeaponStats("1T8", null, 9, 9)),
+                new SheetGear(UUID.randomUUID(), "Ring", true, GearEffects.NONE, new WeaponStats("1T4", null, 9, 9)),
+                cloak));
+
+        SheetImporter.rematch(campaign, sheet);
+
+        assertThat(sheet.getGear()).extracting(g -> g.effects().stats()).containsExactly(
+                List.of(new GearEffects.StatChange(str.getId(), 2)),
+                List.of(new GearEffects.StatChange(dex.getId(), 1)),
+                List.of(), List.of());
+        assertThat(sheet.getGear().getLast()).isEqualTo(cloak);
     }
 }

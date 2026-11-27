@@ -3,7 +3,7 @@ package se.eris.rrpg.remoterpg;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.dto.AddNoteCommand;
@@ -34,7 +34,8 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static se.eris.rrpg.remoterpg.Refusals.refused;
+
 
 /**
  * The positions of a drag under way are relayed without the database once its first one was checked: no statement,
@@ -200,8 +201,7 @@ class DragSnapshotsTests {
 
         MoveObjectCommand next = new MoveObjectCommand(crate, 320, 300, 0, false);
         assertThat(drags.relayObject(gm, sessionId, mapId, next)).isNull();
-        assertThatThrownBy(() -> objectCommands.moveObject(gm, sessionId, mapId, next))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("locked");
+        refused(() -> objectCommands.moveObject(gm, sessionId, mapId, next), HttpStatus.FORBIDDEN, "locked");
     }
 
     @Test
@@ -214,8 +214,8 @@ class DragSnapshotsTests {
         // A player riding on the GM's drag of an NPC is checked, and refused, as any player's move is.
         MoveTokenCommand bobStep = new MoveTokenCommand(goblin, 320, 100, null, false);
         assertThat(drags.relayToken(bob, sessionId, mapId, bobStep)).isNull();
-        assertThatThrownBy(() -> tokenCommands.moveToken(bob, sessionId, mapId, bobStep))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        refused(() -> tokenCommands.moveToken(bob, sessionId, mapId, bobStep),
+                HttpStatus.FORBIDDEN, "your own PC token");
         assertThat(drags.relayToken(gm, sessionId, UUID.randomUUID(), gmStep)).isNull();
         assertThat(drags.relayToken(gm, sessionId, mapId, gmStep)).isNotNull();
     }

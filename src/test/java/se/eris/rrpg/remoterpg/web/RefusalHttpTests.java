@@ -2,11 +2,9 @@ package se.eris.rrpg.remoterpg.web;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.context.annotation.Import;
+import se.eris.rrpg.remoterpg.ApplicationTest;
 import se.eris.rrpg.remoterpg.HttpTestClient;
-import se.eris.rrpg.remoterpg.TestcontainersConfiguration;
 import tools.jackson.databind.ObjectMapper;
 
 import java.net.http.HttpResponse;
@@ -15,8 +13,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** A request refused on purpose, by any of the API's controllers, tells the browser why, so the page can show it. */
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@ApplicationTest
 class RefusalHttpTests {
 
     @LocalServerPort

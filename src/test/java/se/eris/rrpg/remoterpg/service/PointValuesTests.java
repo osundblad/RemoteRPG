@@ -3,7 +3,7 @@ package se.eris.rrpg.remoterpg.service;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 
 import java.util.Arrays;
 import java.util.Collections;
@@ -13,6 +13,7 @@ import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static se.eris.rrpg.remoterpg.Refusals.refused;
 
 /** The checks of the points of drawings and the eraser's sweep, and how points are stored. */
 class PointValuesTests {
@@ -25,8 +26,7 @@ class PointValuesTests {
     @ParameterizedTest
     @MethodSource("notPoints")
     void aDrawingOfNoWholePoints_orOfTooMany_isRefused(List<Double> points) {
-        assertThatThrownBy(() -> PointValues.requireStroke(points)).isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("Invalid stroke points");
+        refused(() -> PointValues.requireStroke(points), HttpStatus.BAD_REQUEST, "Invalid stroke points");
     }
 
     @Test
@@ -43,8 +43,8 @@ class PointValuesTests {
     void anotherListHasItsOwnLimitAndMessage() {
         assertThatCode(() -> PointValues.require(List.of(1.0, 2.0, 3.0, 4.0), 4, "Invalid eraser path"))
                 .doesNotThrowAnyException();
-        assertThatThrownBy(() -> PointValues.require(List.of(1.0, 2.0, 3.0, 4.0, 5.0, 6.0), 4, "Invalid eraser path"))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Invalid eraser path");
+        refused(() -> PointValues.require(List.of(1.0, 2.0, 3.0, 4.0, 5.0, 6.0), 4, "Invalid eraser path"),
+                HttpStatus.BAD_REQUEST, "Invalid eraser path");
     }
 
     @Test

@@ -4,8 +4,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.web.server.ResponseStatusException;
@@ -40,8 +38,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * The image library (see AccessControl.md): uploading and labelling (who may is the web layer's check, see
  * AuthorizationTests), browsing by name and labels, and using an image in a campaign, which copies it there.
  */
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest(properties = {"rrpg.library.max-upload=20KB", "rrpg.images.player-campaign-limit=25MB"})
+@ApplicationTest
 class LibraryTests {
 
     @Autowired
@@ -97,7 +94,7 @@ class LibraryTests {
         @Test
         void takesOnlyPictures_ofUpToTheSizeLimit() {
             MockMultipartFile text = new MockMultipartFile("file", "a.png", "image/png", "not a picture".getBytes());
-            // Over the 20 KB this test configures; the size is checked before the contents.
+            // Over the 20 KB the tests configure; the size is checked before the contents.
             MockMultipartFile big = new MockMultipartFile("file", "big.png", "image/png", new byte[30 * 1024]);
 
             assertThatThrownBy(() -> library.upload(text, null, List.of(), null))

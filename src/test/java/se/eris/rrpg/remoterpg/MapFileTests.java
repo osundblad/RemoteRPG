@@ -6,9 +6,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockMultipartFile;
-import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.Light;
 import se.eris.rrpg.remoterpg.domain.Role;
@@ -338,8 +338,7 @@ class MapFileTests {
         private void refused(byte[] file, String why) {
             int maps = board(snapshots, gm, sessionId).maps().size();
             int pictures = images.list(sessionId).size();
-            assertThatThrownBy(() -> importMap(file)).isInstanceOf(ResponseStatusException.class)
-                    .hasMessageContaining(why);
+            Refusals.refused(() -> importMap(file), HttpStatus.BAD_REQUEST, why);
             assertThat(board(snapshots, gm, sessionId).maps()).hasSize(maps);
             assertThat(images.list(sessionId)).hasSize(pictures);
         }
@@ -385,10 +384,10 @@ class MapFileTests {
         void areAllButTheGm() throws IOException {
             byte[] file = export(false, false);
 
-            assertThatThrownBy(() -> mapFiles.importMap(player, sessionId, new ByteArrayInputStream(file)))
-                    .isInstanceOf(ResponseStatusException.class);
-            assertThatThrownBy(() -> mapFiles.export(player, sessionId, mapId, true, true, new ByteArrayOutputStream()))
-                    .isInstanceOf(ResponseStatusException.class);
+            Refusals.refused(() -> mapFiles.importMap(player, sessionId, new ByteArrayInputStream(file)),
+                    HttpStatus.FORBIDDEN, "Only the game master");
+            Refusals.refused(() -> mapFiles.export(player, sessionId, mapId, true, true, new ByteArrayOutputStream()),
+                    HttpStatus.FORBIDDEN, "Only the game master");
             assertThatThrownBy(() -> mapFiles.exportName(gm, sessionId, UUID.randomUUID()))
                     .hasMessageContaining("Map not found");
         }

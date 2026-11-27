@@ -3,7 +3,7 @@ package se.eris.rrpg.remoterpg;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.StoredImage;
@@ -27,7 +27,7 @@ import se.eris.rrpg.remoterpg.service.SessionService;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static se.eris.rrpg.remoterpg.Refusals.refused;
 import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 @ApplicationTest
@@ -133,9 +133,8 @@ class AdminSessionTests {
         UUID id = imageRepository.save(
                 new StoredImage(target.sessionId(), "old", ImageType.TOKEN, "image/png", new byte[]{1})).getId();
 
-        assertThatThrownBy(() -> images.rename(target.sessionId(), id, "   "))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("400");
+        refused(() -> images.rename(target.sessionId(), id, "   "),
+                HttpStatus.BAD_REQUEST, "The image name cannot be empty");
     }
 
     @Test

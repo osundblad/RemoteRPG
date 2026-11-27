@@ -2,9 +2,9 @@ package se.eris.rrpg.remoterpg.security;
 
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
-import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.config.RrpgAuthProperties;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.service.Users;
@@ -18,6 +18,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static se.eris.rrpg.remoterpg.Refusals.refused;
 
 /** Who may do what, decided in one place (see Authorization). */
 class AuthorizationTests {
@@ -52,8 +53,8 @@ class AuthorizationTests {
             assertThat(access.serverAdmin(approved)).isFalse();
             assertThatCode(() -> access.requireHost(approved)).doesNotThrowAnyException();
             assertThatCode(() -> access.requireAdminOf(approved, gm, ownCampaign)).doesNotThrowAnyException();
-            assertThatThrownBy(() -> access.requireAdminOf(approved, gm, UUID.randomUUID()))
-                    .isInstanceOf(ResponseStatusException.class);
+            refused(() -> access.requireAdminOf(approved, gm, UUID.randomUUID()),
+                    HttpStatus.FORBIDDEN, "Only an admin may manage");
         }
 
         @Test
@@ -62,17 +63,17 @@ class AuthorizationTests {
 
             assertThat(access.serverAdmin(rejoined)).isFalse();
             assertThatCode(() -> access.requireAdminOf(rejoined, gm, ownCampaign)).doesNotThrowAnyException();
-            assertThatThrownBy(() -> access.requireAdminOf(rejoined, gm, UUID.randomUUID()))
-                    .isInstanceOf(ResponseStatusException.class);
-            assertThatThrownBy(() -> access.requireHost(rejoined)).isInstanceOf(ResponseStatusException.class);
+            refused(() -> access.requireAdminOf(rejoined, gm, UUID.randomUUID()),
+                    HttpStatus.FORBIDDEN, "Only an admin may manage");
+            refused(() -> access.requireHost(rejoined), HttpStatus.FORBIDDEN, "Only an approved signed-in user");
         }
 
         @Test
         void aPlayerAdministersNothing() {
             ParticipantPrincipal player = new ParticipantPrincipal(UUID.randomUUID(), ownCampaign, Role.PLAYER);
 
-            assertThatThrownBy(() -> access.requireAdminOf(signedIn(player, "PLAYER"), player, ownCampaign))
-                    .isInstanceOf(ResponseStatusException.class);
+            refused(() -> access.requireAdminOf(signedIn(player, "PLAYER"), player, ownCampaign),
+                    HttpStatus.FORBIDDEN, "Only an admin may manage");
         }
     }
 
@@ -84,8 +85,8 @@ class AuthorizationTests {
         assertThat(access.serverAdmin(anyGm)).isFalse();
         assertThat(access.superadmin(anyGm)).isFalse();
         assertThatCode(() -> access.requireAdminOf(anyGm, gm, gm.sessionId())).doesNotThrowAnyException();
-        assertThatThrownBy(() -> access.requireAdminOf(anyGm, gm, UUID.randomUUID()))
-                .isInstanceOf(ResponseStatusException.class);
+        refused(() -> access.requireAdminOf(anyGm, gm, UUID.randomUUID()),
+                HttpStatus.FORBIDDEN, "Only an admin may manage");
     }
 
     @Nested
@@ -100,8 +101,8 @@ class AuthorizationTests {
 
             assertThat(access.libraryEditor(signedIn(gm, "GM", RrpgAuthProperties.ADMIN_ROLE))).isTrue();
             assertThat(access.libraryEditor(signedIn(gm, "GM", RrpgAuthProperties.HOST_ROLE))).isFalse();
-            assertThatThrownBy(() -> access.requireLibraryEditor(signedIn(player, "PLAYER")))
-                    .isInstanceOf(ResponseStatusException.class);
+            refused(() -> access.requireLibraryEditor(signedIn(player, "PLAYER")),
+                    HttpStatus.FORBIDDEN, "Only an admin may change the image library");
         }
 
         @Test
@@ -121,10 +122,10 @@ class AuthorizationTests {
         @Test
         void isAGmWhoseUserOwnsIt() {
             assertThatCode(() -> Authorization.requireOwner(gm, ownCampaign, owner, owner)).doesNotThrowAnyException();
-            assertThatThrownBy(() -> Authorization.requireOwner(gm, ownCampaign, owner, UUID.randomUUID()))
-                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("owner");
-            assertThatThrownBy(() -> Authorization.requireOwner(gm, ownCampaign, owner, null))
-                    .isInstanceOf(ResponseStatusException.class);
+            refused(() -> Authorization.requireOwner(gm, ownCampaign, owner, UUID.randomUUID()),
+                    HttpStatus.FORBIDDEN, "owner");
+            refused(() -> Authorization.requireOwner(gm, ownCampaign, owner, null),
+                    HttpStatus.FORBIDDEN, "Only the campaign's owner");
         }
 
         @Test
@@ -132,10 +133,10 @@ class AuthorizationTests {
             ParticipantPrincipal player = new ParticipantPrincipal(UUID.randomUUID(), ownCampaign, Role.PLAYER);
 
             assertThatCode(() -> Authorization.requireOwner(gm, ownCampaign, null, null)).doesNotThrowAnyException();
-            assertThatThrownBy(() -> Authorization.requireOwner(player, ownCampaign, null, null))
-                    .isInstanceOf(ResponseStatusException.class);
-            assertThatThrownBy(() -> Authorization.requireOwner(gm, UUID.randomUUID(), null, null))
-                    .isInstanceOf(ResponseStatusException.class);
+            refused(() -> Authorization.requireOwner(player, ownCampaign, null, null),
+                    HttpStatus.FORBIDDEN, "Only the game master");
+            refused(() -> Authorization.requireOwner(gm, UUID.randomUUID(), null, null),
+                    HttpStatus.FORBIDDEN, "Not a participant");
         }
     }
 
@@ -165,11 +166,10 @@ class AuthorizationTests {
                 RrpgAuthProperties.SUPERADMIN_ROLE))).isEqualTo(Users.ServerRole.SUPERADMIN);
         assertThat(access.administratorRole(signedIn(gm, "GM", RrpgAuthProperties.HOST_ROLE))).isNull();
         assertThatCode(() -> Authorization.requireUserAdmin(Users.ServerRole.ADMIN)).doesNotThrowAnyException();
-        assertThatThrownBy(() -> Authorization.requireUserAdmin(Users.ServerRole.USER))
-                .isInstanceOf(ResponseStatusException.class);
-        assertThatThrownBy(() -> Authorization.requireUserAdmin(null)).isInstanceOf(ResponseStatusException.class);
-        assertThatThrownBy(() -> access.requireSuperadmin(signedIn(gm, RrpgAuthProperties.ADMIN_ROLE)))
-                .isInstanceOf(ResponseStatusException.class);
+        refused(() -> Authorization.requireUserAdmin(Users.ServerRole.USER), HttpStatus.FORBIDDEN, "Only an admin");
+        refused(() -> Authorization.requireUserAdmin(null), HttpStatus.FORBIDDEN, "Only an admin");
+        refused(() -> access.requireSuperadmin(signedIn(gm, RrpgAuthProperties.ADMIN_ROLE)),
+                HttpStatus.FORBIDDEN, "Only a superadmin");
     }
 
     @Test
@@ -177,13 +177,11 @@ class AuthorizationTests {
         ParticipantPrincipal player = new ParticipantPrincipal(UUID.randomUUID(), ownCampaign, Role.PLAYER);
 
         assertThatCode(() -> Authorization.requireMember(player, ownCampaign)).doesNotThrowAnyException();
-        assertThatThrownBy(() -> Authorization.requireMember(player, UUID.randomUUID()))
-                .isInstanceOf(ResponseStatusException.class);
-        assertThatThrownBy(() -> Authorization.requireGm(player, ownCampaign))
-                .isInstanceOf(ResponseStatusException.class);
+        refused(() -> Authorization.requireMember(player, UUID.randomUUID()),
+                HttpStatus.FORBIDDEN, "Not a participant");
+        refused(() -> Authorization.requireGm(player, ownCampaign), HttpStatus.FORBIDDEN, "Only the game master");
         assertThatCode(() -> Authorization.requireGm(gm, ownCampaign)).doesNotThrowAnyException();
-        assertThatThrownBy(() -> Authorization.requireGm(gm, UUID.randomUUID()))
-                .isInstanceOf(ResponseStatusException.class);
+        refused(() -> Authorization.requireGm(gm, UUID.randomUUID()), HttpStatus.FORBIDDEN, "Not a participant");
     }
 
     @Test
@@ -195,8 +193,8 @@ class AuthorizationTests {
         assertThat(Authorization.isGmOf(player, ownCampaign)).isFalse();
         assertThat(Authorization.isGmOf(null, ownCampaign)).isFalse();
         assertThatCode(() -> Authorization.requireGm(gm, ownCampaign, "No")).doesNotThrowAnyException();
-        assertThatThrownBy(() -> Authorization.requireGm(player, ownCampaign, "Only the GM shares"))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Only the GM shares");
+        refused(() -> Authorization.requireGm(player, ownCampaign, "Only the GM shares"),
+                HttpStatus.FORBIDDEN, "Only the GM shares");
         assertThatThrownBy(() -> Authorization.requireGm(gm, UUID.randomUUID(), "Only the GM shares"))
                 .as("refused with the same reason, not as a stranger").hasMessageContaining("Only the GM shares");
     }
@@ -226,11 +224,11 @@ class AuthorizationTests {
             throw new AssertionError("not asked for an admin");
         })).doesNotThrowAnyException();
         assertThatCode(() -> access.requireMayDelete(signedIn(gm, "GM"), gm::equals)).doesNotThrowAnyException();
-        assertThatThrownBy(() -> access.requireMayDelete(signedIn(gm, "GM"), _ -> false))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("Only the campaign's owner or an admin can delete it");
-        assertThatThrownBy(() -> access.requireMayDelete(signedIn(null, "GM"), _ -> true))
-                .as("no campaign login").isInstanceOf(ResponseStatusException.class);
+        refused(() -> access.requireMayDelete(signedIn(gm, "GM"), _ -> false),
+                HttpStatus.FORBIDDEN, "Only the campaign's owner or an admin can delete it");
+        // No campaign login.
+        refused(() -> access.requireMayDelete(signedIn(null, "GM"), _ -> true),
+                HttpStatus.FORBIDDEN, "Only the campaign's owner or an admin can delete it");
     }
 
     @Test
@@ -241,8 +239,7 @@ class AuthorizationTests {
 
         assertThatCode(() -> access.requireCanOpen(someone, Optional.of(gm), Optional.of(owner), owner, ownCampaign))
                 .doesNotThrowAnyException();
-        assertThatThrownBy(() -> access.requireCanOpen(someone, Optional.of(gm), Optional.empty(), owner, ownCampaign))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("Only the campaign's owner or a superadmin can switch to it or download it");
+        refused(() -> access.requireCanOpen(someone, Optional.of(gm), Optional.empty(), owner, ownCampaign),
+                HttpStatus.FORBIDDEN, "Only the campaign's owner or a superadmin can switch to it or download it");
     }
 }

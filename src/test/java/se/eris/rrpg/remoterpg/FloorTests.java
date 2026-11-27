@@ -4,6 +4,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.ImageType;
@@ -56,6 +57,7 @@ import java.util.zip.ZipOutputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static se.eris.rrpg.remoterpg.Refusals.refused;
 import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /** Floors: laying, changing and deleting them, what the players get of them, their textures, and archives. */
@@ -210,7 +212,7 @@ class FloorTests {
                 () -> floors.removeFloor(player, sessionId, mapId, new RemoveFloorCommand(id, null)),
                 () -> images.storeBuiltin(player, sessionId, TestImages.png("x.png"), "planks@1"));
         for (Runnable attempt : attempts) {
-            assertThatThrownBy(attempt::run).isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+            refused(attempt::run, HttpStatus.FORBIDDEN, "Only the game master");
         }
         assertThat(map(gm).floors()).singleElement().extracting(f -> f.points()[4]).isEqualTo(140.0);
     }
@@ -574,13 +576,16 @@ class FloorTests {
             ((tools.jackson.databind.node.ObjectNode) file.at("/map")).remove("floors");
             assertThat(imported(gm, with(exported(), json.writeValueAsBytes(file)))).isEmpty();
 
-            for (String[] change : new String[][]{{"\"opacity\" : 0.5", "\"opacity\" : 7"}, {"140.0, 140.0 ]", "0.0, 0.0 ]"},
-                    {"\"imageId\" : \"" + planks + "\"", "\"imageId\" : null"},
-                    {"\"imageId\" : \"" + planks + "\"", "\"imageId\" : \"" + UUID.randomUUID() + "\""}}) {
+            // What to change in the file, to what, and why the file is then refused.
+            for (String[] change : new String[][]{{"\"opacity\" : 0.5", "\"opacity\" : 7", "Opacity must be"},
+                    {"140.0, 140.0 ]", "0.0, 0.0 ]", "The floor is too small"},
+                    {"\"imageId\" : \"" + planks + "\"", "\"imageId\" : null", "A floor needs a texture"},
+                    {"\"imageId\" : \"" + planks + "\"", "\"imageId\" : \"" + UUID.randomUUID() + "\"",
+                            "Unknown image"}}) {
                 String wrong = map.replace(change[0], change[1]);
                 assertThat(wrong).as(change[0]).isNotEqualTo(map);
                 byte[] zip = with(exported(), wrong.getBytes(StandardCharsets.UTF_8));
-                assertThatThrownBy(() -> imported(gm, zip)).isInstanceOf(ResponseStatusException.class);
+                refused(() -> imported(gm, zip), HttpStatus.BAD_REQUEST, change[2]);
             }
         }
 

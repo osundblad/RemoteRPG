@@ -3,7 +3,7 @@ package se.eris.rrpg.remoterpg;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
@@ -25,7 +25,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static se.eris.rrpg.remoterpg.Refusals.refused;
 import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /** The campaign's hit point settings: Total HP and the hit locations with their d20 rolls. */
@@ -93,11 +93,11 @@ class HitLocationTests {
         assertThat(Dtos.defaultTable(current()).locations().getFirst().box()).isNull();
 
         list.set(0, new HitLocationDto(list.getFirst().id(), "Right leg", 1, 3, new HitLocationDto.Box(13, 9, 2, 1)));
-        assertThatThrownBy(() -> hitLocations.update(gm, sessionId, Dtos.hitPoints(true, true, true, 20, list)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("inside the 14 by 10 grid");
+        refused(() -> hitLocations.update(gm, sessionId, Dtos.hitPoints(true, true, true, 20, list)),
+                HttpStatus.BAD_REQUEST, "inside the 14 by 10 grid");
         list.set(0, new HitLocationDto(list.getFirst().id(), "Right leg", 1, 3, new HitLocationDto.Box(6, 9, 2, 1)));
-        assertThatThrownBy(() -> hitLocations.update(gm, sessionId, Dtos.hitPoints(true, true, true, 20, list)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Right leg and Head overlap");
+        refused(() -> hitLocations.update(gm, sessionId, Dtos.hitPoints(true, true, true, 20, list)),
+                HttpStatus.BAD_REQUEST, "Right leg and Head overlap");
     }
 
     @Test
@@ -116,12 +116,12 @@ class HitLocationTests {
 
         HitPointsDto quarter = Dtos.hitPoints(true, true, true, 20, list, false,
                 new HitLocationDto.Box(6.25, 7.5, 1, 1));
-        assertThatThrownBy(() -> hitLocations.update(gm, sessionId, quarter))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Total HP must snap to half cells");
+        refused(() -> hitLocations.update(gm, sessionId, quarter),
+                HttpStatus.BAD_REQUEST, "Total HP must snap to half cells");
         HitPointsDto onTheArm = Dtos.hitPoints(true, true, true, 20, list, false,
                 new HitLocationDto.Box(6.5, 1.5, 1, 1));
-        assertThatThrownBy(() -> hitLocations.update(gm, sessionId, onTheArm))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Total HP and Left arm overlap");
+        refused(() -> hitLocations.update(gm, sessionId, onTheArm),
+                HttpStatus.BAD_REQUEST, "Total HP and Left arm overlap");
     }
 
     @Test
@@ -135,17 +135,15 @@ class HitLocationTests {
         hitLocations.update(gm, sessionId, withRollBox(Dtos.defaultTable(current()), null));
         assertThat(Dtos.defaultTable(current()).rollBox()).isNull();
 
-        assertThatThrownBy(() -> hitLocations.update(gm, sessionId,
-                withRollBox(table, new HitLocationDto.Box(3, 0, 2, 2))))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("the roll button and Head overlap");
-        assertThatThrownBy(() -> hitLocations.update(gm, sessionId,
-                withRollBox(table, new HitLocationDto.Box(1, 0, 1, 1))))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("Total HP and the roll button overlap");
-        assertThatThrownBy(() -> hitLocations.update(gm, sessionId,
-                withRollBox(table, new HitLocationDto.Box(13, 0, 2, 2))))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("the roll button must be inside the 14 by 10 grid");
+        refused(() -> hitLocations.update(gm, sessionId,
+                withRollBox(table, new HitLocationDto.Box(3, 0, 2, 2))),
+                HttpStatus.BAD_REQUEST, "the roll button and Head overlap");
+        refused(() -> hitLocations.update(gm, sessionId,
+                withRollBox(table, new HitLocationDto.Box(1, 0, 1, 1))),
+                HttpStatus.BAD_REQUEST, "Total HP and the roll button overlap");
+        refused(() -> hitLocations.update(gm, sessionId,
+                withRollBox(table, new HitLocationDto.Box(13, 0, 2, 2))),
+                HttpStatus.BAD_REQUEST, "the roll button must be inside the 14 by 10 grid");
     }
 
     @Test
@@ -205,10 +203,10 @@ class HitLocationTests {
 
         List<HitLocationDto> twice = new ArrayList<>(Dtos.defaultTable(current()).locations());
         twice.add(new HitLocationDto(null, "Wing", 22, 22, null, 1));
-        assertThatThrownBy(() -> save(true, 30, twice.toArray(HitLocationDto[]::new)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Two hit locations have number 1");
-        assertThatThrownBy(() -> save(true, 30, new HitLocationDto(null, "Wing", 1, 2, null, 1000)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("from 1 to 999");
+        refused(() -> save(true, 30, twice.toArray(HitLocationDto[]::new)),
+                HttpStatus.BAD_REQUEST, "Two hit locations have number 1");
+        refused(() -> save(true, 30, new HitLocationDto(null, "Wing", 1, 2, null, 1000)),
+                HttpStatus.BAD_REQUEST, "from 1 to 999");
     }
 
     @Test
@@ -217,8 +215,8 @@ class HitLocationTests {
         assertThat(Dtos.defaultTable(current()).locations()).isEmpty();
         assertThat(current().totalHpUsed()).isTrue();
 
-        assertThatThrownBy(() -> hitLocations.update(gm, sessionId, Dtos.hitPoints(true, false, true, 20, List.of())))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Total HP or at least one");
+        refused(() -> hitLocations.update(gm, sessionId, Dtos.hitPoints(true, false, true, 20, List.of())),
+                HttpStatus.BAD_REQUEST, "Total HP or at least one");
         hitLocations.update(gm, sessionId, Dtos.hitPoints(false, false, true, 20, List.of())); // not tracked: fine
     }
 
@@ -229,20 +227,17 @@ class HitLocationTests {
         assertThat(current().hitLocationsUsed()).isFalse();
         assertThat(Dtos.defaultTable(current()).locations()).isEqualTo(list);
 
-        assertThatThrownBy(() -> hitLocations.update(gm, sessionId, Dtos.hitPoints(true, false, false, 20, list)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Total HP or at least one");
+        refused(() -> hitLocations.update(gm, sessionId, Dtos.hitPoints(true, false, false, 20, list)),
+                HttpStatus.BAD_REQUEST, "Total HP or at least one");
     }
 
     @Test
     void theDieSetsTheRollsTheLocationsMayHave() {
         save(true, 100, Dtos.hitLocation(null, "Body", 1, 90), Dtos.hitLocation(null, "Head", 91, 100));
         assertThat(Dtos.defaultTable(current()).die()).isEqualTo(100);
-        assertThatThrownBy(() -> save(true, 6, Dtos.hitLocation(null, "Body", 1, 7)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("from 1 to 6");
-        assertThatThrownBy(() -> save(true, 1))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("from 2 to 100 sides");
-        assertThatThrownBy(() -> save(true, 101))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("from 2 to 100 sides");
+        refused(() -> save(true, 6, Dtos.hitLocation(null, "Body", 1, 7)), HttpStatus.BAD_REQUEST, "from 1 to 6");
+        refused(() -> save(true, 1), HttpStatus.BAD_REQUEST, "from 2 to 100 sides");
+        refused(() -> save(true, 101), HttpStatus.BAD_REQUEST, "from 2 to 100 sides");
     }
 
     @Test
@@ -250,24 +245,18 @@ class HitLocationTests {
         save(true, 20, Dtos.hitLocation(null, "Left", 1, 8), Dtos.hitLocation(null, "Right", 13, 20));
         assertThat(Dtos.defaultTable(current()).locations()).hasSize(2);
 
-        assertThatThrownBy(() -> save(true, 20, Dtos.hitLocation(null, "Left", 1, 10),
-                Dtos.hitLocation(null, "Right", 10, 20)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Left and Right share rolls");
-        assertThatThrownBy(() -> save(true, 20, Dtos.hitLocation(null, "Odd", 0, 4)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("from 1 to 20");
-        assertThatThrownBy(() -> save(true, 20, Dtos.hitLocation(null, "Odd", 5, 21)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("from 1 to 20");
-        assertThatThrownBy(() -> save(true, 20, Dtos.hitLocation(null, "Odd", 6, 5)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("lowest first");
+        refused(() -> save(true, 20, Dtos.hitLocation(null, "Left", 1, 10),
+                Dtos.hitLocation(null, "Right", 10, 20)), HttpStatus.BAD_REQUEST, "Left and Right share rolls");
+        refused(() -> save(true, 20, Dtos.hitLocation(null, "Odd", 0, 4)), HttpStatus.BAD_REQUEST, "from 1 to 20");
+        refused(() -> save(true, 20, Dtos.hitLocation(null, "Odd", 5, 21)), HttpStatus.BAD_REQUEST, "from 1 to 20");
+        refused(() -> save(true, 20, Dtos.hitLocation(null, "Odd", 6, 5)), HttpStatus.BAD_REQUEST, "lowest first");
     }
 
     @Test
     void namesAreChecked() {
-        assertThatThrownBy(() -> save(true, 20, Dtos.hitLocation(null, " ", 1, 2)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("name");
-        assertThatThrownBy(() -> save(true, 20, Dtos.hitLocation(null, "Arm", 1, 2),
-                Dtos.hitLocation(null, " arm ", 3, 4)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("two hit locations");
+        refused(() -> save(true, 20, Dtos.hitLocation(null, " ", 1, 2)), HttpStatus.BAD_REQUEST, "name");
+        refused(() -> save(true, 20, Dtos.hitLocation(null, "Arm", 1, 2),
+                Dtos.hitLocation(null, " arm ", 3, 4)), HttpStatus.BAD_REQUEST, "two hit locations");
         assertThat(Dtos.defaultTable(current()).locations()).hasSize(7);
     }
 
@@ -304,11 +293,11 @@ class HitLocationTests {
     void tableNamesAreCheckedAndATableWithoutIdIsTheOneOfItsName() {
         HitLocationTableDto humanoid = Dtos.defaultTable(current());
         HitLocationTableDto unnamed = new HitLocationTableDto(null, " ", 20, List.of(), null);
-        assertThatThrownBy(() -> hitLocations.update(gm, sessionId, withTables(humanoid, unnamed)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("needs a name");
+        refused(() -> hitLocations.update(gm, sessionId, withTables(humanoid, unnamed)),
+                HttpStatus.BAD_REQUEST, "needs a name");
         HitLocationTableDto twin = new HitLocationTableDto(null, " humanoid ", 20, List.of(), null);
-        assertThatThrownBy(() -> hitLocations.update(gm, sessionId, withTables(humanoid, twin)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("two hit location tables");
+        refused(() -> hitLocations.update(gm, sessionId, withTables(humanoid, twin)),
+                HttpStatus.BAD_REQUEST, "two hit location tables");
 
         hitLocations.update(gm, sessionId, withTables(new HitLocationTableDto(null, "HUMANOID", 12,
                 humanoid.locations().subList(0, 2), null)));
@@ -322,21 +311,20 @@ class HitLocationTests {
         HitLocationTableDto humanoid = Dtos.defaultTable(current());
         HitLocationTableDto thief = new HitLocationTableDto(null, "Thief", 20,
                 List.of(humanoid.locations().getFirst()), null);
-        assertThatThrownBy(() -> hitLocations.update(gm, sessionId, withTables(
-                new HitLocationTableDto(humanoid.id(), humanoid.name(), 20, humanoid.locations(), null), thief)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Unknown hit location");
+        refused(() -> hitLocations.update(gm, sessionId, withTables(
+                new HitLocationTableDto(humanoid.id(), humanoid.name(), 20, humanoid.locations(), null), thief)),
+                HttpStatus.BAD_REQUEST, "Unknown hit location");
     }
 
     @Test
     void onlyTheGmMayEditAndOnlyTheirOwnCampaignsLocations() {
-        assertThatThrownBy(() -> hitLocations.update(player, sessionId, current()))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        refused(() -> hitLocations.update(player, sessionId, current()), HttpStatus.FORBIDDEN, "Only the game master");
 
         SessionInfo other = sessions.create(new CreateSessionRequest("Other", "Mallory"), null);
         UUID foreign = Dtos.defaultTable(board(snapshots, new ParticipantPrincipal(other.participantId(),
                 other.sessionId(), Role.GM), other.sessionId()).hitPoints()).locations().getFirst().id();
-        assertThatThrownBy(() -> save(true, 20, Dtos.hitLocation(foreign, "Stolen", 1, 2)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Unknown hit location");
+        refused(() -> save(true, 20, Dtos.hitLocation(foreign, "Stolen", 1, 2)),
+                HttpStatus.BAD_REQUEST, "Unknown hit location");
         assertThat(Dtos.defaultTable(current()).locations()).hasSize(7);
     }
 }

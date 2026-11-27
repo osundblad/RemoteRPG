@@ -6,7 +6,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 import se.eris.rrpg.remoterpg.domain.Stroke;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.Dtos;
@@ -30,8 +30,8 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
+import static se.eris.rrpg.remoterpg.Refusals.refused;
 import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /** Erasing the parts of drawings a sweep of the eraser touched, and undoing it. */
@@ -155,28 +155,30 @@ class EraseAlongTests {
         draw(player, LINE);
         boardSettings.updateSettings(gm, sessionId, Dtos.settings(false, false, false));
 
-        assertThatThrownBy(() -> erase(player, null, 50.0, 0.0))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        refused(() -> erase(player, null, 50.0, 0.0), HttpStatus.FORBIDDEN, "not allowed players to draw");
         assertThat(drawings()).hasSize(1);
     }
 
-    static List<Arguments> refused() {
+    static List<Arguments> refusedErasers() {
+        String path = "Invalid eraser path";
+        String coordinate = "Coordinate out of range";
+        String radius = "Eraser radius must be above 0";
         return List.of(
-                arguments(null, 8.0), arguments(List.of(), 8.0), arguments(List.of(1.0), 8.0),
-                arguments(List.of(1.0, 2.0, 3.0), 8.0), arguments(Arrays.asList(1.0, null), 8.0),
-                arguments(List.of(Double.NaN, 0.0), 8.0), arguments(List.of(1e9, 0.0), 8.0),
-                arguments(Collections.nCopies(514, 1.0), 8.0), arguments(List.of(50.0, 0.0), 0.0),
-                arguments(List.of(50.0, 0.0), -1.0), arguments(List.of(50.0, 0.0), Double.NaN),
-                arguments(List.of(50.0, 0.0), 1001.0));
+                arguments(null, 8.0, path), arguments(List.of(), 8.0, path), arguments(List.of(1.0), 8.0, path),
+                arguments(List.of(1.0, 2.0, 3.0), 8.0, path), arguments(Arrays.asList(1.0, null), 8.0, path),
+                arguments(List.of(Double.NaN, 0.0), 8.0, coordinate), arguments(List.of(1e9, 0.0), 8.0, coordinate),
+                arguments(Collections.nCopies(514, 1.0), 8.0, path), arguments(List.of(50.0, 0.0), 0.0, radius),
+                arguments(List.of(50.0, 0.0), -1.0, radius), arguments(List.of(50.0, 0.0), Double.NaN, radius),
+                arguments(List.of(50.0, 0.0), 1001.0, radius));
     }
 
     @ParameterizedTest
-    @MethodSource("refused")
-    void refusesAnEraserThatIsNone(List<Double> path, double radius) {
+    @MethodSource("refusedErasers")
+    void refusesAnEraserThatIsNone(List<Double> path, double radius, String why) {
         draw(gm, LINE);
 
-        assertThatThrownBy(() -> drawingCommands.eraseAlong(gm, sessionId, mapId, Dtos.eraseAlong(path, radius)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+        refused(() -> drawingCommands.eraseAlong(gm, sessionId, mapId, Dtos.eraseAlong(path, radius)),
+                HttpStatus.BAD_REQUEST, why);
         assertThat(drawings()).hasSize(1);
     }
 
@@ -186,8 +188,7 @@ class EraseAlongTests {
             draw(player, List.of(0.0, i * 50.0, 100.0, i * 50.0));
         }
 
-        assertThatThrownBy(() -> erase(player, null, 50.0, 0.0, 50.0, 100.0))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("too many pieces");
+        refused(() -> erase(player, null, 50.0, 0.0, 50.0, 100.0), HttpStatus.BAD_REQUEST, "too many pieces");
         assertThat(drawings()).hasSize(BoardValidation.MAX_PLAYER_STROKES_PER_MAP);
 
         assertThat(erase(player, null, 0.0, 0.0)).hasSize(1); // only shortened

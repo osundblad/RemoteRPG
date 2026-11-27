@@ -2,11 +2,9 @@ package se.eris.rrpg.remoterpg.web;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.context.annotation.Import;
+import se.eris.rrpg.remoterpg.ApplicationTest;
 import se.eris.rrpg.remoterpg.HttpTestClient;
-import se.eris.rrpg.remoterpg.TestcontainersConfiguration;
 
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
@@ -26,8 +24,7 @@ import static org.assertj.core.api.Assertions.fail;
  * request expects "100 Continue", as a client may, so that Tomcat does not wait for the rest of a body it refused
  * either: it would read up to 2 MB of it before answering a browser.
  */
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@ApplicationTest
 class MultipartRefusalHttpTests {
 
     private static final String BOUNDARY = "b0undary";

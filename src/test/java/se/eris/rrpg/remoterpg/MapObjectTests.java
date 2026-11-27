@@ -4,11 +4,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.test.context.event.ApplicationEvents;
-import org.springframework.test.context.event.RecordApplicationEvents;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.TokenType;
+import se.eris.rrpg.remoterpg.dto.AddMapCommand;
 import se.eris.rrpg.remoterpg.dto.AddObjectCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.Dtos;
@@ -38,16 +37,16 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static se.eris.rrpg.remoterpg.Refusals.refused;
 import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /** Pictures on a map: hidden until revealed, nameless for players, and moved by players only when allowed. */
 @ApplicationTest
-@RecordApplicationEvents
 class MapObjectTests {
 
+    /** Every fog change published, the automatic recalculations' on their own thread too. */
     @Autowired
-    ApplicationEvents events;
+    FogChangeRecorder recorder;
     @Autowired
     SessionService sessions;
 
@@ -184,13 +183,13 @@ class MapObjectTests {
 
         // Hidden: players may not touch it even when moving is allowed.
         update(id, true, false);
-        assertThatThrownBy(() -> objectCommands.moveObject(player, sessionId, mapId, turn))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        refused(() -> objectCommands.moveObject(player, sessionId, mapId, turn),
+                HttpStatus.FORBIDDEN, "not allowed players to move");
 
         // Revealed but not movable.
         update(id, false, true);
-        assertThatThrownBy(() -> objectCommands.moveObject(player, sessionId, mapId, turn))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        refused(() -> objectCommands.moveObject(player, sessionId, mapId, turn),
+                HttpStatus.FORBIDDEN, "not allowed players to move");
 
         update(id, true, true);
         objectCommands.moveObject(player, sessionId, mapId, turn);
@@ -206,18 +205,14 @@ class MapObjectTests {
 
         update(id, true, true, true);
         assertThat(objectsOf(gm).getFirst().locked()).isTrue();
-        assertThatThrownBy(() -> objectCommands.moveObject(gm, sessionId, mapId, turn))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403").hasMessageContaining("locked");
-        assertThatThrownBy(() -> objectCommands.moveObject(gm, sessionId, mapId, drag))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
-        assertThatThrownBy(() -> objectCommands.moveObject(player, sessionId, mapId, turn))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        refused(() -> objectCommands.moveObject(gm, sessionId, mapId, turn), HttpStatus.FORBIDDEN, "locked");
+        refused(() -> objectCommands.moveObject(gm, sessionId, mapId, drag), HttpStatus.FORBIDDEN, "locked");
+        refused(() -> objectCommands.moveObject(player, sessionId, mapId, turn), HttpStatus.FORBIDDEN, "locked");
 
         // Changing the other settings keeps it locked.
         update(id, true, true);
         assertThat(objectsOf(gm).getFirst().locked()).isTrue();
-        assertThatThrownBy(() -> objectCommands.moveObject(gm, sessionId, mapId, turn))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        refused(() -> objectCommands.moveObject(gm, sessionId, mapId, turn), HttpStatus.FORBIDDEN, "locked");
 
         // Unlocked, it can be moved again by whoever could before.
         update(id, true, true, false);
@@ -231,14 +226,15 @@ class MapObjectTests {
     @Test
     void onlyTheGmAddsEditsAndRemovesObjects() {
         UUID id = add(100, 100).object().id();
-        assertThatThrownBy(() -> objectCommands.addObject(player, sessionId, mapId,
-                new AddObjectCommand("Mine", picture, 0, 0, 1, 1, false, null, null)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
-        assertThatThrownBy(() -> objectCommands.updateObject(player, sessionId, mapId,
-                Dtos.updateObject(id, "Hacked", picture, 1, 1, true, true, true, false, null, null, null, null, null, null)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
-        assertThatThrownBy(() -> objectCommands.removeObject(player, sessionId, mapId, Dtos.removeObject(id)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        refused(() -> objectCommands.addObject(player, sessionId, mapId,
+                new AddObjectCommand("Mine", picture, 0, 0, 1, 1, false, null, null)),
+                HttpStatus.FORBIDDEN, "Only the game master");
+        refused(() -> objectCommands.updateObject(player, sessionId, mapId,
+                Dtos.updateObject(id, "Hacked", picture, 1, 1, true, true, true, false, null, null, null, null, null,
+                        null)),
+                HttpStatus.FORBIDDEN, "Only the game master");
+        refused(() -> objectCommands.removeObject(player, sessionId, mapId, Dtos.removeObject(id)),
+                HttpStatus.FORBIDDEN, "Only the game master");
 
         objectCommands.removeObject(gm, sessionId, mapId, Dtos.removeObject(id));
         assertThat(objectsOf(gm)).isEmpty();
@@ -258,12 +254,11 @@ class MapObjectTests {
         assertThat(events).extracting(BoardEvent::type).containsOnly(EventType.OBJECT_UPDATED);
         assertThat(events).extracting(e -> e.object().id()).containsExactlyInAnyOrder(first, second, third);
 
-        assertThatThrownBy(() -> objectCommands.reorderObjects(player, sessionId, mapId,
-                new ReorderObjectsCommand(List.of(second, third, first))))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
-        assertThatThrownBy(() -> objectCommands.reorderObjects(gm, sessionId, mapId,
-                new ReorderObjectsCommand(List.of(first, second))))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("out of date");
+        refused(() -> objectCommands.reorderObjects(player, sessionId, mapId,
+                new ReorderObjectsCommand(List.of(second, third, first))),
+                HttpStatus.FORBIDDEN, "Only the game master");
+        refused(() -> objectCommands.reorderObjects(gm, sessionId, mapId,
+                new ReorderObjectsCommand(List.of(first, second))), HttpStatus.BAD_REQUEST, "out of date");
     }
 
     @Test
@@ -311,24 +306,26 @@ class MapObjectTests {
 
         assertThat(duplicated.object().id()).isEqualTo(chosen);
         assertThat(objectsOf(gm)).extracting(MapObjectDto::id).containsExactly(id, chosen);
-        assertThatThrownBy(() -> objectCommands.duplicateObject(gm, sessionId, mapId,
-                new DuplicateObjectCommand(id, chosen)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
-        assertThatThrownBy(() -> objectCommands.duplicateObject(gm, sessionId, mapId,
-                new DuplicateObjectCommand(chosen, id)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+        refused(() -> objectCommands.duplicateObject(gm, sessionId, mapId,
+                new DuplicateObjectCommand(id, chosen)), HttpStatus.BAD_REQUEST, "Object already exists");
+        refused(() -> objectCommands.duplicateObject(gm, sessionId, mapId,
+                new DuplicateObjectCommand(chosen, id)), HttpStatus.BAD_REQUEST, "Object already exists");
         assertThat(objectsOf(gm)).hasSize(2);
     }
 
     @Test
     void onlyTheGmDuplicatesObjectsOfTheMap() {
         UUID id = add(100, 100).object().id();
-        assertThatThrownBy(() -> objectCommands.duplicateObject(player, sessionId, mapId, new DuplicateObjectCommand(id, null)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
-        assertThatThrownBy(() -> objectCommands.duplicateObject(gm, sessionId, mapId, new DuplicateObjectCommand(UUID.randomUUID(), null)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
-        assertThatThrownBy(() -> objectCommands.duplicateObject(gm, sessionId, mapId, new DuplicateObjectCommand(null, null)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+        refused(() -> objectCommands.duplicateObject(player, sessionId, mapId, new DuplicateObjectCommand(id, null)),
+                HttpStatus.FORBIDDEN, "Only the game master");
+        // One on another map of the campaign is not there to be copied.
+        UUID cellar = maps.addMap(gm, sessionId, new AddMapCommand("Cellar")).map().id();
+        UUID barrel = objectCommands.addObject(gm, sessionId, cellar,
+                new AddObjectCommand("Barrel", null, 100, 100, 1, 1, false, null, null)).object().id();
+        refused(() -> objectCommands.duplicateObject(gm, sessionId, mapId, new DuplicateObjectCommand(barrel, null)),
+                HttpStatus.NOT_FOUND, "Object not found");
+        refused(() -> objectCommands.duplicateObject(gm, sessionId, mapId, new DuplicateObjectCommand(null, null)),
+                HttpStatus.BAD_REQUEST, "Object id is required");
         assertThat(objectsOf(gm)).hasSize(1);
     }
 
@@ -371,10 +368,9 @@ class MapObjectTests {
                 Dtos.updateObject(id, "Oak", picture, 3, 3, false, true, false, true, null, null, null, null, null, null));
         assertThat(objectsOf(gm).getFirst().overheadImageId()).isNull();
 
-        assertThatThrownBy(() -> objectCommands.updateObject(gm, sessionId, mapId,
+        refused(() -> objectCommands.updateObject(gm, sessionId, mapId,
                 Dtos.updateObject(id, "Oak", picture, 3, 3, false, true, false, true, null, null, null, null,
-                        UUID.randomUUID(), null)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Unknown image");
+                        UUID.randomUUID(), null)), HttpStatus.BAD_REQUEST, "Unknown image");
     }
 
     @Test
@@ -405,22 +401,22 @@ class MapObjectTests {
                 Dtos.updateObject(pillar.id(), "Pillar", null, 1, 1, false, true, false, true, null, null, null, null, null, null)).getFirst().object();
         assertThat(kept.color()).isEqualTo("#0055ff");
 
-        assertThatThrownBy(() -> objectCommands.updateObject(gm, sessionId, mapId,
-                Dtos.updateObject(pillar.id(), "Pillar", null, 1, 1, false, true, false, true, "red", null, null, null, null, null)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Color");
+        refused(() -> objectCommands.updateObject(gm, sessionId, mapId,
+                Dtos.updateObject(pillar.id(), "Pillar", null, 1, 1, false, true, false, true, "red", null, null,
+                        null, null, null)),
+                HttpStatus.BAD_REQUEST, "Color");
     }
 
     @Test
     void invalidObjectsAreRejected() {
-        assertThatThrownBy(() -> objectCommands.addObject(gm, sessionId, mapId,
-                new AddObjectCommand("Table", UUID.randomUUID(), 0, 0, 1, 1, false, null, null)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Unknown image");
-        assertThatThrownBy(() -> objectCommands.addObject(gm, sessionId, mapId,
-                new AddObjectCommand("Table", picture, 0, 0, 0.05, 1, false, null, null)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("size");
-        assertThatThrownBy(() -> objectCommands.addObject(gm, sessionId, mapId,
-                new AddObjectCommand(" ", picture, 0, 0, 1, 1, false, null, null)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("name");
+        refused(() -> objectCommands.addObject(gm, sessionId, mapId,
+                new AddObjectCommand("Table", UUID.randomUUID(), 0, 0, 1, 1, false, null, null)),
+                HttpStatus.BAD_REQUEST, "Unknown image");
+        refused(() -> objectCommands.addObject(gm, sessionId, mapId,
+                new AddObjectCommand("Table", picture, 0, 0, 0.05, 1, false, null, null)),
+                HttpStatus.BAD_REQUEST, "size");
+        refused(() -> objectCommands.addObject(gm, sessionId, mapId,
+                new AddObjectCommand(" ", picture, 0, 0, 1, 1, false, null, null)), HttpStatus.BAD_REQUEST, "name");
     }
 
     @Test
@@ -493,9 +489,10 @@ class MapObjectTests {
         assertThat(objectsOf(gm).getFirst().opacity()).isEqualTo(0.6);
 
         for (double invalid : new double[]{0.05, 1.5, Double.NaN}) {
-            assertThatThrownBy(() -> objectCommands.updateObject(gm, sessionId, mapId,
-                    Dtos.updateObject(id, "Smoke", null, 1, 1, false, true, false, false, null, null, null, invalid, null, null)))
-                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Opacity");
+            refused(() -> objectCommands.updateObject(gm, sessionId, mapId,
+                    Dtos.updateObject(id, "Smoke", null, 1, 1, false, true, false, false, null, null, null, invalid,
+                            null, null)),
+                    HttpStatus.BAD_REQUEST, "Opacity");
         }
     }
 
@@ -639,17 +636,21 @@ class MapObjectTests {
 
         @Test
         void theLimitIsBetweenZeroAndThirtySquares() {
-            assertThatThrownBy(() -> makeDarkness(false, -1))
-                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("darkness");
-            assertThatThrownBy(() -> makeDarkness(false, 31))
-                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("darkness");
+            refused(() -> makeDarkness(false, -1), HttpStatus.BAD_REQUEST, "darkness");
+            refused(() -> makeDarkness(false, 31), HttpStatus.BAD_REQUEST, "darkness");
             assertThat(makeDarkness(false, 30).visionLimit()).isEqualTo(30);
             assertThat(makeDarkness(false, null).visionLimit()).isNull();
         }
     }
 
+    /** The fog changes of the test's map published so far, once the automatic recalculations are done. */
+    private List<FogChanged> fogChanges() {
+        AwaitFog.done(fog);
+        return recorder.changes.stream().filter(c -> c.mapId().equals(mapId)).toList();
+    }
+
     private FogUpdate lastPlayerFogUpdate() {
-        return events.stream(FogChanged.class)
+        return fogChanges().stream()
                 .filter(c -> c.players() != null)
                 .reduce((first, second) -> second)
                 .orElseThrow()

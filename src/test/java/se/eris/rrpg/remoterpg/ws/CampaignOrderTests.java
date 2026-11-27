@@ -21,6 +21,7 @@ import se.eris.rrpg.remoterpg.web.RequestBodyLimit;
 
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -31,7 +32,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -47,26 +47,23 @@ class CampaignOrderTests {
     private final UUID other = UUID.randomUUID();
 
     /**
-     * Whether the campaign's turn can be taken from another thread within a moment (taking it and giving it back). The
-     * attempt has a thread of its own: one still waiting for a turn would otherwise hold a thread of the common pool,
-     * which on a computer with two cores is its only one, and every later task of every test would wait behind it.
+     * Whether the campaign's turn is free: another thread tries for it, without waiting, and gives it back when it got
+     * it. The attempt has a thread of its own, as a turn held by this thread could be taken again by it; and a thread
+     * of the common pool could be its only one on a computer with two cores.
      */
     private boolean free(UUID sessionId) throws Exception {
-        CompletableFuture<Void> attempt = new CompletableFuture<>();
-        Thread.ofVirtual().start(() -> {
-            order.lock(sessionId);
-            order.unlock(sessionId);
-            attempt.complete(null);
+        AtomicBoolean taken = new AtomicBoolean();
+        Thread attempt = Thread.ofVirtual().start(() -> {
+            if (order.tryLock(sessionId)) {
+                taken.set(true);
+                order.unlock(sessionId);
+            }
         });
-        try {
-            attempt.get(300, TimeUnit.MILLISECONDS);
-            return true;
-        } catch (TimeoutException busy) {
-            return false;
-        }
+        assertThat(attempt.join(Duration.ofSeconds(5))).as("the attempt ended").isTrue();
+        return taken.get();
     }
 
-    /** Runs on a thread of its own, for the same reason as {@link #free}. */
+    /** Runs on a thread of its own, for the same reason as {@link #free}'s attempt. */
     private static CompletableFuture<Void> onItsOwnThread(Runnable task) {
         CompletableFuture<Void> done = new CompletableFuture<>();
         Thread.ofVirtual().start(() -> {

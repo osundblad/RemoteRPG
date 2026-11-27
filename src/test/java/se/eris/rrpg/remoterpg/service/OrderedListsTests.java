@@ -1,7 +1,7 @@
 package se.eris.rrpg.remoterpg.service;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -11,6 +11,8 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static se.eris.rrpg.remoterpg.Refusals.refused;
+
 
 /** A list saved whole: entries with an id change the stored ones, the others are new, and those left out go. */
 class OrderedListsTests {
@@ -57,8 +59,8 @@ class OrderedListsTests {
     void anIdTheCampaignHasNot_orOneGivenTwice_isRefused() {
         Stored a = new Stored("a", 0);
 
-        assertThatThrownBy(() -> merge(List.of(new Entry(UUID.randomUUID(), "x")), List.of(a)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Unknown thing");
+        refused(() -> merge(List.of(new Entry(UUID.randomUUID(), "x")), List.of(a)),
+                HttpStatus.BAD_REQUEST, "Unknown thing");
         assertThatThrownBy(() -> merge(List.of(new Entry(a.id, "a"), new Entry(a.id, "again")), List.of(a)))
                 .hasMessageContaining("Unknown thing");
     }

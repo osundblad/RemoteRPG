@@ -3,7 +3,7 @@ package se.eris.rrpg.remoterpg;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
@@ -33,7 +33,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static se.eris.rrpg.remoterpg.Refusals.refused;
 import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /** PC/NPC states: the campaign's list, and the states tokens are in on maps that use them. */
@@ -115,10 +115,9 @@ class TokenStateTests {
     @Test
     void statesAreOffUntilTheGmTurnsThemOnForTheMap() {
         assertThat(board(snapshots, gm, sessionId).maps().getFirst().statesEnabled()).isFalse();
-        assertThatThrownBy(() -> set(gm, orc, stunned, true, null))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("not used");
-        assertThatThrownBy(() -> turnTracker.setStatesEnabled(player, sessionId, mapId, new StatesCommand(true, null)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        refused(() -> set(gm, orc, stunned, true, null), HttpStatus.BAD_REQUEST, "not used");
+        refused(() -> turnTracker.setStatesEnabled(player, sessionId, mapId, new StatesCommand(true, null)),
+                HttpStatus.FORBIDDEN, "Only the game master");
 
         enable();
         BoardEvent event = set(gm, orc, stunned, true, null);
@@ -130,10 +129,8 @@ class TokenStateTests {
     void theGmSetsAnyTokensStatesAndPlayersOnlyTheirOwn() {
         enable();
         set(player, hero, stunned, true, null);
-        assertThatThrownBy(() -> set(player, orc, stunned, true, null))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
-        assertThatThrownBy(() -> set(otherPlayer, hero, dead, true, null))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        refused(() -> set(player, orc, stunned, true, null), HttpStatus.FORBIDDEN, "your own token");
+        refused(() -> set(otherPlayer, hero, dead, true, null), HttpStatus.FORBIDDEN, "your own token");
         set(gm, hero, dead, true, null);
         assertThat(statesOf(hero)).extracting(TokenStateDto::stateId).containsExactly(stunned.id(), dead.id());
 
@@ -144,15 +141,11 @@ class TokenStateTests {
     @Test
     void turnsNeedATimedStateAndTrackedTurns() {
         enable();
-        assertThatThrownBy(() -> set(gm, orc, stunned, true, 2))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("not tracked");
+        refused(() -> set(gm, orc, stunned, true, 2), HttpStatus.BAD_REQUEST, "not tracked");
         turnTracker.setTurnsEnabled(gm, sessionId, mapId, new TurnsCommand(true));
-        assertThatThrownBy(() -> set(gm, orc, dead, true, 2))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("cannot last");
-        assertThatThrownBy(() -> set(gm, orc, stunned, true, 0))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("between 1 and 99");
-        assertThatThrownBy(() -> set(gm, orc, stunned, true, 100))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("between 1 and 99");
+        refused(() -> set(gm, orc, dead, true, 2), HttpStatus.BAD_REQUEST, "cannot last");
+        refused(() -> set(gm, orc, stunned, true, 0), HttpStatus.BAD_REQUEST, "between 1 and 99");
+        refused(() -> set(gm, orc, stunned, true, 100), HttpStatus.BAD_REQUEST, "between 1 and 99");
 
         set(gm, orc, stunned, true, 2);
         set(gm, orc, stunned, true, 5); // setting it again replaces the turns
@@ -195,8 +188,8 @@ class TokenStateTests {
                 new TokenStateDto(dead.id(), null));
         assertThat(filter.forPlayers(stunnedHero).token().states())
                 .containsExactly(new TokenStateDto(stunned.id(), null));
-        assertThatThrownBy(() -> turnTracker.setStatesEnabled(player, sessionId, mapId, new StatesCommand(null, false)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        refused(() -> turnTracker.setStatesEnabled(player, sessionId, mapId, new StatesCommand(null, false)),
+                HttpStatus.FORBIDDEN, "Only the game master");
 
         List<BoardEvent> shared = turnTracker.setStatesEnabled(gm, sessionId, mapId, new StatesCommand(null, false));
         assertThat(shared.getFirst().map().stateTurnsGmOnly()).isFalse();
@@ -322,29 +315,25 @@ class TokenStateTests {
     @Test
     void theListIsCheckedAndOnlyTheGmMayEditIt() {
         List<CampaignStateDto> list = board(snapshots, gm, sessionId).states();
-        assertThatThrownBy(() -> campaignStates.update(player, sessionId, new UpdateCampaignStatesRequest(list)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
-        assertThatThrownBy(() -> campaignStates.update(gm, sessionId, new UpdateCampaignStatesRequest(
-                List.of(Dtos.campaignState(null, "Odd", "no-such-icon", false)))))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("icon");
-        assertThatThrownBy(() -> campaignStates.update(gm, sessionId, new UpdateCampaignStatesRequest(
+        refused(() -> campaignStates.update(player, sessionId, new UpdateCampaignStatesRequest(list)),
+                HttpStatus.FORBIDDEN, "Only the game master");
+        refused(() -> campaignStates.update(gm, sessionId, new UpdateCampaignStatesRequest(
+                List.of(Dtos.campaignState(null, "Odd", "no-such-icon", false)))), HttpStatus.BAD_REQUEST, "icon");
+        refused(() -> campaignStates.update(gm, sessionId, new UpdateCampaignStatesRequest(
                 List.of(Dtos.campaignState(null, "Hit", "dead", false),
-                        Dtos.campaignState(null, " hit ", "dead", false)))))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("two states");
-        assertThatThrownBy(() -> campaignStates.update(gm, sessionId, new UpdateCampaignStatesRequest(
-                List.of(Dtos.campaignState(null, " ", "dead", false)))))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("name");
+                        Dtos.campaignState(null, " hit ", "dead", false)))), HttpStatus.BAD_REQUEST, "two states");
+        refused(() -> campaignStates.update(gm, sessionId, new UpdateCampaignStatesRequest(
+                List.of(Dtos.campaignState(null, " ", "dead", false)))), HttpStatus.BAD_REQUEST, "name");
 
         SessionInfo other = sessions.create(new CreateSessionRequest("Other", "Mallory"), null);
         UUID foreign = board(snapshots, new ParticipantPrincipal(other.participantId(), other.sessionId(), Role.GM),
                 other.sessionId()).states().getFirst().id();
-        assertThatThrownBy(() -> campaignStates.update(gm, sessionId, new UpdateCampaignStatesRequest(
-                List.of(Dtos.campaignState(foreign, "Stolen", "dead", false)))))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Unknown state");
+        refused(() -> campaignStates.update(gm, sessionId, new UpdateCampaignStatesRequest(
+                List.of(Dtos.campaignState(foreign, "Stolen", "dead", false)))),
+                HttpStatus.BAD_REQUEST, "Unknown state");
         enable();
-        assertThatThrownBy(() -> turnTracker.setTokenState(gm, sessionId, mapId,
-                new SetTokenStateCommand(orc, foreign, true, null)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
+        refused(() -> turnTracker.setTokenState(gm, sessionId, mapId,
+                new SetTokenStateCommand(orc, foreign, true, null)), HttpStatus.NOT_FOUND, "State not found");
         assertThat(board(snapshots, gm, sessionId).states()).hasSize(7);
     }
 }

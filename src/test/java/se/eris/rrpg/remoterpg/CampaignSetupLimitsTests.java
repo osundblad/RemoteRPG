@@ -1,6 +1,5 @@
 package se.eris.rrpg.remoterpg;
 
-import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -9,7 +8,6 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.GearEffects.ArmorChange;
 import se.eris.rrpg.remoterpg.domain.GearEffects.SkillChange;
 import se.eris.rrpg.remoterpg.domain.GearEffects.StatChange;
@@ -35,8 +33,8 @@ import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
+import static se.eris.rrpg.remoterpg.Refusals.refused;
 
 /**
  * What a campaign's stats, hit location tables and gear library refuse, and why; a refused change leaves what the
@@ -62,13 +60,6 @@ class CampaignSetupLimitsTests {
         SessionInfo info = sessions.create(new CreateSessionRequest("Setup campaign", "GM"), null);
         sessionId = info.sessionId();
         gm = new ParticipantPrincipal(info.participantId(), sessionId, Role.GM);
-    }
-
-    private static void refused(ThrowingCallable change, String why) {
-        assertThatThrownBy(change)
-                .isInstanceOfSatisfying(ResponseStatusException.class,
-                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST))
-                .hasMessageContaining(why);
     }
 
     private static CampaignStatDto stat(String name, String abbreviation) {
@@ -99,14 +90,14 @@ class CampaignSetupLimitsTests {
             List<CampaignStatDto> before = campaignStats.list(sessionId);
 
             refused(() -> campaignStats.update(gm, sessionId, Dtos.updateCampaignStats(stats, null, null, null), null),
-                    why);
+                    HttpStatus.BAD_REQUEST, why);
             assertThat(campaignStats.list(sessionId)).isEqualTo(before);
         }
 
         @Test
         void areRequired() {
             refused(() -> campaignStats.update(gm, sessionId, Dtos.updateCampaignStats(null, null, null, null), null),
-                    "Stats are required");
+                    HttpStatus.BAD_REQUEST, "Stats are required");
         }
 
         @Test
@@ -115,7 +106,7 @@ class CampaignSetupLimitsTests {
 
             refused(() -> campaignStats.update(gm, sessionId, Dtos.updateCampaignStats(
                     campaignStats.list(sessionId), null, List.of(), projects), null),
-                    "Derived values can roll on the tables of at most 10 projects");
+                    HttpStatus.BAD_REQUEST, "Derived values can roll on the tables of at most 10 projects");
         }
     }
 
@@ -132,7 +123,7 @@ class CampaignSetupLimitsTests {
 
         @Test
         void areRequired() {
-            refused(() -> update(null), "Hit location tables are required");
+            refused(() -> update(null), HttpStatus.BAD_REQUEST, "Hit location tables are required");
         }
 
         @Test
@@ -140,9 +131,10 @@ class CampaignSetupLimitsTests {
             List<HitLocationTableDto> thirteen = IntStream.range(0, 13)
                     .mapToObj(i -> table("Table " + i, HitLocations.DEFAULTS)).toList();
 
-            refused(() -> update(thirteen), "A campaign can have at most 12 hit location tables");
+            refused(() -> update(thirteen),
+                    HttpStatus.BAD_REQUEST, "A campaign can have at most 12 hit location tables");
             refused(() -> update(List.of(table("x".repeat(41), HitLocations.DEFAULTS))),
-                    "Hit location table names can be at most 40 characters");
+                    HttpStatus.BAD_REQUEST, "Hit location table names can be at most 40 characters");
         }
 
         @Test
@@ -150,16 +142,18 @@ class CampaignSetupLimitsTests {
             List<HitLocationDto> many = IntStream.range(0, 25)
                     .mapToObj(i -> Dtos.hitLocation(null, "Spot " + i, 1, 1)).toList();
 
-            refused(() -> update(List.of(table("Humanoid", null))), "The hit locations of Humanoid are required");
-            refused(() -> update(List.of(table("Humanoid", many))), "A table can have at most 24 hit locations");
+            refused(() -> update(List.of(table("Humanoid", null))),
+                    HttpStatus.BAD_REQUEST, "The hit locations of Humanoid are required");
+            refused(() -> update(List.of(table("Humanoid", many))),
+                    HttpStatus.BAD_REQUEST, "A table can have at most 24 hit locations");
             refused(() -> update(List.of(table("Humanoid", List.of(Dtos.hitLocation(null, "x".repeat(41), 1, 20))))),
-                    "Hit location names can be at most 40 characters");
+                    HttpStatus.BAD_REQUEST, "Hit location names can be at most 40 characters");
         }
 
         @Test
         void areKnownWhenNamedById() {
             refused(() -> update(List.of(new HitLocationTableDto(UUID.randomUUID(), "Humanoid", 20,
-                    HitLocations.DEFAULTS, null))), "Unknown hit location table");
+                    HitLocations.DEFAULTS, null))), HttpStatus.BAD_REQUEST, "Unknown hit location table");
         }
     }
 
@@ -210,14 +204,15 @@ class CampaignSetupLimitsTests {
         @ParameterizedTest
         @MethodSource("refusedGear")
         void isRefusedWhenItBreaksTheRules(List<GearDto> gear, String why) {
-            refused(() -> campaignGears.update(gm, sessionId, new UpdateCampaignGearRequest(gear)), why);
+            refused(() -> campaignGears.update(gm, sessionId, new UpdateCampaignGearRequest(gear)),
+                    HttpStatus.BAD_REQUEST, why);
             assertThat(campaignGears.list(sessionId)).isEmpty();
         }
 
         @Test
         void isRequired() {
             refused(() -> campaignGears.update(gm, sessionId, new UpdateCampaignGearRequest(null)),
-                    "The gear is required");
+                    HttpStatus.BAD_REQUEST, "The gear is required");
         }
     }
 }

@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
+import org.springframework.test.context.ActiveProfiles;
 import tools.jackson.databind.JsonNode;
 
 import java.net.URLEncoder;
@@ -16,15 +17,14 @@ import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+
 /**
  * The development-only sign-in (see {@link DevSignInConfiguration}), with the settings of its {@code dev-sign-in}
  * profile: each made-up user signs in with the role they are meant to have, and signing out makes a guest again.
  */
 @Import({TestcontainersConfiguration.class, DevSignInConfiguration.class})
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
-        "rrpg.auth.require-sign-in=true",
-        "rrpg.auth.superadmins=superadmin@dev.test",
-        "rrpg.dev.sign-in=true"})
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@ActiveProfiles("dev-sign-in")
 class DevSignInTests {
 
     private static final Pattern CSRF = Pattern.compile("name=\"_csrf\" value=\"([^\"]+)\"");

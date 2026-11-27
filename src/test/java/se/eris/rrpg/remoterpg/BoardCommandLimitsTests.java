@@ -1,6 +1,5 @@
 package se.eris.rrpg.remoterpg;
 
-import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -8,7 +7,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.MapObject;
 import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.domain.TokenType;
@@ -56,7 +54,7 @@ import java.util.UUID;
 import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static se.eris.rrpg.remoterpg.Refusals.refused;
 import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /**
@@ -100,14 +98,6 @@ class BoardCommandLimitsTests {
         mapId = made.mapId();
     }
 
-    /** Asserts that the command is refused as a bad request, saying {@code why}. */
-    private static void refused(ThrowingCallable command, String why) {
-        assertThatThrownBy(command)
-                .isInstanceOfSatisfying(ResponseStatusException.class,
-                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST))
-                .hasMessageContaining(why);
-    }
-
     private AddTokenCommand npc(String label) {
         return Dtos.addToken(TokenType.NPC, label, null, 70, 70, "#00ff00", null, null);
     }
@@ -118,25 +108,34 @@ class BoardCommandLimitsTests {
         @Test
         void needATypeAndAnImageOfTheCampaign_andALabelOfOneTo50Characters() {
             refused(() -> tokenCommands.addToken(gm, sessionId, mapId,
-                    Dtos.addToken(null, "Orc", null, 70, 70, "#00ff00", null, null)), "Token type is required");
+                    Dtos.addToken(null, "Orc", null, 70, 70, "#00ff00", null, null)),
+                    HttpStatus.BAD_REQUEST, "Token type is required");
             refused(() -> tokenCommands.addToken(gm, sessionId, mapId,
                     Dtos.addToken(TokenType.NPC, "Orc", null, 70, 70, "#00ff00", null, UUID.randomUUID())),
-                    "Unknown image");
-            refused(() -> tokenCommands.addToken(gm, sessionId, mapId, npc("  ")), "Token label must be 1-50 characters");
+                    HttpStatus.BAD_REQUEST, "Unknown image");
+            refused(() -> tokenCommands.addToken(gm, sessionId, mapId, npc("  ")),
+                    HttpStatus.BAD_REQUEST, "Token label must be 1-50 characters");
             refused(() -> tokenCommands.addToken(gm, sessionId, mapId, npc("x".repeat(51))),
-                    "Token label must be 1-50 characters");
+                    HttpStatus.BAD_REQUEST, "Token label must be 1-50 characters");
             assertThat(tokenCommands.addToken(gm, sessionId, mapId, npc("x".repeat(50))).token().label()).hasSize(50);
         }
 
         @Test
         void areNamedByEveryCommandOnOne() {
             String why = "Token id is required";
-            refused(() -> tokenCommands.moveToken(gm, sessionId, mapId, new MoveTokenCommand(null, 0, 0, 0.0, true)), why);
-            refused(() -> tokenCommands.assignOwner(gm, sessionId, mapId, new AssignOwnerCommand(null, null)), why);
-            refused(() -> tokenCommands.updateToken(gm, sessionId, mapId, new UpdateTokenCommand(null, "Orc", "#000000", null)), why);
-            refused(() -> tokenCommands.removeToken(gm, sessionId, mapId, new RemoveTokenCommand(null, null)), why);
-            refused(() -> tokenCommands.setTokenRevealed(gm, sessionId, mapId, new RevealTokenCommand(null, true)), why);
-            refused(() -> tokenCommands.setVision(gm, sessionId, mapId, Dtos.setVision(null, 6)), why);
+            refused(() -> tokenCommands.moveToken(gm, sessionId, mapId, new MoveTokenCommand(null, 0, 0, 0.0, true)),
+                    HttpStatus.BAD_REQUEST, why);
+            refused(() -> tokenCommands.assignOwner(gm, sessionId, mapId, new AssignOwnerCommand(null, null)),
+                    HttpStatus.BAD_REQUEST, why);
+            refused(() -> tokenCommands.updateToken(gm, sessionId, mapId,
+                    new UpdateTokenCommand(null, "Orc", "#000000", null)),
+                    HttpStatus.BAD_REQUEST, why);
+            refused(() -> tokenCommands.removeToken(gm, sessionId, mapId, new RemoveTokenCommand(null, null)),
+                    HttpStatus.BAD_REQUEST, why);
+            refused(() -> tokenCommands.setTokenRevealed(gm, sessionId, mapId, new RevealTokenCommand(null, true)),
+                    HttpStatus.BAD_REQUEST, why);
+            refused(() -> tokenCommands.setVision(gm, sessionId, mapId, Dtos.setVision(null, 6)),
+                    HttpStatus.BAD_REQUEST, why);
         }
 
         @ParameterizedTest
@@ -145,7 +144,7 @@ class BoardCommandLimitsTests {
             UUID orc = tokenCommands.addToken(gm, sessionId, mapId, npc("Orc")).token().id();
 
             refused(() -> tokenCommands.setVision(gm, sessionId, mapId, Dtos.setVision(orc, squares)),
-                    "Vision must be between 0 and 30 squares");
+                    HttpStatus.BAD_REQUEST, "Vision must be between 0 and 30 squares");
         }
 
         @Test
@@ -156,9 +155,10 @@ class BoardCommandLimitsTests {
                     .mapToObj(i -> new Token(sessionId, mapId, TokenType.NPC, "Rat " + i, 70, 70, "#777777", null, null))
                     .toList());
 
-            refused(() -> tokenCommands.addToken(gm, sessionId, mapId, npc("Orc")), "Too many tokens");
+            refused(() -> tokenCommands.addToken(gm, sessionId, mapId, npc("Orc")),
+                    HttpStatus.BAD_REQUEST, "Too many tokens");
             refused(() -> tokenCommands.copyTokens(gm, sessionId, mapId,
-                    new CopyTokensCommand(List.of(pip), 140, 140, null)), "Too many tokens");
+                    new CopyTokensCommand(List.of(pip), 140, 140, null)), HttpStatus.BAD_REQUEST, "Too many tokens");
         }
     }
 
@@ -168,11 +168,14 @@ class BoardCommandLimitsTests {
         @Test
         void areNamedByEveryCommandOnOne() {
             String why = "Note id is required";
-            refused(() -> noteCommands.addNote(gm, sessionId, mapId, new AddNoteCommand(null, "Crypt", 0, 0)), why);
-            refused(() -> noteCommands.moveNote(gm, sessionId, mapId, new MoveNoteCommand(null, 0, 0, true)), why);
+            refused(() -> noteCommands.addNote(gm, sessionId, mapId, new AddNoteCommand(null, "Crypt", 0, 0)),
+                    HttpStatus.BAD_REQUEST, why);
+            refused(() -> noteCommands.moveNote(gm, sessionId, mapId, new MoveNoteCommand(null, 0, 0, true)),
+                    HttpStatus.BAD_REQUEST, why);
             refused(() -> noteCommands.updateNote(gm, sessionId, mapId,
-                    new UpdateNoteCommand(null, "Crypt", "", "", false)), why);
-            refused(() -> noteCommands.removeNote(gm, sessionId, mapId, new RemoveNoteCommand(null, null)), why);
+                    new UpdateNoteCommand(null, "Crypt", "", "", false)), HttpStatus.BAD_REQUEST, why);
+            refused(() -> noteCommands.removeNote(gm, sessionId, mapId, new RemoveNoteCommand(null, null)),
+                    HttpStatus.BAD_REQUEST, why);
         }
 
         @Test
@@ -182,7 +185,7 @@ class BoardCommandLimitsTests {
             }
 
             refused(() -> noteCommands.addNote(gm, sessionId, mapId,
-                    new AddNoteCommand(UUID.randomUUID(), "One more", 0, 0)), "Too many notes");
+                    new AddNoteCommand(UUID.randomUUID(), "One more", 0, 0)), HttpStatus.BAD_REQUEST, "Too many notes");
         }
     }
 
@@ -192,12 +195,14 @@ class BoardCommandLimitsTests {
         @Test
         void needAKind_andANewIdWhenTheyBringOne() {
             refused(() -> wallCommands.addWall(gm, sessionId, mapId,
-                    new AddWallCommand(0, 0, 70, 0, null, null, null)), "Wall kind is required");
+                    new AddWallCommand(0, 0, 70, 0, null, null, null)),
+                    HttpStatus.BAD_REQUEST, "Wall kind is required");
             UUID id = UUID.randomUUID();
             wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(0, 0, 70, 0, WallKind.WALL, null, id));
 
             refused(() -> wallCommands.addWall(gm, sessionId, mapId,
-                    new AddWallCommand(0, 70, 70, 70, WallKind.WALL, null, id)), "A wall with that id exists");
+                    new AddWallCommand(0, 70, 70, 70, WallKind.WALL, null, id)),
+                    HttpStatus.BAD_REQUEST, "A wall with that id exists");
         }
 
         @Test
@@ -207,15 +212,17 @@ class BoardCommandLimitsTests {
             chain.add(null);
 
             refused(() -> wallCommands.addWalls(gm, sessionId, mapId, new AddWallsCommand(chain, WallKind.WALL, null)),
-                    "Wall is required");
+                    HttpStatus.BAD_REQUEST, "Wall is required");
             assertThat(board(snapshots, gm, sessionId).maps().getFirst().walls()).isEmpty();
         }
 
         @Test
         void areNamedByTheCommandsOnOne() {
             String why = "Wall id is required";
-            refused(() -> wallCommands.toggleDoor(gm, sessionId, mapId, new WallIdCommand(null, null)), why);
-            refused(() -> wallCommands.removeWall(gm, sessionId, mapId, new WallIdCommand(null, null)), why);
+            refused(() -> wallCommands.toggleDoor(gm, sessionId, mapId, new WallIdCommand(null, null)),
+                    HttpStatus.BAD_REQUEST, why);
+            refused(() -> wallCommands.removeWall(gm, sessionId, mapId, new WallIdCommand(null, null)),
+                    HttpStatus.BAD_REQUEST, why);
         }
 
         @Test
@@ -229,9 +236,11 @@ class BoardCommandLimitsTests {
             }
 
             refused(() -> wallCommands.addWall(gm, sessionId, mapId,
-                    new AddWallCommand(0, 500, 70, 500, WallKind.WALL, null, null)), "Too many walls");
+                    new AddWallCommand(0, 500, 70, 500, WallKind.WALL, null, null)),
+                    HttpStatus.BAD_REQUEST, "Too many walls");
             refused(() -> wallCommands.addWalls(gm, sessionId, mapId, new AddWallsCommand(
-                    List.of(Dtos.wallSegment(0, 500, 70, 500)), WallKind.WALL, null)), "Too many walls");
+                    List.of(Dtos.wallSegment(0, 500, 70, 500)), WallKind.WALL, null)),
+                    HttpStatus.BAD_REQUEST, "Too many walls");
         }
     }
 
@@ -247,11 +256,12 @@ class BoardCommandLimitsTests {
             UUID chair = objectCommands.addObject(gm, sessionId, mapId, chair()).object().id();
 
             refused(() -> objectCommands.moveObject(gm, sessionId, mapId,
-                    new MoveObjectCommand(null, 0, 0, 0, true)), "Object id is required");
+                    new MoveObjectCommand(null, 0, 0, 0, true)), HttpStatus.BAD_REQUEST, "Object id is required");
             refused(() -> objectCommands.moveObject(gm, sessionId, mapId,
-                    new MoveObjectCommand(chair, 0, 0, Double.NaN, true)), "Rotation out of range");
+                    new MoveObjectCommand(chair, 0, 0, Double.NaN, true)),
+                    HttpStatus.BAD_REQUEST, "Rotation out of range");
             refused(() -> objectCommands.removeObject(gm, sessionId, mapId,
-                    new RemoveObjectCommand(null, null)), "Object id is required");
+                    new RemoveObjectCommand(null, null)), HttpStatus.BAD_REQUEST, "Object id is required");
         }
 
         @Test
@@ -261,9 +271,10 @@ class BoardCommandLimitsTests {
                     .toList());
             UUID crate = objects.findByMapIdOrderByStackOrderAscCreatedAtAsc(mapId).getFirst().getId();
 
-            refused(() -> objectCommands.addObject(gm, sessionId, mapId, chair()), "Too many objects");
+            refused(() -> objectCommands.addObject(gm, sessionId, mapId, chair()),
+                    HttpStatus.BAD_REQUEST, "Too many objects");
             refused(() -> objectCommands.duplicateObject(gm, sessionId, mapId, new DuplicateObjectCommand(crate, null)),
-                    "Too many objects");
+                    HttpStatus.BAD_REQUEST, "Too many objects");
         }
     }
 
@@ -272,9 +283,10 @@ class BoardCommandLimitsTests {
 
         @Test
         void needTheSettingsThatChange() {
-            refused(() -> turns.setTurnsEnabled(gm, sessionId, mapId, null), "Turns setting is required");
+            refused(() -> turns.setTurnsEnabled(gm, sessionId, mapId, null),
+                    HttpStatus.BAD_REQUEST, "Turns setting is required");
             refused(() -> turns.setStatesEnabled(gm, sessionId, mapId, new StatesCommand(null, null)),
-                    "States setting is required");
+                    HttpStatus.BAD_REQUEST, "States setting is required");
         }
 
         @Test
@@ -292,7 +304,7 @@ class BoardCommandLimitsTests {
             turns.setTurnsEnabled(gm, sessionId, mapId, new TurnsCommand(true));
 
             refused(() -> turns.setTurn(gm, sessionId, mapId, new SetTurnCommand(turn)),
-                    "Turn must be between 1 and 9999");
+                    HttpStatus.BAD_REQUEST, "Turn must be between 1 and 9999");
         }
 
         @Test
@@ -300,10 +312,11 @@ class BoardCommandLimitsTests {
             turns.setTurnsEnabled(gm, sessionId, mapId, new TurnsCommand(true));
             turns.setStatesEnabled(gm, sessionId, mapId, new StatesCommand(true, null));
 
-            refused(() -> turns.setActed(gm, sessionId, mapId, new SetActedCommand(null, true)), "Token id is required");
-            refused(() -> turns.setTurn(gm, sessionId, mapId, null), "Turn is required");
+            refused(() -> turns.setActed(gm, sessionId, mapId, new SetActedCommand(null, true)),
+                    HttpStatus.BAD_REQUEST, "Token id is required");
+            refused(() -> turns.setTurn(gm, sessionId, mapId, null), HttpStatus.BAD_REQUEST, "Turn is required");
             refused(() -> turns.setTokenState(gm, sessionId, mapId, new SetTokenStateCommand(null, null, true, null)),
-                    "Token and state are required");
+                    HttpStatus.BAD_REQUEST, "Token and state are required");
         }
     }
 }

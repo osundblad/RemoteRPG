@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.TokenType;
@@ -28,7 +29,7 @@ import se.eris.rrpg.remoterpg.ws.PlayerFilter;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static se.eris.rrpg.remoterpg.Refusals.refused;
 import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /** The GM grows or shrinks the board of a map by whole squares on any side, independently of its picture. */
@@ -127,18 +128,17 @@ class ResizeMapTests {
 
     @Test
     void onlyTheGmMayResize() {
-        assertThatThrownBy(() -> maps.resizeMap(player, sessionId, town, new ResizeMapCommand(0, 0, 1, 1)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        refused(() -> maps.resizeMap(player, sessionId, town, new ResizeMapCommand(0, 0, 1, 1)),
+                HttpStatus.FORBIDDEN, "Only the game master");
     }
 
     @Test
     void theBoardIsAtLeastOneAndAtMostTwoHundredSquares() {
-        assertThatThrownBy(() -> maps.resizeMap(gm, sessionId, town, new ResizeMapCommand(-15, 0, -15, 0)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
-        assertThatThrownBy(() -> maps.resizeMap(gm, sessionId, town, new ResizeMapCommand(0, 90, 0, 91)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
-        assertThatThrownBy(() -> maps.resizeMap(gm, sessionId, town, null))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+        refused(() -> maps.resizeMap(gm, sessionId, town, new ResizeMapCommand(-15, 0, -15, 0)),
+                HttpStatus.BAD_REQUEST, "at least one square");
+        refused(() -> maps.resizeMap(gm, sessionId, town, new ResizeMapCommand(0, 90, 0, 91)),
+                HttpStatus.BAD_REQUEST, "at most 200 squares");
+        refused(() -> maps.resizeMap(gm, sessionId, town, null), HttpStatus.BAD_REQUEST, "Missing board size");
         maps.resizeMap(gm, sessionId, town, new ResizeMapCommand(100, 90, 70, 90));
         assertThat(map(gm, town).worldWidth()).isEqualTo(14_000);
         assertThat(map(gm, town).worldHeight()).isEqualTo(14_000);
@@ -146,9 +146,9 @@ class ResizeMapTests {
 
     @Test
     void eachSideMovesAtMostTwoHundredSquares_soNothingOverflows() {
-        assertThatThrownBy(() -> maps.resizeMap(gm, sessionId, town,
-                new ResizeMapCommand(31_000_000, 0, -30_999_999, 0)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+        refused(() -> maps.resizeMap(gm, sessionId, town,
+                new ResizeMapCommand(31_000_000, 0, -30_999_999, 0)),
+                HttpStatus.BAD_REQUEST, "A side can move at most 200 squares");
         assertThat(map(gm, town).originX()).isZero();
     }
 
@@ -178,8 +178,8 @@ class ResizeMapTests {
 
         maps.resizeMap(gm, sessionId, town, new ResizeMapCommand(0, 0, -10, 0));
         assertThat(map(gm, town).worldWidth()).isEqualTo(240 * 70);
-        assertThatThrownBy(() -> maps.resizeMap(gm, sessionId, town, new ResizeMapCommand(0, 0, 1, 0)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+        refused(() -> maps.resizeMap(gm, sessionId, town, new ResizeMapCommand(0, 0, 1, 0)),
+                HttpStatus.BAD_REQUEST, "at most 200 squares");
     }
 
     @Test

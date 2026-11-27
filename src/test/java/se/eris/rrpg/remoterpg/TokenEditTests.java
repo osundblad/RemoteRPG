@@ -3,7 +3,7 @@ package se.eris.rrpg.remoterpg;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
@@ -20,7 +20,7 @@ import se.eris.rrpg.remoterpg.service.SessionService;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static se.eris.rrpg.remoterpg.Refusals.refused;
 import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 @ApplicationTest
@@ -89,30 +89,28 @@ class TokenEditTests {
 
     @Test
     void aBlankNameIsRejected() {
-        assertThatThrownBy(() -> tokenCommands.updateToken(gm, sessionId, mapId,
-                new UpdateTokenCommand(npcToken, "   ", "#00ff00", null)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+        refused(() -> tokenCommands.updateToken(gm, sessionId, mapId,
+                new UpdateTokenCommand(npcToken, "   ", "#00ff00", null)),
+                HttpStatus.BAD_REQUEST, "Token label must be 1-50 characters");
     }
 
     @Test
     void aBadColorIsRejected() {
-        assertThatThrownBy(() -> tokenCommands.updateToken(gm, sessionId, mapId,
-                new UpdateTokenCommand(npcToken, "Orc", "not-a-color", null)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+        refused(() -> tokenCommands.updateToken(gm, sessionId, mapId,
+                new UpdateTokenCommand(npcToken, "Orc", "not-a-color", null)), HttpStatus.BAD_REQUEST, "hex value");
     }
 
     @Test
     void anUnknownPictureIsRejected() {
-        assertThatThrownBy(() -> tokenCommands.updateToken(gm, sessionId, mapId,
-                new UpdateTokenCommand(npcToken, "Orc", "#00ff00", UUID.randomUUID())))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+        refused(() -> tokenCommands.updateToken(gm, sessionId, mapId,
+                new UpdateTokenCommand(npcToken, "Orc", "#00ff00", UUID.randomUUID())),
+                HttpStatus.BAD_REQUEST, "Unknown image");
     }
 
     @Test
     void playersCannotEditTokensTheyDoNotOwn() {
-        assertThatThrownBy(() -> tokenCommands.updateToken(player, sessionId, mapId,
-                new UpdateTokenCommand(npcToken, "Hacked", "#00ff00", null)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        refused(() -> tokenCommands.updateToken(player, sessionId, mapId,
+                new UpdateTokenCommand(npcToken, "Hacked", "#00ff00", null)), HttpStatus.FORBIDDEN, "your own token");
     }
 
     @Test
@@ -121,9 +119,8 @@ class TokenEditTests {
         UUID bobsPc = tokenCommands.addToken(gm, sessionId, mapId,
                 Dtos.addToken(TokenType.PC, "Bob", "", 20, 20, "#0000ff", bob.participantId(), null))
                 .token().id();
-        assertThatThrownBy(() -> tokenCommands.updateToken(player, sessionId, mapId,
-                new UpdateTokenCommand(bobsPc, "Hacked", "#00ff00", null)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        refused(() -> tokenCommands.updateToken(player, sessionId, mapId,
+                new UpdateTokenCommand(bobsPc, "Hacked", "#00ff00", null)), HttpStatus.FORBIDDEN, "your own token");
     }
 
     @Test

@@ -49,7 +49,7 @@ import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static se.eris.rrpg.remoterpg.MockMvcCsrf.xsrfToken;
 import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /**
@@ -325,7 +325,7 @@ class RoutesHttpTests {
         @BeforeAll
         void join() throws Exception {
             gm = createCampaign();
-            MvcResult joined = mvc.perform(MockMvcRequestBuilders.post("/api/sessions/join").with(csrf().asHeader())
+            MvcResult joined = mvc.perform(MockMvcRequestBuilders.post("/api/sessions/join").with(xsrfToken())
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("{\"joinCode\":\"" + gm.joinCode() + "\",\"displayName\":\"Pat\"}"))
                     .andReturn();
@@ -338,12 +338,12 @@ class RoutesHttpTests {
         void isRefusedWhatOnlyTheGameMasterMayDo() throws Exception {
             String newJoinCode = "/api/sessions/" + gm.sessionId() + "/join-code";
 
-            MvcResult refused = mvc.perform(MockMvcRequestBuilders.post(newJoinCode).with(csrf().asHeader())
+            MvcResult refused = mvc.perform(MockMvcRequestBuilders.post(newJoinCode).with(xsrfToken())
                     .cookie(player.cookies())).andReturn();
             assertThat(refused.getResponse().getStatus()).isEqualTo(403);
             assertThat(refused.getResponse().getContentAsString()).contains("Only the game master can do that");
 
-            assertThat(mvc.perform(MockMvcRequestBuilders.post(newJoinCode).with(csrf().asHeader())
+            assertThat(mvc.perform(MockMvcRequestBuilders.post(newJoinCode).with(xsrfToken())
                     .cookie(gm.cookies()))
                     .andReturn().getResponse().getStatus()).isEqualTo(200);
         }
@@ -385,7 +385,7 @@ class RoutesHttpTests {
 
         /** The first skill of the sheet the request returns. */
         private JsonNode skillAfter(AbstractMockHttpServletRequestBuilder<?> request) throws Exception {
-            MvcResult result = mvc.perform(request.with(csrf().asHeader())).andReturn();
+            MvcResult result = mvc.perform(request.with(xsrfToken())).andReturn();
             assertThat(result.getResponse().getStatus()).as(result.getResponse().getContentAsString()).isEqualTo(200);
             return json.readTree(result.getResponse().getContentAsString()).get("skills").get(0);
         }
@@ -476,12 +476,12 @@ class RoutesHttpTests {
         String escaped = "%" + Integer.toHexString(id.charAt(0)) + id.substring(1);
 
         MvcResult refused = mvc.perform(json(MockMvcRequestBuilders.put(URI.create("/api/sessions/" + escaped
-                + "/name")), "{\"name\":\"Escaped\"}").with(csrf().asHeader()).cookie(gm.cookies())).andReturn();
+                + "/name")), "{\"name\":\"Escaped\"}").with(xsrfToken()).cookie(gm.cookies())).andReturn();
         assertThat(refused.getResponse().getStatus()).isEqualTo(404);
         assertThat(refused.getResponse().getContentAsString()).contains("Session not found");
 
         MvcResult renamed = mvc.perform(json(MockMvcRequestBuilders.put("/api/sessions/"
-                + id.toUpperCase(Locale.ROOT) + "/name"), "{\"name\":\"Capitals\"}").with(csrf().asHeader())
+                + id.toUpperCase(Locale.ROOT) + "/name"), "{\"name\":\"Capitals\"}").with(xsrfToken())
                 .cookie(gm.cookies()))
                 .andReturn();
         assertThat(renamed.getResponse().getStatus()).isEqualTo(200);
@@ -501,7 +501,7 @@ class RoutesHttpTests {
 
     /** Sends the request, with a CSRF token, and expects it refused with 403 and the message. */
     private void assertRefused(AbstractMockHttpServletRequestBuilder<?> request, String message) throws Exception {
-        MvcResult result = mvc.perform(request.with(csrf().asHeader())).andReturn();
+        MvcResult result = mvc.perform(request.with(xsrfToken())).andReturn();
         assertThat(result.getResponse().getStatus()).as(result.getResponse().getContentAsString()).isEqualTo(403);
         assertThat(result.getResponse().getContentAsString()).contains(message);
     }
@@ -509,7 +509,7 @@ class RoutesHttpTests {
     /** The game master's login of a new campaign, made as a browser makes it. */
     private Login createCampaign() {
         try {
-            MvcResult created = mvc.perform(MockMvcRequestBuilders.post("/api/sessions").with(csrf().asHeader())
+            MvcResult created = mvc.perform(MockMvcRequestBuilders.post("/api/sessions").with(xsrfToken())
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("{\"sessionName\":\"Routes\",\"displayName\":\"Morgan\"}"))
                     .andReturn();
@@ -543,7 +543,7 @@ class RoutesHttpTests {
         AbstractMockHttpServletRequestBuilder<?> request = multipart
                 ? MockMvcRequestBuilders.multipart(method, uri.toString())
                 : MockMvcRequestBuilders.request(method, uri.toString());
-        return request.with(csrf().asHeader());
+        return request.with(xsrfToken());
     }
 
     private static void assertReached(Route route, MvcResult result) {

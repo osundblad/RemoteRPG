@@ -3,7 +3,7 @@ package se.eris.rrpg.remoterpg;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.Dtos;
@@ -24,7 +24,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static se.eris.rrpg.remoterpg.Refusals.refused;
 import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /** Per-map turn tracking: a counter, and who has acted in the current turn. */
@@ -80,12 +80,11 @@ class TurnTests {
     @Test
     void turnsAreOffUntilTheGmTurnsThemOn() {
         assertThat(map().turnsEnabled()).isFalse();
-        assertThatThrownBy(() -> turnTracker.setActed(gm, sessionId, mapId, new SetActedCommand(orc, true)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("not tracked");
-        assertThatThrownBy(() -> turnTracker.nextTurn(gm, sessionId, mapId))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("not tracked");
-        assertThatThrownBy(() -> turnTracker.setTurnsEnabled(player, sessionId, mapId, new TurnsCommand(true)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        refused(() -> turnTracker.setActed(gm, sessionId, mapId, new SetActedCommand(orc, true)),
+                HttpStatus.BAD_REQUEST, "not tracked");
+        refused(() -> turnTracker.nextTurn(gm, sessionId, mapId), HttpStatus.BAD_REQUEST, "not tracked");
+        refused(() -> turnTracker.setTurnsEnabled(player, sessionId, mapId, new TurnsCommand(true)),
+                HttpStatus.FORBIDDEN, "Only the game master");
 
         enable();
         assertThat(map().turnsEnabled()).isTrue();
@@ -107,8 +106,7 @@ class TurnTests {
         assertThat(map().turn()).isEqualTo(2);
         assertThat(acted(orc)).isFalse();
         assertThat(acted(hero)).isFalse();
-        assertThatThrownBy(() -> turnTracker.nextTurn(player, sessionId, mapId))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        refused(() -> turnTracker.nextTurn(player, sessionId, mapId), HttpStatus.FORBIDDEN, "Only the game master");
     }
 
     @Test
@@ -120,10 +118,10 @@ class TurnTests {
 
         assertThat(map().turn()).isEqualTo(5);
         assertThat(acted(orc)).isTrue();
-        assertThatThrownBy(() -> turnTracker.setTurn(gm, sessionId, mapId, new SetTurnCommand(0)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("between 1");
-        assertThatThrownBy(() -> turnTracker.setTurn(player, sessionId, mapId, new SetTurnCommand(3)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        refused(() -> turnTracker.setTurn(gm, sessionId, mapId, new SetTurnCommand(0)),
+                HttpStatus.BAD_REQUEST, "between 1");
+        refused(() -> turnTracker.setTurn(player, sessionId, mapId, new SetTurnCommand(3)),
+                HttpStatus.FORBIDDEN, "Only the game master");
         assertThat(map().turn()).isEqualTo(5);
     }
 
@@ -135,8 +133,8 @@ class TurnTests {
         turnTracker.setActed(player, sessionId, mapId, new SetActedCommand(hero, false));
         assertThat(acted(hero)).isFalse();
 
-        assertThatThrownBy(() -> turnTracker.setActed(player, sessionId, mapId, new SetActedCommand(orc, true)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("your own");
+        refused(() -> turnTracker.setActed(player, sessionId, mapId, new SetActedCommand(orc, true)),
+                HttpStatus.FORBIDDEN, "your own");
         assertThat(acted(orc)).isFalse();
     }
 

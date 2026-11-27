@@ -17,37 +17,52 @@ import java.util.zip.ZipFile;
 
 /**
  * A ZIP archive being imported: its main file (JSON, or JSON5), read, and its other files, read one at a time when they
- * are needed ({@link #file}). What is read counts towards {@link Zips#MAX_TOTAL_BYTES} unpacked.
+ * are needed ({@link #file}), within the limits {@link Zips#forEachFile} keeps to: how many files it may hold (folders
+ * not counted), how large each of the other files may unpack to, and how large all that is read together. The main
+ * file may unpack to {@link Zips#MAX_CAMPAIGN_BYTES} and counts towards the total.
  */
 final class ArchiveFile implements AutoCloseable {
 
     private final ZipFile zip;
+    private final Zips.Limits limits;
     private final String what;
     private final String mainName;
     private final byte[] main;
     private final Map<String, ZipEntry> files;
     private long total;
 
-    private ArchiveFile(ZipFile zip, String what, String mainName, byte[] main, Map<String, ZipEntry> files) {
+    private ArchiveFile(ZipFile zip, Zips.Limits limits, String what, String mainName, byte[] main,
+                        Map<String, ZipEntry> files) {
         this.zip = zip;
+        this.limits = limits;
         this.what = what;
         this.mainName = mainName;
         this.main = main;
         this.files = files;
         this.total = main.length;
+        if (total > limits.totalBytes()) {
+            throw Zips.tooLargeUnpacked();
+        }
+    }
+
+    /** As {@link #with(InputStream, Zips.Limits, String, String, String, Function)}, within the limits of archives. */
+    static <T> T with(InputStream in, String what, String mainFile, String mainFile5, Function<ArchiveFile, T> use) {
+        return with(in, Zips.Limits.ARCHIVE, what, mainFile, mainFile5, use);
     }
 
     /**
-     * What {@code use} makes of the archive. It goes to a file first and its pictures are read one at a time, so an
-     * import holds at most one picture in memory, not the whole unpacked archive. {@code what} is what the archive is
-     * called in errors, such as "campaign archive"; its main file is {@code mainFile} or {@code mainFile5} (JSON5).
+     * What {@code use} makes of the archive, read within the {@code limits}. It goes to a file first and its pictures
+     * are read one at a time, so an import holds at most one picture in memory, not the whole unpacked archive.
+     * {@code what} is what the archive is called in errors, such as "campaign archive"; its main file is
+     * {@code mainFile} or {@code mainFile5} (JSON5).
      */
-    static <T> T with(InputStream in, String what, String mainFile, String mainFile5, Function<ArchiveFile, T> use) {
+    static <T> T with(InputStream in, Zips.Limits limits, String what, String mainFile, String mainFile5,
+                      Function<ArchiveFile, T> use) {
         Path file = null;
         try {
             file = Files.createTempFile("rrpg-import-", ".zip");
             Files.copy(in, file, StandardCopyOption.REPLACE_EXISTING);
-            try (ArchiveFile archive = open(file, what, mainFile, mainFile5)) {
+            try (ArchiveFile archive = open(file, limits, what, mainFile, mainFile5)) {
                 return use.apply(archive);
             }
         } catch (IOException e) {
@@ -63,7 +78,7 @@ final class ArchiveFile implements AutoCloseable {
         }
     }
 
-    private static ArchiveFile open(Path file, String what, String mainFile, String mainFile5) {
+    private static ArchiveFile open(Path file, Zips.Limits limits, String what, String mainFile, String mainFile5) {
         ZipFile zip;
         try {
             zip = new ZipFile(file.toFile(), StandardCharsets.UTF_8);
@@ -78,14 +93,15 @@ final class ArchiveFile implements AutoCloseable {
         try {
             String mainName = null;
             Map<String, ZipEntry> files = new HashMap<>();
+            int count = 0;
             Enumeration<? extends ZipEntry> entries = zip.entries();
             while (entries.hasMoreElements()) {
                 ZipEntry entry = entries.nextElement();
                 if (entry.isDirectory()) {
                     continue;
                 }
-                if (files.size() >= Zips.MAX_FILES) {
-                    throw Errors.badRequest("The archive has more than " + Zips.MAX_FILES + " files");
+                if (++count > limits.files()) {
+                    throw Zips.tooManyFiles(limits.files());
                 }
                 if (mainFile.equals(entry.getName()) || mainFile5.equals(entry.getName())) {
                     if (mainName != null) {
@@ -103,7 +119,7 @@ final class ArchiveFile implements AutoCloseable {
             try (InputStream in = zip.getInputStream(zip.getEntry(mainName))) {
                 main = Zips.readAtMost(in, Zips.MAX_CAMPAIGN_BYTES, mainName);
             }
-            return new ArchiveFile(zip, what, mainName, main, files);
+            return new ArchiveFile(zip, limits, what, mainName, main, files);
         } catch (IOException | IllegalArgumentException e) {
             closeQuietly(zip);
             throw Errors.badRequest(e instanceof IllegalArgumentException
@@ -139,10 +155,10 @@ final class ArchiveFile implements AutoCloseable {
             return null;
         }
         try (InputStream in = zip.getInputStream(entry)) {
-            byte[] data = Zips.readAtMost(in, Zips.MAX_IMAGE_BYTES, name);
+            byte[] data = Zips.readAtMost(in, limits.fileBytes(), name);
             total += data.length;
-            if (total > Zips.MAX_TOTAL_BYTES) {
-                throw Errors.badRequest("The archive is too large when unpacked");
+            if (total > limits.totalBytes()) {
+                throw Zips.tooLargeUnpacked();
             }
             return data;
         } catch (ZipException e) {

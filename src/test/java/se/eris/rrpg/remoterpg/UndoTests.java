@@ -4,9 +4,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.WallKind;
@@ -72,8 +72,8 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static se.eris.rrpg.remoterpg.Refusals.refused;
 import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /**
@@ -188,8 +188,7 @@ class UndoTests {
             UUID undoId = UUID.randomUUID();
             tokenCommands.removeToken(player, sessionId, mapId, new RemoveTokenCommand(pc, undoId));
 
-            assertThatThrownBy(() -> restore(gm, undoId))
-                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Only the one who deleted it");
+            refused(() -> restore(gm, undoId), HttpStatus.FORBIDDEN, "Only the one who deleted it");
 
             restore(player, undoId);
             assertThat(map().tokens()).extracting(TokenDto::id).containsExactly(pc);
@@ -204,11 +203,10 @@ class UndoTests {
             tokenCommands.removeToken(gm, sessionId, mapId, new RemoveTokenCommand(orc, undoId));
             restore(gm, undoId);
 
-            assertThatThrownBy(() -> restore(gm, undoId))
-                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Too late to undo");
+            refused(() -> restore(gm, undoId), HttpStatus.NOT_FOUND, "Too late to undo");
 
             tokenCommands.removeToken(gm, sessionId, mapId, Dtos.removeToken(orc));
-            assertThatThrownBy(() -> restore(gm, UUID.randomUUID())).isInstanceOf(ResponseStatusException.class);
+            refused(() -> restore(gm, UUID.randomUUID()), HttpStatus.NOT_FOUND, "Too late to undo");
         }
     }
 
@@ -316,8 +314,7 @@ class UndoTests {
             assertThat(back.states()).extracting(TokenStateDto::stateId).containsExactly(prone.id());
             assertThat(characterSheets.get(gm, sessionId, pc).stats()).extracting(CharacterSheetDto.StatValue::value)
                     .containsExactly(14);
-            assertThatThrownBy(() -> restore(gm, undoId))
-                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Too late to undo");
+            refused(() -> restore(gm, undoId), HttpStatus.NOT_FOUND, "Too late to undo");
         }
     }
 
@@ -345,8 +342,7 @@ class UndoTests {
                 fresh.add(addPc("New " + i));
             }
 
-            assertThatThrownBy(() -> restore(player, undoId))
-                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("at most");
+            refused(() -> restore(player, undoId), HttpStatus.BAD_REQUEST, "at most");
             assertThat(map().tokens()).hasSize(BoardValidation.MAX_TOKENS_PER_PLAYER);
 
             fresh.forEach(id -> tokenCommands.removeToken(player, sessionId, mapId, Dtos.removeToken(id)));
@@ -363,8 +359,7 @@ class UndoTests {
             tokenCommands.removeToken(player, sessionId, mapId, new RemoveTokenCommand(pc, undoId));
             boardSettings.updateSettings(gm, sessionId, Dtos.settings(false, false, false));
 
-            assertThatThrownBy(() -> restore(player, undoId))
-                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("not allowed players to add");
+            refused(() -> restore(player, undoId), HttpStatus.FORBIDDEN, "not allowed players to add");
             assertThat(map().tokens()).isEmpty();
 
             boardSettings.updateSettings(gm, sessionId, Dtos.settings(false, true, false));
@@ -383,8 +378,7 @@ class UndoTests {
             drawingCommands.clearMyStrokes(player, sessionId, mapId, undoId);
             drawingCommands.addStroke(player, sessionId, mapId, Dtos.addStroke("#000000", 2, List.of(0.0, 0.0, 5.0, 5.0)));
 
-            assertThatThrownBy(() -> restore(player, undoId))
-                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Too many player drawings");
+            refused(() -> restore(player, undoId), HttpStatus.BAD_REQUEST, "Too many player drawings");
             assertThat(map().strokes()).hasSize(1);
 
             drawingCommands.clearMyStrokes(player, sessionId, mapId, null);
@@ -401,8 +395,7 @@ class UndoTests {
                 noteCommands.addNote(gm, sessionId, mapId, new AddNoteCommand(UUID.randomUUID(), "Note " + i, 10, i));
             }
 
-            assertThatThrownBy(() -> restore(gm, undoId))
-                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Too many notes");
+            refused(() -> restore(gm, undoId), HttpStatus.BAD_REQUEST, "Too many notes");
         }
     }
 
@@ -466,9 +459,8 @@ class UndoTests {
                     new AddStrokeCommand("#000000", 2, points, null, id));
             assertThat(added.stroke().id()).isEqualTo(id);
 
-            assertThatThrownBy(() -> drawingCommands.addStroke(gm, sessionId, mapId,
-                    new AddStrokeCommand("#000000", 2, points, null, id)))
-                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("exists");
+            refused(() -> drawingCommands.addStroke(gm, sessionId, mapId,
+                    new AddStrokeCommand("#000000", 2, points, null, id)), HttpStatus.BAD_REQUEST, "exists");
         }
 
         @Test
@@ -497,9 +489,8 @@ class UndoTests {
             boardSettings.updateSettings(gm, sessionId, Dtos.settings(false, false, true));
             UUID gms = drawingCommands.addStroke(gm, sessionId, mapId,
                     Dtos.addStroke("#000000", 2, List.of(0.0, 0.0, 10.0, 10.0))).stroke().id();
-            assertThatThrownBy(() -> drawingCommands.eraseStroke(player, sessionId, mapId,
-                    new EraseStrokeCommand(gms, UUID.randomUUID())))
-                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Players can only erase");
+            refused(() -> drawingCommands.eraseStroke(player, sessionId, mapId,
+                    new EraseStrokeCommand(gms, UUID.randomUUID())), HttpStatus.FORBIDDEN, "Players can only erase");
             assertThat(map().strokes()).hasSize(1);
         }
     }
@@ -595,7 +586,7 @@ class UndoTests {
             UUID undoId = UUID.randomUUID();
             wallCommands.removeWall(gm, sessionId, mapId, new WallIdCommand(wall, undoId));
 
-            assertThatThrownBy(() -> restore(player, undoId)).isInstanceOf(ResponseStatusException.class);
+            refused(() -> restore(player, undoId), HttpStatus.FORBIDDEN, "Only the one who deleted it");
             assertThat(map().walls()).isEmpty();
         }
     }

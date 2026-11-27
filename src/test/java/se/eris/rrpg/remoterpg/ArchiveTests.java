@@ -3,7 +3,7 @@ package se.eris.rrpg.remoterpg;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.StatModifierStyle;
@@ -105,7 +105,7 @@ import java.util.zip.ZipOutputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static se.eris.rrpg.remoterpg.Refusals.refused;
 import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 @ApplicationTest
@@ -719,8 +719,7 @@ class ArchiveTests {
             return campaign;
         });
 
-        assertThatThrownBy(() -> importArchive(new ByteArrayInputStream(archive)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("no part skills:Lore");
+        refused(() -> importArchive(new ByteArrayInputStream(archive)), HttpStatus.BAD_REQUEST, "no part skills:Lore");
     }
 
     @Test
@@ -851,10 +850,7 @@ class ArchiveTests {
         long before = sessionRepository.count();
         byte[] archive = rewrite(export(sessionId), campaign -> campaign.put("doorThickness", 999));
 
-        assertThatThrownBy(() -> importArchive(new ByteArrayInputStream(archive)))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("400")
-                .hasMessageContaining("door thickness");
+        refused(() -> importArchive(new ByteArrayInputStream(archive)), HttpStatus.BAD_REQUEST, "door thickness");
         assertThat(sessionRepository.count()).isEqualTo(before);
     }
 
@@ -868,9 +864,8 @@ class ArchiveTests {
             zip.closeEntry();
         }
 
-        assertThatThrownBy(() -> importArchive(new ByteArrayInputStream(out.toByteArray())))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("400");
+        refused(() -> importArchive(new ByteArrayInputStream(out.toByteArray())),
+                HttpStatus.BAD_REQUEST, "The file is not a valid campaign archive");
     }
 
     @Test
@@ -892,9 +887,8 @@ class ArchiveTests {
         Map<String, byte[]> entries = unzip(export(sessionId));
         entries.put("campaign.json5", entries.get("campaign.json"));
 
-        assertThatThrownBy(() -> importArchive(new ByteArrayInputStream(zip(entries))))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("both campaign.json and campaign.json5");
+        refused(() -> importArchive(new ByteArrayInputStream(zip(entries))),
+                HttpStatus.BAD_REQUEST, "both campaign.json and campaign.json5");
     }
 
     @Test
@@ -903,9 +897,8 @@ class ArchiveTests {
         Map<String, byte[]> entries = unzip(export(sessionId));
         entries.keySet().removeIf(name -> name.startsWith("images/"));
 
-        assertThatThrownBy(() -> importArchive(new ByteArrayInputStream(zip(entries))))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("lacks the image file");
+        refused(() -> importArchive(new ByteArrayInputStream(zip(entries))),
+                HttpStatus.BAD_REQUEST, "lacks the image file");
     }
 
     @Test
@@ -915,9 +908,8 @@ class ArchiveTests {
         entries.replaceAll((name, data) -> name.startsWith("images/")
                 ? TestImages.pngOfSize(100, ImageService.MAX_SIDE + 1) : data);
 
-        assertThatThrownBy(() -> importArchive(new ByteArrayInputStream(zip(entries))))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("at most " + ImageService.MAX_SIDE + " pixels");
+        refused(() -> importArchive(new ByteArrayInputStream(zip(entries))),
+                HttpStatus.BAD_REQUEST, "at most " + ImageService.MAX_SIDE + " pixels");
     }
 
     /** The pictures are read one at a time from the archive; together they still count towards the unpacked limit. */
@@ -934,9 +926,8 @@ class ArchiveTests {
 
     @Test
     void aFileThatIsNotAnArchiveIsRejected() {
-        assertThatThrownBy(() -> importArchive(new ByteArrayInputStream("hello".getBytes())))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("400");
+        refused(() -> importArchive(new ByteArrayInputStream("hello".getBytes())),
+                HttpStatus.BAD_REQUEST, "The file is not a valid campaign archive");
     }
 
     @Test

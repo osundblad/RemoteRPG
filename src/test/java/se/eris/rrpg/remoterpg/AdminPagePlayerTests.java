@@ -7,8 +7,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockMultipartFile;
-import org.springframework.web.server.ResponseStatusException;
-import org.junit.jupiter.api.function.Executable;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.StoredImage;
@@ -27,7 +25,8 @@ import se.eris.rrpg.remoterpg.web.AdminSessionController;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static se.eris.rrpg.remoterpg.Refusals.refused;
+
 
 /**
  * The Game sessions page without the sign-in gate (see AccessControl.md), where anyone may create a campaign: a
@@ -63,26 +62,24 @@ class AdminPagePlayerTests {
                 new byte[]{1})).getId();
     }
 
-    private static void refused(Executable call) {
-        assertThatThrownBy(call::execute).isInstanceOf(ResponseStatusException.class)
-                .satisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode())
-                        .isEqualTo(HttpStatus.FORBIDDEN));
-    }
-
     @Test
     void aPlayerManagesNothingOfTheirCampaign() {
         UUID id = campaign.sessionId();
         MockHttpServletRequest browser = new MockHttpServletRequest();
 
-        refused(() -> admin.images(id, player, Principals.find(player)));
+        refused(() -> admin.images(id, player, Principals.find(player)),
+                HttpStatus.FORBIDDEN, "Only an admin may manage");
         refused(() -> admin.renameImage(id, image, new RenameImageRequest("Mine now"), player,
-                Principals.find(player)));
-        refused(() -> admin.imageData(id, image, null, player, Principals.find(player)));
+                Principals.find(player)), HttpStatus.FORBIDDEN, "Only an admin may manage");
+        refused(() -> admin.imageData(id, image, null, player, Principals.find(player)),
+                HttpStatus.FORBIDDEN, "Only an admin may manage");
         refused(() -> admin.importImages(id, new MockMultipartFile("file", new byte[0]), ImageType.TOKEN, player,
-                Principals.find(player)));
-        refused(() -> admin.enter(id, player, Principals.find(player), browser));
-        refused(() -> admin.export(id, player, Principals.find(player), browser, new MockHttpServletResponse()));
-        refused(() -> admin.delete(id, player));
+                Principals.find(player)), HttpStatus.FORBIDDEN, "Only an admin may manage");
+        refused(() -> admin.enter(id, player, Principals.find(player), browser),
+                HttpStatus.FORBIDDEN, "Only the campaign's owner or a superadmin");
+        refused(() -> admin.export(id, player, Principals.find(player), browser, new MockHttpServletResponse()),
+                HttpStatus.FORBIDDEN, "Only the campaign's owner or a superadmin");
+        refused(() -> admin.delete(id, player), HttpStatus.FORBIDDEN, "Only the campaign's owner or an admin");
         assertThat(campaigns.existsById(id)).isTrue();
     }
 
@@ -95,10 +92,13 @@ class AdminPagePlayerTests {
 
         assertThat(admin.list(otherGm, Principals.find(otherGm), browser)).extracting(s -> s.id())
                 .containsExactly(theirs.sessionId());
-        refused(() -> admin.images(id, otherGm, Principals.find(otherGm)));
-        refused(() -> admin.enter(id, otherGm, Principals.find(otherGm), browser));
-        refused(() -> admin.export(id, otherGm, Principals.find(otherGm), browser, new MockHttpServletResponse()));
-        refused(() -> admin.delete(id, otherGm));
+        refused(() -> admin.images(id, otherGm, Principals.find(otherGm)),
+                HttpStatus.FORBIDDEN, "Only an admin may manage");
+        refused(() -> admin.enter(id, otherGm, Principals.find(otherGm), browser),
+                HttpStatus.FORBIDDEN, "Only the campaign's owner or a superadmin");
+        refused(() -> admin.export(id, otherGm, Principals.find(otherGm), browser, new MockHttpServletResponse()),
+                HttpStatus.FORBIDDEN, "Only the campaign's owner or a superadmin");
+        refused(() -> admin.delete(id, otherGm), HttpStatus.FORBIDDEN, "Only the campaign's owner or an admin");
         assertThat(campaigns.existsById(id)).isTrue();
         assertThat(admin.list(player, Principals.find(player), browser)).isEmpty();
     }

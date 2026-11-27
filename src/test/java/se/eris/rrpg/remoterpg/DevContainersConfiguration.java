@@ -12,6 +12,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.event.EventListener;
 import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.postgresql.PostgreSQLContainer;
+import org.testcontainers.utility.DockerImageName;
 import se.eris.rrpg.remoterpg.domain.GameSession;
 import se.eris.rrpg.remoterpg.domain.GeneratorProject;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
@@ -37,10 +38,17 @@ class DevContainersConfiguration {
 
     static final String VOLUME = "rrpg-dev-db";
 
+    /**
+     * Production's image by its tag, not by the digest the tests pin ({@link TestcontainersConfiguration}):
+     * Testcontainers finds the kept container by how it was made, its image's name too, so a new name would start a
+     * second container on the same volume while the first one may still be running.
+     */
+    static final DockerImageName IMAGE = DockerImageName.parse("postgres:18-alpine");
+
     @Bean
     @ServiceConnection
     PostgreSQLContainer postgresContainer() {
-        return new PostgreSQLContainer(TestcontainersConfiguration.POSTGRES)
+        return new PostgreSQLContainer(IMAGE)
                 .withReuse(true)
                 .withCreateContainerCmdModifier(cmd -> cmd.getHostConfig()
                         .withBinds(new Bind(VOLUME, new Volume("/var/lib/postgresql"))))

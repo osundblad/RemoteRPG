@@ -2,7 +2,7 @@ package se.eris.rrpg.remoterpg.service;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.Wall;
 import se.eris.rrpg.remoterpg.domain.WallKind;
@@ -23,13 +23,13 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static se.eris.rrpg.remoterpg.Refusals.refused;
 
 /** What erasing parts of walls does to the fog and the number of walls, which only shows on a full map. */
 class WallCommandsTests {
@@ -83,8 +83,7 @@ class WallCommandsTests {
         EraseWallPartsCommand middle = Dtos.eraseWallParts(List.of(halfOf(wall(), 0.5)));
         EraseWallPartsCommand end = Dtos.eraseWallParts(List.of(halfOf(wall(), 0.75)));
 
-        assertThatThrownBy(() -> commands.eraseWallParts(gm, sessionId, mapId, middle))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("too many pieces");
+        refused(() -> commands.eraseWallParts(gm, sessionId, mapId, middle), HttpStatus.BAD_REQUEST, "too many pieces");
         verify(walls, never()).delete(any());
 
         assertThat(commands.eraseWallParts(gm, sessionId, mapId, end)).hasSize(2);
@@ -99,9 +98,8 @@ class WallCommandsTests {
         Wall right = new Wall(sessionId, mapId, 300, -50, 300, 50, WallKind.WALL);
         when(walls.findByMapIdOrderByCreatedAt(mapId)).thenReturn(List.of(wall, left, right));
 
-        assertThatThrownBy(() -> commands.eraseWallPiece(gm, sessionId, mapId,
-                Dtos.eraseWallPiece(wall.getId(), 200, 0)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("too many pieces");
+        refused(() -> commands.eraseWallPiece(gm, sessionId, mapId,
+                Dtos.eraseWallPiece(wall.getId(), 200, 0)), HttpStatus.BAD_REQUEST, "too many pieces");
         verify(walls, never()).delete(any());
 
         assertThat(commands.eraseWallPiece(gm, sessionId, mapId, Dtos.eraseWallPiece(wall.getId(), 50, 0)))

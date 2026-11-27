@@ -3,7 +3,7 @@ package se.eris.rrpg.remoterpg;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.Dtos;
@@ -26,7 +26,8 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static se.eris.rrpg.remoterpg.Refusals.refused;
+
 
 /** The sample tables of systems/ come with the app, and a game master starts a project from them. */
 @ApplicationTest
@@ -96,8 +97,7 @@ class SampleTablesTests {
 
     @Test
     void refusesASetThereIsNoneOfAndPlayers() {
-        assertThatThrownBy(() -> samples.files("Nothing")).isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("No sample tables called Nothing");
-        assertThatThrownBy(() -> samples.list(player)).isInstanceOf(ResponseStatusException.class);
+        refused(() -> samples.files("Nothing"), HttpStatus.NOT_FOUND, "No sample tables called Nothing");
+        refused(() -> samples.list(player), HttpStatus.FORBIDDEN, "Only the game master");
     }
 }

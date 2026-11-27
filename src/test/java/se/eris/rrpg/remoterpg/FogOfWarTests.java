@@ -3,9 +3,7 @@ package se.eris.rrpg.remoterpg;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.test.context.event.ApplicationEvents;
-import org.springframework.test.context.event.RecordApplicationEvents;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.WallKind;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
@@ -39,7 +37,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static se.eris.rrpg.remoterpg.Refusals.refused;
 import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /**
@@ -47,11 +45,11 @@ import static se.eris.rrpg.remoterpg.TestCampaign.board;
  * reveals nothing until the GM presses the button.
  */
 @ApplicationTest
-@RecordApplicationEvents
 class FogOfWarTests {
 
+    /** Every fog change published, the automatic recalculations' on their own thread too. */
     @Autowired
-    ApplicationEvents events;
+    FogChangeRecorder recorder;
     @Autowired
     SessionService sessions;
 
@@ -117,8 +115,14 @@ class FogOfWarTests {
     }
 
 
+    /** The fog changes of the test's map published so far, once the automatic recalculations are done. */
+    private List<FogChanged> fogChanges() {
+        AwaitFog.done(fog);
+        return recorder.changes.stream().filter(c -> c.mapId().equals(mapId)).toList();
+    }
+
     private FogUpdate lastPlayerFogUpdate() {
-        return events.stream(FogChanged.class)
+        return fogChanges().stream()
                 .filter(c -> c.players() != null)
                 .reduce((first, second) -> second)
                 .orElseThrow()
@@ -156,7 +160,7 @@ class FogOfWarTests {
         settings(true, false);
         wallCommands.recalculateFog(gm, sessionId, mapId);
         MapBoardDto before = mapOf(player);
-        long fogChanges = events.stream(FogChanged.class).count();
+        int changesBefore = fogChanges().size();
 
         // A preview PC beside the far dragon sees it, with the map's default vision (6 squares).
         MapBoardDto preview = snapshots.previewMap(gm, sessionId, mapId, 1750, 1200);
@@ -166,20 +170,21 @@ class FogOfWarTests {
         // What the players know stays as it was: nothing was saved or sent.
         assertThat(tokenIdsSeenBy(player)).doesNotContain(farNpc);
         assertThat(mapOf(player).fog()).isEqualTo(before.fog());
-        assertThat(events.stream(FogChanged.class).count()).isEqualTo(fogChanges);
+        assertThat(fogChanges()).hasSize(changesBefore);
     }
 
     @Test
     void onlyTheGmPreviews_alsoAMapHiddenFromThePlayers_butNoneOfAnotherCampaign() {
         settings(true, false);
-        assertThatThrownBy(() -> snapshots.previewMap(player, sessionId, mapId, 100, 100))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        refused(() -> snapshots.previewMap(player, sessionId, mapId, 100, 100),
+                HttpStatus.FORBIDDEN, "Only the game master");
         maps.setRevealed(gm, sessionId, mapId, new RevealMapCommand(false));
         assertThat(snapshots.previewMap(gm, sessionId, mapId, 1750, 1200).tokens()).extracting(TokenDto::id)
                 .contains(farNpc);
         assertThat(board(snapshots, player, sessionId).maps()).isEmpty();
-        assertThatThrownBy(() -> snapshots.previewMap(gm, sessionId, UUID.randomUUID(), 100, 100))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
+        UUID theirMap = TestCampaign.create(sessions, snapshots, "Another campaign").mapId();
+        refused(() -> snapshots.previewMap(gm, sessionId, theirMap, 100, 100),
+                HttpStatus.NOT_FOUND, "Map not found");
     }
 
     @Test
@@ -381,9 +386,8 @@ class FogOfWarTests {
         assertThat(mapOf(player).walls()).filteredOn(w -> w.id().equals(secret))
                 .extracting(WallDto::kind).containsExactly(WallKind.WALL);
 
-        assertThatThrownBy(() -> wallCommands.addWall(gm, sessionId, mapId,
-                Dtos.addWall(0, 0, 70, 0, WallKind.WALL, "brown")))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+        refused(() -> wallCommands.addWall(gm, sessionId, mapId,
+                Dtos.addWall(0, 0, 70, 0, WallKind.WALL, "brown")), HttpStatus.BAD_REQUEST, "Wall color");
     }
 
     @Test
@@ -519,10 +523,10 @@ class FogOfWarTests {
         assertThat(mapOf(player).walls()).containsExactly(
                 new WallDto(secret, 280, 100, 280, 400, WallKind.WALL, false, false, null));
         assertThat(wallIdsSeenBy(gm)).containsExactly(secret);
-        assertThatThrownBy(() -> wallCommands.toggleDoor(gm, sessionId, mapId, new WallIdCommand(secret)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
-        assertThatThrownBy(() -> wallCommands.revealSecretDoor(player, sessionId, mapId, new WallIdCommand(secret)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        refused(() -> wallCommands.toggleDoor(gm, sessionId, mapId, new WallIdCommand(secret)),
+                HttpStatus.BAD_REQUEST, "Only doors and windows can be opened");
+        refused(() -> wallCommands.revealSecretDoor(player, sessionId, mapId, new WallIdCommand(secret)),
+                HttpStatus.FORBIDDEN, "Only the game master");
 
         // Revealed, it works as a closed door in an explored area: seen, but still blocking.
         BoardEvent revealed = wallCommands.revealSecretDoor(gm, sessionId, mapId, new WallIdCommand(secret));
@@ -535,8 +539,8 @@ class FogOfWarTests {
 
         wallCommands.toggleDoor(gm, sessionId, mapId, new WallIdCommand(secret));
         assertThat(tokenIdsSeenBy(player)).contains(nearNpc);
-        assertThatThrownBy(() -> wallCommands.revealSecretDoor(gm, sessionId, mapId, new WallIdCommand(secret)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+        refused(() -> wallCommands.revealSecretDoor(gm, sessionId, mapId, new WallIdCommand(secret)),
+                HttpStatus.BAD_REQUEST, "Only hidden secret doors can be revealed");
     }
 
     @Test
@@ -664,24 +668,24 @@ class FogOfWarTests {
     void onlyTheGmControlsFogWallsAndVision() {
         settings(true, false);
 
-        assertThatThrownBy(() -> wallCommands.recalculateFog(player, sessionId, mapId)).isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("403");
-        assertThatThrownBy(() -> wallCommands.resetExploration(player, sessionId, mapId)).isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("403");
-        assertThatThrownBy(() -> wallCommands.addWall(player, sessionId, mapId, Dtos.addWall(0, 0, 100, 0, WallKind.WALL)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
-        assertThatThrownBy(() -> tokenCommands.setVision(player, sessionId, mapId, Dtos.setVision(pc, 30)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
-        assertThatThrownBy(() -> boardSettings.updateSettings(player, sessionId, Dtos.settings(false, false, false)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        refused(() -> wallCommands.recalculateFog(player, sessionId, mapId),
+                HttpStatus.FORBIDDEN, "Only the game master");
+        refused(() -> wallCommands.resetExploration(player, sessionId, mapId),
+                HttpStatus.FORBIDDEN, "Only the game master");
+        refused(() -> wallCommands.addWall(player, sessionId, mapId, Dtos.addWall(0, 0, 100, 0, WallKind.WALL)),
+                HttpStatus.FORBIDDEN, "Only the game master");
+        refused(() -> tokenCommands.setVision(player, sessionId, mapId, Dtos.setVision(pc, 30)),
+                HttpStatus.FORBIDDEN, "Only the game master");
+        refused(() -> boardSettings.updateSettings(player, sessionId, Dtos.settings(false, false, false)),
+                HttpStatus.FORBIDDEN, "Only the game master");
     }
 
     @Test
     void recalculatingWithoutFogIsRejected() {
-        assertThatThrownBy(() -> wallCommands.recalculateFog(gm, sessionId, mapId)).isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("400");
-        assertThatThrownBy(() -> wallCommands.resetExploration(gm, sessionId, mapId)).isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("400");
+        refused(() -> wallCommands.recalculateFog(gm, sessionId, mapId),
+                HttpStatus.BAD_REQUEST, "Fog of war is not enabled");
+        refused(() -> wallCommands.resetExploration(gm, sessionId, mapId),
+                HttpStatus.BAD_REQUEST, "Fog of war is not enabled");
     }
 
     @Test

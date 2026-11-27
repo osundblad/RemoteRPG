@@ -3,7 +3,7 @@ package se.eris.rrpg.remoterpg;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.Dtos;
@@ -18,7 +18,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static se.eris.rrpg.remoterpg.Refusals.refused;
 import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 @ApplicationTest
@@ -74,9 +74,9 @@ class ParticipantRemovalTests {
 
     @Test
     void onlyTheGmCanRemove_andTheGmCannotBeRemoved() {
-        assertThatThrownBy(() -> members.removeParticipant(player, sessionId, gm.participantId()))
-                .isInstanceOf(ResponseStatusException.class);
-        assertThatThrownBy(() -> members.removeParticipant(gm, sessionId, gm.participantId()))
-                .isInstanceOf(ResponseStatusException.class);
+        refused(() -> members.removeParticipant(player, sessionId, gm.participantId()),
+                HttpStatus.FORBIDDEN, "Only the game master");
+        refused(() -> members.removeParticipant(gm, sessionId, gm.participantId()),
+                HttpStatus.BAD_REQUEST, "You cannot remove yourself");
     }
 }

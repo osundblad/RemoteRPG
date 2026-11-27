@@ -7,7 +7,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 import se.eris.rrpg.remoterpg.domain.WallKind;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.Dtos;
@@ -78,8 +78,7 @@ class WallPartsEraseTests {
 
     private void refused(String message, Part... parts) {
         List<WallDto> before = walls();
-        assertThatThrownBy(() -> erase(gm, parts)).isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("400").hasMessageContaining(message);
+        Refusals.refused(() -> erase(gm, parts), HttpStatus.BAD_REQUEST, message);
         assertThat(walls()).isEqualTo(before);
     }
 
@@ -135,8 +134,7 @@ class WallPartsEraseTests {
     void onlyTheGmErases() {
         UUID wall = wall(0, 0, 100, 0, WallKind.WALL);
 
-        assertThatThrownBy(() -> erase(player, part(wall, new Span(0, 1))))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        Refusals.refused(() -> erase(player, part(wall, new Span(0, 1))), HttpStatus.FORBIDDEN, "Only the game master");
         assertThat(walls()).hasSize(1);
     }
 

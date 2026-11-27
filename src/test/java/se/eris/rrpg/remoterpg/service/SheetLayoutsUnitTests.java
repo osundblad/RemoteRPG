@@ -1,7 +1,7 @@
 package se.eris.rrpg.remoterpg.service;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 import se.eris.rrpg.remoterpg.domain.GameSession;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
@@ -18,12 +18,12 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static se.eris.rrpg.remoterpg.Refusals.refused;
 import static se.eris.rrpg.remoterpg.dto.SheetLayoutNode.part;
 
 /** The layouts kept with a campaign, renaming skill groups in them, and the layouts of the GM's other campaigns. */
@@ -123,7 +123,6 @@ class SheetLayoutsUnitTests {
         assertThat(others).containsExactly(new SheetLayouts.Source(mine.getId(), "Tomb", layout, panel));
         verify(sessions, never()).findById(any());
         ParticipantPrincipal player = new ParticipantPrincipal(UUID.randomUUID(), sessionId, Role.PLAYER);
-        assertThatThrownBy(() -> layouts.others(player, sessionId, List.of()))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        refused(() -> layouts.others(player, sessionId, List.of()), HttpStatus.FORBIDDEN, "Only the game master");
     }
 }

@@ -6,7 +6,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 import se.eris.rrpg.remoterpg.dto.AreaDto;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.EventType;
@@ -21,7 +21,7 @@ import se.eris.rrpg.remoterpg.service.SessionService;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static se.eris.rrpg.remoterpg.Refusals.refused;
 import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /** Each map has an area for new PCs, one for new NPCs and one for new objects, which the GM can move and resize. */
@@ -97,22 +97,22 @@ class PlacementAreaTests {
 
         @Test
         void forAPlayer() {
-            assertThatThrownBy(() -> maps.setPlacementAreas(player, sessionId, mapId,
-                    new PlacementAreasCommand(new AreaDto(0, 0, 140, 140), null, null)))
-                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+            refused(() -> maps.setPlacementAreas(player, sessionId, mapId,
+                    new PlacementAreasCommand(new AreaDto(0, 0, 140, 140), null, null)),
+                    HttpStatus.FORBIDDEN, "Only the game master");
         }
 
         @ParameterizedTest(name = "{0},{1} {2}x{3}")
         @CsvSource({
-                "0, 0, 69, 140", // narrower than a square
-                "0, 0, 140, 0", // no height
-                "0, 0, 20001, 140", // wider than a board can be
-                "200000, 0, 140, 140", // off every board
+                "0, 0, 69, 140, between one square and 20000 pixels", // narrower than a square
+                "0, 0, 140, 0, between one square and 20000 pixels", // no height
+                "0, 0, 20001, 140, between one square and 20000 pixels", // wider than a board can be
+                "200000, 0, 140, 140, Coordinate out of range", // off every board
         })
-        void forAnAreaThatCannotBe(int x, int y, int width, int height) {
-            assertThatThrownBy(() -> maps.setPlacementAreas(gm, sessionId, mapId,
-                    new PlacementAreasCommand(null, new AreaDto(x, y, width, height), null)))
-                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+        void forAnAreaThatCannotBe(int x, int y, int width, int height, String why) {
+            refused(() -> maps.setPlacementAreas(gm, sessionId, mapId,
+                    new PlacementAreasCommand(null, new AreaDto(x, y, width, height), null)),
+                    HttpStatus.BAD_REQUEST, why);
         }
     }
 }

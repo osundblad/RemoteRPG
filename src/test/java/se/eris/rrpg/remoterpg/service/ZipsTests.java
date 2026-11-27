@@ -2,7 +2,7 @@ package se.eris.rrpg.remoterpg.service;
 
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -19,6 +19,8 @@ import java.util.zip.ZipOutputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static se.eris.rrpg.remoterpg.Refusals.refused;
+
 
 class ZipsTests {
 
@@ -64,8 +66,8 @@ class ZipsTests {
     @Test
     void readsAtMostAsMuchAsItMay() throws IOException {
         assertThat(Zips.readAtMost(new ByteArrayInputStream(new byte[4]), 4, "a.png")).hasSize(4);
-        assertThatThrownBy(() -> Zips.readAtMost(new ByteArrayInputStream(new byte[5]), 4, "a.png"))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("a.png in the archive is too large");
+        refused(() -> Zips.readAtMost(new ByteArrayInputStream(new byte[5]), 4, "a.png"),
+                HttpStatus.BAD_REQUEST, "a.png in the archive is too large");
     }
 
     @Nested
@@ -101,26 +103,24 @@ class ZipsTests {
 
         @Test
         void refusesMoreFilesThanTheLimit() {
-            assertThatThrownBy(() -> Zips.forEachFile(archive("a", "a", "b", "b", "c", "c"),
-                    new Zips.Limits(2, 10, 100), _ -> true, this::use))
-                    .isInstanceOf(ResponseStatusException.class)
-                    .hasMessageContaining("The archive has more than 2 files");
+            refused(() -> Zips.forEachFile(archive("a", "a", "b", "b", "c", "c"),
+                    new Zips.Limits(2, 10, 100), _ -> true, this::use),
+                    HttpStatus.BAD_REQUEST, "The archive has more than 2 files");
             assertThat(used).containsOnlyKeys("a", "b");
         }
 
         @Test
         void refusesAFileLargerThanOneMayBe() {
-            assertThatThrownBy(() -> Zips.forEachFile(archive("a", "a", "b", "bbbbb"),
-                    new Zips.Limits(10, 4, 100), _ -> true, this::use))
-                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("b in the archive is too large");
+            refused(() -> Zips.forEachFile(archive("a", "a", "b", "bbbbb"),
+                    new Zips.Limits(10, 4, 100), _ -> true, this::use),
+                    HttpStatus.BAD_REQUEST, "b in the archive is too large");
         }
 
         @Test
         void refusesFilesLargerTogetherThanTheyMayBe() {
-            assertThatThrownBy(() -> Zips.forEachFile(archive("a", "aaaa", "b", "bbbb", "c", "cccc"),
-                    new Zips.Limits(10, 4, 10), _ -> true, this::use))
-                    .isInstanceOf(ResponseStatusException.class)
-                    .hasMessageContaining("The archive is too large when unpacked");
+            refused(() -> Zips.forEachFile(archive("a", "aaaa", "b", "bbbb", "c", "cccc"),
+                    new Zips.Limits(10, 4, 10), _ -> true, this::use),
+                    HttpStatus.BAD_REQUEST, "The archive is too large when unpacked");
             assertThat(used).containsOnlyKeys("a", "b");
         }
 

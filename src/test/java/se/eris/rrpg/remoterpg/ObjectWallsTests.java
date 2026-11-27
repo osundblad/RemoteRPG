@@ -34,6 +34,7 @@ import se.eris.rrpg.remoterpg.web.MapFileController;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.IntStream;
@@ -103,11 +104,23 @@ class ObjectWallsTests {
         return objects.findByMapIdOrderByStackOrderAscCreatedAtAsc(mapId).getFirst();
     }
 
-    /** The object's walls, each as kind, x1, y1, x2, y2, whether open. */
+    /**
+     * The object's walls, each as kind, x1, y1, x2, y2, whether open, in the order of their kinds. The walls an import
+     * or a copy makes are made in one instant, so the repository's order (by when they were made, then by their
+     * random ids) puts them in any order; nothing in the app goes by it. The house has one wall of each kind.
+     */
     private List<Object[]> wallsOf(UUID objectId) {
         return walls.findByObjectIdOrderByCreatedAt(objectId).stream()
+                .sorted(Comparator.comparing(Wall::getKind))
                 .map(w -> new Object[]{w.getKind(), w.getX1(), w.getY1(), w.getX2(), w.getY2(), w.isDoorOpen()})
                 .toList();
+    }
+
+    /** The house's back wall: its one wall of the kind WALL. */
+    private Wall backWall(UUID houseId) {
+        return walls.findByObjectIdOrderByCreatedAt(houseId).stream()
+                .filter(w -> w.getKind() == WallKind.WALL)
+                .findFirst().orElseThrow();
     }
 
     @Test
@@ -210,7 +223,7 @@ class ObjectWallsTests {
         undoService.restore(gm, sessionId, new RestoreCommand(undoId));
 
         assertThat(walls.findByObjectIdOrderByCreatedAt(house.getId())).extracting(Wall::getId)
-                .containsExactlyElementsOf(ids);
+                .containsExactlyInAnyOrderElementsOf(ids);
         // Back as before, they follow the house again.
         assertThat(objectCommands.moveObject(gm, sessionId, mapId,
                 new MoveObjectCommand(house.getId(), 1000, 500, 0, true))).hasSize(4);
@@ -220,7 +233,7 @@ class ObjectWallsTests {
     void whatIsLeftOfAWallErasedInPartStillBelongsToTheObject() {
         importHouse(HOUSE);
         MapObject house = house();
-        Wall back = walls.findByObjectIdOrderByCreatedAt(house.getId()).getFirst();
+        Wall back = backWall(house.getId());
         // A wall of the GM's own crosses the back wall a square right of the middle.
         double crossing = house.getX() + 70;
         Wall own = walls.findById(wallCommands.addWall(gm, sessionId, mapId,
@@ -244,7 +257,7 @@ class ObjectWallsTests {
     void whatASweepLeavesOfAWallStillBelongsToTheObject() {
         importHouse(HOUSE);
         MapObject house = house();
-        Wall back = walls.findByObjectIdOrderByCreatedAt(house.getId()).getFirst();
+        Wall back = backWall(house.getId());
         double middle = (back.getX1() + back.getX2()) / 2;
 
         wallCommands.eraseWallParts(gm, sessionId, mapId, Dtos.eraseWallParts(List.of(

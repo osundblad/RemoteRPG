@@ -7,8 +7,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockMultipartFile;
-import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.UndoService;
@@ -170,8 +170,7 @@ class VttImportTests {
 
     private void refused(byte[] file, String message) {
         UUID picture = map().mapImageId();
-        assertThatThrownBy(() -> importMap(file, ALL)).isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining(message);
+        Refusals.refused(() -> importMap(file, ALL), HttpStatus.BAD_REQUEST, message);
         assertThat(map().mapImageId()).isEqualTo(picture);
     }
 
@@ -584,8 +583,8 @@ class VttImportTests {
 
     @Test
     void onlyTheGmImports_onAMapOfTheCampaign_inAColorThatIsOne() {
-        assertThatThrownBy(() -> imports.importMap(player, sessionId, mapId, "a.dd2vtt",
-                new ByteArrayInputStream(vtt("")), ALL)).isInstanceOf(ResponseStatusException.class);
+        Refusals.refused(() -> imports.importMap(player, sessionId, mapId, "a.dd2vtt",
+                new ByteArrayInputStream(vtt("")), ALL), HttpStatus.FORBIDDEN, "Only the game master");
         assertThatThrownBy(() -> imports.importMap(gm, sessionId, UUID.randomUUID(), "a.dd2vtt",
                 new ByteArrayInputStream(vtt("")), ALL)).hasMessageContaining("Map not found");
         assertThatThrownBy(() -> importMap(vtt(""), new Options(true, false, "red")))

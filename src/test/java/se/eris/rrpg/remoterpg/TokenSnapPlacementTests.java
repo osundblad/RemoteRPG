@@ -3,7 +3,7 @@ package se.eris.rrpg.remoterpg;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 import se.eris.rrpg.remoterpg.domain.TokenSnap;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
@@ -23,7 +23,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static se.eris.rrpg.remoterpg.Refusals.refused;
 import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /**
@@ -74,8 +74,7 @@ class TokenSnapPlacementTests {
 
     @Test
     void onlyTheGmSetsTheSnapAndEverybodySeesIt() {
-        assertThatThrownBy(() -> setSnap(player, TokenSnap.GRID))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        refused(() -> setSnap(player, TokenSnap.GRID), HttpStatus.FORBIDDEN, "Only the game master");
 
         BoardEvent event = setSnap(gm, TokenSnap.HALF);
 

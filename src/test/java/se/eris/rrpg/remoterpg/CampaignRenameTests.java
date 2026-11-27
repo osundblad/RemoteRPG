@@ -7,7 +7,6 @@ import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
@@ -22,7 +21,7 @@ import se.eris.rrpg.remoterpg.ws.PlayerFilter;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static se.eris.rrpg.remoterpg.Refusals.refused;
 import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /** Renaming a campaign: only its GM may, the name is checked as when creating, and everybody gets the new name. */
@@ -52,10 +51,6 @@ class CampaignRenameTests {
         player = made.player();
     }
 
-    private static HttpStatus statusOf(Throwable e) {
-        return HttpStatus.valueOf(((ResponseStatusException) e).getStatusCode().value());
-    }
-
     @Test
     void theGmRenamesTheCampaignForEverybody() {
         BoardEvent event = sessions.rename(gm, sessionId, "  Drakjakten i Ödemarken  ");
@@ -70,9 +65,7 @@ class CampaignRenameTests {
 
     @Test
     void aPlayerCannotRenameTheCampaign() {
-        assertThatThrownBy(() -> sessions.rename(player, sessionId, "Mine now"))
-                .isInstanceOf(ResponseStatusException.class)
-                .satisfies(e -> assertThat(statusOf(e)).isEqualTo(HttpStatus.FORBIDDEN));
+        refused(() -> sessions.rename(player, sessionId, "Mine now"), HttpStatus.FORBIDDEN, "Only the game master");
 
         assertThat(board(snapshots, gm, sessionId).sessionName()).isEqualTo("Old name");
     }
@@ -82,8 +75,7 @@ class CampaignRenameTests {
         SessionInfo other = sessions.create(new CreateSessionRequest("Other", "Other GM"), null);
         ParticipantPrincipal otherGm = new ParticipantPrincipal(other.participantId(), other.sessionId(), Role.GM);
 
-        assertThatThrownBy(() -> sessions.rename(otherGm, sessionId, "Taken over"))
-                .isInstanceOf(ResponseStatusException.class);
+        refused(() -> sessions.rename(otherGm, sessionId, "Taken over"), HttpStatus.FORBIDDEN, "Not a participant");
 
         assertThat(board(snapshots, gm, sessionId).sessionName()).isEqualTo("Old name");
     }
@@ -92,10 +84,8 @@ class CampaignRenameTests {
     @NullSource
     @ValueSource(strings = {"", "   "})
     void aBlankNameIsRefused(String name) {
-        assertThatThrownBy(() -> sessions.rename(gm, sessionId, name))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("Campaign name must be 1-100 characters")
-                .satisfies(e -> assertThat(statusOf(e)).isEqualTo(HttpStatus.BAD_REQUEST));
+        refused(() -> sessions.rename(gm, sessionId, name), HttpStatus.BAD_REQUEST,
+                "Campaign name must be 1-100 characters");
 
         assertThat(board(snapshots, gm, sessionId).sessionName()).isEqualTo("Old name");
     }
@@ -104,9 +94,7 @@ class CampaignRenameTests {
     void aNameOfAtMost100CharactersIsAccepted() {
         assertThat(sessions.rename(gm, sessionId, "x".repeat(100)).sessionName()).hasSize(100);
 
-        assertThatThrownBy(() -> sessions.rename(gm, sessionId, "x".repeat(101)))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("1-100");
+        refused(() -> sessions.rename(gm, sessionId, "x".repeat(101)), HttpStatus.BAD_REQUEST, "1-100");
     }
 
     @Test

@@ -3,8 +3,8 @@ package se.eris.rrpg.remoterpg;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.Participant;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.TokenType;
@@ -22,7 +22,7 @@ import se.eris.rrpg.remoterpg.service.SessionService;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static se.eris.rrpg.remoterpg.Refusals.refused;
 import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /** Coming back as the same participant, and with it the same PC tokens. */
@@ -67,8 +67,7 @@ class RejoinTests {
             join("Player " + i, null);
         }
 
-        assertThatThrownBy(() -> join("One too many", null))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("the most it can have");
+        refused(() -> join("One too many", null), HttpStatus.BAD_REQUEST, "the most it can have");
         assertThat(join("Alice", alice.rejoinKey()).participantId()).isEqualTo(alice.participantId());
     }
 
@@ -174,17 +173,17 @@ class RejoinTests {
                 .isEqualTo(gmInfo.joinCode());
 
         // ...but not another participant's.
-        assertThatThrownBy(() -> members.rejoinKeyOf(bobAsPrincipal, sessionId, alice.participantId()))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
-        assertThatThrownBy(() -> members.rejoinKeyOf(gm, sessionId, UUID.randomUUID()))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
+        refused(() -> members.rejoinKeyOf(bobAsPrincipal, sessionId, alice.participantId()),
+                HttpStatus.FORBIDDEN, "Only the game master");
+        refused(() -> members.rejoinKeyOf(gm, sessionId, UUID.randomUUID()),
+                HttpStatus.NOT_FOUND, "Participant not found");
 
         SessionInfo other = sessions.create(new CreateSessionRequest("Other", "GM2"), null);
         var otherGm = new ParticipantPrincipal(other.participantId(), other.sessionId(), Role.GM);
-        assertThatThrownBy(() -> members.rejoinKeyOf(otherGm, sessionId, alice.participantId()))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
-        assertThatThrownBy(() -> members.rejoinKeyOf(otherGm, other.sessionId(), alice.participantId()))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
+        refused(() -> members.rejoinKeyOf(otherGm, sessionId, alice.participantId()),
+                HttpStatus.FORBIDDEN, "Not a participant");
+        refused(() -> members.rejoinKeyOf(otherGm, other.sessionId(), alice.participantId()),
+                HttpStatus.NOT_FOUND, "Participant not found");
     }
 
     /** Only a hash is kept: what is stored cannot be used to come back, and the key that was handed out still can. */

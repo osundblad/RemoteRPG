@@ -3,7 +3,7 @@ package se.eris.rrpg.remoterpg;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.TokenSnap;
 import se.eris.rrpg.remoterpg.domain.TokenType;
@@ -34,7 +34,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static se.eris.rrpg.remoterpg.Refusals.refused;
 import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 @ApplicationTest
@@ -134,16 +134,14 @@ class BoardAuthorizationTests {
     @Test
     void playerCannotMoveAnotherPlayersPcToken() {
         boardSettings.updateSettings(gm, sessionId, Dtos.settings(false, true, true));
-        assertThatThrownBy(() -> tokenCommands.moveToken(otherPlayer, sessionId, mapId, Dtos.moveToken(pcToken, 1, 1, true)))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("403");
+        refused(() -> tokenCommands.moveToken(otherPlayer, sessionId, mapId, Dtos.moveToken(pcToken, 1, 1, true)),
+                HttpStatus.FORBIDDEN, "your own PC token");
     }
 
     @Test
     void playerCannotMoveNpcToken() {
-        assertThatThrownBy(() -> tokenCommands.moveToken(player, sessionId, mapId, Dtos.moveToken(npcToken, 1, 1, true)))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("403");
+        refused(() -> tokenCommands.moveToken(player, sessionId, mapId, Dtos.moveToken(npcToken, 1, 1, true)),
+                HttpStatus.FORBIDDEN, "your own PC token");
     }
 
     @Test
@@ -151,8 +149,8 @@ class BoardAuthorizationTests {
         UUID unowned = tokenCommands.addToken(gm, sessionId, mapId,
                 Dtos.addToken(TokenType.PC, "Bob", null, 0, 0, "#0000ff", null, null)).token().id();
         boardSettings.updateSettings(gm, sessionId, Dtos.settings(false, true, true));
-        assertThatThrownBy(() -> tokenCommands.moveToken(otherPlayer, sessionId, mapId, Dtos.moveToken(unowned, 1, 1, true)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        refused(() -> tokenCommands.moveToken(otherPlayer, sessionId, mapId, Dtos.moveToken(unowned, 1, 1, true)),
+                HttpStatus.FORBIDDEN, "your own PC token");
 
         List<BoardEvent> events = tokenCommands.assignOwner(gm, sessionId, mapId,
                 new AssignOwnerCommand(unowned, otherPlayer.participantId()));
@@ -163,36 +161,36 @@ class BoardAuthorizationTests {
 
     @Test
     void onlyTheGmCanAssignOwnersAndOnlyForPcTokens() {
-        assertThatThrownBy(() -> tokenCommands.assignOwner(player, sessionId, mapId,
-                new AssignOwnerCommand(npcToken, player.participantId())))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
-        assertThatThrownBy(() -> tokenCommands.assignOwner(gm, sessionId, mapId,
-                new AssignOwnerCommand(npcToken, player.participantId())))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
-        assertThatThrownBy(() -> tokenCommands.assignOwner(gm, sessionId, mapId,
-                new AssignOwnerCommand(pcToken, gm.participantId())))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+        refused(() -> tokenCommands.assignOwner(player, sessionId, mapId,
+                new AssignOwnerCommand(npcToken, player.participantId())),
+                HttpStatus.FORBIDDEN, "Only the game master");
+        refused(() -> tokenCommands.assignOwner(gm, sessionId, mapId,
+                new AssignOwnerCommand(npcToken, player.participantId())),
+                HttpStatus.BAD_REQUEST, "Only PC tokens can be controlled by a player");
+        refused(() -> tokenCommands.assignOwner(gm, sessionId, mapId,
+                new AssignOwnerCommand(pcToken, gm.participantId())),
+                HttpStatus.BAD_REQUEST, "Only players can own a PC token");
     }
 
     @Test
     void gmCanLetPlayersMoveEveryPcTokenButNeverNpcTokens() {
         boardSettings.updateSettings(gm, sessionId, Dtos.settings(false, false, false));
-        assertThatThrownBy(() -> tokenCommands.moveToken(otherPlayer, sessionId, mapId, Dtos.moveToken(pcToken, 1, 1, true)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        refused(() -> tokenCommands.moveToken(otherPlayer, sessionId, mapId, Dtos.moveToken(pcToken, 1, 1, true)),
+                HttpStatus.FORBIDDEN, "your own PC token");
 
-        assertThatThrownBy(() -> boardSettings.updateSettings(player, sessionId, Dtos.settings(true, false, false)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        refused(() -> boardSettings.updateSettings(player, sessionId, Dtos.settings(true, false, false)),
+                HttpStatus.FORBIDDEN, "Only the game master");
         BoardEvent event = boardSettings.updateSettings(gm, sessionId, Dtos.settings(true, false, false));
         assertThat(event.settings().playersMoveAnyPc()).isTrue();
         assertThat(board(snapshots, player, sessionId).settings().playersMoveAnyPc()).isTrue();
 
         tokenCommands.moveToken(otherPlayer, sessionId, mapId, Dtos.moveToken(pcToken, 1, 1, true));
-        assertThatThrownBy(() -> tokenCommands.moveToken(otherPlayer, sessionId, mapId, Dtos.moveToken(npcToken, 1, 1, true)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        refused(() -> tokenCommands.moveToken(otherPlayer, sessionId, mapId, Dtos.moveToken(npcToken, 1, 1, true)),
+                HttpStatus.FORBIDDEN, "your own PC token");
 
         boardSettings.updateSettings(gm, sessionId, Dtos.settings(false, false, false));
-        assertThatThrownBy(() -> tokenCommands.moveToken(otherPlayer, sessionId, mapId, Dtos.moveToken(pcToken, 2, 2, true)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        refused(() -> tokenCommands.moveToken(otherPlayer, sessionId, mapId, Dtos.moveToken(pcToken, 2, 2, true)),
+                HttpStatus.FORBIDDEN, "your own PC token");
     }
 
     @Test
@@ -204,12 +202,15 @@ class BoardAuthorizationTests {
         assertThat(board(snapshots, player, sessionId).settings().doorThickness()).isEqualTo(28);
 
         // Out-of-range values are refused, and only the GM may change the rules at all.
-        assertThatThrownBy(() -> boardSettings.updateSettings(gm, sessionId, new SettingsChange(true, true, true, 1, TokenSnap.FREE)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
-        assertThatThrownBy(() -> boardSettings.updateSettings(gm, sessionId, new SettingsChange(true, true, true, 41, TokenSnap.FREE)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
-        assertThatThrownBy(() -> boardSettings.updateSettings(player, sessionId, new SettingsChange(true, true, true, 20, TokenSnap.FREE)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        refused(() -> boardSettings.updateSettings(gm, sessionId,
+                new SettingsChange(true, true, true, 1, TokenSnap.FREE)),
+                HttpStatus.BAD_REQUEST, "door thickness");
+        refused(() -> boardSettings.updateSettings(gm, sessionId,
+                new SettingsChange(true, true, true, 41, TokenSnap.FREE)),
+                HttpStatus.BAD_REQUEST, "door thickness");
+        refused(() -> boardSettings.updateSettings(player, sessionId,
+                new SettingsChange(true, true, true, 20, TokenSnap.FREE)),
+                HttpStatus.FORBIDDEN, "Only the game master");
     }
 
     /**
@@ -225,8 +226,8 @@ class BoardAuthorizationTests {
         BoardEvent last = boardSettings.updateSettings(gm, sessionId, new SettingsChange(null, null, null, 30, null));
 
         assertThat(last.settings()).isEqualTo(new SessionSettings(false, false, true, 30, TokenSnap.FREE));
-        assertThatThrownBy(() -> boardSettings.updateSettings(gm, sessionId, new SettingsChange(null, null, null, 2, null)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+        refused(() -> boardSettings.updateSettings(gm, sessionId, new SettingsChange(null, null, null, 2, null)),
+                HttpStatus.BAD_REQUEST, "door thickness");
     }
 
     @Test
@@ -234,8 +235,8 @@ class BoardAuthorizationTests {
         var request = Dtos.addToken(TokenType.NPC, "Sneaky", null, 5, 5, "#123456", otherPlayer.participantId(), null);
 
         boardSettings.updateSettings(gm, sessionId, Dtos.settings(false, false, false));
-        assertThatThrownBy(() -> tokenCommands.addToken(player, sessionId, mapId, request))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        refused(() -> tokenCommands.addToken(player, sessionId, mapId, request),
+                HttpStatus.FORBIDDEN, "not allowed players to add tokens");
 
         boardSettings.updateSettings(gm, sessionId, Dtos.settings(false, true, false));
         var added = tokenCommands.addToken(player, sessionId, mapId, request).token();
@@ -245,12 +246,12 @@ class BoardAuthorizationTests {
         assertThat(added.ownerParticipantId()).isEqualTo(player.participantId());
         assertThat(added.imageId()).isNull();
         tokenCommands.moveToken(player, sessionId, mapId, Dtos.moveToken(added.id(), 9, 9, true));
-        assertThatThrownBy(() -> tokenCommands.moveToken(otherPlayer, sessionId, mapId, Dtos.moveToken(added.id(), 1, 1, true)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        refused(() -> tokenCommands.moveToken(otherPlayer, sessionId, mapId, Dtos.moveToken(added.id(), 1, 1, true)),
+                HttpStatus.FORBIDDEN, "your own PC token");
 
         boardSettings.updateSettings(gm, sessionId, Dtos.settings(false, false, false));
-        assertThatThrownBy(() -> tokenCommands.addToken(player, sessionId, mapId, request))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        refused(() -> tokenCommands.addToken(player, sessionId, mapId, request),
+                HttpStatus.FORBIDDEN, "not allowed players to add tokens");
     }
 
     @Test
@@ -261,8 +262,8 @@ class BoardAuthorizationTests {
         for (int i = 1; i < BoardValidation.MAX_TOKENS_PER_PLAYER; i++) {
             tokenCommands.addToken(player, sessionId, mapId, request);
         }
-        assertThatThrownBy(() -> tokenCommands.addToken(player, sessionId, mapId, request))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+        refused(() -> tokenCommands.addToken(player, sessionId, mapId, request),
+                HttpStatus.BAD_REQUEST, "at most 10 tokens");
         tokenCommands.addToken(otherPlayer, sessionId, mapId, request); // the limit is per player
     }
 
@@ -280,14 +281,14 @@ class BoardAuthorizationTests {
     @Test
     void playersRemoveOnlyTheirOwnTokensAndOnlyWhileTheyMayAddTokens() {
         boardSettings.updateSettings(gm, sessionId, Dtos.settings(true, false, false));
-        assertThatThrownBy(() -> tokenCommands.removeToken(player, sessionId, mapId, Dtos.removeToken(pcToken)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        refused(() -> tokenCommands.removeToken(player, sessionId, mapId, Dtos.removeToken(pcToken)),
+                HttpStatus.FORBIDDEN, "a token you own");
 
         boardSettings.updateSettings(gm, sessionId, Dtos.settings(true, true, false));
-        assertThatThrownBy(() -> tokenCommands.removeToken(otherPlayer, sessionId, mapId, Dtos.removeToken(pcToken)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
-        assertThatThrownBy(() -> tokenCommands.removeToken(player, sessionId, mapId, Dtos.removeToken(npcToken)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        refused(() -> tokenCommands.removeToken(otherPlayer, sessionId, mapId, Dtos.removeToken(pcToken)),
+                HttpStatus.FORBIDDEN, "a token you own");
+        refused(() -> tokenCommands.removeToken(player, sessionId, mapId, Dtos.removeToken(npcToken)),
+                HttpStatus.FORBIDDEN, "a token you own");
 
         BoardEvent event = tokenCommands.removeToken(player, sessionId, mapId, Dtos.removeToken(pcToken));
         assertThat(event.type()).isEqualTo(EventType.TOKEN_REMOVED);
@@ -318,27 +319,26 @@ class BoardAuthorizationTests {
     void refusesAStrokeWiderThanThePenGoes() {
         assertThat(drawingCommands.addStroke(gm, sessionId, mapId, Dtos.addStroke("#000000", 1000,
                 List.of(0.0, 0.0, 10.0, 10.0))).stroke().width()).isEqualTo(1000);
-        assertThatThrownBy(() -> drawingCommands.addStroke(gm, sessionId, mapId, Dtos.addStroke("#000000", 1000.5,
-                List.of(0.0, 0.0, 10.0, 10.0))))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("from 0.5 to 1000");
+        refused(() -> drawingCommands.addStroke(gm, sessionId, mapId, Dtos.addStroke("#000000", 1000.5,
+                List.of(0.0, 0.0, 10.0, 10.0))), HttpStatus.BAD_REQUEST, "from 0.5 to 1000");
     }
 
     @Test
     void refusesAStrokeWithAMissingPoint_ratherThanFailing() {
         var stroke = Dtos.addStroke("#000000", 3, java.util.Arrays.asList(0.0, null, 10.0, 10.0));
 
-        assertThatThrownBy(() -> drawingCommands.addStroke(gm, sessionId, mapId, stroke))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+        refused(() -> drawingCommands.addStroke(gm, sessionId, mapId, stroke),
+                HttpStatus.BAD_REQUEST, "Invalid stroke points");
     }
 
     @Test
     void playersCannotDrawUntilTheGmAllowsIt() {
         var stroke = Dtos.addStroke("#000000", 3, List.of(0.0, 0.0, 10.0, 10.0));
         boardSettings.updateSettings(gm, sessionId, Dtos.settings(false, false, false));
-        assertThatThrownBy(() -> drawingCommands.addStroke(player, sessionId, mapId, stroke))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
-        assertThatThrownBy(() -> drawingCommands.clearPlayerStrokes(player, sessionId, mapId, null))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        refused(() -> drawingCommands.addStroke(player, sessionId, mapId, stroke),
+                HttpStatus.FORBIDDEN, "not allowed players to draw");
+        refused(() -> drawingCommands.clearPlayerStrokes(player, sessionId, mapId, null),
+                HttpStatus.FORBIDDEN, "not allowed players to draw");
         assertThat(board(snapshots, player, sessionId).settings().playersDraw()).isFalse();
 
         allowPlayersToDraw();
@@ -347,8 +347,8 @@ class BoardAuthorizationTests {
 
         // Switching the rule off stops new drawings; what is already there stays until somebody clears it.
         boardSettings.updateSettings(gm, sessionId, Dtos.settings(false, false, false));
-        assertThatThrownBy(() -> drawingCommands.addStroke(player, sessionId, mapId, stroke))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        refused(() -> drawingCommands.addStroke(player, sessionId, mapId, stroke),
+                HttpStatus.FORBIDDEN, "not allowed players to draw");
         assertThat(mapOf(player).strokes()).hasSize(1);
         drawingCommands.clearPlayerStrokes(gm, sessionId, mapId, null);
         assertThat(mapOf(player).strokes()).isEmpty();
@@ -362,13 +362,13 @@ class BoardAuthorizationTests {
         var mine = drawingCommands.addStroke(player, sessionId, mapId, stroke).stroke();
         var theirs = drawingCommands.addStroke(otherPlayer, sessionId, mapId, stroke).stroke();
 
-        assertThatThrownBy(() -> drawingCommands.eraseStroke(player, sessionId, mapId, Dtos.eraseStroke(gmLine.id())))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        refused(() -> drawingCommands.eraseStroke(player, sessionId, mapId, Dtos.eraseStroke(gmLine.id())),
+                HttpStatus.FORBIDDEN, "Players can only erase");
         assertThat(drawingCommands.eraseStroke(player, sessionId, mapId, Dtos.eraseStroke(mine.id())).type())
                 .isEqualTo(EventType.STROKE_ERASED);
         drawingCommands.eraseStroke(player, sessionId, mapId, Dtos.eraseStroke(theirs.id()));
-        assertThatThrownBy(() -> drawingCommands.eraseStroke(player, sessionId, mapId, Dtos.eraseStroke(mine.id())))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
+        refused(() -> drawingCommands.eraseStroke(player, sessionId, mapId, Dtos.eraseStroke(mine.id())),
+                HttpStatus.NOT_FOUND, "Stroke not found");
         assertThat(mapOf(gm).strokes()).singleElement().satisfies(s -> assertThat(s.id()).isEqualTo(gmLine.id()));
         drawingCommands.eraseStroke(gm, sessionId, mapId, Dtos.eraseStroke(gmLine.id()));
         assertThat(mapOf(gm).strokes()).isEmpty();
@@ -380,18 +380,18 @@ class BoardAuthorizationTests {
         var stroke = Dtos.addStroke("#000000", 3, List.of(0.0, 0.0, 10.0, 10.0));
         var drawn = drawingCommands.addStroke(player, sessionId, mapId, stroke).stroke();
         boardSettings.updateSettings(gm, sessionId, Dtos.settings(false, false, false));
-        assertThatThrownBy(() -> drawingCommands.eraseStroke(player, sessionId, mapId, Dtos.eraseStroke(drawn.id())))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        refused(() -> drawingCommands.eraseStroke(player, sessionId, mapId, Dtos.eraseStroke(drawn.id())),
+                HttpStatus.FORBIDDEN, "not allowed players to draw");
     }
 
     @Test
     void playersCanDrawButOnlyTheGmCanAddTokensAndWalls() {
         allowPlayersToDraw();
-        assertThatThrownBy(() -> wallCommands.addWall(player, sessionId, mapId, Dtos.addWall(0, 0, 70, 0, WallKind.DOOR)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
-        assertThatThrownBy(() -> tokenCommands.addToken(player, sessionId, mapId,
-                Dtos.addToken(TokenType.NPC, "Cheat", null, 0, 0, "#000000", null, null)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        refused(() -> wallCommands.addWall(player, sessionId, mapId, Dtos.addWall(0, 0, 70, 0, WallKind.DOOR)),
+                HttpStatus.FORBIDDEN, "Only the game master");
+        refused(() -> tokenCommands.addToken(player, sessionId, mapId,
+                Dtos.addToken(TokenType.NPC, "Cheat", null, 0, 0, "#000000", null, null)),
+                HttpStatus.FORBIDDEN, "not allowed players to add tokens");
     }
 
     @Test
@@ -408,8 +408,8 @@ class BoardAuthorizationTests {
                 .satisfies(s -> assertThat(s.playerDrawn()).isFalse());
 
         drawingCommands.addStroke(player, sessionId, mapId, stroke);
-        assertThatThrownBy(() -> drawingCommands.clearStrokes(player, sessionId, mapId, null))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        refused(() -> drawingCommands.clearStrokes(player, sessionId, mapId, null),
+                HttpStatus.FORBIDDEN, "Only the game master");
         assertThat(mapOf(gm).strokes()).hasSize(2);
 
         drawingCommands.clearStrokes(gm, sessionId, mapId, null);
@@ -435,8 +435,8 @@ class BoardAuthorizationTests {
         assertThat(mapOf(gm).strokes()).extracting(StrokeDto::id).containsExactly(theirs.id());
 
         boardSettings.updateSettings(gm, sessionId, Dtos.settings(false, false, false));
-        assertThatThrownBy(() -> drawingCommands.clearMyStrokes(otherPlayer, sessionId, mapId, null))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        refused(() -> drawingCommands.clearMyStrokes(otherPlayer, sessionId, mapId, null),
+                HttpStatus.FORBIDDEN, "not allowed players to draw");
     }
 
     @Test
@@ -444,11 +444,10 @@ class BoardAuthorizationTests {
         SessionInfo other = sessions.create(new CreateSessionRequest("Other", "Mallory"), null);
         var mallory = new ParticipantPrincipal(other.participantId(), other.sessionId(), Role.GM);
 
-        assertThatThrownBy(() -> drawingCommands.addStroke(mallory, sessionId, mapId,
-                Dtos.addStroke("#000000", 3, List.of(0.0, 0.0, 1.0, 1.0))))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
-        assertThatThrownBy(() -> drawingCommands.clearPlayerStrokes(mallory, sessionId, mapId, null))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        refused(() -> drawingCommands.addStroke(mallory, sessionId, mapId,
+                Dtos.addStroke("#000000", 3, List.of(0.0, 0.0, 1.0, 1.0))), HttpStatus.FORBIDDEN, "Not a participant");
+        refused(() -> drawingCommands.clearPlayerStrokes(mallory, sessionId, mapId, null),
+                HttpStatus.FORBIDDEN, "Not a participant");
     }
 
     @Test
@@ -456,22 +455,19 @@ class BoardAuthorizationTests {
         SessionInfo other = sessions.create(new CreateSessionRequest("Other", "Mallory"), null);
         var mallory = new ParticipantPrincipal(other.participantId(), other.sessionId(), Role.GM);
 
-        assertThatThrownBy(() -> tokenCommands.moveToken(mallory, sessionId, mapId, Dtos.moveToken(npcToken, 1, 1, true)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
-        assertThatThrownBy(() -> board(snapshots, mallory, sessionId))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        refused(() -> tokenCommands.moveToken(mallory, sessionId, mapId, Dtos.moveToken(npcToken, 1, 1, true)),
+                HttpStatus.FORBIDDEN, "Not a participant");
+        refused(() -> board(snapshots, mallory, sessionId), HttpStatus.FORBIDDEN, "Not a participant");
     }
 
     @Test
     void rejectsInvalidInput() {
-        assertThatThrownBy(() -> tokenCommands.moveToken(gm, sessionId, mapId, Dtos.moveToken(npcToken, Double.NaN, 0, true)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
-        assertThatThrownBy(() -> drawingCommands.addStroke(gm, sessionId, mapId,
-                Dtos.addStroke("red", 3, List.of(0.0, 0.0))))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
-        assertThatThrownBy(() -> drawingCommands.addStroke(gm, sessionId, mapId,
-                Dtos.addStroke("#000000", 3, List.of(0.0, 0.0, 1.0))))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+        refused(() -> tokenCommands.moveToken(gm, sessionId, mapId, Dtos.moveToken(npcToken, Double.NaN, 0, true)),
+                HttpStatus.BAD_REQUEST, "Coordinate out of range");
+        refused(() -> drawingCommands.addStroke(gm, sessionId, mapId,
+                Dtos.addStroke("red", 3, List.of(0.0, 0.0))), HttpStatus.BAD_REQUEST, "hex value");
+        refused(() -> drawingCommands.addStroke(gm, sessionId, mapId,
+                Dtos.addStroke("#000000", 3, List.of(0.0, 0.0, 1.0))), HttpStatus.BAD_REQUEST, "Invalid stroke points");
     }
 
     @Test

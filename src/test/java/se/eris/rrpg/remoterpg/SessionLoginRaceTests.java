@@ -25,7 +25,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static se.eris.rrpg.remoterpg.MockMvcCsrf.xsrfToken;
 
 /**
  * Two requests of one browser at once, one of which logs in to a campaign (which gives the HTTP session a new id):
@@ -52,7 +52,7 @@ class SessionLoginRaceTests {
             if (!cookies.isEmpty()) {
                 request.cookie(cookies.toArray(Cookie[]::new));
             }
-            MvcResult result = mvc.perform(request.with(csrf().asHeader())).andReturn();
+            MvcResult result = mvc.perform(request.with(xsrfToken())).andReturn();
             for (Cookie set : result.getResponse().getCookies()) {
                 cookies.removeIf(kept -> kept.getName().equals(set.getName()));
                 cookies.add(set);

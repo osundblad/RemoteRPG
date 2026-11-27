@@ -3,7 +3,7 @@ package se.eris.rrpg.remoterpg;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.Dtos;
@@ -21,7 +21,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static se.eris.rrpg.remoterpg.Refusals.refused;
 import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /** Tokens are turned like objects: by whoever may move them, kept when only moved, and normalized to 0..360. */
@@ -120,10 +120,8 @@ class TokenRotationTests {
         assertThat(tokenOf(gm, own).rotation()).isEqualTo(180);
 
         // When / Then
-        assertThatThrownBy(() -> tokenCommands.moveToken(player, sessionId, mapId,
-                new MoveTokenCommand(npc, 100, 100, 180.0, true)))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("403");
+        refused(() -> tokenCommands.moveToken(player, sessionId, mapId,
+                new MoveTokenCommand(npc, 100, 100, 180.0, true)), HttpStatus.FORBIDDEN, "your own PC token");
         assertThat(tokenOf(gm, npc).rotation()).isZero();
     }
 
@@ -131,10 +129,8 @@ class TokenRotationTests {
     void moveToken_anAngleThatIsNotANumber_isRejected() {
         UUID id = addToken(TokenType.NPC, null);
 
-        assertThatThrownBy(() -> tokenCommands.moveToken(gm, sessionId, mapId,
-                new MoveTokenCommand(id, 100, 100, Double.NaN, true)))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("400");
+        refused(() -> tokenCommands.moveToken(gm, sessionId, mapId,
+                new MoveTokenCommand(id, 100, 100, Double.NaN, true)), HttpStatus.BAD_REQUEST, "Rotation out of range");
     }
 
     @Test

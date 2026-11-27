@@ -135,8 +135,8 @@
                 </configuration>
             </plugin>
             <!--
-                Line coverage of the tests: a report (target/site/jacoco) after every test run, and a check in verify,
-                so that ./mvnw test stays as fast, that fails when the coverage falls below what it was.
+                Line and branch coverage of the tests: a report (target/site/jacoco) after every test run, and a check in
+                verify, so that ./mvnw test stays as fast, that fails when the coverage falls below what it was.
             -->
             <plugin>
                 <groupId>org.jacoco</groupId>
@@ -172,12 +172,40 @@
                                             <value>COVEREDRATIO</value>
                                             <minimum>0.96</minimum>
                                         </limit>
+                                        <limit>
+                                            <counter>BRANCH</counter>
+                                            <value>COVEREDRATIO</value>
+                                            <minimum>0.90</minimum>
+                                        </limit>
                                     </limits>
                                 </rule>
                             </rules>
                         </configuration>
                     </execution>
                 </executions>
+            </plugin>
+            <!--
+                Mockito as a Java agent of the tests, rather than attaching itself while they run, which the JDK warns
+                about and will refuse: the properties goal names each dependency's jar (as
+                ${org.mockito:mockito-core:jar}), and @{argLine} keeps JaCoCo's agent, which prepare-agent sets.
+            -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>properties</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <argLine>@{argLine} -javaagent:${org.mockito:mockito-core:jar}</argLine>
+                </configuration>
             </plugin>
             <!-- The sample tables and forms of the systems/ folder, offered to empty table projects (SampleTables). -->
             <plugin>

@@ -3,7 +3,7 @@ package se.eris.rrpg.remoterpg;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.dto.AddNoteCommand;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
@@ -22,7 +22,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static se.eris.rrpg.remoterpg.Refusals.refused;
 import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /** GM-authored notes on a map: visibility, redaction and the GM-only commands. */
@@ -111,9 +111,8 @@ class NotesTests {
         var otherGm = new ParticipantPrincipal(mine.participantId(), mine.sessionId(), Role.GM);
         UUID myMap = board(snapshots, otherGm, mine.sessionId()).maps().getFirst().id();
 
-        assertThatThrownBy(() -> noteCommands.addNote(otherGm, mine.sessionId(), myMap,
-                new AddNoteCommand(theirs, "Mine now", 1, 1)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+        refused(() -> noteCommands.addNote(otherGm, mine.sessionId(), myMap,
+                new AddNoteCommand(theirs, "Mine now", 1, 1)), HttpStatus.BAD_REQUEST, "Note already exists");
         // The note stays where it was, as it was.
         assertThat(notesOf(gm)).singleElement().satisfies(note -> {
             assertThat(note.title()).isEqualTo("Secret door");
@@ -138,16 +137,14 @@ class NotesTests {
     @Test
     void playersCannotAddMoveEditOrRemoveNotes() {
         UUID note = addNote();
-        assertThatThrownBy(() -> noteCommands.addNote(player, sessionId, mapId,
-                new AddNoteCommand(UUID.randomUUID(), "Mine", 0, 0)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
-        assertThatThrownBy(() -> noteCommands.moveNote(player, sessionId, mapId, new MoveNoteCommand(note, 1, 1, true)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
-        assertThatThrownBy(() -> noteCommands.updateNote(player, sessionId, mapId,
-                new UpdateNoteCommand(note, "Hacked", "", "", true)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
-        assertThatThrownBy(() -> noteCommands.removeNote(player, sessionId, mapId, Dtos.removeNote(note)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        refused(() -> noteCommands.addNote(player, sessionId, mapId,
+                new AddNoteCommand(UUID.randomUUID(), "Mine", 0, 0)), HttpStatus.FORBIDDEN, "Only the game master");
+        refused(() -> noteCommands.moveNote(player, sessionId, mapId, new MoveNoteCommand(note, 1, 1, true)),
+                HttpStatus.FORBIDDEN, "Only the game master");
+        refused(() -> noteCommands.updateNote(player, sessionId, mapId,
+                new UpdateNoteCommand(note, "Hacked", "", "", true)), HttpStatus.FORBIDDEN, "Only the game master");
+        refused(() -> noteCommands.removeNote(player, sessionId, mapId, Dtos.removeNote(note)),
+                HttpStatus.FORBIDDEN, "Only the game master");
     }
 
     @Test

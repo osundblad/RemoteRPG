@@ -3,7 +3,7 @@ package se.eris.rrpg.remoterpg;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 import se.eris.rrpg.remoterpg.domain.DerivedValue;
 import se.eris.rrpg.remoterpg.domain.GearEffects.ArmorChange;
 import se.eris.rrpg.remoterpg.domain.GearEffects.SkillChange;
@@ -40,6 +40,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static se.eris.rrpg.remoterpg.Refusals.refused;
 import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /** Armor points on the sheets, and gear: the campaign's library and the copies on sheets that are turned on and off. */
@@ -140,20 +141,20 @@ class GearTests {
 
     @Test
     void invalidGearIsRejected() {
-        assertThatThrownBy(() -> gear.update(player, sessionId, new UpdateCampaignGearRequest(List.of())))
-                .isInstanceOf(ResponseStatusException.class);
-        assertThatThrownBy(() -> gear.update(gm, sessionId, new UpdateCampaignGearRequest(List.of(dragonskin(),
-                new GearDto(null, "dragonskin", null, null, null, null)))))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("two pieces of gear");
-        assertThatThrownBy(() -> gear.update(gm, sessionId, new UpdateCampaignGearRequest(List.of(
-                new GearDto(null, "Cursed", null, null, List.of(new StatChange(UUID.randomUUID(), 1)), null)))))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("unknown stat");
-        assertThatThrownBy(() -> gear.update(gm, sessionId, new UpdateCampaignGearRequest(List.of(
-                new GearDto(null, "Plate", null, List.of(new ArmorChange(null, 1000)), null, null)))))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("from -999 to 999");
-        assertThatThrownBy(() -> gear.update(gm, sessionId, new UpdateCampaignGearRequest(List.of(
-                new GearDto(null, "Plate", null, List.of(new ArmorChange(3, 1), new ArmorChange(3, 2)), null, null)))))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("each once");
+        refused(() -> gear.update(player, sessionId, new UpdateCampaignGearRequest(List.of())),
+                HttpStatus.FORBIDDEN, "Only the game master");
+        refused(() -> gear.update(gm, sessionId, new UpdateCampaignGearRequest(List.of(dragonskin(),
+                new GearDto(null, "dragonskin", null, null, null, null)))),
+                HttpStatus.BAD_REQUEST, "two pieces of gear");
+        refused(() -> gear.update(gm, sessionId, new UpdateCampaignGearRequest(List.of(
+                new GearDto(null, "Cursed", null, null, List.of(new StatChange(UUID.randomUUID(), 1)), null)))),
+                HttpStatus.BAD_REQUEST, "unknown stat");
+        refused(() -> gear.update(gm, sessionId, new UpdateCampaignGearRequest(List.of(
+                new GearDto(null, "Plate", null, List.of(new ArmorChange(null, 1000)), null, null)))),
+                HttpStatus.BAD_REQUEST, "from -999 to 999");
+        refused(() -> gear.update(gm, sessionId, new UpdateCampaignGearRequest(List.of(
+                new GearDto(null, "Plate", null, List.of(new ArmorChange(3, 1), new ArmorChange(3, 2)), null, null)))),
+                HttpStatus.BAD_REQUEST, "each once");
     }
 
     @Test
@@ -177,11 +178,10 @@ class GearTests {
 
         gear.update(gm, sessionId, new UpdateCampaignGearRequest(List.of()));
         assertThat(sheets.get(gm, sessionId, hero).gear()).hasSize(2);
-        assertThatThrownBy(() -> sheets.setGear(otherPlayer, sessionId, hero,
-                Dtos.sheetGear(null, onSheet.getFirst().id(), true))).isInstanceOf(ResponseStatusException.class);
-        assertThatThrownBy(() -> sheets.setGear(player, sessionId, hero,
-                Dtos.sheetGear(template.id(), null, null))).isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("Unknown gear");
+        refused(() -> sheets.setGear(otherPlayer, sessionId, hero,
+                Dtos.sheetGear(null, onSheet.getFirst().id(), true)), HttpStatus.FORBIDDEN, "PCs you control");
+        refused(() -> sheets.setGear(player, sessionId, hero,
+                Dtos.sheetGear(template.id(), null, null)), HttpStatus.BAD_REQUEST, "Unknown gear");
     }
 
     @Test
@@ -214,8 +214,8 @@ class GearTests {
         assertThat(added.owners()).containsExactly(player.participantId());
         assertThat(sheets.get(player, sessionId, hero).gear()).extracting(GearDto::name, GearDto::active)
                 .containsExactly(tuple("Dragonskin", true), tuple("Lucky charm", false), tuple("Dragonskin 2", true));
-        assertThatThrownBy(() -> sheets.setGear(otherPlayer, sessionId, hero,
-                Dtos.sheetGear(null, null, null, List.of(dragonskin())))).isInstanceOf(ResponseStatusException.class);
+        refused(() -> sheets.setGear(otherPlayer, sessionId, hero,
+                Dtos.sheetGear(null, null, null, List.of(dragonskin()))), HttpStatus.FORBIDDEN, "PCs you control");
         assertThatThrownBy(() -> sheets.setGear(player, sessionId, hero, Dtos.sheetGear(null, null, null,
                 List.of(new GearDto(null, "", null, null, null, null))))).hasMessageContaining("needs a name");
         assertThatThrownBy(() -> sheets.setGear(player, sessionId, hero, Dtos.sheetGear(null, null, null,

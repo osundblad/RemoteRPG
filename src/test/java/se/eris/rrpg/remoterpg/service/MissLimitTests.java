@@ -6,11 +6,8 @@ import java.time.Duration;
 import java.util.Deque;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
@@ -18,6 +15,7 @@ import java.util.function.BiFunction;
 import java.util.function.Function;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 /** Misses are counted per key within a window of time. */
 class MissLimitTests {
@@ -47,55 +45,48 @@ class MissLimitTests {
      */
     @Test
     void aMissCountedWhileTheCampaignIsLookedAtIsKept() throws Exception {
-        ExecutorService other = Executors.newSingleThreadExecutor();
-        try {
-            AtomicBoolean armed = new AtomicBoolean();
-            AtomicReference<MissLimit> one = new AtomicReference<>();
-            AtomicReference<Future<Boolean>> look = new AtomicReference<>();
-            // Wherever counting a miss finds the campaign's list, the other thread looks at the campaign, once. A
-            // look that waits for the miss to be counted is let wait (a moment), and goes on afterwards.
-            Runnable lookMeanwhile = () -> {
-                if (armed.getAndSet(false)) {
-                    look.set(other.submit(() -> one.get().exhausted(campaign)));
-                    try {
-                        look.get().get(200, TimeUnit.MILLISECONDS);
-                    } catch (TimeoutException e) {
-                        // waiting for the miss: it looks once that is counted
-                    } catch (Exception e) {
-                        throw new IllegalStateException(e);
-                    }
-                }
-            };
-            @SuppressWarnings("serial")
-            ConcurrentHashMap<UUID, Deque<Long>> misses = new ConcurrentHashMap<>() {
-                @Override
-                public Deque<Long> computeIfAbsent(UUID key, Function<? super UUID, ? extends Deque<Long>> make) {
-                    Deque<Long> found = super.computeIfAbsent(key, make);
+        AtomicBoolean armed = new AtomicBoolean();
+        AtomicReference<MissLimit> one = new AtomicReference<>();
+        AtomicReference<FutureTask<Boolean>> look = new AtomicReference<>();
+        // Wherever counting a miss finds the campaign's list, another thread looks at the campaign, once. A look that
+        // waits for the miss to be counted (blocked on the map's lock of the key) is let wait, and goes on afterwards;
+        // one that does not wait is let finish first, as the race would have it.
+        Runnable lookMeanwhile = () -> {
+            if (armed.getAndSet(false)) {
+                FutureTask<Boolean> looking = new FutureTask<>(() -> one.get().exhausted(campaign));
+                look.set(looking);
+                Thread looker = Thread.ofPlatform().daemon().start(looking);
+                await().atMost(Duration.ofSeconds(5)).pollInterval(Duration.ofMillis(1))
+                        .until(() -> looking.isDone() || looker.getState() == Thread.State.BLOCKED);
+            }
+        };
+        @SuppressWarnings("serial")
+        ConcurrentHashMap<UUID, Deque<Long>> misses = new ConcurrentHashMap<>() {
+            @Override
+            public Deque<Long> computeIfAbsent(UUID key, Function<? super UUID, ? extends Deque<Long>> make) {
+                Deque<Long> found = super.computeIfAbsent(key, make);
+                lookMeanwhile.run();
+                return found;
+            }
+
+            @Override
+            public Deque<Long> compute(UUID key,
+                                       BiFunction<? super UUID, ? super Deque<Long>, ? extends Deque<Long>> count) {
+                return super.compute(key, (k, found) -> {
                     lookMeanwhile.run();
-                    return found;
-                }
+                    return count.apply(k, found);
+                });
+            }
+        };
+        one.set(new MissLimit(1, Duration.ofMinutes(10), now::get, misses));
+        one.get().miss(campaign);
+        now.addAndGet(Duration.ofMinutes(11).toMillis()); // that miss has left the window
 
-                @Override
-                public Deque<Long> compute(UUID key,
-                                           BiFunction<? super UUID, ? super Deque<Long>, ? extends Deque<Long>> count) {
-                    return super.compute(key, (k, found) -> {
-                        lookMeanwhile.run();
-                        return count.apply(k, found);
-                    });
-                }
-            };
-            one.set(new MissLimit(1, Duration.ofMinutes(10), now::get, misses));
-            one.get().miss(campaign);
-            now.addAndGet(Duration.ofMinutes(11).toMillis()); // that miss has left the window
+        armed.set(true);
+        one.get().miss(campaign);
 
-            armed.set(true);
-            one.get().miss(campaign);
-
-            assertThat(look.get()).as("the campaign was looked at meanwhile").isNotNull();
-            look.get().get(5, TimeUnit.SECONDS);
-            assertThat(one.get().exhausted(campaign)).as("the miss counted meanwhile").isTrue();
-        } finally {
-            other.shutdownNow();
-        }
+        assertThat(look.get()).as("the campaign was looked at meanwhile").isNotNull();
+        look.get().get(5, TimeUnit.SECONDS);
+        assertThat(one.get().exhausted(campaign)).as("the miss counted meanwhile").isTrue();
     }
 }

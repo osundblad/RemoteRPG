@@ -3,7 +3,7 @@ package se.eris.rrpg.remoterpg;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 import se.eris.rrpg.remoterpg.domain.Light;
 import se.eris.rrpg.remoterpg.domain.Wall;
 import se.eris.rrpg.remoterpg.domain.WallKind;
@@ -42,6 +42,7 @@ import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static se.eris.rrpg.remoterpg.Refusals.refused;
 import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /** A map for a Universal VTT file, and back again. */
@@ -256,8 +257,7 @@ class VttExportTests {
 
     @Test
     void onlyTheGmExports_aMapOfTheCampaign() {
-        assertThatThrownBy(() -> exports.export(player, sessionId, mapId, false))
-                .isInstanceOf(ResponseStatusException.class);
+        refused(() -> exports.export(player, sessionId, mapId, false), HttpStatus.FORBIDDEN, "Only the game master");
         assertThatThrownBy(() -> exports.export(gm, sessionId, UUID.randomUUID(), false))
                 .hasMessageContaining("Map not found");
     }

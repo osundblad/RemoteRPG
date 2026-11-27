@@ -1,9 +1,7 @@
 package se.eris.rrpg.remoterpg;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.context.annotation.Import;
 import tools.jackson.databind.ObjectMapper;
 
 import java.net.http.HttpResponse;
@@ -15,9 +13,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * browser comes from the same address, configured as shared (as Docker Desktop's gateway is in production), so the
  * others are not held up by one browser's guesses.
  */
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {"rrpg.join.max-failures=3", "rrpg.join.shared-addresses=127.0.0.1,0:0:0:0:0:0:0:1"})
+@JoinThrottledTest
 class JoinThrottleHttpTests {
 
     @LocalServerPort

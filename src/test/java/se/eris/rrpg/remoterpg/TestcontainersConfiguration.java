@@ -1,24 +1,53 @@
 package se.eris.rrpg.remoterpg;
 
+import org.springframework.boot.jdbc.autoconfigure.JdbcConnectionDetails;
 import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Bean;
-import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
+/**
+ * The database of a Spring context of the tests: a new, empty one of its own in the run's one Postgres container
+ * ({@link SharedPostgres}), so a context sees only what its own tests made, and a context more costs a database
+ * rather than a container.
+ */
 @TestConfiguration(proxyBeanMethods = false)
 public class TestcontainersConfiguration {
 
     /**
-     * The database's image in every test and in development: production's (docker-compose.yaml), so they run on the
-     * same Postgres as it does and kept data stays readable.
+     * The database's image as docker-compose.yaml names it for production, its tag and the digest it is pinned to
+     * (PostgresImageTests checks that the two files agree).
      */
-    public static final DockerImageName POSTGRES = DockerImageName.parse("postgres:18-alpine");
+    static final String POSTGRES_PINNED =
+            "postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873";
+
+    /**
+     * The database's image in every test: production's, pinned to the same digest, so they run on the same Postgres
+     * as it does and kept data stays readable. Testcontainers reads no tag beside a digest, so it is named by the
+     * digest alone.
+     */
+    public static final DockerImageName POSTGRES =
+            DockerImageName.parse("postgres@" + POSTGRES_PINNED.substring(POSTGRES_PINNED.indexOf("sha256:")));
 
     @Bean
-    @ServiceConnection
-    public PostgreSQLContainer postgresContainer() {
-        return new PostgreSQLContainer(POSTGRES);
-    }
+    JdbcConnectionDetails jdbcConnectionDetails() {
+        String url = SharedPostgres.newDatabase("context");
+        String username = SharedPostgres.container().getUsername();
+        String password = SharedPostgres.container().getPassword();
+        return new JdbcConnectionDetails() {
+            @Override
+            public String getUsername() {
+                return username;
+            }
 
+            @Override
+            public String getPassword() {
+                return password;
+            }
+
+            @Override
+            public String getJdbcUrl() {
+                return url;
+            }
+        };
+    }
 }

@@ -53,7 +53,7 @@ public final class Zips {
 
         /** The archive holds more than {@code max} files. */
         default void tooManyFiles(int max) {
-            throw Errors.badRequest("The archive has more than " + max + " files");
+            throw Zips.tooManyFiles(max);
         }
 
         /** The file at {@code path} unpacks to more than one file may. */
@@ -63,8 +63,18 @@ public final class Zips {
 
         /** The files read unpack to more than all of them together may. */
         default void tooLargeUnpacked() {
-            throw Errors.badRequest("The archive is too large when unpacked");
+            throw Zips.tooLargeUnpacked();
         }
+    }
+
+    /** The refusal of an archive with more than {@code max} files. */
+    static RuntimeException tooManyFiles(int max) {
+        return Errors.badRequest("The archive has more than " + max + " files");
+    }
+
+    /** The refusal of an archive whose files unpack to more than all of them together may. */
+    static RuntimeException tooLargeUnpacked() {
+        return Errors.badRequest("The archive is too large when unpacked");
     }
 
     /**

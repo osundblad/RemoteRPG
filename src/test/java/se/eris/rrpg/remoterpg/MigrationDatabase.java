@@ -15,19 +15,14 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * An empty database of its own for each migration test class, in the one Postgres container that all of them share in
- * a test run. Registered on a static field with {@code @RegisterExtension}, it makes the database before the class's
- * tests, which migrate it with the app's migrations and write and read it with plain SQL; {@link #newDatabase()} makes
- * another for a test that has to start from nothing. The container starts with the first class that needs it and stops
- * when the run ends.
+ * An empty database of its own for each migration test class, in the run's one Postgres container
+ * ({@link SharedPostgres}). Registered on a static field with {@code @RegisterExtension}, it makes the database before
+ * the class's tests, which migrate it with the app's migrations and write and read it with plain SQL;
+ * {@link #newDatabase()} makes another for a test that has to start from nothing.
  */
 public final class MigrationDatabase implements BeforeAllCallback {
-
-    /** Numbers the databases, so each has a name of its own in the shared container. */
-    private static final AtomicInteger DATABASES = new AtomicInteger();
 
     private PostgreSQLContainer postgres;
     private String url;
@@ -36,20 +31,19 @@ public final class MigrationDatabase implements BeforeAllCallback {
     public MigrationDatabase() {
     }
 
-    private MigrationDatabase(PostgreSQLContainer postgres) throws SQLException {
+    private MigrationDatabase(PostgreSQLContainer postgres) {
         this.postgres = postgres;
-        this.url = createDatabase(postgres);
+        this.url = SharedPostgres.newDatabase("migration");
     }
 
     @Override
-    public void beforeAll(ExtensionContext context) throws SQLException {
-        postgres = context.getRoot().getStore(ExtensionContext.Namespace.create(MigrationDatabase.class))
-                .computeIfAbsent(SharedContainer.class, _ -> new SharedContainer(), SharedContainer.class).postgres;
-        url = createDatabase(postgres);
+    public void beforeAll(ExtensionContext context) {
+        postgres = SharedPostgres.container();
+        url = SharedPostgres.newDatabase("migration");
     }
 
     /** Another new, empty database in the same container, for a test that migrates from the start. */
-    public MigrationDatabase newDatabase() throws SQLException {
+    public MigrationDatabase newDatabase() {
         url();
         return new MigrationDatabase(postgres);
     }
@@ -121,31 +115,5 @@ public final class MigrationDatabase implements BeforeAllCallback {
             throw new IllegalStateException("No database yet: register the extension on a static field");
         }
         return url;
-    }
-
-    /** Creates a new database in the container and gives its JDBC URL. */
-    private static String createDatabase(PostgreSQLContainer postgres) throws SQLException {
-        String name = "migration_" + DATABASES.incrementAndGet();
-        try (Connection c = DriverManager.getConnection(postgres.getJdbcUrl(), postgres.getUsername(),
-                postgres.getPassword()); Statement st = c.createStatement()) {
-            st.execute("CREATE DATABASE " + name);
-        }
-        return "jdbc:postgresql://" + postgres.getHost() + ":"
-                + postgres.getMappedPort(PostgreSQLContainer.POSTGRESQL_PORT) + "/" + name;
-    }
-
-    /** The run's container, kept in the root store, which closes it (stopping the container) when the run ends. */
-    private static final class SharedContainer implements AutoCloseable {
-
-        private final PostgreSQLContainer postgres = new PostgreSQLContainer(TestcontainersConfiguration.POSTGRES);
-
-        SharedContainer() {
-            postgres.start();
-        }
-
-        @Override
-        public void close() {
-            postgres.stop();
-        }
     }
 }

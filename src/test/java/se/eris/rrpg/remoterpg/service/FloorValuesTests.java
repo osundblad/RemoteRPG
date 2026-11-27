@@ -3,7 +3,8 @@ package se.eris.rrpg.remoterpg.service;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
+import se.eris.rrpg.remoterpg.Refusals;
 import se.eris.rrpg.remoterpg.domain.MapFloor;
 
 import java.util.Arrays;
@@ -15,6 +16,7 @@ import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
 
 class FloorValuesTests {
 
@@ -46,8 +48,7 @@ class FloorValuesTests {
             "Planks,16,0,0,11,1,soft edge", "Planks,16,0,0,0,0,Opacity", "Planks,16,0,0,0,1.1,Opacity"})
     void valuesOutsideTheLimitsAreRefused(String name, double tile, double rotation, double offset, double soft,
                                           double opacity, String told) {
-        assertThatThrownBy(() -> set(name, SQUARE, tile, rotation, offset, soft, opacity))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining(told);
+        Refusals.refused(() -> set(name, SQUARE, tile, rotation, offset, soft, opacity), HttpStatus.BAD_REQUEST, told);
         assertThat(floor.getName()).as("nothing is set").isNull();
     }
 
@@ -57,8 +58,7 @@ class FloorValuesTests {
     }
 
     private void refused(List<Double> points, String told) {
-        assertThatThrownBy(() -> set("Planks", points, 16, 0, 0, 0, 1))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining(told);
+        Refusals.refused(() -> set("Planks", points, 16, 0, 0, 0, 1), HttpStatus.BAD_REQUEST, told);
     }
 
     @Test

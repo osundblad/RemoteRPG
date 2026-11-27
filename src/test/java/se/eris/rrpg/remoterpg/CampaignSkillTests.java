@@ -3,7 +3,7 @@ package se.eris.rrpg.remoterpg;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.dto.CampaignSkillDto;
 import se.eris.rrpg.remoterpg.dto.CharacterSheetDto;
@@ -27,8 +27,8 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static se.eris.rrpg.remoterpg.Refusals.refused;
 import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /** The campaign's list of skills with its groups: who edits it, the checks, and renames reaching the sheets. */
@@ -149,23 +149,18 @@ class CampaignSkillTests {
 
     @Test
     void onlyTheGmEditsAndBadListsAreRefused() {
-        assertThatThrownBy(() -> campaignSkills.update(player, sessionId,
-                Dtos.updateCampaignSkills(List.of(skill("Climb")))))
-                .isInstanceOf(ResponseStatusException.class);
-        assertThatThrownBy(() -> save(List.of(skill("Climb"), skill("climb"))))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("two skills called climb");
-        assertThatThrownBy(() -> save(List.of(group(" "))))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("needs a name");
-        assertThatThrownBy(() -> save(List.of(skill("x".repeat(CampaignSkills.MAX_NAME + 1)))))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("at most");
-        assertThatThrownBy(() -> save(List.of(new CampaignSkillDto(UUID.randomUUID(), "Climb", false))))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Unknown skill");
+        refused(() -> campaignSkills.update(player, sessionId,
+                Dtos.updateCampaignSkills(List.of(skill("Climb")))), HttpStatus.FORBIDDEN, "Only the game master");
+        refused(() -> save(List.of(skill("Climb"), skill("climb"))), HttpStatus.BAD_REQUEST, "two skills called climb");
+        refused(() -> save(List.of(group(" "))), HttpStatus.BAD_REQUEST, "needs a name");
+        refused(() -> save(List.of(skill("x".repeat(CampaignSkills.MAX_NAME + 1)))), HttpStatus.BAD_REQUEST, "at most");
+        refused(() -> save(List.of(new CampaignSkillDto(UUID.randomUUID(), "Climb", false))),
+                HttpStatus.BAD_REQUEST, "Unknown skill");
         List<CampaignSkillDto> tooMany = new ArrayList<>();
         for (int i = 0; i <= CampaignSkills.MAX_SKILLS; i++) {
             tooMany.add(skill("Skill " + i));
         }
-        assertThatThrownBy(() -> save(tooMany))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("at most " + CampaignSkills.MAX_SKILLS);
+        refused(() -> save(tooMany), HttpStatus.BAD_REQUEST, "at most " + CampaignSkills.MAX_SKILLS);
 
         save(List.of(group("Same"), skill("Climb"), group("Same")));
         assertThat(board(snapshots, gm, sessionId).skills()).hasSize(3);

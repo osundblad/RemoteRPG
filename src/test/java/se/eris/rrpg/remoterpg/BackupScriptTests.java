@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg;
 
+import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -8,8 +9,6 @@ import org.testcontainers.containers.Container.ExecResult;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.MountableFile;
 
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
@@ -42,8 +41,17 @@ class BackupScriptTests {
                 .withEnv("PGTZ", "UTC")
                 // A nightly backup is due from midnight, and the state is of one started since: none starts here
                 .withEnv("BACKUP_HOUR", "0")
-                .withCopyFileToContainer(MountableFile.forHostPath("backup/backup.sh"), SCRIPT);
+                .withCopyFileToContainer(MountableFile.forHostPath("backup/backup.sh"), SCRIPT)
+                // An init process as the container's first, which takes over the script once its shell has gone and
+                // reaps it when it is stopped. Postgres would otherwise: it takes an unknown child's end for a crash
+                // and restarts, refusing connections meanwhile.
+                .withCreateContainerCmdModifier(cmd -> cmd.getHostConfig().withInit(true));
         postgres.start();
+        // The database as the app leaves it, with backup_state as the latest migrations make it
+        Flyway.configure()
+                .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                .load()
+                .migrate();
     }
 
     @AfterAll
@@ -51,10 +59,11 @@ class BackupScriptTests {
         postgres.stop();
     }
 
+    /** The state's one row as the migration that made it left it: no backup yet. */
     @BeforeEach
     void freshState() throws Exception {
-        execute("DROP TABLE IF EXISTS backup_state");
-        execute(Files.readString(Path.of("src/main/resources/db/migration/V83__backups.sql")));
+        execute("DELETE FROM backup_state");
+        execute("INSERT INTO backup_state (id) VALUES (1)");
         postgres.execInContainer("sh", "-c", "rm -rf /backups && mkdir -p /backups/local /backups/google-drive");
     }
 

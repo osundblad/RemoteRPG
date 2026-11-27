@@ -3,7 +3,7 @@ package se.eris.rrpg.remoterpg;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 import se.eris.rrpg.remoterpg.domain.WallKind;
 import se.eris.rrpg.remoterpg.dto.AddWallsCommand;
 import se.eris.rrpg.remoterpg.dto.AddWallsCommand.WallSegment;
@@ -22,8 +22,8 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static se.eris.rrpg.remoterpg.Refusals.refused;
 import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /** Several wall segments in one command, as a circle wall sends them. */
@@ -80,17 +80,15 @@ class AddWallsTests {
 
     @Test
     void wallsAreAlwaysSolid() {
-        assertThatThrownBy(() -> wallCommands.addWalls(gm, sessionId, mapId,
-                new AddWallsCommand(square(), WallKind.WALL, "#abcdef80")))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Wall color");
+        refused(() -> wallCommands.addWalls(gm, sessionId, mapId,
+                new AddWallsCommand(square(), WallKind.WALL, "#abcdef80")), HttpStatus.BAD_REQUEST, "Wall color");
         assertThat(walls()).isEmpty();
     }
 
     @Test
     void onlyTheGmAddsWalls() {
-        assertThatThrownBy(() -> wallCommands.addWalls(player, sessionId, mapId,
-                new AddWallsCommand(square(), WallKind.WALL, null)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        refused(() -> wallCommands.addWalls(player, sessionId, mapId,
+                new AddWallsCommand(square(), WallKind.WALL, null)), HttpStatus.FORBIDDEN, "Only the game master");
         assertThat(walls()).isEmpty();
     }
 
@@ -99,25 +97,22 @@ class AddWallsTests {
         List<WallSegment> segments = new ArrayList<>(square());
         segments.add(Dtos.wallSegment(10, 10, 10.5, 10));
 
-        assertThatThrownBy(() -> wallCommands.addWalls(gm, sessionId, mapId,
-                new AddWallsCommand(segments, WallKind.WALL, null)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("too short");
+        refused(() -> wallCommands.addWalls(gm, sessionId, mapId,
+                new AddWallsCommand(segments, WallKind.WALL, null)), HttpStatus.BAD_REQUEST, "too short");
         assertThat(walls()).isEmpty();
     }
 
     @Test
     void rejectsEmptyAndOversizedCommands() {
-        assertThatThrownBy(() -> wallCommands.addWalls(gm, sessionId, mapId,
-                new AddWallsCommand(List.of(), WallKind.WALL, null)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("required");
+        refused(() -> wallCommands.addWalls(gm, sessionId, mapId,
+                new AddWallsCommand(List.of(), WallKind.WALL, null)), HttpStatus.BAD_REQUEST, "required");
 
         List<WallSegment> many = new ArrayList<>();
         for (int i = 0; i < 129; i++) {
             many.add(Dtos.wallSegment(i * 10, 0, i * 10 + 5, 0));
         }
-        assertThatThrownBy(() -> wallCommands.addWalls(gm, sessionId, mapId,
-                new AddWallsCommand(many, WallKind.WALL, null)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("at once");
+        refused(() -> wallCommands.addWalls(gm, sessionId, mapId,
+                new AddWallsCommand(many, WallKind.WALL, null)), HttpStatus.BAD_REQUEST, "at once");
         assertThat(walls()).isEmpty();
     }
 }

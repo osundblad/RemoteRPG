@@ -6,7 +6,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 import se.eris.rrpg.remoterpg.domain.GameSession;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
@@ -40,6 +40,7 @@ import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static se.eris.rrpg.remoterpg.Refusals.refused;
 import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /**
@@ -148,8 +149,7 @@ class SheetLayoutTests {
 
     @Test
     void playersCannotChangeTheLayout() {
-        assertThatThrownBy(() -> saveFull(player, sessionId, layout()))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        refused(() -> saveFull(player, sessionId, layout()), HttpStatus.FORBIDDEN, "Only the game master");
         assertThat(board(snapshots, gm, sessionId).sheetLayout()).isNull();
     }
 
@@ -274,8 +274,7 @@ class SheetLayoutTests {
     @ParameterizedTest
     @MethodSource("badLayouts")
     void aLayoutThatIsNotRightIsRefused(SheetLayoutNode layout, String why) {
-        assertThatThrownBy(() -> saveFull(gm, sessionId, layout))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400").hasMessageContaining(why);
+        refused(() -> saveFull(gm, sessionId, layout), HttpStatus.BAD_REQUEST, why);
         assertThat(board(snapshots, gm, sessionId).sheetLayout()).isNull();
     }
 
@@ -350,9 +349,8 @@ class SheetLayoutTests {
         assertThat(filter.forPlayers(event)).isEqualTo(event);
         assertThat(board(snapshots, player, sessionId).sheetPanelLayout()).isEqualTo(panel);
         // Each places its parts once, on its own; the panel needs no sections it leaves out.
-        assertThatThrownBy(() -> sheetLayouts.update(gm, sessionId, null,
-                column("p", part("a", "hp"), part("b", "hp"))))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("hp twice");
+        refused(() -> sheetLayouts.update(gm, sessionId, null,
+                column("p", part("a", "hp"), part("b", "hp"))), HttpStatus.BAD_REQUEST, "hp twice");
 
         List<CampaignSkillDto> list = new ArrayList<>(board(snapshots, gm, sessionId).skills());
         list.set(0, new CampaignSkillDto(list.getFirst().id(), "Fighting", true));
