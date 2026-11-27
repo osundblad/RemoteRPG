@@ -23,7 +23,11 @@ import se.eris.rrpg.remoterpg.service.Users;
 import se.eris.rrpg.remoterpg.service.Users.Account;
 import se.eris.rrpg.remoterpg.service.Users.Actor;
 import se.eris.rrpg.remoterpg.service.Users.ServerRole;
+import se.eris.rrpg.remoterpg.store.CampaignOrder;
+import se.eris.rrpg.remoterpg.store.StoreProbe;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -45,6 +49,8 @@ class DisplayNameTests {
     CampaignMembers members;
     @Autowired
     ParticipantRepository participants;
+    @Autowired
+    CampaignOrder order;
 
     private static String tag() {
         return UUID.randomUUID().toString().substring(0, 8);
@@ -157,8 +163,9 @@ class DisplayNameTests {
         assertThat(users.setDisplayName(self(admin), admin.getId(), name).getDisplayName()).isEqualTo(name);
     }
 
+    /** Each campaign's event is published in the campaign's turn, so it goes out in the order of its changes. */
     @Test
-    void aSignedInUserIsNotAskedForANameInCampaigns_andARenameFollowsThem() {
+    void aSignedInUserIsNotAskedForANameInCampaigns_andARenameFollowsThem_publishedInEachCampaignsTurn() {
         AppUser gm = signIn("Gandalf " + tag());
         AppUser player = signIn("Aragorn " + tag());
 
@@ -170,8 +177,12 @@ class DisplayNameTests {
 
         String name = "Strider " + tag();
         users.setDisplayName(self(player), player.getId(), name);
-        var changes = members.renameMember(player.getId(), name);
+        List<Boolean> inTurn = new ArrayList<>();
+        var changes = members.renameMember(player.getId(), name,
+                change -> inTurn.add(StoreProbe.turnTaken(order, change.sessionId())));
 
+        assertThat(inTurn).containsExactly(true);
+        assertThat(StoreProbe.turnTaken(order, campaign.sessionId())).isFalse();
         assertThat(changes).singleElement().satisfies(change -> {
             assertThat(change.sessionId()).isEqualTo(campaign.sessionId());
             assertThat(change.event().type()).isEqualTo(EventType.PARTICIPANT_UPDATED);

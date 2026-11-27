@@ -2,6 +2,8 @@ package se.eris.rrpg.remoterpg.ws;
 
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessagingException;
 import org.springframework.messaging.simp.stomp.StompCommand;
@@ -58,6 +60,42 @@ class SubscriptionGuardTests {
 
         assertThatThrownBy(() -> guard.preSend(send("/app/session/" + UUID.randomUUID() + "/roll", login(player)),
                 null)).isInstanceOf(MessagingException.class);
+    }
+
+    @Test
+    void aCommandForTheSendersOwnCampaignInCapitalsGoesThrough() {
+        when(check.forCommand(any())).thenReturn(ConnectionCheck.Verdict.HOLDS);
+        Message<byte[]> roll = send("/app/session/" + campaign.toString().toUpperCase(Locale.ROOT) + "/roll",
+                login(player));
+
+        assertThat(guard.preSend(roll, null)).isSameAs(roll);
+    }
+
+    /**
+     * The handler reads the id without its leading zeros as the same id, but the command would not take the
+     * campaign's turn (nor be checked as the campaign's): it is refused.
+     */
+    @Test
+    void aCommandWithTheCampaignsIdSpelledOtherwiseIsRefused() {
+        when(check.forCommand(any())).thenReturn(ConnectionCheck.Verdict.HOLDS);
+        UUID leadingZeros = UUID.fromString("0a2b3c4d-0e1f-4a2b-8c3d-0e1f2a3b4c5d");
+        ParticipantPrincipal there = new ParticipantPrincipal(UUID.randomUUID(), leadingZeros, Role.PLAYER);
+        String spelled = "a2b3c4d-e1f-4a2b-8c3d-e1f2a3b4c5d";
+        assertThat(UUID.fromString(spelled)).isEqualTo(leadingZeros);
+
+        assertThatThrownBy(() -> guard.preSend(send("/app/session/" + spelled + "/roll", login(there)), null))
+                .isInstanceOf(MessagingException.class);
+    }
+
+    /** Every handler is a campaign's: a command not for the campaign right after /app/session/ is refused. */
+    @ParameterizedTest
+    @ValueSource(strings = {"/app/session/ %s/roll", "/app/session/%s /roll", "/app/session/+%s/roll", "/app/roll",
+            "/app/session/roll", "/app/session/%s", "/app/x/session/%s/roll"})
+    void aCommandForNoCampaignWrittenAsOneIsRefused(String destination) {
+        when(check.forCommand(any())).thenReturn(ConnectionCheck.Verdict.HOLDS);
+
+        assertThatThrownBy(() -> guard.preSend(send(destination.formatted(campaign), login(player)), null))
+                .isInstanceOf(MessagingException.class);
     }
 
     @Test

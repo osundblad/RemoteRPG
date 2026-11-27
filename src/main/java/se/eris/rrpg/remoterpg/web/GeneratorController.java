@@ -68,9 +68,12 @@ public class GeneratorController {
         this.publisher = publisher;
     }
 
-    /** The project's tables changed: the campaigns whose derived values roll on them get their sheets again. */
+    /**
+     * The project's tables changed: the campaigns whose derived values roll on them get their sheets again, each
+     * campaign's sent in its turn (see {@link CharacterSheets#refreshForTables}).
+     */
     private void tablesChanged(UUID projectId) {
-        characterSheets.refreshForTables(projectId).forEach(publisher::publishSheet);
+        characterSheets.refreshForTables(projectId, publisher::publishSheet);
     }
 
     @GetMapping("/projects")
@@ -105,6 +108,7 @@ public class GeneratorController {
     @DeleteMapping("/projects/{projectId}")
     public void delete(@PathVariable UUID projectId, Principal principal, HttpServletRequest request) {
         generator.delete(Principals.from(principal), owners.of(request), projectId);
+        tablesChanged(projectId); // the derived values that rolled on its tables say it is gone
     }
 
     /** The sample tables that come with the app, a set per system, for starting a project from. */

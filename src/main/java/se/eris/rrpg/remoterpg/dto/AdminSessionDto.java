@@ -20,10 +20,4 @@ public record AdminSessionDto(
         Instant createdAt,
         String ownerEmail,
         boolean canOpen) {
-
-    /** The same campaign, with whether the caller may switch to it and download it. */
-    public AdminSessionDto withCanOpen(boolean open) {
-        return new AdminSessionDto(id, name, joinCode, gameMaster, participantCount, mapCount, imageCount, createdAt,
-                ownerEmail, open);
-    }
 }

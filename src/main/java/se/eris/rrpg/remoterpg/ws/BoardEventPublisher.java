@@ -12,7 +12,6 @@ import se.eris.rrpg.remoterpg.service.DragSnapshots;
 import se.eris.rrpg.remoterpg.service.FogChanged;
 import se.eris.rrpg.remoterpg.service.FogService;
 
-import java.util.Collection;
 import java.util.UUID;
 import java.util.function.Consumer;
 
@@ -58,9 +57,9 @@ public class BoardEventPublisher {
         return event -> publish(sessionId, event);
     }
 
-    /** Publishes each event in its own campaign, as {@link #publish}: e.g. a user's new name in every campaign. */
-    public void publishEach(Collection<CampaignMembers.CampaignEvent> events) {
-        events.forEach(change -> publish(change.sessionId(), change.event()));
+    /** Publishes an event in its own campaign, as {@link #publish(UUID, BoardEvent)}: e.g. a user's new name. */
+    public void publish(CampaignMembers.CampaignEvent change) {
+        publish(change.sessionId(), change.event());
     }
 
     /** Sends an event only to the game master (e.g. a player's request to follow the GM's view). */

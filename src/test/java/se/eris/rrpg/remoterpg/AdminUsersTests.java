@@ -152,7 +152,7 @@ class AdminUsersTests {
 
         sessions.setOwner(campaign.sessionId(), users.approvedUserWithEmail(approved.getEmail().toUpperCase()).getId());
 
-        assertThat(sessions.listAll()).filteredOn(s -> s.id().equals(campaign.sessionId()))
+        assertThat(sessions.listAll((_, _) -> false)).filteredOn(s -> s.id().equals(campaign.sessionId()))
                 .singleElement().extracting(AdminSessionDto::ownerEmail).isEqualTo(approved.getEmail());
         assertThatThrownBy(() -> users.approvedUserWithEmail(pending.getEmail()))
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.NOT_FOUND));

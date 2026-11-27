@@ -8,6 +8,7 @@ import se.eris.rrpg.remoterpg.dto.ParticipantDto;
 import se.eris.rrpg.remoterpg.dto.Presence;
 
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -34,6 +35,8 @@ public class PresenceService {
     private final ConcurrentMap<UUID, ConcurrentMap<UUID, Presence>> announced = new ConcurrentHashMap<>();
 
     private final LongSupplier clock;
+    /** Runs in a sweep between reading a heartbeat and announcing what it found, for tests to ping meanwhile. */
+    private Runnable beforeAnnouncing = () -> { };
 
     @Autowired
     public PresenceService(BoardEventPublisher publisher) {
@@ -44,6 +47,11 @@ public class PresenceService {
     PresenceService(BoardEventPublisher publisher, LongSupplier clock) {
         this.publisher = publisher;
         this.clock = clock;
+    }
+
+    /** Runs {@code hook} in each sweep between reading a heartbeat and announcing what it found, for tests. */
+    void beforeAnnouncing(Runnable hook) {
+        this.beforeAnnouncing = hook;
     }
 
     /** How many heartbeats are kept, for tests: those of the participants not yet found gone. */
@@ -84,7 +92,11 @@ public class PresenceService {
         announced.remove(sessionId);
     }
 
-    /** Announces every participant whose presence has changed since it was last announced. */
+    /**
+     * Announces every participant whose presence has changed since it was last announced. A ping may come at any
+     * moment of it, and wins: what the sweep found is written only over the state it read, and announced only when no
+     * ping came after the heartbeat it read (see {@link #announce}).
+     */
     @Scheduled(fixedRate = 5_000)
     public void sweep() {
         long now = now();
@@ -93,22 +105,46 @@ public class PresenceService {
             Map<UUID, Long> seen = lastSeen.getOrDefault(sessionId, new ConcurrentHashMap<>());
             for (Map.Entry<UUID, Presence> entry : session.getValue().entrySet()) {
                 UUID participantId = entry.getKey();
+                Presence old = entry.getValue();
                 Long at = seen.get(participantId);
                 Presence desired = at == null ? Presence.DISCONNECTED : presenceFor(now - at);
-                if (desired == entry.getValue()) {
+                if (desired == old) {
                     continue;
                 }
-                if (desired == Presence.DISCONNECTED) {
-                    session.getValue().remove(participantId); // a fresh ping re-announces them as connected
-                    if (at != null) {
-                        seen.remove(participantId, at); // nor kept for ever; unless a ping came meanwhile
-                    }
-                } else {
-                    session.getValue().put(participantId, desired);
+                beforeAnnouncing.run();
+                if (announce(session.getValue(), seen, participantId, old, desired, at)) {
+                    publisher.publish(sessionId, event(desired, participantId));
                 }
-                publisher.publish(sessionId, event(desired, participantId));
             }
         }
+    }
+
+    /**
+     * Writes the participant's new presence over the one the sweep read; false when there is nothing to announce. A
+     * ping that changed the state meanwhile announced itself, and the write fails. A ping that came after the
+     * heartbeat was read but found the state unchanged (connected still) is put back: it holds, and nothing is
+     * announced. A ping after this check finds the new state and announces itself as connected.
+     */
+    private static boolean announce(ConcurrentMap<UUID, Presence> states, Map<UUID, Long> seen, UUID participantId,
+                                    Presence old, Presence desired, Long at) {
+        boolean written = desired == Presence.DISCONNECTED
+                ? states.remove(participantId, old) // a fresh ping re-announces them as connected
+                : states.replace(participantId, old, desired);
+        if (!written) {
+            return false;
+        }
+        if (!Objects.equals(seen.get(participantId), at)) {
+            if (desired == Presence.DISCONNECTED) {
+                states.putIfAbsent(participantId, old);
+            } else {
+                states.replace(participantId, desired, old);
+            }
+            return false;
+        }
+        if (desired == Presence.DISCONNECTED && at != null) {
+            seen.remove(participantId, at); // nor kept for ever; unless a ping came meanwhile
+        }
+        return true;
     }
 
     private static Presence presenceFor(long idleMs) {

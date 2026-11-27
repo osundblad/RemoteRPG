@@ -85,9 +85,10 @@ public class AdminSessionController {
         Optional<UUID> user = users.currentUserId(request);
         // A game master sees their own campaign; a player manages nothing. Only an admin gets here without a login.
         ParticipantPrincipal actor = authorization.serverAdmin(principal) ? null : Principals.from(principal);
-        return sessions.listAll().stream()
+        // Whether each may be opened is told from its owner as listed: no campaign is read into memory for it.
+        return sessions.listAll((sessionId, owner) -> authorization.canOpen(principal, login, user, owner, sessionId))
+                .stream()
                 .filter(session -> authorization.administers(principal, actor, session.id()))
-                .map(session -> session.withCanOpen(canOpen(principal, login, user, session.id())))
                 .toList();
     }
 
@@ -200,16 +201,6 @@ public class AdminSessionController {
         authorization.requireAdminOf(principal, login(principal).orElse(null), sessionId);
         return ImageResponses.of(imageId, images.contentTypeForAdmin(sessionId, imageId),
                 () -> images.getForAdmin(sessionId, imageId).getData(), size, thumbnails);
-    }
-
-    /**
-     * Whether the caller may switch to the campaign and download it (see AccessControl.md): a superadmin, or its
-     * owner (the user signed in on this browser). A campaign nobody owns is its own GMs'. Without the sign-in gate
-     * every game master may, as nobody signs in.
-     */
-    private boolean canOpen(Principal principal, Optional<ParticipantPrincipal> login, Optional<UUID> user,
-                            UUID sessionId) {
-        return authorization.canOpen(principal, login, user, sessions.ownerOf(sessionId), sessionId);
     }
 
     private void requireCanOpen(Principal principal, HttpServletRequest request, UUID sessionId) {

@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
@@ -185,6 +186,21 @@ public class PlayState {
     /** Runs {@code work} in a transaction of its own, whatever the caller is in: one per campaign it changes. */
     public void inNewTransaction(Runnable work) {
         newTransaction.executeWithoutResult(_ -> work.run());
+    }
+
+    /**
+     * Runs {@code work} in a transaction of its own in the campaign's turn, and gives what it made to {@code then} once
+     * it has committed, still in that turn: for a change to one of several campaigns, whose events (sent by
+     * {@code then}) go out in the order of the campaign's changes (see {@link CampaignOrder}). The caller holds no
+     * other campaign's turn.
+     */
+    public <T> void inCampaignTurn(UUID campaignId, Supplier<T> work, Consumer<T> then) {
+        order.lock(campaignId);
+        try {
+            then.accept(newTransaction.execute(_ -> work.get()));
+        } finally {
+            order.unlock(campaignId);
+        }
     }
 
     /** Writes what waits of a campaign now (before reading it from the database); false when that failed. */

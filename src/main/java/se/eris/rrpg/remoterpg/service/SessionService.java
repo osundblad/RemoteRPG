@@ -81,9 +81,18 @@ public class SessionService {
         this.maps = maps;
     }
 
-    /** Every campaign in the installation, newest first, for the admin page: the caller has checked who may. */
+    /** Whether the caller may switch to a campaign and download it, from its id and its owner (null for nobody). */
+    @FunctionalInterface
+    public interface OpenCheck {
+        boolean canOpen(UUID sessionId, UUID ownerUserId);
+    }
+
+    /**
+     * Every campaign in the installation, newest first, for the admin page: the caller has checked who may. Each says
+     * whether the caller may switch to it and download it, as {@code canOpen} answers from its owner.
+     */
     @Transactional(readOnly = true)
-    public List<AdminSessionDto> listAll() {
+    public List<AdminSessionDto> listAll(OpenCheck canOpen) {
         List<GameSession> all = sessions.findAllByOrderByCreatedAtDesc();
         Map<UUID, String> ownerEmails = users.findAllById(all.stream().map(GameSession::getOwnerUserId)
                         .filter(Objects::nonNull).collect(Collectors.toSet())).stream()
@@ -110,7 +119,7 @@ public class SessionService {
                     imagesOf.getOrDefault(session.getId(), 0L),
                     session.getCreatedAt(),
                     session.getOwnerUserId() == null ? null : ownerEmails.get(session.getOwnerUserId()),
-                    false);
+                    canOpen.canOpen(session.getId(), session.getOwnerUserId()));
         }).toList();
     }
 

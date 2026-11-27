@@ -80,7 +80,7 @@ class AdminSessionTests {
     void gameMastersCanListEverySessionWithDetails() {
         imageRepository.save(new StoredImage(target.sessionId(), "goblin", ImageType.TOKEN, "image/png", new byte[]{1}));
 
-        assertThat(sessions.listAll())
+        assertThat(sessions.listAll((_, _) -> false))
                 .filteredOn(summary -> summary.id().equals(target.sessionId()))
                 .singleElement()
                 .satisfies(summary -> {

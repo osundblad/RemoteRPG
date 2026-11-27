@@ -14,6 +14,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
 import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
 import org.springframework.test.web.servlet.MockMvc;
@@ -30,11 +31,14 @@ import se.eris.rrpg.remoterpg.service.Users;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
+import java.net.URI;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -324,6 +328,115 @@ class RoutesHttpTests {
             assertThat(mvc.perform(MockMvcRequestBuilders.get("/api/sessions/" + gm.sessionId() + "/board")
                     .cookie(player.cookies())).andReturn().getResponse().getStatus()).isEqualTo(200);
         }
+
+        /** Each route that changes the image library, with a body it would take: only an editor may (a GM here). */
+        @TestFactory
+        Stream<DynamicTest> isRefusedEveryChangeToTheImageLibrary() {
+            String image = "/api/library/images/" + UUID.randomUUID();
+            String label = "/api/library/labels/" + UUID.randomUUID();
+            Map<String, AbstractMockHttpServletRequestBuilder<?>> changes = Map.of(
+                    "upload", MockMvcRequestBuilders.multipart("/api/library/images").file(picture()),
+                    "rename", json(MockMvcRequestBuilders.patch(image), "{\"name\":\"Orc\"}"),
+                    "delete", MockMvcRequestBuilders.delete(image),
+                    "label", MockMvcRequestBuilders.put(image + "/labels/" + UUID.randomUUID()),
+                    "unlabel", MockMvcRequestBuilders.delete(image + "/labels/" + UUID.randomUUID()),
+                    "create a label",
+                    json(MockMvcRequestBuilders.post("/api/library/labels"), "{\"name\":\"Orcs\"}"),
+                    "rename a label", json(MockMvcRequestBuilders.patch(label), "{\"name\":\"Orcs\"}"),
+                    "delete the unused labels", MockMvcRequestBuilders.delete("/api/library/labels/unused"),
+                    "delete a label", MockMvcRequestBuilders.delete(label));
+            assertThat(changes).hasSize(9);
+            return changes.entrySet().stream().map(change -> DynamicTest.dynamicTest(change.getKey(), () ->
+                    assertRefused(change.getValue().cookie(player.cookies()),
+                            "Only an admin may change the image library")));
+        }
+    }
+
+    /**
+     * The game master of one campaign on the admin pages of another: everything about that campaign is refused, by
+     * the check each route makes (a campaign of their own they could manage).
+     */
+    @Nested
+    @TestInstance(TestInstance.Lifecycle.PER_CLASS)
+    class AGameMasterOfAnotherCampaign {
+
+        private static final String OPEN = "Only the campaign's owner or a superadmin can switch to it or download it";
+        private static final String MANAGE = "Only an admin may manage other campaigns";
+
+        @TestFactory
+        Stream<DynamicTest> isRefusedEverythingAboutIt() {
+            Login gm = createCampaign();
+            record Refused(String name, Function<String, AbstractMockHttpServletRequestBuilder<?>> request,
+                           String message) {
+            }
+            String image = "/images/" + UUID.randomUUID();
+            List<Refused> routes = List.of(
+                    new Refused("delete", MockMvcRequestBuilders::delete,
+                            "Only the campaign's owner or an admin can delete it"),
+                    new Refused("enter", path -> MockMvcRequestBuilders.post(path + "/enter"), OPEN),
+                    new Refused("export", path -> MockMvcRequestBuilders.get(path + "/export"), OPEN),
+                    new Refused("give", path -> json(MockMvcRequestBuilders.put(path + "/owner"),
+                            "{\"email\":\"someone@example.com\"}"), "Only an admin can do that"),
+                    new Refused("images", path -> MockMvcRequestBuilders.get(path + "/images"), MANAGE),
+                    new Refused("import images", path -> MockMvcRequestBuilders.multipart(path + "/images/import")
+                            .file(new MockMultipartFile("file", "images.zip", "application/zip", new byte[]{1})),
+                            MANAGE),
+                    new Refused("rename an image", path -> json(MockMvcRequestBuilders.patch(path + image),
+                            "{\"name\":\"Orc\"}"), MANAGE),
+                    new Refused("an image's data", path -> MockMvcRequestBuilders.get(path + image + "/data"),
+                            MANAGE));
+            return routes.stream().map(route -> DynamicTest.dynamicTest(route.name(), () -> {
+                Login other = createCampaign();
+                String path = "/api/admin/sessions/" + other.sessionId();
+
+                assertRefused(route.request().apply(path).cookie(gm.cookies()), route.message());
+
+                assertThat(mvc.perform(MockMvcRequestBuilders.get(path + "/images").cookie(other.cookies()))
+                        .andReturn().getResponse().getStatus()).as("still there, theirs").isEqualTo(200);
+            }));
+        }
+    }
+
+    /**
+     * A change to a campaign with its id spelled otherwise than as it is written (a letter escaped, here), which Spring
+     * would read as the same id but which would skip the campaign's turn: not found. In capitals it is the same id to
+     * the turn too, and goes through.
+     */
+    @Test
+    void aCampaignsIdSpelledOtherwiseIsNotFound() throws Exception {
+        Login gm = createCampaign();
+        String id = gm.sessionId().toString();
+        String escaped = "%" + Integer.toHexString(id.charAt(0)) + id.substring(1);
+
+        MvcResult refused = mvc.perform(json(MockMvcRequestBuilders.put(URI.create("/api/sessions/" + escaped
+                + "/name")), "{\"name\":\"Escaped\"}").with(csrf()).cookie(gm.cookies())).andReturn();
+        assertThat(refused.getResponse().getStatus()).isEqualTo(404);
+        assertThat(refused.getResponse().getContentAsString()).contains("Session not found");
+
+        MvcResult renamed = mvc.perform(json(MockMvcRequestBuilders.put("/api/sessions/"
+                + id.toUpperCase(Locale.ROOT) + "/name"), "{\"name\":\"Capitals\"}").with(csrf())
+                .cookie(gm.cookies()))
+                .andReturn();
+        assertThat(renamed.getResponse().getStatus()).isEqualTo(200);
+        assertThat(renamed.getResponse().getContentAsString()).contains("Capitals");
+    }
+
+    /** The request with a JSON body. */
+    private static AbstractMockHttpServletRequestBuilder<?> json(AbstractMockHttpServletRequestBuilder<?> request,
+                                                                 String body) {
+        return request.contentType(MediaType.APPLICATION_JSON).content(body);
+    }
+
+    /** A picture to upload; not read, as the upload is refused first. */
+    private static MockMultipartFile picture() {
+        return new MockMultipartFile("file", "orc.png", "image/png", new byte[]{1});
+    }
+
+    /** Sends the request, with a CSRF token, and expects it refused with 403 and the message. */
+    private void assertRefused(AbstractMockHttpServletRequestBuilder<?> request, String message) throws Exception {
+        MvcResult result = mvc.perform(request.with(csrf())).andReturn();
+        assertThat(result.getResponse().getStatus()).as(result.getResponse().getContentAsString()).isEqualTo(403);
+        assertThat(result.getResponse().getContentAsString()).contains(message);
     }
 
     /** The game master's login of a new campaign, made as a browser makes it. */

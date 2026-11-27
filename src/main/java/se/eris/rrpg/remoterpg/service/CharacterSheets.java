@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg.service;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.CampaignGear;
 import se.eris.rrpg.remoterpg.domain.CampaignRules;
@@ -40,6 +41,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -82,7 +84,7 @@ public class CharacterSheets {
     private final SheetProjection projection;
     /** The campaign's tokens, and their characters' descriptions. */
     private final TokenCache tokenCache;
-    /** For changes to several campaigns, one transaction each (see {@link #refreshForTables}). */
+    /** For changes to several campaigns, one transaction each, in its turn (see {@link #refreshForTables}). */
     private final PlayState state;
 
     public CharacterSheets(CharacterSheetRepository sheets, GameSessionRepository sessions, TokenRepository tokens,
@@ -401,20 +403,27 @@ public class CharacterSheets {
 
     /**
      * Sends the sheets of every campaign whose derived values roll on the tables of the project again, after its
-     * tables changed: their values, and the weapons their tokens show with those values filled in. Each campaign in a
-     * transaction of its own, in its turn: one transaction changes one campaign (see {@code CampaignStore}).
+     * tables changed (or it was deleted): their values, and the weapons their tokens show with those values filled
+     * in. Each change is given to {@code publish}, and all of them returned. Each campaign in a transaction of its
+     * own, in its turn, which it holds until its changes have been published: one transaction changes one campaign
+     * (see {@code CampaignStore}), and the campaign's events go out in the order of its changes. So it runs in no
+     * transaction of its own, which would only hold a connection meanwhile.
      */
-    public List<Change> refreshForTables(UUID projectId) {
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public List<Change> refreshForTables(UUID projectId, Consumer<Change> publish) {
         List<Change> changes = new ArrayList<>();
         for (GameSession found : sessions.findByRulesContaining(projectId.toString())) {
             CampaignRules rules = found.getRules();
             if (rules.tablesProjectIds().contains(projectId) && !rules.derivedValues().isEmpty()) {
-                state.inNewTransaction(() -> {
+                state.inCampaignTurn(found.getId(), () -> {
                     SheetCampaign campaign = campaigns.load(found.getId());
-                    for (CharacterSheet sheet : sheets.findBySessionId(found.getId())) {
-                        changes.add(projection.change(campaign, sheet.getCharacterId(), sheet, false));
-                    }
-                });
+                    return sheets.findBySessionId(found.getId()).stream()
+                            .map(sheet -> projection.change(campaign, sheet.getCharacterId(), sheet, false))
+                            .toList();
+                }, made -> made.forEach(change -> {
+                    publish.accept(change);
+                    changes.add(change);
+                }));
             }
         }
         return changes;

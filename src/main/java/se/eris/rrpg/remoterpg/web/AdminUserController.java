@@ -65,7 +65,7 @@ public class AdminUserController {
         }
         if (body.displayName() != null) {
             // Their name in every campaign they are in changes too, and its players see it at once.
-            publisher.publishEach(members.renameMember(userId, updated.displayName()));
+            members.renameMember(userId, updated.displayName(), publisher::publish);
         }
         return updated;
     }

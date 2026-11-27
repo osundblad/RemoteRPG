@@ -17,7 +17,10 @@ import java.util.UUID;
 /**
  * Guards what clients send in: a participant may only subscribe to topics of the session they belong to, and may only
  * send to the application's handlers ({@value #APP_PREFIX}...), never straight to a topic or queue, where the broker
- * would hand the message to every subscriber as if the server had sent it.
+ * would hand the message to every subscriber as if the server had sent it. Every handler is a campaign's
+ * ({@value #COMMAND_PREFIX}{id}/...), and a command is let through only for the sender's own campaign, its id written
+ * as {@link CampaignOrder} reads it: another spelling that the handler would read as the same id would skip the
+ * campaign's turn.
  * <p>
  * Every command and subscription is also checked against the participant as they are now ({@link ConnectionCheck}):
  * when they were removed or blocked, or are no longer a game master while the connection is a GM's, the message is
@@ -37,6 +40,7 @@ public class SubscriptionGuard implements ChannelInterceptor {
     private static final String SESSION_TOPIC_PREFIX = "/topic/session/";
     private static final String USER_QUEUE_PREFIX = "/user/queue/";
     static final String APP_PREFIX = "/app/";
+    static final String COMMAND_PREFIX = APP_PREFIX + "session/";
 
     @Override
     public Message<?> preSend(Message<?> message, MessageChannel channel) {
@@ -49,9 +53,9 @@ public class SubscriptionGuard implements ChannelInterceptor {
             if (destination == null || !destination.startsWith(APP_PREFIX)) {
                 throw new MessagingException("Sending not allowed: " + destination);
             }
-            // A command for a campaign comes from a login in that campaign, whatever its handler checks
-            UUID campaign = CampaignOrder.campaignOf(destination);
-            if (campaign != null && !sentFrom(accessor, campaign)) {
+            // A command is for a campaign, and comes from a login in that campaign, whatever its handler checks
+            UUID campaign = campaignOf(destination);
+            if (campaign == null || !sentFrom(accessor, campaign)) {
                 throw new MessagingException("Sending not allowed: " + destination);
             }
             return holds(accessor, false) ? message : null;
@@ -84,6 +88,19 @@ public class SubscriptionGuard implements ChannelInterceptor {
         UUID campaign = login.sessionId();
         return topic.equals(BoardEventPublisher.playersTopic(campaign))
                 || login.isGm() && topic.equals(BoardEventPublisher.gmTopic(campaign));
+    }
+
+    /**
+     * The campaign a command is for: the id right after {@value #COMMAND_PREFIX}, written as an id is (in either
+     * case), so that the command takes that campaign's turn (see {@link CampaignOrder}). Null for anything else.
+     */
+    static UUID campaignOf(String destination) {
+        UUID campaign = CampaignOrder.campaignOf(destination);
+        if (campaign == null) {
+            return null;
+        }
+        String prefix = COMMAND_PREFIX + campaign + "/";
+        return destination.regionMatches(true, 0, prefix, 0, prefix.length()) ? campaign : null;
     }
 
     /** Whether the connection's campaign login is in the campaign; false without one. */

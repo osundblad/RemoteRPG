@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.service;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.AppUser;
@@ -28,11 +29,14 @@ import se.eris.rrpg.remoterpg.ws.PresenceService;
 
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 /**
@@ -65,7 +69,7 @@ public class CampaignMembers {
     private final Users userService;
     /** The campaign's tokens, and their characters' descriptions. */
     private final TokenCache tokenCache;
-    /** For changes to several campaigns, one transaction each (see {@link #renameMember}). */
+    /** For changes to several campaigns, one transaction each, in its turn (see {@link #renameMember}). */
     private final PlayState state;
 
     public CampaignMembers(GameSessionRepository sessions, ParticipantRepository participants, TokenRepository tokens,
@@ -170,20 +174,32 @@ public class CampaignMembers {
     }
 
     /**
-     * Gives the user's participants in every campaign their new display name; returns the event each campaign's
-     * players get, so they see the name change at once. Each campaign in a transaction of its own, in its turn: one
-     * transaction changes one campaign (see {@code CampaignStore}).
+     * Gives the user's participants in every campaign their new display name, and gives {@code publish} the event each
+     * campaign's players get, so they see the name change at once; returns those events. Each campaign in a
+     * transaction of its own, in its turn, which it holds until its event has been published: one transaction changes
+     * one campaign (see {@code CampaignStore}), and the campaign's events go out in the order of its changes. So it
+     * runs in no transaction of its own, which would only hold a connection meanwhile.
      */
-    public List<CampaignEvent> renameMember(UUID userId, String displayName) {
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public List<CampaignEvent> renameMember(UUID userId, String displayName, Consumer<CampaignEvent> publish) {
         List<CampaignEvent> events = new ArrayList<>();
         for (Participant member : participants.findByUserIdOrderByCreatedAtDesc(userId)) {
-            state.inNewTransaction(() -> participants.findByIdAndSessionId(member.getId(), member.getSessionId())
-                    .ifPresent(participant -> sessions.findById(participant.getSessionId()).ifPresent(session -> {
-                        participant.setDisplayName(displayName);
-                        events.add(new CampaignEvent(session.getId(), updated(participant, session)));
-                    })));
+            state.inCampaignTurn(member.getSessionId(), () -> rename(member, displayName),
+                    renamed -> renamed.ifPresent(event -> {
+                        publish.accept(event);
+                        events.add(event);
+                    }));
         }
         return events;
+    }
+
+    /** Gives the participant, as they are now, the display name; empty when they or their campaign are gone. */
+    private Optional<CampaignEvent> rename(Participant member, String displayName) {
+        return participants.findByIdAndSessionId(member.getId(), member.getSessionId())
+                .flatMap(participant -> sessions.findById(participant.getSessionId()).map(session -> {
+                    participant.setDisplayName(displayName);
+                    return new CampaignEvent(session.getId(), updated(participant, session));
+                }));
     }
 
     /**
@@ -198,6 +214,36 @@ public class CampaignMembers {
         return memberships.stream().filter(participant -> campaigns.containsKey(participant.getSessionId()))
                 .map(participant -> SessionService.info(campaigns.get(participant.getSessionId()), participant))
                 .toList();
+    }
+
+    /**
+     * The campaigns of a browser's logins, in their order, then the other campaigns of the user signed in on it
+     * ({@code userId}, null for none) as {@link #campaignsOf} gives them: as committed, from the database, without
+     * reading them into memory. A login whose participant or campaign is gone, or whose user is blocked, is left out,
+     * as the campaign logins filter refuses it.
+     */
+    @Transactional(readOnly = true)
+    public List<SessionInfo> loginsOf(List<ParticipantPrincipal> logins, UUID userId) {
+        Map<UUID, Participant> found = participants.findCommitted(logins.stream()
+                .map(ParticipantPrincipal::participantId).collect(Collectors.toSet()));
+        Map<UUID, GameSession> campaigns = sessions.findCommitted(found.values().stream()
+                .map(Participant::getSessionId).collect(Collectors.toSet()));
+        List<SessionInfo> infos = new ArrayList<>();
+        Set<UUID> listed = new HashSet<>();
+        for (ParticipantPrincipal login : logins) {
+            Participant participant = found.get(login.participantId());
+            if (participant == null || !participant.getSessionId().equals(login.sessionId())
+                    || !campaigns.containsKey(login.sessionId())
+                    || participant.getUserId() != null && userService.isBlocked(participant.getUserId())) {
+                continue;
+            }
+            infos.add(SessionService.info(campaigns.get(login.sessionId()), participant, login.asPlayer()));
+            listed.add(participant.getId());
+        }
+        if (userId != null) {
+            campaignsOf(userId).stream().filter(info -> !listed.contains(info.participantId())).forEach(infos::add);
+        }
+        return infos;
     }
 
     /** The participants the user is, in every campaign: e.g. to cut them off when the user is blocked. */

@@ -42,4 +42,13 @@ class ApiErrorsTests {
         assertThat(json(answer.getBody())).isEqualTo(
                 "{\"status\":400,\"message\":\"31 is not name=expression\",\"field\":\"variables\"}");
     }
+
+    @Test
+    void aBodyPastTheLimitIsTooLarge() {
+        ResponseEntity<ApiErrorDto> answer = errors.tooLarge(new RequestBodyLimit.TooLarge(1024));
+
+        assertThat(answer.getStatusCode()).isEqualTo(HttpStatus.CONTENT_TOO_LARGE);
+        assertThat(json(answer.getBody()))
+                .isEqualTo("{\"status\":413,\"message\":\"The request is larger than 1024 bytes\"}");
+    }
 }

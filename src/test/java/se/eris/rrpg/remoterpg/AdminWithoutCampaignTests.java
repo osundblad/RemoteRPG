@@ -28,6 +28,7 @@ import se.eris.rrpg.remoterpg.domain.UserIdentity;
 import se.eris.rrpg.remoterpg.domain.UserStatus;
 import se.eris.rrpg.remoterpg.dto.AdminSessionDto;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
+import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.SetOwnerRequest;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.repository.AppUserRepository;
@@ -36,7 +37,10 @@ import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.SessionService;
+import se.eris.rrpg.remoterpg.store.PlayState;
+import se.eris.rrpg.remoterpg.store.StoreProbe;
 import se.eris.rrpg.remoterpg.web.AdminSessionController;
+import se.eris.rrpg.remoterpg.web.SessionController;
 
 import java.security.Principal;
 import java.util.Arrays;
@@ -72,6 +76,10 @@ class AdminWithoutCampaignTests {
     SessionLogin logins;
     @Autowired
     ParticipantRepository participants;
+    @Autowired
+    SessionController sessionController;
+    @Autowired
+    PlayState state;
 
     AppUser owner;
     SessionInfo campaign;
@@ -112,6 +120,69 @@ class AdminWithoutCampaignTests {
     void setUp() {
         owner = approvedUser("owner");
         campaign = sessions.create(new CreateSessionRequest("Someone's", "Owner GM"), owner.getId());
+    }
+
+    /**
+     * Whether each campaign may be opened is told from its owner as the list reads it, from the database: no campaign
+     * is read into memory for the list.
+     */
+    @Test
+    void theListOfEveryCampaignReadsNoneIntoMemory() {
+        SessionInfo unowned = sessions.create(new CreateSessionRequest("Nobody's", "Guest GM"));
+        StoreProbe.forget(state, campaign.sessionId());
+        StoreProbe.forget(state, unowned.sessionId());
+
+        List<AdminSessionDto> listed = admin.list(signedIn("GM_ALLOWED", "ADMIN"), browserOf(owner));
+
+        assertThat(listed).filteredOn(s -> s.id().equals(campaign.sessionId())).singleElement()
+                .extracting(AdminSessionDto::canOpen).as("the owner's").isEqualTo(true);
+        assertThat(listed).filteredOn(s -> s.id().equals(unowned.sessionId())).singleElement()
+                .extracting(AdminSessionDto::canOpen).as("its GMs'").isEqualTo(false);
+        assertThat(StoreProbe.loaded(state, campaign.sessionId())).isFalse();
+        assertThat(StoreProbe.loaded(state, unowned.sessionId())).isFalse();
+    }
+
+    /**
+     * A browser's logins, then the campaigns of the user signed in on it, as committed: none of their campaigns is
+     * read into memory for the list, and a login whose participant was removed is left out.
+     */
+    @Test
+    void theBrowsersLoginsAreListedWithoutReadingTheirCampaigns() {
+        SessionInfo guests = sessions.create(new CreateSessionRequest("Guests'", "Guest GM"));
+        SessionInfo joined = members.join(new JoinSessionRequest(guests.joinCode(), "Pippin", null)).info();
+        SessionInfo removed = members.join(new JoinSessionRequest(guests.joinCode(), "Merry", null)).info();
+        ParticipantPrincipal guestGm = new ParticipantPrincipal(guests.participantId(), guests.sessionId(), Role.GM);
+        members.removeParticipant(guestGm, guests.sessionId(), removed.participantId());
+        MockHttpServletRequest browser = browserOf(owner);
+        logins.login(guestGm, browser);
+        logins.login(new ParticipantPrincipal(joined.participantId(), joined.sessionId(), Role.PLAYER), browser);
+        logins.login(new ParticipantPrincipal(removed.participantId(), removed.sessionId(), Role.PLAYER), browser);
+        StoreProbe.forget(state, guests.sessionId());
+        StoreProbe.forget(state, campaign.sessionId());
+
+        List<SessionInfo> listed = sessionController.logins(browser);
+
+        assertThat(listed).extracting(SessionInfo::participantId)
+                .containsExactlyInAnyOrder(guests.participantId(), joined.participantId(), campaign.participantId());
+        assertThat(listed.getLast().participantId()).as("the user's own campaign, after the browser's")
+                .isEqualTo(campaign.participantId());
+        assertThat(listed).filteredOn(info -> info.participantId().equals(joined.participantId())).singleElement()
+                .satisfies(info -> {
+                    assertThat(info.role()).isEqualTo(Role.PLAYER);
+                    assertThat(info.displayName()).isEqualTo("Pippin");
+                    assertThat(info.sessionName()).isEqualTo("Guests'");
+                });
+        assertThat(StoreProbe.loaded(state, guests.sessionId())).isFalse();
+        assertThat(StoreProbe.loaded(state, campaign.sessionId())).isFalse();
+    }
+
+    /** Importing a campaign is for those who may host one: not a user signed in but not approved. */
+    @Test
+    void onlyAHostMayImportACampaign() {
+        MockMultipartFile archive = new MockMultipartFile("file", "c.rrpg.zip", "application/zip", new byte[]{1});
+
+        assertThatThrownBy(() -> admin.importArchive(archive, signedIn(), browserOf(owner)))
+                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
     }
 
     @Test

@@ -12,6 +12,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -62,14 +63,35 @@ class RequestBodyLimitHttpTests {
         assertThat(create(HttpRequest.BodyPublishers.ofString(campaign(2000)))).isEqualTo(413);
     }
 
-    /** Sent in chunks, without saying how large it is: it is read up to the limit and refused. */
+    /**
+     * Sent in chunks, without saying how large it is, on a route with no campaign in its path: it is read up to the
+     * limit, as the handler reads it, and refused as too large.
+     */
     @Test
     void aBodyThatDoesNotSayHowLargeItIsStopsBeingReadAtTheLimit() throws Exception {
         byte[] body = campaign(2000).getBytes(StandardCharsets.UTF_8);
 
         int status = create(HttpRequest.BodyPublishers.ofInputStream(() -> new ByteArrayInputStream(body)));
 
-        assertThat(status).isIn(400, 413);
+        assertThat(status).isEqualTo(413);
+    }
+
+    /** As a table saved in chunks past the limit: 413, though the project's route has no campaign in its path. */
+    @Test
+    void aTableSavedInChunksPastTheLimitIsTooLarge() throws Exception {
+        newCampaign(); // a game master's login, as saving a table wants one
+        String json = "{\"name\":\"big\"}";
+        byte[] body = (json + " ".repeat(2000)).getBytes(StandardCharsets.UTF_8);
+
+        HttpResponse<String> saved = http.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port
+                                + "/api/generator/projects/" + UUID.randomUUID() + "/tables/big"))
+                        .header("Content-Type", "application/json")
+                        .header("X-XSRF-TOKEN", xsrf())
+                        .PUT(HttpRequest.BodyPublishers.ofInputStream(() -> new ByteArrayInputStream(body))).build(),
+                HttpResponse.BodyHandlers.ofString());
+
+        assertThat(saved.statusCode()).as(saved.body()).isEqualTo(413);
+        assertThat(saved.body()).contains("larger than 1024 bytes");
     }
 
     /** Creates a campaign, signed in as its GM, and returns its id. */

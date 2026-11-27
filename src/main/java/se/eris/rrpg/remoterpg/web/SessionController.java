@@ -30,15 +30,11 @@ import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.Users;
 import se.eris.rrpg.remoterpg.ws.BoardEventPublisher;
-import se.eris.rrpg.remoterpg.ws.ConnectionCheck;
 import se.eris.rrpg.remoterpg.ws.ParticipantSockets;
 
 import java.security.Principal;
-import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 
@@ -59,11 +55,10 @@ public class SessionController {
     private final UserAccess users;
     private final Users userService;
     private final ParticipantSockets sockets;
-    private final ConnectionCheck connections;
 
     public SessionController(SessionService sessions, CampaignMembers members, SessionLogin login,
                              BoardEventPublisher publisher, JoinThrottle joinThrottle, UserAccess users,
-                             Users userService, ParticipantSockets sockets, ConnectionCheck connections) {
+                             Users userService, ParticipantSockets sockets) {
 
         this.sessions = sessions;
         this.members = members;
@@ -73,7 +68,6 @@ public class SessionController {
         this.users = users;
         this.userService = userService;
         this.sockets = sockets;
-        this.connections = connections;
     }
 
     /**
@@ -164,23 +158,8 @@ public class SessionController {
      */
     @GetMapping("/me/logins")
     public List<SessionInfo> logins(HttpServletRequest request) {
-        List<SessionInfo> infos = new ArrayList<>();
-        Set<UUID> listed = new HashSet<>();
-        for (ParticipantPrincipal principal : login.all(request)) {
-            if (connections.now(principal) == ConnectionCheck.Verdict.GONE) {
-                continue; // removed, or a blocked user's: as the campaign logins filter has it
-            }
-            try {
-                infos.add(sessions.me(principal));
-                listed.add(principal.participantId());
-            } catch (ResponseStatusException gone) {
-                // the campaign or the participant was deleted
-            }
-        }
-        users.currentUserId(request).ifPresent(userId -> members.campaignsOf(userId).stream()
-                .filter(info -> !listed.contains(info.participantId()))
-                .forEach(infos::add));
-        return infos;
+        // As committed: a browser's logins, which may be many, are not read into memory for a list
+        return members.loginsOf(login.all(request), users.currentUserId(request).orElse(null));
     }
 
     /**
@@ -194,7 +173,7 @@ public class SessionController {
         Users.ServerRole role = UserAccess.signIn(request).flatMap(users::roleOf).orElse(Users.ServerRole.PENDING);
         AppUser renamed = userService.setDisplayName(new Users.Actor(role, me.getId()), me.getId(),
                 body.displayName());
-        publisher.publishEach(members.renameMember(renamed.getId(), renamed.getDisplayName()));
+        members.renameMember(renamed.getId(), renamed.getDisplayName(), publisher::publish);
         return Map.of("displayName", renamed.getDisplayName());
     }
 
