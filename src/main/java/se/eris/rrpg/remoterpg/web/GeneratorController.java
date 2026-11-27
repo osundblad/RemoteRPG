@@ -35,15 +35,13 @@ import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.CharacterSheets;
 import se.eris.rrpg.remoterpg.service.GeneratorRolls;
 import se.eris.rrpg.remoterpg.service.GeneratorService;
+import se.eris.rrpg.remoterpg.service.GeneratorUploads;
 import se.eris.rrpg.remoterpg.service.SampleTables;
 import se.eris.rrpg.remoterpg.service.Zips;
 import se.eris.rrpg.remoterpg.ws.BoardEventPublisher;
 
 import java.io.IOException;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 /** The game masters' random table projects (see {@link GeneratorService}). */
@@ -208,33 +206,12 @@ public class GeneratorController {
                                         @RequestParam(required = false) List<String> skipFiles,
                                         GeneratorUser user) throws IOException {
         // Who may, and how large the files are, before anything is read into memory
-        Map<String, Long> sizes = new LinkedHashMap<>();
-        for (MultipartFile file : files) {
-            sizes.merge(fileName(file), file.getSize(), Math::max);
-        }
-        generator.requireUpload(user.actor(), user.owner(), projectId, sizes);
-        Map<String, byte[]> contents = new LinkedHashMap<>();
-        for (MultipartFile file : files) {
-            contents.put(fileName(file), file.getBytes());
-        }
-        Map<String, GeneratorService.FileKind> kinds = new HashMap<>();
-        if (tableFiles != null) {
-            tableFiles.forEach(name -> kinds.put(name, GeneratorService.FileKind.TABLE));
-        }
-        if (formFiles != null) {
-            formFiles.forEach(name -> kinds.put(name, GeneratorService.FileKind.FORM));
-        }
-        if (skipFiles != null) {
-            skipFiles.forEach(name -> kinds.put(name, GeneratorService.FileKind.SKIP));
-        }
-        GeneratorUploadResult result = generator.upload(user.actor(), user.owner(), projectId, contents, replace,
-                kinds);
+        generator.requireUpload(user.actor(), user.owner(), projectId, GeneratorUploads.sizesOf(files));
+        GeneratorUploadResult result = generator.upload(user.actor(), user.owner(), projectId,
+                GeneratorUploads.contentsOf(files), replace, GeneratorUploads.kindsOf(tableFiles, formFiles,
+                        skipFiles));
         tablesChanged(projectId);
         return result;
-    }
-
-    private static String fileName(MultipartFile file) {
-        return file.getOriginalFilename() == null ? "table.json" : file.getOriginalFilename();
     }
 
     /** Every table of the project as magic-item table files in a ZIP. */
@@ -242,8 +219,8 @@ public class GeneratorController {
     public void download(@PathVariable UUID projectId, GeneratorUser user, HttpServletResponse response)
             throws IOException {
         String name = generator.projectName(user.actor(), user.owner(), projectId);
-        ZipDownloads.attach(response, Zips.fileName(name, "tables", ".tables.zip"));
-        generator.download(user.actor(), user.owner(), projectId, response.getOutputStream());
+        ZipDownloads.send(response, Zips.fileName(name, "tables", ".tables.zip"),
+                out -> generator.download(user.actor(), user.owner(), projectId, out));
     }
 
     @PostMapping("/projects/{projectId}/roll")

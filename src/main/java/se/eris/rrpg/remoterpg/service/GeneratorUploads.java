@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.dto.GeneratorUploadResult;
 import se.eris.rrpg.remoterpg.generator.TableJson;
@@ -12,6 +13,7 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -26,7 +28,7 @@ import static se.eris.rrpg.remoterpg.service.GeneratorService.formName;
  * Reads the files of a table project's upload: magic-item table files and bare tables in .json or .json5, forms, and
  * ZIPs of them. What it finds is only read here; {@link GeneratorService#upload} checks it and saves it.
  */
-final class GeneratorUploads {
+public final class GeneratorUploads {
 
     /** The largest table or form file an upload may hold, in bytes, alone or in a ZIP. */
     static final int MAX_FILE_BYTES = 5 * 1024 * 1024;
@@ -47,6 +49,52 @@ final class GeneratorUploads {
     GeneratorUploads(JsonMapper json, JsonMapper json5) {
         this.json = json;
         this.json5 = json5;
+    }
+
+    /**
+     * How large each of the uploaded files is, by name (see {@link #nameOf}), the largest of those of one name: for
+     * {@link GeneratorService#requireUpload}, before anything is read into memory.
+     */
+    public static Map<String, Long> sizesOf(List<MultipartFile> files) {
+        Map<String, Long> sizes = new LinkedHashMap<>();
+        for (MultipartFile file : files) {
+            sizes.merge(nameOf(file), file.getSize(), Math::max);
+        }
+        return sizes;
+    }
+
+    /** What each of the uploaded files holds, by name (see {@link #nameOf}), the last of those of one name. */
+    public static Map<String, byte[]> contentsOf(List<MultipartFile> files) throws IOException {
+        Map<String, byte[]> contents = new LinkedHashMap<>();
+        for (MultipartFile file : files) {
+            contents.put(nameOf(file), file.getBytes());
+        }
+        return contents;
+    }
+
+    /**
+     * What the .json and .json5 files an earlier upload returned as undecided are, as the uploader chose, by name:
+     * tables, forms, or left out (a name in more than one list is the last of them). Each list may be null, for none.
+     */
+    public static Map<String, FileKind> kindsOf(List<String> tableFiles, List<String> formFiles,
+                                                List<String> skipFiles) {
+        Map<String, FileKind> kinds = new HashMap<>();
+        for (FileKind kind : FileKind.values()) {
+            List<String> names = switch (kind) {
+                case TABLE -> tableFiles;
+                case FORM -> formFiles;
+                case SKIP -> skipFiles;
+            };
+            if (names != null) {
+                names.forEach(name -> kinds.put(name, kind));
+            }
+        }
+        return kinds;
+    }
+
+    /** An uploaded file's name; "table.json" for one sent without a name. */
+    private static String nameOf(MultipartFile file) {
+        return file.getOriginalFilename() == null ? "table.json" : file.getOriginalFilename();
     }
 
     /**

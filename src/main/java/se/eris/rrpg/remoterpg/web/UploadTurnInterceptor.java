@@ -6,7 +6,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.HandlerInterceptor;
 import se.eris.rrpg.remoterpg.store.CampaignOrder;
 
-import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -19,7 +18,6 @@ import java.util.UUID;
 @Component
 public class UploadTurnInterceptor implements HandlerInterceptor {
 
-    private static final Set<String> READING = Set.of("GET", "HEAD", "OPTIONS");
     /** The request attribute that holds the campaign whose turn this request took. */
     private static final String TAKEN = UploadTurnInterceptor.class.getName() + ".campaign";
 
@@ -31,7 +29,7 @@ public class UploadTurnInterceptor implements HandlerInterceptor {
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
-        if (READING.contains(request.getMethod()) || !Multipart.is(request)) {
+        if (TurnTaking.of(request) != TurnTaking.ONCE_UPLOADED) {
             return true;
         }
         UUID campaign = CampaignOrder.campaignOf(request.getRequestURI());

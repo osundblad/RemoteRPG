@@ -24,7 +24,7 @@ import static org.mockito.Mockito.when;
 
 /**
  * A command for a campaign is let through only from a login in that campaign, whatever its handler checks; a
- * subscription only to the campaign's own topics that the login may hear.
+ * subscription only to the campaign's own topics that the login may hear, once for each connection.
  */
 class InboundGuardTests {
 
@@ -152,6 +152,54 @@ class InboundGuardTests {
         @Test
         void theirOwnQueuesAreOpenToEverybody() {
             assertThat(allowed("/user/queue/errors", player)).isTrue();
+        }
+
+        /** A frame of the command about a subscription, on a connection ({@code tab}). */
+        private Message<byte[]> frame(StompCommand command, String tab, String id, String destination) {
+            StompHeaderAccessor accessor = StompHeaderAccessor.create(command);
+            accessor.setUser(login(player));
+            accessor.setSessionId(tab);
+            accessor.setSubscriptionId(id);
+            accessor.setDestination(destination);
+            return MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
+        }
+
+        private boolean subscribes(String tab, String id, String destination) {
+            Message<byte[]> subscription = frame(StompCommand.SUBSCRIBE, tab, id, destination);
+            return guard.preSend(subscription, null) == subscription;
+        }
+
+        /** Each event to the destination would be sent to it once more for every time it subscribed. */
+        @Test
+        void aConnectionSubscribesToADestinationOnce_untilItUnsubscribes() {
+            String players = BoardEventPublisher.playersTopic(campaign);
+
+            assertThat(subscribes("tab-1", "sub-1", players)).isTrue();
+            assertThat(subscribes("tab-1", "sub-2", players)).as("again").isFalse();
+            assertThat(subscribes("tab-2", "sub-1", players)).as("another connection").isTrue();
+
+            guard.preSend(frame(StompCommand.UNSUBSCRIBE, "tab-1", "sub-1", null), null);
+            assertThat(subscribes("tab-1", "sub-3", players)).isTrue();
+        }
+
+        @Test
+        void aConnectionsSubscriptionsAreForgottenWhenItEnds() {
+            assertThat(subscribes("tab-1", "sub-1", "/user/queue/errors")).isTrue();
+            assertThat(guard.connections()).isOne();
+
+            guard.preSend(frame(StompCommand.DISCONNECT, "tab-1", null, null), null);
+
+            assertThat(guard.connections()).isZero();
+            assertThat(subscribes("tab-1", "sub-1", "/user/queue/errors")).isTrue();
+        }
+
+        @Test
+        void aConnectionSubscribesToSoManyDestinationsAtMost() {
+            for (int i = 0; i < InboundGuard.MAX_SUBSCRIPTIONS; i++) {
+                assertThat(subscribes("tab-1", "sub-" + i, "/user/queue/q" + i)).isTrue();
+            }
+
+            assertThat(subscribes("tab-1", "sub-more", "/user/queue/more")).isFalse();
         }
     }
 }

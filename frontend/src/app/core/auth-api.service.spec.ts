@@ -18,6 +18,15 @@ describe('AuthApiService', () => {
     expect(request.request.params.get('asPlayer')).toBe('true');
   });
 
+  it('asks for a new rejoin key with a POST, as it voids the one before', () => {
+    const { api, http } = setup();
+
+    api.rejoinKey('s1', 'p1').subscribe();
+
+    const request = http.expectOne('/api/sessions/s1/participants/p1/rejoin-key');
+    expect(request.request.method).toBe('POST');
+  });
+
   it('joins a campaign by its code, coming back with a key when there is one', () => {
     const { api, http } = setup();
 

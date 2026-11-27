@@ -57,6 +57,12 @@ public class HttpTestClient {
                 .orElseThrow().getValue();
     }
 
+    /** Forgets this browser's cookie of the name, as a browser whose cookies are cleared does. */
+    public void forget(String name) {
+        cookies.getCookieStore().getCookies().stream().filter(c -> c.getName().equals(name)).toList()
+                .forEach(c -> cookies.getCookieStore().remove(null, c));
+    }
+
     /** This browser's cookies as a Cookie header, for a connection made otherwise (a WebSocket). */
     public String cookieHeader() {
         return cookies.getCookieStore().getCookies().stream().map(c -> c.getName() + "=" + c.getValue())

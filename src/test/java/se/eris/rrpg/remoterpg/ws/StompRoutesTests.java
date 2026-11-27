@@ -20,6 +20,7 @@ import org.springframework.messaging.simp.annotation.support.SimpAnnotationMetho
 import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.simp.stomp.StompDecoder;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
+import org.springframework.messaging.support.ExecutorSubscribableChannel;
 import org.springframework.messaging.support.MessageBuilder;
 import org.springframework.messaging.support.MessageHeaderAccessor;
 import org.springframework.mock.web.MockMultipartFile;
@@ -49,6 +50,7 @@ import se.eris.rrpg.remoterpg.service.FogService;
 import se.eris.rrpg.remoterpg.service.ImageService;
 import se.eris.rrpg.remoterpg.service.LightService;
 import se.eris.rrpg.remoterpg.service.SessionService;
+import se.eris.rrpg.remoterpg.store.CampaignOrder;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -285,6 +287,13 @@ class StompRoutesTests {
     UnfinishedDrags unfinished;
     @Autowired
     ImageService images;
+    @Autowired
+    @Qualifier("clientInboundChannel")
+    ExecutorSubscribableChannel inbound;
+    @Autowired
+    CampaignOrder order;
+    @Autowired
+    InboundGuard guard;
 
     private final ObjectMapper json = new ObjectMapper();
     /** The tabs opened in a test, closed after it. */
@@ -486,6 +495,88 @@ class StompRoutesTests {
                 .map(frame -> frame.body().path("token").path("x").asDouble() + " "
                         + frame.body().path("settled").asBoolean())
                 .containsExactly("400.0 false", "205.0 true");
+    }
+
+    /**
+     * A tab that subscribes to its topic again: that is refused, so each event comes to it once. Its subscriptions are
+     * forgotten once it closes.
+     */
+    @Test
+    void aSecondSubscriptionToATopicIsRefused_soEachEventComesOnce() {
+        int connections = guard.connections();
+        Board board = new Board();
+
+        board.gm.subscribe(BoardEventPublisher.gmTopic(board.campaign));
+        List<Frame> answer = board.gm.commandAnswer(board.mapCommand("rename"), "{\"name\":\"Once\"}");
+
+        assertThat(answer).filteredOn(frame -> "MAP_UPDATED".equals(frame.eventType())).hasSize(1);
+        assertThat(guard.connections()).isEqualTo(connections + 1);
+        board.gm.closeNormally();
+        assertThat(guard.connections()).isEqualTo(connections);
+    }
+
+    /** The commands clients send are handled each on a virtual thread (see WebSocketConfig). */
+    @Test
+    void commandsAreHandledOnVirtualThreads() throws Exception {
+        CompletableFuture<Boolean> virtual = new CompletableFuture<>();
+
+        Objects.requireNonNull(inbound.getExecutor()).execute(() ->
+                virtual.complete(Thread.currentThread().isVirtual()));
+
+        assertThat(virtual.get(WAIT.toMillis(), TimeUnit.MILLISECONDS)).isTrue();
+    }
+
+    /**
+     * More connections than a pool would have threads send commands to a campaign whose turn is taken: each waits on a
+     * thread of its own, and another campaign's command, sent after them, is handled meanwhile (on a pool, every
+     * thread would wait for the turn, and the commands sent later would wait for a thread). Once the turn is free,
+     * every one of them is handled.
+     */
+    @Test
+    void anotherCampaignsCommandsAreHandledWhileManyWaitForOnesTurn() {
+        Board busy = new Board();
+        Board other = new Board();
+        int waiting = 2 * Runtime.getRuntime().availableProcessors() + 8;
+        List<Tab> players = new ArrayList<>();
+        ParticipantPrincipal player = null;
+        for (int i = 0; i < waiting; i++) {
+            if (i % ParticipantSockets.MAX_CONNECTIONS == 0) {
+                player = busy.join("Pat " + i);
+            }
+            players.add(busy.connect(player));
+        }
+        order.lock(busy.campaign);
+        try {
+            players.forEach(tab -> tab.send(busy.command("roll"), "not a command"));
+
+            other.gm.command(other.mapCommand("rename"), "{\"name\":\"Elsewhere\"}", "MAP_UPDATED");
+        } finally {
+            order.unlock(busy.campaign);
+        }
+        assertThat(players).allSatisfy(tab -> assertThat(tab.sync()).filteredOn(Frame::isError)
+                .map(Frame::errorMessage).containsExactly("Invalid command"));
+    }
+
+    /**
+     * A participant's connections past {@value ParticipantSockets#MAX_CONNECTIONS} are refused, and those open stay
+     * open; once one of them closes, a new one may open.
+     */
+    @Test
+    void aParticipantsConnectionsPastTheLimitAreRefused() {
+        Board board = new Board();
+        List<Tab> open = new ArrayList<>(List.of(board.gm));
+        while (open.size() < ParticipantSockets.MAX_CONNECTIONS) {
+            open.add(board.connect(board.gmLogin));
+        }
+
+        Tab refused = new Tab(login(board.gmLogin));
+
+        assertThat(refused.closeStatus()).isEqualTo(ParticipantSockets.TOO_MANY);
+        assertThat(open).allMatch(Tab::isOpen);
+        open.getLast().closeNormally();
+        Tab again = board.connect(board.gmLogin);
+        assertThat(again.isOpen()).isTrue();
+        assertThat(again.sync()).isEmpty();
     }
 
     /**

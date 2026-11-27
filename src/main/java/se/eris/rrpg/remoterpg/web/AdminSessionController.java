@@ -26,7 +26,6 @@ import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.SetOwnerRequest;
 import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
-import se.eris.rrpg.remoterpg.security.Principals;
 import se.eris.rrpg.remoterpg.security.SessionLogin;
 import se.eris.rrpg.remoterpg.security.UserAccess;
 import se.eris.rrpg.remoterpg.service.ArchiveService;
@@ -44,6 +43,7 @@ import java.security.Principal;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Predicate;
 
 /**
  * Administration of campaigns: every campaign for a server administrator, who need not be in a campaign themselves,
@@ -89,12 +89,11 @@ public class AdminSessionController {
     public List<AdminSessionDto> list(Principal principal, Optional<ParticipantPrincipal> login,
                                       HttpServletRequest request) {
         Optional<UUID> user = users.currentUserId(request);
-        // A game master sees their own campaign; a player manages nothing. Only an admin gets here without a login.
-        ParticipantPrincipal actor = authorization.serverAdmin(principal) ? null : Principals.from(principal);
+        Predicate<UUID> managed = authorization.managedBy(principal);
         // Whether each may be opened is told from its owner as listed: no campaign is read into memory for it.
         return sessions.listAll((sessionId, owner) -> authorization.canOpen(principal, login, user, owner, sessionId))
                 .stream()
-                .filter(session -> authorization.administers(principal, actor, session.id()))
+                .filter(session -> managed.test(session.id()))
                 .toList();
     }
 
@@ -149,8 +148,8 @@ public class AdminSessionController {
     public void export(@PathVariable UUID sessionId, Principal principal, Optional<ParticipantPrincipal> login,
                        HttpServletRequest request, HttpServletResponse response) throws IOException {
         requireCanOpen(principal, login, request, sessionId);
-        ZipDownloads.attach(response, ArchiveService.fileName(archives.exportName(sessionId)));
-        archives.export(sessionId, response.getOutputStream());
+        ZipDownloads.send(response, ArchiveService.fileName(archives.exportName(sessionId)),
+                out -> archives.export(sessionId, out));
     }
 
     /**

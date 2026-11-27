@@ -51,4 +51,28 @@ class JoinThrottleHttpTests {
         // Another browser behind the same, shared, address still joins
         assertThat(join(new HttpTestClient(port), code).statusCode()).isEqualTo(200);
     }
+
+    /**
+     * A browser with a campaign login is counted by its login, not by its cookie (which the server's limit counts
+     * from it, and which it may change): a new cookie does not give it more tries, as it would a browser nobody is
+     * known on.
+     */
+    @Test
+    void aBrowserWithALoginIsCountedByItsLogin_whateverItsCookie() throws Exception {
+        HttpTestClient gm = new HttpTestClient(port);
+        assertThat(gm.post("/api/sessions", "{\"sessionName\":\"Known\",\"displayName\":\"GM\"}").statusCode())
+                .isEqualTo(200);
+        HttpTestClient stranger = new HttpTestClient(port);
+
+        for (int i = 0; i < 4; i++) {
+            stranger.forget("XSRF-TOKEN");
+            assertThat(join(stranger, "WRONG" + i).statusCode()).as("a stranger with a new cookie").isEqualTo(404);
+        }
+        for (int i = 0; i < 3; i++) {
+            gm.forget("XSRF-TOKEN");
+            assertThat(join(gm, "WRONG" + i).statusCode()).isEqualTo(404);
+        }
+        gm.forget("XSRF-TOKEN");
+        assertThat(join(gm, "WRONG9").statusCode()).as("the same login with a new cookie").isEqualTo(429);
+    }
 }

@@ -191,11 +191,17 @@ public class BoardMessageController {
         if (!drags.allow(actor.participantId(), move.id(), move.done())) {
             return;
         }
-        BoardEvent relayed = relay.get();
-        if (relayed != null) {
-            publisher.publish(move.sessionId(), relayed);
-        } else {
-            store.get().forEach(publisher.to(move.sessionId()));
+        try {
+            BoardEvent relayed = relay.get();
+            if (relayed != null) {
+                publisher.publish(move.sessionId(), relayed);
+            } else {
+                store.get().forEach(publisher.to(move.sessionId()));
+            }
+        } catch (RuntimeException refused) {
+            // Nothing of it went out (it may not even exist): its pace is not kept, as a made-up id would pile up
+            drags.forget(actor.participantId(), move.id());
+            throw refused;
         }
         unfinished.moved(actor.participantId(), move.id(), move.kind(), move.sessionId(), move.mapId(),
                 move.socketId(), move.done());
@@ -587,12 +593,13 @@ public class BoardMessageController {
 
     // ---- presence ----
 
-    /** A client's heartbeat. Keeps the sender counted as present; the first ping announces them as connected. */
+    /**
+     * A client's heartbeat. Keeps the sender counted as present; the first ping announces them as connected. It is
+     * from a login of the campaign: {@link InboundGuard} drops any command for another one.
+     */
     @MessageMapping("/session/{sessionId}/ping")
     public void ping(@DestinationVariable UUID sessionId, ParticipantPrincipal actor) {
-        if (actor.sessionId().equals(sessionId)) {
-            presence.ping(sessionId, actor.participantId());
-        }
+        presence.ping(sessionId, actor.participantId());
     }
 
     /**

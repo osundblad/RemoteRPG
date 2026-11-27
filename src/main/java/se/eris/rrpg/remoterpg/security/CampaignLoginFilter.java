@@ -28,7 +28,11 @@ import java.util.Optional;
  * <p>
  * A sign-in (Google, Discord or Telegram) kept in the HTTP session gets the roles its user has now (see
  * {@link UserAccess}), not the ones it was signed in with, and they are added to the participant's; a blocked user's
- * sign-in is dropped.
+ * sign-in is dropped. The sign-in as it is now is kept with the request, for {@link UserAccess#currentSignIn}.
+ * <p>
+ * Only the API ({@code /api/}, but for signing in: see {@link SignInPaths}) and the WebSocket's handshake
+ * ({@code /ws}) are authenticated so: the app's files need no login, and loading one need not read (and write back)
+ * the HTTP session nor ask the database who is signed in.
  */
 public class CampaignLoginFilter extends OncePerRequestFilter {
 
@@ -44,13 +48,18 @@ public class CampaignLoginFilter extends OncePerRequestFilter {
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         String path = request.getRequestURI().substring(request.getContextPath().length());
-        return path.startsWith("/api/auth/") || path.startsWith("/oauth2/") || path.startsWith("/login/");
+        boolean apiOrSocket = path.startsWith("/api/") || path.equals("/ws") || path.startsWith("/ws/");
+        return !apiOrSocket || SignInPaths.contains(path);
     }
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        Authentication signIn = currentSignIn(strategy.getContext().getAuthentication());
+        Authentication stored = strategy.getContext().getAuthentication();
+        Optional<UserAccess.SignedIn> signedIn = users.signedIn(stored);
+        UserAccess.keep(request, signedIn);
+        Authentication signIn = signedIn.map(now -> withRoles((OAuth2AuthenticationToken) stored, now.role()))
+                .orElse(null);
         ParticipantPrincipal principal = logins.selected(request).flatMap(this::current).orElse(null);
         SecurityContext context = strategy.createEmptyContext();
         if (principal != null) {
@@ -79,18 +88,8 @@ public class CampaignLoginFilter extends OncePerRequestFilter {
                         stored.asPlayer() && participant.getRole() == Role.GM));
     }
 
-    /**
-     * The sign-in with the roles its user has now, in place of those it was signed in with; null when there is
-     * none, or its user is blocked.
-     */
-    private Authentication currentSignIn(Authentication stored) {
-        if (!(stored instanceof OAuth2AuthenticationToken token)) {
-            return null;
-        }
-        Users.ServerRole role = users.roleOf(token).orElse(Users.ServerRole.BLOCKED);
-        if (role == Users.ServerRole.BLOCKED) {
-            return null;
-        }
+    /** The sign-in with the roles its user has now ({@code role}), in place of those it was signed in with. */
+    private static Authentication withRoles(OAuth2AuthenticationToken token, Users.ServerRole role) {
         List<GrantedAuthority> authorities = new ArrayList<>(token.getAuthorities().stream()
                 .filter(a -> !a.getAuthority().startsWith("ROLE_"))
                 .toList());

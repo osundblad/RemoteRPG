@@ -4,6 +4,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.task.VirtualThreadTaskExecutor;
 import org.springframework.messaging.handler.invocation.HandlerMethodArgumentResolver;
 import org.springframework.messaging.simp.annotation.support.SimpAnnotationMethodMessageHandler;
 import org.springframework.messaging.simp.config.ChannelRegistration;
@@ -71,10 +72,25 @@ class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
         registry.setPreservePublishOrder(true);
     }
 
+    /**
+     * The commands clients send are handled each on a virtual thread of its own: a command waits for its campaign's
+     * turn on the thread that handles it ({@link CampaignOrderInterceptor}), and with a pool of threads the commands
+     * waiting for one busy campaign (a long import, say, or many connections sending at once) could take every thread,
+     * so that no other campaign's commands were handled meanwhile. A waiting virtual thread holds none of the threads
+     * beneath. Each connection's commands are still handled one at a time, in the order sent (see
+     * {@link #registerStompEndpoints}).
+     */
     @Override
     public void configureClientInboundChannel(ChannelRegistration registration) {
+        registration.executor(inboundExecutor());
         // The guard first: a message it drops never waits for its campaign's turn
         registration.interceptors(inboundGuard, campaignOrder);
+    }
+
+    /** The executor of the commands clients send: a virtual thread for each (see above). */
+    @Bean
+    VirtualThreadTaskExecutor inboundExecutor() {
+        return new VirtualThreadTaskExecutor("ws-inbound-");
     }
 
     /** Gives the handlers the connection's campaign login as a parameter. */

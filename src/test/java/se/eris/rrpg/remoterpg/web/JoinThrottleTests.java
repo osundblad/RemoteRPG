@@ -7,13 +7,18 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.web.server.ResponseStatusException;
+import se.eris.rrpg.remoterpg.domain.Role;
+import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -22,7 +27,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** Wrong join codes are counted per browser, per address of its own, and for the whole server. */
+/**
+ * Wrong join codes are counted per browser, per address of its own, and for the whole server, whose limit does not hold
+ * up a browser someone is known on.
+ */
 class JoinThrottleTests {
 
     /** A clock the test moves by hand. */
@@ -240,5 +248,73 @@ class JoinThrottleTests {
         clock.now = clock.now.plus(Duration.ofMinutes(11));
         throttle.sweep();
         assertThat(throttle.clients()).isZero();
+    }
+
+    /**
+     * A browser someone is known on (signed in, or with a campaign login; here the header names who) is not held up by
+     * the server's limit, and is counted by who it is known as rather than by its cookie.
+     */
+    @Nested
+    class ABrowserSomeoneIsKnownOn {
+
+        private final JoinThrottle throttle = new JoinThrottle(3, 5, Set.of(SHARED), Duration.ofMinutes(10), clock,
+                request -> request.getHeader("Known-As") == null ? List.of() : List.of(request.getHeader("Known-As")));
+
+        private static MockHttpServletRequest from(String browser, String knownAs) {
+            MockHttpServletRequest request = new MockHttpServletRequest();
+            request.setRemoteAddr(SHARED);
+            request.setCookies(new Cookie(JoinThrottle.BROWSER_COOKIE, browser));
+            if (knownAs != null) {
+                request.addHeader("Known-As", knownAs);
+            }
+            return request;
+        }
+
+        private void wrongCode(MockHttpServletRequest request) {
+            assertThatThrownBy(() -> throttle.guard(request, () -> {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No session with that join code");
+            })).isInstanceOfSatisfying(ResponseStatusException.class,
+                    e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
+        }
+
+        @Test
+        void joinsThoughTheServersLimitIsUsedUp() {
+            for (int i = 0; i < 5; i++) {
+                wrongCode(from("guesser-" + i, null));
+            }
+
+            assertTooMany(() -> throttle.guard(from("stranger", null), () -> "joined"));
+            assertThat(throttle.guard(from("player", "p:1"), () -> "joined")).isEqualTo("joined");
+        }
+
+        @Test
+        void isCountedAsWhoItIsKnownAs_whateverItsCookie() {
+            for (int i = 0; i < 3; i++) {
+                wrongCode(from("cookie-" + i, "p:1"));
+            }
+
+            assertTooMany(() -> throttle.guard(from("cookie-new", "p:1"), () -> "joined"));
+            assertThat(throttle.guard(from("cookie-new", "p:2"), () -> "joined")).isEqualTo("joined");
+        }
+
+        @Test
+        void itsWrongCodesCountTowardsTheServersLimitForTheOthers() {
+            for (int i = 0; i < 5; i++) {
+                wrongCode(from("cookie", "p:" + i));
+            }
+
+            assertTooMany(() -> throttle.guard(from("stranger", null), () -> "joined"));
+        }
+
+        @Test
+        void isKnownAsItsUserAndEachOfItsLogins() {
+            UUID user = UUID.randomUUID();
+            ParticipantPrincipal gm = new ParticipantPrincipal(UUID.randomUUID(), UUID.randomUUID(), Role.GM);
+            ParticipantPrincipal player = new ParticipantPrincipal(UUID.randomUUID(), UUID.randomUUID(), Role.PLAYER);
+
+            assertThat(JoinThrottle.knownAs(Optional.of(user), List.of(gm, player)))
+                    .containsExactly("u:" + user, "p:" + gm.participantId(), "p:" + player.participantId());
+            assertThat(JoinThrottle.knownAs(Optional.empty(), List.of())).isEmpty();
+        }
     }
 }

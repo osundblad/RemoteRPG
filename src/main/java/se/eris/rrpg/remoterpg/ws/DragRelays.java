@@ -42,6 +42,14 @@ public class DragRelays {
         return relayed.allow(key);
     }
 
+    /**
+     * Forgets the participant's drag of the item: a move of it that was let through was then refused (the item is not
+     * there, say), so nothing of it went out to pace.
+     */
+    public void forget(UUID participantId, UUID itemId) {
+        relayed.forget(new Key(participantId, itemId));
+    }
+
     /** Forgets drags that stopped without a final position (e.g. a closed tab). */
     @Scheduled(fixedRate = FORGET_AFTER_MS)
     public void sweep() {

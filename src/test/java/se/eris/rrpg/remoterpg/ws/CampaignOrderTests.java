@@ -5,6 +5,7 @@ import jakarta.servlet.ReadListener;
 import jakarta.servlet.ServletInputStream;
 import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
@@ -12,6 +13,7 @@ import org.springframework.messaging.support.MessageBuilder;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.util.unit.DataSize;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 import se.eris.rrpg.remoterpg.store.CampaignOrder;
 import se.eris.rrpg.remoterpg.web.CampaignOrderFilter;
 import se.eris.rrpg.remoterpg.web.UploadTurnInterceptor;
@@ -406,7 +408,8 @@ class CampaignOrderTests {
      */
     @Test
     void aBodyPastTheLimitIsRefusedBeforeTheTurn() throws Exception {
-        RequestBodyLimit limit = new RequestBodyLimit(DataSize.ofBytes(16));
+        RequestBodyLimit limit = new RequestBodyLimit(DataSize.ofBytes(16),
+                new StaticListableBeanFactory().getBeanProvider(RequestMappingHandlerMapping.class));
         CampaignOrderFilter filter = new CampaignOrderFilter(order);
         MockHttpServletRequest unsized = change(new byte[100], new CountDownLatch(1));
         MockHttpServletRequest chunked = new MockHttpServletRequest("PUT", unsized.getRequestURI()) {

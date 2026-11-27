@@ -18,7 +18,6 @@ import java.io.InputStreamReader;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
-import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -35,8 +34,6 @@ import java.util.UUID;
 @Component
 public class CampaignOrderFilter extends OncePerRequestFilter {
 
-    private static final Set<String> READING = Set.of("GET", "HEAD", "OPTIONS");
-
     private final CampaignOrder order;
 
     public CampaignOrderFilter(CampaignOrder order) {
@@ -46,8 +43,8 @@ public class CampaignOrderFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        UUID campaign = READING.contains(request.getMethod()) || Multipart.is(request) ? null
-                : CampaignOrder.campaignOf(request.getRequestURI());
+        UUID campaign = TurnTaking.of(request) == TurnTaking.ONCE_THE_BODY_IS_READ
+                ? CampaignOrder.campaignOf(request.getRequestURI()) : null;
         if (campaign == null) {
             chain.doFilter(request, response);
             return;

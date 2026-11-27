@@ -98,14 +98,39 @@ public class CampaignMembers {
                 .orElseThrow(() -> Errors.notFound("No session with that join code"));
     }
 
+    /** Joins as {@link #join(JoinSessionRequest, UUID, Consumer)} does, telling nobody. */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public JoinResult join(JoinSessionRequest request, UUID userId) {
+        return join(request, userId, _ -> {
+        });
+    }
+
     /**
      * Joins the campaign with its join code. A signed-in {@code userId} who is in it already gets their participant
      * back, rejoin key or not; a rejoin key of a guest links that guest to them; otherwise they join as a new player
      * of theirs. Without a user (a guest), the rejoin key gives the participant back, or a new player joins. A rejoin
      * key of someone with another account is refused: they come back by signing in, and nobody else may be them.
+     * <p>
+     * In a transaction of its own, in the campaign's turn, which it holds until {@code joined} has been given what the
+     * join made (to tell the campaign about it): the campaign's events go out in the order of its changes. So it runs
+     * in no transaction of its own, which would only hold a connection meanwhile.
      */
-    public JoinResult join(JoinSessionRequest request, UUID userId) {
-        GameSession session = byJoinCode(request.joinCode())
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public JoinResult join(JoinSessionRequest request, UUID userId, Consumer<JoinResult> joined) {
+        UUID campaign = byJoinCode(request.joinCode()).map(GameSession::getId)
+                .orElseThrow(() -> Errors.notFound("No session with that join code"));
+        List<JoinResult> made = new ArrayList<>(1);
+        state.inCampaignTurn(campaign, () -> joinNow(request, userId, campaign), result -> {
+            joined.accept(result);
+            made.add(result);
+        });
+        return made.getFirst();
+    }
+
+    /** The join of {@link #join(JoinSessionRequest, UUID, Consumer)}, in the turn of the campaign the code was for. */
+    private JoinResult joinNow(JoinSessionRequest request, UUID userId, UUID campaign) {
+        // The code as it is now, in the turn: the game master may have made a new one meanwhile
+        GameSession session = byJoinCode(request.joinCode()).filter(found -> found.getId().equals(campaign))
                 .orElseThrow(() -> Errors.notFound("No session with that join code"));
         String name = nameFor(userId, request.displayName());
         Optional<Participant> own = userId == null

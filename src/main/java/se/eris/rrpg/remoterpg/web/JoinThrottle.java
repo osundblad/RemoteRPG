@@ -9,6 +9,9 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.util.WebUtils;
+import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.security.SessionLogin;
+import se.eris.rrpg.remoterpg.security.UserAccess;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -18,8 +21,11 @@ import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
@@ -37,6 +43,12 @@ import java.util.stream.Collectors;
  * A browser is told apart by a value it sends with every join, its CSRF cookie: it costs the server nothing to keep,
  * and a guesser who changes it still meets the other two limits. Joining with a right code is never counted, so a
  * table of players behind one address is not held up.
+ * <p>
+ * The server's limit does not hold up a browser that someone is known on: one signed in, or whose HTTP session has a
+ * campaign login. Otherwise anybody could stop every join for a while, with wrong codes from browsers of their own
+ * (behind Docker every browser comes from one shared address, and the cookie is the browser's to choose). Such a
+ * browser is counted, instead of by its cookie, by who it is known as: its user and each of its campaign logins, which
+ * cannot be had anew as a cookie can. Its wrong codes still count towards the server's limit for the others.
  */
 @Component
 public class JoinThrottle {
@@ -49,20 +61,32 @@ public class JoinThrottle {
     private final Set<String> sharedAddresses;
     private final Duration window;
     private final Clock clock;
-    /** The recent wrong codes per browser and per address ("b:" and "a:" before the key), oldest first. */
+    /**
+     * The recent wrong codes per browser, per address, per user and per campaign login ("b:", "a:", "u:" and "p:"
+     * before the key), oldest first.
+     */
     private final Map<String, Deque<Instant>> failures = new ConcurrentHashMap<>();
     /** The recent wrong codes of the whole server. */
     private final Deque<Instant> total = new ArrayDeque<>();
+    /** Who a request's browser is known as (see {@link #knownAs}); empty for nobody. */
+    private final Function<HttpServletRequest, List<String>> known;
 
     @Autowired
     public JoinThrottle(@Value("${rrpg.join.max-failures:10}") int maxFailures,
                         @Value("${rrpg.join.max-failures-total:300}") int maxFailuresTotal,
                         @Value("${rrpg.join.shared-addresses:}") Set<String> sharedAddresses,
-                        @Value("${rrpg.join.window:10m}") Duration window) {
-        this(maxFailures, maxFailuresTotal, sharedAddresses, window, Clock.systemUTC());
+                        @Value("${rrpg.join.window:10m}") Duration window, SessionLogin logins, UserAccess users) {
+        this(maxFailures, maxFailuresTotal, sharedAddresses, window, Clock.systemUTC(),
+                request -> knownAs(users.currentUserId(request), logins.all(request)));
     }
 
     JoinThrottle(int maxFailures, int maxFailuresTotal, Set<String> sharedAddresses, Duration window, Clock clock) {
+        this(maxFailures, maxFailuresTotal, sharedAddresses, window, clock, _ -> List.of());
+    }
+
+    JoinThrottle(int maxFailures, int maxFailuresTotal, Set<String> sharedAddresses, Duration window, Clock clock,
+                 Function<HttpServletRequest, List<String>> known) {
+        this.known = known;
         this.maxFailures = maxFailures;
         this.maxFailuresTotal = maxFailuresTotal;
         this.sharedAddresses = sharedAddresses.stream().map(String::strip).filter(a -> !a.isEmpty())
@@ -78,38 +102,56 @@ public class JoinThrottle {
      * the check before any of them is counted.
      */
     public Attempt attempt(String browser, String address) {
+        return attempt(browser == null || browser.isBlank() ? List.of() : List.of("b:" + browser), address, true);
+    }
+
+    /**
+     * Starts a join attempt from a browser told apart by the keys (none when there is nothing to tell it by) at the
+     * address, as {@link #attempt(String, String)} does; the server's limit holds it up only when {@code limited}
+     * (it is no browser someone is known on), though it counts towards that limit either way.
+     */
+    Attempt attempt(List<String> keys, String address, boolean limited) {
         synchronized (total) {
             Instant now = clock.instant();
             forgetOld(total, now);
-            if (total.size() >= maxFailuresTotal) {
+            if (limited && total.size() >= maxFailuresTotal) {
                 throw tooMany("Too many wrong join codes have been tried lately; try again in a few minutes");
             }
             List<Deque<Instant>> counted = new ArrayList<>();
-            counted.add(total);
-            if (browser != null && !browser.isBlank()) {
-                counted.add(failures.computeIfAbsent("b:" + browser, _ -> new ArrayDeque<>()));
-            }
+            keys.forEach(key -> counted.add(failures.computeIfAbsent(key, _ -> new ArrayDeque<>())));
             if (address != null && !sharedAddresses.contains(address)) {
                 counted.add(failures.computeIfAbsent("a:" + address, _ -> new ArrayDeque<>()));
             }
-            for (Deque<Instant> recent : counted.subList(1, counted.size())) {
+            for (Deque<Instant> recent : counted) {
                 forgetOld(recent, now);
                 if (recent.size() >= maxFailures) {
                     throw tooMany("Too many wrong join codes; try again in a few minutes");
                 }
             }
+            counted.add(total);
             counted.forEach(recent -> recent.addLast(now));
             return new Attempt(counted, now);
         }
     }
 
+    /** The keys a browser someone is known on is counted by: its user's id, and each campaign login's participant. */
+    static List<String> knownAs(Optional<UUID> user, List<ParticipantPrincipal> logins) {
+        List<String> keys = new ArrayList<>();
+        user.ifPresent(id -> keys.add("u:" + id));
+        logins.forEach(login -> keys.add("p:" + login.participantId()));
+        return keys;
+    }
+
     /**
      * Does what is asked with a join code as one attempt from the request's browser and address: only a wrong code (a
      * 404) counts, not a right one nor a request that failed for another reason. Refuses with 429 as {@link #attempt}
-     * does, without doing it.
+     * does, without doing it; a browser someone is known on is counted as who it is known as, and the server's limit
+     * does not hold it up (see the class comment).
      */
     public <T> T guard(HttpServletRequest request, Supplier<T> withCode) {
-        Attempt attempt = attempt(browserOf(request), request.getRemoteAddr());
+        List<String> knownAs = known.apply(request);
+        Attempt attempt = knownAs.isEmpty() ? attempt(browserOf(request), request.getRemoteAddr())
+                : attempt(knownAs, request.getRemoteAddr(), false);
         boolean wrongCode = false;
         try {
             return withCode.get();

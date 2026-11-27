@@ -78,15 +78,16 @@ public class SessionController {
 
     /**
      * Joins a session as a player using the GM's join code. Wrong codes are counted, against guessing (see
-     * {@link JoinThrottle}).
+     * {@link JoinThrottle}). The campaign is told in its turn, as the join is made (this path names no campaign, so
+     * the request takes no turn of its own).
      */
     @PostMapping("/sessions/join")
     public SessionInfo join(@Valid @RequestBody JoinSessionRequest request, HttpServletRequest httpRequest) {
-        CampaignMembers.JoinResult result = joinThrottle.guard(httpRequest,
-                () -> members.join(request, users.currentUserId(httpRequest).orElse(null)));
-        SessionInfo info = result.info();
+        UUID userId = users.currentUserId(httpRequest).orElse(null);
+        SessionInfo info = joinThrottle.guard(httpRequest, () -> members.join(request, userId, joined ->
+                publisher.publish(joined.info().sessionId(), BoardEvent.participantJoined(joined.participant()))))
+                .info();
         logIn(info, httpRequest);
-        publisher.publish(info.sessionId(), BoardEvent.participantJoined(result.participant()));
         return info;
     }
 
@@ -172,8 +173,10 @@ public class SessionController {
     /**
      * The link secret for a participant, with the join code, so a rejoin link can be built. A participant may ask for
      * their own; the game master may ask for any participant's (to hand a player a link that restores their identity).
+     * A POST, as the key is made anew and the one before stops working: a GET could be made by a link on another site
+     * (the browser sends its cookies with a link followed), voiding someone's rejoin link.
      */
-    @GetMapping("/sessions/{sessionId}/participants/{participantId}/rejoin-key")
+    @PostMapping("/sessions/{sessionId}/participants/{participantId}/rejoin-key")
     public RejoinKeyResponse rejoinKey(@PathVariable UUID sessionId, @PathVariable UUID participantId,
                                        ParticipantPrincipal actor) {
         return members.rejoinKeyOf(actor, sessionId, participantId);

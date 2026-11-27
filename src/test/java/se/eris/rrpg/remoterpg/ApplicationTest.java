@@ -12,8 +12,9 @@ import java.lang.annotation.Target;
 
 /**
  * A test of the whole application in the Spring context most test classes share, and so with the one database it
- * starts (see {@link TestcontainersConfiguration}): with {@link FogChangeRecorder}, {@link CountedSql} and MockMvc,
- * so that the tests that use them need no context of their own. Spring starts a context, and a Postgres container,
+ * starts (see {@link TestcontainersConfiguration}): with {@link FogChangeRecorder}, {@link CountedSql} and MockMvc
+ * (its dispatcher servlet as the server's, see {@link MockMvcAsServed}), so that the tests that use them need no
+ * context of their own. Spring starts a context, and a Postgres container,
  * for every other configuration (other properties, beans or web environment), so a test class keeps to this one
  * unless what it tests cannot be had otherwise.
  * <p>
@@ -24,7 +25,7 @@ import java.lang.annotation.Target;
 @Retention(RetentionPolicy.RUNTIME)
 @Documented
 @SpringBootTest
-@Import({TestcontainersConfiguration.class, FogChangeRecorder.class, CountedSql.class})
+@Import({TestcontainersConfiguration.class, FogChangeRecorder.class, CountedSql.class, MockMvcAsServed.class})
 @AutoConfigureMockMvc
 public @interface ApplicationTest {
 }

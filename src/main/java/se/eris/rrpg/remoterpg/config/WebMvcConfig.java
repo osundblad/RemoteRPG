@@ -1,9 +1,14 @@
 package se.eris.rrpg.remoterpg.config;
 
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.method.support.HandlerMethodArgumentResolver;
+import org.springframework.web.servlet.DispatcherServlet;
+import org.springframework.web.servlet.FlashMap;
+import org.springframework.web.servlet.FlashMapManager;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerAdapter;
@@ -43,6 +48,36 @@ class WebMvcConfig implements WebMvcConfigurer {
     public void addArgumentResolvers(List<HandlerMethodArgumentResolver> resolvers) {
         resolvers.add(new HttpLoginResolver());
         resolvers.add(generatorUsers);
+    }
+
+    /**
+     * Keeps no flash attributes, which are for a page redirected to after a form is posted: the app has none. Spring's
+     * own manager looks for them in the HTTP session on every request, which reads the session from the database for
+     * each of the app's files too (and writes it back).
+     */
+    @Bean
+    static BeanPostProcessor noFlashAttributes() {
+        return new BeanPostProcessor() {
+            @Override
+            public Object postProcessAfterInitialization(Object bean, String name) {
+                return bean instanceof FlashMapManager && name.equals(DispatcherServlet.FLASH_MAP_MANAGER_BEAN_NAME)
+                        ? new NoFlashMaps() : bean;
+            }
+        };
+    }
+
+    /** A flash map manager that keeps none and finds none. */
+    private static final class NoFlashMaps implements FlashMapManager {
+
+        @Override
+        public FlashMap retrieveAndUpdate(HttpServletRequest request, HttpServletResponse response) {
+            return null;
+        }
+
+        @Override
+        public void saveOutputFlashMap(FlashMap flashMap, HttpServletRequest request, HttpServletResponse response) {
+            // nothing is kept
+        }
     }
 
     /** Puts {@link HttpLoginResolver} before Spring's own resolver of principals (see {@link ArgumentResolvers}). */

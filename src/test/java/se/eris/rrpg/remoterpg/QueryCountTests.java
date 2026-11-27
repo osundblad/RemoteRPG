@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg;
 
+import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -9,7 +10,12 @@ import org.springframework.security.core.context.SecurityContextImpl;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
 import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
+import org.springframework.session.Session;
+import org.springframework.session.SessionRepository;
 import org.springframework.session.jdbc.JdbcIndexedSessionRepository;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.transaction.support.TransactionTemplate;
 import se.eris.rrpg.remoterpg.domain.AppUser;
 import se.eris.rrpg.remoterpg.domain.Token;
@@ -34,6 +40,8 @@ import se.eris.rrpg.remoterpg.service.Users;
 import se.eris.rrpg.remoterpg.store.CampaignLoader;
 import se.eris.rrpg.remoterpg.store.Kinds;
 
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -79,6 +87,8 @@ class QueryCountTests {
     GeneratorOwner owners;
     @Autowired
     CampaignMembers members;
+    @Autowired
+    MockMvc mvc;
 
     UUID sessionId;
     UUID mapId;
@@ -210,5 +220,38 @@ class QueryCountTests {
         sql.clear();
         assertThat(access.currentSignIn(request).orElseThrow().role()).isEqualTo(Users.ServerRole.USER);
         assertThat(sql.statements()).hasSize(2);
+    }
+
+    /**
+     * A request for one of the app's files reads nothing: not the HTTP session, nor who is signed in on the browser. A
+     * request to the API reads the sign-in once, though both the filter that authenticates it and its handler ask.
+     */
+    @Test
+    void theAppsFilesReadNothing_andTheApiReadsTheSignInOnce() throws Exception {
+        String subject = UUID.randomUUID().toString();
+        String email = "files-" + subject + "@example.com";
+        users.signedIn(Users.Account.google(subject, email, true, "Files"), null);
+        DefaultOAuth2User google = new DefaultOAuth2User(List.of(),
+                Map.of("sub", subject, "email", email, "email_verified", true, "name", "Files"), "sub");
+        String sessionId = saved(httpSessions, HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY,
+                new SecurityContextImpl(new OAuth2AuthenticationToken(google, List.of(), "google")));
+        Cookie browser = new Cookie("SESSION",
+                Base64.getEncoder().encodeToString(sessionId.getBytes(StandardCharsets.UTF_8)));
+        sql.clear();
+
+        mvc.perform(MockMvcRequestBuilders.get("/assets/app.js").cookie(browser)).andReturn();
+        assertThat(sql.statements()).isEmpty();
+
+        MvcResult logins = mvc.perform(MockMvcRequestBuilders.get("/api/me/logins").cookie(browser)).andReturn();
+        assertThat(logins.getResponse().getStatus()).isEqualTo(200);
+        assertThat(sql.statements()).filteredOn(statement -> statement.contains("user_identity")).hasSize(1);
+    }
+
+    /** The id of a new HTTP session saved with the attribute. */
+    private static <S extends Session> String saved(SessionRepository<S> repository, String name, Object value) {
+        S session = repository.createSession();
+        session.setAttribute(name, value);
+        repository.save(session);
+        return session.getId();
     }
 }

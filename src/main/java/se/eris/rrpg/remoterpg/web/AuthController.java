@@ -8,6 +8,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
+import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -24,6 +25,7 @@ import se.eris.rrpg.remoterpg.dto.TelegramSignIn;
 import se.eris.rrpg.remoterpg.dto.TelegramStart;
 import se.eris.rrpg.remoterpg.security.SessionLogin;
 import se.eris.rrpg.remoterpg.security.SignInLinking;
+import se.eris.rrpg.remoterpg.security.SignIns;
 import se.eris.rrpg.remoterpg.security.TelegramLogin;
 import se.eris.rrpg.remoterpg.security.UserAccess;
 import se.eris.rrpg.remoterpg.service.Users;
@@ -45,7 +47,7 @@ public class AuthController {
 
     private final RrpgAuthProperties auth;
     private final UserAccess access;
-    private final Users users;
+    private final SignIns signIns;
     private final TelegramLogin telegram;
     private final SignInLinking linking;
     private final SessionLogin logins;
@@ -53,13 +55,13 @@ public class AuthController {
     private final boolean discord;
     private final SecurityContextRepository contexts = new HttpSessionSecurityContextRepository();
 
-    public AuthController(RrpgAuthProperties auth, UserAccess access, Users users, TelegramLogin telegram,
+    public AuthController(RrpgAuthProperties auth, UserAccess access, SignIns signIns, TelegramLogin telegram,
                           SignInLinking linking, SessionLogin logins, ParticipantSockets sockets,
                           @Value("${spring.security.oauth2.client.registration.discord.client-id:}")
                           String discordClientId) {
         this.auth = auth;
         this.access = access;
-        this.users = users;
+        this.signIns = signIns;
         this.telegram = telegram;
         this.linking = linking;
         this.logins = logins;
@@ -123,14 +125,13 @@ public class AuthController {
         } catch (IllegalArgumentException e) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, e.getMessage());
         }
-        Users.Account account = UserAccess.accountOf(token).orElseThrow();
-        Users.ServerRole role = users.signedIn(account, linking.target(request).orElse(null));
-        if (role == Users.ServerRole.BLOCKED) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "This account is blocked");
+        try {
+            signIns.record(SignInProvider.TELEGRAM, token.getPrincipal(), request);
+        } catch (OAuth2AuthenticationException blocked) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, blocked.getMessage());
         }
-        if (request.getSession(false) != null) {
-            request.changeSessionId(); // prevent session fixation, as Spring Security does for its own logins
-        }
+        // Against session fixation, as for Google's and Discord's sign-ins (see SecurityConfig)
+        SessionLogin.renewIdOnFirstLogin(request);
         SecurityContext context = SecurityContextHolder.createEmptyContext();
         context.setAuthentication(token);
         contexts.saveContext(context, request, response);

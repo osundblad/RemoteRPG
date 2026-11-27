@@ -1,7 +1,10 @@
 package se.eris.rrpg.remoterpg.security;
 
+import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.core.Authentication;
@@ -16,6 +19,7 @@ import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.service.Users;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -24,6 +28,8 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /** The roles a request gets from the Google sign-in are the user's roles now, not those it was signed in with. */
@@ -32,8 +38,8 @@ class CampaignLoginFilterTests {
     private final SessionLogin logins = mock(SessionLogin.class);
     private final ParticipantRepository participants = mock(ParticipantRepository.class);
     private final Users users = mock(Users.class);
-    private final CampaignLoginFilter filter = new CampaignLoginFilter(logins,
-            new UserAccess(users, participants));
+    private final UserAccess access = new UserAccess(users, participants);
+    private final CampaignLoginFilter filter = new CampaignLoginFilter(logins, access);
 
     @AfterEach
     void clear() {
@@ -55,7 +61,7 @@ class CampaignLoginFilterTests {
 
     /** As above, with the participant's role in the campaign now ({@code dbRole}). */
     private Authentication filtered(Users.ServerRole role, ParticipantPrincipal login, Role dbRole) throws Exception {
-        when(users.roleOf(any())).thenReturn(role);
+        when(users.signInOf(any())).thenReturn(new Users.SignIn(null, role));
         when(logins.selected(any())).thenReturn(Optional.ofNullable(login));
         if (login != null) {
             Participant participant = new Participant(login.sessionId(), "Someone", dbRole);
@@ -133,7 +139,7 @@ class CampaignLoginFilterTests {
         Participant participant = new Participant(login.sessionId(), "Blocked", Role.PLAYER);
         participant.setId(login.participantId());
         participant.setUserId(userId);
-        when(users.roleOf(any())).thenReturn(Users.ServerRole.USER);
+        when(users.signInOf(any())).thenReturn(new Users.SignIn(null, Users.ServerRole.USER));
         when(logins.selected(any())).thenReturn(Optional.of(login));
         when(participants.findById(login.participantId())).thenReturn(Optional.of(participant));
         when(users.isBlocked(userId)).thenReturn(true);
@@ -148,7 +154,7 @@ class CampaignLoginFilterTests {
     @Test
     void aRemovedParticipantsLoginAuthenticatesNothing() throws Exception {
         ParticipantPrincipal gone = new ParticipantPrincipal(UUID.randomUUID(), UUID.randomUUID(), Role.PLAYER);
-        when(users.roleOf(any())).thenReturn(Users.ServerRole.USER);
+        when(users.signInOf(any())).thenReturn(new Users.SignIn(null, Users.ServerRole.USER));
         when(logins.selected(any())).thenReturn(Optional.of(gone));
         when(participants.findById(gone.participantId())).thenReturn(Optional.empty());
         SecurityContextHolder.clearContext();
@@ -167,5 +173,38 @@ class CampaignLoginFilterTests {
 
         assertThat(authentication.getPrincipal()).isEqualTo(gm);
         assertThat(roles(authentication)).containsExactly("ROLE_GM", "ROLE_GM_ALLOWED", "ROLE_ADMIN");
+    }
+
+    /** The app's files and signing in are not authenticated as a campaign login; the API and the WebSocket are. */
+    @ParameterizedTest
+    @CsvSource({"/api/me, true", "/api/sessions/x/board, true", "/ws, true", "/ws/info, true",
+            "/, false", "/index.html, false", "/assets/main.js, false", "/wsx, false", "/apis, false",
+            "/api/auth/status, false", "/oauth2/authorization/google, false", "/login/oauth2/code/google, false"})
+    void onlyTheApiAndTheWebSocketAreFiltered(String path, boolean filtered) throws Exception {
+        when(users.signInOf(any())).thenReturn(new Users.SignIn(null, Users.ServerRole.USER));
+        when(logins.selected(any())).thenReturn(Optional.empty());
+        SecurityContextHolder.setContext(new SecurityContextImpl(google()));
+
+        filter.doFilter(new MockHttpServletRequest("GET", path), new MockHttpServletResponse(), (_, _) -> {
+        });
+
+        verify(logins, times(filtered ? 1 : 0)).selected(any());
+        verify(users, times(filtered ? 1 : 0)).signInOf(any());
+    }
+
+    /** The sign-in as the filter read it is the request's: asking for it again does not read it again. */
+    @Test
+    void theSignInIsReadOnceForARequest() throws Exception {
+        when(users.signInOf(any())).thenReturn(new Users.SignIn(null, Users.ServerRole.USER));
+        when(logins.selected(any())).thenReturn(Optional.empty());
+        SecurityContextHolder.setContext(new SecurityContextImpl(google()));
+        List<Optional<UserAccess.SignedIn>> seen = new ArrayList<>();
+
+        filter.doFilter(new MockHttpServletRequest("GET", "/api/me"), new MockHttpServletResponse(),
+                (request, _) -> seen.add(access.currentSignIn((HttpServletRequest) request)));
+
+        assertThat(seen).singleElement().satisfies(signedIn ->
+                assertThat(signedIn.orElseThrow().role()).isEqualTo(Users.ServerRole.USER));
+        verify(users, times(1)).signInOf(any());
     }
 }

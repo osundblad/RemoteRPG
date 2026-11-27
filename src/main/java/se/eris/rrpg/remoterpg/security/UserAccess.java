@@ -36,6 +36,9 @@ public class UserAccess {
     public record SignedIn(Users.Account account, AppUser user, Users.ServerRole role) {
     }
 
+    /** The request attribute that keeps the request's sign-in as it is now (see {@link #keep}). */
+    private static final String SIGNED_IN = UserAccess.class.getName() + ".signedIn";
+
     private final Users users;
     private final ParticipantRepository participants;
 
@@ -105,15 +108,36 @@ public class UserAccess {
 
     /**
      * The sign-in on this browser with its user and role, read once for a request that needs more than one of them;
-     * empty for none, or a blocked user.
+     * empty for none, or a blocked user. Read once for a request at all when {@link CampaignLoginFilter} read it
+     * already (see {@link #keep}).
      */
+    @SuppressWarnings("unchecked")
     public Optional<SignedIn> currentSignIn(HttpServletRequest request) {
-        return signIn(request).flatMap(UserAccess::accountOf)
+        if (request.getAttribute(SIGNED_IN) instanceof Optional<?> kept) {
+            return (Optional<SignedIn>) kept;
+        }
+        return signedIn(signIn(request).orElse(null));
+    }
+
+    /**
+     * The sign-in (as kept with a request: see {@link #accountOf(Authentication)}) with its user and role as they are
+     * now; empty for none, or a blocked user.
+     */
+    public Optional<SignedIn> signedIn(Authentication signIn) {
+        return accountOf(signIn)
                 .map(account -> {
                     Users.SignIn now = users.signInOf(account);
                     return new SignedIn(account, now.user(), now.role());
                 })
                 .filter(signedIn -> signedIn.role() != Users.ServerRole.BLOCKED);
+    }
+
+    /**
+     * Keeps the request's sign-in as {@link CampaignLoginFilter} read it at the start of the request, so that
+     * {@link #currentSignIn} does not read it again.
+     */
+    static void keep(HttpServletRequest request, Optional<SignedIn> signedIn) {
+        request.setAttribute(SIGNED_IN, signedIn);
     }
 
     /** The user signed in on this browser; empty for none, or a blocked one. */
@@ -133,11 +157,6 @@ public class UserAccess {
     public Optional<Participant> activeParticipant(UUID participantId) {
         return participants.findById(participantId)
                 .filter(participant -> participant.getUserId() == null || !users.isBlocked(participant.getUserId()));
-    }
-
-    /** The sign-in's role now; empty when it is no sign-in of a user. */
-    public Optional<Users.ServerRole> roleOf(Authentication authentication) {
-        return accountOf(authentication).map(users::roleOf);
     }
 
     /** The authorities of a role: the host role for approved users, and the admin roles above. */

@@ -4,6 +4,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.WebSocketHandler;
+import org.springframework.web.socket.WebSocketMessage;
 import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.handler.WebSocketHandlerDecorator;
 import org.springframework.web.socket.handler.WebSocketHandlerDecoratorFactory;
@@ -21,7 +22,8 @@ import java.util.concurrent.ConcurrentMap;
  * changes: removed from the campaign, the campaign deleted, or their user blocked ({@link #REMOVED}), where their
  * subscriptions end with the connection and a new one is refused because their login no longer authenticates (see
  * {@link se.eris.rrpg.remoterpg.security.CampaignLoginFilter}); their role changed, the tab logged out or the browser
- * signed out ({@link #ROLE_CHANGED}), where the app asks who it is now and connects again.
+ * signed out ({@link #ROLE_CHANGED}), where the app asks who it is now and connects again. A participant has at most
+ * {@value #MAX_CONNECTIONS} open at once; one more is refused ({@link #TOO_MANY}).
  */
 @Slf4j
 @Component
@@ -31,6 +33,20 @@ public class ParticipantSockets implements WebSocketHandlerDecoratorFactory {
     static final CloseStatus REMOVED = CloseStatus.POLICY_VIOLATION.withReason("Removed from the game");
     /** Sent when a participant's role changed: the app asks who it is again and reconnects in the new role. */
     public static final CloseStatus ROLE_CHANGED = new CloseStatus(4001, "Your role changed");
+    /**
+     * The most connections a participant may have open at once. A tab of the app has one, so this is more tabs than
+     * anybody plays in, and a login cannot be used to open connections without end (each holds memory and a
+     * subscription of the broker, and its commands a thread while they wait for their campaign's turn).
+     */
+    static final int MAX_CONNECTIONS = 8;
+    /**
+     * Sent to a connection opened past {@link #MAX_CONNECTIONS}, which is refused rather than one of those open being
+     * closed: closing the oldest would make tabs past the limit take turns closing each other as each reconnects. The
+     * app tries again later, as it does after any other close.
+     */
+    static final CloseStatus TOO_MANY = new CloseStatus(4002, "Too many connections");
+    /** The attribute that marks a connection refused, whose frames and closing are not handed on. */
+    private static final String REFUSED_ATTRIBUTE = ParticipantSockets.class.getName() + ".refused";
 
     private final ConcurrentMap<UUID, Set<WebSocketSession>> open = new ConcurrentHashMap<>();
     private final ConnectionCheck check;
@@ -45,14 +61,27 @@ public class ParticipantSockets implements WebSocketHandlerDecoratorFactory {
             @Override
             public void afterConnectionEstablished(WebSocketSession session) throws Exception {
                 UUID participantId = participantOf(session);
-                if (participantId != null) {
-                    open.computeIfAbsent(participantId, _ -> ConcurrentHashMap.newKeySet()).add(session);
+                if (participantId != null && !opened(participantId, session)) {
+                    // Never handed on: none of its frames is handled, and its closing is not either
+                    session.getAttributes().put(REFUSED_ATTRIBUTE, Boolean.TRUE);
+                    session.close(TOO_MANY);
+                    return;
                 }
                 super.afterConnectionEstablished(session);
             }
 
             @Override
+            public void handleMessage(WebSocketSession session, WebSocketMessage<?> message) throws Exception {
+                if (!refused(session)) {
+                    super.handleMessage(session, message);
+                }
+            }
+
+            @Override
             public void afterConnectionClosed(WebSocketSession session, CloseStatus status) throws Exception {
+                if (refused(session)) {
+                    return;
+                }
                 UUID participantId = participantOf(session);
                 if (participantId != null) {
                     open.computeIfPresent(participantId, (_, sessions) -> {
@@ -63,6 +92,26 @@ public class ParticipantSockets implements WebSocketHandlerDecoratorFactory {
                 super.afterConnectionClosed(session, status);
             }
         };
+    }
+
+    /**
+     * Counts the connection in as the participant's, unless they have {@value #MAX_CONNECTIONS} open already; false
+     * then. In the map's own atomic step for the participant, so connections opened at once are not all let in.
+     */
+    private boolean opened(UUID participantId, WebSocketSession session) {
+        boolean[] added = {false};
+        open.compute(participantId, (_, sessions) -> {
+            Set<WebSocketSession> kept = sessions == null ? ConcurrentHashMap.newKeySet() : sessions;
+            if (kept.size() < MAX_CONNECTIONS) {
+                added[0] = kept.add(session);
+            }
+            return kept.isEmpty() ? null : kept;
+        });
+        return added[0];
+    }
+
+    private static boolean refused(WebSocketSession session) {
+        return Boolean.TRUE.equals(session.getAttributes().get(REFUSED_ATTRIBUTE));
     }
 
     /** Closes every open connection of the participant, e.g. when the GM removes them from the game. */

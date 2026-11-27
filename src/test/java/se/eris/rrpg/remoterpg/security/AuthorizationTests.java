@@ -212,6 +212,10 @@ class AuthorizationTests {
         assertThat(access.administers(signedIn(gm, "GM"), gm, ownCampaign)).isTrue();
         assertThat(access.administers(signedIn(gm, "GM"), gm, UUID.randomUUID())).isFalse();
         assertThat(access.administers(signedIn(player, "PLAYER"), player, ownCampaign)).isFalse();
+
+        assertThat(access.managedBy(admin)).accepts(UUID.randomUUID(), ownCampaign);
+        assertThat(access.managedBy(signedIn(gm, "GM"))).accepts(ownCampaign).rejects(UUID.randomUUID());
+        assertThat(access.managedBy(signedIn(player, "PLAYER"))).rejects(ownCampaign);
     }
 
     @Test

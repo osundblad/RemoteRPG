@@ -170,6 +170,19 @@ public class Authorization {
     }
 
     /**
+     * Which campaigns the caller manages on the admin page, by id (see {@link #administers}): every one for a server
+     * administrator, who need not be in a campaign; their own for a game master; none for a player. 401 for anybody
+     * else without a campaign login.
+     */
+    public Predicate<UUID> managedBy(Principal principal) {
+        if (serverAdmin(principal)) {
+            return _ -> true;
+        }
+        ParticipantPrincipal actor = Principals.from(principal);
+        return sessionId -> isGmOf(actor, sessionId);
+    }
+
+    /**
      * Requires a server administrator, or the campaign's owner acting as one of its game masters (in a campaign nobody
      * owns, any of its GMs), to delete the campaign. {@code ownsOrRuns} tells whether a campaign login is that owner
      * or GM; it is asked only for a caller who is no administrator and has a campaign login.

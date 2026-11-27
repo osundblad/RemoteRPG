@@ -1,6 +1,8 @@
 package se.eris.rrpg.remoterpg.ws;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.MoveNoteCommand;
@@ -26,6 +28,8 @@ import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.mock;
@@ -49,11 +53,12 @@ class BoardMessageDragTests {
     private final UnfinishedDrags unfinished = mock(UnfinishedDrags.class);
     /** A clock the test moves by hand, for the pace of a drag's moves. */
     private long now = 1_000_000;
+    private final DragRelays drags = new DragRelays(() -> now);
     private final BoardMessageController controller = new BoardMessageController(tokens, mock(BoardSettings.class),
             mock(TurnTracker.class), notes, objects, mock(FloorCommands.class), mock(WallCommands.class),
             mock(DrawingCommands.class), mock(UndoService.class), mock(MapService.class), mock(CampaignMembers.class),
             mock(PresenceService.class), publisher, mock(DiceRolls.class), mock(ParticipantSockets.class),
-            new DragRelays(() -> now), snapshots, unfinished, mock(GmViewRequests.class),
+            drags, snapshots, unfinished, mock(GmViewRequests.class),
             mock(CommandThrottles.class));
 
     private final UUID sessionId = UUID.randomUUID();
@@ -142,5 +147,36 @@ class BoardMessageDragTests {
         controller.moveToken(sessionId, mapId, drop, "tab-1", gm);
         verify(toCampaign).accept(stored);
         verify(unfinished).moved(gm.participantId(), token, Kind.TOKEN, sessionId, mapId, "tab-1", true);
+    }
+
+    /**
+     * A move of something that is not there (an id made up), refused by the service: the pace of its drag is not kept,
+     * so such ids do not pile up, and the next move is not held back by it.
+     */
+    @Test
+    void aRefusedMoveLeavesNoPaceBehind() {
+        UUID unknown = UUID.randomUUID();
+        MoveTokenCommand move = new MoveTokenCommand(unknown, 1, 1, null, false);
+        when(tokens.moveToken(gm, sessionId, mapId, move)).thenThrow(new ResponseStatusException(HttpStatus.NOT_FOUND,
+                "Token not found"));
+
+        assertThatThrownBy(() -> controller.moveToken(sessionId, mapId, move, "tab-1", gm))
+                .isInstanceOf(ResponseStatusException.class);
+
+        assertThat(drags.tracked()).isZero();
+        verifyNoInteractions(unfinished);
+    }
+
+    /** As one the relay refuses, for a note. */
+    @Test
+    void aMoveTheRelayRefusesLeavesNoPaceBehind() {
+        MoveNoteCommand move = new MoveNoteCommand(UUID.randomUUID(), 10, 20, false);
+        when(snapshots.relayNote(gm, sessionId, mapId, move)).thenThrow(new ResponseStatusException(
+                HttpStatus.FORBIDDEN, "Only the game master can do that"));
+
+        assertThatThrownBy(() -> controller.moveNote(sessionId, mapId, move, "tab-1", gm))
+                .isInstanceOf(ResponseStatusException.class);
+
+        assertThat(drags.tracked()).isZero();
     }
 }

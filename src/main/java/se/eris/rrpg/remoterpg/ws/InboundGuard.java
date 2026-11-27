@@ -13,7 +13,11 @@ import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.security.Principals;
 import se.eris.rrpg.remoterpg.store.CampaignOrder;
 
+import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 
 /**
  * Guards what clients send in: a participant may only subscribe to topics of the session they belong to, and may only
@@ -27,6 +31,10 @@ import java.util.UUID;
  * when they were removed or blocked, or are no longer a game master while the connection is a GM's, the message is
  * dropped and their connections closed, so the app logs in again as they are now, or learns it is out.
  * <p>
+ * A connection subscribes to each destination once: subscribing again (each event would then be sent to it twice, or
+ * as many times as it subscribed) is refused, as is subscribing past {@value #MAX_SUBSCRIPTIONS} destinations. Each
+ * connection's subscriptions are kept here until they end or the connection does.
+ * <p>
  * What is refused is dropped, not thrown: the sender is not told either way (its commands are queued, and nothing
  * comes back for a dropped one), and an exception here would be logged as an error with its stack trace for every
  * frame, so a client sending refused frames over and over could fill the server's log. It is logged at debug level.
@@ -36,8 +44,13 @@ public class InboundGuard implements ChannelInterceptor {
 
     private static final Logger log = LoggerFactory.getLogger(InboundGuard.class);
 
+    /** The most destinations a connection subscribes to: the app subscribes to six at most. */
+    static final int MAX_SUBSCRIPTIONS = 16;
+
     private final ConnectionCheck check;
     private final ParticipantSockets sockets;
+    /** Each connection's subscriptions (by its session id): each subscription's id, and the destination. */
+    private final ConcurrentMap<String, Map<String, String>> subscriptions = new ConcurrentHashMap<>();
 
     public InboundGuard(ConnectionCheck check, ParticipantSockets sockets) {
         this.check = check;
@@ -67,6 +80,14 @@ public class InboundGuard implements ChannelInterceptor {
             }
             return holds(accessor, false) ? message : null;
         }
+        if (StompCommand.UNSUBSCRIBE.equals(accessor.getCommand())) {
+            unsubscribed(accessor);
+            return message;
+        }
+        if (StompCommand.DISCONNECT.equals(accessor.getCommand()) && accessor.getSessionId() != null) {
+            subscriptions.remove(accessor.getSessionId());
+            return message;
+        }
         if (!StompCommand.SUBSCRIBE.equals(accessor.getCommand())) {
             return message;
         }
@@ -75,14 +96,54 @@ public class InboundGuard implements ChannelInterceptor {
         }
         String destination = accessor.getDestination();
         if (destination != null && destination.startsWith(USER_QUEUE_PREFIX)) {
-            return message;
+            return subscribed(message, accessor);
         }
         ParticipantPrincipal login = Principals.find(accessor.getUser()).orElse(null);
         if (destination != null && login != null && destination.startsWith(SESSION_TOPIC_PREFIX)
                 && mayListen(login, destination)) {
-            return message;
+            return subscribed(message, accessor);
         }
         return refused("Subscribing", destination, accessor);
+    }
+
+    /**
+     * Keeps the subscription as the connection's, unless it subscribed to the destination already, or to as many
+     * destinations as it may: then it is refused.
+     */
+    private Message<?> subscribed(Message<?> message, StompHeaderAccessor accessor) {
+        String connection = accessor.getSessionId();
+        String id = accessor.getSubscriptionId();
+        String destination = accessor.getDestination();
+        if (connection == null || id == null) {
+            return message; // the broker refuses a subscription without them
+        }
+        boolean[] kept = {false};
+        subscriptions.compute(connection, (_, existing) -> {
+            Map<String, String> own = existing == null ? new HashMap<>() : existing;
+            if (!own.containsValue(destination) && own.size() < MAX_SUBSCRIPTIONS) {
+                own.put(id, destination);
+                kept[0] = true;
+            }
+            return own.isEmpty() ? null : own;
+        });
+        return kept[0] ? message : refused("Subscribing again", destination, accessor);
+    }
+
+    /** Forgets a subscription that ends, so that its destination may be subscribed to again. */
+    private void unsubscribed(StompHeaderAccessor accessor) {
+        String connection = accessor.getSessionId();
+        String id = accessor.getSubscriptionId();
+        if (connection != null && id != null) {
+            subscriptions.computeIfPresent(connection, (_, own) -> {
+                own.remove(id);
+                return own.isEmpty() ? null : own;
+            });
+        }
+    }
+
+    /** How many connections have subscriptions kept, for tests: none once every connection has ended. */
+    int connections() {
+        return subscriptions.size();
     }
 
     /** Drops a frame the guard refuses, noting it at debug level only (see the class comment). */

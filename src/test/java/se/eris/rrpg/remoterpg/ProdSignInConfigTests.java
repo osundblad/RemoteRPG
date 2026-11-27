@@ -1,14 +1,26 @@
 package se.eris.rrpg.remoterpg;
 
+import jakarta.servlet.Filter;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.security.authentication.TestingAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextImpl;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
+import org.springframework.security.oauth2.client.web.OAuth2LoginAuthenticationFilter;
+import org.springframework.security.web.FilterChainProxy;
+import org.springframework.security.web.authentication.session.SessionAuthenticationStrategy;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.util.ReflectionTestUtils;
 import se.eris.rrpg.remoterpg.web.AuthController;
+
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -26,6 +38,8 @@ class ProdSignInConfigTests {
     ClientRegistrationRepository registrations;
     @Autowired
     AuthController auth;
+    @Autowired
+    FilterChainProxy filters;
 
     @Test
     void googleAndDiscordAreSetUp() {
@@ -44,5 +58,35 @@ class ProdSignInConfigTests {
         assertThat(status.loginRequired()).isTrue();
         assertThat(status.providers()).containsExactly("GOOGLE", "DISCORD");
         assertThat(status.telegramBotId()).isNull();
+    }
+
+    /**
+     * A Google or Discord sign-in gives the browser's HTTP session a new id when it is its first login or sign-in,
+     * against session fixation, and not when the browser is logged in already: another tab's request that read the
+     * session before would write the old id back (see SessionLogin).
+     */
+    @Test
+    void aSignInRenewsTheSessionIdOnlyWhenItIsTheBrowsersFirst() {
+        SessionAuthenticationStrategy strategy = signInFilter().map(filter ->
+                (SessionAuthenticationStrategy) ReflectionTestUtils.getField(filter, "sessionStrategy")).orElseThrow();
+        Authentication google = new TestingAuthenticationToken("someone", null);
+
+        MockHttpServletRequest fresh = new MockHttpServletRequest();
+        fresh.getSession(true).setAttribute("an authorization request", "...");
+        String freshId = fresh.getSession().getId();
+        strategy.onAuthentication(google, fresh, new MockHttpServletResponse());
+        assertThat(fresh.getSession().getId()).as("renewed").isNotEqualTo(freshId);
+
+        MockHttpServletRequest loggedIn = new MockHttpServletRequest();
+        loggedIn.getSession(true).setAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY,
+                new SecurityContextImpl(google));
+        String loggedInId = loggedIn.getSession().getId();
+        strategy.onAuthentication(google, loggedIn, new MockHttpServletResponse());
+        assertThat(loggedIn.getSession().getId()).as("kept").isEqualTo(loggedInId);
+    }
+
+    private Optional<Filter> signInFilter() {
+        return filters.getFilterChains().stream().flatMap(chain -> chain.getFilters().stream())
+                .filter(OAuth2LoginAuthenticationFilter.class::isInstance).findFirst();
     }
 }

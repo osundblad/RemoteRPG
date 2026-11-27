@@ -1,0 +1,125 @@
+package se.eris.rrpg.remoterpg.security;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserRequest;
+import org.springframework.security.oauth2.client.registration.ClientRegistration;
+import org.springframework.security.oauth2.client.userinfo.OAuth2UserRequest;
+import org.springframework.security.oauth2.client.userinfo.OAuth2UserService;
+import org.springframework.security.oauth2.core.AuthorizationGrantType;
+import org.springframework.security.oauth2.core.OAuth2AccessToken;
+import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
+import org.springframework.security.oauth2.core.oidc.OidcIdToken;
+import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
+import org.springframework.security.oauth2.core.oidc.user.OidcUser;
+import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
+import org.springframework.security.oauth2.core.user.OAuth2User;
+import se.eris.rrpg.remoterpg.domain.SignInProvider;
+import se.eris.rrpg.remoterpg.service.Users;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/**
+ * A sign-in with Google or Discord is recorded as the account the provider gave, and a blocked user is turned away;
+ * a plain OAuth2 sign-in is recorded under the provider its client is registered for, and only a known one.
+ */
+class SignInsTests {
+
+    private final Users users = mock(Users.class);
+    private final SignIns signIns = new SignIns(users, mock(SignInLinking.class));
+
+    private final OidcUser google = new DefaultOidcUser(List.of(), new OidcIdToken("token", Instant.now(),
+            Instant.now().plusSeconds(60), Map.of("sub", "g-1", "email", "someone@example.com",
+            "email_verified", true, "name", "Someone")));
+    private final OAuth2User discord = new DefaultOAuth2User(List.of(),
+            Map.of("id", "d-1", "email", "someone@example.com", "verified", true, "username", "someone"), "id");
+
+    private static OAuth2AccessToken accessToken() {
+        return new OAuth2AccessToken(OAuth2AccessToken.TokenType.BEARER, "access", Instant.now(),
+                Instant.now().plusSeconds(60));
+    }
+
+    private static ClientRegistration client(String registrationId) {
+        return ClientRegistration.withRegistrationId(registrationId)
+                .clientId("client")
+                .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
+                .redirectUri("{baseUrl}/login/oauth2/code/{registrationId}")
+                .authorizationUri("https://example.com/authorize")
+                .tokenUri("https://example.com/token")
+                .build();
+    }
+
+    @SuppressWarnings("unchecked")
+    private OidcUser signInWithGoogle() {
+        OAuth2UserService<OidcUserRequest, OidcUser> loaded = mock(OAuth2UserService.class);
+        when(loaded.loadUser(any())).thenReturn(google);
+        OidcUserRequest request = new OidcUserRequest(client("google"), accessToken(), google.getIdToken());
+        return signIns.google(loaded).loadUser(request);
+    }
+
+    @SuppressWarnings("unchecked")
+    private OAuth2User signInWithDiscord() {
+        OAuth2UserService<OAuth2UserRequest, OAuth2User> loaded = mock(OAuth2UserService.class);
+        when(loaded.loadUser(any())).thenReturn(discord);
+        return signIns.plainOAuth2(loaded).loadUser(new OAuth2UserRequest(client("discord"), accessToken()));
+    }
+
+    @Test
+    void aGoogleSignInIsRecorded() {
+        when(users.signedIn(any(), isNull())).thenReturn(Users.ServerRole.PENDING);
+
+        assertThat(signInWithGoogle()).isSameAs(google);
+        verify(users).signedIn(Users.Account.google("g-1", "someone@example.com", true, "Someone"), null);
+    }
+
+    @Test
+    void aBlockedUsersGoogleSignInIsRefused() {
+        when(users.signedIn(any(), isNull())).thenReturn(Users.ServerRole.BLOCKED);
+
+        assertThatThrownBy(this::signInWithGoogle)
+                .isInstanceOfSatisfying(OAuth2AuthenticationException.class, refused ->
+                        assertThat(refused.getError().getErrorCode()).isEqualTo("blocked"))
+                .hasMessage("This account is blocked");
+    }
+
+    @Test
+    void aDiscordSignInIsRecordedAsDiscords() {
+        when(users.signedIn(any(), isNull())).thenReturn(Users.ServerRole.USER);
+
+        assertThat(signInWithDiscord()).isSameAs(discord);
+        verify(users).signedIn(new Users.Account(SignInProvider.DISCORD, "d-1", "someone@example.com", true,
+                "someone"), null);
+    }
+
+    @Test
+    void aBlockedUsersDiscordSignInIsRefused() {
+        when(users.signedIn(any(), isNull())).thenReturn(Users.ServerRole.BLOCKED);
+
+        assertThatThrownBy(this::signInWithDiscord)
+                .isInstanceOfSatisfying(OAuth2AuthenticationException.class, refused ->
+                        assertThat(refused.getError().getErrorCode()).isEqualTo("blocked"))
+                .hasMessage("This account is blocked");
+    }
+
+    @Test
+    void theProviderIsTheOneOfTheClientsRegistration() {
+        assertThat(SignIns.providerOf("discord")).isEqualTo(SignInProvider.DISCORD);
+        assertThat(SignIns.providerOf("google")).isEqualTo(SignInProvider.GOOGLE);
+    }
+
+    @Test
+    void aClientOfAnUnknownProviderSignsNobodyIn() {
+        assertThatThrownBy(() -> SignIns.providerOf("github"))
+                .isInstanceOf(OAuth2AuthenticationException.class)
+                .hasMessage("Signing in with github is not set up");
+    }
+}

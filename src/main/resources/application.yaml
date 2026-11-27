@@ -26,6 +26,16 @@ spring:
   session:
     jdbc:
       initialize-schema: never
+  threads:
+    virtual:
+      # Each HTTP request on a virtual thread of its own: a change to a campaign waits for the campaign's turn on its
+      # thread (see CampaignOrder), and on a pool of threads the changes waiting for one busy campaign could take them
+      # all. The WebSocket's commands have virtual threads of their own (see WebSocketConfig).
+      enabled: true
+  mvc:
+    # Nothing listens for them, and each would ask who made the request, reading the HTTP session (from the database)
+    # for every file of the app too.
+    publish-request-handled-events: false
   servlet:
     multipart:
       max-file-size: 100MB

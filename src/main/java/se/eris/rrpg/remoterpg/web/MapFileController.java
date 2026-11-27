@@ -132,8 +132,8 @@ public class MapFileController {
                           @RequestParam(value = "npcs", defaultValue = "false") boolean npcs,
                           @RequestParam(value = "pcs", defaultValue = "false") boolean pcs, ParticipantPrincipal actor,
                           HttpServletResponse response) throws IOException {
-        ZipDownloads.attach(response, MapFileService.fileName(mapFiles.exportName(actor, sessionId, mapId)));
-        mapFiles.export(actor, sessionId, mapId, npcs, pcs, response.getOutputStream());
+        ZipDownloads.send(response, MapFileService.fileName(mapFiles.exportName(actor, sessionId, mapId)),
+                out -> mapFiles.export(actor, sessionId, mapId, npcs, pcs, out));
     }
 
     /**

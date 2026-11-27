@@ -84,14 +84,16 @@ export class AuthApiService {
 
   /**
    * The secret that lets a participant come back as themselves, with the join code so a full link can be built. A
-   * participant may ask for their own; the game master may ask for a guest's (someone with an account signs in).
+   * participant may ask for their own; the game master may ask for a guest's (someone with an account signs in). A
+   * POST: each key is new, and the one before it stops working.
    */
   rejoinKey(
     sessionId: string,
     participantId: string,
   ): Observable<{ rejoinKey: string; joinCode: string }> {
-    return this.http.get<{ rejoinKey: string; joinCode: string }>(
+    return this.http.post<{ rejoinKey: string; joinCode: string }>(
       `/api/sessions/${sessionId}/participants/${participantId}/rejoin-key`,
+      null,
     );
   }
 

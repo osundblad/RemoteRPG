@@ -13,8 +13,11 @@ import java.util.regex.Pattern;
  * Handles the changes to one campaign one at a time, each with the events it sends, so everybody gets the events in the
  * order the changes were saved. Otherwise a change saved first could be sent last (two players dropping the same PC):
  * each request sends its events after its own transaction ends, on threads of its own, and every client would then show
- * what was saved first. One campaign's commands take milliseconds, so waiting for each other is not felt; different
- * campaigns never wait for each other.
+ * what was saved first. One campaign's commands take milliseconds, so waiting for each other is not felt. Different
+ * campaigns have turns of their own, and a change waiting for one holds no thread another's needs: the WebSocket's
+ * commands wait on virtual threads (see {@code config.WebSocketConfig}), as the HTTP requests do
+ * ({@code spring.threads.virtual.enabled}), so the commands waiting for one busy campaign do not take the threads
+ * that another campaign's would be handled on.
  * <p>
  * The commands sent over the WebSocket take the campaign's turn in {@code ws.CampaignOrderInterceptor}, the changes
  * made over HTTP in {@code web.CampaignOrderFilter} (uploads in {@code web.UploadTurnInterceptor}), and every

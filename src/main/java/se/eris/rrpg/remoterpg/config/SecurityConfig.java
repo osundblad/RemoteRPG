@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.config;
 
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -7,34 +8,31 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.security.config.ObjectPostProcessor;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
-import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserRequest;
 import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserService;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.oauth2.client.userinfo.DefaultOAuth2UserService;
-import org.springframework.security.oauth2.client.userinfo.OAuth2UserRequest;
-import org.springframework.security.oauth2.client.userinfo.OAuth2UserService;
-import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
-import org.springframework.security.oauth2.core.OAuth2Error;
-import org.springframework.security.oauth2.core.oidc.user.OidcUser;
-import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
+import org.springframework.security.web.authentication.session.ChangeSessionIdAuthenticationStrategy;
+import org.springframework.security.web.authentication.session.SessionAuthenticationStrategy;
 import org.springframework.security.web.authentication.www.BasicAuthenticationFilter;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
-import org.springframework.web.context.request.RequestContextHolder;
-import org.springframework.web.context.request.ServletRequestAttributes;
-import se.eris.rrpg.remoterpg.domain.SignInProvider;
+import org.springframework.security.web.savedrequest.NullRequestCache;
 import se.eris.rrpg.remoterpg.security.CampaignLoginFilter;
 import se.eris.rrpg.remoterpg.security.CsrfCookieFilter;
 import se.eris.rrpg.remoterpg.security.SessionLogin;
-import se.eris.rrpg.remoterpg.security.SignInLinking;
+import se.eris.rrpg.remoterpg.security.SignInPaths;
+import se.eris.rrpg.remoterpg.security.SignIns;
 import se.eris.rrpg.remoterpg.security.UserAccess;
-import se.eris.rrpg.remoterpg.service.Users;
 
-import java.util.UUID;
+import java.nio.charset.StandardCharsets;
 
 @Slf4j
 @Configuration
@@ -63,7 +61,7 @@ class SecurityConfig {
 
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, RrpgAuthProperties auth, SessionLogin logins,
-                                            UserAccess userAccess, SignInLinking linking, Users users,
+                                            UserAccess userAccess, SignIns signIns,
                                             ObjectProvider<ClientRegistrationRepository> clientRegistrations) {
         boolean gateHosting = auth.requireSignIn();
         // Google's and Discord's clients; Telegram signs in without one (see AuthController)
@@ -86,7 +84,7 @@ class SecurityConfig {
                             // The campaign's name for an invite link, before joining; throttled like joining
                             .requestMatchers(HttpMethod.GET, "/api/sessions/invite/*").permitAll()
                             .requestMatchers(HttpMethod.GET, "/api/me/logins").permitAll()
-                            .requestMatchers("/api/auth/**", "/oauth2/**", "/login/**").permitAll()
+                            .requestMatchers(SignInPaths.patterns()).permitAll()
                             .requestMatchers("/api/admin/users/**").hasRole(RrpgAuthProperties.ADMIN_ROLE)
                             // GMs manage their own campaign; admins every one, in a campaign or not
                             .requestMatchers("/api/admin/**").hasAnyRole("GM", RrpgAuthProperties.ADMIN_ROLE)
@@ -96,11 +94,19 @@ class SecurityConfig {
                 // The Angular app reads the XSRF-TOKEN cookie and echoes it in X-XSRF-TOKEN.
                 .csrf(csrf -> csrf
                         .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
-                        .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))
+                        .csrfTokenRequestHandler(new HeaderOnlyCsrfTokens()))
                 .addFilterAfter(new CsrfCookieFilter(), BasicAuthenticationFilter.class)
                 // Each request is the campaign login its tab names; see SessionLogin.
                 .addFilterAfter(new CampaignLoginFilter(logins, userAccess), BasicAuthenticationFilter.class)
-                .exceptionHandling(ex -> ex.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
+                .exceptionHandling(ex -> ex
+                        .authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED))
+                        .accessDeniedHandler(FORBIDDEN))
+                // A sign-in gives the session a new id only when it is the browser's first login or sign-in (see
+                // RENEW_ID_ON_FIRST_LOGIN)
+                .sessionManagement(session -> session.withObjectPostProcessor(RENEW_ID_ON_FIRST_LOGIN))
+                // Nothing is kept to go back to after signing in (it goes to the start page), and keeping a request
+                // would read all its parameters, a file upload's whole body among them.
+                .requestCache(cache -> cache.requestCache(new NullRequestCache()))
                 // POST /api/logout (SessionController) logs out only the tab's campaign.
                 .logout(AbstractHttpConfigurer::disable)
                 .headers(headers -> headers.contentSecurityPolicy(
@@ -109,8 +115,8 @@ class SecurityConfig {
         if (gateHosting && oauth2Clients) {
             http.oauth2Login(oauth -> oauth
                     .userInfoEndpoint(info -> info
-                            .oidcUserService(oidcUserService(users, linking))
-                            .userService(oauth2UserService(users, linking)))
+                            .oidcUserService(signIns.google(new OidcUserService()))
+                            .userService(signIns.plainOAuth2(new DefaultOAuth2UserService())))
                     .defaultSuccessUrl("/", true)
                     .failureUrl("/?denied"));
         } else if (gateHosting) {
@@ -123,53 +129,49 @@ class SecurityConfig {
     }
 
     /**
-     * Loads the Google user and records the sign-in (a new user starts as pending; see AccessControl.md). Only a
-     * blocked user is turned away. The roles are not kept with the sign-in: {@link CampaignLoginFilter} works them
-     * out on every request, so approving or blocking takes effect at once.
+     * Gives the session a new id at a Google or Discord sign-in only when it is the browser's first login or sign-in,
+     * as a campaign login does (see {@link SessionLogin#renewIdOnFirstLogin}): one more would be undone by another
+     * tab's request that read the session before and ends after. It takes the place of Spring Security's own, which
+     * gives a new id at every sign-in, where Spring Security makes that; set so, rather than as the session
+     * management's own strategy, as that would add a filter reading the session for every request, the app's files
+     * too.
      */
-    private OAuth2UserService<OidcUserRequest, OidcUser> oidcUserService(Users users, SignInLinking linking) {
-        OidcUserService delegate = new OidcUserService();
-        return request -> {
-            OidcUser user = delegate.loadUser(request);
-            refuseBlocked(users.signedIn(UserAccess.accountOf(SignInProvider.GOOGLE, user), signedInUser(linking)));
-            return user;
-        };
-    }
+    static final ObjectPostProcessor<SessionAuthenticationStrategy> RENEW_ID_ON_FIRST_LOGIN =
+            new ObjectPostProcessor<SessionAuthenticationStrategy>() {
+                @Override
+                @SuppressWarnings("unchecked")
+                public <O extends SessionAuthenticationStrategy> O postProcess(O strategy) {
+                    if (!(strategy instanceof ChangeSessionIdAuthenticationStrategy)) {
+                        return strategy;
+                    }
+                    SessionAuthenticationStrategy renewOnFirst = (_, request, _) ->
+                            SessionLogin.renewIdOnFirstLogin(request);
+                    return (O) renewOnFirst;
+                }
+            };
 
     /**
-     * Loads the user of a plain OAuth2 sign-in (not OpenID Connect: Discord's) and records the sign-in, as for Google,
-     * under the provider its client is registered for: Discord gives the account's id, email, whether Discord verified
-     * it, and its names.
+     * Answers 403 Forbidden for a request Spring Security refuses (no CSRF token, or a role the route does not let
+     * through) at once, with the API's kind of body, rather than as an error: the error page is dispatched through
+     * Spring again, which would parse a file upload's whole body before answering.
      */
-    private OAuth2UserService<OAuth2UserRequest, OAuth2User> oauth2UserService(Users users, SignInLinking linking) {
-        DefaultOAuth2UserService delegate = new DefaultOAuth2UserService();
-        return request -> {
-            SignInProvider provider = providerOf(request.getClientRegistration().getRegistrationId());
-            OAuth2User user = delegate.loadUser(request);
-            refuseBlocked(users.signedIn(UserAccess.accountOf(provider, user), signedInUser(linking)));
-            return user;
-        };
-    }
-
-    /** The provider of an OAuth2 client's registration id; a client of no provider the app knows signs nobody in. */
-    static SignInProvider providerOf(String registrationId) {
-        return SignInProvider.ofRegistration(registrationId).orElseThrow(() -> new OAuth2AuthenticationException(
-                new OAuth2Error("unknown_provider"), "Signing in with " + registrationId + " is not set up"));
-    }
+    static final AccessDeniedHandler FORBIDDEN = (_, response, _) -> {
+        response.setStatus(HttpStatus.FORBIDDEN.value());
+        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        response.setCharacterEncoding(StandardCharsets.UTF_8);
+        response.getWriter().write("{\"status\":403,\"message\":\"Forbidden\"}");
+    };
 
     /**
-     * The user signed in on the browser that is signing in now, when they asked for this sign-in to become another way
-     * to sign in to their account (see {@link SignInLinking}); null otherwise, when it is an account of its own.
+     * Reads the CSRF token from its header only (the app always sends it), never from a request parameter: that
+     * would be read from the body, which for a file upload means parsing all of it before the request is let through
+     * or refused.
      */
-    private static UUID signedInUser(SignInLinking linking) {
-        return RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes
-                ? linking.target(attributes.getRequest()).orElse(null)
-                : null;
-    }
+    static final class HeaderOnlyCsrfTokens extends CsrfTokenRequestAttributeHandler {
 
-    private static void refuseBlocked(Users.ServerRole role) {
-        if (role == Users.ServerRole.BLOCKED) {
-            throw new OAuth2AuthenticationException(new OAuth2Error("blocked"), "This account is blocked");
+        @Override
+        public String resolveCsrfTokenValue(HttpServletRequest request, CsrfToken token) {
+            return request.getHeader(token.getHeaderName());
         }
     }
 }
