@@ -157,7 +157,7 @@ class UnitOfWorkTests {
                 changedMap.setName("Renamed");
                 state.find(Kinds.WALL, campaign.getId(), wall.getId()).orElseThrow(); // read, not changed
 
-                verify(writer, never()).write(any(), anyBoolean());
+                verify(writer, never()).write(any(), any(), anyBoolean());
             });
 
             List<Change> immediate = writtenAtOnce();
@@ -173,7 +173,7 @@ class UnitOfWorkTests {
         @Test
         void aUnitThatChangedNothingWritesNothing() {
             transactions.inTransaction(() -> state.find(Kinds.TOKEN, campaign.getId(), token.getId()));
-            verify(writer, never()).write(any(), anyBoolean());
+            verify(writer, never()).write(any(), any(), anyBoolean());
             verify(delayed, never()).changed(any(), any());
         }
 
@@ -185,12 +185,12 @@ class UnitOfWorkTests {
             });
             assertThat(committedToken().getX()).isEqualTo(10);
             assertThat(state.find(Kinds.WALL, campaign.getId(), wall.getId())).isPresent();
-            verify(writer, never()).write(any(), anyBoolean());
+            verify(writer, never()).write(any(), any(), anyBoolean());
         }
 
         @Test
         void whenWritingBeforeTheCommitFails_theTransactionRollsBackAndNothingChanges() {
-            doThrow(new IllegalStateException("database")).when(writer).write(any(), anyBoolean());
+            doThrow(new IllegalStateException("database")).when(writer).write(any(), any(), anyBoolean());
             assertThatThrownBy(() -> transactions.inTransaction(() -> {
                 state.find(Kinds.GAME_MAP, campaign.getId(), map.getId()).orElseThrow().setName("Renamed");
                 committedToken().setX(66);
@@ -353,7 +353,7 @@ class UnitOfWorkTests {
     @SuppressWarnings("unchecked")
     private List<Change> writtenAtOnce() {
         ArgumentCaptor<Collection<Change>> captor = ArgumentCaptor.forClass(Collection.class);
-        verify(writer, org.mockito.Mockito.atLeastOnce()).write(captor.capture(), eq(true));
+        verify(writer, org.mockito.Mockito.atLeastOnce()).write(any(), captor.capture(), eq(true));
         return new ArrayList<>(captor.getValue());
     }
 

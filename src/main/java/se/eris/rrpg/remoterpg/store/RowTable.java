@@ -113,6 +113,19 @@ public final class RowTable<R extends Record> {
         return "delete from " + name + " where " + (parentColumn != null ? parentColumn : keys.getFirst()) + " = ?";
     }
 
+    /** Whether the table's rows say which campaign they are of. */
+    boolean ofCampaign() {
+        return parentColumn == null && columns.contains("session_id");
+    }
+
+    /**
+     * Deletes the row with a key (one column) if it is the campaign's: a row another campaign has under the same key
+     * stays. For a table without a campaign column, as {@link #deleteByKey}.
+     */
+    String deleteInCampaign() {
+        return ofCampaign() ? deleteByKey() + " and session_id = ?" : deleteByKey();
+    }
+
     /** The values of a row to write, in column order. */
     Object[] values(R row) {
         Object[] values = new Object[accessors.length];

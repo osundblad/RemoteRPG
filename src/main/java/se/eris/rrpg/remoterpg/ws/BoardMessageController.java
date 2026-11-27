@@ -745,10 +745,17 @@ public class BoardMessageController {
         return new ErrorMessage(400, "Invalid command");
     }
 
+    /**
+     * Anything else is the server's fault, not the command's (the database, say): a 500, as over HTTP, so the client
+     * does not take it for a command it should not have sent. It loads the board again either way.
+     */
     @MessageExceptionHandler(Exception.class)
     @SendToUser(destinations = "/queue/errors", broadcast = false)
     public ErrorMessage onError(Exception e) {
         log.warn("Failed to handle board command", e);
-        return new ErrorMessage(400, "Invalid command");
+        return new ErrorMessage(500, SERVER_FAULT);
     }
+
+    /** What the client is told of a fault of the server's. */
+    static final String SERVER_FAULT = "The server could not do that; the board is loaded again";
 }

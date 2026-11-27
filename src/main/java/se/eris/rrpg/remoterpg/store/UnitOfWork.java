@@ -257,7 +257,7 @@ final class UnitOfWork implements TransactionSynchronization {
         if (sessions.containsKey(campaign) && sessions.get(campaign) == null) {
             // The database's cascades take the rest.
             state.flushJpa();
-            state.writer().write(List.of(new Change(Kinds.GAME_SESSION, campaign, null, false)), true);
+            state.writer().write(campaign, List.of(new Change(Kinds.GAME_SESSION, campaign, null, false)), true);
             commit = new Commit(null, List.of(), List.of(), true);
             return;
         }
@@ -273,7 +273,7 @@ final class UnitOfWork implements TransactionSynchronization {
         List<Change> delayed = changes.stream().filter(c -> c.kind().policy() == Kind.Policy.DELAYED).toList();
         if (!immediate.isEmpty()) {
             state.flushJpa();
-            state.writer().write(immediate, true);
+            state.writer().write(campaign, immediate, true);
         }
         commit = new Commit(after, changes, delayed, false);
     }

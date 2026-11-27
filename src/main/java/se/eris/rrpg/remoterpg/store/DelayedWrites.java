@@ -180,7 +180,7 @@ public class DelayedWrites implements SmartLifecycle {
                 w.writingNow = batch;
             }
             try {
-                transaction.executeWithoutResult(_ -> writer.write(batch.values(), false));
+                transaction.executeWithoutResult(_ -> writer.write(campaignId, batch.values(), false));
                 synchronized (w) {
                     w.writingNow = Map.of();
                     w.failures = 0;

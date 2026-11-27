@@ -45,6 +45,15 @@ class RowTableTests {
         assertThat(walls.deleteByKey()).isEqualTo("delete from wall where id = ?");
     }
 
+    /** A row is deleted only if it is the campaign's; a child row goes with its parent, which is. */
+    @Test
+    void aDeletionLeavesTheRowOfAnotherCampaignAlone() {
+        assertThat(walls.deleteInCampaign()).isEqualTo("delete from wall where id = ? and session_id = ?");
+        RowTable<TokenStateRow> states = RowTable.child("token_state", TokenStateRow.class, "token_id");
+        assertThat(states.deleteInCampaign()).isEqualTo("delete from token_state where token_id = ?");
+        assertThat(Kinds.GAME_SESSION.table().deleteInCampaign()).isEqualTo("delete from game_session where id = ?");
+    }
+
     @Test
     void timesAreWrittenWithTheirOffset_andAColumnCanBeReadOrReplaced() {
         Instant now = Instant.parse("2026-11-21T10:15:30.123456Z");

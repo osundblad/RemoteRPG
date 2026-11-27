@@ -117,6 +117,7 @@ public class SessionService {
         Map<UUID, List<Participant>> membersOf = participants.findAllCommitted().stream()
                 .collect(Collectors.groupingBy(Participant::getSessionId));
         Map<UUID, Long> mapsOf = maps.countCommittedBySession();
+        Map<UUID, Long> imagesOf = images.countBySession();
         return all.stream().map(session -> {
             List<Participant> members = membersOf.getOrDefault(session.getId(), List.of());
             String gameMaster = members.stream()
@@ -131,7 +132,7 @@ public class SessionService {
                     gameMaster,
                     members.size(),
                     mapsOf.getOrDefault(session.getId(), 0L),
-                    images.countBySessionId(session.getId()),
+                    imagesOf.getOrDefault(session.getId(), 0L),
                     session.getCreatedAt(),
                     session.getOwnerUserId() == null ? null : ownerEmails.get(session.getOwnerUserId()),
                     false);

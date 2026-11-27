@@ -223,9 +223,17 @@ public final class DiceExpression {
 
     private static boolean truthy(Object value) {
         if (value instanceof String s) {
-            return !s.isEmpty() && !s.equals("0");
+            return truthy(s);
         }
         return value instanceof Number n && n.doubleValue() != 0;
+    }
+
+    /**
+     * Whether a value written out is true, as in an expression: anything but empty and "0" (a number 0 is written
+     * "0"). The same text is true everywhere, so "0.0", "00" or " 0" is true as a value of a variable is.
+     */
+    public static boolean truthy(String value) {
+        return !value.isEmpty() && !value.equals("0");
     }
 
     private boolean same(Object left, Object right) {

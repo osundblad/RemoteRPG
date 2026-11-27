@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.generator.engine;
 
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import se.eris.rrpg.remoterpg.generator.VariableContext;
@@ -347,5 +348,13 @@ class DiceExpressionTests {
                     .hasMessageContaining("longer than " + LIMIT);
             assertThat(variables.get("t")).isEmpty();
         }
+    }
+
+    /** A weight's condition is true as an expression's value is: the same text the same everywhere. */
+    @ParameterizedTest
+    @CsvSource(value = {"''|false", "0|false", "1|true", "0.0|true", "00|true", "' 0'|true", "no|true"},
+            delimiter = '|')
+    void aValueIsTrueUnlessItIsEmptyOr0(String value, boolean truth) {
+        assertThat(DiceExpression.truthy(value)).isEqualTo(truth);
     }
 }

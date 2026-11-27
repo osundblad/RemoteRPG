@@ -30,21 +30,24 @@ public class RowWriter {
     }
 
     /**
-     * Writes the changes. A row that another campaign has under the same key is not overwritten: with {@code strict}
-     * that throws (the transaction rolls back), otherwise it is logged and left out, with its child rows (which are the
-     * other campaign's).
+     * Writes the changes of the campaign. A row that another campaign has under the same key is not overwritten: with
+     * {@code strict} that throws (the transaction rolls back), otherwise it is logged and left out, with its child rows
+     * (which are the other campaign's). Nor is it deleted.
      */
-    public void write(Collection<Change> changes, boolean strict) {
+    public void write(UUID campaign, Collection<Change> changes, boolean strict) {
         if (!TransactionSynchronizationManager.isActualTransactionActive()) {
             // Connections come with auto-commit off: what is written without a transaction is rolled back.
             throw new IllegalStateException("The play state is written in a transaction only");
         }
         List<Kind<?>> order = Kinds.ALL;
         for (Kind<?> kind : order.reversed()) {
+            boolean ofCampaign = kind.table().ofCampaign();
             List<Object[]> ids = changes.stream().filter(c -> c.kind() == kind && c.now() == null)
-                    .map(c -> new Object[]{c.id()}).toList();
+                    .map(c -> ofCampaign ? new Object[]{c.id(), campaign} : new Object[]{c.id()}).toList();
             if (!ids.isEmpty()) {
-                jdbc.batchUpdate(kind.table().deleteByKey(), ids, new int[]{java.sql.Types.OTHER});
+                jdbc.batchUpdate(kind.table().deleteInCampaign(), ids, ofCampaign
+                        ? new int[]{java.sql.Types.OTHER, java.sql.Types.OTHER}
+                        : new int[]{java.sql.Types.OTHER});
             }
         }
         for (Kind<?> kind : order) {

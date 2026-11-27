@@ -8,7 +8,9 @@ import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.StoredImage;
 import se.eris.rrpg.remoterpg.dto.ImageDto;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -52,7 +54,18 @@ public interface StoredImageRepository extends JpaRepository<StoredImage, UUID> 
     List<ImageDto> describeBySessionId(@Param("sessionId") UUID sessionId);
 
 
-    long countBySessionId(UUID sessionId);
+    /** [campaign id, how many images] for every campaign that has any. */
+    @Query("select i.sessionId, count(i) from StoredImage i group by i.sessionId")
+    List<Object[]> countPerSession();
+
+    /** How many images each campaign has, in one query; a campaign without any is not there. */
+    default Map<UUID, Long> countBySession() {
+        Map<UUID, Long> counts = new HashMap<>();
+        for (Object[] row : countPerSession()) {
+            counts.put((UUID) row[0], (Long) row[1]);
+        }
+        return counts;
+    }
 
     /** The campaign's copy of a library image for this use, if it has one. */
     default Optional<StoredImage> findFirstBySessionIdAndLibraryImageIdAndType(UUID sessionId, UUID libraryImageId,

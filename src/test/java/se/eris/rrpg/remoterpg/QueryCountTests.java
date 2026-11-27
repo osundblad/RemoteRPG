@@ -104,4 +104,20 @@ class QueryCountTests {
         // Just the insert: nothing read first, and no states, wounds or weapons to write.
         assertThat(sql.statements()).singleElement().asString().startsWith("insert into token ");
     }
+
+    /** The admin page's list of campaigns: the same few statements however many campaigns there are. */
+    @Test
+    void listingTheCampaignsCostsTheSameForMoreCampaigns() {
+        sql.clear();
+        sessions.listAll();
+        int few = sql.statements().size();
+
+        for (int i = 0; i < 3; i++) {
+            sessions.create(new CreateSessionRequest("More " + i, "GM"));
+        }
+        sql.clear();
+        sessions.listAll();
+
+        assertThat(sql.statements()).hasSize(few);
+    }
 }

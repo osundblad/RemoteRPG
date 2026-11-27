@@ -65,7 +65,7 @@ class DelayedWritesTests {
     @SuppressWarnings("unchecked")
     private List<List<Change>> written(int times) {
         ArgumentCaptor<Collection<Change>> captor = ArgumentCaptor.forClass(Collection.class);
-        verify(writer, times(times)).write(captor.capture(), eq(false));
+        verify(writer, times(times)).write(any(), captor.capture(), eq(false));
         return captor.getAllValues().stream().map(c -> (List<Change>) new ArrayList<>(c)).toList();
     }
 
@@ -76,7 +76,7 @@ class DelayedWritesTests {
         now.addAndGet(3_000);
         delayed.changed(campaign, List.of(moved(2, false)));
         delayed.tick();
-        verify(writer, never()).write(any(), anyBoolean());
+        verify(writer, never()).write(any(), any(), anyBoolean());
         assertThat(delayed.hasUnwritten(campaign)).isTrue();
         assertThat(delayed.unwritten()).isEqualTo(1);
 
@@ -99,7 +99,7 @@ class DelayedWritesTests {
     @Test
     void whatFailsWaitsAgainInFrontOfNewerChanges_andIsTriedAgainLater() {
         DelayedWrites delayed = delayed(Duration.ofSeconds(5));
-        doThrow(new IllegalStateException("database down")).doNothing().when(writer).write(any(), anyBoolean());
+        doThrow(new IllegalStateException("database down")).doNothing().when(writer).write(any(), any(), anyBoolean());
         Change first = moved(1, true);
         delayed.changed(campaign, List.of(first));
         now.addAndGet(5_000);
@@ -122,7 +122,7 @@ class DelayedWritesTests {
     void theHealthIsDownWhileACampaignsChangesKeepFailingToBeWritten() {
         DelayedWrites delayed = delayed(Duration.ZERO);
         PlayStateHealthIndicator health = new PlayStateHealthIndicator(delayed);
-        doThrow(new IllegalStateException("database down")).when(writer).write(any(), anyBoolean());
+        doThrow(new IllegalStateException("database down")).when(writer).write(any(), any(), anyBoolean());
 
         delayed.changed(campaign, List.of(moved(1, false)));
         assertThat(health.health().getStatus()).isEqualTo(Status.UP); // once may be a hiccup
@@ -131,7 +131,7 @@ class DelayedWritesTests {
         assertThat(health.health().getStatus()).isEqualTo(Status.DOWN);
         assertThat(health.health().getDetails()).containsEntry("unwritten", 1).containsEntry("failingCampaigns", 1);
 
-        doNothing().when(writer).write(any(), anyBoolean());
+        doNothing().when(writer).write(any(), any(), anyBoolean());
         delayed.writeNow(campaign);
         assertThat(health.health().getStatus()).isEqualTo(Status.UP);
     }
@@ -143,7 +143,7 @@ class DelayedWritesTests {
         delayed.deleted(campaign);
         now.addAndGet(10_000);
         delayed.tick();
-        verify(writer, never()).write(any(), anyBoolean());
+        verify(writer, never()).write(any(), any(), anyBoolean());
         assertThat(delayed.hasUnwritten(campaign)).isFalse();
     }
 
@@ -215,7 +215,7 @@ class DelayedWritesTests {
 
     @Test
     void whatCannotBeWrittenWhenStoppingIsSavedAsJson() throws IOException {
-        doThrow(new IllegalStateException("database down")).when(writer).write(any(), anyBoolean());
+        doThrow(new IllegalStateException("database down")).when(writer).write(any(), any(), anyBoolean());
         // Each look at the clock is twenty seconds on: the stop gives up after its first try.
         DelayedWrites delayed = new DelayedWrites(writer, transactions, store, order,
                 new StoreProperties(Duration.ofHours(1), Duration.ofMinutes(30), unwrittenDir),
@@ -229,6 +229,6 @@ class DelayedWritesTests {
             assertThat(Files.readString(saved.getFirst())).contains("\"table\":\"token\"")
                     .contains(token.getId().toString()).contains(campaign.toString());
         }
-        doNothing().when(writer).write(any(), anyBoolean());
+        doNothing().when(writer).write(any(), any(), anyBoolean());
     }
 }

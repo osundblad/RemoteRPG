@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.generator.engine.table.weight;
 
 import lombok.Getter;
 import se.eris.rrpg.remoterpg.generator.engine.Attributes;
+import se.eris.rrpg.remoterpg.generator.engine.DiceExpression;
 import se.eris.rrpg.remoterpg.generator.engine.EvaluatableString;
 import se.eris.rrpg.remoterpg.generator.engine.Expressions;
 import se.eris.rrpg.remoterpg.generator.engine.Limits;
@@ -87,23 +88,11 @@ public class WeightTableEntry extends TableEntryBase {
         }
         return Math.max(0, weightMods.getAdaptedWeight(baseWeight, context.parameters(), condition -> {
             try {
-                return truthy(context.random().evalExpression(condition, context.variables()));
+                return DiceExpression.truthy(context.random().evalExpression(condition, context.variables()));
             } catch (VariableNotInContextException e) {
                 return false;
             }
         }));
-    }
-
-    /** As in expressions: anything but 0, "0" and empty. */
-    private static boolean truthy(String value) {
-        if (value.isEmpty()) {
-            return false;
-        }
-        try {
-            return Double.parseDouble(value) != 0;
-        } catch (NumberFormatException e) {
-            return true;
-        }
     }
 
 }
