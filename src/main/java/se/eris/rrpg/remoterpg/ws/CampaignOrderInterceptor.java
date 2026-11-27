@@ -11,6 +11,7 @@ import org.springframework.messaging.support.MessageHeaderAccessor;
 import org.springframework.stereotype.Component;
 
 import java.util.UUID;
+import se.eris.rrpg.remoterpg.store.CampaignOrder;
 
 /**
  * Handles each command a client sends about a campaign in the campaign's turn (see {@link CampaignOrder}): the turn is

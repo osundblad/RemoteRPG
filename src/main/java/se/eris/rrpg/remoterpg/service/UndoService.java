@@ -30,6 +30,7 @@ import se.eris.rrpg.remoterpg.repository.StrokeRepository;
 import se.eris.rrpg.remoterpg.repository.TokenRepository;
 import se.eris.rrpg.remoterpg.repository.WallRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.store.CampaignOrder;
 
 import java.util.ArrayList;
 import java.util.List;

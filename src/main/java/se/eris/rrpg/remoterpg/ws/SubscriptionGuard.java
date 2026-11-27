@@ -10,6 +10,7 @@ import org.springframework.messaging.support.MessageHeaderAccessor;
 import org.springframework.stereotype.Component;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.security.Principals;
+import se.eris.rrpg.remoterpg.store.CampaignOrder;
 
 import java.util.UUID;
 

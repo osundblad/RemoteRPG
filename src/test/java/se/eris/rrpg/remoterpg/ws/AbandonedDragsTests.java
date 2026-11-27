@@ -12,6 +12,7 @@ import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.service.StoredPositions;
 import se.eris.rrpg.remoterpg.service.StoredPositions.Kind;
+import se.eris.rrpg.remoterpg.store.CampaignOrder;
 
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;

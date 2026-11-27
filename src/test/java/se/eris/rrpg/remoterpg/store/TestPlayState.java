@@ -3,7 +3,6 @@ package se.eris.rrpg.remoterpg.store;
 import jakarta.persistence.EntityManagerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
-import se.eris.rrpg.remoterpg.ws.CampaignOrder;
 
 import java.util.ArrayList;
 import java.util.HashMap;

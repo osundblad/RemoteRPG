@@ -4,11 +4,11 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.HandlerInterceptor;
-import se.eris.rrpg.remoterpg.ws.CampaignOrder;
 
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
+import se.eris.rrpg.remoterpg.store.CampaignOrder;
 
 /**
  * Handles a file upload that changes a campaign (a picture, a map or objects imported) in the campaign's turn (see

@@ -19,7 +19,6 @@ import se.eris.rrpg.remoterpg.domain.TokenState;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.Wall;
 import se.eris.rrpg.remoterpg.domain.WallKind;
-import se.eris.rrpg.remoterpg.ws.CampaignOrder;
 
 import java.util.ArrayList;
 import java.util.Collection;

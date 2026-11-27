@@ -9,7 +9,6 @@ import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
-import se.eris.rrpg.remoterpg.ws.CampaignOrder;
 
 import java.io.BufferedReader;
 import java.io.ByteArrayInputStream;
@@ -20,6 +19,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
+import se.eris.rrpg.remoterpg.store.CampaignOrder;
 
 /**
  * Handles each change to a campaign made over HTTP (a sheet, the campaign's stats, its members...) in the campaign's

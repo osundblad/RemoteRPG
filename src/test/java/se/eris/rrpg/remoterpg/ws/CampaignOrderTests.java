@@ -12,6 +12,7 @@ import org.springframework.messaging.support.MessageBuilder;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.util.unit.DataSize;
+import se.eris.rrpg.remoterpg.store.CampaignOrder;
 import se.eris.rrpg.remoterpg.web.CampaignOrderFilter;
 import se.eris.rrpg.remoterpg.web.UploadTurnInterceptor;
 import se.eris.rrpg.remoterpg.web.RequestBodyLimit;

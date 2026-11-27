@@ -9,7 +9,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import se.eris.rrpg.remoterpg.domain.GameSession;
 import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.domain.TokenType;
-import se.eris.rrpg.remoterpg.ws.CampaignOrder;
 
 import java.io.IOException;
 import java.nio.file.Files;

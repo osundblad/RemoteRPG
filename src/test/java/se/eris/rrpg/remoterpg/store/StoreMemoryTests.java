@@ -15,7 +15,6 @@ import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
-import se.eris.rrpg.remoterpg.ws.CampaignOrder;
 
 import java.util.List;
 import java.util.UUID;

@@ -7,6 +7,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.socket.messaging.SessionDisconnectEvent;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.service.StoredPositions;
+import se.eris.rrpg.remoterpg.store.CampaignOrder;
 
 /**
  * Puts right the drags that ended without their final move: the others were shown the item where the drag took it, but

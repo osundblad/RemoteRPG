@@ -1,4 +1,4 @@
-package se.eris.rrpg.remoterpg.ws;
+package se.eris.rrpg.remoterpg.store;
 
 import org.springframework.stereotype.Component;
 
@@ -16,8 +16,9 @@ import java.util.regex.Pattern;
  * what was saved first. One campaign's commands take milliseconds, so waiting for each other is not felt; different
  * campaigns never wait for each other.
  * <p>
- * The commands sent over the WebSocket take the campaign's turn in {@link CampaignOrderInterceptor}, and the changes made
- * over HTTP in {@code se.eris.rrpg.remoterpg.web.CampaignOrderFilter}. The turns are kept in this server's memory: with
+ * The commands sent over the WebSocket take the campaign's turn in {@code ws.CampaignOrderInterceptor}, the changes
+ * made over HTTP in {@code web.CampaignOrderFilter} (uploads in {@code web.UploadTurnInterceptor}), and every
+ * transaction that changes the play state in its {@link UnitOfWork}. The turns are kept in this server's memory: with
  * more than one server a campaign's players would have to be on the same one (see "One instance" in CLAUDE.md).
  */
 @Component
@@ -72,8 +73,8 @@ public class CampaignOrder {
         turns.computeIfPresent(sessionId, (_, kept) -> --kept.users == 0 ? null : kept);
     }
 
-    /** How many campaigns have their turn taken or waited for now. */
-    int remembered() {
+    /** How many campaigns have their turn taken or waited for now (for tests: none once everything is done). */
+    public int remembered() {
         return turns.size();
     }
 
