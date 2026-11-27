@@ -31,7 +31,6 @@ import se.eris.rrpg.remoterpg.service.CampaignStates;
 import se.eris.rrpg.remoterpg.service.CampaignSkills;
 import se.eris.rrpg.remoterpg.security.GeneratorOwner;
 import se.eris.rrpg.remoterpg.service.CampaignStats;
-import se.eris.rrpg.remoterpg.service.CharacterSheets;
 import se.eris.rrpg.remoterpg.service.HitLocations;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.SheetLayouts;
@@ -55,7 +54,6 @@ public class CampaignSettingsController {
     private final CampaignStates campaignStates;
     private final HitLocations hitLocations;
     private final CampaignStats campaignStats;
-    private final CharacterSheets characterSheets;
     private final CampaignSkills campaignSkills;
     private final CampaignGears campaignGears;
     private final GeneratorOwner owners;
@@ -64,15 +62,14 @@ public class CampaignSettingsController {
 
     public CampaignSettingsController(SessionService sessions, BoardEventPublisher publisher,
                                       CampaignStates campaignStates, HitLocations hitLocations,
-                                      CampaignStats campaignStats, CharacterSheets characterSheets,
-                                      CampaignSkills campaignSkills, CampaignGears campaignGears, GeneratorOwner owners,
-                                      UserAccess users, SheetLayouts sheetLayouts) {
+                                      CampaignStats campaignStats, CampaignSkills campaignSkills,
+                                      CampaignGears campaignGears, GeneratorOwner owners, UserAccess users,
+                                      SheetLayouts sheetLayouts) {
         this.sessions = sessions;
         this.publisher = publisher;
         this.campaignStates = campaignStates;
         this.hitLocations = hitLocations;
         this.campaignStats = campaignStats;
-        this.characterSheets = characterSheets;
         this.campaignSkills = campaignSkills;
         this.campaignGears = campaignGears;
         this.owners = owners;
@@ -115,11 +112,11 @@ public class CampaignSettingsController {
     @PutMapping("/sessions/{sessionId}/hit-points")
     public HitPointsDto updateHitPoints(@PathVariable UUID sessionId, @RequestBody HitPointsDto request,
                                         Principal principal) {
-        BoardEvent event = hitLocations.update(Principals.from(principal), sessionId, request);
-        publisher.publish(sessionId, event);
-        characterSheets.refreshSheets(sessionId).forEach(publisher::publishSheet);
-        characterSheets.refreshWounds(sessionId).forEach(publisher.to(sessionId));
-        return event.hitPoints();
+        HitLocations.Update update = hitLocations.updateWithSheets(Principals.from(principal), sessionId, request);
+        publisher.publish(sessionId, update.event());
+        update.sheets().forEach(publisher::publishSheet);
+        update.wounds().forEach(publisher.to(sessionId));
+        return update.event().hitPoints();
     }
 
     /** GM: the campaign's stats, with how many sheets have a value for each. */
@@ -133,15 +130,14 @@ public class CampaignSettingsController {
     public List<CampaignStatDto> updateStats(@PathVariable UUID sessionId,
                                              @RequestBody UpdateCampaignStatsRequest request, Principal principal,
                                              HttpServletRequest http) {
-        List<CampaignStatDto> before = campaignStats.list(sessionId);
-        BoardEvent event = campaignStats.update(Principals.from(principal), sessionId, request, owners.of(http));
-        publisher.publish(sessionId, event);
-        BoardEvent layout = sheetLayouts.statsRenamed(sessionId, before, event.stats());
-        if (layout != null) {
-            publisher.publish(sessionId, layout);
+        CampaignStats.Update update = campaignStats.updateWithSheets(Principals.from(principal), sessionId, request,
+                owners.of(http));
+        publisher.publish(sessionId, update.event());
+        if (update.layout() != null) {
+            publisher.publish(sessionId, update.layout());
         }
-        characterSheets.refreshSheets(sessionId).forEach(publisher::publishSheet);
-        return event.stats();
+        update.sheets().forEach(publisher::publishSheet);
+        return update.event().stats();
     }
 
     /** GM: saves the campaign's list of skills and returns it as stored; renamed skills are renamed on the sheets. */

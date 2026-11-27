@@ -401,6 +401,21 @@ class CharacterSheetTests {
             assertThat(sheets.get(gm, sessionId, orc).fields()).isEqualTo(map("titel", "Hövding"));
         }
 
+        /** As the GM's page saves the stats: the sheets are matched to them in the same go, to be sent. */
+        @Test
+        void savingTheStatsWithTheSheetsMatchesEverySheetAtOnce() {
+            saveFields(title);
+            sheets.replace(gm, sessionId, orc, withFields(map("titel", "Hövding")));
+            List<CampaignStatDto> stats = snapshots.snapshot(gm, sessionId).stats();
+
+            CampaignStats.Update update = campaignStats.updateWithSheets(gm, sessionId,
+                    new UpdateCampaignStatsRequest(stats, null, null, null, List.of(number("titel"))), null);
+
+            assertThat(sheets.get(gm, sessionId, orc).fields()).isEmpty();
+            assertThat(update.sheets()).isNotEmpty();
+            assertThat(update.layout()).isNull(); // no stat was renamed
+        }
+
         @Test
         void aDerivedValueInNoSectionCalculatesWithANumber_andIsSentAndFilledIn() {
             List<CampaignStatDto> stats = snapshots.snapshot(gm, sessionId).stats();
@@ -837,10 +852,13 @@ class CharacterSheetTests {
         assertThat(token(orc).wounds()).extracting(WoundDto::name).containsExactly("Total HP");
         trackHitPoints(false, true);
         assertThat(token(orc).wounds()).extracting(WoundDto::name).containsExactly("Chest", "Head");
-        hitLocations.update(gm, sessionId, new HitPointsDto(false, true, true, 20,
-                snapshots.snapshot(gm, sessionId).hitPoints().defaultTable().locations()));
-        sheets.refreshWounds(sessionId);
+        // Saved as the GM's page saves it: with the sheets and the tokens' wounds that follow, to send them
+        HitLocations.Update update = hitLocations.updateWithSheets(gm, sessionId, new HitPointsDto(false, true, true,
+                20, snapshots.snapshot(gm, sessionId).hitPoints().defaultTable().locations()));
         assertThat(token(orc).wounds()).isEmpty();
+        // The sheets matched again carry their tokens' wounds; the wounds put on after that find nothing more to do
+        assertThat(update.sheets()).flatExtracting(CharacterSheets.Change::tokens)
+                .extracting(event -> event.token().id()).contains(orc);
     }
 
     @Test
