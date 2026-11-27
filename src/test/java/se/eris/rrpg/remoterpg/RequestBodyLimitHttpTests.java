@@ -10,6 +10,7 @@ import java.io.ByteArrayInputStream;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -46,6 +47,30 @@ class RequestBodyLimitHttpTests {
     private static String campaign(int length) {
         String json = "{\"sessionName\":\"Limits\",\"displayName\":\"GM\"}";
         return json + " ".repeat(Math.max(0, length - json.length()));
+    }
+
+    /**
+     * A path that escapes a letter, which Spring reads unescaped: refused before anything else, so that it can neither
+     * pass for a route open to anybody nor for no route of the API at all (whose requests each caller has only so many
+     * of at once, see RequestsInFlight), whatever it is sent with.
+     */
+    @Test
+    void aPathWithALetterEscapedIsRefused() throws Exception {
+        for (String path : List.of("/api/session%73/join", "/%61pi/sessions", "/%61pi/auth/status")) {
+            HttpResponse<String> refused = browser.send(browser.request(path)
+                            .header("Content-Type", "application/json")
+                            .header("X-XSRF-TOKEN", browser.xsrf())
+                            .POST(HttpRequest.BodyPublishers.ofString(campaign(500))).build(),
+                    HttpResponse.BodyHandlers.ofString());
+
+            assertThat(refused.statusCode()).as(path).isEqualTo(400);
+            assertThat(refused.body()).as(path).contains("is not to be escaped");
+        }
+        HttpResponse<String> status = browser.send(browser.request("/%61pi/auth/status").build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertThat(status.statusCode()).isEqualTo(400);
+        assertThat(browser.send(browser.request("/api/auth/status").build(), HttpResponse.BodyHandlers.discarding())
+                .statusCode()).isEqualTo(200);
     }
 
     @Test

@@ -14,10 +14,10 @@ import java.util.UUID;
 
 /**
  * Refuses, with 404, a request whose campaign ({@code {sessionId}} in its path) is not written as {@link CampaignOrder}
- * reads it from the path: Spring reads more spellings of an id as the same one (digits left out, letters escaped as
- * {@code %61}, spaces around it, {@code ;} after it), and with one of those a change would skip the campaign's turn,
- * which {@link CampaignOrderFilter} and {@link UploadTurnInterceptor} take for the campaign they find in the path as
- * it was sent.
+ * reads it from the path: Spring reads more spellings of an id as the same one (digits left out, spaces around it,
+ * {@code ;} after it, letters escaped as {@code %61}, which {@link RequestBodyLimit} refuses before this), and with one
+ * of those a change would skip the campaign's turn, which {@link CampaignOrderFilter} and
+ * {@link UploadTurnInterceptor} take for the campaign they find in the path as it was sent.
  */
 @Component
 public class CampaignPathCheck implements HandlerInterceptor {

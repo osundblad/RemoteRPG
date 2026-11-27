@@ -11,6 +11,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
 import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
@@ -32,22 +33,30 @@ import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.CharacterSheets;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.Users;
+import se.eris.rrpg.remoterpg.store.CampaignOrder;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.Arrays;
+import java.util.Base64;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static se.eris.rrpg.remoterpg.MockMvcCsrf.xsrfToken;
 import static se.eris.rrpg.remoterpg.TestCampaign.board;
@@ -205,6 +214,10 @@ class RoutesHttpTests {
     TokenCommands tokenCommands;
     @Autowired
     CharacterSheets sheets;
+    @Autowired
+    CampaignOrder order;
+    @Autowired
+    RequestsInFlight requestsInFlight;
 
     private final ObjectMapper json = new ObjectMapper();
     /** A server administrator's Google sign-in, which every URL rule lets through. */
@@ -260,6 +273,51 @@ class RoutesHttpTests {
     void everyRouteIsKnown_noneLost() {
         assertThat(routes()).map(Route::name).containsExactlyInAnyOrderElementsOf(ROUTES);
         assertThat(ROUTES).hasSize(99).containsAll(OPEN);
+    }
+
+    /**
+     * A request is counted as its caller's (see RequestsInFlight) once Spring Session has found the browser's session:
+     * a game master's change, held while it waits for its campaign's turn, counts as the session of its cookie.
+     */
+    @Test
+    void aRequestIsCountedAsTheSessionOfItsCookie() throws Exception {
+        Login gm = createCampaign();
+        Cookie cookie = Arrays.stream(gm.cookies()).filter(c -> c.getName().equals("SESSION")).findFirst()
+                .orElseThrow();
+        String caller = "s:" + new String(Base64.getDecoder().decode(cookie.getValue()), StandardCharsets.UTF_8);
+        CompletableFuture<Integer> renamed = new CompletableFuture<>();
+        order.lock(gm.sessionId());
+        try {
+            Thread.ofVirtual().start(() -> {
+                try {
+                    renamed.complete(mvc.perform(json(MockMvcRequestBuilders.put("/api/sessions/" + gm.sessionId()
+                                    + "/name"), "{\"name\":\"Counted\"}").with(xsrfToken()).cookie(gm.cookies()))
+                            .andReturn().getResponse().getStatus());
+                } catch (Exception e) {
+                    renamed.completeExceptionally(e);
+                }
+            });
+            await().atMost(Duration.ofSeconds(5)).until(() -> requestsInFlight.hasCaller(caller));
+        } finally {
+            order.unlock(gm.sessionId());
+        }
+        assertThat(renamed.get(5, TimeUnit.SECONDS)).isEqualTo(200);
+        await().atMost(Duration.ofSeconds(5)).until(() -> !requestsInFlight.hasCaller(caller));
+    }
+
+    /**
+     * Every route open to anybody takes only the small bodies of one (see RequestBodyLimit), but for importing a
+     * campaign, a file upload, which needs a sign-in (or a game master's login) before it is read.
+     */
+    @Test
+    void everyRouteOpenToAnybodyTakesSmallBodiesOnly() {
+        assertThat(OPEN).filteredOn(route -> !route.equals("POST /api/admin/sessions/import"))
+                .allSatisfy(route -> {
+                    String[] methodAndPath = route.split(" ");
+                    String path = VARIABLE.matcher(methodAndPath[1]).replaceAll("ABCD2345");
+                    assertThat(RequestBodyLimit.isOpen(new MockHttpServletRequest(methodAndPath[0], path)))
+                            .as(route).isTrue();
+                });
     }
 
     @Test
@@ -465,9 +523,10 @@ class RoutesHttpTests {
     }
 
     /**
-     * A change to a campaign with its id spelled otherwise than as it is written (a letter escaped, here), which Spring
-     * would read as the same id but which would skip the campaign's turn: not found. In capitals it is the same id to
-     * the turn too, and goes through.
+     * A change to a campaign with its id spelled otherwise than as it is written (a space before it, here), which Spring
+     * would read as the same id but which would skip the campaign's turn: not found. With a letter escaped it is
+     * refused before anything else (see RequestBodyLimit). In capitals it is the same id to the turn too, and goes
+     * through.
      */
     @Test
     void aCampaignsIdSpelledOtherwiseIsNotFound() throws Exception {
@@ -475,10 +534,14 @@ class RoutesHttpTests {
         String id = gm.sessionId().toString();
         String escaped = "%" + Integer.toHexString(id.charAt(0)) + id.substring(1);
 
-        MvcResult refused = mvc.perform(json(MockMvcRequestBuilders.put(URI.create("/api/sessions/" + escaped
-                + "/name")), "{\"name\":\"Escaped\"}").with(xsrfToken()).cookie(gm.cookies())).andReturn();
+        MvcResult refused = mvc.perform(json(MockMvcRequestBuilders.put(URI.create("/api/sessions/%20" + id
+                + "/name")), "{\"name\":\"Spaced\"}").with(xsrfToken()).cookie(gm.cookies())).andReturn();
         assertThat(refused.getResponse().getStatus()).isEqualTo(404);
         assertThat(refused.getResponse().getContentAsString()).contains("Session not found");
+        MvcResult escapedRefused = mvc.perform(json(MockMvcRequestBuilders.put(URI.create("/api/sessions/" + escaped
+                + "/name")), "{\"name\":\"Escaped\"}").with(xsrfToken()).cookie(gm.cookies())).andReturn();
+        assertThat(escapedRefused.getResponse().getStatus()).isEqualTo(400);
+        assertThat(escapedRefused.getResponse().getContentAsString()).contains("is not to be escaped");
 
         MvcResult renamed = mvc.perform(json(MockMvcRequestBuilders.put("/api/sessions/"
                 + id.toUpperCase(Locale.ROOT) + "/name"), "{\"name\":\"Capitals\"}").with(xsrfToken())

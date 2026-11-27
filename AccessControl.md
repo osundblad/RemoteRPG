@@ -102,7 +102,8 @@ All five phases below are built.
 - The WebSocket opens only for a campaign login (a sign-in alone opens none), and a WebSocket command for a campaign
   (`/app/session/{id}/...`) is refused unless the connection's campaign login is in that campaign, before any handler
   sees it. A change over HTTP waits for its campaign's turn only when its campaign login is in that campaign or the
-  browser is signed in; anybody else is refused without holding up the campaign.
+  browser is signed in by an approved user; anybody else (also a sign-in waiting for approval) does not wait
+  for it, and so cannot hold up the campaign.
 
 ## Existing campaigns
 

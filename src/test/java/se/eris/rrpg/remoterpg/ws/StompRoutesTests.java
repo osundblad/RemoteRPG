@@ -615,8 +615,12 @@ class StompRoutesTests {
                     .containsOnly("Invalid command");
         }
 
+        Tab player = board.player();
+        String name = board.snapshot().maps().getFirst().name();
         order.lock(board.campaign);
         try {
+            board.gm.send(board.mapCommand("rename"), large); // under way, waiting for the turn
+            board.gm.send(board.mapCommand("rename"), "{\"name\":\"Never renamed\"}"); // waiting behind it
             for (int i = 0; i < 2 * fits && board.gm.isOpen(); i++) {
                 board.gm.send(board.mapCommand("rename"), large);
             }
@@ -624,9 +628,41 @@ class StompRoutesTests {
         } finally {
             order.unlock(board.campaign);
         }
+        // What waited was dropped, the rename too: nothing waits any more, and nothing comes of it
+        WaitingFrames.Connection waiting = board.gm.waiting();
+        await().atMost(WAIT).until(() -> waiting.waiting() == 0);
+        await().during(Duration.ofMillis(300)).atMost(WAIT)
+                .until(() -> board.snapshot().maps().getFirst().name().equals(name));
         // The campaign goes on (another participant's tab: the game master's own may still hear of the command that
         // was under way, which their errors queue sends every tab of theirs)
-        assertThat(board.player().sync()).isEmpty();
+        assertThat(player.sync()).isEmpty();
+    }
+
+    /**
+     * Each command waiting counts as a kilobyte at least, about what it takes in memory, however short it was sent:
+     * a WebSocket message of thousands of tiny commands behind one that waits for its campaign's turn closes the
+     * connection, though the message itself is small.
+     */
+    @Test
+    void aConnectionWithTooManyTinyCommandsWaitingIsClosed() {
+        Board board = new Board();
+        int tooMany = (int) (WaitingFrames.MAX_BYTES / WaitingFrames.COMMAND_BYTES) + 100;
+        StringBuilder message = new StringBuilder("SEND\ndestination:" + board.command("roll")
+                + "\ncontent-type:application/json\n\n\"waits\"");
+        for (int i = 0; i < tooMany; i++) {
+            message.append("\0SEND\n\n");
+        }
+        assertThat(message.length()).isLessThan(64 * 1024);
+
+        order.lock(board.campaign);
+        try {
+            board.gm.frame(message.toString());
+            assertThat(board.gm.closeStatus()).isEqualTo(ParticipantSockets.TOO_MUCH_WAITING);
+        } finally {
+            order.unlock(board.campaign);
+        }
+        WaitingFrames.Connection waiting = board.gm.waiting();
+        await().atMost(WAIT).until(() -> waiting.waiting() == 0);
     }
 
     /**
@@ -1061,6 +1097,12 @@ class StompRoutesTests {
 
         void closeNormally() {
             close(CloseStatus.NORMAL);
+        }
+
+        /** What the connection has waiting to be handled, as ParticipantSockets keeps it with the connection. */
+        WaitingFrames.Connection waiting() {
+            return attributes.values().stream().filter(WaitingFrames.Connection.class::isInstance)
+                    .map(WaitingFrames.Connection.class::cast).findFirst().orElseThrow();
         }
 
         @Override

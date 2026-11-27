@@ -17,6 +17,8 @@ import java.time.ZoneOffset;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.TreeMap;
+import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -42,6 +44,21 @@ public class TelegramLoginTests {
         fields.put("auth_date", at.getEpochSecond());
         String data = "auth_date=" + at.getEpochSecond() + "\nfirst_name=" + firstName + "\nid=" + id
                 + "\nusername=asa_gm";
+        Mac mac = Mac.getInstance("HmacSHA256");
+        mac.init(new SecretKeySpec(MessageDigest.getInstance("SHA-256")
+                .digest(token.getBytes(StandardCharsets.UTF_8)), "HmacSHA256"));
+        fields.put("hash", HexFormat.of().formatHex(mac.doFinal(data.getBytes(StandardCharsets.UTF_8))));
+        return fields;
+    }
+
+    /**
+     * The fields given, with the hash Telegram signs them with: of each "name=value", in the order of the names, one a
+     * line.
+     */
+    public static Map<String, Object> signedByTelegram(String token, Map<String, Object> given) throws Exception {
+        Map<String, Object> fields = new TreeMap<>(given);
+        String data = fields.entrySet().stream().map(field -> field.getKey() + "=" + field.getValue())
+                .collect(Collectors.joining("\n"));
         Mac mac = Mac.getInstance("HmacSHA256");
         mac.init(new SecretKeySpec(MessageDigest.getInstance("SHA-256")
                 .digest(token.getBytes(StandardCharsets.UTF_8)), "HmacSHA256"));

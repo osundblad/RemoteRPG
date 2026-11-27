@@ -128,4 +128,14 @@ public class RequestsInFlight extends OncePerRequestFilter {
     int callers() {
         return callers.size();
     }
+
+    /** Whether the caller of the key ("s:" and a session's id, or "a:" and an address) has requests under way. */
+    boolean hasCaller(String key) {
+        return callers.containsKey(key);
+    }
+
+    /** About how many requests wait for one of their caller's others to end. */
+    int waiting() {
+        return callers.values().stream().mapToInt(caller -> caller.permits.getQueueLength()).sum();
+    }
 }

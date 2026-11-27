@@ -14,15 +14,24 @@ import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.util.unit.DataSize;
 import org.springframework.web.filter.OncePerRequestFilter;
+import se.eris.rrpg.remoterpg.security.UserAccess;
 import se.eris.rrpg.remoterpg.store.CampaignOrder;
 
 import java.io.BufferedReader;
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.net.URLDecoder;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.Enumeration;
+import java.util.LinkedHashMap;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Semaphore;
 
@@ -35,30 +44,40 @@ import java.util.concurrent.Semaphore;
  * The request's body is read whole before the turn is taken, so a client that is slow to send it holds up only its own
  * request, not every other change to the campaign (nor, through the commands waiting for that turn, the threads that
  * handle every campaign's WebSocket commands). The body is at most {@link RequestBodyLimit}'s size, which that filter
- * enforces before this one. Reading takes no turn, and nor does a file upload here: a large picture on a slow line
- * would hold up the whole table. An upload takes it once it has arrived ({@link UploadTurnInterceptor}).
+ * enforces before this one. A form's fields are read from it here too, as the servlet container would. Reading takes no
+ * turn, and nor does a file upload here: a large picture on a slow line would hold up the whole table. An upload takes
+ * it once it has arrived ({@link UploadTurnInterceptor}).
  * <p>
  * The bodies held in memory at once, by every request together, are at most {@code rrpg.max-buffered} (256 MB unless
- * set): each request counts its body's length (or the largest body, when it does not say) from before it is read until
- * it has been handled, and one that would go past is refused with 503 Service Unavailable at once. Without that, many
- * changes waiting for a busy campaign's turn could hold more than the server has.
+ * set): each request counts its body's bytes as they arrive, until it has been handled, and one whose bytes would go
+ * past is refused with 503 Service Unavailable at once. Without that, many changes waiting for a busy campaign's turn
+ * could hold more than the server has. The bytes are counted as they arrive, not as the request says it will send, so
+ * clients that are slow to send their bodies hold only what they have sent.
  */
 @Component
 public class CampaignOrderFilter extends OncePerRequestFilter {
 
+    /** The most bytes of a body read at once. */
+    private static final int CHUNK = 64 * 1024;
+
     private final CampaignOrder order;
-    private final long maxBody;
+    private final UserAccess users;
     /** The bytes of request bodies that may still be held; a permit is a byte. */
     private final Semaphore buffered;
 
-    public CampaignOrderFilter(CampaignOrder order, @Value("${rrpg.max-body:6MB}") DataSize maxBody,
+    public CampaignOrderFilter(CampaignOrder order, UserAccess users, @Value("${rrpg.max-body:6MB}") DataSize maxBody,
                                @Value("${rrpg.max-buffered:256MB}") DataSize maxBuffered) {
         if (maxBuffered.toBytes() > Integer.MAX_VALUE || maxBuffered.toBytes() < maxBody.toBytes()) {
             throw new IllegalArgumentException("rrpg.max-buffered must be at least rrpg.max-body and below 2 GB");
         }
         this.order = order;
-        this.maxBody = maxBody.toBytes();
+        this.users = users;
         this.buffered = new Semaphore((int) maxBuffered.toBytes());
+    }
+
+    /** The bytes one request has counted as held. */
+    private static final class Held {
+        private long bytes;
     }
 
     @Override
@@ -66,22 +85,21 @@ public class CampaignOrderFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
         UUID campaign = TurnTaking.of(request) == TurnTaking.ONCE_THE_BODY_IS_READ
                 ? CampaignOrder.campaignOf(request.getRequestURI()) : null;
-        if (campaign == null || !TurnTaking.mayChange(request, campaign)) {
+        if (campaign == null || !TurnTaking.mayChange(request, campaign, users)) {
             chain.doFilter(request, response);
             return;
         }
-        int bytes = (int) Math.min(request.getContentLengthLong() < 0 ? maxBody : request.getContentLengthLong(),
-                maxBody);
-        if (!buffered.tryAcquire(bytes)) {
-            refuseBusy(response);
-            return;
-        }
+        Held held = new Held();
         try {
             HttpServletRequest whole;
             try {
-                whole = readWhole(request);
+                whole = readWhole(request, held);
             } catch (RequestBodyLimit.TooLarge tooLarge) {
                 tooLarge.send(response);
+                return;
+            }
+            if (whole == null) {
+                refuseBusy(response);
                 return;
             }
             order.lock(campaign);
@@ -91,7 +109,7 @@ public class CampaignOrderFilter extends OncePerRequestFilter {
                 order.unlock(campaign);
             }
         } finally {
-            buffered.release(bytes);
+            buffered.release((int) held.bytes);
         }
     }
 
@@ -105,26 +123,68 @@ public class CampaignOrderFilter extends OncePerRequestFilter {
     }
 
     /**
-     * The request with its body already read. A form's fields are read by the servlet container itself, from its own
-     * stream, so they are asked for (which reads them) and the request goes on as it is; any other body is kept in
-     * memory and handed out again.
+     * The request with its body already read, each piece counted in {@code held} as it arrives; null, with what was
+     * read counted until the request ends, once a piece would go past the bodies that may be held at once. A form's
+     * fields are read from the body too, as the servlet container would have, besides those of the query.
      */
-    private static HttpServletRequest readWhole(HttpServletRequest request) throws IOException {
-        String type = request.getContentType();
-        if (type != null && type.toLowerCase(Locale.ROOT).startsWith("application/x-www-form-urlencoded")) {
-            request.getParameterMap();
-            return request;
+    private HttpServletRequest readWhole(HttpServletRequest request, Held held) throws IOException {
+        InputStream in = request.getInputStream();
+        long declared = request.getContentLengthLong();
+        byte[] chunk = new byte[(int) (declared < 0 ? CHUNK : Math.min(CHUNK, Math.max(declared, 1)))];
+        ByteArrayOutputStream body = new ByteArrayOutputStream(chunk.length);
+        for (int read = in.read(chunk); read >= 0; read = in.read(chunk)) {
+            if (!buffered.tryAcquire(read)) {
+                return null;
+            }
+            held.bytes += read;
+            body.write(chunk, 0, read);
         }
-        return new Buffered(request, request.getInputStream().readAllBytes());
+        String type = request.getContentType();
+        boolean form = type != null && type.toLowerCase(Locale.ROOT).startsWith("application/x-www-form-urlencoded");
+        return new Buffered(request, body.toByteArray(), form);
     }
 
     /** A request whose body has been read into memory: it is read from there, as often as asked. */
     private static final class Buffered extends HttpServletRequestWrapper {
         private final byte[] body;
+        /** A form's fields, from the query and the body; null for a body that is no form. */
+        private final Map<String, String[]> fields;
 
-        Buffered(HttpServletRequest request, byte[] body) {
+        Buffered(HttpServletRequest request, byte[] body, boolean form) {
             super(request);
             this.body = body;
+            this.fields = form ? Collections.unmodifiableMap(fields(request, body, charsetOf(request))) : null;
+        }
+
+        /**
+         * The query's fields (and those of the body that a filter before this one read, as Spring's for a PUT form),
+         * then the body's, as the servlet container gives them. A field that cannot be decoded is left out.
+         */
+        private static Map<String, String[]> fields(HttpServletRequest request, byte[] body, Charset charset) {
+            Map<String, String[]> fields = new LinkedHashMap<>(request.getParameterMap());
+            for (String pair : new String(body, charset).split("&")) {
+                int equals = pair.indexOf('=');
+                try {
+                    String name = URLDecoder.decode(equals < 0 ? pair : pair.substring(0, equals), charset);
+                    String value = equals < 0 ? "" : URLDecoder.decode(pair.substring(equals + 1), charset);
+                    if (!name.isEmpty()) {
+                        fields.merge(name, new String[]{value}, (known, added) -> {
+                            String[] both = Arrays.copyOf(known, known.length + added.length);
+                            System.arraycopy(added, 0, both, known.length, added.length);
+                            return both;
+                        });
+                    }
+                } catch (IllegalArgumentException malformed) {
+                    // Left out, as the servlet container leaves out a field it cannot decode
+                }
+            }
+            return fields;
+        }
+
+        /** The request's encoding, or UTF-8 (JSON's encoding) when it does not say. */
+        private static Charset charsetOf(HttpServletRequest request) {
+            String encoding = request.getCharacterEncoding();
+            return encoding == null ? StandardCharsets.UTF_8 : Charset.forName(encoding);
         }
 
         @Override
@@ -169,9 +229,7 @@ public class CampaignOrderFilter extends OncePerRequestFilter {
         /** Decoded as the request says, or as UTF-8 (JSON's encoding) when it does not. */
         @Override
         public BufferedReader getReader() {
-            String encoding = getCharacterEncoding();
-            Charset charset = encoding == null ? StandardCharsets.UTF_8 : Charset.forName(encoding);
-            return new BufferedReader(new InputStreamReader(getInputStream(), charset));
+            return new BufferedReader(new InputStreamReader(getInputStream(), charsetOf(this)));
         }
 
         @Override
@@ -182,6 +240,34 @@ public class CampaignOrderFilter extends OncePerRequestFilter {
         @Override
         public long getContentLengthLong() {
             return body.length;
+        }
+
+        @Override
+        public String getParameter(String name) {
+            if (fields == null) {
+                return super.getParameter(name);
+            }
+            String[] values = fields.get(name);
+            return values == null ? null : values[0];
+        }
+
+        @Override
+        public Map<String, String[]> getParameterMap() {
+            return fields == null ? super.getParameterMap() : fields;
+        }
+
+        @Override
+        public Enumeration<String> getParameterNames() {
+            return fields == null ? super.getParameterNames() : Collections.enumeration(fields.keySet());
+        }
+
+        @Override
+        public String[] getParameterValues(String name) {
+            if (fields == null) {
+                return super.getParameterValues(name);
+            }
+            String[] values = fields.get(name);
+            return values == null ? null : values.clone();
         }
     }
 }

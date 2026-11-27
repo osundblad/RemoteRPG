@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg;
 
+import jakarta.websocket.ContainerProvider;
+import jakarta.websocket.WebSocketContainer;
 import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -72,6 +74,15 @@ class BoardRealtimeTests {
 
     private final ObjectMapper json = new ObjectMapper();
 
+    /** The largest message the test's clients take, as a browser takes any: more than the server's events come to. */
+    private static final int MAX_RECEIVED = 1024 * 1024;
+    /** The test's clients' WebSocket container, which takes messages up to {@link #MAX_RECEIVED}. */
+    private static final WebSocketContainer CONTAINER = ContainerProvider.getWebSocketContainer();
+
+    static {
+        CONTAINER.setDefaultMaxTextMessageBufferSize(MAX_RECEIVED);
+    }
+
     /**
      * A browser (see {@link HttpTestClient}) that opens the app's WebSocket as the tab of a campaign login, and knows
      * the participant it last created or joined a campaign as: the login a tab without one of its own uses.
@@ -120,7 +131,8 @@ class BoardRealtimeTests {
         }
 
         StompSession connect() throws Exception {
-            WebSocketStompClient stomp = new WebSocketStompClient(new StandardWebSocketClient());
+            WebSocketStompClient stomp = new WebSocketStompClient(new StandardWebSocketClient(CONTAINER));
+            stomp.setInboundMessageSizeLimit(MAX_RECEIVED);
             stomp.setMessageConverter(new JacksonJsonMessageConverter());
             WebSocketHttpHeaders headers = new WebSocketHttpHeaders();
             headers.add("Cookie", browser.cookieHeader());
@@ -333,6 +345,33 @@ class BoardRealtimeTests {
 
         gmWs.disconnect();
         playerWs.disconnect();
+    }
+
+    /**
+     * The app sends a pen's line in pieces of up to 1800 points, about 30 KB as one WebSocket message: the server takes
+     * a message that large, not only the 16 KB Tomcat would take unless told otherwise.
+     */
+    @Test
+    void aLongLineInOneMessageIsDrawn() throws Exception {
+        Client gm = new Client();
+        JsonNode created = gm.post("/api/sessions", "{\"sessionName\":\"Campaign\",\"displayName\":\"GM\"}");
+        UUID sessionId = UUID.fromString(created.get("sessionId").asString());
+        UUID mapId = gm.firstMapId(sessionId);
+        StompSession gmWs = gm.connect();
+        BlockingQueue<JsonNode> gmEvents = subscribe(gmWs, "/topic/session/" + sessionId + "/board/gm");
+        StringBuilder points = new StringBuilder();
+        for (int i = 0; i < 1800; i++) {
+            points.append(i == 0 ? "" : ",").append(1000.25 + i).append(',').append(2000.75 + i);
+        }
+        String stroke = "{\"color\":\"#000000\",\"width\":3,\"points\":[" + points + "]}";
+        assertThat(stroke.length()).isGreaterThan(28 * 1024);
+
+        gmWs.send("/app/session/" + sessionId + "/map/" + mapId + "/stroke/add", json.readTree(stroke));
+
+        JsonNode added = nextOfType(gmEvents, "STROKE_ADDED");
+        assertThat(added.get("stroke").get("points")).hasSize(3600);
+        assertThat(gmWs.isConnected()).isTrue();
+        gmWs.disconnect();
     }
 
     @Test

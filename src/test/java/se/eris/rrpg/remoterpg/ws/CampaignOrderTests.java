@@ -4,34 +4,38 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ReadListener;
 import jakarta.servlet.ServletInputStream;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.messaging.Message;
+import org.springframework.messaging.MessageHandler;
+import org.springframework.messaging.simp.annotation.support.SimpAnnotationMethodMessageHandler;
+import org.springframework.messaging.simp.broker.SimpleBrokerMessageHandler;
 import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
+import org.springframework.messaging.simp.user.UserDestinationMessageHandler;
 import org.springframework.messaging.support.MessageBuilder;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.security.core.context.SecurityContextImpl;
-import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
-import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
-import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.util.unit.DataSize;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
+import se.eris.rrpg.remoterpg.domain.AppUser;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.security.UserAccess;
+import se.eris.rrpg.remoterpg.service.Users;
 import se.eris.rrpg.remoterpg.store.CampaignOrder;
 import se.eris.rrpg.remoterpg.web.CampaignOrderFilter;
-import se.eris.rrpg.remoterpg.web.UploadTurnInterceptor;
 import se.eris.rrpg.remoterpg.web.RequestBodyLimit;
+import se.eris.rrpg.remoterpg.web.UploadTurnInterceptor;
 
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -46,11 +50,15 @@ import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /** One campaign's changes are handled one at a time, each with its events; other campaigns do not wait. */
 class CampaignOrderTests {
 
     private final CampaignOrder order = new CampaignOrder();
+    /** Who is signed in on each request: nobody, unless a test says so. */
+    private final UserAccess users = mock(UserAccess.class);
     private final UUID campaign = UUID.randomUUID();
     private final UUID other = UUID.randomUUID();
 
@@ -119,17 +127,36 @@ class CampaignOrderTests {
     @Test
     void aCommandIsHandledInItsCampaignsTurn() throws Exception {
         CampaignOrderInterceptor interceptor = new CampaignOrderInterceptor(order);
+        MessageHandler app = mock(SimpAnnotationMethodMessageHandler.class);
         Message<byte[]> command = stomp(StompCommand.SEND, "/app/session/" + campaign + "/map/m/token/move");
 
-        interceptor.beforeHandle(command, null, null);
+        interceptor.beforeHandle(command, null, app);
         assertThat(free(campaign)).isFalse();
-        interceptor.afterMessageHandled(command, null, null, null);
+        interceptor.afterMessageHandled(command, null, app, null);
         assertThat(free(campaign)).isTrue();
 
         // Subscribing changes nothing: it takes no turn
         Message<byte[]> subscribe = stomp(StompCommand.SUBSCRIBE, "/topic/session/" + campaign + "/board/players");
-        interceptor.beforeHandle(subscribe, null, null);
+        interceptor.beforeHandle(subscribe, null, app);
         assertThat(free(campaign)).isTrue();
+    }
+
+    /**
+     * The channel hands a command to the broker and the handler of the users' destinations too, which pass a command
+     * to /app/... by: the turn is taken for the app's handler alone, not once for each of them.
+     */
+    @Test
+    void aCommandTakesTheTurnForTheAppsHandlerAlone() throws Exception {
+        CampaignOrderInterceptor interceptor = new CampaignOrderInterceptor(order);
+        Message<byte[]> command = stomp(StompCommand.SEND, "/app/session/" + campaign + "/map/m/token/move");
+
+        for (MessageHandler other : List.of(mock(SimpleBrokerMessageHandler.class),
+                mock(UserDestinationMessageHandler.class))) {
+            interceptor.beforeHandle(command, null, other);
+            assertThat(free(campaign)).as("no turn taken for " + other).isTrue();
+            interceptor.afterMessageHandled(command, null, other, null);
+            assertThat(order.remembered()).isZero();
+        }
     }
 
     @Test
@@ -182,7 +209,7 @@ class CampaignOrderTests {
     /** An upload takes the turn once it has arrived, and ends it once it is handled and its events are sent. */
     @Test
     void anUploadIsHandledInItsCampaignsTurn_onceItHasArrived() throws Exception {
-        UploadTurnInterceptor interceptor = new UploadTurnInterceptor(order);
+        UploadTurnInterceptor interceptor = new UploadTurnInterceptor(order, users);
         MockHttpServletRequest upload = upload();
         MockHttpServletResponse response = new MockHttpServletResponse();
 
@@ -219,7 +246,7 @@ class CampaignOrderTests {
 
     /** The filter, with the usual largest body and 256 MB of bodies at once. */
     private CampaignOrderFilter filter() {
-        return new CampaignOrderFilter(order, DataSize.ofMegabytes(6), DataSize.ofMegabytes(256));
+        return new CampaignOrderFilter(order, users, DataSize.ofMegabytes(6), DataSize.ofMegabytes(256));
     }
 
     /**
@@ -229,7 +256,7 @@ class CampaignOrderTests {
     @Test
     void aLoginOfAnotherCampaignTakesNoTurn_aSignInDoes() throws Exception {
         CampaignOrderFilter filter = filter();
-        UploadTurnInterceptor interceptor = new UploadTurnInterceptor(order);
+        UploadTurnInterceptor interceptor = new UploadTurnInterceptor(order, users);
         MockHttpServletRequest change = new MockHttpServletRequest("PUT", "/api/sessions/" + campaign + "/stats");
         change.setUserPrincipal(new ParticipantPrincipal(UUID.randomUUID(), other, Role.GM));
         MockHttpServletRequest upload = upload();
@@ -256,9 +283,9 @@ class CampaignOrderTests {
 
         MockHttpServletRequest admin = new MockHttpServletRequest("PUT", "/api/sessions/" + campaign + "/stats");
         admin.setUserPrincipal(new ParticipantPrincipal(UUID.randomUUID(), other, Role.GM));
-        admin.getSession(true).setAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY,
-                new SecurityContextImpl(new OAuth2AuthenticationToken(new DefaultOAuth2User(List.of(),
-                        Map.of("sub", "admin"), "sub"), List.of(), "google")));
+        when(users.currentSignIn(admin)).thenReturn(Optional.of(new UserAccess.SignedIn(
+                Users.Account.google("admin", "admin@example.com", true, "Admin"),
+                new AppUser("admin@example.com", "Admin", "Admin"), Users.ServerRole.ADMIN)));
         AtomicBoolean inTurn = new AtomicBoolean();
         filter.doFilter(admin, new MockHttpServletResponse(), (rq, rs) -> {
             try {
@@ -270,19 +297,12 @@ class CampaignOrderTests {
         assertThat(inTurn).isTrue();
     }
 
-    /**
-     * The bodies held at once, by every change together, have a limit: a change past it is refused with 503 at once,
-     * before its body is read, and one that does not say how large it is counts as the largest body. Once a change has
-     * been handled its body no longer counts.
-     */
-    @Test
-    void bodiesPastTheLimitOfAllHeldAtOnceAreRefused() throws Exception {
-        CampaignOrderFilter filter = new CampaignOrderFilter(order, DataSize.ofBytes(100), DataSize.ofBytes(150));
-        CountDownLatch inside = new CountDownLatch(1);
-        CountDownLatch leave = new CountDownLatch(1);
-        CompletableFuture<Void> holding = onItsOwnThread(() -> {
+    /** Handles the request in the filter on a thread of its own, holding it in the handler until {@code leave}. */
+    private CompletableFuture<Void> holdingIn(CampaignOrderFilter filter, MockHttpServletRequest request,
+                                              CountDownLatch inside, CountDownLatch leave) {
+        return onItsOwnThread(() -> {
             try {
-                filter.doFilter(sized(100), new MockHttpServletResponse(), (rq, rs) -> {
+                filter.doFilter(request, new MockHttpServletResponse(), (rq, rs) -> {
                     inside.countDown();
                     try {
                         leave.await(5, TimeUnit.SECONDS);
@@ -294,12 +314,26 @@ class CampaignOrderTests {
                 throw new IllegalStateException(e);
             }
         });
+    }
+
+    /**
+     * The bodies held at once, by every change together, have a limit: a change past it is refused with 503 at once,
+     * without being handled. Once a change has been handled its body no longer counts, nor does a refused one's.
+     */
+    @Test
+    void bodiesPastTheLimitOfAllHeldAtOnceAreRefused() throws Exception {
+        CampaignOrderFilter filter = new CampaignOrderFilter(order, users, DataSize.ofBytes(100),
+                DataSize.ofBytes(150));
+        CountDownLatch inside = new CountDownLatch(1);
+        CountDownLatch leave = new CountDownLatch(1);
+        CompletableFuture<Void> holding = holdingIn(filter, sized(100), inside, leave);
         assertThat(inside.await(5, TimeUnit.SECONDS)).isTrue();
 
         MockHttpServletResponse refused = new MockHttpServletResponse();
         AtomicBoolean handled = new AtomicBoolean();
         filter.doFilter(sized(60), refused, (rq, rs) -> handled.set(true));
         assertThat(refused.getStatus()).isEqualTo(503);
+        assertThat(refused.getHeader("Retry-After")).isEqualTo("5");
         assertThat(refused.getContentAsString()).contains("busy");
         assertThat(handled).isFalse();
         // Another campaign's change, whose turn is free, that fits beside the one held
@@ -311,25 +345,118 @@ class CampaignOrderTests {
 
         leave.countDown();
         holding.get(5, TimeUnit.SECONDS);
-        MockHttpServletRequest chunked = new MockHttpServletRequest("PUT", "/api/sessions/" + campaign + "/name") {
+        // Every body held so far no longer counts: a body of 100 and, while it is held, one of 50 that does not say
+        // how large it is fill the limit to the byte
+        MockHttpServletRequest chunked = new MockHttpServletRequest("PUT", "/api/sessions/" + other + "/name") {
             @Override
             public long getContentLengthLong() {
                 return -1;
             }
         };
-        loggedIn(chunked);
-        MockHttpServletResponse answered = new MockHttpServletResponse();
-        filter.doFilter(chunked, answered, (rq, rs) -> filter.doFilter(sized(60), (HttpServletResponse) rs,
-                (r, s) -> { }));
-        assertThat(answered.getStatus()).as("a chunked body counts as the largest").isEqualTo(503);
+        chunked.setContent(new byte[50]);
+        chunked.setUserPrincipal(new ParticipantPrincipal(UUID.randomUUID(), other, Role.GM));
+        AtomicReference<Integer> read = new AtomicReference<>();
+        MockHttpServletResponse outer = new MockHttpServletResponse();
+        MockHttpServletResponse inner = new MockHttpServletResponse();
+        filter.doFilter(sized(100), outer, (rq, rs) -> filter.doFilter(chunked, inner,
+                (r, s) -> read.set(r.getInputStream().readAllBytes().length)));
+        assertThat(outer.getStatus()).isEqualTo(200);
+        assertThat(inner.getStatus()).isEqualTo(200);
+        assertThat(read.get()).as("the inner change was handled, with all its body").isEqualTo(50);
+    }
+
+    /**
+     * A body counts only with what has arrived of it, not with what it says it will be: a client slow to send its body
+     * holds no more than it has sent, however large it says the body is.
+     */
+    @Test
+    void aBodyCountsWithWhatHasArrivedOfIt() throws Exception {
+        CampaignOrderFilter filter = new CampaignOrderFilter(order, users, DataSize.ofBytes(100),
+                DataSize.ofBytes(150));
+        CountDownLatch firstSent = new CountDownLatch(1);
+        CountDownLatch sendTheRest = new CountDownLatch(1);
+        MockHttpServletRequest slow = new MockHttpServletRequest("PUT", "/api/sessions/" + other + "/name") {
+            @Override
+            public long getContentLengthLong() {
+                return 100;
+            }
+
+            @Override
+            public ServletInputStream getInputStream() {
+                return new ServletInputStream() {
+                    private int part;
+
+                    @Override
+                    public int read() {
+                        throw new UnsupportedOperationException();
+                    }
+
+                    @Override
+                    public int read(byte[] buffer, int offset, int length) {
+                        part++;
+                        if (part == 2) {
+                            firstSent.countDown();
+                            try {
+                                sendTheRest.await(5, TimeUnit.SECONDS);
+                            } catch (InterruptedException e) {
+                                Thread.currentThread().interrupt();
+                            }
+                        }
+                        return part == 1 ? 60 : part == 2 ? 40 : -1;
+                    }
+
+                    @Override
+                    public boolean isFinished() {
+                        return part > 2;
+                    }
+
+                    @Override
+                    public boolean isReady() {
+                        return true;
+                    }
+
+                    @Override
+                    public void setReadListener(ReadListener listener) {
+                        throw new UnsupportedOperationException();
+                    }
+                };
+            }
+        };
+        slow.setUserPrincipal(new ParticipantPrincipal(UUID.randomUUID(), other, Role.GM));
+        AtomicReference<Long> slowLength = new AtomicReference<>();
+        CompletableFuture<Void> sending = onItsOwnThread(() -> {
+            try {
+                filter.doFilter(slow, new MockHttpServletResponse(),
+                        (rq, rs) -> slowLength.set(rq.getContentLengthLong()));
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        });
+        assertThat(firstSent.await(5, TimeUnit.SECONDS)).isTrue();
+
+        // 60 bytes have arrived of the 100 it says: 90 more fit, 100 do not
+        AtomicInteger handled = new AtomicInteger();
+        MockHttpServletResponse fits = new MockHttpServletResponse();
+        filter.doFilter(sized(90), fits, (rq, rs) -> handled.incrementAndGet());
+        MockHttpServletResponse refused = new MockHttpServletResponse();
+        filter.doFilter(sized(100), refused, (rq, rs) -> handled.incrementAndGet());
+        assertThat(fits.getStatus()).isEqualTo(200);
+        assertThat(refused.getStatus()).isEqualTo(503);
+        assertThat(handled).hasValue(1);
+
+        sendTheRest.countDown();
+        sending.get(5, TimeUnit.SECONDS);
+        assertThat(slowLength.get()).isEqualTo(100L);
     }
 
     /** The bodies held at once have room for the largest body, and are counted in an int's bytes. */
     @Test
     void theLimitOfBodiesHeldAtOnceHoldsTheLargestBody_andIsLessThanTwoGigabytes() {
-        assertThatThrownBy(() -> new CampaignOrderFilter(order, DataSize.ofMegabytes(6), DataSize.ofMegabytes(5)))
+        assertThatThrownBy(() -> new CampaignOrderFilter(order, users, DataSize.ofMegabytes(6),
+                DataSize.ofMegabytes(5)))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new CampaignOrderFilter(order, DataSize.ofMegabytes(6), DataSize.ofGigabytes(2)))
+        assertThatThrownBy(() -> new CampaignOrderFilter(order, users, DataSize.ofMegabytes(6),
+                DataSize.ofGigabytes(2)))
                 .hasMessageContaining("below 2 GB");
     }
 
@@ -536,6 +663,41 @@ class CampaignOrderTests {
         handled.get(5, TimeUnit.SECONDS);
 
         assertThat(seen.get()).isEqualTo("Form");
+    }
+
+    /**
+     * A form's body is read here, counted as any other body, and its fields are given after the query's, as the servlet
+     * container would; one that cannot be decoded is left out.
+     */
+    @Test
+    void aFormsBodyGivesItsFieldsAfterTheQuerys() throws Exception {
+        MockHttpServletRequest form = new MockHttpServletRequest("POST", "/api/sessions/" + campaign + "/x");
+        form.setContentType("application/x-www-form-urlencoded");
+        form.setCharacterEncoding("UTF-8");
+        form.addParameter("name", "Query");
+        form.setContent("name=Body+%C3%A4&flag&=nameless&bad=%zz&&note=x%3Dy".getBytes(StandardCharsets.UTF_8));
+        loggedIn(form);
+        AtomicReference<HttpServletRequest> seen = new AtomicReference<>();
+
+        filter().doFilter(form, new MockHttpServletResponse(), (request, _) -> seen.set((HttpServletRequest) request));
+
+        HttpServletRequest handled = seen.get();
+        assertThat(handled.getParameterValues("name")).containsExactly("Query", "Body ä");
+        assertThat(handled.getParameter("name")).isEqualTo("Query");
+        assertThat(handled.getParameter("flag")).isEmpty();
+        assertThat(handled.getParameter("note")).isEqualTo("x=y");
+        assertThat(handled.getParameter("bad")).isNull();
+        assertThat(handled.getParameterValues("bad")).isNull();
+        assertThat(Collections.list(handled.getParameterNames())).containsExactly("name", "flag", "note");
+        assertThat(handled.getParameterMap()).containsOnlyKeys("name", "flag", "note");
+        // A body that is no form has the request's own fields
+        MockHttpServletRequest json = sized(10);
+        json.addParameter("view", "gm");
+        filter().doFilter(json, new MockHttpServletResponse(), (request, _) -> seen.set((HttpServletRequest) request));
+        assertThat(seen.get().getParameter("view")).isEqualTo("gm");
+        assertThat(seen.get().getParameterValues("view")).containsExactly("gm");
+        assertThat(Collections.list(seen.get().getParameterNames())).containsExactly("view");
+        assertThat(seen.get().getParameterMap()).containsOnlyKeys("view");
     }
 
     /**

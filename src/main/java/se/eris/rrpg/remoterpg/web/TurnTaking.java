@@ -37,12 +37,15 @@ enum TurnTaking {
 
     /**
      * Whether the request may change the campaign at all, and so waits for its turn: its campaign login is one of the
-     * campaign's, or the browser is signed in (an admin, or a campaign's owner, acts on campaigns they are not logged
-     * in to). Anybody else is refused by the handler, which they reach without waiting for the turn: a login of one
-     * campaign cannot hold up another campaign's changes, nor the commands waiting for that campaign's turn.
+     * campaign's, or the browser is signed in by an approved user (an admin, or a campaign's owner, acts on campaigns
+     * they are not logged in to), as the sign-in is now (see {@link UserAccess#currentSignIn}). Anybody else is refused
+     * by the handler, which they reach without waiting for the turn: a login of one campaign, or a sign-in still waiting
+     * for approval or blocked, which anybody can have, cannot hold up another campaign's changes, nor the commands
+     * waiting for that campaign's turn.
      */
-    static boolean mayChange(HttpServletRequest request, UUID campaign) {
+    static boolean mayChange(HttpServletRequest request, UUID campaign, UserAccess users) {
         return Principals.find(request.getUserPrincipal()).map(login -> login.sessionId().equals(campaign))
-                .orElse(false) || UserAccess.signIn(request).isPresent();
+                .orElse(false)
+                || users.currentSignIn(request).filter(signedIn -> signedIn.role().canHost()).isPresent();
     }
 }

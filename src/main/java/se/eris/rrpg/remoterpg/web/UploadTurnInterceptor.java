@@ -4,6 +4,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.HandlerInterceptor;
+import se.eris.rrpg.remoterpg.security.UserAccess;
 import se.eris.rrpg.remoterpg.store.CampaignOrder;
 
 import java.util.UUID;
@@ -23,9 +24,11 @@ public class UploadTurnInterceptor implements HandlerInterceptor {
     private static final String TAKEN = UploadTurnInterceptor.class.getName() + ".campaign";
 
     private final CampaignOrder order;
+    private final UserAccess users;
 
-    public UploadTurnInterceptor(CampaignOrder order) {
+    public UploadTurnInterceptor(CampaignOrder order, UserAccess users) {
         this.order = order;
+        this.users = users;
     }
 
     @Override
@@ -34,7 +37,7 @@ public class UploadTurnInterceptor implements HandlerInterceptor {
             return true;
         }
         UUID campaign = CampaignOrder.campaignOf(request.getRequestURI());
-        if (campaign != null && TurnTaking.mayChange(request, campaign)) {
+        if (campaign != null && TurnTaking.mayChange(request, campaign, users)) {
             order.lock(campaign);
             request.setAttribute(TAKEN, campaign);
         }

@@ -28,6 +28,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * Caps the size of every request body other than a file upload: JSON for the API mostly, which is read whole into
@@ -44,6 +45,13 @@ import java.util.Set;
  * The routes open to anybody, signed in or not ({@link #isOpen}: signing in, creating and joining a campaign, an
  * invite's campaign), take small bodies only, {@code rrpg.max-open-body} (16 KB unless set): their bodies are a few
  * names and codes, and anybody could otherwise make the server read, and build objects of, megabytes of JSON.
+ * <p>
+ * First of all, a path that escapes a letter, a digit, {@code -}, {@code .}, {@code _} or {@code ~} (as {@code %61}
+ * for {@code a}) is refused with 400 Bad Request: the app never sends one, and Spring MVC and Spring Security match the
+ * path decoded, so {@code /%61pi/...} would reach the API while every check of the path as sent (this filter's open
+ * routes, {@link RequestsInFlight}, {@link SignInPaths}, the campaign whose turn a change takes) took it for another.
+ * Spring Security's firewall refuses the other escapes that could change what a path is ({@code /}, {@code ;},
+ * {@code %}...).
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)
@@ -51,6 +59,9 @@ public class RequestBodyLimit extends OncePerRequestFilter {
 
     /** The paths open to anybody besides signing in and invites (see {@link #isOpen}). */
     private static final Set<String> OPEN_PATHS = Set.of("/api/sessions", "/api/sessions/join", "/api/me/logins");
+    /** An escaped letter, digit, {@code -}, {@code .}, {@code _} or {@code ~} (see {@link #escapesUnreserved}). */
+    private static final Pattern ESCAPED_UNRESERVED =
+            Pattern.compile("%(3[0-9]|[46][1-9a-f]|[57][0-9a]|2[de]|5f|7e)", Pattern.CASE_INSENSITIVE);
 
     private final long maxBytes;
     private final long maxOpenBytes;
@@ -78,11 +89,15 @@ public class RequestBodyLimit extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
+        if (escapesUnreserved(request.getRequestURI())) {
+            refuse(response, HttpStatus.BAD_REQUEST, "A letter, digit, - . _ or ~ in the path is not to be escaped");
+            return;
+        }
         if (Multipart.is(request)) {
             if (isUploadRoute(request)) {
                 chain.doFilter(request, response);
             } else {
-                refuseUpload(response);
+                refuse(response, HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Only a file upload takes a multipart body");
             }
             return;
         }
@@ -98,7 +113,8 @@ public class RequestBodyLimit extends OncePerRequestFilter {
      * Whether the request is for a route open to anybody, signed in or not (see SecurityConfig): signing in
      * ({@link SignInPaths}), creating a campaign (open while hosting needs no sign-in), joining one, the campaign of an
      * invite and the browser's logins. By the path as sent: one written otherwise (with {@code //}, {@code ;} or
-     * {@code ..}) is refused by Spring Security's firewall before its body is read.
+     * {@code ..}) is refused by Spring Security's firewall before its body is read, and one with a letter escaped by
+     * this filter (see the class comment).
      */
     static boolean isOpen(HttpServletRequest request) {
         String path = request.getRequestURI().substring(request.getContextPath().length());
@@ -142,12 +158,23 @@ public class RequestBodyLimit extends OncePerRequestFilter {
         return new Upload(info.getMethodsCondition().getMethods(), info.getPathPatternsCondition().getPatterns());
     }
 
-    /** Answers 415 at once, without an error dispatch, which would parse the body (see the class comment). */
-    private static void refuseUpload(HttpServletResponse response) throws IOException {
-        response.setStatus(HttpStatus.UNSUPPORTED_MEDIA_TYPE.value());
+    /**
+     * Whether the path escapes a character that never needs it (a letter, a digit, {@code -}, {@code .}, {@code _} or
+     * {@code ~}), as {@code %61} for {@code a}, which the app never does.
+     */
+    static boolean escapesUnreserved(String uri) {
+        return uri.indexOf('%') >= 0 && ESCAPED_UNRESERVED.matcher(uri).find();
+    }
+
+    /**
+     * Answers at once, as the API's other refusals look, without an error dispatch, which would parse a multipart body
+     * (see the class comment). The message has nothing JSON would have to escape.
+     */
+    private static void refuse(HttpServletResponse response, HttpStatus status, String message) throws IOException {
+        response.setStatus(status.value());
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         response.setCharacterEncoding(StandardCharsets.UTF_8);
-        response.getWriter().write("{\"status\":415,\"message\":\"Only a file upload takes a multipart body\"}");
+        response.getWriter().write("{\"status\":" + status.value() + ",\"message\":\"" + message + "\"}");
     }
 
     /** Reading a body that did not say how large it was went past the limit. */

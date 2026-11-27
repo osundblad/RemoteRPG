@@ -47,13 +47,15 @@ import java.util.stream.Collectors;
  * The server's limit does not hold up a browser that someone is known on: one signed in, or whose HTTP session has a
  * campaign login. Otherwise anybody could stop every join for a while, with wrong codes from browsers of their own
  * (behind Docker every browser comes from one shared address, and the cookie is the browser's to choose). Such a
- * browser is counted, instead of by its cookie, by who it is known as: its user and each of its campaign logins, which
- * cannot be had anew as a cookie can. Its wrong codes still count towards the server's limit for the others.
+ * browser is counted, instead of by its cookie, by who it is known as: its user and the campaign of each of its
+ * campaign logins, which cannot be had anew as a cookie can. Its wrong codes still count towards the server's limit for
+ * the others. A login counts as its campaign, not as its participant: with one right code anybody can make as many new
+ * participants as they like, while a new campaign takes another right code (or a sign-in that may host), so all the
+ * participants made with one code share its {@code max-failures}.
  * <p>
- * Known browsers have a server-wide limit of their own, {@code max-failures-known-total} (300): with one right code,
- * anybody can make new participants (each a login that gets its own {@code max-failures}), so without it guessing
- * would only be slowed by how fast they are made. The others' wrong codes do not count towards it, so they still
- * cannot stop a known browser's joins.
+ * Known browsers have a server-wide limit of their own, {@code max-failures-known-total} (300), so that guessing with
+ * the logins of many campaigns, or many users, still meets a limit. The others' wrong codes do not count towards it,
+ * so they still cannot stop a known browser's joins.
  */
 @Component
 public class JoinThrottle {
@@ -68,8 +70,8 @@ public class JoinThrottle {
     private final Duration window;
     private final Clock clock;
     /**
-     * The recent wrong codes per browser, per address, per user and per campaign login ("b:", "a:", "u:" and "p:"
-     * before the key), oldest first.
+     * The recent wrong codes per browser, per address, per user and per campaign of a login ("b:", "a:", "u:" and
+     * "c:" before the key), oldest first.
      */
     private final Map<String, Deque<Instant>> failures = new ConcurrentHashMap<>();
     /** The recent wrong codes of the whole server. */
@@ -149,11 +151,14 @@ public class JoinThrottle {
         }
     }
 
-    /** The keys a browser someone is known on is counted by: its user's id, and each campaign login's participant. */
+    /**
+     * The keys a browser someone is known on is counted by: its user's id, and the campaign of each campaign login
+     * (once, however many logins of it there are).
+     */
     static List<String> knownAs(Optional<UUID> user, List<ParticipantPrincipal> logins) {
         List<String> keys = new ArrayList<>();
         user.ifPresent(id -> keys.add("u:" + id));
-        logins.forEach(login -> keys.add("p:" + login.participantId()));
+        logins.stream().map(login -> "c:" + login.sessionId()).distinct().forEach(keys::add);
         return keys;
     }
 

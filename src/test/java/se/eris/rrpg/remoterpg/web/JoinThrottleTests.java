@@ -309,8 +309,8 @@ class JoinThrottleTests {
         }
 
         /**
-         * With a right code anybody can make new participants, each known as a login of its own: the known browsers'
-         * wrong codes have a server-wide limit of their own, which holds up every known browser, also a new one.
+         * Logins of many campaigns, or many users: the known browsers' wrong codes have a server-wide limit of their
+         * own, which holds up every known browser, also a new one.
          */
         @Test
         void knownBrowsersAreStoppedTogetherOnceTheirOwnServerLimitIsUsedUp() {
@@ -337,14 +337,39 @@ class JoinThrottleTests {
         }
 
         @Test
-        void isKnownAsItsUserAndEachOfItsLogins() {
+        void isKnownAsItsUserAndTheCampaignOfEachOfItsLogins() {
             UUID user = UUID.randomUUID();
-            ParticipantPrincipal gm = new ParticipantPrincipal(UUID.randomUUID(), UUID.randomUUID(), Role.GM);
+            UUID campaign = UUID.randomUUID();
+            ParticipantPrincipal gm = new ParticipantPrincipal(UUID.randomUUID(), campaign, Role.GM);
             ParticipantPrincipal player = new ParticipantPrincipal(UUID.randomUUID(), UUID.randomUUID(), Role.PLAYER);
+            ParticipantPrincipal sameCampaign = new ParticipantPrincipal(UUID.randomUUID(), campaign, Role.PLAYER);
 
-            assertThat(JoinThrottle.knownAs(Optional.of(user), List.of(gm, player)))
-                    .containsExactly("u:" + user, "p:" + gm.participantId(), "p:" + player.participantId());
+            assertThat(JoinThrottle.knownAs(Optional.of(user), List.of(gm, player, sameCampaign)))
+                    .containsExactly("u:" + user, "c:" + campaign, "c:" + player.sessionId());
             assertThat(JoinThrottle.knownAs(Optional.empty(), List.of())).isEmpty();
+        }
+
+        /**
+         * With one right code anybody can make as many new participants as they like, each a login of its own: they
+         * all count as the campaign, so their wrong codes together get no more than one browser's, and the known
+         * browsers of other campaigns are not held up by them.
+         */
+        @Test
+        void newParticipantsOfOneCampaignShareItsWrongCodes() {
+            UUID campaign = UUID.randomUUID();
+            JoinThrottle byLogins = new JoinThrottle(3, 5, 6, Set.of(SHARED), Duration.ofMinutes(10), clock,
+                    request -> JoinThrottle.knownAs(Optional.empty(), List.of(new ParticipantPrincipal(
+                            UUID.randomUUID(), UUID.fromString(request.getHeader("Known-As")), Role.PLAYER))));
+            for (int i = 0; i < 3; i++) {
+                MockHttpServletRequest fresh = from("cookie-" + i, campaign.toString());
+                assertThatThrownBy(() -> byLogins.guard(fresh, () -> {
+                    throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No session with that join code");
+                })).isInstanceOf(ResponseStatusException.class);
+            }
+
+            assertTooMany(() -> byLogins.guard(from("cookie-new", campaign.toString()), () -> "joined"));
+            assertThat(byLogins.guard(from("cookie-new", UUID.randomUUID().toString()), () -> "joined"))
+                    .isEqualTo("joined");
         }
     }
 }

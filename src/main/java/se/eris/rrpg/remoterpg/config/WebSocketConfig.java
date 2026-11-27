@@ -14,6 +14,7 @@ import org.springframework.messaging.simp.config.ChannelRegistration;
 import org.springframework.messaging.simp.config.MessageBrokerRegistry;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import org.springframework.web.socket.WebSocketHandler;
+import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.config.annotation.EnableWebSocketMessageBroker;
 import org.springframework.web.socket.config.annotation.StompEndpointRegistry;
 import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerConfigurer;
@@ -145,9 +146,25 @@ class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
         };
     }
 
+    /**
+     * The largest command a client may send, in one WebSocket message or in several: more than any the app sends (a
+     * pen's line of 1800 points comes to about 30 KB).
+     */
+    static final int MAX_MESSAGE = 128 * 1024;
+
     @Override
     public void configureWebSocketTransport(WebSocketTransportRegistration registration) {
-        registration.setMessageSizeLimit(128 * 1024);
+        // What STOMP's decoder puts together from a connection's messages
+        registration.setMessageSizeLimit(MAX_MESSAGE);
+        // What Tomcat takes in one message, which it otherwise closes with 1009 past 8 KB (16 KB once STOMP's handler
+        // has raised it). Tomcat keeps a buffer of this many characters for each connection.
+        registration.addDecoratorFactory(handler -> new WebSocketHandlerDecorator(handler) {
+            @Override
+            public void afterConnectionEstablished(WebSocketSession session) throws Exception {
+                session.setTextMessageSizeLimit(MAX_MESSAGE);
+                super.afterConnectionEstablished(session);
+            }
+        });
         // Tracks each participant's connections, so they can be closed when the participant changes (see
         // ParticipantSockets).
         registration.addDecoratorFactory(participantSockets);

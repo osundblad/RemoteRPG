@@ -14,6 +14,7 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -104,7 +105,8 @@ class RequestsInFlightTests {
         RequestsInFlight patient = new RequestsInFlight(1, Duration.ofSeconds(5), Set.of());
         CountDownLatch inside = new CountDownLatch(1);
         CountDownLatch end = new CountDownLatch(1);
-        CompletableFuture<Void> first = CompletableFuture.runAsync(() -> {
+        CompletableFuture<Void> first = new CompletableFuture<>();
+        Thread.ofVirtual().start(() -> {
             try {
                 patient.doFilter(from(browser, "203.0.113.1", "/api/a"), new MockHttpServletResponse(), (_, _) -> {
                     inside.countDown();
@@ -114,26 +116,35 @@ class RequestsInFlightTests {
                         Thread.currentThread().interrupt();
                     }
                 });
+                first.complete(null);
             } catch (Exception e) {
-                throw new IllegalStateException(e);
+                first.completeExceptionally(e);
             }
         });
         assertThat(inside.await(5, TimeUnit.SECONDS)).isTrue();
 
-        CompletableFuture<Integer> second = CompletableFuture.supplyAsync(() -> {
+        CompletableFuture<Integer> second = new CompletableFuture<>();
+        AtomicBoolean secondHandled = new AtomicBoolean();
+        Thread.ofVirtual().start(() -> {
             try {
                 MockHttpServletResponse response = new MockHttpServletResponse();
-                patient.doFilter(from(browser, "203.0.113.1", "/api/b"), response, (_, _) -> { });
-                return response.getStatus();
+                patient.doFilter(from(browser, "203.0.113.1", "/api/b"), response,
+                        (_, _) -> secondHandled.set(true));
+                second.complete(response.getStatus());
             } catch (Exception e) {
-                throw new IllegalStateException(e);
+                second.completeExceptionally(e);
             }
         });
+        // The second waits for the first, and is not handled meanwhile
+        await().atMost(Duration.ofSeconds(5)).until(() -> patient.waiting() == 1);
+        assertThat(secondHandled).isFalse();
         end.countDown();
 
         assertThat(second.get(5, TimeUnit.SECONDS)).isEqualTo(200);
+        assertThat(secondHandled).isTrue();
         first.get(5, TimeUnit.SECONDS);
         assertThat(patient.callers()).isZero();
+        assertThat(patient.waiting()).isZero();
     }
 
     /** Without a session, a caller is its address, unless that address stands for many people. */

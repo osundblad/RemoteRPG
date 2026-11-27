@@ -209,6 +209,21 @@ class TelegramSignInHttpTests {
         assertThat(status().get("displayName").asString()).startsWith("Extra");
     }
 
+    /**
+     * Every field Telegram signs is read by the name Telegram gives it (here the last name and the photo besides those
+     * of every sign-in): one read otherwise would be left out of what is checked, which then is not what Telegram
+     * signed.
+     */
+    @Test
+    void everyFieldTelegramSignsIsRead() throws Exception {
+        Map<String, Object> fields = signedByTelegram("123456:test-secret", Map.of("id", uniqueId(),
+                "first_name", "Ann", "last_name", "Berg", "username", "ann_b",
+                "photo_url", "https://t.me/i/userpic/320/ann.jpg", "auth_date", Instant.now().getEpochSecond()));
+
+        assertThat(post(start(), fields)).isEqualTo(200);
+        assertThat(status().get("displayName").asString()).startsWith("Ann Berg");
+    }
+
     /** The routes open to anybody take small bodies only: a large one is refused before anything reads it. */
     @Test
     void aLargeBodyToARouteOpenToAnybodyIsRefused() throws Exception {
