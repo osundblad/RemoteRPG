@@ -10,8 +10,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import se.eris.rrpg.remoterpg.domain.CharacterSheet;
 import org.junit.jupiter.api.Nested;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.GearEffects.StatChange;
 import se.eris.rrpg.remoterpg.domain.Role;
@@ -23,16 +21,13 @@ import se.eris.rrpg.remoterpg.dto.AddTokenCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.CampaignStatDto;
 import se.eris.rrpg.remoterpg.dto.CharacterSheetDto;
-import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.EventType;
 import se.eris.rrpg.remoterpg.dto.GearDto;
 import se.eris.rrpg.remoterpg.dto.HitLocationDto;
 import se.eris.rrpg.remoterpg.dto.HitLocationTableDto;
 import se.eris.rrpg.remoterpg.dto.HitPointsDto;
-import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.RemoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.RestoreCommand;
-import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.SetCurrentHpRequest;
 import se.eris.rrpg.remoterpg.dto.SetExperienceRequest;
 import se.eris.rrpg.remoterpg.dto.SetStatModifierRequest;
@@ -69,8 +64,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
 /** The campaign's stats, and the PC/NPC sheets: who sees them, uploads, current HP, and wounds on the tokens. */
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest
+@ApplicationTest
 class CharacterSheetTests {
 
     @Autowired
@@ -112,14 +106,12 @@ class CharacterSheetTests {
 
     @BeforeEach
     void setUp() {
-        SessionInfo gmInfo = sessions.create(new CreateSessionRequest("Sheets", "GM"));
-        sessionId = gmInfo.sessionId();
-        gm = new ParticipantPrincipal(gmInfo.participantId(), sessionId, Role.GM);
-        mapId = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
-        SessionInfo p = members.join(new JoinSessionRequest(gmInfo.joinCode(), "Alice", null)).info();
-        player = new ParticipantPrincipal(p.participantId(), sessionId, Role.PLAYER);
-        SessionInfo q = members.join(new JoinSessionRequest(gmInfo.joinCode(), "Bob", null)).info();
-        otherPlayer = new ParticipantPrincipal(q.participantId(), sessionId, Role.PLAYER);
+        TestCampaign made = TestCampaign.create(sessions, members, snapshots, "Sheets", "Alice");
+        sessionId = made.sessionId();
+        gm = made.gm();
+        mapId = made.mapId();
+        player = made.player();
+        otherPlayer = made.join(members, "Bob");
         hero = tokenCommands.addToken(gm, sessionId, mapId, Dtos.addToken(TokenType.PC, "Hero", null, 35, 35,
                 "#ff0000", player.participantId(), null)).token().id();
         orc = tokenCommands.addToken(gm, sessionId, mapId, Dtos.addToken(TokenType.NPC, "Orc", null, 105, 35,

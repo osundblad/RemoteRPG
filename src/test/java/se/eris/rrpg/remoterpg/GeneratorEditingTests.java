@@ -4,8 +4,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.GeneratorTable;
@@ -41,8 +39,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** Changing and deleting the generator's projects, tables and forms, and what an upload refuses or replaces. */
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest
+@ApplicationTest
 class GeneratorEditingTests {
 
     private static final String TOWNS = """

@@ -3,14 +3,11 @@ package se.eris.rrpg.remoterpg;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
-import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.EventType;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
@@ -34,8 +31,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
 /** Rolling dice: everybody sees a roll, except a hidden one, which only the GM and the roller see. */
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest
+@ApplicationTest
 class DiceRollTests {
 
     @Autowired
@@ -62,11 +58,11 @@ class DiceRollTests {
 
     @BeforeEach
     void setUp() {
-        SessionInfo gmInfo = sessions.create(new CreateSessionRequest("Dice campaign", "GM"));
-        sessionId = gmInfo.sessionId();
-        gm = new ParticipantPrincipal(gmInfo.participantId(), sessionId, Role.GM);
-        alice = join(gmInfo.joinCode(), "Alice");
-        bob = join(gmInfo.joinCode(), "Bob");
+        TestCampaign made = TestCampaign.create(sessions, snapshots, "Dice campaign");
+        sessionId = made.sessionId();
+        gm = made.gm();
+        alice = join(made.joinCode(), "Alice");
+        bob = join(made.joinCode(), "Bob");
     }
 
     /** An ordinary roll. */

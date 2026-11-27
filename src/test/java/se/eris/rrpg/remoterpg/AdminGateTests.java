@@ -3,9 +3,7 @@ package se.eris.rrpg.remoterpg;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.context.annotation.Import;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
@@ -13,9 +11,6 @@ import se.eris.rrpg.remoterpg.service.SessionService;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-import java.net.CookieManager;
-import java.net.URI;
-import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.util.UUID;
@@ -26,9 +21,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * With the Google sign-in gate on, a game master who is not a signed-in host (e.g. one who came back with a rejoin
  * link) manages only their own campaign on the admin page, and cannot import new ones.
  */
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = "rrpg.auth.require-sign-in=true")
+@SignInRequiredTest
 class AdminGateTests {
 
     @LocalServerPort
@@ -39,14 +32,14 @@ class AdminGateTests {
     GameSessionRepository campaigns;
 
     private final ObjectMapper json = new ObjectMapper();
-    private final CookieManager cookies = new CookieManager();
-    private final HttpClient http = HttpClient.newBuilder().cookieHandler(cookies).build();
+    private HttpTestClient browser;
 
     SessionInfo mine;
     SessionInfo other;
 
     @BeforeEach
     void setUp() throws Exception {
+        browser = new HttpTestClient(port);
         // Created directly: over HTTP, creating a campaign needs a Google sign-in.
         mine = sessions.create(new CreateSessionRequest("Mine", "Morgan"));
         other = sessions.create(new CreateSessionRequest("Someone else's", "Robin"));
@@ -98,10 +91,9 @@ class AdminGateTests {
         String boundary = "b0undary";
         String body = "--" + boundary + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"c.rrpg.zip\"\r\n"
                 + "Content-Type: application/zip\r\n\r\nnot a zip\r\n--" + boundary + "--\r\n";
-        HttpResponse<String> response = http.send(
-                HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/admin/sessions/import"))
+        HttpResponse<String> response = browser.send(browser.request("/api/admin/sessions/import")
                         .header("Content-Type", "multipart/form-data; boundary=" + boundary)
-                        .header("X-XSRF-TOKEN", xsrf())
+                        .header("X-XSRF-TOKEN", browser.xsrf())
                         .POST(HttpRequest.BodyPublishers.ofString(body)).build(),
                 HttpResponse.BodyHandlers.ofString());
 
@@ -109,21 +101,6 @@ class AdminGateTests {
     }
 
     private HttpResponse<String> send(String method, String path, String body) throws Exception {
-        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
-                .header("X-XSRF-TOKEN", xsrf())
-                .method(method, body == null
-                        ? HttpRequest.BodyPublishers.noBody()
-                        : HttpRequest.BodyPublishers.ofString(body));
-        if (body != null) {
-            request.header("Content-Type", "application/json");
-        }
-        return http.send(request.build(), HttpResponse.BodyHandlers.ofString());
-    }
-
-    private String xsrf() throws Exception {
-        http.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/auth/status")).build(),
-                HttpResponse.BodyHandlers.discarding());
-        return cookies.getCookieStore().getCookies().stream()
-                .filter(c -> c.getName().equals("XSRF-TOKEN")).findFirst().orElseThrow().getValue();
+        return browser.send(method, path, body);
     }
 }

@@ -3,19 +3,13 @@ package se.eris.rrpg.remoterpg;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.dto.AddNoteCommand;
-import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
-import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.Presence;
 import se.eris.rrpg.remoterpg.dto.RemoveNoteCommand;
 import se.eris.rrpg.remoterpg.dto.RestoreCommand;
 import se.eris.rrpg.remoterpg.dto.RollCommand;
-import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
@@ -35,8 +29,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * forgotten once their deletion is committed: a deletion that fails leaves a campaign or member that is still there
  * with all of it.
  */
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest
+@ApplicationTest
 class MemoryAfterDeletionTests {
 
     @Autowired
@@ -63,11 +56,10 @@ class MemoryAfterDeletionTests {
 
     @BeforeEach
     void setUp() {
-        SessionInfo info = sessions.create(new CreateSessionRequest("Kept in memory", "GM"));
-        sessionId = info.sessionId();
-        gm = new ParticipantPrincipal(info.participantId(), sessionId, Role.GM);
-        SessionInfo joined = members.join(new JoinSessionRequest(info.joinCode(), "Alice", null)).info();
-        player = new ParticipantPrincipal(joined.participantId(), sessionId, Role.PLAYER);
+        TestCampaign made = TestCampaign.create(sessions, members, snapshots, "Kept in memory", "Alice");
+        sessionId = made.sessionId();
+        gm = made.gm();
+        player = made.player();
         presence.ping(sessionId, gm.participantId());
         presence.ping(sessionId, player.participantId());
         dice.roll(gm, sessionId, new RollCommand("d6", false, null, false, null, null, null));

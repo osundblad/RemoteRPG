@@ -3,8 +3,6 @@ package se.eris.rrpg.remoterpg;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -57,8 +55,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * The Game sessions page for people signed in with Google, in no campaign (see AccessControl.md): admins manage every
  * campaign, but only a campaign's owner or a superadmin switches to it and downloads it.
  */
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest(properties = "rrpg.auth.require-sign-in=true")
+@SignInRequiredTest
 class AdminWithoutCampaignTests {
 
     @Autowired

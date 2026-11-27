@@ -3,9 +3,6 @@ package se.eris.rrpg.remoterpg;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
-import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.dto.AddNoteCommand;
 import se.eris.rrpg.remoterpg.dto.AddObjectCommand;
@@ -15,7 +12,6 @@ import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.EventType;
 import se.eris.rrpg.remoterpg.dto.MoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.RemoveTokenCommand;
-import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.NoteCommands;
 import se.eris.rrpg.remoterpg.service.ObjectCommands;
@@ -30,8 +26,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** Where a dragged item is stored, as the settled move that puts right a drag that ended without its final move. */
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest
+@ApplicationTest
 class StoredPositionsTests {
 
     @Autowired
@@ -54,10 +49,10 @@ class StoredPositionsTests {
 
     @BeforeEach
     void setUp() {
-        SessionInfo info = sessions.create(new CreateSessionRequest("Stored", "GM"));
-        sessionId = info.sessionId();
-        gm = new ParticipantPrincipal(info.participantId(), sessionId, Role.GM);
-        mapId = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
+        TestCampaign campaign = TestCampaign.create(sessions, snapshots, "Stored");
+        sessionId = campaign.sessionId();
+        gm = campaign.gm();
+        mapId = campaign.mapId();
     }
 
     private UUID token() {

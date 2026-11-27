@@ -3,19 +3,13 @@ package se.eris.rrpg.remoterpg;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
-import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
 import se.eris.rrpg.remoterpg.dto.AddNoteCommand;
 import se.eris.rrpg.remoterpg.dto.BoardSnapshot;
-import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.EventType;
-import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.MapBoardDto;
-import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.BoardSettings;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
@@ -32,8 +26,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** The GM looking at the board as the players see it. */
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest
+@ApplicationTest
 class PlayerViewTests {
 
     @Autowired
@@ -62,12 +55,11 @@ class PlayerViewTests {
 
     @BeforeEach
     void setUp() {
-        SessionInfo gmInfo = sessions.create(new CreateSessionRequest("Preview campaign", "GM"));
-        sessionId = gmInfo.sessionId();
-        gm = new ParticipantPrincipal(gmInfo.participantId(), sessionId, Role.GM);
-        mapId = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
-        SessionInfo playerInfo = members.join(new JoinSessionRequest(gmInfo.joinCode(), "Alice", null)).info();
-        player = new ParticipantPrincipal(playerInfo.participantId(), sessionId, Role.PLAYER);
+        TestCampaign made = TestCampaign.create(sessions, members, snapshots, "Preview campaign", "Alice");
+        sessionId = made.sessionId();
+        gm = made.gm();
+        mapId = made.mapId();
+        player = made.player();
     }
 
     @Test

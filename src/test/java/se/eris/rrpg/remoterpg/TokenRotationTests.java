@@ -3,17 +3,11 @@ package se.eris.rrpg.remoterpg;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.web.server.ResponseStatusException;
-import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
-import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.Dtos;
-import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.MoveTokenCommand;
-import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
@@ -30,8 +24,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** Tokens are turned like objects: by whoever may move them, kept when only moved, and normalized to 0..360. */
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest
+@ApplicationTest
 class TokenRotationTests {
 
     @Autowired
@@ -54,12 +47,11 @@ class TokenRotationTests {
 
     @BeforeEach
     void setUp() {
-        SessionInfo gmInfo = sessions.create(new CreateSessionRequest("Turning", "GM"));
-        sessionId = gmInfo.sessionId();
-        gm = new ParticipantPrincipal(gmInfo.participantId(), sessionId, Role.GM);
-        mapId = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
-        SessionInfo p = members.join(new JoinSessionRequest(gmInfo.joinCode(), "Alice", null)).info();
-        player = new ParticipantPrincipal(p.participantId(), sessionId, Role.PLAYER);
+        TestCampaign campaign = TestCampaign.create(sessions, members, snapshots, "Turning", "Alice");
+        sessionId = campaign.sessionId();
+        gm = campaign.gm();
+        mapId = campaign.mapId();
+        player = campaign.player();
     }
 
     @Test

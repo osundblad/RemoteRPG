@@ -6,8 +6,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.web.server.ResponseStatusException;
@@ -26,7 +24,6 @@ import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.EventType;
 import se.eris.rrpg.remoterpg.dto.FogSettings;
-import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.LightSettings;
 import se.eris.rrpg.remoterpg.dto.MapBoardDto;
 import se.eris.rrpg.remoterpg.dto.RenameMapCommand;
@@ -82,8 +79,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** Exporting a map as a file and importing such a file as a new map. */
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest
+@ApplicationTest
 class MapFileTests {
 
     @Autowired
@@ -134,12 +130,11 @@ class MapFileTests {
 
     @BeforeEach
     void setUp() {
-        SessionInfo info = sessions.create(new CreateSessionRequest("Dungeon", "GM"));
-        sessionId = info.sessionId();
-        gm = new ParticipantPrincipal(info.participantId(), sessionId, Role.GM);
-        SessionInfo joined = members.join(new JoinSessionRequest(info.joinCode(), "Alice", null)).info();
-        player = new ParticipantPrincipal(joined.participantId(), sessionId, Role.PLAYER);
-        mapId = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
+        TestCampaign made = TestCampaign.create(sessions, members, snapshots, "Dungeon", "Alice");
+        sessionId = made.sessionId();
+        gm = made.gm();
+        mapId = made.mapId();
+        player = made.player();
     }
 
     private UUID background;

@@ -3,18 +3,12 @@ package se.eris.rrpg.remoterpg;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.web.server.ResponseStatusException;
-import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.dto.CampaignSkillDto;
 import se.eris.rrpg.remoterpg.dto.CharacterSheetDto;
-import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.EventType;
-import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
-import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.UpdateCampaignSkillsRequest;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
@@ -37,8 +31,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
 /** The campaign's list of skills with its groups: who edits it, the checks, and renames reaching the sheets. */
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest
+@ApplicationTest
 class CampaignSkillTests {
 
     @Autowired
@@ -65,12 +58,11 @@ class CampaignSkillTests {
 
     @BeforeEach
     void setUp() {
-        SessionInfo gmInfo = sessions.create(new CreateSessionRequest("Skills", "GM"));
-        sessionId = gmInfo.sessionId();
-        gm = new ParticipantPrincipal(gmInfo.participantId(), sessionId, Role.GM);
+        TestCampaign made = TestCampaign.create(sessions, members, snapshots, "Skills", "Alice");
+        sessionId = made.sessionId();
+        gm = made.gm();
+        player = made.player();
         UUID mapId = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
-        SessionInfo p = members.join(new JoinSessionRequest(gmInfo.joinCode(), "Alice", null)).info();
-        player = new ParticipantPrincipal(p.participantId(), sessionId, Role.PLAYER);
         hero = tokenCommands.addToken(gm, sessionId, mapId, Dtos.addToken(TokenType.PC, "Hero", null, 35, 35,
                 "#ff0000", player.participantId(), null)).token().id();
     }

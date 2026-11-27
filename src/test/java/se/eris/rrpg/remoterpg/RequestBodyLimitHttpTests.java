@@ -1,14 +1,12 @@
 package se.eris.rrpg.remoterpg;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
 
 import java.io.ByteArrayInputStream;
-import java.net.CookieManager;
-import java.net.URI;
-import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
@@ -29,20 +27,17 @@ class RequestBodyLimitHttpTests {
     @LocalServerPort
     int port;
 
-    private final CookieManager cookies = new CookieManager();
-    private final HttpClient http = HttpClient.newBuilder().cookieHandler(cookies).build();
+    private HttpTestClient browser;
 
-    private String xsrf() throws Exception {
-        http.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/auth/status")).build(),
-                HttpResponse.BodyHandlers.discarding());
-        return cookies.getCookieStore().getCookies().stream()
-                .filter(c -> c.getName().equals("XSRF-TOKEN")).findFirst().orElseThrow().getValue();
+    @BeforeEach
+    void newBrowser() {
+        browser = new HttpTestClient(port);
     }
 
     private int create(HttpRequest.BodyPublisher body) throws Exception {
-        return http.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/sessions"))
+        return browser.send(browser.request("/api/sessions")
                         .header("Content-Type", "application/json")
-                        .header("X-XSRF-TOKEN", xsrf())
+                        .header("X-XSRF-TOKEN", browser.xsrf())
                         .POST(body).build(),
                 HttpResponse.BodyHandlers.discarding()).statusCode();
     }
@@ -83,10 +78,10 @@ class RequestBodyLimitHttpTests {
         String json = "{\"name\":\"big\"}";
         byte[] body = (json + " ".repeat(2000)).getBytes(StandardCharsets.UTF_8);
 
-        HttpResponse<String> saved = http.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port
-                                + "/api/generator/projects/" + UUID.randomUUID() + "/tables/big"))
+        HttpResponse<String> saved = browser.send(browser.request(
+                                "/api/generator/projects/" + UUID.randomUUID() + "/tables/big")
                         .header("Content-Type", "application/json")
-                        .header("X-XSRF-TOKEN", xsrf())
+                        .header("X-XSRF-TOKEN", browser.xsrf())
                         .PUT(HttpRequest.BodyPublishers.ofInputStream(() -> new ByteArrayInputStream(body))).build(),
                 HttpResponse.BodyHandlers.ofString());
 
@@ -96,12 +91,7 @@ class RequestBodyLimitHttpTests {
 
     /** Creates a campaign, signed in as its GM, and returns its id. */
     private String newCampaign() throws Exception {
-        HttpResponse<String> created = http.send(
-                HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/sessions"))
-                        .header("Content-Type", "application/json")
-                        .header("X-XSRF-TOKEN", xsrf())
-                        .POST(HttpRequest.BodyPublishers.ofString(campaign(0))).build(),
-                HttpResponse.BodyHandlers.ofString());
+        HttpResponse<String> created = browser.post("/api/sessions", campaign(0));
         Matcher id = Pattern.compile("\"sessionId\":\"([^\"]+)\"").matcher(created.body());
         assertThat(id.find()).as(created.body()).isTrue();
         return id.group(1);
@@ -111,10 +101,9 @@ class RequestBodyLimitHttpTests {
     private HttpResponse<String> renameInChunks(String campaignId, int length) throws Exception {
         String json = "{\"name\":\"Renamed\"}";
         byte[] body = (json + " ".repeat(Math.max(0, length - json.length()))).getBytes(StandardCharsets.UTF_8);
-        return http.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/sessions/" + campaignId
-                                + "/name"))
+        return browser.send(browser.request("/api/sessions/" + campaignId + "/name")
                         .header("Content-Type", "application/json")
-                        .header("X-XSRF-TOKEN", xsrf())
+                        .header("X-XSRF-TOKEN", browser.xsrf())
                         .PUT(HttpRequest.BodyPublishers.ofInputStream(() -> new ByteArrayInputStream(body))).build(),
                 HttpResponse.BodyHandlers.ofString());
     }

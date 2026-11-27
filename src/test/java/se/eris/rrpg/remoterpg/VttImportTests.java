@@ -7,8 +7,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.dto.Dtos;
@@ -20,21 +18,17 @@ import se.eris.rrpg.remoterpg.dto.FloorDto;
 import se.eris.rrpg.remoterpg.dto.FloorCommand;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.Light;
-import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.Wall;
 import se.eris.rrpg.remoterpg.domain.WallKind;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
-import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.EventType;
 import se.eris.rrpg.remoterpg.dto.FogSettings;
-import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.MapBoardDto;
 import se.eris.rrpg.remoterpg.dto.MapObjectDto;
 import se.eris.rrpg.remoterpg.dto.RemoveObjectCommand;
 import se.eris.rrpg.remoterpg.dto.RevealMapCommand;
 import se.eris.rrpg.remoterpg.dto.RevealTokenCommand;
-import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.dto.VttImported;
 import se.eris.rrpg.remoterpg.repository.WallRepository;
@@ -69,8 +63,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
 /** Importing a Universal VTT file (dd2vtt) onto a map: its picture, size, walls, doors, windows, obstacles and lights. */
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest
+@ApplicationTest
 class VttImportTests {
 
     private static final Options ALL = new Options(true, false, null);
@@ -115,12 +108,11 @@ class VttImportTests {
 
     @BeforeEach
     void setUp() {
-        SessionInfo info = sessions.create(new CreateSessionRequest("Dungeon", "GM"));
-        sessionId = info.sessionId();
-        gm = new ParticipantPrincipal(info.participantId(), sessionId, Role.GM);
-        SessionInfo joined = members.join(new JoinSessionRequest(info.joinCode(), "Alice", null)).info();
-        player = new ParticipantPrincipal(joined.participantId(), sessionId, Role.PLAYER);
-        mapId = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
+        TestCampaign campaign = TestCampaign.create(sessions, members, snapshots, "Dungeon", "Alice");
+        sessionId = campaign.sessionId();
+        gm = campaign.gm();
+        mapId = campaign.mapId();
+        player = campaign.player();
     }
 
     private MapBoardDto map() {

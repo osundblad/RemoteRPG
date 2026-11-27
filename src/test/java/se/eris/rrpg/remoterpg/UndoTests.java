@@ -4,13 +4,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.ImageType;
-import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.WallKind;
 import se.eris.rrpg.remoterpg.dto.AddNoteCommand;
@@ -23,7 +20,6 @@ import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.CampaignStatDto;
 import se.eris.rrpg.remoterpg.dto.CampaignStateDto;
 import se.eris.rrpg.remoterpg.dto.CharacterSheetDto;
-import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.EraseStrokeCommand;
 import se.eris.rrpg.remoterpg.dto.EraseWallPartsCommand;
@@ -31,7 +27,6 @@ import se.eris.rrpg.remoterpg.dto.EraseWallPieceCommand;
 import se.eris.rrpg.remoterpg.dto.EventType;
 import se.eris.rrpg.remoterpg.dto.HitLocationDto;
 import se.eris.rrpg.remoterpg.dto.HitLocationTableDto;
-import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.MapBoardDto;
 import se.eris.rrpg.remoterpg.dto.MapObjectDto;
 import se.eris.rrpg.remoterpg.dto.MoveNoteCommand;
@@ -40,7 +35,6 @@ import se.eris.rrpg.remoterpg.dto.RemoveNoteCommand;
 import se.eris.rrpg.remoterpg.dto.RemoveObjectCommand;
 import se.eris.rrpg.remoterpg.dto.RemoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.RestoreCommand;
-import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.SetTokenStateCommand;
 import se.eris.rrpg.remoterpg.dto.GearDto;
 import se.eris.rrpg.remoterpg.dto.SheetInput;
@@ -85,8 +79,7 @@ import static org.assertj.core.api.Assertions.tuple;
  * Undo: what is deleted with an undo id is kept, and its deleter puts it back as it was, with its own ids; drawings
  * and walls made with the client's ids can be erased again by them.
  */
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest
+@ApplicationTest
 class UndoTests {
 
     @Autowired
@@ -135,12 +128,11 @@ class UndoTests {
 
     @BeforeEach
     void setUp() {
-        SessionInfo gmInfo = sessions.create(new CreateSessionRequest("Undo campaign", "GM"));
-        sessionId = gmInfo.sessionId();
-        gm = new ParticipantPrincipal(gmInfo.participantId(), sessionId, Role.GM);
-        mapId = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
-        SessionInfo info = members.join(new JoinSessionRequest(gmInfo.joinCode(), "Alice", null)).info();
-        player = new ParticipantPrincipal(info.participantId(), info.sessionId(), info.role());
+        TestCampaign made = TestCampaign.create(sessions, members, snapshots, "Undo campaign", "Alice");
+        sessionId = made.sessionId();
+        gm = made.gm();
+        mapId = made.mapId();
+        player = made.player();
     }
 
     private MapBoardDto map() {

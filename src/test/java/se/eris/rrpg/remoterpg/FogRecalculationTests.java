@@ -3,9 +3,6 @@ package se.eris.rrpg.remoterpg;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
-import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -22,6 +19,7 @@ import se.eris.rrpg.remoterpg.dto.RevealTokenCommand;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
+import se.eris.rrpg.remoterpg.service.LightService;
 import se.eris.rrpg.remoterpg.store.CampaignStore;
 import se.eris.rrpg.remoterpg.service.FogChanged;
 import se.eris.rrpg.remoterpg.service.DrawingCommands;
@@ -34,12 +32,12 @@ import se.eris.rrpg.remoterpg.service.WallCommands;
 
 import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -47,27 +45,11 @@ import static org.assertj.core.api.Assertions.assertThat;
  * A fog recalculation reads the board once, stores and sends nothing when an automatic one changes nothing, and leaves
  * what it computed in the cache rather than reading it back.
  */
-@Import({TestcontainersConfiguration.class, CountedSql.class, FogRecalculationTests.Recorder.class})
-@SpringBootTest
+@ApplicationTest
 class FogRecalculationTests {
 
-    /** Every fog change published, from any thread (the automatic recalculations run on their own). */
-    static class Recorder {
-        final List<FogChanged> changes = new CopyOnWriteArrayList<>();
-
-        @EventListener
-        void on(FogChanged changed) {
-            changes.add(changed);
-        }
-
-        /** The changes that bring a new fog to the GM: recalculations. */
-        long recalculations(UUID mapId) {
-            return changes.stream().filter(c -> c.mapId().equals(mapId) && c.gm() != null).count();
-        }
-    }
-
     @Autowired
-    Recorder recorder;
+    FogChangeRecorder recorder;
     @Autowired
     SessionService sessions;
 
@@ -87,6 +69,8 @@ class FogRecalculationTests {
     @Autowired
     FogService fog;
     @Autowired
+    LightService lights;
+    @Autowired
     CountedSql.Counter sql;
     @Autowired
     CampaignStore store;
@@ -102,6 +86,8 @@ class FogRecalculationTests {
 
     @BeforeEach
     void setUp() {
+        // What the classes before this one in the shared context left running would be counted as this test's
+        AwaitFog.backgroundDone(fog, lights);
         SessionInfo info = sessions.create(new CreateSessionRequest("Recalculated", "GM"));
         sessionId = info.sessionId();
         gm = new ParticipantPrincipal(info.participantId(), sessionId, Role.GM);
@@ -263,11 +249,13 @@ class FogRecalculationTests {
             }));
             assertThat(computed.await(10, TimeUnit.SECONDS)).isTrue();
             // Out of sight again: the PC goes back, and the fog is recalculated, once the first is saved
-            Future<?> second = threads.submit(() -> {
+            AtomicReference<Thread> waiting = new AtomicReference<>();
+            Future<?> second = threads.submit(TurnWaits.noting(waiting, () -> {
                 tokenCommands.moveToken(gm, sessionId, mapId, new MoveTokenCommand(pc, 210, 210, null, true));
                 transaction.executeWithoutResult(_ -> fog.recalculateNow(mapId));
-            });
-            Thread.sleep(300);
+                return null;
+            }));
+            TurnWaits.awaitWaitingForTurn(waiting);
             assertThat(second).as("waits for the first, in the campaign's turn").isNotDone();
             commit.countDown();
             first.get(10, TimeUnit.SECONDS);

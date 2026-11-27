@@ -3,8 +3,6 @@ package se.eris.rrpg.remoterpg;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.WallKind;
@@ -53,8 +51,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * read and in the automatic fog: the caches never show the board as it was. A PC west of x = 280 looks east at a
  * goblin at (420, 210).
  */
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest
+@ApplicationTest
 class BoardCacheSpringTests {
 
     @Autowired

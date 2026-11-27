@@ -2,13 +2,11 @@ package se.eris.rrpg.remoterpg.config;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.messaging.simp.annotation.support.PrincipalMethodArgumentResolver;
 import org.springframework.messaging.simp.annotation.support.SimpAnnotationMethodMessageHandler;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerAdapter;
 import org.springframework.web.servlet.mvc.method.annotation.ServletRequestMethodArgumentResolver;
-import se.eris.rrpg.remoterpg.TestcontainersConfiguration;
+import se.eris.rrpg.remoterpg.ApplicationTest;
 import se.eris.rrpg.remoterpg.web.GeneratorUserResolver;
 import se.eris.rrpg.remoterpg.web.HttpLoginResolver;
 import se.eris.rrpg.remoterpg.ws.StompLoginResolver;
@@ -22,8 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * In the running app the campaign login's resolvers come before Spring's own resolvers of principals, which would take
  * a {@code ParticipantPrincipal} parameter too, for the controllers and for the STOMP handlers alike.
  */
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest
+@ApplicationTest
 class LoginResolversSpringTests {
 
     @Autowired

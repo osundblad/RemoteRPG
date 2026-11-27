@@ -16,6 +16,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -57,40 +58,40 @@ class CoalescingRunnerTests {
 
     @Test
     void requestsWhileARunIsUnderWayMakeExactlyOneMoreRun() {
-        CoalescingRunner<String>[] self = new CoalescingRunner[1];
+        AtomicReference<CoalescingRunner<String>> self = new AtomicReference<>();
         AtomicInteger runs = new AtomicInteger();
-        self[0] = runner(key -> {
+        self.set(runner(key -> {
             if (runs.incrementAndGet() == 1) {
                 // asked for again three times while the first run is under way
-                self[0].request(key);
-                self[0].request(key);
-                self[0].request(key);
+                self.get().request(key);
+                self.get().request(key);
+                self.get().request(key);
             }
-        });
+        }));
 
-        self[0].request("map");
+        self.get().request("map");
         runNext();
 
         assertThat(queued).hasSize(1);
-        assertThat(self[0].idle()).isFalse();
+        assertThat(self.get().idle()).isFalse();
         runNext();
         assertThat(runs).hasValue(2);
         assertThat(queued).isEmpty();
-        assertThat(self[0].idle()).isTrue();
+        assertThat(self.get().idle()).isTrue();
     }
 
     @Test
     void keysRunOnTheirOwn_andAFurtherRunGoesToTheBackOfTheQueue() {
-        CoalescingRunner<String>[] self = new CoalescingRunner[1];
-        self[0] = runner(key -> {
+        AtomicReference<CoalescingRunner<String>> self = new AtomicReference<>();
+        self.set(runner(key -> {
             ran.add(key);
             if (key.equals("busy") && ran.size() == 1) {
-                self[0].request("busy");
+                self.get().request("busy");
             }
-        });
+        }));
 
-        self[0].request("busy");
-        self[0].request("other");
+        self.get().request("busy");
+        self.get().request("other");
         runNext(); // busy, asked for again while running
         runNext(); // other, queued before busy's second run
         runNext();
@@ -119,22 +120,22 @@ class CoalescingRunnerTests {
     /** Even what no task should throw (an Error): a request made during that run still gets the run after it. */
     @Test
     void aRequestDuringAFailingRunStillGetsItsRun() {
-        CoalescingRunner<String>[] self = new CoalescingRunner[1];
-        self[0] = runner(key -> {
+        AtomicReference<CoalescingRunner<String>> self = new AtomicReference<>();
+        self.set(runner(key -> {
             ran.add(key);
             if (ran.size() == 1) {
-                self[0].request(key);
+                self.get().request(key);
                 throw new StackOverflowError("broken");
             }
-        });
+        }));
 
-        self[0].request("map");
+        self.get().request("map");
         assertThatThrownBy(this::runNext).isInstanceOf(StackOverflowError.class);
 
         assertThat(queued).hasSize(1);
         runNext();
         assertThat(ran).containsExactly("map", "map");
-        assertThat(self[0].idle()).isTrue();
+        assertThat(self.get().idle()).isTrue();
     }
 
     /** On real threads: many requests from many threads, and every one is followed by a run that starts after it. */

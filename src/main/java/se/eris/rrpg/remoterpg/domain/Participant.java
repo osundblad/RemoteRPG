@@ -52,7 +52,7 @@ public class Participant {
         this.sessionId = sessionId;
         this.displayName = displayName;
         this.role = role;
-        newRejoinKey();
+        makeRejoinKey();
         this.createdAt = Instant.now();
     }
 
@@ -63,6 +63,11 @@ public class Participant {
      * Returns it, to be handed to the participant; only its hash is kept.
      */
     public String newRejoinKey() {
+        return makeRejoinKey();
+    }
+
+    /** {@link #newRejoinKey()}, which the constructor calls too: as a private method, no subclass can change it. */
+    private String makeRejoinKey() {
         byte[] bytes = new byte[32];
         RANDOM.nextBytes(bytes);
         rejoinKey = HexFormat.of().formatHex(bytes);

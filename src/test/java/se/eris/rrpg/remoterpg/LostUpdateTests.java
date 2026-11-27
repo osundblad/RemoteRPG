@@ -4,20 +4,15 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.GameSession;
-import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.domain.TokenState;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.dto.CampaignStateDto;
-import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.Dtos;
-import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.SetTokenStateCommand;
 import se.eris.rrpg.remoterpg.repository.GameMapRepository;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
@@ -35,7 +30,9 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -43,8 +40,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Two changes made at the same time both stay: one is not written over with what the other read before it was saved.
  * Each test holds a change open while the other is made, as two requests arriving together would.
  */
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest
+@ApplicationTest
 class LostUpdateTests {
 
     @Autowired
@@ -83,9 +79,9 @@ class LostUpdateTests {
     @BeforeEach
     void setUp() {
         threads = Executors.newVirtualThreadPerTaskExecutor();
-        SessionInfo info = sessions.create(new CreateSessionRequest("Busy table", "GM"));
-        sessionId = info.sessionId();
-        gm = new ParticipantPrincipal(info.participantId(), sessionId, Role.GM);
+        TestCampaign made = TestCampaign.create(sessions, snapshots, "Busy table");
+        sessionId = made.sessionId();
+        gm = made.gm();
     }
 
     private TransactionTemplate transaction() {
@@ -104,9 +100,9 @@ class LostUpdateTests {
                 () -> campaigns.findById(sessionId).orElseThrow().setName("Renamed"), read, finish);
         assertThat(read.await(10, TimeUnit.SECONDS)).isTrue();
 
-        CompletableFuture<String> newCode = CompletableFuture.supplyAsync(() -> sessions.newJoinCode(gm, sessionId),
-                threads);
-        Thread.sleep(300);
+        AtomicReference<Thread> waiting = new AtomicReference<>();
+        Future<String> newCode = threads.submit(TurnWaits.noting(waiting, () -> sessions.newJoinCode(gm, sessionId)));
+        TurnWaits.awaitWaitingForTurn(waiting);
         assertThat(newCode).as("waits for the rename").isNotDone();
         finish.countDown();
         rename.get(10, TimeUnit.SECONDS);
@@ -144,9 +140,12 @@ class LostUpdateTests {
         }, locked, finish);
         assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue();
 
-        CompletableFuture<Void> second = CompletableFuture.runAsync(() ->
-                boardSettings.updateSettings(gm, sessionId, Dtos.sessionSettings(false, false, true)), threads);
-        Thread.sleep(300);
+        AtomicReference<Thread> waiting = new AtomicReference<>();
+        Future<Void> second = threads.submit(TurnWaits.noting(waiting, () -> {
+            boardSettings.updateSettings(gm, sessionId, Dtos.sessionSettings(false, false, true));
+            return null;
+        }));
+        TurnWaits.awaitWaitingForTurn(waiting);
         assertThat(second).as("waits for the first change").isNotDone();
         finish.countDown();
         first.get(10, TimeUnit.SECONDS);
@@ -178,9 +177,12 @@ class LostUpdateTests {
         }, locked, finish);
         assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue();
 
-        CompletableFuture<Void> second = CompletableFuture.runAsync(() ->
-                turnTracker.setTokenState(gm, sessionId, mapId, new SetTokenStateCommand(orc, prone, true, null)), threads);
-        Thread.sleep(300);
+        AtomicReference<Thread> waiting = new AtomicReference<>();
+        Future<Void> second = threads.submit(TurnWaits.noting(waiting, () -> {
+            turnTracker.setTokenState(gm, sessionId, mapId, new SetTokenStateCommand(orc, prone, true, null));
+            return null;
+        }));
+        TurnWaits.awaitWaitingForTurn(waiting);
         assertThat(second).as("waits for the first change").isNotDone();
         finish.countDown();
         first.get(10, TimeUnit.SECONDS);

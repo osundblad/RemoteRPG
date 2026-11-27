@@ -7,12 +7,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.MapObject;
-import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.WallKind;
@@ -24,7 +21,6 @@ import se.eris.rrpg.remoterpg.dto.AddWallCommand;
 import se.eris.rrpg.remoterpg.dto.AddWallsCommand;
 import se.eris.rrpg.remoterpg.dto.AssignOwnerCommand;
 import se.eris.rrpg.remoterpg.dto.CopyTokensCommand;
-import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.DuplicateObjectCommand;
 import se.eris.rrpg.remoterpg.dto.MoveNoteCommand;
@@ -34,7 +30,6 @@ import se.eris.rrpg.remoterpg.dto.RemoveNoteCommand;
 import se.eris.rrpg.remoterpg.dto.RemoveObjectCommand;
 import se.eris.rrpg.remoterpg.dto.RemoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.RevealTokenCommand;
-import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.SetActedCommand;
 import se.eris.rrpg.remoterpg.dto.SetTokenStateCommand;
 import se.eris.rrpg.remoterpg.dto.SetTurnCommand;
@@ -67,8 +62,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * What the board's commands refuse, and why: commands missing what they act on, values out of range, and the most
  * of anything a map may hold, which keeps one campaign from filling the database.
  */
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest
+@ApplicationTest
 class BoardCommandLimitsTests {
 
     @Autowired
@@ -99,10 +93,10 @@ class BoardCommandLimitsTests {
 
     @BeforeEach
     void setUp() {
-        SessionInfo info = sessions.create(new CreateSessionRequest("Limits campaign", "GM"));
-        sessionId = info.sessionId();
-        gm = new ParticipantPrincipal(info.participantId(), sessionId, Role.GM);
-        mapId = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
+        TestCampaign made = TestCampaign.create(sessions, snapshots, "Limits campaign");
+        sessionId = made.sessionId();
+        gm = made.gm();
+        mapId = made.mapId();
     }
 
     /** Asserts that the command is refused as a bad request, saying {@code why}. */

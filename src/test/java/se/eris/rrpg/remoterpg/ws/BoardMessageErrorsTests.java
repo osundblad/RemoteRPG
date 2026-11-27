@@ -2,19 +2,16 @@ package se.eris.rrpg.remoterpg.ws;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.messaging.converter.MessageConversionException;
 import org.springframework.web.server.ResponseStatusException;
-import se.eris.rrpg.remoterpg.TestcontainersConfiguration;
+import se.eris.rrpg.remoterpg.ApplicationTest;
 import se.eris.rrpg.remoterpg.dto.ErrorMessage;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** What a tab is told when its board command fails: whose fault it was, by the status, as over HTTP. */
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest
+@ApplicationTest
 class BoardMessageErrorsTests {
 
     @Autowired

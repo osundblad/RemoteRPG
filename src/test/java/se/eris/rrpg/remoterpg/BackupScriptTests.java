@@ -14,17 +14,22 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.Statement;
+import java.time.Duration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 /**
- * backup/backup.sh as the backup service runs it (docker-compose.yaml), in the Postgres image of that service, for a
- * few seconds: how it finds the state a backup cut short left behind when it starts.
+ * backup/backup.sh as the backup service runs it (docker-compose.yaml), in the Postgres image of that service, until
+ * it has started up: how it finds the state a backup cut short left behind when it starts.
  */
 class BackupScriptTests {
 
     private static final String SCRIPT = "/backup.sh";
     private static final String PART = "/backups/local/.remoterpg-2026-11-20-0400.dump.part";
+    /** Where the script's standard output goes, and its process id. */
+    private static final String OUTPUT = "/tmp/backup.out";
+    private static final String PID = "/tmp/backup.pid";
 
     static PostgreSQLContainer postgres;
 
@@ -58,9 +63,9 @@ class BackupScriptTests {
         execute("UPDATE backup_state SET last_started_at = now(), last_destination = 'LOCAL' WHERE id = 1");
         postgres.execInContainer("touch", PART);
 
-        ExecResult run = runForAWhile();
+        String run = runUntil("seen_at IS NOT NULL");
 
-        assertThat(run.getStdout()).contains("did not finish");
+        assertThat(run).contains("did not finish");
         assertThat(value("SELECT last_succeeded::text FROM backup_state")).isEqualTo("false");
         assertThat(value("SELECT (last_finished_at IS NOT NULL)::text FROM backup_state")).isEqualTo("true");
         assertThat(value("SELECT last_message FROM backup_state")).contains("Interrupted");
@@ -72,9 +77,9 @@ class BackupScriptTests {
         execute("UPDATE backup_state SET last_started_at = now(), last_finished_at = now(), last_succeeded = true,"
                 + " last_file = 'remoterpg-2026-11-20-0400.dump' WHERE id = 1");
 
-        ExecResult run = runForAWhile();
+        String run = runUntil("seen_at IS NOT NULL");
 
-        assertThat(run.getStdout()).doesNotContain("did not finish");
+        assertThat(run).doesNotContain("did not finish");
         assertThat(value("SELECT last_succeeded::text FROM backup_state")).isEqualTo("true");
         assertThat(value("SELECT last_message FROM backup_state")).isNull();
         assertThat(value("SELECT last_file FROM backup_state")).isEqualTo("remoterpg-2026-11-20-0400.dump");
@@ -83,16 +88,28 @@ class BackupScriptTests {
     /** With no backup yet the nightly one is due at once, and starts: how it goes, it is not one cut short. */
     @Test
     void noBackupYetIsNoneCutShort() throws Exception {
-        ExecResult run = runForAWhile();
+        String run = runUntil("last_finished_at IS NOT NULL");
 
-        assertThat(run.getStdout()).doesNotContain("did not finish");
+        assertThat(run).doesNotContain("did not finish");
         assertThat(value("SELECT coalesce(last_message, '') FROM backup_state")).doesNotContain("Interrupted");
         assertThat(value("SELECT (seen_at IS NOT NULL)::text FROM backup_state")).isEqualTo("true"); // it did start
     }
 
-    /** Starts the script and stops it after a few seconds, in its first wait between looks. */
-    private static ExecResult runForAWhile() throws Exception {
-        return postgres.execInContainer("timeout", "5", "sh", SCRIPT);
+    /**
+     * Starts the script, waits until backup_state meets the condition (the script has started up and looked whether a
+     * backup is due: {@code seen_at IS NOT NULL}, say), and stops it. What it wrote to its standard output.
+     */
+    private static String runUntil(String condition) throws Exception {
+        ExecResult started = postgres.execInContainer("sh", "-c",
+                "nohup sh " + SCRIPT + " > " + OUTPUT + " 2>&1 & echo $! > " + PID);
+        assertThat(started.getExitCode()).as(started.getStderr()).isZero();
+        try {
+            await("the backup script").atMost(Duration.ofSeconds(30)).pollInterval(Duration.ofMillis(50))
+                    .until(() -> "true".equals(value("SELECT (" + condition + ")::text FROM backup_state")));
+        } finally {
+            postgres.execInContainer("sh", "-c", "kill $(cat " + PID + ")");
+        }
+        return postgres.execInContainer("cat", OUTPUT).getStdout();
     }
 
     private static void execute(String sql) throws Exception {

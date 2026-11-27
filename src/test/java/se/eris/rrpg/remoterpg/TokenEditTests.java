@@ -3,12 +3,8 @@ package se.eris.rrpg.remoterpg;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.web.server.ResponseStatusException;
-import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.TokenType;
-import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.RevealTokenCommand;
@@ -26,8 +22,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest
+@ApplicationTest
 class TokenEditTests {
 
     @Autowired
@@ -49,11 +44,11 @@ class TokenEditTests {
 
     @BeforeEach
     void setUp() {
-        SessionInfo gmInfo = sessions.create(new CreateSessionRequest("Edit campaign", "GM"));
-        sessionId = gmInfo.sessionId();
-        gm = new ParticipantPrincipal(gmInfo.participantId(), sessionId, Role.GM);
-        mapId = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
-        player = joinAs(gmInfo.joinCode(), "Alice");
+        TestCampaign made = TestCampaign.create(sessions, snapshots, "Edit campaign");
+        sessionId = made.sessionId();
+        gm = made.gm();
+        mapId = made.mapId();
+        player = joinAs(made.joinCode(), "Alice");
         // A revealed NPC on a revealed first map with fog off: the player can see it.
         npcToken = tokenCommands.addToken(gm, sessionId, mapId,
                 Dtos.addToken(TokenType.NPC, "Goblin", "Guards the gate", 50, 50, "#00ff00", null, null))

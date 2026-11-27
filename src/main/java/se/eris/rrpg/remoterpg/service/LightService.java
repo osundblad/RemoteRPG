@@ -69,6 +69,11 @@ public class LightService {
     private final CoalescingRunner<UUID> updates;
     private final ConcurrentHashMap<UUID, Sent> sent = new ConcurrentHashMap<>();
 
+    /*
+     * The runner is handed this service's method before the constructor ends, but calls it only once a run is asked
+     * for, which no one can do before the service is made: the "this" escape javac warns of does no harm.
+     */
+    @SuppressWarnings("this-escape")
     public LightService(GameMapRepository maps, FogService fog, BoardCaches caches, ApplicationEventPublisher events,
                         PlatformTransactionManager transactions, @Qualifier("fogExecutor") Executor fogExecutor,
                         PlayState state) {

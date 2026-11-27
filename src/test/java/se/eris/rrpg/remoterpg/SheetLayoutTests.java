@@ -6,19 +6,13 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.GameSession;
-import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.CampaignSkillDto;
 import se.eris.rrpg.remoterpg.dto.CampaignStatDto;
-import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.EventType;
-import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
-import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.SheetLayoutNode;
 import se.eris.rrpg.remoterpg.dto.SheetLayoutNode.Size;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
@@ -27,6 +21,8 @@ import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.CampaignSkills;
 import se.eris.rrpg.remoterpg.service.CampaignStats;
 import se.eris.rrpg.remoterpg.service.BoardSnapshots;
+import se.eris.rrpg.remoterpg.service.FogService;
+import se.eris.rrpg.remoterpg.service.LightService;
 import se.eris.rrpg.remoterpg.service.RulesUpdate;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.SheetLayoutStore;
@@ -46,8 +42,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * How a campaign's sheets are laid out: the GM saves it for everybody, the checks, renamed skill groups and stats
  * keeping their places, and the layouts stored with the campaign.
  */
-@Import({TestcontainersConfiguration.class, CountedSql.class})
-@SpringBootTest
+@ApplicationTest
 class SheetLayoutTests {
 
     @Autowired
@@ -69,6 +64,10 @@ class SheetLayoutTests {
     @Autowired
     PlayerFilter filter;
     @Autowired
+    FogService fog;
+    @Autowired
+    LightService lights;
+    @Autowired
     CountedSql.Counter sql;
     @Autowired
     GameSessionRepository sessionRepository;
@@ -79,11 +78,12 @@ class SheetLayoutTests {
 
     @BeforeEach
     void setUp() {
-        SessionInfo info = sessions.create(new CreateSessionRequest("Layout", "GM"));
-        sessionId = info.sessionId();
-        gm = new ParticipantPrincipal(info.participantId(), sessionId, Role.GM);
-        SessionInfo joined = members.join(new JoinSessionRequest(info.joinCode(), "Alice", null)).info();
-        player = new ParticipantPrincipal(joined.participantId(), sessionId, Role.PLAYER);
+        // What the classes before this one in the shared context left running would be counted as this test's
+        AwaitFog.backgroundDone(fog, lights);
+        TestCampaign made = TestCampaign.create(sessions, members, snapshots, "Layout", "Alice");
+        sessionId = made.sessionId();
+        gm = made.gm();
+        player = made.player();
         campaignSkills.update(gm, sessionId, Dtos.updateCampaignSkills(List.of(
                 new CampaignSkillDto(null, "Combat", true), new CampaignSkillDto(null, "Sword", false),
                 new CampaignSkillDto(null, "Lore", true), new CampaignSkillDto(null, "History", false))));

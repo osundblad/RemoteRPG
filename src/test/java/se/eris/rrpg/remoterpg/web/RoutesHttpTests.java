@@ -9,9 +9,6 @@ import org.junit.jupiter.api.TestFactory;
 import org.junit.jupiter.api.TestInstance;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
@@ -23,10 +20,17 @@ import org.springframework.test.web.servlet.request.AbstractMockHttpServletReque
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
-import se.eris.rrpg.remoterpg.TestcontainersConfiguration;
+import se.eris.rrpg.remoterpg.ApplicationTest;
 import se.eris.rrpg.remoterpg.domain.AppUser;
+import se.eris.rrpg.remoterpg.domain.Role;
+import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.UserStatus;
+import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.repository.AppUserRepository;
+import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.service.BoardSnapshots;
+import se.eris.rrpg.remoterpg.service.CharacterSheets;
+import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.Users;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -53,9 +57,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
  * and each one but those open to everybody wants a login. The routes are read from Spring's mapping, so a new endpoint
  * is covered at once, and listed here, so one that goes missing fails.
  */
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest
-@AutoConfigureMockMvc
+@ApplicationTest
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class RoutesHttpTests {
 
@@ -196,6 +198,12 @@ class RoutesHttpTests {
     Users users;
     @Autowired
     AppUserRepository appUsers;
+    @Autowired
+    BoardSnapshots snapshots;
+    @Autowired
+    TokenCommands tokenCommands;
+    @Autowired
+    CharacterSheets sheets;
 
     private final ObjectMapper json = new ObjectMapper();
     /** A server administrator's Google sign-in, which every URL rule lets through. */
@@ -209,8 +217,12 @@ class RoutesHttpTests {
         }
     }
 
-    /** A browser logged in to a campaign: its cookies, the campaign, and a join code of it. */
-    private record Login(Cookie[] cookies, UUID sessionId, String joinCode) {
+    /** A browser logged in to a campaign: its cookies, the campaign, a join code of it, and the participant. */
+    private record Login(Cookie[] cookies, UUID sessionId, String joinCode, UUID participantId) {
+
+        ParticipantPrincipal principal(Role role) {
+            return new ParticipantPrincipal(participantId, sessionId, role);
+        }
     }
 
     @BeforeAll
@@ -299,7 +311,8 @@ class RoutesHttpTests {
                             .content("{\"joinCode\":\"" + gm.joinCode() + "\",\"displayName\":\"Pat\"}"))
                     .andReturn();
             assertThat(joined.getResponse().getStatus()).isEqualTo(200);
-            player = new Login(joined.getResponse().getCookies(), gm.sessionId(), gm.joinCode());
+            player = new Login(joined.getResponse().getCookies(), gm.sessionId(), gm.joinCode(), UUID.fromString(
+                    json.readTree(joined.getResponse().getContentAsString()).get("participantId").asString()));
         }
 
         @Test
@@ -321,6 +334,40 @@ class RoutesHttpTests {
                     .andReturn().getResponse().getStatus()).isEqualTo(403);
             assertThat(mvc.perform(MockMvcRequestBuilders.get("/api/admin/sessions").cookie(gm.cookies()))
                     .andReturn().getResponse().getStatus()).isEqualTo(200);
+        }
+
+        /**
+         * A change of a sheet comes back as the one who made it sees the sheet: the experience the GM gave and holds
+         * back until granted is in the GM's answer, not in the player's.
+         */
+        @Test
+        void getsASheetTheyChangeAsAPlayerSeesIt() throws Exception {
+            ParticipantPrincipal gmLogin = gm.principal(Role.GM);
+            UUID mapId = snapshots.snapshot(gmLogin, gm.sessionId()).maps().getFirst().id();
+            UUID hero = tokenCommands.addToken(gmLogin, gm.sessionId(), mapId, Dtos.addToken(TokenType.PC, "Hero",
+                    null, 35, 35, "#ff0000", player.participantId(), null)).token().id();
+            sheets.replace(player.principal(Role.PLAYER), gm.sessionId(), hero,
+                    Dtos.sheetInput(Map.of(), Map.of("Dodge", 30), null));
+            String experience = "/api/sessions/" + gm.sessionId() + "/tokens/" + hero + "/sheet/experience";
+
+            JsonNode gmSkill = skillAfter(json(MockMvcRequestBuilders.put(experience),
+                    "{\"skill\":\"Dodge\",\"add\":2}").cookie(gm.cookies()));
+            assertThat(gmSkill.get("experience").asInt()).isZero();
+            assertThat(gmSkill.get("heldExperience").asInt()).isEqualTo(2);
+
+            JsonNode playerSkill = skillAfter(json(MockMvcRequestBuilders.put(experience),
+                    "{\"skill\":\"Dodge\",\"add\":1}").cookie(player.cookies()));
+            assertThat(playerSkill.get("experience").asInt()).isEqualTo(1);
+            JsonNode held = playerSkill.path("heldExperience");
+            assertThat(held.isNull() || held.isMissingNode()).as("nothing held, shown to the player").isTrue();
+            assertThat(sheets.get(gmLogin, gm.sessionId(), hero).skills().getFirst().heldExperience()).isEqualTo(2);
+        }
+
+        /** The first skill of the sheet the request returns. */
+        private JsonNode skillAfter(AbstractMockHttpServletRequestBuilder<?> request) throws Exception {
+            MvcResult result = mvc.perform(request.with(csrf())).andReturn();
+            assertThat(result.getResponse().getStatus()).as(result.getResponse().getContentAsString()).isEqualTo(200);
+            return json.readTree(result.getResponse().getContentAsString()).get("skills").get(0);
         }
 
         @Test
@@ -449,7 +496,7 @@ class RoutesHttpTests {
             assertThat(created.getResponse().getStatus()).isEqualTo(200);
             JsonNode info = json.readTree(created.getResponse().getContentAsString());
             return new Login(created.getResponse().getCookies(), UUID.fromString(info.get("sessionId").asString()),
-                    info.get("joinCode").asString());
+                    info.get("joinCode").asString(), UUID.fromString(info.get("participantId").asString()));
         } catch (Exception e) {
             throw new IllegalStateException(e);
         }

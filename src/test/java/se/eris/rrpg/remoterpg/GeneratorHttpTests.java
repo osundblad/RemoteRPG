@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -8,9 +9,6 @@ import se.eris.rrpg.remoterpg.dto.GeneratorRollRequest;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-import java.net.CookieManager;
-import java.net.URI;
-import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.util.Collections;
@@ -28,27 +26,19 @@ class GeneratorHttpTests {
     int port;
 
     private final ObjectMapper json = new ObjectMapper();
-    private final CookieManager cookies = new CookieManager();
-    private final HttpClient http = HttpClient.newBuilder().cookieHandler(cookies).build();
+    private HttpTestClient browser;
 
-    private String xsrf() throws Exception {
-        http.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/auth/status")).build(),
-                HttpResponse.BodyHandlers.discarding());
-        return cookies.getCookieStore().getCookies().stream()
-                .filter(c -> c.getName().equals("XSRF-TOKEN")).findFirst().orElseThrow().getValue();
+    @BeforeEach
+    void newBrowser() {
+        browser = new HttpTestClient(port);
     }
 
     private HttpResponse<String> post(String path, String body) throws Exception {
-        return http.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
-                        .header("Content-Type", "application/json")
-                        .header("X-XSRF-TOKEN", xsrf())
-                        .POST(HttpRequest.BodyPublishers.ofString(body)).build(),
-                HttpResponse.BodyHandlers.ofString());
+        return browser.post(path, body);
     }
 
     private HttpResponse<String> get(String path) throws Exception {
-        return http.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + path)).build(),
-                HttpResponse.BodyHandlers.ofString());
+        return browser.get(path);
     }
 
     @Test
@@ -154,11 +144,9 @@ class GeneratorHttpTests {
                     .append(field[1]).append("\r\n");
         }
         body.append("--").append(boundary).append("--\r\n");
-        return http.send(HttpRequest.newBuilder(
-                                URI.create("http://localhost:" + port + "/api/generator/projects/" + projectId
-                                        + "/tables/upload"))
+        return browser.send(browser.request("/api/generator/projects/" + projectId + "/tables/upload")
                         .header("Content-Type", "multipart/form-data; boundary=" + boundary)
-                        .header("X-XSRF-TOKEN", xsrf())
+                        .header("X-XSRF-TOKEN", browser.xsrf())
                         .POST(HttpRequest.BodyPublishers.ofString(body.toString())).build(),
                 HttpResponse.BodyHandlers.ofString());
     }

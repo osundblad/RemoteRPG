@@ -2,8 +2,6 @@ package se.eris.rrpg.remoterpg;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.AppUser;
@@ -24,8 +22,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.InstanceOfAssertFactories.LIST;
 
 /** Signing in with Google, Discord or Telegram, and when two of them are one person (see AccessControl.md). */
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest(properties = "rrpg.auth.superadmins=chief@example.com")
+@ApplicationTest
 class SignInMethodsTests {
 
     @Autowired

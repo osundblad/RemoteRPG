@@ -1,16 +1,11 @@
 package se.eris.rrpg.remoterpg;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.context.annotation.Import;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-import java.net.CookieManager;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Instant;
 import java.util.HashMap;
@@ -21,44 +16,36 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static se.eris.rrpg.remoterpg.security.TelegramLoginTests.signedByTelegram;
 
 /** Signing in with Telegram over HTTP: what Telegram's login page gives is posted, and the browser is signed in. */
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {"rrpg.auth.require-sign-in=true", "rrpg.auth.telegram.bot-token=123456:test-secret"})
+@SignInRequiredTest
 class TelegramSignInHttpTests {
 
     @LocalServerPort
     int port;
 
     private final ObjectMapper json = new ObjectMapper();
-    private final CookieManager cookies = new CookieManager();
-    private final HttpClient http = HttpClient.newBuilder().cookieHandler(cookies).build();
+    private HttpTestClient browser;
+
+    @BeforeEach
+    void newBrowser() {
+        browser = new HttpTestClient(port);
+    }
 
     private JsonNode status() throws Exception {
-        return json.readTree(http.send(HttpRequest.newBuilder(uri("/api/auth/status")).build(),
-                HttpResponse.BodyHandlers.ofString()).body());
-    }
-
-    private URI uri(String path) {
-        return URI.create("http://localhost:" + port + path);
-    }
-
-    private String xsrf() throws Exception {
-        status(); // hands out the CSRF cookie
-        return cookies.getCookieStore().getCookies().stream()
-                .filter(c -> c.getName().equals("XSRF-TOKEN")).findFirst().orElseThrow().getValue();
+        return HttpTestClient.json(browser.get("/api/auth/status"));
     }
 
     private HttpResponse<String> postJson(String path, Object body) throws Exception {
-        return http.send(HttpRequest.newBuilder(uri(path))
-                        .header("Content-Type", "application/json")
-                        .header("X-XSRF-TOKEN", xsrf())
-                        .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body))).build(),
-                HttpResponse.BodyHandlers.ofString());
+        return browser.post(path, json.writeValueAsString(body));
     }
 
     /** Starts a sign-in with Telegram on this browser, as the home page does: the nonce to complete it with. */
     private String start() throws Exception {
-        HttpResponse<String> response = postJson("/api/auth/telegram/start", Map.of());
+        return start(browser);
+    }
+
+    /** Starts a sign-in with Telegram on the browser: the nonce to complete it with. */
+    private String start(HttpTestClient on) throws Exception {
+        HttpResponse<String> response = on.post("/api/auth/telegram/start", json.writeValueAsString(Map.of()));
         assertThat(response.statusCode()).isEqualTo(200);
         return json.readTree(response.body()).get("nonce").asString();
     }
@@ -109,9 +96,7 @@ class TelegramSignInHttpTests {
 
     @Test
     void refusesANonceStartedOnAnotherBrowser() throws Exception {
-        TelegramSignInHttpTests other = new TelegramSignInHttpTests();
-        other.port = port;
-        String theirNonce = other.start();
+        String theirNonce = start(new HttpTestClient(port));
         start(); // this browser started one of its own too
 
         assertThat(post(theirNonce, signedByTelegram("123456:test-secret", Instant.now()))).isEqualTo(401);

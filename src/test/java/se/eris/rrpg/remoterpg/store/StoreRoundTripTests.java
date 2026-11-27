@@ -2,12 +2,10 @@ package se.eris.rrpg.remoterpg.store;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import se.eris.rrpg.remoterpg.TestcontainersConfiguration;
+import se.eris.rrpg.remoterpg.ApplicationTest;
 import se.eris.rrpg.remoterpg.domain.CampaignGear;
 import se.eris.rrpg.remoterpg.domain.CampaignRules;
 import se.eris.rrpg.remoterpg.domain.CampaignSkill;
@@ -51,8 +49,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * What the store keeps of a campaign is what a load reads back from the database after it was written: every kind,
  * every column (JSON, nulls, bitmaps, times), the order of child rows; also after changes and deletions.
  */
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest
+@ApplicationTest
 class StoreRoundTripTests {
 
     @Autowired

@@ -84,6 +84,7 @@ class RestoreDbScriptTests {
         ExecResult swap;
         // A connection to the live database (the app's, or a database tool's) does not hold the swap up
         try (Connection open = connect("remoterpg")) {
+            assertThat(open.isValid(5)).isTrue();
             swap = script("swap", "remoterpg_restore");
         }
         assertThat(swap.getExitCode()).as(swap.getStderr()).isZero();

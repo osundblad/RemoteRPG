@@ -3,3 +3,12 @@ rrpg:
   store:
     # Changes are written once they commit, so that a test reads them from the database at once.
     flush-delay: 0s
+  auth:
+    # The superadmins of SignInMethodsTests, AdminUsersTests and DisplayNameTests, here so that those share the context
+    # of the others (see ApplicationTest). The first one never signs in: the first superadmin's sign-in is given every
+    # campaign without an owner, and the shared database holds those of every test class.
+    superadmins: >-
+      nobody.signs.in@example.com, chief@example.com, root@example.com, head@example.com, first.head@example.com
+  images:
+    # What players may fill a campaign with, small enough for ImageLibraryTests to reach.
+    player-campaign-limit: 25MB

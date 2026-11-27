@@ -3,8 +3,6 @@ package se.eris.rrpg.remoterpg;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.AppUser;
@@ -32,8 +30,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** What admins and superadmins may do to users, and giving campaigns to another owner (see AccessControl.md). */
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest(properties = "rrpg.auth.superadmins=root@example.com")
+@ApplicationTest
 class AdminUsersTests {
 
     @Autowired

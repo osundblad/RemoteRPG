@@ -2,10 +2,8 @@ package se.eris.rrpg.remoterpg.store;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
-import se.eris.rrpg.remoterpg.TestcontainersConfiguration;
+import se.eris.rrpg.remoterpg.ApplicationTest;
 import se.eris.rrpg.remoterpg.store.Cascades.Action;
 import se.eris.rrpg.remoterpg.store.Cascades.Rule;
 
@@ -20,8 +18,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * The store's rows and cascades are the database's, as the migrations made it: what Hibernate's schema validation
  * checked for these tables. A migration that changes one of them fails here until the store follows.
  */
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest
+@ApplicationTest
 class StoreSchemaTests {
 
     @Autowired

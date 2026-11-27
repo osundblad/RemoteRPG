@@ -6,8 +6,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.web.server.ResponseStatusException;
@@ -57,8 +55,7 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * archive made by hand (or by a newer version) cannot bring in what the board would refuse, and a refused archive
  * makes no campaign.
  */
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest
+@ApplicationTest
 class ArchiveImportLimitsTests {
 
     /** The archive of {@link #setUp()}'s campaign, made once: every case changes a copy of it. */

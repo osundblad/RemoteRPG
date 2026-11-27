@@ -3,8 +3,6 @@ package se.eris.rrpg.remoterpg;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.TokenSnap;
@@ -38,8 +36,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest
+@ApplicationTest
 class BoardAuthorizationTests {
 
     @Autowired
@@ -69,12 +66,12 @@ class BoardAuthorizationTests {
 
     @BeforeEach
     void setUp() {
-        SessionInfo gmInfo = sessions.create(new CreateSessionRequest("Test campaign", "GM"));
-        sessionId = gmInfo.sessionId();
-        gm = new ParticipantPrincipal(gmInfo.participantId(), sessionId, Role.GM);
-        mapId = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
-        player = joinAs(gmInfo.joinCode(), "Alice");
-        otherPlayer = joinAs(gmInfo.joinCode(), "Bob");
+        TestCampaign made = TestCampaign.create(sessions, snapshots, "Test campaign");
+        sessionId = made.sessionId();
+        gm = made.gm();
+        mapId = made.mapId();
+        player = joinAs(made.joinCode(), "Alice");
+        otherPlayer = joinAs(made.joinCode(), "Bob");
 
         pcToken = tokenCommands.addToken(gm, sessionId, mapId,
                 Dtos.addToken(TokenType.PC, "Alice", null, 10, 10, "#ff0000", player.participantId(), null))
@@ -272,6 +269,11 @@ class BoardAuthorizationTests {
     void gmCanMoveAnyToken() {
         tokenCommands.moveToken(gm, sessionId, mapId, Dtos.moveToken(npcToken, 5, 5, true));
         tokenCommands.moveToken(gm, sessionId, mapId, Dtos.moveToken(pcToken, 6, 6, true));
+
+        assertThat(mapOf(gm).tokens()).filteredOn(t -> t.id().equals(npcToken)).singleElement()
+                .satisfies(t -> assertThat(List.of(t.x(), t.y())).containsExactly(5.0, 5.0));
+        assertThat(mapOf(player).tokens()).filteredOn(t -> t.id().equals(pcToken)).singleElement()
+                .satisfies(t -> assertThat(List.of(t.x(), t.y())).containsExactly(6.0, 6.0));
     }
 
     @Test

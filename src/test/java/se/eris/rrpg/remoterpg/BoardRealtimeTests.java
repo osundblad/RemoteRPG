@@ -2,47 +2,58 @@ package se.eris.rrpg.remoterpg;
 
 import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
-import se.eris.rrpg.remoterpg.domain.AppUser;
-import se.eris.rrpg.remoterpg.domain.Participant;
-import se.eris.rrpg.remoterpg.domain.UserStatus;
-import se.eris.rrpg.remoterpg.dto.Dtos;
-import se.eris.rrpg.remoterpg.repository.AppUserRepository;
-import se.eris.rrpg.remoterpg.domain.Role;
-import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
-import se.eris.rrpg.remoterpg.web.AdminUserController;
+import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
 import org.springframework.messaging.converter.JacksonJsonMessageConverter;
+import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
+import org.springframework.messaging.simp.SimpMessageType;
+import org.springframework.messaging.simp.broker.SimpleBrokerMessageHandler;
 import org.springframework.messaging.simp.stomp.StompFrameHandler;
 import org.springframework.messaging.simp.stomp.StompHeaders;
 import org.springframework.messaging.simp.stomp.StompSession;
 import org.springframework.messaging.simp.stomp.StompSessionHandlerAdapter;
+import org.springframework.messaging.simp.user.SimpSession;
+import org.springframework.messaging.simp.user.SimpUser;
+import org.springframework.messaging.simp.user.SimpUserRegistry;
+import org.springframework.messaging.support.MessageBuilder;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.web.socket.WebSocketHttpHeaders;
 import org.springframework.web.socket.client.standard.StandardWebSocketClient;
 import org.springframework.web.socket.messaging.WebSocketStompClient;
+import se.eris.rrpg.remoterpg.domain.AppUser;
+import se.eris.rrpg.remoterpg.domain.Participant;
+import se.eris.rrpg.remoterpg.domain.Role;
+import se.eris.rrpg.remoterpg.domain.UserStatus;
+import se.eris.rrpg.remoterpg.dto.Dtos;
+import se.eris.rrpg.remoterpg.repository.AppUserRepository;
+import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
+import se.eris.rrpg.remoterpg.web.AdminUserController;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import java.lang.reflect.Type;
-import java.net.CookieManager;
 import java.net.URI;
-import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 
 /** End to end over real HTTP and WebSocket: login, subscribe, move tokens, receive broadcasts. */
 @Import(TestcontainersConfiguration.class)
@@ -57,44 +68,48 @@ class BoardRealtimeTests {
     ParticipantRepository participantRepository;
     @Autowired
     AdminUserController adminUsers;
+    @Autowired
+    SimpUserRegistry userRegistry;
+    @Autowired
+    SimpleBrokerMessageHandler broker;
 
     private final ObjectMapper json = new ObjectMapper();
 
-    /** Minimal HTTP client that keeps cookies and echoes the XSRF token like the Angular app does. */
+    /**
+     * A browser (see {@link HttpTestClient}) that opens the app's WebSocket as the tab of a campaign login, and knows
+     * the participant it last created or joined a campaign as: the login a tab without one of its own uses.
+     */
     private class Client {
-        final CookieManager cookies = new CookieManager();
-        final HttpClient http = HttpClient.newBuilder().cookieHandler(cookies).build();
+        final HttpTestClient browser = new HttpTestClient(port);
         /** The campaign login this "tab" uses, by participant id; null uses the latest. */
         String participant;
+        /** The participant this browser last created or joined a campaign as. */
+        String latest;
 
         HttpRequest.Builder request(String path) {
-            HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path));
-            return participant == null ? builder : builder.header("X-Participant-Id", participant);
+            browser.participant(participant);
+            return browser.request(path);
         }
 
         String xsrf() throws Exception {
-            http.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/")).build(),
-                    HttpResponse.BodyHandlers.discarding());
-            return cookies.getCookieStore().getCookies().stream()
-                    .filter(c -> c.getName().equals("XSRF-TOKEN")).findFirst().orElseThrow().getValue();
+            return browser.xsrf();
         }
 
         JsonNode post(String path, String body) throws Exception {
-            HttpResponse<String> response = http.send(
-                    request(path)
-                            .header("Content-Type", "application/json")
-                            .header("X-XSRF-TOKEN", xsrf())
-                            .POST(HttpRequest.BodyPublishers.ofString(body)).build(),
-                    HttpResponse.BodyHandlers.ofString());
+            browser.participant(participant);
+            HttpResponse<String> response = browser.post(path, body);
             assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
-            return json.readTree(response.body());
+            JsonNode node = HttpTestClient.json(response);
+            if (node.has("participantId")) {
+                latest = node.get("participantId").asString();
+            }
+            return node;
         }
 
         JsonNode get(String path) throws Exception {
-            HttpResponse<String> response = http.send(request(path).build(),
-                    HttpResponse.BodyHandlers.ofString());
+            HttpResponse<String> response = browser.send(request(path).build(), HttpResponse.BodyHandlers.ofString());
             assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
-            return json.readTree(response.body());
+            return HttpTestClient.json(response);
         }
 
         /** The map every new campaign starts with. */
@@ -104,30 +119,77 @@ class BoardRealtimeTests {
         }
 
         int status(String path) throws Exception {
-            return http.send(request(path).build(), HttpResponse.BodyHandlers.discarding()).statusCode();
-        }
-
-        String cookieHeader() {
-            return cookies.getCookieStore().getCookies().stream()
-                    .map(c -> c.getName() + "=" + c.getValue())
-                    .reduce((a, b) -> a + "; " + b).orElse("");
+            return browser.send(request(path).build(), HttpResponse.BodyHandlers.discarding()).statusCode();
         }
 
         StompSession connect() throws Exception {
             WebSocketStompClient stomp = new WebSocketStompClient(new StandardWebSocketClient());
             stomp.setMessageConverter(new JacksonJsonMessageConverter());
             WebSocketHttpHeaders headers = new WebSocketHttpHeaders();
-            headers.add("Cookie", cookieHeader());
+            headers.add("Cookie", browser.cookieHeader());
             String query = participant == null ? "" : "?participant=" + participant;
-            return stomp.connectAsync("ws://localhost:" + port + "/ws" + query, headers, new StompHeaders(),
-                    new StompSessionHandlerAdapter() {
+            StompSession session = stomp.connectAsync("ws://localhost:" + port + "/ws" + query, headers,
+                    new StompHeaders(), new StompSessionHandlerAdapter() {
                     }).get(10, TimeUnit.SECONDS);
+            logins.put(session, participant == null ? latest : participant);
+            return session;
         }
     }
 
+    /** The participant each connection is logged in as: the name its user has on the server. */
+    private final Map<StompSession, String> logins = new ConcurrentHashMap<>();
+
+    /** The server's subscriptions that {@link #subscribe} has found, as "session id/subscription id/destination". */
+    private final Set<String> found = ConcurrentHashMap.newKeySet();
+
+    /**
+     * Subscribes to the destination and waits until the broker has the subscription, so that what is sent there from
+     * now on reaches it.
+     */
     private BlockingQueue<JsonNode> subscribe(StompSession session, String destination) {
         BlockingQueue<JsonNode> queue = new LinkedBlockingQueue<>();
-        session.subscribe(destination, new StompFrameHandler() {
+        String subscription = listen(session, destination, queue).getSubscriptionId();
+        String login = logins.get(session);
+        await("the subscription to " + destination).atMost(Duration.ofSeconds(10)).pollInterval(Duration.ofMillis(5))
+                .until(() -> foundOnServer(login, destination, subscription));
+        return queue;
+    }
+
+    /**
+     * Whether one of the login's connections, not one found before, has the subscription in the broker. A
+     * subscription to a user's queue is the broker's to that queue of the connection (/queue/x-user{session id}).
+     */
+    private boolean foundOnServer(String login, String destination, String subscription) {
+        SimpUser user = userRegistry.getUser(login);
+        if (user == null) {
+            return false;
+        }
+        for (SimpSession session : user.getSessions()) {
+            String key = session.getId() + "/" + subscription + "/" + destination;
+            String inBroker = destination.startsWith("/user/")
+                    ? destination.substring("/user".length()) + "-user" + session.getId() : destination;
+            SimpMessageHeaderAccessor headers = SimpMessageHeaderAccessor.create(SimpMessageType.MESSAGE);
+            headers.setDestination(inBroker);
+            List<String> subscriptions = broker.getSubscriptionRegistry()
+                    .findSubscriptions(MessageBuilder.createMessage(new byte[0], headers.getMessageHeaders()))
+                    .getOrDefault(session.getId(), List.of());
+            if (subscriptions.contains(subscription) && found.add(key)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Subscribes to the destination, without waiting: for a subscription that is to be refused. */
+    private BlockingQueue<JsonNode> listen(StompSession session, String destination) {
+        BlockingQueue<JsonNode> queue = new LinkedBlockingQueue<>();
+        listen(session, destination, queue);
+        return queue;
+    }
+
+    private static StompSession.Subscription listen(StompSession session, String destination,
+                                                    BlockingQueue<JsonNode> queue) {
+        return session.subscribe(destination, new StompFrameHandler() {
             @Override
             public @NonNull Type getPayloadType(@NonNull StompHeaders headers) {
                 return JsonNode.class;
@@ -138,7 +200,15 @@ class BoardRealtimeTests {
                 queue.add((JsonNode) payload);
             }
         });
-        return queue;
+    }
+
+    /** The events of the queue until the first of the type, which is taken too but not returned. */
+    private List<JsonNode> before(BlockingQueue<JsonNode> queue, String type) throws Exception {
+        List<JsonNode> events = new ArrayList<>();
+        for (JsonNode event = next(queue); !type.equals(event.get("type").asString()); event = next(queue)) {
+            events.add(event);
+        }
+        return events;
     }
 
     private JsonNode next(BlockingQueue<JsonNode> queue) throws Exception {
@@ -165,7 +235,6 @@ class BoardRealtimeTests {
         StompSession secondTab = gm.connect();
         BlockingQueue<JsonNode> firstErrors = subscribe(firstTab, "/user/queue/errors");
         BlockingQueue<JsonNode> secondErrors = subscribe(secondTab, "/user/queue/errors");
-        Thread.sleep(500); // let the subscriptions register
 
         firstTab.send("/app/session/" + sessionId + "/map/" + mapId + "/token/move", json.readTree(
                 "{\"tokenId\":\"" + UUID.randomUUID() + "\",\"x\":42,\"y\":43,\"done\":true}"));
@@ -175,7 +244,10 @@ class BoardRealtimeTests {
                 json.readTree("{\"tokenId\":\"not an id\"}"));
         assertThat(next(firstErrors).get("status").asInt()).isEqualTo(400);
 
-        assertThat(secondErrors.poll(500, TimeUnit.MILLISECONDS)).isNull();
+        // The second tab's own error is the first it gets: none of the first tab's came to it
+        secondTab.send("/app/session/" + sessionId + "/map/" + mapId + "/token/move",
+                json.readTree("{\"tokenId\":\"not an id\"}"));
+        assertThat(next(secondErrors).get("status").asInt()).isEqualTo(400);
         firstTab.disconnect();
         secondTab.disconnect();
     }
@@ -199,7 +271,6 @@ class BoardRealtimeTests {
         BlockingQueue<JsonNode> gmEvents = subscribe(gmWs, "/topic/session/" + sessionId + "/board/gm");
         BlockingQueue<JsonNode> playerEvents = subscribe(playerWs, "/topic/session/" + sessionId + "/board/players");
         BlockingQueue<JsonNode> playerErrors = subscribe(playerWs, "/user/queue/errors");
-        Thread.sleep(500); // let the subscriptions register
 
         // GM adds a PC token for the player; both sides see it.
         gmWs.send("/app/session/" + sessionId + "/map/" + mapId + "/token/add", json.readTree(
@@ -222,7 +293,7 @@ class BoardRealtimeTests {
         playerWs.send("/app/session/" + sessionId + "/map/" + mapId + "/wall/add", json.readTree(
                 "{\"kind\":\"WALL\",\"x1\":0,\"y1\":0,\"x2\":100,\"y2\":0}"));
         assertThat(next(playerErrors).get("status").asInt()).isEqualTo(403);
-        assertThat(gmEvents.poll(500, TimeUnit.MILLISECONDS)).isNull();
+        // (The GM's next event is the change of the rules below: nothing came of the wall.)
 
         // Drawing is a rule: first disabled and refused, then allowed by the GM.
         gmWs.send("/app/session/" + sessionId + "/settings", json.readTree(
@@ -254,7 +325,7 @@ class BoardRealtimeTests {
         assertThat(next(playerEvents).get("type").asString()).isEqualTo("STROKE_ADDED");
 
         // A reconnecting client gets everything from the snapshot.
-        HttpResponse<String> snapshot = player.http.send(HttpRequest.newBuilder(
+        HttpResponse<String> snapshot = player.browser.send(HttpRequest.newBuilder(
                         URI.create("http://localhost:" + port + "/api/sessions/" + sessionId + "/board")).build(),
                 HttpResponse.BodyHandlers.ofString());
         JsonNode body = json.readTree(snapshot.body());
@@ -276,7 +347,6 @@ class BoardRealtimeTests {
 
         StompSession gmWs = gm.connect();
         BlockingQueue<JsonNode> gmEvents = subscribe(gmWs, "/topic/session/" + sessionId + "/board/gm");
-        Thread.sleep(500); // let the subscription register
 
         gmWs.send("/app/session/" + sessionId + "/map/" + mapId + "/fog-settings",
                 json.readTree("{\"fogEnabled\":true,\"autoRecalculateFog\":false}"));
@@ -314,7 +384,8 @@ class BoardRealtimeTests {
         BlockingQueue<JsonNode> gmEvents = subscribe(gmWs, "/topic/session/" + sessionId + "/board/gm");
         BlockingQueue<JsonNode> askerView = subscribe(askerWs, "/user/queue/gm-view");
         BlockingQueue<JsonNode> bystanderView = subscribe(bystanderWs, "/user/queue/gm-view");
-        Thread.sleep(500); // let the subscriptions register
+        BlockingQueue<JsonNode> bystanderEvents = subscribe(bystanderWs,
+                "/topic/session/" + sessionId + "/board/players");
 
         // The asker requests to follow; the GM is prompted.
         askerWs.send("/app/session/" + sessionId + "/gm-view/request", "");
@@ -326,7 +397,10 @@ class BoardRealtimeTests {
         JsonNode shared = next(askerView);
         assertThat(shared.get("type").asString()).isEqualTo("GM_VIEW");
         assertThat(shared.get("gmView").get("centerX").asDouble()).isEqualTo(123);
-        assertThat(bystanderView.poll(500, TimeUnit.MILLISECONDS)).isNull();
+        // A ping the GM sends after it reaches the bystander, and the view had come before it if it came at all
+        gmWs.send("/app/session/" + sessionId + "/map/" + mapId + "/ping", json.readTree("{\"x\":1,\"y\":1}"));
+        nextOfType(bystanderEvents, "PING");
+        assertThat(bystanderView).isEmpty();
 
         gmWs.disconnect();
         askerWs.disconnect();
@@ -348,7 +422,6 @@ class BoardRealtimeTests {
         StompSession playerWs = player.connect();
         BlockingQueue<JsonNode> gmEvents = subscribe(gmWs, "/topic/session/" + sessionId + "/board/gm");
         BlockingQueue<JsonNode> playerEvents = subscribe(playerWs, "/topic/session/" + sessionId + "/board/players");
-        Thread.sleep(500); // let the subscriptions register
 
         String destination = "/app/session/" + sessionId + "/map/" + mapId + "/ping";
         playerWs.send(destination, json.readTree("{\"x\":30,\"y\":40}"));
@@ -360,7 +433,9 @@ class BoardRealtimeTests {
         assertThat(ping.get("ping").get("participantId").asString()).isEqualTo(playerId);
         assertThat(ping.get("ping").get("x").asDouble()).isIn(30.0, 31.0);
         assertThat(next(playerEvents).get("type").asString()).isEqualTo("PING");
-        assertThat(gmEvents.poll(500, TimeUnit.MILLISECONDS)).isNull();
+        // The player's roll after the pings comes next: the other ping was dropped
+        playerWs.send("/app/session/" + sessionId + "/roll", json.readTree("{\"notation\":\"d4\",\"hidden\":false}"));
+        assertThat(before(gmEvents, "ROLLED")).noneMatch(event -> event.get("type").asString().equals("PING"));
 
         gmWs.disconnect();
         playerWs.disconnect();
@@ -387,7 +462,6 @@ class BoardRealtimeTests {
         BlockingQueue<JsonNode> aliceRolls = subscribe(aliceWs, "/user/queue/roll");
         BlockingQueue<JsonNode> bobRolls = subscribe(bobWs, "/user/queue/roll");
         BlockingQueue<JsonNode> aliceErrors = subscribe(aliceWs, "/user/queue/errors");
-        Thread.sleep(500); // let the subscriptions register
 
         String destination = "/app/session/" + sessionId + "/roll";
         aliceWs.send(destination, json.readTree("{\"notation\":\"2d6+1\",\"hidden\":false}"));
@@ -401,15 +475,22 @@ class BoardRealtimeTests {
         aliceWs.send(destination, json.readTree("{\"notation\":\"d20\",\"hidden\":true}"));
         assertThat(next(gmEvents).get("roll").get("hidden").asBoolean()).isTrue();
         assertThat(next(aliceRolls).get("roll").get("notation").asString()).isEqualTo("d20");
-        assertThat(playerEvents.poll(500, TimeUnit.MILLISECONDS)).isNull();
-        assertThat(bobRolls.poll(100, TimeUnit.MILLISECONDS)).isNull();
+        // Bob's own hidden roll is the first he is told of: Alice's was not sent to him
+        bobWs.send(destination, json.readTree("{\"notation\":\"d4\",\"hidden\":true}"));
+        assertThat(next(bobRolls).get("roll").get("notation").asString()).isEqualTo("d4");
+        assertThat(next(gmEvents).get("roll").get("notation").asString()).isEqualTo("d4");
 
         // Two rolls at once: one of them is refused.
+        Thread.sleep(300); // past the time between rolls
         aliceWs.send(destination, json.readTree("{\"notation\":\"d6\",\"hidden\":false}"));
         aliceWs.send(destination, json.readTree("{\"notation\":\"d6\",\"hidden\":false}"));
         assertThat(next(aliceErrors).get("status").asInt()).isEqualTo(429);
         assertThat(next(gmEvents).get("type").asString()).isEqualTo("ROLLED");
-        assertThat(gmEvents.poll(500, TimeUnit.MILLISECONDS)).isNull();
+        // The players' next roll is this one: neither hidden roll reached them
+        assertThat(next(playerEvents).get("roll").get("notation").asString()).isEqualTo("d6");
+        // And the GM's own roll is the GM's next: the refused one sent nothing
+        gmWs.send(destination, json.readTree("{\"notation\":\"d8\",\"hidden\":false}"));
+        assertThat(next(gmEvents).get("roll").get("notation").asString()).isEqualTo("d8");
 
         gmWs.disconnect();
         aliceWs.disconnect();
@@ -426,18 +507,26 @@ class BoardRealtimeTests {
     @Test
     void cannotSubscribeToAnotherSession() throws Exception {
         Client mallory = new Client();
-        mallory.post("/api/sessions", "{\"sessionName\":\"Mine\",\"displayName\":\"Mallory\"}");
+        UUID mine = UUID.fromString(mallory.post("/api/sessions",
+                "{\"sessionName\":\"Mine\",\"displayName\":\"Mallory\"}").get("sessionId").asString());
         Client victim = new Client();
         UUID victimSession = UUID.fromString(victim.post("/api/sessions",
                 "{\"sessionName\":\"Theirs\",\"displayName\":\"GM\"}").get("sessionId").asString());
 
         UUID victimMap = victim.firstMapId(victimSession);
         StompSession ws = mallory.connect();
-        BlockingQueue<JsonNode> events = subscribe(ws, "/topic/session/" + victimSession + "/board/gm");
-        Thread.sleep(500);
-        victim.connect().send("/app/session/" + victimSession + "/map/" + victimMap + "/stroke/clear", "");
+        BlockingQueue<JsonNode> events = listen(ws, "/topic/session/" + victimSession + "/board/gm");
+        // Handled after the refused one, as the connection's frames are in order: the refusal is behind
+        BlockingQueue<JsonNode> own = subscribe(ws, "/topic/session/" + mine + "/board/gm");
+        StompSession victimWs = victim.connect();
+        BlockingQueue<JsonNode> victimEvents = subscribe(victimWs, "/topic/session/" + victimSession + "/board/gm");
+        victimWs.send("/app/session/" + victimSession + "/map/" + victimMap + "/stroke/clear", "");
+        assertThat(nextOfType(victimEvents, "STROKES_CLEARED")).isNotNull();
 
-        assertThat(events.poll(1, TimeUnit.SECONDS)).isNull();
+        // What Mallory's own campaign sends after it reaches her, and the victim's would have come before it
+        ws.send("/app/session/" + mine + "/map/" + mallory.firstMapId(mine) + "/stroke/clear", "");
+        assertThat(nextOfType(own, "STROKES_CLEARED")).isNotNull();
+        assertThat(events).isEmpty();
     }
 
     @Test
@@ -450,11 +539,18 @@ class BoardRealtimeTests {
                 "{\"joinCode\":\"" + created.get("joinCode").asString() + "\",\"displayName\":\"Alice\"}");
 
         StompSession playerWs = player.connect();
-        BlockingQueue<JsonNode> spied = subscribe(playerWs, "/topic/session/" + sessionId + "/board/gm");
-        Thread.sleep(500);
-        gm.connect().send("/app/session/" + sessionId + "/map/" + gm.firstMapId(sessionId) + "/stroke/clear", "");
+        BlockingQueue<JsonNode> spied = listen(playerWs, "/topic/session/" + sessionId + "/board/gm");
+        // Handled after the refused one, as the connection's frames are in order: the refusal is behind
+        BlockingQueue<JsonNode> playerEvents = subscribe(playerWs, "/topic/session/" + sessionId + "/board/players");
+        UUID mapId = gm.firstMapId(sessionId);
+        StompSession gmWs = gm.connect();
+        gmWs.send("/app/session/" + sessionId + "/map/" + mapId + "/stroke/clear", "");
 
-        assertThat(spied.poll(1, TimeUnit.SECONDS)).isNull();
+        // A ping the GM sends after the clearing reaches the player, and the GM topic's clearing had come before it
+        gmWs.send("/app/session/" + sessionId + "/map/" + mapId + "/ping", json.readTree("{\"x\":1,\"y\":1}"));
+        assertThat(before(playerEvents, "PING")).extracting(event -> event.get("type").asString())
+                .contains("STROKES_CLEARED");
+        assertThat(spied).isEmpty();
     }
 
     @Test
@@ -481,7 +577,6 @@ class BoardRealtimeTests {
         // The first campaign's tab gets its board over the WebSocket, though Second was joined later.
         StompSession ws = browser.connect();
         BlockingQueue<JsonNode> events = subscribe(ws, "/topic/session/" + firstSession + "/board/gm");
-        Thread.sleep(500);
         ws.send("/app/session/" + firstSession + "/settings", json.readTree(
                 "{\"playersMoveAnyPc\":true,\"playersAddTokens\":true,\"playersDraw\":true}"));
         assertThat(next(events).get("type").asString()).isEqualTo("SETTINGS_CHANGED");
@@ -503,7 +598,7 @@ class BoardRealtimeTests {
     void pagesAndTheApiCarryTheContentSecurityPolicy() throws Exception {
         Client browser = new Client();
         for (String path : new String[]{"/", "/api/auth/status"}) {
-            HttpResponse<Void> response = browser.http.send(browser.request(path).build(),
+            HttpResponse<Void> response = browser.browser.send(browser.request(path).build(),
                     HttpResponse.BodyHandlers.discarding());
             String policy = response.headers().firstValue("Content-Security-Policy").orElse("");
             assertThat(policy).as(path)
@@ -527,15 +622,18 @@ class BoardRealtimeTests {
         BlockingQueue<JsonNode> gmEvents = subscribe(gmWs, "/topic/session/" + sessionId + "/board/gm");
         BlockingQueue<JsonNode> playersTopic = subscribe(gmWs, "/topic/session/" + sessionId + "/board/players");
         StompSession playerWs = player.connect();
-        Thread.sleep(500); // let the subscriptions register
 
         // A forged roll "by the GM", sent to the topics instead of to a handler: the broker must not pass it on.
         JsonNode forged = json.readTree("{\"type\":\"ROLLED\",\"roll\":{\"total\":20}}");
         playerWs.send("/topic/session/" + sessionId + "/board/players", forged);
         playerWs.send("/topic/session/" + sessionId + "/board/gm", forged);
+        // Handled after the forged ones, as the connection's frames are in order: they are refused by now
+        subscribe(playerWs, "/topic/session/" + sessionId + "/board/players");
 
-        assertThat(playersTopic.poll(1, TimeUnit.SECONDS)).isNull();
-        assertThat(gmEvents.poll(200, TimeUnit.MILLISECONDS)).isNull();
+        // What the GM does next is the next thing on both topics: nothing forged came before it
+        gmWs.send("/app/session/" + sessionId + "/map/" + gm.firstMapId(sessionId) + "/stroke/clear", "");
+        assertThat(next(playersTopic).get("type").asString()).isEqualTo("STROKES_CLEARED");
+        assertThat(next(gmEvents).get("type").asString()).isEqualTo("STROKES_CLEARED");
     }
 
     @Test
@@ -552,7 +650,6 @@ class BoardRealtimeTests {
         BlockingQueue<JsonNode> gmEvents = subscribe(gmWs, "/topic/session/" + sessionId + "/board/gm");
         StompSession playerWs = player.connect();
         subscribe(playerWs, "/topic/session/" + sessionId + "/board/players");
-        Thread.sleep(500); // let the subscriptions register
         assertThat(player.status("/api/sessions/" + sessionId + "/board")).isEqualTo(200);
 
         gmWs.send("/app/session/" + sessionId + "/participant/" + playerId + "/remove", json.readTree("{}"));
@@ -583,7 +680,6 @@ class BoardRealtimeTests {
         subscribe(promotedWs, "/topic/session/" + sessionId + "/board/players");
         StompSession bystanderWs = bystander.connect();
         BlockingQueue<JsonNode> playerEvents = subscribe(bystanderWs, "/topic/session/" + sessionId + "/board/players");
-        Thread.sleep(500); // let the subscriptions register
 
         gmWs.send("/app/session/" + sessionId + "/participant/" + promotedId + "/role",
                 json.readTree("{\"role\":\"GM\"}"));
@@ -598,7 +694,7 @@ class BoardRealtimeTests {
     }
 
     /** A player who is dragging their PC, the GM and another player watching, with the PC at (10, 10). */
-    private record Dragging(UUID sessionId, UUID mapId, String tokenId, StompSession playerWs,
+    private record Dragging(UUID sessionId, UUID mapId, String tokenId, StompSession gmWs, StompSession playerWs,
                             BlockingQueue<JsonNode> gmEvents, BlockingQueue<JsonNode> bystanderEvents) {
     }
 
@@ -621,14 +717,13 @@ class BoardRealtimeTests {
         StompSession bystanderWs = bystander.connect();
         BlockingQueue<JsonNode> bystanderEvents = subscribe(bystanderWs,
                 "/topic/session/" + sessionId + "/board/players");
-        Thread.sleep(500); // let the subscriptions register
 
         gmWs.send("/app/session/" + sessionId + "/map/" + mapId + "/token/add", json.readTree(
                 "{\"type\":\"PC\",\"label\":\"Alice\",\"x\":10,\"y\":10,\"color\":\"#ff0000\","
                         + "\"ownerParticipantId\":\"" + playerId + "\"}"));
         String tokenId = nextOfType(gmEvents, "TOKEN_ADDED").get("token").get("id").asString();
         nextOfType(bystanderEvents, "TOKEN_ADDED");
-        return new Dragging(sessionId, mapId, tokenId, playerWs, gmEvents, bystanderEvents);
+        return new Dragging(sessionId, mapId, tokenId, gmWs, playerWs, gmEvents, bystanderEvents);
     }
 
     private void move(Dragging d, int x, boolean done) throws Exception {
@@ -668,12 +763,16 @@ class BoardRealtimeTests {
         assertThat(ended.get("settled").asBoolean()).isTrue();
         assertThat(ended.get("token").get("x").asDouble()).isEqualTo(50);
 
+        String player = logins.get(d.playerWs());
         d.playerWs().disconnect();
+        await("the server to see the connection closed").atMost(Duration.ofSeconds(10))
+                .until(() -> userRegistry.getUser(player) == null);
 
-        JsonNode after;
-        while ((after = d.bystanderEvents().poll(1, TimeUnit.SECONDS)) != null) {
-            assertThat(after.get("type").asString()).as("nothing put right").isNotEqualTo("TOKEN_MOVED");
-        }
+        // Up to a ping the GM sends after the connection closed: nothing put right
+        d.gmWs().send("/app/session/" + d.sessionId() + "/map/" + d.mapId() + "/ping",
+                json.readTree("{\"x\":1,\"y\":1}"));
+        assertThat(before(d.bystanderEvents(), "PING")).as("nothing put right")
+                .noneMatch(event -> event.get("type").asString().equals("TOKEN_MOVED"));
     }
 
     /** The next event of the type, skipping others (presence updates and the like). */
@@ -687,11 +786,9 @@ class BoardRealtimeTests {
         throw new AssertionError("No " + type + " event");
     }
 
-    private static void awaitDisconnected(StompSession session) throws InterruptedException {
-        for (int i = 0; i < 100 && session.isConnected(); i++) {
-            Thread.sleep(50);
-        }
-        assertThat(session.isConnected()).as("the connection was closed").isFalse();
+    private static void awaitDisconnected(StompSession session) {
+        await("the connection to be closed").atMost(Duration.ofSeconds(5)).pollInterval(Duration.ofMillis(10))
+                .until(() -> !session.isConnected());
     }
 
     @Test
@@ -712,7 +809,6 @@ class BoardRealtimeTests {
 
         StompSession playerWs = player.connect();
         subscribe(playerWs, "/topic/session/" + sessionId + "/board/players");
-        Thread.sleep(500); // let the subscription register
         assertThat(player.status("/api/me")).isEqualTo(200);
 
         // A superadmin blocks her on the Users page.
@@ -750,7 +846,6 @@ class BoardRealtimeTests {
         Campaign campaign = campaignWithAPlayer();
         StompSession playerWs = campaign.player().connect();
         subscribe(playerWs, "/topic/session/" + campaign.sessionId() + "/board/players");
-        Thread.sleep(300);
 
         campaign.player().post("/api/logout", "{}");
 
@@ -763,9 +858,8 @@ class BoardRealtimeTests {
         StompSession gmWs = campaign.gm().connect();
         StompSession playerWs = campaign.player().connect();
         subscribe(playerWs, "/topic/session/" + campaign.sessionId() + "/board/players");
-        Thread.sleep(300);
 
-        HttpResponse<Void> deleted = campaign.gm().http.send(
+        HttpResponse<Void> deleted = campaign.gm().browser.send(
                 campaign.gm().request("/api/admin/sessions/" + campaign.sessionId())
                         .header("X-XSRF-TOKEN", campaign.gm().xsrf()).DELETE().build(),
                 HttpResponse.BodyHandlers.discarding());
@@ -789,7 +883,7 @@ class BoardRealtimeTests {
         player.setRole(Role.PLAYER);
         participantRepository.save(player); // ... and made a player again, without its connection being closed
 
-        BlockingQueue<JsonNode> gmTopic = subscribe(coGmWs, "/topic/session/" + campaign.sessionId() + "/board/gm");
+        BlockingQueue<JsonNode> gmTopic = listen(coGmWs, "/topic/session/" + campaign.sessionId() + "/board/gm");
 
         awaitDisconnected(coGmWs);
         assertThat(gmTopic).isEmpty();
@@ -801,7 +895,6 @@ class BoardRealtimeTests {
         StompSession gmWs = campaign.gm().connect();
         BlockingQueue<JsonNode> gmEvents = subscribe(gmWs, "/topic/session/" + campaign.sessionId() + "/board/gm");
         StompSession playerWs = campaign.player().connect();
-        Thread.sleep(300);
         // Removed without its connection being closed, as a connection opening at that very moment would be missed
         participantRepository.deleteById(UUID.fromString(campaign.playerId()));
 
@@ -810,6 +903,10 @@ class BoardRealtimeTests {
                 json.readTree("{\"x\":1,\"y\":1}"));
 
         awaitDisconnected(playerWs);
-        assertThat(gmEvents.poll(1, TimeUnit.SECONDS)).as("the ping reached nobody").isNull();
+        // The GM's own ping is the first to reach the GM: the player's reached nobody
+        gmWs.send("/app/session/" + campaign.sessionId() + "/map/" + mapId + "/ping",
+                json.readTree("{\"x\":2,\"y\":2}"));
+        assertThat(nextOfType(gmEvents, "PING").get("ping").get("participantId").asString())
+                .as("the ping reached nobody").isEqualTo(campaign.gm().latest);
     }
 }

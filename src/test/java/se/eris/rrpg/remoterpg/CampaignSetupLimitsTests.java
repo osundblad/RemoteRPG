@@ -8,8 +8,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.GearEffects.ArmorChange;
@@ -44,8 +42,7 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * What a campaign's stats, hit location tables and gear library refuse, and why; a refused change leaves what the
  * campaign had.
  */
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest
+@ApplicationTest
 class CampaignSetupLimitsTests {
 
     @Autowired

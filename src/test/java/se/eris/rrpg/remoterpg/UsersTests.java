@@ -20,7 +20,12 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Signing in with Google, and what each user may do on the server (see AccessControl.md). */
+/**
+ * Signing in with Google, and what each user may do on the server (see AccessControl.md).
+ * <p>
+ * A context and database of its own, not the shared one ({@link ApplicationTest}): the first superadmin's sign-in is
+ * given every campaign without an owner in the database, which there would be those of every other test class.
+ */
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest(properties = "rrpg.auth.superadmins=Boss@example.com, other.boss@example.com")
 class UsersTests {

@@ -3,8 +3,6 @@ package se.eris.rrpg.remoterpg;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 import se.eris.rrpg.remoterpg.domain.BackupState;
@@ -22,8 +20,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * The database backups as the app keeps them: superadmins choose where they go and ask for one now; the backup
  * container (backup/backup.sh) writes what it did into the same row, here written as it would.
  */
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest
+@ApplicationTest
 class BackupsTests {
 
     @Autowired

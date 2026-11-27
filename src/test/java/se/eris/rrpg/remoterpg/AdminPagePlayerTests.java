@@ -3,8 +3,6 @@ package se.eris.rrpg.remoterpg;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -35,8 +33,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * The Game sessions page without the sign-in gate (see AccessControl.md), where anyone may create a campaign: a
  * campaign's game master manages it; its players, and the game masters of other campaigns, manage nothing of it.
  */
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest
+@ApplicationTest
 class AdminPagePlayerTests {
 
     @Autowired

@@ -3,9 +3,7 @@ package se.eris.rrpg.remoterpg.web;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
-import se.eris.rrpg.remoterpg.TestcontainersConfiguration;
+import se.eris.rrpg.remoterpg.ApplicationTest;
 import se.eris.rrpg.remoterpg.domain.DerivedValue;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.TokenType;
@@ -43,8 +41,7 @@ import static org.mockito.Mockito.mock;
  * When a table project changes, or goes, the sheets of the campaigns whose derived values roll on its tables are sent
  * again: each campaign's in its turn, so they go out in the order of the campaign's changes.
  */
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest
+@ApplicationTest
 class TablesChangedTests {
 
     @Autowired

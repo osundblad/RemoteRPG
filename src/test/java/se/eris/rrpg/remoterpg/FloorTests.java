@@ -4,10 +4,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Import;
-import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.ImageType;
@@ -23,7 +19,6 @@ import se.eris.rrpg.remoterpg.dto.FloorCommand;
 import se.eris.rrpg.remoterpg.dto.FloorDto;
 import se.eris.rrpg.remoterpg.dto.FogSettings;
 import se.eris.rrpg.remoterpg.dto.ImageDto;
-import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.MapBoardDto;
 import se.eris.rrpg.remoterpg.dto.RemoveFloorCommand;
 import se.eris.rrpg.remoterpg.dto.ReorderFloorsCommand;
@@ -34,7 +29,6 @@ import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.ArchiveService;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.FloorCommands;
-import se.eris.rrpg.remoterpg.service.FogChanged;
 import se.eris.rrpg.remoterpg.service.FogService;
 import se.eris.rrpg.remoterpg.service.ImageService;
 import se.eris.rrpg.remoterpg.service.MapFileService;
@@ -54,7 +48,6 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
@@ -65,20 +58,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** Floors: laying, changing and deleting them, what the players get of them, their textures, and archives. */
-@Import({TestcontainersConfiguration.class, FloorTests.Recorder.class})
-@SpringBootTest
+@ApplicationTest
 class FloorTests {
-
-    /** The fog changes sent, from whichever thread. */
-    @TestConfiguration
-    static class Recorder {
-        final List<FogChanged> changes = new CopyOnWriteArrayList<>();
-
-        @EventListener
-        void on(FogChanged changed) {
-            changes.add(changed);
-        }
-    }
 
     @Autowired
     SessionService sessions;
@@ -111,7 +92,7 @@ class FloorTests {
     @Autowired
     JdbcTemplate jdbc;
     @Autowired
-    Recorder recorder;
+    FogChangeRecorder recorder;
 
     private final ObjectMapper json = new ObjectMapper();
 
@@ -123,12 +104,11 @@ class FloorTests {
 
     @BeforeEach
     void setUp() {
-        SessionInfo info = sessions.create(new CreateSessionRequest("Dungeon", "GM"));
-        sessionId = info.sessionId();
-        gm = new ParticipantPrincipal(info.participantId(), sessionId, Role.GM);
-        SessionInfo joined = members.join(new JoinSessionRequest(info.joinCode(), "Alice", null)).info();
-        player = new ParticipantPrincipal(joined.participantId(), sessionId, Role.PLAYER);
-        mapId = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
+        TestCampaign campaign = TestCampaign.create(sessions, members, snapshots, "Dungeon", "Alice");
+        sessionId = campaign.sessionId();
+        gm = campaign.gm();
+        mapId = campaign.mapId();
+        player = campaign.player();
         maps.setRevealed(gm, sessionId, mapId, new RevealMapCommand(true));
         texture = images.store(gm, sessionId, TestImages.png("Planks.png"), ImageType.FLOOR);
     }

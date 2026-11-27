@@ -2,9 +2,7 @@ package se.eris.rrpg.remoterpg.store;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
-import se.eris.rrpg.remoterpg.TestcontainersConfiguration;
+import se.eris.rrpg.remoterpg.ApplicationTest;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.dto.AdminSessionDto;
@@ -26,8 +24,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * A campaign goes from memory when nobody uses it, and is read back as it was when it is needed; lists of all
  * campaigns (the admin's) are read from the database without bringing every campaign into memory.
  */
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest
+@ApplicationTest
 class StoreMemoryTests {
 
     @Autowired

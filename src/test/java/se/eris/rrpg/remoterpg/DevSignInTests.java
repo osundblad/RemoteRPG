@@ -1,16 +1,13 @@
 package se.eris.rrpg.remoterpg;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
 
-import java.net.CookieManager;
-import java.net.URI;
 import java.net.URLEncoder;
-import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
@@ -35,9 +32,12 @@ class DevSignInTests {
     @LocalServerPort
     int port;
 
-    private final ObjectMapper json = new ObjectMapper();
-    private final CookieManager cookies = new CookieManager();
-    private final HttpClient http = HttpClient.newBuilder().cookieHandler(cookies).build();
+    private HttpTestClient browser;
+
+    @BeforeEach
+    void newBrowser() {
+        browser = new HttpTestClient(port);
+    }
 
     @Test
     void eachMadeUpUserSignsInWithTheirRole_andSigningOutMakesAGuest() throws Exception {
@@ -80,9 +80,8 @@ class DevSignInTests {
         String body = "--" + boundary + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"c.rrpg.zip\"\r\n"
                 + "Content-Type: application/zip\r\n\r\nnot a zip\r\n--" + boundary + "--\r\n";
         page(); // for the XSRF-TOKEN cookie
-        String xsrf = cookies.getCookieStore().getCookies().stream()
-                .filter(c -> c.getName().equals("XSRF-TOKEN")).findFirst().orElseThrow().getValue();
-        return http.send(HttpRequest.newBuilder(uri("/api/admin/sessions/import"))
+        String xsrf = browser.cookie("XSRF-TOKEN");
+        return browser.send(browser.request("/api/admin/sessions/import")
                         .header("Content-Type", "multipart/form-data; boundary=" + boundary)
                         .header("X-XSRF-TOKEN", xsrf)
                         .POST(HttpRequest.BodyPublishers.ofString(body)).build(),
@@ -91,7 +90,7 @@ class DevSignInTests {
 
     @Test
     void signingInNeedsTheCsrfToken() throws Exception {
-        HttpResponse<String> response = http.send(HttpRequest.newBuilder(uri("/api/auth/dev"))
+        HttpResponse<String> response = browser.send(browser.request("/api/auth/dev")
                         .header("Content-Type", "application/x-www-form-urlencoded")
                         .POST(HttpRequest.BodyPublishers.ofString("as=superadmin")).build(),
                 HttpResponse.BodyHandlers.ofString());
@@ -109,25 +108,19 @@ class DevSignInTests {
         assertThat(csrf.find()).isTrue();
         String body = (form.isEmpty() ? "" : form + "&") + "_csrf=" + URLEncoder.encode(csrf.group(1),
                 StandardCharsets.UTF_8);
-        return http.send(HttpRequest.newBuilder(uri(path))
+        return browser.send(browser.request(path)
                         .header("Content-Type", "application/x-www-form-urlencoded")
                         .POST(HttpRequest.BodyPublishers.ofString(body)).build(),
                 HttpResponse.BodyHandlers.ofString());
     }
 
     private String page() throws Exception {
-        HttpResponse<String> response = http.send(HttpRequest.newBuilder(uri("/api/auth/dev")).build(),
-                HttpResponse.BodyHandlers.ofString());
+        HttpResponse<String> response = browser.get("/api/auth/dev");
         assertThat(response.statusCode()).isEqualTo(200);
         return response.body();
     }
 
     private JsonNode status() throws Exception {
-        return json.readTree(http.send(HttpRequest.newBuilder(uri("/api/auth/status")).build(),
-                HttpResponse.BodyHandlers.ofString()).body());
-    }
-
-    private URI uri(String path) {
-        return URI.create("http://localhost:" + port + path);
+        return HttpTestClient.json(browser.get("/api/auth/status"));
     }
 }

@@ -2,8 +2,6 @@ package se.eris.rrpg.remoterpg;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.AppUser;
@@ -34,8 +32,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** The names users are shown by, and guests' names (see AccessControl.md). */
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest(properties = "rrpg.auth.superadmins=head@example.com, first.head@example.com")
+@ApplicationTest
 class DisplayNameTests {
 
     @Autowired

@@ -4,8 +4,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.EventType;
@@ -23,8 +21,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
  * What the players get of an event about the campaign as a whole, which has no map: the filter decides without
  * looking up a map, so no such event can fail on its way to the players after the GM got it.
  */
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest
+@ApplicationTest
 class PlayerFilterTests {
 
     @Autowired

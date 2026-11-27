@@ -3,15 +3,12 @@ package se.eris.rrpg.remoterpg;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.dto.AddNoteCommand;
 import se.eris.rrpg.remoterpg.dto.AddObjectCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
-import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.MoveNoteCommand;
@@ -24,6 +21,7 @@ import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.DragSnapshots;
 import se.eris.rrpg.remoterpg.service.FogService;
+import se.eris.rrpg.remoterpg.service.LightService;
 import se.eris.rrpg.remoterpg.service.NoteCommands;
 import se.eris.rrpg.remoterpg.service.ObjectCommands;
 import se.eris.rrpg.remoterpg.service.BoardSnapshots;
@@ -42,8 +40,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * The positions of a drag under way are relayed without the database once its first one was checked: no statement,
  * no connection, also for sending them to the players. What changes about the item meanwhile still shows.
  */
-@Import({TestcontainersConfiguration.class, CountedSql.class})
-@SpringBootTest
+@ApplicationTest
 class DragSnapshotsTests {
 
     @Autowired
@@ -69,6 +66,8 @@ class DragSnapshotsTests {
     @Autowired
     TokenRepository tokens;
     @Autowired
+    LightService lights;
+    @Autowired
     CountedSql.Counter sql;
 
     ParticipantPrincipal gm;
@@ -80,12 +79,14 @@ class DragSnapshotsTests {
 
     @BeforeEach
     void setUp() {
-        SessionInfo info = sessions.create(new CreateSessionRequest("Dragging", "GM"));
-        sessionId = info.sessionId();
-        gm = new ParticipantPrincipal(info.participantId(), sessionId, Role.GM);
-        mapId = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
-        alice = player(info.joinCode(), "Alice");
-        bob = player(info.joinCode(), "Bob");
+        // What the classes before this one in the shared context left running would be counted as this test's
+        AwaitFog.backgroundDone(fog, lights);
+        TestCampaign campaign = TestCampaign.create(sessions, snapshots, "Dragging");
+        sessionId = campaign.sessionId();
+        gm = campaign.gm();
+        mapId = campaign.mapId();
+        alice = player(campaign.joinCode(), "Alice");
+        bob = player(campaign.joinCode(), "Bob");
         pc = tokenCommands.addToken(gm, sessionId, mapId,
                 Dtos.addToken(TokenType.PC, "Alice", null, 100, 100, "#ff0000", alice.participantId(), null))
                 .token().id();

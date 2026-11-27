@@ -1,13 +1,12 @@
 package se.eris.rrpg.remoterpg;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
 import tools.jackson.databind.ObjectMapper;
 
-import java.net.CookieManager;
-import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -28,10 +27,14 @@ class InviteHttpTests {
     int port;
 
     private final ObjectMapper json = new ObjectMapper();
-    private final CookieManager cookies = new CookieManager();
-    private final HttpClient http = HttpClient.newBuilder().cookieHandler(cookies).build();
+    private HttpTestClient browser;
     /** Someone else, who has not been to the site before: no session, no cookies. */
     private final HttpClient stranger = HttpClient.newHttpClient();
+
+    @BeforeEach
+    void newBrowser() {
+        browser = new HttpTestClient(port);
+    }
 
     @Test
     void namesTheCampaignOfARightCodeToAnybodyAndCountsOnlyWrongOnes() throws Exception {
@@ -54,37 +57,18 @@ class InviteHttpTests {
     }
 
     private String createCampaign(String name) throws Exception {
-        HttpResponse<String> created = http.send(HttpRequest.newBuilder(uri("/api/sessions"))
-                        .header("Content-Type", "application/json")
-                        .header("X-XSRF-TOKEN", xsrf())
-                        .POST(HttpRequest.BodyPublishers.ofString(
-                                "{\"sessionName\":\"" + name + "\",\"displayName\":\"GM\"}")).build(),
-                HttpResponse.BodyHandlers.ofString());
+        HttpResponse<String> created = browser.post("/api/sessions",
+                "{\"sessionName\":\"" + name + "\",\"displayName\":\"GM\"}");
         assertThat(created.statusCode()).isEqualTo(200);
         return json.readTree(created.body()).get("joinCode").asString();
     }
 
     private HttpResponse<String> invite(String code) throws Exception {
-        return stranger.send(HttpRequest.newBuilder(uri("/api/sessions/invite/" + code)).build(),
+        return stranger.send(HttpRequest.newBuilder(browser.uri("/api/sessions/invite/" + code)).build(),
                 HttpResponse.BodyHandlers.ofString());
     }
 
     private HttpResponse<String> join(String code) throws Exception {
-        return http.send(HttpRequest.newBuilder(uri("/api/sessions/join"))
-                        .header("Content-Type", "application/json")
-                        .header("X-XSRF-TOKEN", xsrf())
-                        .POST(HttpRequest.BodyPublishers.ofString(
-                                "{\"joinCode\":\"" + code + "\",\"displayName\":\"Alice\"}")).build(),
-                HttpResponse.BodyHandlers.ofString());
-    }
-
-    private URI uri(String path) {
-        return URI.create("http://localhost:" + port + path);
-    }
-
-    private String xsrf() throws Exception {
-        http.send(HttpRequest.newBuilder(uri("/api/auth/status")).build(), HttpResponse.BodyHandlers.discarding());
-        return cookies.getCookieStore().getCookies().stream()
-                .filter(c -> c.getName().equals("XSRF-TOKEN")).findFirst().orElseThrow().getValue();
+        return browser.post("/api/sessions/join", "{\"joinCode\":\"" + code + "\",\"displayName\":\"Alice\"}");
     }
 }

@@ -111,6 +111,11 @@ public class FogService {
     private final BoardCaches caches;
     private final LightChanges lights;
 
+    /*
+     * The runner is handed this service's method before the constructor ends, but calls it only once a run is asked
+     * for, which no one can do before the service is made: the "this" escape javac warns of does no harm.
+     */
+    @SuppressWarnings("this-escape")
     public FogService(GameMapRepository maps, FogStateRepository states, WallRepository walls,
                       TokenRepository tokens, StrokeRepository strokes, MapObjectRepository objects,
                       MapFloorRepository floors, ApplicationEventPublisher events, PlatformTransactionManager transactions,

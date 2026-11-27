@@ -3,17 +3,12 @@ package se.eris.rrpg.remoterpg;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
-import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
 import se.eris.rrpg.remoterpg.dto.BoardSnapshot;
-import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.RemoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.RestoreCommand;
-import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.store.CampaignStore;
@@ -34,8 +29,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * A campaign's tokens are read once for its boards, and every change shows in the next board read: the cache of
  * them never shows a token as it was.
  */
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest
+@ApplicationTest
 class TokenCacheSpringTests {
 
     @Autowired
@@ -72,10 +66,10 @@ class TokenCacheSpringTests {
 
     @BeforeEach
     void setUp() {
-        SessionInfo info = sessions.create(new CreateSessionRequest("Cached", "GM"));
-        sessionId = info.sessionId();
-        gm = new ParticipantPrincipal(info.participantId(), sessionId, Role.GM);
-        first = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
+        TestCampaign made = TestCampaign.create(sessions, snapshots, "Cached");
+        sessionId = made.sessionId();
+        gm = made.gm();
+        first = made.mapId();
         second = maps.addMap(gm, sessionId, new AddMapCommand("Cellar")).map().id();
         orc = tokenCommands.addToken(gm, sessionId, first, Dtos.addToken(TokenType.NPC, "Orc", "Smelly", 10, 10,
                 "#00ff00", null, null)).token().id();

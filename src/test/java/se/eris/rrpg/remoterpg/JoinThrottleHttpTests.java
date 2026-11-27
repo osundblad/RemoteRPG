@@ -6,10 +6,6 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
 import tools.jackson.databind.ObjectMapper;
 
-import java.net.CookieManager;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -29,34 +25,14 @@ class JoinThrottleHttpTests {
 
     private final ObjectMapper json = new ObjectMapper();
 
-    /** A browser of its own: its own cookies, so its own CSRF cookie. */
-    private final class Browser {
-        private final CookieManager cookies = new CookieManager();
-        private final HttpClient http = HttpClient.newBuilder().cookieHandler(cookies).build();
-
-        HttpResponse<String> join(String code) throws Exception {
-            return post("/api/sessions/join", "{\"joinCode\":\"" + code + "\",\"displayName\":\"Alice\"}");
-        }
-
-        HttpResponse<String> post(String path, String body) throws Exception {
-            return http.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
-                            .header("Content-Type", "application/json")
-                            .header("X-XSRF-TOKEN", xsrf())
-                            .POST(HttpRequest.BodyPublishers.ofString(body)).build(),
-                    HttpResponse.BodyHandlers.ofString());
-        }
-
-        private String xsrf() throws Exception {
-            http.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/auth/status")).build(),
-                    HttpResponse.BodyHandlers.discarding());
-            return cookies.getCookieStore().getCookies().stream()
-                    .filter(c -> c.getName().equals("XSRF-TOKEN")).findFirst().orElseThrow().getValue();
-        }
+    /** Joins with the code on the browser: each has cookies of its own, so a CSRF cookie of its own. */
+    private static HttpResponse<String> join(HttpTestClient browser, String code) throws Exception {
+        return browser.post("/api/sessions/join", "{\"joinCode\":\"" + code + "\",\"displayName\":\"Alice\"}");
     }
 
     @Test
     void wrongCodesAreLimitedPerBrowser() throws Exception {
-        Browser guesser = new Browser();
+        HttpTestClient guesser = new HttpTestClient(port);
         HttpResponse<String> created = guesser.post("/api/sessions",
                 "{\"sessionName\":\"Campaign\",\"displayName\":\"GM\"}");
         assertThat(created.statusCode()).isEqualTo(200);
@@ -64,15 +40,15 @@ class JoinThrottleHttpTests {
 
         // A right code is never counted.
         for (int i = 0; i < 5; i++) {
-            assertThat(guesser.join(code).statusCode()).isEqualTo(200);
+            assertThat(join(guesser, code).statusCode()).isEqualTo(200);
         }
         for (int i = 0; i < 3; i++) {
-            assertThat(guesser.join("WRONG" + i).statusCode()).isEqualTo(404);
+            assertThat(join(guesser, "WRONG" + i).statusCode()).isEqualTo(404);
         }
-        assertThat(guesser.join("WRONG9").statusCode()).isEqualTo(429);
-        assertThat(guesser.join(code).statusCode()).isEqualTo(429);
+        assertThat(join(guesser, "WRONG9").statusCode()).isEqualTo(429);
+        assertThat(join(guesser, code).statusCode()).isEqualTo(429);
 
         // Another browser behind the same, shared, address still joins
-        assertThat(new Browser().join(code).statusCode()).isEqualTo(200);
+        assertThat(join(new HttpTestClient(port), code).statusCode()).isEqualTo(200);
     }
 }

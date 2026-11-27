@@ -3,8 +3,6 @@ package se.eris.rrpg.remoterpg;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.core.context.SecurityContextImpl;
@@ -14,19 +12,19 @@ import org.springframework.security.web.context.HttpSessionSecurityContextReposi
 import org.springframework.session.jdbc.JdbcIndexedSessionRepository;
 import org.springframework.transaction.support.TransactionTemplate;
 import se.eris.rrpg.remoterpg.domain.AppUser;
-import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.UserStatus;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.Dtos;
-import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.repository.AppUserRepository;
 import se.eris.rrpg.remoterpg.repository.TokenRepository;
 import se.eris.rrpg.remoterpg.security.GeneratorOwner;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.security.UserAccess;
 import se.eris.rrpg.remoterpg.service.BoardSnapshots;
+import se.eris.rrpg.remoterpg.service.FogService;
+import se.eris.rrpg.remoterpg.service.LightService;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.Users;
@@ -43,8 +41,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * How many statements common reads and writes cost: a campaign in memory is read with none, a campaign is loaded with
  * one per table whatever it holds, a new token is one insert, and the user signed in on a browser is read once.
  */
-@Import({TestcontainersConfiguration.class, CountedSql.class})
-@SpringBootTest
+@ApplicationTest
 class QueryCountTests {
 
     @Autowired
@@ -58,6 +55,10 @@ class QueryCountTests {
     TokenRepository tokens;
     @Autowired
     CampaignLoader loader;
+    @Autowired
+    FogService fog;
+    @Autowired
+    LightService lights;
     @Autowired
     CountedSql.Counter sql;
     @Autowired
@@ -79,10 +80,12 @@ class QueryCountTests {
 
     @BeforeEach
     void setUp() {
-        SessionInfo info = sessions.create(new CreateSessionRequest("Counted", "GM"));
-        sessionId = info.sessionId();
-        gm = new ParticipantPrincipal(info.participantId(), sessionId, Role.GM);
-        mapId = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
+        // What the classes before this one in the shared context left running would be counted as this test's
+        AwaitFog.backgroundDone(fog, lights);
+        TestCampaign made = TestCampaign.create(sessions, snapshots, "Counted");
+        sessionId = made.sessionId();
+        gm = made.gm();
+        mapId = made.mapId();
         for (int i = 0; i < 20; i++) {
             tokenCommands.addToken(gm, sessionId, mapId,
                     Dtos.addToken(TokenType.NPC, "Goblin " + i, null, 10 * i, 10, "#00ff00", null, null));
