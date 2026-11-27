@@ -30,12 +30,14 @@ import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -249,6 +251,21 @@ class UnitOfWorkTests {
             assertThat(writtenAtOnce()).extracting(Change::kind)
                     .containsExactlyInAnyOrder(Kinds.GAME_SESSION, Kinds.GAME_MAP);
             assertThat(state.campaignOf(Kinds.GAME_MAP, madeMap.getId())).isEqualTo(made.getId());
+        }
+
+        @Test
+        void whenMemoryCannotTakeACommit_whatIsWrittenLaterStillWaitsToBeWritten() {
+            CampaignStore refusing = spy(new CampaignStore(loader, mock(JdbcTemplate.class)));
+            doThrow(new IllegalStateException("changed under a commit")).when(refusing)
+                    .replace(any(), any(), any(), any());
+            PlayState refusingState = new PlayState(refusing, order, writer, delayed,
+                    mock(EntityManagerFactory.class), transactions, mock(JdbcTemplate.class));
+
+            Throwable thrown = catchThrowable(() -> transactions.inTransaction(() ->
+                    refusingState.find(Kinds.TOKEN, campaign.getId(), token.getId()).orElseThrow().setX(5)));
+
+            assertThat(thrown).hasMessageContaining("changed under a commit");
+            verify(delayed).changed(eq(campaign.getId()), any());
         }
 
         @Test

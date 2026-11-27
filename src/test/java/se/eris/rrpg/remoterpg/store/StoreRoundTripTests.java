@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import se.eris.rrpg.remoterpg.TestcontainersConfiguration;
@@ -60,6 +61,8 @@ class StoreRoundTripTests {
     private CampaignLoader loader;
     @Autowired
     private PlatformTransactionManager transactions;
+    @Autowired
+    private JdbcTemplate jdbc;
 
     private void inTransaction(Runnable work) {
         new TransactionTemplate(transactions).executeWithoutResult(_ -> work.run());
@@ -72,6 +75,34 @@ class StoreRoundTripTests {
             assertThat(read.all(kind).toList()).as(kind.name())
                     .containsExactlyInAnyOrderElementsOf(kept.all(kind).toList());
         }
+    }
+
+    @Test
+    void aTokensStatesAreReadBackInTheOrderTheyWereSet_whereverTheDatabaseKeepsTheirRows() {
+        GameSession campaign = new GameSession("States", "ST" + UUID.randomUUID().toString().substring(0, 8));
+        UUID id = campaign.getId();
+        GameMap map = new GameMap(id, "Map", 0, true);
+        CampaignState prone = new CampaignState(id, "Prone", "prone", false, true, 0);
+        CampaignState stunned = new CampaignState(id, "Stunned", "stun", true, false, 1);
+        CampaignState blind = new CampaignState(id, "Blind", "blind", true, true, 2);
+        Token hero = new Token(id, map.getId(), TokenType.PC, "Hero", 0, 0, "#ffffff", null, null);
+        List.of(blind, prone, stunned).forEach(s -> hero.getStates().add(new TokenState(s.getId(), 2)));
+        inTransaction(() -> {
+            state.save(Kinds.GAME_SESSION, campaign);
+            state.save(Kinds.GAME_MAP, map);
+            List.of(prone, stunned, blind).forEach(s -> state.save(Kinds.CAMPAIGN_STATE, s));
+            state.save(Kinds.TOKEN, hero);
+        });
+
+        // An update stores a row anew, after the others: the first state's row is the last in the table now.
+        inTransaction(() -> assertThat(jdbc.update("update token_state set turns_left = 3 where token_id = ? and "
+                + "state_id = ?", hero.getId(), blind.getId())).isEqualTo(1));
+
+        Token read = Kinds.TOKEN.toEntity().apply(loader.load(id).get(Kinds.TOKEN, hero.getId()));
+        assertThat(read.getStates()).extracting(TokenState::getStateId)
+                .containsExactly(blind.getId(), prone.getId(), stunned.getId());
+        assertThat(read.getStates()).extracting(TokenState::getTurnsLeft).containsExactly(3, 2, 2);
+        inTransaction(() -> state.delete(Kinds.GAME_SESSION, id, id));
     }
 
     @Test

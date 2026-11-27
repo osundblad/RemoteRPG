@@ -15,8 +15,12 @@ public record Change(Kind<?> kind, UUID id, Stored now, boolean childrenChanged)
         return new Change(kind, id, now, children);
     }
 
-    /** Both changes as one: the later's rows, with the child rows written if either changed them. */
+    /**
+     * Both changes as one: the later's rows, with the child rows written if either changed them, or if the thing was
+     * deleted and made again (the deletion would have taken the old child rows with it).
+     */
     Change then(Change later) {
-        return new Change(kind, id, later.now, childrenChanged || later.childrenChanged);
+        boolean madeAgain = now == null && later.now != null;
+        return new Change(kind, id, later.now, childrenChanged || later.childrenChanged || madeAgain);
     }
 }

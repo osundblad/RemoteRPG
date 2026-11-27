@@ -155,22 +155,16 @@ public class CampaignStore {
 
     /**
      * Puts a commit's state in place of the one it was made from. Called by the unit of work that holds the campaign's
-     * turn, so nothing else commits to it meanwhile.
+     * turn, so nothing else commits to it meanwhile (nor forgets it).
+     *
+     * <p>A campaign that was not in memory when its unit began ({@code before} is empty: one this commit made, or
+     * imported) may have been read by someone else since the database committed: what was read is replaced, as it
+     * lacks what is written later. A read still under way is waited for first, so that it does not overwrite the
+     * commit's state when it ends.
      */
     void replace(UUID campaignId, CampaignRows before, CampaignRows after, Collection<Change> changes) {
-        Entry entry = campaigns.get(campaignId);
-        if (entry == null) {
-            // Made by this commit, or forgotten meanwhile (only when nothing of it was waiting, so before is current).
-            entry = new Entry();
-            entry.ready.complete(null);
-            Entry raced = campaigns.putIfAbsent(campaignId, entry);
-            if (raced != null) {
-                entry = raced;
-                raced.ready.join();
-            } else if (before.version() != 0) {
-                indexAll(before, true);
-            }
-        } else if (entry.rows != null && entry.rows != before) {
+        Entry entry = settled(campaignId);
+        if (entry.rows != before && before.version() != 0) {
             throw new IllegalStateException("Campaign " + campaignId + " changed under a commit to it");
         }
         entry.rows = after;
@@ -181,6 +175,32 @@ public class CampaignStore {
                 kindIndex.remove(change.id(), campaignId);
             } else {
                 kindIndex.put(change.id(), campaignId);
+            }
+        }
+    }
+
+    /**
+     * The campaign's entry, once a read of it under way has ended; a new one, ready and empty, when it is not in
+     * memory.
+     */
+    private Entry settled(UUID campaignId) {
+        while (true) {
+            Entry entry = campaigns.get(campaignId);
+            if (entry == null) {
+                Entry mine = new Entry();
+                mine.ready.complete(null);
+                entry = campaigns.putIfAbsent(campaignId, mine);
+                if (entry == null) {
+                    return mine;
+                }
+            }
+            try {
+                entry.ready.join();
+            } catch (CompletionException e) {
+                // The read failed, and its entry went: look again.
+            }
+            if (campaigns.get(campaignId) == entry) {
+                return entry;
             }
         }
     }

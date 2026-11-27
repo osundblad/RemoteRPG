@@ -9,10 +9,16 @@ import org.testcontainers.utility.DockerImageName;
 @TestConfiguration(proxyBeanMethods = false)
 public class TestcontainersConfiguration {
 
+    /**
+     * The database's image in every test and in development: production's (docker-compose.yaml), so they run on the
+     * same Postgres as it does and kept data stays readable.
+     */
+    public static final DockerImageName POSTGRES = DockerImageName.parse("postgres:18-alpine");
+
     @Bean
     @ServiceConnection
     public PostgreSQLContainer postgresContainer() {
-        return new PostgreSQLContainer(DockerImageName.parse("postgres:latest"));
+        return new PostgreSQLContainer(POSTGRES);
     }
 
 }

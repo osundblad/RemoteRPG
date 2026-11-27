@@ -24,20 +24,24 @@ public sealed abstract class Table permits WeightTable, RangeTable {
     @Getter
     private final Attributes attributes;
 
+    /** The table's sub-tables by name; it never changes, as parsed tables are shared between rolls and threads. */
     @Getter
-    private final Map<String, Table> subTables = new HashMap<>();
+    private final Map<String, Table> subTables;
 
     protected Table(String name, Collection<Table> subTables, Set<Parameter> parameters, Attributes attributes) {
         this.name = name;
         this.parameters = parameters;
         this.attributes = attributes;
-        subTables.forEach(this::addSubTable);
+        Map<String, Table> byName = new HashMap<>();
+        subTables.forEach(table -> addSubTable(byName, table));
+        this.subTables = Map.copyOf(byName);
     }
 
     abstract EvaluatedTableEntry roll(RollContext context);
 
-    public void addSubTable(Table table) {
-        this.subTables.put(table.getName(), table);
+    /** A later sub-table of the same name replaces an earlier one. */
+    private static void addSubTable(Map<String, Table> byName, Table table) {
+        byName.put(table.getName(), table);
     }
 
     public boolean hasSubTable(String table) {

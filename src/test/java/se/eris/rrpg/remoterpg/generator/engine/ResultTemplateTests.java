@@ -66,6 +66,21 @@ class ResultTemplateTests {
     }
 
     @Test
+    void aRefsValueStartingWithADollarIsText_notAVariable() {
+        assertThat(apply("${$1}", List.of("$5"))).isEqualTo("$5");
+        assertThat(apply("${$1 + ' each'}", List.of("$100 gold"))).isEqualTo("$100 gold each");
+        assertThat(apply("${$1}", List.of("$"))).isEqualTo("$");
+    }
+
+    @Test
+    void aRefWithoutAnExpressionInAnInlineExpressionStaysAsWritten() {
+        VariableContext variables = VariableContext.newInstance();
+        variables.put("2", "two");
+
+        assertThat(apply("${$2}", List.of("x"), variables)).isEqualTo("two");
+    }
+
+    @Test
     void aTableRollStaysAsWrittenAndBracketsAreText() {
         assertThat(apply("$[metal] and [metal]", List.of())).isEqualTo("$[metal] and [metal]");
         assertThat(ResultTemplate.fill(ResultTemplate.parse("a $[metal] b"), List.of(), max,

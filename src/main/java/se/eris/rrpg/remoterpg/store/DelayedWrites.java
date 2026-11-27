@@ -16,6 +16,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -33,7 +34,9 @@ import java.util.function.LongSupplier;
  * sheets, fog) wait here, per campaign, until the oldest has waited {@link StoreProperties#flushDelay()}; then all of the
  * campaign's are written in one transaction, each thing once with what it is now (a token moved fifty times is one
  * update). What fails to be written waits again and is tried again a little later, so a campaign never goes from
- * memory with anything unwritten. With no delay, changes are written once they commit.
+ * memory with anything unwritten. After {@link #ISOLATE_AFTER} failures in a row the campaign's changes are written
+ * one by one, each in its own transaction, so that one the database refuses keeps waiting (and is logged) while the
+ * rest are written. With no delay, changes are written once they commit.
  *
  * <p>When the server stops (after the requests under way, see {@link #getPhase()}) everything is written; what still
  * cannot be is saved as JSON in {@link StoreProperties#unwrittenDir()}. A crash loses what waits: at most the delay.
@@ -47,6 +50,8 @@ public class DelayedWrites implements SmartLifecycle {
     private static final long FORGET_EVERY_MS = 30_000;
     /** How long the stop tries to write what waits. */
     private static final long STOP_TRIES_MS = 15_000;
+    /** After this many failures in a row a campaign's changes are written one by one, to find the one that fails. */
+    static final int ISOLATE_AFTER = 3;
 
     /** A thing of a campaign: what waits once per thing. */
     private record Key(Kind<?> kind, UUID id) {
@@ -170,33 +175,27 @@ public class DelayedWrites implements SmartLifecycle {
         try {
             Map<Key, Change> batch;
             long batchSince;
+            boolean isolate;
             synchronized (w) {
                 if (w.deleted || w.changes.isEmpty()) {
                     return true;
                 }
                 batch = w.changes;
                 batchSince = w.since;
+                isolate = w.failures >= ISOLATE_AFTER;
                 w.changes = new LinkedHashMap<>();
                 w.writingNow = batch;
             }
+            if (isolate) {
+                return writeOneByOne(campaignId, w, batch, batchSince);
+            }
             try {
                 transaction.executeWithoutResult(_ -> writer.write(campaignId, batch.values(), false));
-                synchronized (w) {
-                    w.writingNow = Map.of();
-                    w.failures = 0;
-                }
+                written(w);
                 return true;
             } catch (RuntimeException e) {
                 synchronized (w) {
-                    w.writingNow = Map.of();
-                    if (!w.deleted) {
-                        // Back in front of what came meanwhile, which is newer.
-                        Map<Key, Change> back = new LinkedHashMap<>(batch);
-                        w.changes.forEach((key, change) -> back.merge(key, change, Change::then));
-                        w.changes = back;
-                        w.since = batchSince;
-                        w.failures++;
-                        w.retryAt = clock.getAsLong() + Math.min(60_000, 500L << Math.min(w.failures, 7));
+                    if (waitAgain(w, batch, batchSince)) {
                         LOG.warn("Writing {} changes of campaign {} failed ({} times in a row); tried again later",
                                 batch.size(), campaignId, w.failures, e);
                     }
@@ -206,6 +205,76 @@ public class DelayedWrites implements SmartLifecycle {
         } finally {
             w.writing.unlock();
         }
+    }
+
+    /**
+     * Writes the changes each in its own transaction, deletions first, in the order {@link RowWriter} writes them, so
+     * that one the database refuses does not hold back the others; those that fail wait again.
+     */
+    private boolean writeOneByOne(UUID campaignId, Waiting w, Map<Key, Change> batch, long batchSince) {
+        Map<Key, Change> failed = new LinkedHashMap<>();
+        for (Map.Entry<Key, Change> entry : inWriteOrder(batch)) {
+            Change change = entry.getValue();
+            try {
+                transaction.executeWithoutResult(_ -> writer.write(campaignId, List.of(change), false));
+            } catch (RuntimeException e) {
+                failed.put(entry.getKey(), change);
+                LOG.error("Writing the {} {} of campaign {} failed; it waits, the campaign's other changes are "
+                        + "written", change.kind(), change.id(), campaignId, e);
+            }
+        }
+        if (failed.isEmpty()) {
+            written(w);
+            return true;
+        }
+        synchronized (w) {
+            if (waitAgain(w, failed, batchSince)) {
+                LOG.warn("{} of {} changes of campaign {} failed ({} times in a row); tried again later",
+                        failed.size(), batch.size(), campaignId, w.failures);
+            }
+        }
+        return false;
+    }
+
+    /** The changes in the order {@link RowWriter} writes them: deletions the kinds' order back, then the rest. */
+    private static List<Map.Entry<Key, Change>> inWriteOrder(Map<Key, Change> batch) {
+        List<Map.Entry<Key, Change>> deleted = new ArrayList<>();
+        List<Map.Entry<Key, Change>> saved = new ArrayList<>();
+        for (Map.Entry<Key, Change> entry : batch.entrySet()) {
+            (entry.getValue().now() == null ? deleted : saved).add(entry);
+        }
+        Comparator<Map.Entry<Key, Change>> byKind = Comparator.comparingInt(e -> Kinds.ALL.indexOf(e.getKey().kind()));
+        deleted.sort(byKind.reversed());
+        saved.sort(byKind);
+        List<Map.Entry<Key, Change>> all = new ArrayList<>(deleted);
+        all.addAll(saved);
+        return all;
+    }
+
+    /** What was being written is. */
+    private static void written(Waiting w) {
+        synchronized (w) {
+            w.writingNow = Map.of();
+            w.failures = 0;
+        }
+    }
+
+    /**
+     * What failed to be written waits again, in front of what came meanwhile, which is newer; false when the campaign
+     * was deleted meanwhile, which drops it. Called holding {@code w}.
+     */
+    private boolean waitAgain(Waiting w, Map<Key, Change> unwritten, long since) {
+        w.writingNow = Map.of();
+        if (w.deleted) {
+            return false;
+        }
+        Map<Key, Change> back = new LinkedHashMap<>(unwritten);
+        w.changes.forEach((key, change) -> back.merge(key, change, Change::then));
+        w.changes = back;
+        w.since = since;
+        w.failures++;
+        w.retryAt = clock.getAsLong() + Math.min(60_000, 500L << Math.min(w.failures, 7));
+        return true;
     }
 
     /** Writes the campaigns whose oldest change waited long enough, and forgets idle ones now and then. */

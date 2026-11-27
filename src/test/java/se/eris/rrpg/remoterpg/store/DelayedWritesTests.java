@@ -26,6 +26,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -116,6 +117,73 @@ class DelayedWritesTests {
         assertThat(((Rows.TokenRow) retried.now().row()).x()).isEqualTo(2);
         assertThat(retried.childrenChanged()).isTrue();
         assertThat(delayed.hasUnwritten(campaign)).isFalse();
+    }
+
+    @Test
+    void aThingDeletedAndMadeAgainHasItsChildRowsWrittenAgain() {
+        DelayedWrites delayed = delayed(Duration.ofSeconds(5));
+        delayed.changed(campaign, List.of(new Change(Kinds.TOKEN, token.getId(), null, false)));
+        delayed.changed(campaign, List.of(moved(1, false)));
+        now.addAndGet(5_000);
+        delayed.tick();
+
+        Change merged = written(1).getFirst().getFirst();
+        assertThat(merged.now()).isNotNull();
+        assertThat(merged.childrenChanged()).isTrue(); // the old states go, as the deletion would have taken them
+    }
+
+    @Test
+    void aChangeTheDatabaseKeepsRefusingIsFoundAndWaits_whileTheCampaignsOtherChangesAreWritten() {
+        DelayedWrites delayed = delayed(Duration.ofSeconds(5));
+        Token bad = new Token(campaign, UUID.randomUUID(), TokenType.NPC, "Bad", 0, 0, "#000", null, null);
+        doAnswer(invocation -> {
+            Collection<Change> changes = invocation.getArgument(1);
+            if (changes.stream().anyMatch(c -> c.id().equals(bad.getId()))) {
+                throw new IllegalStateException("refused");
+            }
+            return null;
+        }).when(writer).write(any(), any(), anyBoolean());
+        delayed.changed(campaign, List.of(new Change(Kinds.TOKEN, bad.getId(), Kinds.TOKEN.toStored().apply(bad),
+                false), moved(1, false)));
+
+        for (int i = 0; i < DelayedWrites.ISOLATE_AFTER; i++) {
+            assertThat(delayed.writeNow(campaign)).isFalse();
+        }
+        assertThat(delayed.unwritten()).isEqualTo(2); // the whole batch failed each time
+
+        assertThat(delayed.writeNow(campaign)).isFalse();
+        assertThat(delayed.unwritten()).isEqualTo(1);
+        List<List<Change>> batches = written(DelayedWrites.ISOLATE_AFTER + 2);
+        assertThat(batches.getLast()).extracting(Change::id).containsExactly(token.getId());
+        assertThat(delayed.failing(DelayedWrites.ISOLATE_AFTER + 1)).isEqualTo(1); // the bad one still counts
+
+        delayed.writeNow(campaign);
+        assertThat(delayed.unwritten()).isEqualTo(1); // and keeps waiting, as before
+        doNothing().when(writer).write(any(), any(), anyBoolean());
+        assertThat(delayed.writeNow(campaign)).isTrue();
+        assertThat(delayed.hasUnwritten(campaign)).isFalse();
+        assertThat(delayed.failing(1)).isZero();
+    }
+
+    @Test
+    void writtenOneByOne_deletionsGoFirst_inTheOrderOfTheForeignKeys() {
+        DelayedWrites delayed = delayed(Duration.ofSeconds(5));
+        doThrow(new IllegalStateException("database down")).when(writer).write(any(), any(), anyBoolean());
+        delayed.changed(campaign, List.of(moved(1, false), new Change(Kinds.TOKEN, UUID.randomUUID(), null, false),
+                new Change(Kinds.WALL, UUID.randomUUID(), null, false)));
+        for (int i = 0; i < DelayedWrites.ISOLATE_AFTER; i++) {
+            delayed.writeNow(campaign);
+        }
+        doNothing().when(writer).write(any(), any(), anyBoolean());
+
+        assertThat(delayed.writeNow(campaign)).isTrue();
+        List<List<Change>> batches = written(DelayedWrites.ISOLATE_AFTER + 3);
+        List<Change> oneByOne = batches.subList(DelayedWrites.ISOLATE_AFTER, batches.size()).stream()
+                .map(List::getFirst).toList();
+        assertThat(oneByOne).extracting(Change::now).containsExactly(null, null, oneByOne.getLast().now());
+        assertThat(oneByOne.getLast().id()).isEqualTo(token.getId());
+        // Deletions go the kinds' order back: what points at others before what it points at.
+        assertThat(Kinds.ALL.indexOf(oneByOne.get(0).kind())).isGreaterThan(Kinds.ALL.indexOf(oneByOne.get(1).kind()));
     }
 
     @Test

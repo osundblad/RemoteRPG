@@ -128,9 +128,14 @@ public final class ResultTemplate {
         return filled;
     }
 
-    /** The value of an expression of an entry, in which {@code $1} is the value of the entry's first expression. */
+    /**
+     * The value of an expression of an entry, in which {@code $1} is the value of the entry's first expression. A
+     * value is always written as a value (a number or quoted text), even one starting with {@code $}; a reference
+     * without an expression stays as it is written.
+     */
     static String evaluate(String expression, List<String> values, Evaluator evaluator, VariableContext variables) {
-        return evaluator.evalExpression(replaceRefs(expression, n -> literal(ref(n, values, "$" + n))), variables);
+        return evaluator.evalExpression(replaceRefs(expression,
+                n -> n >= 1 && n <= values.size() ? literal(values.get(n - 1)) : "$" + n), variables);
     }
 
     /** The text with its references and inline expressions filled in; a {@code $[table]} stays as it is written. */
@@ -168,7 +173,7 @@ public final class ResultTemplate {
 
     /** A value as it is written in an expression: numbers as they are, anything else quoted. */
     private static String literal(String value) {
-        if (value.startsWith("$") || value.matches("-?\\d+(\\.\\d+)?")) {
+        if (value.matches("-?\\d+(\\.\\d+)?")) {
             return value;
         }
         return "'" + value.replace("\\", "\\\\").replace("'", "\\'") + "'";

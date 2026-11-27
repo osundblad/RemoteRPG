@@ -99,9 +99,22 @@ public record FogContext(boolean enabled, FogGrid visible, FogGrid explored, See
         if (!enabled || playerDrawn) {
             return true;
         }
-        for (int i = 0; i + 1 < points.length; i += 2) {
-            if (explored.at(points[i], points[i + 1])) {
-                return true;
+        if (points.length >= 2 && explored.at(points[0], points[1])) {
+            return true;
+        }
+        // Along each segment about a fog cell apart, so a line across an explored corridor is known too.
+        double step = explored.cell();
+        for (int i = 0; i + 3 < points.length; i += 2) {
+            double x1 = points[i];
+            double y1 = points[i + 1];
+            double dx = points[i + 2] - x1;
+            double dy = points[i + 3] - y1;
+            int samples = Math.max(1, (int) Math.ceil(Math.hypot(dx, dy) / step));
+            for (int s = 1; s <= samples; s++) {
+                double t = (double) s / samples;
+                if (explored.at(x1 + dx * t, y1 + dy * t)) {
+                    return true;
+                }
             }
         }
         return false;

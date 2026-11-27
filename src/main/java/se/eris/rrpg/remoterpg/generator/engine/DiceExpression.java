@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.IntUnaryOperator;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.stream.IntStream;
 
@@ -54,8 +55,17 @@ public final class DiceExpression {
     static final int MAX_LENGTH = 500;
     static final int MAX_DICE = 1000;
     static final int MAX_SIDES = 1_000_000;
+    /** The deepest an expression may nest parentheses, signs, conditions and calls inside each other. */
+    static final int MAX_NESTING = 64;
+    /**
+     * The deepest the expressions of tables rolled inside expressions ({@code ${... $[table] ...}}) may nest in all,
+     * so a table that keeps rolling itself inside nested parentheses ends in an error rather than a stack overflow.
+     */
+    static final int MAX_TOTAL_NESTING = 256;
     /** The longest text a value may be: as long as the result of a whole roll may be. */
     static final int MAX_TEXT_LENGTH = RollBudget.MAX_RESULT_LENGTH;
+    /** How deep the expressions around a table rolled in an expression nest, while that table is rolled. */
+    private static final ThreadLocal<Integer> OUTER_NESTING = new ThreadLocal<>();
 
     private final String text;
     private final IntUnaryOperator random;
@@ -66,12 +76,18 @@ public final class DiceExpression {
     private int skipping;
     /** Above 0 while parsing the argument of {@code text(...)}: a table's result stays text. */
     private int keepingText;
+    /** How deep the parser is in this expression: parentheses, signs, conditions and calls. */
+    private int nesting;
+    /** How deep the expressions around this one nest, when it belongs to a table rolled inside one; else 0. */
+    private final int outerNesting;
 
     private DiceExpression(String text, IntUnaryOperator random, VariableContext context, TableRoller tables) {
         this.text = text;
         this.random = random;
         this.context = context;
         this.tables = tables;
+        Integer outer = OUTER_NESTING.get();
+        this.outerNesting = outer == null ? 0 : outer;
     }
 
     public static String evaluate(String expression, IntUnaryOperator random) {
@@ -119,6 +135,26 @@ public final class DiceExpression {
     }
 
     private Object conditional() {
+        return nested(this::unnestedConditional);
+    }
+
+    /**
+     * Parses one level deeper; fails when that is deeper than {@link #MAX_NESTING}, or than
+     * {@link #MAX_TOTAL_NESTING} with the expressions around it, rather than run out of stack.
+     */
+    private Object nested(Supplier<Object> parser) {
+        nesting++;
+        try {
+            if (nesting > MAX_NESTING || outerNesting + nesting > MAX_TOTAL_NESTING) {
+                throw error("Nested too deep");
+            }
+            return parser.get();
+        } finally {
+            nesting--;
+        }
+    }
+
+    private Object unnestedConditional() {
         Object condition = or();
         skipSpace();
         if (text.startsWith("??", pos)) {
@@ -185,7 +221,7 @@ public final class DiceExpression {
     }
 
     /** Parses with {@code skip}: a branch not taken is checked but has no effect. */
-    private Object branch(boolean skip, java.util.function.Supplier<Object> parser) {
+    private Object branch(boolean skip, Supplier<Object> parser) {
         if (skip) {
             skipping++;
         }
@@ -288,13 +324,13 @@ public final class DiceExpression {
 
     private Object unary() {
         if (accept('!')) {
-            return bool(!truthy(unary()));
+            return bool(!truthy(nested(this::unary)));
         }
         if (accept('-')) {
-            return -number(unary());
+            return -number(nested(this::unary));
         }
         if (accept('+')) {
-            return number(unary());
+            return number(nested(this::unary));
         }
         return primary();
     }
@@ -322,6 +358,9 @@ public final class DiceExpression {
                 throw error("Variable declaration '%s' without name".formatted(c));
             }
             String variable = identifier();
+            if (variable.isEmpty()) {
+                throw error("$ needs a variable name");
+            }
             if (accept("??")) {
                 return orFallback(variable);
             }
@@ -357,7 +396,7 @@ public final class DiceExpression {
         if (skipping > 0) {
             return 0.0;
         }
-        String result = tables.roll(tag, context);
+        String result = rollNested(tag);
         if (keepingText > 0) {
             return result;
         }
@@ -365,6 +404,21 @@ public final class DiceExpression {
             return Double.parseDouble(result.strip());
         } catch (NumberFormatException e) {
             return result;
+        }
+    }
+
+    /** Rolls the table, its expressions nested inside this one's as deep as this one is now. */
+    private String rollNested(String tag) {
+        Integer before = OUTER_NESTING.get();
+        OUTER_NESTING.set(outerNesting + nesting);
+        try {
+            return tables.roll(tag, context);
+        } finally {
+            if (before == null) {
+                OUTER_NESTING.remove();
+            } else {
+                OUTER_NESTING.set(before);
+            }
         }
     }
 
@@ -445,7 +499,7 @@ public final class DiceExpression {
         String function = name;
         if (function.matches("d\\d+")) {
             arguments(name, args, 0);
-            return roll(Integer.parseInt(function.substring(1)));
+            return roll(sides(function.substring(1)));
         }
         return switch (function) {
             case "d" -> d(name, args);
@@ -461,6 +515,18 @@ public final class DiceExpression {
             case "clamp" -> clamp(name, args);
             default -> throw error("Unknown function '%s'".formatted(name));
         };
+    }
+
+    /** The sides of a {@code dN()}: more digits than a die may have sides is the error of too many sides. */
+    private int sides(String digits) {
+        String significant = digits.replaceFirst("^0+(?=.)", "");
+        if (significant.length() > String.valueOf(MAX_SIDES).length()) {
+            if (skipping > 0) {
+                return 1;
+            }
+            throw error("A die needs 1 to %d sides, not %s".formatted(MAX_SIDES, significant));
+        }
+        return Integer.parseInt(significant);
     }
 
     private int d(String name, List<Double> args) {

@@ -3,12 +3,16 @@ package se.eris.rrpg.remoterpg.generator.engine.table;
 import org.junit.jupiter.api.Test;
 import se.eris.rrpg.remoterpg.generator.engine.Attributes;
 import se.eris.rrpg.remoterpg.generator.engine.EvaluatableString;
+import se.eris.rrpg.remoterpg.generator.engine.Parameter;
 import se.eris.rrpg.remoterpg.generator.engine.table.range.IntRange;
 import se.eris.rrpg.remoterpg.generator.engine.table.range.RangeTableEntry;
 
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -80,6 +84,26 @@ class RangeTableTest {
         assertEquals("6-10", table.get(8).asString());
         assertEquals("unmatched", table.get(0).asString());
         assertEquals("unmatched", table.get(11).asString());
+    }
+
+    /** Parsed tables are shared between rolls on several threads, so nothing of them changes after they are made. */
+    @Test
+    void aTableKeepsItsOwnParametersAndSubTables_andNeitherChanges() {
+        RangeTableEntry row = RangeTableEntry.from("id", IntRange.range(1, 5), EvaluatableString.from("1-5"));
+        RangeTable sub = RangeTable.from("sub", List.of(row));
+        Set<Parameter> parameters = new HashSet<>(Set.of(Parameter.of("a=1")));
+        List<Table> subTables = new ArrayList<>(List.of(sub));
+
+        RangeTable table = RangeTable.from("name", null, List.of(row), subTables, parameters, Attributes.empty());
+        parameters.add(Parameter.of("b=2"));
+        subTables.add(RangeTable.from("other", List.of(row)));
+
+        assertThat(table.getParameters()).containsExactly(Parameter.of("a=1"));
+        assertThat(table.getSubTables()).containsOnlyKeys("sub");
+        assertThatThrownBy(() -> table.getParameters().add(Parameter.of("c=3")))
+                .isInstanceOf(UnsupportedOperationException.class);
+        assertThatThrownBy(() -> table.getSubTables().put("other", sub))
+                .isInstanceOf(UnsupportedOperationException.class);
     }
 
 }

@@ -1,6 +1,8 @@
 package se.eris.rrpg.remoterpg.generator.engine.table;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import se.eris.rrpg.remoterpg.generator.engine.Attributes;
 import se.eris.rrpg.remoterpg.generator.engine.BasicEvaluator;
 import se.eris.rrpg.remoterpg.generator.engine.DiceExpression;
@@ -30,6 +32,7 @@ import java.util.concurrent.atomic.AtomicLong;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 /** The table engine ported from the magic-item project. */
@@ -122,6 +125,28 @@ class WeightTableTests {
 
         assertThatThrownBy(() -> TableEvaluation.fromTables(RollContext.of(random, Parameters.from()), List.of(loop))
                 .roll("loop")).isInstanceOf(TableDepthException.class);
+    }
+
+    /**
+     * A table that rolls itself inside nested parentheses: a clear error, not a stack overflow (a 500), even on a
+     * thread with a 1 MB stack (the JVM's default on x64 Linux).
+     */
+    @ParameterizedTest
+    @ValueSource(ints = {0, 1, 2, 5, 20, 60, 240})
+    void aTableThatRollsItselfInsideNestedParenthesesEndsInATableError(int parentheses) throws InterruptedException {
+        String expression = "(".repeat(parentheses) + "1 + $[loop]" + ")".repeat(parentheses);
+        WeightTable loop = WeightTable.from("loop", Set.of(
+                WeightTableEntry.from(1, new EvaluatableString("${" + expression + "}"))));
+        TableEvaluation tables = TableEvaluation.fromTables(RollContext.of(random, Parameters.from()), List.of(loop));
+        Throwable[] thrown = new Throwable[1];
+
+        Thread roller = new Thread(null, () -> thrown[0] = catchThrowable(() -> tables.roll("loop")), "roller",
+                1L << 20);
+        roller.start();
+        roller.join();
+
+        assertThat(thrown[0]).isInstanceOfAny(IllegalArgumentException.class, IllegalStateException.class)
+                .hasMessageFindingMatch("Nested too deep|Table depth more than");
     }
 
     @Test

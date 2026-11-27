@@ -65,7 +65,7 @@ public final class RangeTable extends Table {
 
     private RangeTable(String name, String variable, List<RangeTableEntry> entries, Collection<Table> subTables,
                        Set<Parameter> parameters, Attributes attributes) {
-        super(name, subTables, parameters, attributes);
+        super(name, subTables, Set.copyOf(parameters), attributes);
         this.variable = variable;
         entries.forEach(this::add);
     }

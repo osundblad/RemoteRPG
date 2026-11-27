@@ -12,7 +12,9 @@ import java.util.UUID;
 
 /**
  * Reads a campaign's play state from the database: every row of every kind, with one select per table (see
- * {@link Kinds}). Child rows that keep no order of their own (a token's states) come in the order they are stored.
+ * {@link Kinds}). Child rows that keep an order have a column for it (a token's states, wounds and weapons), by which
+ * {@link Kinds} sorts them; the others (a sheet's stats and hit points, one per stat or location) come in the order
+ * they happen to be stored, which means nothing.
  */
 @Component
 public class CampaignLoader {

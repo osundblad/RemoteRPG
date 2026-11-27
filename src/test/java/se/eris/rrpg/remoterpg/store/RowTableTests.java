@@ -41,7 +41,7 @@ class RowTableTests {
         RowTable<TokenStateRow> states = RowTable.child("token_state", TokenStateRow.class, "token_id");
         assertThat(states.deleteByKey()).isEqualTo("delete from token_state where token_id = ?");
         assertThat(states.insert())
-                .isEqualTo("insert into token_state (token_id, state_id, turns_left) values (?, ?, ?)");
+                .isEqualTo("insert into token_state (token_id, state_id, turns_left, sort_order) values (?, ?, ?, ?)");
         assertThat(walls.deleteByKey()).isEqualTo("delete from wall where id = ?");
     }
 

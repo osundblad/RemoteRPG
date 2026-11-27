@@ -9,7 +9,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.testcontainers.containers.Container.ExecResult;
 import org.testcontainers.postgresql.PostgreSQLContainer;
-import org.testcontainers.utility.DockerImageName;
 import org.testcontainers.utility.MountableFile;
 
 import java.sql.Connection;
@@ -40,7 +39,7 @@ class RestoreDbScriptTests {
     @BeforeAll
     static void start() {
         // The backup service's image (docker-compose.yaml), with its settings: the live database is PGDATABASE
-        postgres = new PostgreSQLContainer(DockerImageName.parse("postgres:18-alpine"))
+        postgres = new PostgreSQLContainer(TestcontainersConfiguration.POSTGRES)
                 .withDatabaseName("remoterpg")
                 .withEnv("PGDATABASE", "remoterpg")
                 .withEnv("PGUSER", "test")

@@ -304,7 +304,8 @@ class DiceExpressionTests {
 
     @Test
     void missingVariable() {
-        assertThatThrownBy(() -> eval("${foo}")).isInstanceOf(VariableNotInContextException.class);
+        assertThatThrownBy(() -> eval("$foo")).isInstanceOf(VariableNotInContextException.class);
+        assertThatThrownBy(() -> eval("${foo}")).hasMessageStartingWith("$ needs a variable name");
         assertThatThrownBy(() -> eval("$foo + 1")).hasMessage("The variable foo is not set");
     }
 
@@ -351,6 +352,83 @@ class DiceExpressionTests {
             assertThatThrownBy(() -> DiceExpression.evaluate("t=$[big]", MAX, variables, (tag, scope) -> huge))
                     .hasMessageContaining("longer than " + LIMIT);
             assertThat(variables.get("t")).isEmpty();
+        }
+    }
+
+    @Nested
+    class Nesting {
+
+        @Test
+        void parenthesesAndSignsNestUpToTheLimit() {
+            int limit = DiceExpression.MAX_NESTING - 1;
+
+            assertThat(eval("(".repeat(limit) + "1" + ")".repeat(limit))).isEqualTo("1");
+            assertThat(eval("-".repeat(limit) + "1")).isEqualTo(limit % 2 == 0 ? "1" : "-1");
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"(", "-", "!", "+"})
+        void nestingDeeperThanTheLimitIsAnError_notAStackOverflow(String opening) {
+            int depth = DiceExpression.MAX_LENGTH / 2 - 1;
+            String closing = opening.equals("(") ? ")".repeat(depth) : "";
+
+            assertThatThrownBy(() -> eval(opening.repeat(depth) + "1" + closing))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessageStartingWith("Nested too deep");
+        }
+
+        @Test
+        void chainedConditionsNestToo() {
+            int depth = DiceExpression.MAX_NESTING + 1;
+            String chain = "1?".repeat(depth) + "1" + ":0".repeat(depth);
+
+            assertThatThrownBy(() -> eval(chain)).hasMessageStartingWith("Nested too deep");
+        }
+
+        @Test
+        void tablesRolledInsideAnExpressionCountTheNestingAroundThem() {
+            String nested = "(".repeat(40) + "$[t]" + ")".repeat(40);
+            int[] rolls = {0};
+            DiceExpression.TableRoller tables = new DiceExpression.TableRoller() {
+                @Override
+                public String roll(String tag, VariableContext variables) {
+                    rolls[0]++;
+                    return DiceExpression.evaluate(nested, MAX, variables, this);
+                }
+            };
+
+            assertThatThrownBy(() -> DiceExpression.evaluate(nested, MAX, VariableContext.newInstance(), tables))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessageStartingWith("Nested too deep");
+            assertThat(rolls[0]).isLessThan(DiceExpression.MAX_TOTAL_NESTING / 40 + 1);
+            // the count goes back to zero after the error
+            int limit = DiceExpression.MAX_NESTING - 1;
+            assertThat(eval("(".repeat(limit) + "1" + ")".repeat(limit))).isEqualTo("1");
+        }
+    }
+
+    @Nested
+    class Mistakes {
+
+        @ParameterizedTest
+        @ValueSource(strings = {"$ + 1", "1 + $", "$(1)", "$'a'", "$?", "$??1"})
+        void aDollarWithoutAVariableNameIsAnError(String expression) {
+            assertThatThrownBy(() -> eval(expression)).isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("in expression [")
+                    .satisfiesAnyOf(
+                            e -> assertThat(e).hasMessageStartingWith("$ needs a variable name"),
+                            e -> assertThat(e).hasMessageStartingWith("Variable declaration '$' without name"));
+        }
+
+        @Test
+        void aDollarInTheMiddleNeedsAName() {
+            assertThatThrownBy(() -> eval("$ + 1")).hasMessage("$ needs a variable name in expression [$ + 1]");
+        }
+
+        @Test
+        void aDieWithTooManySidesToCountIsAnErrorOfTheExpression() {
+            assertThatThrownBy(() -> eval("d99999999999()")).isInstanceOf(IllegalArgumentException.class)
+                    .isNotInstanceOf(NumberFormatException.class)
+                    .hasMessage("A die needs 1 to %d sides, not 99999999999 in expression [d99999999999()]"
+                            .formatted(DiceExpression.MAX_SIDES));
         }
     }
 

@@ -63,9 +63,17 @@ public final class Rows {
                                     int totalAp, UUID hitLocationTableId, String source, String data) {
     }
 
+    /**
+     * A sheet's value of a campaign stat. A sheet's stats keep no order of their own: there is one per stat, and they
+     * are shown in the order of the campaign's stats.
+     */
     public record CharacterStatRow(UUID characterId, UUID statId, int value, int modifier) {
     }
 
+    /**
+     * A sheet's hit points at a hit location. They keep no order of their own: there is one per location, and they are
+     * shown in the order of the hit location table.
+     */
     public record CharacterLocationHpRow(UUID characterId, UUID locationId, int maxHp, int currentHp, int ap) {
     }
 
@@ -75,7 +83,8 @@ public final class Rows {
                            Instant createdAt) {
     }
 
-    public record TokenStateRow(UUID tokenId, UUID stateId, Integer turnsLeft) {
+    /** A state of a token; {@code sortOrder} keeps the token's states in the order they were set. */
+    public record TokenStateRow(UUID tokenId, UUID stateId, Integer turnsLeft, int sortOrder) {
     }
 
     public record TokenWoundRow(UUID tokenId, int sortOrder, String name, int currentHp, int maxHp) {

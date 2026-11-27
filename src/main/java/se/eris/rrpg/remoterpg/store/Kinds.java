@@ -329,7 +329,8 @@ public final class Kinds {
                     name(t.getType()), t.getLabel(), t.getX(), t.getY(), t.getRotation(), t.getColor(),
                     t.getOwnerParticipantId(), t.getImageId(), t.getVisionRadius(), t.getDarkSight(),
                     LIGHT.convertToDatabaseColumn(t.getLight()), t.isRevealed(), t.isActed(), micros(t.getCreatedAt())),
-                    List.of(map(t.getStates(), s -> new TokenStateRow(t.getId(), s.getStateId(), s.getTurnsLeft())),
+                    List.of(indexed(t.getStates(), (s, i) -> new TokenStateRow(t.getId(), s.getStateId(),
+                                    s.getTurnsLeft(), i)),
                             indexed(t.getWounds(), (w, i) -> new TokenWoundRow(t.getId(), i, w.getName(),
                                     w.getCurrentHp(), w.getMaxHp())),
                             indexed(t.getWeapons(), (w, i) -> new TokenWeaponRow(t.getId(), i, w.getName(),
@@ -355,7 +356,7 @@ public final class Kinds {
                 t.setRevealed(row.revealed());
                 t.setActed(row.acted());
                 t.setCreatedAt(row.createdAt());
-                t.setStates(new ArrayList<>(map(stored.<TokenStateRow>children(0),
+                t.setStates(new ArrayList<>(map(sorted(stored.<TokenStateRow>children(0), TokenStateRow::sortOrder),
                         s -> new TokenState(s.stateId(), s.turnsLeft()))));
                 t.setWounds(new ArrayList<>(map(sorted(stored.<TokenWoundRow>children(1), TokenWoundRow::sortOrder),
                         w -> new TokenWound(w.name(), w.currentHp(), w.maxHp()))));

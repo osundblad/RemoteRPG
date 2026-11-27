@@ -6,7 +6,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.containers.Container.ExecResult;
 import org.testcontainers.postgresql.PostgreSQLContainer;
-import org.testcontainers.utility.DockerImageName;
 import org.testcontainers.utility.MountableFile;
 
 import java.nio.file.Files;
@@ -31,7 +30,7 @@ class BackupScriptTests {
 
     @BeforeAll
     static void start() {
-        postgres = new PostgreSQLContainer(DockerImageName.parse("postgres:18-alpine"))
+        postgres = new PostgreSQLContainer(TestcontainersConfiguration.POSTGRES)
                 .withDatabaseName("remoterpg")
                 .withEnv("PGDATABASE", "remoterpg")
                 .withEnv("PGUSER", "test")

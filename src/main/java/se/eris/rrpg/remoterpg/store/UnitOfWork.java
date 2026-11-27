@@ -287,9 +287,13 @@ final class UnitOfWork implements TransactionSynchronization {
             state.store().deleted(campaign);
             state.delayed().deleted(campaign);
         } else {
-            state.store().replace(campaign, base, commit.after(), commit.changes());
-            if (!commit.delayed().isEmpty()) {
-                state.delayed().changed(campaign, commit.delayed());
+            try {
+                state.store().replace(campaign, base, commit.after(), commit.changes());
+            } finally {
+                // The database committed: what is written later waits even when memory could not take the commit.
+                if (!commit.delayed().isEmpty()) {
+                    state.delayed().changed(campaign, commit.delayed());
+                }
             }
         }
     }

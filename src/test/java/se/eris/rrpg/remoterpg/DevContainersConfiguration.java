@@ -12,7 +12,6 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.event.EventListener;
 import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.postgresql.PostgreSQLContainer;
-import org.testcontainers.utility.DockerImageName;
 import se.eris.rrpg.remoterpg.domain.GameSession;
 import se.eris.rrpg.remoterpg.domain.GeneratorProject;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
@@ -38,13 +37,10 @@ class DevContainersConfiguration {
 
     static final String VOLUME = "rrpg-dev-db";
 
-    /** The major version of production (docker-compose.yaml), so the kept data stays readable. */
-    private static final String IMAGE = "postgres:18-alpine";
-
     @Bean
     @ServiceConnection
     PostgreSQLContainer postgresContainer() {
-        return new PostgreSQLContainer(DockerImageName.parse(IMAGE).asCompatibleSubstituteFor("postgres"))
+        return new PostgreSQLContainer(TestcontainersConfiguration.POSTGRES)
                 .withReuse(true)
                 .withCreateContainerCmdModifier(cmd -> cmd.getHostConfig()
                         .withBinds(new Bind(VOLUME, new Volume("/var/lib/postgresql"))))

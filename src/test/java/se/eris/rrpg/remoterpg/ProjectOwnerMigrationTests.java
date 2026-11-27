@@ -5,7 +5,6 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.postgresql.PostgreSQLContainer;
-import org.testcontainers.utility.DockerImageName;
 import se.eris.rrpg.remoterpg.config.BeforeV86ProjectNames;
 
 import java.sql.Connection;
@@ -28,7 +27,7 @@ class ProjectOwnerMigrationTests {
 
     @BeforeAll
     static void start() {
-        postgres = new PostgreSQLContainer(DockerImageName.parse("postgres:latest"));
+        postgres = new PostgreSQLContainer(TestcontainersConfiguration.POSTGRES);
         postgres.start();
     }
 
