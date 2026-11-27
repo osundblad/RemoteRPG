@@ -11,6 +11,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -33,6 +36,15 @@ class BundledDataCopiesTests {
     private static final Set<String> COPIED = Set.of("tables", "gear", "characters", "monsters",
             "campaign settings.yaml");
 
+    /** The spec that reads each sheet of the characters and monsters against its system's settings. */
+    private static final Path SHEETS_SPEC = Path.of("frontend", "src", "app", "core", "bundled-sheets.spec.ts");
+
+    /** The system whose sheets {@link #SHEETS_SPEC} names, by their path from its folder. */
+    private static final String SHEETS_SYSTEM = "Drakar & Demoner";
+
+    /** A sheet the spec reads: {@code file: 'monsters/orch.yaml'}. */
+    private static final Pattern SPEC_SHEET = Pattern.compile("file: '([^']+)'");
+
     @Test
     void everyCopyIsTheSameAsItsOriginal() {
         Map<String, Path> originals = files(SYSTEMS);
@@ -54,6 +66,26 @@ class BundledDataCopiesTests {
                 .filter(file -> !copies.containsKey(file)))
                 .as("files of systems/ without a copy in %s", COPIES)
                 .isEmpty();
+    }
+
+    /**
+     * The sheet spec lists its files by hand (each is imported as text), so a sheet added to the characters or
+     * monsters without a line there would go unread.
+     */
+    @Test
+    void theSheetsSpecReadsEveryCharacterAndMonsterSheet() throws IOException {
+        String spec = Normalizer.normalize(Files.readString(SHEETS_SPEC), Normalizer.Form.NFC);
+        Set<String> read = SPEC_SHEET.matcher(spec).results()
+                .map(match -> SHEETS_SYSTEM + "/" + match.group(1))
+                .collect(Collectors.toCollection(TreeSet::new));
+        Set<String> sheets = files(COPIES).keySet().stream()
+                .filter(file -> Set.of("characters", "monsters").contains(file.split("/")[1]))
+                .collect(Collectors.toCollection(TreeSet::new));
+
+        assertThat(sheets).as("character and monster sheets in %s", COPIES).isNotEmpty();
+        assertThat(read)
+                .as("the sheet files %s reads (add a new one there, of %s)", SHEETS_SPEC, SHEETS_SYSTEM)
+                .isEqualTo(sheets);
     }
 
     /**

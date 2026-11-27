@@ -1,5 +1,6 @@
 import { GRID_SIZE } from './pixi/board-context';
 import { Floor, MapExportOptions, MapObject, MapState, Stroke, VttDocument } from '../core/models';
+import { fetchPicture } from '../core/picture-fetch';
 import { boundsOf, pointsOf, textureMatrix } from './floor-geometry';
 import { parseColor } from './geometry';
 import { seeThrough } from './object-alpha';
@@ -265,14 +266,23 @@ async function base64(blob: Blob): Promise<string> {
   });
 }
 
-/** Loads a picture to paint, from this server. */
+/**
+ * Loads a picture to paint, from this server; one the server is too busy to send is asked for again a few times
+ * ({@link fetchPicture}).
+ */
 export async function loadPicture(url: string): Promise<Paintable> {
   const image = new Image();
-  image.src = url;
+  let objectUrl: string | undefined;
   try {
+    objectUrl = URL.createObjectURL(await fetchPicture(url));
+    image.src = objectUrl;
     await image.decode();
   } catch {
     throw new Error('a picture on the map could not be loaded');
+  } finally {
+    if (objectUrl) {
+      URL.revokeObjectURL(objectUrl);
+    }
   }
   return image;
 }

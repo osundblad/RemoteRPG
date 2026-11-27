@@ -1,8 +1,15 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MapExportOptions, MapObject, MapState, Stroke, VttDocument } from '../core/models';
 import { floor } from '../../testing/pixi-board';
 import { recordingContext } from '../../testing/recording-context';
-import { mapPicture, Paintable, paintMap, pictureResolutions, vttFile } from './map-picture';
+import {
+  loadPicture,
+  mapPicture,
+  Paintable,
+  paintMap,
+  pictureResolutions,
+  vttFile,
+} from './map-picture';
 
 describe('a map as a picture', () => {
   const object = (id: string, fields: Partial<MapObject> = {}) =>
@@ -233,5 +240,54 @@ describe('a map as a picture', () => {
         image: btoa('hello'),
       });
     });
+  });
+});
+
+describe('loadPicture', () => {
+  let shown: string[];
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    shown = [];
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:picture');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    // jsdom decodes no pictures: this one decodes what the server sent and fails on anything else.
+    HTMLImageElement.prototype.decode = function (this: HTMLImageElement) {
+      shown.push(this.src);
+      return this.src === 'blob:picture' ? Promise.resolve() : Promise.reject(new Error('broken'));
+    };
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    delete (HTMLImageElement.prototype as Partial<HTMLImageElement>).decode;
+  });
+
+  it('asks again for a picture the server was too busy to send, and paints what came back', async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(null, { status: 429, headers: { 'Retry-After': '3' } }))
+      .mockResolvedValueOnce(new Response('picture'));
+    vi.stubGlobal('fetch', fetch);
+    const loading = loadPicture('/api/p.png');
+    await vi.advanceTimersByTimeAsync(3_000);
+    const image = (await loading) as HTMLImageElement;
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(shown).toEqual(['blob:picture']);
+    expect(image.src).toBe('blob:picture');
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:picture');
+  });
+
+  it('fails for a picture that is not there, without asking again', async () => {
+    const fetch = vi.fn().mockResolvedValue(new Response(null, { status: 404 }));
+    vi.stubGlobal('fetch', fetch);
+    await expect(loadPicture('/api/p.png')).rejects.toThrow(
+      'a picture on the map could not be loaded',
+    );
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(shown).toEqual([]);
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled();
   });
 });

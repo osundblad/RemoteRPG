@@ -36,6 +36,7 @@ import { ENTITY_ROW_STYLES, LIST_FILTER_FROM } from './entity-row-styles';
 import { SheetSection } from './sheet-section';
 import { KeptTokenListChoices, NONE_GAINED, NpcFilter } from './token-list-choices';
 import { valueOf } from '../../ui/dom-events';
+import { RetryingPicture } from '../../ui/retrying-picture';
 
 let nextListId = 0;
 
@@ -79,7 +80,7 @@ const NPC_FILTER_TEXTS: Readonly<
  */
 @Component({
   selector: 'app-token-list',
-  imports: [FileButton, Icon, SheetSection, StatesTip, Stepper],
+  imports: [FileButton, Icon, SheetSection, StatesTip, Stepper, RetryingPicture],
   template: `
     @if (turnsEnabled()) {
       <div class="turn-bar" role="group" aria-label="Turn">
@@ -239,7 +240,7 @@ const NPC_FILTER_TEXTS: Readonly<
                         } @else if (t.imageId) {
                           <img
                             class="swatch"
-                            [src]="actions.imageUrl(t.imageId, thumbnailSize)"
+                            [appPicture]="actions.imageUrl(t.imageId, thumbnailSize)"
                             alt=""
                             loading="lazy"
                             decoding="async"

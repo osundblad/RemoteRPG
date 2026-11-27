@@ -1,4 +1,5 @@
 import { Application, Container, GlProgram, Graphics, ImageSource, Texture } from 'pixi.js';
+import { fetchPicture } from '../core/picture-fetch';
 import { DEFAULT_ERASE_COLORS, EraseColors } from '../core/settings.service';
 // Pixi compiles shader code with new Function unless this is loaded; the Content-Security-Policy forbids that.
 import 'pixi.js/unsafe-eval';
@@ -593,15 +594,12 @@ export class PixiBoard {
   /**
    * The picture at the URL as a texture. Fetched with the session cookie and decoded here: image URLs have no file
    * extension for Pixi to sniff. Kept out of Pixi's own global cache (the `true`), which would hold it after the
-   * board is gone: {@link TextureCache} keeps it instead.
+   * board is gone: {@link TextureCache} keeps it instead. A picture the server is too busy to send is asked for again
+   * a few times ({@link fetchPicture}), until it is no longer shown.
    */
   private loadTexture(url: string): Promise<Texture> {
-    return this.textures.get(url, async () => {
-      const response = await fetch(url, { credentials: 'same-origin' });
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-      const bitmap = await createImageBitmap(await response.blob());
+    return this.textures.get(url, async (signal) => {
+      const bitmap = await createImageBitmap(await fetchPicture(url, { signal }));
       return { texture: Texture.from(bitmap, true), bitmap };
     });
   }
@@ -612,12 +610,8 @@ export class PixiBoard {
    * repeat as well, and its edges run into each other.
    */
   private loadFloorTexture(url: string): Promise<Texture> {
-    return this.textures.get(textureKey(url), async () => {
-      const response = await fetch(url, { credentials: 'same-origin' });
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-      const whole = await createImageBitmap(await response.blob());
+    return this.textures.get(textureKey(url), async (signal) => {
+      const whole = await createImageBitmap(await fetchPicture(url, { signal }));
       const longest = Math.max(whole.width, whole.height);
       let bitmap = whole;
       if (longest > MAX_FLOOR_TEXTURE) {

@@ -27,6 +27,7 @@ import { Icon } from '../../ui/icon';
 import { moveItem, ReorderHandle, ReorderRow, RowReorder } from '../../ui/row-reorder';
 import { FloorSwatch } from '../floor-swatch';
 import { GRID_SIZE } from '../pixi/board-context';
+import { RetryingPicture } from '../../ui/retrying-picture';
 
 /** A setting of a floor as a field: in which unit it is shown, and how far it goes. */
 interface LookField {
@@ -103,7 +104,7 @@ const FIELDS: readonly LookField[] = [
  */
 @Component({
   selector: 'app-floor-panel',
-  imports: [FloorSwatch, Icon, LibraryPicker, ReorderHandle, ReorderRow],
+  imports: [FloorSwatch, Icon, LibraryPicker, ReorderHandle, ReorderRow, RetryingPicture],
   host: {
     '(document:keydown)': 'onKeydown($event)',
     '(document:keyup)': 'onKeyup($event)',
@@ -138,7 +139,7 @@ const FIELDS: readonly LookField[] = [
           [title]="ownTitle(image)"
           (click)="onOwn(image, $event)"
         >
-          <img [src]="actions.imageUrl(image.id, thumbnailSize)" alt="" loading="lazy" />
+          <img [appPicture]="actions.imageUrl(image.id, thumbnailSize)" alt="" loading="lazy" />
         </button>
       }
     </div>

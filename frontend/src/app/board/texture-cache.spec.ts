@@ -112,4 +112,32 @@ describe('TextureCache', () => {
     expect(fresh.texture.destroy).not.toHaveBeenCalled();
     expect(fresh.bitmap!.close).not.toHaveBeenCalled();
   });
+
+  it('stops a load still under way once every use has let it go, and not before', async () => {
+    const cache = new TextureCache();
+    let signal!: AbortSignal;
+    const load = (given: AbortSignal) => {
+      signal = given;
+      return new Promise<LoadedTexture>(() => undefined);
+    };
+    void cache.get('a.png', load);
+    void cache.get('a.png', load);
+    cache.release('a.png');
+    expect(signal.aborted).toBe(false);
+    cache.release('a.png');
+    expect(signal.aborted).toBe(true);
+  });
+
+  it('stops every load under way as the board is destroyed', () => {
+    const cache = new TextureCache();
+    const signals: AbortSignal[] = [];
+    const load = (signal: AbortSignal) => {
+      signals.push(signal);
+      return new Promise<LoadedTexture>(() => undefined);
+    };
+    void cache.get('a.png', load);
+    void cache.get('b.png', load);
+    cache.forgetAll();
+    expect(signals.map((s) => s.aborted)).toEqual([true, true]);
+  });
 });

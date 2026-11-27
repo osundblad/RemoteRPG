@@ -15,6 +15,7 @@ import { LibraryPicker } from '../library/library-picker';
 import { Icon } from '../ui/icon';
 import { ConfirmDialog } from './confirm-dialog';
 import { valueOf } from '../ui/dom-events';
+import { RetryingPicture } from '../ui/retrying-picture';
 
 /**
  * Picks an image by uploading a file, by reusing one already stored for the campaign, or from the server's image
@@ -26,7 +27,7 @@ import { valueOf } from '../ui/dom-events';
  */
 @Component({
   selector: 'app-image-selector',
-  imports: [Icon, ConfirmDialog, LibraryPicker],
+  imports: [Icon, ConfirmDialog, LibraryPicker, RetryingPicture],
   template: `
     @if (heading(); as h) {
       <p class="hint">{{ h }}</p>
@@ -104,7 +105,7 @@ import { valueOf } from '../ui/dom-events';
                 (dblclick)="search.set('')"
               >
                 <img
-                  [src]="urlFor(image.id)"
+                  [appPicture]="urlFor(image.id)"
                   [alt]="image.name"
                   width="40"
                   height="40"

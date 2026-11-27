@@ -9,6 +9,7 @@ import { AdminApiService } from '../core/admin-api.service';
 import { ImageInfo, ImageType } from '../core/models';
 import { Icon } from '../ui/icon';
 import { valueOf } from '../ui/dom-events';
+import { RetryingPicture } from '../ui/retrying-picture';
 
 /**
  * Admin: the images of one campaign, as its row on the admin page shows them when opened. Grouped by type
@@ -17,7 +18,7 @@ import { valueOf } from '../ui/dom-events';
  */
 @Component({
   selector: 'app-campaign-images',
-  imports: [FileButton, NgTemplateOutlet, Icon],
+  imports: [FileButton, NgTemplateOutlet, Icon, RetryingPicture],
   template: `
     @if (imagesLoading()) {
       <p class="empty" role="status">Loading images...</p>
@@ -85,7 +86,7 @@ import { valueOf } from '../ui/dom-events';
             <img
               class="thumb"
               tabindex="0"
-              [src]="imageSrc(sessionId, image.id)"
+              [appPicture]="imageSrc(sessionId, image.id)"
               [alt]="image.name"
               (mouseenter)="showPreview(sessionId, image)"
               (mouseleave)="hidePreview()"
@@ -111,7 +112,7 @@ import { valueOf } from '../ui/dom-events';
 
     @if (preview(); as p) {
       <div class="preview-overlay floating" aria-hidden="true">
-        <img [src]="p.src" [alt]="p.name" />
+        <img [appPicture]="p.src" [alt]="p.name" />
         <span class="ellipsis">{{ p.name }}</span>
       </div>
     }

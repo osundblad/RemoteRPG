@@ -881,4 +881,46 @@ describe('PixiBoard', () => {
     board.setSelected(null);
     expect(tokensOf(board).views.get('orc')!.selection.visible).toBe(false);
   });
+
+  describe('pictures', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    });
+
+    /** Loads a picture as the layers do, through the board's own loader. */
+    function loadTexture(board: PixiBoard, url: string): Promise<unknown> {
+      return (board as unknown as { loadTexture(url: string): Promise<unknown> }).loadTexture(url);
+    }
+
+    it('asks again for a picture the server was too busy to send, until the board is gone', async () => {
+      const { board } = await makeBoard();
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      vi.stubGlobal('createImageBitmap', vi.fn());
+      const fetch = vi.fn(
+        async () => new Response(null, { status: 429, headers: { 'Retry-After': '2' } }),
+      );
+      vi.stubGlobal('fetch', fetch);
+      const loading = loadTexture(board, '/api/orc.png').catch((e: unknown) => e);
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(fetch).toHaveBeenCalledTimes(2);
+
+      boards.splice(boards.indexOf(board), 1);
+      board.destroy();
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(fetch).toHaveBeenCalledTimes(2);
+      expect(await loading).toMatchObject({ name: 'AbortError' });
+    });
+
+    it('does not ask again for a picture that is not there', async () => {
+      const { board } = await makeBoard();
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      vi.stubGlobal('createImageBitmap', vi.fn());
+      const fetch = vi.fn(async () => new Response(null, { status: 404 }));
+      vi.stubGlobal('fetch', fetch);
+      await expect(loadTexture(board, '/api/orc.png')).rejects.toThrow('HTTP 404');
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(fetch).toHaveBeenCalledTimes(1);
+    });
+  });
 });

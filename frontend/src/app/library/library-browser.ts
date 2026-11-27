@@ -20,6 +20,7 @@ import { Icon } from '../ui/icon';
 import { LabelManager } from './label-manager';
 import { LabelPicker } from './label-picker';
 import { valueOf } from '../ui/dom-events';
+import { RetryingPicture } from '../ui/retrying-picture';
 
 /** A list read out: "a", "a and b", "a, b and c". */
 function listed(words: readonly string[]): string {
@@ -54,7 +55,7 @@ const SEARCH_DELAY = 250;
  */
 @Component({
   selector: 'app-library-browser',
-  imports: [FileButton, ConfirmDialog, Icon, LabelManager, LabelPicker],
+  imports: [FileButton, ConfirmDialog, Icon, LabelManager, LabelPicker, RetryingPicture],
   template: `
     <div class="filters">
       <input
@@ -116,7 +117,7 @@ const SEARCH_DELAY = 250;
       </div>
       <section class="editor" aria-label="Selected picture">
         @if (selected(); as image) {
-          <img class="thumb" [src]="thumbnail(image)" alt="" />
+          <img class="thumb" [appPicture]="thumbnail(image)" alt="" />
           <div class="editor-fields">
             <div class="editor-row">
               <input
@@ -168,7 +169,7 @@ const SEARCH_DELAY = 250;
               [attr.aria-label]="'Choose ' + image.name"
               (click)="picked.emit(image)"
             >
-              <img [src]="thumbnail(image)" alt="" loading="lazy" />
+              <img [appPicture]="thumbnail(image)" alt="" loading="lazy" />
             </button>
           } @else if (editing()) {
             <button
@@ -178,10 +179,15 @@ const SEARCH_DELAY = 250;
               [attr.aria-pressed]="image.id === selectedId()"
               (click)="select(image)"
             >
-              <img [src]="thumbnail(image)" alt="" loading="lazy" />
+              <img [appPicture]="thumbnail(image)" alt="" loading="lazy" />
             </button>
           } @else {
-            <img class="picture" [src]="thumbnail(image)" [alt]="image.name" loading="lazy" />
+            <img
+              class="picture"
+              [appPicture]="thumbnail(image)"
+              [alt]="image.name"
+              loading="lazy"
+            />
           }
           <span class="name ellipsis" [title]="image.name">{{ image.name }}</span>
           <div class="image-labels">

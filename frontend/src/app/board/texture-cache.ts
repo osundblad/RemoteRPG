@@ -6,10 +6,11 @@ export interface LoadedTexture {
   bitmap?: ImageBitmap;
 }
 
-/** A texture loaded or loading, with how many uses of it have not let it go. */
+/** A texture loaded or loading, with how many uses of it have not let it go, and what stops its loading. */
 interface Entry {
   loading: Promise<LoadedTexture>;
   holders: number;
+  stop: AbortController;
 }
 
 /**
@@ -24,13 +25,15 @@ export class TextureCache {
 
   /**
    * The texture for the key, loaded with `load` the first time, kept until this use is released (or the board is
-   * destroyed); a failed load is forgotten, so the next use retries.
+   * destroyed); a failed load is forgotten, so the next use retries. The signal given to `load` aborts once the
+   * texture is let go, so a picture still being tried again (`fetchPicture`) is no longer fetched.
    */
-  get(key: string, load: () => Promise<LoadedTexture>): Promise<Texture> {
+  get(key: string, load: (signal: AbortSignal) => Promise<LoadedTexture>): Promise<Texture> {
     let entry = this.loaded.get(key);
     if (!entry) {
-      const loading = load();
-      const made: Entry = { loading, holders: 0 };
+      const stop = new AbortController();
+      const loading = load(stop.signal);
+      const made: Entry = { loading, holders: 0, stop };
       loading.catch(() => {
         if (this.loaded.get(key) === made) {
           this.loaded.delete(key);
@@ -63,6 +66,7 @@ export class TextureCache {
 
   private free(key: string, entry: Entry): void {
     this.loaded.delete(key);
+    entry.stop.abort();
     entry.loading
       .then(({ texture, bitmap }) => {
         texture.destroy(true);

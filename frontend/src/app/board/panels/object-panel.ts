@@ -30,6 +30,7 @@ import { ENTITY_ROW_STYLES, LIST_FILTER_FROM } from './entity-row-styles';
 import { NewObjectForm } from './object/new-object-form';
 import { ObjectEditor } from './object/object-editor';
 import { valueOf } from '../../ui/dom-events';
+import { RetryingPicture } from '../../ui/retrying-picture';
 
 export type { ObjectPictureFile } from './object/object-editor';
 export type { NewObject } from './object/new-object-form';
@@ -54,6 +55,7 @@ export type { NewObject } from './object/new-object-form';
     ObjectMenu,
     ReorderHandle,
     ReorderRow,
+    RetryingPicture,
   ],
   template: `
     @if (menuTarget(); as target) {
@@ -118,7 +120,7 @@ export type { NewObject } from './object/new-object-form';
               @if (o.imageId) {
                 <img
                   class="swatch"
-                  [src]="actions.imageUrl(o.imageId, thumbnailSize)"
+                  [appPicture]="actions.imageUrl(o.imageId, thumbnailSize)"
                   alt=""
                   loading="lazy"
                 />
