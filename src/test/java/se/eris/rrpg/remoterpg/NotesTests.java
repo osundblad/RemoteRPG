@@ -9,10 +9,10 @@ import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.dto.AddNoteCommand;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
+import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.MoveNoteCommand;
 import se.eris.rrpg.remoterpg.dto.NoteDto;
-import se.eris.rrpg.remoterpg.dto.RemoveNoteCommand;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.UpdateNoteCommand;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
@@ -128,7 +128,7 @@ class NotesTests {
     @Test
     void theGmRemovesANote() {
         UUID note = addNote();
-        noteCommands.removeNote(gm, sessionId, mapId, new RemoveNoteCommand(note));
+        noteCommands.removeNote(gm, sessionId, mapId, Dtos.removeNote(note));
         assertThat(notesOf(gm)).isEmpty();
     }
 
@@ -150,7 +150,7 @@ class NotesTests {
         assertThatThrownBy(() -> noteCommands.updateNote(player, sessionId, mapId,
                 new UpdateNoteCommand(note, "Hacked", "", "", true)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
-        assertThatThrownBy(() -> noteCommands.removeNote(player, sessionId, mapId, new RemoveNoteCommand(note)))
+        assertThatThrownBy(() -> noteCommands.removeNote(player, sessionId, mapId, Dtos.removeNote(note)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
     }
 

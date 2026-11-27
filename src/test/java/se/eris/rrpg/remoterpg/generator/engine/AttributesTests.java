@@ -3,7 +3,7 @@ package se.eris.rrpg.remoterpg.generator.engine;
 import org.junit.jupiter.api.Test;
 import se.eris.rrpg.remoterpg.generator.engine.table.TableEvaluation;
 import se.eris.rrpg.remoterpg.generator.engine.table.WeightTable;
-import se.eris.rrpg.remoterpg.generator.engine.table.weight.WeightTableEntry;
+import se.eris.rrpg.remoterpg.generator.engine.table.weight.WeightRows;
 
 import java.lang.management.ManagementFactory;
 import java.util.ArrayList;
@@ -94,9 +94,9 @@ class AttributesTests {
 
     /** Rolls a row of {@code count} rolls of a table whose one row is "a" with {@code attributes}. */
     private static RollResult rollMany(int count, Attributes attributes) {
-        WeightTable x = WeightTable.from("x", List.of(WeightTableEntry.from(1, new EvaluatableString("a"), attributes)));
+        WeightTable x = WeightTable.from("x", List.of(WeightRows.from(1, new EvaluatableString("a"), attributes)));
         WeightTable many = WeightTable.from("many",
-                List.of(WeightTableEntry.from(1, new EvaluatableString("$[x]".repeat(count)))));
+                List.of(WeightRows.from(1, new EvaluatableString("$[x]".repeat(count)))));
         return TableEvaluation.fromTables(RollContext.of(new BasicEvaluator(), Parameters.from()), List.of(many, x))
                 .roll("many");
     }

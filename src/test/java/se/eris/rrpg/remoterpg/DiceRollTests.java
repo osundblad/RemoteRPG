@@ -9,9 +9,9 @@ import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
-import se.eris.rrpg.remoterpg.dto.AddTokenCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
+import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.EventType;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.RollCommand;
@@ -209,7 +209,7 @@ class DiceRollTests {
 
     private UUID token(UUID mapId, TokenType type, String label) {
         return tokenCommands.addToken(gm, sessionId, mapId,
-                new AddTokenCommand(type, label, null, 35, 35, "#ff0000", null, null)).token().id();
+                Dtos.addToken(type, label, null, 35, 35, "#ff0000", null, null)).token().id();
     }
 
     @Test

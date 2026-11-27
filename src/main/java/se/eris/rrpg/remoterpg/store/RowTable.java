@@ -155,6 +155,11 @@ public final class RowTable<R extends Record> {
         for (int i = 0; i < accessors.length; i++) {
             values[i] = i == index ? value : component(row, i);
         }
+        return construct(values);
+    }
+
+    /** The row of these values, in column order. */
+    private R construct(Object[] values) {
         try {
             return constructor.newInstance(values);
         } catch (InstantiationException | IllegalAccessException | InvocationTargetException e) {
@@ -176,11 +181,7 @@ public final class RowTable<R extends Record> {
         for (int i = 0; i < types.length; i++) {
             values[i] = read(rs, i + 1, types[i]);
         }
-        try {
-            return constructor.newInstance(values);
-        } catch (InstantiationException | IllegalAccessException | InvocationTargetException e) {
-            throw new IllegalStateException(e);
-        }
+        return construct(values);
     }
 
     private static Object read(ResultSet rs, int column, Class<?> type) throws SQLException {

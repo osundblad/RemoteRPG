@@ -13,7 +13,7 @@ import se.eris.rrpg.remoterpg.generator.engine.RollContext;
 import se.eris.rrpg.remoterpg.generator.engine.VariableNotInContextException;
 import se.eris.rrpg.remoterpg.generator.engine.table.range.IntRange;
 import se.eris.rrpg.remoterpg.generator.engine.table.range.RangeTableEntry;
-import se.eris.rrpg.remoterpg.generator.engine.table.weight.WeightTableEntry;
+import se.eris.rrpg.remoterpg.generator.engine.table.weight.WeightRows;
 
 import java.util.List;
 import java.util.Set;
@@ -32,9 +32,9 @@ class RangeTableValueTests {
 
     private static RangeTable skadebonus(String value, String high) {
         return RangeTable.from("skadebonus", value, List.of(
-                RangeTableEntry.from("a", IntRange.parse("*-0"), EvaluatableString.from("")),
-                RangeTableEntry.from("b", IntRange.parse("1-25"), EvaluatableString.from("d4")),
-                RangeTableEntry.from("c", IntRange.parse("26-*"), EvaluatableString.from(high))
+                RangeTableEntry.from(IntRange.parse("*-0"), new EvaluatableString("")),
+                RangeTableEntry.from(IntRange.parse("1-25"), new EvaluatableString("d4")),
+                RangeTableEntry.from(IntRange.parse("26-*"), new EvaluatableString(high))
         ), Set.of(), Set.of(), Attributes.empty());
     }
 
@@ -114,7 +114,7 @@ class RangeTableValueTests {
     @Test
     void aVariableMissingInATableRolledIsToldWithThatTable() {
         WeightTable strike = WeightTable.from("strike", Set.of(
-                WeightTableEntry.from(1, EvaluatableString.from("hits for $[skadebonus]"))));
+                WeightRows.from(1, new EvaluatableString("hits for $[skadebonus]"))));
 
         assertThatThrownBy(() -> TableEvaluation
                 .fromTables(RollContext.of(evaluator, Parameters.empty()), List.of(strike, skadebonus("STO")))

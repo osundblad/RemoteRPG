@@ -15,13 +15,12 @@ import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.CampaignSkillDto;
 import se.eris.rrpg.remoterpg.dto.CampaignStatDto;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
+import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.EventType;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.SheetLayoutNode;
 import se.eris.rrpg.remoterpg.dto.SheetLayoutNode.Size;
-import se.eris.rrpg.remoterpg.dto.UpdateCampaignSkillsRequest;
-import se.eris.rrpg.remoterpg.dto.UpdateCampaignStatsRequest;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
@@ -85,7 +84,7 @@ class SheetLayoutTests {
         gm = new ParticipantPrincipal(info.participantId(), sessionId, Role.GM);
         SessionInfo joined = members.join(new JoinSessionRequest(info.joinCode(), "Alice", null)).info();
         player = new ParticipantPrincipal(joined.participantId(), sessionId, Role.PLAYER);
-        campaignSkills.update(gm, sessionId, new UpdateCampaignSkillsRequest(List.of(
+        campaignSkills.update(gm, sessionId, Dtos.updateCampaignSkills(List.of(
                 new CampaignSkillDto(null, "Combat", true), new CampaignSkillDto(null, "Sword", false),
                 new CampaignSkillDto(null, "Lore", true), new CampaignSkillDto(null, "History", false))));
     }
@@ -201,13 +200,13 @@ class SheetLayoutTests {
 
         List<CampaignSkillDto> list = new ArrayList<>(snapshots.snapshot(gm, sessionId).skills());
         list.set(0, new CampaignSkillDto(list.getFirst().id(), "Fighting", true));
-        BoardEvent groups = campaignSkills.update(gm, sessionId, new UpdateCampaignSkillsRequest(list)).layout();
+        BoardEvent groups = campaignSkills.update(gm, sessionId, Dtos.updateCampaignSkills(list)).layout();
         assertThat(groups.sheetLayout().children().getFirst()).isEqualTo(race);
 
         List<CampaignStatDto> renamed = new ArrayList<>(before);
         renamed.set(renamed.size() - 1, new CampaignStatDto(before.getLast().id(), before.getLast().name(), "LUK"));
         BoardEvent stats = sheetLayouts.statsRenamed(sessionId, before, campaignStats.update(gm, sessionId,
-                new UpdateCampaignStatsRequest(renamed, null, null, null)).stats());
+                Dtos.updateCampaignStats(renamed, null, null, null)).stats());
         assertThat(stats.sheetLayout().children().getFirst()).isEqualTo(race);
     }
 
@@ -283,7 +282,7 @@ class SheetLayoutTests {
         CampaignSkillDto combat = list.getFirst();
         list.set(0, new CampaignSkillDto(combat.id(), "Fighting", true));
 
-        RulesUpdate update = campaignSkills.update(gm, sessionId, new UpdateCampaignSkillsRequest(list));
+        RulesUpdate update = campaignSkills.update(gm, sessionId, Dtos.updateCampaignSkills(list));
 
         SheetLayoutNode moved = update.layout().sheetLayout().children().getFirst().children().get(1);
         assertThat(moved.id()).isEqualTo("cb");
@@ -293,7 +292,7 @@ class SheetLayoutTests {
 
         // A group the layout does not place changes nothing in it.
         list.set(2, new CampaignSkillDto(list.get(2).id(), "Learning", true));
-        assertThat(campaignSkills.update(gm, sessionId, new UpdateCampaignSkillsRequest(list)).layout()).isNull();
+        assertThat(campaignSkills.update(gm, sessionId, Dtos.updateCampaignSkills(list)).layout()).isNull();
     }
 
     @Test
@@ -325,7 +324,7 @@ class SheetLayoutTests {
         List<CampaignStatDto> renamed = new ArrayList<>(before);
         renamed.set(renamed.size() - 1, new CampaignStatDto(last.id(), last.name(), "LUK"));
         List<CampaignStatDto> after = campaignStats.update(gm, sessionId,
-                new UpdateCampaignStatsRequest(renamed, null, null, null)).stats();
+                Dtos.updateCampaignStats(renamed, null, null, null)).stats();
 
         BoardEvent event = sheetLayouts.statsRenamed(sessionId, before, after);
 
@@ -353,7 +352,7 @@ class SheetLayoutTests {
 
         List<CampaignSkillDto> list = new ArrayList<>(snapshots.snapshot(gm, sessionId).skills());
         list.set(0, new CampaignSkillDto(list.getFirst().id(), "Fighting", true));
-        RulesUpdate update = campaignSkills.update(gm, sessionId, new UpdateCampaignSkillsRequest(list));
+        RulesUpdate update = campaignSkills.update(gm, sessionId, Dtos.updateCampaignSkills(list));
         assertThat(update.layout().sheetPanelLayout().children().get(1).part()).isEqualTo("skills:Fighting");
         assertThat(update.layout().sheetLayout().children().getFirst().children().get(1).part())
                 .isEqualTo("skills:Fighting");
@@ -362,7 +361,7 @@ class SheetLayoutTests {
         List<CampaignStatDto> renamed = new ArrayList<>(before);
         renamed.set(0, new CampaignStatDto(before.getFirst().id(), before.getFirst().name(), "MIG"));
         BoardEvent stats = sheetLayouts.statsRenamed(sessionId, before, campaignStats.update(gm, sessionId,
-                new UpdateCampaignStatsRequest(renamed, null, null, null)).stats());
+                Dtos.updateCampaignStats(renamed, null, null, null)).stats());
         assertThat(stats.sheetPanelLayout().children().getFirst().children().get(1).part()).isEqualTo("stat:MIG");
         assertThat(stats.sheetLayout().children().get(4).part()).isEqualTo("stat:MIG");
     }

@@ -51,7 +51,6 @@ import java.util.function.Function;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 
-
 /**
  * Fog of war: calculates what the PCs see right now (field of vision) and what they have ever seen (explored),
  * and tells the players only what follows from that.

@@ -12,10 +12,9 @@ import org.springframework.context.annotation.Import;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.WallKind;
-import se.eris.rrpg.remoterpg.dto.AddWallCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
-import se.eris.rrpg.remoterpg.dto.EraseWallPartsCommand;
+import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.EraseWallPartsCommand.Part;
 import se.eris.rrpg.remoterpg.dto.EraseWallPartsCommand.Span;
 import se.eris.rrpg.remoterpg.dto.EventType;
@@ -69,7 +68,7 @@ class WallPartsEraseTests {
     }
 
     private UUID wall(double x1, double y1, double x2, double y2, WallKind kind) {
-        return wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(x1, y1, x2, y2, kind, "#654321")).wall().id();
+        return wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(x1, y1, x2, y2, kind, "#654321")).wall().id();
     }
 
     private List<WallDto> walls() {
@@ -77,7 +76,7 @@ class WallPartsEraseTests {
     }
 
     private List<BoardEvent> erase(ParticipantPrincipal actor, Part... parts) {
-        return wallCommands.eraseWallParts(actor, sessionId, mapId, new EraseWallPartsCommand(List.of(parts)));
+        return wallCommands.eraseWallParts(actor, sessionId, mapId, Dtos.eraseWallParts(List.of(parts)));
     }
 
     private static Part part(UUID wall, Span... spans) {
@@ -178,7 +177,7 @@ class WallPartsEraseTests {
             refused("required", new Part(wall, null));
             refused("Invalid", new Part(wall, Collections.singletonList(null)));
             assertThatThrownBy(() -> wallCommands.eraseWallParts(gm, sessionId, mapId,
-                    new EraseWallPartsCommand(null))).hasMessageContaining("required");
+                    Dtos.eraseWallParts(null))).hasMessageContaining("required");
         }
 
         @Test

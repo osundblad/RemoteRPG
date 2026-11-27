@@ -14,10 +14,10 @@ class FogGridTests {
 
     @Test
     void roundTripsThroughBytes() {
-        FogGrid grid = FogGrid.empty(2100, 1400);
+        FogGrid grid = FogGrid.empty(0, 0, 2100, 1400);
         grid.addPolygon(Visibility.polygon(300, 300, 140, List.of()), 300, 300, 140);
 
-        FogGrid copy = FogGrid.fromBytes(2100, 1400, grid.toBytes());
+        FogGrid copy = FogGrid.fromBytes(0, 0, 2100, 1400, grid.toBytes());
 
         assertThat(copy.cardinality()).isEqualTo(grid.cardinality()).isPositive();
         assertThat(copy.at(300, 300)).isTrue();
@@ -26,7 +26,7 @@ class FogGridTests {
 
     @Test
     void outsideTheBoardIsNeverSet() {
-        FogGrid grid = FogGrid.empty(500, 500);
+        FogGrid grid = FogGrid.empty(0, 0, 500, 500);
         grid.addPolygon(Visibility.polygon(10, 10, 200, List.of()), 10, 10, 200);
 
         assertThat(grid.at(-5, 10)).isFalse();
@@ -35,10 +35,10 @@ class FogGridTests {
 
     @Test
     void exploredAccumulatesWithOr() {
-        FogGrid explored = FogGrid.empty(1000, 1000);
-        FogGrid first = FogGrid.empty(1000, 1000);
+        FogGrid explored = FogGrid.empty(0, 0, 1000, 1000);
+        FogGrid first = FogGrid.empty(0, 0, 1000, 1000);
         first.addPolygon(Visibility.polygon(200, 200, 100, List.of()), 200, 200, 100);
-        FogGrid second = FogGrid.empty(1000, 1000);
+        FogGrid second = FogGrid.empty(0, 0, 1000, 1000);
         second.addPolygon(Visibility.polygon(800, 800, 100, List.of()), 800, 800, 100);
 
         explored.or(first);
@@ -61,7 +61,7 @@ class FogGridTests {
 
     @Test
     void movingToALargerBoardKeepsEveryCellExactly() {
-        FogGrid grid = FogGrid.empty(2100, 1400);
+        FogGrid grid = FogGrid.empty(0, 0, 2100, 1400);
         grid.addPolygon(Visibility.polygon(300, 300, 140, List.of()), 300, 300, 140);
         grid.addPolygon(Visibility.polygon(2090, 1390, 30, List.of()), 2090, 1390, 30);
 
@@ -76,7 +76,7 @@ class FogGridTests {
 
     @Test
     void hugeMapsGetCoarserCellsInsteadOfHugeBitmaps() {
-        FogGrid grid = FogGrid.empty(20_000, 20_000);
+        FogGrid grid = FogGrid.empty(0, 0, 20_000, 20_000);
 
         assertThat((long) grid.cols() * grid.rows()).isLessThanOrEqualTo(FogGrid.MAX_CELLS);
         assertThat(grid.cell()).isGreaterThan(FogGrid.BASE_CELL);
@@ -108,7 +108,7 @@ class FogGridTests {
             }
         }
         double[] polygon = Visibility.polygon(ox, oy, radius, walls);
-        FogGrid grid = FogGrid.empty(1000, 1000);
+        FogGrid grid = FogGrid.empty(0, 0, 1000, 1000);
 
         grid.addPolygon(polygon, ox, oy, radius);
 

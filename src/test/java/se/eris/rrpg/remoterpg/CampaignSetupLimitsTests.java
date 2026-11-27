@@ -18,13 +18,12 @@ import se.eris.rrpg.remoterpg.domain.GearEffects.StatChange;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.dto.CampaignStatDto;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
+import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.GearDto;
 import se.eris.rrpg.remoterpg.dto.HitLocationDto;
 import se.eris.rrpg.remoterpg.dto.HitLocationTableDto;
-import se.eris.rrpg.remoterpg.dto.HitPointsDto;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.UpdateCampaignGearRequest;
-import se.eris.rrpg.remoterpg.dto.UpdateCampaignStatsRequest;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.CampaignGears;
 import se.eris.rrpg.remoterpg.service.CampaignStats;
@@ -102,14 +101,14 @@ class CampaignSetupLimitsTests {
         void areRefusedWhenTheyBreakTheRules(List<CampaignStatDto> stats, String why) {
             List<CampaignStatDto> before = campaignStats.list(sessionId);
 
-            refused(() -> campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(stats, null, null, null)),
+            refused(() -> campaignStats.update(gm, sessionId, Dtos.updateCampaignStats(stats, null, null, null)),
                     why);
             assertThat(campaignStats.list(sessionId)).isEqualTo(before);
         }
 
         @Test
         void areRequired() {
-            refused(() -> campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(null, null, null, null)),
+            refused(() -> campaignStats.update(gm, sessionId, Dtos.updateCampaignStats(null, null, null, null)),
                     "Stats are required");
         }
 
@@ -117,7 +116,7 @@ class CampaignSetupLimitsTests {
         void rollDerivedValuesOnTheTablesOfAtMost10Projects() {
             List<UUID> projects = IntStream.range(0, 11).mapToObj(i -> UUID.randomUUID()).toList();
 
-            refused(() -> campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(
+            refused(() -> campaignStats.update(gm, sessionId, Dtos.updateCampaignStats(
                     campaignStats.list(sessionId), null, List.of(), projects)),
                     "Derived values can roll on the tables of at most 10 projects");
         }
@@ -131,7 +130,7 @@ class CampaignSetupLimitsTests {
         }
 
         private void update(List<HitLocationTableDto> tables) {
-            hitLocations.update(gm, sessionId, new HitPointsDto(true, true, true, tables, false, false));
+            hitLocations.update(gm, sessionId, Dtos.hitPoints(true, true, true, tables, false, false));
         }
 
         @Test
@@ -152,11 +151,11 @@ class CampaignSetupLimitsTests {
         @Test
         void needTheirLocations_atMost24_eachNamedInAtMost40Characters() {
             List<HitLocationDto> many = IntStream.range(0, 25)
-                    .mapToObj(i -> new HitLocationDto(null, "Spot " + i, 1, 1)).toList();
+                    .mapToObj(i -> Dtos.hitLocation(null, "Spot " + i, 1, 1)).toList();
 
             refused(() -> update(List.of(table("Humanoid", null))), "The hit locations of Humanoid are required");
             refused(() -> update(List.of(table("Humanoid", many))), "A table can have at most 24 hit locations");
-            refused(() -> update(List.of(table("Humanoid", List.of(new HitLocationDto(null, "x".repeat(41), 1, 20))))),
+            refused(() -> update(List.of(table("Humanoid", List.of(Dtos.hitLocation(null, "x".repeat(41), 1, 20))))),
                     "Hit location names can be at most 40 characters");
         }
 
@@ -175,7 +174,7 @@ class CampaignSetupLimitsTests {
         }
 
         private static GearDto weapon(String damage, Integer durability, Integer durabilityMax) {
-            return new GearDto(null, "Sword", null, List.of(), List.of(), List.of(), true, damage, durability,
+            return Dtos.gear(null, "Sword", null, List.of(), List.of(), List.of(), true, damage, durability,
                     durabilityMax);
         }
 

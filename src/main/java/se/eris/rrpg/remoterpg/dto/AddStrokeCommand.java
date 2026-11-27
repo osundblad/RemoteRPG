@@ -10,14 +10,6 @@ import java.util.UUID;
  */
 public record AddStrokeCommand(String color, double width, List<Double> points, Boolean asPlayer, UUID id) {
 
-    public AddStrokeCommand(String color, double width, List<Double> points) {
-        this(color, width, points, null, null);
-    }
-
-    public AddStrokeCommand(String color, double width, List<Double> points, Boolean asPlayer) {
-        this(color, width, points, asPlayer, null);
-    }
-
     public boolean drawnAsPlayer() {
         return Boolean.TRUE.equals(asPlayer);
     }

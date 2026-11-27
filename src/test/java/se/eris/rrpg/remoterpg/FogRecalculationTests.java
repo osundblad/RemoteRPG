@@ -12,17 +12,14 @@ import org.springframework.transaction.support.TransactionTemplate;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.WallKind;
-import se.eris.rrpg.remoterpg.dto.AddStrokeCommand;
-import se.eris.rrpg.remoterpg.dto.AddTokenCommand;
-import se.eris.rrpg.remoterpg.dto.AddWallCommand;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
+import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.FogSettings;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.FogUpdate;
 import se.eris.rrpg.remoterpg.dto.MoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.RevealTokenCommand;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
-import se.eris.rrpg.remoterpg.dto.SetVisionCommand;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.store.CampaignStore;
@@ -111,10 +108,10 @@ class FogRecalculationTests {
         mapId = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
         SessionInfo alice = members.join(new JoinSessionRequest(info.joinCode(), "Alice", null)).info();
         pc = tokenCommands.addToken(gm, sessionId, mapId,
-                new AddTokenCommand(TokenType.PC, "Alice", null, 210, 210, "#ff0000", alice.participantId(), null))
+                Dtos.addToken(TokenType.PC, "Alice", null, 210, 210, "#ff0000", alice.participantId(), null))
                 .token().id();
-        tokenCommands.setVision(gm, sessionId, mapId, new SetVisionCommand(pc, 6));
-        wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(280, 100, 280, 400, WallKind.WALL));
+        tokenCommands.setVision(gm, sessionId, mapId, Dtos.setVision(pc, 6));
+        wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(280, 100, 280, 400, WallKind.WALL));
     }
 
     /** When the map's fog state was last written; null when none is stored. */
@@ -134,8 +131,8 @@ class FogRecalculationTests {
         sql.clear();
 
         fog.recalculateNow(mapId);
-        wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(1500, 1000, 1500, 1100, WallKind.WALL));
-        drawingCommands.addStroke(gm, sessionId, mapId, new AddStrokeCommand("#123456", 3, List.of(10.0, 10.0, 50.0, 60.0)));
+        wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(1500, 1000, 1500, 1100, WallKind.WALL));
+        drawingCommands.addStroke(gm, sessionId, mapId, Dtos.addStroke("#123456", 3, List.of(10.0, 10.0, 50.0, 60.0)));
         fog.recalculateNow(mapId);
 
         assertThat(store.loads()).isEqualTo(loads);
@@ -151,7 +148,7 @@ class FogRecalculationTests {
         var stored = storedAt();
 
         // A wall far beyond what the PC sees: the fog stays as it is.
-        wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(1500, 1000, 1500, 1100, WallKind.WALL));
+        wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(1500, 1000, 1500, 1100, WallKind.WALL));
         AwaitFog.done(fog);
 
         assertThat(recorder.recalculations(mapId)).isEqualTo(before);
@@ -248,7 +245,7 @@ class FogRecalculationTests {
     @Test
     void aRecalculationWaitingForAnotherTellsThePlayersWhatChangedSinceThatOne() throws Exception {
         UUID goblin = tokenCommands.addToken(gm, sessionId, mapId,
-                new AddTokenCommand(TokenType.NPC, "Goblin", null, 210, 1000, "#00ff00", null, null)).token().id();
+                Dtos.addToken(TokenType.NPC, "Goblin", null, 210, 1000, "#00ff00", null, null)).token().id();
         tokenCommands.setTokenRevealed(gm, sessionId, mapId, new RevealTokenCommand(goblin, true));
         maps.updateFogSettings(gm, sessionId, mapId, new FogSettings(true, false)); // the goblin is out of sight
         tokenCommands.moveToken(gm, sessionId, mapId, new MoveTokenCommand(pc, 210, 800, null, true));

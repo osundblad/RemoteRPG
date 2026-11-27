@@ -9,16 +9,13 @@ import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
 import se.eris.rrpg.remoterpg.dto.AddNoteCommand;
-import se.eris.rrpg.remoterpg.dto.AddStrokeCommand;
-import se.eris.rrpg.remoterpg.dto.AddTokenCommand;
 import se.eris.rrpg.remoterpg.dto.BoardSnapshot;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
-import se.eris.rrpg.remoterpg.dto.EraseStrokeCommand;
+import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.EventType;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.MapBoardDto;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
-import se.eris.rrpg.remoterpg.dto.SessionSettings;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.BoardSettings;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
@@ -76,8 +73,8 @@ class PlayerViewTests {
     @Test
     void theGmCanGetExactlyWhatThePlayersGet() {
         tokenCommands.addToken(gm, sessionId, mapId,
-                new AddTokenCommand(TokenType.PC, "Alice", "Secretly cursed", 10, 10, "#ff0000", player.participantId(), null));
-        tokenCommands.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.NPC, "Lurker", null, 20, 20, "#00ff00", null, null));
+                Dtos.addToken(TokenType.PC, "Alice", "Secretly cursed", 10, 10, "#ff0000", player.participantId(), null));
+        tokenCommands.addToken(gm, sessionId, mapId, Dtos.addToken(TokenType.NPC, "Lurker", null, 20, 20, "#00ff00", null, null));
         noteCommands.addNote(gm, sessionId, mapId, new AddNoteCommand(UUID.randomUUID(), "Trap", 40, 40));
         maps.addMap(gm, sessionId, new AddMapCommand("Hidden cellar"));
 
@@ -102,8 +99,8 @@ class PlayerViewTests {
     void theGmAlsoGetsAHiddenMapTheyAskFor_asThePlayersWouldGetIt() {
         UUID hidden = maps.addMap(gm, sessionId, new AddMapCommand("Hidden cellar")).map().id();
         maps.addMap(gm, sessionId, new AddMapCommand("Another"));
-        tokenCommands.addToken(gm, sessionId, hidden, new AddTokenCommand(TokenType.PC, "Alice", null, 10, 10, "#ff0000", null, null));
-        tokenCommands.addToken(gm, sessionId, hidden, new AddTokenCommand(TokenType.NPC, "Lurker", null, 20, 20, "#00ff00", null, null));
+        tokenCommands.addToken(gm, sessionId, hidden, Dtos.addToken(TokenType.PC, "Alice", null, 10, 10, "#ff0000", null, null));
+        tokenCommands.addToken(gm, sessionId, hidden, Dtos.addToken(TokenType.NPC, "Lurker", null, 20, 20, "#00ff00", null, null));
         noteCommands.addNote(gm, sessionId, hidden, new AddNoteCommand(UUID.randomUUID(), "Trap", 40, 40));
 
         List<MapBoardDto> asPlayers = snapshots.snapshot(gm, sessionId, true, hidden).maps();
@@ -127,22 +124,22 @@ class PlayerViewTests {
 
     @Test
     void theFlagChangesNothingForPlayers() {
-        tokenCommands.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.NPC, "Lurker", null, 20, 20, "#00ff00", null, null));
+        tokenCommands.addToken(gm, sessionId, mapId, Dtos.addToken(TokenType.NPC, "Lurker", null, 20, 20, "#00ff00", null, null));
 
         assertThat(snapshots.snapshot(player, sessionId, false)).isEqualTo(snapshots.snapshot(player, sessionId, true));
     }
 
     @Test
     void theGmCanDrawLikeAPlayer() {
-        boardSettings.updateSettings(gm, sessionId, new SessionSettings(false, false, true));
+        boardSettings.updateSettings(gm, sessionId, Dtos.sessionSettings(false, false, true));
         List<Double> points = List.of(0.0, 0.0, 10.0, 10.0);
 
-        var asPlayer = drawingCommands.addStroke(gm, sessionId, mapId, new AddStrokeCommand("#000000", 3, points, true)).stroke();
-        var asGm = drawingCommands.addStroke(gm, sessionId, mapId, new AddStrokeCommand("#000000", 3, points)).stroke();
+        var asPlayer = drawingCommands.addStroke(gm, sessionId, mapId, Dtos.addStroke("#000000", 3, points, true)).stroke();
+        var asGm = drawingCommands.addStroke(gm, sessionId, mapId, Dtos.addStroke("#000000", 3, points)).stroke();
 
         assertThat(asPlayer.playerDrawn()).isTrue();
         assertThat(asGm.playerDrawn()).isFalse();
-        assertThat(drawingCommands.eraseStroke(player, sessionId, mapId, new EraseStrokeCommand(asPlayer.id())).type())
+        assertThat(drawingCommands.eraseStroke(player, sessionId, mapId, Dtos.eraseStroke(asPlayer.id())).type())
                 .isEqualTo(EventType.STROKE_ERASED);
     }
 }

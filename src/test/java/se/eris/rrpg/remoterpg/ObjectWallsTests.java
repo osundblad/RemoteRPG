@@ -11,20 +11,17 @@ import se.eris.rrpg.remoterpg.domain.MapObject;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.Wall;
 import se.eris.rrpg.remoterpg.domain.WallKind;
-import se.eris.rrpg.remoterpg.dto.AddWallCommand;
 import se.eris.rrpg.remoterpg.dto.AddWallsCommand;
-import se.eris.rrpg.remoterpg.dto.AddWallsCommand.WallSegment;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
+import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.DuplicateObjectCommand;
 import se.eris.rrpg.remoterpg.dto.EraseWallPartsCommand;
-import se.eris.rrpg.remoterpg.dto.EraseWallPieceCommand;
 import se.eris.rrpg.remoterpg.dto.EventType;
 import se.eris.rrpg.remoterpg.dto.MoveObjectCommand;
 import se.eris.rrpg.remoterpg.dto.RemoveObjectCommand;
 import se.eris.rrpg.remoterpg.dto.RestoreCommand;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
-import se.eris.rrpg.remoterpg.dto.UpdateObjectCommand;
 import se.eris.rrpg.remoterpg.repository.MapObjectRepository;
 import se.eris.rrpg.remoterpg.repository.WallRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
@@ -169,7 +166,7 @@ class ObjectWallsTests {
         double x = house.getX();
         double y = house.getY();
 
-        List<BoardEvent> events = objectCommands.updateObject(gm, sessionId, mapId, new UpdateObjectCommand(
+        List<BoardEvent> events = objectCommands.updateObject(gm, sessionId, mapId, Dtos.updateObject(
                 house.getId(), "House", null, 8, 3, false, false, false, false, null, null, null, null, null, null));
 
         assertThat(events).extracting(BoardEvent::type).containsExactly(EventType.OBJECT_UPDATED,
@@ -177,7 +174,7 @@ class ObjectWallsTests {
         assertThat(wallsOf(house.getId()).getFirst())
                 .containsExactly(WallKind.WALL, x - 280, y - 105, x + 280, y - 105, false);
         // Renaming it leaves the walls alone.
-        assertThat(objectCommands.updateObject(gm, sessionId, mapId, new UpdateObjectCommand(house.getId(), "Inn",
+        assertThat(objectCommands.updateObject(gm, sessionId, mapId, Dtos.updateObject(house.getId(), "Inn",
                 null, 8, 3, false, false, false, false, null, null, null, null, null, null))).hasSize(1);
     }
 
@@ -230,12 +227,12 @@ class ObjectWallsTests {
         // A wall of the GM's own crosses the back wall a square right of the middle.
         double crossing = house.getX() + 70;
         Wall own = walls.findById(wallCommands.addWall(gm, sessionId, mapId,
-                new AddWallCommand(crossing, back.getY1() - 70, crossing, back.getY1() + 70, WallKind.WALL))
+                Dtos.addWall(crossing, back.getY1() - 70, crossing, back.getY1() + 70, WallKind.WALL))
                 .wall().id()).orElseThrow();
 
         // Erased left of the crossing, the back wall keeps the stretch right of it.
         wallCommands.eraseWallPiece(gm, sessionId, mapId,
-                new EraseWallPieceCommand(back.getId(), house.getX(), back.getY1()));
+                Dtos.eraseWallPiece(back.getId(), house.getX(), back.getY1()));
 
         assertThat(walls.findByObjectIdOrderByCreatedAt(house.getId()))
                 .extracting(Wall::getKind, Wall::getX1, Wall::getX2)
@@ -253,7 +250,7 @@ class ObjectWallsTests {
         Wall back = walls.findByObjectIdOrderByCreatedAt(house.getId()).getFirst();
         double middle = (back.getX1() + back.getX2()) / 2;
 
-        wallCommands.eraseWallParts(gm, sessionId, mapId, new EraseWallPartsCommand(List.of(
+        wallCommands.eraseWallParts(gm, sessionId, mapId, Dtos.eraseWallParts(List.of(
                 new EraseWallPartsCommand.Part(back.getId(), List.of(new EraseWallPartsCommand.Span(0, 0.5))))));
 
         assertThat(walls.findByObjectIdOrderByCreatedAt(house.getId()))
@@ -317,7 +314,7 @@ class ObjectWallsTests {
             for (int i = 0; i < 1997; i += 128) {
                 wallCommands.addWalls(gm, sessionId, mapId, new AddWallsCommand(
                         IntStream.range(i, Math.min(i + 128, 1997))
-                                .mapToObj(n -> new WallSegment(n * 10, 0, n * 10 + 5, 0))
+                                .mapToObj(n -> Dtos.wallSegment(n * 10, 0, n * 10 + 5, 0))
                                 .toList(), WallKind.WALL, null));
             }
 

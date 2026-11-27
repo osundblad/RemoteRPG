@@ -10,15 +10,14 @@ import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.dto.AddNoteCommand;
 import se.eris.rrpg.remoterpg.dto.AddObjectCommand;
-import se.eris.rrpg.remoterpg.dto.AddTokenCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
+import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.MoveNoteCommand;
 import se.eris.rrpg.remoterpg.dto.MoveObjectCommand;
 import se.eris.rrpg.remoterpg.dto.MoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
-import se.eris.rrpg.remoterpg.dto.UpdateObjectCommand;
 import se.eris.rrpg.remoterpg.dto.UpdateTokenCommand;
 import se.eris.rrpg.remoterpg.repository.TokenRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
@@ -88,7 +87,7 @@ class DragSnapshotsTests {
         alice = player(info.joinCode(), "Alice");
         bob = player(info.joinCode(), "Bob");
         pc = tokenCommands.addToken(gm, sessionId, mapId,
-                new AddTokenCommand(TokenType.PC, "Alice", null, 100, 100, "#ff0000", alice.participantId(), null))
+                Dtos.addToken(TokenType.PC, "Alice", null, 100, 100, "#ff0000", alice.participantId(), null))
                 .token().id();
     }
 
@@ -144,7 +143,7 @@ class DragSnapshotsTests {
     void anObjectsAndANotesDragsAreRelayedWithoutTheDatabase_too() {
         UUID crate = objectCommands.addObject(gm, sessionId, mapId,
                 new AddObjectCommand("Crate", null, 300, 300, 1, 1, false, null, null)).object().id();
-        objectCommands.updateObject(gm, sessionId, mapId, new UpdateObjectCommand(crate, "Crate", null, 1, 1, true,
+        objectCommands.updateObject(gm, sessionId, mapId, Dtos.updateObject(crate, "Crate", null, 1, 1, true,
                 true, false, false, null, null, null, null, null, null));
         UUID note = UUID.randomUUID();
         noteCommands.addNote(gm, sessionId, mapId, new AddNoteCommand(note, "Clue", 70, 70));
@@ -195,7 +194,7 @@ class DragSnapshotsTests {
         publisher.publish(sessionId, objectCommands.moveObject(gm, sessionId, mapId,
                 new MoveObjectCommand(crate, 310, 300, 0, false)).getFirst());
 
-        objectCommands.updateObject(gm, sessionId, mapId, new UpdateObjectCommand(crate, "Crate", null, 1, 1, false,
+        objectCommands.updateObject(gm, sessionId, mapId, Dtos.updateObject(crate, "Crate", null, 1, 1, false,
                 false, false, false, null, null, null, null, null, true)).forEach(e -> publisher.publish(sessionId, e));
 
         MoveObjectCommand next = new MoveObjectCommand(crate, 320, 300, 0, false);
@@ -207,7 +206,7 @@ class DragSnapshotsTests {
     @Test
     void aDragIsRelayedOnlyForWhoeverStartedIt_onTheMapItStartedOn() {
         UUID goblin = tokenCommands.addToken(gm, sessionId, mapId,
-                new AddTokenCommand(TokenType.NPC, "Goblin", null, 300, 100, "#00ff00", null, null)).token().id();
+                Dtos.addToken(TokenType.NPC, "Goblin", null, 300, 100, "#00ff00", null, null)).token().id();
         MoveTokenCommand gmStep = new MoveTokenCommand(goblin, 310, 100, null, false);
         publisher.publish(sessionId, tokenCommands.moveToken(gm, sessionId, mapId, gmStep));
 

@@ -12,6 +12,7 @@ import se.eris.rrpg.remoterpg.dto.AddWallsCommand;
 import se.eris.rrpg.remoterpg.dto.AddWallsCommand.WallSegment;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
+import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.EventType;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
@@ -66,8 +67,8 @@ class AddWallsTests {
     }
 
     private static List<WallSegment> square() {
-        return List.of(new WallSegment(0, 0, 70, 0), new WallSegment(70, 0, 70, 70),
-                new WallSegment(70, 70, 0, 70), new WallSegment(0, 70, 0, 0));
+        return List.of(Dtos.wallSegment(0, 0, 70, 0), Dtos.wallSegment(70, 0, 70, 70),
+                Dtos.wallSegment(70, 70, 0, 70), Dtos.wallSegment(0, 70, 0, 0));
     }
 
     @Test
@@ -103,7 +104,7 @@ class AddWallsTests {
     @Test
     void oneBadSegmentRejectsThemAll() {
         List<WallSegment> segments = new ArrayList<>(square());
-        segments.add(new WallSegment(10, 10, 10.5, 10));
+        segments.add(Dtos.wallSegment(10, 10, 10.5, 10));
 
         assertThatThrownBy(() -> wallCommands.addWalls(gm, sessionId, mapId,
                 new AddWallsCommand(segments, WallKind.WALL, null)))
@@ -119,7 +120,7 @@ class AddWallsTests {
 
         List<WallSegment> many = new ArrayList<>();
         for (int i = 0; i < 129; i++) {
-            many.add(new WallSegment(i * 10, 0, i * 10 + 5, 0));
+            many.add(Dtos.wallSegment(i * 10, 0, i * 10 + 5, 0));
         }
         assertThatThrownBy(() -> wallCommands.addWalls(gm, sessionId, mapId,
                 new AddWallsCommand(many, WallKind.WALL, null)))

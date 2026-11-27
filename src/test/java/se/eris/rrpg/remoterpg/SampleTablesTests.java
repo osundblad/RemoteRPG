@@ -8,6 +8,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
+import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.GeneratorFormSummaryDto;
 import se.eris.rrpg.remoterpg.dto.GeneratorProjectRequest;
 import se.eris.rrpg.remoterpg.dto.GeneratorRollRequest;
@@ -80,7 +81,7 @@ class SampleTablesTests {
         assertThat(generator.roll(gm, OWNER, project, new GeneratorRollRequest(tables.getFirst().name(), 1, List.of(),
                 "value=20"))).hasSize(1);
         assertThat(generator.table(gm, OWNER, project, "orchmöte").warnings()).isEmpty();
-        assertThat(generator.roll(gm, OWNER, project, new GeneratorRollRequest("orchmöte", 10, List.of())))
+        assertThat(generator.roll(gm, OWNER, project, Dtos.generatorRoll("orchmöte", 10, List.of())))
                 .allSatisfy(roll -> {
                     long orcs = roll.made().stream().filter(m -> m.form().equals("orch normal.yaml")).count();
                     assertThat(roll.result()).isIn(orcs == 1

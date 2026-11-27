@@ -13,29 +13,26 @@ import java.util.Set;
 public final class RangeTableEntry extends TableEntryBase {
     private final IntRange range;
 
-    private RangeTableEntry(String id, IntRange range, EvaluatableString result, Set<Parameter> parameters, Attributes attributes, Expressions expressions, Limits limits, Map<String, String> forms) {
-        super(id, result, parameters, attributes, expressions, limits, forms);
+    private RangeTableEntry(IntRange range, EvaluatableString result, Set<Parameter> parameters,
+                            Attributes attributes, Expressions expressions, Limits limits, Map<String, String> forms) {
+        super(result, parameters, attributes, expressions, limits, forms);
         this.range = range;
     }
 
-    public static RangeTableEntry from(String id, IntRange range, EvaluatableString result, Attributes attributes, Set<Parameter> parameters, Expressions expressions, Limits limits, Map<String, String> forms) {
-        return new RangeTableEntry(id, range, result, parameters, attributes, expressions, limits, forms);
+    public static RangeTableEntry from(IntRange range, EvaluatableString result, Attributes attributes,
+                                       Set<Parameter> parameters, Expressions expressions, Limits limits,
+                                       Map<String, String> forms) {
+        return new RangeTableEntry(range, result, parameters, attributes, expressions, limits, forms);
     }
 
-    public static RangeTableEntry from(String id, IntRange range, EvaluatableString result) {
-        return new RangeTableEntry(id, range, result, Set.of(), Attributes.empty(), Expressions.empty(), Limits.empty(), Map.of());
+    /** A row with only a range and a result. */
+    public static RangeTableEntry from(IntRange range, EvaluatableString result) {
+        return new RangeTableEntry(range, result, Set.of(), Attributes.empty(), Expressions.empty(), Limits.empty(),
+                Map.of());
     }
 
     public IntRange range() {
         return range;
-    }
-
-    public boolean overlap(RangeTableEntry other) {
-        return range.overlap(other.range());
-    }
-
-    public boolean contains(int value) {
-        return range.contains(value);
     }
 
     public boolean isFallback() {

@@ -8,10 +8,10 @@ import org.springframework.context.annotation.Import;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.TokenType;
-import se.eris.rrpg.remoterpg.dto.AddTokenCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.CampaignStateDto;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
+import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.EventType;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
@@ -80,9 +80,9 @@ class TokenStateTests {
         player = new ParticipantPrincipal(p.participantId(), sessionId, Role.PLAYER);
         SessionInfo q = members.join(new JoinSessionRequest(gmInfo.joinCode(), "Bob", null)).info();
         otherPlayer = new ParticipantPrincipal(q.participantId(), sessionId, Role.PLAYER);
-        hero = tokenCommands.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.PC, "Hero", null, 35, 35,
+        hero = tokenCommands.addToken(gm, sessionId, mapId, Dtos.addToken(TokenType.PC, "Hero", null, 35, 35,
                 "#ff0000", player.participantId(), null)).token().id();
-        orc = tokenCommands.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.NPC, "Orc", null, 105, 35,
+        orc = tokenCommands.addToken(gm, sessionId, mapId, Dtos.addToken(TokenType.NPC, "Orc", null, 105, 35,
                 "#00ff00", null, null)).token().id();
         List<CampaignStateDto> states = snapshots.snapshot(gm, sessionId).states();
         stunned = states.getFirst();
@@ -223,8 +223,8 @@ class TokenStateTests {
 
         List<CampaignStateDto> list = new ArrayList<>(snapshots.snapshot(gm, sessionId).states());
         list.removeLast(); // Dead
-        list.set(0, new CampaignStateDto(stunned.id(), "Dazed", "stunned", false));
-        list.add(new CampaignStateDto(null, "Burning", "burning", true));
+        list.set(0, Dtos.campaignState(stunned.id(), "Dazed", "stunned", false));
+        list.add(Dtos.campaignState(null, "Burning", "burning", true));
         List<BoardEvent> events = campaignStates.update(gm, sessionId, new UpdateCampaignStatesRequest(list));
 
         assertThat(events.getFirst().type()).isEqualTo(EventType.STATES_CHANGED);
@@ -330,21 +330,21 @@ class TokenStateTests {
         assertThatThrownBy(() -> campaignStates.update(player, sessionId, new UpdateCampaignStatesRequest(list)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
         assertThatThrownBy(() -> campaignStates.update(gm, sessionId, new UpdateCampaignStatesRequest(
-                List.of(new CampaignStateDto(null, "Odd", "no-such-icon", false)))))
+                List.of(Dtos.campaignState(null, "Odd", "no-such-icon", false)))))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("icon");
         assertThatThrownBy(() -> campaignStates.update(gm, sessionId, new UpdateCampaignStatesRequest(
-                List.of(new CampaignStateDto(null, "Hit", "dead", false),
-                        new CampaignStateDto(null, " hit ", "dead", false)))))
+                List.of(Dtos.campaignState(null, "Hit", "dead", false),
+                        Dtos.campaignState(null, " hit ", "dead", false)))))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("two states");
         assertThatThrownBy(() -> campaignStates.update(gm, sessionId, new UpdateCampaignStatesRequest(
-                List.of(new CampaignStateDto(null, " ", "dead", false)))))
+                List.of(Dtos.campaignState(null, " ", "dead", false)))))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("name");
 
         SessionInfo other = sessions.create(new CreateSessionRequest("Other", "Mallory"));
         UUID foreign = snapshots.snapshot(new ParticipantPrincipal(other.participantId(), other.sessionId(), Role.GM),
                 other.sessionId()).states().getFirst().id();
         assertThatThrownBy(() -> campaignStates.update(gm, sessionId, new UpdateCampaignStatesRequest(
-                List.of(new CampaignStateDto(foreign, "Stolen", "dead", false)))))
+                List.of(Dtos.campaignState(foreign, "Stolen", "dead", false)))))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Unknown state");
         enable();
         assertThatThrownBy(() -> turnTracker.setTokenState(gm, sessionId, mapId,

@@ -1,5 +1,10 @@
 package se.eris.rrpg.remoterpg.generator;
 
+import se.eris.rrpg.remoterpg.generator.FormParser.Expr;
+import se.eris.rrpg.remoterpg.generator.FormParser.Parsed;
+import se.eris.rrpg.remoterpg.generator.FormParser.Part;
+import se.eris.rrpg.remoterpg.generator.FormParser.Tag;
+import se.eris.rrpg.remoterpg.generator.FormParser.Text;
 import se.eris.rrpg.remoterpg.generator.engine.DiceExpression;
 import se.eris.rrpg.remoterpg.generator.engine.EvaluatableString;
 import se.eris.rrpg.remoterpg.generator.engine.Evaluator;
@@ -37,8 +42,8 @@ import java.util.regex.Pattern;
  *     <li>{@code ${nd(3, 6)}} is an expression, evaluated at every tag.</li>
  *     <li>{@code $$[} and {@code $${} are a literal {@code $[} and <code>${</code>.</li>
  * </ul>
- * Tags that cannot be read are left as they are.
-*/
+ * Tags that cannot be read are left as they are. {@link FormParser} reads the form into its parts.
+ */
 public final class FormFiller {
 
     public static final String RESULT = "result";
@@ -52,34 +57,10 @@ public final class FormFiller {
     private static final Pattern ASSIGNMENT =
             Pattern.compile(EvaluatableString.ASSIGNMENT.pattern() + "\\s*(.+)", Pattern.DOTALL);
 
-    private static final Pattern HEAD = Pattern.compile(
-            "(" + EvaluatableString.TABLE_NAME + ")(?:#(" + EvaluatableString.TABLE_NAME + "))?(?:\\.([^\\s.#]+))?");
-
     /**
      * A roll on {@code table} with the parameters (without the {@code name=expression} ones, which are variables).
      */
     public record Roll(String table, List<String> parameters) {
-    }
-
-    private sealed interface Part {
-    }
-
-    private record Text(String text) implements Part {
-    }
-
-    private record Tag(String table, String label, String part, List<String> parameters, String raw) implements Part {
-        String key() {
-            return label == null ? table : table + "#" + label;
-        }
-    }
-
-    private record Expr(String expression) implements Part {
-        public String original() {
-            return "${" + expression + '}';
-        }
-    }
-
-    private record Parsed(List<Part> parts, List<String> problems) {
     }
 
     private FormFiller() {
@@ -108,7 +89,7 @@ public final class FormFiller {
     public static String fill(String form, BiFunction<Roll, VariableContext, RollResult> roller,
                               BiFunction<String, VariableContext, String> expressions) {
         VariableContext context = VariableContext.newInstance();
-        List<Part> parts = parse(form).parts();
+        List<Part> parts = FormParser.parse(form).parts();
         Map<String, List<String>> parameters = rollParameters(parts, null);
         Map<String, RollResult> rolls = new HashMap<>();
 
@@ -200,7 +181,7 @@ public final class FormFiller {
      * @throws IllegalArgumentException when it is not a roll
      */
     public static TagParts readTag(String inner) {
-        Tag tag = tag(inner.strip(), "$[" + inner + "]");
+        Tag tag = FormParser.tag(inner.strip(), "$[" + inner + "]");
         if (tag == null) {
             throw new IllegalArgumentException("$[%s] is not a roll".formatted(inner));
         }
@@ -249,7 +230,7 @@ public final class FormFiller {
         if (text == null) {
             return;
         }
-        for (String part : splitParameters(text)) {
+        for (String part : FormParser.splitParameters(text)) {
             String variable = part.strip();
             if (variable.isEmpty()) {
                 continue;
@@ -260,13 +241,11 @@ public final class FormFiller {
         }
     }
 
-
-
     /**
      * What may be wrong with the form: tags that cannot be read, unknown tables, bad expressions.
      */
     public static List<String> validate(String text, Set<String> tables) {
-        Parsed parsed = parse(text);
+        Parsed parsed = FormParser.parse(text);
         List<String> warnings = new ArrayList<>(parsed.problems());
         rollParameters(parsed.parts(), warnings);
         Set<String> unknown = new LinkedHashSet<>();
@@ -317,116 +296,5 @@ public final class FormFiller {
             }
         }
         return parameters;
-    }
-
-    private static Parsed parse(String text) {
-        List<Part> parts = new ArrayList<>();
-        List<String> problems = new ArrayList<>();
-        StringBuilder literal = new StringBuilder();
-        Lines lines = new Lines(text);
-        int i = 0;
-        while (i < text.length()) {
-            if (text.startsWith("$$[", i) || text.startsWith("$${", i)) {
-                literal.append('$').append(text.charAt(i + 2));
-                i += 3;
-                continue;
-            }
-            boolean roll = text.startsWith("$[", i);
-            if (!roll && !text.startsWith("${", i)) {
-                literal.append(text.charAt(i++));
-                continue;
-            }
-            int end = text.indexOf(roll ? ']' : '}', i + 2);
-            if (end < 0) {
-                problems.add("Line %d: %s is never closed".formatted(lines.of(i), roll ? "$[" : "${"));
-                literal.append(text, i, text.length());
-                break;
-            }
-            String raw = text.substring(i, end + 1);
-            String inner = text.substring(i + 2, end).strip();
-            Part part = roll ? tag(inner, raw) : inner.isEmpty() ? null : new Expr(inner);
-            if (part == null) {
-                problems.add("Line %d: %s is not a roll".formatted(lines.of(i), raw));
-                literal.append(raw);
-            } else {
-                if (!literal.isEmpty()) {
-                    parts.add(new Text(literal.toString()));
-                    literal.setLength(0);
-                }
-                parts.add(part);
-            }
-            i = end + 1;
-        }
-        if (!literal.isEmpty()) {
-            parts.add(new Text(literal.toString()));
-        }
-        return new Parsed(parts, problems);
-    }
-
-    private static Tag tag(String inner, String raw) {
-        String[] headAndRest = inner.split("\\s+", 2);
-        Matcher head = HEAD.matcher(headAndRest[0]);
-        if (!head.matches()) {
-            return null;
-        }
-        List<String> parameters = headAndRest.length < 2 ? List.of() : splitParameters(headAndRest[1]).stream()
-                .map(String::strip)
-                .filter(p -> !p.isEmpty())
-                .toList();
-        return new Tag(head.group(1), head.group(2), head.group(3), parameters, raw);
-    }
-
-    /** Split at the commas that are not inside parentheses or quotes, so {@code x=max($a, $b)} stays whole. */
-    private static List<String> splitParameters(String text) {
-        List<String> parts = new ArrayList<>();
-        int depth = 0;
-        char quote = 0;
-        int start = 0;
-        for (int i = 0; i < text.length(); i++) {
-            char c = text.charAt(i);
-            if (quote != 0) {
-                if (c == '\\') {
-                    i++;
-                } else if (c == quote) {
-                    quote = 0;
-                }
-            } else if (c == '\'' || c == '"') {
-                quote = c;
-            } else if (c == '(') {
-                depth++;
-            } else if (c == ')') {
-                depth = Math.max(0, depth - 1);
-            } else if (c == ',' && depth == 0) {
-                parts.add(text.substring(start, i));
-                start = i + 1;
-            }
-        }
-        parts.add(text.substring(start));
-        return parts;
-    }
-
-    /**
-     * The line numbers of places in a text, asked for from its start towards its end, as the problems are found: each
-     * newline is counted once, rather than from the start for every problem (a long form of broken rolls would
-     * otherwise take seconds to read). Package-private, so a test can count how much of the text it reads.
-     */
-    static final class Lines {
-        private final CharSequence text;
-        private int counted;
-        private int line = 1;
-
-        Lines(CharSequence text) {
-            this.text = text;
-        }
-
-        /** The line (from 1) that {@code index} is on; never before an index asked for already. */
-        int of(int index) {
-            for (; counted < index; counted++) {
-                if (text.charAt(counted) == '\n') {
-                    line++;
-                }
-            }
-            return line;
-        }
     }
 }

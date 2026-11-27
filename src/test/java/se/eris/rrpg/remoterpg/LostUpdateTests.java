@@ -14,11 +14,10 @@ import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.domain.TokenState;
 import se.eris.rrpg.remoterpg.domain.TokenType;
-import se.eris.rrpg.remoterpg.dto.AddTokenCommand;
 import se.eris.rrpg.remoterpg.dto.CampaignStateDto;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
+import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
-import se.eris.rrpg.remoterpg.dto.SessionSettings;
 import se.eris.rrpg.remoterpg.dto.SetTokenStateCommand;
 import se.eris.rrpg.remoterpg.repository.GameMapRepository;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
@@ -146,7 +145,7 @@ class LostUpdateTests {
         assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue();
 
         CompletableFuture<Void> second = CompletableFuture.runAsync(() ->
-                boardSettings.updateSettings(gm, sessionId, new SessionSettings(false, false, true)), threads);
+                boardSettings.updateSettings(gm, sessionId, Dtos.sessionSettings(false, false, true)), threads);
         Thread.sleep(300);
         assertThat(second).as("waits for the first change").isNotDone();
         finish.countDown();
@@ -165,7 +164,7 @@ class LostUpdateTests {
         GameMap map = maps.findById(mapId).orElseThrow();
         map.setStatesEnabled(true);
         maps.save(map);
-        UUID orc = tokenCommands.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.NPC, "Orc", null, 35, 35,
+        UUID orc = tokenCommands.addToken(gm, sessionId, mapId, Dtos.addToken(TokenType.NPC, "Orc", null, 35, 35,
                 "#00ff00", null, null)).token().id();
         List<CampaignStateDto> states = snapshots.snapshot(gm, sessionId).states();
         UUID stunned = states.getFirst().id();

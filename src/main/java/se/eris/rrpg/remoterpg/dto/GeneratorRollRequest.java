@@ -19,8 +19,4 @@ public record GeneratorRollRequest(@NotBlank String table, Integer times,
     public static final int MAX_PARAMETERS = 100;
     /** The longest a parameter, or all the variables together, may be. */
     public static final int MAX_TEXT = 10_000;
-
-    public GeneratorRollRequest(String table, Integer times, List<String> parameters) {
-        this(table, times, parameters, null);
-    }
 }

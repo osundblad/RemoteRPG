@@ -10,12 +10,10 @@ import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.TokenSnap;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
-import se.eris.rrpg.remoterpg.dto.AddTokenCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
-import se.eris.rrpg.remoterpg.dto.CopyTokensCommand;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
+import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
-import se.eris.rrpg.remoterpg.dto.MoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.SettingsChange;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
@@ -125,7 +123,7 @@ class TokenSnapPlacementTests {
         UUID cellar = maps.addMap(gm, sessionId, new AddMapCommand("Cellar")).map().id();
 
         List<BoardEvent> copies = tokenCommands.copyTokens(gm, sessionId, cellar,
-                new CopyTokensCommand(List.of(id), 200, 10));
+                Dtos.copyTokens(List.of(id), 200, 10));
 
         assertThat(tokenOf(mapId, added)).extracting(TokenDto::x, TokenDto::y).containsExactly(105.0, 175.0);
         assertThat(copies).singleElement().extracting(e -> e.token().x(), e -> e.token().y())
@@ -150,12 +148,12 @@ class TokenSnapPlacementTests {
     }
 
     private UUID addPc(double x, double y) {
-        return tokenCommands.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.PC, "Hero", null, x, y,
+        return tokenCommands.addToken(gm, sessionId, mapId, Dtos.addToken(TokenType.PC, "Hero", null, x, y,
                 "#ff0000", player.participantId(), null)).token().id();
     }
 
     private BoardEvent move(ParticipantPrincipal who, UUID id, double x, double y, boolean done) {
-        return tokenCommands.moveToken(who, sessionId, mapId, new MoveTokenCommand(id, x, y, done));
+        return tokenCommands.moveToken(who, sessionId, mapId, Dtos.moveToken(id, x, y, done));
     }
 
     private TokenDto tokenOf(UUID map, UUID tokenId) {

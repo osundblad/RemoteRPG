@@ -7,10 +7,10 @@ import org.junit.jupiter.api.Test;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import se.eris.rrpg.remoterpg.domain.GearEffects;
 import se.eris.rrpg.remoterpg.domain.SheetData;
-import se.eris.rrpg.remoterpg.domain.SheetDataConverter;
 import se.eris.rrpg.remoterpg.domain.SheetGear;
 import se.eris.rrpg.remoterpg.domain.SkillValue;
 import se.eris.rrpg.remoterpg.domain.WeaponStats;
+import se.eris.rrpg.remoterpg.store.JsonColumn;
 
 import java.sql.Connection;
 import java.sql.DriverManager;
@@ -87,19 +87,19 @@ class SheetGearMigrationTests {
                     data.put(rs.getString(1), rs.getString(2));
                 }
             }
-            SheetDataConverter converter = new SheetDataConverter();
+            JsonColumn<SheetData> sheetData = JsonColumn.SHEET_DATA;
             SheetGear ringbrynja = new SheetGear(ARMOR_ID, "Ringbrynja", true, new GearEffects(
                     List.of(new GearEffects.ArmorChange(3, 2), new GearEffects.ArmorChange(4, 2)),
                     List.of(new GearEffects.StatChange(STAT, -1)),
                     List.of(new GearEffects.SkillChange("Smyga", -10))), null);
             SheetGear svard = new SheetGear(SWORD_ID, "Svärd", false, GearEffects.NONE,
                     new WeaponStats("1T8", "Svärd", 12, 9));
-            assertThat(converter.convertToEntityAttribute(data.get("a1")))
+            assertThat(sheetData.read(data.get("a1")))
                     .isEqualTo(new SheetData(null, null, List.of(ringbrynja, svard)));
-            assertThat(converter.convertToEntityAttribute(data.get("a2"))).isEqualTo(new SheetData(
+            assertThat(sheetData.read(data.get("a2"))).isEqualTo(new SheetData(
                     Map.of("ras", "Alv"), List.of(new SkillValue("Smyga", 14, 0, 0)), List.of(svard.withActive(true))));
             assertThat(data.get("a3")).isNull();
-            assertThat(converter.convertToEntityAttribute(data.get("a4")))
+            assertThat(sheetData.read(data.get("a4")))
                     .isEqualTo(new SheetData(Map.of("ras", "Dvärg"), null, null));
             try (ResultSet rs = st.executeQuery("SELECT count(*) FROM information_schema.tables "
                     + "WHERE table_name = 'character_gear'")) {

@@ -16,11 +16,9 @@ import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.WallKind;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
 import se.eris.rrpg.remoterpg.dto.AddObjectCommand;
-import se.eris.rrpg.remoterpg.dto.AddTokenCommand;
-import se.eris.rrpg.remoterpg.dto.AddWallCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
-import se.eris.rrpg.remoterpg.dto.CopyTokensCommand;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
+import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.DuplicateObjectCommand;
 import se.eris.rrpg.remoterpg.dto.EventType;
 import se.eris.rrpg.remoterpg.dto.FogSettings;
@@ -138,21 +136,21 @@ class LightTests {
     }
 
     private UUID pc(double x, double y, int vision) {
-        UUID id = tokens.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.PC, "Alice", null, x * 70, y * 70,
+        UUID id = tokens.addToken(gm, sessionId, mapId, Dtos.addToken(TokenType.PC, "Alice", null, x * 70, y * 70,
                 "#ff0000", player.participantId(), null)).token().id();
-        tokens.setVision(gm, sessionId, mapId, new SetVisionCommand(id, vision));
+        tokens.setVision(gm, sessionId, mapId, Dtos.setVision(id, vision));
         return id;
     }
 
     private UUID npc(double x, double y) {
         UUID id = tokens.addToken(gm, sessionId, mapId,
-                new AddTokenCommand(TokenType.NPC, "Rat", null, x * 70, y * 70, "#00ff00", null, null)).token().id();
+                Dtos.addToken(TokenType.NPC, "Rat", null, x * 70, y * 70, "#00ff00", null, null)).token().id();
         tokens.setTokenRevealed(gm, sessionId, mapId, new RevealTokenCommand(id, true));
         return id;
     }
 
     private void dark(boolean dark) {
-        maps.setLight(gm, sessionId, mapId, new LightSettings(dark, "#000000", false));
+        maps.setLight(gm, sessionId, mapId, Dtos.lightSettings(dark, "#000000", false));
     }
 
     private void foggy() {
@@ -233,14 +231,14 @@ class LightTests {
     void darkSightIsSetWithVision_andKeptWhenLeftOut_andComesAlongToAnotherMap() {
         UUID pc = pc(1, 1, 6);
         tokens.setVision(gm, sessionId, mapId, new SetVisionCommand(pc, 6, 4));
-        tokens.setVision(gm, sessionId, mapId, new SetVisionCommand(pc, 8));
+        tokens.setVision(gm, sessionId, mapId, Dtos.setVision(pc, 8));
         tokens.setLight(gm, sessionId, mapId, new SetTokenLightCommand(pc, TORCH));
         assertThat(token(pc).darkSight()).isEqualTo(4);
         assertThatThrownBy(() -> tokens.setVision(gm, sessionId, mapId, new SetVisionCommand(pc, 6, 31)))
                 .hasMessageContaining("Dark sight");
 
         UUID second = maps.addMap(gm, sessionId, new AddMapCommand("Cellar")).map().id();
-        TokenDto copy = tokens.copyTokens(gm, sessionId, second, new CopyTokensCommand(List.of(pc), 35, 35)).getFirst()
+        TokenDto copy = tokens.copyTokens(gm, sessionId, second, Dtos.copyTokens(List.of(pc), 35, 35)).getFirst()
                 .token();
         assertThat(copy.darkSight()).isEqualTo(4);
         assertThat(copy.light()).isEqualTo(TORCH);
@@ -248,14 +246,14 @@ class LightTests {
 
     @Test
     void theGmSetsTheMapsLight() {
-        maps.setLight(gm, sessionId, mapId, new LightSettings(true, "#AABBCC", true));
+        maps.setLight(gm, sessionId, mapId, Dtos.lightSettings(true, "#AABBCC", true));
         assertThat(map(gm).dark()).isTrue();
         assertThat(map(gm).ambientLight()).isEqualTo("#aabbcc");
         assertThat(map(gm).bakedLighting()).isTrue();
 
-        assertThatThrownBy(() -> maps.setLight(player, sessionId, mapId, new LightSettings(true, "#000000", false)))
+        assertThatThrownBy(() -> maps.setLight(player, sessionId, mapId, Dtos.lightSettings(true, "#000000", false)))
                 .isInstanceOf(ResponseStatusException.class);
-        assertThatThrownBy(() -> maps.setLight(gm, sessionId, mapId, new LightSettings(true, "dim", false)))
+        assertThatThrownBy(() -> maps.setLight(gm, sessionId, mapId, Dtos.lightSettings(true, "dim", false)))
                 .hasMessageContaining("Ambient light");
         assertThatThrownBy(() -> maps.setLight(gm, sessionId, mapId, null)).hasMessageContaining("required");
     }
@@ -343,7 +341,7 @@ class LightTests {
     @Test
     void theLightToSeeByIsKeptWhenLeftOut_andIsAPercentage() {
         maps.setLight(gm, sessionId, mapId, new LightSettings(true, "#000000", false, 60));
-        maps.setLight(gm, sessionId, mapId, new LightSettings(true, "#010101", false));
+        maps.setLight(gm, sessionId, mapId, Dtos.lightSettings(true, "#010101", false));
         assertThat(map(gm).ambientSight()).isEqualTo(60);
         for (int wrong : new int[]{-1, 101}) {
             assertThatThrownBy(() -> maps.setLight(gm, sessionId, mapId,
@@ -387,7 +385,7 @@ class LightTests {
         maps.updateFogSettings(gm, sessionId, mapId, new FogSettings(false, false));
         assertThat(map(player).glows()).as("no fog").hasSize(2);
 
-        maps.setLight(gm, sessionId, mapId, new LightSettings(true, "#000000", true));
+        maps.setLight(gm, sessionId, mapId, Dtos.lightSettings(true, "#000000", true));
         assertThat(map(gm).glows()).as("painted in the picture").isEmpty();
     }
 
@@ -404,9 +402,9 @@ class LightTests {
             assertThat(changed.players()).as("unexplored").isNull();
         });
 
-        walls.addWall(gm, sessionId, mapId, new AddWallCommand(0, 0, 70, 0, WallKind.WALL));
+        walls.addWall(gm, sessionId, mapId, Dtos.addWall(0, 0, 70, 0, WallKind.WALL));
         assertThat(sentGlows()).as("a wall out of its reach").isEmpty();
-        walls.addWall(gm, sessionId, mapId, new AddWallCommand(21 * 70, 14 * 70, 21 * 70, 16 * 70, WallKind.WALL));
+        walls.addWall(gm, sessionId, mapId, Dtos.addWall(21 * 70, 14 * 70, 21 * 70, 16 * 70, WallKind.WALL));
         assertThat(sentGlows()).hasSize(1);
 
         dark(false);

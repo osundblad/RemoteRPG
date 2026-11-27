@@ -7,14 +7,12 @@ import se.eris.rrpg.remoterpg.dto.FogDto;
 import se.eris.rrpg.remoterpg.dto.MapObjectDto;
 import se.eris.rrpg.remoterpg.dto.WallDto;
 
-
 import static se.eris.rrpg.remoterpg.domain.BoardGrid.SQUARE;
 
 /**
  * What the players are allowed to know about a session: the visible and explored bitmaps, the parts of walls the PCs
- * have looked at and their exact fields of vision (Base64 encoded {@link Sights}; on a dark map those of what is lit apart,
- * else null), or nothing at all when fog of war
- * is off (then they may see everything).
+ * have looked at and their exact fields of vision (Base64 encoded {@link Sights}; on a dark map those of what is lit
+ * apart, else null), or nothing at all when fog of war is off (then they may see everything).
  */
 public record FogContext(boolean enabled, FogGrid visible, FogGrid explored, SeenWalls seenWalls, String sight,
                          String litSight) {
@@ -122,8 +120,8 @@ public record FogContext(boolean enabled, FogGrid visible, FogGrid explored, See
 
     /**
      * What the players know about a wall, or null when they know nothing. Without fog they know everything. With
-     * fog, a door or window (including a revealed secret door) is known once its centre has been explored, and a plain wall
-     * once a PC has looked at it: a wall that only touches the explored area, like the side of a passage behind a
+     * fog, a door or window (including a revealed secret door) is known once its centre has been explored, and a plain
+     * wall once a PC has looked at it: a wall that only touches the explored area, like the side of a passage behind a
      * closed secret door, stays unknown. Only the seen part of a wall is sent, from the first to the last seen
      * {@link SeenWalls#PIECE piece}, so a long wall does not give away how far it runs. A still hidden secret door,
      * or a revealed one whose centre is still unexplored, is shown as a plain wall once looked at, so a gap in the
@@ -160,7 +158,7 @@ public record FogContext(boolean enabled, FogGrid visible, FogGrid explored, See
         if (!enabled) {
             return null;
         }
-        return new FogDto(visible.originX(), visible.originY(), visible.cell(), visible.cols(), visible.rows(), visible.toBase64(), explored.toBase64(),
-                sight, litSight);
+        return new FogDto(visible.originX(), visible.originY(), visible.cell(), visible.cols(), visible.rows(),
+                visible.toBase64(), explored.toBase64(), sight, litSight);
     }
 }

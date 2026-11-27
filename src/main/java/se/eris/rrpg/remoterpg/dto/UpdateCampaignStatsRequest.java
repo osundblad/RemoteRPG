@@ -17,10 +17,4 @@ import java.util.UUID;
 public record UpdateCampaignStatsRequest(List<CampaignStatDto> stats, StatModifierStyle statModifierStyle,
                                          List<DerivedValue> derivedValues, List<UUID> tablesProjectIds,
                                          List<SheetField> fields) {
-
-    /** Leaving the attributes as they are. */
-    public UpdateCampaignStatsRequest(List<CampaignStatDto> stats, StatModifierStyle statModifierStyle,
-                                      List<DerivedValue> derivedValues, List<UUID> tablesProjectIds) {
-        this(stats, statModifierStyle, derivedValues, tablesProjectIds, null);
-    }
 }

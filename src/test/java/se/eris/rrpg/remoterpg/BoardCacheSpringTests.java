@@ -10,11 +10,9 @@ import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.WallKind;
 import se.eris.rrpg.remoterpg.dto.AddNoteCommand;
 import se.eris.rrpg.remoterpg.dto.AddObjectCommand;
-import se.eris.rrpg.remoterpg.dto.AddStrokeCommand;
-import se.eris.rrpg.remoterpg.dto.AddTokenCommand;
-import se.eris.rrpg.remoterpg.dto.AddWallCommand;
 import se.eris.rrpg.remoterpg.dto.BoardSnapshot;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
+import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.EraseStrokeCommand;
 import se.eris.rrpg.remoterpg.dto.FogSettings;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
@@ -24,14 +22,11 @@ import se.eris.rrpg.remoterpg.dto.MoveNoteCommand;
 import se.eris.rrpg.remoterpg.dto.MoveObjectCommand;
 import se.eris.rrpg.remoterpg.dto.NoteDto;
 import se.eris.rrpg.remoterpg.dto.RemoveNoteCommand;
-import se.eris.rrpg.remoterpg.dto.RemoveObjectCommand;
 import se.eris.rrpg.remoterpg.dto.RestoreCommand;
 import se.eris.rrpg.remoterpg.dto.RevealTokenCommand;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
-import se.eris.rrpg.remoterpg.dto.SetVisionCommand;
 import se.eris.rrpg.remoterpg.dto.StrokeDto;
 import se.eris.rrpg.remoterpg.dto.UpdateNoteCommand;
-import se.eris.rrpg.remoterpg.dto.UpdateObjectCommand;
 import se.eris.rrpg.remoterpg.dto.WallDto;
 import se.eris.rrpg.remoterpg.dto.WallIdCommand;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
@@ -123,18 +118,18 @@ class BoardCacheSpringTests {
         SessionInfo alice = members.join(new JoinSessionRequest(info.joinCode(), "Alice", null)).info();
         player = new ParticipantPrincipal(alice.participantId(), sessionId, Role.PLAYER);
         UUID pc = tokenCommands.addToken(gm, sessionId, mapId,
-                new AddTokenCommand(TokenType.PC, "Alice", null, 210, 210, "#ff0000", alice.participantId(), null))
+                Dtos.addToken(TokenType.PC, "Alice", null, 210, 210, "#ff0000", alice.participantId(), null))
                 .token().id();
-        tokenCommands.setVision(gm, sessionId, mapId, new SetVisionCommand(pc, 6));
+        tokenCommands.setVision(gm, sessionId, mapId, Dtos.setVision(pc, 6));
         UUID goblin = tokenCommands.addToken(gm, sessionId, mapId,
-                new AddTokenCommand(TokenType.NPC, "Goblin", null, 420, 210, "#00ff00", null, null)).token().id();
+                Dtos.addToken(TokenType.NPC, "Goblin", null, 420, 210, "#00ff00", null, null)).token().id();
         tokenCommands.setTokenRevealed(gm, sessionId, mapId, new RevealTokenCommand(goblin, true));
         maps.updateFogSettings(gm, sessionId, mapId, new FogSettings(true, true));
     }
 
     @Test
     void aCampaignsWallsAndObjectsAreReadOnceForItsBoards() {
-        wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(1500, 100, 1500, 400, WallKind.WALL));
+        wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(1500, 100, 1500, 400, WallKind.WALL));
         objectCommands.addObject(gm, sessionId, mapId, new AddObjectCommand("Cart", null, 1600, 210, 1, 1, false,
                 null, null));
         AwaitFog.done(fog);
@@ -153,7 +148,7 @@ class BoardCacheSpringTests {
         board();
 
         UUID wall = wallCommands.addWall(gm, sessionId, mapId,
-                new AddWallCommand(280, 100, 280, 400, WallKind.WALL)).wall().id();
+                Dtos.addWall(280, 100, 280, 400, WallKind.WALL)).wall().id();
         assertThat(goblinSeen()).isFalse();
         assertThat(board().walls()).extracting(WallDto::id).containsExactly(wall);
 
@@ -165,7 +160,7 @@ class BoardCacheSpringTests {
     @Test
     void aDoorOpenedLetsTheFogThrough() {
         UUID door = wallCommands.addWall(gm, sessionId, mapId,
-                new AddWallCommand(280, 100, 280, 400, WallKind.DOOR)).wall().id();
+                Dtos.addWall(280, 100, 280, 400, WallKind.DOOR)).wall().id();
         assertThat(goblinSeen()).isFalse();
         board();
 
@@ -178,7 +173,7 @@ class BoardCacheSpringTests {
     @Test
     void aWallPutBackByUndoBlocksTheFogAgain() {
         UUID wall = wallCommands.addWall(gm, sessionId, mapId,
-                new AddWallCommand(280, 100, 280, 400, WallKind.WALL)).wall().id();
+                Dtos.addWall(280, 100, 280, 400, WallKind.WALL)).wall().id();
         UUID undoId = UUID.randomUUID();
         wallCommands.removeWall(gm, sessionId, mapId, new WallIdCommand(wall, undoId));
         assertThat(goblinSeen()).isTrue();
@@ -197,7 +192,7 @@ class BoardCacheSpringTests {
         assertThat(goblinSeen()).isTrue();
         board();
 
-        objectCommands.updateObject(gm, sessionId, mapId, new UpdateObjectCommand(cart, "Cart", null, 1, 4, false,
+        objectCommands.updateObject(gm, sessionId, mapId, Dtos.updateObject(cart, "Cart", null, 1, 4, false,
                 false, true, false, null, null, null, null, null, null));
         assertThat(goblinSeen()).isFalse();
         assertThat(board().objects()).extracting(MapObjectDto::blocksVision).containsExactly(true);
@@ -206,7 +201,7 @@ class BoardCacheSpringTests {
         assertThat(goblinSeen()).isTrue();
         assertThat(board().objects()).extracting(MapObjectDto::y).containsExactly(900.0);
 
-        objectCommands.removeObject(gm, sessionId, mapId, new RemoveObjectCommand(cart));
+        objectCommands.removeObject(gm, sessionId, mapId, Dtos.removeObject(cart));
         assertThat(board().objects()).isEmpty();
     }
 
@@ -214,9 +209,9 @@ class BoardCacheSpringTests {
     void drawingsDrawnErasedClearedAndPutBackShowOnTheBoard() {
         board();
         UUID gms = drawingCommands.addStroke(gm, sessionId, mapId,
-                new AddStrokeCommand("#123456", 3, List.of(1500.0, 10.0, 1550.0, 60.0))).stroke().id();
+                Dtos.addStroke("#123456", 3, List.of(1500.0, 10.0, 1550.0, 60.0))).stroke().id();
         UUID players = drawingCommands.addStroke(gm, sessionId, mapId,
-                new AddStrokeCommand("#654321", 3, List.of(1500.0, 100.0, 1550.0, 160.0), true)).stroke().id();
+                Dtos.addStroke("#654321", 3, List.of(1500.0, 100.0, 1550.0, 160.0), true)).stroke().id();
         assertThat(board().strokes()).extracting(StrokeDto::id).containsExactly(gms, players);
 
         UUID undoId = UUID.randomUUID();
@@ -234,11 +229,11 @@ class BoardCacheSpringTests {
     @Test
     void aGmsDrawingBehindAWallComesToThePlayersWhenTheWallGoes_withoutReadingTheDrawingsAgain() {
         UUID wall = wallCommands.addWall(gm, sessionId, mapId,
-                new AddWallCommand(280, 100, 280, 400, WallKind.WALL)).wall().id();
+                Dtos.addWall(280, 100, 280, 400, WallKind.WALL)).wall().id();
         // A GM's drawing stays known once its place is explored: the PC must not have looked past the wall yet.
         wallCommands.resetExploration(gm, sessionId, mapId);
         UUID mark = drawingCommands.addStroke(gm, sessionId, mapId,
-                new AddStrokeCommand("#123456", 3, List.of(410.0, 200.0, 430.0, 220.0))).stroke().id();
+                Dtos.addStroke("#123456", 3, List.of(410.0, 200.0, 430.0, 220.0))).stroke().id();
         assertThat(goblinSeen()).isFalse();
         assertThat(board(player).strokes()).isEmpty();
         long loads = loads();

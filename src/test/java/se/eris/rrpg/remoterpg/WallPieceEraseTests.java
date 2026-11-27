@@ -8,10 +8,9 @@ import org.springframework.context.annotation.Import;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.WallKind;
-import se.eris.rrpg.remoterpg.dto.AddWallCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
-import se.eris.rrpg.remoterpg.dto.EraseWallPieceCommand;
+import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.EventType;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
@@ -61,7 +60,7 @@ class WallPieceEraseTests {
     }
 
     private UUID wall(double x1, double y1, double x2, double y2, WallKind kind) {
-        return wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(x1, y1, x2, y2, kind, "#654321")).wall().id();
+        return wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(x1, y1, x2, y2, kind, "#654321")).wall().id();
     }
 
     private List<WallDto> walls() {
@@ -73,7 +72,7 @@ class WallPieceEraseTests {
         UUID across = wall(0, 210, 420, 210, WallKind.WALL);
         UUID down = wall(210, 0, 210, 420, WallKind.WALL);
 
-        List<BoardEvent> events = wallCommands.eraseWallPiece(gm, sessionId, mapId, new EraseWallPieceCommand(across, 300, 212));
+        List<BoardEvent> events = wallCommands.eraseWallPiece(gm, sessionId, mapId, Dtos.eraseWallPiece(across, 300, 212));
 
         assertThat(events).extracting(BoardEvent::type)
                 .containsExactly(EventType.WALL_REMOVED, EventType.WALL_ADDED);
@@ -90,7 +89,7 @@ class WallPieceEraseTests {
         wall(140, -70, 140, 70, WallKind.WALL);
         wall(560, 0, 560, 140, WallKind.WALL); // a T-junction cuts too
 
-        wallCommands.eraseWallPiece(gm, sessionId, mapId, new EraseWallPieceCommand(wall, 350, 0));
+        wallCommands.eraseWallPiece(gm, sessionId, mapId, Dtos.eraseWallPiece(wall, 350, 0));
 
         assertThat(walls()).filteredOn(w -> w.y1() == 0 && w.y2() == 0)
                 .extracting(WallDto::x1, WallDto::x2)
@@ -101,7 +100,7 @@ class WallPieceEraseTests {
     void aWallNobodyCrossesGoesWhole() {
         UUID wall = wall(0, 0, 700, 0, WallKind.WALL);
 
-        List<BoardEvent> events = wallCommands.eraseWallPiece(gm, sessionId, mapId, new EraseWallPieceCommand(wall, 10, 0));
+        List<BoardEvent> events = wallCommands.eraseWallPiece(gm, sessionId, mapId, Dtos.eraseWallPiece(wall, 10, 0));
 
         assertThat(events).extracting(BoardEvent::type).containsExactly(EventType.WALL_REMOVED);
         assertThat(walls()).isEmpty();
@@ -112,7 +111,7 @@ class WallPieceEraseTests {
         UUID door = wall(0, 0, 70, 0, WallKind.DOOR);
         wall(35, -35, 35, 35, WallKind.WALL);
 
-        assertThatThrownBy(() -> wallCommands.eraseWallPiece(gm, sessionId, mapId, new EraseWallPieceCommand(door, 10, 0)))
+        assertThatThrownBy(() -> wallCommands.eraseWallPiece(gm, sessionId, mapId, Dtos.eraseWallPiece(door, 10, 0)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("plain walls");
         assertThat(walls()).hasSize(2);
     }
@@ -122,10 +121,10 @@ class WallPieceEraseTests {
         UUID wall = wall(0, 0, 420, 0, WallKind.WALL);
         wall(175, 0, 245, 0, WallKind.DOOR);
 
-        assertThatThrownBy(() -> wallCommands.eraseWallPiece(player, sessionId, mapId, new EraseWallPieceCommand(wall, 10, 0)))
+        assertThatThrownBy(() -> wallCommands.eraseWallPiece(player, sessionId, mapId, Dtos.eraseWallPiece(wall, 10, 0)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
 
-        wallCommands.eraseWallPiece(gm, sessionId, mapId, new EraseWallPieceCommand(wall, 210, 0));
+        wallCommands.eraseWallPiece(gm, sessionId, mapId, Dtos.eraseWallPiece(wall, 210, 0));
         assertThat(walls()).extracting(WallDto::x1, WallDto::x2, WallDto::kind).containsExactlyInAnyOrder(
                 tuple(175.0, 245.0, WallKind.DOOR),
                 tuple(0.0, 175.0, WallKind.WALL),

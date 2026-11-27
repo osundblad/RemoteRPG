@@ -15,10 +15,6 @@ public record CampaignStateDto(UUID id, String name, String icon, boolean hasDur
         mayAct = mayAct == null || mayAct;
     }
 
-    public CampaignStateDto(UUID id, String name, String icon, boolean hasDuration) {
-        this(id, name, icon, hasDuration, true);
-    }
-
     public static CampaignStateDto from(CampaignState s) {
         return new CampaignStateDto(s.getId(), s.getName(), s.getIcon(), s.isHasDuration(), s.isMayAct());
     }

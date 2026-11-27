@@ -19,13 +19,6 @@ public record TokenDto(UUID id, TokenType type, String label, String description
                        double rotation, boolean acted, List<TokenStateDto> states, List<WoundDto> wounds,
                        List<WeaponDto> weapons, int darkSight, Light light) {
 
-    public TokenDto(UUID id, TokenType type, String label, String description, double x, double y, String color,
-                    UUID ownerParticipantId, UUID imageId, int visionRadius, boolean revealed, UUID characterId,
-                    double rotation, boolean acted, List<TokenStateDto> states) {
-        this(id, type, label, description, x, y, color, ownerParticipantId, imageId, visionRadius, revealed,
-                characterId, rotation, acted, states, List.of(), List.of(), 0, null);
-    }
-
     /** The token with its character's description (null: none), which tokens do not keep (see TokenCache). */
     public static TokenDto from(Token t, String description) {
         description = description == null ? "" : description;

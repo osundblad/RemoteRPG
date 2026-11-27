@@ -2,11 +2,13 @@ package se.eris.rrpg.remoterpg.store;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
+import se.eris.rrpg.remoterpg.domain.FogState;
 import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.GameSession;
 import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -53,6 +55,26 @@ class CampaignStoreTests {
 
         assertThat(store.committed(campaign)).isSameAs(after);
         assertThat(store.campaignOf(Kinds.TOKEN, token.getId())).isEqualTo(campaign);
+    }
+
+    /** The fog is known by its map's id, so it needs no index of its own. */
+    @Test
+    void theFogsCampaignIsItsMaps_andForgettingTheCampaignForgetsTheRest() {
+        FogState fog = new FogState(map.getId(), new byte[0], new byte[0], new byte[0], new byte[0]);
+        Stored storedFog = Kinds.FOG_STATE.toStored().apply(fog);
+        Map<Kind<?>, Map<UUID, Stored>> withFog = new HashMap<>(made);
+        withFog.put(Kinds.FOG_STATE, Map.of(map.getId(), storedFog));
+        List<Change> all = new ArrayList<>(changes);
+        all.add(Change.of(Kinds.FOG_STATE, map.getId(), null, storedFog));
+
+        store.replace(campaign, before, before.with(withFog), all);
+
+        assertThat(store.indexes(Kinds.FOG_STATE)).isFalse();
+        assertThat(store.indexes(Kinds.GAME_MAP)).isTrue();
+        assertThat(store.campaignOf(Kinds.FOG_STATE, map.getId())).isEqualTo(campaign);
+        store.deleted(campaign);
+        assertThat(store.campaignOf(Kinds.FOG_STATE, map.getId())).isNull();
+        assertThat(store.campaignOf(Kinds.TOKEN, token.getId())).isNull();
     }
 
     @Test

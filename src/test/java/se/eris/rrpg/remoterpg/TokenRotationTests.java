@@ -8,10 +8,9 @@ import org.springframework.context.annotation.Import;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.TokenType;
-import se.eris.rrpg.remoterpg.dto.AddTokenCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
-import se.eris.rrpg.remoterpg.dto.CopyTokensCommand;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
+import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.MoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
@@ -100,7 +99,7 @@ class TokenRotationTests {
         UUID id = addToken(TokenType.NPC, null);
         tokenCommands.moveToken(gm, sessionId, mapId, new MoveTokenCommand(id, 100, 100, 45.0, true));
 
-        BoardEvent moved = tokenCommands.moveToken(gm, sessionId, mapId, new MoveTokenCommand(id, 200, 210, true));
+        BoardEvent moved = tokenCommands.moveToken(gm, sessionId, mapId, Dtos.moveToken(id, 200, 210, true));
 
         assertThat(moved.token().rotation()).isEqualTo(45);
         TokenDto token = tokenOf(gm, id);
@@ -151,13 +150,13 @@ class TokenRotationTests {
         tokenCommands.moveToken(gm, sessionId, mapId, new MoveTokenCommand(id, 100, 100, 60.0, true));
         UUID cellar = maps.addMap(gm, sessionId, new AddMapCommand("Cellar")).map().id();
 
-        List<BoardEvent> copies = tokenCommands.copyTokens(gm, sessionId, cellar, new CopyTokensCommand(List.of(id), 35, 35));
+        List<BoardEvent> copies = tokenCommands.copyTokens(gm, sessionId, cellar, Dtos.copyTokens(List.of(id), 35, 35));
 
         assertThat(copies).singleElement().extracting(e -> e.token().rotation()).isEqualTo(60.0);
     }
 
     private UUID addToken(TokenType type, UUID owner) {
-        return tokenCommands.addToken(gm, sessionId, mapId, new AddTokenCommand(type, "Hero", null, 100, 100, "#ff0000",
+        return tokenCommands.addToken(gm, sessionId, mapId, Dtos.addToken(type, "Hero", null, 100, 100, "#ff0000",
                 owner, null)).token().id();
     }
 

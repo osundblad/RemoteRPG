@@ -11,15 +11,14 @@ import org.springframework.context.annotation.Import;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.Stroke;
-import se.eris.rrpg.remoterpg.dto.AddStrokeCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
+import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.EraseAlongCommand;
 import se.eris.rrpg.remoterpg.dto.EventType;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.RestoreCommand;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
-import se.eris.rrpg.remoterpg.dto.SessionSettings;
 import se.eris.rrpg.remoterpg.dto.StrokeDto;
 import se.eris.rrpg.remoterpg.repository.StrokeRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
@@ -77,15 +76,15 @@ class EraseAlongTests {
         mapId = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
         SessionInfo info = members.join(new JoinSessionRequest(gmInfo.joinCode(), "Alice", null)).info();
         player = new ParticipantPrincipal(info.participantId(), sessionId, info.role());
-        boardSettings.updateSettings(gm, sessionId, new SessionSettings(false, false, true));
+        boardSettings.updateSettings(gm, sessionId, Dtos.sessionSettings(false, false, true));
     }
 
     private StrokeDto draw(ParticipantPrincipal who, List<Double> points) {
-        return drawingCommands.addStroke(who, sessionId, mapId, new AddStrokeCommand("#12345680", 4, points)).stroke();
+        return drawingCommands.addStroke(who, sessionId, mapId, Dtos.addStroke("#12345680", 4, points)).stroke();
     }
 
     private List<BoardEvent> erase(ParticipantPrincipal who, UUID undoId, Double... path) {
-        return drawingCommands.eraseAlong(who, sessionId, mapId, new EraseAlongCommand(List.of(path), 8, undoId));
+        return drawingCommands.eraseAlong(who, sessionId, mapId, Dtos.eraseAlong(List.of(path), 8, undoId));
     }
 
     private List<StrokeDto> drawings() {
@@ -161,7 +160,7 @@ class EraseAlongTests {
     @Test
     void aPlayerWhoMayNotDrawMayNotErase() {
         draw(player, LINE);
-        boardSettings.updateSettings(gm, sessionId, new SessionSettings(false, false, false));
+        boardSettings.updateSettings(gm, sessionId, Dtos.sessionSettings(false, false, false));
 
         assertThatThrownBy(() -> erase(player, null, 50.0, 0.0))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
@@ -183,7 +182,7 @@ class EraseAlongTests {
     void refusesAnEraserThatIsNone(List<Double> path, double radius) {
         draw(gm, LINE);
 
-        assertThatThrownBy(() -> drawingCommands.eraseAlong(gm, sessionId, mapId, new EraseAlongCommand(path, radius)))
+        assertThatThrownBy(() -> drawingCommands.eraseAlong(gm, sessionId, mapId, Dtos.eraseAlong(path, radius)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
         assertThat(drawings()).hasSize(1);
     }

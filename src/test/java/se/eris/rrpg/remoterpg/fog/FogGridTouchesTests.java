@@ -14,7 +14,7 @@ class FogGridTouchesTests {
     private static final double[] ROOM = {350, 350, 700, 350, 700, 700, 350, 700};
 
     private static FogGrid seen(double x1, double y1, double x2, double y2) {
-        FogGrid grid = FogGrid.empty(1400, 1400);
+        FogGrid grid = FogGrid.empty(0, 0, 1400, 1400);
         grid.addPolygon(new double[]{x1, y1, x2, y1, x2, y2, x1, y2}, (x1 + x2) / 2, (y1 + y2) / 2, 5_000);
         return grid;
     }
@@ -23,7 +23,7 @@ class FogGridTouchesTests {
     void aSetCellInThePolygonIsEnough_whereverItIs() {
         assertThat(seen(500, 500, 530, 530).touches(ROOM)).isTrue();
         assertThat(seen(660, 660, 1000, 1000).touches(ROOM)).isTrue();
-        assertThat(FogGrid.empty(1400, 1400).touches(ROOM)).isFalse();
+        assertThat(FogGrid.empty(0, 0, 1400, 1400).touches(ROOM)).isFalse();
         assertThat(seen(0, 0, 1400, 1400).touches(ROOM)).isTrue();
     }
 
@@ -81,7 +81,7 @@ class FogGridTouchesTests {
         for (int i = 0; i < 300; i++) {
             double x = random.nextInt(100) * 14 + 7;
             double y = random.nextInt(100) * 14 + 7;
-            FogGrid grid = FogGrid.empty(1400, 1400);
+            FogGrid grid = FogGrid.empty(0, 0, 1400, 1400);
             grid.addPolygon(new double[]{x - 1, y - 1, x + 1, y - 1, x + 1, y + 1, x - 1, y + 1}, x, y, 2);
             double edge = offEdge(polygon, x, y);
             if (!Visibility.contains(polygon, x, y) || edge < 10) {

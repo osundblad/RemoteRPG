@@ -7,6 +7,7 @@ import se.eris.rrpg.remoterpg.domain.CharacterSheet;
 import se.eris.rrpg.remoterpg.domain.GameSession;
 import se.eris.rrpg.remoterpg.domain.HitLocation;
 import se.eris.rrpg.remoterpg.domain.HitLocationTable;
+import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.SheetInput;
 
 import java.util.LinkedHashMap;
@@ -44,8 +45,8 @@ class SheetImporterTests {
     @Test
     void matchesTheCampaignsStatsAndHitLocations_andLeavesOutTheRest() {
         CharacterSheet sheet = new CharacterSheet(UUID.randomUUID(), sessionId);
-        SheetInput input = new SheetInput(map("str", 14, "DEX", 1000, "POW", 9), map("Swords", 55),
-                new SheetInput.Hp(12, map("1", 4, "2", 6, "9", 3), 2, null), null, null, null, null, null);
+        SheetInput input = Dtos.sheetInput(map("str", 14, "DEX", 1000, "POW", 9), map("Swords", 55),
+                Dtos.sheetInputHp(12, map("1", 4, "2", 6, "9", 3), 2, null), null, null, null, null, null);
 
         SheetImporter.apply(campaign, sheet, input, true);
 
@@ -63,11 +64,11 @@ class SheetImporterTests {
     @Test
     void keepsCurrentHpWithinTheNewMax() {
         CharacterSheet sheet = new CharacterSheet(UUID.randomUUID(), sessionId);
-        SheetImporter.apply(campaign, sheet, new SheetInput(null, null, new SheetInput.Hp(12, map("1", 5), null, null),
+        SheetImporter.apply(campaign, sheet, Dtos.sheetInput(null, null, Dtos.sheetInputHp(12, map("1", 5), null, null),
                 null, null, null, null, null), true);
         sheet.setTotalHpCurrent(3);
 
-        SheetImporter.apply(campaign, sheet, new SheetInput(null, null, new SheetInput.Hp(2, map("1", 5), null, null),
+        SheetImporter.apply(campaign, sheet, Dtos.sheetInput(null, null, Dtos.sheetInputHp(2, map("1", 5), null, null),
                 null, null, null, null, null), true);
 
         assertThat(sheet.getTotalHpCurrent()).isEqualTo(2);
@@ -80,7 +81,7 @@ class SheetImporterTests {
             stats.put("S" + i, 1);
         }
         assertThatThrownBy(() -> SheetImporter.apply(campaign, new CharacterSheet(UUID.randomUUID(), sessionId),
-                new SheetInput(stats, null, null, null, null, null, null, null), true))
+                Dtos.sheetInput(stats, null, null, null, null, null, null, null), true))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("at most");
     }
 }

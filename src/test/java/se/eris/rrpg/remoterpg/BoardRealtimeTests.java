@@ -10,7 +10,7 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import se.eris.rrpg.remoterpg.domain.AppUser;
 import se.eris.rrpg.remoterpg.domain.Participant;
 import se.eris.rrpg.remoterpg.domain.UserStatus;
-import se.eris.rrpg.remoterpg.dto.UpdateUserRequest;
+import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.repository.AppUserRepository;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
@@ -718,7 +718,7 @@ class BoardRealtimeTests {
         // A superadmin blocks her on the Users page.
         AppUser root = appUsers.save(new AppUser("root-" + playerId + "@example.com",
                 "Root", "Chief " + playerId.toString().substring(0, 8)));
-        adminUsers.update(mallory.getId(), new UpdateUserRequest(UserStatus.BLOCKED, null),
+        adminUsers.update(mallory.getId(), Dtos.updateUser(UserStatus.BLOCKED, null),
                 UsernamePasswordAuthenticationToken.authenticated(root, null,
                         List.of(new SimpleGrantedAuthority("ROLE_SUPERADMIN"))),
                 new MockHttpServletRequest());

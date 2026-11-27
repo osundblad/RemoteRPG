@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 import java.util.function.IntUnaryOperator;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
@@ -83,37 +84,58 @@ public class WeightMods {
         return applied;
     }
 
-    public boolean hasConditions() {
-        return !conditions.isEmpty();
-    }
+    /**
+     * The operators a modifier starts with, in the order they apply: setting the weight comes first and never
+     * ({@code X}) last, whatever order they are written in. Each makes its operation from the modifier's text.
+     */
+    enum Op {
+        SET('=', 0, operator -> {
+            int n = number(operator);
+            return v -> n;
+        }),
+        MULTIPLY('*', 1, operator -> multiplication(operator.substring(1).trim())),
+        DIVIDE('/', 2, operator -> {
+            int n = number(operator);
+            if (n == 0) {
+                throw new IllegalArgumentException("Division by zero in [%s]".formatted(operator));
+            }
+            // Dividing lowers a weight but never to 0 (that is "=0" or "X"), and leaves a 0 at 0.
+            return v -> v <= 0 ? v : Math.max(1, v / n);
+        }),
+        ADD('+', 3, operator -> {
+            int n = number(operator);
+            return v -> withinInt((long) v + n);
+        }),
+        SUBTRACT('-', 4, operator -> {
+            int n = number(operator);
+            return v -> withinInt((long) v - n);
+        }),
+        NEVER('X', Integer.MAX_VALUE, _ -> _ -> 0);
 
-    public static IntUnaryOperator operator(String operator) {
-        String value = operator.substring(1).trim();
-        return switch (operator.substring(0, 1)) {
-            case "=" -> {
-                int n = Integer.parseInt(value);
-                yield v -> n;
-            }
-            case "*" -> multiplication(value);
-            case "/" -> {
-                int n = Integer.parseInt(value);
-                if (n == 0) {
-                    throw new IllegalArgumentException("Division by zero in [%s]".formatted(operator));
+        private final char symbol;
+        private final int sortOrder;
+        private final Function<String, IntUnaryOperator> factory;
+
+        Op(char symbol, int sortOrder, Function<String, IntUnaryOperator> factory) {
+            this.symbol = symbol;
+            this.sortOrder = sortOrder;
+            this.factory = factory;
+        }
+
+        /** The operator a modifier's text starts with. */
+        static Op of(String operator) {
+            for (Op op : values()) {
+                if (!operator.isEmpty() && operator.charAt(0) == op.symbol) {
+                    return op;
                 }
-                // Dividing lowers a weight but never to 0 (that is "=0" or "X"), and leaves a 0 at 0.
-                yield v -> v <= 0 ? v : Math.max(1, v / n);
             }
-            case "+" -> {
-                int n = Integer.parseInt(value);
-                yield v -> withinInt((long) v + n);
-            }
-            case "-" -> {
-                int n = Integer.parseInt(value);
-                yield v -> withinInt((long) v - n);
-            }
-            case "X" -> v -> 0;
-            default -> throw new IllegalArgumentException("Unknown operator [%s]".formatted(operator));
-        };
+            throw new IllegalArgumentException("Unknown operator [%s]".formatted(operator));
+        }
+
+        /** The number after the operator ({@code 3} of {@code +3}). */
+        private static int number(String operator) {
+            return Integer.parseInt(operator.substring(1).trim());
+        }
     }
 
     /**
@@ -159,19 +181,8 @@ public class WeightMods {
                 throw new IllegalArgumentException("Empty weight modifier");
             }
             String trimmed = operatorString.trim();
-            return new Modifier(calcSortOrder(trimmed), WeightMods.operator(trimmed));
-        }
-
-        private static int calcSortOrder(String operatorString) {
-            return switch (operatorString.substring(0, 1)) {
-                case "=" -> 0;
-                case "*" -> 1;
-                case "/" -> 2;
-                case "+" -> 3;
-                case "-" -> 4;
-                case "X" -> Integer.MAX_VALUE;
-                default -> throw new IllegalArgumentException("Unknown operator [%s]".formatted(operatorString));
-            };
+            Op op = Op.of(trimmed);
+            return new Modifier(op.sortOrder, op.factory.apply(trimmed));
         }
 
         @Override

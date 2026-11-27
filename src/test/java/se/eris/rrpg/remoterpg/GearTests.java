@@ -12,22 +12,20 @@ import se.eris.rrpg.remoterpg.domain.GearEffects.SkillChange;
 import se.eris.rrpg.remoterpg.domain.GearEffects.StatChange;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.TokenType;
-import se.eris.rrpg.remoterpg.dto.AddTokenCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.CampaignArchive.GearEntry;
 import se.eris.rrpg.remoterpg.dto.CharacterSheetDto;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
+import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.EventType;
 import se.eris.rrpg.remoterpg.dto.GearDto;
 import se.eris.rrpg.remoterpg.dto.HitLocationTableDto;
-import se.eris.rrpg.remoterpg.dto.HitPointsDto;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.SetStatModifierRequest;
 import se.eris.rrpg.remoterpg.dto.SheetGearRequest;
 import se.eris.rrpg.remoterpg.dto.SheetInput;
 import se.eris.rrpg.remoterpg.dto.UpdateCampaignGearRequest;
-import se.eris.rrpg.remoterpg.dto.UpdateCampaignStatsRequest;
 import se.eris.rrpg.remoterpg.dto.WeaponDto;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
@@ -93,7 +91,7 @@ class GearTests {
         player = new ParticipantPrincipal(p.participantId(), sessionId, Role.PLAYER);
         SessionInfo q = members.join(new JoinSessionRequest(gmInfo.joinCode(), "Bob", null)).info();
         otherPlayer = new ParticipantPrincipal(q.participantId(), sessionId, Role.PLAYER);
-        hero = tokenCommands.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.PC, "Hero", null, 35, 35,
+        hero = tokenCommands.addToken(gm, sessionId, mapId, Dtos.addToken(TokenType.PC, "Hero", null, 35, 35,
                 "#ff0000", player.participantId(), null)).token().id();
         cha = snapshots.snapshot(gm, sessionId).stats().stream().filter(s -> s.abbreviation().equals("CHA"))
                 .findFirst().orElseThrow().id();
@@ -107,11 +105,11 @@ class GearTests {
     @Test
     void armorIsOnlyOnWithHitPoints() {
         HitLocationTableDto hp = snapshots.snapshot(gm, sessionId).hitPoints().defaultTable();
-        BoardEvent off = hitLocations.update(gm, sessionId, new HitPointsDto(false, true, true, hp.die(),
+        BoardEvent off = hitLocations.update(gm, sessionId, Dtos.hitPoints(false, true, true, hp.die(),
                 hp.locations(), false, null, true));
         assertThat(off.hitPoints().armorEnabled()).isFalse();
 
-        hitLocations.update(gm, sessionId, new HitPointsDto(true, true, true, hp.die(), hp.locations(), false, null,
+        hitLocations.update(gm, sessionId, Dtos.hitPoints(true, true, true, hp.die(), hp.locations(), false, null,
                 true));
         assertThat(snapshots.snapshot(player, sessionId).hitPoints().armorEnabled()).isTrue();
     }
@@ -120,8 +118,8 @@ class GearTests {
     void sheetsHaveBaseArmorPointsFromTheFileAtTotalHpAndTheLocations() {
         int head = snapshots.snapshot(gm, sessionId).hitPoints().defaultTable().locations().stream()
                 .filter(l -> l.name().equals("Head")).findFirst().orElseThrow().number();
-        CharacterSheetDto sheet = sheets.replace(gm, sessionId, hero, new SheetInput(null, null,
-                new SheetInput.Hp(12, Map.of("Head", 4, "Chest", 6), 2, Map.of(String.valueOf(head), 3, "chest", -1)),
+        CharacterSheetDto sheet = sheets.replace(gm, sessionId, hero, Dtos.sheetInput(null, null,
+                Dtos.sheetInputHp(12, Map.of("Head", 4, "Chest", 6), 2, Map.of(String.valueOf(head), 3, "chest", -1)),
                 null, null)).sheet().sheet();
 
         assertThat(sheet.totalAp()).isEqualTo(2);
@@ -172,8 +170,8 @@ class GearTests {
                 .gear().getFirst();
 
         CharacterSheets.Change added = sheets.setGear(player, sessionId, hero,
-                new SheetGearRequest(template.id(), null, null));
-        sheets.setGear(player, sessionId, hero, new SheetGearRequest(template.id(), null, null));
+                Dtos.sheetGear(template.id(), null, null));
+        sheets.setGear(player, sessionId, hero, Dtos.sheetGear(template.id(), null, null));
         List<GearDto> onSheet = sheets.get(player, sessionId, hero).gear();
         assertThat(added.owners()).containsExactly(player.participantId());
         assertThat(onSheet).extracting(GearDto::name, GearDto::active, GearDto::armor)
@@ -182,25 +180,25 @@ class GearTests {
         assertThat(onSheet.getFirst().stats()).containsExactly(new StatChange(cha, -4));
 
         List<GearDto> toggled = sheets.setGear(player, sessionId, hero,
-                new SheetGearRequest(null, onSheet.getFirst().id(), false)).sheet().sheet().gear();
+                Dtos.sheetGear(null, onSheet.getFirst().id(), false)).sheet().sheet().gear();
         assertThat(toggled).extracting(GearDto::active).containsExactly(false, true);
 
         gear.update(gm, sessionId, new UpdateCampaignGearRequest(List.of()));
         assertThat(sheets.get(gm, sessionId, hero).gear()).hasSize(2);
         assertThatThrownBy(() -> sheets.setGear(otherPlayer, sessionId, hero,
-                new SheetGearRequest(null, onSheet.getFirst().id(), true))).isInstanceOf(ResponseStatusException.class);
+                Dtos.sheetGear(null, onSheet.getFirst().id(), true))).isInstanceOf(ResponseStatusException.class);
         assertThatThrownBy(() -> sheets.setGear(player, sessionId, hero,
-                new SheetGearRequest(template.id(), null, null))).isInstanceOf(ResponseStatusException.class)
+                Dtos.sheetGear(template.id(), null, null))).isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("Unknown gear");
     }
 
     @Test
     void sheetFilesGiveTheGearByStatAbbreviationAndWithoutGearKeepTheSheets() {
-        CharacterSheetDto sheet = sheets.replace(gm, sessionId, hero, new SheetInput(null, Map.of("Dodge", 30),
+        CharacterSheetDto sheet = sheets.replace(gm, sessionId, hero, Dtos.sheetInput(null, Map.of("Dodge", 30),
                 null, null, null, List.of(
-                        new SheetInput.Gear("Strength stone", null, null, null, Map.of("str", 2, "LUCK", 1), null),
-                        new SheetInput.Gear("Boots", false, 1, Map.of(9, 2, 0, 3, 4, 0), null, Map.of("Dodge", -5)),
-                        new SheetInput.Gear("boots", true, 1, null, null, null)))).sheet().sheet();
+                        Dtos.sheetInputGear("Strength stone", null, null, null, Map.of("str", 2, "LUCK", 1), null),
+                        Dtos.sheetInputGear("Boots", false, 1, Map.of(9, 2, 0, 3, 4, 0), null, Map.of("Dodge", -5)),
+                        Dtos.sheetInputGear("boots", true, 1, null, null, null)))).sheet().sheet();
 
         UUID str = snapshots.snapshot(gm, sessionId).stats().getFirst().id();
         assertThat(sheet.gear()).extracting(GearDto::name, GearDto::active, GearDto::armor)
@@ -209,42 +207,42 @@ class GearTests {
         assertThat(sheet.gear().getFirst().stats()).containsExactly(new StatChange(str, 2));
         assertThat(sheet.gear().get(1).skills()).containsExactly(new SkillChange("Dodge", -5));
 
-        CharacterSheetDto kept = sheets.replace(gm, sessionId, hero, new SheetInput(null, Map.of("Dodge", 35), null))
+        CharacterSheetDto kept = sheets.replace(gm, sessionId, hero, Dtos.sheetInput(null, Map.of("Dodge", 35), null))
                 .sheet().sheet();
         assertThat(kept.gear()).extracting(GearDto::name).containsExactly("Strength stone", "Boots");
     }
 
     @Test
     void playersAddGearOfTheirOwn() {
-        CharacterSheets.Change added = sheets.setGear(player, sessionId, hero, new SheetGearRequest(null, null, null,
+        CharacterSheets.Change added = sheets.setGear(player, sessionId, hero, Dtos.sheetGear(null, null, null,
                 List.of(dragonskin(), new GearDto(null, " Lucky charm ", false, null, null,
                         List.of(new SkillChange("Dodge", 5))))));
-        sheets.setGear(player, sessionId, hero, new SheetGearRequest(null, null, null, List.of(dragonskin())));
+        sheets.setGear(player, sessionId, hero, Dtos.sheetGear(null, null, null, List.of(dragonskin())));
 
         assertThat(added.owners()).containsExactly(player.participantId());
         assertThat(sheets.get(player, sessionId, hero).gear()).extracting(GearDto::name, GearDto::active)
                 .containsExactly(tuple("Dragonskin", true), tuple("Lucky charm", false), tuple("Dragonskin 2", true));
         assertThatThrownBy(() -> sheets.setGear(otherPlayer, sessionId, hero,
-                new SheetGearRequest(null, null, null, List.of(dragonskin())))).isInstanceOf(ResponseStatusException.class);
-        assertThatThrownBy(() -> sheets.setGear(player, sessionId, hero, new SheetGearRequest(null, null, null,
+                Dtos.sheetGear(null, null, null, List.of(dragonskin())))).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> sheets.setGear(player, sessionId, hero, Dtos.sheetGear(null, null, null,
                 List.of(new GearDto(null, "", null, null, null, null))))).hasMessageContaining("needs a name");
-        assertThatThrownBy(() -> sheets.setGear(player, sessionId, hero, new SheetGearRequest(null, null, null,
+        assertThatThrownBy(() -> sheets.setGear(player, sessionId, hero, Dtos.sheetGear(null, null, null,
                 List.of(dragonskin(), dragonskin())))).hasMessageContaining("two pieces of gear");
     }
 
     private static SheetInput.Gear weapon(String name, Boolean on, String damage, Integer durability) {
-        return new SheetInput.Gear(name, on, null, null, null, null, damage, durability, null);
+        return Dtos.sheetInputGear(name, on, null, null, null, null, damage, durability, null);
     }
 
     private CharacterSheets.Change replaceWeapons(SheetInput.Gear... weapons) {
         return sheets.replace(gm, sessionId, hero,
-                new SheetInput(null, null, null, null, null, null, List.of(weapons), null));
+                Dtos.sheetInput(null, null, null, null, null, null, List.of(weapons), null));
     }
 
     @Test
     void sheetFilesGiveWeaponsWhichTheTokensShowWhileOnWithoutDamageOrDurabilityForPlayers() {
-        sheets.replace(gm, sessionId, hero, new SheetInput(null, null, null, null, null,
-                List.of(new SheetInput.Gear("Boots", null, 1, null, null, null))));
+        sheets.replace(gm, sessionId, hero, Dtos.sheetInput(null, null, null, null, null,
+                List.of(Dtos.sheetInputGear("Boots", null, 1, null, null, null))));
         CharacterSheets.Change change = replaceWeapons(weapon("Sword", null, " 1D8 ", 12),
                 weapon("Dagger", false, "1D4", 8), weapon("boots", null, "1D2", 1));
 
@@ -259,18 +257,18 @@ class GearTests {
                 .containsExactly(new WeaponDto("Sword", null, null, null));
 
         UUID dagger = change.sheet().sheet().gear().get(2).id();
-        CharacterSheets.Change drawn = sheets.setGear(player, sessionId, hero, new SheetGearRequest(null, dagger, true));
+        CharacterSheets.Change drawn = sheets.setGear(player, sessionId, hero, Dtos.sheetGear(null, dagger, true));
         assertThat(drawn.tokens().getFirst().token().weapons()).extracting(WeaponDto::name)
                 .containsExactly("Sword", "Dagger");
     }
 
     @Test
     void tokensShowWeaponsWithTheDerivedValuesTheyReferenceFilledInWhileTheSheetKeepsTheReferences() {
-        campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(snapshots.snapshot(gm, sessionId).stats(),
+        campaignStats.update(gm, sessionId, Dtos.updateCampaignStats(snapshots.snapshot(gm, sessionId).stats(),
                 null, List.of(new DerivedValue("Bonus", "weapons", "$CHA > 12 ? '+1T6+1T6+1T6' : ''")), null));
         String longName = "x".repeat(32) + "{bonus}";
 
-        CharacterSheets.Change change = sheets.replace(gm, sessionId, hero, new SheetInput(Map.of("CHA", 14), null,
+        CharacterSheets.Change change = sheets.replace(gm, sessionId, hero, Dtos.sheetInput(Map.of("CHA", 14), null,
                 null, null, null, null, List.of(weapon("Axe {Bonus}", null, "1T8{ bonus }", 10),
                 weapon(longName, null, "1T4{unknown}", 5)), null));
 
@@ -302,11 +300,11 @@ class GearTests {
                 .extracting(GearDto::durability, GearDto::durabilityMax).containsExactly(7, 10);
         assertThat(replaceWeapons(weapon("Sword", null, "1D8", 4)).sheet().sheet().gear().getFirst().durability())
                 .isEqualTo(4);
-        assertThat(sheets.replace(gm, sessionId, hero, new SheetInput(null, Map.of("Dodge", 30), null)).sheet()
+        assertThat(sheets.replace(gm, sessionId, hero, Dtos.sheetInput(null, Map.of("Dodge", 30), null)).sheet()
                 .sheet().gear()).extracting(GearDto::name).containsExactly("Sword");
 
-        sheets.replace(gm, sessionId, hero, new SheetInput(null, null, null, null, null,
-                List.of(new SheetInput.Gear("Boots", null, 1, null, null, null))));
+        sheets.replace(gm, sessionId, hero, Dtos.sheetInput(null, null, null, null, null,
+                List.of(Dtos.sheetInputGear("Boots", null, 1, null, null, null))));
         UUID boots = sheets.get(gm, sessionId, hero).gear().getFirst().id();
         assertThatThrownBy(() -> sheets.setGear(player, sessionId, hero,
                 new SheetGearRequest(null, boots, null, null, 3))).hasMessageContaining("no durability");
@@ -316,25 +314,25 @@ class GearTests {
 
     @Test
     void theLibraryHasWeaponsWhoseCopiesStartAtFullDurability() {
-        GearDto axe = new GearDto(null, "Axe", null, null, List.of(new StatChange(cha, 1)), null, true, "2D6", 5, 20);
+        GearDto axe = Dtos.gear(null, "Axe", null, null, List.of(new StatChange(cha, 1)), null, true, "2D6", 5, 20);
         GearDto template = gear.update(gm, sessionId, new UpdateCampaignGearRequest(List.of(dragonskin(), axe)))
                 .gear().get(1);
         assertThat(template).extracting(GearDto::weapon, GearDto::damage, GearDto::durability,
                 GearDto::durabilityMax).containsExactly(true, "2D6", null, 20);
 
-        GearDto copy = sheets.setGear(player, sessionId, hero, new SheetGearRequest(template.id(), null, null))
+        GearDto copy = sheets.setGear(player, sessionId, hero, Dtos.sheetGear(template.id(), null, null))
                 .sheet().sheet().gear().getFirst();
         assertThat(copy).extracting(GearDto::name, GearDto::weapon, GearDto::active, GearDto::durability,
                 GearDto::durabilityMax).containsExactly("Axe", true, true, 20, 20);
 
         assertThatThrownBy(() -> gear.update(gm, sessionId, new UpdateCampaignGearRequest(List.of(
-                new GearDto(null, "Axe", null, null, null, null, true, "x".repeat(41), null, null)))))
+                Dtos.gear(null, "Axe", null, null, null, null, true, "x".repeat(41), null, null)))))
                 .hasMessageContaining("damage");
         assertThatThrownBy(() -> gear.update(gm, sessionId, new UpdateCampaignGearRequest(List.of(
-                new GearDto(null, "Axe", null, null, null, null, true, null, null, 1000)))))
+                Dtos.gear(null, "Axe", null, null, null, null, true, null, null, 1000)))))
                 .hasMessageContaining("from 0 to 999");
         assertThatThrownBy(() -> gear.update(gm, sessionId, new UpdateCampaignGearRequest(List.of(dragonskin(),
-                new GearDto(null, "Dragonskin", null, null, null, null, true, null, null, null)))))
+                Dtos.gear(null, "Dragonskin", null, null, null, null, true, null, null, null)))))
                 .hasMessageContaining("two pieces of gear");
     }
 
@@ -349,7 +347,7 @@ class GearTests {
         GearDto axe = new GearDto(null, "Axe", null, null, null, null, true, "2D6", null, 20, "Axes");
         GearDto template = gear.update(gm, sessionId, new UpdateCampaignGearRequest(List.of(axe))).gear().getFirst();
         assertThat(template.skill()).isEqualTo("Axes");
-        GearDto copy = sheets.setGear(player, sessionId, hero, new SheetGearRequest(template.id(), null, null))
+        GearDto copy = sheets.setGear(player, sessionId, hero, Dtos.sheetGear(template.id(), null, null))
                 .sheet().sheet().gear().getLast();
         assertThat(copy.skill()).isEqualTo("Axes");
         assertThat(new GearDto(null, "Boots", null, null, null, null, false, null, null, null, "Kicks").skill())
@@ -367,9 +365,9 @@ class GearTests {
 
     @Test
     void archivesFromBeforeArmorPerLocationGiveTheArmorAtEachOfTheirLocations() {
-        assertThat(SheetArchive.gearInput(new GearEntry("Byrnie", true, 5, null, List.of(3, 4), null, null)))
-                .isEqualTo(new SheetInput.Gear("Byrnie", true, null, Map.of(3, 5, 4, 5), null, null));
-        assertThat(SheetArchive.gearInput(new GearEntry("Cloak", null, 1, null, List.of(), null, null)).ap())
+        assertThat(SheetArchive.gearInput(Dtos.archiveGearEntry("Byrnie", true, 5, null, List.of(3, 4), null, null)))
+                .isEqualTo(Dtos.sheetInputGear("Byrnie", true, null, Map.of(3, 5, 4, 5), null, null));
+        assertThat(SheetArchive.gearInput(Dtos.archiveGearEntry("Cloak", null, 1, null, List.of(), null, null)).ap())
                 .isEqualTo(1);
     }
 }

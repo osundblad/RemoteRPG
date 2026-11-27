@@ -41,7 +41,10 @@ public class CampaignStore {
     private final JdbcTemplate jdbc;
     private final LongSupplier clock;
     private final ConcurrentMap<UUID, Entry> campaigns = new ConcurrentHashMap<>();
-    /** Kind, id: the campaign of each thing of the campaigns in memory. */
+    /**
+     * Kind, id: the campaign of each thing of the campaigns in memory. Only for the kinds known by their own ids: the
+     * fog is known by its map's (see {@link Kinds#idKind}).
+     */
     private final Map<Kind<?>, ConcurrentMap<UUID, UUID>> index = new HashMap<>();
     /** How many times a campaign was read from the database, for tests. */
     private final AtomicLong loads = new AtomicLong();
@@ -55,7 +58,8 @@ public class CampaignStore {
         this.loader = loader;
         this.jdbc = jdbc;
         this.clock = clock;
-        Kinds.ALL.forEach(kind -> index.put(kind, new ConcurrentHashMap<>()));
+        Kinds.ALL.stream().filter(kind -> Kinds.idKind(kind) == kind)
+                .forEach(kind -> index.put(kind, new ConcurrentHashMap<>()));
     }
 
     /**
@@ -171,6 +175,9 @@ public class CampaignStore {
         entry.usedAt = clock.getAsLong();
         for (Change change : changes) {
             Map<UUID, UUID> kindIndex = index.get(change.kind());
+            if (kindIndex == null) {
+                continue;
+            }
             if (change.now() == null) {
                 kindIndex.remove(change.id(), campaignId);
             } else {
@@ -229,9 +236,9 @@ public class CampaignStore {
     }
 
     private void indexAll(CampaignRows rows, boolean add) {
-        for (Kind<?> kind : Kinds.ALL) {
-            Map<UUID, UUID> kindIndex = index.get(kind);
-            List<UUID> ids = new ArrayList<>(rows.ids(kind));
+        for (Map.Entry<Kind<?>, ConcurrentMap<UUID, UUID>> kindEntry : index.entrySet()) {
+            Map<UUID, UUID> kindIndex = kindEntry.getValue();
+            List<UUID> ids = new ArrayList<>(rows.ids(kindEntry.getKey()));
             for (UUID id : ids) {
                 if (add) {
                     kindIndex.put(id, rows.campaignId());
@@ -240,6 +247,11 @@ public class CampaignStore {
                 }
             }
         }
+    }
+
+    /** Whether the campaigns of the things of a kind are kept here, for tests. */
+    boolean indexes(Kind<?> kind) {
+        return index.containsKey(kind);
     }
 
     /** How many times a campaign was read from the database, for tests. */

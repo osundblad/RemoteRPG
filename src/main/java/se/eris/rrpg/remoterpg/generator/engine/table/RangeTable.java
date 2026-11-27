@@ -10,23 +10,19 @@ import se.eris.rrpg.remoterpg.generator.engine.Parameters;
 import se.eris.rrpg.remoterpg.generator.engine.table.range.IntRange;
 import se.eris.rrpg.remoterpg.generator.engine.table.range.RangeTableEntry;
 
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.TreeMap;
 import java.util.regex.Pattern;
 
 public final class RangeTable extends Table {
 
-    private final List<RangeTableEntry> entries = new ArrayList<>();
-    /** The entries' ranges, to find an overlap quickly (see {@link IntRange.Disjoint}). */
-    private final IntRange.Disjoint ranges = new IntRange.Disjoint();
-    /** The entries by where their range starts: as they do not overlap, a value's entry is the one starting last at or
-     * before it, if it reaches the value. */
-    private final TreeMap<Integer, RangeTableEntry> byStart = new TreeMap<>();
+    /**
+     * The entries but the fallback, by where their ranges start: an overlap, and the entry of a value, are found in
+     * log n steps (see {@link IntRange.Disjoint}).
+     */
+    private final IntRange.Disjoint<RangeTableEntry> entries = new IntRange.Disjoint<>(RangeTableEntry::range);
     private RangeTableEntry fallback;
     /**
      * The name of the variable whose value is looked up, as the table gives it (stripped of a leading {@code $});
@@ -42,7 +38,8 @@ public final class RangeTable extends Table {
      * @param value the name of the variable to look up, with or without a leading {@code $}; null or blank:
      *              {@link #DEFAULT_VARIABLE}
      */
-    public static RangeTable from(String name, String value, List<RangeTableEntry> entries, Collection<Table> subTables, Set<Parameter> parameters, Attributes attributes) {
+    public static RangeTable from(String name, String value, List<RangeTableEntry> entries,
+                                  Collection<Table> subTables, Set<Parameter> parameters, Attributes attributes) {
         return new RangeTable(name, variableOf(value), entries, subTables, parameters, attributes);
     }
 
@@ -92,23 +89,19 @@ public final class RangeTable extends Table {
             this.fallback = entry;
             return;
         }
-        if (ranges.overlaps(entry.range())) {
-            Optional<RangeTableEntry> overlap = this.entries.stream()
-                    .filter(e -> e.overlap(entry))
-                    .findFirst();
+        Optional<RangeTableEntry> overlap = entries.overlapping(entry.range());
+        if (overlap.isPresent()) {
             throw new IllegalArgumentException("Entry %s overlaps with existing entry %s"
-                    .formatted(entry, overlap.map(Object::toString).orElse("?")));
+                    .formatted(entry, overlap.get()));
         }
-        this.entries.add(entry);
-        this.ranges.add(entry.range());
-        this.byStart.put(entry.range().from() == null ? Integer.MIN_VALUE : entry.range().from(), entry);
+        entries.add(entry);
     }
 
-    /** The entry whose range holds the value, else the fallback entry; found in log n steps (see {@link #byStart}). */
+    /** The entry whose range holds the value, else the fallback entry; found in log n steps (see {@link #entries}). */
     public RangeTableEntry get(int value) {
-        Map.Entry<Integer, RangeTableEntry> candidate = byStart.floorEntry(value);
-        if (candidate != null && candidate.getValue().contains(value)) {
-            return candidate.getValue();
+        Optional<RangeTableEntry> entry = entries.containing(value);
+        if (entry.isPresent()) {
+            return entry.get();
         }
         if (fallback != null) {
             return fallback;
@@ -130,7 +123,8 @@ public final class RangeTable extends Table {
         try {
             number = Double.parseDouble(text.strip());
         } catch (NumberFormatException e) {
-            throw new IllegalArgumentException("Table %s: $%s is %s, not a number".formatted(getName(), variable, text));
+            throw new IllegalArgumentException("Table %s: $%s is %s, not a number"
+                    .formatted(getName(), variable, text));
         }
         if (number != Math.rint(number)) {
             throw new IllegalArgumentException("Table %s: $%s is %s, not a whole number (floor or round it)"

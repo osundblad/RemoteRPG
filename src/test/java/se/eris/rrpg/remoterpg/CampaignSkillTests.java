@@ -8,14 +8,13 @@ import org.springframework.context.annotation.Import;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.TokenType;
-import se.eris.rrpg.remoterpg.dto.AddTokenCommand;
 import se.eris.rrpg.remoterpg.dto.CampaignSkillDto;
 import se.eris.rrpg.remoterpg.dto.CharacterSheetDto;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
+import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.EventType;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
-import se.eris.rrpg.remoterpg.dto.SheetInput;
 import se.eris.rrpg.remoterpg.dto.UpdateCampaignSkillsRequest;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
@@ -72,7 +71,7 @@ class CampaignSkillTests {
         UUID mapId = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
         SessionInfo p = members.join(new JoinSessionRequest(gmInfo.joinCode(), "Alice", null)).info();
         player = new ParticipantPrincipal(p.participantId(), sessionId, Role.PLAYER);
-        hero = tokenCommands.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.PC, "Hero", null, 35, 35,
+        hero = tokenCommands.addToken(gm, sessionId, mapId, Dtos.addToken(TokenType.PC, "Hero", null, 35, 35,
                 "#ff0000", player.participantId(), null)).token().id();
     }
 
@@ -85,14 +84,14 @@ class CampaignSkillTests {
     }
 
     private List<CampaignSkillDto> save(List<CampaignSkillDto> list) {
-        return campaignSkills.update(gm, sessionId, new UpdateCampaignSkillsRequest(list)).event().skills();
+        return campaignSkills.update(gm, sessionId, Dtos.updateCampaignSkills(list)).event().skills();
     }
 
     @Test
     void aNewCampaignHasNoSkillsAndTheGmSavesThemWithGroupsForEverybody() {
         assertThat(snapshots.snapshot(player, sessionId).skills()).isEmpty();
 
-        RulesUpdate update = campaignSkills.update(gm, sessionId, new UpdateCampaignSkillsRequest(List.of(
+        RulesUpdate update = campaignSkills.update(gm, sessionId, Dtos.updateCampaignSkills(List.of(
                 group("Uppfattning"), skill(" Lyssna "), skill("Upptäcka fara"), group("Tjuvfärdigheter"),
                 skill("Smyga"))));
 
@@ -128,15 +127,15 @@ class CampaignSkillTests {
         values.put("sneak", 40);
         values.put("Climb", 30);
         values.put("Swim", 20);
-        sheets.replace(gm, sessionId, hero, new SheetInput(Map.of(), values, null));
+        sheets.replace(gm, sessionId, hero, Dtos.sheetInput(Map.of(), values, null));
 
-        RulesUpdate update = campaignSkills.update(gm, sessionId, new UpdateCampaignSkillsRequest(List.of(
+        RulesUpdate update = campaignSkills.update(gm, sessionId, Dtos.updateCampaignSkills(List.of(
                 new CampaignSkillDto(saved.getFirst().id(), "Smyga", false))));
 
         assertThat(update.sheets()).hasSize(1);
         assertThat(update.sheets().getFirst().owners()).containsExactly(player.participantId());
-        assertThat(sheets.get(gm, sessionId, hero).skills()).containsExactly(new CharacterSheetDto.Skill("Smyga", 40, 0),
-                new CharacterSheetDto.Skill("Climb", 30, 0), new CharacterSheetDto.Skill("Swim", 20, 0));
+        assertThat(sheets.get(gm, sessionId, hero).skills()).containsExactly(Dtos.sheetSkill("Smyga", 40, 0),
+                Dtos.sheetSkill("Climb", 30, 0), Dtos.sheetSkill("Swim", 20, 0));
     }
 
     @Test
@@ -145,9 +144,9 @@ class CampaignSkillTests {
         Map<String, Integer> values = new LinkedHashMap<>();
         values.put("Sneak", 40);
         values.put("Hide", 30);
-        sheets.replace(gm, sessionId, hero, new SheetInput(Map.of(), values, null));
+        sheets.replace(gm, sessionId, hero, Dtos.sheetInput(Map.of(), values, null));
 
-        RulesUpdate update = campaignSkills.update(gm, sessionId, new UpdateCampaignSkillsRequest(List.of(
+        RulesUpdate update = campaignSkills.update(gm, sessionId, Dtos.updateCampaignSkills(List.of(
                 new CampaignSkillDto(saved.getFirst().id(), "hide", false))));
 
         assertThat(update.sheets()).isEmpty();
@@ -158,7 +157,7 @@ class CampaignSkillTests {
     @Test
     void onlyTheGmEditsAndBadListsAreRefused() {
         assertThatThrownBy(() -> campaignSkills.update(player, sessionId,
-                new UpdateCampaignSkillsRequest(List.of(skill("Climb")))))
+                Dtos.updateCampaignSkills(List.of(skill("Climb")))))
                 .isInstanceOf(ResponseStatusException.class);
         assertThatThrownBy(() -> save(List.of(skill("Climb"), skill("climb"))))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("two skills called climb");
@@ -188,7 +187,7 @@ class CampaignSkillTests {
         assertThat(filter.forPlayers(update.event()).trackExperience()).isTrue();
         assertThat(snapshots.snapshot(gm, sessionId).trackExperience()).isTrue();
 
-        campaignSkills.update(gm, sessionId, new UpdateCampaignSkillsRequest(snapshots.snapshot(gm, sessionId).skills()));
+        campaignSkills.update(gm, sessionId, Dtos.updateCampaignSkills(snapshots.snapshot(gm, sessionId).skills()));
         assertThat(snapshots.snapshot(gm, sessionId).trackExperience()).isTrue();
     }
 }

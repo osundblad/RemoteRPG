@@ -18,13 +18,4 @@ public record UpdateObjectCommand(UUID objectId, String name, UUID imageId, doub
                                   boolean playersCanMove, boolean revealed, boolean blocksVision, boolean round,
                                   String color, String description, Integer visionLimit,
                                   Double opacity, UUID overheadImageId, Boolean locked, Light light) {
-
-    /** Without light. */
-    public UpdateObjectCommand(UUID objectId, String name, UUID imageId, double width, double height,
-                               boolean playersCanMove, boolean revealed, boolean blocksVision, boolean round,
-                               String color, String description, Integer visionLimit, Double opacity,
-                               UUID overheadImageId, Boolean locked) {
-        this(objectId, name, imageId, width, height, playersCanMove, revealed, blocksVision, round, color, description,
-                visionLimit, opacity, overheadImageId, locked, null);
-    }
 }

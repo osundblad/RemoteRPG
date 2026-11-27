@@ -5,8 +5,4 @@ package se.eris.rrpg.remoterpg.dto;
  * bright the ambient light must be, in percent, for the PCs to see some way without lights (null keeps what it is).
  */
 public record LightSettings(boolean dark, String ambientLight, boolean bakedLighting, Integer ambientSight) {
-
-    public LightSettings(boolean dark, String ambientLight, boolean bakedLighting) {
-        this(dark, ambientLight, bakedLighting, null);
-    }
 }

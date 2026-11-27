@@ -18,47 +18,12 @@ public record SheetInput(Map<String, Integer> stats, Map<String, Integer> skills
                          Map<String, Integer> experience, Map<String, Integer> heldExperience, List<Gear> gear,
                          List<Gear> weapons, String description, Map<String, String> fields) {
 
-    public SheetInput(Map<String, Integer> stats, Map<String, Integer> skills, Hp hp,
-                      Map<String, Integer> experience, Map<String, Integer> heldExperience, List<Gear> gear,
-                      List<Gear> weapons, String description) {
-        this(stats, skills, hp, experience, heldExperience, gear, weapons, description, null);
-    }
-
-    public SheetInput(Map<String, Integer> stats, Map<String, Integer> skills, Hp hp,
-                      Map<String, Integer> experience, Map<String, Integer> heldExperience, List<Gear> gear,
-                      String description) {
-        this(stats, skills, hp, experience, heldExperience, gear, null, description);
-    }
-
-    public SheetInput(Map<String, Integer> stats, Map<String, Integer> skills, Hp hp,
-                      Map<String, Integer> experience, Map<String, Integer> heldExperience, List<Gear> gear) {
-        this(stats, skills, hp, experience, heldExperience, gear, null, null);
-    }
-
-    public SheetInput(Map<String, Integer> stats, Map<String, Integer> skills, Hp hp) {
-        this(stats, skills, hp, null, null, null);
-    }
-
-    public SheetInput(Map<String, Integer> stats, Map<String, Integer> skills, Hp hp,
-                      Map<String, Integer> experience) {
-        this(stats, skills, hp, experience, null, null);
-    }
-
-    public SheetInput(Map<String, Integer> stats, Map<String, Integer> skills, Hp hp,
-                      Map<String, Integer> experience, Map<String, Integer> heldExperience) {
-        this(stats, skills, hp, experience, heldExperience, null);
-    }
-
     /**
      * Max HP, and base armor points: {@code ap} of Total HP and {@code locationAp} by hit location of the hit location
      * table called {@code table} (ignoring case; missing or unknown: the campaign's first).
      */
     public record Hp(Integer total, Map<String, Integer> locations, Integer ap, Map<String, Integer> locationAp,
                      String table) {
-
-        public Hp(Integer total, Map<String, Integer> locations, Integer ap, Map<String, Integer> locationAp) {
-            this(total, locations, ap, locationAp, null);
-        }
 
         public Hp(Integer total, Map<String, Integer> locations) {
             this(total, locations, null, null, null);
@@ -75,16 +40,5 @@ public record SheetInput(Map<String, Integer> stats, Map<String, Integer> skills
     public record Gear(String name, Boolean on, Integer ap, Map<Integer, Integer> locationAp,
                        Map<String, Integer> stats, Map<String, Integer> skills, String damage, Integer durability,
                        Integer durabilityCurrent, String skill) {
-
-        public Gear(String name, Boolean on, Integer ap, Map<Integer, Integer> locationAp,
-                    Map<String, Integer> stats, Map<String, Integer> skills, String damage, Integer durability,
-                    Integer durabilityCurrent) {
-            this(name, on, ap, locationAp, stats, skills, damage, durability, durabilityCurrent, null);
-        }
-
-        public Gear(String name, Boolean on, Integer ap, Map<Integer, Integer> locationAp,
-                    Map<String, Integer> stats, Map<String, Integer> skills) {
-            this(name, on, ap, locationAp, stats, skills, null, null, null, null);
-        }
     }
 }

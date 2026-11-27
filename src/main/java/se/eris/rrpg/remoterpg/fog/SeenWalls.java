@@ -5,6 +5,7 @@ import java.util.BitSet;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 
 /**
@@ -12,7 +13,8 @@ import java.util.UUID;
  * (half a square, the step walls snap to), and a piece counts as seen once any of it has been in view.
  *
  * <p>Stored as, for each wall: its 16-byte id, a 2-byte length, and that many bytes of piece bits
- * ({@link BitSet#toByteArray()}).
+ * ({@link BitSet#toByteArray()}). The walls are written in the order of their ids, so the same pieces are always the
+ * same bytes (and a fog that has not changed is not written or sent again); they are read in any order.
  */
 public final class SeenWalls {
 
@@ -75,7 +77,7 @@ public final class SeenWalls {
 
     public byte[] toBytes() {
         int size = 0;
-        Map<UUID, byte[]> encoded = new HashMap<>();
+        Map<UUID, byte[]> encoded = new TreeMap<>();
         for (Map.Entry<UUID, BitSet> entry : pieces.entrySet()) {
             byte[] bits = entry.getValue().toByteArray();
             encoded.put(entry.getKey(), bits);

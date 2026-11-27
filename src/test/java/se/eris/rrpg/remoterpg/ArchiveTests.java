@@ -15,17 +15,15 @@ import se.eris.rrpg.remoterpg.domain.WallKind;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
 import se.eris.rrpg.remoterpg.dto.AddNoteCommand;
 import se.eris.rrpg.remoterpg.dto.AddObjectCommand;
-import se.eris.rrpg.remoterpg.dto.AddStrokeCommand;
 import se.eris.rrpg.remoterpg.dto.AddTokenCommand;
-import se.eris.rrpg.remoterpg.dto.AddWallCommand;
 import se.eris.rrpg.remoterpg.dto.BackgroundColorCommand;
 import se.eris.rrpg.remoterpg.dto.AreaDto;
 import se.eris.rrpg.remoterpg.dto.DefaultVisionCommand;
+import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.PlacementAreasCommand;
 import se.eris.rrpg.remoterpg.dto.SetActedCommand;
 import se.eris.rrpg.remoterpg.dto.SetTurnCommand;
 import se.eris.rrpg.remoterpg.dto.TurnsCommand;
-import se.eris.rrpg.remoterpg.dto.CopyTokensCommand;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.FogSettings;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
@@ -38,7 +36,6 @@ import se.eris.rrpg.remoterpg.dto.NoteDto;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.SheetLayoutNode;
 import se.eris.rrpg.remoterpg.dto.SessionSettings;
-import se.eris.rrpg.remoterpg.dto.SetVisionCommand;
 import se.eris.rrpg.remoterpg.dto.StrokeDto;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.dto.TokenStateDto;
@@ -47,7 +44,6 @@ import se.eris.rrpg.remoterpg.dto.SetTokenStateCommand;
 import se.eris.rrpg.remoterpg.dto.StatesCommand;
 import se.eris.rrpg.remoterpg.dto.UpdateCampaignStatesRequest;
 import se.eris.rrpg.remoterpg.dto.UpdateNoteCommand;
-import se.eris.rrpg.remoterpg.dto.UpdateObjectCommand;
 import se.eris.rrpg.remoterpg.dto.WallDto;
 import se.eris.rrpg.remoterpg.fog.SeenWalls;
 import se.eris.rrpg.remoterpg.repository.FogStateRepository;
@@ -77,7 +73,6 @@ import se.eris.rrpg.remoterpg.dto.CampaignSkillDto;
 import se.eris.rrpg.remoterpg.dto.CampaignStatDto;
 import se.eris.rrpg.remoterpg.dto.CharacterSheetDto;
 import se.eris.rrpg.remoterpg.dto.SetCurrentHpRequest;
-import se.eris.rrpg.remoterpg.dto.SetExperienceRequest;
 import se.eris.rrpg.remoterpg.dto.SetStatModifierRequest;
 import se.eris.rrpg.remoterpg.dto.SheetInput;
 import se.eris.rrpg.remoterpg.dto.UpdateCampaignSkillsRequest;
@@ -196,19 +191,19 @@ class ArchiveTests {
         maps.setPlacementAreas(gm, sessionId, mapId, new PlacementAreasCommand(new AreaDto(70, 140, 560, 140), null,
                 new AreaDto(700, 840, 490, 210)));
         UUID picture = images.store(gm, sessionId, TestImages.png("Goblin.png"), ImageType.TOKEN);
-        UUID pc = tokenCommands.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.PC, "Hero", "Brave", 105, 105,
+        UUID pc = tokenCommands.addToken(gm, sessionId, mapId, Dtos.addToken(TokenType.PC, "Hero", "Brave", 105, 105,
                 "#ff0000", player.participantId(), null)).token().id();
-        tokenCommands.setVision(gm, sessionId, mapId, new SetVisionCommand(pc, 6));
-        UUID goblin = tokenCommands.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.NPC, "Goblin", "Sneaky", 600,
+        tokenCommands.setVision(gm, sessionId, mapId, Dtos.setVision(pc, 6));
+        UUID goblin = tokenCommands.addToken(gm, sessionId, mapId, Dtos.addToken(TokenType.NPC, "Goblin", "Sneaky", 600,
                 300, "#00ff00", null, picture)).token().id();
         tokenCommands.moveToken(gm, sessionId, mapId, new MoveTokenCommand(goblin, 600, 300, 90.0, true));
         turnTracker.setTurnsEnabled(gm, sessionId, mapId, new TurnsCommand(true));
         turnTracker.setTurn(gm, sessionId, mapId, new SetTurnCommand(4));
         turnTracker.setActed(gm, sessionId, mapId, new SetActedCommand(goblin, true));
-        wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(210, 0, 210, 280, WallKind.DOOR, "#aa0000"));
-        wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(0, 280, 210, 280, WallKind.SECRET_DOOR));
-        wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(420, 0, 420, 140, WallKind.WINDOW, "#8b8680"));
-        drawingCommands.addStroke(gm, sessionId, mapId, new AddStrokeCommand("#123456", 3, List.of(10.0, 10.0, 50.5, 60.25)));
+        wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(210, 0, 210, 280, WallKind.DOOR, "#aa0000"));
+        wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(0, 280, 210, 280, WallKind.SECRET_DOOR));
+        wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(420, 0, 420, 140, WallKind.WINDOW, "#8b8680"));
+        drawingCommands.addStroke(gm, sessionId, mapId, Dtos.addStroke("#123456", 3, List.of(10.0, 10.0, 50.5, 60.25)));
         UUID noteId = UUID.randomUUID();
         noteCommands.addNote(gm, sessionId, mapId, new AddNoteCommand(noteId, "Clue", 70, 70));
         noteCommands.updateNote(gm, sessionId, mapId, new UpdateNoteCommand(noteId, "Clue", "For all", "For the GM", true));
@@ -217,17 +212,17 @@ class ArchiveTests {
                 .object().id();
         objectCommands.moveObject(gm, sessionId, mapId, new MoveObjectCommand(objectId, 150, 180, 45, true));
         UUID canopy = images.store(gm, sessionId, TestImages.png("Canopy.png"), ImageType.OBJECT);
-        objectCommands.updateObject(gm, sessionId, mapId, new UpdateObjectCommand(objectId, "Table", table, 2, 1.33, true, true, true, false, null, null, null, null, canopy, true));
+        objectCommands.updateObject(gm, sessionId, mapId, Dtos.updateObject(objectId, "Table", table, 2, 1.33, true, true, true, false, null, null, null, null, canopy, true));
         objectCommands.addObject(gm, sessionId, mapId, new AddObjectCommand("Well", table, 350, 175, 1.5, 1.5, true, null, null));
         UUID pillar = objectCommands.addObject(gm, sessionId, mapId, new AddObjectCommand("Pillar", null, 420, 175, 1, 1, true, "#aa3300", null))
                 .object().id();
-        objectCommands.updateObject(gm, sessionId, mapId, new UpdateObjectCommand(pillar, "Darkness", null, 1, 1, false, false, false, true, null, null, 1, 0.6, null, null));
+        objectCommands.updateObject(gm, sessionId, mapId, Dtos.updateObject(pillar, "Darkness", null, 1, 1, false, false, false, true, null, null, 1, 0.6, null, null));
         maps.updateFogSettings(gm, sessionId, mapId, new FogSettings(true, false));
         wallCommands.recalculateFog(gm, sessionId, mapId);
         UUID secondMap = maps.addMap(gm, sessionId, new AddMapCommand("Cellar")).map().id();
-        tokenCommands.addToken(gm, sessionId, secondMap, new AddTokenCommand(TokenType.NPC, "Rat", null, 35, 35, "#777777",
+        tokenCommands.addToken(gm, sessionId, secondMap, Dtos.addToken(TokenType.NPC, "Rat", null, 35, 35, "#777777",
                 null, null));
-        tokenCommands.copyTokens(gm, sessionId, secondMap, new CopyTokensCommand(List.of(pc), 105, 35));
+        tokenCommands.copyTokens(gm, sessionId, secondMap, Dtos.copyTokens(List.of(pc), 105, 35));
 
         // When
         SessionInfo imported = importArchive(new ByteArrayInputStream(export(sessionId)));
@@ -306,7 +301,7 @@ class ArchiveTests {
 
     @Test
     void importArchive_tokensFromArchivesMadeBeforeTheyCouldBeTurnedFaceUp() throws IOException {
-        UUID goblin = tokenCommands.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.NPC, "Goblin", null, 100, 100,
+        UUID goblin = tokenCommands.addToken(gm, sessionId, mapId, Dtos.addToken(TokenType.NPC, "Goblin", null, 100, 100,
                 "#00ff00", null, null)).token().id();
         tokenCommands.moveToken(gm, sessionId, mapId, new MoveTokenCommand(goblin, 100, 100, 45.0, true));
         byte[] archive = rewrite(export(sessionId), campaign -> {
@@ -326,7 +321,7 @@ class ArchiveTests {
 
     @Test
     void importArchive_wallsAreKeptToTwoDecimals_asTheBoardKeepsThem() throws IOException {
-        wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(0, 0, 210, 0, WallKind.WALL, null));
+        wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(0, 0, 210, 0, WallKind.WALL, null));
         byte[] archive = rewrite(export(sessionId), campaign -> {
             campaign.get("maps").forEach(map -> map.get("walls").forEach(wall -> ((ObjectNode) wall)
                     .put("x1", 10.123456).put("y1", 20.987654).put("x2", 210.006).put("y2", -3.14159)));
@@ -347,7 +342,7 @@ class ArchiveTests {
         UUID table = images.store(gm, sessionId, TestImages.png("Table.png"), ImageType.OBJECT);
         UUID objectId = objectCommands.addObject(gm, sessionId, mapId, new AddObjectCommand("Table", table, 140, 175, 2, 1, false, null, null))
                 .object().id();
-        objectCommands.updateObject(gm, sessionId, mapId, new UpdateObjectCommand(objectId, "Table", table, 2, 1, false, true, true, false, null, null, null, null, null, null));
+        objectCommands.updateObject(gm, sessionId, mapId, Dtos.updateObject(objectId, "Table", table, 2, 1, false, true, true, false, null, null, null, null, null, null));
         byte[] archive = rewrite(export(sessionId), campaign -> {
             campaign.get("maps").forEach(map -> map.get("objects")
                     .forEach(object -> ((ObjectNode) object).remove("blocksVision")));
@@ -367,7 +362,7 @@ class ArchiveTests {
     void importArchive_objectsFromArchivesMadeBeforeTheyCouldBeLockedAreNot() throws IOException {
         UUID objectId = objectCommands.addObject(gm, sessionId, mapId, new AddObjectCommand("Table", null, 140, 175, 2, 1, false, null, null))
                 .object().id();
-        objectCommands.updateObject(gm, sessionId, mapId, new UpdateObjectCommand(objectId, "Table", null, 2, 1, false, true, false, false, null, null, null, null, null, true));
+        objectCommands.updateObject(gm, sessionId, mapId, Dtos.updateObject(objectId, "Table", null, 2, 1, false, true, false, false, null, null, null, null, null, true));
         byte[] archive = rewrite(export(sessionId), campaign -> {
             campaign.get("maps").forEach(map -> map.get("objects")
                     .forEach(object -> ((ObjectNode) object).remove("locked")));
@@ -387,7 +382,7 @@ class ArchiveTests {
     void objectsFromArchivesMadeBeforeObjectsHadAnOpacityAreSolid() throws IOException {
         UUID objectId = objectCommands.addObject(gm, sessionId, mapId, new AddObjectCommand("Smoke", null, 140, 175, 2, 2, true, null, null))
                 .object().id();
-        objectCommands.updateObject(gm, sessionId, mapId, new UpdateObjectCommand(objectId, "Smoke", null, 2, 2, false, true, false, true, null, null, null, 0.3, null, null));
+        objectCommands.updateObject(gm, sessionId, mapId, Dtos.updateObject(objectId, "Smoke", null, 2, 2, false, true, false, true, null, null, null, 0.3, null, null));
         byte[] archive = rewrite(export(sessionId), campaign -> {
             campaign.get("maps").forEach(map -> map.get("objects")
                     .forEach(object -> ((ObjectNode) object).remove("opacity")));
@@ -405,7 +400,7 @@ class ArchiveTests {
     void objectsFromArchivesMadeBeforeDarknessAreNotDarkness() throws IOException {
         UUID objectId = objectCommands.addObject(gm, sessionId, mapId, new AddObjectCommand("Darkness", null, 140, 175, 2, 2, true, null, null))
                 .object().id();
-        objectCommands.updateObject(gm, sessionId, mapId, new UpdateObjectCommand(objectId, "Darkness", null, 2, 2, false, true, false, true, null, null, 0, null, null, null));
+        objectCommands.updateObject(gm, sessionId, mapId, Dtos.updateObject(objectId, "Darkness", null, 2, 2, false, true, false, true, null, null, 0, null, null, null));
         byte[] archive = rewrite(export(sessionId), campaign -> {
             campaign.get("maps").forEach(map -> map.get("objects")
                     .forEach(object -> ((ObjectNode) object).remove("visionLimit")));
@@ -505,7 +500,7 @@ class ArchiveTests {
 
     @Test
     void mapsFromArchivesMadeBeforeTurnsDoNotTrackThem() throws IOException {
-        UUID orc = tokenCommands.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.NPC, "Orc", null, 35, 35,
+        UUID orc = tokenCommands.addToken(gm, sessionId, mapId, Dtos.addToken(TokenType.NPC, "Orc", null, 35, 35,
                 "#00ff00", null, null)).token().id();
         turnTracker.setTurnsEnabled(gm, sessionId, mapId, new TurnsCommand(true));
         turnTracker.setTurn(gm, sessionId, mapId, new SetTurnCommand(3));
@@ -529,11 +524,11 @@ class ArchiveTests {
 
     @Test
     void statesComeBackWithTheirTokensByName() throws IOException {
-        UUID orc = tokenCommands.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.NPC, "Orc", null, 35, 35,
+        UUID orc = tokenCommands.addToken(gm, sessionId, mapId, Dtos.addToken(TokenType.NPC, "Orc", null, 35, 35,
                 "#00ff00", null, null)).token().id();
         List<CampaignStateDto> defaults = campaignStates.list(sessionId);
         List<CampaignStateDto> edited = new java.util.ArrayList<>(defaults);
-        edited.add(new CampaignStateDto(null, "Burning", "burning", true));
+        edited.add(Dtos.campaignState(null, "Burning", "burning", true));
         CampaignStateDto burning = campaignStates.update(gm, sessionId, new UpdateCampaignStatesRequest(edited))
                 .getFirst().states().getLast();
         turnTracker.setTurnsEnabled(gm, sessionId, mapId, new TurnsCommand(true));
@@ -602,8 +597,8 @@ class ArchiveTests {
 
     @Test
     void hitPointSettingsComeBackInTheirOrder() throws IOException {
-        hitLocations.update(gm, sessionId, new HitPointsDto(true, true, false, 12, List.of(
-                new HitLocationDto(null, "Tail", 1, 2),
+        hitLocations.update(gm, sessionId, Dtos.hitPoints(true, true, false, 12, List.of(
+                Dtos.hitLocation(null, "Tail", 1, 2),
                 new HitLocationDto(null, "Body", 3, 12, new HitLocationDto.Box(1, 2, 3, 4.5))), true,
                 new HitLocationDto.Box(5.5, 0, 2, 1.5)));
 
@@ -630,13 +625,13 @@ class ArchiveTests {
         HitLocationTableDto beast = new HitLocationTableDto(null, "Beast", 6, List.of(
                 new HitLocationDto(null, "Hind legs", 1, 3, null, 1), new HitLocationDto(null, "Head", 4, 6, null, 2)),
                 new HitLocationDto.Box(0, 0, 1, 1));
-        hitLocations.update(gm, sessionId, new HitPointsDto(true, true, true, List.of(humanoid, beast), false, false));
+        hitLocations.update(gm, sessionId, Dtos.hitPoints(true, true, true, List.of(humanoid, beast), false, false));
         UUID wolf = tokenCommands.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.NPC, "Wolf", null, 35, 35,
-                "#777777", null, null, new SheetInput(Map.of(), Map.of(), new SheetInput.Hp(10, Map.of("7", 4)))))
+                "#777777", null, null, Dtos.sheetInput(Map.of(), Map.of(), new SheetInput.Hp(10, Map.of("7", 4)))))
                 .token().id();
         UUID head = humanoid.locations().getLast().id();
         characterSheets.setCurrentHp(gm, sessionId, wolf, new SetCurrentHpRequest(head, 2));
-        characterSheets.replace(gm, sessionId, wolf, new SheetInput(Map.of(), Map.of(),
+        characterSheets.replace(gm, sessionId, wolf, Dtos.sheetInput(Map.of(), Map.of(),
                 new SheetInput.Hp(10, Map.of("2", 3), null, null, "Beast")));
 
         SessionInfo imported = importArchive(new ByteArrayInputStream(export(sessionId)));
@@ -652,7 +647,7 @@ class ArchiveTests {
         assertThat(sheet.tableId()).isEqualTo(snapshot.hitPoints().tables().getLast().id());
         assertThat(sheet.locations()).extracting(CharacterSheetDto.LocationHp::max).containsExactly(3);
 
-        CharacterSheetDto back = characterSheets.replace(newGm, imported.sessionId(), copy, new SheetInput(Map.of(),
+        CharacterSheetDto back = characterSheets.replace(newGm, imported.sessionId(), copy, Dtos.sheetInput(Map.of(),
                 Map.of(), new SheetInput.Hp(10, Map.of("7", 4), null, null, "Humanoid"))).sheetFor(newGm);
         assertThat(back.locations()).extracting(CharacterSheetDto.LocationHp::max, CharacterSheetDto.LocationHp::current)
                 .containsExactly(tuple(4, 2));
@@ -682,7 +677,7 @@ class ArchiveTests {
 
     @Test
     void theSheetLayoutComesBack_andArchivesWithoutOneGetTheDefault() throws IOException {
-        campaignSkills.update(gm, sessionId, new UpdateCampaignSkillsRequest(List.of(
+        campaignSkills.update(gm, sessionId, Dtos.updateCampaignSkills(List.of(
                 new CampaignSkillDto(null, "Combat", true), new CampaignSkillDto(null, "Dodge", false))));
         SheetLayoutNode layout = SheetLayoutNode.box("sheet", SheetLayoutNode.COLUMN, List.of(
                 SheetLayoutNode.box("top", SheetLayoutNode.ROW, List.of(
@@ -732,34 +727,34 @@ class ArchiveTests {
     void statsAndSheetsComeBackWithTheirCurrentHp() throws IOException {
         List<CampaignStatDto> stats = new ArrayList<>(snapshots.snapshot(gm, sessionId).stats());
         stats.set(0, new CampaignStatDto(stats.getFirst().id(), "Might", "MIG"));
-        campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(stats, StatModifierStyle.CHEVRON,
+        campaignStats.update(gm, sessionId, Dtos.updateCampaignStats(stats, StatModifierStyle.CHEVRON,
                 List.of(new se.eris.rrpg.remoterpg.domain.DerivedValue("Bonus", "weapons", "$MIG > 12 ? '+1' : ''")), null));
         campaignSkills.update(gm, sessionId, new UpdateCampaignSkillsRequest(List.of(
                 new CampaignSkillDto(null, "Combat", true), new CampaignSkillDto(null, "Dodge", false)), true));
         HitLocationTableDto hp = snapshots.snapshot(gm, sessionId).hitPoints().defaultTable();
-        hitLocations.update(gm, sessionId, new HitPointsDto(true, true, true, hp.die(), hp.locations(), false, null,
+        hitLocations.update(gm, sessionId, Dtos.hitPoints(true, true, true, hp.die(), hp.locations(), false, null,
                 true));
         UUID charisma = stats.getLast().id();
         List<GearDto> library = campaignGears.update(gm, sessionId, new UpdateCampaignGearRequest(List.of(
                 new GearDto(null, "Dragonskin", null, DRAGONSKIN_ARMOR, List.of(new GearEffects.StatChange(charisma, -4)),
                         List.of(new GearEffects.SkillChange("Dodge", -10))),
-                new GearDto(null, "Axe", null, null, null, null, true, "2D6", null, 20)))).gear();
+                Dtos.gear(null, "Axe", null, null, null, null, true, "2D6", null, 20)))).gear();
         GearDto dragonskin = library.getFirst();
         Map<String, Integer> statValues = new LinkedHashMap<>();
         statValues.put("MIG", 13);
         statValues.put("POW", 9);
         UUID orc = tokenCommands.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.NPC, "Sheet orc", null, 35, 35,
-                "#00ff00", null, null, new SheetInput(statValues, Map.of("Dodge", 40),
-                new SheetInput.Hp(12, Map.of("Head", 4), 1, Map.of("Head", 2)), Map.of("Dodge", 3)))).token().id();
-        GearDto worn = characterSheets.setGear(gm, sessionId, orc, new SheetGearRequest(dragonskin.id(), null, null))
+                "#00ff00", null, null, Dtos.sheetInput(statValues, Map.of("Dodge", 40),
+                Dtos.sheetInputHp(12, Map.of("Head", 4), 1, Map.of("Head", 2)), Map.of("Dodge", 3)))).token().id();
+        GearDto worn = characterSheets.setGear(gm, sessionId, orc, Dtos.sheetGear(dragonskin.id(), null, null))
                 .sheet().sheet().gear().getFirst();
-        characterSheets.setGear(gm, sessionId, orc, new SheetGearRequest(null, worn.id(), false));
-        GearDto axe = characterSheets.setGear(gm, sessionId, orc, new SheetGearRequest(library.get(1).id(), null, null))
+        characterSheets.setGear(gm, sessionId, orc, Dtos.sheetGear(null, worn.id(), false));
+        GearDto axe = characterSheets.setGear(gm, sessionId, orc, Dtos.sheetGear(library.get(1).id(), null, null))
                 .sheet().sheet().gear().get(1);
         characterSheets.setGear(gm, sessionId, orc, new SheetGearRequest(null, axe.id(), null, null, 13));
         UUID head = hp.locations().stream().filter(l -> l.name().equals("Head")).findFirst().orElseThrow().id();
         characterSheets.setCurrentHp(gm, sessionId, orc, new SetCurrentHpRequest(head, -1));
-        characterSheets.setExperience(gm, sessionId, orc, new SetExperienceRequest("dodge", 2));
+        characterSheets.setExperience(gm, sessionId, orc, Dtos.setExperience("dodge", 2));
         characterSheets.setStatModifier(gm, sessionId, orc,
                 new SetStatModifierRequest(stats.getFirst().id(), -4));
 
@@ -795,10 +790,10 @@ class ArchiveTests {
         GearDto expected = new GearDto(null, "Dragonskin", null, DRAGONSKIN_ARMOR,
                 List.of(new GearEffects.StatChange(newCharisma, -4)), List.of(new GearEffects.SkillChange("Dodge", -10)));
         assertThat(snapshot.gear()).usingRecursiveFieldByFieldElementComparatorIgnoringFields("id")
-                .containsExactly(expected, new GearDto(null, "Axe", null, null, null, null, true, "2D6", null, 20));
+                .containsExactly(expected, Dtos.gear(null, "Axe", null, null, null, null, true, "2D6", null, 20));
         assertThat(sheet.gear()).usingRecursiveFieldByFieldElementComparatorIgnoringFields("id")
                 .containsExactly(new GearDto(null, "Dragonskin", false, DRAGONSKIN_ARMOR, expected.stats(),
-                        expected.skills()), new GearDto(null, "Axe", true, null, null, null, true, "2D6", 13, 20));
+                        expected.skills()), Dtos.gear(null, "Axe", true, null, null, null, true, "2D6", 13, 20));
     }
 
     private static final List<GearEffects.ArmorChange> DRAGONSKIN_ARMOR = List.of(
@@ -963,7 +958,7 @@ class ArchiveTests {
         campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(stats, null,
                 List.of(new se.eris.rrpg.remoterpg.domain.DerivedValue("Folk", "stats", "$ras ?? '-'")), null,
                 List.of(race, sight)));
-        UUID elf = tokenCommands.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.PC, "Elf", null, 105,
+        UUID elf = tokenCommands.addToken(gm, sessionId, mapId, Dtos.addToken(TokenType.PC, "Elf", null, 105,
                 105, "#ff0000", null, null)).token().id();
         characterSheets.replace(gm, sessionId, elf, new SheetInput(Map.of(), Map.of(), null, null, null, null, null,
                 null, Map.of("ras", "Alv", "syn", "+2")));

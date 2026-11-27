@@ -2,6 +2,10 @@ package se.eris.rrpg.remoterpg.fog;
 
 import org.junit.jupiter.api.Test;
 
+import java.nio.ByteBuffer;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
 
@@ -28,6 +32,32 @@ class SeenWallsTests {
         seen.mark(wall, 100, 0.95, 1);
 
         assertThat(seen.extent(wall, 100)).containsExactly(0.7, 1.0);
+    }
+
+    /** The same pieces are the same bytes, however they were seen, so a fog that has not changed is not saved again. */
+    @Test
+    void theSamePiecesAreWrittenAsTheSameBytes_withTheWallsInTheOrderOfTheirIds() {
+        Random random = new Random(7);
+        List<UUID> walls = new ArrayList<>();
+        for (int i = 0; i < 300; i++) {
+            walls.add(new UUID(random.nextLong(), random.nextLong()));
+        }
+        SeenWalls forwards = SeenWalls.none();
+        walls.forEach(id -> forwards.mark(id, 700, 0, 0.5));
+        SeenWalls backwards = SeenWalls.none();
+        walls.reversed().forEach(id -> backwards.mark(id, 700, 0, 0.5));
+
+        byte[] bytes = forwards.toBytes();
+        assertThat(backwards.toBytes()).isEqualTo(bytes);
+        assertThat(SeenWalls.fromBytes(bytes).toBytes()).isEqualTo(bytes);
+        List<UUID> written = new ArrayList<>();
+        ByteBuffer buffer = ByteBuffer.wrap(bytes);
+        while (buffer.hasRemaining()) {
+            written.add(new UUID(buffer.getLong(), buffer.getLong()));
+            int length = Short.toUnsignedInt(buffer.getShort());
+            buffer.position(buffer.position() + length);
+        }
+        assertThat(written).isSorted().containsExactlyInAnyOrderElementsOf(walls);
     }
 
     @Test

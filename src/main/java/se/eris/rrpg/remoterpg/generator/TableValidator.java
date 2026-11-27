@@ -14,14 +14,14 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 
 /**
  * Checks a table before it is saved. Errors stop the save (a bad name, a negative weight, a bad or overlapping range,
- * a stray bracket, an unknown weight modifier, a null where a row, sub-table, parameter or attribute value belongs); warnings do not, as they may be fixed later (a {@code [name]} no table answers to yet, a table
- * without rows).
+ * a stray bracket, an unknown weight modifier, a null where a row, sub-table, parameter or attribute value belongs);
+ * warnings do not, as they may be fixed later (a {@code $[name]} no table answers to yet, a table without rows).
  */
 public final class TableValidator {
-
 
     public record Result(List<String> errors, List<String> warnings) {
     }
@@ -38,7 +38,7 @@ public final class TableValidator {
     }
 
     /**
-     * @param projectTables the names of the project's tables, which {@code [name]} may also refer to
+     * @param projectTables the names of the project's tables, which {@code $[name]} may also refer to
      * @param projectForms  the names of the project's forms, which rows may have filled in
      */
     public static Result validate(TableJson table, Set<String> projectTables, Set<String> projectForms) {
@@ -202,7 +202,7 @@ public final class TableValidator {
 
     /** Every row has a range such as 1-4, 5-*, *-0 or * (the rest), and no two rows share a value. */
     private void checkRanges(List<EntryJson> entries, String path) {
-        IntRange.Disjoint ranges = new IntRange.Disjoint();
+        IntRange.Disjoint<IntRange> ranges = new IntRange.Disjoint<>(Function.identity());
         boolean rest = false;
         for (int i = 0; i < entries.size(); i++) {
             String where = "%s, row %d".formatted(path, i + 1);
@@ -223,7 +223,7 @@ public final class TableValidator {
                     errors.add("%s: only one row can have the range *".formatted(where));
                 }
                 rest = true;
-            } else if (ranges.overlaps(range)) {
+            } else if (ranges.overlapping(range).isPresent()) {
                 errors.add("%s: the range %s overlaps another row".formatted(where, text.strip()));
             } else {
                 ranges.add(range);
@@ -313,12 +313,7 @@ public final class TableValidator {
         try {
             DiceExpression.evaluate(ResultTemplate.replaceRefs(expression, _ -> "1"), _ -> 1,
                     ValidatingVariableContext.newInstance(), (tag, _) -> {
-                        if (!EvaluatableString.isTableName(tag)) {
-                            throw new IllegalArgumentException(
-                                    "$[%s] in a table's ${...} holds only a table name (letters, digits, _)"
-                                            .formatted(tag));
-                        }
-                        if (!resolves(tag)) {
+                        if (!resolves(EvaluatableString.requireTableName(tag))) {
                             warnings.add("%s: no table called %s".formatted(where, tag));
                         }
                         return "1";

@@ -7,8 +7,4 @@ import java.util.List;
  * (missing: unchanged).
  */
 public record UpdateCampaignSkillsRequest(List<CampaignSkillDto> skills, Boolean trackExperience) {
-
-    public UpdateCampaignSkillsRequest(List<CampaignSkillDto> skills) {
-        this(skills, null);
-    }
 }

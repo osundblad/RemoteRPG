@@ -18,8 +18,8 @@ import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.UserStatus;
-import se.eris.rrpg.remoterpg.dto.AddTokenCommand;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
+import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.repository.AppUserRepository;
 import se.eris.rrpg.remoterpg.repository.TokenRepository;
@@ -85,7 +85,7 @@ class QueryCountTests {
         mapId = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
         for (int i = 0; i < 20; i++) {
             tokenCommands.addToken(gm, sessionId, mapId,
-                    new AddTokenCommand(TokenType.NPC, "Goblin " + i, null, 10 * i, 10, "#00ff00", null, null));
+                    Dtos.addToken(TokenType.NPC, "Goblin " + i, null, 10 * i, 10, "#00ff00", null, null));
         }
     }
 

@@ -10,9 +10,5 @@ public record AddWallsCommand(List<WallSegment> segments, WallKind kind, String 
 
     /** {@code id} (optional) is the id the client made for the wall, so it can remove it again to undo building it. */
     public record WallSegment(double x1, double y1, double x2, double y2, UUID id) {
-
-        public WallSegment(double x1, double y1, double x2, double y2) {
-            this(x1, y1, x2, y2, null);
-        }
     }
 }

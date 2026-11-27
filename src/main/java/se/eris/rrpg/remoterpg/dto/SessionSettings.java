@@ -41,9 +41,4 @@ public record SessionSettings(boolean playersMoveAnyPc, boolean playersAddTokens
         return new SessionSettings(playersMoveAnyPc, playersAddTokens, playersDraw,
                 doorThickness == null ? DEFAULT_DOOR_THICKNESS : doorThickness, tokenSnap);
     }
-
-    /** Backwards-compatible form for callers that do not care about the door look or the token snap. */
-    public SessionSettings(boolean playersMoveAnyPc, boolean playersAddTokens, boolean playersDraw) {
-        this(playersMoveAnyPc, playersAddTokens, playersDraw, DEFAULT_DOOR_THICKNESS, TokenSnap.FREE);
-    }
 }

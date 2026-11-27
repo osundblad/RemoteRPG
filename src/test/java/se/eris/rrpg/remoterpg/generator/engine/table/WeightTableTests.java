@@ -19,6 +19,7 @@ import se.eris.rrpg.remoterpg.generator.engine.RollContext;
 import se.eris.rrpg.remoterpg.generator.engine.RollResult;
 import se.eris.rrpg.remoterpg.generator.VariableContext;
 import se.eris.rrpg.remoterpg.generator.engine.TableDepthException;
+import se.eris.rrpg.remoterpg.generator.engine.table.weight.WeightRows;
 import se.eris.rrpg.remoterpg.generator.engine.table.weight.WeightTableEntry;
 import se.eris.rrpg.remoterpg.generator.engine.WeightMods;
 
@@ -43,8 +44,8 @@ class WeightTableTests {
     @Test
     void weightsAddingUpToMoreThanAnIntCanHoldAreAClearError() {
         WeightTable huge = WeightTable.from("huge", List.of(
-                WeightTableEntry.from(1_500_000_000, new EvaluatableString("a")),
-                WeightTableEntry.from(1_500_000_000, new EvaluatableString("b"))));
+                WeightRows.from(1_500_000_000, new EvaluatableString("a")),
+                WeightRows.from(1_500_000_000, new EvaluatableString("b"))));
 
         assertThatThrownBy(() -> huge.roll(RollContext.of(random, Parameters.from())))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("add up to more than");
@@ -53,16 +54,16 @@ class WeightTableTests {
     @Test
     void rollingAMissingTableFails() {
         TableEvaluation context = TableEvaluation.fromTables(RollContext.of(random, Parameters.from()), List.of(WeightTable.from("weapon", Set.of(
-                        WeightTableEntry.from(1, new EvaluatableString("sword"), Attributes.empty()),
-                        WeightTableEntry.from(1, new EvaluatableString("$[color] staff"), Attributes.empty())))));
+                        WeightRows.from(1, new EvaluatableString("sword"), Attributes.empty()),
+                        WeightRows.from(1, new EvaluatableString("$[color] staff"), Attributes.empty())))));
 
         assertThatThrownBy(() -> context.roll("none")).isInstanceOf(MissingTableException.class);
     }
 
     @Test
     void subTablesCannotBeRolledFromOutside() {
-        WeightTable color = WeightTable.from("color", Set.of(WeightTableEntry.from(1, new EvaluatableString("red"))));
-        TableEvaluation context = TableEvaluation.fromTables(RollContext.of(random, Parameters.from()), List.of(WeightTable.from("weapon", Set.of(WeightTableEntry.from(1, new EvaluatableString("$[color] staff"))),
+        WeightTable color = WeightTable.from("color", Set.of(WeightRows.from(1, new EvaluatableString("red"))));
+        TableEvaluation context = TableEvaluation.fromTables(RollContext.of(random, Parameters.from()), List.of(WeightTable.from("weapon", Set.of(WeightRows.from(1, new EvaluatableString("$[color] staff"))),
                         List.of(color))));
 
         assertThatThrownBy(() -> context.roll("color")).isInstanceOf(MissingTableException.class);
@@ -71,15 +72,15 @@ class WeightTableTests {
     @Test
     void aSubTableGoesBeforeATableOfTheSameName() {
         WeightTable swordColor = WeightTable.from("color", Set.of(
-                WeightTableEntry.from(1, new EvaluatableString("black steel $[decoration]")),
-                WeightTableEntry.from(1, new EvaluatableString("grey steel $[decoration]"))));
+                WeightRows.from(1, new EvaluatableString("black steel $[decoration]")),
+                WeightRows.from(1, new EvaluatableString("grey steel $[decoration]"))));
         WeightTable color = WeightTable.from("color", Set.of(
-                WeightTableEntry.from(1, new EvaluatableString("red")),
-                WeightTableEntry.from(1, new EvaluatableString("blue"))));
+                WeightRows.from(1, new EvaluatableString("red")),
+                WeightRows.from(1, new EvaluatableString("blue"))));
         WeightTable decoration = WeightTable.from("decoration", Set.of(
-                WeightTableEntry.from(1, new EvaluatableString("with gems")),
-                WeightTableEntry.from(1, new EvaluatableString("with runes"))));
-        TableEvaluation context = TableEvaluation.fromTables(RollContext.of(random, Parameters.from()), List.of(WeightTable.from("sword", Set.of(WeightTableEntry.from(1, new EvaluatableString("$[color] sword"))),
+                WeightRows.from(1, new EvaluatableString("with gems")),
+                WeightRows.from(1, new EvaluatableString("with runes"))));
+        TableEvaluation context = TableEvaluation.fromTables(RollContext.of(random, Parameters.from()), List.of(WeightTable.from("sword", Set.of(WeightRows.from(1, new EvaluatableString("$[color] sword"))),
                         List.of(swordColor)), color, decoration));
 
         assertThat(context.roll("sword").string()).contains("steel with ");
@@ -89,8 +90,8 @@ class WeightTableTests {
     @Test
     void aRowsExpressionRollsASubTable_aNumberAsANumber_withItsAttributes() {
         WeightTable bonus = WeightTable.from("bonus", Set.of(
-                WeightTableEntry.from(1, new EvaluatableString("2"), Attributes.from("why", "elf"))));
-        WeightTable move = WeightTable.from("move", Set.of(WeightTableEntry.from(1,
+                WeightRows.from(1, new EvaluatableString("2"), Attributes.from("why", "elf"))));
+        WeightTable move = WeightTable.from("move", Set.of(WeightRows.from(1,
                 new EvaluatableString("${7 + $[bonus]} m"), Attributes.from("kind", "walk"))), List.of(bonus));
 
         RollResult result = TableEvaluation.fromTables(RollContext.of(random, Parameters.from()), List.of(move))
@@ -103,13 +104,13 @@ class WeightTableTests {
 
     @Test
     void aRowsExpressionRollsAProjectTable_butNamesOnlyATable() {
-        WeightTable three = WeightTable.from("three", Set.of(WeightTableEntry.from(1, new EvaluatableString("3"))));
+        WeightTable three = WeightTable.from("three", Set.of(WeightRows.from(1, new EvaluatableString("3"))));
         WeightTable sum = WeightTable.from("sum", Set.of(
-                WeightTableEntry.from(1, new EvaluatableString("${$[three] * 2}"))));
+                WeightRows.from(1, new EvaluatableString("${$[three] * 2}"))));
         WeightTable withValue = WeightTable.from("with_value", Set.of(
-                WeightTableEntry.from(1, new EvaluatableString("${$[three value=1]}"))));
+                WeightRows.from(1, new EvaluatableString("${$[three value=1]}"))));
         WeightTable missing = WeightTable.from("missing", Set.of(
-                WeightTableEntry.from(1, new EvaluatableString("${1 + $[nothing]}"))));
+                WeightRows.from(1, new EvaluatableString("${1 + $[nothing]}"))));
         TableEvaluation context = TableEvaluation.fromTables(RollContext.of(random, Parameters.from()),
                 List.of(three, sum, withValue, missing));
 
@@ -121,7 +122,7 @@ class WeightTableTests {
     @Test
     void aTableThatRollsItselfInItsExpressionEndsAtTheDepthLimit() {
         WeightTable loop = WeightTable.from("loop", Set.of(
-                WeightTableEntry.from(1, new EvaluatableString("${1 + $[loop]}"))));
+                WeightRows.from(1, new EvaluatableString("${1 + $[loop]}"))));
 
         assertThatThrownBy(() -> TableEvaluation.fromTables(RollContext.of(random, Parameters.from()), List.of(loop))
                 .roll("loop")).isInstanceOf(TableDepthException.class);
@@ -136,7 +137,7 @@ class WeightTableTests {
     void aTableThatRollsItselfInsideNestedParenthesesEndsInATableError(int parentheses) throws InterruptedException {
         String expression = "(".repeat(parentheses) + "1 + $[loop]" + ")".repeat(parentheses);
         WeightTable loop = WeightTable.from("loop", Set.of(
-                WeightTableEntry.from(1, new EvaluatableString("${" + expression + "}"))));
+                WeightRows.from(1, new EvaluatableString("${" + expression + "}"))));
         TableEvaluation tables = TableEvaluation.fromTables(RollContext.of(random, Parameters.from()), List.of(loop));
         Throwable[] thrown = new Throwable[1];
 
@@ -152,9 +153,9 @@ class WeightTableTests {
     @Test
     void attributesAreCollectedAlongTheTables() {
         WeightTable item = WeightTable.from("colored_item", Set.of(
-                WeightTableEntry.from(1, new EvaluatableString("$[shininess] red ball"), Attributes.from("color", "red"))));
+                WeightRows.from(1, new EvaluatableString("$[shininess] red ball"), Attributes.from("color", "red"))));
         WeightTable shininess = WeightTable.from("shininess", Set.of(
-                WeightTableEntry.from(1, new EvaluatableString("shiny"), Attributes.from("shininess", "shiny"))));
+                WeightRows.from(1, new EvaluatableString("shiny"), Attributes.from("shininess", "shiny"))));
 
         RollResult result = TableEvaluation.fromTables(RollContext.of(random, Parameters.from()), List.of(item, shininess))
                 .roll("colored_item");
@@ -167,11 +168,11 @@ class WeightTableTests {
     @Test
     void parametersChangeTheWeights() {
         WeightTable metal = WeightTable.from("metal", List.of(
-                WeightTableEntry.from(1, new EvaluatableString("mithril"), Attributes.empty(),
+                WeightRows.from(1, new EvaluatableString("mithril"), Attributes.empty(),
                         WeightMods.from(Map.of("race:orc", "=0", "race:human", "-1"))),
-                WeightTableEntry.from(100, new EvaluatableString("iron"), Attributes.empty(),
+                WeightRows.from(100, new EvaluatableString("iron"), Attributes.empty(),
                         WeightMods.from(Map.of("race:elf", "=0"))),
-                WeightTableEntry.from(0, new EvaluatableString("bronze"), Attributes.empty(),
+                WeightRows.from(0, new EvaluatableString("bronze"), Attributes.empty(),
                         WeightMods.from(Map.of("race:human", "+1")))));
 
         assertThat(TableEvaluation.fromTables(RollContext.of(random, Parameters.from("race:elf")), List.of(metal)).roll("metal").string())
@@ -183,16 +184,16 @@ class WeightTableTests {
     @Test
     void aTableSetsItsParametersBeforeItsRowIsPickedAndAddsItsAttributes() {
         WeightTable weapon = WeightTable.from("weapon", List.of(
-                WeightTableEntry.from(1, new EvaluatableString("$[metal] sword"), Attributes.from("kind", "sword"))),
+                WeightRows.from(1, new EvaluatableString("$[metal] sword"), Attributes.from("kind", "sword"))),
                 Set.of(), Parameters.parse(List.of("race:elf")), Attributes.from("type", "weapon"));
         WeightTable metal = WeightTable.from("metal", List.of(
-                WeightTableEntry.from(1_000_000, new EvaluatableString("iron"), Attributes.empty(),
+                WeightRows.from(1_000_000, new EvaluatableString("iron"), Attributes.empty(),
                         WeightMods.from(Map.of("race:elf", "=0"))),
-                WeightTableEntry.from(1, new EvaluatableString("mithril"), Attributes.from("type", "precious"))));
+                WeightRows.from(1, new EvaluatableString("mithril"), Attributes.from("type", "precious"))));
         WeightTable elvish = WeightTable.from("elvish", List.of(
-                WeightTableEntry.from(1_000_000, new EvaluatableString("plain"), Attributes.empty(),
+                WeightRows.from(1_000_000, new EvaluatableString("plain"), Attributes.empty(),
                         WeightMods.from(Map.of("race:elf", "=0"))),
-                WeightTableEntry.from(1, new EvaluatableString("elvish"))),
+                WeightRows.from(1, new EvaluatableString("elvish"))),
                 Set.of(), Parameters.parse(List.of("race:elf")), Attributes.empty());
 
         RollResult result = TableEvaluation.fromTables(RollContext.of(random, Parameters.empty()), List.of(weapon, metal)).roll("weapon");
@@ -206,7 +207,7 @@ class WeightTableTests {
 
     @Test
     void aTableWithoutPossibleRowsGivesAFailure() {
-        WeightTable metal = WeightTable.from("metal", Set.of(WeightTableEntry.from(0, new EvaluatableString("bronze"))));
+        WeightTable metal = WeightTable.from("metal", Set.of(WeightRows.from(0, new EvaluatableString("bronze"))));
 
         RollResult result = TableEvaluation.fromTables(RollContext.of(random, Parameters.from()), List.of(metal)).roll("metal");
 
@@ -277,7 +278,7 @@ class WeightTableTests {
 
     @Test
     void entriesReadTheRollsVariables() {
-        WeightTable strength = WeightTable.from("strength", Set.of(WeightTableEntry.from(null, 1,
+        WeightTable strength = WeightTable.from("strength", Set.of(WeightRows.from(1,
                 new EvaluatableString("STO $1, ${$STO > 10 ? 'stark' : 'svag'}"),
                 Attributes.from(Map.of("bonus", List.of("${$STO / 2}"))), WeightMods.empty(), Set.of(),
                 Expressions.from("$STO * 2"), Limits.empty())));
@@ -293,14 +294,14 @@ class WeightTableTests {
 
     @Test
     void subTablesAndLaterRollsShareTheVariablesOfOneRoll() {
-        WeightTable setter = WeightTable.from("setter", Set.of(WeightTableEntry.from(null, 1,
+        WeightTable setter = WeightTable.from("setter", Set.of(WeightRows.from(1,
                 new EvaluatableString("set"), Attributes.empty(), WeightMods.empty(), Set.of(),
                 Expressions.from("n=$n + 1"), Limits.empty())));
-        WeightTable reader = WeightTable.from("reader", Set.of(WeightTableEntry.from(1,
+        WeightTable reader = WeightTable.from("reader", Set.of(WeightRows.from(1,
                 new EvaluatableString("${$n}"))));
-        WeightTable outer = WeightTable.from("outer", Set.of(WeightTableEntry.from(1,
+        WeightTable outer = WeightTable.from("outer", Set.of(WeightRows.from(1,
                 new EvaluatableString("$[setter] $[reader] $[sub]"))), List.of(WeightTable.from("sub",
-                Set.of(WeightTableEntry.from(1, new EvaluatableString("${$n * 10}"))))));
+                Set.of(WeightRows.from(1, new EvaluatableString("${$n * 10}"))))));
         VariableContext variables = VariableContext.newInstance();
         variables.put("n", 1.0);
 
@@ -311,9 +312,9 @@ class WeightTableTests {
     @Test
     void weightConditionsReadTheRollsVariables() {
         WeightTable weapons = WeightTable.from("weapons", List.of(
-                WeightTableEntry.from(1, new EvaluatableString("dolk"), Attributes.empty(),
+                WeightRows.from(1, new EvaluatableString("dolk"), Attributes.empty(),
                         WeightMods.from(Map.of("${$sty < 1}", "X"))),
-                WeightTableEntry.from(1, new EvaluatableString("tvåhandssvärd"), Attributes.empty(),
+                WeightRows.from(1, new EvaluatableString("tvåhandssvärd"), Attributes.empty(),
                         WeightMods.from(Map.of("${$sty * 2 < 31}", "X")))));
 
         for (double sty : new double[]{5, 15}) {
@@ -334,7 +335,7 @@ class WeightTableTests {
 
     @Test
     void aWeightConditionWithoutItsVariableDoesNotApply() {
-        WeightTable only = WeightTable.from("only", Set.of(WeightTableEntry.from(1, new EvaluatableString("x"),
+        WeightTable only = WeightTable.from("only", Set.of(WeightRows.from(1, new EvaluatableString("x"),
                 Attributes.empty(), WeightMods.from(Map.of("${$sty < 7}", "X")))));
 
         assertThat(TableEvaluation.fromTables(RollContext.of(random, Parameters.empty()), List.of(only)).roll("only").string()).isEqualTo("x");
@@ -356,11 +357,11 @@ class WeightTableTests {
             }
         };
         WeightTable table = WeightTable.from("t", List.of(
-                WeightTableEntry.from(1, new EvaluatableString("a"), Attributes.empty(),
+                WeightRows.from(1, new EvaluatableString("a"), Attributes.empty(),
                         WeightMods.from(Map.of("${d(2) == 1}", "X"))),
-                WeightTableEntry.from(1, new EvaluatableString("b"), Attributes.empty(),
+                WeightRows.from(1, new EvaluatableString("b"), Attributes.empty(),
                         WeightMods.from(Map.of("${d(2) == 1}", "X"))),
-                WeightTableEntry.from(1, new EvaluatableString("c"))));
+                WeightRows.from(1, new EvaluatableString("c"))));
 
         TableEvaluation.fromTables(RollContext.of(counting, Parameters.empty()), List.of(table)).roll("t");
 
@@ -369,7 +370,7 @@ class WeightTableTests {
 
     @Test
     void aRollWithoutVariablesHasNone() {
-        WeightTable reader = WeightTable.from("reader", Set.of(WeightTableEntry.from(1,
+        WeightTable reader = WeightTable.from("reader", Set.of(WeightRows.from(1,
                 new EvaluatableString("${$n}"))));
 
         assertThatThrownBy(() -> TableEvaluation.fromTables(RollContext.of(random, Parameters.empty()), List.of(reader)).roll("reader"))
@@ -379,8 +380,8 @@ class WeightTableTests {
 
     @Test
     void onlyDollarBracketRollsATablePlainBracketsAreText() {
-        WeightTable twoMetals = WeightTable.from("two_metals", Set.of(WeightTableEntry.from(1, new EvaluatableString("$[metal] and [metal]"))));
-        WeightTable metal = WeightTable.from("metal", Set.of(WeightTableEntry.from(1, new EvaluatableString("gold"))));
+        WeightTable twoMetals = WeightTable.from("two_metals", Set.of(WeightRows.from(1, new EvaluatableString("$[metal] and [metal]"))));
+        WeightTable metal = WeightTable.from("metal", Set.of(WeightRows.from(1, new EvaluatableString("gold"))));
 
         assertThat(TableEvaluation.fromTables(RollContext.of(random, Parameters.empty()), List.of(twoMetals, metal)).roll("two_metals").string())
                 .isEqualTo("gold and [metal]");
@@ -388,11 +389,11 @@ class WeightTableTests {
 
     @Test
     void rolledRowsAddTheirParameters() {
-        WeightTable twoMetals = WeightTable.from("two_metals", Set.of(WeightTableEntry.from(1, new EvaluatableString("$[metal] and $[metal]"))));
+        WeightTable twoMetals = WeightTable.from("two_metals", Set.of(WeightRows.from(1, new EvaluatableString("$[metal] and $[metal]"))));
         WeightTable metal = WeightTable.from("metal", List.of(
-                WeightTableEntry.from(2_000_000_000, new EvaluatableString("gold"), Attributes.empty(),
+                WeightRows.from(2_000_000_000, new EvaluatableString("gold"), Attributes.empty(),
                         WeightMods.from(Map.of("metal:gold", "=0")), Parameters.parse(Set.of("metal:gold"))),
-                WeightTableEntry.from(1, new EvaluatableString("silver"), Attributes.empty(),
+                WeightRows.from(1, new EvaluatableString("silver"), Attributes.empty(),
                         WeightMods.from(Map.of("metal:silver", "=0")), Parameters.parse(Set.of(" metal:silver ")))));
 
         String result = TableEvaluation.fromTables(RollContext.of(random, Parameters.empty()), List.of(twoMetals, metal))
@@ -403,7 +404,7 @@ class WeightTableTests {
 
     @Test
     void expressionsFillInTheResultAndAttributes() {
-        WeightTable exp = WeightTable.from("exp", Set.of(WeightTableEntry.from(null, 1, new EvaluatableString("Durability: $1"),
+        WeightTable exp = WeightTable.from("exp", Set.of(WeightRows.from(1, new EvaluatableString("Durability: $1"),
                 Attributes.from(Map.of("a1", List.of("one $1 two $1", "three"))), WeightMods.empty(),
                 Set.of(), Expressions.from("d(100)+99"), Limits.empty())));
 
@@ -416,8 +417,8 @@ class WeightTableTests {
 
     @Test
     void resultsMayHoldDollarSigns() {
-        WeightTable outer = WeightTable.from("outer", Set.of(WeightTableEntry.from(1, new EvaluatableString("cost: $[price]"))));
-        WeightTable price = WeightTable.from("price", Set.of(WeightTableEntry.from(1, new EvaluatableString("$5"))));
+        WeightTable outer = WeightTable.from("outer", Set.of(WeightRows.from(1, new EvaluatableString("cost: $[price]"))));
+        WeightTable price = WeightTable.from("price", Set.of(WeightRows.from(1, new EvaluatableString("$5"))));
 
         assertThat(TableEvaluation.fromTables(RollContext.of(random, Parameters.empty()), List.of(outer, price)).roll("outer").string())
                 .isEqualTo("cost: $5");
@@ -425,7 +426,7 @@ class WeightTableTests {
 
     @Test
     void aTableRollingItselfForeverStops() {
-        WeightTable loop = WeightTable.from("loop", Set.of(WeightTableEntry.from(1, new EvaluatableString("again $[loop]"))));
+        WeightTable loop = WeightTable.from("loop", Set.of(WeightRows.from(1, new EvaluatableString("again $[loop]"))));
 
         assertThatThrownBy(() -> TableEvaluation.fromTables(RollContext.of(random, Parameters.empty()), List.of(loop)).roll("loop"))
                 .isInstanceOf(TableDepthException.class);
@@ -437,9 +438,9 @@ class WeightTableTests {
         List<Table> levels = new ArrayList<>();
         for (int i = 0; i < 30; i++) {
             levels.add(WeightTable.from("t" + i,
-                    Set.of(WeightTableEntry.from(1, new EvaluatableString("$[t" + (i + 1) + "]$[t" + (i + 1) + "]")))));
+                    Set.of(WeightRows.from(1, new EvaluatableString("$[t" + (i + 1) + "]$[t" + (i + 1) + "]")))));
         }
-        levels.add(WeightTable.from("t30", Set.of(WeightTableEntry.from(1, new EvaluatableString("x")))));
+        levels.add(WeightTable.from("t30", Set.of(WeightRows.from(1, new EvaluatableString("x")))));
         TableEvaluation evaluation = TableEvaluation.fromTables(RollContext.of(random, Parameters.empty()), levels);
 
         assertTimeoutPreemptively(Duration.ofSeconds(10), () ->
@@ -453,8 +454,8 @@ class WeightTableTests {
     void aResultThatGrowsTooLongStops() {
         String half = "x".repeat(RollBudget.MAX_RESULT_LENGTH / 2 + 1);
         WeightTable outer = WeightTable.from("outer",
-                Set.of(WeightTableEntry.from(1, new EvaluatableString(half + "$[inner]"))));
-        WeightTable inner = WeightTable.from("inner", Set.of(WeightTableEntry.from(1, new EvaluatableString(half))));
+                Set.of(WeightRows.from(1, new EvaluatableString(half + "$[inner]"))));
+        WeightTable inner = WeightTable.from("inner", Set.of(WeightRows.from(1, new EvaluatableString(half))));
 
         assertThatThrownBy(() -> TableEvaluation.fromTables(RollContext.of(random, Parameters.empty()),
                 List.of(outer, inner)).roll("outer"))
@@ -466,8 +467,8 @@ class WeightTableTests {
     void aResultIsNeverBuiltLongerThanTheLimit_theLengthIsCheckedWhileItIsPutTogether() {
         String almost = "x".repeat(RollBudget.MAX_RESULT_LENGTH - 10);
         WeightTable outer = WeightTable.from("outer",
-                Set.of(WeightTableEntry.from(1, new EvaluatableString("$[inner]$[inner]"))));
-        WeightTable inner = WeightTable.from("inner", Set.of(WeightTableEntry.from(1, new EvaluatableString(almost))));
+                Set.of(WeightRows.from(1, new EvaluatableString("$[inner]$[inner]"))));
+        WeightTable inner = WeightTable.from("inner", Set.of(WeightRows.from(1, new EvaluatableString(almost))));
 
         assertThatThrownBy(() -> TableEvaluation.fromTables(RollContext.of(random, Parameters.empty()),
                 List.of(outer, inner)).roll("outer"))
@@ -480,10 +481,10 @@ class WeightTableTests {
     void manyLongResultsStopAtWhatTheRequestMayMake() {
         String almost = "x".repeat(RollBudget.MAX_RESULT_LENGTH - 1);
         WeightTable outer = WeightTable.from("outer",
-                Set.of(WeightTableEntry.from(1, new EvaluatableString("$[big]".repeat(1000)))));
+                Set.of(WeightRows.from(1, new EvaluatableString("$[big]".repeat(1000)))));
         // two rows, so that each roll on it draws a random number, which counts the rolls
-        WeightTable big = WeightTable.from("big", Set.of(WeightTableEntry.from(1, new EvaluatableString(almost)),
-                WeightTableEntry.from(1, new EvaluatableString(almost.replace('x', 'y')))));
+        WeightTable big = WeightTable.from("big", Set.of(WeightRows.from(1, new EvaluatableString(almost)),
+                WeightRows.from(1, new EvaluatableString(almost.replace('x', 'y')))));
         int[] rolls = {0};
         Evaluator counting = new BasicEvaluator() {
             @Override
@@ -505,8 +506,8 @@ class WeightTableTests {
     void attributeValuesCountAgainstWhatTheRequestMayMake() {
         String large = "a".repeat(RollBudget.MAX_RESULT_LENGTH);
         WeightTable outer = WeightTable.from("outer",
-                Set.of(WeightTableEntry.from(1, new EvaluatableString("$[tagged]".repeat(1000)))));
-        WeightTable tagged = WeightTable.from("tagged", Set.of(WeightTableEntry.from(1,
+                Set.of(WeightRows.from(1, new EvaluatableString("$[tagged]".repeat(1000)))));
+        WeightTable tagged = WeightTable.from("tagged", Set.of(WeightRows.from(1,
                 new EvaluatableString(""), Attributes.from("note", large))));
 
         assertThatThrownBy(() -> TableEvaluation.fromTables(RollContext.of(random, Parameters.empty()),
@@ -518,7 +519,7 @@ class WeightTableTests {
     @Test
     void theRollsOfOneRequestShareWhatItMayMake() {
         String longText = "x".repeat(RollBudget.MAX_RESULT_LENGTH / 2);
-        WeightTable table = WeightTable.from("t", Set.of(WeightTableEntry.from(1, new EvaluatableString(longText))));
+        WeightTable table = WeightTable.from("t", Set.of(WeightRows.from(1, new EvaluatableString(longText))));
         RollBudget.Output output = new RollBudget.Output();
         int fits = (int) (RollBudget.MAX_OUTPUT / (longText.length() + 1));
 
@@ -533,7 +534,7 @@ class WeightTableTests {
 
     @Test
     void aRequestThatRollsTooLongStops() {
-        WeightTable table = WeightTable.from("t", Set.of(WeightTableEntry.from(1, new EvaluatableString("x"))));
+        WeightTable table = WeightTable.from("t", Set.of(WeightRows.from(1, new EvaluatableString("x"))));
         RollBudget.Output output = new RollBudget.Output(java.time.Duration.ZERO);
 
         assertThatThrownBy(() -> TableEvaluation.fromTables(RollContext.of(random, Parameters.empty(),
@@ -568,7 +569,7 @@ class WeightTableTests {
     void theConditionsOfManyRowsStopAtTheTimeLimit_whileTheyAreRead() {
         List<WeightTableEntry> rows = new ArrayList<>();
         for (int i = 0; i < 1000; i++) {
-            rows.add(WeightTableEntry.from(1, new EvaluatableString("row " + i), Attributes.empty(),
+            rows.add(WeightRows.from(1, new EvaluatableString("row " + i), Attributes.empty(),
                     WeightMods.from(Map.of("${d(6) > 0}", "*2"))));
         }
         CountingEvaluator counting = new CountingEvaluator();
@@ -582,7 +583,7 @@ class WeightTableTests {
 
     @Test
     void theExpressionsOfARowStopAtTheTimeLimit_whileTheyAreWorkedOut() {
-        WeightTableEntry row = WeightTableEntry.from(null, 1, new EvaluatableString("$1"), Attributes.empty(),
+        WeightTableEntry row = WeightRows.from(1, new EvaluatableString("$1"), Attributes.empty(),
                 WeightMods.empty(), Set.of(), Expressions.from(Collections.nCopies(1000, "d(6)")),
                 Limits.empty());
         CountingEvaluator counting = new CountingEvaluator();
@@ -595,7 +596,7 @@ class WeightTableTests {
 
     @Test
     void eachRollHasABudgetOfItsOwn() {
-        WeightTable small = WeightTable.from("small", Set.of(WeightTableEntry.from(1, new EvaluatableString("ok"))));
+        WeightTable small = WeightTable.from("small", Set.of(WeightRows.from(1, new EvaluatableString("ok"))));
         for (int i = 0; i < RollBudget.MAX_TABLE_ROLLS + 5; i++) {
             assertThat(TableEvaluation.fromTables(RollContext.of(random, Parameters.empty()), List.of(small))
                     .roll("small").string()).isEqualTo("ok");

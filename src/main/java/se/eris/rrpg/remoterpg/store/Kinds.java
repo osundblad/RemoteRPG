@@ -1,7 +1,6 @@
 package se.eris.rrpg.remoterpg.store;
 
 import se.eris.rrpg.remoterpg.domain.CampaignGear;
-import se.eris.rrpg.remoterpg.domain.CampaignRulesConverter;
 import se.eris.rrpg.remoterpg.domain.CampaignSkill;
 import se.eris.rrpg.remoterpg.domain.CampaignStat;
 import se.eris.rrpg.remoterpg.domain.CampaignState;
@@ -9,18 +8,14 @@ import se.eris.rrpg.remoterpg.domain.CharacterSheet;
 import se.eris.rrpg.remoterpg.domain.FogState;
 import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.GameSession;
-import se.eris.rrpg.remoterpg.domain.GearEffectsConverter;
 import se.eris.rrpg.remoterpg.domain.HitLocation;
 import se.eris.rrpg.remoterpg.domain.HitLocationTable;
-import se.eris.rrpg.remoterpg.domain.LightConverter;
 import se.eris.rrpg.remoterpg.domain.MapFloor;
 import se.eris.rrpg.remoterpg.domain.MapObject;
 import se.eris.rrpg.remoterpg.domain.Note;
 import se.eris.rrpg.remoterpg.domain.Participant;
 import se.eris.rrpg.remoterpg.domain.PlacementArea;
 import se.eris.rrpg.remoterpg.domain.Role;
-import se.eris.rrpg.remoterpg.domain.SheetDataConverter;
-import se.eris.rrpg.remoterpg.domain.SheetLayoutConverter;
 import se.eris.rrpg.remoterpg.domain.Stroke;
 import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.domain.TokenState;
@@ -29,7 +24,6 @@ import se.eris.rrpg.remoterpg.domain.TokenWeapon;
 import se.eris.rrpg.remoterpg.domain.TokenWound;
 import se.eris.rrpg.remoterpg.domain.Wall;
 import se.eris.rrpg.remoterpg.domain.WallKind;
-import se.eris.rrpg.remoterpg.domain.WeaponStatsConverter;
 import se.eris.rrpg.remoterpg.dto.HitLocationDto.Box;
 import se.eris.rrpg.remoterpg.store.Kind.Policy;
 import se.eris.rrpg.remoterpg.store.Rows.CampaignGearRow;
@@ -60,7 +54,6 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
-import java.util.function.ToDoubleFunction;
 import java.util.stream.IntStream;
 
 /**
@@ -73,19 +66,12 @@ public final class Kinds {
     private Kinds() {
     }
 
-    private static final CampaignRulesConverter RULES = new CampaignRulesConverter();
-    private static final SheetLayoutConverter LAYOUT = new SheetLayoutConverter();
-    private static final SheetDataConverter SHEET_DATA = new SheetDataConverter();
-    private static final GearEffectsConverter EFFECTS = new GearEffectsConverter();
-    private static final WeaponStatsConverter WEAPON = new WeaponStatsConverter();
-    private static final LightConverter LIGHT = new LightConverter();
-
     public static final Kind<GameSession> GAME_SESSION = new Kind<>("campaign", GameSession.class,
             RowTable.of("game_session", GameSessionRow.class, "id"), List.of(), Policy.IMMEDIATE, "id", "id",
             GameSession::getId, GameSession::getId, GameSession::getId,
             s -> Stored.of(new GameSessionRow(s.getId(), s.getName(), s.getJoinCode(),
-                    RULES.convertToDatabaseColumn(s.getRules()), LAYOUT.convertToDatabaseColumn(s.getSheetLayout()),
-                    LAYOUT.convertToDatabaseColumn(s.getSheetPanelLayout()), micros(s.getCreatedAt()),
+                    JsonColumn.RULES.write(s.getRules()), JsonColumn.LAYOUT.write(s.getSheetLayout()),
+                    JsonColumn.LAYOUT.write(s.getSheetPanelLayout()), micros(s.getCreatedAt()),
                     s.getOwnerUserId())),
             stored -> {
                 GameSessionRow row = (GameSessionRow) stored.row();
@@ -93,9 +79,9 @@ public final class Kinds {
                 s.setId(row.id());
                 s.setName(row.name());
                 s.setJoinCode(row.joinCode());
-                s.setRules(RULES.convertToEntityAttribute(row.rules()));
-                s.setSheetLayout(LAYOUT.convertToEntityAttribute(row.sheetLayout()));
-                s.setSheetPanelLayout(LAYOUT.convertToEntityAttribute(row.sheetPanelLayout()));
+                s.setRules(JsonColumn.RULES.read(row.rules()));
+                s.setSheetLayout(JsonColumn.LAYOUT.read(row.sheetLayout()));
+                s.setSheetPanelLayout(JsonColumn.LAYOUT.read(row.sheetPanelLayout()));
                 s.setCreatedAt(row.createdAt());
                 s.setOwnerUserId(row.ownerUserId());
                 return s;
@@ -132,13 +118,14 @@ public final class Kinds {
                         m.getGridColor(), m.getBackgroundColor(), m.isFogEnabled(), m.isAutoRecalculateFog(),
                         m.getDefaultVisionRadius(), m.isTurnsEnabled(), m.getTurn(), m.isStatesEnabled(),
                         m.isStateTurnsGmOnly(), m.isRevealed(), m.getSortOrder(),
-                        pc == null ? null : pc.x(), pc == null ? null : pc.y(),
-                        pc == null ? null : pc.width(), pc == null ? null : pc.height(),
-                        npc == null ? null : npc.x(), npc == null ? null : npc.y(),
-                        npc == null ? null : npc.width(), npc == null ? null : npc.height(),
-                        object == null ? null : object.x(), object == null ? null : object.y(),
-                        object == null ? null : object.width(), object == null ? null : object.height(),
-                        m.isDark(), m.getAmbientLight(), m.getAmbientSight(), m.isBakedLighting(), micros(m.getCreatedAt())));
+                        part(pc, PlacementArea::x), part(pc, PlacementArea::y),
+                        part(pc, PlacementArea::width), part(pc, PlacementArea::height),
+                        part(npc, PlacementArea::x), part(npc, PlacementArea::y),
+                        part(npc, PlacementArea::width), part(npc, PlacementArea::height),
+                        part(object, PlacementArea::x), part(object, PlacementArea::y),
+                        part(object, PlacementArea::width), part(object, PlacementArea::height),
+                        m.isDark(), m.getAmbientLight(), m.getAmbientSight(), m.isBakedLighting(),
+                        micros(m.getCreatedAt())));
             },
             stored -> {
                 GameMapRow row = (GameMapRow) stored.row();
@@ -167,10 +154,12 @@ public final class Kinds {
                 m.setStateTurnsGmOnly(row.stateTurnsGmOnly());
                 m.setRevealed(row.revealed());
                 m.setSortOrder(row.sortOrder());
-                m.setPcArea(area(row.pcAreaX(), row.pcAreaY(), row.pcAreaWidth(), row.pcAreaHeight()));
-                m.setNpcArea(area(row.npcAreaX(), row.npcAreaY(), row.npcAreaWidth(), row.npcAreaHeight()));
-                m.setObjectArea(area(row.objectAreaX(), row.objectAreaY(), row.objectAreaWidth(),
-                        row.objectAreaHeight()));
+                m.setPcArea(whole(row.pcAreaX(), row.pcAreaY(), row.pcAreaWidth(), row.pcAreaHeight(),
+                        PlacementArea::new));
+                m.setNpcArea(whole(row.npcAreaX(), row.npcAreaY(), row.npcAreaWidth(), row.npcAreaHeight(),
+                        PlacementArea::new));
+                m.setObjectArea(whole(row.objectAreaX(), row.objectAreaY(), row.objectAreaWidth(),
+                        row.objectAreaHeight(), PlacementArea::new));
                 m.setDark(row.dark());
                 m.setAmbientLight(row.ambientLight());
                 m.setAmbientSight(row.ambientSight());
@@ -233,17 +222,17 @@ public final class Kinds {
             RowTable.of("campaign_gear", CampaignGearRow.class, "id"), List.of(), Policy.IMMEDIATE, "session_id",
             "session_id", CampaignGear::getId, CampaignGear::getSessionId, CampaignGear::getSessionId,
             g -> Stored.of(new CampaignGearRow(g.getId(), g.getSessionId(), g.getName(),
-                    EFFECTS.convertToDatabaseColumn(g.getEffects()), g.getSortOrder(),
-                    WEAPON.convertToDatabaseColumn(g.getWeapon()))),
+                    JsonColumn.GEAR_EFFECTS.write(g.getEffects()), g.getSortOrder(),
+                    JsonColumn.WEAPON.write(g.getWeapon()))),
             stored -> {
                 CampaignGearRow row = (CampaignGearRow) stored.row();
                 CampaignGear g = new CampaignGear();
                 g.setId(row.id());
                 g.setSessionId(row.sessionId());
                 g.setName(row.name());
-                g.setEffects(EFFECTS.convertToEntityAttribute(row.effects()));
+                g.setEffects(JsonColumn.GEAR_EFFECTS.read(row.effects()));
                 g.setSortOrder(row.sortOrder());
-                g.setWeapon(WEAPON.convertToEntityAttribute(row.weaponStats()));
+                g.setWeapon(JsonColumn.WEAPON.read(row.weaponStats()));
                 return g;
             });
 
@@ -252,10 +241,10 @@ public final class Kinds {
             Policy.IMMEDIATE, "session_id", "session_id", HitLocationTable::getId, HitLocationTable::getSessionId,
             HitLocationTable::getSessionId,
             t -> Stored.of(new HitLocationTableRow(t.getId(), t.getSessionId(), t.getName(), t.getDie(),
-                    t.getSortOrder(), boxValue(t.getTotalBox(), Box::x), boxValue(t.getTotalBox(), Box::y),
-                    boxValue(t.getTotalBox(), Box::w), boxValue(t.getTotalBox(), Box::h),
-                    boxValue(t.getRollBox(), Box::x), boxValue(t.getRollBox(), Box::y),
-                    boxValue(t.getRollBox(), Box::w), boxValue(t.getRollBox(), Box::h))),
+                    t.getSortOrder(), part(t.getTotalBox(), Box::x), part(t.getTotalBox(), Box::y),
+                    part(t.getTotalBox(), Box::w), part(t.getTotalBox(), Box::h),
+                    part(t.getRollBox(), Box::x), part(t.getRollBox(), Box::y),
+                    part(t.getRollBox(), Box::w), part(t.getRollBox(), Box::h))),
             stored -> {
                 HitLocationTableRow row = (HitLocationTableRow) stored.row();
                 HitLocationTable t = new HitLocationTable();
@@ -264,8 +253,8 @@ public final class Kinds {
                 t.setName(row.name());
                 t.setDie(row.die());
                 t.setSortOrder(row.sortOrder());
-                t.setTotalBox(box(row.totalBoxX(), row.totalBoxY(), row.totalBoxW(), row.totalBoxH()));
-                t.setRollBox(box(row.rollBoxX(), row.rollBoxY(), row.rollBoxW(), row.rollBoxH()));
+                t.setTotalBox(whole(row.totalBoxX(), row.totalBoxY(), row.totalBoxW(), row.totalBoxH(), Box::new));
+                t.setRollBox(whole(row.rollBoxX(), row.rollBoxY(), row.rollBoxW(), row.rollBoxH(), Box::new));
                 return t;
             });
 
@@ -273,8 +262,8 @@ public final class Kinds {
             RowTable.of("hit_location", HitLocationRow.class, "id"), List.of(), Policy.IMMEDIATE, "session_id",
             "session_id", HitLocation::getId, HitLocation::getSessionId, HitLocation::getSessionId,
             l -> Stored.of(new HitLocationRow(l.getId(), l.getSessionId(), l.getTableId(), l.getNumber(), l.getName(),
-                    l.getRollFrom(), l.getRollTo(), l.getSortOrder(), boxValue(l.getBox(), Box::x),
-                    boxValue(l.getBox(), Box::y), boxValue(l.getBox(), Box::w), boxValue(l.getBox(), Box::h))),
+                    l.getRollFrom(), l.getRollTo(), l.getSortOrder(), part(l.getBox(), Box::x),
+                    part(l.getBox(), Box::y), part(l.getBox(), Box::w), part(l.getBox(), Box::h))),
             stored -> {
                 HitLocationRow row = (HitLocationRow) stored.row();
                 HitLocation l = new HitLocation();
@@ -286,7 +275,7 @@ public final class Kinds {
                 l.setRollFrom(row.rollFrom());
                 l.setRollTo(row.rollTo());
                 l.setSortOrder(row.sortOrder());
-                l.setBox(box(row.boxX(), row.boxY(), row.boxW(), row.boxH()));
+                l.setBox(whole(row.boxX(), row.boxY(), row.boxW(), row.boxH(), Box::new));
                 return l;
             });
 
@@ -298,7 +287,7 @@ public final class Kinds {
             CharacterSheet::getSessionId,
             s -> new Stored(new CharacterSheetRow(s.getCharacterId(), s.getSessionId(), s.getTotalHpMax(),
                     s.getTotalHpCurrent(), s.getTotalAp(), s.getHitLocationTableId(), s.getSource(),
-                    SHEET_DATA.convertToDatabaseColumn(s.getData())),
+                    JsonColumn.SHEET_DATA.write(s.getData())),
                     List.of(map(s.getStats(), v -> new CharacterStatRow(s.getCharacterId(), v.getStatId(),
                                     v.getValue(), v.getModifier())),
                             map(s.getLocations(), l -> new CharacterLocationHpRow(s.getCharacterId(),
@@ -311,7 +300,7 @@ public final class Kinds {
                 s.setTotalAp(row.totalAp());
                 s.setHitLocationTableId(row.hitLocationTableId());
                 s.setSource(row.source());
-                s.setData(SHEET_DATA.convertToEntityAttribute(row.data()));
+                s.setData(JsonColumn.SHEET_DATA.read(row.data()));
                 s.setStats(new ArrayList<>(map(stored.<CharacterStatRow>children(0),
                         v -> new CharacterSheet.StatValue(v.statId(), v.value(), v.modifier()))));
                 s.setLocations(new ArrayList<>(map(stored.<CharacterLocationHpRow>children(1),
@@ -328,13 +317,13 @@ public final class Kinds {
             t -> new Stored(new TokenRow(t.getId(), t.getCharacterId(), t.getSessionId(), t.getMapId(),
                     name(t.getType()), t.getLabel(), t.getX(), t.getY(), t.getRotation(), t.getColor(),
                     t.getOwnerParticipantId(), t.getImageId(), t.getVisionRadius(), t.getDarkSight(),
-                    LIGHT.convertToDatabaseColumn(t.getLight()), t.isRevealed(), t.isActed(), micros(t.getCreatedAt())),
+                    JsonColumn.LIGHT.write(t.getLight()), t.isRevealed(), t.isActed(), micros(t.getCreatedAt())),
                     List.of(indexed(t.getStates(), (s, i) -> new TokenStateRow(t.getId(), s.getStateId(),
                                     s.getTurnsLeft(), i)),
                             indexed(t.getWounds(), (w, i) -> new TokenWoundRow(t.getId(), i, w.getName(),
                                     w.getCurrentHp(), w.getMaxHp())),
                             indexed(t.getWeapons(), (w, i) -> new TokenWeaponRow(t.getId(), i, w.getName(),
-                                    WEAPON.convertToDatabaseColumn(w.getStats()))))),
+                                    JsonColumn.WEAPON.write(w.getStats()))))),
             stored -> {
                 TokenRow row = (TokenRow) stored.row();
                 Token t = new Token();
@@ -352,7 +341,7 @@ public final class Kinds {
                 t.setImageId(row.imageId());
                 t.setVisionRadius(row.visionRadius());
                 t.setDarkSight(row.darkSight());
-                t.setLight(LIGHT.convertToEntityAttribute(row.light()));
+                t.setLight(JsonColumn.LIGHT.read(row.light()));
                 t.setRevealed(row.revealed());
                 t.setActed(row.acted());
                 t.setCreatedAt(row.createdAt());
@@ -362,7 +351,7 @@ public final class Kinds {
                         w -> new TokenWound(w.name(), w.currentHp(), w.maxHp()))));
                 t.setWeapons(new ArrayList<>(map(sorted(stored.<TokenWeaponRow>children(2),
                         TokenWeaponRow::sortOrder), w -> new TokenWeapon(w.name(),
-                        WEAPON.convertToEntityAttribute(w.stats())))));
+                        JsonColumn.WEAPON.read(w.stats())))));
                 return t;
             });
 
@@ -398,7 +387,8 @@ public final class Kinds {
                     o.getDescription(), o.getImageId(), o.getOverheadImageId(), o.getColor(), o.getX(), o.getY(),
                     o.getWidth(), o.getHeight(), o.getRotation(), o.isPlayersCanMove(), o.isLocked(),
                     o.isRevealed(), o.isBlocksVision(), o.getVisionLimit(),
-                    LIGHT.convertToDatabaseColumn(o.getLight()), o.getOpacity(), o.isRound(), o.getStackOrder(), micros(o.getCreatedAt()))),
+                    JsonColumn.LIGHT.write(o.getLight()), o.getOpacity(), o.isRound(), o.getStackOrder(),
+                    micros(o.getCreatedAt()))),
             stored -> {
                 MapObjectRow row = (MapObjectRow) stored.row();
                 MapObject o = new MapObject();
@@ -420,7 +410,7 @@ public final class Kinds {
                 o.setRevealed(row.revealed());
                 o.setBlocksVision(row.blocksVision());
                 o.setVisionLimit(row.visionLimit());
-                o.setLight(LIGHT.convertToEntityAttribute(row.light()));
+                o.setLight(JsonColumn.LIGHT.read(row.light()));
                 o.setOpacity(row.opacity());
                 o.setRound(row.round());
                 o.setStackOrder(row.stackOrder());
@@ -539,20 +529,22 @@ public final class Kinds {
         return value == null ? null : value.name();
     }
 
-    /** The area of its four columns; null when they are null (the map uses the default area). */
-    private static PlacementArea area(Integer x, Integer y, Integer width, Integer height) {
-        return x == null || y == null || width == null || height == null ? null
-                : new PlacementArea(x, y, width, height);
+    /**
+     * A part of a thing kept in columns of its own (an area's x, a box's width), as its column holds it: null when
+     * there is no such thing (the map uses the default area, the box is not placed in the figure).
+     */
+    private static <T, V> V part(T whole, Function<T, V> part) {
+        return whole == null ? null : part.apply(whole);
     }
 
-    /** The box of its four columns; null when they are null (it is not placed in the figure). */
-    private static Box box(Double x, Double y, Double w, Double h) {
-        return x == null || y == null || w == null || h == null ? null : new Box(x, y, w, h);
+    /** The four values a thing is kept as in its columns (an area's or a box's x, y, width and height). */
+    private interface Four<V, T> {
+        T of(V x, V y, V width, V height);
     }
 
-    /** One of a box's values, as its column holds it: null for no box. */
-    private static Double boxValue(Box box, ToDoubleFunction<Box> value) {
-        return box == null ? null : value.applyAsDouble(box);
+    /** The thing of its four columns; null when any of them is null, as {@link #part} writes no thing. */
+    private static <V, T> T whole(V x, V y, V width, V height, Four<V, T> thing) {
+        return x == null || y == null || width == null || height == null ? null : thing.of(x, y, width, height);
     }
 
     private static byte[] copy(byte[] bytes) {

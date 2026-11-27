@@ -10,10 +10,9 @@ import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.Participant;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.TokenType;
-import se.eris.rrpg.remoterpg.dto.AddTokenCommand;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
+import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
-import se.eris.rrpg.remoterpg.dto.MoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.ParticipantDto;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
@@ -91,7 +90,7 @@ class RejoinTests {
     void aReturningPlayerIsTheSameParticipantAndKeepsTheirPcs() {
         SessionInfo alice = join("Alice", null);
         UUID pc = tokenCommands.addToken(gm, sessionId, mapId,
-                new AddTokenCommand(TokenType.PC, "Aria", null, 10, 10, "#ff0000", alice.participantId(), null)).token().id();
+                Dtos.addToken(TokenType.PC, "Aria", null, 10, 10, "#ff0000", alice.participantId(), null)).token().id();
 
         SessionInfo again = join("Alice", alice.rejoinKey());
 
@@ -100,7 +99,7 @@ class RejoinTests {
         assertThat(again.rejoinKey()).isEqualTo(alice.rejoinKey());
         assertThat(snapshots.snapshot(gm, sessionId).participants()).hasSize(2); // GM and Alice, no duplicate
         var principal = new ParticipantPrincipal(again.participantId(), sessionId, Role.PLAYER);
-        tokenCommands.moveToken(principal, sessionId, mapId, new MoveTokenCommand(pc, 20, 20, true)); // still hers
+        tokenCommands.moveToken(principal, sessionId, mapId, Dtos.moveToken(pc, 20, 20, true)); // still hers
     }
 
     @Test

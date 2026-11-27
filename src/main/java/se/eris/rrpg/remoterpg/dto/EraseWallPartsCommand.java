@@ -9,10 +9,6 @@ import java.util.UUID;
  */
 public record EraseWallPartsCommand(List<Part> parts, UUID undoId) {
 
-    public EraseWallPartsCommand(List<Part> parts) {
-        this(parts, null);
-    }
-
     /** What goes of one wall. */
     public record Part(UUID wallId, List<Span> spans) {
     }

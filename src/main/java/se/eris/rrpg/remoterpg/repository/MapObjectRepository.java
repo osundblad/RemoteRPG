@@ -27,6 +27,6 @@ public class MapObjectRepository extends MapPlayRepository<MapObject> {
 
     /** The highest stack order on the map; 0 with no objects. */
     public int maxStackOrder(UUID mapId) {
-        return onMap(mapId, STACKED).stream().mapToInt(MapObject::getStackOrder).max().orElse(0);
+        return allOnMap(mapId).stream().mapToInt(MapObject::getStackOrder).max().orElse(0);
     }
 }

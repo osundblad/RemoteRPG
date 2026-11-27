@@ -8,7 +8,4 @@ import java.util.UUID;
  * together.
  */
 public record RemoveObjectCommand(UUID objectId, UUID undoId) {
-    public RemoveObjectCommand(UUID objectId) {
-        this(objectId, null);
-    }
 }

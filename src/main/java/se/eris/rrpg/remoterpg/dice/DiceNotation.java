@@ -26,9 +26,9 @@ public final class DiceNotation {
     static final int MAX_SIDES = 1000;
     static final int MAX_NUMBER = 100_000;
 
-    private static final Pattern DICE = Pattern.compile("\\G(\\d*)[dDtT](\\d+)(?![\\p{L}\\d])");
-    private static final Pattern NUMBER = Pattern.compile("\\G\\d+(?![\\p{L}\\d])");
-    private static final Pattern LABEL = Pattern.compile("\\G\\p{L}[\\p{L}\\p{N}_]*:?");
+    private static final Pattern DICE = Pattern.compile("(\\d*)[dDtT](\\d+)(?![\\p{L}\\d])");
+    private static final Pattern NUMBER = Pattern.compile("\\d+(?![\\p{L}\\d])");
+    private static final Pattern LABEL = Pattern.compile("\\p{L}[\\p{L}\\p{N}_]*:?");
 
     /**
      * Dice ({@code sides > 0}: {@code count} dice of that many sides) or a plain {@code number}, added ({@code sign}
@@ -101,8 +101,8 @@ public final class DiceNotation {
                 pos++;
                 continue;
             }
-            Matcher match = DICE.matcher(text);
-            if (match.find(pos) && match.start() == pos) {
+            Matcher match = at(DICE, text, pos);
+            if (match != null) {
                 int count = match.group(1).isEmpty() ? 1 : number(match.group(1));
                 int sides = number(match.group(2));
                 if (count < 1) {
@@ -120,15 +120,15 @@ public final class DiceNotation {
                 pos = match.end();
                 continue;
             }
-            match = NUMBER.matcher(text);
-            if (match.find(pos) && match.start() == pos) {
+            match = at(NUMBER, text, pos);
+            if (match != null) {
                 rolls.add(sign, 0, 0, number(match.group()));
                 sign = 0;
                 pos = match.end();
                 continue;
             }
-            match = LABEL.matcher(text);
-            if (match.find(pos) && match.start() == pos) {
+            match = at(LABEL, text, pos);
+            if (match != null) {
                 if (sign != 0) {
                     throw new IllegalArgumentException("A sign must come before dice or a number, not '%s'"
                             .formatted(match.group()));
@@ -239,5 +239,11 @@ public final class DiceNotation {
             throw new IllegalArgumentException("Numbers must be at most %d".formatted(MAX_NUMBER));
         }
         return Integer.parseInt(digits);
+    }
+
+    /** The pattern's match that starts right at {@code pos} (it may look ahead to the text's end), or null. */
+    private static Matcher at(Pattern pattern, String text, int pos) {
+        Matcher match = pattern.matcher(text).region(pos, text.length());
+        return match.lookingAt() ? match : null;
     }
 }

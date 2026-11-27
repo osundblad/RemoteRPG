@@ -36,10 +36,6 @@ public record HitLocationDto(UUID id, String name, int rollFrom, int rollTo, Box
         this(id, name, rollFrom, rollTo, box, null);
     }
 
-    public HitLocationDto(UUID id, String name, int rollFrom, int rollTo) {
-        this(id, name, rollFrom, rollTo, null, null);
-    }
-
     public static HitLocationDto from(HitLocation l) {
         return new HitLocationDto(l.getId(), l.getName(), l.getRollFrom(), l.getRollTo(), l.getBox(),
                 l.getNumber());

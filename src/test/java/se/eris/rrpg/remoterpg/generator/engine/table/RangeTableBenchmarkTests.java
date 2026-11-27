@@ -26,7 +26,7 @@ class RangeTableBenchmarkTests {
     private static final int LOOKUPS = 100_000;
 
     private static RangeTableEntry row(IntRange range) {
-        return RangeTableEntry.from(null, range, new EvaluatableString("row " + range));
+        return RangeTableEntry.from(range, new EvaluatableString("row " + range));
     }
 
     @Test
@@ -65,12 +65,12 @@ class RangeTableBenchmarkTests {
         rows.add(row(IntRange.from(next + 5)));
         RangeTable table = RangeTable.from("t", rows);
         List<RangeTableEntry> withRest = new ArrayList<>(rows);
-        withRest.add(RangeTableEntry.from(null, IntRange.MATCH_ALL, new EvaluatableString("rest")));
+        withRest.add(RangeTableEntry.from(IntRange.MATCH_ALL, new EvaluatableString("rest")));
         RangeTable withFallback = RangeTable.from("f", withRest);
 
         for (int value = -60; value < next + 10; value++) {
             int v = value;
-            RangeTableEntry expected = rows.stream().filter(r -> r.contains(v)).findFirst().orElse(null);
+            RangeTableEntry expected = rows.stream().filter(r -> r.range().contains(v)).findFirst().orElse(null);
             if (expected == null) {
                 assertThat(withFallback.get(v).isFallback()).as("value %d", v).isTrue();
             } else {

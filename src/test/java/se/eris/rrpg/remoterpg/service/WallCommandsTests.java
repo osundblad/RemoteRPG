@@ -6,6 +6,7 @@ import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.Wall;
 import se.eris.rrpg.remoterpg.domain.WallKind;
+import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.EraseWallPartsCommand;
 import se.eris.rrpg.remoterpg.dto.EraseWallPartsCommand.Part;
 import se.eris.rrpg.remoterpg.dto.EraseWallPartsCommand.Span;
@@ -60,7 +61,7 @@ class WallCommandsTests {
 
     @Test
     void theFogIsWorkedOutOnceForSeveralWalls() {
-        EraseWallPartsCommand cmd = new EraseWallPartsCommand(List.of(halfOf(wall(), 0), halfOf(wall(), 0.5)));
+        EraseWallPartsCommand cmd = Dtos.eraseWallParts(List.of(halfOf(wall(), 0), halfOf(wall(), 0.5)));
 
         assertThat(commands.eraseWallParts(gm, sessionId, mapId, cmd)).hasSize(5);
 
@@ -71,7 +72,7 @@ class WallCommandsTests {
     void theFogIsLeftAloneWhenTheWallsAreGone() {
         Part gone = new Part(UUID.randomUUID(), List.of(new Span(0, 1)));
 
-        assertThat(commands.eraseWallParts(gm, sessionId, mapId, new EraseWallPartsCommand(List.of(gone)))).isEmpty();
+        assertThat(commands.eraseWallParts(gm, sessionId, mapId, Dtos.eraseWallParts(List.of(gone)))).isEmpty();
 
         verify(fog, never()).autoRecalculate(any());
     }
@@ -79,8 +80,8 @@ class WallCommandsTests {
     @Test
     void aFullMapTakesNoMorePiecesButWallsCanStillBeShortened() {
         when(walls.countByMapId(mapId)).thenReturn((long) BoardValidation.MAX_WALLS_PER_MAP);
-        EraseWallPartsCommand middle = new EraseWallPartsCommand(List.of(halfOf(wall(), 0.5)));
-        EraseWallPartsCommand end = new EraseWallPartsCommand(List.of(halfOf(wall(), 0.75)));
+        EraseWallPartsCommand middle = Dtos.eraseWallParts(List.of(halfOf(wall(), 0.5)));
+        EraseWallPartsCommand end = Dtos.eraseWallParts(List.of(halfOf(wall(), 0.75)));
 
         assertThatThrownBy(() -> commands.eraseWallParts(gm, sessionId, mapId, middle))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("too many pieces");

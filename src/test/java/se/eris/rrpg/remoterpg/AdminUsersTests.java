@@ -14,8 +14,8 @@ import se.eris.rrpg.remoterpg.domain.UserStatus;
 import se.eris.rrpg.remoterpg.dto.AdminSessionDto;
 import se.eris.rrpg.remoterpg.dto.AdminUserDto;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
+import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
-import se.eris.rrpg.remoterpg.dto.UpdateUserRequest;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.repository.AppUserRepository;
 import se.eris.rrpg.remoterpg.repository.UserIdentityRepository;
@@ -89,47 +89,47 @@ class AdminUsersTests {
 
     @Test
     void anAdminApprovesBlocksAndUnblocks() {
-        users.update(asAdmin, pending.getId(), new UpdateUserRequest(UserStatus.APPROVED, null));
+        users.update(asAdmin, pending.getId(), Dtos.updateUser(UserStatus.APPROVED, null));
         assertThat(statusOf(pending)).isEqualTo(UserStatus.APPROVED);
 
-        users.update(asAdmin, approved.getId(), new UpdateUserRequest(UserStatus.BLOCKED, null));
+        users.update(asAdmin, approved.getId(), Dtos.updateUser(UserStatus.BLOCKED, null));
         assertThat(statusOf(approved)).isEqualTo(UserStatus.BLOCKED);
-        users.update(asAdmin, approved.getId(), new UpdateUserRequest(UserStatus.APPROVED, null));
+        users.update(asAdmin, approved.getId(), Dtos.updateUser(UserStatus.APPROVED, null));
         assertThat(statusOf(approved)).isEqualTo(UserStatus.APPROVED);
     }
 
     @Test
     void onlyASuperadminMakesAdmins_orChangesThem() {
-        assertThatThrownBy(() -> users.update(asAdmin, approved.getId(), new UpdateUserRequest(null, true)))
+        assertThatThrownBy(() -> users.update(asAdmin, approved.getId(), Dtos.updateUser(null, true)))
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
         AppUser otherAdmin = user("other-admin-" + UUID.randomUUID() + "@example.com", UserStatus.APPROVED, true);
         assertThatThrownBy(() -> users.update(asAdmin, otherAdmin.getId(),
-                new UpdateUserRequest(UserStatus.BLOCKED, null)))
+                Dtos.updateUser(UserStatus.BLOCKED, null)))
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
 
-        assertThat(users.update(asSuperadmin, approved.getId(), new UpdateUserRequest(null, true)).admin()).isTrue();
-        assertThat(users.update(asSuperadmin, otherAdmin.getId(), new UpdateUserRequest(null, false)).admin())
+        assertThat(users.update(asSuperadmin, approved.getId(), Dtos.updateUser(null, true)).admin()).isTrue();
+        assertThat(users.update(asSuperadmin, otherAdmin.getId(), Dtos.updateUser(null, false)).admin())
                 .isFalse();
     }
 
     @Test
     void onlyAnApprovedUserCanBeAdmin_andABlockedAdminIsNoAdmin() {
-        assertThatThrownBy(() -> users.update(asSuperadmin, pending.getId(), new UpdateUserRequest(null, true)))
+        assertThatThrownBy(() -> users.update(asSuperadmin, pending.getId(), Dtos.updateUser(null, true)))
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST));
 
         AdminUserDto blocked = users.update(asSuperadmin, admin.getId(),
-                new UpdateUserRequest(UserStatus.BLOCKED, null));
+                Dtos.updateUser(UserStatus.BLOCKED, null));
         assertThat(blocked.admin()).isFalse();
     }
 
     @Test
     void nobodyChangesASuperadminOrThemselves() {
         assertThatThrownBy(() -> users.update(asSuperadmin, root.getId(),
-                new UpdateUserRequest(UserStatus.BLOCKED, null)))
+                Dtos.updateUser(UserStatus.BLOCKED, null)))
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST));
         AppUser other = user("someone-" + UUID.randomUUID() + "@example.com", UserStatus.APPROVED, true);
         assertThatThrownBy(() -> users.update(new Actor(ServerRole.SUPERADMIN, other.getId()), other.getId(),
-                new UpdateUserRequest(UserStatus.BLOCKED, null)))
+                Dtos.updateUser(UserStatus.BLOCKED, null)))
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST));
     }
 
@@ -140,7 +140,7 @@ class AdminUsersTests {
         Account account = Account.google(sub, pending.getEmail(), true, "P");
         assertThat(users.roleOf(account)).isEqualTo(ServerRole.PENDING);
 
-        users.update(asAdmin, pending.getId(), new UpdateUserRequest(UserStatus.APPROVED, null));
+        users.update(asAdmin, pending.getId(), Dtos.updateUser(UserStatus.APPROVED, null));
 
         assertThat(users.roleOf(account).canHost()).isTrue();
     }

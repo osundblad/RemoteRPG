@@ -32,7 +32,7 @@ public final class FogGrid {
         this.bits = bits;
     }
 
-    public static int cellSizeFor(int width, int height) {
+    private static int cellSizeFor(int width, int height) {
         int cell = BASE_CELL;
         while ((long) count(width, cell) * count(height, cell) > MAX_CELLS) {
             cell = (int) Math.ceil(cell * 1.25);
@@ -40,17 +40,9 @@ public final class FogGrid {
         return cell;
     }
 
-    public static FogGrid empty(int width, int height) {
-        return empty(0, 0, width, height);
-    }
-
     public static FogGrid empty(int originX, int originY, int width, int height) {
         int cell = cellSizeFor(width, height);
         return new FogGrid(originX, originY, cell, count(width, cell), count(height, cell), new BitSet());
-    }
-
-    public static FogGrid fromBytes(int width, int height, byte[] data) {
-        return fromBytes(0, 0, width, height, data);
     }
 
     public static FogGrid fromBytes(int originX, int originY, int width, int height, byte[] data) {

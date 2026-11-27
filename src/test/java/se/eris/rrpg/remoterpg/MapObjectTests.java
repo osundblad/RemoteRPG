@@ -13,9 +13,9 @@ import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.dto.AddObjectCommand;
-import se.eris.rrpg.remoterpg.dto.AddTokenCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
+import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.DuplicateObjectCommand;
 import se.eris.rrpg.remoterpg.dto.EventType;
 import se.eris.rrpg.remoterpg.dto.FogSettings;
@@ -23,14 +23,10 @@ import se.eris.rrpg.remoterpg.dto.FogUpdate;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.MapObjectDto;
 import se.eris.rrpg.remoterpg.dto.MoveObjectCommand;
-import se.eris.rrpg.remoterpg.dto.MoveTokenCommand;
-import se.eris.rrpg.remoterpg.dto.RemoveObjectCommand;
 import se.eris.rrpg.remoterpg.dto.ReorderObjectsCommand;
 import se.eris.rrpg.remoterpg.dto.RevealTokenCommand;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
-import se.eris.rrpg.remoterpg.dto.SetVisionCommand;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
-import se.eris.rrpg.remoterpg.dto.UpdateObjectCommand;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.ObjectCommands;
@@ -109,7 +105,7 @@ class MapObjectTests {
     /** Sets the object's permissions; a null {@code locked} keeps whether it is locked. */
     private void update(UUID id, boolean playersCanMove, boolean revealed, Boolean locked) {
         objectCommands.updateObject(gm, sessionId, mapId,
-                new UpdateObjectCommand(id, "Table", picture, 0.5, 1.33, playersCanMove, revealed, false, false, null, null, null, null, null, locked));
+                Dtos.updateObject(id, "Table", picture, 0.5, 1.33, playersCanMove, revealed, false, false, null, null, null, null, null, locked));
     }
 
     /** The objects the participant gets, once the automatic fog recalculations are done (see {@link AwaitFog}). */
@@ -137,7 +133,7 @@ class MapObjectTests {
         assertThat(objectsOf(player)).extracting(MapObjectDto::id).containsExactly(id);
 
         BoardEvent hidden = objectCommands.updateObject(gm, sessionId, mapId,
-                new UpdateObjectCommand(id, "Table", picture, 0.5, 1.33, false, false, false, false, null, null, null, null, null, null)).getFirst();
+                Dtos.updateObject(id, "Table", picture, 0.5, 1.33, false, false, false, false, null, null, null, null, null, null)).getFirst();
         assertThat(filter.forPlayers(hidden)).isEqualTo(BoardEvent.objectRemoved(mapId, id));
         assertThat(objectsOf(player)).isEmpty();
     }
@@ -146,12 +142,12 @@ class MapObjectTests {
     void playersSeeTheNameAndDescriptionOnceRevealed() {
         UUID id = add(100, 100).object().id();
         BoardEvent hidden = objectCommands.updateObject(gm, sessionId, mapId,
-                new UpdateObjectCommand(id, "Chest", picture, 1, 1, false, false, false, false, null, "*Locked*", null, null, null, null)).getFirst();
+                Dtos.updateObject(id, "Chest", picture, 1, 1, false, false, false, false, null, "*Locked*", null, null, null, null)).getFirst();
         assertThat(objectsOf(player)).isEmpty();
         assertThat(filter.forPlayers(hidden)).isNotEqualTo(hidden);
 
         BoardEvent revealed = objectCommands.updateObject(gm, sessionId, mapId,
-                new UpdateObjectCommand(id, "Chest", picture, 1, 1, false, true, false, false, null, null, null, null, null, null)).getFirst();
+                Dtos.updateObject(id, "Chest", picture, 1, 1, false, true, false, false, null, null, null, null, null, null)).getFirst();
 
         // A null description keeps the current one.
         assertThat(revealed.object().description()).isEqualTo("*Locked*");
@@ -246,12 +242,12 @@ class MapObjectTests {
                 new AddObjectCommand("Mine", picture, 0, 0, 1, 1, false, null, null)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
         assertThatThrownBy(() -> objectCommands.updateObject(player, sessionId, mapId,
-                new UpdateObjectCommand(id, "Hacked", picture, 1, 1, true, true, true, false, null, null, null, null, null, null)))
+                Dtos.updateObject(id, "Hacked", picture, 1, 1, true, true, true, false, null, null, null, null, null, null)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
-        assertThatThrownBy(() -> objectCommands.removeObject(player, sessionId, mapId, new RemoveObjectCommand(id)))
+        assertThatThrownBy(() -> objectCommands.removeObject(player, sessionId, mapId, Dtos.removeObject(id)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
 
-        objectCommands.removeObject(gm, sessionId, mapId, new RemoveObjectCommand(id));
+        objectCommands.removeObject(gm, sessionId, mapId, Dtos.removeObject(id));
         assertThat(objectsOf(gm)).isEmpty();
     }
 
@@ -282,7 +278,7 @@ class MapObjectTests {
         UUID id = add(100, 100).object().id();
         UUID crown = images.store(gm, sessionId, TestImages.png("Crown.png"), ImageType.OBJECT);
         objectCommands.moveObject(gm, sessionId, mapId, new MoveObjectCommand(id, 140, 210, 45, true));
-        objectCommands.updateObject(gm, sessionId, mapId, new UpdateObjectCommand(id, "Smoke", picture, 2, 3, true, true,
+        objectCommands.updateObject(gm, sessionId, mapId, Dtos.updateObject(id, "Smoke", picture, 2, 3, true, true,
                 false, false, "#336699", "Thick *smoke*", 2, 0.6, crown, true));
         UUID above = add(300, 300).object().id();
         MapObjectDto original = objectsOf(gm).getFirst();
@@ -351,7 +347,7 @@ class MapObjectTests {
 
         UUID table = add(100, 100).object().id();
         objectCommands.updateObject(gm, sessionId, mapId,
-                new UpdateObjectCommand(table, "Table", null, 0.5, 1.33, false, false, false, false, null, null, null, null, null, null));
+                Dtos.updateObject(table, "Table", null, 0.5, 1.33, false, false, false, false, null, null, null, null, null, null));
         assertThat(objectsOf(gm)).filteredOn(o -> o.id().equals(table)).singleElement()
                 .extracting(MapObjectDto::imageId).isNull();
     }
@@ -363,7 +359,7 @@ class MapObjectTests {
         UUID roof = images.store(gm, sessionId, TestImages.png("Roof.png"), ImageType.OBJECT);
 
         BoardEvent roofed = objectCommands.updateObject(gm, sessionId, mapId,
-                new UpdateObjectCommand(id, "House", picture, 4, 3, false, true, false, false, null, null, null, null, roof, null)).getFirst();
+                Dtos.updateObject(id, "House", picture, 4, 3, false, true, false, false, null, null, null, null, roof, null)).getFirst();
 
         assertThat(roofed.object().imageId()).isEqualTo(picture);
         assertThat(roofed.object().overheadImageId()).isEqualTo(roof);
@@ -372,18 +368,18 @@ class MapObjectTests {
 
         // A tree: only its crown, over the tokens.
         objectCommands.updateObject(gm, sessionId, mapId,
-                new UpdateObjectCommand(id, "Oak", null, 3, 3, false, true, false, true, null, null, null, null, roof, null));
+                Dtos.updateObject(id, "Oak", null, 3, 3, false, true, false, true, null, null, null, null, roof, null));
         assertThat(objectsOf(gm)).singleElement().satisfies(o -> {
             assertThat(o.imageId()).isNull();
             assertThat(o.overheadImageId()).isEqualTo(roof);
         });
 
         objectCommands.updateObject(gm, sessionId, mapId,
-                new UpdateObjectCommand(id, "Oak", picture, 3, 3, false, true, false, true, null, null, null, null, null, null));
+                Dtos.updateObject(id, "Oak", picture, 3, 3, false, true, false, true, null, null, null, null, null, null));
         assertThat(objectsOf(gm).getFirst().overheadImageId()).isNull();
 
         assertThatThrownBy(() -> objectCommands.updateObject(gm, sessionId, mapId,
-                new UpdateObjectCommand(id, "Oak", picture, 3, 3, false, true, false, true, null, null, null, null,
+                Dtos.updateObject(id, "Oak", picture, 3, 3, false, true, false, true, null, null, null, null,
                         UUID.randomUUID(), null)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Unknown image");
     }
@@ -397,27 +393,27 @@ class MapObjectTests {
         assertThat(pillar.color()).isEqualTo("#aa3300");
 
         MapObjectDto recolored = objectCommands.updateObject(gm, sessionId, mapId,
-                new UpdateObjectCommand(pillar.id(), "Pillar", null, 1, 1, false, true, false, true, "#0055ff", null, null, null, null, null)).getFirst().object();
+                Dtos.updateObject(pillar.id(), "Pillar", null, 1, 1, false, true, false, true, "#0055ff", null, null, null, null, null)).getFirst().object();
         assertThat(recolored.color()).isEqualTo("#0055ff");
         assertThat(objectsOf(player).getFirst().color()).isEqualTo("#0055ff");
 
         // A see-through color keeps its alpha byte.
         MapObjectDto glass = objectCommands.updateObject(gm, sessionId, mapId,
-                new UpdateObjectCommand(pillar.id(), "Pillar", null, 1, 1, false, true, false, true, "#0055FF80", null, null, null, null, null)).getFirst().object();
+                Dtos.updateObject(pillar.id(), "Pillar", null, 1, 1, false, true, false, true, "#0055FF80", null, null, null, null, null)).getFirst().object();
         assertThat(glass.color()).isEqualTo("#0055ff80");
         assertThat(objectCommands.addObject(gm, sessionId, mapId,
                 new AddObjectCommand("Mist", null, 0, 0, 1, 1, true, "#ffffff40", null)).object().color())
                 .isEqualTo("#ffffff40");
         objectCommands.updateObject(gm, sessionId, mapId,
-                new UpdateObjectCommand(pillar.id(), "Pillar", null, 1, 1, false, true, false, true, "#0055ff", null, null, null, null, null));
+                Dtos.updateObject(pillar.id(), "Pillar", null, 1, 1, false, true, false, true, "#0055ff", null, null, null, null, null));
 
         // Without a color the update keeps the current one.
         MapObjectDto kept = objectCommands.updateObject(gm, sessionId, mapId,
-                new UpdateObjectCommand(pillar.id(), "Pillar", null, 1, 1, false, true, false, true, null, null, null, null, null, null)).getFirst().object();
+                Dtos.updateObject(pillar.id(), "Pillar", null, 1, 1, false, true, false, true, null, null, null, null, null, null)).getFirst().object();
         assertThat(kept.color()).isEqualTo("#0055ff");
 
         assertThatThrownBy(() -> objectCommands.updateObject(gm, sessionId, mapId,
-                new UpdateObjectCommand(pillar.id(), "Pillar", null, 1, 1, false, true, false, true, "red", null, null, null, null, null)))
+                Dtos.updateObject(pillar.id(), "Pillar", null, 1, 1, false, true, false, true, "red", null, null, null, null, null)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Color");
     }
 
@@ -437,9 +433,9 @@ class MapObjectTests {
     @Test
     void withFogPlayersSeeRevealedObjectsOnlyInExploredAreas() {
         UUID pc = tokenCommands.addToken(gm, sessionId, mapId,
-                new AddTokenCommand(TokenType.PC, "Alice", null, 210, 210, "#ff0000", player.participantId(), null))
+                Dtos.addToken(TokenType.PC, "Alice", null, 210, 210, "#ff0000", player.participantId(), null))
                 .token().id();
-        tokenCommands.setVision(gm, sessionId, mapId, new SetVisionCommand(pc, 3));
+        tokenCommands.setVision(gm, sessionId, mapId, Dtos.setVision(pc, 3));
         UUID near = add(280, 210).object().id();
         UUID far = add(1800, 1200).object().id();
         update(near, false, true);
@@ -461,16 +457,16 @@ class MapObjectTests {
     @Test
     void aBlockingObjectHidesWhatIsBehindItButNotItself() {
         UUID pc = tokenCommands.addToken(gm, sessionId, mapId,
-                new AddTokenCommand(TokenType.PC, "Alice", null, 105, 245, "#ff0000", player.participantId(), null))
+                Dtos.addToken(TokenType.PC, "Alice", null, 105, 245, "#ff0000", player.participantId(), null))
                 .token().id();
-        tokenCommands.setVision(gm, sessionId, mapId, new SetVisionCommand(pc, 6));
+        tokenCommands.setVision(gm, sessionId, mapId, Dtos.setVision(pc, 6));
         // A bookcase one square wide and three high, standing between the PC and a chest.
         UUID bookcase = objectCommands.addObject(gm, sessionId, mapId,
                 new AddObjectCommand("Bookcase", picture, 245, 245, 1, 3, false, null, null)).object().id();
         UUID chest = add(385, 245).object().id();
         update(chest, false, true);
         objectCommands.updateObject(gm, sessionId, mapId,
-                new UpdateObjectCommand(bookcase, "Bookcase", picture, 1, 3, false, true, false, false, null, null, null, null, null, null));
+                Dtos.updateObject(bookcase, "Bookcase", picture, 1, 3, false, true, false, false, null, null, null, null, null, null));
         assertThat(objectsOf(gm).getFirst().blocksVision()).isFalse();
 
         maps.updateFogSettings(gm, sessionId, mapId, new FogSettings(true, true));
@@ -478,12 +474,12 @@ class MapObjectTests {
 
         // Exploration is kept, so start over to see what the PC sees now.
         objectCommands.updateObject(gm, sessionId, mapId,
-                new UpdateObjectCommand(bookcase, "Bookcase", picture, 1, 3, false, true, true, false, null, null, null, null, null, null));
+                Dtos.updateObject(bookcase, "Bookcase", picture, 1, 3, false, true, true, false, null, null, null, null, null, null));
         wallCommands.resetExploration(gm, sessionId, mapId);
         assertThat(objectsOf(player)).extracting(MapObjectDto::id).containsExactly(bookcase);
 
         // Standing on it, the PC looks out over it.
-        tokenCommands.moveToken(gm, sessionId, mapId, new MoveTokenCommand(pc, 245, 245, true));
+        tokenCommands.moveToken(gm, sessionId, mapId, Dtos.moveToken(pc, 245, 245, true));
         wallCommands.resetExploration(gm, sessionId, mapId);
         assertThat(objectsOf(player)).extracting(MapObjectDto::id).containsExactlyInAnyOrder(bookcase, chest);
     }
@@ -494,18 +490,18 @@ class MapObjectTests {
         assertThat(objectsOf(gm).getFirst().opacity()).isEqualTo(1);
 
         BoardEvent faded = objectCommands.updateObject(gm, sessionId, mapId,
-                new UpdateObjectCommand(id, "Smoke", null, 1, 1, false, true, false, false, null, null, null, 0.604, null, null)).getFirst();
+                Dtos.updateObject(id, "Smoke", null, 1, 1, false, true, false, false, null, null, null, 0.604, null, null)).getFirst();
         assertThat(faded.object().opacity()).isEqualTo(0.6);
         assertThat(objectsOf(player)).singleElement().extracting(MapObjectDto::opacity).isEqualTo(0.6);
 
         // Without an opacity the update keeps the current one.
         objectCommands.updateObject(gm, sessionId, mapId,
-                new UpdateObjectCommand(id, "Smoke", null, 1, 1, false, true, false, false, null, null, null, null, null, null));
+                Dtos.updateObject(id, "Smoke", null, 1, 1, false, true, false, false, null, null, null, null, null, null));
         assertThat(objectsOf(gm).getFirst().opacity()).isEqualTo(0.6);
 
         for (double invalid : new double[]{0.05, 1.5, Double.NaN}) {
             assertThatThrownBy(() -> objectCommands.updateObject(gm, sessionId, mapId,
-                    new UpdateObjectCommand(id, "Smoke", null, 1, 1, false, true, false, false, null, null, null, invalid, null, null)))
+                    Dtos.updateObject(id, "Smoke", null, 1, 1, false, true, false, false, null, null, null, invalid, null, null)))
                     .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Opacity");
         }
     }
@@ -518,12 +514,12 @@ class MapObjectTests {
         assertThat(added.height()).isEqualTo(1.5);
 
         MapObjectDto updated = objectCommands.updateObject(gm, sessionId, mapId,
-                new UpdateObjectCommand(added.id(), "Well", picture, 2, 0.5, false, false, false, true, null, null, null, null, null, null)).getFirst().object();
+                Dtos.updateObject(added.id(), "Well", picture, 2, 0.5, false, false, false, true, null, null, null, null, null, null)).getFirst().object();
         assertThat(updated.width()).isEqualTo(2);
         assertThat(updated.height()).isEqualTo(2);
 
         MapObjectDto square = objectCommands.updateObject(gm, sessionId, mapId,
-                new UpdateObjectCommand(added.id(), "Well", picture, 2, 1, false, false, false, false, null, null, null, null, null, null)).getFirst().object();
+                Dtos.updateObject(added.id(), "Well", picture, 2, 1, false, false, false, false, null, null, null, null, null, null)).getFirst().object();
         assertThat(square.round()).isFalse();
         assertThat(square.height()).isEqualTo(1);
     }
@@ -531,13 +527,13 @@ class MapObjectTests {
     @Test
     void aRoundBlockingObjectHidesWhatIsBehindIt() {
         UUID pc = tokenCommands.addToken(gm, sessionId, mapId,
-                new AddTokenCommand(TokenType.PC, "Alice", null, 105, 245, "#ff0000", player.participantId(), null))
+                Dtos.addToken(TokenType.PC, "Alice", null, 105, 245, "#ff0000", player.participantId(), null))
                 .token().id();
-        tokenCommands.setVision(gm, sessionId, mapId, new SetVisionCommand(pc, 6));
+        tokenCommands.setVision(gm, sessionId, mapId, Dtos.setVision(pc, 6));
         UUID pillar = objectCommands.addObject(gm, sessionId, mapId,
                 new AddObjectCommand("Pillar", picture, 245, 245, 2, 2, true, null, null)).object().id();
         objectCommands.updateObject(gm, sessionId, mapId,
-                new UpdateObjectCommand(pillar, "Pillar", picture, 2, 2, false, true, true, true, null, null, null, null, null, null));
+                Dtos.updateObject(pillar, "Pillar", picture, 2, 2, false, true, true, true, null, null, null, null, null, null));
         UUID chest = add(385, 245).object().id();
         update(chest, false, true);
 
@@ -560,21 +556,21 @@ class MapObjectTests {
         @BeforeEach
         void setUp() {
             pc = tokenCommands.addToken(gm, sessionId, mapId,
-                    new AddTokenCommand(TokenType.PC, "Alice", null, 105, 245, "#ff0000", player.participantId(), null))
+                    Dtos.addToken(TokenType.PC, "Alice", null, 105, 245, "#ff0000", player.participantId(), null))
                     .token().id();
-            tokenCommands.setVision(gm, sessionId, mapId, new SetVisionCommand(pc, 8));
+            tokenCommands.setVision(gm, sessionId, mapId, Dtos.setVision(pc, 8));
             darkness = objectCommands.addObject(gm, sessionId, mapId,
                     new AddObjectCommand("Darkness", null, 385, 245, 3, 3, false, "#000000", null)).object().id();
         }
 
         private MapObjectDto makeDarkness(boolean blocksVision, Integer visionLimit) {
-            return objectCommands.updateObject(gm, sessionId, mapId, new UpdateObjectCommand(darkness, "Darkness", null, 3, 3,
+            return objectCommands.updateObject(gm, sessionId, mapId, Dtos.updateObject(darkness, "Darkness", null, 3, 3,
                     false, true, blocksVision, false, null, null, visionLimit, null, null, null)).getFirst().object();
         }
 
         private UUID npc(String name, double x, double y) {
             UUID id = tokenCommands.addToken(gm, sessionId, mapId,
-                    new AddTokenCommand(TokenType.NPC, name, null, x, y, "#00ff00", null, null)).token().id();
+                    Dtos.addToken(TokenType.NPC, name, null, x, y, "#00ff00", null, null)).token().id();
             tokenCommands.setTokenRevealed(gm, sessionId, mapId, new RevealTokenCommand(id, true));
             return id;
         }
@@ -616,15 +612,15 @@ class MapObjectTests {
             UUID away = npc("Away", 525, 245);
             UUID outside = npc("Outside", 175, 245);
             makeDarkness(false, 1);
-            tokenCommands.moveToken(gm, sessionId, mapId, new MoveTokenCommand(pc, 385, 245, true));
+            tokenCommands.moveToken(gm, sessionId, mapId, Dtos.moveToken(pc, 385, 245, true));
             maps.updateFogSettings(gm, sessionId, mapId, new FogSettings(true, true));
             assertThat(npcsSeen()).containsExactly(close);
 
             // Half a square from the edge, the PC sees out of the darkness on that side, but no deeper into it.
-            tokenCommands.moveToken(gm, sessionId, mapId, new MoveTokenCommand(pc, 315, 245, true));
+            tokenCommands.moveToken(gm, sessionId, mapId, Dtos.moveToken(pc, 315, 245, true));
             assertThat(npcsSeen()).containsExactly(outside);
 
-            tokenCommands.moveToken(gm, sessionId, mapId, new MoveTokenCommand(pc, 385, 245, true));
+            tokenCommands.moveToken(gm, sessionId, mapId, Dtos.moveToken(pc, 385, 245, true));
             makeDarkness(false, 0);
             assertThat(npcsSeen()).isEmpty();
 
@@ -644,7 +640,7 @@ class MapObjectTests {
             objectCommands.moveObject(gm, sessionId, mapId, new MoveObjectCommand(darkness, 385, 245, 0, true));
             assertThat(npcsSeen()).isEmpty();
 
-            objectCommands.removeObject(gm, sessionId, mapId, new RemoveObjectCommand(darkness));
+            objectCommands.removeObject(gm, sessionId, mapId, Dtos.removeObject(darkness));
             assertThat(npcsSeen()).containsExactly(inside);
         }
 

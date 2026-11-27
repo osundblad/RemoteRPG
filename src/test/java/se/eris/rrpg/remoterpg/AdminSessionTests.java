@@ -10,8 +10,8 @@ import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.StoredImage;
 import se.eris.rrpg.remoterpg.domain.TokenType;
-import se.eris.rrpg.remoterpg.dto.AddTokenCommand;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
+import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.repository.GameMapRepository;
@@ -184,7 +184,7 @@ class AdminSessionTests {
         UUID tokenId = tokenCommands.addToken(
                 new ParticipantPrincipal(target.participantId(), target.sessionId(), Role.GM),
                 target.sessionId(), targetMap,
-                new AddTokenCommand(TokenType.NPC, "Goblin", null, 10, 10, "#00ff00", null, null))
+                Dtos.addToken(TokenType.NPC, "Goblin", null, 10, 10, "#00ff00", null, null))
                 .token().id();
         UUID imageId = imageRepository.save(
                 new StoredImage(target.sessionId(), "goblin", ImageType.TOKEN, "image/png", new byte[]{1})).getId();

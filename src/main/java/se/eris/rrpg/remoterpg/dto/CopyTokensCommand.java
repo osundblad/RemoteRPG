@@ -9,8 +9,4 @@ import java.util.UUID;
  * them, the first goes to {@code (x, y)} and the others side by side to its right.
  */
 public record CopyTokensCommand(List<UUID> tokenIds, double x, double y, List<SpotDto> positions) {
-
-    public CopyTokensCommand(List<UUID> tokenIds, double x, double y) {
-        this(tokenIds, x, y, null);
-    }
 }

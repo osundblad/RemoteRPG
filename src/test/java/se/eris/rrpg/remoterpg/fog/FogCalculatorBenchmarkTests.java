@@ -54,14 +54,15 @@ class FogCalculatorBenchmarkTests {
         }
         List<FogCalculator.Eye> eyes = new ArrayList<>();
         for (int i = 0; i < PCS; i++) {
-            eyes.add(new FogCalculator.Eye(random.nextDouble() * SIZE, random.nextDouble() * SIZE, VISION));
+            eyes.add(new FogCalculator.Eye(random.nextDouble() * SIZE, random.nextDouble() * SIZE, VISION, 0));
         }
         FogGrid visible = FogGrid.empty(0, 0, SIZE, SIZE);
 
         long started = System.nanoTime();
         byte[] sight = assertTimeoutPreemptively(BUDGET,
                 () -> FogCalculator.see(walls.stream().map(WallDto::from).toList(),
-                        objects.stream().map(MapObjectDto::from).toList(), eyes, visible, SeenWalls.none()));
+                        objects.stream().map(MapObjectDto::from).toList(), eyes, null, visible, SeenWalls.none())
+                        .sight());
         System.out.printf("Fog of %d PCs among %d walls and %d objects: %d ms%n", PCS, WALLS, OBJECTS,
                 (System.nanoTime() - started) / 1_000_000);
 

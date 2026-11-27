@@ -116,23 +116,6 @@ public record CampaignArchive(
                              Map<String, Integer> experience, Map<String, Integer> heldExperience,
                              Map<String, Integer> statModifiers, Integer totalAp, List<GearEntry> gear,
                              String table, List<GearEntry> weapons, Map<String, String> fields) {
-
-        public SheetEntry(UUID characterId, Map<String, Integer> stats, Map<String, Integer> skills,
-                          Integer totalMax, Integer totalCurrent, List<LocationHpEntry> locations,
-                          Map<String, Integer> experience, Map<String, Integer> heldExperience,
-                          Map<String, Integer> statModifiers, Integer totalAp, List<GearEntry> gear,
-                          String table, List<GearEntry> weapons) {
-            this(characterId, stats, skills, totalMax, totalCurrent, locations, experience, heldExperience,
-                    statModifiers, totalAp, gear, table, weapons, null);
-        }
-
-        public SheetEntry(UUID characterId, Map<String, Integer> stats, Map<String, Integer> skills,
-                          Integer totalMax, Integer totalCurrent, List<LocationHpEntry> locations,
-                          Map<String, Integer> experience, Map<String, Integer> heldExperience,
-                          Map<String, Integer> statModifiers, Integer totalAp, List<GearEntry> gear) {
-            this(characterId, stats, skills, totalMax, totalCurrent, locations, experience, heldExperience,
-                    statModifiers, totalAp, gear, null, null);
-        }
     }
 
     /**
@@ -145,17 +128,6 @@ public record CampaignArchive(
     public record GearEntry(String name, Boolean on, Integer ap, Map<Integer, Integer> locationAp,
                             List<Integer> locations, Map<String, Integer> stats, Map<String, Integer> skills,
                             String damage, Integer durability, Integer durabilityCurrent, String skill) {
-
-        public GearEntry(String name, Boolean on, Integer ap, Map<Integer, Integer> locationAp,
-                         List<Integer> locations, Map<String, Integer> stats, Map<String, Integer> skills,
-                         String damage, Integer durability, Integer durabilityCurrent) {
-            this(name, on, ap, locationAp, locations, stats, skills, damage, durability, durabilityCurrent, null);
-        }
-
-        public GearEntry(String name, Boolean on, Integer ap, Map<Integer, Integer> locationAp,
-                         List<Integer> locations, Map<String, Integer> stats, Map<String, Integer> skills) {
-            this(name, on, ap, locationAp, locations, stats, skills, null, null, null, null);
-        }
     }
 
     /**
@@ -166,14 +138,6 @@ public record CampaignArchive(
      * character uses that table again.
      */
     public record LocationHpEntry(String name, int max, int current, Integer number, Integer ap, String table) {
-
-        public LocationHpEntry(String name, int max, int current, Integer number, Integer ap) {
-            this(name, max, current, number, ap, null);
-        }
-
-        public LocationHpEntry(String name, int max, int current, Integer number) {
-            this(name, max, current, number, null, null);
-        }
 
         /** How a sheet refers to the location: by number, or by name in archives made before locations had numbers. */
         public String fileKey() {

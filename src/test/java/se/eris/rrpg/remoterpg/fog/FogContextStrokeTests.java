@@ -9,9 +9,9 @@ class FogContextStrokeTests {
 
     /** A board of 1400 pixels square with a corridor from x 600 to 700 explored, top to bottom. */
     private static FogContext corridor() {
-        FogGrid explored = FogGrid.empty(1400, 1400);
+        FogGrid explored = FogGrid.empty(0, 0, 1400, 1400);
         explored.addPolygon(new double[]{600, 0, 700, 0, 700, 1400, 600, 1400}, 650, 700, 5_000);
-        return new FogContext(true, FogGrid.empty(1400, 1400), explored, SeenWalls.none(), "", null);
+        return new FogContext(true, FogGrid.empty(0, 0, 1400, 1400), explored, SeenWalls.none(), "", null);
     }
 
     @Test

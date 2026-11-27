@@ -7,6 +7,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -27,7 +28,6 @@ class WeightModsTests {
     void aConditionAppliesWhileItHolds() {
         WeightMods mods = WeightMods.from(Map.of("${$sty < 7}", "X"));
 
-        assertThat(mods.hasConditions()).isTrue();
         assertThat(mods.getAdaptedWeight(5, Parameters.empty(), _ -> true)).isZero();
         assertThat(mods.getAdaptedWeight(5, Parameters.empty(), _ -> false)).isEqualTo(5);
     }
@@ -95,6 +95,22 @@ class WeightModsTests {
     @Test
     void aConditionNeedsAModifierToo() {
         assertThatThrownBy(() -> WeightMods.from(Map.of("${1}", "%3")))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Unknown operator [%3]");
+    }
+
+    @ParameterizedTest(name = "{0} is {1}")
+    @CsvSource({"=4, SET", "*1/2, MULTIPLY", "/2, DIVIDE", "+1, ADD", "-1, SUBTRACT", "X, NEVER"})
+    void aModifierIsToldByItsFirstCharacter(String text, WeightMods.Op op) {
+        assertThat(WeightMods.Op.of(text)).isEqualTo(op);
+    }
+
+    @Test
+    void modifiersApplyInTheOrderOfTheirOperators_whateverOrderTheyAreWrittenIn() {
+        assertThat(Stream.of("X", "-1", "+1", "/2", "*2", "=3").map(WeightMods.Modifier::from)
+                .sorted().map(WeightMods.Modifier::sortOrder).toList())
+                .containsExactly(0, 1, 2, 3, 4, Integer.MAX_VALUE);
+        assertThatThrownBy(() -> WeightMods.Modifier.from(" /0 ")).hasMessage("Division by zero in [/0]");
+        assertThatThrownBy(() -> WeightMods.Modifier.from("*1/0")).hasMessage("Division by zero in [*1/0]");
     }
 }

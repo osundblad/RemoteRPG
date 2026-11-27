@@ -10,18 +10,15 @@ import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.WallKind;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
-import se.eris.rrpg.remoterpg.dto.AddStrokeCommand;
-import se.eris.rrpg.remoterpg.dto.AddTokenCommand;
-import se.eris.rrpg.remoterpg.dto.AddWallCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.CopyTokensCommand;
+import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.SpotDto;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.EventType;
 import se.eris.rrpg.remoterpg.dto.FogSettings;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.MapBoardDto;
-import se.eris.rrpg.remoterpg.dto.MoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.RenameMapCommand;
 import se.eris.rrpg.remoterpg.dto.ReorderMapsCommand;
 import se.eris.rrpg.remoterpg.dto.RevealMapCommand;
@@ -133,7 +130,7 @@ class MultiMapTests {
     @Test
     void revealingAndHidingAMapChangesWhatPlayersGet() {
         UUID rat = tokenCommands.addToken(gm, sessionId, dungeon,
-                new AddTokenCommand(TokenType.NPC, "Rat", null, 10, 10, "#00ff00", null, null)).token().id();
+                Dtos.addToken(TokenType.NPC, "Rat", null, 10, 10, "#00ff00", null, null)).token().id();
         tokenCommands.setTokenRevealed(gm, sessionId, dungeon, new RevealTokenCommand(rat, true));
 
         reveal(dungeon, true);
@@ -148,39 +145,39 @@ class MultiMapTests {
     @Test
     void playersCannotTouchAMapThatIsHidden() {
         UUID rat = tokenCommands.addToken(gm, sessionId, dungeon,
-                new AddTokenCommand(TokenType.NPC, "Rat", null, 10, 10, "#00ff00", null, null)).token().id();
-        boardSettings.updateSettings(gm, sessionId, new se.eris.rrpg.remoterpg.dto.SessionSettings(true, true, true));
+                Dtos.addToken(TokenType.NPC, "Rat", null, 10, 10, "#00ff00", null, null)).token().id();
+        boardSettings.updateSettings(gm, sessionId, Dtos.sessionSettings(true, true, true));
 
         // Indistinguishable from a map that does not exist.
-        assertThatThrownBy(() -> tokenCommands.moveToken(player, sessionId, dungeon, new MoveTokenCommand(rat, 1, 1, true)))
+        assertThatThrownBy(() -> tokenCommands.moveToken(player, sessionId, dungeon, Dtos.moveToken(rat, 1, 1, true)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
         assertThatThrownBy(() -> tokenCommands.addToken(player, sessionId, dungeon,
-                new AddTokenCommand(TokenType.PC, "Sneak", null, 1, 1, "#000000", null, null)))
+                Dtos.addToken(TokenType.PC, "Sneak", null, 1, 1, "#000000", null, null)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
         assertThatThrownBy(() -> drawingCommands.addStroke(player, sessionId, dungeon,
-                new AddStrokeCommand("#000000", 3, List.of(0.0, 0.0, 1.0, 1.0))))
+                Dtos.addStroke("#000000", 3, List.of(0.0, 0.0, 1.0, 1.0))))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
         assertThatThrownBy(() -> drawingCommands.clearPlayerStrokes(player, sessionId, dungeon))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
-        assertThatThrownBy(() -> tokenCommands.moveToken(player, sessionId, UUID.randomUUID(), new MoveTokenCommand(rat, 1, 1, true)))
+        assertThatThrownBy(() -> tokenCommands.moveToken(player, sessionId, UUID.randomUUID(), Dtos.moveToken(rat, 1, 1, true)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
 
         reveal(dungeon, true);
         assertThat(drawingCommands.addStroke(player, sessionId, dungeon,
-                new AddStrokeCommand("#000000", 3, List.of(0.0, 0.0, 1.0, 1.0))).stroke().playerDrawn()).isTrue();
+                Dtos.addStroke("#000000", 3, List.of(0.0, 0.0, 1.0, 1.0))).stroke().playerDrawn()).isTrue();
     }
 
     @Test
     void aCopiedTokenIsTheSameCharacterWhateverItIsRenamedTo() {
-        UUID aria = tokenCommands.addToken(gm, sessionId, town, new AddTokenCommand(TokenType.PC, "Aria", "Brave", 10, 10,
+        UUID aria = tokenCommands.addToken(gm, sessionId, town, Dtos.addToken(TokenType.PC, "Aria", "Brave", 10, 10,
                 "#ff0000", player.participantId(), null)).token().id();
-        UUID hireling = tokenCommands.addToken(gm, sessionId, town, new AddTokenCommand(TokenType.PC, "Hireling", null, 90, 10,
+        UUID hireling = tokenCommands.addToken(gm, sessionId, town, Dtos.addToken(TokenType.PC, "Hireling", null, 90, 10,
                 "#00ff00", player.participantId(), null)).token().id();
         assertThat(map(gm, town).tokens()).extracting(TokenDto::characterId).containsExactly(aria, hireling);
 
         // Both PCs of one player are copied, side by side, with their look, owner and description.
         List<BoardEvent> copied = tokenCommands.copyTokens(gm, sessionId, dungeon,
-                new CopyTokensCommand(List.of(aria, hireling), 100, 200));
+                Dtos.copyTokens(List.of(aria, hireling), 100, 200));
         assertThat(copied).extracting(e -> e.token().label()).containsExactly("Aria", "Hireling");
         assertThat(copied).extracting(e -> e.token().x()).containsExactly(100.0, 180.0);
         var ariaCopy = copied.getFirst().token();
@@ -195,24 +192,24 @@ class MultiMapTests {
                 new UpdateTokenCommand(ariaCopy.id(), "Aria the Bold", "#ff0000", null));
         assertThat(map(gm, town).tokens().getFirst().label()).isEqualTo("Aria");
         assertThat(map(gm, dungeon).tokens().getFirst().description()).isEqualTo("Brave");
-        assertThat(tokenCommands.copyTokens(gm, sessionId, dungeon, new CopyTokensCommand(List.of(aria), 0, 0))).isEmpty();
+        assertThat(tokenCommands.copyTokens(gm, sessionId, dungeon, Dtos.copyTokens(List.of(aria), 0, 0))).isEmpty();
         assertThat(map(gm, dungeon).tokens()).hasSize(2);
         reveal(dungeon, true);
         assertThat(map(player, dungeon).tokens()).extracting(TokenDto::characterId).containsOnlyNulls();
 
         assertThatThrownBy(() -> tokenCommands.copyTokens(player, sessionId, dungeon,
-                new CopyTokensCommand(List.of(hireling), 0, 0)))
+                Dtos.copyTokens(List.of(hireling), 0, 0)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
         assertThatThrownBy(() -> tokenCommands.copyTokens(gm, sessionId, dungeon,
-                new CopyTokensCommand(java.util.Arrays.asList(aria, null), 0, 0)))
+                Dtos.copyTokens(java.util.Arrays.asList(aria, null), 0, 0)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
     }
 
     @Test
     void copiesGoWhereTheClientPutsThem_inThePlacementAreas() {
-        UUID aria = tokenCommands.addToken(gm, sessionId, town, new AddTokenCommand(TokenType.PC, "Aria", null, 10, 10,
+        UUID aria = tokenCommands.addToken(gm, sessionId, town, Dtos.addToken(TokenType.PC, "Aria", null, 10, 10,
                 "#ff0000", player.participantId(), null)).token().id();
-        UUID rat = tokenCommands.addToken(gm, sessionId, town, new AddTokenCommand(TokenType.NPC, "Rat", null, 10, 10,
+        UUID rat = tokenCommands.addToken(gm, sessionId, town, Dtos.addToken(TokenType.NPC, "Rat", null, 10, 10,
                 "#777777", null, null)).token().id();
 
         List<BoardEvent> copied = tokenCommands.copyTokens(gm, sessionId, dungeon, new CopyTokensCommand(List.of(aria, rat),
@@ -228,10 +225,10 @@ class MultiMapTests {
     @Test
     void everythingBelongsToExactlyOneMap() {
         UUID pc = tokenCommands.addToken(gm, sessionId, town,
-                new AddTokenCommand(TokenType.PC, "Alice", null, 10, 10, "#ff0000", player.participantId(), null)).token().id();
-        tokenCommands.addToken(gm, sessionId, dungeon, new AddTokenCommand(TokenType.NPC, "Rat", null, 10, 10, "#00ff00", null, null));
-        wallCommands.addWall(gm, sessionId, dungeon, new AddWallCommand(0, 0, 100, 0, WallKind.DOOR));
-        drawingCommands.addStroke(gm, sessionId, dungeon, new AddStrokeCommand("#000000", 3, List.of(0.0, 0.0, 1.0, 1.0)));
+                Dtos.addToken(TokenType.PC, "Alice", null, 10, 10, "#ff0000", player.participantId(), null)).token().id();
+        tokenCommands.addToken(gm, sessionId, dungeon, Dtos.addToken(TokenType.NPC, "Rat", null, 10, 10, "#00ff00", null, null));
+        wallCommands.addWall(gm, sessionId, dungeon, Dtos.addWall(0, 0, 100, 0, WallKind.DOOR));
+        drawingCommands.addStroke(gm, sessionId, dungeon, Dtos.addStroke("#000000", 3, List.of(0.0, 0.0, 1.0, 1.0)));
 
         assertThat(map(gm, town).tokens()).hasSize(1);
         assertThat(map(gm, town).walls()).isEmpty();
@@ -241,7 +238,7 @@ class MultiMapTests {
         assertThat(map(gm, dungeon).strokes()).hasSize(1);
 
         // A token cannot be moved through the wrong map.
-        assertThatThrownBy(() -> tokenCommands.moveToken(gm, sessionId, dungeon, new MoveTokenCommand(pc, 1, 1, true)))
+        assertThatThrownBy(() -> tokenCommands.moveToken(gm, sessionId, dungeon, Dtos.moveToken(pc, 1, 1, true)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
 
         // Clearing drawings only affects one map.
@@ -253,7 +250,7 @@ class MultiMapTests {
 
     @Test
     void fogIsConfiguredPerMap() {
-        tokenCommands.addToken(gm, sessionId, dungeon, new AddTokenCommand(TokenType.NPC, "Rat", null, 900, 900, "#00ff00", null, null));
+        tokenCommands.addToken(gm, sessionId, dungeon, Dtos.addToken(TokenType.NPC, "Rat", null, 900, 900, "#00ff00", null, null));
         reveal(dungeon, true);
 
         maps.updateFogSettings(gm, sessionId, dungeon, new FogSettings(true, false));
@@ -269,12 +266,12 @@ class MultiMapTests {
     @Test
     void eventsForHiddenMapsNeverReachPlayers() {
         BoardEvent hiddenToken = tokenCommands.addToken(gm, sessionId, dungeon,
-                new AddTokenCommand(TokenType.PC, "Rat", null, 10, 10, "#00ff00", null, null));
+                Dtos.addToken(TokenType.PC, "Rat", null, 10, 10, "#00ff00", null, null));
         BoardEvent hiddenStroke = drawingCommands.addStroke(gm, sessionId, dungeon,
-                new AddStrokeCommand("#000000", 3, List.of(0.0, 0.0, 1.0, 1.0)));
+                Dtos.addStroke("#000000", 3, List.of(0.0, 0.0, 1.0, 1.0)));
         BoardEvent hiddenClear = drawingCommands.clearStrokes(gm, sessionId, dungeon);
         BoardEvent shownToken = tokenCommands.addToken(gm, sessionId, town,
-                new AddTokenCommand(TokenType.PC, "Dog", null, 10, 10, "#00ff00", null, null));
+                Dtos.addToken(TokenType.PC, "Dog", null, 10, 10, "#00ff00", null, null));
 
         assertThat(filter.forPlayers(hiddenToken)).isNull();
         assertThat(filter.forPlayers(hiddenStroke)).isNull();
@@ -359,13 +356,13 @@ class MultiMapTests {
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400")
                 .hasMessageContaining("Map name must be 1-50 characters");
 
-        tokenCommands.addToken(gm, sessionId, dungeon, new AddTokenCommand(TokenType.NPC, "Rat", null, 10, 10, "#00ff00", null, null));
+        tokenCommands.addToken(gm, sessionId, dungeon, Dtos.addToken(TokenType.NPC, "Rat", null, 10, 10, "#00ff00", null, null));
         BoardEvent removed = maps.removeMap(gm, sessionId, dungeon);
         assertThat(removed.type()).isEqualTo(EventType.MAP_REMOVED);
         // The dungeon was hidden: the players do not learn that it was there
         assertThat(filter.forPlayers(removed)).isNull();
         assertThat(mapsSeenBy(gm)).containsExactly(town);
-        assertThatThrownBy(() -> tokenCommands.moveToken(gm, sessionId, dungeon, new MoveTokenCommand(UUID.randomUUID(), 1, 1, true)))
+        assertThatThrownBy(() -> tokenCommands.moveToken(gm, sessionId, dungeon, Dtos.moveToken(UUID.randomUUID(), 1, 1, true)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
 
         assertThatThrownBy(() -> maps.removeMap(gm, sessionId, town))
@@ -392,7 +389,7 @@ class MultiMapTests {
         assertThatThrownBy(() -> maps.removeMap(mallory, sessionId, town))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
         assertThatThrownBy(() -> tokenCommands.addToken(mallory, other.sessionId(), town,
-                new AddTokenCommand(TokenType.NPC, "X", null, 1, 1, "#000000", null, null)))
+                Dtos.addToken(TokenType.NPC, "X", null, 1, 1, "#000000", null, null)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
     }
 

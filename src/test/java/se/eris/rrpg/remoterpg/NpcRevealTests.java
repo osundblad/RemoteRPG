@@ -8,9 +8,9 @@ import org.springframework.context.annotation.Import;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.TokenType;
-import se.eris.rrpg.remoterpg.dto.AddTokenCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
+import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.EventType;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.RevealTokenCommand;
@@ -67,10 +67,10 @@ class NpcRevealTests {
         SessionInfo p = members.join(new JoinSessionRequest(gmInfo.joinCode(), "Alice", null)).info();
         player = new ParticipantPrincipal(p.participantId(), sessionId, Role.PLAYER);
         pc = tokenCommands.addToken(gm, sessionId, mapId,
-                new AddTokenCommand(TokenType.PC, "Alice", null, 10, 10, "#ff0000", player.participantId(), null))
+                Dtos.addToken(TokenType.PC, "Alice", null, 10, 10, "#ff0000", player.participantId(), null))
                 .token().id();
         npcAdded = tokenCommands.addToken(gm, sessionId, mapId,
-                new AddTokenCommand(TokenType.NPC, "Goblin", null, 20, 20, "#00ff00", null, null));
+                Dtos.addToken(TokenType.NPC, "Goblin", null, 20, 20, "#00ff00", null, null));
         npc = npcAdded.token().id();
     }
 
@@ -96,7 +96,7 @@ class NpcRevealTests {
 
     @Test
     void onlyTheGmRevealsAndOnlyNpcs() {
-        boardSettings.updateSettings(gm, sessionId, new se.eris.rrpg.remoterpg.dto.SessionSettings(true, true, true));
+        boardSettings.updateSettings(gm, sessionId, Dtos.sessionSettings(true, true, true));
         assertThatThrownBy(() -> tokenCommands.setTokenRevealed(player, sessionId, mapId, new RevealTokenCommand(npc, true)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
         assertThatThrownBy(() -> tokenCommands.setTokenRevealed(gm, sessionId, mapId, new RevealTokenCommand(pc, false)))

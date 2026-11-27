@@ -8,14 +8,14 @@ import java.util.Optional;
 import java.util.function.IntUnaryOperator;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
-import java.util.stream.IntStream;
 
 /**
  * Evaluates the expressions of table entries: numbers, quoted strings, {@code + - * /}, parentheses and the dice
- * functions {@code d(sides)}, {@code d2()} ... {@code d1000()}, {@code nd(n, sides)}, plus {@code floor}, {@code ceil},
- * {@code round}, {@code abs}, {@code min}, {@code max} and {@code clamp(value, min, max)}. The syntax is the JavaScript
- * subset the magic-item tables
- * use, but nothing else is run, so tables written by other game masters are safe to roll on the server.
+ * functions {@code d(sides)}, {@code d2()} ... {@code d1000()}, {@code nd(n, sides)}, {@code ndh(keep, n, sides)} and
+ * {@code ndl(keep, n, sides)} (the sum of the highest or lowest {@code keep} of n dice: {@code ndl(2, 4, 6)}), plus
+ * {@code floor}, {@code ceil}, {@code round}, {@code abs}, {@code min}, {@code max} and {@code clamp(value, min, max)}
+ * (see {@link DiceFunctions}). The syntax is the JavaScript subset the magic-item tables use, but nothing else is run,
+ * so tables written by other game masters are safe to roll on the server.
  * {@code +} with a string joins text, as in JavaScript; whole numbers print without decimals. A text may be at most
  * {@link #MAX_TEXT_LENGTH} characters, so a variable that keeps doubling itself ({@code a=$a+$a}) fails instead of
  * filling the server's memory.
@@ -68,7 +68,7 @@ public final class DiceExpression {
     private static final ThreadLocal<Integer> OUTER_NESTING = new ThreadLocal<>();
 
     private final String text;
-    private final IntUnaryOperator random;
+    private final DiceFunctions functions;
     private final VariableContext context;
     private final TableRoller tables;
     private int pos;
@@ -83,7 +83,7 @@ public final class DiceExpression {
 
     private DiceExpression(String text, IntUnaryOperator random, VariableContext context, TableRoller tables) {
         this.text = text;
-        this.random = random;
+        this.functions = new DiceFunctions(this, random);
         this.context = context;
         this.tables = tables;
         Integer outer = OUTER_NESTING.get();
@@ -477,8 +477,8 @@ public final class DiceExpression {
 
     private String identifier() {
         int start = pos;
-        while (pos < text.length()
-                && (Character.isLetterOrDigit(text.charAt(pos)) || text.charAt(pos) == '_' || text.charAt(pos) == '.')) {
+        while (pos < text.length() && (Character.isLetterOrDigit(text.charAt(pos)) || text.charAt(pos) == '_'
+                || text.charAt(pos) == '.')) {
             pos++;
         }
         return text.substring(start, pos);
@@ -496,112 +496,12 @@ public final class DiceExpression {
             } while (accept(','));
             expect(')');
         }
-        String function = name;
-        if (function.matches("d\\d+")) {
-            arguments(name, args, 0);
-            return roll(sides(function.substring(1)));
-        }
-        return switch (function) {
-            case "d" -> d(name, args);
-            case "nd" -> nd(name, args);
-            case "ndh" -> keep(name, args, true);
-            case "ndl" -> keep(name, args, false);
-            case "floor" -> Math.floor(single(name, args));
-            case "ceil" -> Math.ceil(single(name, args));
-            case "round" -> (double) Math.round(single(name, args));
-            case "abs" -> Math.abs(single(name, args));
-            case "min" -> args.stream().mapToDouble(Double::doubleValue).min().orElseThrow(() -> error("min() needs a value"));
-            case "max" -> args.stream().mapToDouble(Double::doubleValue).max().orElseThrow(() -> error("max() needs a value"));
-            case "clamp" -> clamp(name, args);
-            default -> throw error("Unknown function '%s'".formatted(name));
-        };
+        return functions.call(name, args);
     }
 
-    /** The sides of a {@code dN()}: more digits than a die may have sides is the error of too many sides. */
-    private int sides(String digits) {
-        String significant = digits.replaceFirst("^0+(?=.)", "");
-        if (significant.length() > String.valueOf(MAX_SIDES).length()) {
-            if (skipping > 0) {
-                return 1;
-            }
-            throw error("A die needs 1 to %d sides, not %s".formatted(MAX_SIDES, significant));
-        }
-        return Integer.parseInt(significant);
-    }
-
-    private int d(String name, List<Double> args) {
-        arguments(name, args, 1);
-        return roll(whole(args.getFirst()));
-    }
-
-    private int nd(String name, List<Double> args) {
-        arguments(name, args, 2);
-        int dice = whole(args.getFirst());
-        int sides = whole(args.get(1));
-        if (dice > MAX_DICE) {
-            throw error("At most %d dice".formatted(MAX_DICE));
-        }
-        int total = 0;
-        for (int i = 0; i < dice; i++) {
-            total += roll(sides);
-        }
-        return total;
-    }
-
-    private int keep(String name, List<Double> args, boolean highest) {
-        arguments(name, args, 3);
-        int used = whole(args.get(0));
-        int rolled = whole(args.get(1));
-        int sides = whole(args.get(2));
-        if (rolled > MAX_DICE) {
-            throw error("At most %d dice".formatted(MAX_DICE));
-        }
-        if (skipping > 0) {
-            return 0;
-        }
-        if (used < 0 || used > rolled) {
-            throw error("%s() uses 0 to %d of the rolled dice, not %d".formatted(name, rolled, used));
-        }
-        IntStream dice = IntStream.generate(() -> roll(sides)).limit(rolled).sorted();
-        return (highest ? dice.skip(rolled - used) : dice.limit(used)).sum();
-    }
-
-    private double clamp(String name, List<Double> args) {
-        arguments(name, args, 3);
-        double min = args.get(1);
-        double max = args.get(2);
-        if (min > max) {
-            if (skipping > 0) {
-                return args.getFirst();
-            }
-            throw error("%s() needs a min no larger than its max".formatted(name));
-        }
-        return Math.clamp(args.getFirst(), min, max);
-    }
-
-    private int roll(int sides) {
-        if (skipping > 0) {
-            return 1;
-        }
-        if (sides < 1 || sides > MAX_SIDES) {
-            throw error("A die needs 1 to %d sides, not %d".formatted(MAX_SIDES, sides));
-        }
-        return random.applyAsInt(sides);
-    }
-
-    private double single(String name, List<Double> args) {
-        arguments(name, args, 1);
-        return args.getFirst();
-    }
-
-    private void arguments(String name, List<Double> args, int count) {
-        if (args.size() != count) {
-            throw error("%s() takes %d argument%s".formatted(name, count, count == 1 ? "" : "s"));
-        }
-    }
-
-    private int whole(double value) {
-        return (int) Math.floor(value);
+    /** Whether a branch that is not taken is being parsed: it is checked, but rolls no dice and reads no variable. */
+    boolean skipping() {
+        return skipping > 0;
     }
 
     private double number(Object value) {
@@ -669,7 +569,8 @@ public final class DiceExpression {
         }
     }
 
-    private IllegalArgumentException error(String message) {
+    /** An error of this expression, which names it. */
+    IllegalArgumentException error(String message) {
         return new IllegalArgumentException("%s in expression [%s]".formatted(message, text));
     }
 }

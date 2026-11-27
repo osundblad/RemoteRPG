@@ -4,6 +4,9 @@ import org.junit.jupiter.api.Test;
 import se.eris.rrpg.remoterpg.domain.CampaignStat;
 import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.GameSession;
+import se.eris.rrpg.remoterpg.domain.MapFloor;
+import se.eris.rrpg.remoterpg.domain.MapObject;
+import se.eris.rrpg.remoterpg.domain.Stroke;
 import se.eris.rrpg.remoterpg.domain.Wall;
 import se.eris.rrpg.remoterpg.domain.WallKind;
 import se.eris.rrpg.remoterpg.store.TestPlayState;
@@ -73,6 +76,34 @@ class PlayRepositoryTests {
 
         play.readOnly(() -> assertThat(stats.findBySessionIdOrderBySortOrder(campaign)).map(CampaignStat::getId)
                 .containsExactly(firstOfOne, secondOfOne, strength.getId()));
+    }
+
+    /** Counts and the highest stack order read every one on the map or in the campaign, whatever their order. */
+    @Test
+    void countsAndTheHighestStackOrderReadEveryOneOfTheMapOrCampaign() {
+        UUID texture = UUID.randomUUID();
+        MapFloor low = new MapFloor(campaign, map.getId(), 1);
+        low.setImageId(texture);
+        MapFloor high = new MapFloor(campaign, map.getId(), 7);
+        MapFloor away = new MapFloor(campaign, other.getId(), 9);
+        away.setImageId(texture);
+        MapObject pillar = new MapObject(campaign, map.getId(), "Pillar", null, 0, 0, 1, 1, 4);
+        Stroke drawn = new Stroke(campaign, map.getId(), "#000000", 2, "[0,0,1,1]", true);
+        Stroke gms = new Stroke(campaign, map.getId(), "#000000", 2, "[0,0,1,1]", false);
+        TestPlayState board = new TestPlayState().campaign(campaign, session, map, other, high, low, away, pillar,
+                drawn, gms);
+        MapFloorRepository floors = new MapFloorRepository(board.state());
+        MapObjectRepository objects = new MapObjectRepository(board.state());
+        StrokeRepository strokes = new StrokeRepository(board.state());
+
+        board.readOnly(() -> {
+            assertThat(floors.maxStackOrder(map.getId())).isEqualTo(7);
+            assertThat(floors.maxStackOrder(UUID.randomUUID())).isZero();
+            assertThat(floors.countByImageId(campaign, texture)).isEqualTo(2);
+            assertThat(objects.maxStackOrder(map.getId())).isEqualTo(4);
+            assertThat(objects.maxStackOrder(other.getId())).isZero();
+            assertThat(strokes.countByMapIdAndPlayerDrawnTrue(map.getId())).isOne();
+        });
     }
 
     @Test

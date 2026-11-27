@@ -8,7 +8,4 @@ import java.util.UUID;
  * back with {@link RestoreCommand}; deletions sent with the same id are put back together.
  */
 public record EraseWallPieceCommand(UUID wallId, double x, double y, UUID undoId) {
-    public EraseWallPieceCommand(UUID wallId, double x, double y) {
-        this(wallId, x, y, null);
-    }
 }

@@ -232,7 +232,7 @@ class FogLightTests {
         wall(10, 0, 10, 20);
         eye(7, 10, 5, 0);
         visible = FogGrid.empty(0, 0, SIZE, SIZE);
-        byte[] sight = FogCalculator.see(walls, objects, eyes, visible, SeenWalls.none());
+        byte[] sight = FogCalculator.see(walls, objects, eyes, null, visible, SeenWalls.none()).sight();
         FogGrid again = FogGrid.empty(0, 0, SIZE, SIZE);
 
         FogCalculator.Seen plain = FogCalculator.see(walls, objects, eyes, null, again, SeenWalls.none());
@@ -261,7 +261,7 @@ class FogLightTests {
         eye(random.nextDouble() * 20, random.nextDouble() * 20, 12, 0);
         FogGrid day = FogGrid.empty(0, 0, SIZE, SIZE);
         SeenWalls dayWalls = SeenWalls.none();
-        double[] dayView = views(FogCalculator.see(walls, objects, eyes, day, dayWalls)).getFirst();
+        double[] dayView = views(FogCalculator.see(walls, objects, eyes, null, day, dayWalls).sight()).getFirst();
         List<double[]> shining = FogCalculator.shine(walls, objects, lamps);
 
         look();

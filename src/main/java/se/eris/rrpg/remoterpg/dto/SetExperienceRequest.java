@@ -6,8 +6,4 @@ package se.eris.rrpg.remoterpg.dto;
  * is held until granted.
  */
 public record SetExperienceRequest(String skill, Integer experience, Integer add) {
-
-    public SetExperienceRequest(String skill, int experience) {
-        this(skill, experience, null);
-    }
 }

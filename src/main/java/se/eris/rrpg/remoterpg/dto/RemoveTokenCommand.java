@@ -7,7 +7,4 @@ import java.util.UUID;
  * deleted it can put it back with {@link RestoreCommand}; deletions sent with the same id are put back together.
  */
 public record RemoveTokenCommand(UUID tokenId, UUID undoId) {
-    public RemoveTokenCommand(UUID tokenId) {
-        this(tokenId, null);
-    }
 }

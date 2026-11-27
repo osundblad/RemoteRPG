@@ -14,7 +14,7 @@ class AddWallCommandJsonTests {
     void readsTheColorAndDoesWithoutIt() {
         assertThat(json.readValue("""
                 {"x1": 0, "y1": 0, "x2": 70, "y2": 0, "kind": "DOOR", "color": "#6b4f2a"}""", AddWallCommand.class))
-                .isEqualTo(new AddWallCommand(0, 0, 70, 0, WallKind.DOOR, "#6b4f2a"));
+                .isEqualTo(Dtos.addWall(0, 0, 70, 0, WallKind.DOOR, "#6b4f2a"));
         assertThat(json.readValue("""
                 {"x1": 0, "y1": 0, "x2": 70, "y2": 0, "kind": "WALL"}""", AddWallCommand.class).color()).isNull();
     }

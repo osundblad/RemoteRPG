@@ -12,10 +12,9 @@ import se.eris.rrpg.remoterpg.domain.Wall;
 import se.eris.rrpg.remoterpg.domain.WallKind;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
 import se.eris.rrpg.remoterpg.dto.AddObjectCommand;
-import se.eris.rrpg.remoterpg.dto.AddWallCommand;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
+import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
-import se.eris.rrpg.remoterpg.dto.LightSettings;
 import se.eris.rrpg.remoterpg.dto.MapBoardDto;
 import se.eris.rrpg.remoterpg.dto.MapObjectDto;
 import se.eris.rrpg.remoterpg.dto.ResizeMapCommand;
@@ -101,13 +100,13 @@ class VttExportTests {
     }
 
     private void wall(double x1, double y1, double x2, double y2, WallKind kind) {
-        wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(x1 * 70, y1 * 70, x2 * 70, y2 * 70, kind, null));
+        wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(x1 * 70, y1 * 70, x2 * 70, y2 * 70, kind, null));
     }
 
     private UUID object(String name, boolean revealed, boolean blocks, Integer darkness) {
         UUID id = objects.addObject(gm, sessionId, mapId,
                 new AddObjectCommand(name, null, 350, 210, 2, 1, false, null, null)).object().id();
-        objects.updateObject(gm, sessionId, mapId, new UpdateObjectCommand(id, name, null, 2, 1, false, revealed, blocks,
+        objects.updateObject(gm, sessionId, mapId, Dtos.updateObject(id, name, null, 2, 1, false, revealed, blocks,
                 false, null, null, darkness, null, null, null));
         return id;
     }
@@ -197,7 +196,7 @@ class VttExportTests {
         wall(2, 3, 3, 3, WallKind.WINDOW);
         shine(object("Torch", false, false, null), TORCH);
         shine(object("Out", true, false, null), new Light(3, "#ffffff", 1, true, false));
-        maps.setLight(gm, sessionId, mapId, new LightSettings(true, "#101010", true));
+        maps.setLight(gm, sessionId, mapId, Dtos.lightSettings(true, "#101010", true));
         ObjectNode file = json.valueToTree(controller.exportVtt(sessionId, mapId, false, gm));
         ((ObjectNode) file.get("resolution")).put("pixels_per_grid", 100);
         file.put("image", Base64.getEncoder().encodeToString(TestImages.pngOfSize(1000, 700)));

@@ -25,6 +25,7 @@ import se.eris.rrpg.remoterpg.dto.AddWallsCommand;
 import se.eris.rrpg.remoterpg.dto.AssignOwnerCommand;
 import se.eris.rrpg.remoterpg.dto.CopyTokensCommand;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
+import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.DuplicateObjectCommand;
 import se.eris.rrpg.remoterpg.dto.MoveNoteCommand;
 import se.eris.rrpg.remoterpg.dto.MoveObjectCommand;
@@ -37,7 +38,6 @@ import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.SetActedCommand;
 import se.eris.rrpg.remoterpg.dto.SetTokenStateCommand;
 import se.eris.rrpg.remoterpg.dto.SetTurnCommand;
-import se.eris.rrpg.remoterpg.dto.SetVisionCommand;
 import se.eris.rrpg.remoterpg.dto.StatesCommand;
 import se.eris.rrpg.remoterpg.dto.TurnsCommand;
 import se.eris.rrpg.remoterpg.dto.UpdateNoteCommand;
@@ -114,7 +114,7 @@ class BoardCommandLimitsTests {
     }
 
     private AddTokenCommand npc(String label) {
-        return new AddTokenCommand(TokenType.NPC, label, null, 70, 70, "#00ff00", null, null);
+        return Dtos.addToken(TokenType.NPC, label, null, 70, 70, "#00ff00", null, null);
     }
 
     @Nested
@@ -123,9 +123,9 @@ class BoardCommandLimitsTests {
         @Test
         void needATypeAndAnImageOfTheCampaign_andALabelOfOneTo50Characters() {
             refused(() -> tokenCommands.addToken(gm, sessionId, mapId,
-                    new AddTokenCommand(null, "Orc", null, 70, 70, "#00ff00", null, null)), "Token type is required");
+                    Dtos.addToken(null, "Orc", null, 70, 70, "#00ff00", null, null)), "Token type is required");
             refused(() -> tokenCommands.addToken(gm, sessionId, mapId,
-                    new AddTokenCommand(TokenType.NPC, "Orc", null, 70, 70, "#00ff00", null, UUID.randomUUID())),
+                    Dtos.addToken(TokenType.NPC, "Orc", null, 70, 70, "#00ff00", null, UUID.randomUUID())),
                     "Unknown image");
             refused(() -> tokenCommands.addToken(gm, sessionId, mapId, npc("  ")), "Token label must be 1-50 characters");
             refused(() -> tokenCommands.addToken(gm, sessionId, mapId, npc("x".repeat(51))),
@@ -141,7 +141,7 @@ class BoardCommandLimitsTests {
             refused(() -> tokenCommands.updateToken(gm, sessionId, mapId, new UpdateTokenCommand(null, "Orc", "#000000", null)), why);
             refused(() -> tokenCommands.removeToken(gm, sessionId, mapId, new RemoveTokenCommand(null, null)), why);
             refused(() -> tokenCommands.setTokenRevealed(gm, sessionId, mapId, new RevealTokenCommand(null, true)), why);
-            refused(() -> tokenCommands.setVision(gm, sessionId, mapId, new SetVisionCommand(null, 6)), why);
+            refused(() -> tokenCommands.setVision(gm, sessionId, mapId, Dtos.setVision(null, 6)), why);
         }
 
         @ParameterizedTest
@@ -149,7 +149,7 @@ class BoardCommandLimitsTests {
         void seeFrom0To30Squares(int squares) {
             UUID orc = tokenCommands.addToken(gm, sessionId, mapId, npc("Orc")).token().id();
 
-            refused(() -> tokenCommands.setVision(gm, sessionId, mapId, new SetVisionCommand(orc, squares)),
+            refused(() -> tokenCommands.setVision(gm, sessionId, mapId, Dtos.setVision(orc, squares)),
                     "Vision must be between 0 and 30 squares");
         }
 
@@ -208,7 +208,7 @@ class BoardCommandLimitsTests {
         @Test
         void areAddedAllOrNone_refusingAChainWithAGap() {
             List<AddWallsCommand.WallSegment> chain = new ArrayList<>();
-            chain.add(new AddWallsCommand.WallSegment(0, 0, 70, 0));
+            chain.add(Dtos.wallSegment(0, 0, 70, 0));
             chain.add(null);
 
             refused(() -> wallCommands.addWalls(gm, sessionId, mapId, new AddWallsCommand(chain, WallKind.WALL, null)),
@@ -228,7 +228,7 @@ class BoardCommandLimitsTests {
             for (int chain = 0; chain < 16; chain++) {
                 int y = chain * 10;
                 List<AddWallsCommand.WallSegment> segments = IntStream.range(0, chain < 15 ? 128 : 80)
-                        .mapToObj(i -> new AddWallsCommand.WallSegment(i * 10, y, i * 10 + 10, y))
+                        .mapToObj(i -> Dtos.wallSegment(i * 10, y, i * 10 + 10, y))
                         .toList();
                 wallCommands.addWalls(gm, sessionId, mapId, new AddWallsCommand(segments, WallKind.WALL, null));
             }
@@ -236,7 +236,7 @@ class BoardCommandLimitsTests {
             refused(() -> wallCommands.addWall(gm, sessionId, mapId,
                     new AddWallCommand(0, 500, 70, 500, WallKind.WALL, null, null)), "Too many walls");
             refused(() -> wallCommands.addWalls(gm, sessionId, mapId, new AddWallsCommand(
-                    List.of(new AddWallsCommand.WallSegment(0, 500, 70, 500)), WallKind.WALL, null)), "Too many walls");
+                    List.of(Dtos.wallSegment(0, 500, 70, 500)), WallKind.WALL, null)), "Too many walls");
         }
     }
 

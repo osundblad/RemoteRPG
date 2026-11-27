@@ -26,36 +26,6 @@ public record HitPointsDto(boolean enabled, boolean totalHpUsed, boolean hitLoca
         hitRollsInLog = hitRollsInLog == null || hitRollsInLog;
     }
 
-    /** Settings that roll hit locations in the dice log. */
-    public HitPointsDto(boolean enabled, boolean totalHpUsed, boolean hitLocationsUsed,
-                        List<HitLocationTableDto> tables, Boolean locationsReduceTotal, Boolean armorEnabled) {
-        this(enabled, totalHpUsed, hitLocationsUsed, tables, locationsReduceTotal, armorEnabled, null);
-    }
-
-    /** Settings with a single table, called {@value #DEFAULT_TABLE}. */
-    public HitPointsDto(boolean enabled, boolean totalHpUsed, boolean hitLocationsUsed, int die,
-                        List<HitLocationDto> locations, Boolean locationsReduceTotal, HitLocationDto.Box totalBox,
-                        Boolean armorEnabled) {
-        this(enabled, totalHpUsed, hitLocationsUsed,
-                List.of(new HitLocationTableDto(null, DEFAULT_TABLE, die, locations, totalBox)), locationsReduceTotal,
-                armorEnabled);
-    }
-
-    public HitPointsDto(boolean enabled, boolean totalHpUsed, boolean hitLocationsUsed, int die,
-                        List<HitLocationDto> locations, Boolean locationsReduceTotal, HitLocationDto.Box totalBox) {
-        this(enabled, totalHpUsed, hitLocationsUsed, die, locations, locationsReduceTotal, totalBox, false);
-    }
-
-    public HitPointsDto(boolean enabled, boolean totalHpUsed, boolean hitLocationsUsed, int die,
-                        List<HitLocationDto> locations, Boolean locationsReduceTotal) {
-        this(enabled, totalHpUsed, hitLocationsUsed, die, locations, locationsReduceTotal, null);
-    }
-
-    public HitPointsDto(boolean enabled, boolean totalHpUsed, boolean hitLocationsUsed, int die,
-                        List<HitLocationDto> locations) {
-        this(enabled, totalHpUsed, hitLocationsUsed, die, locations, false, null);
-    }
-
     /** The first table, which sheets without a table of their own use; null when there is none. */
     @JsonIgnore
     public HitLocationTableDto defaultTable() {

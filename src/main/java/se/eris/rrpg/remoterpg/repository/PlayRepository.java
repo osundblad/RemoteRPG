@@ -14,6 +14,7 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.ToIntFunction;
+import java.util.stream.Collectors;
 
 /**
  * What the repositories of the play state's things share: the methods of a Spring Data repository the services use,
@@ -98,12 +99,22 @@ public abstract class PlayRepository<E> {
 
     /** Every one of the campaign's, in this order. */
     protected List<E> inCampaign(UUID campaignId, Comparator<E> order) {
-        return sorted(state.findAll(kind, campaignId, null), order);
+        return sorted(allInCampaign(campaignId), order);
     }
 
     /** Every one on the map, in this order. */
     protected List<E> onMap(UUID mapId, Comparator<E> order) {
-        return sorted(state.findAll(kind, campaignOfMap(mapId), mapId), order);
+        return sorted(allOnMap(mapId), order);
+    }
+
+    /** Every one of the campaign's, in no order: for what needs none, such as a count or the highest of a value. */
+    protected List<E> allInCampaign(UUID campaignId) {
+        return state.findAll(kind, campaignId, null);
+    }
+
+    /** Every one on the map, in no order: for what needs none, such as a count or the highest of a value. */
+    protected List<E> allOnMap(UUID mapId) {
+        return state.findAll(kind, campaignOfMap(mapId), mapId);
     }
 
     /** The one with this id, when it is the campaign's. */
@@ -135,6 +146,6 @@ public abstract class PlayRepository<E> {
     }
 
     protected static <T> List<T> where(List<T> list, Predicate<T> test) {
-        return new ArrayList<>(list.stream().filter(test).toList());
+        return list.stream().filter(test).collect(Collectors.toCollection(ArrayList::new));
     }
 }

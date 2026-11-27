@@ -12,7 +12,7 @@ import se.eris.rrpg.remoterpg.generator.engine.RollBudget;
 import se.eris.rrpg.remoterpg.generator.engine.RollResult;
 import se.eris.rrpg.remoterpg.generator.engine.VariableNotInContextException;
 import se.eris.rrpg.remoterpg.generator.engine.table.WeightTable;
-import se.eris.rrpg.remoterpg.generator.engine.table.weight.WeightTableEntry;
+import se.eris.rrpg.remoterpg.generator.engine.table.weight.WeightRows;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -186,7 +186,7 @@ class FormFillerTests {
         AtomicLong now = new AtomicLong();
         RollBudget.Output output = new RollBudget.Output(Duration.ofSeconds(5),
                 () -> now.addAndGet(Duration.ofSeconds(1).toNanos()));
-        WeightTable lots = WeightTable.from("lots", List.of(WeightTableEntry.from(1,
+        WeightTable lots = WeightTable.from("lots", List.of(WeightRows.from(1,
                 new EvaluatableString("${1}".repeat(1000)))));
 
         assertThatThrownBy(() -> FormFiller.fill("$[lots]", List.of(lots), counting, output))
@@ -375,7 +375,7 @@ class FormFillerTests {
                 return text.subSequence(start, end);
             }
         };
-        FormFiller.Lines lines = new FormFiller.Lines(counted);
+        FormParser.Lines lines = new FormParser.Lines(counted);
 
         // A place on every line, from the start towards the end, as the problems are found
         for (int line = 1; line <= 50_000; line++) {

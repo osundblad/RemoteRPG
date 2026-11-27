@@ -11,6 +11,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.web.server.ResponseStatusException;
+import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.UndoService;
 import se.eris.rrpg.remoterpg.service.FloorCommands;
@@ -23,21 +24,17 @@ import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.Wall;
 import se.eris.rrpg.remoterpg.domain.WallKind;
-import se.eris.rrpg.remoterpg.dto.AddTokenCommand;
-import se.eris.rrpg.remoterpg.dto.AddWallCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.EventType;
 import se.eris.rrpg.remoterpg.dto.FogSettings;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
-import se.eris.rrpg.remoterpg.dto.LightSettings;
 import se.eris.rrpg.remoterpg.dto.MapBoardDto;
 import se.eris.rrpg.remoterpg.dto.MapObjectDto;
 import se.eris.rrpg.remoterpg.dto.RemoveObjectCommand;
 import se.eris.rrpg.remoterpg.dto.RevealMapCommand;
 import se.eris.rrpg.remoterpg.dto.RevealTokenCommand;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
-import se.eris.rrpg.remoterpg.dto.SetVisionCommand;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.dto.VttImported;
 import se.eris.rrpg.remoterpg.repository.WallRepository;
@@ -348,9 +345,9 @@ class VttImportTests {
         @Test
         void blockTheViewFromTheStart() {
             maps.setRevealed(gm, sessionId, mapId, new RevealMapCommand(true));
-            UUID pc = tokens.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.PC, "Alice", null, 35, 105,
+            UUID pc = tokens.addToken(gm, sessionId, mapId, Dtos.addToken(TokenType.PC, "Alice", null, 35, 105,
                     "#ff0000", player.participantId(), null)).token().id();
-            tokens.setVision(gm, sessionId, mapId, new SetVisionCommand(pc, 6));
+            tokens.setVision(gm, sessionId, mapId, Dtos.setVision(pc, 6));
             UUID behind = npc("Dragon", 245, 105);
             UUID beside = npc("Rat", 70, 35);
             maps.updateFogSettings(gm, sessionId, mapId, new FogSettings(true, true));
@@ -425,7 +422,7 @@ class VttImportTests {
 
         @Test
         void areLeftOutWhenNotAskedFor_andTheMapsLightStays() {
-            maps.setLight(gm, sessionId, mapId, new LightSettings(true, "#010203", false));
+            maps.setLight(gm, sessionId, mapId, Dtos.lightSettings(true, "#010203", false));
 
             VttImported imported = importMap(lit("ffffffff", TORCH), new Options(true, false, null, false, false))
                     .imported();
@@ -454,7 +451,7 @@ class VttImportTests {
         @BeforeEach
         void wallAndHouse() {
             wallId = wallCommands.addWall(gm, sessionId, mapId,
-                    new AddWallCommand(0, 0, 700, 0, WallKind.WALL, null)).wall().id();
+                    Dtos.addWall(0, 0, 700, 0, WallKind.WALL, null)).wall().id();
             objectImports.importObjects(gm, sessionId, mapId, "House.zip", new ByteArrayInputStream(ObjectsArchives.of(
                     "[{\"name\":\"House\",\"width\":4,\"height\":3,\"walls\":"
                             + "[{\"x1\":-2,\"y1\":-1.5,\"x2\":2,\"y2\":-1.5,\"kind\":\"WALL\"}]}]")), 350, 350, false);
@@ -506,9 +503,9 @@ class VttImportTests {
     @ValueSource(booleans = {true, false})
     void theFogIsWorkedOutWithTheNewWalls_soNothingBehindThemIsSeen(boolean automatic) {
         maps.setRevealed(gm, sessionId, mapId, new RevealMapCommand(true));
-        UUID pc = tokens.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.PC, "Alice", null, 140, 140,
+        UUID pc = tokens.addToken(gm, sessionId, mapId, Dtos.addToken(TokenType.PC, "Alice", null, 140, 140,
                 "#ff0000", player.participantId(), null)).token().id();
-        tokens.setVision(gm, sessionId, mapId, new SetVisionCommand(pc, 6));
+        tokens.setVision(gm, sessionId, mapId, Dtos.setVision(pc, 6));
         UUID inside = npc("Rat", 175, 140);
         UUID outside = npc("Dragon", 350, 140);
         maps.updateFogSettings(gm, sessionId, mapId, new FogSettings(true, automatic));
@@ -526,7 +523,7 @@ class VttImportTests {
 
     private UUID npc(String name, double x, double y) {
         UUID id = tokens.addToken(gm, sessionId, mapId,
-                new AddTokenCommand(TokenType.NPC, name, null, x, y, "#00ff00", null, null)).token().id();
+                Dtos.addToken(TokenType.NPC, name, null, x, y, "#00ff00", null, null)).token().id();
         tokens.setTokenRevealed(gm, sessionId, mapId, new RevealTokenCommand(id, true));
         return id;
     }

@@ -28,6 +28,6 @@ public class StrokeRepository extends MapPlayRepository<Stroke> {
     }
 
     public long countByMapIdAndPlayerDrawnTrue(UUID mapId) {
-        return onMap(mapId, MADE).stream().filter(Stroke::isPlayerDrawn).count();
+        return allOnMap(mapId).stream().filter(Stroke::isPlayerDrawn).count();
     }
 }

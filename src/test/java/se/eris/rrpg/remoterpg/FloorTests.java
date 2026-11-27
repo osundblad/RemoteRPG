@@ -15,10 +15,9 @@ import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.WallKind;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
-import se.eris.rrpg.remoterpg.dto.AddTokenCommand;
-import se.eris.rrpg.remoterpg.dto.AddWallCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
+import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.EventType;
 import se.eris.rrpg.remoterpg.dto.FloorCommand;
 import se.eris.rrpg.remoterpg.dto.FloorDto;
@@ -26,13 +25,11 @@ import se.eris.rrpg.remoterpg.dto.FogSettings;
 import se.eris.rrpg.remoterpg.dto.ImageDto;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.MapBoardDto;
-import se.eris.rrpg.remoterpg.dto.MoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.RemoveFloorCommand;
 import se.eris.rrpg.remoterpg.dto.ReorderFloorsCommand;
 import se.eris.rrpg.remoterpg.dto.RestoreCommand;
 import se.eris.rrpg.remoterpg.dto.RevealMapCommand;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
-import se.eris.rrpg.remoterpg.dto.SetVisionCommand;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.ArchiveService;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
@@ -302,10 +299,10 @@ class FloorTests {
         /** Two rooms with a wall at x = 10.5 between, the PC in the left one. */
         @BeforeEach
         void twoRooms() {
-            pc = tokens.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.PC, "Hero", null, 5 * 70, 5 * 70,
+            pc = tokens.addToken(gm, sessionId, mapId, Dtos.addToken(TokenType.PC, "Hero", null, 5 * 70, 5 * 70,
                     "#ff0000", player.participantId(), null)).token().id();
-            tokens.setVision(gm, sessionId, mapId, new SetVisionCommand(pc, 20));
-            walls.addWall(gm, sessionId, mapId, new AddWallCommand(735, -700, 735, 2100, WallKind.WALL));
+            tokens.setVision(gm, sessionId, mapId, Dtos.setVision(pc, 20));
+            walls.addWall(gm, sessionId, mapId, Dtos.addWall(735, -700, 735, 2100, WallKind.WALL));
             near = lay(8, 2, 10.5, 8);
             next = lay(10.5, 2, 14, 8);
             maps.updateFogSettings(gm, sessionId, mapId, new FogSettings(true, true));
@@ -318,7 +315,7 @@ class FloorTests {
             assertThat(floorsOf(player)).containsExactly(near);
             assertThat(floorsOf(gm)).containsExactly(near, next);
 
-            tokens.moveToken(gm, sessionId, mapId, new MoveTokenCommand(pc, 12 * 70, 5 * 70, true));
+            tokens.moveToken(gm, sessionId, mapId, Dtos.moveToken(pc, 12 * 70, 5 * 70, true));
             AwaitFog.done(fog);
 
             assertThat(floorsOf(player)).containsExactly(near, next);
@@ -328,7 +325,7 @@ class FloorTests {
             recorder.changes.clear();
 
             // Explored stays explored, until the GM starts over.
-            tokens.moveToken(gm, sessionId, mapId, new MoveTokenCommand(pc, 5 * 70, 5 * 70, true));
+            tokens.moveToken(gm, sessionId, mapId, Dtos.moveToken(pc, 5 * 70, 5 * 70, true));
             AwaitFog.done(fog);
             assertThat(floorsOf(player)).containsExactly(near, next);
             walls.resetExploration(gm, sessionId, mapId);
@@ -340,7 +337,7 @@ class FloorTests {
 
         @Test
         void aPcPressedAgainstTheWallDoesNotSeeTheFloorBehindIt() {
-            tokens.moveToken(gm, sessionId, mapId, new MoveTokenCommand(pc, 734, 5 * 70, true));
+            tokens.moveToken(gm, sessionId, mapId, Dtos.moveToken(pc, 734, 5 * 70, true));
             AwaitFog.done(fog);
             assertThat(floorsOf(player)).containsExactly(near);
         }

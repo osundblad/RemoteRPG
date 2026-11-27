@@ -9,13 +9,11 @@ import se.eris.rrpg.remoterpg.TestcontainersConfiguration;
 import se.eris.rrpg.remoterpg.domain.DerivedValue;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.TokenType;
-import se.eris.rrpg.remoterpg.dto.AddTokenCommand;
 import se.eris.rrpg.remoterpg.dto.CharacterSheetDto;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
+import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.GeneratorProjectRequest;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
-import se.eris.rrpg.remoterpg.dto.SheetInput;
-import se.eris.rrpg.remoterpg.dto.UpdateCampaignStatsRequest;
 import se.eris.rrpg.remoterpg.security.GeneratorOwner;
 import se.eris.rrpg.remoterpg.security.GeneratorUser;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
@@ -88,18 +86,18 @@ class TablesChangedTests {
         SessionInfo info = sessions.create(new CreateSessionRequest("Tables", "GM"));
         gm = new ParticipantPrincipal(info.participantId(), info.sessionId(), Role.GM);
         UUID mapId = snapshots.snapshot(gm, gm.sessionId()).maps().getFirst().id();
-        UUID hero = tokenCommands.addToken(gm, gm.sessionId(), mapId, new AddTokenCommand(TokenType.PC, "Hero", null,
+        UUID hero = tokenCommands.addToken(gm, gm.sessionId(), mapId, Dtos.addToken(TokenType.PC, "Hero", null,
                 35, 35, "#ff0000", null, null)).token().id();
         // Without the sign-in gate every project is the local owner's, as the controller finds it
         project = generator.create(gm, GeneratorOwner.LOCAL, new GeneratorProjectRequest("Rules", "", false)).id();
         generator.upload(gm, GeneratorOwner.LOCAL, project, Map.of("bonus.json5", """
                 {table: {name: 'bonus', type: 'range', value: '$value', entries: [{range: '*-*', result: '+1'}]}}"""
                 .getBytes(StandardCharsets.UTF_8)), false);
-        campaignStats.update(gm, gm.sessionId(), new UpdateCampaignStatsRequest(
+        campaignStats.update(gm, gm.sessionId(), Dtos.updateCampaignStats(
                 snapshots.snapshot(gm, gm.sessionId()).stats(), null,
                 List.of(new DerivedValue("Bonus", "stats", "$[bonus value=1]")), List.of(project)),
                 GeneratorOwner.LOCAL);
-        sheets.replace(gm, gm.sessionId(), hero, new SheetInput(Map.of(), null, null, null, null, null, null, null));
+        sheets.replace(gm, gm.sessionId(), hero, Dtos.sheetInput(Map.of(), null, null, null, null, null, null, null));
     }
 
     @Test

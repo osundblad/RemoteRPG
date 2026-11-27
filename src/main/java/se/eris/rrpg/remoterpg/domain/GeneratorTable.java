@@ -28,7 +28,7 @@ public class GeneratorTable extends NewEntity {
     @Column(nullable = false)
     private UUID projectId;
 
-    /** Unique in the project; other tables roll it with {@code [name]}. */
+    /** Unique in the project; other tables roll it with {@code $[name]}. */
     @Column(nullable = false)
     private String name;
 

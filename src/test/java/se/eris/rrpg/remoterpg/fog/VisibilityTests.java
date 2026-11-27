@@ -18,7 +18,7 @@ class VisibilityTests {
 
     @Test
     void openFieldIsVisibleInTheWholeRadius() {
-        FogGrid grid = FogGrid.empty(1000, 1000);
+        FogGrid grid = FogGrid.empty(0, 0, 1000, 1000);
         double[] polygon = Visibility.polygon(500, 500, 200, List.of());
         grid.addPolygon(polygon, 500, 500, 200);
 
@@ -32,7 +32,7 @@ class VisibilityTests {
     @Test
     void aWallCastsAShadow() {
         List<Segment> wall = List.of(new Segment(600, 400, 600, 600));
-        FogGrid grid = FogGrid.empty(1000, 1000);
+        FogGrid grid = FogGrid.empty(0, 0, 1000, 1000);
         grid.addPolygon(Visibility.polygon(500, 500, 300, wall), 500, 500, 300);
 
         assertThat(grid.at(580, 500)).isTrue();   // in front of the wall
@@ -45,7 +45,7 @@ class VisibilityTests {
     @Test
     void youSeeAroundTheEndOfAWall() {
         List<Segment> wall = List.of(new Segment(600, 400, 600, 500));
-        FogGrid grid = FogGrid.empty(1000, 1000);
+        FogGrid grid = FogGrid.empty(0, 0, 1000, 1000);
         grid.addPolygon(Visibility.polygon(500, 500, 300, wall), 500, 500, 300);
 
         assertThat(grid.at(700, 520)).isTrue();
@@ -57,7 +57,7 @@ class VisibilityTests {
         List<Segment> room = List.of(
                 new Segment(400, 400, 600, 400), new Segment(600, 400, 600, 600),
                 new Segment(600, 600, 400, 600), new Segment(400, 600, 400, 400));
-        FogGrid grid = FogGrid.empty(1000, 1000);
+        FogGrid grid = FogGrid.empty(0, 0, 1000, 1000);
         grid.addPolygon(Visibility.polygon(500, 500, 350, room), 500, 500, 350);
 
         assertThat(grid.at(450, 450)).isTrue();
@@ -70,7 +70,7 @@ class VisibilityTests {
     void aTokenAlwaysSeesItsOwnSquare() {
         // Standing exactly on a wall must not blind the token completely.
         List<Segment> wall = List.of(new Segment(500, 400, 500, 600));
-        FogGrid grid = FogGrid.empty(1000, 1000);
+        FogGrid grid = FogGrid.empty(0, 0, 1000, 1000);
         grid.addPolygon(Visibility.polygon(500, 500, 100, wall), 500, 500, 100);
 
         assertThat(grid.at(500, 500)).isTrue();
@@ -134,7 +134,7 @@ class VisibilityTests {
     @Test
     void standingExactlyOnAWallNothingIsSeenOnEitherSide() {
         for (Segment wall : List.of(new Segment(500, 400, 500, 600), new Segment(400, 500, 600, 500))) {
-            FogGrid grid = FogGrid.empty(1000, 1000);
+            FogGrid grid = FogGrid.empty(0, 0, 1000, 1000);
             grid.addPolygon(Visibility.polygon(500, 500, 300, List.of(wall)), 500, 500, 300);
 
             assertThat(grid.cardinality()).as("only the cell it stands on").isEqualTo(1);
@@ -212,7 +212,7 @@ class VisibilityTests {
                 new double[]{600, 300, 800, 300, 800, 700, 600, 700}, 70);
 
         private FogGrid view(double ox, double oy, List<Segment> walls, Visibility.Darkness... darkness) {
-            FogGrid grid = FogGrid.empty(1200, 1000);
+            FogGrid grid = FogGrid.empty(0, 0, 1200, 1000);
             grid.addPolygon(Visibility.sight(ox, oy, 400, walls, List.of(darkness)).polygon(), ox, oy, 400);
             return grid;
         }

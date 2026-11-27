@@ -11,14 +11,6 @@ import java.util.UUID;
  */
 public record EraseAlongCommand(List<Double> path, double radius, Boolean asPlayer, UUID undoId) {
 
-    public EraseAlongCommand(List<Double> path, double radius) {
-        this(path, radius, null, null);
-    }
-
-    public EraseAlongCommand(List<Double> path, double radius, UUID undoId) {
-        this(path, radius, null, undoId);
-    }
-
     public boolean erasedAsPlayer() {
         return Boolean.TRUE.equals(asPlayer);
     }

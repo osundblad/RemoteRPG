@@ -15,7 +15,7 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 /**
- * One roll: {@code [name]} in a result is looked up among the rolled table's sub-tables, then among the sub-tables of
+ * One roll: {@code $[name]} in a result is looked up among the rolled table's sub-tables, then among the sub-tables of
  * the surrounding tables, then among the project's tables. A {@code $[name]} inside a row's {@code ${...}} is looked up
  * and rolled the same way, its result a number when it is one: {@code ${7 + $[rasjustering]}}. Its attributes come with
  * the row's.
@@ -30,24 +30,20 @@ public class TableEvaluation {
     private final RollContext context;
     private final Map<String, Table> tables;
     private final TableEvaluation parentContext;
-    private final int depth;
 
     public static TableEvaluation fromTables(RollContext context, Collection<Table> tables) {
         return new TableEvaluation(context, tables.stream()
-                .collect(Collectors.toMap(Table::getName, t -> t, (a, _) -> a)), null, 0);
+                .collect(Collectors.toMap(Table::getName, t -> t, (a, _) -> a)), null);
     }
 
     private static TableEvaluation fromSubTables(TableEvaluation parentContext, Table table) {
-        return new TableEvaluation(parentContext.context, table.getSubTables(), parentContext,
-                parentContext.depth + 1);
+        return new TableEvaluation(parentContext.context, table.getSubTables(), parentContext);
     }
 
-    private TableEvaluation(RollContext context, Map<String, Table> tables, TableEvaluation parentContext,
-                            int depth) {
+    private TableEvaluation(RollContext context, Map<String, Table> tables, TableEvaluation parentContext) {
         this.context = context;
         this.tables = tables;
         this.parentContext = parentContext;
-        this.depth = depth;
     }
 
     public RollResult roll(String tableName) {
@@ -73,11 +69,7 @@ public class TableEvaluation {
             // The tables rolled inside the row's ${...}, for their attributes.
             List<RollResult> inExpressions = new ArrayList<>();
             EvaluatedTableEntry entry = table.roll(context.withTables((tag, _) -> {
-                if (!EvaluatableString.isTableName(tag)) {
-                    throw new IllegalArgumentException(
-                            "$[%s] in a table's ${...} holds only a table name (letters, digits, _)".formatted(tag));
-                }
-                RollResult rolled = rollFrom(table, tag, depth);
+                RollResult rolled = rollFrom(table, EvaluatableString.requireTableName(tag), depth);
                 inExpressions.add(rolled);
                 return rolled.string();
             }));

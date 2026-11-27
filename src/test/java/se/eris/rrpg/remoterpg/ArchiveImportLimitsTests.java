@@ -15,10 +15,8 @@ import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.WallKind;
-import se.eris.rrpg.remoterpg.dto.AddStrokeCommand;
-import se.eris.rrpg.remoterpg.dto.AddTokenCommand;
-import se.eris.rrpg.remoterpg.dto.AddWallCommand;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
+import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
@@ -98,10 +96,10 @@ class ArchiveImportLimitsTests {
             UUID mapId = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
             UUID picture = images.store(gm, sessionId, TestImages.png("Goblin.png"), ImageType.TOKEN);
             tokenCommands.addToken(gm, sessionId, mapId,
-                    new AddTokenCommand(TokenType.NPC, "Goblin", null, 600, 300, "#00ff00", null, picture));
-            wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(0, 0, 210, 0, WallKind.WALL, null));
+                    Dtos.addToken(TokenType.NPC, "Goblin", null, 600, 300, "#00ff00", null, picture));
+            wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(0, 0, 210, 0, WallKind.WALL, null));
             drawingCommands.addStroke(gm, sessionId, mapId,
-                    new AddStrokeCommand("#123456", 3, List.of(10.0, 10.0, 50.0, 60.0)));
+                    Dtos.addStroke("#123456", 3, List.of(10.0, 10.0, 50.0, 60.0)));
             exported = unzip(export(sessionId));
         }
     }

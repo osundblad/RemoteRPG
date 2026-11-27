@@ -7,9 +7,4 @@ import java.util.UUID;
  * drop (persisted) and false for throttled in-flight updates.
  */
 public record MoveTokenCommand(UUID tokenId, double x, double y, Double rotation, boolean done) {
-
-    /** Moves the token without turning it. */
-    public MoveTokenCommand(UUID tokenId, double x, double y, boolean done) {
-        this(tokenId, x, y, null, done);
-    }
 }

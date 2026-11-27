@@ -19,10 +19,6 @@ public final class FogCalculator {
 
     /** A PC that sees: where it stands, in map pixels, how far it sees, in squares, and how far of that in the dark. */
     public record Eye(double x, double y, int radiusSquares, int darkSquares) {
-
-        public Eye(double x, double y, int radiusSquares) {
-            this(x, y, radiusSquares, 0);
-        }
     }
 
     /**
@@ -50,16 +46,8 @@ public final class FogCalculator {
 
     /**
      * Adds what the eyes see to {@code visible} and marks the walls they look at in {@code seenWalls}; returns their
-     * fields of vision, encoded for the clients (see {@link Sights}).
-     */
-    public static byte[] see(List<WallDto> walls, List<MapObjectDto> objects, List<Eye> eyes, FogGrid visible,
-                             SeenWalls seenWalls) {
-        return see(walls, objects, eyes, null, visible, seenWalls).sight();
-    }
-
-    /**
-     * As {@link #see(List, List, List, FogGrid, SeenWalls)} on a map that is dark but for the {@code lamps}, or, when they
-     * are null, not dark at all.
+     * fields of vision, encoded for the clients (see {@link Sights}). The map is dark but for the {@code lamps}, or,
+     * when they are null, not dark at all.
      */
     public static Seen see(List<WallDto> walls, List<MapObjectDto> objects, List<Eye> eyes, List<Lamp> lamps,
                            FogGrid visible, SeenWalls seenWalls) {

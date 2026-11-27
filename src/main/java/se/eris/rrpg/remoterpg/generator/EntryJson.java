@@ -17,7 +17,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 
 /**
  * One row of a {@link TableJson}. Without a weight it weighs 1. {@code limit} caps how often this row comes up in one
@@ -64,22 +63,27 @@ public record EntryJson(Integer weight,
         return weight == null ? 1 : weight;
     }
 
-    public WeightTableEntry toWeightTableEntry(String tableId) {
-        String id = UUID.randomUUID().toString();
+    /**
+     * The row of a weight table.
+     *
+     * @param tableId the table's id in the roll, which scopes the limits of its rows
+     * @param index   where the row is in the table, which with the table's id keys the row's own limit
+     */
+    public WeightTableEntry toWeightTableEntry(String tableId, int index) {
         if (fallsBack()) {
-            return WeightTableEntry.fallback(id, new EvaluatableString(result), Attributes.from(attributes),
+            return WeightTableEntry.fallback(new EvaluatableString(result), Attributes.from(attributes),
                     Parameters.parse(parameters), Expressions.from(expressions), formCounts());
         }
-        return WeightTableEntry.from(id, weightOrDefault(), new EvaluatableString(result), Attributes.from(attributes),
+        return WeightTableEntry.from(weightOrDefault(), new EvaluatableString(result), Attributes.from(attributes),
                 WeightMods.from(weightMods), Parameters.parse(parameters), Expressions.from(expressions),
-                computeLimits(id, tableId), formCounts());
+                computeLimits(tableId, index), formCounts());
     }
 
-    public RangeTableEntry toRangeTableEntry(String tableId) {
-        String id = UUID.randomUUID().toString();
-        return RangeTableEntry.from(id, IntRange.parse(range), new EvaluatableString(result), Attributes.from(attributes),
-                Parameters.parse(parameters), Expressions.from(expressions),
-                computeLimits(id, tableId), formCounts());
+    /** The row of a range table; the parameters are those of {@link #toWeightTableEntry}. */
+    public RangeTableEntry toRangeTableEntry(String tableId, int index) {
+        return RangeTableEntry.from(IntRange.parse(range), new EvaluatableString(result), Attributes.from(attributes),
+                Parameters.parse(parameters), Expressions.from(expressions), computeLimits(tableId, index),
+                formCounts());
     }
 
     /** The row with a form it has filled in under another name; as it is when it does not have that form filled in. */
@@ -107,10 +111,15 @@ public record EntryJson(Integer weight,
         return counts;
     }
 
-    private Limits computeLimits(String id, String tableId) {
+    /**
+     * The row's limits, keyed as the rows that share them do: its own by the table and its place in it ({@code #}
+     * never starts a shared one's scope), a shared one by the table ({@code t:} or none) or by every table
+     * ({@code g:}).
+     */
+    private Limits computeLimits(String tableId, int index) {
         List<Limit> modelLimits = new ArrayList<>();
         if (limit != null) {
-            modelLimits.add(Limit.of(id, limit));
+            modelLimits.add(Limit.of(tableId + "#" + index, limit));
         }
         if (limits != null) {
             limits.forEach((key, value) -> {

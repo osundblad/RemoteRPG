@@ -17,8 +17,9 @@ import java.util.UUID;
 @Repository
 public class GameMapRepository extends PlayRepository<GameMap> {
 
-    private static final Comparator<GameMap> SORTED = Comparator.comparingInt(GameMap::getSortOrder)
-            .thenComparing(GameMap::getCreatedAt).thenComparing(GameMap::getId);
+    /** In the game master's order, then in the order they were made in. */
+    private static final Comparator<GameMap> SORTED = stacked(GameMap::getSortOrder, GameMap::getCreatedAt,
+            GameMap::getId);
 
     private final JdbcTemplate jdbc;
 

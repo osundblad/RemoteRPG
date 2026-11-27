@@ -24,13 +24,13 @@ import se.eris.rrpg.remoterpg.dto.CampaignStatDto;
 import se.eris.rrpg.remoterpg.dto.CampaignStateDto;
 import se.eris.rrpg.remoterpg.dto.CharacterSheetDto;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
+import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.EraseStrokeCommand;
 import se.eris.rrpg.remoterpg.dto.EraseWallPartsCommand;
 import se.eris.rrpg.remoterpg.dto.EraseWallPieceCommand;
 import se.eris.rrpg.remoterpg.dto.EventType;
 import se.eris.rrpg.remoterpg.dto.HitLocationDto;
 import se.eris.rrpg.remoterpg.dto.HitLocationTableDto;
-import se.eris.rrpg.remoterpg.dto.HitPointsDto;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.MapBoardDto;
 import se.eris.rrpg.remoterpg.dto.MapObjectDto;
@@ -41,7 +41,6 @@ import se.eris.rrpg.remoterpg.dto.RemoveObjectCommand;
 import se.eris.rrpg.remoterpg.dto.RemoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.RestoreCommand;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
-import se.eris.rrpg.remoterpg.dto.SessionSettings;
 import se.eris.rrpg.remoterpg.dto.SetTokenStateCommand;
 import se.eris.rrpg.remoterpg.dto.GearDto;
 import se.eris.rrpg.remoterpg.dto.SheetInput;
@@ -50,9 +49,7 @@ import se.eris.rrpg.remoterpg.dto.StrokeDto;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.dto.TokenStateDto;
 import se.eris.rrpg.remoterpg.dto.UpdateCampaignStatesRequest;
-import se.eris.rrpg.remoterpg.dto.UpdateCampaignStatsRequest;
 import se.eris.rrpg.remoterpg.dto.UpdateNoteCommand;
-import se.eris.rrpg.remoterpg.dto.UpdateObjectCommand;
 import se.eris.rrpg.remoterpg.dto.WallDto;
 import se.eris.rrpg.remoterpg.dto.WallIdCommand;
 import se.eris.rrpg.remoterpg.repository.CharacterSheetRepository;
@@ -161,10 +158,10 @@ class UndoTests {
         @Test
         void putsBackADeletedNpcWithItsIdAndTheSheetThatWentWithIt() {
             UUID orc = tokenCommands.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.NPC, "Orc", "A smelly orc",
-                    70, 140, "#00ff00", null, null, new SheetInput(Map.of(), Map.of("Dodge", 30),
+                    70, 140, "#00ff00", null, null, Dtos.sheetInput(Map.of(), Map.of("Dodge", 30),
                     new SheetInput.Hp(12, Map.of()), null, null,
-                    List.of(new SheetInput.Gear("Hide", true, 2, null, null, null)),
-                    List.of(new SheetInput.Gear("Club", false, null, null, null, null, "1D6", 8, 5)), null)))
+                    List.of(Dtos.sheetInputGear("Hide", true, 2, null, null, null)),
+                    List.of(Dtos.sheetInputGear("Club", false, null, null, null, null, "1D6", 8, 5)), null)))
                     .token().id();
             UUID undoId = UUID.randomUUID();
 
@@ -192,8 +189,8 @@ class UndoTests {
 
         @Test
         void putsBackAPlayersOwnPcForThemButNotForAnybodyElse() {
-            boardSettings.updateSettings(gm, sessionId, new SessionSettings(false, true, false));
-            UUID pc = tokenCommands.addToken(player, sessionId, mapId, new AddTokenCommand(TokenType.PC, "Pip", null, 10, 10,
+            boardSettings.updateSettings(gm, sessionId, Dtos.sessionSettings(false, true, false));
+            UUID pc = tokenCommands.addToken(player, sessionId, mapId, Dtos.addToken(TokenType.PC, "Pip", null, 10, 10,
                     "#ff0000", null, null)).token().id();
             UUID undoId = UUID.randomUUID();
             tokenCommands.removeToken(player, sessionId, mapId, new RemoveTokenCommand(pc, undoId));
@@ -208,7 +205,7 @@ class UndoTests {
 
         @Test
         void isPutBackOnceAndKeepsNothingWithoutAnUndoId() {
-            UUID orc = tokenCommands.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.NPC, "Orc", null, 0, 0,
+            UUID orc = tokenCommands.addToken(gm, sessionId, mapId, Dtos.addToken(TokenType.NPC, "Orc", null, 0, 0,
                     "#00ff00", null, null)).token().id();
             UUID undoId = UUID.randomUUID();
             tokenCommands.removeToken(gm, sessionId, mapId, new RemoveTokenCommand(orc, undoId));
@@ -217,7 +214,7 @@ class UndoTests {
             assertThatThrownBy(() -> restore(gm, undoId))
                     .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Too late to undo");
 
-            tokenCommands.removeToken(gm, sessionId, mapId, new RemoveTokenCommand(orc));
+            tokenCommands.removeToken(gm, sessionId, mapId, Dtos.removeToken(orc));
             assertThatThrownBy(() -> restore(gm, UUID.randomUUID())).isInstanceOf(ResponseStatusException.class);
         }
     }
@@ -242,7 +239,7 @@ class UndoTests {
             turnTracker.setStatesEnabled(gm, sessionId, mapId, new StatesCommand(true, null));
             CampaignStateDto stunned = state(0);
             CampaignStateDto prone = state(1);
-            UUID orc = tokenCommands.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.NPC, "Orc", null, 0, 0,
+            UUID orc = tokenCommands.addToken(gm, sessionId, mapId, Dtos.addToken(TokenType.NPC, "Orc", null, 0, 0,
                     "#00ff00", null, null)).token().id();
             setState(orc, stunned);
             setState(orc, prone);
@@ -260,7 +257,7 @@ class UndoTests {
 
         @Test
         void putsBackAPlayersPcAsTheGmsOnceThePlayerHasBeenRemoved() {
-            UUID pc = tokenCommands.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.PC, "Pip", null, 10, 10,
+            UUID pc = tokenCommands.addToken(gm, sessionId, mapId, Dtos.addToken(TokenType.PC, "Pip", null, 10, 10,
                     "#ff0000", player.participantId(), null)).token().id();
             UUID undoId = UUID.randomUUID();
             tokenCommands.removeToken(gm, sessionId, mapId, new RemoveTokenCommand(pc, undoId));
@@ -278,17 +275,17 @@ class UndoTests {
             HitLocationTableDto beast = new HitLocationTableDto(null, "Beast", 6, List.of(
                     new HitLocationDto(null, "Hind legs", 1, 3, null, 1), new HitLocationDto(null, "Head", 4, 6, null, 2)),
                     new HitLocationDto.Box(0, 0, 1, 1));
-            hitLocations.update(gm, sessionId, new HitPointsDto(true, true, true, List.of(humanoid, beast), false, false));
+            hitLocations.update(gm, sessionId, Dtos.hitPoints(true, true, true, List.of(humanoid, beast), false, false));
             UUID wolf = tokenCommands.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.NPC, "Wolf", null, 35,
-                    35, "#777777", null, null, new SheetInput(Map.of("STR", 13, "CON", 14), Map.of(),
+                    35, "#777777", null, null, Dtos.sheetInput(Map.of("STR", 13, "CON", 14), Map.of(),
                     new SheetInput.Hp(10, Map.of("2", 3), null, null, "Beast")))).token().id();
             assertThat(characterSheets.get(gm, sessionId, wolf).locations()).hasSize(1);
             UUID undoId = UUID.randomUUID();
             tokenCommands.removeToken(gm, sessionId, mapId, new RemoveTokenCommand(wolf, undoId));
             List<CampaignStatDto> stats = snapshots.snapshot(gm, sessionId).stats();
-            campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(
+            campaignStats.update(gm, sessionId, Dtos.updateCampaignStats(
                     stats.stream().filter(s -> !s.abbreviation().equals("STR")).toList(), null, null, null));
-            hitLocations.update(gm, sessionId, new HitPointsDto(true, true, true, List.of(humanoid), false, false));
+            hitLocations.update(gm, sessionId, Dtos.hitPoints(true, true, true, List.of(humanoid), false, false));
 
             restore(gm, undoId);
 
@@ -305,7 +302,7 @@ class UndoTests {
             turnTracker.setStatesEnabled(gm, sessionId, mapId, new StatesCommand(true, null));
             CampaignStateDto prone = state(1);
             UUID pc = tokenCommands.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.PC, "Pip", null, 10, 10,
-                    "#ff0000", player.participantId(), null, new SheetInput(Map.of("CON", 14), Map.of(),
+                    "#ff0000", player.participantId(), null, Dtos.sheetInput(Map.of("CON", 14), Map.of(),
                     new SheetInput.Hp(10, Map.of())))).token().id();
             setState(pc, prone);
             UUID undoId = UUID.randomUUID();
@@ -339,13 +336,13 @@ class UndoTests {
     class Limits {
 
         private UUID addPc(String label) {
-            return tokenCommands.addToken(player, sessionId, mapId, new AddTokenCommand(TokenType.PC, label, null, 10, 10,
+            return tokenCommands.addToken(player, sessionId, mapId, Dtos.addToken(TokenType.PC, label, null, 10, 10,
                     "#ff0000", null, null)).token().id();
         }
 
         @Test
         void aPlayerCannotHaveMoreTokensThanTheirLimitByUndoing() {
-            boardSettings.updateSettings(gm, sessionId, new SessionSettings(false, true, false));
+            boardSettings.updateSettings(gm, sessionId, Dtos.sessionSettings(false, true, false));
             UUID undoId = UUID.randomUUID();
             for (int i = 0; i < BoardValidation.MAX_TOKENS_PER_PLAYER; i++) {
                 tokenCommands.removeToken(player, sessionId, mapId, new RemoveTokenCommand(addPc("Old " + i), undoId));
@@ -359,7 +356,7 @@ class UndoTests {
                     .isInstanceOf(ResponseStatusException.class).hasMessageContaining("at most");
             assertThat(map().tokens()).hasSize(BoardValidation.MAX_TOKENS_PER_PLAYER);
 
-            fresh.forEach(id -> tokenCommands.removeToken(player, sessionId, mapId, new RemoveTokenCommand(id)));
+            fresh.forEach(id -> tokenCommands.removeToken(player, sessionId, mapId, Dtos.removeToken(id)));
             restore(player, undoId); // still kept after the refusal
             assertThat(map().tokens()).hasSize(BoardValidation.MAX_TOKENS_PER_PLAYER)
                     .allSatisfy(t -> assertThat(t.label()).startsWith("Old"));
@@ -367,17 +364,17 @@ class UndoTests {
 
         @Test
         void aPlayerCannotPutBackTokensOnceTheGmNoLongerLetsPlayersAddThem() {
-            boardSettings.updateSettings(gm, sessionId, new SessionSettings(false, true, false));
+            boardSettings.updateSettings(gm, sessionId, Dtos.sessionSettings(false, true, false));
             UUID pc = addPc("Pip");
             UUID undoId = UUID.randomUUID();
             tokenCommands.removeToken(player, sessionId, mapId, new RemoveTokenCommand(pc, undoId));
-            boardSettings.updateSettings(gm, sessionId, new SessionSettings(false, false, false));
+            boardSettings.updateSettings(gm, sessionId, Dtos.sessionSettings(false, false, false));
 
             assertThatThrownBy(() -> restore(player, undoId))
                     .isInstanceOf(ResponseStatusException.class).hasMessageContaining("not allowed players to add");
             assertThat(map().tokens()).isEmpty();
 
-            boardSettings.updateSettings(gm, sessionId, new SessionSettings(false, true, false));
+            boardSettings.updateSettings(gm, sessionId, Dtos.sessionSettings(false, true, false));
             restore(player, undoId);
             assertThat(map().tokens()).extracting(TokenDto::id).containsExactly(pc);
         }
@@ -385,13 +382,13 @@ class UndoTests {
         /** Draw, clear with an undo, draw again, put back, and again: the drawings would grow without end. */
         @Test
         void aPlayerCannotDrawMoreThanTheirLimitByClearingAndUndoing() {
-            boardSettings.updateSettings(gm, sessionId, new SessionSettings(false, false, true));
+            boardSettings.updateSettings(gm, sessionId, Dtos.sessionSettings(false, false, true));
             for (int i = 0; i < BoardValidation.MAX_PLAYER_STROKES_PER_MAP; i++) {
-                drawingCommands.addStroke(player, sessionId, mapId, new AddStrokeCommand("#000000", 2, List.of(0.0, (double) i, 10.0, (double) i)));
+                drawingCommands.addStroke(player, sessionId, mapId, Dtos.addStroke("#000000", 2, List.of(0.0, (double) i, 10.0, (double) i)));
             }
             UUID undoId = UUID.randomUUID();
             drawingCommands.clearMyStrokes(player, sessionId, mapId, undoId);
-            drawingCommands.addStroke(player, sessionId, mapId, new AddStrokeCommand("#000000", 2, List.of(0.0, 0.0, 5.0, 5.0)));
+            drawingCommands.addStroke(player, sessionId, mapId, Dtos.addStroke("#000000", 2, List.of(0.0, 0.0, 5.0, 5.0)));
 
             assertThatThrownBy(() -> restore(player, undoId))
                     .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Too many player drawings");
@@ -438,7 +435,7 @@ class UndoTests {
         UUID crown = images.store(gm, sessionId, TestImages.png("Crown.png"), ImageType.OBJECT);
         UUID oak = objectCommands.addObject(gm, sessionId, mapId, new AddObjectCommand("Oak", null, 140, 175, 3, 3, true,
                 null, null)).object().id();
-        objectCommands.updateObject(gm, sessionId, mapId, new UpdateObjectCommand(oak, "Oak", null, 3, 3, false, false,
+        objectCommands.updateObject(gm, sessionId, mapId, Dtos.updateObject(oak, "Oak", null, 3, 3, false, false,
                 false, true, null, null, null, null, crown, null));
         UUID undoId = UUID.randomUUID();
         objectCommands.removeObject(gm, sessionId, mapId, new RemoveObjectCommand(oak, undoId));
@@ -484,9 +481,9 @@ class UndoTests {
         @Test
         void putsBackErasedAndClearedDrawings() {
             UUID first = drawingCommands.addStroke(gm, sessionId, mapId,
-                    new AddStrokeCommand("#000000", 2, List.of(0.0, 0.0, 10.0, 10.0))).stroke().id();
+                    Dtos.addStroke("#000000", 2, List.of(0.0, 0.0, 10.0, 10.0))).stroke().id();
             UUID second = drawingCommands.addStroke(gm, sessionId, mapId,
-                    new AddStrokeCommand("#ff0000", 3, List.of(5.0, 5.0, 20.0, 20.0))).stroke().id();
+                    Dtos.addStroke("#ff0000", 3, List.of(5.0, 5.0, 20.0, 20.0))).stroke().id();
             UUID erase = UUID.randomUUID();
             drawingCommands.eraseStroke(gm, sessionId, mapId, new EraseStrokeCommand(first, erase));
             restore(gm, erase);
@@ -504,9 +501,9 @@ class UndoTests {
 
         @Test
         void keepsPlayersFromErasingTheGmsDrawingsAsBefore() {
-            boardSettings.updateSettings(gm, sessionId, new SessionSettings(false, false, true));
+            boardSettings.updateSettings(gm, sessionId, Dtos.sessionSettings(false, false, true));
             UUID gms = drawingCommands.addStroke(gm, sessionId, mapId,
-                    new AddStrokeCommand("#000000", 2, List.of(0.0, 0.0, 10.0, 10.0))).stroke().id();
+                    Dtos.addStroke("#000000", 2, List.of(0.0, 0.0, 10.0, 10.0))).stroke().id();
             assertThatThrownBy(() -> drawingCommands.eraseStroke(player, sessionId, mapId,
                     new EraseStrokeCommand(gms, UUID.randomUUID())))
                     .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Players can only erase");
@@ -531,7 +528,7 @@ class UndoTests {
         @Test
         void putsBackARemovedWallAsItWas() {
             UUID door = wallCommands.addWall(gm, sessionId, mapId,
-                    new AddWallCommand(0, 0, 70, 0, WallKind.DOOR, "#8b4513")).wall().id();
+                    Dtos.addWall(0, 0, 70, 0, WallKind.DOOR, "#8b4513")).wall().id();
             UUID undoId = UUID.randomUUID();
             wallCommands.removeWall(gm, sessionId, mapId, new WallIdCommand(door, undoId));
 
@@ -546,8 +543,8 @@ class UndoTests {
         @Test
         void putsBackAWallErasedInPartRemovingWhatWasLeftOfIt() {
             UUID wall = wallCommands.addWall(gm, sessionId, mapId,
-                    new AddWallCommand(0, 0, 700, 0, WallKind.WALL)).wall().id();
-            wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(350, -70, 350, 70, WallKind.WALL));
+                    Dtos.addWall(0, 0, 700, 0, WallKind.WALL)).wall().id();
+            wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(350, -70, 350, 70, WallKind.WALL));
             UUID undoId = UUID.randomUUID();
             wallCommands.eraseWallPiece(gm, sessionId, mapId, new EraseWallPieceCommand(wall, 500, 0, undoId));
             // The crossing wall, and what is left of the long one up to it.
@@ -564,9 +561,9 @@ class UndoTests {
         @Test
         void putsBackEveryWallASweepErasedPartsOf() {
             UUID across = wallCommands.addWall(gm, sessionId, mapId,
-                    new AddWallCommand(0, 0, 700, 0, WallKind.WALL)).wall().id();
+                    Dtos.addWall(0, 0, 700, 0, WallKind.WALL)).wall().id();
             UUID down = wallCommands.addWall(gm, sessionId, mapId,
-                    new AddWallCommand(350, -70, 350, 70, WallKind.WALL)).wall().id();
+                    Dtos.addWall(350, -70, 350, 70, WallKind.WALL)).wall().id();
             UUID undoId = UUID.randomUUID();
             wallCommands.eraseWallParts(gm, sessionId, mapId, new EraseWallPartsCommand(List.of(
                     new EraseWallPartsCommand.Part(across, List.of(new EraseWallPartsCommand.Span(0.4, 0.6))),
@@ -582,11 +579,11 @@ class UndoTests {
         @Test
         void putsBackOnlyTheWallWhenASweepErasedItsOwnPiecesToo() {
             UUID wall = wallCommands.addWall(gm, sessionId, mapId,
-                    new AddWallCommand(0, 0, 700, 0, WallKind.WALL)).wall().id();
+                    Dtos.addWall(0, 0, 700, 0, WallKind.WALL)).wall().id();
             UUID left = wallCommands.addWall(gm, sessionId, mapId,
-                    new AddWallCommand(210, -70, 210, 70, WallKind.WALL)).wall().id();
+                    Dtos.addWall(210, -70, 210, 70, WallKind.WALL)).wall().id();
             UUID right = wallCommands.addWall(gm, sessionId, mapId,
-                    new AddWallCommand(490, -70, 490, 70, WallKind.WALL)).wall().id();
+                    Dtos.addWall(490, -70, 490, 70, WallKind.WALL)).wall().id();
             UUID undoId = UUID.randomUUID();
             wallCommands.eraseWallPiece(gm, sessionId, mapId, new EraseWallPieceCommand(wall, 600, 0, undoId));
             UUID rest = map().walls().stream().map(WallDto::id)
@@ -600,7 +597,7 @@ class UndoTests {
 
         @Test
         void areOnlyPutBackForTheGm() {
-            UUID wall = wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(0, 0, 70, 0, WallKind.WALL))
+            UUID wall = wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(0, 0, 70, 0, WallKind.WALL))
                     .wall().id();
             UUID undoId = UUID.randomUUID();
             wallCommands.removeWall(gm, sessionId, mapId, new WallIdCommand(wall, undoId));

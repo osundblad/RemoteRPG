@@ -19,13 +19,11 @@ import se.eris.rrpg.remoterpg.domain.WallKind;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
 import se.eris.rrpg.remoterpg.dto.AddNoteCommand;
 import se.eris.rrpg.remoterpg.dto.AddObjectCommand;
-import se.eris.rrpg.remoterpg.dto.AddStrokeCommand;
-import se.eris.rrpg.remoterpg.dto.AddTokenCommand;
-import se.eris.rrpg.remoterpg.dto.AddWallCommand;
 import se.eris.rrpg.remoterpg.dto.BackgroundColorCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.CampaignStateDto;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
+import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.EventType;
 import se.eris.rrpg.remoterpg.dto.FogSettings;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
@@ -155,10 +153,10 @@ class MapFileTests {
         maps.setBackgroundColor(gm, sessionId, mapId, new BackgroundColorCommand("#123abc"));
         images.store(gm, sessionId, TestImages.png("Unused.png"), ImageType.TOKEN);
         goblinPicture = images.store(gm, sessionId, TestImages.png("Goblin.png"), ImageType.TOKEN);
-        UUID hero = tokens.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.PC, "Hero", "Brave", 105, 105,
+        UUID hero = tokens.addToken(gm, sessionId, mapId, Dtos.addToken(TokenType.PC, "Hero", "Brave", 105, 105,
                 "#ff0000", player.participantId(), null)).token().id();
-        tokens.setVision(gm, sessionId, mapId, new SetVisionCommand(hero, 6));
-        UUID goblin = tokens.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.NPC, "Goblin", "Sneaky", 600,
+        tokens.setVision(gm, sessionId, mapId, Dtos.setVision(hero, 6));
+        UUID goblin = tokens.addToken(gm, sessionId, mapId, Dtos.addToken(TokenType.NPC, "Goblin", "Sneaky", 600,
                 300, "#00ff00", null, goblinPicture)).token().id();
         tokens.setTokenRevealed(gm, sessionId, mapId, new RevealTokenCommand(goblin, true));
         turns.setTurnsEnabled(gm, sessionId, mapId, new TurnsCommand(true));
@@ -166,12 +164,12 @@ class MapFileTests {
         turns.setStatesEnabled(gm, sessionId, mapId, new StatesCommand(true, true));
         state = states.list(sessionId).getFirst().id();
         turns.setTokenState(gm, sessionId, mapId, new SetTokenStateCommand(goblin, state, true, null));
-        wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(210, 0, 210, 280, WallKind.DOOR, "#aa0000"));
-        wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(0, 280, 210, 280, WallKind.SECRET_DOOR));
+        wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(210, 0, 210, 280, WallKind.DOOR, "#aa0000"));
+        wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(0, 280, 210, 280, WallKind.SECRET_DOOR));
         objectImports.importObjects(gm, sessionId, mapId, "House.zip", new ByteArrayInputStream(ObjectsArchives.of(
                 "[{\"name\":\"House\",\"width\":4,\"height\":3,\"walls\":"
                         + "[{\"x1\":-2,\"y1\":-1.5,\"x2\":2,\"y2\":-1.5,\"kind\":\"WALL\"}]}]")), 350, 350, false);
-        drawings.addStroke(gm, sessionId, mapId, new AddStrokeCommand("#123456", 3, List.of(10.0, 10.0, 50.5, 60.25)));
+        drawings.addStroke(gm, sessionId, mapId, Dtos.addStroke("#123456", 3, List.of(10.0, 10.0, 50.5, 60.25)));
         UUID noteId = UUID.randomUUID();
         notes.addNote(gm, sessionId, mapId, new AddNoteCommand(noteId, "Clue", 70, 70));
         notes.updateNote(gm, sessionId, mapId, new UpdateNoteCommand(noteId, "Clue", "For all", "For the GM", true));

@@ -29,7 +29,7 @@ public class TokenRepository extends MapPlayRepository<Token> {
     }
 
     public long countByMapIdAndOwnerParticipantId(UUID mapId, UUID ownerParticipantId) {
-        return onMap(mapId, MADE).stream().filter(t -> Objects.equals(t.getOwnerParticipantId(), ownerParticipantId))
+        return allOnMap(mapId).stream().filter(t -> Objects.equals(t.getOwnerParticipantId(), ownerParticipantId))
                 .count();
     }
 

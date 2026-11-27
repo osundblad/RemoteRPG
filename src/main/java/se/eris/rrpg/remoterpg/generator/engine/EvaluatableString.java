@@ -31,23 +31,16 @@ public class EvaluatableString {
      */
     public static final Pattern ASSIGNMENT = Pattern.compile("\\s*(" + VARIABLE_NAME + ")\\s*=(?!=)");
 
-    private final String result;
     private final List<Part> parts;
-
-    public static EvaluatableString from(String s) {
-        return new EvaluatableString(s);
-    }
 
     /**
      * @throws IllegalArgumentException when the text cannot be read (see {@link #problem(String)})
      */
     public EvaluatableString(String result) {
-        this.result = result == null ? "" : result;
-        this.parts = ResultTemplate.parse(this.result);
+        this.parts = ResultTemplate.parse(result == null ? "" : result);
     }
 
-    private EvaluatableString(String result, List<Part> parts) {
-        this.result = result;
+    private EvaluatableString(List<Part> parts) {
         this.parts = List.copyOf(parts);
     }
 
@@ -65,6 +58,20 @@ public class EvaluatableString {
         return name != null && name.matches(TABLE_NAME);
     }
 
+    /**
+     * The tag of a {@code $[...]} inside a table's {@code ${...}}, which holds only a table name: it rolls the table,
+     * with no parameters or value of its own.
+     *
+     * @throws IllegalArgumentException when the tag is not a table name
+     */
+    public static String requireTableName(String tag) {
+        if (!isTableName(tag)) {
+            throw new IllegalArgumentException(
+                    "$[%s] in a table's ${...} holds only a table name (letters, digits, _)".formatted(tag));
+        }
+        return tag;
+    }
+
     /** The tables {@code $[name]} rolls on, in order. */
     public List<String> getEvaluations() {
         return parts.stream().filter(p -> p instanceof Roll).map(p -> ((Roll) p).table()).toList();
@@ -73,7 +80,7 @@ public class EvaluatableString {
     /** With the entry's expression values and inline expressions filled in; the table rolls are left. */
     public EvaluatableString fill(List<String> values, Evaluator evaluator, VariableContext variables) {
         List<Part> filled = ResultTemplate.fill(parts, values, evaluator, variables);
-        return new EvaluatableString(written(filled), filled);
+        return new EvaluatableString(filled);
     }
 
     /**
@@ -98,17 +105,5 @@ public class EvaluatableString {
         }
         return new RollResult(out.toString(),
                 Attributes.merged(evaluationResults.stream().map(RollResult::attributes).toList()));
-    }
-
-    public String asString() {
-        return result;
-    }
-
-    private static String written(List<Part> parts) {
-        StringBuilder out = new StringBuilder();
-        for (Part part : parts) {
-            out.append(part instanceof Roll roll ? roll.written() : ((Text) part).text());
-        }
-        return out.toString();
     }
 }

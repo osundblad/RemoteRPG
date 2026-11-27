@@ -40,12 +40,6 @@ public record GearDto(UUID id, String name, Boolean active, List<ArmorChange> ar
     }
 
     public GearDto(UUID id, String name, Boolean active, List<ArmorChange> armor, List<StatChange> stats,
-                   List<SkillChange> skills, Boolean weapon, String damage, Integer durability,
-                   Integer durabilityMax) {
-        this(id, name, active, armor, stats, skills, weapon, damage, durability, durabilityMax, null);
-    }
-
-    public GearDto(UUID id, String name, Boolean active, List<ArmorChange> armor, List<StatChange> stats,
                    List<SkillChange> skills) {
         this(id, name, active, armor, stats, skills, false, null, null, null, null);
     }

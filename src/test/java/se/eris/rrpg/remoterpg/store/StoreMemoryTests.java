@@ -7,9 +7,9 @@ import org.springframework.context.annotation.Import;
 import se.eris.rrpg.remoterpg.TestcontainersConfiguration;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.TokenType;
-import se.eris.rrpg.remoterpg.dto.AddTokenCommand;
 import se.eris.rrpg.remoterpg.dto.AdminSessionDto;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
+import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
@@ -58,7 +58,7 @@ class StoreMemoryTests {
         UUID id = info.sessionId();
         ParticipantPrincipal gm = new ParticipantPrincipal(info.participantId(), id, Role.GM);
         UUID mapId = snapshots.snapshot(gm, id).maps().getFirst().id();
-        tokenCommands.addToken(gm, id, mapId, new AddTokenCommand(TokenType.NPC, "Orc", "Smelly", 35, 35, "#00ff00",
+        tokenCommands.addToken(gm, id, mapId, Dtos.addToken(TokenType.NPC, "Orc", "Smelly", 35, 35, "#00ff00",
                 null, null));
         List<TokenDto> before = snapshots.snapshot(gm, id).maps().getFirst().tokens();
         long loads = store.loads();

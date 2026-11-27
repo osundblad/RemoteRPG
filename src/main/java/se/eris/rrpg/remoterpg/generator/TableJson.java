@@ -15,6 +15,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.IntStream;
 
 /**
  * A random table in the JSON format of the magic-item project: weighted entries and nested sub-tables. A table file
@@ -87,12 +88,16 @@ public record TableJson(String name,
         final List<Table> subTables = this.subTables.stream().map(TableJson::toModel).toList();
         return switch (type) {
             case TYPE_WEIGHT -> {
-                List<WeightTableEntry> entries = this.entries.stream().map(entry -> entry.toWeightTableEntry(tableId)).toList();
-                yield WeightTable.from(name, entries, subTables, Parameters.parse(parameters), Attributes.from(attributes));
+                List<WeightTableEntry> entries = IntStream.range(0, this.entries.size())
+                        .mapToObj(i -> this.entries.get(i).toWeightTableEntry(tableId, i)).toList();
+                yield WeightTable.from(name, entries, subTables, Parameters.parse(parameters),
+                        Attributes.from(attributes));
             }
             case TYPE_RANGE -> {
-                List<RangeTableEntry> entries = this.entries.stream().map(entry -> entry.toRangeTableEntry(tableId)).toList();
-                yield RangeTable.from(name, value, entries, subTables, Parameters.parse(parameters), Attributes.from(attributes));
+                List<RangeTableEntry> entries = IntStream.range(0, this.entries.size())
+                        .mapToObj(i -> this.entries.get(i).toRangeTableEntry(tableId, i)).toList();
+                yield RangeTable.from(name, value, entries, subTables, Parameters.parse(parameters),
+                        Attributes.from(attributes));
             }
             default -> throw new IllegalArgumentException("Unknown table type: " + type);
         };

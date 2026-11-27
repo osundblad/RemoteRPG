@@ -33,10 +33,6 @@ public record CharacterSheetDto(UUID characterId, List<UUID> tokenIds, List<Stat
 
     /** {@code modifier} is a temporary change on top of the value, e.g. -4; 0 when there is none. */
     public record StatValue(UUID statId, int value, int modifier) {
-
-        public StatValue(UUID statId, int value) {
-            this(statId, value, 0);
-        }
     }
 
     /**
@@ -44,10 +40,6 @@ public record CharacterSheetDto(UUID characterId, List<UUID> tokenIds, List<Stat
      * the GM has given and not granted yet; only the GM gets it, and only when there is some.
      */
     public record Skill(String name, int value, int experience, Integer heldExperience) {
-
-        public Skill(String name, int value, int experience) {
-            this(name, value, experience, null);
-        }
     }
 
     public record Hp(int max, int current) {
