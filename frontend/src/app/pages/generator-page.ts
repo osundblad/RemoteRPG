@@ -3,7 +3,7 @@ import { Component, DestroyRef, inject, OnInit, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { ConfirmDialog } from '../board/confirm-dialog';
-import { GeneratorProject, SampleSet } from '../core/generator';
+import { GeneratorProject, SampleSet } from '../core/generator-models';
 import { errorText } from '../core/api-error';
 import { GeneratorApiService } from '../core/generator-api.service';
 import { Icon } from '../ui/icon';

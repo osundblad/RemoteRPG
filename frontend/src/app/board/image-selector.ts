@@ -8,7 +8,7 @@ import {
   output,
   signal,
 } from '@angular/core';
-import { THUMBNAIL_SIZE } from '../core/api.service';
+import { THUMBNAIL_SIZE } from '../core/api-urls';
 import { CampaignImages } from '../core/commands/campaign-images';
 import { ImageInfo, ImageType, ImageUrlBuilder, LibraryImage } from '../core/models';
 import { LibraryPicker } from '../library/library-picker';

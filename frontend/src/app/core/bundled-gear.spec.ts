@@ -25,7 +25,7 @@ import thrownTable from '../../../../src/test/resources/data/Drakar & Demoner/ta
 import { MAX_DAMAGE, MAX_DURABILITY, MAX_GEAR_NAME, MAX_WEAPON_SKILL } from './gear';
 import { GearInput } from './models';
 import { readZip } from './gear-files';
-import { gearFromYaml } from './sheet-yaml';
+import { gearFromYaml } from './gear-yaml';
 
 function weapons(yaml: string): GearInput[] {
   const ignored: string[] = [];

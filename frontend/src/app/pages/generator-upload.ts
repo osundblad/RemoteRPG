@@ -2,12 +2,8 @@ import { FileButton } from '../ui/file-button';
 import { Component, computed, inject, input, model, output, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { ConfirmDialog } from '../board/confirm-dialog';
-import {
-  GeneratorUploadResult,
-  isFormName,
-  UndecidedFile,
-  UploadFileKind,
-} from '../core/generator';
+import { isFormName } from '../core/generator';
+import { GeneratorUploadResult, UndecidedFile, UploadFileKind } from '../core/generator-models';
 import { errorText } from '../core/api-error';
 import { GeneratorApiService } from '../core/generator-api.service';
 import { Icon } from '../ui/icon';

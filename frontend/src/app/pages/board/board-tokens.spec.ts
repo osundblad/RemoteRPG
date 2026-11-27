@@ -1,0 +1,138 @@
+import { describe, expect, it } from 'vitest';
+import { MapState, Token } from '../../core/models';
+import { importableTokens, tokenUpdate } from './board-tokens';
+import { base, newNpc, setupBoardCommands as setup } from '../../../testing/board-commands';
+
+describe('importableTokens', () => {
+  const token = (id: string, label: string, characterId: string): Token => ({
+    ...base,
+    id,
+    label,
+    characterId,
+  });
+  const map = (id: string, tokens: Token[]) => ({ id, name: `Map ${id}`, tokens }) as MapState;
+
+  it('offers the characters of other maps that are not on the active one', () => {
+    const maps = [
+      map('a', [token('a1', 'Aria the Bold', 'aria')]),
+      map('b', [token('b1', 'Aria', 'aria'), token('b2', 'Hireling', 'hireling')]),
+    ];
+    expect(importableTokens(maps, 'a')).toEqual([
+      { id: 'b2', label: 'Hireling', type: 'NPC', mapName: 'Map b' },
+    ]);
+  });
+
+  it('offers a character found on several maps once', () => {
+    const maps = [
+      map('a', []),
+      map('b', [token('b1', 'Rat', 'rat')]),
+      map('c', [token('c1', 'Rat', 'rat'), token('c2', 'Rat', 'other rat')]),
+    ];
+    expect(importableTokens(maps, 'a').map((t) => t.id)).toEqual(['b1', 'c2']);
+  });
+});
+
+describe('tokenUpdate', () => {
+  const orc: Token = { ...base, id: 'orc', label: 'Orc', color: '#00ff00', imageId: 'orc.png' };
+  const pip: Token = { ...base, id: 'pip', label: 'Pip', color: '#ff0000', imageId: null };
+
+  it('keeps the other fields of the named token, not of another one (such as the one selected now)', () => {
+    expect(tokenUpdate([pip, orc], 'orc', { label: 'Big orc' })).toEqual({
+      tokenId: 'orc',
+      label: 'Big orc',
+      color: '#00ff00',
+      imageId: 'orc.png',
+    });
+    expect(tokenUpdate([pip, orc], 'pip', { color: '#0000ff' })).toEqual({
+      tokenId: 'pip',
+      label: 'Pip',
+      color: '#0000ff',
+      imageId: null,
+    });
+  });
+
+  it('clears a picture', () => {
+    expect(tokenUpdate([orc], 'orc', { imageId: null })?.imageId).toBeNull();
+  });
+
+  it('sends nothing for a token that is gone', () => {
+    expect(tokenUpdate([pip], 'orc', { label: 'Big orc' })).toBeNull();
+  });
+});
+
+describe('BoardTokens', () => {
+  it('puts new tokens where the view was when asked, on that map, even when another one is shown by the time the picture is up', async () => {
+    const { tokens, store, shownMap, upload } = setup();
+
+    const adding = tokens.addToken(newNpc);
+    shownMap.set('m2');
+    await upload('img-orc');
+    await adding;
+
+    expect(store.addToken.mock.calls.map(([t, mapId]) => [t.label, t.imageId, mapId])).toEqual([
+      ['Orc 1', 'img-orc', 'm1'],
+      ['Orc 2', 'img-orc', 'm1'],
+    ]);
+    const [first, second] = store.addToken.mock.calls.map(([t]) => t);
+    expect(first.x !== second.x || first.y !== second.y).toBe(true); // not on top of each other
+  });
+
+  it("puts new NPCs on free squares of the map's NPC area, and new PCs in its PC area", async () => {
+    const { tokens, store } = setup();
+
+    await tokens.addToken({ ...newNpc, image: null });
+    await tokens.addToken({ ...newNpc, type: 'PC', label: 'Aria', image: null });
+
+    // The NPC area is the bottom two rows; Pip stands on its second square.
+    expect(store.addToken.mock.calls.map(([t]) => [t.label, t.x, t.y])).toEqual([
+      ['Orc 1', 35, 18 * 70 + 35],
+      ['Orc 2', 175, 18 * 70 + 35],
+      ['Aria', 35, 35],
+    ]);
+  });
+
+  it('copies PCs to the PC area and NPCs to the NPC area', () => {
+    const { tokens, store, maps } = setup();
+    maps.update((all) => [
+      all[0],
+      {
+        ...all[1],
+        tokens: [
+          { ...base, id: 'aria', type: 'PC', label: 'Aria' },
+          { ...base, id: 'rat', type: 'NPC', label: 'Rat' },
+        ],
+      },
+    ]);
+
+    tokens.importTokens(['rat', 'aria']);
+
+    expect(store.copyTokens).toHaveBeenCalledWith(['rat', 'aria'], 400, 300, [
+      { x: 35, y: 18 * 70 + 35 },
+      { x: 35, y: 35 },
+    ]);
+  });
+
+  it('removes a token at once, offering to undo it, and lets go of it when it was selected', () => {
+    const { tokens, selection, store, undo } = setup();
+    selection.selectToken('pip');
+
+    tokens.removeToken('pip');
+
+    const undoId = store.removeToken.mock.calls[0][1];
+    expect(store.removeToken).toHaveBeenCalledWith('pip', undoId);
+    expect(undo.deleted).toHaveBeenCalledWith(undoId, 'Pip deleted');
+    expect(selection.selectedId()).toBeNull();
+  });
+
+  it('changes the named token on its own map, keeping its other fields', () => {
+    const { tokens, store, shownMap } = setup();
+    shownMap.set('m2');
+
+    tokens.setTokenColor('pip', '#123456');
+
+    expect(store.updateToken).toHaveBeenCalledWith(
+      { tokenId: 'pip', label: 'Pip', color: '#123456', imageId: null },
+      'm1',
+    );
+  });
+});

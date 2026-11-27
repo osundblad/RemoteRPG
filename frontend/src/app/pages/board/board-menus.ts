@@ -6,7 +6,8 @@ import { controllerName, shownStates } from '../../board/token-states';
 import { BoardStore } from '../../core/board.store';
 import { TurnCommands } from '../../core/commands/turn-commands';
 import { TokenState } from '../../core/models';
-import { BoardCommands } from './board-commands';
+import { BoardObjects } from './board-objects';
+import { BoardTokens } from './board-tokens';
 import { BoardSelection } from './board-selection';
 
 /** The states without the turns they have left, for a viewer who is not told them. */
@@ -23,7 +24,8 @@ export class BoardMenus {
   private readonly store = inject(BoardStore);
   private readonly turnCommands = inject(TurnCommands);
   private readonly selection = inject(BoardSelection);
-  private readonly commands = inject(BoardCommands);
+  private readonly objects = inject(BoardObjects);
+  private readonly tokens = inject(BoardTokens);
 
   /** Whether the viewer is told how many turns the states have left: the GM, unless they keep it to themselves. */
   readonly showStateTurns = computed(
@@ -111,7 +113,7 @@ export class BoardMenus {
 
   openStates(tokenId: string, x: number, y: number): void {
     const token = this.store.activeMap()?.tokens.find((t) => t.id === tokenId);
-    if (token && this.store.activeMap()?.statesEnabled && this.commands.mayMark(token)) {
+    if (token && this.store.activeMap()?.statesEnabled && this.tokens.mayMark(token)) {
       this.statesMenu.set({ tokenId, x, y });
     }
   }
@@ -140,19 +142,19 @@ export class BoardMenus {
       return;
     }
     if (choice === 'duplicate') {
-      this.commands.duplicateObjects(target.group);
+      this.objects.duplicateObjects(target.group);
     } else if (choice === 'reveal') {
-      this.commands.revealObjects(target.group, !target.object.revealed);
+      this.objects.revealObjects(target.group, !target.object.revealed);
     } else if (choice === 'lock') {
-      this.commands.lockObjects(target.group, !target.object.locked);
+      this.objects.lockObjects(target.group, !target.object.locked);
     } else {
-      this.commands.restackObjects(target.group, choice);
+      this.objects.restackObjects(target.group, choice);
     }
   }
 
   openHitPoints(tokenId: string, x: number, y: number): void {
     const token = this.store.activeMap()?.tokens.find((t) => t.id === tokenId);
-    if (token && this.store.board()?.hitPoints.enabled && this.commands.mayMark(token)) {
+    if (token && this.store.board()?.hitPoints.enabled && this.tokens.mayMark(token)) {
       this.statesMenu.set(null);
       this.hitPointsAt.set({ tokenId, x, y });
     }

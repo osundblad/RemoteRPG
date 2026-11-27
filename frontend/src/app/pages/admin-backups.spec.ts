@@ -2,7 +2,8 @@ import { TestBed } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Observable, of, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ApiService } from '../core/api.service';
+import { provideApi } from '../../testing/api';
+
 import { BackupStatus } from '../core/models';
 import { AdminBackups, BACKUP_POLL_MS, readableSize } from './admin-backups';
 
@@ -30,16 +31,13 @@ async function render(
 ) {
   TestBed.configureTestingModule({
     providers: [
-      {
-        provide: ApiService,
-        useValue: {
-          backupStatus: () =>
-            first instanceof HttpErrorResponse ? throwError(() => first) : of(first),
-          setBackupDestination: vi.fn(),
-          backUpNow: vi.fn(),
-          ...api,
-        },
-      },
+      ...provideApi({
+        backupStatus: () =>
+          first instanceof HttpErrorResponse ? throwError(() => first) : of(first),
+        setBackupDestination: vi.fn(),
+        backUpNow: vi.fn(),
+        ...api,
+      }),
     ],
   });
   const fixture = TestBed.createComponent(AdminBackups);

@@ -4,7 +4,10 @@ import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
 import { MapObject, Participant, Token } from '../../core/models';
 import { BoardActions } from './board-actions';
-import { BoardCommands } from './board-commands';
+import { BoardPlacing } from './board-placing';
+import { BoardObjects } from './board-objects';
+import { BoardTokens } from './board-tokens';
+import { BoardMapFiles } from './board-map-files';
 import { BoardSelection } from './board-selection';
 import { BoardView } from './board-view';
 
@@ -35,7 +38,10 @@ describe('BoardActions', () => {
       providers: [
         BoardActions,
         ...provideBoardStore(store),
-        { provide: BoardCommands, useValue: commands },
+        { provide: BoardPlacing, useValue: commands },
+        { provide: BoardObjects, useValue: commands },
+        { provide: BoardTokens, useValue: commands },
+        { provide: BoardMapFiles, useValue: commands },
         { provide: BoardSelection, useValue: selection },
         { provide: BoardView, useValue: view },
       ],

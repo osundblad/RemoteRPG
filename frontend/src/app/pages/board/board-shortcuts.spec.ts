@@ -6,7 +6,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Tool } from '../../board/pixi-board';
 import { Floor, MapObject, Token } from '../../core/models';
 import { SettingsService } from '../../core/settings.service';
-import { BoardCommands } from './board-commands';
+import { BoardPlacing } from './board-placing';
+import { BoardObjects } from './board-objects';
+import { BoardTokens } from './board-tokens';
 import { BoardFloors } from './board-floors';
 import { BoardSelection } from './board-selection';
 import { BoardActions } from './board-actions';
@@ -54,7 +56,9 @@ describe('BoardShortcuts', () => {
         { provide: BoardActions, useValue: actions },
         ...provideBoardStore(store),
         { provide: BoardSelection, useValue: selection },
-        { provide: BoardCommands, useValue: commands },
+        { provide: BoardPlacing, useValue: commands },
+        { provide: BoardObjects, useValue: commands },
+        { provide: BoardTokens, useValue: commands },
         { provide: BoardUndo, useValue: undo },
         { provide: BoardFloors, useValue: floors },
       ],

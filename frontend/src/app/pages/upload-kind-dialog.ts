@@ -1,5 +1,5 @@
 import { Component, effect, input, output, signal } from '@angular/core';
-import { UndecidedFile, UploadFileKind } from '../core/generator';
+import { UndecidedFile, UploadFileKind } from '../core/generator-models';
 import { Modal, ModalActions } from '../ui/modal';
 
 /**

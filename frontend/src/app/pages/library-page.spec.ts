@@ -2,22 +2,20 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { afterEach, describe, expect, it } from 'vitest';
-import { ApiService } from '../core/api.service';
+import { provideApi } from '../../testing/api';
+
 import { LibraryPage } from './library-page';
 
 async function render(canEdit: boolean) {
   TestBed.configureTestingModule({
     providers: [
       provideRouter([]),
-      {
-        provide: ApiService,
-        useValue: {
-          libraryAccess: () => of({ canEdit }),
-          libraryLabels: () => of([]),
-          libraryImages: () => of({ images: [], more: false }),
-          libraryImageUrl: () => '',
-        },
-      },
+      ...provideApi({
+        libraryAccess: () => of({ canEdit }),
+        libraryLabels: () => of([]),
+        libraryImages: () => of({ images: [], more: false }),
+        libraryImageUrl: () => '',
+      }),
     ],
   });
   const fixture = TestBed.createComponent(LibraryPage);

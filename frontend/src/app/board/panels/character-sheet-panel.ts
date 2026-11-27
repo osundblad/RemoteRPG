@@ -12,7 +12,6 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { SerialEdits } from '../../core/serial-edits';
 import { fillDerived } from '../../core/derived-references';
 import { experienceStepNames } from '../../core/experience';
 import { describeGear, gearOfKind } from '../../core/gear';
@@ -71,13 +70,14 @@ import {
   sheetOfDraft,
 } from './sheet/sheet-draft';
 import { SheetGearList } from './sheet/sheet-gear-list';
-import { HP_SAVE_DELAY_MS, HpRow, SheetHitPoints } from './sheet/sheet-hit-points';
-import { hpRowsOf, skillRowsOf, statRowsOf, TOTAL_HP_KEY, weaponRowsOf } from './sheet/sheet-rows';
+import { HpRow, SheetHitPoints } from './sheet/sheet-hit-points';
+import { hpRowsOf, skillRowsOf, statRowsOf, weaponRowsOf } from './sheet/sheet-rows';
 import { armorUsed, gearLocationsOf, MIN_CURRENT_HP } from './sheet/sheet-rules';
 import { SheetSkills, SkillRow } from './sheet/sheet-skills';
 import { SheetStats, StatRow } from './sheet/sheet-stats';
 import { SheetLayoutView } from './sheet/sheet-layout-view';
 import { derivedLabel, SheetValues } from './sheet/sheet-values';
+import { SheetPlayEdits } from './sheet/sheet-play-edits';
 import { SheetWeaponList } from './sheet/sheet-weapon-list';
 import { gearProblem } from '../../ui/gear-editor';
 import { Icon } from '../../ui/icon';
@@ -88,14 +88,6 @@ export { canSeeSheet } from './sheet/sheet-rules';
 /** How a layout names an HP row placed on its own: {@code total}, or the hit location's name in lower case. */
 function hpKeyOf(row: HpRow): string {
   return row.locationId === null ? 'total' : row.name.toLowerCase();
-}
-
-/** A current HP not saved yet: of Total HP (locationId null) or of a hit location. */
-interface PendingHp {
-  locationId: string | null;
-  value: number;
-  /** The current HP saved when this was typed; when the saved value changes before it is saved, it is dropped. */
-  base: number | undefined;
 }
 
 /**
@@ -319,7 +311,7 @@ interface PendingHp {
                   [readOnly]="readOnly()"
                   [describe]="describeGear"
                   [shown]="shown"
-                  (activeChange)="setGearActive($event.id, $event.active)"
+                  (activeChange)="edits.setGearActive($event.id, $event.active)"
                 />
                 <app-sheet-values
                   arrange="list"
@@ -343,8 +335,8 @@ interface PendingHp {
                   [describe]="describeGear"
                   [shown]="shown"
                   [skillValue]="skillValue"
-                  (activeChange)="setGearActive($event.id, $event.active)"
-                  (durabilityChange)="setDurability($event.weapon, $event.durability)"
+                  (activeChange)="edits.setGearActive($event.id, $event.active)"
+                  (durabilityChange)="edits.setDurability($event.weapon, $event.durability)"
                 />
                 <app-sheet-values
                   arrange="list"
@@ -362,7 +354,7 @@ interface PendingHp {
             [maxValue]="maxValue"
             [modifierStyle]="modifierStyle()"
             (stepped)="stepStat($event.statId, $event.step)"
-            (modifierReset)="setModifier($event, 0)"
+            (modifierReset)="edits.setModifier($event, 0)"
           />
         </ng-template>
         <ng-template #hpView let-rows let-heal="heal">
@@ -371,10 +363,12 @@ interface PendingHp {
             [readOnly]="readOnly()"
             [canHeal]="heal"
             [minHp]="minHp"
-            [unsaved]="heal && pending().size > 0"
-            (edited)="editHp($event.row.key, $event.row.locationId, $event.row.max, $event.text)"
-            (healAll)="healAll()"
-            (saveNow)="save()"
+            [unsaved]="heal && edits.pending().size > 0"
+            (edited)="
+              edits.editHp($event.row.key, $event.row.locationId, $event.row.max, $event.text)
+            "
+            (healAll)="edits.healAll()"
+            (saveNow)="edits.save()"
           />
         </ng-template>
         <ng-template #skillValue let-skill>
@@ -405,18 +399,18 @@ interface PendingHp {
             }
             @if (readOnly()) {
               <span class="xp-seen" [attr.aria-label]="'Experience in ' + skill.shown">{{
-                experienceOf(skill)
+                edits.experienceOf(skill)
               }}</span>
             } @else {
               @let xp = experienceStepNames(skill.shown, isGm());
               <app-stepper
                 class="xp"
-                [value]="experienceOf(skill)"
+                [value]="edits.experienceOf(skill)"
                 [label]="xp.label"
                 [less]="xp.less"
                 [more]="xp.more"
                 [accent]="isGm()"
-                (valueChange)="changeExperience(skill.name, $event)"
+                (valueChange)="edits.changeExperience(skill.name, $event)"
               />
             }
           }
@@ -610,7 +604,7 @@ export class CharacterSheetPanel {
   protected readonly sheetGear = computed(() => gearOfKind(this.sheet()?.gear, false));
   /** The sheet's weapons, with the durability changed here and not saved yet. */
   protected readonly sheetWeapons = computed(() => {
-    const edits = this.durabilities.edits();
+    const edits = this.edits.durabilities.edits();
     return gearOfKind(this.sheet()?.gear, true).map((g) =>
       g.id && edits.has(g.id) ? { ...g, durability: edits.get(g.id)! } : g,
     );
@@ -632,18 +626,18 @@ export class CharacterSheetPanel {
     );
   }
   protected readonly problems = signal<string[]>([]);
-  /** Current HP changed here and not saved yet, by row key; they belong to {@link pendingTokenId}. */
-  protected readonly pending = signal<ReadonlyMap<string, PendingHp>>(new Map());
-  private pendingTokenId: string | null = null;
-  /** Experience changed with + and -, by skill name. */
-  private readonly experience = new SerialEdits<string, number>();
-  /** Stat modifiers changed with - and +, by stat id. */
-  private readonly modifiers = new SerialEdits<string, number>();
-  /** What is left of weapons' durability, changed with - and +, by gear id. */
-  private readonly durabilities = new SerialEdits<string, number>();
-  private saveTimer: ReturnType<typeof setTimeout> | undefined;
   /** Only the id: the token object is replaced whenever it moves, which must not reload the sheet. */
   private readonly tokenId = computed(() => this.token().id);
+  /** Current HP, experience, modifiers, gear and durability changed in play, and saved. */
+  protected readonly edits: SheetPlayEdits = new SheetPlayEdits({
+    actions: this.actions,
+    tokenId: this.tokenId,
+    sheet: this.sheet,
+    problems: this.problems,
+    notice: this.notice,
+    isGm: this.isGm,
+    hpRows: () => this.hpRows(),
+  });
 
   protected readonly hasValues = computed(() => {
     const s = this.sheet();
@@ -716,7 +710,7 @@ export class CharacterSheetPanel {
     statRowsOf(
       this.sheet(),
       orderedStats(this.stats(), statOrder(this.tree())),
-      this.modifiers.edits(),
+      this.edits.modifiers.edits(),
     ),
   );
   /** The stats the Stats section shows: those not placed on their own. */
@@ -759,7 +753,7 @@ export class CharacterSheetPanel {
   });
   /** Every row of Total HP and the hit locations, as far as the campaign tracks and uses them. */
   private readonly allHpRows = computed(() =>
-    hpRowsOf(this.sheet(), this.hitPoints(), this.pending()),
+    hpRowsOf(this.sheet(), this.hitPoints(), this.edits.pending()),
   );
   /** The HP rows the Hit points section shows: those not placed on their own. */
   protected readonly hpRows = computed(() => {
@@ -852,7 +846,7 @@ export class CharacterSheetPanel {
     effect(() => {
       const tokenId = this.tokenId();
       untracked(() => {
-        void this.save(); // what was changed on the token selected before
+        void this.edits.save(); // what was changed on the token selected before
         void this.load(tokenId);
       });
     });
@@ -861,7 +855,7 @@ export class CharacterSheetPanel {
       if (changed && changed.tokenIds.includes(untracked(this.tokenId))) {
         untracked(() => {
           this.sheet.set(changed);
-          this.dropOverriddenHp(changed);
+          this.edits.dropOverriddenHp(changed);
         });
       }
     });
@@ -876,7 +870,7 @@ export class CharacterSheetPanel {
         }
       });
     });
-    inject(DestroyRef).onDestroy(() => void this.save());
+    inject(DestroyRef).onDestroy(() => void this.edits.save());
   }
 
   protected describe(gear: Gear): string {
@@ -889,39 +883,6 @@ export class CharacterSheetPanel {
 
   /** {@link describe} for the gear and weapon lists. */
   protected readonly describeGear = (gear: Gear): string => this.describe(gear);
-
-  /** Turns a piece of the sheet's gear on or off at once. */
-  protected async setGearActive(gearId: string, active: boolean): Promise<void> {
-    const tokenId = this.tokenId();
-    this.problems.set([]);
-    try {
-      const sheet = await this.actions.setSheetGearActive(tokenId, gearId, active);
-      if (this.tokenId() === tokenId) {
-        this.sheet.set(sheet);
-      }
-    } catch (e) {
-      this.problems.set([errorText(e, 'Could not change the gear.')]);
-    }
-  }
-
-  /**
-   * Sets what is left of a weapon's durability at once; changes made quickly one after another are saved in order, each
-   * from the value shown.
-   */
-  protected setDurability(weapon: Gear, durability: number): void {
-    const tokenId = this.tokenId();
-    this.problems.set([]);
-    this.durabilities.set(weapon.id!, durability, async () => {
-      try {
-        const sheet = await this.actions.setSheetWeaponDurability(tokenId, weapon.id!, durability);
-        if (this.tokenId() === tokenId) {
-          this.sheet.set(sheet);
-        }
-      } catch (e) {
-        this.problems.set([errorText(e, 'Could not change the durability.')]);
-      }
-    });
-  }
 
   /** Saves the form as the sheet, leaving out empty and invalid values; current HP is capped at the new max. */
   protected async saveDraft(): Promise<void> {
@@ -941,7 +902,7 @@ export class CharacterSheetPanel {
     this.problems.set([]);
     this.notice.set(null);
     try {
-      await this.save();
+      await this.edits.save();
       const saved = await this.actions.uploadSheet(tokenId, input);
       if (this.tokenId() === tokenId) {
         this.sheet.set(saved);
@@ -957,9 +918,7 @@ export class CharacterSheetPanel {
   private async load(tokenId: string): Promise<void> {
     this.sheet.set(null);
     this.draft.set(null);
-    this.experience.clear();
-    this.modifiers.clear();
-    this.durabilities.clear();
+    this.edits.clear();
     this.problems.set([]);
     this.notice.set(null);
     try {
@@ -970,118 +929,6 @@ export class CharacterSheetPanel {
     } catch (e) {
       if (this.tokenId() === tokenId) {
         this.problems.set([errorText(e, 'Could not load the sheet.')]);
-      }
-    }
-  }
-
-  /** Keeps a changed current HP to save later; a value back at the stored one is nothing to save. */
-  protected editHp(key: string, locationId: string | null, max: number, typed: string): void {
-    const text = typed.trim();
-    const value = Number(text);
-    if (!text || !Number.isInteger(value)) {
-      return; // still typing, e.g. a lone minus sign
-    }
-    if (value < MIN_CURRENT_HP || value > max) {
-      this.problems.set([`Current HP must be from ${MIN_CURRENT_HP} to ${max}.`]);
-      return;
-    }
-    this.problems.set([]);
-    const sheet = this.sheet();
-    const stored =
-      locationId === null
-        ? sheet?.total?.current
-        : sheet?.locations.find((l) => l.locationId === locationId)?.current;
-    this.pendingTokenId = this.tokenId();
-    this.pending.update((map) => {
-      const next = new Map(map);
-      if (value === stored) {
-        next.delete(key);
-      } else {
-        next.set(key, { locationId, value, base: stored });
-      }
-      return next;
-    });
-    clearTimeout(this.saveTimer);
-    if (this.pending().size) {
-      this.saveTimer = setTimeout(() => void this.save(), HP_SAVE_DELAY_MS);
-    }
-  }
-
-  /**
-   * Sets Total HP and every hit location back to max, saved at once. Total HP goes last, so healing a location that
-   * also raises Total HP cannot leave it short of max.
-   */
-  protected healAll(): void {
-    const sheet = this.sheet();
-    if (!sheet) {
-      return;
-    }
-    const stored = new Map<string, number | undefined>([
-      [TOTAL_HP_KEY, sheet.total?.current],
-      ...sheet.locations.map((l) => [l.locationId, l.current] as const),
-    ]);
-    const rows = this.hpRows();
-    const healed = new Map<string, PendingHp>();
-    for (const row of [
-      ...rows.filter((r) => r.locationId !== null),
-      ...rows.filter((r) => r.locationId === null),
-    ]) {
-      if (stored.get(row.key) !== row.max) {
-        healed.set(row.key, {
-          locationId: row.locationId,
-          value: row.max,
-          base: stored.get(row.key),
-        });
-      }
-    }
-    this.problems.set([]);
-    this.pendingTokenId = this.tokenId();
-    this.pending.set(healed);
-    void this.save();
-  }
-
-  /**
-   * Someone else changed a current HP typed here and not saved yet (the GM's damage in the hit point figure, say): the
-   * newer value stands, and what was typed before it is not saved over it.
-   */
-  private dropOverriddenHp(sheet: CharacterSheet): void {
-    const saved = (p: PendingHp) =>
-      p.locationId === null
-        ? sheet.total?.current
-        : sheet.locations.find((l) => l.locationId === p.locationId)?.current;
-    const pending = this.pending();
-    const kept = new Map([...pending].filter(([, p]) => saved(p) === p.base));
-    if (kept.size === pending.size) {
-      return;
-    }
-    this.pending.set(kept);
-    if (!kept.size) {
-      clearTimeout(this.saveTimer);
-      this.pendingTokenId = null;
-    }
-    this.notice.set(
-      'The HP was changed by someone else meanwhile, so the HP typed here was not saved.',
-    );
-  }
-
-  /** Saves the current HP changed here, if any. */
-  protected async save(): Promise<void> {
-    clearTimeout(this.saveTimer);
-    const tokenId = this.pendingTokenId;
-    const changes = [...this.pending().values()];
-    this.pending.set(new Map());
-    this.pendingTokenId = null;
-    if (!tokenId) {
-      return;
-    }
-    for (const change of changes) {
-      try {
-        const sheet = await this.actions.setCurrentHp(tokenId, change.locationId, change.value);
-        if (this.tokenId() === tokenId) {
-          this.sheet.set(sheet);
-        }
-      } catch (e) {
-        this.problems.set([errorText(e, 'Could not change the HP.')]);
       }
     }
   }
@@ -1098,61 +945,13 @@ export class CharacterSheetPanel {
 
   protected readonly experienceStepNames = experienceStepNames;
 
-  /** The experience the buttons change: for the GM, what is held back from the player. */
-  protected experienceOf(skill: CharacterSheet['skills'][number]): number {
-    return (
-      this.experience.edits().get(skill.name) ??
-      (this.isGm() ? skill.heldExperience : skill.experience) ??
-      0
-    );
-  }
-
-  /**
-   * Sets the experience in a skill (held, for the GM) at once; changes made quickly one after another are saved in
-   * order.
-   */
-  protected changeExperience(skill: string, value: number): void {
-    if (value < 0) {
-      return;
-    }
-    const tokenId = this.tokenId();
-    this.experience.set(skill, value, async () => {
-      try {
-        const sheet = await this.actions.setExperience(tokenId, skill, value);
-        if (this.tokenId() === tokenId) {
-          this.sheet.set(sheet);
-        }
-      } catch (e) {
-        this.problems.set([errorText(e, 'Could not change the experience.')]);
-      }
-    });
-  }
-
   /** Lowers (-1) or raises (+1) a stat temporarily, keeping it from 0 to the max value. */
   protected stepStat(statId: string, step: number): void {
     // Among all the stats: one placed on its own is not in the Stats section's rows.
     const row = this.allStatRows().find((r) => r.statId === statId);
     if (row && row.temporary + step >= 0 && row.temporary + step <= MAX_SHEET_VALUE) {
-      this.setModifier(statId, row.modifier + step);
+      this.edits.setModifier(statId, row.modifier + step);
     }
-  }
-
-  /**
-   * Sets the temporary modifier of a stat at once (0 takes it away); changes made quickly one after another are saved
-   * in order.
-   */
-  protected setModifier(statId: string, modifier: number): void {
-    const tokenId = this.tokenId();
-    this.modifiers.set(statId, modifier, async () => {
-      try {
-        const sheet = await this.actions.setStatModifier(tokenId, statId, modifier);
-        if (this.tokenId() === tokenId) {
-          this.sheet.set(sheet);
-        }
-      } catch (e) {
-        this.problems.set([errorText(e, 'Could not change the stat.')]);
-      }
-    });
   }
 
   protected download(): void {
@@ -1207,7 +1006,7 @@ export class CharacterSheetPanel {
       return;
     }
     this.notice.set(left);
-    await this.save(); // the new max HP caps the saved current HP
+    await this.edits.save(); // the new max HP caps the saved current HP
     try {
       const uploaded = await this.actions.uploadSheet(tokenId, known.sheet);
       if (this.tokenId() === tokenId) {

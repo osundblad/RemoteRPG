@@ -13,7 +13,8 @@ import { GettingStarted, gettingStartedDismissed } from '../board/getting-starte
 import { MapTabs } from '../board/map-tabs';
 import { SidePanel } from '../board/panels/side-panel';
 import { floor } from '../../testing/pixi-board';
-import { ApiService } from '../core/api.service';
+import { provideApi } from '../../testing/api';
+
 import { BoardSocketService, ConnectionState, SocketHandlers } from '../core/board-socket.service';
 import { BoardStore } from '../core/board.store';
 import { SettingsService } from '../core/settings.service';
@@ -182,13 +183,10 @@ async function setup(api: object = {}, map: object = {}) {
   TestBed.configureTestingModule({
     providers: [
       { provide: BoardSocketService, useValue: socket },
-      {
-        provide: ApiService,
-        useValue: {
-          board: () => of({ ...snapshot, maps: [{ ...snapshot.maps[0], ...map }] }),
-          ...api,
-        },
-      },
+      ...provideApi({
+        board: () => of({ ...snapshot, maps: [{ ...snapshot.maps[0], ...map }] }),
+        ...api,
+      }),
       provideRouter([]),
     ],
   });

@@ -1,6 +1,6 @@
 import { inject, Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { ApiService } from '../api.service';
+import { SheetApiService } from '../sheet-api.service';
 import { CharacterSheet, SheetInput } from '../models';
 import { BoardStore } from '../board.store';
 
@@ -11,20 +11,20 @@ import { BoardStore } from '../board.store';
 @Injectable({ providedIn: 'root' })
 export class SheetCommands {
   private readonly store = inject(BoardStore);
-  private readonly api = inject(ApiService);
+  private readonly sheetApi = inject(SheetApiService);
 
   loadSheet(tokenId: string): Promise<CharacterSheet> {
-    return firstValueFrom(this.api.sheet(this.store.requireSessionId(), tokenId));
+    return firstValueFrom(this.sheetApi.sheet(this.store.requireSessionId(), tokenId));
   }
 
   /** Replaces the sheet of a token's character with one from a sheet file; rejects with the server's error. */
   uploadSheet(tokenId: string, sheet: SheetInput): Promise<CharacterSheet> {
-    return firstValueFrom(this.api.uploadSheet(this.store.requireSessionId(), tokenId, sheet));
+    return firstValueFrom(this.sheetApi.uploadSheet(this.store.requireSessionId(), tokenId, sheet));
   }
 
   setExperience(tokenId: string, skill: string, experience: number): Promise<CharacterSheet> {
     return firstValueFrom(
-      this.api.setExperience(this.store.requireSessionId(), tokenId, skill, experience),
+      this.sheetApi.setExperience(this.store.requireSessionId(), tokenId, skill, experience),
     );
   }
 
@@ -35,7 +35,7 @@ export class SheetCommands {
     modifier: number,
   ): Promise<CharacterSheet> {
     const sheet = await firstValueFrom(
-      this.api.setStatModifier(this.store.requireSessionId(), tokenId, statId, modifier),
+      this.sheetApi.setStatModifier(this.store.requireSessionId(), tokenId, statId, modifier),
     );
     this.store.sheetChanged(sheet);
     return sheet;
@@ -48,7 +48,7 @@ export class SheetCommands {
     active: boolean,
   ): Promise<CharacterSheet> {
     const sheet = await firstValueFrom(
-      this.api.setSheetGear(this.store.requireSessionId(), tokenId, { gearId, active }),
+      this.sheetApi.setSheetGear(this.store.requireSessionId(), tokenId, { gearId, active }),
     );
     this.store.sheetChanged(sheet);
     return sheet;
@@ -64,7 +64,7 @@ export class SheetCommands {
     durability: number,
   ): Promise<CharacterSheet> {
     const sheet = await firstValueFrom(
-      this.api.setSheetGear(this.store.requireSessionId(), tokenId, { gearId, durability }),
+      this.sheetApi.setSheetGear(this.store.requireSessionId(), tokenId, { gearId, durability }),
     );
     this.store.sheetChanged(sheet);
     return sheet;
@@ -72,7 +72,7 @@ export class SheetCommands {
 
   /** GM: grants the experience held on every sheet; resolves to how many characters had some. */
   grantAllHeldExperience(): Promise<number> {
-    return firstValueFrom(this.api.grantAllHeldExperience(this.store.requireSessionId()));
+    return firstValueFrom(this.sheetApi.grantAllHeldExperience(this.store.requireSessionId()));
   }
 
   /**
@@ -83,7 +83,7 @@ export class SheetCommands {
     try {
       this.store.sheetChanged(
         await firstValueFrom(
-          this.api.addExperience(this.store.requireSessionId(), tokenId, skill, add),
+          this.sheetApi.addExperience(this.store.requireSessionId(), tokenId, skill, add),
         ),
       );
     } catch {
@@ -97,7 +97,7 @@ export class SheetCommands {
     current: number,
   ): Promise<CharacterSheet> {
     return firstValueFrom(
-      this.api.setCurrentHp(this.store.requireSessionId(), tokenId, locationId, current),
+      this.sheetApi.setCurrentHp(this.store.requireSessionId(), tokenId, locationId, current),
     );
   }
 }

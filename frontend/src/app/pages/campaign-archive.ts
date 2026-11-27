@@ -1,6 +1,6 @@
 import { FileButton } from '../ui/file-button';
 import { Component, computed, inject, OnInit } from '@angular/core';
-import { ApiService } from '../core/api.service';
+import { AdminApiService } from '../core/admin-api.service';
 import { AuthService } from '../core/auth.service';
 import { BoardStore } from '../core/board.store';
 import { CampaignImport } from '../core/campaign-import';
@@ -98,7 +98,7 @@ import { Icon } from '../ui/icon';
   `,
 })
 export class CampaignArchive implements OnInit {
-  private readonly api = inject(ApiService);
+  private readonly adminApi = inject(AdminApiService);
   private readonly auth = inject(AuthService);
   private readonly store = inject(BoardStore);
   protected readonly importer = inject(CampaignImport);
@@ -106,7 +106,7 @@ export class CampaignArchive implements OnInit {
   /** Where the shown campaign downloads from; none outside a campaign. */
   protected readonly exportUrl = computed(() => {
     const sessionId = this.store.me()?.sessionId;
-    return sessionId ? this.api.exportSessionUrl(sessionId) : null;
+    return sessionId ? this.adminApi.exportSessionUrl(sessionId) : null;
   });
   /** Importing makes a campaign, so it needs what creating one does (an approved user, with the sign-in gate on). */
   protected readonly canImport = this.auth.canHost;

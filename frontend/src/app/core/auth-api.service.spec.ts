@@ -1,0 +1,39 @@
+import { HttpTestingController } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { afterEach, describe, expect, it } from 'vitest';
+import { setupHttp } from '../../testing/http';
+import { AuthApiService } from './auth-api.service';
+
+describe('AuthApiService', () => {
+  afterEach(() => TestBed.inject(HttpTestingController).verify());
+  const setup = () => setupHttp(AuthApiService);
+
+  it('enters one of the account’s logins, as a player when asked', () => {
+    const { api, http } = setup();
+
+    api.enterLogin('p 1/2', true).subscribe();
+
+    const request = http.expectOne((r) => r.url === '/api/me/logins/p%201%2F2');
+    expect(request.request.method).toBe('POST');
+    expect(request.request.params.get('asPlayer')).toBe('true');
+  });
+
+  it('joins a campaign by its code, coming back with a key when there is one', () => {
+    const { api, http } = setup();
+
+    api.joinSession('CODE1234', 'Cara').subscribe();
+    api.joinSession('CODE1234', null, 'key').subscribe();
+
+    const [fresh, back] = http.match('/api/sessions/join');
+    expect(fresh.request.body).toEqual({
+      joinCode: 'CODE1234',
+      displayName: 'Cara',
+      rejoinKey: null,
+    });
+    expect(back.request.body).toEqual({
+      joinCode: 'CODE1234',
+      displayName: null,
+      rejoinKey: 'key',
+    });
+  });
+});

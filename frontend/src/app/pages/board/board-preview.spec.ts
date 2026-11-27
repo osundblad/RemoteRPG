@@ -4,7 +4,8 @@ import { provideBoardStore } from '../../../testing/board-store';
 import { TestBed } from '@angular/core/testing';
 import { Observable, of } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ApiService } from '../../core/api.service';
+import { provideApi } from '../../../testing/api';
+
 import { Fog, Glow, MapState, Token } from '../../core/models';
 import { BoardPreview, PREVIEW_PC_ID } from './board-preview';
 
@@ -48,11 +49,7 @@ describe('BoardPreview', () => {
       }),
     );
     TestBed.configureTestingModule({
-      providers: [
-        BoardPreview,
-        ...provideBoardStore(store),
-        { provide: ApiService, useValue: { previewMap } },
-      ],
+      providers: [BoardPreview, ...provideBoardStore(store), ...provideApi({ previewMap })],
     });
     const preview = TestBed.inject(BoardPreview);
     const settle = async () => {

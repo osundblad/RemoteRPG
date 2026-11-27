@@ -1,6 +1,6 @@
 import { Component, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { ApiService } from '../core/api.service';
+import { LibraryApiService } from '../core/library-api.service';
 import { LibraryBrowser } from '../library/library-browser';
 import { PageHeader } from '../ui/page-header';
 
@@ -22,11 +22,11 @@ import { PageHeader } from '../ui/page-header';
   `,
 })
 export class LibraryPage {
-  private readonly api = inject(ApiService);
+  private readonly libraryApi = inject(LibraryApiService);
   protected readonly canEdit = signal(false);
 
   constructor() {
-    void firstValueFrom(this.api.libraryAccess()).then(
+    void firstValueFrom(this.libraryApi.libraryAccess()).then(
       (access) => this.canEdit.set(access.canEdit),
       () => this.canEdit.set(false),
     );

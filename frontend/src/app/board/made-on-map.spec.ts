@@ -2,7 +2,7 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
 import { provideBoardStore } from '../../testing/board-store';
-import { FilledForm } from '../core/generator';
+import { FilledForm } from '../core/generator-models';
 import { PendingNewOnMap } from '../core/pending-new-on-map';
 import { AddedToMap, MadeText } from './add-to-map';
 import { MadeOnMap } from './made-on-map';

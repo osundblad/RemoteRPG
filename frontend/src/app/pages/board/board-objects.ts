@@ -1,0 +1,256 @@
+import { inject, Injectable } from '@angular/core';
+import { ObjectMove } from '../../board/board-canvas';
+import { restacked, stackEnds, StackPlace } from '../../board/object-menu';
+import { NewObject, ObjectPictureFile } from '../../board/panels/object-panel';
+import { objectCommand } from '../../board/panels/object/object-editor';
+import { objectRect, placementAreas, areaSpots } from '../../board/placement-areas';
+import { normalizeDegrees } from '../../board/pixi-board';
+import { BoardStore } from '../../core/board.store';
+import { CampaignImages } from '../../core/commands/campaign-images';
+import { ObjectCommands } from '../../core/commands/object-commands';
+import { MapObject } from '../../core/models';
+import { expandRange } from '../../core/range-names';
+import { uploadFailure } from '../../core/upload-failure';
+import { mapOfMove } from './board-commands';
+import { BoardPlacing } from './board-placing';
+import { BoardSelection } from './board-selection';
+import { BoardUndo } from './board-undo';
+import { lazyBoardView } from './board-view';
+
+/**
+ * What the board page does to objects: adds them (one per number of a range, in the map's objects area), imports a
+ * zip of them, sets their pictures, moves, turns, restacks, duplicates, reveals, locks, lights and removes them,
+ * remembering what can be undone. Provided by the board page; the panels reach these through BoardActions.
+ */
+@Injectable()
+export class BoardObjects {
+  private readonly store = inject(BoardStore);
+  private readonly campaignImages = inject(CampaignImages);
+  private readonly objectCommands = inject(ObjectCommands);
+  private readonly placing = inject(BoardPlacing);
+  private readonly selection = inject(BoardSelection);
+  private readonly undo = inject(BoardUndo);
+  private readonly view = lazyBoardView();
+
+  /** Turns an object to an absolute angle in degrees, keeping it where it is. */
+  rotateObjectTo(objectId: string, rotation: number): void {
+    const object = this.store.activeMap()?.objects.find((o) => o.id === objectId);
+    if (object) {
+      this.objectCommands.moveObject(
+        objectId,
+        object.x,
+        object.y,
+        normalizeDegrees(rotation),
+        true,
+      );
+    }
+  }
+
+  /** Uploads the image if a new one was chosen, then places the object in the map's objects area. */
+  async addObject(object: NewObject): Promise<void> {
+    // Where it goes is decided now: another map may be shown by the time the picture is uploaded. A GM naming an
+    // Object "Chair [1-4]" adds one object per number in the range, side by side in the area.
+    const map = this.store.activeMap();
+    const mapId = map?.id;
+    const names = expandRange(object.name);
+    const footprint = { width: object.width, height: object.height };
+    const spots = map
+      ? areaSpots(
+          placementAreas(map).object,
+          map,
+          names.map(() => footprint),
+          map.objects.map(objectRect),
+        )
+      : names.map(() => this.view().viewCenter());
+    let imageId = object.imageId;
+    if (object.image) {
+      try {
+        imageId = await this.campaignImages.uploadImage(object.image, 'OBJECT');
+      } catch (e) {
+        this.store.lastError.set(uploadFailure('object image', e));
+        return;
+      }
+    }
+    names.forEach((name, i) => {
+      this.objectCommands.addObject(
+        {
+          name,
+          imageId,
+          x: spots[i].x,
+          y: spots[i].y,
+          width: object.width,
+          height: object.height,
+          round: object.round,
+          color: object.color,
+          description: object.description ?? null,
+        },
+        mapId,
+      );
+    });
+    this.placing.announce('object', names, spots);
+  }
+
+  /**
+   * Puts the objects of a zip from the object generator page on the map, hidden, in rows from the top left corner of
+   * the map's objects area.
+   */
+  async importObjects(file: File): Promise<void> {
+    const map = this.store.activeMap();
+    const area = map ? placementAreas(map).object : null;
+    try {
+      if (area) {
+        const added = await this.objectCommands.importObjects(file, area.x, area.y, true);
+        this.placing.announce(
+          'object',
+          Array.from({ length: added }, () => null),
+          [{ x: area.x + area.width / 2, y: area.y + area.height / 2 }],
+        );
+      } else {
+        const center = this.view().viewCenter();
+        await this.objectCommands.importObjects(file, center.x, center.y);
+      }
+    } catch (e) {
+      this.store.lastError.set(uploadFailure('objects', e));
+    }
+  }
+
+  async setObjectPicture({ objectId, file, overhead }: ObjectPictureFile): Promise<void> {
+    try {
+      const imageId = await this.campaignImages.uploadImage(file, 'OBJECT');
+      const object = this.store.activeMap()?.objects.find((o) => o.id === objectId);
+      if (object) {
+        this.objectCommands.updateObject(
+          objectCommand(object, overhead ? { overheadImageId: imageId } : { imageId }),
+        );
+      }
+    } catch (e) {
+      this.store.lastError.set(uploadFailure('object image', e));
+    }
+  }
+
+  /**
+   * Removes the objects whose trash button was pressed (one, or all those selected in the list), or those selected
+   * (Ctrl+Delete), at once, unasked: the notice's Undo, or Ctrl+Z, brings them back.
+   */
+  removeObjects(objects: readonly MapObject[]): void {
+    const undoId = crypto.randomUUID();
+    if (objects.length) {
+      this.undo.deleted(
+        undoId,
+        objects.length === 1 ? `${objects[0].name} deleted` : `${objects.length} objects deleted`,
+      );
+    }
+    for (const object of objects) {
+      this.objectCommands.removeObject(object.id, undoId);
+    }
+    const removed = new Set(objects.map((o) => o.id));
+    const selected = [...this.selection.selectedObjectIds()];
+    if (selected.some((id) => removed.has(id))) {
+      this.selection.selectObjects(selected.filter((id) => !removed.has(id)));
+    }
+  }
+
+  /** Brings the objects to the front, or sends them to the back, keeping their own order. */
+  restackObjects(objects: readonly MapObject[], place: StackPlace): void {
+    const bottomFirst = (this.store.activeMap()?.objects ?? []).map((o) => o.id);
+    const ids = new Set(objects.map((o) => o.id));
+    if (!stackEnds(bottomFirst, ids)[place === 'front' ? 'atFront' : 'atBack']) {
+      this.objectCommands.reorderObjects(restacked(bottomFirst, ids, place));
+    }
+  }
+
+  /**
+   * Copies the objects, each one square right of and below it, on top in their own order, and selects the copies, so
+   * they can be dragged away together.
+   */
+  duplicateObjects(objects: readonly MapObject[]): void {
+    const bottomFirst = this.store.activeMap()?.objects ?? [];
+    const copies = bottomFirst
+      .filter((o) => objects.some((picked) => picked.id === o.id))
+      .map((o) => {
+        const copyId = crypto.randomUUID();
+        this.objectCommands.duplicateObject(o.id, copyId);
+        return copyId;
+      });
+    if (copies.length) {
+      this.selection.selectObjects(copies);
+    }
+  }
+
+  /** Reveals the objects to the players, or hides them; only those not already so are sent. */
+  revealObjects(objects: readonly MapObject[], revealed: boolean): void {
+    for (const object of objects) {
+      if (object.revealed !== revealed) {
+        this.objectCommands.updateObject(objectCommand(object, { revealed }));
+      }
+    }
+  }
+
+  /** Locks the objects in place, or unlocks them; only those not already so are sent. */
+  lockObjects(objects: readonly MapObject[], locked: boolean): void {
+    for (const object of objects) {
+      if (object.locked !== locked) {
+        this.objectCommands.updateObject(objectCommand(object, { locked }));
+      }
+    }
+  }
+
+  /** Lights those of the objects that shine, or puts them out; only those not already so are sent. */
+  lightObjects(objects: readonly MapObject[], lit: boolean): void {
+    for (const object of objects) {
+      if (object.light && object.light.lit !== lit) {
+        const light = { ...object.light, lit };
+        this.objectCommands.updateObject(objectCommand(object, { light }));
+      }
+    }
+  }
+
+  moveObject(move: ObjectMove): void {
+    this.moveObjects([move]);
+  }
+
+  /** Objects dragged together: each move is sent, and where they ended is one step to undo. */
+  moveObjects(moves: readonly ObjectMove[]): void {
+    if (!moves.length) {
+      return;
+    }
+    const map = mapOfMove(this.store, moves[0]);
+    if (moves[0].mapId && !map) {
+      return; // the map they were dragged on is gone, and they with it
+    }
+    for (const move of moves) {
+      const object = map?.objects.find((o) => o.id === move.objectId);
+      if (map && object) {
+        this.undo.moving({
+          kind: 'object',
+          id: object.id,
+          mapId: map.id,
+          x: object.x,
+          y: object.y,
+          rotation: object.rotation,
+        });
+      }
+      this.objectCommands.moveObject(
+        move.objectId,
+        move.x,
+        move.y,
+        move.rotation,
+        move.done,
+        map?.id,
+      );
+    }
+    const ended = moves.filter((move) => move.done);
+    if (map && ended.length) {
+      this.undo.moved(
+        ended.map((move) => ({
+          kind: 'object' as const,
+          id: move.objectId,
+          mapId: map.id,
+          x: move.x,
+          y: move.y,
+          rotation: move.rotation,
+        })),
+      );
+    }
+  }
+}

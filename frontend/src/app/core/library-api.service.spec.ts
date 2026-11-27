@@ -1,0 +1,34 @@
+import { HttpTestingController } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { afterEach, describe, expect, it } from 'vitest';
+import { setupHttp } from '../../testing/http';
+import { LibraryApiService } from './library-api.service';
+
+describe('LibraryApiService', () => {
+  afterEach(() => TestBed.inject(HttpTestingController).verify());
+  const setup = () => setupHttp(LibraryApiService);
+
+  it('searches the image library by trimmed name and every label, a page at a time', () => {
+    const { api, http } = setup();
+
+    api.libraryImages('  oak ', ['l1', 'l2'], 2).subscribe();
+    api.libraryImages('   ', []).subscribe();
+
+    const [named, all] = http.match((r) => r.url === '/api/library/images');
+    expect(named.request.params.get('name')).toBe('oak');
+    expect(named.request.params.getAll('label')).toEqual(['l1', 'l2']);
+    expect(named.request.params.get('page')).toBe('2');
+    expect(all.request.params.keys()).toEqual(['page']);
+  });
+
+  it('uploads a picture to the library with its labels', () => {
+    const { api, http } = setup();
+    const file = new File(['png'], 'oak.png');
+
+    api.uploadLibraryImage(file, ['l1', 'l2']).subscribe();
+
+    const body = http.expectOne('/api/library/images').request.body as FormData;
+    expect(body.get('file')).toBe(file);
+    expect(body.getAll('label')).toEqual(['l1', 'l2']);
+  });
+});

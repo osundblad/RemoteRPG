@@ -3,7 +3,8 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { of, Subject, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ApiService } from './api.service';
+import { provideApi } from '../../testing/api';
+
 import { BoardStore } from './board.store';
 import { CampaignImport } from './campaign-import';
 import { SessionInfo } from './models';
@@ -25,7 +26,7 @@ function setup(api: object) {
     providers: [
       CampaignImport,
       provideRouter([]),
-      { provide: ApiService, useValue: api },
+      ...provideApi(api),
       { provide: BoardStore, useValue: store },
     ],
   });

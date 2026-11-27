@@ -2,11 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   campaignSettingsFromYaml,
   campaignSettingsToYaml,
-  gearLibraryToYaml,
-  hitLocationTableFromYaml,
-  hitLocationTableToYaml,
   matchedToCampaign,
 } from './campaign-settings-yaml';
+import { hitLocationTableFromYaml, hitLocationTableToYaml } from './hit-location-yaml';
+import { gearLibraryToYaml } from './gear-yaml';
 import { readGearFiles } from './gear-files';
 import {
   CampaignSkill,

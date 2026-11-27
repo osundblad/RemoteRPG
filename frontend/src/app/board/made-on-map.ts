@@ -1,6 +1,7 @@
 import { Component, computed, inject, input, linkedSignal, output } from '@angular/core';
 import { BoardStore } from '../core/board.store';
-import { FilledForm, filledFileName, madeKind } from '../core/generator';
+import { filledFileName, madeKind } from '../core/generator';
+import { FilledForm } from '../core/generator-models';
 import { PendingNewOnMap } from '../core/pending-new-on-map';
 import { AddedToMap, addedText, addProblemText, MadeText, nameFromForm } from './add-to-map';
 

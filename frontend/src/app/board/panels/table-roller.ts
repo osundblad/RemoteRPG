@@ -1,6 +1,7 @@
 import { Component, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { attributeLines, FilledForm } from '../../core/generator';
+import { attributeLines } from '../../core/generator';
+import { FilledForm } from '../../core/generator-models';
 import { errorText } from '../../core/api-error';
 import { GeneratorApiService } from '../../core/generator-api.service';
 import { readString, write } from '../../core/storage';

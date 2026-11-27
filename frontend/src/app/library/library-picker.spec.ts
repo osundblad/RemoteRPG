@@ -1,7 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
-import { ApiService } from '../core/api.service';
+import { provideApi } from '../../testing/api';
+
 import { LibraryImage } from '../core/models';
 import { LibraryPicker } from './library-picker';
 
@@ -18,14 +19,11 @@ describe('LibraryPicker', () => {
     };
     TestBed.configureTestingModule({
       providers: [
-        {
-          provide: ApiService,
-          useValue: {
-            libraryLabels: () => of([]),
-            libraryImages: () => of({ images: [lion], more: false }),
-            libraryImageUrl: (id: string) => `/lib/${id}`,
-          },
-        },
+        ...provideApi({
+          libraryLabels: () => of([]),
+          libraryImages: () => of({ images: [lion], more: false }),
+          libraryImageUrl: (id: string) => `/lib/${id}`,
+        }),
       ],
     });
     const fixture = TestBed.createComponent(LibraryPicker);

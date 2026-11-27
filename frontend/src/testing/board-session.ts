@@ -1,7 +1,8 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
-import { ApiService } from '../app/core/api.service';
+import { provideApi } from './api';
+
 import {
   BoardSocketService,
   ConnectionState,
@@ -95,10 +96,7 @@ export async function boardSession(options: { me?: SessionInfo; api?: object } =
   };
   const api = { board: () => of(campaignSnapshot()), ...options.api };
   TestBed.configureTestingModule({
-    providers: [
-      { provide: BoardSocketService, useValue: socket },
-      { provide: ApiService, useValue: api },
-    ],
+    providers: [{ provide: BoardSocketService, useValue: socket }, ...provideApi(api)],
   });
   const me = options.me ?? GM;
   const store = TestBed.inject(BoardStore);

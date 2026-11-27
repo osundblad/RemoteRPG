@@ -2,26 +2,26 @@ import { Component, computed, input, output, signal } from '@angular/core';
 import {
   displayTableName,
   extrasOf,
-  formatAttributes,
-  formatPairs,
   isRangeTable,
   isTableName,
   nextRange,
-  parseAttributes,
-  parsePairs,
   parseRange,
-  RandomTable,
   shareOf,
   withFallback,
   resultProblem,
-  splitList,
   storedTableName,
-  TableEntry,
-  TableType,
   updateEntry,
   weightOf,
   withType,
 } from '../core/generator';
+import {
+  formatAttributes,
+  formatPairs,
+  parseAttributes,
+  parsePairs,
+  splitList,
+} from '../core/generator-text';
+import { RandomTable, TableEntry, TableType } from '../core/generator-models';
 import { Icon } from '../ui/icon';
 import { moveItem, RowReorder, ReorderHandle, ReorderRow } from '../ui/row-reorder';
 import { valueOf } from '../ui/dom-events';

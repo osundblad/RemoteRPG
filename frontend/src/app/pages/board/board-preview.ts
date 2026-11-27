@@ -1,7 +1,7 @@
 import { computed, DestroyRef, effect, inject, Injectable, signal, untracked } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { areaSpots, placementAreas, tokenRect } from '../../board/placement-areas';
-import { ApiService } from '../../core/api.service';
+import { CampaignApiService } from '../../core/campaign-api.service';
 import { BoardStore } from '../../core/board.store';
 import { Floor, MapState, Token } from '../../core/models';
 import { TokenMove } from '../../board/board-canvas';
@@ -28,7 +28,7 @@ export interface PreviewSpot {
 @Injectable()
 export class BoardPreview {
   private readonly store = inject(BoardStore);
-  private readonly api = inject(ApiService);
+  private readonly campaignApi = inject(CampaignApiService);
 
   /** Where the preview PC stands; null outside the GM's player view. */
   readonly spot = signal<PreviewSpot | null>(null);
@@ -164,7 +164,9 @@ export class BoardPreview {
     }
     const generation = ++this.generation;
     try {
-      const map = await firstValueFrom(this.api.previewMap(sessionId, spot.mapId, spot.x, spot.y));
+      const map = await firstValueFrom(
+        this.campaignApi.previewMap(sessionId, spot.mapId, spot.x, spot.y),
+      );
       if (generation === this.generation) {
         this.fetched.set(map);
       }

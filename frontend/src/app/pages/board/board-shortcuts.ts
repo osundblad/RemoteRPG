@@ -1,6 +1,7 @@
 import { inject, Signal, WritableSignal } from '@angular/core';
 import { BoardCanvas } from '../../board/board-canvas';
-import { BoardToolbar, heldEraserFor } from '../../board/board-toolbar';
+import { BoardToolbar } from '../../board/board-toolbar';
+import { heldEraserFor } from '../../board/tool-buttons';
 import { nextRotationStep } from '../../board/geometry';
 import { arrowStep } from '../../board/grid-step';
 import { Tool } from '../../board/pixi-board';
@@ -11,7 +12,9 @@ import { TurnCommands } from '../../core/commands/turn-commands';
 import { WallCommands } from '../../core/commands/wall-commands';
 import { ActionId, SettingsService } from '../../core/settings.service';
 import { anyModalOpen } from '../../ui/modal';
-import { BoardCommands } from './board-commands';
+import { BoardPlacing } from './board-placing';
+import { BoardObjects } from './board-objects';
+import { BoardTokens } from './board-tokens';
 import { BoardActions } from './board-actions';
 import { BoardFloors } from './board-floors';
 import { BoardSelection } from './board-selection';
@@ -59,7 +62,9 @@ export class BoardShortcuts {
   private readonly wallCommands = inject(WallCommands);
   private readonly settings = inject(SettingsService);
   private readonly selection = inject(BoardSelection);
-  private readonly commands = inject(BoardCommands);
+  private readonly placing = inject(BoardPlacing);
+  private readonly objects = inject(BoardObjects);
+  private readonly tokens = inject(BoardTokens);
   private readonly undo = inject(BoardUndo);
   private readonly floors = inject(BoardFloors);
   private readonly actions = inject(BoardActions);
@@ -136,8 +141,8 @@ export class BoardShortcuts {
     if (event.key === 'Escape') {
       if (this.board.canvas().endWallChain()) {
         event.preventDefault();
-      } else if (this.commands.editingAreas()) {
-        this.commands.setEditingAreas(false);
+      } else if (this.placing.editingAreas()) {
+        this.placing.setEditingAreas(false);
         event.preventDefault();
       } else if (this.selection.selectedObjectIds().size > 0) {
         this.selection.selectObject(null);
@@ -222,10 +227,10 @@ export class BoardShortcuts {
   private deleteSelected(): boolean {
     const token = this.selection.selectedToken();
     if (token) {
-      if (!this.commands.mayRemoveToken(token)) {
+      if (!this.tokens.mayRemoveToken(token)) {
         return false;
       }
-      this.commands.removeToken(token.id);
+      this.tokens.removeToken(token.id);
       return true;
     }
     const floor = this.floors.selected();
@@ -237,7 +242,7 @@ export class BoardShortcuts {
     if (!objects.length || !this.store.seesAsGm()) {
       return false;
     }
-    this.commands.removeObjects(objects);
+    this.objects.removeObjects(objects);
     return true;
   }
 
@@ -312,13 +317,10 @@ export class BoardShortcuts {
         const direction = action === 'rotateLeft' ? -1 : 1;
         const token = this.selection.selectedToken();
         if (token) {
-          if (!this.commands.mayMoveToken(token) || this.board.canvas().isBusy()) {
+          if (!this.tokens.mayMoveToken(token) || this.board.canvas().isBusy()) {
             return false;
           }
-          this.commands.rotateTokenTo(
-            token.id,
-            nextRotationStep(token.rotation ?? 0, direction, 15),
-          );
+          this.tokens.rotateTokenTo(token.id, nextRotationStep(token.rotation ?? 0, direction, 15));
           return true;
         }
         const object = this.selection.selectedObject();
@@ -330,7 +332,7 @@ export class BoardShortcuts {
         ) {
           return false;
         }
-        this.commands.rotateObjectTo(object.id, nextRotationStep(object.rotation, direction, 15));
+        this.objects.rotateObjectTo(object.id, nextRotationStep(object.rotation, direction, 15));
         return true;
       }
       case 'rotateHold':
@@ -344,7 +346,7 @@ export class BoardShortcuts {
           return false;
         }
         const group = this.selection.selectedObjects();
-        this.commands.lockObjects(group.length ? group : [object], !object.locked);
+        this.objects.lockObjects(group.length ? group : [object], !object.locked);
         return true;
       }
       case 'center': {
@@ -363,7 +365,7 @@ export class BoardShortcuts {
       }
       case 'acted': {
         const token = this.selection.selectedToken();
-        if (!token || !this.store.activeMap()?.turnsEnabled || !this.commands.mayMark(token)) {
+        if (!token || !this.store.activeMap()?.turnsEnabled || !this.tokens.mayMark(token)) {
           return false;
         }
         this.turnCommands.setActed(token.id, !token.acted);

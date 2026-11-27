@@ -2,7 +2,8 @@ import { inject, Injectable, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { apiError } from './api-error';
-import { ApiService } from './api.service';
+import { AuthApiService } from './auth-api.service';
+import { AdminApiService } from './admin-api.service';
 import { BoardStore } from './board.store';
 import { SessionInfo } from './models';
 import { RejoinKeysService } from './rejoin-keys.service';
@@ -13,7 +14,8 @@ import { RejoinKeysService } from './rejoin-keys.service';
  */
 @Injectable()
 export class CampaignImport {
-  private readonly api = inject(ApiService);
+  private readonly authApi = inject(AuthApiService);
+  private readonly adminApi = inject(AdminApiService);
   private readonly store = inject(BoardStore);
   private readonly rejoinKeys = inject(RejoinKeysService);
   private readonly router = inject(Router);
@@ -33,7 +35,7 @@ export class CampaignImport {
     this.error.set(null);
     this.imported.set(null);
     try {
-      const info = await firstValueFrom(this.api.importSession(file));
+      const info = await firstValueFrom(this.adminApi.importSession(file));
       if (info.joinCode && info.rejoinKey) {
         // Joining with the new code from this browser then gives back the game master, not a new player.
         this.rejoinKeys.remember(info.joinCode, {
@@ -66,7 +68,7 @@ export class CampaignImport {
     this.error.set(null);
     try {
       const entered = await firstValueFrom(
-        this.api.joinSession(info.joinCode, info.displayName, info.rejoinKey),
+        this.authApi.joinSession(info.joinCode, info.displayName, info.rejoinKey),
       );
       this.store.enter(entered);
       await this.router.navigate(['/board']);

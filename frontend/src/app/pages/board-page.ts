@@ -45,7 +45,11 @@ import { ImportableToken, MapInfo, Participant, Token } from '../core/models';
 import { SettingsService } from '../core/settings.service';
 import { PanelResizer } from '../ui/panel-resizer';
 import { BoardActions } from './board/board-actions';
-import { BoardCommands, importableTokens } from './board/board-commands';
+import { BoardCommands } from './board/board-commands';
+import { BoardPlacing } from './board/board-placing';
+import { BoardObjects } from './board/board-objects';
+import { BoardTokens, importableTokens } from './board/board-tokens';
+import { BoardMapFiles } from './board/board-map-files';
 import { BoardFloors } from './board/board-floors';
 import { BoardFollowing } from './board/board-following';
 import { BoardMenus } from './board/board-menus';
@@ -112,7 +116,11 @@ interface SheetSource {
   providers: [
     BoardSelection,
     BoardUndo,
+    BoardPlacing,
     BoardCommands,
+    BoardObjects,
+    BoardTokens,
+    BoardMapFiles,
     BoardActions,
     BoardPreview,
     BoardFloors,
@@ -240,9 +248,9 @@ interface SheetSource {
         (objectSelected)="selection.selectObject($event)"
         (objectToggled)="selection.toggleObject($event)"
         (objectsBoxed)="selection.selectObjects($event.ids, $event.add)"
-        (tokenMoved)="preview.isPreview($event) ? preview.move($event) : commands.moveToken($event)"
-        (objectMoved)="commands.moveObject($event)"
-        (objectsMoved)="commands.moveObjects($event)"
+        (tokenMoved)="preview.isPreview($event) ? preview.move($event) : tokens.moveToken($event)"
+        (objectMoved)="objects.moveObject($event)"
+        (objectsMoved)="objects.moveObjects($event)"
         (strokeDrawn)="commands.addStroke($event)"
         (strokeErased)="commands.eraseStroke($event)"
         (strokePartsErased)="commands.eraseAlong($event)"
@@ -265,7 +273,7 @@ interface SheetSource {
         (noteHovered)="hoverNote($event)"
         (pinged)="tableCommands.ping($event.x, $event.y, $event.pull)"
         [placementAreas]="editedAreas()"
-        (placementAreaChanged)="commands.setPlacementArea($event.kind, $event.area)"
+        (placementAreaChanged)="placing.setPlacementArea($event.kind, $event.area)"
         [campaignStates]="store.board()?.states ?? []"
         [showStateTurns]="menus.showStateTurns()"
         (tokenHovered)="menus.tokenHover.set($event)"
@@ -296,7 +304,7 @@ interface SheetSource {
             }
           </div>
         }
-        @if (undo.undoNotice() || commands.placedNotice()) {
+        @if (undo.undoNotice() || placing.placedNotice()) {
           <div class="board-notices">
             @if (undo.undoNotice(); as notice) {
               <div class="board-notice floating" role="status">
@@ -304,14 +312,14 @@ interface SheetSource {
                 <button type="button" class="small" (click)="undo.undoFromNotice()">Undo</button>
               </div>
             }
-            @if (commands.placedNotice(); as placed) {
+            @if (placing.placedNotice(); as placed) {
               <div
                 class="board-notice floating"
                 role="status"
-                [class.fading-away]="commands.placedFading()"
+                [class.fading-away]="placing.placedFading()"
               >
                 {{ placed.text }}
-                <button type="button" class="small" (click)="commands.showPlaced()">Show</button>
+                <button type="button" class="small" (click)="placing.showPlaced()">Show</button>
               </div>
             }
           </div>
@@ -321,7 +329,7 @@ interface SheetSource {
             [joinCode]="store.board()?.joinCode ?? null"
             [invited]="playersJoined()"
             [hasPcs]="campaignHasPcs()"
-            (pictureChosen)="commands.uploadMap($event)"
+            (pictureChosen)="mapFiles.uploadMap($event)"
             (vttChosen)="sidePanel()?.importMap($event)"
             (mapPanel)="sidePanel()?.showSection('Map')"
             (addPc)="sidePanel()?.newPc()"
@@ -561,6 +569,10 @@ export class BoardPage implements BoardView {
   protected readonly selection = inject(BoardSelection);
   protected readonly undo = inject(BoardUndo);
   protected readonly commands = inject(BoardCommands);
+  protected readonly placing = inject(BoardPlacing);
+  protected readonly objects = inject(BoardObjects);
+  protected readonly tokens = inject(BoardTokens);
+  protected readonly mapFiles = inject(BoardMapFiles);
   /** The GM's floors: the next one, and the one selected. */
   protected readonly floors = inject(BoardFloors);
   /** The player view's preview PC, and the board as it sees it. */
@@ -698,9 +710,7 @@ export class BoardPage implements BoardView {
    */
   protected readonly editedAreas = computed(() => {
     const map = this.store.activeMap();
-    return map && this.commands.editingAreas() && this.store.seesAsGm()
-      ? placementAreas(map)
-      : null;
+    return map && this.placing.editingAreas() && this.store.seesAsGm() ? placementAreas(map) : null;
   });
 
   protected readonly canvasSettings = computed(() => {

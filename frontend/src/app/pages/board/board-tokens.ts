@@ -1,0 +1,300 @@
+import { inject, Injectable } from '@angular/core';
+import { TokenMove } from '../../board/board-canvas';
+import { freeSpots, Spot } from '../../board/free-spots';
+import { areaSpots, placementAreas, tokenKind, tokenRect } from '../../board/placement-areas';
+import { normalizeDegrees } from '../../board/pixi-board';
+import { BoardStore } from '../../core/board.store';
+import { CampaignImages } from '../../core/commands/campaign-images';
+import { TokenCommands } from '../../core/commands/token-commands';
+import { ImportableToken, MapState, NewToken, Token, UpdateTokenCommand } from '../../core/models';
+import { expandRange } from '../../core/range-names';
+import { mayRemoveToken } from '../../core/token-rules';
+import { uploadFailure } from '../../core/upload-failure';
+import { mapOfMove } from './board-commands';
+import { BoardPlacing } from './board-placing';
+import { BoardSelection } from './board-selection';
+import { BoardUndo } from './board-undo';
+import { lazyBoardView } from './board-view';
+
+/** How far apart new tokens are put, in board pixels, so they do not land on top of each other (see freeSpots). */
+const SPREAD = 80;
+
+/**
+ * What the board page does to tokens: adds them (one per number of an NPC's range, in the map's PC or NPC area),
+ * copies them from other maps, changes their names, colors and pictures, moves, turns and removes them, remembering
+ * what can be undone; and who may mark, move or remove one. Provided by the board page; the panels reach these through
+ * BoardActions.
+ */
+@Injectable()
+export class BoardTokens {
+  private readonly store = inject(BoardStore);
+  private readonly campaignImages = inject(CampaignImages);
+  private readonly tokenCommands = inject(TokenCommands);
+  private readonly placing = inject(BoardPlacing);
+  private readonly selection = inject(BoardSelection);
+  private readonly undo = inject(BoardUndo);
+  private readonly view = lazyBoardView();
+
+  /**
+   * The GM may mark any PC or NPC as acted or in a state; a player only the ones they control. A GM viewing the board
+   * as the players gets the players' rights here too.
+   */
+  mayMark(token: Token): boolean {
+    return (
+      this.store.seesAsGm() ||
+      (!!token.ownerParticipantId &&
+        token.ownerParticipantId === this.store.viewer()?.participantId)
+    );
+  }
+
+  /** Whether the viewer may remove the token, as its row's trash button does (see {@link mayRemoveToken}). */
+  mayRemoveToken(token: Token): boolean {
+    return mayRemoveToken(
+      token,
+      this.store.viewer(),
+      this.store.board()?.settings.playersAddTokens ?? false,
+    );
+  }
+
+  /** Whoever may drag a token may turn it: the GM, and players their own PCs, or every PC when the GM allows it. */
+  mayMoveToken(token: Token): boolean {
+    const me = this.store.viewer();
+    return (
+      me?.role === 'GM' ||
+      (token.type === 'PC' &&
+        (!!this.store.board()?.settings.playersMoveAnyPc ||
+          token.ownerParticipantId === me?.participantId))
+    );
+  }
+
+  /** Turns a token to an absolute angle in degrees, keeping it where it is. */
+  rotateTokenTo(tokenId: string, rotation: number): void {
+    const token = this.store.activeMap()?.tokens.find((t) => t.id === tokenId);
+    if (token) {
+      this.tokenCommands.moveToken(tokenId, token.x, token.y, normalizeDegrees(rotation), true);
+    }
+  }
+
+  moveToken(move: TokenMove): void {
+    const map = mapOfMove(this.store, move);
+    if (move.mapId && !map) {
+      return; // the map it was dragged on is gone, and the token with it
+    }
+    const mapId = map?.id;
+    const token = map?.tokens.find((t) => t.id === move.tokenId);
+    if (mapId && token) {
+      this.undo.moving({
+        kind: 'token',
+        id: token.id,
+        mapId,
+        x: token.x,
+        y: token.y,
+        rotation: token.rotation ?? 0,
+      });
+    }
+    this.tokenCommands.moveToken(move.tokenId, move.x, move.y, move.rotation, move.done, mapId);
+    if (mapId && move.done) {
+      this.undo.moved({
+        kind: 'token',
+        id: move.tokenId,
+        mapId,
+        x: move.x,
+        y: move.y,
+        rotation: move.rotation,
+      });
+    }
+  }
+
+  /** GM: gives these PCs the shown map's default vision (the Map section's Activate all). */
+  activateVision(tokenIds: readonly string[]): void {
+    const radius = this.store.activeMap()?.defaultVisionRadius;
+    if (radius) {
+      tokenIds.forEach((id) => this.tokenCommands.setVision(id, radius));
+    }
+  }
+
+  async addToken(token: NewToken): Promise<void> {
+    // A GM naming an NPC "Orc [2-5]" adds one token per number in the range. Each goes on a free square of the map's
+    // PC or NPC area, so new tokens neither land on top of those there nor in the middle of the play (where a PC
+    // would see what the players should not yet). Where they go is decided now: another map may be shown by the time
+    // the picture is uploaded.
+    const map = this.store.activeMap();
+    const labels = token.type === 'NPC' ? expandRange(token.label) : [token.label];
+    const spots = map
+      ? areaSpots(
+          placementAreas(map)[tokenKind(token.type)],
+          map,
+          labels.map(() => ({ width: 1, height: 1 })),
+          map.tokens.map(tokenRect),
+        )
+      : freeSpots(this.view().viewCenter(), labels.length, [], SPREAD);
+    let imageId: string | null = token.imageId;
+    if (token.image) {
+      try {
+        imageId = await this.campaignImages.uploadImage(token.image);
+      } catch (e) {
+        this.store.lastError.set(uploadFailure('token image', e));
+        return;
+      }
+    }
+    labels.forEach((label, i) => {
+      this.tokenCommands.addToken(
+        {
+          type: token.type,
+          label,
+          description: token.description,
+          x: spots[i].x,
+          y: spots[i].y,
+          color: token.color,
+          // The server assigns players' own tokens to them whatever is sent here.
+          ownerParticipantId: token.ownerParticipantId,
+          imageId,
+          sheet: token.sheet ?? null,
+        },
+        map?.id,
+      );
+    });
+    this.placing.announce(tokenKind(token.type), labels, spots);
+  }
+
+  /**
+   * Copies the chosen tokens from other maps onto the shown one, keeping their look, owner and description: PCs to
+   * free squares of the map's PC area, NPCs to its NPC area.
+   */
+  importTokens(ids: string[]): void {
+    const map = this.store.activeMap();
+    if (!map) {
+      return;
+    }
+    const sources = new Map(
+      (this.store.board()?.maps ?? []).flatMap((m) => m.tokens).map((t) => [t.id, t] as const),
+    );
+    const areas = placementAreas(map);
+    const occupied = map.tokens.map(tokenRect);
+    const positions: Spot[] = ids.map(() => this.view().viewCenter());
+    for (const kind of ['pc', 'npc'] as const) {
+      const indexes = ids
+        .map((id, i) => ({ token: sources.get(id), i }))
+        .filter(({ token }) => token && tokenKind(token.type) === kind)
+        .map(({ i }) => i);
+      const spots = areaSpots(
+        areas[kind],
+        map,
+        indexes.map(() => ({ width: 1, height: 1 })),
+        occupied,
+      );
+      indexes.forEach((index, n) => (positions[index] = spots[n]));
+      occupied.push(...spots.map(tokenRect)); // the areas may overlap
+      this.placing.announce(
+        kind,
+        indexes.map((i) => sources.get(ids[i])!.label),
+        spots,
+      );
+    }
+    const center = this.view().viewCenter();
+    this.tokenCommands.copyTokens(ids, center.x, center.y, positions);
+  }
+
+  editToken(tokenId: string, label: string): void {
+    this.changeToken(tokenId, { label });
+  }
+
+  setTokenColor(tokenId: string, color: string): void {
+    this.changeToken(tokenId, { color });
+  }
+
+  async setTokenPicture(tokenId: string, file: File): Promise<void> {
+    if (!this.allTokens().some((t) => t.id === tokenId)) {
+      return;
+    }
+    try {
+      const imageId = await this.campaignImages.uploadImage(file);
+      // Read the token again after the upload: its label or color may have changed meanwhile.
+      this.changeToken(tokenId, { imageId });
+    } catch (e) {
+      this.store.lastError.set(uploadFailure('token image', e));
+    }
+  }
+
+  /** Reuses an already stored token image as the token's picture (no re-upload). */
+  setTokenImage(tokenId: string, imageId: string): void {
+    this.changeToken(tokenId, { imageId });
+  }
+
+  clearTokenPicture(tokenId: string): void {
+    this.changeToken(tokenId, { imageId: null });
+  }
+
+  /**
+   * Sends a change to the named token, keeping its other fields as they are now. By id, never the selection: a name
+   * field sends its value on blur, which comes after the click that selected another token.
+   */
+  private changeToken(tokenId: string, change: TokenChange): void {
+    // To the token's own map, which need not be the one shown now (after a picture's upload, say).
+    const map = this.store.board()?.maps.find((m) => m.tokens.some((t) => t.id === tokenId));
+    const command = tokenUpdate(map?.tokens ?? [], tokenId, change);
+    if (command) {
+      this.tokenCommands.updateToken(command, map?.id);
+    }
+  }
+
+  /** Removes a token at once, unasked: the notice's Undo, or Ctrl+Z, brings it back (with its sheet). */
+  removeToken(tokenId: string): void {
+    const token = this.allTokens().find((t) => t.id === tokenId);
+    if (!token) {
+      return;
+    }
+    const undoId = crypto.randomUUID();
+    this.tokenCommands.removeToken(token.id, undoId);
+    this.undo.deleted(undoId, `${token.label} deleted`);
+    if (this.selection.selectedId() === token.id) {
+      this.selection.selectedId.set(null);
+    }
+  }
+
+  /** Every token on every map the caller has (the GM has them all). */
+  private allTokens(): Token[] {
+    return (this.store.board()?.maps ?? []).flatMap((m) => m.tokens);
+  }
+}
+
+/** The fields of a token that {@link tokenUpdate} changes. */
+export type TokenChange = Partial<Pick<UpdateTokenCommand, 'label' | 'color' | 'imageId'>>;
+
+/**
+ * The update that applies a change to the token with this id, its other fields as they are in `tokens`; null when it
+ * is not there (any more).
+ */
+export function tokenUpdate(
+  tokens: readonly Token[],
+  tokenId: string,
+  change: TokenChange,
+): UpdateTokenCommand | null {
+  const token = tokens.find((t) => t.id === tokenId);
+  return token
+    ? { tokenId, label: token.label, color: token.color, imageId: token.imageId, ...change }
+    : null;
+}
+
+/**
+ * The characters on other maps that are not on the active one yet, one token each, whatever their copies are called.
+ */
+export function importableTokens(maps: MapState[], activeMapId: string): ImportableToken[] {
+  const here = new Set(
+    maps.find((m) => m.id === activeMapId)?.tokens.map((t) => t.characterId ?? t.id),
+  );
+  const result: ImportableToken[] = [];
+  for (const map of maps) {
+    if (map.id === activeMapId) {
+      continue;
+    }
+    for (const token of map.tokens) {
+      const character = token.characterId ?? token.id;
+      if (!here.has(character)) {
+        here.add(character);
+        result.push({ id: token.id, label: token.label, type: token.type, mapName: map.name });
+      }
+    }
+  }
+  return result;
+}

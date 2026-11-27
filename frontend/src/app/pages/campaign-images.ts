@@ -4,7 +4,8 @@ import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { apiError } from '../core/api-error';
-import { ApiService, THUMBNAIL_SIZE } from '../core/api.service';
+import { THUMBNAIL_SIZE } from '../core/api-urls';
+import { AdminApiService } from '../core/admin-api.service';
 import { ImageInfo, ImageType } from '../core/models';
 import { Icon } from '../ui/icon';
 import { valueOf } from '../ui/dom-events';
@@ -215,7 +216,7 @@ import { valueOf } from '../ui/dom-events';
   `,
 })
 export class CampaignImages {
-  private readonly api = inject(ApiService);
+  private readonly adminApi = inject(AdminApiService);
 
   /** The campaign whose images are shown; they are loaded again when it changes. */
   readonly sessionId = input.required<string>();
@@ -269,7 +270,7 @@ export class CampaignImages {
     // Another campaign may be shown while this one's images load: then its answer is not shown.
     const stillOpen = () => this.sessionId() === sessionId;
     try {
-      const loaded = await firstValueFrom(this.api.adminSessionImages(sessionId));
+      const loaded = await firstValueFrom(this.adminApi.adminSessionImages(sessionId));
       if (stillOpen()) {
         this.images.set(loaded);
         this.drafts.set(Object.fromEntries(loaded.map((image) => [image.id, image.name])));
@@ -295,7 +296,7 @@ export class CampaignImages {
     this.libraryNotice.set(null);
     this.libraryError.set(null);
     try {
-      const result = await firstValueFrom(this.api.importImages(sessionId, file));
+      const result = await firstValueFrom(this.adminApi.importImages(sessionId, file));
       const added = result.images;
       if (this.sessionId() === sessionId) {
         this.images.update((all) => [...added, ...all]);
@@ -323,12 +324,12 @@ export class CampaignImages {
   }
 
   protected imageSrc(sessionId: string, imageId: string): string {
-    return this.api.adminImageUrl(sessionId, imageId, THUMBNAIL_SIZE);
+    return this.adminApi.adminImageUrl(sessionId, imageId, THUMBNAIL_SIZE);
   }
 
   protected showPreview(sessionId: string, image: ImageInfo): void {
     this.preview.set({
-      src: this.api.adminImageUrl(sessionId, image.id, PREVIEW_SIZE),
+      src: this.adminApi.adminImageUrl(sessionId, image.id, PREVIEW_SIZE),
       name: image.name,
     });
   }
@@ -365,7 +366,7 @@ export class CampaignImages {
     const name = this.draftFor(image).trim();
     this.renameError.set(null);
     try {
-      const updated = await firstValueFrom(this.api.renameImage(sessionId, image.id, name));
+      const updated = await firstValueFrom(this.adminApi.renameImage(sessionId, image.id, name));
       this.images.update((all) => all.map((item) => (item.id === image.id ? updated : item)));
       this.drafts.update((all) => ({ ...all, [image.id]: updated.name }));
     } catch {

@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
-import { GeneratorProject } from '../core/generator';
+import { GeneratorProject } from '../core/generator-models';
 import { GeneratorApiService } from '../core/generator-api.service';
 import { UnsavedDrafts } from '../ui/unsaved-drafts';
 import { GeneratorProjectHeader } from './generator-project-header';

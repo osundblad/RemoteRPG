@@ -12,7 +12,8 @@ import {
   viewChild,
 } from '@angular/core';
 import { apiError } from '../core/api-error';
-import { TableVariable, variablesHint, variablesNote } from '../core/generator';
+import { variablesHint, variablesNote } from '../core/generator';
+import { TableVariable } from '../core/generator-models';
 import { GeneratorApiService } from '../core/generator-api.service';
 import { valueOf } from './dom-events';
 

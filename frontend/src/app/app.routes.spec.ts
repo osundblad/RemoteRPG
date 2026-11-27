@@ -10,7 +10,8 @@ import { of, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { requireAdmin, requireGm, requireGmOrAdmin, requireSignedIn, routes } from './app.routes';
 import { unsavedChangesGuard } from './ui/unsaved-drafts';
-import { ApiService } from './core/api.service';
+import { provideApi } from '../testing/api';
+
 import { ServerRole } from './core/models';
 
 async function activate(restored: boolean, isGm: boolean) {
@@ -53,15 +54,12 @@ async function activateWithRole(
     providers: [
       ...provideBoardStore({ restore: async () => restored, isGm: () => isGm }),
       { provide: Router, useValue: { parseUrl: (url: string) => url } },
-      {
-        provide: ApiService,
-        useValue: {
-          authStatus: () =>
-            role instanceof Error
-              ? throwError(() => role)
-              : of({ loginRequired: true, canHost: true, email: 'a@b.c', role }),
-        },
-      },
+      ...provideApi({
+        authStatus: () =>
+          role instanceof Error
+            ? throwError(() => role)
+            : of({ loginRequired: true, canHost: true, email: 'a@b.c', role }),
+      }),
     ],
   });
   return TestBed.runInInjectionContext(() =>
@@ -120,15 +118,12 @@ describe('image library route guard', () => {
       providers: [
         ...provideBoardStore({ restore: async () => inCampaign }),
         { provide: Router, useValue: { parseUrl: (url: string) => url } },
-        {
-          provide: ApiService,
-          useValue: {
-            authStatus: () =>
-              email instanceof Error
-                ? throwError(() => email)
-                : of({ loginRequired: true, canHost: false, email }),
-          },
-        },
+        ...provideApi({
+          authStatus: () =>
+            email instanceof Error
+              ? throwError(() => email)
+              : of({ loginRequired: true, canHost: false, email }),
+        }),
       ],
     });
     return TestBed.runInInjectionContext(() =>
@@ -157,7 +152,7 @@ describe('route guards together', () => {
       providers: [
         ...provideBoardStore({ restore: async () => false, isGm: () => false }),
         { provide: Router, useValue: { parseUrl: (url: string) => url } },
-        { provide: ApiService, useValue: { authStatus } },
+        ...provideApi({ authStatus }),
       ],
     });
     const run = (guard: CanActivateFn) =>

@@ -14,11 +14,11 @@ import {
 import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import {
-  ApiService,
+  AuthApiService,
   DISCORD_LOGIN_URL,
   GOOGLE_LOGIN_URL,
   telegramLoginUrl,
-} from '../core/api.service';
+} from '../core/auth-api.service';
 import { apiError, errorText } from '../core/api-error';
 import { AuthService } from '../core/auth.service';
 import { BoardStore } from '../core/board.store';
@@ -430,7 +430,7 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
   `,
 })
 export class HomePage implements OnInit {
-  private readonly api = inject(ApiService);
+  private readonly authApi = inject(AuthApiService);
   private readonly store = inject(BoardStore);
   private readonly router = inject(Router);
   private readonly rejoinKeys = inject(RejoinKeysService);
@@ -505,10 +505,10 @@ export class HomePage implements OnInit {
     this.error.set(null);
     try {
       if (add) {
-        await firstValueFrom(this.api.addNextSignIn());
+        await firstValueFrom(this.authApi.addNextSignIn());
       }
       if (option.provider === 'TELEGRAM') {
-        const { nonce } = await firstValueFrom(this.api.startTelegramSignIn());
+        const { nonce } = await firstValueFrom(this.authApi.startTelegramSignIn());
         write(TELEGRAM_NONCE_KEY, nonce, 'session');
         if (readString(TELEGRAM_NONCE_KEY, 'session') !== nonce) {
           this.error.set('Signing in with Telegram needs site data allowed in this browser.');
@@ -529,7 +529,7 @@ export class HomePage implements OnInit {
     this.busy.set(true);
     this.error.set(null);
     try {
-      await firstValueFrom(this.api.signOut());
+      await firstValueFrom(this.authApi.signOut());
       setTabParticipant(null);
       this.leaveFor('/');
     } catch (e) {
@@ -564,7 +564,7 @@ export class HomePage implements OnInit {
       this.playerName.set(this.name() ?? '');
       this.returning.set({ rejoinKey: key, displayName: this.name() ?? '', role: 'PLAYER' });
       // Not logging in with the existing session, but this call also hands out the CSRF cookie that joining needs.
-      await firstValueFrom(this.api.me()).catch(() => undefined);
+      await firstValueFrom(this.authApi.me()).catch(() => undefined);
       this.focusJoin();
       void this.lookUpInvite();
       return;
@@ -580,7 +580,7 @@ export class HomePage implements OnInit {
       void this.lookUpInvite();
     }
     try {
-      this.logins.set(await firstValueFrom(this.api.logins()));
+      this.logins.set(await firstValueFrom(this.authApi.logins()));
     } catch {
       this.logins.set([]);
     }
@@ -593,7 +593,9 @@ export class HomePage implements OnInit {
   protected async open(login: SessionInfo, asPlayer = false): Promise<void> {
     this.error.set(null);
     try {
-      this.store.enter(await firstValueFrom(this.api.enterLogin(login.participantId, asPlayer)));
+      this.store.enter(
+        await firstValueFrom(this.authApi.enterLogin(login.participantId, asPlayer)),
+      );
     } catch {
       this.error.set(`Could not open ${login.sessionName}.`);
       return;
@@ -604,7 +606,7 @@ export class HomePage implements OnInit {
   /** Asks the server which campaign the invite link is for; says so when its code belongs to none. */
   private async lookUpInvite(): Promise<void> {
     try {
-      this.inviteName.set((await firstValueFrom(this.api.invite(this.joinCode()))).sessionName);
+      this.inviteName.set((await firstValueFrom(this.authApi.invite(this.joinCode()))).sessionName);
     } catch (e) {
       this.inviteGone.set(apiError(e)?.status === 404);
     }
@@ -641,7 +643,7 @@ export class HomePage implements OnInit {
     this.busy.set(true);
     this.nameError.set(null);
     try {
-      await firstValueFrom(this.api.setDisplayName(name));
+      await firstValueFrom(this.authApi.setDisplayName(name));
       await this.auth.refresh();
       this.editingName.set(false);
     } catch (e) {
@@ -691,7 +693,7 @@ export class HomePage implements OnInit {
   protected create(): Promise<void> {
     return this.enter(
       () =>
-        this.api.createSession(
+        this.authApi.createSession(
           this.sessionName().trim(),
           this.signedInName() ? null : this.gmName().trim(),
         ),
@@ -703,13 +705,14 @@ export class HomePage implements OnInit {
     const code = this.joinCode().trim();
     const key = this.linkKey ?? this.rejoinKeys.get(code)?.rejoinKey ?? null;
     return this.enter(
-      () => this.api.joinSession(code, this.signedInName() ? null : this.playerName().trim(), key),
+      () =>
+        this.authApi.joinSession(code, this.signedInName() ? null : this.playerName().trim(), key),
       () => code,
     );
   }
 
   private async enter(
-    request: () => ReturnType<ApiService['me']>,
+    request: () => ReturnType<AuthApiService['me']>,
     joinCodeOf: (info: SessionInfo) => string | null,
   ): Promise<void> {
     this.busy.set(true);

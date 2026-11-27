@@ -8,7 +8,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { THUMBNAIL_SIZE } from '../../core/api.service';
+import { THUMBNAIL_SIZE } from '../../core/api-urls';
 import { keyLabel, SettingsService } from '../../core/settings.service';
 import { isTyping } from '../typing';
 import { Floor, ImageInfo, LibraryImage } from '../../core/models';

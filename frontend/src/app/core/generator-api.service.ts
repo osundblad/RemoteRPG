@@ -11,11 +11,11 @@ import {
   GeneratorTable,
   GeneratorTableSummary,
   GeneratorUploadResult,
-  UploadFileKind,
   RandomTable,
   SampleSet,
   TableVariable,
-} from './generator';
+  UploadFileKind,
+} from './generator-models';
 
 /** REST API of the random table projects. Every call needs a game master login; changes need the project's owner. */
 @Injectable({ providedIn: 'root' })

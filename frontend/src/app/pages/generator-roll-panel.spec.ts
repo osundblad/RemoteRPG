@@ -5,13 +5,13 @@ import { provideRouter, Router } from '@angular/router';
 import { Observable, of, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { provideBoardStore } from '../../testing/board-store';
+import { MAX_ROLLS } from '../core/generator';
 import {
   GeneratorFormSummary,
   GeneratorRollResult,
   GeneratorTableSummary,
-  MAX_ROLLS,
   TableVariable,
-} from '../core/generator';
+} from '../core/generator-models';
 import { GeneratorApiService } from '../core/generator-api.service';
 import { MapState } from '../core/models';
 import { PendingNewOnMap } from '../core/pending-new-on-map';

@@ -1,7 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 import { Observable, of, Subject, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
-import { ApiService } from './api.service';
+import { provideApi } from '../../testing/api';
+
 import { AuthService } from './auth.service';
 import { AuthStatus } from './models';
 
@@ -18,7 +19,7 @@ function service(authStatus: () => Observable<AuthStatus>) {
   const ask = vi.fn(authStatus);
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
-    providers: [{ provide: ApiService, useValue: { authStatus: ask } }],
+    providers: [...provideApi({ authStatus: ask })],
   });
   return { auth: TestBed.inject(AuthService), ask };
 }

@@ -3,7 +3,8 @@ import { provideBoardStore } from '../../../testing/board-store';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
 import { MapState, Token, TokenState } from '../../core/models';
-import { BoardCommands } from './board-commands';
+import { BoardObjects } from './board-objects';
+import { BoardTokens } from './board-tokens';
 import { BoardMenus, withoutTurns } from './board-menus';
 import { BoardSelection } from './board-selection';
 
@@ -51,7 +52,8 @@ describe('BoardMenus', () => {
       providers: [
         ...provideBoardStore(store),
         { provide: BoardSelection, useValue: selection },
-        { provide: BoardCommands, useValue: commands },
+        { provide: BoardObjects, useValue: commands },
+        { provide: BoardTokens, useValue: commands },
       ],
     });
     const menus = TestBed.runInInjectionContext(() => new BoardMenus());

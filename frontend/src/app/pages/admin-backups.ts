@@ -1,7 +1,7 @@
 import { DatePipe } from '@angular/common';
 import { Component, computed, DestroyRef, ElementRef, inject, OnInit, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { ApiService } from '../core/api.service';
+import { AdminApiService } from '../core/admin-api.service';
 import { errorText } from '../core/api-error';
 import { BackupDestination, BackupStatus } from '../core/models';
 
@@ -149,7 +149,7 @@ const DESTINATION_LABELS: Record<BackupDestination, string> = {
   `,
 })
 export class AdminBackups implements OnInit {
-  private readonly api = inject(ApiService);
+  private readonly adminApi = inject(AdminApiService);
   private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
   private poll: ReturnType<typeof setTimeout> | undefined;
   /** How many looks in a row have failed; while some have, the error shown is that of looking. */
@@ -182,7 +182,7 @@ export class AdminBackups implements OnInit {
 
   protected async choose(destination: BackupDestination): Promise<void> {
     const changed = await this.run(
-      () => this.api.setBackupDestination(destination),
+      () => this.adminApi.setBackupDestination(destination),
       'Could not change where the backups go.',
     );
     if (!changed) {
@@ -191,7 +191,7 @@ export class AdminBackups implements OnInit {
   }
 
   protected async backUpNow(): Promise<void> {
-    await this.run(() => this.api.backUpNow(), 'Could not ask for a backup.');
+    await this.run(() => this.adminApi.backUpNow(), 'Could not ask for a backup.');
   }
 
   /**
@@ -200,7 +200,7 @@ export class AdminBackups implements OnInit {
    */
   private async refresh(): Promise<void> {
     try {
-      const status = await firstValueFrom(this.api.backupStatus());
+      const status = await firstValueFrom(this.adminApi.backupStatus());
       if (this.failedLooks > 0) {
         this.failedLooks = 0;
         this.error.set(null);
@@ -218,7 +218,7 @@ export class AdminBackups implements OnInit {
 
   /** Runs a change, showing the status it gives; whether it was made. */
   private async run(
-    call: () => ReturnType<ApiService['backupStatus']>,
+    call: () => ReturnType<AdminApiService['backupStatus']>,
     failure: string,
   ): Promise<boolean> {
     this.busy.set(true);

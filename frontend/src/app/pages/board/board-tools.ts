@@ -1,5 +1,5 @@
 import { computed, inject, linkedSignal, signal } from '@angular/core';
-import { toolDisplay } from '../../board/board-toolbar';
+import { toolDisplay } from '../../board/tool-buttons';
 import { Tool } from '../../board/pixi-board';
 import { EraserTool, isEraser, otherEraser } from '../../board/pixi/tools';
 import { BoardStore } from '../../core/board.store';

@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
-import { RandomTable } from '../core/generator';
+import { RandomTable } from '../core/generator-models';
 import { GeneratorTableEditor } from './generator-table-editor';
 
 const paths: RandomTable = {

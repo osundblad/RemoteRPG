@@ -5,7 +5,8 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router, UrlTree, withHashLocation } from '@angular/router';
 import { of, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ApiService } from '../core/api.service';
+import { provideApi } from '../../testing/api';
+
 import { AuthService } from '../core/auth.service';
 import { AuthStatus, SessionInfo } from '../core/models';
 import { RejoinKeysService } from '../core/rejoin-keys.service';
@@ -31,17 +32,14 @@ async function render(
     providers: [
       { provide: DEV_BUILD, useValue: devBuild },
       { provide: LEAVE_FOR, useValue: leaveFor },
-      {
-        provide: ApiService,
-        useValue: {
-          authStatus: () => of(status),
-          me: () => throwError(() => new Error('no session')),
-          logins: () => of(logins),
-          enterLogin: (participantId: string) =>
-            of(logins.find((l) => l.participantId === participantId)),
-          ...api,
-        },
-      },
+      ...provideApi({
+        authStatus: () => of(status),
+        me: () => throwError(() => new Error('no session')),
+        logins: () => of(logins),
+        enterLogin: (participantId: string) =>
+          of(logins.find((l) => l.participantId === participantId)),
+        ...api,
+      }),
       ...provideBoardStore(store),
       // Hash routing, as in the app: links read #/... there too.
       provideRouter([], withHashLocation()),

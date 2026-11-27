@@ -19,7 +19,7 @@ import {
   MAX_WEAPON_SKILL,
 } from '../core/gear';
 import { gearMatches } from '../core/gear-files';
-import { gearLibraryToYaml } from '../core/campaign-settings-yaml';
+import { gearLibraryToYaml } from '../core/gear-yaml';
 import { CampaignStat, Gear, GearArmor, HitLocation } from '../core/models';
 import { Icon } from './icon';
 import { checkedOf, numberOf, valueOf } from './dom-events';

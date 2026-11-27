@@ -2,7 +2,7 @@ import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, inject, OnInit, signal, WritableSignal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { ApiService } from '../core/api.service';
+import { AdminApiService } from '../core/admin-api.service';
 import { errorText } from '../core/api-error';
 import { AuthService } from '../core/auth.service';
 import { AdminUser, AuthStatus, SignInProvider, UserStatus } from '../core/models';
@@ -161,7 +161,7 @@ const STATUS_LABELS: Record<UserStatus, string> = {
   ],
 })
 export class AdminUsersPage implements OnInit {
-  private readonly api = inject(ApiService);
+  private readonly adminApi = inject(AdminApiService);
   private readonly auth = inject(AuthService);
 
   protected readonly statusLabels = STATUS_LABELS;
@@ -177,7 +177,7 @@ export class AdminUsersPage implements OnInit {
     try {
       const [, users] = await Promise.all([
         this.auth.load(),
-        firstValueFrom(this.api.adminUsers()),
+        firstValueFrom(this.adminApi.adminUsers()),
       ]);
       this.users.set(users);
     } catch (e) {
@@ -245,7 +245,7 @@ export class AdminUsersPage implements OnInit {
     this.busy.set(true);
     failed.set(null);
     try {
-      const updated = await firstValueFrom(this.api.updateUser(user.id, change));
+      const updated = await firstValueFrom(this.adminApi.updateUser(user.id, change));
       this.users.update((users) => users.map((u) => (u.id === updated.id ? updated : u)));
       return true;
     } catch (e) {
@@ -265,7 +265,7 @@ export class AdminUsersPage implements OnInit {
    */
   private async reload(): Promise<void> {
     try {
-      this.users.set(await firstValueFrom(this.api.adminUsers()));
+      this.users.set(await firstValueFrom(this.adminApi.adminUsers()));
     } catch {
       // the error of the change is shown already
     }

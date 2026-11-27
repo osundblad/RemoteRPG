@@ -1,0 +1,178 @@
+import { describe, expect, it, vi } from 'vitest';
+import { MapObject, MapState } from '../../core/models';
+import { NewObject } from '../../board/panels/object-panel';
+import { setupBoardCommands as setup } from '../../../testing/board-commands';
+
+describe('BoardObjects', () => {
+  it("puts new objects side by side in the map's objects area", async () => {
+    const { placing, objects, store } = setup();
+
+    await objects.addObject({
+      name: 'Chair [1-2]',
+      image: null,
+      imageId: null,
+      width: 1,
+      height: 1,
+      round: false,
+      color: '#808080',
+      description: 'Creaks',
+    } as unknown as NewObject);
+
+    // The objects area is the right half of the bottom two rows.
+    expect(store.addObject.mock.calls[0][0].description).toBe('Creaks');
+    expect(store.addObject.mock.calls.map(([o]) => [o.name, o.x, o.y])).toEqual([
+      ['Chair 1', 15 * 70 + 35, 18 * 70 + 35],
+      ['Chair 2', 16 * 70 + 35, 18 * 70 + 35],
+    ]);
+    expect(placing.placedNotice()?.text).toBe('2 new objects are in the object area.');
+  });
+
+  it('sets an uploaded picture beneath the tokens or over them, keeping the other one', async () => {
+    const { objects, store, maps, upload } = setup();
+    const house = { id: 'inn', name: 'Inn', imageId: 'inside', overheadImageId: 'roof' };
+    maps.update((all) =>
+      all.map((m) => (m.id === 'm1' ? ({ ...m, objects: [house] } as unknown as MapState) : m)),
+    );
+    const file = new File(['x'], 'picture.png');
+
+    const roof = objects.setObjectPicture({ objectId: 'inn', file, overhead: true });
+    await upload('new roof');
+    await roof;
+    const inside = objects.setObjectPicture({ objectId: 'inn', file });
+    await upload('new inside');
+    await inside;
+
+    expect(store.uploadImage).toHaveBeenCalledWith(file, 'OBJECT');
+    expect(
+      store.updateObject.mock.calls.map(([c]) => [c.objectId, c.imageId, c.overheadImageId]),
+    ).toEqual([
+      ['inn', 'inside', 'new roof'],
+      ['inn', 'new inside', 'roof'],
+    ]);
+  });
+
+  it("imports a zip's objects in rows from the corner of the objects area", async () => {
+    const { objects, store } = setup();
+    const file = new File(['x'], 'Forest.objects.zip');
+
+    await objects.importObjects(file);
+
+    expect(store.importObjects).toHaveBeenCalledWith(file, 15 * 70, 18 * 70, true);
+  });
+
+  describe('several objects', () => {
+    const object = (id: string, fields: Partial<MapObject> = {}) =>
+      ({ id, name: id, x: 0, y: 0, rotation: 0, locked: false, ...fields }) as MapObject;
+    const chest = object('chest');
+    const rug = object('rug', { locked: true });
+    const lamp = object('lamp');
+
+    function withObjects() {
+      const made = setup();
+      made.maps.update(([m1, m2]) => [{ ...m1, objects: [chest, rug, lamp] }, m2]);
+      Object.assign(made.store, {
+        duplicateObject: vi.fn(),
+        reorderObjects: vi.fn(),
+        removeObject: vi.fn(),
+        moveObject: vi.fn(),
+      });
+      return made as typeof made & { store: Record<string, ReturnType<typeof vi.fn>> };
+    }
+
+    it('copies them bottom first with ids of its own, and selects the copies', () => {
+      const { objects, selection, store } = withObjects();
+      objects.duplicateObjects([lamp, chest]);
+
+      const calls = store['duplicateObject'].mock.calls;
+      expect(calls.map(([id]) => id)).toEqual(['chest', 'lamp']);
+      const copies = calls.map(([, copyId]) => copyId as string);
+      expect(new Set(copies).size).toBe(2);
+      expect([...selection.selectedObjectIds()]).toEqual(copies);
+      expect(selection.selectedObjectId()).toBe(copies[1]);
+    });
+
+    it('restacks them together, unless they are there already', () => {
+      const { objects, store } = withObjects();
+      objects.restackObjects([chest, lamp], 'front');
+      expect(store['reorderObjects']).toHaveBeenCalledWith(['lamp', 'chest', 'rug']);
+      objects.restackObjects([rug, lamp], 'front');
+      expect(store['reorderObjects']).toHaveBeenCalledTimes(1);
+    });
+
+    it('reveals or hides those not already so', () => {
+      const { objects, store } = withObjects();
+      const [seen, hidden] = [
+        { ...chest, revealed: true },
+        { ...rug, revealed: false },
+      ];
+      const sent = () => store.updateObject.mock.calls.map(([c]) => [c.objectId, c.revealed]);
+      objects.revealObjects([seen, hidden], true);
+      expect(sent()).toEqual([['rug', true]]);
+      objects.revealObjects([seen, hidden], false);
+      expect(sent()).toEqual([
+        ['rug', true],
+        ['chest', false],
+      ]);
+    });
+
+    it('locks or unlocks those not already so', () => {
+      const { objects, store } = withObjects();
+      objects.lockObjects([chest, rug, lamp], true);
+      expect(store.updateObject.mock.calls.map(([c]) => [c.objectId, c.locked])).toEqual([
+        ['chest', true],
+        ['lamp', true],
+      ]);
+    });
+
+    it('lights or puts out those that shine and are not already so', () => {
+      const { objects, store } = withObjects();
+      const light = { range: 4, color: '#ffffff', intensity: 1, shadows: true, lit: false };
+      objects.lightObjects(
+        [chest, { ...rug, light }, { ...lamp, light: { ...light, lit: true } }],
+        true,
+      );
+      expect(store.updateObject.mock.calls.map(([c]) => [c.objectId, c.light])).toEqual([
+        ['rug', { ...light, lit: true }],
+      ]);
+    });
+
+    it('sends each move of objects dragged together, and keeps where they ended as one step', () => {
+      const { objects, store, undo } = withObjects();
+      objects.moveObjects([
+        { objectId: 'chest', x: 70, y: 0, rotation: 0, done: true },
+        { objectId: 'lamp', x: 140, y: 0, rotation: 0, done: true },
+      ]);
+      expect(store['moveObject'].mock.calls).toEqual([
+        ['chest', 70, 0, 0, true, 'm1'],
+        ['lamp', 140, 0, 0, true, 'm1'],
+      ]);
+      expect(undo.moving).toHaveBeenCalledTimes(2);
+      expect(undo.moved).toHaveBeenCalledTimes(1);
+      expect(undo.moved.mock.calls[0][0]).toHaveLength(2);
+    });
+
+    it('settles objects dragged together on the map they were on, once another map is shown', () => {
+      const { objects, store, undo, shownMap } = withObjects();
+      shownMap.set('m2');
+      objects.moveObjects([
+        { objectId: 'chest', x: 70, y: 0, rotation: 0, done: true, mapId: 'm1' },
+        { objectId: 'lamp', x: 140, y: 0, rotation: 0, done: true, mapId: 'm1' },
+      ]);
+      expect(store['moveObject'].mock.calls.map((call) => call[5])).toEqual(['m1', 'm1']);
+      expect(undo.moving.mock.calls.map(([before]) => before.mapId)).toEqual(['m1', 'm1']);
+      expect(undo.moved.mock.calls[0][0].map((to: { mapId: string }) => to.mapId)).toEqual([
+        'm1',
+        'm1',
+      ]);
+    });
+
+    it('lets go of the deleted ones, keeping the others selected', () => {
+      const { objects, selection, store } = withObjects();
+      selection.selectObjects(['chest', 'rug', 'lamp']);
+      objects.removeObjects([lamp]);
+      expect(store['removeObject']).toHaveBeenCalledWith('lamp', expect.any(String));
+      expect([...selection.selectedObjectIds()]).toEqual(['chest', 'rug']);
+      expect(selection.selectedObjectId()).toBe('rug');
+    });
+  });
+});

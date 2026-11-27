@@ -13,7 +13,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { ApiService } from '../core/api.service';
+import { LibraryApiService } from '../core/library-api.service';
 import { LibraryImage, LibraryLabel } from '../core/models';
 import { ConfirmDialog } from '../board/confirm-dialog';
 import { Icon } from '../ui/icon';
@@ -359,7 +359,7 @@ const SEARCH_DELAY = 250;
   `,
 })
 export class LibraryBrowser {
-  private readonly api = inject(ApiService);
+  private readonly libraryApi = inject(LibraryApiService);
   /** Choosing a picture rather than browsing: no admin tools, and a click on a picture chooses it. */
   readonly pick = input(false);
   /** Whether the viewer may change the library (an admin). */
@@ -443,7 +443,7 @@ export class LibraryBrowser {
   }
 
   protected thumbnail(image: LibraryImage): string {
-    return this.api.libraryImageUrl(image.id, 256);
+    return this.libraryApi.libraryImageUrl(image.id, 256);
   }
 
   /** Selects a picture for the tools, or lets go of it when it is the one selected. */
@@ -498,7 +498,7 @@ export class LibraryBrowser {
     const labels = [...this.chosen()];
     this.loading.set(true);
     try {
-      const found = await firstValueFrom(this.api.libraryImages(name, labels, this.page));
+      const found = await firstValueFrom(this.libraryApi.libraryImages(name, labels, this.page));
       if (search !== this.searches) {
         return;
       }
@@ -521,7 +521,7 @@ export class LibraryBrowser {
 
   private async loadLabels(): Promise<void> {
     try {
-      this.labels.set(await firstValueFrom(this.api.libraryLabels()));
+      this.labels.set(await firstValueFrom(this.libraryApi.libraryLabels()));
     } catch {
       this.error.set('Could not load the labels.');
     }
@@ -544,7 +544,7 @@ export class LibraryBrowser {
     for (const file of files) {
       if (
         !(await this.change(`upload ${file.name}`, () =>
-          firstValueFrom(this.api.uploadLibraryImage(file, labels)),
+          firstValueFrom(this.libraryApi.uploadLibraryImage(file, labels)),
         ))
       ) {
         break;
@@ -564,20 +564,20 @@ export class LibraryBrowser {
       return;
     }
     await this.change('rename the picture', async () =>
-      this.replace(await firstValueFrom(this.api.renameLibraryImage(image.id, name))),
+      this.replace(await firstValueFrom(this.libraryApi.renameLibraryImage(image.id, name))),
     );
   }
 
   protected async addLabelTo(image: LibraryImage, labelId: string): Promise<void> {
     await this.change('add the label', async () =>
-      this.replace(await firstValueFrom(this.api.addLibraryLabel(image.id, labelId))),
+      this.replace(await firstValueFrom(this.libraryApi.addLibraryLabel(image.id, labelId))),
     );
     await this.loadLabels();
   }
 
   protected async removeLabel(image: LibraryImage, labelId: string): Promise<void> {
     await this.change('take the label off', async () =>
-      this.replace(await firstValueFrom(this.api.removeLibraryLabel(image.id, labelId))),
+      this.replace(await firstValueFrom(this.libraryApi.removeLibraryLabel(image.id, labelId))),
     );
     await this.loadLabels();
   }
@@ -590,7 +590,7 @@ export class LibraryBrowser {
     }
     if (
       await this.change('delete the picture', () =>
-        firstValueFrom(this.api.deleteLibraryImage(image.id)),
+        firstValueFrom(this.libraryApi.deleteLibraryImage(image.id)),
       )
     ) {
       this.images.update((all) => all.filter((i) => i.id !== image.id));
@@ -605,7 +605,7 @@ export class LibraryBrowser {
   private async createLabel(name: string): Promise<LibraryLabel | null> {
     let label: LibraryLabel | null = null;
     await this.change(`add the label ${name} (is there one by that name?)`, async () => {
-      label = await firstValueFrom(this.api.createLabel(name));
+      label = await firstValueFrom(this.libraryApi.createLabel(name));
     });
     await this.loadLabels();
     return label;
@@ -614,7 +614,7 @@ export class LibraryBrowser {
   /** Renames a label from Manage labels; the pictures shown carry the new name. */
   protected readonly renameLabel = async (label: LibraryLabel, name: string): Promise<boolean> => {
     const renamed = await this.change(`rename the label (is there one called ${name}?)`, () =>
-      firstValueFrom(this.api.renameLabel(label.id, name)),
+      firstValueFrom(this.libraryApi.renameLabel(label.id, name)),
     );
     if (renamed) {
       await Promise.all([this.loadLabels(), this.search()]);
@@ -625,7 +625,7 @@ export class LibraryBrowser {
   /** Deletes a label from Manage labels, and stops filtering by it. */
   protected readonly deleteLabel = async (label: LibraryLabel): Promise<boolean> => {
     const deleted = await this.change('delete the label', () =>
-      firstValueFrom(this.api.deleteLabel(label.id)),
+      firstValueFrom(this.libraryApi.deleteLabel(label.id)),
     );
     if (deleted) {
       this.unchooseLabel(label.id);
@@ -637,7 +637,7 @@ export class LibraryBrowser {
   /** Deletes every label on no picture, and stops filtering by those. */
   protected readonly deleteUnusedLabels = async (): Promise<boolean> => {
     const deleted = await this.change('delete the unused labels', () =>
-      firstValueFrom(this.api.deleteUnusedLabels()),
+      firstValueFrom(this.libraryApi.deleteUnusedLabels()),
     );
     if (deleted) {
       await this.loadLabels();

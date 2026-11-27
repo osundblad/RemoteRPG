@@ -6,7 +6,7 @@ import { CampaignCommands } from '../core/commands/campaign-commands';
 import { gearOfKind } from '../core/gear';
 import { locationsByNumber } from '../core/hit-tables';
 import { fileData, mergeByName, readGearFiles } from '../core/gear-files';
-import { gearLibraryToYaml } from '../core/campaign-settings-yaml';
+import { gearLibraryToYaml } from '../core/gear-yaml';
 import { Gear } from '../core/models';
 import { cleanGear, GearEditor, gearProblem, MAX_GEAR } from '../ui/gear-editor';
 import { SaveBar } from '../ui/save-bar';

@@ -1,6 +1,7 @@
 import { gearFromInput } from './gear';
 import { CampaignStat, Gear, SheetInput } from './models';
-import { gearFromYaml, withoutUnknownNames } from './sheet-yaml';
+import { withoutUnknownNames } from './sheet-yaml';
+import { gearFromYaml } from './gear-yaml';
 
 /** A file to read gear from: its name and contents. */
 export interface GearFileData {

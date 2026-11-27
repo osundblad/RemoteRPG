@@ -33,7 +33,10 @@ import {
   VttImported,
   VttImportOptions,
 } from '../../core/models';
-import { BoardCommands } from './board-commands';
+import { BoardPlacing } from './board-placing';
+import { BoardObjects } from './board-objects';
+import { BoardTokens } from './board-tokens';
+import { BoardMapFiles } from './board-map-files';
 import { BoardSelection } from './board-selection';
 import { lazyBoardView } from './board-view';
 
@@ -55,7 +58,10 @@ export class BoardActions {
   private readonly tokenCommands = inject(TokenCommands);
   private readonly turnCommands = inject(TurnCommands);
   private readonly wallCommands = inject(WallCommands);
-  private readonly commands = inject(BoardCommands);
+  private readonly placing = inject(BoardPlacing);
+  private readonly objects = inject(BoardObjects);
+  private readonly tokens = inject(BoardTokens);
+  private readonly mapFiles = inject(BoardMapFiles);
   private readonly selection = inject(BoardSelection);
   private readonly view = lazyBoardView();
 
@@ -114,32 +120,32 @@ export class BoardActions {
 
   /** A picture file for the shown map's background. */
   uploadMap(file: File): Promise<void> {
-    return this.commands.uploadMap(file);
+    return this.mapFiles.uploadMap(file);
   }
 
   /** Makes a map what a Universal VTT file (dd2vtt) holds; null when that failed, which the board says. */
   importVtt(mapId: string, file: File, options: VttImportOptions): Promise<VttImported | null> {
-    return this.commands.importVtt(mapId, file, options);
+    return this.mapFiles.importVtt(mapId, file, options);
   }
 
   /** Offers a map as a file for download; whether that worked, which the board says when not. */
   exportMap(mapId: string, options: MapExportOptions): Promise<boolean> {
-    return this.commands.exportMap(mapId, options);
+    return this.mapFiles.exportMap(mapId, options);
   }
 
   /** Adds the map of an exported file to the campaign and shows it; whether that worked, which the board says when not. */
   importMap(file: File): Promise<boolean> {
-    return this.commands.importMap(file);
+    return this.mapFiles.importMap(file);
   }
 
   /** An existing background image chosen from the search, to reuse as the shown map's background. */
   chooseBackground(imageId: string): Promise<void> {
-    return this.commands.chooseBackground(imageId);
+    return this.mapFiles.chooseBackground(imageId);
   }
 
   /** Removes the shown map's background picture. */
   clearBackground(): Promise<void> {
-    return this.commands.clearBackground();
+    return this.mapFiles.clearBackground();
   }
 
   /** The color of the board where the picture does not cover it, as #rrggbb. */
@@ -192,16 +198,16 @@ export class BoardActions {
   }
 
   /** GM only: whether the shown map's placement areas are on the board to move and resize. */
-  readonly editingAreas: Signal<boolean> = this.commands.editingAreas;
+  readonly editingAreas: Signal<boolean> = this.placing.editingAreas;
 
   /** GM only: shows the placement areas on the board to move and resize, or hides them. */
   setEditingAreas(on: boolean): void {
-    this.commands.setEditingAreas(on);
+    this.placing.setEditingAreas(on);
   }
 
   /** GM only: puts a placement area of the shown map back where the board's size puts it. */
   resetPlacementArea(kind: PlacementKind): void {
-    this.commands.setPlacementArea(kind, null);
+    this.placing.setPlacementArea(kind, null);
   }
 
   /** Turns turn tracking on the shown map on or off. */
@@ -221,7 +227,7 @@ export class BoardActions {
 
   /** GM: gives these PCs the shown map's default vision (the Map section's Activate all). */
   activateVision(tokenIds: readonly string[]): void {
-    this.commands.activateVision(tokenIds);
+    this.tokens.activateVision(tokenIds);
   }
 
   /** Forgets what the players have explored on the shown map (the panel asks first). */
@@ -248,39 +254,39 @@ export class BoardActions {
 
   /** Puts a new PC or NPC (or one per number of a range in its name) in the middle of the view. */
   addToken(token: NewToken): Promise<void> {
-    return this.commands.addToken(token);
+    return this.tokens.addToken(token);
   }
 
   /** Copies the chosen tokens from other maps onto the shown one. */
   importTokens(ids: string[]): void {
-    this.commands.importTokens(ids);
+    this.tokens.importTokens(ids);
   }
 
   editToken(tokenId: string, label: string): void {
-    this.commands.editToken(tokenId, label);
+    this.tokens.editToken(tokenId, label);
   }
 
   setTokenColor(tokenId: string, color: string): void {
-    this.commands.setTokenColor(tokenId, color);
+    this.tokens.setTokenColor(tokenId, color);
   }
 
   /** Uploads a picture file and makes it the token's picture. */
   setTokenPicture(tokenId: string, file: File): Promise<void> {
-    return this.commands.setTokenPicture(tokenId, file);
+    return this.tokens.setTokenPicture(tokenId, file);
   }
 
   /** Reuses an already stored token image as the token's picture (no re-upload). */
   setTokenImage(tokenId: string, imageId: string): void {
-    this.commands.setTokenImage(tokenId, imageId);
+    this.tokens.setTokenImage(tokenId, imageId);
   }
 
   clearTokenPicture(tokenId: string): void {
-    this.commands.clearTokenPicture(tokenId);
+    this.tokens.clearTokenPicture(tokenId);
   }
 
   /** Removes a token at once, unasked: the notice's Undo, or Ctrl+Z, brings it back. */
   removeToken(tokenId: string): void {
-    this.commands.removeToken(tokenId);
+    this.tokens.removeToken(tokenId);
   }
 
   /** GM only: the player who controls a PC; null for nobody (GM only). */
@@ -352,17 +358,17 @@ export class BoardActions {
 
   /** Uploads the image if a new one was chosen, then places the object in the middle of the view. */
   addObject(object: NewObject): Promise<void> {
-    return this.commands.addObject(object);
+    return this.objects.addObject(object);
   }
 
   /** Adds what forms of table projects made (PCs, NPCs, objects) to the shown map; null while there is none. */
   addMade(texts: readonly MadeText[]): AddedToMap | null {
-    return this.commands.addMade(texts);
+    return this.placing.addMade(texts);
   }
 
   /** A zip from the object generator page, to put on the map. */
   importObjects(file: File): Promise<void> {
-    return this.commands.importObjects(file);
+    return this.objects.importObjects(file);
   }
 
   updateObject(command: UpdateObjectCommand): void {
@@ -371,17 +377,17 @@ export class BoardActions {
 
   /** Turns an object to an absolute angle in degrees, keeping it where it is. */
   rotateObjectTo(objectId: string, rotation: number): void {
-    this.commands.rotateObjectTo(objectId, rotation);
+    this.objects.rotateObjectTo(objectId, rotation);
   }
 
   /** Uploads a picture file and makes it the object's picture. */
   setObjectPicture(picture: ObjectPictureFile): Promise<void> {
-    return this.commands.setObjectPicture(picture);
+    return this.objects.setObjectPicture(picture);
   }
 
   /** Removes objects at once, unasked: the notice's Undo, or Ctrl+Z, brings them back. */
   removeObjects(objects: readonly MapObject[]): void {
-    this.commands.removeObjects(objects);
+    this.objects.removeObjects(objects);
   }
 
   /** The new stacking order of the shown map's objects, the top one first. */
@@ -391,27 +397,27 @@ export class BoardActions {
 
   /** Brings objects to the front or sends them to the back, from their right-click menu. */
   restackObjects(objects: readonly MapObject[], place: StackPlace): void {
-    this.commands.restackObjects(objects, place);
+    this.objects.restackObjects(objects, place);
   }
 
   /** Copies objects, from their right-click menu, and selects the copies. */
   duplicateObjects(objects: readonly MapObject[]): void {
-    this.commands.duplicateObjects(objects);
+    this.objects.duplicateObjects(objects);
   }
 
   /** Reveals objects to the players, or hides them. */
   revealObjects(objects: readonly MapObject[], revealed: boolean): void {
-    this.commands.revealObjects(objects, revealed);
+    this.objects.revealObjects(objects, revealed);
   }
 
   /** Locks objects in place, or unlocks them. */
   lockObjects(objects: readonly MapObject[], locked: boolean): void {
-    this.commands.lockObjects(objects, locked);
+    this.objects.lockObjects(objects, locked);
   }
 
   /** Lights the objects that shine, or puts them out. */
   lightObjects(objects: readonly MapObject[], lit: boolean): void {
-    this.commands.lightObjects(objects, lit);
+    this.objects.lightObjects(objects, lit);
   }
 
   // Dice and sheets.

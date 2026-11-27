@@ -21,3 +21,21 @@ export function unknownKeys(record: Record<string, unknown>, known: readonly str
 export function wholeNumberIn(value: unknown, min: number, max: number): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max;
 }
+
+/** A yes/no entry: its value, or {@code fallback} when it is missing or not true or false. */
+export function flag(
+  fields: Record<string, unknown>,
+  key: string,
+  fallback: boolean,
+  owner: string,
+  ignored: string[],
+): boolean {
+  const value = fields[key];
+  if (typeof value === 'boolean') {
+    return value;
+  }
+  if (value !== undefined && value !== null) {
+    ignored.push(`${owner} ${key} ${shown(value)}`);
+  }
+  return fallback;
+}

@@ -19,7 +19,6 @@ import { CampaignCommands } from '../core/commands/campaign-commands';
 import {
   fieldLabel,
   SheetLayout,
-  SheetLayoutBox,
   SheetLayoutNode,
   SheetLayouts,
   SheetLayoutSource,
@@ -28,7 +27,6 @@ import {
 import { sameJson } from '../core/same-json';
 import {
   DEFAULT_LAYOUT,
-  DropSide,
   duplicateNode,
   effectiveLayout,
   fieldOfPart,
@@ -36,11 +34,7 @@ import {
   findPart,
   groupNodes,
   idsOf,
-  insertNode,
-  MAX_FIXED_HEIGHT,
   MAX_FIXED_WIDTH,
-  MIN_FIXED_HEIGHT,
-  MIN_FIXED_WIDTH,
   moveNode,
   moveSibling,
   moveStep,
@@ -56,7 +50,6 @@ import {
   statOrder,
   ungroupNode,
   withoutEmptyBoxes,
-  withoutPartsOf,
   withStatOrder,
 } from '../core/sheet-layout';
 import { BoardActions } from './board/board-actions';
@@ -70,61 +63,19 @@ import { DesignHistory } from './sheet-designer/design-history';
 import { DesignerInspector } from './sheet-designer/designer-inspector';
 import { DesignerOutline, nodeLabel, OutlinePlace } from './sheet-designer/designer-outline';
 import { DesignerPalette, PaletteItem } from './sheet-designer/designer-palette';
-import { dropSideAt } from './sheet-designer/drop-side';
+import { Frame, insertNew, nodeIdAt, SheetCanvasGestures } from './sheet-designer/canvas-gestures';
 import { SAMPLE_TOKEN, sampleSheet } from './sheet-designer/sample-sheet';
 import { SheetPreview } from './sheet-designer/sheet-preview';
+import { SheetWindowEdge } from './sheet-designer/window-edge';
 import { stringify } from 'yaml';
 import { layoutsFromText, SHEET_LAYOUT_TEMPLATES } from '../core/sheet-layout-templates';
 import { LayoutFileNames, sheetLayoutToFile } from '../core/sheet-layout-yaml';
 
-/**
- * The layout with a new component (from the palette) put beside {@code target}: a part it shows that is on the sheet
- * already moves into it (a preset's Stats, say). When the target was such a part, it goes at the end of the sheet.
- */
-export function insertNew(
-  layout: SheetLayout,
-  node: SheetLayoutNode,
-  target: string,
-  side: DropSide,
-): SheetLayout {
-  const without = withoutPartsOf(layout, node);
-  return findNode(without, target)
-    ? insertNode(without, node, target, side)
-    : insertNode(without, node, without.id, 'inside');
-}
-
 /** How wide the work area draws the sheet: as the Sheet panel on the board, as the sheet window, or the room there is. */
 /** How wide the board's Sheet section draws a sheet, which the Panel tab draws it at. */
 const PANEL_WIDTH = 320;
-/** How wide the sheet window opens, which the Full sheet tab draws it at until its edge is dragged. */
-const WINDOW_WIDTH = 960;
-/** How narrow the sheet window gets. */
-const MIN_WINDOW_WIDTH = 280;
-
 /** Which layout the designer shows: the full sheet's or the Sheet panel's. */
 type DesignTab = 'full' | 'panel';
-
-/** What is being dragged onto the work area: a component from the palette, or one of the sheet's. */
-type Dragging = { kind: 'new'; item: PaletteItem } | { kind: 'move'; id: string };
-
-/** Where the chosen component is drawn in the work area, for its resize handles. */
-interface Frame {
-  left: number;
-  top: number;
-  width: number;
-  height: number;
-}
-
-/** A handle being dragged: which way, from where, and the size the component had. */
-interface Resize {
-  id: string;
-  axis: 'width' | 'height';
-  pointerId: number;
-  start: number;
-  size: number;
-  /** Whether the size has changed yet: a press that moves nothing changes nothing, nor adds a step to undo. */
-  started: boolean;
-}
 
 /**
  * GM: designs how the campaign's sheets look, as Android Studio's layout editor lays out an app. On the left the
@@ -214,8 +165,8 @@ interface Resize {
               [placed]="placed()"
               (add)="addAfterSelection($event)"
               (pick)="pickPart($event)"
-              (dragStarted)="dragging = { kind: 'new', item: $event }"
-              (dragEnded)="dragEnd()"
+              (dragStarted)="gestures.dragNew($event)"
+              (dragEnded)="gestures.dragEnd()"
             />
           </section>
           <section class="pane outline" aria-labelledby="outline-heading">
@@ -335,11 +286,11 @@ interface Resize {
               aria-label="The sheet: click a component to choose it, drag it to move it; the outline does the same with keys"
               (click)="canvasClicked($event)"
               (keydown.escape)="selection.set(emptySelection)"
-              (dragstart)="canvasDragStart($event)"
-              (dragend)="dragEnd()"
-              (dragover)="canvasDragOver($event)"
-              (dragleave)="canvasDragLeave($event)"
-              (drop)="canvasDrop($event)"
+              (dragstart)="gestures.dragStart($event)"
+              (dragend)="gestures.dragEnd()"
+              (dragover)="gestures.dragOver($event)"
+              (dragleave)="gestures.dragLeave($event)"
+              (drop)="gestures.dropped($event)"
             >
               <div class="sheet" [style.width.px]="sheetWidth()">
                 @if (tab() === 'full') {
@@ -350,24 +301,24 @@ interface Resize {
                     tabindex="0"
                     aria-label="Width of the sheet window"
                     aria-orientation="horizontal"
-                    [attr.aria-valuemin]="minWindowWidth"
-                    [attr.aria-valuemax]="maxWindowWidth()"
-                    [attr.aria-valuenow]="windowWidth()"
-                    [attr.aria-valuetext]="windowWidth() + ' pixels'"
+                    [attr.aria-valuemin]="edge.min"
+                    [attr.aria-valuemax]="edge.max()"
+                    [attr.aria-valuenow]="edge.width()"
+                    [attr.aria-valuetext]="edge.width() + ' pixels'"
                     [title]="
                       'The sheet window, ' +
-                      windowWidth() +
+                      edge.width() +
                       ' px wide: drag to draw it as a wider or narrower window shows it; double-click for the width it opens at'
                     "
-                    (pointerdown)="edgeStart($event)"
-                    (pointermove)="edgeMove($event)"
-                    (pointerup)="edgeEnd($event)"
-                    (pointercancel)="edgeEnd($event)"
+                    (pointerdown)="edge.start($event)"
+                    (pointermove)="edge.move($event)"
+                    (pointerup)="edge.end($event)"
+                    (pointercancel)="edge.end($event)"
                     (click)="$event.stopPropagation()"
-                    (dblclick)="windowWidth.set(defaultWindowWidth)"
-                    (keydown)="edgeKey($event)"
+                    (dblclick)="edge.reset()"
+                    (keydown)="edge.key($event)"
                   ></span>
-                  <span class="window-width" aria-hidden="true">{{ windowWidth() }} px</span>
+                  <span class="window-width" aria-hidden="true">{{ edge.width() }} px</span>
                 }
                 <app-character-sheet-panel
                   [token]="token()"
@@ -384,7 +335,7 @@ interface Resize {
                   [readOnly]="true"
                   [design]="true"
                   [selected]="selection()"
-                  [drop]="drop()"
+                  [drop]="gestures.drop()"
                 />
               </div>
               @if (frame(); as f) {
@@ -401,7 +352,7 @@ interface Resize {
                     role="separator"
                     aria-orientation="vertical"
                     title="Drag for a fixed width; double-click to fill again"
-                    (pointerdown)="resizeStart($event, 'width')"
+                    (pointerdown)="gestures.resizeStart($event, 'width')"
                     (dblclick)="resetSize('width')"
                   ></span>
                   <span
@@ -409,7 +360,7 @@ interface Resize {
                     role="separator"
                     aria-orientation="horizontal"
                     title="Drag for a fixed height (scrolling inside); double-click for the content's height"
-                    (pointerdown)="resizeStart($event, 'height')"
+                    (pointerdown)="gestures.resizeStart($event, 'height')"
                     (dblclick)="resetSize('height')"
                   ></span>
                 </div>
@@ -782,24 +733,31 @@ export class SheetDesignerPage implements HasUnsavedChanges {
 
   protected readonly selection = signal<ReadonlySet<string>>(new Set());
   protected readonly emptySelection: ReadonlySet<string> = new Set();
-  protected readonly defaultWindowWidth = WINDOW_WIDTH;
-  protected readonly minWindowWidth = MIN_WINDOW_WIDTH;
-  /** How wide the Full sheet tab draws the sheet: the sheet window's width, dragged by its edge. */
-  protected readonly windowWidth = signal(WINDOW_WIDTH);
-  /** As wide as the work area has room for, as a window cannot be wider than the screen. */
-  protected readonly maxWindowWidth = signal(MAX_FIXED_WIDTH);
+  /** The sheet window's edge, which the Full sheet tab draws the sheet as wide as. */
+  protected readonly edge = new SheetWindowEdge(() => this.room());
   /** How wide the tab shown draws the sheet: the Sheet section's width, or the sheet window's. */
   protected readonly sheetWidth = computed(() =>
-    this.tab() === 'panel' ? PANEL_WIDTH : this.windowWidth(),
+    this.tab() === 'panel' ? PANEL_WIDTH : this.edge.width(),
   );
-  /** The edge being dragged: where the pointer and the width were when it was pressed. */
-  private edgeDrag: { x: number; width: number } | null = null;
-  /** Where a drag would drop what it drags. */
-  protected readonly drop = signal<{ id: string; side: DropSide } | null>(null);
-  protected dragging: Dragging | null = null;
   /** Where the chosen component is drawn, for its frame and handles. */
   protected readonly frame = signal<Frame | null>(null);
-  private resizing: Resize | null = null;
+  /** Dragging components onto the work area, and resizing the chosen one by its handles. */
+  protected readonly gestures = new SheetCanvasGestures({
+    canvas: () => this.canvas().nativeElement,
+    draft: () => this.draft(),
+    change: (change) => this.change(change),
+    select: (id) => this.select(id),
+    selectedNode: () => this.selectedNode(),
+    frame: () => this.frame(),
+    startStep: () => {
+      if (this.following()) {
+        this.panelHistory.apply(() => structuredClone(this.full.draft()));
+      } else {
+        this.history().checkpoint();
+      }
+    },
+    setDraft: (layout) => (this.tab() === 'panel' ? this.panel.draft : this.full.draft).set(layout),
+  });
 
   /** Whose sheet the work area shows. */
   protected readonly token = signal<Token>(SAMPLE_TOKEN);
@@ -898,7 +856,7 @@ export class SheetDesignerPage implements HasUnsavedChanges {
 
   constructor() {
     // Leaving the page in the middle of a resize: its listeners on the document go with it
-    inject(DestroyRef).onDestroy(() => this.stopResizing());
+    inject(DestroyRef).onDestroy(() => this.gestures.stopResizing());
     // What is saved changed (here or elsewhere): the draft starts again from it, and so does the history.
     effect(() => {
       this.full.stored();
@@ -932,7 +890,7 @@ export class SheetDesignerPage implements HasUnsavedChanges {
       this.draft();
       this.selection();
       this.sheetWidth();
-      const measured = this.measure();
+      const measured = this.gestures.measure();
       untracked(() => {
         if (!sameJson(measured, this.frame())) {
           this.frame.set(measured);
@@ -970,7 +928,7 @@ export class SheetDesignerPage implements HasUnsavedChanges {
   }
 
   protected canvasClicked(event: MouseEvent): void {
-    const id = this.nodeIdAt(event.target);
+    const id = nodeIdAt(event.target);
     if (id) {
       this.select(id, event.shiftKey || event.ctrlKey || event.metaKey);
     } else {
@@ -1139,55 +1097,6 @@ export class SheetDesignerPage implements HasUnsavedChanges {
     return inner > 0 ? Math.min(Math.floor(inner), MAX_FIXED_WIDTH) : MAX_FIXED_WIDTH;
   }
 
-  /** A width for the sheet window within what a window can be and the work area has room for. */
-  private windowWidthWithin(px: number): number {
-    const most = Math.max(MIN_WINDOW_WIDTH, this.room());
-    this.maxWindowWidth.set(most);
-    return Math.round(Math.min(Math.max(px, MIN_WINDOW_WIDTH), most));
-  }
-
-  protected edgeStart(event: PointerEvent): void {
-    if (event.button !== 0) {
-      return;
-    }
-    event.preventDefault();
-    event.stopPropagation();
-    (event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
-    (event.currentTarget as HTMLElement).classList.add('active');
-    this.edgeDrag = { x: event.clientX, width: this.windowWidth() };
-  }
-
-  /**
-   * The sheet is centred, so it grows on both sides: twice what the pointer moved keeps the edge under the pointer.
-   */
-  protected edgeMove(event: PointerEvent): void {
-    if (this.edgeDrag) {
-      this.windowWidth.set(
-        this.windowWidthWithin(this.edgeDrag.width + 2 * (event.clientX - this.edgeDrag.x)),
-      );
-    }
-  }
-
-  protected edgeEnd(event: PointerEvent): void {
-    (event.currentTarget as HTMLElement).classList.remove('active');
-    this.edgeDrag = null;
-  }
-
-  /** The left and right arrows narrow and widen the window by 20 pixels (100 with Shift); Home sets the width it opens at. */
-  protected edgeKey(event: KeyboardEvent): void {
-    const step = event.shiftKey ? 100 : 20;
-    const by: Record<string, number> = { ArrowLeft: -step, ArrowRight: step };
-    if (event.key in by) {
-      this.windowWidth.set(this.windowWidthWithin(this.windowWidth() + by[event.key]));
-    } else if (event.key === 'Home') {
-      this.windowWidth.set(this.windowWidthWithin(WINDOW_WIDTH));
-    } else {
-      return;
-    }
-    event.preventDefault();
-    event.stopPropagation();
-  }
-
   /** Shows a tab, at the width it is drawn at on the board, with nothing chosen. */
   protected showTab(tab: DesignTab): void {
     if (this.tab() !== tab) {
@@ -1320,180 +1229,6 @@ export class SheetDesignerPage implements HasUnsavedChanges {
       return;
     }
     event.preventDefault();
-  }
-
-  // ---- dragging ----
-
-  /** The id of the sheet's component an element is in, or null outside the sheet. */
-  private nodeIdAt(target: EventTarget | null): string | null {
-    const element =
-      target instanceof Element ? target.closest<HTMLElement>('[data-node-id]') : null;
-    return element?.dataset['nodeId'] ?? null;
-  }
-
-  protected canvasDragStart(event: DragEvent): void {
-    const id = this.nodeIdAt(event.target);
-    if (!id || id === this.draft().id) {
-      return;
-    }
-    event.stopPropagation();
-    event.dataTransfer?.setData('application/x-rrpg-sheet-node', id);
-    if (event.dataTransfer) {
-      event.dataTransfer.effectAllowed = 'move';
-    }
-    this.dragging = { kind: 'move', id };
-  }
-
-  protected canvasDragOver(event: DragEvent): void {
-    if (!this.dragging) {
-      return;
-    }
-    const element =
-      event.target instanceof Element ? event.target.closest<HTMLElement>('[data-node-id]') : null;
-    const id = element?.dataset['nodeId'] ?? this.draft().id;
-    const target = findNode(this.draft(), id);
-    if (!target) {
-      return;
-    }
-    event.preventDefault();
-    const moving = this.dragging.kind === 'move' ? this.dragging.id : null;
-    if (
-      moving &&
-      (moving === id || findNode(findNode(this.draft(), moving) as SheetLayoutBox, id))
-    ) {
-      this.drop.set(null);
-      return;
-    }
-    const side = element
-      ? dropSideAt(
-          event.clientX,
-          event.clientY,
-          element.getBoundingClientRect(),
-          target.kind === 'box',
-          id === this.draft().id,
-        )
-      : 'inside';
-    if (this.drop()?.id !== id || this.drop()?.side !== side) {
-      this.drop.set({ id, side });
-    }
-  }
-
-  protected canvasDragLeave(event: DragEvent): void {
-    if (event.target === this.canvas().nativeElement) {
-      this.drop.set(null);
-    }
-  }
-
-  protected canvasDrop(event: DragEvent): void {
-    const drop = this.drop();
-    const dragging = this.dragging;
-    event.preventDefault();
-    this.dragEnd();
-    if (!drop || !dragging) {
-      return;
-    }
-    if (dragging.kind === 'new') {
-      const node = dragging.item.make();
-      this.change((layout) => insertNew(layout, node, drop.id, drop.side));
-      this.select(node.id);
-    } else {
-      this.change((layout) => moveNode(layout, dragging.id, drop.id, drop.side));
-      this.select(dragging.id);
-    }
-  }
-
-  protected dragEnd(): void {
-    this.dragging = null;
-    this.drop.set(null);
-  }
-
-  // ---- resizing ----
-
-  /** Where the chosen component is drawn in the work area, or null when one component is not chosen. */
-  private measure(): Frame | null {
-    const node = this.selectedNode();
-    if (!node || node.id === this.draft().id) {
-      return null;
-    }
-    const canvas = this.canvas().nativeElement;
-    const element = canvas.querySelector<HTMLElement>(`[data-node-id="${CSS.escape(node.id)}"]`);
-    if (!element) {
-      return null;
-    }
-    const outer = canvas.getBoundingClientRect();
-    const rect = element.getBoundingClientRect();
-    return {
-      left: rect.left - outer.left + canvas.scrollLeft,
-      top: rect.top - outer.top + canvas.scrollTop,
-      width: rect.width,
-      height: rect.height,
-    };
-  }
-
-  protected resizeStart(event: PointerEvent, axis: 'width' | 'height'): void {
-    const node = this.selectedNode();
-    const frame = this.frame();
-    if (!node || !frame || event.button !== 0) {
-      return;
-    }
-    event.preventDefault();
-    event.stopPropagation();
-    this.resizing = {
-      id: node.id,
-      axis,
-      pointerId: event.pointerId,
-      start: axis === 'width' ? event.clientX : event.clientY,
-      size: axis === 'width' ? frame.width : frame.height,
-      started: false,
-    };
-    document.addEventListener('pointermove', this.onResizeMove);
-    document.addEventListener('pointerup', this.onResizeEnd);
-    document.addEventListener('pointercancel', this.onResizeEnd);
-  }
-
-  private readonly onResizeMove = (event: PointerEvent): void => {
-    const resize = this.resizing;
-    if (!resize || resize.pointerId !== event.pointerId) {
-      return;
-    }
-    const moved = (resize.axis === 'width' ? event.clientX : event.clientY) - resize.start;
-    const [min, max] =
-      resize.axis === 'width'
-        ? [MIN_FIXED_WIDTH, MAX_FIXED_WIDTH]
-        : [MIN_FIXED_HEIGHT, MAX_FIXED_HEIGHT];
-    const value = Math.min(max, Math.max(min, Math.round((resize.size + moved) / 10) * 10));
-    const resized = (layout: SheetLayout) =>
-      setAttributes(layout, resize.id, {
-        [resize.axis]: { mode: 'fixed', value },
-        ...(resize.axis === 'width' ? { weight: null } : {}),
-      });
-    if (sameJson(resized(this.draft()), this.draft())) {
-      return;
-    }
-    if (!resize.started) {
-      // The first change of the size is the one step back: on a panel that follows the full sheet, back to following
-      resize.started = true;
-      if (this.following()) {
-        this.panelHistory.apply(() => structuredClone(this.full.draft()));
-      } else {
-        this.history().checkpoint();
-      }
-    }
-    (this.tab() === 'panel' ? this.panel.draft : this.full.draft).set(resized(this.draft()));
-  };
-
-  private readonly onResizeEnd = (event: PointerEvent): void => {
-    if (this.resizing?.pointerId === event.pointerId) {
-      this.stopResizing();
-    }
-  };
-
-  /** Ends the resize under way, if any, and stops listening to the pointer. */
-  private stopResizing(): void {
-    this.resizing = null;
-    document.removeEventListener('pointermove', this.onResizeMove);
-    document.removeEventListener('pointerup', this.onResizeEnd);
-    document.removeEventListener('pointercancel', this.onResizeEnd);
   }
 
   /** A double-click on a handle: back to filling, or to the content's height. */

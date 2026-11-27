@@ -13,7 +13,7 @@ import {
 } from '@angular/core';
 import { downloadText, sheetFileName } from '../core/download';
 import { ConfirmDialog } from '../board/confirm-dialog';
-import { hitLocationTableFromYaml, hitLocationTableToYaml } from '../core/campaign-settings-yaml';
+import { hitLocationTableFromYaml, hitLocationTableToYaml } from '../core/hit-location-yaml';
 import { freeSpot, inGrid, overlap } from '../core/hit-figure';
 import { HitLocation, HitLocationBox, HitLocationTable } from '../core/models';
 import { sameJson } from '../core/same-json';

@@ -2,7 +2,8 @@ import { TestBed } from '@angular/core/testing';
 import { of, Subject, throwError } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ApiService } from '../core/api.service';
+import { provideApi } from '../../testing/api';
+
 import { LibraryImage, LibraryLabel } from '../core/models';
 import { LibraryBrowser, noMatch } from './library-browser';
 
@@ -52,7 +53,7 @@ function setup(
     deleteLabel: vi.fn(() => of(undefined)),
     deleteUnusedLabels: vi.fn(() => of(1)),
   };
-  TestBed.configureTestingModule({ providers: [{ provide: ApiService, useValue: api }] });
+  TestBed.configureTestingModule({ providers: [...provideApi(api)] });
   const fixture = TestBed.createComponent(LibraryBrowser);
   fixture.componentRef.setInput('canEdit', !!options.canEdit);
   fixture.componentRef.setInput('pick', !!options.pick);

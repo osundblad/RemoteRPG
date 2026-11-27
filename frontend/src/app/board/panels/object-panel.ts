@@ -13,7 +13,7 @@ import {
 } from '@angular/core';
 import { centerKeys, centerTitle } from '../center-hint';
 import { SettingsService } from '../../core/settings.service';
-import { THUMBNAIL_SIZE } from '../../core/api.service';
+import { THUMBNAIL_SIZE } from '../../core/api-urls';
 import { MapObject } from '../../core/models';
 import { ObjectDraft } from '../../core/object-yaml';
 import { PendingNewOnMap } from '../../core/pending-new-on-map';

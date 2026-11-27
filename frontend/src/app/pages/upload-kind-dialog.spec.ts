@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
-import { UploadFileKind } from '../core/generator';
+import { UploadFileKind } from '../core/generator-models';
 import { UploadKindDialog } from './upload-kind-dialog';
 
 function render(skip = false) {

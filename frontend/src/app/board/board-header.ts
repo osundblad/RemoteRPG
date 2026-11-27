@@ -14,7 +14,7 @@ import { ConnectionState } from '../core/board-socket.service';
 import { Participant, TokenSnap } from '../core/models';
 import { CopyButton } from '../ui/copy-button';
 import { Icon } from '../ui/icon';
-import { ToolDisplay } from './board-toolbar';
+import { ToolDisplay } from './tool-buttons';
 import { solidColor } from './color-box';
 import { ConfirmDialog } from './confirm-dialog';
 import { inviteLink } from './invite-link';

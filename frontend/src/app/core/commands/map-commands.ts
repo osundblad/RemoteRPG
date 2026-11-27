@@ -1,6 +1,6 @@
 import { inject, Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { ApiService } from '../api.service';
+import { CampaignApiService } from '../campaign-api.service';
 import { withMapOrder } from '../board-state';
 import {
   BoardGrowth,
@@ -20,7 +20,7 @@ import { CampaignImages } from './campaign-images';
 @Injectable({ providedIn: 'root' })
 export class MapCommands {
   private readonly store = inject(BoardStore);
-  private readonly api = inject(ApiService);
+  private readonly campaignApi = inject(CampaignApiService);
   private readonly campaignImages = inject(CampaignImages);
 
   addMap(name = ''): void {
@@ -103,7 +103,7 @@ export class MapCommands {
     const mapId = this.store.requireMapId();
     const { width, height } = await imageSize(file);
     const imageId = await this.campaignImages.uploadImage(file, 'BACKGROUND');
-    await firstValueFrom(this.api.setMapImage(sessionId, mapId, imageId, width, height));
+    await firstValueFrom(this.campaignApi.setMapImage(sessionId, mapId, imageId, width, height));
   }
 
   /** Reuses an already stored background image as the shown map's background (no re-upload). */
@@ -111,7 +111,7 @@ export class MapCommands {
     const sessionId = this.store.requireSessionId();
     const mapId = this.store.requireMapId();
     const { width, height } = await imageSizeFromUrl(this.store.imageUrl(imageId));
-    await firstValueFrom(this.api.setMapImage(sessionId, mapId, imageId, width, height));
+    await firstValueFrom(this.campaignApi.setMapImage(sessionId, mapId, imageId, width, height));
   }
 
   /** Makes a map what a Universal VTT file (dd2vtt, or a zip with one) holds, and says how much there was. */
@@ -120,29 +120,35 @@ export class MapCommands {
     file: File,
     options: VttImportOptions & { undoId?: string },
   ): Promise<VttImported> {
-    return firstValueFrom(this.api.importVtt(this.store.requireSessionId(), mapId, file, options));
+    return firstValueFrom(
+      this.campaignApi.importVtt(this.store.requireSessionId(), mapId, file, options),
+    );
   }
 
   /** A map as a file of our own. */
   exportMap(mapId: string, npcs: boolean, pcs: boolean): Promise<Blob> {
-    return firstValueFrom(this.api.exportMap(this.store.requireSessionId(), mapId, npcs, pcs));
+    return firstValueFrom(
+      this.campaignApi.exportMap(this.store.requireSessionId(), mapId, npcs, pcs),
+    );
   }
 
   /** A map for a Universal VTT file, but for its picture. */
   exportVtt(mapId: string, hidden: boolean): Promise<VttDocument> {
-    return firstValueFrom(this.api.exportVtt(this.store.requireSessionId(), mapId, hidden));
+    return firstValueFrom(this.campaignApi.exportVtt(this.store.requireSessionId(), mapId, hidden));
   }
 
   /** Adds the map of a file of our own to the campaign, and shows it. */
   async importMap(file: File): Promise<void> {
-    const { mapId } = await firstValueFrom(this.api.importMap(this.store.requireSessionId(), file));
+    const { mapId } = await firstValueFrom(
+      this.campaignApi.importMap(this.store.requireSessionId(), file),
+    );
     this.store.openMap(mapId);
   }
 
   /** Removes the shown map's background picture; the board keeps its size. */
   async clearMapImage(): Promise<void> {
     await firstValueFrom(
-      this.api.clearMapImage(this.store.requireSessionId(), this.store.requireMapId()),
+      this.campaignApi.clearMapImage(this.store.requireSessionId(), this.store.requireMapId()),
     );
   }
 

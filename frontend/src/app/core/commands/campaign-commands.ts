@@ -1,6 +1,7 @@
 import { inject, Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { ApiService } from '../api.service';
+import { AuthApiService } from '../auth-api.service';
+import { CampaignApiService } from '../campaign-api.service';
 import { RejoinKeysService } from '../rejoin-keys.service';
 import {
   CampaignSkill,
@@ -26,7 +27,8 @@ import { BoardStore } from '../board.store';
 @Injectable({ providedIn: 'root' })
 export class CampaignCommands {
   private readonly store = inject(BoardStore);
-  private readonly api = inject(ApiService);
+  private readonly authApi = inject(AuthApiService);
+  private readonly campaignApi = inject(CampaignApiService);
   private readonly rejoinKeys = inject(RejoinKeysService);
 
   /**
@@ -39,14 +41,16 @@ export class CampaignCommands {
 
   /** GM: renames the campaign. Rejects with the server's error when the name is not accepted. */
   async renameCampaign(name: string): Promise<void> {
-    const saved = await firstValueFrom(this.api.renameSession(this.store.requireSessionId(), name));
+    const saved = await firstValueFrom(
+      this.campaignApi.renameSession(this.store.requireSessionId(), name),
+    );
     this.store.campaignRenamed(saved.name);
   }
 
   /** GM: saves the campaign's list of states. Rejects with the server's error when the list is not accepted. */
   async saveCampaignStates(states: CampaignState[]): Promise<void> {
     const saved = await firstValueFrom(
-      this.api.saveCampaignStates(this.store.requireSessionId(), states),
+      this.campaignApi.saveCampaignStates(this.store.requireSessionId(), states),
     );
     this.store.updateBoard((board) => ({ ...board, states: saved }));
   }
@@ -54,14 +58,14 @@ export class CampaignCommands {
   /** GM: saves how the campaign counts hit points. Rejects with the server's error when they are not accepted. */
   async saveHitPoints(hitPoints: HitPoints): Promise<void> {
     const saved = await firstValueFrom(
-      this.api.saveHitPoints(this.store.requireSessionId(), hitPoints),
+      this.campaignApi.saveHitPoints(this.store.requireSessionId(), hitPoints),
     );
     this.store.updateBoard((board) => ({ ...board, hitPoints: saved }));
   }
 
   /** GM: the campaign's stats with how many sheets have a value for each. */
   loadCampaignStats(): Promise<{ stats: CampaignStat[]; sheetCounts: Record<string, number> }> {
-    return firstValueFrom(this.api.campaignStats(this.store.requireSessionId()));
+    return firstValueFrom(this.campaignApi.campaignStats(this.store.requireSessionId()));
   }
 
   /**
@@ -76,7 +80,7 @@ export class CampaignCommands {
     fields?: SheetField[],
   ): Promise<void> {
     const saved = await firstValueFrom(
-      this.api.saveCampaignStats(
+      this.campaignApi.saveCampaignStats(
         this.store.requireSessionId(),
         stats,
         statModifierStyle,
@@ -101,7 +105,7 @@ export class CampaignCommands {
    */
   async saveCampaignSkills(skills: CampaignSkill[], trackExperience?: boolean): Promise<void> {
     const saved = await firstValueFrom(
-      this.api.saveCampaignSkills(this.store.requireSessionId(), skills, trackExperience),
+      this.campaignApi.saveCampaignSkills(this.store.requireSessionId(), skills, trackExperience),
     );
     this.store.updateBoard((board) => ({
       ...board,
@@ -116,7 +120,7 @@ export class CampaignCommands {
    */
   async saveSheetLayouts(layouts: SheetLayouts): Promise<void> {
     const saved = await firstValueFrom(
-      this.api.saveSheetLayouts(this.store.requireSessionId(), layouts),
+      this.campaignApi.saveSheetLayouts(this.store.requireSessionId(), layouts),
     );
     this.store.updateBoard((board) => ({
       ...board,
@@ -127,13 +131,13 @@ export class CampaignCommands {
 
   /** GM: the layouts of the GM's other campaigns (none without an account), to copy one into this campaign. */
   otherSheetLayouts(): Promise<SheetLayoutSource[]> {
-    return firstValueFrom(this.api.otherSheetLayouts(this.store.requireSessionId()));
+    return firstValueFrom(this.campaignApi.otherSheetLayouts(this.store.requireSessionId()));
   }
 
   /** GM: saves the campaign's library of gear. Rejects with the server's error when it is not accepted. */
   async saveCampaignGear(gear: Gear[]): Promise<void> {
     const saved = await firstValueFrom(
-      this.api.saveCampaignGear(this.store.requireSessionId(), gear),
+      this.campaignApi.saveCampaignGear(this.store.requireSessionId(), gear),
     );
     this.store.updateBoard((board) => ({ ...board, gear: saved }));
   }
@@ -152,7 +156,7 @@ export class CampaignCommands {
   async addMember(email: string): Promise<void> {
     const me = this.store.me();
     if (me) {
-      await firstValueFrom(this.api.addMember(me.sessionId, email));
+      await firstValueFrom(this.campaignApi.addMember(me.sessionId, email));
     }
   }
 
@@ -162,7 +166,7 @@ export class CampaignCommands {
     if (!me) {
       return;
     }
-    const { joinCode } = await firstValueFrom(this.api.newJoinCode(me.sessionId));
+    const { joinCode } = await firstValueFrom(this.campaignApi.newJoinCode(me.sessionId));
     this.store.me.update((m) => (m ? { ...m, joinCode } : m));
     this.store.updateBoard((b) => ({ ...b, joinCode }));
   }
@@ -180,7 +184,7 @@ export class CampaignCommands {
   async rejoinLink(participant: Participant): Promise<string> {
     const sessionId = this.store.requireSessionId();
     const { rejoinKey, joinCode } = await firstValueFrom(
-      this.api.rejoinKey(sessionId, participant.id),
+      this.authApi.rejoinKey(sessionId, participant.id),
     );
     const me = this.store.me();
     if (participant.id === me?.participantId) {

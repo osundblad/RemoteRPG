@@ -1,0 +1,272 @@
+import { HttpClient } from '@angular/common/http';
+import { inject, Injectable } from '@angular/core';
+import { map, Observable } from 'rxjs';
+import {
+  BoardSnapshot,
+  CampaignSkill,
+  CampaignStat,
+  CampaignState,
+  DerivedValue,
+  Gear,
+  HitPoints,
+  ImageInfo,
+  ImageType,
+  MapState,
+  SheetField,
+  SheetLayouts,
+  SheetLayoutSource,
+  StatModifierStyle,
+  VttDocument,
+  VttImported,
+  VttImportOptions,
+} from './models';
+import { tabQuery } from './api-urls';
+
+/**
+ * REST API of a campaign: its members and join code, its board and images, maps' pictures and files (Universal VTT,
+ * our own, a zip of objects), and the GM's settings (states, hit points, stats, skills, gear, sheet layouts).
+ */
+@Injectable({ providedIn: 'root' })
+export class CampaignApiService {
+  private readonly http = inject(HttpClient);
+
+  /** GM: adds a user who has signed in, by email, as a player. */
+  addMember(sessionId: string, email: string): Observable<void> {
+    return this.http.post<void>(`/api/sessions/${sessionId}/members`, { email });
+  }
+
+  /** GM: a new join code; the old one no longer lets anyone join. */
+  newJoinCode(sessionId: string): Observable<{ joinCode: string }> {
+    return this.http.post<{ joinCode: string }>(`/api/sessions/${sessionId}/join-code`, {});
+  }
+
+  /** The campaign's images of one type, for choosing an existing background for a map or a picture for a token. */
+  sessionImages(sessionId: string, type: ImageType): Observable<ImageInfo[]> {
+    return this.http.get<ImageInfo[]>(`/api/sessions/${sessionId}/images?type=${type}`);
+  }
+
+  /**
+   * GM only: a map as the players would get it with one more PC at (x, y), for the player view's preview PC.
+   * Nothing is saved.
+   */
+  previewMap(sessionId: string, mapId: string, x: number, y: number): Observable<MapState> {
+    return this.http.get<MapState>(`/api/sessions/${sessionId}/maps/${mapId}/preview`, {
+      params: { x: String(Math.round(x)), y: String(Math.round(y)) },
+    });
+  }
+
+  /**
+   * The board; with {@code asPlayers} the GM gets exactly what the players get, and the map {@code besides} as they
+   * would get it if it is hidden from them.
+   */
+  board(
+    sessionId: string,
+    asPlayers = false,
+    besides: string | null = null,
+  ): Observable<BoardSnapshot> {
+    return this.http.get<BoardSnapshot>(`/api/sessions/${sessionId}/board`, {
+      params: asPlayers ? { view: 'players', ...(besides ? { map: besides } : {}) } : {},
+    });
+  }
+
+  uploadImage(
+    sessionId: string,
+    file: File,
+    type: ImageType = 'TOKEN',
+  ): Observable<{ imageId: string }> {
+    const body = new FormData();
+    body.append('file', file);
+    return this.http.post<{ imageId: string }>(
+      `/api/sessions/${sessionId}/images?type=${type}`,
+      body,
+    );
+  }
+
+  /** GM: the campaign's picture of a floor texture of the app's own ({@code builtin}): the one it has, or else this. */
+  uploadFloorTexture(
+    sessionId: string,
+    file: File,
+    builtin: string,
+  ): Observable<{ imageId: string }> {
+    const body = new FormData();
+    body.append('file', file);
+    return this.http.post<{ imageId: string }>(
+      `/api/sessions/${sessionId}/images/floor-texture`,
+      body,
+      { params: { builtin } },
+    );
+  }
+
+  /** GM only: deletes one of the campaign's own floor textures; refused while a floor has it. */
+  deleteFloorTexture(sessionId: string, imageId: string): Observable<void> {
+    return this.http.delete<void>(`/api/sessions/${sessionId}/floor-textures/${imageId}`);
+  }
+
+  /**
+   * GM: imports an objects zip from the object generator page onto the map, the objects placed hidden around
+   * ({@code x}, {@code y}) in board pixels, or from there as their top left corner ({@code fromCorner}). Returns how
+   * many were added; they arrive over the board's connection.
+   */
+  importObjects(
+    sessionId: string,
+    mapId: string,
+    file: File,
+    x: number,
+    y: number,
+    fromCorner = false,
+  ): Observable<{ added: number }> {
+    const body = new FormData();
+    body.append('file', file);
+    return this.http.post<{ added: number }>(
+      `/api/sessions/${sessionId}/maps/${mapId}/objects/import`,
+      body,
+      {
+        params: {
+          x: String(Math.round(x)),
+          y: String(Math.round(y)),
+          ...(fromCorner ? { fromCorner: 'true' } : {}),
+        },
+      },
+    );
+  }
+
+  /**
+   * GM: makes the map what a Universal VTT file (dd2vtt, or a zip with one) holds: its picture, size, walls and doors.
+   * They arrive over the board's connection; the answer says how much there was.
+   */
+  importVtt(
+    sessionId: string,
+    mapId: string,
+    file: File,
+    options: VttImportOptions & { undoId?: string },
+  ): Observable<VttImported> {
+    const body = new FormData();
+    body.append('file', file);
+    return this.http.post<VttImported>(
+      `/api/sessions/${sessionId}/maps/${mapId}/vtt/import`,
+      body,
+      { params: { ...options } },
+    );
+  }
+
+  /** GM: the map as a file of our own, with the NPCs and PCs on it (without their sheets) as asked for. */
+  exportMap(sessionId: string, mapId: string, npcs: boolean, pcs: boolean): Observable<Blob> {
+    return this.http.get(`/api/sessions/${sessionId}/maps/${mapId}/export`, {
+      params: { npcs, pcs },
+      responseType: 'blob',
+    });
+  }
+
+  /** GM: the map for a Universal VTT file, with what belongs to hidden objects as asked for. */
+  exportVtt(sessionId: string, mapId: string, hidden: boolean): Observable<VttDocument> {
+    return this.http.get<VttDocument>(`/api/sessions/${sessionId}/maps/${mapId}/vtt/export`, {
+      params: { hidden },
+    });
+  }
+
+  /** GM: adds the map of a file of our own to the campaign, hidden from the players. */
+  importMap(sessionId: string, file: File): Observable<{ mapId: string }> {
+    const body = new FormData();
+    body.append('file', file);
+    return this.http.post<{ mapId: string }>(`/api/sessions/${sessionId}/maps/import`, body);
+  }
+
+  setMapImage(
+    sessionId: string,
+    mapId: string,
+    imageId: string,
+    width: number,
+    height: number,
+  ): Observable<void> {
+    return this.http.put<void>(`/api/sessions/${sessionId}/maps/${mapId}/image`, {
+      imageId,
+      width,
+      height,
+    });
+  }
+
+  clearMapImage(sessionId: string, mapId: string): Observable<void> {
+    return this.http.delete<void>(`/api/sessions/${sessionId}/maps/${mapId}/image`);
+  }
+
+  /** An image's bytes, or with {@code size} a small copy for lists (its shorter side about that many pixels). */
+  imageUrl(sessionId: string, imageId: string, size?: number): string {
+    return `/api/sessions/${sessionId}/images/${imageId}${tabQuery(size)}`;
+  }
+
+  /** GM: renames the campaign and returns the name as stored. */
+  renameSession(sessionId: string, name: string): Observable<{ name: string }> {
+    return this.http.put<{ name: string }>(`/api/sessions/${sessionId}/name`, { name });
+  }
+
+  /** GM: saves the campaign's whole list of PC/NPC states, in order, and returns it as stored. */
+  saveCampaignStates(sessionId: string, states: CampaignState[]): Observable<CampaignState[]> {
+    return this.http.put<CampaignState[]>(`/api/sessions/${sessionId}/states`, { states });
+  }
+
+  saveHitPoints(sessionId: string, hitPoints: HitPoints): Observable<HitPoints> {
+    return this.http.put<HitPoints>(`/api/sessions/${sessionId}/hit-points`, hitPoints);
+  }
+
+  /** GM: the campaign's stats, with how many sheets have a value for each, by stat id. */
+  campaignStats(
+    sessionId: string,
+  ): Observable<{ stats: CampaignStat[]; sheetCounts: Record<string, number> }> {
+    return this.http.get<{ stats: CampaignStat[]; sheetCounts: Record<string, number> }>(
+      `/api/sessions/${sessionId}/stats`,
+    );
+  }
+
+  /**
+   * GM: saves the campaign's whole list of stats, in order, and returns it as stored. {@code statModifierStyle}
+   * undefined leaves it as it is, {@code derivedValues} undefined them and the tables projects they roll on
+   * ({@code tablesProjectIds}, in order, saved with them), and {@code fields} undefined the attributes.
+   */
+  saveCampaignStats(
+    sessionId: string,
+    stats: CampaignStat[],
+    statModifierStyle?: StatModifierStyle,
+    derivedValues?: DerivedValue[],
+    tablesProjectIds?: string[],
+    fields?: SheetField[],
+  ): Observable<CampaignStat[]> {
+    return this.http.put<CampaignStat[]>(`/api/sessions/${sessionId}/stats`, {
+      stats,
+      statModifierStyle,
+      derivedValues,
+      tablesProjectIds,
+      fields,
+    });
+  }
+
+  /** {@code trackExperience} undefined leaves it as it is. */
+  saveCampaignSkills(
+    sessionId: string,
+    skills: CampaignSkill[],
+    trackExperience?: boolean,
+  ): Observable<CampaignSkill[]> {
+    return this.http.put<CampaignSkill[]>(`/api/sessions/${sessionId}/skills`, {
+      skills,
+      trackExperience,
+    });
+  }
+
+  /** GM: the layouts of the signed-in GM's other campaigns, to copy one from. */
+  otherSheetLayouts(sessionId: string): Observable<SheetLayoutSource[]> {
+    return this.http.get<SheetLayoutSource[]>(`/api/sessions/${sessionId}/sheet-layout/others`);
+  }
+
+  /** GM: saves how the campaign's sheets are laid out, the full sheet and the panel; answers with them as stored. */
+  saveSheetLayouts(sessionId: string, layouts: SheetLayouts): Observable<SheetLayouts> {
+    return this.http
+      .put<SheetLayouts>(`/api/sessions/${sessionId}/sheet-layout`, layouts)
+      .pipe(
+        map((saved) => ({ layout: saved.layout ?? null, panelLayout: saved.panelLayout ?? null })),
+      );
+  }
+
+  /** GM: saves the campaign's whole library of gear, in order, and returns it as stored. */
+  saveCampaignGear(sessionId: string, gear: Gear[]): Observable<Gear[]> {
+    return this.http.put<Gear[]>(`/api/sessions/${sessionId}/gear`, { gear });
+  }
+}

@@ -1,0 +1,126 @@
+import { computed, signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { vi } from 'vitest';
+import { MapState, NewToken, Token } from '../app/core/models';
+import { BoardCommands } from '../app/pages/board/board-commands';
+import { BoardMapFiles } from '../app/pages/board/board-map-files';
+import { BoardObjects } from '../app/pages/board/board-objects';
+import { BoardPlacing } from '../app/pages/board/board-placing';
+import { BoardSelection } from '../app/pages/board/board-selection';
+import { BoardTokens } from '../app/pages/board/board-tokens';
+import { BoardUndo } from '../app/pages/board/board-undo';
+import { BoardView } from '../app/pages/board/board-view';
+import { provideBoardStore } from './board-store';
+
+/**
+ * For the specs of the board page's commands (BoardCommands, BoardTokens, BoardObjects, BoardPlacing, BoardMapFiles):
+ * the real ones, on two maps of a store and view of stand-ins, with the undo's calls recorded.
+ */
+
+export const base: Token = {
+  id: 't',
+  type: 'NPC',
+  label: 'Orc',
+  description: null,
+  x: 0,
+  y: 0,
+  color: '#000000',
+  ownerParticipantId: null,
+  imageId: null,
+  visionRadius: 6,
+  revealed: true,
+  characterId: 't',
+  rotation: 0,
+  acted: false,
+  states: [],
+  wounds: [],
+};
+
+export function setupBoardCommands() {
+  // Two boards of 30 by 20 squares; Pip stands in the second square of the NPC area of the first.
+  const size = { originX: 0, originY: 0, worldWidth: 30 * 70, worldHeight: 20 * 70 };
+  const maps = signal([
+    {
+      id: 'm1',
+      ...size,
+      tokens: [{ ...base, id: 'pip', label: 'Pip', x: 105, y: 18 * 70 + 35 }],
+      objects: [],
+    },
+    { id: 'm2', ...size, tokens: [], objects: [] },
+  ] as unknown as MapState[]);
+  const shownMap = signal('m1');
+  let uploaded!: (imageId: string) => void;
+  const store = {
+    board: computed(() => ({ maps: maps(), settings: {} })),
+    activeMap: computed(() => maps().find((m) => m.id === shownMap()) ?? null),
+    activeMapId: computed(() => shownMap()),
+    viewAsPlayers: signal(false),
+    lastError: signal<string | null>(null),
+    uploadImage: vi.fn(() => new Promise<string>((resolve) => (uploaded = resolve))),
+    addToken: vi.fn(),
+    addObject: vi.fn(),
+    copyTokens: vi.fn(),
+    setPlacementAreas: vi.fn(),
+    importObjects: vi.fn(() => Promise.resolve(1)),
+    removeToken: vi.fn(),
+    updateToken: vi.fn(),
+    updateObject: vi.fn(),
+    eraseAlong: vi.fn(),
+    eraseWallParts: vi.fn(),
+  };
+  // The view shows the middle of the board, away from the placement areas along its edges.
+  const viewRect = signal({ x: 700, y: 350, width: 700, height: 700 });
+  const view = {
+    viewCenter: vi.fn(() => ({ x: 400, y: 300 })),
+    viewRect: vi.fn(() => viewRect()),
+    centerOn: vi.fn(),
+  };
+  const undo = {
+    deleted: vi.fn(),
+    moving: vi.fn(),
+    moved: vi.fn(),
+    eraseUndoId: vi.fn(() => 'u1'),
+  };
+  TestBed.configureTestingModule({
+    providers: [
+      BoardCommands,
+      BoardPlacing,
+      BoardObjects,
+      BoardTokens,
+      BoardMapFiles,
+      BoardSelection,
+      ...provideBoardStore(store),
+      { provide: BoardUndo, useValue: undo },
+      { provide: BoardView, useValue: view },
+    ],
+  });
+  const upload = async (imageId: string) => {
+    uploaded(imageId);
+    await new Promise((resolve) => setTimeout(resolve));
+  };
+  return {
+    commands: TestBed.inject(BoardCommands),
+    placing: TestBed.inject(BoardPlacing),
+    objects: TestBed.inject(BoardObjects),
+    tokens: TestBed.inject(BoardTokens),
+    mapFiles: TestBed.inject(BoardMapFiles),
+    selection: TestBed.inject(BoardSelection),
+    store,
+    undo,
+    view,
+    viewRect,
+    maps,
+    shownMap,
+    upload,
+  };
+}
+
+export const newNpc: NewToken = {
+  type: 'NPC',
+  label: 'Orc [1-2]',
+  description: null,
+  color: '#00ff00',
+  ownerParticipantId: null,
+  image: new File(['x'], 'orc.png'),
+  imageId: null,
+};

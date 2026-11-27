@@ -11,10 +11,10 @@ import {
   GeneratorProject,
   GeneratorTable,
   GeneratorUploadResult,
-  SampleSet,
   RandomTable,
+  SampleSet,
   TableVariable,
-} from '../core/generator';
+} from '../core/generator-models';
 import { GeneratorApiService } from '../core/generator-api.service';
 import { MapState } from '../core/models';
 import { GeneratorProjectHeader } from './generator-project-header';

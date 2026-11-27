@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { Participant } from '../core/models';
 import { provideBoardActions } from '../../testing/board-actions';
 import { BoardHeader } from './board-header';
-import { toolDisplay } from './board-toolbar';
+import { toolDisplay } from './tool-buttons';
 import { Icon } from '../ui/icon';
 
 const people: Participant[] = [

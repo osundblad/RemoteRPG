@@ -3,7 +3,8 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { delay, Observable, of, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ApiService } from './api.service';
+import { provideApi } from '../../testing/api';
+
 import { BoardSocketService, ConnectionState, SocketHandlers } from './board-socket.service';
 import { BoardStore } from './board.store';
 import { CampaignCommands } from './commands/campaign-commands';
@@ -79,10 +80,7 @@ function setup(board: () => Observable<BoardSnapshot>, me: SessionInfo = gm) {
   };
   const api = { board: vi.fn(board) };
   TestBed.configureTestingModule({
-    providers: [
-      { provide: BoardSocketService, useValue: socket },
-      { provide: ApiService, useValue: api },
-    ],
+    providers: [{ provide: BoardSocketService, useValue: socket }, ...provideApi(api)],
   });
   const store = TestBed.inject(BoardStore);
   store.enter(me);

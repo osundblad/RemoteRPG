@@ -15,7 +15,7 @@ import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { ConfirmDialog } from '../board/confirm-dialog';
 import { apiError } from '../core/api-error';
-import { ApiService } from '../core/api.service';
+import { AdminApiService } from '../core/admin-api.service';
 import { AuthService } from '../core/auth.service';
 import { BoardStore } from '../core/board.store';
 import { AdminSession } from '../core/models';
@@ -323,7 +323,7 @@ import { BOXED_TABLE_STYLES } from './page-styles';
   ],
 })
 export class AdminPage implements OnInit {
-  private readonly api = inject(ApiService);
+  private readonly adminApi = inject(AdminApiService);
   private readonly auth = inject(AuthService);
   private readonly store = inject(BoardStore);
   protected readonly importer = inject(CampaignImport);
@@ -366,7 +366,7 @@ export class AdminPage implements OnInit {
     // refuses what the caller may not do.
     void this.auth.load();
     try {
-      this.sessions.set(await firstValueFrom(this.api.adminSessions()));
+      this.sessions.set(await firstValueFrom(this.adminApi.adminSessions()));
     } catch (e) {
       this.error.set(errorText(e, 'Could not load game sessions.'));
     } finally {
@@ -383,7 +383,7 @@ export class AdminPage implements OnInit {
     this.savingOwner.set(true);
     this.ownerError.set(null);
     try {
-      await firstValueFrom(this.api.setCampaignOwner(session.id, owner));
+      await firstValueFrom(this.adminApi.setCampaignOwner(session.id, owner));
       this.sessions.update((all) =>
         all.map((s) => (s.id === session.id ? { ...s, ownerEmail: owner } : s)),
       );
@@ -443,7 +443,7 @@ export class AdminPage implements OnInit {
   }
 
   protected exportUrl(sessionId: string): string {
-    return this.api.exportSessionUrl(sessionId);
+    return this.adminApi.exportSessionUrl(sessionId);
   }
 
   protected async importFile(files: File[]): Promise<void> {
@@ -457,7 +457,7 @@ export class AdminPage implements OnInit {
     }
     // The import is done; a list that fails to load must not say it failed (importing again would make two).
     try {
-      this.sessions.set(await firstValueFrom(this.api.adminSessions()));
+      this.sessions.set(await firstValueFrom(this.adminApi.adminSessions()));
     } catch {
       this.error.set(
         'The campaign was imported, but the list could not be reloaded; reload the page.',
@@ -474,7 +474,7 @@ export class AdminPage implements OnInit {
     this.error.set(null);
     try {
       // Logged in as the campaign's game master by the server; nothing about them changes.
-      this.store.enter(await firstValueFrom(this.api.adminEnter(session.id)));
+      this.store.enter(await firstValueFrom(this.adminApi.adminEnter(session.id)));
       await this.router.navigate(['/board']);
     } catch (e) {
       this.error.set(errorText(e, `Could not switch to ${session.name}.`));
@@ -491,7 +491,7 @@ export class AdminPage implements OnInit {
     this.deleting.set(true);
     this.error.set(null);
     try {
-      await firstValueFrom(this.api.deleteAdminSession(session.id));
+      await firstValueFrom(this.adminApi.deleteAdminSession(session.id));
       this.sessionToDelete.set(null);
       if (session.id === this.store.me()?.sessionId) {
         await this.store.leave();

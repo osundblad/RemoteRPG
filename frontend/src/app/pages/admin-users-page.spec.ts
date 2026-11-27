@@ -3,7 +3,8 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { provideRouter } from '@angular/router';
 import { Observable, of, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ApiService } from '../core/api.service';
+import { provideApi } from '../../testing/api';
+
 import { AdminUser, AuthStatus, ServerRole } from '../core/models';
 import { AdminUsersPage } from './admin-users-page';
 
@@ -50,24 +51,21 @@ async function render(
   );
   TestBed.configureTestingModule({
     providers: [
-      {
-        provide: ApiService,
-        useValue: {
-          authStatus: () => (status instanceof Error ? throwError(() => status) : of(status)),
-          adminUsers:
-            adminUsers ?? (() => (list instanceof Error ? throwError(() => list) : of(list))),
-          updateUser,
-          backupStatus: () =>
-            of({
-              destination: 'GOOGLE_DRIVE',
-              running: true,
-              googleDriveAvailable: true,
-              requested: false,
-              seenAt: null,
-              last: null,
-            }),
-        },
-      },
+      ...provideApi({
+        authStatus: () => (status instanceof Error ? throwError(() => status) : of(status)),
+        adminUsers:
+          adminUsers ?? (() => (list instanceof Error ? throwError(() => list) : of(list))),
+        updateUser,
+        backupStatus: () =>
+          of({
+            destination: 'GOOGLE_DRIVE',
+            running: true,
+            googleDriveAvailable: true,
+            requested: false,
+            seenAt: null,
+            last: null,
+          }),
+      }),
       provideRouter([]),
     ],
   });

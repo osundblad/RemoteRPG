@@ -3,7 +3,7 @@ import { Component, signal, viewChild } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Observable, of, Subject, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { TableVariable } from '../core/generator';
+import { TableVariable } from '../core/generator-models';
 import { GeneratorApiService } from '../core/generator-api.service';
 import { TableVariablesField } from './table-variables-field';
 

@@ -9,7 +9,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { GeneratorProject } from '../core/generator';
+import { GeneratorProject } from '../core/generator-models';
 import { errorText } from '../core/api-error';
 import { GeneratorApiService } from '../core/generator-api.service';
 import { Icon } from '../ui/icon';

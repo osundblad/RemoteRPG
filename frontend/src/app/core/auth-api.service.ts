@@ -1,0 +1,122 @@
+import { HttpClient } from '@angular/common/http';
+import { inject, Injectable } from '@angular/core';
+import { Observable } from 'rxjs';
+import { AuthStatus, SessionInfo } from './models';
+
+/** Where the browser is sent to start the Google sign-in (a server redirect, not an XHR). */
+export const GOOGLE_LOGIN_URL = '/oauth2/authorization/google';
+export const DISCORD_LOGIN_URL = '/oauth2/authorization/discord';
+
+/**
+ * Telegram's login page for the server's bot. Telegram sends the user back to {@code telegram-login.html} with the
+ * signed result in the URL fragment, and that page posts it to the server, with the nonce from
+ * {@link AuthApiService#startTelegramSignIn}.
+ */
+export function telegramLoginUrl(botId: string, origin = location.origin): string {
+  const params = new URLSearchParams({
+    bot_id: botId,
+    origin,
+    request_access: 'write',
+    return_to: `${origin}/telegram-login.html`,
+  });
+  return `https://oauth.telegram.org/auth?${params}`;
+}
+
+/**
+ * REST API of signing in and of the campaign logins of this browser: the account's sign-ins and sign-out, starting,
+ * joining and rejoining campaigns, and switching between the campaigns this browser is logged in to.
+ */
+@Injectable({ providedIn: 'root' })
+export class AuthApiService {
+  private readonly http = inject(HttpClient);
+
+  /** Whether hosting needs a Google sign-in and whether the caller may host. */
+  authStatus(): Observable<AuthStatus> {
+    return this.http.get<AuthStatus>('/api/auth/status');
+  }
+
+  /**
+   * Starts a sign-in with Telegram on this browser: the nonce the return page must post with Telegram's result, so
+   * that only a sign-in started here counts.
+   */
+  startTelegramSignIn(): Observable<{ nonce: string }> {
+    return this.http.post<{ nonce: string }>('/api/auth/telegram/start', null);
+  }
+
+  /** Makes the next sign-in on this browser another way to sign in to the account signed in now. */
+  addNextSignIn(): Observable<void> {
+    return this.http.post<void>('/api/auth/link', null);
+  }
+
+  /** Signs this browser out of the account and every campaign it is logged in to. */
+  signOut(): Observable<void> {
+    return this.http.post<void>('/api/auth/sign-out', null);
+  }
+
+  /** Changes the signed-in user's own display name; trimmed and checked by the server. */
+  setDisplayName(displayName: string): Observable<{ displayName: string }> {
+    return this.http.put<{ displayName: string }>('/api/me/display-name', { displayName });
+  }
+
+  /** A guest gives their name; a signed-in user's display name is used ({@code displayName} null). */
+  createSession(sessionName: string, displayName: string | null): Observable<SessionInfo> {
+    return this.http.post<SessionInfo>('/api/sessions', { sessionName, displayName });
+  }
+
+  /**
+   * The name of the campaign a join code is for, shown on the page an invite link opens. Open to anybody; a wrong code
+   * (404) counts against guessing as when joining.
+   */
+  invite(joinCode: string): Observable<{ sessionName: string }> {
+    return this.http.get<{ sessionName: string }>(
+      `/api/sessions/invite/${encodeURIComponent(joinCode)}`,
+    );
+  }
+
+  /** With a {@code rejoinKey} the caller becomes the participant it belongs to, if the key is valid. */
+  joinSession(
+    joinCode: string,
+    displayName: string | null,
+    rejoinKey: string | null = null,
+  ): Observable<SessionInfo> {
+    return this.http.post<SessionInfo>('/api/sessions/join', { joinCode, displayName, rejoinKey });
+  }
+
+  /**
+   * The secret that lets a participant come back as themselves, with the join code so a full link can be built. A
+   * participant may ask for their own; the game master may ask for a guest's (someone with an account signs in).
+   */
+  rejoinKey(
+    sessionId: string,
+    participantId: string,
+  ): Observable<{ rejoinKey: string; joinCode: string }> {
+    return this.http.get<{ rejoinKey: string; joinCode: string }>(
+      `/api/sessions/${sessionId}/participants/${participantId}/rejoin-key`,
+    );
+  }
+
+  me(): Observable<SessionInfo> {
+    return this.http.get<SessionInfo>('/api/me');
+  }
+
+  /**
+   * Every campaign this browser is logged in to, the latest first, then the other campaigns of the user signed in
+   * with Google.
+   */
+  logins(): Observable<SessionInfo[]> {
+    return this.http.get<SessionInfo[]>('/api/me/logins');
+  }
+
+  /** Logs this browser in as one of {@link logins}, e.g. a campaign the signed-in user joined on another device. */
+  enterLogin(participantId: string, asPlayer = false): Observable<SessionInfo> {
+    return this.http.post<SessionInfo>(
+      `/api/me/logins/${encodeURIComponent(participantId)}`,
+      {},
+      { params: { asPlayer } },
+    );
+  }
+
+  logout(): Observable<void> {
+    return this.http.post<void>('/api/logout', null);
+  }
+}

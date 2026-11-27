@@ -1,6 +1,6 @@
 import { inject, Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { ApiService } from '../api.service';
+import { CampaignApiService } from '../campaign-api.service';
 import { withMap, withObjectOrder, withObjectPlacement } from '../board-state';
 import { AddObjectCommand, MapObject, UpdateObjectCommand } from '../models';
 import { BoardStore } from '../board.store';
@@ -12,7 +12,7 @@ import { BoardStore } from '../board.store';
 @Injectable({ providedIn: 'root' })
 export class ObjectCommands {
   private readonly store = inject(BoardStore);
-  private readonly api = inject(ApiService);
+  private readonly campaignApi = inject(CampaignApiService);
 
   /** GM only: places a picture on the shown map, or on the map given (e.g. the one shown when it began to upload). */
   addObject(command: AddObjectCommand, mapId = this.store.activeMap()?.id): void {
@@ -102,7 +102,8 @@ export class ObjectCommands {
     mapId = this.store.requireMapId(),
   ): Promise<number> {
     const sessionId = this.store.requireSessionId();
-    return (await firstValueFrom(this.api.importObjects(sessionId, mapId, file, x, y, fromCorner)))
-      .added;
+    return (
+      await firstValueFrom(this.campaignApi.importObjects(sessionId, mapId, file, x, y, fromCorner))
+    ).added;
   }
 }

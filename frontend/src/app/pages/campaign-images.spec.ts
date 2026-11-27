@@ -2,7 +2,8 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { Observable, of, Subject, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
-import { ApiService } from '../core/api.service';
+import { provideApi } from '../../testing/api';
+
 import { ImageImportResult, ImageInfo } from '../core/models';
 import { chooseFile } from '../../testing/dom-helpers';
 import { byFolder, CampaignImages } from './campaign-images';
@@ -28,14 +29,11 @@ async function render(sessionId = 'session-2') {
   );
   TestBed.configureTestingModule({
     providers: [
-      {
-        provide: ApiService,
-        useValue: {
-          adminSessionImages,
-          importImages,
-          adminImageUrl: (sessionId: string, imageId: string) => `/img/${sessionId}/${imageId}`,
-        },
-      },
+      ...provideApi({
+        adminSessionImages,
+        importImages,
+        adminImageUrl: (sessionId: string, imageId: string) => `/img/${sessionId}/${imageId}`,
+      }),
     ],
   });
   const fixture = TestBed.createComponent(CampaignImages);

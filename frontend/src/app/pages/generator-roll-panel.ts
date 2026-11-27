@@ -16,15 +16,17 @@ import { MadeOnMap } from '../board/made-on-map';
 import {
   attributeLines,
   displayTableName,
-  FilledForm,
   filledFileName,
+  isFormName,
+  MAX_ROLLS,
+} from '../core/generator';
+import { splitList } from '../core/generator-text';
+import {
+  FilledForm,
   GeneratorFormSummary,
   GeneratorRollResult,
   GeneratorTableSummary,
-  isFormName,
-  MAX_ROLLS,
-  splitList,
-} from '../core/generator';
+} from '../core/generator-models';
 import { errorText } from '../core/api-error';
 import { GeneratorApiService } from '../core/generator-api.service';
 import { readString, write } from '../core/storage';

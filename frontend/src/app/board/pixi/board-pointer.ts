@@ -1,0 +1,759 @@
+import { Application, Container, FederatedPointerEvent, Point } from 'pixi.js';
+import { AreaGrip } from '../area-drag';
+import { PlacementKind } from '../placement-areas';
+import { BoardCallbacks } from './board-api';
+import { BoardContext, Viewer } from './board-context';
+import { BoxSelect } from './box-select';
+import { Eraser } from './eraser';
+import { FloorEditor } from './floor-editor';
+import { FloorTool } from './floor-tool';
+import { doorAt } from './hit-tests';
+import { NoteLayer } from './note-layer';
+import { ObjectLayer } from './object-layer';
+import { HeldPress, PING_HOLD_SLOP_PX, PingHold, Press } from './ping-hold';
+import { AreaLayer } from './area-layer';
+import { circleOf, WALL_SNAP } from './segment-points';
+import { SegmentTool } from './segment-tool';
+import { StrokeLayer } from './stroke-layer';
+import { TokenLayer } from './token-layer';
+import {
+  isChainTool,
+  isDoorTool,
+  isEraser,
+  isFloorTool,
+  isLineTool,
+  isWallTool,
+  Tool,
+  wallKindOfTool,
+} from './tools';
+import { Turnable, Turning } from './turning';
+import { Viewport } from './viewport';
+
+/** What the pointer is doing; 'pinch' lasts from a second finger touching until every finger has left the screen. */
+export type Mode =
+  | 'none'
+  | 'pan'
+  | 'draw'
+  | 'erase'
+  | 'drag'
+  | 'noteDrag'
+  | 'notePress'
+  | 'objectDrag'
+  | 'turn'
+  | 'areaDrag'
+  | 'floorRect'
+  | 'floorDrag'
+  | 'box'
+  | 'pinch';
+
+/** The pieces of the board the pointer works: its layers and tools, and what draws the pictures over the tokens. */
+export interface PointerParts {
+  strokes: StrokeLayer;
+  floorTool: FloorTool;
+  floorEditor: FloorEditor;
+  segments: SegmentTool;
+  eraser: Eraser;
+  pingHold: PingHold;
+  tokens: TokenLayer;
+  objects: ObjectLayer;
+  notes: NoteLayer;
+  areas: AreaLayer;
+  turning: Turning;
+  boxSelect: BoxSelect;
+  /** The pictures over the tokens follow their objects (see PixiBoard). */
+  updateOverhead: () => void;
+}
+
+/**
+ * The board's pointer, fingers and wheel: what a press does with the tool in hand (pan, draw, erase, place a wall or
+ * note, drag or turn a token, object or note, draw the GM's box), which it routes to the layer or tool through its
+ * {@link Mode}, and the cursor that says so. A second finger pinches instead. Made by PixiBoard, which tells it when
+ * the tool or the map changes.
+ */
+export class BoardPointer {
+  /** The GM's right press on an object: a menu for it if released before it moves, else just a pan. */
+  private objectMenuPress: { id: string; start: Point } | null = null;
+  /** The GM's left press on a locked object: selects it if released before it moves, else just a pan. */
+  private lockedPress: { id: string; start: Point } | null = null;
+  /** A press on an object that is one of several selected: a drag moves them all, a click selects just it. */
+  private groupPressId: string | null = null;
+  private mode: Mode = 'none';
+  /** Where the pointer last was (screen coordinates) while dragging or turning, to re-apply when Alt changes. */
+  private dragPointer: Point | null = null;
+  private destroyed = false;
+  private readonly view: Viewport;
+  private readonly viewer: Viewer;
+  private readonly callbacks: BoardCallbacks;
+  private readonly app: Application;
+  private readonly strokes: StrokeLayer;
+  private readonly floorTool: FloorTool;
+  private readonly floorEditor: FloorEditor;
+  private readonly segments: SegmentTool;
+  private readonly eraser: Eraser;
+  private readonly pingHold: PingHold;
+  private readonly tokens: TokenLayer;
+  private readonly objects: ObjectLayer;
+  private readonly notes: NoteLayer;
+  private readonly areas: AreaLayer;
+  private readonly turning: Turning;
+  private readonly boxSelect: BoxSelect;
+
+  constructor(
+    private readonly board: BoardContext,
+    private readonly host: HTMLElement,
+    private readonly parts: PointerParts,
+  ) {
+    ({ view: this.view, viewer: this.viewer, callbacks: this.callbacks, app: this.app } = board);
+    ({
+      strokes: this.strokes,
+      floorTool: this.floorTool,
+      floorEditor: this.floorEditor,
+      segments: this.segments,
+      eraser: this.eraser,
+      pingHold: this.pingHold,
+      tokens: this.tokens,
+      objects: this.objects,
+      notes: this.notes,
+      areas: this.areas,
+      turning: this.turning,
+      boxSelect: this.boxSelect,
+    } = parts);
+  }
+
+  /** Listens to the stage, the rotate handle and the host's fingers and wheel. */
+  listen(): void {
+    const stage = this.app.stage;
+    this.turning.handle.on('pointerdown', this.onRotateHandlePointerDown);
+    stage.eventMode = 'static';
+    stage.hitArea = this.app.screen;
+    stage.on('pointerdown', this.onPointerDown);
+    stage.on('globalpointermove', this.onPointerMove);
+    stage.on('pointerup', this.onPointerUp);
+    stage.on('pointerupoutside', this.onPointerUp);
+    this.host.addEventListener('wheel', this.onWheel, { passive: false });
+    // Fingers are followed before Pixi sees them, so a second one pinches instead of starting a drag of its own.
+    this.host.addEventListener('pointerdown', this.onTouchDown, { capture: true });
+    this.host.addEventListener('pointermove', this.onTouchMove, { capture: true });
+    this.host.addEventListener('pointerup', this.onTouchUp, { capture: true });
+    this.host.addEventListener('pointercancel', this.onTouchUp, { capture: true });
+    this.host.addEventListener('pointerleave', this.onPointerLeave);
+  }
+
+  /** Stops listening to the host (the stage goes with the app). */
+  destroy(): void {
+    this.destroyed = true;
+    this.host.removeEventListener('wheel', this.onWheel);
+    this.host.removeEventListener('pointerdown', this.onTouchDown, { capture: true });
+    this.host.removeEventListener('pointermove', this.onTouchMove, { capture: true });
+    this.host.removeEventListener('pointerup', this.onTouchUp, { capture: true });
+    this.host.removeEventListener('pointercancel', this.onTouchUp, { capture: true });
+    this.host.removeEventListener('pointerleave', this.onPointerLeave);
+  }
+
+  /** Whether a press is in progress (a stroke, drag, pan or erase), during which the tool must not change. */
+  busy(): boolean {
+    return this.mode !== 'none';
+  }
+
+  /** Another tool is in hand: an erase or floor press under way ends (the tools themselves are told by the board). */
+  toolChanged(): void {
+    if (this.mode === 'erase') {
+      this.eraser.finish();
+      this.mode = 'none';
+    }
+    if (this.mode === 'floorRect' || this.mode === 'floorDrag') {
+      this.mode = 'none';
+    }
+  }
+
+  /** The placement areas are no longer shown: a drag of one ends. */
+  areasHidden(): void {
+    if (this.mode === 'areaDrag') {
+      this.mode = 'none';
+    }
+  }
+
+  /** No map is shown: a right press on an object no longer opens its menu. */
+  dropMenuPress(): void {
+    this.objectMenuPress = null;
+  }
+
+  /** Another map is shown: whatever a press was doing is forgotten (the layers drop their own part). */
+  reset(): void {
+    this.objectMenuPress = null;
+    this.mode = 'none';
+    this.lockedPress = null;
+    this.groupPressId = null;
+    this.boxSelect.cancel();
+  }
+
+  /**
+   * A finger touched the board. The second one starts a pinch: what the first one began is settled first (a token
+   * dragged stays where it got to; a line being drawn is dropped), and the second never reaches Pixi, so it cannot
+   * start a drag of its own.
+   */
+  private readonly onTouchDown = (e: PointerEvent): void => {
+    if (e.pointerType !== 'touch') {
+      return;
+    }
+    const touches = this.view.touches;
+    touches.set(e.pointerId, this.view.canvasPoint(e));
+    if (touches.size < 2) {
+      return;
+    }
+    e.stopPropagation();
+    if (this.mode !== 'pinch') {
+      if (this.mode === 'draw') {
+        this.strokes.cancel();
+        this.mode = 'none';
+      } else if (this.mode === 'floorRect') {
+        this.floorTool.cancel();
+        this.mode = 'none';
+      }
+      this.pingHold.cancel();
+      this.eraser.dropClick();
+      this.onPointerUp();
+      this.mode = 'pinch';
+      this.requestRender();
+    }
+    this.view.startPinch();
+  };
+
+  private readonly onTouchMove = (e: PointerEvent): void => {
+    const touches = this.view.touches;
+    if (e.pointerType !== 'touch' || !touches.has(e.pointerId)) {
+      return;
+    }
+    touches.set(e.pointerId, this.view.canvasPoint(e));
+    if (this.mode === 'pinch') {
+      this.view.followPinch();
+    }
+  };
+
+  /** A finger left the board: the pinch waits for two again, and is over once none are left. */
+  private readonly onTouchUp = (e: PointerEvent): void => {
+    if (e.pointerType !== 'touch') {
+      return;
+    }
+    const touches = this.view.touches;
+    touches.delete(e.pointerId);
+    if (this.mode !== 'pinch') {
+      return;
+    }
+    if (touches.size >= 2) {
+      this.view.startPinch();
+    } else {
+      this.view.endPinch();
+    }
+    if (touches.size === 0) {
+      this.mode = 'none';
+      this.updateCursor();
+    }
+  };
+
+  private readonly onWheel = (e: WheelEvent): void => {
+    e.preventDefault();
+    this.view.wheel(e);
+    this.eraser.draw();
+  };
+
+  private readonly onPointerDown = (e: FederatedPointerEvent): void => {
+    if (this.mode === 'pinch') {
+      return;
+    }
+    const panButton = e.button === 1 || e.button === 2;
+    if (this.pingHold.altPress(e, (press) => this.grabBoard(press))) {
+      return;
+    }
+    if (this.clickDoor(e)) {
+      return;
+    }
+    const { tool, canDraw, isGm } = this.viewer;
+    if (tool === 'select' && e.button === 0) {
+      this.pingHold.start(e);
+      this.grabBoard(e);
+    } else if (panButton) {
+      this.startPan(e);
+    } else if (e.button === 0 && tool === 'pen' && canDraw) {
+      this.mode = 'draw';
+      this.strokes.start(this.view.toBoard(e.global));
+    } else if (e.button === 0 && isLineTool(tool) && canDraw) {
+      const minLength = tool === 'grid-line' ? WALL_SNAP / 2 : 4 / this.view.scale;
+      this.segments.place(e, minLength, true, (from, to) => this.strokes.line(from, to));
+    } else if (e.button === 0 && tool === 'wall' && isGm) {
+      this.segments.place(e, WALL_SNAP / 2, true, (from, to) =>
+        this.callbacks.addWall('WALL', from.x, from.y, to.x, to.y),
+      );
+    } else if (e.button === 0 && isDoorTool(tool) && isGm) {
+      this.segments.place(e, WALL_SNAP / 2, false, (from, to) =>
+        this.callbacks.addWall(wallKindOfTool(tool), from.x, from.y, to.x, to.y),
+      );
+    } else if (e.button === 0 && tool === 'circle-wall' && isGm) {
+      this.segments.place(e, WALL_SNAP / 2, false, (centre, edge) =>
+        this.callbacks.addWalls('WALL', circleOf(centre, edge)),
+      );
+    } else if (e.button === 0 && isFloorTool(tool) && isGm) {
+      this.pressFloor(tool, e);
+    } else if (e.button === 0 && tool === 'note' && isGm) {
+      const p = this.view.toBoard(e.global);
+      this.callbacks.placeNote(
+        Math.round(this.view.clampX(p.x)),
+        Math.round(this.view.clampY(p.y)),
+      );
+    } else if (e.button === 0 && isEraser(tool)) {
+      this.viewer.shiftHeld = e.shiftKey;
+      if (this.eraser.active()) {
+        this.mode = 'erase';
+        this.eraser.pointerOnBoard = this.view.toBoard(e.global);
+        this.eraser.press(this.eraser.pointerOnBoard, e.altKey);
+      }
+    }
+    this.requestRender();
+  };
+
+  /** A left press with a floor tool. */
+  private pressFloor(tool: Tool, e: FederatedPointerEvent): void {
+    if (tool === 'floor') {
+      this.floorTool.click(e);
+    } else if (tool === 'floor-rect') {
+      this.mode = 'floorRect';
+      this.floorTool.startRectangle(e);
+    } else if (tool === 'floor-fill') {
+      this.floorTool.fillRoom(e);
+    } else if (this.floorEditor.press(e)) {
+      this.mode = 'floorDrag';
+    } else {
+      this.startPan(e);
+    }
+  }
+
+  /** A left press on the empty board with the select tool: pans, or draws the GM's box with Shift. */
+  private grabBoard(press: Press): void {
+    if (press.shiftKey && this.viewer.isGm) {
+      // A box, once it moves; held still, it is still a ping that pulls the views along.
+      this.boxSelect.start(press);
+      this.mode = 'box';
+      this.updateCursor();
+    } else {
+      this.callbacks.selectToken(null);
+      this.startPan(press);
+    }
+  }
+
+  private startPan(press: Press): void {
+    this.mode = 'pan';
+    this.view.startPan(press.global);
+    this.updateCursor();
+  }
+
+  private readonly onPointerMove = (e: FederatedPointerEvent): void => {
+    if (this.mode === 'pinch') {
+      return; // the fingers zoom and pan (onTouchMove)
+    }
+    // Tracked with every tool, so a held eraser key shows what it would erase before the pointer moves again.
+    this.eraser.pointerOnBoard = this.view.toBoard(e.global);
+    this.viewer.shiftHeld = e.shiftKey;
+    this.eraser.setAlt(e.altKey);
+    if (this.eraser.active() && this.mode !== 'erase') {
+      this.eraser.draw();
+    }
+    if (this.objectMenuPress && movedFrom(this.objectMenuPress.start, e.global)) {
+      this.objectMenuPress = null;
+    }
+    if (this.lockedPress && movedFrom(this.lockedPress.start, e.global)) {
+      this.lockedPress = null;
+    }
+    // A press that may still become a ping does not pan or drag until it has clearly moved.
+    if (this.pingHold.stillHeld(e)) {
+      return;
+    }
+    const { tool, canDraw, isGm } = this.viewer;
+    // While a wall chain is open the preview rubber-bands from the last point to the cursor, with no button held.
+    if (this.mode === 'none' && isChainTool(tool) && this.segments.chaining) {
+      this.segments.follow(e);
+      return;
+    }
+    // Before the first point of a line, wall or door, still show which end Ctrl would start it from.
+    if (this.mode === 'none' && ((isLineTool(tool) && canDraw) || (isWallTool(tool) && isGm))) {
+      this.segments.hover(e);
+      return;
+    }
+    if (this.mode === 'none' && isGm && (tool === 'floor' || tool === 'floor-rect')) {
+      this.floorTool.follow(e);
+      return;
+    }
+    if (this.mode === 'none' && isGm && tool === 'floor-edit') {
+      this.app.canvas.style.cursor =
+        this.floorEditor.cursorAt(this.eraser.pointerOnBoard) ?? 'grab';
+      return;
+    }
+    switch (this.mode) {
+      case 'pan':
+        this.view.panTo(e.global);
+        break;
+      case 'box':
+        this.boxSelect.grow(e.global);
+        break;
+      case 'draw':
+        this.strokes.extend(this.view.toBoard(e.global));
+        break;
+      case 'erase':
+        this.eraser.eraseAt(this.view.toBoard(e.global), e.altKey);
+        break;
+      case 'drag':
+      case 'objectDrag':
+      case 'turn':
+        this.dragOrTurn(e.global, e.altKey);
+        break;
+      case 'noteDrag':
+        this.notes.dragTo(e);
+        break;
+      case 'areaDrag':
+        this.areas.dragTo(e);
+        break;
+      case 'floorRect':
+        this.floorTool.follow(e);
+        break;
+      case 'floorDrag':
+        this.floorEditor.dragTo(e);
+        break;
+      default:
+        break;
+    }
+  };
+
+  private readonly onPointerUp = (): void => {
+    if (this.mode === 'pinch') {
+      return; // ends once every finger has left (onTouchUp)
+    }
+    if (this.pingHold.released()) {
+      this.lockedPress = null; // an Alt press on a locked object may ping, but does not select it
+    }
+    if (this.objectMenuPress) {
+      const { id, start } = this.objectMenuPress;
+      this.objectMenuPress = null;
+      if (this.objects.has(id)) {
+        this.callbacks.openObjectMenu(id, start.x, start.y);
+      }
+    }
+    const lockedClick = this.lockedPress;
+    this.lockedPress = null;
+    if (this.mode === 'box') {
+      this.boxSelect.end(!!lockedClick);
+    }
+    if (lockedClick && this.objects.has(lockedClick.id)) {
+      this.callbacks.selectObject(lockedClick.id);
+    }
+    if (this.mode === 'draw') {
+      this.strokes.finish();
+    } else if (this.mode === 'erase') {
+      this.eraser.finish();
+    } else if (this.mode === 'drag') {
+      this.tokens.endDrag();
+    } else if (this.mode === 'noteDrag') {
+      this.notes.endDrag();
+    } else if (this.mode === 'notePress') {
+      this.notes.endPress();
+    } else if (this.mode === 'objectDrag') {
+      const moved = this.objects.endDrag();
+      if (this.groupPressId && !moved && this.objects.has(this.groupPressId)) {
+        this.callbacks.selectObject(this.groupPressId); // a click on one of several: just it
+      }
+    } else if (this.mode === 'turn') {
+      this.turning.end();
+    } else if (this.mode === 'floorRect') {
+      this.floorTool.endRectangle();
+    } else if (this.mode === 'floorDrag') {
+      this.floorEditor.endDrag();
+    } else if (this.mode === 'areaDrag') {
+      const moved = this.areas.endDrag();
+      if (moved) {
+        this.callbacks.placementAreaChanged(moved.kind, moved.area);
+      }
+    }
+    this.mode = 'none';
+    this.groupPressId = null;
+    this.dragPointer = null;
+    this.view.endPan();
+    this.updateCursor();
+    this.requestRender();
+  };
+
+  private readonly onPointerLeave = (): void => {
+    this.eraser.leave();
+  };
+
+  /** The GM clicked a door with the move tool: opens or closes it, or reveals a secret one. Returns whether it did. */
+  private clickDoor(e: FederatedPointerEvent): boolean {
+    if (e.button !== 0 || this.viewer.tool !== 'select' || !this.viewer.isGm) {
+      return false;
+    }
+    const walls = this.board.state()?.walls ?? [];
+    const door = doorAt(walls, this.view.toBoard(e.global), 10 / this.view.scale);
+    if (!door) {
+      return false;
+    }
+    if (door.kind === 'SECRET_DOOR' && !door.revealed) {
+      this.callbacks.revealSecretDoor(door.id);
+    } else {
+      this.callbacks.toggleDoor(door.id);
+    }
+    return true;
+  }
+
+  updateCursor(): void {
+    const { tool, canDraw, isGm } = this.viewer;
+    let cursor = 'default';
+    if (this.mode === 'pan') {
+      cursor = 'grabbing';
+    } else if (this.mode === 'box') {
+      cursor = 'crosshair';
+    } else if (
+      ((tool === 'pen' || isLineTool(tool)) && canDraw) ||
+      (isWallTool(tool) && isGm) ||
+      (isFloorTool(tool) && tool !== 'floor-edit' && isGm) ||
+      (tool === 'note' && isGm)
+    ) {
+      cursor = 'crosshair';
+    } else if (this.eraser.active()) {
+      // The eraser ring drawn at the pointer stands in for the cursor.
+      cursor = 'none';
+    } else if (tool === 'select' || (tool === 'floor-edit' && isGm)) {
+      cursor = 'grab';
+    }
+    this.app.canvas.style.cursor = cursor;
+  }
+
+  /** A press stayed put: it is a ping, and whatever it started (pan, drag, note click) is dropped. */
+  pingFromHold(press: HeldPress): void {
+    if (this.destroyed) {
+      return;
+    }
+    this.mode = 'none';
+    this.lockedPress = null;
+    this.view.endPan();
+    this.tokens.cancelDrag();
+    this.notes.cancel();
+    this.objects.cancelDrag();
+    this.updateCursor();
+    this.callbacks.ping(press.x, press.y, press.shift || this.viewer.shiftHeld);
+  }
+
+  /**
+   * Alt snaps a token or object being dragged (and turns an object in steps): pressing or releasing it takes effect
+   * without moving the pointer. Held from the press, it counts from when the press has moved enough to be a drag (a
+   * press that has not is an Alt+click, which pings if short). The wall part eraser marks half squares with it. Returns
+   * whether it took effect.
+   */
+  altChanged(alt: boolean): boolean {
+    const marked = this.eraser.setAlt(alt);
+    if (this.dragPointer && this.isDragging()) {
+      this.dragOrTurn(this.dragPointer, alt);
+      return true;
+    }
+    return marked;
+  }
+
+  // ---- tokens, objects and notes ----
+
+  private isDragging(): boolean {
+    return this.mode === 'drag' || this.mode === 'objectDrag' || this.mode === 'turn';
+  }
+
+  /** Follows the pointer (in screen coordinates) with the token or object being dragged or turned. */
+  private dragOrTurn(pointer: Point, snap: boolean): void {
+    this.dragPointer = pointer.clone();
+    if (this.mode === 'drag') {
+      this.tokens.dragTo(pointer, snap);
+    } else if (this.mode === 'objectDrag') {
+      this.objects.dragTo(pointer, snap);
+    } else if (this.mode === 'turn') {
+      this.turning.turnTo(pointer, snap);
+    }
+    this.updateOverhead();
+  }
+
+  /** The token or object being dragged or turned is gone: the turn, and whatever the pointer was doing, end. */
+  lostGrip(): void {
+    this.turning.cancel();
+    this.mode = 'none';
+  }
+
+  /** Not while a token is dragged or turned: the list would follow the pointer around. */
+  onTokenHover(id: string): void {
+    if (this.mode === 'none') {
+      this.tokens.hover(id);
+    }
+  }
+
+  onTokenPointerDown(id: string, container: Container, e: FederatedPointerEvent): void {
+    if (e.button !== 0) {
+      return; // let right/middle button bubble up to the stage so the board can still be panned
+    }
+    this.callbacks.hoverToken(null, 0, 0, 0);
+    const view = this.tokens.views.get(id);
+    if (!view || !this.tokens.canDrag(view.token)) {
+      return; // not the viewer's to move: the board pans as if the token were not there
+    }
+    e.stopPropagation();
+    if (e.ctrlKey || e.metaKey) {
+      this.callbacks.selectToken(id);
+      const centre = this.view.toScreen(view.container.position);
+      this.callbacks.openHitPoints(id, centre.x, centre.y);
+      return;
+    }
+    const target = this.viewer.rotateHeld ? this.turning.turnable(id) : null;
+    if (target) {
+      this.callbacks.selectToken(id);
+      this.startTurn(target, e);
+      return;
+    }
+    if (this.pingHold.altPress(e, (press) => this.grabToken(id, container, press))) {
+      return;
+    }
+    this.pingHold.start(e);
+    this.grabToken(id, container, e);
+  }
+
+  private grabToken(id: string, container: Container, press: Press): void {
+    if (container.destroyed) {
+      return; // gone, or drawn anew, since the Alt press
+    }
+    this.mode = 'drag';
+    this.dragPointer = null;
+    this.tokens.startDrag(id, container, press);
+    this.callbacks.selectToken(id);
+    this.app.canvas.style.cursor = 'grabbing';
+  }
+
+  onObjectPointerDown(id: string, container: Container, e: FederatedPointerEvent): void {
+    if (e.button === 2 && this.viewer.isGm) {
+      this.objectMenuPress = { id, start: e.global.clone() };
+    }
+    if (e.button !== 0) {
+      return; // let right/middle button bubble up to the stage so the board can still be panned
+    }
+    if (this.viewer.isGm && (e.ctrlKey || e.metaKey)) {
+      e.stopPropagation();
+      this.callbacks.toggleObject(id);
+      return;
+    }
+    if (this.objects.isLocked(id)) {
+      // Bubbles up, so the board pans as if the object were not there; a click selects it.
+      this.lockedPress = { id, start: e.global.clone() };
+      return;
+    }
+    e.stopPropagation();
+    const target = this.viewer.rotateHeld ? this.turning.turnable(id) : null;
+    if (target) {
+      this.callbacks.selectObject(id);
+      this.startTurn(target, e);
+      return;
+    }
+    // Doors are drawn above objects, so a door over an object still opens with a click.
+    if (
+      this.pingHold.altPress(e, (press) => this.grabObject(id, container, press)) ||
+      this.clickDoor(e)
+    ) {
+      return;
+    }
+    this.pingHold.start(e);
+    this.grabObject(id, container, e);
+  }
+
+  private grabObject(id: string, container: Container, press: Press): void {
+    if (container.destroyed) {
+      return; // gone, or drawn anew, since the Alt press
+    }
+    this.mode = 'objectDrag';
+    this.dragPointer = null;
+    this.objects.startDrag(id, container, press);
+    const { selectedObjectIds } = this.viewer;
+    if (selectedObjectIds.size > 1 && selectedObjectIds.has(id)) {
+      this.groupPressId = id; // a drag moves them all; a click, on release, selects just it
+    } else {
+      this.callbacks.selectObject(id);
+    }
+    this.app.canvas.style.cursor = 'grabbing';
+  }
+
+  onNotePointerDown(id: string, container: Container, e: FederatedPointerEvent): void {
+    if (e.button !== 0) {
+      return; // let right/middle button bubble up so the board can still be panned
+    }
+    e.stopPropagation();
+    if (this.pingHold.altPress(e, (press) => this.grabNote(id, container, press))) {
+      return;
+    }
+    this.pingHold.start(e);
+    this.grabNote(id, container, e);
+  }
+
+  private grabNote(id: string, container: Container, press: Press): void {
+    if (container.destroyed) {
+      return; // gone, or drawn anew, since the Alt press
+    }
+    if (this.viewer.isGm) {
+      this.mode = 'noteDrag';
+      this.notes.startDrag(id, container, press);
+      this.app.canvas.style.cursor = 'grabbing';
+    } else {
+      this.mode = 'notePress';
+      this.notes.press(id);
+    }
+  }
+
+  /** The GM pressed a placement area being edited, or one of its corners: it follows the pointer. */
+  onAreaPointerDown(kind: PlacementKind, grip: AreaGrip, e: FederatedPointerEvent): void {
+    if (e.button !== 0) {
+      return; // let right/middle button bubble up so the board can still be panned
+    }
+    e.stopPropagation();
+    this.pingHold.cancel();
+    this.mode = 'areaDrag';
+    this.areas.startDrag(kind, grip, e);
+  }
+
+  private readonly onRotateHandlePointerDown = (e: FederatedPointerEvent): void => {
+    const target = this.turning.turnable(this.viewer.selectedId);
+    if (e.button !== 0 || !target) {
+      return;
+    }
+    e.stopPropagation();
+    this.startTurn(target, e);
+  };
+
+  private startTurn(target: Turnable, e: FederatedPointerEvent): void {
+    this.pingHold.cancel();
+    this.mode = 'turn';
+    this.dragPointer = null;
+    this.turning.start(target, e.global);
+    this.app.canvas.style.cursor = 'grabbing';
+  }
+
+  /** Ends the drag or turn under way as if it were let go, without what a click would do (open, select). */
+  finishDrags(): void {
+    if (this.mode === 'drag') {
+      this.tokens.finishDrag();
+    } else if (this.mode === 'objectDrag') {
+      this.objects.finishDrag();
+    } else if (this.mode === 'noteDrag') {
+      this.notes.finish();
+    } else if (this.mode === 'turn') {
+      this.turning.end();
+    }
+  }
+
+  private updateOverhead(): void {
+    this.parts.updateOverhead();
+  }
+
+  private requestRender(): void {
+    this.board.requestRender();
+  }
+}
+
+/** Whether the pointer has clearly moved from where it was pressed, so the press is a pan rather than a click. */
+function movedFrom(start: Point, pointer: Point): boolean {
+  return Math.hypot(pointer.x - start.x, pointer.y - start.y) > PING_HOLD_SLOP_PX;
+}

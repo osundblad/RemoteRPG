@@ -2,13 +2,8 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  BoardToolbar,
-  heldEraserFor,
-  modifierHint,
-  TOOL_SECTIONS,
-  toolDisplay,
-} from './board-toolbar';
+import { BoardToolbar, TOOL_SECTIONS } from './board-toolbar';
+import { heldEraserFor, modifierHint, toolDisplay } from './tool-buttons';
 import { SIDE_SECTIONS } from './panels/side-panel';
 import { ColorPalette } from './color-palette';
 import { BoardState } from '../core/board-state';

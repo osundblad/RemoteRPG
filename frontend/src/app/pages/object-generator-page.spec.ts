@@ -3,7 +3,8 @@ import { provideRouter, withHashLocation } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ObjectRenderer } from '../objects/object-renderer';
 import { unzip } from '../../testing/zip';
-import { migrated, ObjectGeneratorPage, Saved, SET_WIDTH } from './object-generator-page';
+import { ObjectGeneratorPage, SET_WIDTH } from './object-generator-page';
+import { migrated, Saved } from './object-generator-saved';
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
 

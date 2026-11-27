@@ -1,0 +1,275 @@
+import { TokenSnap } from '../core/models';
+import { IconName } from '../ui/icons';
+import { ctrlSnapTarget, snapsToGridByDefault, Tool } from './pixi-board';
+
+/**
+ * The board's tools as the toolbar offers them: each tool's button (its label, icon, title and the few words of how to
+ * use it) by section, the GM's choices of where tokens go, and how a tool is shown outside the toolbar (the header's
+ * tool, the eraser a held key swaps to).
+ */
+
+/** A button that picks a board tool. */
+export interface ToolButton {
+  tool: Tool;
+  label: string;
+  icon: IconName;
+  title: string;
+  /** How to use the tool, in a few words, shown under the tool row while it is picked. */
+  hint: string;
+}
+
+/** The modifier keys of a line, wall or door tool, in parentheses, worded from the board's own snapping rules. */
+export function modifierHint(tool: Tool, plural: string): string {
+  const angle = `horizontal, vertical and 45° ${plural}`;
+  const ctrl = `Ctrl to snap to the end of a ${ctrlSnapTarget(tool)}`;
+  return snapsToGridByDefault(tool)
+    ? `(hold Alt for free placement, Alt and Shift for free ${angle}, ${ctrl})`
+    : `(hold Alt to snap to the grid, Shift for ${angle}, ${ctrl})`;
+}
+
+/** The tools that draw; the erasers are added after them. */
+export const DRAW_BUTTONS: readonly ToolButton[] = [
+  {
+    tool: 'pen',
+    label: 'Draw',
+    icon: 'draw',
+    title: 'Draw freehand on the board',
+    hint: 'drag on the board to draw freehand.',
+  },
+  {
+    tool: 'line',
+    label: 'Line',
+    icon: 'line',
+    title: `Straight lines: click to drop connected segments; press Escape or your end-line key (Space by default) to finish ${modifierHint('line', 'lines')}`,
+    hint: 'click to drop connected segments; Escape ends the line.',
+  },
+  {
+    tool: 'grid-line',
+    label: 'Grid line',
+    icon: 'grid-line',
+    title: `Grid lines: click to drop connected straight segments that snap to the grid like walls; press Escape or your end-line key (Space by default) to finish ${modifierHint('grid-line', 'lines')}`,
+    hint: 'like Line, with the ends snapped to the grid.',
+  },
+];
+
+/** The draw section's tools: those that draw, then the erasers, which tell a player they erase players' drawings. */
+export function drawButtonsFor(isGm: boolean): readonly ToolButton[] {
+  return [
+    ...DRAW_BUTTONS,
+    {
+      tool: 'eraser',
+      label: 'Erase drawings',
+      icon: 'eraser',
+      title:
+        (isGm ? 'Click a drawing to erase it' : 'Click a drawing made by a player to erase it') +
+        '; hold Shift for Erase parts. While drawing, hold your end-line key (Space by default) to erase until you let go, with or without Shift',
+      hint: isGm
+        ? 'click a drawing to erase it; Shift erases parts.'
+        : "click a player's drawing to erase it; Shift erases parts.",
+    },
+    {
+      tool: 'part-eraser',
+      label: 'Erase parts',
+      icon: 'part-eraser',
+      title:
+        'Drag over the parts of ' +
+        (isGm ? 'drawings' : "players' drawings") +
+        ' to erase; the rest of them stays. Lines are cut across their whole width. Hold Shift for Erase drawings',
+      hint: isGm
+        ? 'drag over the parts of drawings to erase; Shift erases whole ones.'
+        : "drag over the parts of players' drawings to erase; Shift erases whole ones.",
+    },
+  ];
+}
+
+/** The tools that build walls and doors; the wall erasers are added after them. */
+export const WALL_BUTTONS: readonly ToolButton[] = [
+  {
+    tool: 'wall',
+    label: 'Wall',
+    icon: 'wall',
+    title: `Wall: click to drop connected wall segments that block vision; press Escape or your end-wall key (Space by default) to finish ${modifierHint('wall', 'walls')}. Each segment can be erased on its own`,
+    hint: 'click to drop connected wall segments; Escape ends the wall.',
+  },
+  {
+    tool: 'circle-wall',
+    label: 'Circle wall',
+    icon: 'circle-wall',
+    title: `Circle wall: click the centre, then a point on the edge; press Escape or your end-wall key (Space by default) to cancel (hold Alt for free placement, Ctrl to snap to the end of a wall). The ring is made of wall segments that can be erased on their own, e.g. for a doorway`,
+    hint: 'click the centre, then a point on the edge.',
+  },
+  {
+    tool: 'door',
+    label: 'Door',
+    icon: 'door',
+    title: `Door: click where it starts and where it ends; press Escape or your end-wall key (Space by default) to cancel ${modifierHint('door', 'doors')}. Players see it once it is explored; click it with Move to open or close it`,
+    hint: 'click where it starts and where it ends.',
+  },
+  {
+    tool: 'secret',
+    label: 'Secret door',
+    icon: 'secret-door',
+    title: `Secret door: click where it starts and where it ends, like a door ${modifierHint('secret', 'doors')}; it is drawn dashed. Hidden from players until you click it with Move to reveal it; it then works as a door but stays dashed`,
+    hint: 'like a door, hidden from players until you click it with Move.',
+  },
+  {
+    tool: 'window',
+    label: 'Window',
+    icon: 'window',
+    title: `Window: click where it starts and where it ends, like a door ${modifierHint('window', 'windows')}. Players see it once it is explored; click it with Move to open it (vision passes through) or close its shutters (vision is blocked)`,
+    hint: 'like a door; open, it lets vision through.',
+  },
+];
+
+export const WALL_ERASER: ToolButton = {
+  tool: 'wall-eraser',
+  label: 'Erase walls',
+  icon: 'eraser',
+  title:
+    'Click a wall or door to erase it; hold Shift for Erase wall parts. While building walls or doors, hold your end-wall key (Space by default) to erase until you let go, with or without Shift',
+  hint: 'click a wall or door to erase it; Shift erases parts of walls.',
+};
+
+export const WALL_PART_ERASER: ToolButton = {
+  tool: 'wall-part-eraser',
+  label: 'Erase wall parts',
+  icon: 'part-eraser',
+  title:
+    'Click a wall to erase the stretch between the walls crossing it, or drag over the parts of walls to erase, each marked in its own color (hold Alt to erase whole half squares); the rest of them stays, and doors and windows are left alone. Hold Shift for Erase walls',
+  hint: 'click a stretch between crossing walls, or drag over the parts to erase; Alt for half squares, Shift for whole walls.',
+};
+
+/** The tools that lay floors, and the one that edits them. */
+export const FLOOR_BUTTONS: readonly ToolButton[] = [
+  {
+    tool: 'floor-rect',
+    label: 'Rectangular floor',
+    icon: 'floor-rect',
+    title:
+      'Rectangular floor: drag from one corner to the other (hold Alt for free placement, Ctrl to snap to the end of a wall or a corner of a floor)',
+    hint: 'drag from one corner to the other.',
+  },
+  {
+    tool: 'floor',
+    label: 'Floor',
+    icon: 'floor-polygon',
+    title:
+      'Floor: click its corners; it closes where its outline meets itself, and lines drawn before that go. Double-click, Enter or your end-line key (Space by default) closes it, Backspace takes back a corner, Escape drops it (hold Alt for free placement, Alt and Shift for free horizontal, vertical and 45° lines, Ctrl to snap to the end of a wall or a corner of a floor)',
+    hint: 'click its corners; it closes where it meets itself. Backspace takes one back.',
+  },
+  {
+    tool: 'floor-fill',
+    label: 'Fill a room',
+    icon: 'floor-fill',
+    title:
+      'Fill a room: click in a room closed by walls and doors (open or not), and the floor takes its shape',
+    hint: 'click in a room closed by walls and doors.',
+  },
+  {
+    tool: 'floor-edit',
+    label: 'Edit floors',
+    icon: 'floor-edit',
+    title:
+      'Edit floors: click a floor to select it, drag its corners, the middle of a side for a new corner, or inside it to move it; Delete takes away the corner pressed last',
+    hint: 'drag corners, the middle of a side for a new one, or inside to move. Delete removes the corner pressed last.',
+  },
+];
+
+export const NOTE_BUTTON: ToolButton = {
+  tool: 'note',
+  label: 'Add note',
+  icon: 'note',
+  title:
+    'Add note: click the board to drop a note. Notes stay hidden from players until you reveal them',
+  hint: 'click the board to drop a note; players see it once you reveal it.',
+};
+
+/** A button that sets where tokens may be put down. */
+interface SnapButton {
+  snap: TokenSnap;
+  label: string;
+  icon: IconName;
+  title: string;
+}
+
+/** The GM's choices of where everybody's tokens may be put down, shown under Move. */
+export const SNAP_BUTTONS: readonly SnapButton[] = [
+  {
+    snap: 'FREE',
+    label: 'Free movement',
+    icon: 'snap-free',
+    title: 'Free movement: tokens are put down anywhere (Alt while dragging snaps to half squares)',
+  },
+  {
+    snap: 'HALF',
+    label: 'Half grid',
+    icon: 'snap-half',
+    title:
+      "Half grid: everybody's tokens are put down on half squares, on the middle, a corner or an edge of a square",
+  },
+  {
+    snap: 'GRID',
+    label: 'Grid',
+    icon: 'snap-grid',
+    title: "Grid: everybody's tokens are put down in the middle of a square",
+  },
+];
+
+export const DRAW_TOOLS: readonly Tool[] = DRAW_BUTTONS.map((b) => b.tool);
+export const WALL_TOOLS: readonly Tool[] = WALL_BUTTONS.map((b) => b.tool);
+/** The tools a floor is drawn with. */
+export const FLOOR_DRAW_TOOLS: readonly Tool[] = FLOOR_BUTTONS.map((b) => b.tool).filter(
+  (tool) => tool !== 'floor-edit',
+);
+
+/** How a tool is shown outside the toolbar, and which color it puts on the board, if any. */
+export interface ToolDisplay {
+  label: string;
+  icon: IconName;
+  color: 'pen' | 'wall' | null;
+}
+
+const MOVE_DISPLAY: ToolDisplay = { label: 'Move', icon: 'pointer', color: null };
+
+export function toolDisplay(tool: Tool): ToolDisplay {
+  if (tool === 'eraser') {
+    return { label: 'Erase drawings', icon: 'eraser', color: null };
+  }
+  if (tool === 'part-eraser') {
+    return { label: 'Erase parts', icon: 'part-eraser', color: null };
+  }
+  const button = [
+    ...DRAW_BUTTONS,
+    ...WALL_BUTTONS,
+    WALL_ERASER,
+    WALL_PART_ERASER,
+    ...FLOOR_BUTTONS,
+    NOTE_BUTTON,
+  ].find((b) => b.tool === tool);
+  if (!button) {
+    return MOVE_DISPLAY;
+  }
+  const color = DRAW_TOOLS.includes(tool) ? 'pen' : WALL_TOOLS.includes(tool) ? 'wall' : null;
+  return { label: button.label, icon: button.icon, color };
+}
+
+/** The eraser that holding the end-line key swaps to from {@code tool}, or null outside the draw and wall tools. */
+export function heldEraserFor(tool: Tool, canDraw: boolean, seesAsGm: boolean): Tool | null {
+  if (DRAW_TOOLS.includes(tool) && canDraw) {
+    return 'eraser';
+  }
+  if (WALL_TOOLS.includes(tool) && seesAsGm) {
+    return 'wall-eraser';
+  }
+  return null;
+}
+
+/** What the Move button's title says of where tokens go, for each token snap. */
+export const SNAP_HINTS: Record<TokenSnap, string> = {
+  FREE: 'Hold Alt while dragging to snap to the grid.',
+  HALF: 'Tokens snap to half squares, as the GM set it.',
+  GRID: 'Tokens snap to the middle of squares, as the GM set it.',
+};
+
+/** The tool grids have four buttons a row (see {@code .compact button}). */
+export const TOOL_COLUMNS = 4;

@@ -1,6 +1,6 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { ApiService } from './api.service';
+import { AuthApiService } from './auth-api.service';
 import { AuthStatus } from './models';
 
 /**
@@ -10,7 +10,7 @@ import { AuthStatus } from './models';
  */
 @Injectable({ providedIn: 'root' })
 export class AuthService {
-  private readonly api = inject(ApiService);
+  private readonly authApi = inject(AuthApiService);
   private readonly answer = signal<AuthStatus | null>(null);
   /** The question under way or answered; null before the first and after one that failed, so the next asks again. */
   private asked: Promise<AuthStatus | null> | null = null;
@@ -51,7 +51,7 @@ export class AuthService {
   }
 
   private ask(): Promise<AuthStatus | null> {
-    const question: Promise<AuthStatus | null> = firstValueFrom(this.api.authStatus()).then(
+    const question: Promise<AuthStatus | null> = firstValueFrom(this.authApi.authStatus()).then(
       (status) => {
         if (this.asked === question) {
           this.answer.set(status); // an older question answered late does not replace a newer answer

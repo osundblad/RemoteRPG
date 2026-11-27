@@ -1,0 +1,127 @@
+import { HttpClient } from '@angular/common/http';
+import { inject, Injectable } from '@angular/core';
+import { Observable } from 'rxjs';
+import {
+  AdminSession,
+  AdminUser,
+  BackupDestination,
+  BackupStatus,
+  ImageImportResult,
+  ImageInfo,
+  ImageType,
+  SessionInfo,
+  UserStatus,
+} from './models';
+import { tabQuery } from './api-urls';
+
+/**
+ * REST API of the admin pages: every campaign and user of the installation, the database backups, and a campaign's
+ * archive and images. The server permits game masters, admins or superadmins only, as each says.
+ */
+@Injectable({ providedIn: 'root' })
+export class AdminApiService {
+  private readonly http = inject(HttpClient);
+
+  /** Every campaign in the installation. The server permits game masters only. */
+  adminSessions(): Observable<AdminSession[]> {
+    return this.http.get<AdminSession[]>('/api/admin/sessions');
+  }
+
+  /** Admin: gives the campaign to the approved user with the email. */
+  setCampaignOwner(sessionId: string, email: string): Observable<void> {
+    return this.http.put<void>(`/api/admin/sessions/${sessionId}/owner`, { email });
+  }
+
+  /** Every user, those waiting for approval first; admins only. */
+  adminUsers(): Observable<AdminUser[]> {
+    return this.http.get<AdminUser[]>('/api/admin/users');
+  }
+
+  /** Admin: approves, blocks or unblocks a user; a superadmin also makes or unmakes admins. */
+  updateUser(
+    userId: string,
+    change: { status?: UserStatus; admin?: boolean; displayName?: string },
+  ): Observable<AdminUser> {
+    return this.http.patch<AdminUser>(`/api/admin/users/${userId}`, change);
+  }
+
+  /** Superadmin: where the database backups go and how the last one went. */
+  backupStatus(): Observable<BackupStatus> {
+    return this.http.get<BackupStatus>('/api/admin/backup');
+  }
+
+  /** Superadmin: sends the database backups to the destination from now on. */
+  setBackupDestination(destination: BackupDestination): Observable<BackupStatus> {
+    return this.http.put<BackupStatus>('/api/admin/backup/destination', { destination });
+  }
+
+  /** Superadmin: asks for a database backup now, besides the nightly one. */
+  backUpNow(): Observable<BackupStatus> {
+    return this.http.post<BackupStatus>('/api/admin/backup/now', null);
+  }
+
+  /** Permanently removes a campaign and everything belonging to it. */
+  deleteAdminSession(sessionId: string): Observable<void> {
+    return this.http.delete<void>(`/api/admin/sessions/${sessionId}`);
+  }
+
+  /**
+   * Switches this browser to the campaign as its game master, for its owner or a superadmin; nothing about that game
+   * master changes.
+   */
+  adminEnter(sessionId: string): Observable<SessionInfo> {
+    return this.http.post<SessionInfo>(`/api/admin/sessions/${sessionId}/enter`, null);
+  }
+
+  /**
+   * Downloads a campaign as a ZIP archive, for a plain link (which carries no header, so it names the tab's login). The
+   * server permits game masters only.
+   */
+  exportSessionUrl(sessionId: string): string {
+    return `/api/admin/sessions/${sessionId}/export${tabQuery(undefined)}`;
+  }
+
+  /**
+   * Creates a new campaign from an exported archive, with the caller as its game master. The result is the caller's
+   * identity in the new campaign, so they can enter it with its join code and rejoin key.
+   */
+  importSession(file: File): Observable<SessionInfo> {
+    const body = new FormData();
+    body.append('file', file);
+    return this.http.post<SessionInfo>('/api/admin/sessions/import', body);
+  }
+
+  /** Every image of a campaign, for the admin page. The server permits game masters only. */
+  adminSessionImages(sessionId: string): Observable<ImageInfo[]> {
+    return this.http.get<ImageInfo[]>(`/api/admin/sessions/${sessionId}/images`);
+  }
+
+  /**
+   * Adds every image in a ZIP archive to a campaign; the folders inside the archive become the images' folders. The
+   * server permits game masters only.
+   */
+  importImages(
+    sessionId: string,
+    file: File,
+    type: ImageType = 'TOKEN',
+  ): Observable<ImageImportResult> {
+    const body = new FormData();
+    body.append('file', file);
+    return this.http.post<ImageImportResult>(
+      `/api/admin/sessions/${sessionId}/images/import?type=${type}`,
+      body,
+    );
+  }
+
+  /** Renames a stored image. The server permits game masters only. */
+  renameImage(sessionId: string, imageId: string, name: string): Observable<ImageInfo> {
+    return this.http.patch<ImageInfo>(`/api/admin/sessions/${sessionId}/images/${imageId}`, {
+      name,
+    });
+  }
+
+  /** The bytes of any campaign's image, for the admin page previews. The server permits game masters only. */
+  adminImageUrl(sessionId: string, imageId: string, size?: number): string {
+    return `/api/admin/sessions/${sessionId}/images/${imageId}/data${tabQuery(size)}`;
+  }
+}

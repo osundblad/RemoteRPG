@@ -3,31 +3,25 @@ import {
   displayTableName,
   extrasOf,
   filledFileName,
-  formatAttributes,
-  formatPairs,
   isFormName,
   isTableName,
   madeKind,
   nextRange,
-  parseAttributes,
-  parsePairs,
   parseRange,
-  parseTableJson,
   resultProblem,
-  tableJson,
-  sameTable,
   shareOf,
   withFallback,
   variablesHint,
   variablesNote,
   storedTableName,
-  tableFileText,
   toFormName,
   toTableName,
   updateEntry,
   withStoredNames,
   withType,
 } from './generator';
+import { parseTableJson, sameTable, tableFileText, tableJson } from './table-json';
+import { formatAttributes, formatPairs, parseAttributes, parsePairs } from './generator-text';
 
 describe('generator table helpers', () => {
   it('shows table names with spaces and stores them with underscores', () => {

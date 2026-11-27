@@ -5,7 +5,8 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { Observable, of, Subject, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
-import { ApiService } from '../core/api.service';
+import { provideApi } from '../../testing/api';
+
 import { BoardStore } from '../core/board.store';
 import {
   AdminSession,
@@ -105,24 +106,21 @@ async function render(
   });
   TestBed.configureTestingModule({
     providers: [
-      {
-        provide: ApiService,
-        useValue: {
-          adminSessions,
-          adminEnter,
-          authStatus: () =>
-            authStatus instanceof Error ? throwError(() => authStatus) : of(authStatus),
-          deleteAdminSession,
-          setCampaignOwner,
-          adminSessionImages,
-          renameImage,
-          importImages,
-          adminImageUrl: (sessionId: string, imageId: string) => `/img/${sessionId}/${imageId}`,
-          exportSessionUrl: (sessionId: string) => `/export/${sessionId}`,
-          importSession,
-          joinSession,
-        },
-      },
+      ...provideApi({
+        adminSessions,
+        adminEnter,
+        authStatus: () =>
+          authStatus instanceof Error ? throwError(() => authStatus) : of(authStatus),
+        deleteAdminSession,
+        setCampaignOwner,
+        adminSessionImages,
+        renameImage,
+        importImages,
+        adminImageUrl: (sessionId: string, imageId: string) => `/img/${sessionId}/${imageId}`,
+        exportSessionUrl: (sessionId: string) => `/export/${sessionId}`,
+        importSession,
+        joinSession,
+      }),
       ...provideBoardStore({ me, enter, leave: vi.fn(async () => undefined) }),
       { provide: RejoinKeysService, useValue: { remember } },
       provideRouter([]),

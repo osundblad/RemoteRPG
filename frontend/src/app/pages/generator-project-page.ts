@@ -6,24 +6,23 @@ import { firstValueFrom } from 'rxjs';
 import { ConfirmDialog } from '../board/confirm-dialog';
 import {
   displayTableName,
-  GeneratorForm,
-  GeneratorFormSummary,
-  GeneratorProject,
-  SampleSet,
-  GeneratorTable,
-  GeneratorTableSummary,
-  GeneratorUploadResult,
   isFormName,
   isTableName,
-  parseTableJson,
-  RandomTable,
-  sameTable,
-  tableFileText,
-  tableJson,
   toFormName,
   toTableName,
   withStoredNames,
 } from '../core/generator';
+import { parseTableJson, sameTable, tableFileText, tableJson } from '../core/table-json';
+import {
+  GeneratorForm,
+  GeneratorFormSummary,
+  GeneratorProject,
+  GeneratorTable,
+  GeneratorTableSummary,
+  GeneratorUploadResult,
+  RandomTable,
+  SampleSet,
+} from '../core/generator-models';
 import { errorText } from '../core/api-error';
 import { GeneratorApiService } from '../core/generator-api.service';
 import { Icon } from '../ui/icon';

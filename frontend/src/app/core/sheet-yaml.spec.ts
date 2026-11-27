@@ -8,13 +8,8 @@ import {
   HitPoints,
   SheetField,
 } from './models';
-import {
-  gearFromYaml,
-  sheetFromYaml,
-  sheetTable,
-  sheetToYaml,
-  withoutUnknownNames,
-} from './sheet-yaml';
+import { sheetFromYaml, sheetTable, sheetToYaml, withoutUnknownNames } from './sheet-yaml';
+import { gearFromYaml } from './gear-yaml';
 
 const stats: CampaignStat[] = [
   { id: 's1', name: 'Strength', abbreviation: 'STR' },

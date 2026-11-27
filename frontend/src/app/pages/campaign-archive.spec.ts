@@ -6,7 +6,8 @@ import { Router } from '@angular/router';
 import { of, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { chooseFile } from '../../testing/dom-helpers';
-import { ApiService } from '../core/api.service';
+import { provideApi } from '../../testing/api';
+
 import { AuthStatus, Participant, SessionInfo } from '../core/models';
 import { RejoinKeysService } from '../core/rejoin-keys.service';
 import { CampaignArchive } from './campaign-archive';
@@ -32,15 +33,12 @@ async function render(
   const navigate = vi.fn(async () => true);
   TestBed.configureTestingModule({
     providers: [
-      {
-        provide: ApiService,
-        useValue: {
-          authStatus: () => (status instanceof Error ? throwError(() => status) : of(status)),
-          exportSessionUrl: (id: string) => `/export/${id}`,
-          importSession,
-          joinSession,
-        },
-      },
+      ...provideApi({
+        authStatus: () => (status instanceof Error ? throwError(() => status) : of(status)),
+        exportSessionUrl: (id: string) => `/export/${id}`,
+        importSession,
+        joinSession,
+      }),
       ...provideBoardStore({
         me: signal({ sessionId: 'session-1', participantId: 'me' }),
         board: signal({ participants }),

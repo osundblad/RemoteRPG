@@ -1,7 +1,9 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { firstValueFrom, Observable, Subject } from 'rxjs';
 import { apiError } from './api-error';
-import { ApiService } from './api.service';
+import { AuthApiService } from './auth-api.service';
+import { CampaignApiService } from './campaign-api.service';
+import { SheetApiService } from './sheet-api.service';
 import { loadShownMap, saveShownMap } from './shown-map';
 import { readString, remove, write } from './storage';
 import {
@@ -52,7 +54,9 @@ const NOT_SENT = 'Not connected: that change was not saved. Make it again once t
  */
 @Injectable({ providedIn: 'root' })
 export class BoardStore {
-  private readonly api = inject(ApiService);
+  private readonly authApi = inject(AuthApiService);
+  private readonly campaignApi = inject(CampaignApiService);
+  private readonly sheetApi = inject(SheetApiService);
   private readonly socket = inject(BoardSocketService);
   private readonly rejoinKeys = inject(RejoinKeysService);
 
@@ -197,7 +201,7 @@ export class BoardStore {
       return true;
     }
     try {
-      this.enter(await firstValueFrom(this.api.me()));
+      this.enter(await firstValueFrom(this.authApi.me()));
       return true;
     } catch (e) {
       const refused = apiError(e);
@@ -245,7 +249,7 @@ export class BoardStore {
   private async onRefused(sessionId: string, message: string): Promise<void> {
     let stillIn: boolean;
     try {
-      stillIn = (await firstValueFrom(this.api.me())).sessionId === sessionId;
+      stillIn = (await firstValueFrom(this.authApi.me())).sessionId === sessionId;
     } catch {
       stillIn = false;
     }
@@ -264,7 +268,7 @@ export class BoardStore {
   /** The owner made this participant GM or player: enters again as they are now, on a connection for that role. */
   private async onRoleChanged(sessionId: string): Promise<void> {
     try {
-      const info = await firstValueFrom(this.api.me());
+      const info = await firstValueFrom(this.authApi.me());
       if (this.me()?.sessionId === sessionId && info.sessionId === sessionId) {
         this.enter(info);
       }
@@ -277,7 +281,7 @@ export class BoardStore {
   async enterAs(asPlayer: boolean): Promise<void> {
     const me = this.me();
     if (me) {
-      this.enter(await firstValueFrom(this.api.enterLogin(me.participantId, asPlayer)));
+      this.enter(await firstValueFrom(this.authApi.enterLogin(me.participantId, asPlayer)));
     }
   }
 
@@ -299,7 +303,7 @@ export class BoardStore {
     this.viewAsPlayers.set(false);
     this.viewMap(null);
     try {
-      await firstValueFrom(this.api.logout());
+      await firstValueFrom(this.authApi.logout());
     } catch {
       // The local state is already cleared; the server session simply expires.
     }
@@ -399,7 +403,7 @@ export class BoardStore {
   // ---- commands (GM and players) ----
 
   imageUrl(imageId: string, size?: number): string {
-    return this.api.imageUrl(this.requireSessionId(), imageId, size);
+    return this.campaignApi.imageUrl(this.requireSessionId(), imageId, size);
   }
 
   private startHeartbeat(): void {
@@ -448,7 +452,7 @@ export class BoardStore {
     const generation = this.sheetsGeneration;
     const loadedFor = new Set(this.board()?.maps.flatMap((m) => m.tokens.map((t) => t.id)) ?? []);
     tokenIds.forEach((id) => loadedFor.add(id));
-    const loading: Promise<void> = firstValueFrom(this.api.sheets(sessionId))
+    const loading: Promise<void> = firstValueFrom(this.sheetApi.sheets(sessionId))
       .then((sheets) => {
         if (generation === this.sheetsGeneration && this.me()?.sessionId === sessionId) {
           this.sheets.set(sheets);
@@ -509,7 +513,7 @@ export class BoardStore {
     this.buffer = [];
     try {
       const snapshot = await firstValueFrom(
-        this.api.board(sessionId, this.isGm() && this.viewAsPlayers(), this.viewedMapId),
+        this.campaignApi.board(sessionId, this.isGm() && this.viewAsPlayers(), this.viewedMapId),
       );
       if (generation !== this.syncGeneration) {
         return; // a newer load is under way, e.g., for the other view
