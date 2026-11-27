@@ -41,6 +41,7 @@ import se.eris.rrpg.remoterpg.service.FogService;
 import se.eris.rrpg.remoterpg.service.MapService;
 import se.eris.rrpg.remoterpg.service.NoteCommands;
 import se.eris.rrpg.remoterpg.service.ObjectCommands;
+import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.UndoService;
@@ -62,6 +63,9 @@ class BoardCacheSpringTests {
 
     @Autowired
     SessionService sessions;
+
+    @Autowired
+    BoardSnapshots snapshots;
     @Autowired
     MapService maps;
     @Autowired
@@ -96,7 +100,7 @@ class BoardCacheSpringTests {
     }
 
     private MapBoardDto board(ParticipantPrincipal viewer) {
-        BoardSnapshot snapshot = sessions.snapshot(viewer, sessionId);
+        BoardSnapshot snapshot = snapshots.snapshot(viewer, sessionId);
         return snapshot.maps().stream().filter(m -> m.id().equals(mapId)).findFirst().orElseThrow();
     }
 
@@ -111,7 +115,7 @@ class BoardCacheSpringTests {
         SessionInfo info = sessions.create(new CreateSessionRequest("Walled", "GM"));
         sessionId = info.sessionId();
         gm = new ParticipantPrincipal(info.participantId(), sessionId, Role.GM);
-        mapId = sessions.snapshot(gm, sessionId).maps().getFirst().id();
+        mapId = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
         SessionInfo alice = sessions.join(new JoinSessionRequest(info.joinCode(), "Alice", null)).info();
         player = new ParticipantPrincipal(alice.participantId(), sessionId, Role.PLAYER);
         UUID pc = tokenCommands.addToken(gm, sessionId, mapId,

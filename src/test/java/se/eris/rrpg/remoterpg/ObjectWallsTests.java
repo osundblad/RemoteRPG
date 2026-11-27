@@ -31,6 +31,7 @@ import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.ArchiveService;
 import se.eris.rrpg.remoterpg.service.ObjectCommands;
 import se.eris.rrpg.remoterpg.service.ObjectImportService;
+import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.UndoService;
 import se.eris.rrpg.remoterpg.service.WallCommands;
@@ -67,6 +68,9 @@ class ObjectWallsTests {
 
     @Autowired
     SessionService sessions;
+
+    @Autowired
+    BoardSnapshots snapshots;
     @Autowired
     ObjectImportService imports;
     @Autowired
@@ -93,7 +97,7 @@ class ObjectWallsTests {
         SessionInfo info = sessions.create(new CreateSessionRequest("Village", "GM"));
         sessionId = info.sessionId();
         gm = new ParticipantPrincipal(info.participantId(), sessionId, Role.GM);
-        mapId = sessions.snapshot(gm, sessionId).maps().getFirst().id();
+        mapId = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
     }
 
     private List<BoardEvent> importHouse(String json) {
@@ -266,7 +270,7 @@ class ObjectWallsTests {
 
         SessionInfo copy = archives.importArchive(new ByteArrayInputStream(out.toByteArray()), "Morgan", null);
 
-        UUID copyMap = sessions.snapshot(new ParticipantPrincipal(copy.participantId(), copy.sessionId(), Role.GM),
+        UUID copyMap = snapshots.snapshot(new ParticipantPrincipal(copy.participantId(), copy.sessionId(), Role.GM),
                 copy.sessionId()).maps().getFirst().id();
         MapObject house = objects.findByMapIdOrderByStackOrderAscCreatedAtAsc(copyMap).getFirst();
         assertThat(walls.findByObjectIdOrderByCreatedAt(house.getId())).hasSize(3);

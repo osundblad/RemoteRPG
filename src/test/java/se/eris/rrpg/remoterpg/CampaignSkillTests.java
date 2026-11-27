@@ -21,6 +21,7 @@ import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.CampaignSkills;
 import se.eris.rrpg.remoterpg.service.CharacterSheets;
+import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.ws.PlayerFilter;
 
@@ -41,6 +42,9 @@ class CampaignSkillTests {
 
     @Autowired
     SessionService sessions;
+
+    @Autowired
+    BoardSnapshots snapshots;
     @Autowired
     TokenCommands tokenCommands;
     @Autowired
@@ -60,7 +64,7 @@ class CampaignSkillTests {
         SessionInfo gmInfo = sessions.create(new CreateSessionRequest("Skills", "GM"));
         sessionId = gmInfo.sessionId();
         gm = new ParticipantPrincipal(gmInfo.participantId(), sessionId, Role.GM);
-        UUID mapId = sessions.snapshot(gm, sessionId).maps().getFirst().id();
+        UUID mapId = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
         SessionInfo p = sessions.join(new JoinSessionRequest(gmInfo.joinCode(), "Alice", null)).info();
         player = new ParticipantPrincipal(p.participantId(), sessionId, Role.PLAYER);
         hero = tokenCommands.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.PC, "Hero", null, 35, 35,
@@ -81,7 +85,7 @@ class CampaignSkillTests {
 
     @Test
     void aNewCampaignHasNoSkillsAndTheGmSavesThemWithGroupsForEverybody() {
-        assertThat(sessions.snapshot(player, sessionId).skills()).isEmpty();
+        assertThat(snapshots.snapshot(player, sessionId).skills()).isEmpty();
 
         CampaignSkills.Update update = campaignSkills.update(gm, sessionId, new UpdateCampaignSkillsRequest(List.of(
                 group("Uppfattning"), skill(" Lyssna "), skill("Upptäcka fara"), group("Tjuvfärdigheter"),
@@ -90,7 +94,7 @@ class CampaignSkillTests {
         assertThat(update.event().type()).isEqualTo(EventType.SKILLS_CHANGED);
         assertThat(filter.forPlayers(update.event())).isEqualTo(update.event());
         assertThat(update.sheets()).isEmpty();
-        assertThat(sessions.snapshot(player, sessionId).skills())
+        assertThat(snapshots.snapshot(player, sessionId).skills())
                 .isEqualTo(update.event().skills())
                 .extracting(CampaignSkillDto::name, CampaignSkillDto::group)
                 .containsExactly(
@@ -167,19 +171,19 @@ class CampaignSkillTests {
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("at most " + CampaignSkills.MAX_SKILLS);
 
         save(List.of(group("Same"), skill("Climb"), group("Same")));
-        assertThat(sessions.snapshot(gm, sessionId).skills()).hasSize(3);
+        assertThat(snapshots.snapshot(gm, sessionId).skills()).hasSize(3);
     }
 
     @Test
     void theGmTurnsTrackingExperienceOnWithTheListAndAnOlderClientLeavesItAlone() {
-        assertThat(sessions.snapshot(gm, sessionId).trackExperience()).isFalse();
+        assertThat(snapshots.snapshot(gm, sessionId).trackExperience()).isFalse();
         CampaignSkills.Update update = campaignSkills.update(gm, sessionId,
                 new UpdateCampaignSkillsRequest(List.of(new CampaignSkillDto(null, "Dodge", false)), true));
         assertThat(update.event().trackExperience()).isTrue();
         assertThat(filter.forPlayers(update.event()).trackExperience()).isTrue();
-        assertThat(sessions.snapshot(gm, sessionId).trackExperience()).isTrue();
+        assertThat(snapshots.snapshot(gm, sessionId).trackExperience()).isTrue();
 
-        campaignSkills.update(gm, sessionId, new UpdateCampaignSkillsRequest(sessions.snapshot(gm, sessionId).skills()));
-        assertThat(sessions.snapshot(gm, sessionId).trackExperience()).isTrue();
+        campaignSkills.update(gm, sessionId, new UpdateCampaignSkillsRequest(snapshots.snapshot(gm, sessionId).skills()));
+        assertThat(snapshots.snapshot(gm, sessionId).trackExperience()).isTrue();
     }
 }

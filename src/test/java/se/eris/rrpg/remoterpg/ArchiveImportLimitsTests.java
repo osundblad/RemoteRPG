@@ -25,6 +25,7 @@ import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.ArchiveService;
 import se.eris.rrpg.remoterpg.service.DrawingCommands;
 import se.eris.rrpg.remoterpg.service.ImageService;
+import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.WallCommands;
@@ -67,6 +68,9 @@ class ArchiveImportLimitsTests {
 
     @Autowired
     SessionService sessions;
+
+    @Autowired
+    BoardSnapshots snapshots;
     @Autowired
     ArchiveService archives;
     @Autowired
@@ -91,7 +95,7 @@ class ArchiveImportLimitsTests {
         sessionId = info.sessionId();
         gm = new ParticipantPrincipal(info.participantId(), sessionId, Role.GM);
         if (exported == null) {
-            UUID mapId = sessions.snapshot(gm, sessionId).maps().getFirst().id();
+            UUID mapId = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
             UUID picture = images.store(gm, sessionId, TestImages.png("Goblin.png"), ImageType.TOKEN);
             tokenCommands.addToken(gm, sessionId, mapId,
                     new AddTokenCommand(TokenType.NPC, "Goblin", null, 600, 300, "#00ff00", null, picture));

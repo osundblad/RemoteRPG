@@ -22,6 +22,7 @@ import se.eris.rrpg.remoterpg.repository.TokenRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.ImageService;
+import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.SessionService;
 
 import java.util.UUID;
@@ -35,6 +36,9 @@ class AdminSessionTests {
 
     @Autowired
     SessionService sessions;
+
+    @Autowired
+    BoardSnapshots snapshots;
     @Autowired
     TokenCommands tokenCommands;
     @Autowired
@@ -61,7 +65,7 @@ class AdminSessionTests {
         admin = new ParticipantPrincipal(adminInfo.participantId(), adminInfo.sessionId(), Role.GM);
 
         target = sessions.create(new CreateSessionRequest("Target campaign", "Target GM"));
-        targetMap = sessions.snapshot(
+        targetMap = snapshots.snapshot(
                 new ParticipantPrincipal(target.participantId(), target.sessionId(), Role.GM), target.sessionId())
                 .maps().getFirst().id();
         SessionInfo joined = sessions.join(new JoinSessionRequest(target.joinCode(), "Alice", null)).info();

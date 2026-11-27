@@ -19,6 +19,7 @@ import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.ImageService;
 import se.eris.rrpg.remoterpg.service.MapService;
+import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.ws.PlayerFilter;
 
@@ -34,6 +35,9 @@ class MapImageScaleTests {
 
     @Autowired
     SessionService sessions;
+
+    @Autowired
+    BoardSnapshots snapshots;
     @Autowired
     MapService maps;
     @Autowired
@@ -54,12 +58,12 @@ class MapImageScaleTests {
         gm = new ParticipantPrincipal(gmInfo.participantId(), sessionId, Role.GM);
         SessionInfo p = sessions.join(new JoinSessionRequest(gmInfo.joinCode(), "Alice", null)).info();
         player = new ParticipantPrincipal(p.participantId(), sessionId, Role.PLAYER);
-        town = sessions.snapshot(gm, sessionId).maps().get(0).id();
+        town = snapshots.snapshot(gm, sessionId).maps().get(0).id();
         dungeon = maps.addMap(gm, sessionId, new AddMapCommand("Dungeon")).map().id();
     }
 
     private MapBoardDto map(ParticipantPrincipal who, UUID mapId) {
-        return sessions.snapshot(who, sessionId).maps().stream().filter(m -> m.id().equals(mapId)).findFirst()
+        return snapshots.snapshot(who, sessionId).maps().stream().filter(m -> m.id().equals(mapId)).findFirst()
                 .orElseThrow();
     }
 

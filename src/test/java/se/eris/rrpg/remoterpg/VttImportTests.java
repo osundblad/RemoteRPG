@@ -46,6 +46,7 @@ import se.eris.rrpg.remoterpg.service.ImageService;
 import se.eris.rrpg.remoterpg.service.MapService;
 import se.eris.rrpg.remoterpg.service.ObjectCommands;
 import se.eris.rrpg.remoterpg.service.ObjectImportService;
+import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.VttImportService;
@@ -78,6 +79,9 @@ class VttImportTests {
 
     @Autowired
     SessionService sessions;
+
+    @Autowired
+    BoardSnapshots snapshots;
     @Autowired
     VttImportService imports;
     @Autowired
@@ -115,11 +119,11 @@ class VttImportTests {
         gm = new ParticipantPrincipal(info.participantId(), sessionId, Role.GM);
         SessionInfo joined = sessions.join(new JoinSessionRequest(info.joinCode(), "Alice", null)).info();
         player = new ParticipantPrincipal(joined.participantId(), sessionId, Role.PLAYER);
-        mapId = sessions.snapshot(gm, sessionId).maps().getFirst().id();
+        mapId = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
     }
 
     private MapBoardDto map() {
-        return sessions.snapshot(gm, sessionId).maps().getFirst();
+        return snapshots.snapshot(gm, sessionId).maps().getFirst();
     }
 
     private List<Wall> mapWalls() {
@@ -351,7 +355,7 @@ class VttImportTests {
             importMap(vtt(OBSTACLES), ALL);
 
             assertThat(seenByPlayer()).contains(pc, beside).doesNotContain(behind);
-            assertThat(sessions.snapshot(player, sessionId).maps().getFirst().objects()).isEmpty();
+            assertThat(snapshots.snapshot(player, sessionId).maps().getFirst().objects()).isEmpty();
         }
     }
 
@@ -525,7 +529,7 @@ class VttImportTests {
 
     private List<UUID> seenByPlayer() {
         AwaitFog.done(fog);
-        return sessions.snapshot(player, sessionId).maps().getFirst().tokens().stream().map(TokenDto::id).toList();
+        return snapshots.snapshot(player, sessionId).maps().getFirst().tokens().stream().map(TokenDto::id).toList();
     }
 
     /** As maps are sold: the file in an archive with its pictures and a text. */

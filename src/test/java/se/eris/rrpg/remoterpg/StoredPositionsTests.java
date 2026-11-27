@@ -19,6 +19,7 @@ import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.NoteCommands;
 import se.eris.rrpg.remoterpg.service.ObjectCommands;
+import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.StoredPositions;
 import se.eris.rrpg.remoterpg.service.StoredPositions.Kind;
@@ -35,6 +36,9 @@ class StoredPositionsTests {
 
     @Autowired
     SessionService sessions;
+
+    @Autowired
+    BoardSnapshots snapshots;
     @Autowired
     TokenCommands tokenCommands;
     @Autowired
@@ -53,7 +57,7 @@ class StoredPositionsTests {
         SessionInfo info = sessions.create(new CreateSessionRequest("Stored", "GM"));
         sessionId = info.sessionId();
         gm = new ParticipantPrincipal(info.participantId(), sessionId, Role.GM);
-        mapId = sessions.snapshot(gm, sessionId).maps().getFirst().id();
+        mapId = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
     }
 
     private UUID token() {

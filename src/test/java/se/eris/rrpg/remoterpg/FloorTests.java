@@ -41,6 +41,7 @@ import se.eris.rrpg.remoterpg.service.FogService;
 import se.eris.rrpg.remoterpg.service.ImageService;
 import se.eris.rrpg.remoterpg.service.MapFileService;
 import se.eris.rrpg.remoterpg.service.MapService;
+import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.UndoService;
@@ -83,6 +84,9 @@ class FloorTests {
 
     @Autowired
     SessionService sessions;
+
+    @Autowired
+    BoardSnapshots snapshots;
     @Autowired
     MapService maps;
     @Autowired
@@ -123,7 +127,7 @@ class FloorTests {
         gm = new ParticipantPrincipal(info.participantId(), sessionId, Role.GM);
         SessionInfo joined = sessions.join(new JoinSessionRequest(info.joinCode(), "Alice", null)).info();
         player = new ParticipantPrincipal(joined.participantId(), sessionId, Role.PLAYER);
-        mapId = sessions.snapshot(gm, sessionId).maps().getFirst().id();
+        mapId = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
         maps.setRevealed(gm, sessionId, mapId, new RevealMapCommand(true));
         texture = images.store(gm, sessionId, TestImages.png("Planks.png"), ImageType.FLOOR);
     }
@@ -139,7 +143,7 @@ class FloorTests {
     }
 
     private MapBoardDto map(ParticipantPrincipal who) {
-        return sessions.snapshot(who, sessionId).maps().stream().filter(m -> m.id().equals(mapId)).findFirst()
+        return snapshots.snapshot(who, sessionId).maps().stream().filter(m -> m.id().equals(mapId)).findFirst()
                 .orElseThrow();
     }
 
@@ -359,7 +363,7 @@ class FloorTests {
 
         @Test
         void thePreviewPcSeesTheFloorWhereItStands() {
-            assertThat(sessions.previewMap(gm, sessionId, mapId, 12 * 70, 5 * 70).floors()).extracting(FloorDto::id)
+            assertThat(snapshots.previewMap(gm, sessionId, mapId, 12 * 70, 5 * 70).floors()).extracting(FloorDto::id)
                     .containsExactly(near, next);
             assertThat(floorsOf(player)).containsExactly(near);
         }
@@ -518,7 +522,7 @@ class FloorTests {
 
         private List<FloorDto> imported(ParticipantPrincipal who, byte[] file) {
             UUID id = mapFiles.importMap(who, who.sessionId(), new ByteArrayInputStream(file)).mapId();
-            return sessions.snapshot(who, who.sessionId()).maps().stream().filter(m -> m.id().equals(id)).findFirst()
+            return snapshots.snapshot(who, who.sessionId()).maps().stream().filter(m -> m.id().equals(id)).findFirst()
                     .orElseThrow().floors();
         }
 
@@ -548,7 +552,7 @@ class FloorTests {
         }
 
         private UUID mapOf(ParticipantPrincipal who) {
-            return sessions.snapshot(who, who.sessionId()).maps().getLast().id();
+            return snapshots.snapshot(who, who.sessionId()).maps().getLast().id();
         }
 
         @Test
@@ -567,7 +571,7 @@ class FloorTests {
             SessionInfo copy = archives.importArchive(new ByteArrayInputStream(out.toByteArray()), "Morgan", null);
             ParticipantPrincipal other = new ParticipantPrincipal(copy.participantId(), copy.sessionId(), Role.GM);
 
-            assertSame(sessions.snapshot(other, copy.sessionId()).maps().getFirst().floors());
+            assertSame(snapshots.snapshot(other, copy.sessionId()).maps().getFirst().floors());
             assertThat(images.listByType(other, copy.sessionId(), ImageType.FLOOR)).extracting(ImageDto::builtin)
                     .containsExactlyInAnyOrder("planks@1", null);
         }

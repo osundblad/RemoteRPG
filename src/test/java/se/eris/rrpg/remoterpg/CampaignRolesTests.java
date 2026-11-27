@@ -19,6 +19,7 @@ import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.repository.AppUserRepository;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.SessionService;
 
 import java.util.UUID;
@@ -33,6 +34,9 @@ class CampaignRolesTests {
 
     @Autowired
     SessionService sessions;
+
+    @Autowired
+    BoardSnapshots snapshots;
     @Autowired
     AppUserRepository users;
     @Autowired
@@ -81,7 +85,7 @@ class CampaignRolesTests {
     void theOwnerKnowsThemselvesAsOwner_andEverybodySeesWhoIs() {
         assertThat(sessions.me(owner).owner()).isTrue();
         assertThat(sessions.me(alice).owner()).isFalse();
-        assertThat(sessions.snapshot(alice, campaign.sessionId()).participants())
+        assertThat(snapshots.snapshot(alice, campaign.sessionId()).participants())
                 .filteredOn(ParticipantDto::owner).extracting(ParticipantDto::id)
                 .containsExactly(owner.participantId());
     }
@@ -93,7 +97,7 @@ class CampaignRolesTests {
         ownerAccount.setAdmin(true);
         users.save(ownerAccount);
 
-        var seen = sessions.snapshot(alice, campaign.sessionId()).participants();
+        var seen = snapshots.snapshot(alice, campaign.sessionId()).participants();
 
         assertThat(seen).filteredOn(ParticipantDto::admin).extracting(ParticipantDto::id)
                 .containsExactly(owner.participantId());

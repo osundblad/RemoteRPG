@@ -21,6 +21,7 @@ import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.DiceRolls;
 import se.eris.rrpg.remoterpg.service.MapService;
+import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.ws.PlayerFilter;
 
@@ -38,6 +39,9 @@ class DiceRollTests {
 
     @Autowired
     SessionService sessions;
+
+    @Autowired
+    BoardSnapshots snapshots;
     @Autowired
     DiceRolls dice;
     @Autowired
@@ -67,7 +71,7 @@ class DiceRollTests {
     }
 
     private List<UUID> rollsSeenBy(ParticipantPrincipal viewer) {
-        return sessions.snapshot(viewer, sessionId).rolls().stream().map(RollDto::id).toList();
+        return snapshots.snapshot(viewer, sessionId).rolls().stream().map(RollDto::id).toList();
     }
 
     @Test
@@ -129,7 +133,7 @@ class DiceRollTests {
         assertThat(rollsSeenBy(alice)).containsExactly(secret.id());
         assertThat(rollsSeenBy(bob)).isEmpty();
         // Seeing the board as the players do, the GM sees only the rolls all players see.
-        assertThat(sessions.snapshot(gm, sessionId, true).rolls()).isEmpty();
+        assertThat(snapshots.snapshot(gm, sessionId, true).rolls()).isEmpty();
     }
 
     @Test
@@ -141,7 +145,7 @@ class DiceRollTests {
         assertThat(filter.forPlayers(BoardEvent.rolled(tried))).isNull();
         assertThat(rollsSeenBy(gm)).containsExactly(tried.id());
         assertThat(rollsSeenBy(alice)).isEmpty();
-        assertThat(sessions.snapshot(gm, sessionId, true).rolls()).extracting(RollDto::id).containsExactly(tried.id());
+        assertThat(snapshots.snapshot(gm, sessionId, true).rolls()).extracting(RollDto::id).containsExactly(tried.id());
         // Only a GM's roll can be one: a player's is an ordinary roll.
         RollDto aliceRoll = dice.roll(alice, sessionId, new RollCommand("d20", false, null, false, true));
         assertThat(aliceRoll.preview()).isFalse();
@@ -150,7 +154,7 @@ class DiceRollTests {
 
     @Test
     void theGmRollsOnceForEachPcOnTheMapSortedByName() {
-        UUID mapId = sessions.snapshot(gm, sessionId).maps().getFirst().id();
+        UUID mapId = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
         UUID otherMap = maps.addMap(gm, sessionId, new AddMapCommand("Cellar")).map().id();
         UUID zed = token(mapId, TokenType.PC, "zed");
         UUID ada = token(mapId, TokenType.PC, "Ada");
@@ -177,7 +181,7 @@ class DiceRollTests {
 
     @Test
     void onlyTheGmRollsForAllPcsAndOnlyWhereThereArePcs() {
-        UUID mapId = sessions.snapshot(gm, sessionId).maps().getFirst().id();
+        UUID mapId = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
         assertThatThrownBy(() -> dice.roll(gm, sessionId, new RollCommand("d20", false, mapId, true)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("no PCs");
         assertThatThrownBy(() -> dice.roll(gm, sessionId, new RollCommand("d20", false, UUID.randomUUID(), true)))

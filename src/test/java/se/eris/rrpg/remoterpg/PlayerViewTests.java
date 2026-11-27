@@ -25,6 +25,7 @@ import se.eris.rrpg.remoterpg.service.DrawingCommands;
 import se.eris.rrpg.remoterpg.service.NoteCommands;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.MapService;
+import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.SessionService;
 
 import java.util.List;
@@ -39,6 +40,9 @@ class PlayerViewTests {
 
     @Autowired
     SessionService sessions;
+
+    @Autowired
+    BoardSnapshots snapshots;
     @Autowired
     TokenCommands tokenCommands;
     @Autowired
@@ -60,7 +64,7 @@ class PlayerViewTests {
         SessionInfo gmInfo = sessions.create(new CreateSessionRequest("Preview campaign", "GM"));
         sessionId = gmInfo.sessionId();
         gm = new ParticipantPrincipal(gmInfo.participantId(), sessionId, Role.GM);
-        mapId = sessions.snapshot(gm, sessionId).maps().getFirst().id();
+        mapId = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
         SessionInfo playerInfo = sessions.join(new JoinSessionRequest(gmInfo.joinCode(), "Alice", null)).info();
         player = new ParticipantPrincipal(playerInfo.participantId(), sessionId, Role.PLAYER);
     }
@@ -73,9 +77,9 @@ class PlayerViewTests {
         noteCommands.addNote(gm, sessionId, mapId, new AddNoteCommand(UUID.randomUUID(), "Trap", 40, 40));
         maps.addMap(gm, sessionId, new AddMapCommand("Hidden cellar"));
 
-        BoardSnapshot asGm = sessions.snapshot(gm, sessionId);
-        BoardSnapshot asPlayers = sessions.snapshot(gm, sessionId, true);
-        BoardSnapshot ofPlayer = sessions.snapshot(player, sessionId);
+        BoardSnapshot asGm = snapshots.snapshot(gm, sessionId);
+        BoardSnapshot asPlayers = snapshots.snapshot(gm, sessionId, true);
+        BoardSnapshot ofPlayer = snapshots.snapshot(player, sessionId);
 
         assertThat(asGm.maps()).hasSize(2);
         assertThat(asPlayers.maps()).extracting(MapBoardDto::id).containsExactly(mapId);
@@ -98,30 +102,30 @@ class PlayerViewTests {
         tokenCommands.addToken(gm, sessionId, hidden, new AddTokenCommand(TokenType.NPC, "Lurker", null, 20, 20, "#00ff00", null, null));
         noteCommands.addNote(gm, sessionId, hidden, new AddNoteCommand(UUID.randomUUID(), "Trap", 40, 40));
 
-        List<MapBoardDto> asPlayers = sessions.snapshot(gm, sessionId, true, hidden).maps();
+        List<MapBoardDto> asPlayers = snapshots.snapshot(gm, sessionId, true, hidden).maps();
 
         assertThat(asPlayers).extracting(MapBoardDto::id).containsExactly(mapId, hidden);
         assertThat(asPlayers.getLast().revealed()).isFalse();
         assertThat(asPlayers.getLast().tokens()).extracting("label").containsExactly("Alice");
         assertThat(asPlayers.getLast().notes()).isEmpty();
-        assertThat(sessions.snapshot(gm, sessionId, true, UUID.randomUUID()).maps()).hasSize(1);
-        assertThat(sessions.snapshot(gm, sessionId, false, hidden).maps()).hasSize(3);
+        assertThat(snapshots.snapshot(gm, sessionId, true, UUID.randomUUID()).maps()).hasSize(1);
+        assertThat(snapshots.snapshot(gm, sessionId, false, hidden).maps()).hasSize(3);
     }
 
     @Test
     void playersGetNoHiddenMapByAskingForIt() {
         UUID hidden = maps.addMap(gm, sessionId, new AddMapCommand("Hidden cellar")).map().id();
 
-        assertThat(sessions.snapshot(player, sessionId, true, hidden).maps()).extracting(MapBoardDto::id)
+        assertThat(snapshots.snapshot(player, sessionId, true, hidden).maps()).extracting(MapBoardDto::id)
                 .containsExactly(mapId);
-        assertThat(sessions.snapshot(player, sessionId, false, hidden).maps()).hasSize(1);
+        assertThat(snapshots.snapshot(player, sessionId, false, hidden).maps()).hasSize(1);
     }
 
     @Test
     void theFlagChangesNothingForPlayers() {
         tokenCommands.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.NPC, "Lurker", null, 20, 20, "#00ff00", null, null));
 
-        assertThat(sessions.snapshot(player, sessionId, false)).isEqualTo(sessions.snapshot(player, sessionId, true));
+        assertThat(snapshots.snapshot(player, sessionId, false)).isEqualTo(snapshots.snapshot(player, sessionId, true));
     }
 
     @Test

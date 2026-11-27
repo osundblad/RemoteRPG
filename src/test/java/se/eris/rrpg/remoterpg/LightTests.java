@@ -46,6 +46,7 @@ import se.eris.rrpg.remoterpg.service.LightService;
 import se.eris.rrpg.remoterpg.service.MapService;
 import se.eris.rrpg.remoterpg.service.ObjectCommands;
 import se.eris.rrpg.remoterpg.service.ObjectImportService;
+import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.WallCommands;
@@ -82,6 +83,9 @@ class LightTests {
 
     @Autowired
     SessionService sessions;
+
+    @Autowired
+    BoardSnapshots snapshots;
     @Autowired
     MapService maps;
     @Autowired
@@ -113,7 +117,7 @@ class LightTests {
         gm = new ParticipantPrincipal(info.participantId(), sessionId, Role.GM);
         SessionInfo joined = sessions.join(new JoinSessionRequest(info.joinCode(), "Alice", null)).info();
         player = new ParticipantPrincipal(joined.participantId(), sessionId, Role.PLAYER);
-        mapId = sessions.snapshot(gm, sessionId).maps().getFirst().id();
+        mapId = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
     }
 
     /** Places are in squares. */
@@ -154,7 +158,7 @@ class LightTests {
 
     private MapBoardDto map(ParticipantPrincipal as) {
         AwaitFog.done(fog);
-        return sessions.snapshot(as, sessionId).maps().getFirst();
+        return snapshots.snapshot(as, sessionId).maps().getFirst();
     }
 
     private MapObjectDto object(UUID id) {
@@ -317,7 +321,7 @@ class LightTests {
 
         assertThat(playerTokens().contains(within)).isEqualTo(sees);
         assertThat(playerTokens()).doesNotContain(beyond);
-        String preview = sessions.previewMap(gm, sessionId, mapId, 20 * 70, 15 * 70).fog().visible();
+        String preview = snapshots.previewMap(gm, sessionId, mapId, 20 * 70, 15 * 70).fog().visible();
         assertThat(preview.equals(map(player).fog().visible())).as("the preview PC sees no more").isEqualTo(!sees);
     }
 
@@ -348,7 +352,7 @@ class LightTests {
         lamp(9, 5, TORCH);
         foggy();
         dark(true);
-        MapBoardDto preview = sessions.previewMap(gm, sessionId, mapId, 5 * 70, 5 * 70);
+        MapBoardDto preview = snapshots.previewMap(gm, sessionId, mapId, 5 * 70, 5 * 70);
 
         assertThat(preview.fog().visible()).isNotEmpty();
         assertThat(preview.fog().litSight()).isNotEmpty();
@@ -436,7 +440,7 @@ class LightTests {
 
         SessionInfo copy = archives.importArchive(new ByteArrayInputStream(out.toByteArray()), "Morgan", null);
 
-        MapBoardDto map = sessions.snapshot(new ParticipantPrincipal(copy.participantId(), copy.sessionId(), Role.GM),
+        MapBoardDto map = snapshots.snapshot(new ParticipantPrincipal(copy.participantId(), copy.sessionId(), Role.GM),
                 copy.sessionId()).maps().getFirst();
         assertThat(map.dark()).isTrue();
         assertThat(map.ambientLight()).isEqualTo("#000000");

@@ -26,6 +26,7 @@ import se.eris.rrpg.remoterpg.service.DragSnapshots;
 import se.eris.rrpg.remoterpg.service.FogService;
 import se.eris.rrpg.remoterpg.service.NoteCommands;
 import se.eris.rrpg.remoterpg.service.ObjectCommands;
+import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.ws.BoardEventPublisher;
@@ -47,6 +48,9 @@ class DragSnapshotsTests {
 
     @Autowired
     SessionService sessions;
+
+    @Autowired
+    BoardSnapshots snapshots;
     @Autowired
     TokenCommands tokenCommands;
     @Autowired
@@ -76,7 +80,7 @@ class DragSnapshotsTests {
         SessionInfo info = sessions.create(new CreateSessionRequest("Dragging", "GM"));
         sessionId = info.sessionId();
         gm = new ParticipantPrincipal(info.participantId(), sessionId, Role.GM);
-        mapId = sessions.snapshot(gm, sessionId).maps().getFirst().id();
+        mapId = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
         alice = player(info.joinCode(), "Alice");
         bob = player(info.joinCode(), "Bob");
         pc = tokenCommands.addToken(gm, sessionId, mapId,

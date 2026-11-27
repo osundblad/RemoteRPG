@@ -17,6 +17,7 @@ import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.dto.UpdateTokenCommand;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
+import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.SessionService;
 
 import java.util.UUID;
@@ -30,6 +31,9 @@ class TokenEditTests {
 
     @Autowired
     SessionService sessions;
+
+    @Autowired
+    BoardSnapshots snapshots;
     @Autowired
     TokenCommands tokenCommands;
 
@@ -44,7 +48,7 @@ class TokenEditTests {
         SessionInfo gmInfo = sessions.create(new CreateSessionRequest("Edit campaign", "GM"));
         sessionId = gmInfo.sessionId();
         gm = new ParticipantPrincipal(gmInfo.participantId(), sessionId, Role.GM);
-        mapId = sessions.snapshot(gm, sessionId).maps().getFirst().id();
+        mapId = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
         player = joinAs(gmInfo.joinCode(), "Alice");
         // A revealed NPC on a revealed first map with fog off: the player can see it.
         npcToken = tokenCommands.addToken(gm, sessionId, mapId,
@@ -54,7 +58,7 @@ class TokenEditTests {
     }
 
     private TokenDto tokenOf(ParticipantPrincipal who) {
-        return sessions.snapshot(who, sessionId).maps().stream()
+        return snapshots.snapshot(who, sessionId).maps().stream()
                 .filter(m -> m.id().equals(mapId)).findFirst().orElseThrow()
                 .tokens().stream().filter(t -> t.id().equals(npcToken)).findFirst().orElseThrow();
     }
@@ -113,7 +117,7 @@ class TokenEditTests {
 
     @Test
     void playersCannotEditAnotherPlayersPc() {
-        ParticipantPrincipal bob = joinAs(sessions.snapshot(gm, sessionId).joinCode(), "Bob");
+        ParticipantPrincipal bob = joinAs(snapshots.snapshot(gm, sessionId).joinCode(), "Bob");
         UUID bobsPc = tokenCommands.addToken(gm, sessionId, mapId,
                 new AddTokenCommand(TokenType.PC, "Bob", "", 20, 20, "#0000ff", bob.participantId(), null))
                 .token().id();
@@ -130,7 +134,7 @@ class TokenEditTests {
 
         tokenCommands.updateToken(player, sessionId, mapId, new UpdateTokenCommand(pcToken, "Sir Alice", "#ff00ff", null));
 
-        TokenDto forGm = sessions.snapshot(gm, sessionId).maps().stream()
+        TokenDto forGm = snapshots.snapshot(gm, sessionId).maps().stream()
                 .filter(m -> m.id().equals(mapId)).findFirst().orElseThrow()
                 .tokens().stream().filter(t -> t.id().equals(pcToken)).findFirst().orElseThrow();
         assertThat(forGm.label()).isEqualTo("Sir Alice");
@@ -144,7 +148,7 @@ class TokenEditTests {
                 new AddTokenCommand(TokenType.NPC, "Ogre", "  " + "x".repeat(5000), 5, 5, "#00ff00", null, null))
                 .token();
         assertThat(added.description()).hasSize(2000).doesNotStartWith(" ");
-        assertThat(sessions.snapshot(gm, sessionId).maps().getFirst().tokens().stream()
+        assertThat(snapshots.snapshot(gm, sessionId).maps().getFirst().tokens().stream()
                 .filter(t -> t.id().equals(added.id())).findFirst().orElseThrow().description()).hasSize(2000);
     }
 
@@ -153,7 +157,7 @@ class TokenEditTests {
         var added = tokenCommands.addToken(gm, sessionId, mapId,
                 new AddTokenCommand(TokenType.NPC, "Rat", null, 5, 5, "#00ff00", null, null)).token();
         assertThat(added.description()).isEmpty();
-        assertThat(sessions.snapshot(gm, sessionId).maps().getFirst().tokens().stream()
+        assertThat(snapshots.snapshot(gm, sessionId).maps().getFirst().tokens().stream()
                 .filter(t -> t.id().equals(added.id())).findFirst().orElseThrow().description()).isEmpty();
     }
 }

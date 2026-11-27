@@ -16,6 +16,7 @@ import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
+import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.SessionService;
 
 import java.util.List;
@@ -30,6 +31,9 @@ class ParticipantRemovalTests {
 
     @Autowired
     SessionService sessions;
+
+    @Autowired
+    BoardSnapshots snapshots;
     @Autowired
     TokenCommands tokenCommands;
 
@@ -44,7 +48,7 @@ class ParticipantRemovalTests {
         SessionInfo gmInfo = sessions.create(new CreateSessionRequest("Test campaign", "GM"));
         sessionId = gmInfo.sessionId();
         gm = new ParticipantPrincipal(gmInfo.participantId(), sessionId, Role.GM);
-        mapId = sessions.snapshot(gm, sessionId).maps().getFirst().id();
+        mapId = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
         SessionInfo joined = sessions.join(new JoinSessionRequest(gmInfo.joinCode(), "Alice", null)).info();
         player = new ParticipantPrincipal(joined.participantId(), sessionId, joined.role());
         pcToken = tokenCommands.addToken(gm, sessionId, mapId,
@@ -65,9 +69,9 @@ class ParticipantRemovalTests {
         assertThat(events.getLast().participant().id()).isEqualTo(player.participantId());
 
         // The participant is gone, but the token stays on the board.
-        assertThat(sessions.snapshot(gm, sessionId).participants())
+        assertThat(snapshots.snapshot(gm, sessionId).participants())
                 .noneMatch(p -> p.id().equals(player.participantId()));
-        assertThat(sessions.snapshot(gm, sessionId).maps().getFirst().tokens())
+        assertThat(snapshots.snapshot(gm, sessionId).maps().getFirst().tokens())
                 .anyMatch(t -> t.id().equals(pcToken) && t.ownerParticipantId() == null);
     }
 

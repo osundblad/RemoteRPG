@@ -17,6 +17,7 @@ import se.eris.rrpg.remoterpg.dto.EventType;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.ws.PlayerFilter;
 
@@ -32,6 +33,9 @@ class CampaignRenameTests {
 
     @Autowired
     SessionService sessions;
+
+    @Autowired
+    BoardSnapshots snapshots;
     @Autowired
     PlayerFilter filter;
 
@@ -59,7 +63,7 @@ class CampaignRenameTests {
         assertThat(event.type()).isEqualTo(EventType.SESSION_RENAMED);
         assertThat(event.sessionName()).isEqualTo("Drakjakten i Ödemarken");
         assertThat(filter.forPlayers(event)).isEqualTo(event);
-        assertThat(sessions.snapshot(player, sessionId).sessionName()).isEqualTo("Drakjakten i Ödemarken");
+        assertThat(snapshots.snapshot(player, sessionId).sessionName()).isEqualTo("Drakjakten i Ödemarken");
         assertThat(sessions.me(player).sessionName()).isEqualTo("Drakjakten i Ödemarken");
         assertThat(sessions.me(gm).sessionName()).isEqualTo("Drakjakten i Ödemarken");
     }
@@ -70,7 +74,7 @@ class CampaignRenameTests {
                 .isInstanceOf(ResponseStatusException.class)
                 .satisfies(e -> assertThat(statusOf(e)).isEqualTo(HttpStatus.FORBIDDEN));
 
-        assertThat(sessions.snapshot(gm, sessionId).sessionName()).isEqualTo("Old name");
+        assertThat(snapshots.snapshot(gm, sessionId).sessionName()).isEqualTo("Old name");
     }
 
     @Test
@@ -81,7 +85,7 @@ class CampaignRenameTests {
         assertThatThrownBy(() -> sessions.rename(otherGm, sessionId, "Taken over"))
                 .isInstanceOf(ResponseStatusException.class);
 
-        assertThat(sessions.snapshot(gm, sessionId).sessionName()).isEqualTo("Old name");
+        assertThat(snapshots.snapshot(gm, sessionId).sessionName()).isEqualTo("Old name");
     }
 
     @ParameterizedTest
@@ -93,7 +97,7 @@ class CampaignRenameTests {
                 .hasMessageContaining("Campaign name must be 1-100 characters")
                 .satisfies(e -> assertThat(statusOf(e)).isEqualTo(HttpStatus.BAD_REQUEST));
 
-        assertThat(sessions.snapshot(gm, sessionId).sessionName()).isEqualTo("Old name");
+        assertThat(snapshots.snapshot(gm, sessionId).sessionName()).isEqualTo("Old name");
     }
 
     @Test

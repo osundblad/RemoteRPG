@@ -17,6 +17,7 @@ import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.HitLocations;
+import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.ws.PlayerFilter;
 
@@ -34,6 +35,9 @@ class HitLocationTests {
 
     @Autowired
     SessionService sessions;
+
+    @Autowired
+    BoardSnapshots snapshots;
     @Autowired
     HitLocations hitLocations;
     @Autowired
@@ -53,7 +57,7 @@ class HitLocationTests {
     }
 
     private HitPointsDto current() {
-        return sessions.snapshot(gm, sessionId).hitPoints();
+        return snapshots.snapshot(gm, sessionId).hitPoints();
     }
 
     private BoardEvent save(boolean enabled, int die, HitLocationDto... locations) {
@@ -62,7 +66,7 @@ class HitLocationTests {
 
     @Test
     void aNewCampaignHasTotalHpAndAHumanoidOnD20WithoutTrackingHitPoints() {
-        HitPointsDto hitPoints = sessions.snapshot(player, sessionId).hitPoints();
+        HitPointsDto hitPoints = snapshots.snapshot(player, sessionId).hitPoints();
         assertThat(hitPoints.enabled()).isFalse();
         assertThat(hitPoints.totalHpUsed()).isTrue();
         assertThat(hitPoints.defaultTable().die()).isEqualTo(20);
@@ -324,7 +328,7 @@ class HitLocationTests {
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
 
         SessionInfo other = sessions.create(new CreateSessionRequest("Other", "Mallory"));
-        UUID foreign = sessions.snapshot(new ParticipantPrincipal(other.participantId(), other.sessionId(), Role.GM),
+        UUID foreign = snapshots.snapshot(new ParticipantPrincipal(other.participantId(), other.sessionId(), Role.GM),
                 other.sessionId()).hitPoints().defaultTable().locations().getFirst().id();
         assertThatThrownBy(() -> save(true, 20, new HitLocationDto(foreign, "Stolen", 1, 2)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Unknown hit location");

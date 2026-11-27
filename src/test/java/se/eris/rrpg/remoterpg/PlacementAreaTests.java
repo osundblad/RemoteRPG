@@ -20,6 +20,7 @@ import se.eris.rrpg.remoterpg.dto.PlacementAreasCommand;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.MapService;
+import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.SessionService;
 
 import java.util.UUID;
@@ -34,6 +35,9 @@ class PlacementAreaTests {
 
     @Autowired
     SessionService sessions;
+
+    @Autowired
+    BoardSnapshots snapshots;
     @Autowired
     MapService maps;
 
@@ -49,11 +53,11 @@ class PlacementAreaTests {
         gm = new ParticipantPrincipal(gmInfo.participantId(), sessionId, Role.GM);
         SessionInfo p = sessions.join(new JoinSessionRequest(gmInfo.joinCode(), "Alice", null)).info();
         player = new ParticipantPrincipal(p.participantId(), sessionId, Role.PLAYER);
-        mapId = sessions.snapshot(gm, sessionId).maps().getFirst().id();
+        mapId = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
     }
 
     private MapBoardDto map(ParticipantPrincipal who) {
-        return sessions.snapshot(who, sessionId).maps().getFirst();
+        return snapshots.snapshot(who, sessionId).maps().getFirst();
     }
 
     @Test

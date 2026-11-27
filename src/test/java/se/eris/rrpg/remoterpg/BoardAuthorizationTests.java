@@ -33,6 +33,7 @@ import se.eris.rrpg.remoterpg.service.BoardValidation;
 import se.eris.rrpg.remoterpg.service.DrawingCommands;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.WallCommands;
+import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.SessionService;
 
 import java.util.List;
@@ -47,6 +48,9 @@ class BoardAuthorizationTests {
 
     @Autowired
     SessionService sessions;
+
+    @Autowired
+    BoardSnapshots snapshots;
     @Autowired
     TokenCommands tokenCommands;
     @Autowired
@@ -69,7 +73,7 @@ class BoardAuthorizationTests {
         SessionInfo gmInfo = sessions.create(new CreateSessionRequest("Test campaign", "GM"));
         sessionId = gmInfo.sessionId();
         gm = new ParticipantPrincipal(gmInfo.participantId(), sessionId, Role.GM);
-        mapId = sessions.snapshot(gm, sessionId).maps().getFirst().id();
+        mapId = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
         player = joinAs(gmInfo.joinCode(), "Alice");
         otherPlayer = joinAs(gmInfo.joinCode(), "Bob");
 
@@ -81,7 +85,7 @@ class BoardAuthorizationTests {
     }
 
     private MapBoardDto mapOf(ParticipantPrincipal who) {
-        return sessions.snapshot(who, sessionId).maps().stream().filter(m -> m.id().equals(mapId)).findFirst()
+        return snapshots.snapshot(who, sessionId).maps().stream().filter(m -> m.id().equals(mapId)).findFirst()
                 .orElseThrow();
     }
 
@@ -92,7 +96,7 @@ class BoardAuthorizationTests {
 
     @Test
     void playerPermissionsAreEnabledByDefault() {
-        SessionSettings settings = sessions.snapshot(gm, sessionId).settings();
+        SessionSettings settings = snapshots.snapshot(gm, sessionId).settings();
 
         assertThat(settings.playersMoveAnyPc()).isTrue();
         assertThat(settings.playersAddTokens()).isTrue();
@@ -183,7 +187,7 @@ class BoardAuthorizationTests {
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
         BoardEvent event = boardSettings.updateSettings(gm, sessionId, new SessionSettings(true, false, false));
         assertThat(event.settings().playersMoveAnyPc()).isTrue();
-        assertThat(sessions.snapshot(player, sessionId).settings().playersMoveAnyPc()).isTrue();
+        assertThat(snapshots.snapshot(player, sessionId).settings().playersMoveAnyPc()).isTrue();
 
         tokenCommands.moveToken(otherPlayer, sessionId, mapId, new MoveTokenCommand(pcToken, 1, 1, true));
         assertThatThrownBy(() -> tokenCommands.moveToken(otherPlayer, sessionId, mapId, new MoveTokenCommand(npcToken, 1, 1, true)))
@@ -196,11 +200,11 @@ class BoardAuthorizationTests {
 
     @Test
     void gmSetsTheDoorThicknessWithinRangeAndItReachesEverybody() {
-        assertThat(sessions.snapshot(player, sessionId).settings().doorThickness()).isEqualTo(16); // the default
+        assertThat(snapshots.snapshot(player, sessionId).settings().doorThickness()).isEqualTo(16); // the default
 
         BoardEvent event = boardSettings.updateSettings(gm, sessionId, new SessionSettings(true, true, true, 28, TokenSnap.FREE));
         assertThat(event.settings().doorThickness()).isEqualTo(28);
-        assertThat(sessions.snapshot(player, sessionId).settings().doorThickness()).isEqualTo(28);
+        assertThat(snapshots.snapshot(player, sessionId).settings().doorThickness()).isEqualTo(28);
 
         // Out-of-range values are refused, and only the GM may change the rules at all.
         assertThatThrownBy(() -> boardSettings.updateSettings(gm, sessionId, new SessionSettings(true, true, true, 1, TokenSnap.FREE)))
@@ -333,11 +337,11 @@ class BoardAuthorizationTests {
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
         assertThatThrownBy(() -> drawingCommands.clearPlayerStrokes(player, sessionId, mapId))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
-        assertThat(sessions.snapshot(player, sessionId).settings().playersDraw()).isFalse();
+        assertThat(snapshots.snapshot(player, sessionId).settings().playersDraw()).isFalse();
 
         allowPlayersToDraw();
         assertThat(drawingCommands.addStroke(player, sessionId, mapId, stroke).stroke().playerDrawn()).isTrue();
-        assertThat(sessions.snapshot(player, sessionId).settings().playersDraw()).isTrue();
+        assertThat(snapshots.snapshot(player, sessionId).settings().playersDraw()).isTrue();
 
         // Switching the rule off stops new drawings; what is already there stays until somebody clears it.
         boardSettings.updateSettings(gm, sessionId, new SessionSettings(false, false, false));
@@ -452,7 +456,7 @@ class BoardAuthorizationTests {
 
         assertThatThrownBy(() -> tokenCommands.moveToken(mallory, sessionId, mapId, new MoveTokenCommand(npcToken, 1, 1, true)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
-        assertThatThrownBy(() -> sessions.snapshot(mallory, sessionId))
+        assertThatThrownBy(() -> snapshots.snapshot(mallory, sessionId))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
     }
 
@@ -470,7 +474,7 @@ class BoardAuthorizationTests {
 
     @Test
     void playersDoNotSeeJoinCode() {
-        assertThat(sessions.snapshot(gm, sessionId).joinCode()).isNotNull();
-        assertThat(sessions.snapshot(player, sessionId).joinCode()).isNull();
+        assertThat(snapshots.snapshot(gm, sessionId).joinCode()).isNotNull();
+        assertThat(snapshots.snapshot(player, sessionId).joinCode()).isNull();
     }
 }

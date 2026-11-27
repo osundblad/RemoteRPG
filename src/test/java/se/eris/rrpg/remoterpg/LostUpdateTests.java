@@ -27,6 +27,7 @@ import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.BoardSettings;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.TurnTracker;
+import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.SessionService;
 
 import java.util.List;
@@ -49,6 +50,9 @@ class LostUpdateTests {
 
     @Autowired
     SessionService sessions;
+
+    @Autowired
+    BoardSnapshots snapshots;
     @Autowired
     TokenCommands tokenCommands;
     @Autowired
@@ -157,13 +161,13 @@ class LostUpdateTests {
     /** Two states put on one token at the same time (the GM's and its player's) are both on it. */
     @Test
     void twoStatesPutOnATokenAtTheSameTimeAreBothOnIt() throws Exception {
-        UUID mapId = sessions.snapshot(gm, sessionId).maps().getFirst().id();
+        UUID mapId = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
         GameMap map = maps.findById(mapId).orElseThrow();
         map.setStatesEnabled(true);
         maps.save(map);
         UUID orc = tokenCommands.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.NPC, "Orc", null, 35, 35,
                 "#00ff00", null, null)).token().id();
-        List<CampaignStateDto> states = sessions.snapshot(gm, sessionId).states();
+        List<CampaignStateDto> states = snapshots.snapshot(gm, sessionId).states();
         UUID stunned = states.getFirst().id();
         UUID prone = states.get(1).id();
 

@@ -26,6 +26,7 @@ import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.BoardSettings;
 import se.eris.rrpg.remoterpg.service.BoardValidation;
 import se.eris.rrpg.remoterpg.service.DrawingCommands;
+import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.UndoService;
 
@@ -47,6 +48,9 @@ class EraseAlongTests {
 
     @Autowired
     SessionService sessions;
+
+    @Autowired
+    BoardSnapshots snapshots;
     @Autowired
     BoardSettings boardSettings;
     @Autowired
@@ -66,7 +70,7 @@ class EraseAlongTests {
         SessionInfo gmInfo = sessions.create(new CreateSessionRequest("Eraser campaign", "GM"));
         sessionId = gmInfo.sessionId();
         gm = new ParticipantPrincipal(gmInfo.participantId(), sessionId, Role.GM);
-        mapId = sessions.snapshot(gm, sessionId).maps().getFirst().id();
+        mapId = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
         SessionInfo info = sessions.join(new JoinSessionRequest(gmInfo.joinCode(), "Alice", null)).info();
         player = new ParticipantPrincipal(info.participantId(), sessionId, info.role());
         boardSettings.updateSettings(gm, sessionId, new SessionSettings(false, false, true));
@@ -81,7 +85,7 @@ class EraseAlongTests {
     }
 
     private List<StrokeDto> drawings() {
-        return sessions.snapshot(gm, sessionId).maps().getFirst().strokes();
+        return snapshots.snapshot(gm, sessionId).maps().getFirst().strokes();
     }
 
     private List<BoardEvent> undo(ParticipantPrincipal who, UUID undoId) {

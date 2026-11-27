@@ -54,6 +54,7 @@ import se.eris.rrpg.remoterpg.service.CharacterSheets;
 import se.eris.rrpg.remoterpg.service.SheetArchive;
 import se.eris.rrpg.remoterpg.service.HitLocations;
 import se.eris.rrpg.remoterpg.service.MapService;
+import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.ws.PlayerFilter;
 
@@ -75,6 +76,9 @@ class CharacterSheetTests {
 
     @Autowired
     SessionService sessions;
+
+    @Autowired
+    BoardSnapshots snapshots;
     @Autowired
     TokenCommands tokenCommands;
     @Autowired
@@ -109,7 +113,7 @@ class CharacterSheetTests {
         SessionInfo gmInfo = sessions.create(new CreateSessionRequest("Sheets", "GM"));
         sessionId = gmInfo.sessionId();
         gm = new ParticipantPrincipal(gmInfo.participantId(), sessionId, Role.GM);
-        mapId = sessions.snapshot(gm, sessionId).maps().getFirst().id();
+        mapId = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
         SessionInfo p = sessions.join(new JoinSessionRequest(gmInfo.joinCode(), "Alice", null)).info();
         player = new ParticipantPrincipal(p.participantId(), sessionId, Role.PLAYER);
         SessionInfo q = sessions.join(new JoinSessionRequest(gmInfo.joinCode(), "Bob", null)).info();
@@ -136,25 +140,25 @@ class CharacterSheetTests {
 
     private void trackHitPoints(boolean totalHpUsed, boolean hitLocationsUsed) {
         hitLocations.update(gm, sessionId, new HitPointsDto(true, totalHpUsed, hitLocationsUsed, 20,
-                sessions.snapshot(gm, sessionId).hitPoints().defaultTable().locations()));
+                snapshots.snapshot(gm, sessionId).hitPoints().defaultTable().locations()));
         sheets.refreshWounds(sessionId);
     }
 
     private UUID locationId(String name) {
-        return sessions.snapshot(gm, sessionId).hitPoints().defaultTable().locations().stream()
+        return snapshots.snapshot(gm, sessionId).hitPoints().defaultTable().locations().stream()
                 .filter(l -> l.name().equals(name)).findFirst().orElseThrow().id();
     }
 
     private TokenDto token(UUID tokenId) {
-        return sessions.snapshot(gm, sessionId).maps().getFirst().tokens().stream()
+        return snapshots.snapshot(gm, sessionId).maps().getFirst().tokens().stream()
                 .filter(t -> t.id().equals(tokenId)).findFirst().orElseThrow();
     }
 
     @Test
     void aNewCampaignHasTheDefaultStats() {
-        assertThat(sessions.snapshot(player, sessionId).stats()).extracting(CampaignStatDto::abbreviation)
+        assertThat(snapshots.snapshot(player, sessionId).stats()).extracting(CampaignStatDto::abbreviation)
                 .containsExactly("STR", "AGI", "CON", "SIZ", "INT", "POW", "CHA");
-        assertThat(sessions.snapshot(gm, sessionId).stats()).extracting(CampaignStatDto::name)
+        assertThat(snapshots.snapshot(gm, sessionId).stats()).extracting(CampaignStatDto::name)
                 .containsExactly("Strength", "Agility", "Constitution", "Size", "Intelligence", "Power", "Charisma");
     }
 
@@ -165,7 +169,7 @@ class CharacterSheetTests {
         CharacterSheetDto sheet = change.sheet().sheet();
         assertThat(change.sheet().type()).isEqualTo(EventType.SHEET_CHANGED);
         assertThat(filter.forPlayers(change.sheet())).isNull();
-        List<CampaignStatDto> stats = sessions.snapshot(gm, sessionId).stats();
+        List<CampaignStatDto> stats = snapshots.snapshot(gm, sessionId).stats();
         assertThat(sheet.stats()).containsExactly(new CharacterSheetDto.StatValue(stats.get(0).id(), 13),
                 new CharacterSheetDto.StatValue(stats.get(2).id(), 14));
         assertThat(sheet.skills()).extracting(CharacterSheetDto.Skill::name).containsExactly("Broadsword", "Dodge");
@@ -223,7 +227,7 @@ class CharacterSheetTests {
         CharacterSheetDto sheet = sheets.replace(gm, sessionId, orc, new SheetInput(stats, skills,
                 new SheetInput.Hp(-3, map("Tail", 3, "Head", 4)))).sheet().sheet();
 
-        UUID str = sessions.snapshot(gm, sessionId).stats().getFirst().id();
+        UUID str = snapshots.snapshot(gm, sessionId).stats().getFirst().id();
         assertThat(sheet.stats()).containsExactly(new CharacterSheetDto.StatValue(str, 1));
         assertThat(sheet.skills()).containsExactly(new CharacterSheetDto.Skill("Dodge", 1, 0));
         assertThat(sheet.total()).isNull();
@@ -233,14 +237,14 @@ class CharacterSheetTests {
     @Test
     void sheetsReferToHitLocationsByNumberSoRenamingKeepsTheirHp() {
         UUID head = locationId("Head");
-        int headNumber = sessions.snapshot(gm, sessionId).hitPoints().defaultTable().locations().stream()
+        int headNumber = snapshots.snapshot(gm, sessionId).hitPoints().defaultTable().locations().stream()
                 .filter(l -> l.id().equals(head)).findFirst().orElseThrow().number();
         CharacterSheetDto sheet = sheets.replace(gm, sessionId, orc, new SheetInput(null, null,
                 new SheetInput.Hp(null, map(String.valueOf(headNumber), 5, "chest", 6, "99", 3)))).sheet().sheet();
         assertThat(sheet.locations()).containsExactlyInAnyOrder(new CharacterSheetDto.LocationHp(head, 5, 5),
                 new CharacterSheetDto.LocationHp(locationId("Chest"), 6, 6));
 
-        List<HitLocationDto> renamed = sessions.snapshot(gm, sessionId).hitPoints().defaultTable().locations().stream()
+        List<HitLocationDto> renamed = snapshots.snapshot(gm, sessionId).hitPoints().defaultTable().locations().stream()
                 .map(l -> l.id().equals(head) ? new HitLocationDto(l.id(), "Skull", l.rollFrom(), l.rollTo(), l.box())
                         : l).toList();
         hitLocations.update(gm, sessionId, new HitPointsDto(false, true, true, 20, renamed));
@@ -271,8 +275,8 @@ class CharacterSheetTests {
     @Test
     void statModifiersStayInRangeAndAreKeptOnUpload() {
         sheets.replace(gm, sessionId, hero, orcSheet(5));
-        UUID str = sessions.snapshot(gm, sessionId).stats().getFirst().id();
-        UUID agi = sessions.snapshot(gm, sessionId).stats().get(1).id();
+        UUID str = snapshots.snapshot(gm, sessionId).stats().getFirst().id();
+        UUID agi = snapshots.snapshot(gm, sessionId).stats().get(1).id();
 
         CharacterSheets.Change change = sheets.setStatModifier(player, sessionId, hero,
                 new SetStatModifierRequest(str, -4));
@@ -302,7 +306,7 @@ class CharacterSheetTests {
                 "titel", null, null);
 
         private BoardEvent saveFields(se.eris.rrpg.remoterpg.domain.SheetField... fields) {
-            List<CampaignStatDto> stats = sessions.snapshot(gm, sessionId).stats();
+            List<CampaignStatDto> stats = snapshots.snapshot(gm, sessionId).stats();
             return campaignStats.update(gm, sessionId,
                     new UpdateCampaignStatsRequest(stats, null, null, null, List.of(fields)));
         }
@@ -318,11 +322,11 @@ class CharacterSheetTests {
 
             assertThat(event.fields()).containsExactly(race, title);
             assertThat(filter.forPlayers(event).fields()).containsExactly(race, title);
-            assertThat(sessions.snapshot(player, sessionId).fields()).containsExactly(race, title);
+            assertThat(snapshots.snapshot(player, sessionId).fields()).containsExactly(race, title);
             // null leaves them as they are
             campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(
-                    sessions.snapshot(gm, sessionId).stats(), null, null, null));
-            assertThat(sessions.snapshot(gm, sessionId).fields()).containsExactly(race, title);
+                    snapshots.snapshot(gm, sessionId).stats(), null, null, null));
+            assertThat(snapshots.snapshot(gm, sessionId).fields()).containsExactly(race, title);
         }
 
         @org.junit.jupiter.params.ParameterizedTest
@@ -399,7 +403,7 @@ class CharacterSheetTests {
 
         @Test
         void aDerivedValueInNoSectionCalculatesWithANumber_andIsSentAndFilledIn() {
-            List<CampaignStatDto> stats = sessions.snapshot(gm, sessionId).stats();
+            List<CampaignStatDto> stats = snapshots.snapshot(gm, sessionId).stats();
             campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(stats, null,
                     List.of(new DerivedValue("bonus", DerivedValue.NO_SECTION, "1 + ($syn ?? 0)")), null,
                     List.of(number("syn"))));
@@ -443,7 +447,7 @@ class CharacterSheetTests {
 
         @Test
         void derivedValuesReadTheFields_andTheFieldsTheyReadMustBeThere() {
-            List<CampaignStatDto> stats = sessions.snapshot(gm, sessionId).stats();
+            List<CampaignStatDto> stats = snapshots.snapshot(gm, sessionId).stats();
             DerivedValue greeting = new DerivedValue("Hälsning", "stats", "'Hej ' + ($ras ?? 'främling')");
             campaignStats.update(gm, sessionId,
                     new UpdateCampaignStatsRequest(stats, null, List.of(greeting), null, List.of(race)));
@@ -486,29 +490,29 @@ class CharacterSheetTests {
 
     @Test
     void theStatModifierStyleIsSavedWithTheStatsAndSentToEverybody() {
-        List<CampaignStatDto> stats = sessions.snapshot(gm, sessionId).stats();
-        assertThat(sessions.snapshot(player, sessionId).statModifierStyle()).isEqualTo(StatModifierStyle.CHEVRON);
+        List<CampaignStatDto> stats = snapshots.snapshot(gm, sessionId).stats();
+        assertThat(snapshots.snapshot(player, sessionId).statModifierStyle()).isEqualTo(StatModifierStyle.CHEVRON);
 
         BoardEvent event = campaignStats.update(gm, sessionId,
                 new UpdateCampaignStatsRequest(stats, StatModifierStyle.STRUCK, null, null));
         assertThat(event.statModifierStyle()).isEqualTo(StatModifierStyle.STRUCK);
         assertThat(filter.forPlayers(event).statModifierStyle()).isEqualTo(StatModifierStyle.STRUCK);
-        assertThat(sessions.snapshot(player, sessionId).statModifierStyle()).isEqualTo(StatModifierStyle.STRUCK);
+        assertThat(snapshots.snapshot(player, sessionId).statModifierStyle()).isEqualTo(StatModifierStyle.STRUCK);
 
         campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(stats, null, null, null));
-        assertThat(sessions.snapshot(gm, sessionId).statModifierStyle()).isEqualTo(StatModifierStyle.STRUCK);
+        assertThat(snapshots.snapshot(gm, sessionId).statModifierStyle()).isEqualTo(StatModifierStyle.STRUCK);
     }
 
     @Test
     void derivedValuesAreWorkedOutFromTheStatsAsTheSheetShowsThemNow() {
-        List<CampaignStatDto> stats = sessions.snapshot(gm, sessionId).stats();
+        List<CampaignStatDto> stats = snapshots.snapshot(gm, sessionId).stats();
         UUID str = stats.getFirst().id();
         DerivedValue bonus = new DerivedValue("Damage bonus", "weapons", "$STR + $CON > 25 ? '+1D4' : '-'");
         BoardEvent event = campaignStats.update(gm, sessionId,
                 new UpdateCampaignStatsRequest(stats, null, List.of(bonus), null));
         assertThat(event.derivedValues()).containsExactly(bonus);
         assertThat(filter.forPlayers(event).derivedValues()).containsExactly(bonus);
-        assertThat(sessions.snapshot(player, sessionId).derivedValues()).containsExactly(bonus);
+        assertThat(snapshots.snapshot(player, sessionId).derivedValues()).containsExactly(bonus);
 
         sheets.replace(gm, sessionId, hero, orcSheet(5)); // STR 13 + CON 14
         assertThat(sheets.get(player, sessionId, hero).values())
@@ -529,13 +533,13 @@ class CharacterSheetTests {
                 .values()).extracting(CharacterSheetDto.Value::value).containsExactly("-");
 
         campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(stats, null, null, null));
-        assertThat(sessions.snapshot(gm, sessionId).derivedValues()).as("kept without derived values in the request")
+        assertThat(snapshots.snapshot(gm, sessionId).derivedValues()).as("kept without derived values in the request")
                 .containsExactly(bonus);
     }
 
     @Test
     void aChangedFormulaIsSentWithTheSheets() {
-        List<CampaignStatDto> stats = sessions.snapshot(gm, sessionId).stats();
+        List<CampaignStatDto> stats = snapshots.snapshot(gm, sessionId).stats();
         sheets.replace(gm, sessionId, hero, orcSheet(5));
         campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(stats, null,
                 List.of(new DerivedValue(" Might ", "stats", " $STR * 2 ")), null));
@@ -544,7 +548,7 @@ class CharacterSheetTests {
 
         assertThat(changes.getFirst().sheet().sheet().values())
                 .containsExactly(new CharacterSheetDto.Value("Might", "stats", "26", null));
-        assertThat(sessions.snapshot(gm, sessionId).derivedValues())
+        assertThat(snapshots.snapshot(gm, sessionId).derivedValues())
                 .containsExactly(new DerivedValue("Might", "stats", "$STR * 2"));
         campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(stats, null, List.of(), null));
         assertThat(sheets.get(gm, sessionId, hero).values()).isEmpty();
@@ -552,7 +556,7 @@ class CharacterSheetTests {
 
     @Test
     void aSheetWithoutAStatAFormulaReadsShowsTheProblem() {
-        List<CampaignStatDto> stats = sessions.snapshot(gm, sessionId).stats();
+        List<CampaignStatDto> stats = snapshots.snapshot(gm, sessionId).stats();
         campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(stats, null,
                 List.of(new DerivedValue("Wits", "skills", "$INT + 1")), null));
         sheets.replace(gm, sessionId, hero, orcSheet(5));
@@ -571,7 +575,7 @@ class CharacterSheetTests {
                 {table: {name: 'bonus', type: 'range', value: '$value', entries: [{range: '*-*', result: '%s'}]}}"""
                 .formatted(result).getBytes(java.nio.charset.StandardCharsets.UTF_8));
         generator.upload(gm, owner, project, bonus.apply("+T2"), false);
-        campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(sessions.snapshot(gm, sessionId).stats(),
+        campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(snapshots.snapshot(gm, sessionId).stats(),
                 null, List.of(new DerivedValue("sb", "weapons", "' sb: ' + $[bonus value=$STR]")), List.of(project)), owner);
         CharacterSheets.Change before = sheets.replace(gm, sessionId, hero, new SheetInput(map("STR", 13), null,
                 null, null, null, null,
@@ -599,14 +603,14 @@ class CharacterSheetTests {
                   {range: '*-25', result: '-'},
                   {range: '26-*', result: '+${floor(($value - 16) / 10)}D4'},
                 ]}}""".getBytes(java.nio.charset.StandardCharsets.UTF_8)), false);
-        List<CampaignStatDto> stats = sessions.snapshot(gm, sessionId).stats();
+        List<CampaignStatDto> stats = snapshots.snapshot(gm, sessionId).stats();
         DerivedValue bonus = new DerivedValue("Damage bonus", "weapons", "$[bonus value=$STR+$CON]");
 
         BoardEvent event = campaignStats.update(gm, sessionId,
                 new UpdateCampaignStatsRequest(stats, null, List.of(bonus), List.of(project)), owner);
 
         assertThat(event.tablesProjectIds()).containsExactly(project);
-        assertThat(sessions.snapshot(gm, sessionId).tablesProjectIds()).containsExactly(project);
+        assertThat(snapshots.snapshot(gm, sessionId).tablesProjectIds()).containsExactly(project);
         sheets.replace(gm, sessionId, hero, orcSheet(5)); // STR 13 + CON 14
         assertThat(sheets.get(player, sessionId, hero).values()).extracting(CharacterSheetDto.Value::value)
                 .containsExactly("+1D4");
@@ -617,7 +621,7 @@ class CharacterSheetTests {
         campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(stats, null, null, null));
         campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(stats, null, List.of(bonus), List.of(project)),
                 "someone@else.com");
-        assertThat(sessions.snapshot(gm, sessionId).tablesProjectIds()).containsExactly(project);
+        assertThat(snapshots.snapshot(gm, sessionId).tablesProjectIds()).containsExactly(project);
 
         assertThatThrownBy(() -> campaignStats.update(gm, sessionId,
                 new UpdateCampaignStatsRequest(stats, null, List.of(bonus), null), owner))
@@ -646,7 +650,7 @@ class CharacterSheetTests {
         };
         UUID rules = project.apply("Rules", Map.of("bonus", "rules"));
         UUID house = project.apply("House rules", Map.of("bonus", "house", "extra", "extra"));
-        List<CampaignStatDto> stats = sessions.snapshot(gm, sessionId).stats();
+        List<CampaignStatDto> stats = snapshots.snapshot(gm, sessionId).stats();
         List<DerivedValue> values = List.of(new DerivedValue("Both", "stats", "$[bonus value=1] + ' ' + $[extra value=1]"));
         sheets.replace(gm, sessionId, hero, orcSheet(5));
 
@@ -656,7 +660,7 @@ class CharacterSheetTests {
                 .hasMessageContaining("has no table extra");
         campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(stats, null, values, List.of(house, rules)),
                 owner);
-        assertThat(sessions.snapshot(gm, sessionId).tablesProjectIds()).containsExactly(house, rules);
+        assertThat(snapshots.snapshot(gm, sessionId).tablesProjectIds()).containsExactly(house, rules);
         assertThat(sheets.get(gm, sessionId, hero).values()).extracting(CharacterSheetDto.Value::value)
                 .containsExactly("house extra");
 
@@ -676,7 +680,7 @@ class CharacterSheetTests {
     void onlyAProjectTheGmCanReadCanBeLinked() {
         UUID mine = generator.create(gm, "other@example.com", new GeneratorProjectRequest("Theirs", "", false)).id();
         UUID shared = generator.create(gm, "other@example.com", new GeneratorProjectRequest("Shared", "", true)).id();
-        List<CampaignStatDto> stats = sessions.snapshot(gm, sessionId).stats();
+        List<CampaignStatDto> stats = snapshots.snapshot(gm, sessionId).stats();
 
         assertThatThrownBy(() -> campaignStats.update(gm, sessionId,
                 new UpdateCampaignStatsRequest(stats, null, List.of(), List.of(mine)), "gm@example.com"))
@@ -686,14 +690,14 @@ class CharacterSheetTests {
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("No such tables project");
         campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(stats, null, List.of(), List.of(shared)),
                 "gm@example.com");
-        assertThat(sessions.snapshot(gm, sessionId).tablesProjectIds()).containsExactly(shared);
+        assertThat(snapshots.snapshot(gm, sessionId).tablesProjectIds()).containsExactly(shared);
         campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(stats, null, List.of(), null), null);
-        assertThat(sessions.snapshot(gm, sessionId).tablesProjectIds()).isEmpty();
+        assertThat(snapshots.snapshot(gm, sessionId).tablesProjectIds()).isEmpty();
     }
 
     @Test
     void badDerivedValuesAreRefused() {
-        List<CampaignStatDto> stats = sessions.snapshot(gm, sessionId).stats();
+        List<CampaignStatDto> stats = snapshots.snapshot(gm, sessionId).stats();
 
         assertThatThrownBy(() -> campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(stats, null,
                 List.of(new DerivedValue("Bonus", "weapons", "$STY + 1")), null)))
@@ -704,13 +708,13 @@ class CharacterSheetTests {
                 .hasMessageContaining("there is no stat STR");
         assertThatThrownBy(() -> campaignStats.update(player, sessionId, new UpdateCampaignStatsRequest(stats, null,
                 List.of(new DerivedValue("Bonus", "weapons", "$STR")), null))).isInstanceOf(ResponseStatusException.class);
-        assertThat(sessions.snapshot(gm, sessionId).derivedValues()).isEmpty();
+        assertThat(snapshots.snapshot(gm, sessionId).derivedValues()).isEmpty();
     }
 
     @Test
     void theSheetsAreSentAgainAsTheyReadAfterTheSettingsChange() {
         sheets.replace(gm, sessionId, hero, orcSheet(5));
-        List<CampaignStatDto> stats = sessions.snapshot(gm, sessionId).stats();
+        List<CampaignStatDto> stats = snapshots.snapshot(gm, sessionId).stats();
         campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(stats.subList(1, stats.size()), null, null, null));
         trackHitPoints(true, false);
 
@@ -733,19 +737,19 @@ class CharacterSheetTests {
         sheets.replace(gm, sessionId, hero, file);
         sheets.setCurrentHp(gm, sessionId, hero, new SetCurrentHpRequest(locationId("Head"), 2));
         sheets.setExperience(player, sessionId, hero, new SetExperienceRequest("Dodge", 3, null));
-        UUID str = sessions.snapshot(gm, sessionId).stats().getFirst().id();
+        UUID str = snapshots.snapshot(gm, sessionId).stats().getFirst().id();
         sheets.setStatModifier(gm, sessionId, hero, new SetStatModifierRequest(str, -2));
         UUID charm = sheets.get(gm, sessionId, hero).gear().getFirst().id();
         sheets.setGear(player, sessionId, hero, new SheetGearRequest(null, charm, false, null));
         assertThat(sheets.get(gm, sessionId, hero).stats()).extracting(CharacterSheetDto.StatValue::statId)
                 .containsExactly(str);
 
-        List<CampaignStatDto> stats = new ArrayList<>(sessions.snapshot(gm, sessionId).stats());
+        List<CampaignStatDto> stats = new ArrayList<>(snapshots.snapshot(gm, sessionId).stats());
         stats.add(new CampaignStatDto(null, "Luck", "LUCK"));
         campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(stats, null, null, null));
         sheets.refreshSheets(sessionId);
 
-        UUID luck = sessions.snapshot(gm, sessionId).stats().getLast().id();
+        UUID luck = snapshots.snapshot(gm, sessionId).stats().getLast().id();
         CharacterSheetDto sheet = sheets.get(gm, sessionId, hero);
         assertThat(sheet.stats()).containsExactly(new CharacterSheetDto.StatValue(str, 13, -2),
                 new CharacterSheetDto.StatValue(luck, 15));
@@ -765,8 +769,8 @@ class CharacterSheetTests {
         assertThat(sheets.get(gm, sessionId, hero).total()).isEqualTo(new CharacterSheetDto.Hp(15, 15));
 
         hitLocations.update(gm, sessionId, new HitPointsDto(true, true, true, 20,
-                sessions.snapshot(gm, sessionId).hitPoints().defaultTable().locations(), true));
-        assertThat(sessions.snapshot(gm, sessionId).hitPoints().locationsReduceTotal()).isTrue();
+                snapshots.snapshot(gm, sessionId).hitPoints().defaultTable().locations(), true));
+        assertThat(snapshots.snapshot(gm, sessionId).hitPoints().locationsReduceTotal()).isTrue();
         CharacterSheetDto sheet = sheets.setCurrentHp(player, sessionId, hero, new SetCurrentHpRequest(head, -1))
                 .sheet().sheet();
         assertThat(sheet.total()).isEqualTo(new CharacterSheetDto.Hp(15, 11));
@@ -782,7 +786,7 @@ class CharacterSheetTests {
     void hitsAtTwoLocationsAtOnceBothComeOffTotalHp() throws Exception {
         sheets.replace(gm, sessionId, orc, orcSheet(5)); // Total 15, Head 5, Chest 6
         hitLocations.update(gm, sessionId, new HitPointsDto(true, true, true, 20,
-                sessions.snapshot(gm, sessionId).hitPoints().defaultTable().locations(), true));
+                snapshots.snapshot(gm, sessionId).hitPoints().defaultTable().locations(), true));
         UUID head = locationId("Head");
         UUID chest = locationId("Chest");
 
@@ -834,7 +838,7 @@ class CharacterSheetTests {
         trackHitPoints(false, true);
         assertThat(token(orc).wounds()).extracting(WoundDto::name).containsExactly("Chest", "Head");
         hitLocations.update(gm, sessionId, new HitPointsDto(false, true, true, 20,
-                sessions.snapshot(gm, sessionId).hitPoints().defaultTable().locations()));
+                snapshots.snapshot(gm, sessionId).hitPoints().defaultTable().locations()));
         sheets.refreshWounds(sessionId);
         assertThat(token(orc).wounds()).isEmpty();
     }
@@ -869,7 +873,7 @@ class CharacterSheetTests {
         assertThat(change.sheet().sheet().description()).isEqualTo("A **smelly** orc");
         assertThat(change.tokens()).extracting(e -> e.token().id()).containsExactlyInAnyOrder(orc, orcInCave);
         assertThat(token(orc).description()).isEqualTo("A **smelly** orc");
-        assertThat(sessions.snapshot(gm, sessionId).maps().stream().filter(m -> m.id().equals(cave)).findFirst()
+        assertThat(snapshots.snapshot(gm, sessionId).maps().stream().filter(m -> m.id().equals(cave)).findFirst()
                 .orElseThrow().tokens().getFirst().description()).isEqualTo("A **smelly** orc");
 
         sheets.replace(gm, sessionId, orc, orcSheet(5));
@@ -880,7 +884,7 @@ class CharacterSheetTests {
 
     /** A token of the character, on whichever map it is. */
     private TokenDto anyToken(UUID tokenId) {
-        return sessions.snapshot(gm, sessionId).maps().stream().flatMap(m -> m.tokens().stream())
+        return snapshots.snapshot(gm, sessionId).maps().stream().flatMap(m -> m.tokens().stream())
                 .filter(t -> t.id().equals(tokenId)).findFirst().orElseThrow();
     }
 
@@ -960,7 +964,7 @@ class CharacterSheetTests {
     @Test
     void renamingAStatKeepsItsValuesAndDeletingOneDeletesThem() {
         sheets.replace(gm, sessionId, orc, orcSheet(5));
-        List<CampaignStatDto> stats = sessions.snapshot(gm, sessionId).stats();
+        List<CampaignStatDto> stats = snapshots.snapshot(gm, sessionId).stats();
         assertThat(campaignStats.withCounts(gm, sessionId).sheetCounts())
                 .containsExactlyInAnyOrderEntriesOf(Map.of(stats.get(0).id(), 1L, stats.get(2).id(), 1L));
 
@@ -983,7 +987,7 @@ class CharacterSheetTests {
     @Test
     void deletingAHitLocationDeletesItsHp() {
         sheets.replace(gm, sessionId, orc, orcSheet(5));
-        List<HitLocationDto> kept = sessions.snapshot(gm, sessionId).hitPoints().defaultTable().locations().stream()
+        List<HitLocationDto> kept = snapshots.snapshot(gm, sessionId).hitPoints().defaultTable().locations().stream()
                 .filter(l -> !l.name().equals("Head")).toList();
         hitLocations.update(gm, sessionId, new HitPointsDto(true, true, true, 20, kept));
 
@@ -997,7 +1001,7 @@ class CharacterSheetTests {
                 new HitLocationDto(null, "Hind legs", 1, 3, null, 1), new HitLocationDto(null, "Head", 4, 6, null, 2)),
                 null);
         return hitLocations.update(gm, sessionId, new HitPointsDto(true, true, true, List.of(
-                sessions.snapshot(gm, sessionId).hitPoints().defaultTable(), beast), false, false))
+                snapshots.snapshot(gm, sessionId).hitPoints().defaultTable(), beast), false, false))
                 .hitPoints().tables().getLast().id();
     }
 
@@ -1006,7 +1010,7 @@ class CharacterSheetTests {
         UUID beast = addBeastTable();
         sheets.replace(gm, sessionId, orc, orcSheet(5));
         CharacterSheetDto humanoid = sheets.get(gm, sessionId, orc);
-        assertThat(humanoid.tableId()).isEqualTo(sessions.snapshot(gm, sessionId).hitPoints().defaultTable().id());
+        assertThat(humanoid.tableId()).isEqualTo(snapshots.snapshot(gm, sessionId).hitPoints().defaultTable().id());
 
         CharacterSheetDto asBeast = sheets.replace(gm, sessionId, orc, new SheetInput(map(), map(),
                 new SheetInput.Hp(15, map("1", 7, "2", 3), null, null, " beast "))).sheetFor(gm);
@@ -1036,7 +1040,7 @@ class CharacterSheetTests {
                 new SheetInput.Hp(15, map("1", 7), null, null, "Beast")));
         assertThat(sheets.get(gm, sessionId, orc).tableId()).isEqualTo(beast);
 
-        HitPointsDto hp = sessions.snapshot(gm, sessionId).hitPoints();
+        HitPointsDto hp = snapshots.snapshot(gm, sessionId).hitPoints();
         hitLocations.update(gm, sessionId, new HitPointsDto(true, true, true, List.of(hp.defaultTable()), false,
                 false));
         CharacterSheetDto sheet = sheets.get(gm, sessionId, orc);

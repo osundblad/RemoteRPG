@@ -39,6 +39,7 @@ import se.eris.rrpg.remoterpg.service.FogChanged;
 import se.eris.rrpg.remoterpg.service.FogService;
 import se.eris.rrpg.remoterpg.service.ImageService;
 import se.eris.rrpg.remoterpg.service.MapService;
+import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.ws.PlayerFilter;
 
@@ -58,6 +59,9 @@ class MapObjectTests {
     ApplicationEvents events;
     @Autowired
     SessionService sessions;
+
+    @Autowired
+    BoardSnapshots snapshots;
     @Autowired
     TokenCommands tokenCommands;
     @Autowired
@@ -84,7 +88,7 @@ class MapObjectTests {
         SessionInfo gmInfo = sessions.create(new CreateSessionRequest("Objects", "GM"));
         sessionId = gmInfo.sessionId();
         gm = new ParticipantPrincipal(gmInfo.participantId(), sessionId, Role.GM);
-        mapId = sessions.snapshot(gm, sessionId).maps().getFirst().id();
+        mapId = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
         SessionInfo p = sessions.join(new JoinSessionRequest(gmInfo.joinCode(), "Alice", null)).info();
         player = new ParticipantPrincipal(p.participantId(), sessionId, Role.PLAYER);
         picture = images.store(gm, sessionId, TestImages.png("Table.png"), ImageType.OBJECT);
@@ -107,7 +111,7 @@ class MapObjectTests {
     /** The objects the participant gets, once the automatic fog recalculations are done (see {@link AwaitFog}). */
     private List<MapObjectDto> objectsOf(ParticipantPrincipal who) {
         AwaitFog.done(fog);
-        return sessions.snapshot(who, sessionId).maps().stream()
+        return snapshots.snapshot(who, sessionId).maps().stream()
                 .filter(m -> m.id().equals(mapId)).findFirst().orElseThrow()
                 .objects();
     }
@@ -573,7 +577,7 @@ class MapObjectTests {
 
         private List<UUID> npcsSeen() {
             AwaitFog.done(fog);
-            return sessions.snapshot(player, sessionId).maps().stream()
+            return snapshots.snapshot(player, sessionId).maps().stream()
                     .filter(m -> m.id().equals(mapId)).findFirst().orElseThrow()
                     .tokens().stream().filter(t -> t.type() == TokenType.NPC).map(TokenDto::id).toList();
         }

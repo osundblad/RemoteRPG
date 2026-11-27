@@ -26,6 +26,7 @@ import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.service.CampaignSkills;
 import se.eris.rrpg.remoterpg.service.CampaignStats;
+import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.SheetLayoutStore;
 import se.eris.rrpg.remoterpg.service.SheetLayouts;
@@ -50,6 +51,9 @@ class SheetLayoutTests {
 
     @Autowired
     SessionService sessions;
+
+    @Autowired
+    BoardSnapshots snapshots;
     @Autowired
     SheetLayouts sheetLayouts;
     @Autowired
@@ -121,24 +125,24 @@ class SheetLayoutTests {
 
     @Test
     void aNewCampaignHasTheDefaultLayout_andTheGmSavesOneForEverybody() {
-        assertThat(sessions.snapshot(player, sessionId).sheetLayout()).isNull();
+        assertThat(snapshots.snapshot(player, sessionId).sheetLayout()).isNull();
 
         BoardEvent event = saveFull(gm, sessionId, layout());
 
         assertThat(event.type()).isEqualTo(EventType.SHEET_LAYOUT_CHANGED);
         assertThat(event.sheetLayout()).isEqualTo(layout());
         assertThat(filter.forPlayers(event)).isEqualTo(event);
-        assertThat(sessions.snapshot(player, sessionId).sheetLayout()).isEqualTo(layout());
+        assertThat(snapshots.snapshot(player, sessionId).sheetLayout()).isEqualTo(layout());
 
         assertThat(saveFull(gm, sessionId, null).sheetLayout()).isNull();
-        assertThat(sessions.snapshot(gm, sessionId).sheetLayout()).isNull();
+        assertThat(snapshots.snapshot(gm, sessionId).sheetLayout()).isNull();
     }
 
     @Test
     void playersCannotChangeTheLayout() {
         assertThatThrownBy(() -> saveFull(player, sessionId, layout()))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
-        assertThat(sessions.snapshot(gm, sessionId).sheetLayout()).isNull();
+        assertThat(snapshots.snapshot(gm, sessionId).sheetLayout()).isNull();
     }
 
     @Test
@@ -180,17 +184,17 @@ class SheetLayoutTests {
                 part("move", "value:Move").toBuilder().label("x".repeat(40)).build(),
                 part("st", "stats"),
                 part("str", "stat:STR")));
-        assertThat(sessions.snapshot(player, sessionId).sheetLayout()).isEqualTo(saved);
+        assertThat(snapshots.snapshot(player, sessionId).sheetLayout()).isEqualTo(saved);
     }
 
     @Test
     void renamingAGroupOrAStatKeepsTheDisplayNamesAndAlignments() {
         SheetLayoutNode race = part("ras", "field:ras").toBuilder().label("Race").valueAlign("left").build();
-        List<CampaignStatDto> before = sessions.snapshot(gm, sessionId).stats();
+        List<CampaignStatDto> before = snapshots.snapshot(gm, sessionId).stats();
         saveFull(gm, sessionId, column("sheet", race, part("cb", "skills:Combat"),
                 part("one", "stat:" + before.getLast().abbreviation())));
 
-        List<CampaignSkillDto> list = new ArrayList<>(sessions.snapshot(gm, sessionId).skills());
+        List<CampaignSkillDto> list = new ArrayList<>(snapshots.snapshot(gm, sessionId).skills());
         list.set(0, new CampaignSkillDto(list.getFirst().id(), "Fighting", true));
         BoardEvent groups = campaignSkills.update(gm, sessionId, new UpdateCampaignSkillsRequest(list)).layout();
         assertThat(groups.sheetLayout().children().getFirst()).isEqualTo(race);
@@ -264,13 +268,13 @@ class SheetLayoutTests {
     void aLayoutThatIsNotRightIsRefused(SheetLayoutNode layout, String why) {
         assertThatThrownBy(() -> saveFull(gm, sessionId, layout))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400").hasMessageContaining(why);
-        assertThat(sessions.snapshot(gm, sessionId).sheetLayout()).isNull();
+        assertThat(snapshots.snapshot(gm, sessionId).sheetLayout()).isNull();
     }
 
     @Test
     void aRenamedSkillGroupKeepsItsPlace() {
         saveFull(gm, sessionId, layout());
-        List<CampaignSkillDto> list = new ArrayList<>(sessions.snapshot(gm, sessionId).skills());
+        List<CampaignSkillDto> list = new ArrayList<>(snapshots.snapshot(gm, sessionId).skills());
         CampaignSkillDto combat = list.getFirst();
         list.set(0, new CampaignSkillDto(combat.id(), "Fighting", true));
 
@@ -280,7 +284,7 @@ class SheetLayoutTests {
         assertThat(moved.id()).isEqualTo("cb");
         assertThat(moved.part()).isEqualTo("skills:Fighting");
         assertThat(moved.width()).isEqualTo(new Size(Size.FIXED, 240));
-        assertThat(sessions.snapshot(player, sessionId).sheetLayout()).isEqualTo(update.layout().sheetLayout());
+        assertThat(snapshots.snapshot(player, sessionId).sheetLayout()).isEqualTo(update.layout().sheetLayout());
 
         // A group the layout does not place changes nothing in it.
         list.set(2, new CampaignSkillDto(list.get(2).id(), "Learning", true));
@@ -289,7 +293,7 @@ class SheetLayoutTests {
 
     @Test
     void theStatsKeepTheirOrder_asTheCampaignSpellsThem_withoutStatsItNoLongerHas() {
-        List<String> abbreviations = sessions.snapshot(gm, sessionId).stats().stream()
+        List<String> abbreviations = snapshots.snapshot(gm, sessionId).stats().stream()
                 .map(CampaignStatDto::abbreviation).toList();
         String first = abbreviations.getFirst();
         String last = abbreviations.getLast();
@@ -308,7 +312,7 @@ class SheetLayoutTests {
 
     @Test
     void aStatWhoseAbbreviationChangesKeepsItsPlace_inTheOrderAndOnItsOwn() {
-        List<CampaignStatDto> before = sessions.snapshot(gm, sessionId).stats();
+        List<CampaignStatDto> before = snapshots.snapshot(gm, sessionId).stats();
         CampaignStatDto last = before.getLast();
         saveFull(gm, sessionId, column("c",
                 part("st", "stats").toBuilder().order(List.of(last.abbreviation())).build(),
@@ -322,7 +326,7 @@ class SheetLayoutTests {
 
         assertThat(event.sheetLayout()).isEqualTo(column("c",
                 part("st", "stats").toBuilder().order(List.of("LUK")).build(), part("one", "stat:LUK")));
-        assertThat(sessions.snapshot(player, sessionId).sheetLayout()).isEqualTo(event.sheetLayout());
+        assertThat(snapshots.snapshot(player, sessionId).sheetLayout()).isEqualTo(event.sheetLayout());
         assertThat(sheetLayouts.statsRenamed(sessionId, after, after)).isNull();
     }
 
@@ -336,20 +340,20 @@ class SheetLayoutTests {
         assertThat(event.sheetLayout()).isEqualTo(layout());
         assertThat(event.sheetPanelLayout()).isEqualTo(panel);
         assertThat(filter.forPlayers(event)).isEqualTo(event);
-        assertThat(sessions.snapshot(player, sessionId).sheetPanelLayout()).isEqualTo(panel);
+        assertThat(snapshots.snapshot(player, sessionId).sheetPanelLayout()).isEqualTo(panel);
         // Each places its parts once, on its own; the panel needs no sections it leaves out.
         assertThatThrownBy(() -> sheetLayouts.update(gm, sessionId, null,
                 column("p", part("a", "hp"), part("b", "hp"))))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("hp twice");
 
-        List<CampaignSkillDto> list = new ArrayList<>(sessions.snapshot(gm, sessionId).skills());
+        List<CampaignSkillDto> list = new ArrayList<>(snapshots.snapshot(gm, sessionId).skills());
         list.set(0, new CampaignSkillDto(list.getFirst().id(), "Fighting", true));
         CampaignSkills.Update update = campaignSkills.update(gm, sessionId, new UpdateCampaignSkillsRequest(list));
         assertThat(update.layout().sheetPanelLayout().children().get(1).part()).isEqualTo("skills:Fighting");
         assertThat(update.layout().sheetLayout().children().getFirst().children().get(1).part())
                 .isEqualTo("skills:Fighting");
 
-        List<CampaignStatDto> before = sessions.snapshot(gm, sessionId).stats();
+        List<CampaignStatDto> before = snapshots.snapshot(gm, sessionId).stats();
         List<CampaignStatDto> renamed = new ArrayList<>(before);
         renamed.set(0, new CampaignStatDto(before.getFirst().id(), before.getFirst().name(), "MIG"));
         BoardEvent stats = sheetLayouts.statsRenamed(sessionId, before, campaignStats.update(gm, sessionId,
@@ -361,7 +365,7 @@ class SheetLayoutTests {
     @Test
     void aPanelThatFollowsTheFullSheetIsNull() {
         assertThat(sheetLayouts.update(gm, sessionId, layout(), null).sheetPanelLayout()).isNull();
-        assertThat(sessions.snapshot(gm, sessionId).sheetPanelLayout()).isNull();
+        assertThat(snapshots.snapshot(gm, sessionId).sheetPanelLayout()).isNull();
         assertThat(sheetLayouts.update(gm, sessionId, null, null).sheetLayout()).isNull();
         assertThat(store.find(sessionId)).isEmpty();
     }

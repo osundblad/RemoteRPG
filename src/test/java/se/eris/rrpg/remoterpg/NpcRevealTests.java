@@ -19,6 +19,7 @@ import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.BoardSettings;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
+import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.ws.PlayerFilter;
 
@@ -35,6 +36,9 @@ class NpcRevealTests {
 
     @Autowired
     SessionService sessions;
+
+    @Autowired
+    BoardSnapshots snapshots;
     @Autowired
     TokenCommands tokenCommands;
     @Autowired
@@ -55,7 +59,7 @@ class NpcRevealTests {
         SessionInfo gmInfo = sessions.create(new CreateSessionRequest("Reveal", "GM"));
         sessionId = gmInfo.sessionId();
         gm = new ParticipantPrincipal(gmInfo.participantId(), sessionId, Role.GM);
-        mapId = sessions.snapshot(gm, sessionId).maps().getFirst().id();
+        mapId = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
         SessionInfo p = sessions.join(new JoinSessionRequest(gmInfo.joinCode(), "Alice", null)).info();
         player = new ParticipantPrincipal(p.participantId(), sessionId, Role.PLAYER);
         pc = tokenCommands.addToken(gm, sessionId, mapId,
@@ -67,7 +71,7 @@ class NpcRevealTests {
     }
 
     private List<UUID> tokenIdsSeenBy(ParticipantPrincipal who) {
-        return sessions.snapshot(who, sessionId).maps().getFirst().tokens().stream().map(TokenDto::id).toList();
+        return snapshots.snapshot(who, sessionId).maps().getFirst().tokens().stream().map(TokenDto::id).toList();
     }
 
     @Test

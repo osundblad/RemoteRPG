@@ -23,6 +23,7 @@ import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.WallDto;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.WallCommands;
 
@@ -42,6 +43,9 @@ class WallPartsEraseTests {
 
     @Autowired
     SessionService sessions;
+
+    @Autowired
+    BoardSnapshots snapshots;
     @Autowired
     WallCommands wallCommands;
 
@@ -55,7 +59,7 @@ class WallPartsEraseTests {
         SessionInfo gmInfo = sessions.create(new CreateSessionRequest("Walls", "GM"));
         sessionId = gmInfo.sessionId();
         gm = new ParticipantPrincipal(gmInfo.participantId(), sessionId, Role.GM);
-        mapId = sessions.snapshot(gm, sessionId).maps().getFirst().id();
+        mapId = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
         SessionInfo p = sessions.join(new JoinSessionRequest(gmInfo.joinCode(), "Alice", null)).info();
         player = new ParticipantPrincipal(p.participantId(), sessionId, Role.PLAYER);
     }
@@ -65,7 +69,7 @@ class WallPartsEraseTests {
     }
 
     private List<WallDto> walls() {
-        return sessions.snapshot(gm, sessionId).maps().getFirst().walls();
+        return snapshots.snapshot(gm, sessionId).maps().getFirst().walls();
     }
 
     private List<BoardEvent> erase(ParticipantPrincipal actor, Part... parts) {

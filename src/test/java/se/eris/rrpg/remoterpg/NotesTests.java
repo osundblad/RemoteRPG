@@ -17,6 +17,7 @@ import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.UpdateNoteCommand;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.NoteCommands;
+import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.SessionService;
 
 import java.util.List;
@@ -32,6 +33,9 @@ class NotesTests {
 
     @Autowired
     SessionService sessions;
+
+    @Autowired
+    BoardSnapshots snapshots;
     @Autowired
     NoteCommands noteCommands;
 
@@ -45,7 +49,7 @@ class NotesTests {
         SessionInfo gmInfo = sessions.create(new CreateSessionRequest("Notes campaign", "GM"));
         sessionId = gmInfo.sessionId();
         gm = new ParticipantPrincipal(gmInfo.participantId(), sessionId, Role.GM);
-        mapId = sessions.snapshot(gm, sessionId).maps().getFirst().id();
+        mapId = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
         SessionInfo playerInfo = sessions.join(new JoinSessionRequest(gmInfo.joinCode(), "Alice", null)).info();
         player = new ParticipantPrincipal(playerInfo.participantId(), sessionId, Role.PLAYER);
     }
@@ -56,7 +60,7 @@ class NotesTests {
     }
 
     private List<NoteDto> notesOf(ParticipantPrincipal who) {
-        return sessions.snapshot(who, sessionId).maps().stream()
+        return snapshots.snapshot(who, sessionId).maps().stream()
                 .filter(m -> m.id().equals(mapId)).findFirst().orElseThrow()
                 .notes();
     }
@@ -105,7 +109,7 @@ class NotesTests {
         noteCommands.updateNote(gm, sessionId, mapId, new UpdateNoteCommand(theirs, "Secret door", "", "Behind the shelf", true));
         SessionInfo mine = sessions.create(new CreateSessionRequest("Another campaign", "Mallory"));
         var otherGm = new ParticipantPrincipal(mine.participantId(), mine.sessionId(), Role.GM);
-        UUID myMap = sessions.snapshot(otherGm, mine.sessionId()).maps().getFirst().id();
+        UUID myMap = snapshots.snapshot(otherGm, mine.sessionId()).maps().getFirst().id();
 
         assertThatThrownBy(() -> noteCommands.addNote(otherGm, mine.sessionId(), myMap,
                 new AddNoteCommand(theirs, "Mine now", 1, 1)))

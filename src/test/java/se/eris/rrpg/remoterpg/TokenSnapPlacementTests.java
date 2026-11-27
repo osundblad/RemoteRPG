@@ -22,6 +22,7 @@ import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.BoardSettings;
 import se.eris.rrpg.remoterpg.service.MapService;
+import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
 
@@ -41,6 +42,9 @@ class TokenSnapPlacementTests {
 
     @Autowired
     SessionService sessions;
+
+    @Autowired
+    BoardSnapshots snapshots;
     @Autowired
     TokenCommands tokenCommands;
     @Autowired
@@ -58,14 +62,14 @@ class TokenSnapPlacementTests {
         SessionInfo gmInfo = sessions.create(new CreateSessionRequest("Snapping", "GM"));
         sessionId = gmInfo.sessionId();
         gm = new ParticipantPrincipal(gmInfo.participantId(), sessionId, Role.GM);
-        mapId = sessions.snapshot(gm, sessionId).maps().getFirst().id();
+        mapId = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
         SessionInfo p = sessions.join(new JoinSessionRequest(gmInfo.joinCode(), "Alice", null)).info();
         player = new ParticipantPrincipal(p.participantId(), sessionId, Role.PLAYER);
     }
 
     @Test
     void tokensArePutDownFreelyByDefault() {
-        assertThat(sessions.snapshot(player, sessionId).settings().tokenSnap()).isEqualTo(TokenSnap.FREE);
+        assertThat(snapshots.snapshot(player, sessionId).settings().tokenSnap()).isEqualTo(TokenSnap.FREE);
         UUID id = addPc(12, 13);
 
         BoardEvent moved = move(player, id, 101, 52, true);
@@ -81,7 +85,7 @@ class TokenSnapPlacementTests {
         BoardEvent event = setSnap(gm, TokenSnap.HALF);
 
         assertThat(event.settings().tokenSnap()).isEqualTo(TokenSnap.HALF);
-        assertThat(sessions.snapshot(player, sessionId).settings().tokenSnap()).isEqualTo(TokenSnap.HALF);
+        assertThat(snapshots.snapshot(player, sessionId).settings().tokenSnap()).isEqualTo(TokenSnap.HALF);
         // The other rules stay as they were.
         assertThat(event.settings().playersDraw()).isTrue();
     }
@@ -151,7 +155,7 @@ class TokenSnapPlacementTests {
     }
 
     private TokenDto tokenOf(UUID map, UUID tokenId) {
-        return sessions.snapshot(gm, sessionId).maps().stream()
+        return snapshots.snapshot(gm, sessionId).maps().stream()
                 .filter(m -> m.id().equals(map)).findFirst().orElseThrow()
                 .tokens().stream().filter(t -> t.id().equals(tokenId)).findFirst().orElseThrow();
     }

@@ -18,6 +18,7 @@ import se.eris.rrpg.remoterpg.dto.ParticipantDto;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
+import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.SessionService;
 
 import java.util.UUID;
@@ -32,6 +33,9 @@ class RejoinTests {
 
     @Autowired
     SessionService sessions;
+
+    @Autowired
+    BoardSnapshots snapshots;
     @Autowired
     JdbcTemplate jdbc;
     @Autowired
@@ -47,7 +51,7 @@ class RejoinTests {
         gmInfo = sessions.create(new CreateSessionRequest("Campaign", "GM"));
         sessionId = gmInfo.sessionId();
         gm = new ParticipantPrincipal(gmInfo.participantId(), sessionId, Role.GM);
-        mapId = sessions.snapshot(gm, sessionId).maps().getFirst().id();
+        mapId = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
     }
 
     private SessionInfo join(String name, String key) {
@@ -90,7 +94,7 @@ class RejoinTests {
         assertThat(again.participantId()).isEqualTo(alice.participantId());
         assertThat(again.role()).isEqualTo(Role.PLAYER);
         assertThat(again.rejoinKey()).isEqualTo(alice.rejoinKey());
-        assertThat(sessions.snapshot(gm, sessionId).participants()).hasSize(2); // GM and Alice, no duplicate
+        assertThat(snapshots.snapshot(gm, sessionId).participants()).hasSize(2); // GM and Alice, no duplicate
         var principal = new ParticipantPrincipal(again.participantId(), sessionId, Role.PLAYER);
         tokenCommands.moveToken(principal, sessionId, mapId, new MoveTokenCommand(pc, 20, 20, true)); // still hers
     }
@@ -101,7 +105,7 @@ class RejoinTests {
 
         join("Alicia", alice.rejoinKey());
 
-        assertThat(sessions.snapshot(gm, sessionId).participants()).extracting(ParticipantDto::displayName)
+        assertThat(snapshots.snapshot(gm, sessionId).participants()).extracting(ParticipantDto::displayName)
                 .containsExactly("GM", "Alicia");
     }
 
@@ -114,7 +118,7 @@ class RejoinTests {
 
         assertThat(stranger.participantId()).isNotEqualTo(alice.participantId());
         assertThat(blank.participantId()).isNotEqualTo(alice.participantId());
-        assertThat(sessions.snapshot(gm, sessionId).participants()).hasSize(4);
+        assertThat(snapshots.snapshot(gm, sessionId).participants()).hasSize(4);
     }
 
     @Test
@@ -142,7 +146,7 @@ class RejoinTests {
         SessionInfo alice = join("Alice", null);
         var aliceAsPrincipal = new ParticipantPrincipal(alice.participantId(), sessionId, Role.PLAYER);
 
-        assertThat(sessions.snapshot(aliceAsPrincipal, sessionId).participants().toString())
+        assertThat(snapshots.snapshot(aliceAsPrincipal, sessionId).participants().toString())
                 .doesNotContain(alice.rejoinKey()).doesNotContain(gmInfo.rejoinKey());
     }
 

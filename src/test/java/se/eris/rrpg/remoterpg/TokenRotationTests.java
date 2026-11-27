@@ -20,6 +20,7 @@ import se.eris.rrpg.remoterpg.dto.AddMapCommand;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.MapService;
+import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.SessionService;
 
 import java.util.List;
@@ -35,6 +36,9 @@ class TokenRotationTests {
 
     @Autowired
     SessionService sessions;
+
+    @Autowired
+    BoardSnapshots snapshots;
     @Autowired
     TokenCommands tokenCommands;
     @Autowired
@@ -50,7 +54,7 @@ class TokenRotationTests {
         SessionInfo gmInfo = sessions.create(new CreateSessionRequest("Turning", "GM"));
         sessionId = gmInfo.sessionId();
         gm = new ParticipantPrincipal(gmInfo.participantId(), sessionId, Role.GM);
-        mapId = sessions.snapshot(gm, sessionId).maps().getFirst().id();
+        mapId = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
         SessionInfo p = sessions.join(new JoinSessionRequest(gmInfo.joinCode(), "Alice", null)).info();
         player = new ParticipantPrincipal(p.participantId(), sessionId, Role.PLAYER);
     }
@@ -154,7 +158,7 @@ class TokenRotationTests {
     }
 
     private TokenDto tokenOf(ParticipantPrincipal who, UUID tokenId) {
-        return sessions.snapshot(who, sessionId).maps().stream()
+        return snapshots.snapshot(who, sessionId).maps().stream()
                 .filter(m -> m.id().equals(mapId)).findFirst().orElseThrow()
                 .tokens().stream().filter(t -> t.id().equals(tokenId)).findFirst().orElseThrow();
     }

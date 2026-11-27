@@ -49,6 +49,7 @@ import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.MapService;
 import se.eris.rrpg.remoterpg.service.NoteCommands;
 import se.eris.rrpg.remoterpg.service.ObjectCommands;
+import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.TurnTracker;
@@ -72,6 +73,9 @@ class BoardCommandLimitsTests {
 
     @Autowired
     SessionService sessions;
+
+    @Autowired
+    BoardSnapshots snapshots;
     @Autowired
     TokenCommands tokenCommands;
     @Autowired
@@ -98,7 +102,7 @@ class BoardCommandLimitsTests {
         SessionInfo info = sessions.create(new CreateSessionRequest("Limits campaign", "GM"));
         sessionId = info.sessionId();
         gm = new ParticipantPrincipal(info.participantId(), sessionId, Role.GM);
-        mapId = sessions.snapshot(gm, sessionId).maps().getFirst().id();
+        mapId = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
     }
 
     /** Asserts that the command is refused as a bad request, saying {@code why}. */
@@ -209,7 +213,7 @@ class BoardCommandLimitsTests {
 
             refused(() -> wallCommands.addWalls(gm, sessionId, mapId, new AddWallsCommand(chain, WallKind.WALL, null)),
                     "Wall is required");
-            assertThat(sessions.snapshot(gm, sessionId).maps().getFirst().walls()).isEmpty();
+            assertThat(snapshots.snapshot(gm, sessionId).maps().getFirst().walls()).isEmpty();
         }
 
         @Test

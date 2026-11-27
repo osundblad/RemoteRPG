@@ -63,6 +63,7 @@ import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.security.Principals;
 import se.eris.rrpg.remoterpg.security.SessionLogin;
 import se.eris.rrpg.remoterpg.security.UserAccess;
+import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.CampaignGears;
 import se.eris.rrpg.remoterpg.service.CampaignStates;
 import se.eris.rrpg.remoterpg.service.CampaignSkills;
@@ -101,6 +102,7 @@ import java.util.UUID;
 public class SessionController {
 
     private final SessionService sessions;
+    private final BoardSnapshots snapshots;
     private final MapService maps;
     private final ImageService images;
     private final SessionLogin login;
@@ -127,7 +129,7 @@ public class SessionController {
     private final SheetLayouts sheetLayouts;
     private final FloorCommands floorCommands;
 
-    public SessionController(SessionService sessions, MapService maps, ImageService images, SessionLogin login,
+    public SessionController(SessionService sessions, BoardSnapshots snapshots, MapService maps, ImageService images, SessionLogin login,
                              BoardEventPublisher publisher, Thumbnails thumbnails, CampaignStates campaignStates,
                              HitLocations hitLocations, CampaignStats campaignStats,
                              CharacterSheets characterSheets, CampaignSkills campaignSkills,
@@ -156,6 +158,7 @@ public class SessionController {
         this.characterSheets = characterSheets;
         this.hitLocations = hitLocations;
         this.sessions = sessions;
+        this.snapshots = snapshots;
         this.maps = maps;
         this.images = images;
         this.login = login;
@@ -337,7 +340,7 @@ public class SessionController {
                                @RequestParam(name = "view", required = false) String view,
                                @RequestParam(name = "map", required = false) UUID map,
                                Principal principal) {
-        return sessions.snapshot(Principals.from(principal), sessionId, "players".equals(view), map);
+        return snapshots.snapshot(Principals.from(principal), sessionId, "players".equals(view), map);
     }
 
     /**
@@ -561,7 +564,7 @@ public class SessionController {
     @GetMapping("/sessions/{sessionId}/maps/{mapId}/preview")
     public MapBoardDto previewMap(@PathVariable UUID sessionId, @PathVariable UUID mapId, @RequestParam double x,
                                   @RequestParam double y, Principal principal) {
-        return sessions.previewMap(Principals.from(principal), sessionId, mapId, x, y);
+        return snapshots.previewMap(Principals.from(principal), sessionId, mapId, x, y);
     }
 
     /**

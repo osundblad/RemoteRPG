@@ -36,6 +36,7 @@ import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.WallCommands;
 import se.eris.rrpg.remoterpg.service.ImageService;
 import se.eris.rrpg.remoterpg.service.MapService;
+import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.ws.PlayerFilter;
 
@@ -53,6 +54,9 @@ class MultiMapTests {
 
     @Autowired
     SessionService sessions;
+
+    @Autowired
+    BoardSnapshots snapshots;
     @Autowired
     TokenCommands tokenCommands;
     @Autowired
@@ -81,16 +85,16 @@ class MultiMapTests {
         gm = new ParticipantPrincipal(gmInfo.participantId(), sessionId, Role.GM);
         SessionInfo p = sessions.join(new JoinSessionRequest(gmInfo.joinCode(), "Alice", null)).info();
         player = new ParticipantPrincipal(p.participantId(), sessionId, Role.PLAYER);
-        town = sessions.snapshot(gm, sessionId).maps().getFirst().id();
+        town = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
         dungeon = maps.addMap(gm, sessionId, new AddMapCommand("Dungeon")).map().id();
     }
 
     private List<UUID> mapsSeenBy(ParticipantPrincipal who) {
-        return sessions.snapshot(who, sessionId).maps().stream().map(MapBoardDto::id).toList();
+        return snapshots.snapshot(who, sessionId).maps().stream().map(MapBoardDto::id).toList();
     }
 
     private MapBoardDto map(ParticipantPrincipal who, UUID mapId) {
-        return sessions.snapshot(who, sessionId).maps().stream().filter(m -> m.id().equals(mapId)).findFirst()
+        return snapshots.snapshot(who, sessionId).maps().stream().filter(m -> m.id().equals(mapId)).findFirst()
                 .orElseThrow();
     }
 

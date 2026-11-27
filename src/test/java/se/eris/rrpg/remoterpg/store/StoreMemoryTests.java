@@ -13,6 +13,7 @@ import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
 
@@ -31,6 +32,9 @@ class StoreMemoryTests {
 
     @Autowired
     SessionService sessions;
+
+    @Autowired
+    BoardSnapshots snapshots;
     @Autowired
     TokenCommands tokenCommands;
     @Autowired
@@ -53,10 +57,10 @@ class StoreMemoryTests {
         SessionInfo info = sessions.create(new CreateSessionRequest("Idle", "GM"));
         UUID id = info.sessionId();
         ParticipantPrincipal gm = new ParticipantPrincipal(info.participantId(), id, Role.GM);
-        UUID mapId = sessions.snapshot(gm, id).maps().getFirst().id();
+        UUID mapId = snapshots.snapshot(gm, id).maps().getFirst().id();
         tokenCommands.addToken(gm, id, mapId, new AddTokenCommand(TokenType.NPC, "Orc", "Smelly", 35, 35, "#00ff00",
                 null, null));
-        List<TokenDto> before = sessions.snapshot(gm, id).maps().getFirst().tokens();
+        List<TokenDto> before = snapshots.snapshot(gm, id).maps().getFirst().tokens();
         long loads = store.loads();
 
         forget(id);
@@ -67,7 +71,7 @@ class StoreMemoryTests {
         assertThat(listed.mapCount()).isEqualTo(1);
         assertThat(store.isLoaded(id)).isFalse();
 
-        assertThat(sessions.snapshot(gm, id).maps().getFirst().tokens()).isEqualTo(before);
+        assertThat(snapshots.snapshot(gm, id).maps().getFirst().tokens()).isEqualTo(before);
         assertThat(store.isLoaded(id)).isTrue();
         assertThat(store.loads()).isEqualTo(loads + 1);
     }

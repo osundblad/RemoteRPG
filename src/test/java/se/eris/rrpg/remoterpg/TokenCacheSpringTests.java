@@ -22,6 +22,7 @@ import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.store.CampaignStore;
 import se.eris.rrpg.remoterpg.service.CharacterSheets;
 import se.eris.rrpg.remoterpg.service.MapService;
+import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.UndoService;
@@ -42,6 +43,9 @@ class TokenCacheSpringTests {
 
     @Autowired
     SessionService sessions;
+
+    @Autowired
+    BoardSnapshots snapshots;
     @Autowired
     MapService maps;
     @Autowired
@@ -65,7 +69,7 @@ class TokenCacheSpringTests {
     }
 
     private List<TokenDto> tokensOn(UUID mapId) {
-        BoardSnapshot snapshot = sessions.snapshot(gm, sessionId);
+        BoardSnapshot snapshot = snapshots.snapshot(gm, sessionId);
         return snapshot.maps().stream().filter(m -> m.id().equals(mapId)).findFirst().orElseThrow().tokens();
     }
 
@@ -74,7 +78,7 @@ class TokenCacheSpringTests {
         SessionInfo info = sessions.create(new CreateSessionRequest("Cached", "GM"));
         sessionId = info.sessionId();
         gm = new ParticipantPrincipal(info.participantId(), sessionId, Role.GM);
-        first = sessions.snapshot(gm, sessionId).maps().getFirst().id();
+        first = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
         second = maps.addMap(gm, sessionId, new AddMapCommand("Cellar")).map().id();
         orc = tokenCommands.addToken(gm, sessionId, first, new AddTokenCommand(TokenType.NPC, "Orc", "Smelly", 10, 10,
                 "#00ff00", null, null)).token().id();
@@ -131,8 +135,8 @@ class TokenCacheSpringTests {
 
     @Test
     void aDeletedMapsTokensGo() {
-        assertThat(sessions.snapshot(gm, sessionId).maps()).hasSize(2);
+        assertThat(snapshots.snapshot(gm, sessionId).maps()).hasSize(2);
         maps.removeMap(gm, sessionId, second);
-        assertThat(sessions.snapshot(gm, sessionId).maps()).extracting(m -> m.tokens().size()).containsExactly(5);
+        assertThat(snapshots.snapshot(gm, sessionId).maps()).extracting(m -> m.tokens().size()).containsExactly(5);
     }
 }

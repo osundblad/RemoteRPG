@@ -42,6 +42,7 @@ import se.eris.rrpg.remoterpg.service.WallCommands;
 import se.eris.rrpg.remoterpg.service.FogChanged;
 import se.eris.rrpg.remoterpg.service.FogService;
 import se.eris.rrpg.remoterpg.service.MapService;
+import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.ws.PlayerFilter;
 
@@ -64,6 +65,9 @@ class FogOfWarTests {
     ApplicationEvents events;
     @Autowired
     SessionService sessions;
+
+    @Autowired
+    BoardSnapshots snapshots;
     @Autowired
     TokenCommands tokenCommands;
     @Autowired
@@ -94,7 +98,7 @@ class FogOfWarTests {
         SessionInfo gmInfo = sessions.create(new CreateSessionRequest("Fog", "GM"));
         sessionId = gmInfo.sessionId();
         gm = new ParticipantPrincipal(gmInfo.participantId(), sessionId, Role.GM);
-        mapId = sessions.snapshot(gm, sessionId).maps().getFirst().id();
+        mapId = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
         SessionInfo p = sessions.join(new JoinSessionRequest(gmInfo.joinCode(), "Alice", null)).info();
         player = new ParticipantPrincipal(p.participantId(), sessionId, Role.PLAYER);
 
@@ -117,7 +121,7 @@ class FogOfWarTests {
     /** The map as the participant gets it, once the automatic fog recalculations are done (see {@link AwaitFog}). */
     private MapBoardDto mapOf(ParticipantPrincipal who) {
         AwaitFog.done(fog);
-        return sessions.snapshot(who, sessionId).maps().stream().filter(m -> m.id().equals(mapId)).findFirst()
+        return snapshots.snapshot(who, sessionId).maps().stream().filter(m -> m.id().equals(mapId)).findFirst()
                 .orElseThrow();
     }
 
@@ -164,7 +168,7 @@ class FogOfWarTests {
         long fogChanges = events.stream(FogChanged.class).count();
 
         // A preview PC beside the far dragon sees it, with the map's default vision (6 squares).
-        MapBoardDto preview = sessions.previewMap(gm, sessionId, mapId, 1750, 1200);
+        MapBoardDto preview = snapshots.previewMap(gm, sessionId, mapId, 1750, 1200);
 
         assertThat(preview.tokens()).extracting(TokenDto::id).contains(pc, nearNpc, farNpc);
         assertThat(preview.fog().explored()).isNotEqualTo(before.fog().explored());
@@ -177,19 +181,19 @@ class FogOfWarTests {
     @Test
     void onlyTheGmPreviews_alsoAMapHiddenFromThePlayers_butNoneOfAnotherCampaign() {
         settings(true, false);
-        assertThatThrownBy(() -> sessions.previewMap(player, sessionId, mapId, 100, 100))
+        assertThatThrownBy(() -> snapshots.previewMap(player, sessionId, mapId, 100, 100))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
         maps.setRevealed(gm, sessionId, mapId, new RevealMapCommand(false));
-        assertThat(sessions.previewMap(gm, sessionId, mapId, 1750, 1200).tokens()).extracting(TokenDto::id)
+        assertThat(snapshots.previewMap(gm, sessionId, mapId, 1750, 1200).tokens()).extracting(TokenDto::id)
                 .contains(farNpc);
-        assertThat(sessions.snapshot(player, sessionId).maps()).isEmpty();
-        assertThatThrownBy(() -> sessions.previewMap(gm, sessionId, UUID.randomUUID(), 100, 100))
+        assertThat(snapshots.snapshot(player, sessionId).maps()).isEmpty();
+        assertThatThrownBy(() -> snapshots.previewMap(gm, sessionId, UUID.randomUUID(), 100, 100))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
     }
 
     @Test
     void withoutFogThePreviewIsWhatThePlayersSee() {
-        assertThat(sessions.previewMap(gm, sessionId, mapId, 1750, 1200)).isEqualTo(mapOf(player));
+        assertThat(snapshots.previewMap(gm, sessionId, mapId, 1750, 1200)).isEqualTo(mapOf(player));
     }
 
     @Test

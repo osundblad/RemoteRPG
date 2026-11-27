@@ -30,6 +30,7 @@ import se.eris.rrpg.remoterpg.service.ImageService;
 import se.eris.rrpg.remoterpg.service.MapService;
 import se.eris.rrpg.remoterpg.service.ObjectCommands;
 import se.eris.rrpg.remoterpg.service.ObjectImportService;
+import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.VttExportService;
 import se.eris.rrpg.remoterpg.service.VttImportService;
@@ -55,6 +56,9 @@ class VttExportTests {
 
     @Autowired
     SessionService sessions;
+
+    @Autowired
+    BoardSnapshots snapshots;
     @Autowired
     VttExportService exports;
     @Autowired
@@ -88,7 +92,7 @@ class VttExportTests {
         gm = new ParticipantPrincipal(info.participantId(), sessionId, Role.GM);
         SessionInfo joined = sessions.join(new JoinSessionRequest(info.joinCode(), "Alice", null)).info();
         player = new ParticipantPrincipal(joined.participantId(), sessionId, Role.PLAYER);
-        mapId = sessions.snapshot(gm, sessionId).maps().getFirst().id();
+        mapId = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
         maps.setImage(gm, sessionId, mapId, TestImages.storeBackground(images, gm, sessionId), 700, 455);
     }
 
@@ -199,7 +203,7 @@ class VttExportTests {
                 new ByteArrayInputStream(json.writeValueAsBytes(file)), new Options(true, false, null)).imported();
 
         assertThat(imported).isEqualTo(new VttImported(3, 0, 1, 1, 1, 0));
-        MapBoardDto map = sessions.snapshot(gm, sessionId).maps().stream().filter(m -> m.id().equals(copy)).findFirst()
+        MapBoardDto map = snapshots.snapshot(gm, sessionId).maps().stream().filter(m -> m.id().equals(copy)).findFirst()
                 .orElseThrow();
         assertThat(map.dark()).isTrue();
         assertThat(map.ambientLight()).isEqualTo("#101010");
@@ -239,7 +243,7 @@ class VttExportTests {
     }
 
     private List<MapObjectDto> blockers(UUID map) {
-        return sessions.snapshot(gm, sessionId).maps().stream().filter(m -> m.id().equals(map)).findFirst()
+        return snapshots.snapshot(gm, sessionId).maps().stream().filter(m -> m.id().equals(map)).findFirst()
                 .orElseThrow().objects().stream().filter(MapObjectDto::blocksVision).toList();
     }
 

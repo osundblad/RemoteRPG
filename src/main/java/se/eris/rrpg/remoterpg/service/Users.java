@@ -190,6 +190,11 @@ public class Users {
         return users.saveAndFlush(user);
     }
 
+    /** Whether the user with this id (none: a guest) is an admin now. */
+    public boolean isAdmin(UUID userId) {
+        return userId != null && users.findById(userId).map(this::isAdmin).orElse(false);
+    }
+
     /** Whether the user is an approved admin, or a superadmin from the configuration. */
     public boolean isAdmin(AppUser user) {
         return auth.isSuperadmin(user.getEmail()) || (user.isAdmin() && user.getStatus() == UserStatus.APPROVED);

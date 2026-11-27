@@ -29,6 +29,7 @@ import se.eris.rrpg.remoterpg.service.FogChanged;
 import se.eris.rrpg.remoterpg.service.DrawingCommands;
 import se.eris.rrpg.remoterpg.service.FogService;
 import se.eris.rrpg.remoterpg.service.MapService;
+import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.WallCommands;
@@ -71,6 +72,9 @@ class FogRecalculationTests {
     Recorder recorder;
     @Autowired
     SessionService sessions;
+
+    @Autowired
+    BoardSnapshots snapshots;
     @Autowired
     TokenCommands tokenCommands;
     @Autowired
@@ -100,7 +104,7 @@ class FogRecalculationTests {
         SessionInfo info = sessions.create(new CreateSessionRequest("Recalculated", "GM"));
         sessionId = info.sessionId();
         gm = new ParticipantPrincipal(info.participantId(), sessionId, Role.GM);
-        mapId = sessions.snapshot(gm, sessionId).maps().getFirst().id();
+        mapId = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
         SessionInfo alice = sessions.join(new JoinSessionRequest(info.joinCode(), "Alice", null)).info();
         pc = tokenCommands.addToken(gm, sessionId, mapId,
                 new AddTokenCommand(TokenType.PC, "Alice", null, 210, 210, "#ff0000", alice.participantId(), null))
@@ -165,7 +169,7 @@ class FogRecalculationTests {
     void anAutomaticRecalculationSeesTheMovedPc_andItsReadServesTheBoard() {
         maps.updateFogSettings(gm, sessionId, mapId, new FogSettings(true, true));
         AwaitFog.done(fog);
-        sessions.snapshot(gm, sessionId); // the token cache holds the PC west of the wall
+        snapshots.snapshot(gm, sessionId); // the token cache holds the PC west of the wall
         // Beyond the wall from where the PC stands: not in sight.
         assertThat(fog.context(mapId).tokenVisible(TokenType.NPC, true, 420, 210)).isFalse();
 
@@ -176,7 +180,7 @@ class FogRecalculationTests {
 
         assertThat(fog.context(mapId).tokenVisible(TokenType.NPC, true, 420, 210)).isTrue();
         sql.clear();
-        sessions.snapshot(gm, sessionId);
+        snapshots.snapshot(gm, sessionId);
         assertThat(sql.statements()).noneMatch(statement -> statement.contains(" token "));
     }
 

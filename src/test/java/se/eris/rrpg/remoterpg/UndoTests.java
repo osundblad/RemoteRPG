@@ -71,6 +71,7 @@ import se.eris.rrpg.remoterpg.service.TurnTracker;
 import se.eris.rrpg.remoterpg.service.UndoService;
 import se.eris.rrpg.remoterpg.service.WallCommands;
 import se.eris.rrpg.remoterpg.service.CharacterSheets;
+import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.SessionService;
 
 import java.util.ArrayList;
@@ -92,6 +93,9 @@ class UndoTests {
 
     @Autowired
     SessionService sessions;
+
+    @Autowired
+    BoardSnapshots snapshots;
     @Autowired
     TokenCommands tokenCommands;
     @Autowired
@@ -133,13 +137,13 @@ class UndoTests {
         SessionInfo gmInfo = sessions.create(new CreateSessionRequest("Undo campaign", "GM"));
         sessionId = gmInfo.sessionId();
         gm = new ParticipantPrincipal(gmInfo.participantId(), sessionId, Role.GM);
-        mapId = sessions.snapshot(gm, sessionId).maps().getFirst().id();
+        mapId = snapshots.snapshot(gm, sessionId).maps().getFirst().id();
         SessionInfo info = sessions.join(new JoinSessionRequest(gmInfo.joinCode(), "Alice", null)).info();
         player = new ParticipantPrincipal(info.participantId(), info.sessionId(), info.role());
     }
 
     private MapBoardDto map() {
-        return sessions.snapshot(gm, sessionId).maps().stream().filter(m -> m.id().equals(mapId)).findFirst()
+        return snapshots.snapshot(gm, sessionId).maps().stream().filter(m -> m.id().equals(mapId)).findFirst()
                 .orElseThrow();
     }
 
@@ -222,7 +226,7 @@ class UndoTests {
     class Later {
 
         private CampaignStateDto state(int index) {
-            return sessions.snapshot(gm, sessionId).states().get(index);
+            return snapshots.snapshot(gm, sessionId).states().get(index);
         }
 
         private void setState(UUID token, CampaignStateDto state) {
@@ -240,7 +244,7 @@ class UndoTests {
             setState(orc, prone);
             UUID undoId = UUID.randomUUID();
             tokenCommands.removeToken(gm, sessionId, mapId, new RemoveTokenCommand(orc, undoId));
-            List<CampaignStateDto> states = sessions.snapshot(gm, sessionId).states();
+            List<CampaignStateDto> states = snapshots.snapshot(gm, sessionId).states();
             campaignStates.update(gm, sessionId, new UpdateCampaignStatesRequest(states.subList(1, states.size())));
 
             restore(gm, undoId);
@@ -266,7 +270,7 @@ class UndoTests {
 
         @Test
         void putsBackASheetWithoutTheStatsAndTheHitLocationTableTheCampaignNoLongerHas() {
-            HitLocationTableDto humanoid = sessions.snapshot(gm, sessionId).hitPoints().defaultTable();
+            HitLocationTableDto humanoid = snapshots.snapshot(gm, sessionId).hitPoints().defaultTable();
             HitLocationTableDto beast = new HitLocationTableDto(null, "Beast", 6, List.of(
                     new HitLocationDto(null, "Hind legs", 1, 3, null, 1), new HitLocationDto(null, "Head", 4, 6, null, 2)),
                     new HitLocationDto.Box(0, 0, 1, 1));
@@ -277,7 +281,7 @@ class UndoTests {
             assertThat(characterSheets.get(gm, sessionId, wolf).locations()).hasSize(1);
             UUID undoId = UUID.randomUUID();
             tokenCommands.removeToken(gm, sessionId, mapId, new RemoveTokenCommand(wolf, undoId));
-            List<CampaignStatDto> stats = sessions.snapshot(gm, sessionId).stats();
+            List<CampaignStatDto> stats = snapshots.snapshot(gm, sessionId).stats();
             campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(
                     stats.stream().filter(s -> !s.abbreviation().equals("STR")).toList(), null, null, null));
             hitLocations.update(gm, sessionId, new HitPointsDto(true, true, true, List.of(humanoid), false, false));
