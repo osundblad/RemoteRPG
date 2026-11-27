@@ -4,7 +4,6 @@ import se.eris.rrpg.remoterpg.domain.MapFloor;
 
 import java.util.List;
 import java.util.Objects;
-import java.util.stream.Collectors;
 
 import static se.eris.rrpg.remoterpg.domain.BoardGrid.SQUARE;
 
@@ -83,7 +82,7 @@ final class FloorValues {
         if (crossesItself(polygon)) {
             throw Errors.badRequest("The sides of a floor may not cross");
         }
-        return points.stream().map(d -> Double.toString(BoardValidation.round(d))).collect(Collectors.joining(","));
+        return PointValues.stored(points);
     }
 
     private static double area(double[] polygon) {

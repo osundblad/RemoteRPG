@@ -92,18 +92,35 @@ public class LightService {
 
     /** Where the map's lights shine, as far as {@code known} lets the players know; all of it for a disabled fog. */
     public List<GlowDto> glows(GameMap map, FogContext known) {
+        return glows(shine(map), known);
+    }
+
+    /** The lights that are lit on a map and the polygon each shines on, in the same order. */
+    private record Shone(List<Shining> lit, List<double[]> polygons) {
+
+        private static final Shone NONE = new Shone(List.of(), List.of());
+    }
+
+    /** Where the map's lights shine, worked out once for everybody who is told; none where nothing is drawn. */
+    private Shone shine(GameMap map) {
         // Nothing is drawn over a picture that has its light painted in.
         if (!map.isDark() || map.isBakedLighting()) {
-            return List.of();
+            return Shone.NONE;
         }
         UUID sessionId = map.getSessionId();
         List<MapObjectDto> objects = caches.objects().onMap(sessionId, map.getId());
         List<Shining> lit = lit(objects, caches.tokens().onMap(sessionId, map.getId()));
         if (lit.isEmpty()) {
-            return List.of();
+            return Shone.NONE;
         }
-        List<double[]> polygons = FogCalculator.shine(caches.walls().onMap(sessionId, map.getId()), objects,
-                lit.stream().map(Shining::lamp).toList());
+        return new Shone(lit, FogCalculator.shine(caches.walls().onMap(sessionId, map.getId()), objects,
+                lit.stream().map(Shining::lamp).toList()));
+    }
+
+    /** The glows of what shines, cut short where {@code known} lets the players know no further. */
+    private static List<GlowDto> glows(Shone shone, FogContext known) {
+        List<Shining> lit = shone.lit();
+        List<double[]> polygons = shone.polygons();
         List<GlowDto> glows = new ArrayList<>();
         for (int i = 0; i < lit.size(); i++) {
             Lamp lamp = lit.get(i).lamp();
@@ -143,7 +160,9 @@ public class LightService {
             sent.remove(mapId);
             return;
         }
-        Sent now = new Sent(glows(map, FogContext.disabled()), glows(map, fog.context(mapId)));
+        // The light is worked out once; only the players' is cut short at what they know.
+        Shone shone = shine(map);
+        Sent now = new Sent(glows(shone, FogContext.disabled()), glows(shone, fog.context(mapId)));
         Sent before = now.gm().isEmpty() && now.players().isEmpty() ? sent.remove(mapId) : sent.put(mapId, now);
         if (before == null) {
             before = new Sent(List.of(), List.of());

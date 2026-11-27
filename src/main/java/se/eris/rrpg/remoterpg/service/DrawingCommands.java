@@ -9,18 +9,16 @@ import se.eris.rrpg.remoterpg.dto.EraseAlongCommand;
 import se.eris.rrpg.remoterpg.dto.EraseStrokeCommand;
 import se.eris.rrpg.remoterpg.dto.PingCommand;
 import se.eris.rrpg.remoterpg.dto.PingDto;
+import se.eris.rrpg.remoterpg.dto.Points;
 import se.eris.rrpg.remoterpg.dto.StrokeDto;
 import se.eris.rrpg.remoterpg.repository.StrokeRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 import static se.eris.rrpg.remoterpg.service.BoardValidation.*;
 
@@ -55,11 +53,7 @@ public class DrawingCommands {
             throw Errors.badRequest("Stroke width must be from 0.5 to " + (int) MAX_STROKE_WIDTH);
         }
         List<Double> points = cmd.points();
-        if (points == null || points.size() < 2 || points.size() % 2 != 0 || points.size() > MAX_STROKE_VALUES
-                || points.stream().anyMatch(Objects::isNull)) {
-            throw Errors.badRequest("Invalid stroke points");
-        }
-        points.forEach(BoardValidation::requireCoordinate);
+        PointValues.requireStroke(points);
         if (strokes.countByMapId(mapId) >= MAX_STROKES_PER_MAP) {
             throw Errors.badRequest("Too many strokes; clear the drawing first");
         }
@@ -67,7 +61,7 @@ public class DrawingCommands {
         if (playerDrawn && strokes.countByMapIdAndPlayerDrawnTrue(mapId) >= MAX_PLAYER_STROKES_PER_MAP) {
             throw Errors.badRequest("Too many player drawings; clear them first");
         }
-        Stroke draft = new Stroke(sessionId, mapId, cmd.color(), cmd.width(), serialized(points), playerDrawn);
+        Stroke draft = new Stroke(sessionId, mapId, cmd.color(), cmd.width(), PointValues.stored(points), playerDrawn);
         if (cmd.id() != null) {
             if (strokes.existsById(cmd.id())) {
                 throw Errors.badRequest("A drawing with that id exists");
@@ -106,11 +100,7 @@ public class DrawingCommands {
     public List<BoardEvent> eraseAlong(ParticipantPrincipal actor, UUID sessionId, UUID mapId, EraseAlongCommand cmd) {
         access.requireMayDraw(actor, sessionId, mapId);
         List<Double> sweep = cmd.path();
-        if (sweep == null || sweep.size() < 2 || sweep.size() % 2 != 0 || sweep.size() > 2 * MAX_ERASE_POINTS
-                || sweep.stream().anyMatch(Objects::isNull)) {
-            throw Errors.badRequest("Invalid eraser path");
-        }
-        sweep.forEach(BoardValidation::requireCoordinate);
+        PointValues.require(sweep, 2 * MAX_ERASE_POINTS, "Invalid eraser path");
         if (!Double.isFinite(cmd.radius()) || cmd.radius() <= 0 || cmd.radius() > MAX_ERASE_RADIUS) {
             throw Errors.badRequest("Eraser radius must be above 0 and at most " + (int) MAX_ERASE_RADIUS);
         }
@@ -149,7 +139,7 @@ public class DrawingCommands {
         List<UUID> added = new ArrayList<>();
         for (double[] points : pieces) {
             Stroke piece = new Stroke(stroke.getSessionId(), stroke.getMapId(), stroke.getColor(), stroke.getWidth(),
-                    serialized(Arrays.stream(points).boxed().toList()), stroke.isPlayerDrawn());
+                    PointValues.stored(Points.boxed(points)), stroke.isPlayerDrawn());
             piece.setAuthorParticipantId(stroke.getAuthorParticipantId());
             piece.setCreatedAt(stroke.getCreatedAt());
             strokes.save(piece);
@@ -161,11 +151,6 @@ public class DrawingCommands {
             undoable.addedStrokes.addAll(added);
         }
         return BoardEvent.strokeSplit(stroke.getMapId(), stroke.getId(), rest);
-    }
-
-    /** Points as they are stored. */
-    private static String serialized(List<Double> points) {
-        return points.stream().map(d -> Double.toString(round(d))).collect(Collectors.joining(","));
     }
 
     /** GM only: removes every drawing, the GM's and the players'. */

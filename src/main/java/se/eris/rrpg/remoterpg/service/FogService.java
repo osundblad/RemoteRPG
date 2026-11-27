@@ -50,6 +50,9 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Executor;
+import java.util.function.BiPredicate;
+import java.util.function.Function;
+import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 
 
@@ -91,6 +94,17 @@ public class FogService {
 
     /** The bitmaps of a map's fog state, as they are when a change of it takes the campaign's turn. */
     private record Bitmaps(byte[] visible, byte[] explored, byte[] seenWalls, byte[] sight, byte[] litSight) {
+
+        /** Whether every bitmap holds what the other's does. */
+        boolean sameAs(Bitmaps other) {
+            return Arrays.equals(visible, other.visible) && Arrays.equals(explored, other.explored)
+                    && Arrays.equals(seenWalls, other.seenWalls) && Arrays.equals(sight, other.sight)
+                    && Arrays.equals(litSight, other.litSight);
+        }
+    }
+
+    /** What the players gain of one kind of thing on a map, as it is sent to them, and the ids of what they lose. */
+    private record Change<T>(List<T> revealed, List<UUID> hidden) {
     }
 
     private static final Logger LOG = LoggerFactory.getLogger(FogService.class);
@@ -233,10 +247,7 @@ public class FogService {
     /** The GM's "recalculate" button. */
     public void recalculateNow(UUID mapId) {
         FogContext before = lockedContext(mapId);
-        GameMap map = maps.findById(mapId).orElseThrow(() -> Errors.notFound("Map not found"));
-        if (!map.isFogEnabled()) {
-            throw Errors.badRequest("Fog of war is not enabled");
-        }
+        GameMap map = foggedMap(mapId);
         // Sent even when nothing changed: the GM's button also brings every client up to date.
         recalculate(map, before, false);
     }
@@ -248,16 +259,22 @@ public class FogService {
      */
     public void resetExploration(UUID mapId) {
         FogContext before = lockedContext(mapId);
-        GameMap map = maps.findById(mapId).orElseThrow(() -> Errors.notFound("Map not found"));
-        if (!map.isFogEnabled()) {
-            throw Errors.badRequest("Fog of war is not enabled");
-        }
+        GameMap map = foggedMap(mapId);
         states.findById(mapId).ifPresent(states::delete);
         if (map.isAutoRecalculateFog()) {
             recalculate(map, before, false);
         } else {
             publish(map, before, fogOf(map, null), null);
         }
+    }
+
+    /** The map, for one of the GM's fog buttons, which only a map with fog of war has. */
+    private GameMap foggedMap(UUID mapId) {
+        GameMap map = maps.findById(mapId).orElseThrow(() -> Errors.notFound("Map not found"));
+        if (!map.isFogEnabled()) {
+            throw Errors.badRequest("Fog of war is not enabled");
+        }
+        return map;
     }
 
     /**
@@ -378,14 +395,9 @@ public class FogService {
                 map.isDark() ? lamps(board.objects(), board.tokens()) : null, visible, seenWalls);
         explored.or(visible);
 
-        byte[] visibleBytes = visible.toBytes();
-        byte[] exploredBytes = explored.toBytes();
-        byte[] seenWallsBytes = seenWalls.toBytes();
-        Bitmaps now = new Bitmaps(visibleBytes, exploredBytes, seenWallsBytes, seen.sight(), seen.litSight());
-        if (state != null && skipUnchanged && before.enabled() && Arrays.equals(state.visible(), visibleBytes)
-                && Arrays.equals(state.explored(), exploredBytes)
-                && Arrays.equals(state.seenWalls(), seenWallsBytes) && Arrays.equals(state.sight(), seen.sight())
-                && Arrays.equals(state.litSight(), seen.litSight())) {
+        Bitmaps now = new Bitmaps(visible.toBytes(), explored.toBytes(), seenWalls.toBytes(), seen.sight(),
+                seen.litSight());
+        if (state != null && skipUnchanged && before.enabled() && state.sameAs(now)) {
             return;
         }
         write(id, now);
@@ -467,69 +479,64 @@ public class FogService {
                 objects.findByMapIdOrderByStackOrderAscCreatedAtAsc(mapId).stream().map(MapObjectDto::from).toList(),
                 strokes.findByMapIdOrderByCreatedAt(mapId).stream().map(StrokeDto::from).toList(),
                 floors.findByMapIdStacked(mapId).stream().map(FloorDto::from).toList());
-        List<TokenDto> revealedTokens = new ArrayList<>();
-        List<UUID> hiddenTokens = new ArrayList<>();
-        for (TokenDto token : board.tokens()) {
-            boolean was = before.tokenVisible(token.type(), token.revealed(), token.x(), token.y());
-            boolean is = after.tokenVisible(token.type(), token.revealed(), token.x(), token.y());
+        // Fog updates are only sent to players, who never see the character id.
+        Change<TokenDto> tokenChange = change(board.tokens(), before, after,
+                (fog, token) -> fog.tokenVisible(token.type(), token.revealed(), token.x(), token.y()),
+                token -> token.redacted(hideStateTurns), TokenDto::id);
+        // The players' own drawings, and every drawing without fog, are seen whatever the fog: nothing to tell.
+        List<StrokeDto> fogged = !before.enabled() && !after.enabled() ? List.of()
+                : board.strokes().stream().filter(stroke -> !stroke.playerDrawn()).toList();
+        Change<StrokeDto> strokeChange = change(fogged, before, after,
+                (fog, stroke) -> fog.strokeVisible(stroke.playerDrawn(), stroke.points()), UnaryOperator.identity(),
+                StrokeDto::id);
+        Change<WallDto> wallChange = wallChange(board.walls(), before, after);
+        Change<MapObjectDto> objectChange = change(board.objects(), before, after, FogContext::objectVisible,
+                UnaryOperator.identity(), MapObjectDto::id);
+        Change<FloorDto> floorChange = change(board.floors(), before, after, FogContext::floorVisible,
+                UnaryOperator.identity(), FloorDto::id);
+        return new FogUpdate(dto, tokenChange.revealed(), tokenChange.hidden(), strokeChange.revealed(),
+                strokeChange.hidden(), wallChange.revealed(), wallChange.hidden(), objectChange.revealed(),
+                objectChange.hidden(), floorChange.revealed(), floorChange.hidden());
+    }
+
+    /**
+     * The things the players come to know going from one fog to the other, as {@code sent} makes them, and the ids
+     * of those they no longer know; {@code known} tells whether a fog lets the players know a thing.
+     */
+    private static <T> Change<T> change(List<T> things, FogContext before, FogContext after,
+                                        BiPredicate<FogContext, T> known, UnaryOperator<T> sent,
+                                        Function<T, UUID> id) {
+        List<T> revealed = new ArrayList<>();
+        List<UUID> hidden = new ArrayList<>();
+        for (T thing : things) {
+            boolean was = known.test(before, thing);
+            boolean is = known.test(after, thing);
             if (!was && is) {
-                // Fog updates are only sent to players, who never see the character id.
-                revealedTokens.add(token.redacted(hideStateTurns));
+                revealed.add(sent.apply(thing));
             } else if (was && !is) {
-                hiddenTokens.add(token.id());
+                hidden.add(id.apply(thing));
             }
         }
-        List<StrokeDto> revealedStrokes = new ArrayList<>();
-        List<UUID> hiddenStrokes = new ArrayList<>();
-        for (StrokeDto dtoStroke : board.strokes()) {
-            if (dtoStroke.playerDrawn() || !before.enabled() && !after.enabled()) {
-                continue; // seen whatever the fog: nothing to tell
-            }
-            boolean was = before.strokeVisible(dtoStroke.playerDrawn(), dtoStroke.points());
-            boolean is = after.strokeVisible(dtoStroke.playerDrawn(), dtoStroke.points());
-            if (!was && is) {
-                revealedStrokes.add(dtoStroke);
-            } else if (was && !is) {
-                hiddenStrokes.add(dtoStroke.id());
-            }
-        }
-        // A wall can also change its look without appearing or disappearing: a found secret door stops being shown
-        // as a plain wall once its centre is explored.
-        List<WallDto> revealedWalls = new ArrayList<>();
-        List<UUID> hiddenWalls = new ArrayList<>();
-        for (WallDto full : board.walls()) {
+        return new Change<>(revealed, hidden);
+    }
+
+    /**
+     * As {@link #change} for walls, which can also change their look without appearing or disappearing: a found
+     * secret door stops being shown as a plain wall once its centre is explored.
+     */
+    private static Change<WallDto> wallChange(List<WallDto> walls, FogContext before, FogContext after) {
+        List<WallDto> revealed = new ArrayList<>();
+        List<UUID> hidden = new ArrayList<>();
+        for (WallDto full : walls) {
             WallDto was = before.playerView(full);
             WallDto is = after.playerView(full);
             if (is != null && !is.equals(was)) {
-                revealedWalls.add(is);
+                revealed.add(is);
             } else if (was != null && is == null) {
-                hiddenWalls.add(full.id());
+                hidden.add(full.id());
             }
         }
-        List<MapObjectDto> revealedObjects = new ArrayList<>();
-        List<UUID> hiddenObjects = new ArrayList<>();
-        for (MapObjectDto dtoObject : board.objects()) {
-            boolean was = before.objectVisible(dtoObject);
-            boolean is = after.objectVisible(dtoObject);
-            if (!was && is) {
-                revealedObjects.add(dtoObject);
-            } else if (was && !is) {
-                hiddenObjects.add(dtoObject.id());
-            }
-        }
-        List<FloorDto> revealedFloors = new ArrayList<>();
-        List<UUID> hiddenFloors = new ArrayList<>();
-        for (FloorDto floor : board.floors()) {
-            boolean was = before.floorVisible(floor);
-            boolean is = after.floorVisible(floor);
-            if (!was && is) {
-                revealedFloors.add(floor);
-            } else if (was && !is) {
-                hiddenFloors.add(floor.id());
-            }
-        }
-        return new FogUpdate(dto, revealedTokens, hiddenTokens, revealedStrokes, hiddenStrokes, revealedWalls,
-                hiddenWalls, revealedObjects, hiddenObjects, revealedFloors, hiddenFloors);
+        return new Change<>(revealed, hidden);
     }
 
     /** The map's fog as kept: none for a map without fog, nothing seen for one whose fog state is not made yet. */

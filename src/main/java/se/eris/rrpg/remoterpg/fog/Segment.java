@@ -8,13 +8,22 @@ public record Segment(double x1, double y1, double x2, double y2) {
         return new double[]{x1 + (x2 - x1) * t, y1 + (y2 - y1) * t};
     }
 
+    /**
+     * Where the nearest point of it to the given point lies along it: 0 at its first end, 1 at its second; 0 for a
+     * segment of no length.
+     */
+    public double along(double x, double y) {
+        double dx = x2 - x1;
+        double dy = y2 - y1;
+        double lengthSquared = dx * dx + dy * dy;
+        return lengthSquared == 0 ? 0 : Math.clamp(((x - x1) * dx + (y - y1) * dy) / lengthSquared, 0.0, 1.0);
+    }
+
     /** How far the point is from the nearest point of it. */
     public double distanceTo(double x, double y) {
         double dx = x2 - x1;
         double dy = y2 - y1;
-        double lengthSquared = dx * dx + dy * dy;
-        double t = lengthSquared == 0 ? 0
-                : Math.clamp(((x - x1) * dx + (y - y1) * dy) / lengthSquared, 0.0, 1.0);
+        double t = along(x, y);
         double px = x1 + dx * t - x;
         double py = y1 + dy * t - y;
         return Math.sqrt(px * px + py * py);

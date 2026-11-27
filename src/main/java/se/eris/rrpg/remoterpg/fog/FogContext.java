@@ -56,20 +56,15 @@ public record FogContext(boolean enabled, FogGrid visible, FogGrid explored, See
      * pushed a cell outwards, so that the cell they fall in lies outside the polygon.
      */
     private boolean edgeExplored(double[] outline) {
-        int corners = outline.length / 2;
-        double cx = 0;
-        double cy = 0;
-        for (int corner = 0; corner < corners; corner++) {
-            cx += outline[2 * corner] / corners;
-            cy += outline[2 * corner + 1] / corners;
-        }
+        double[] centre = Polygon.centre(outline);
+        double cx = centre[0];
+        double cy = centre[1];
         double step = explored.cell();
-        for (int corner = 0; corner < corners; corner++) {
-            int next = (corner + 1) % corners;
-            double x1 = outline[2 * corner];
-            double y1 = outline[2 * corner + 1];
-            double dx = outline[2 * next] - x1;
-            double dy = outline[2 * next + 1] - y1;
+        for (Segment edge : Polygon.edges(outline)) {
+            double x1 = edge.x1();
+            double y1 = edge.y1();
+            double dx = edge.x2() - x1;
+            double dy = edge.y2() - y1;
             double length = Math.hypot(dx, dy);
             if (length == 0) {
                 continue;
@@ -132,14 +127,14 @@ public record FogContext(boolean enabled, FogGrid visible, FogGrid explored, See
         if (!enabled) {
             return plain;
         }
-        double[] extent = seenWalls.extent(wall.id(), Math.hypot(wall.x2() - wall.x1(), wall.y2() - wall.y1()));
+        double[] extent = seenWalls.extent(wall.id(), wall.length());
         return extent == null ? null : plain.between(extent[0], extent[1]);
     }
 
     private boolean centreExplored(WallDto wall) {
         // A closed door blocks the view, so the cell it runs through is often in its own shadow: also look at the
         // cells right next to the centre on either side of the door.
-        double length = Math.hypot(wall.x2() - wall.x1(), wall.y2() - wall.y1());
+        double length = wall.length();
         double step = explored.cell();
         double cx = (wall.x1() + wall.x2()) / 2;
         double cy = (wall.y1() + wall.y2()) / 2;

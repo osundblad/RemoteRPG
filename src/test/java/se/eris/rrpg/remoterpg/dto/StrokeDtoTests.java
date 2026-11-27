@@ -7,16 +7,8 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** A stroke's points are read as plain numbers, and sent as the same JSON as before. */
+/** A stroke's points are sent as the same JSON as before; {@link PointsTests} reads them as stored. */
 class StrokeDtoTests {
-
-    @Test
-    void readsThePointsAsStored() {
-        assertThat(StrokeDto.points("10.5,20,-3,4e2")).containsExactly(10.5, 20, -3, 400);
-        assertThat(StrokeDto.points("7")).containsExactly(7);
-        assertThat(StrokeDto.points("")).isEmpty();
-        assertThat(StrokeDto.points(null)).isEmpty();
-    }
 
     @Test
     void isSentAsAnArrayOfNumbers_andComparedByWhatIsInIt() throws Exception {

@@ -51,7 +51,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import java.util.zip.CRC32;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -491,16 +490,9 @@ class MapArchive {
             if (!Double.isFinite(entry.width()) || entry.width() < 0.5) {
                 throw Errors.badRequest("Stroke width must be at least 0.5");
             }
-            List<Double> points = entry.points();
-            if (points == null || points.size() < 2 || points.size() % 2 != 0
-                    || points.size() > BoardValidation.MAX_STROKE_VALUES || points.stream().anyMatch(Objects::isNull)) {
-                throw Errors.badRequest("Invalid stroke points");
-            }
-            points.forEach(BoardValidation::requireCoordinate);
-            String serialized = points.stream()
-                    .map(d -> Double.toString(BoardValidation.round(d)))
-                    .collect(Collectors.joining(","));
-            Stroke stroke = new Stroke(sessionId, mapId, entry.color(), entry.width(), serialized, entry.playerDrawn());
+            PointValues.requireStroke(entry.points());
+            Stroke stroke = new Stroke(sessionId, mapId, entry.color(), entry.width(),
+                    PointValues.stored(entry.points()), entry.playerDrawn());
             stroke.setCreatedAt(createdAt(entry.createdAt()));
             strokes.save(stroke);
         }

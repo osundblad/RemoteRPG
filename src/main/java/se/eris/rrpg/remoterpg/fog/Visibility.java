@@ -191,8 +191,8 @@ public final class Visibility {
             }
             int index = wallIndexes.get(hit[i]);
             Segment wall = walls.get(index);
-            double a = along(wall, face.x1(), face.y1());
-            double b = along(wall, face.x2(), face.y2());
+            double a = wall.along(face.x1(), face.y1());
+            double b = wall.along(face.x2(), face.y2());
             glimpses.add(new Glimpse(index, Math.min(a, b), Math.max(a, b)));
         }
         return glimpses;
@@ -291,14 +291,9 @@ public final class Visibility {
             from = -Math.PI;
             to = Math.PI;
         } else {
-            double cx = 0;
-            double cy = 0;
-            for (int corner = 0; corner < corners; corner++) {
-                cx += outline[2 * corner] / corners;
-                cy += outline[2 * corner + 1] / corners;
-            }
+            double[] mean = Polygon.centre(outline);
             // A convex area seen from outside spans less than half a turn: measure the corners from its centre.
-            centre = Math.atan2(cy - oy, cx - ox);
+            centre = Math.atan2(mean[1] - oy, mean[0] - ox);
             from = 0;
             to = 0;
             for (int corner = 0; corner < corners; corner++) {
@@ -339,9 +334,7 @@ public final class Visibility {
         double enter = Double.POSITIVE_INFINITY;
         double leave = 0;
         for (int corner = 0; corner < corners; corner++) {
-            int next = (corner + 1) % corners;
-            double t = rayHit(ox, oy, dx, dy, new Segment(outline[2 * corner], outline[2 * corner + 1],
-                    outline[2 * next], outline[2 * next + 1]));
+            double t = rayHit(ox, oy, dx, dy, Polygon.edge(outline, corner));
             if (t != Double.POSITIVE_INFINITY) {
                 enter = Math.min(enter, t);
                 leave = Math.max(leave, t);
@@ -371,15 +364,6 @@ public final class Visibility {
             bottom = Math.max(bottom, outline[i + 1]);
         }
         return left <= maxX && right >= minX && top <= maxY && bottom >= minY;
-    }
-
-    /** Where a point on the wall lies along it: 0 at its first end, 1 at its second. */
-    private static double along(Segment wall, double x, double y) {
-        double dx = wall.x2() - wall.x1();
-        double dy = wall.y2() - wall.y1();
-        double lengthSquared = dx * dx + dy * dy;
-        return lengthSquared == 0 ? 0
-                : Math.max(0, Math.min(1, ((x - wall.x1()) * dx + (y - wall.y1()) * dy) / lengthSquared));
     }
 
     /** The part of the segment within the circle, or null if none of it is. */

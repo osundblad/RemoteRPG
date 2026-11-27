@@ -16,14 +16,14 @@ public record FloorDto(UUID id, String name, double[] points, UUID imageId, doub
                        double offsetX, double offsetY, double softEdge, double opacity, int stackOrder) {
 
     public static FloorDto from(MapFloor f) {
-        return new FloorDto(f.getId(), f.getName(), StrokeDto.points(f.getPoints()), f.getImageId(),
+        return new FloorDto(f.getId(), f.getName(), Points.parse(f.getPoints()), f.getImageId(),
                 f.getTileSquares(), f.getRotation(), f.getOffsetX(), f.getOffsetY(), f.getSoftEdge(), f.getOpacity(),
                 f.getStackOrder());
     }
 
     /** The corners as boxed numbers, for an archive. */
     public List<Double> pointList() {
-        return Arrays.stream(points).boxed().toList();
+        return Points.boxed(points);
     }
 
     // An array compares by identity; two floors are the same when everything in them is.

@@ -29,11 +29,16 @@ public record ObjectFrame(double x, double y, double rotation, double width, dou
 
     /** The board point at fractions of the object's width and height from its centre (see {@link #toObject}). */
     public double[] toBoard(double alongWidth, double alongHeight) {
+        return toBoard(alongWidth, alongHeight, SQUARE);
+    }
+
+    /** As {@link #toBoard(double, double)} with squares of {@code squareSize} board pixels. */
+    double[] toBoard(double alongWidth, double alongHeight, double squareSize) {
         double radians = Math.toRadians(rotation);
         double cos = Math.cos(radians);
         double sin = Math.sin(radians);
-        double u = alongWidth * width * SQUARE;
-        double v = alongHeight * height * SQUARE;
+        double u = alongWidth * width * squareSize;
+        double v = alongHeight * height * squareSize;
         return new double[]{x + u * cos - v * sin, y + u * sin + v * cos};
     }
 

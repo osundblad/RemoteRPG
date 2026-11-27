@@ -122,16 +122,26 @@ public final class FogCalculator {
         // A line of sight reaches only as far into darkness as its vision limit, also from inside it.
         Visibility.Sight sight = Visibility.sight(x, y, radius, blockers.segments(), scene.darkness());
         visible.addPolygon(sight.polygon(), x, y, radius);
-        List<WallDto> blocking = scene.blocking();
         for (Visibility.Glimpse glimpse : sight.glimpses()) {
-            if (glimpse.wall() < blocking.size()) {
-                WallDto wall = blocking.get(glimpse.wall());
-                seenWalls.mark(wall.id(), wall.length(), glimpse.from(), glimpse.to());
-            } else {
-                seenObjects.add(blockers.objects().get(glimpse.wall() - blocking.size()));
-            }
+            glimpsed(scene, blockers, glimpse.wall(), glimpse.from(), glimpse.to(), seenWalls, seenObjects);
         }
         views.add(new Sights.View(x, y, radius, sight.polygon()));
+    }
+
+    /**
+     * A PC saw the stretch from {@code from} to {@code to} of the blocker {@code index} (see {@link Blockers}): of a
+     * wall, that stretch is marked in {@code seenWalls}; of an object's side, the object is added to
+     * {@code seenObjects}.
+     */
+    private static void glimpsed(Scene scene, Blockers blockers, int index, double from, double to,
+                                 SeenWalls seenWalls, Set<Integer> seenObjects) {
+        List<WallDto> blocking = scene.blocking();
+        if (index < blocking.size()) {
+            WallDto wall = blocking.get(index);
+            seenWalls.mark(wall.id(), wall.length(), from, to);
+        } else {
+            seenObjects.add(blockers.objects().get(index - blocking.size()));
+        }
     }
 
     /** What blocks the view from a spot: the walls, then the sides of the objects, with the object each is of. */
@@ -154,11 +164,8 @@ public final class FogCalculator {
         for (int i = 0; i < outlines.size(); i++) {
             double[] outline = outlines.get(i);
             if (blocks.test(outline)) {
-                int corners = outline.length / 2;
-                for (int corner = 0; corner < corners; corner++) {
-                    int next = (corner + 1) % corners;
-                    blockers.add(new Segment(outline[2 * corner], outline[2 * corner + 1], outline[2 * next],
-                            outline[2 * next + 1]));
+                for (Segment side : Polygon.edges(outline)) {
+                    blockers.add(side);
                     blockerObjects.add(i);
                 }
             }
@@ -175,16 +182,10 @@ public final class FogCalculator {
         seen.addPolygon(sight.polygon(), x, y, radius);
         seen.and(lit.cells());
         visible.or(seen);
-        List<WallDto> blocking = scene.blocking();
         for (Visibility.Glimpse glimpse : sight.glimpses()) {
             Segment face = blockers.segments().get(glimpse.wall());
             for (double[] stretch : litStretches(face, glimpse.from(), glimpse.to(), lit, x, y)) {
-                if (glimpse.wall() < blocking.size()) {
-                    WallDto wall = blocking.get(glimpse.wall());
-                    seenWalls.mark(wall.id(), wall.length(), stretch[0], stretch[1]);
-                } else {
-                    seenObjects.add(blockers.objects().get(glimpse.wall() - blocking.size()));
-                }
+                glimpsed(scene, blockers, glimpse.wall(), stretch[0], stretch[1], seenWalls, seenObjects);
             }
         }
         double[] cut = Reach.cut(sight.polygon(), x, y, radius, seen);
@@ -228,12 +229,9 @@ public final class FogCalculator {
         for (int i : seenObjects) {
             double[] outline = scene.outlines().get(i);
             int corners = outline.length / 2;
-            double cx = 0;
-            double cy = 0;
-            for (int corner = 0; corner < corners; corner++) {
-                cx += outline[2 * corner] / corners;
-                cy += outline[2 * corner + 1] / corners;
-            }
+            double[] centre = Polygon.centre(outline);
+            double cx = centre[0];
+            double cy = centre[1];
             double reach = 0;
             for (int corner = 0; corner < corners; corner++) {
                 reach = Math.max(reach, Math.hypot(outline[2 * corner] - cx, outline[2 * corner + 1] - cy));

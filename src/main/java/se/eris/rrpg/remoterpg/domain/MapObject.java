@@ -119,6 +119,9 @@ public class MapObject {
     /** Corners of the polygon that stands in for a round object's edge. */
     static final int ROUND_CORNERS = 24;
 
+    /** The corners of a rectangle as fractions of its width and height from its centre (see {@link ObjectFrame}). */
+    private static final double[][] RECTANGLE = {{-0.5, -0.5}, {0.5, -0.5}, {0.5, 0.5}, {-0.5, 0.5}};
+
     /**
      * The corners of the rotated object, x0, y0, x1, y1, ... in board pixels, given the size of a square: four for a
      * rectangle, {@value #ROUND_CORNERS} around a round object.
@@ -140,17 +143,12 @@ public class MapObject {
             }
             return outline;
         }
-        double halfWidth = width * squareSize / 2;
-        double halfHeight = height * squareSize / 2;
-        double radians = Math.toRadians(rotation);
-        double cos = Math.cos(radians);
-        double sin = Math.sin(radians);
-        double[][] corners = {{-halfWidth, -halfHeight}, {halfWidth, -halfHeight}, {halfWidth, halfHeight},
-                {-halfWidth, halfHeight}};
-        double[] outline = new double[8];
-        for (int i = 0; i < 4; i++) {
-            outline[2 * i] = x + corners[i][0] * cos - corners[i][1] * sin;
-            outline[2 * i + 1] = y + corners[i][0] * sin + corners[i][1] * cos;
+        ObjectFrame frame = new ObjectFrame(x, y, rotation, width, height);
+        double[] outline = new double[2 * RECTANGLE.length];
+        for (int i = 0; i < RECTANGLE.length; i++) {
+            double[] corner = frame.toBoard(RECTANGLE[i][0], RECTANGLE[i][1], squareSize);
+            outline[2 * i] = corner[0];
+            outline[2 * i + 1] = corner[1];
         }
         return outline;
     }

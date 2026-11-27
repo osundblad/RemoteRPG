@@ -409,6 +409,26 @@ class LightTests {
         assertThat(sentGlows()).singleElement().extracting(changed -> changed.gm().glows()).isEqualTo(List.of());
     }
 
+    @Test
+    void whatIsSentIsTheLightTheSnapshotsGive_allOfItToTheGm_theExploredPartToThePlayers() {
+        pc(2, 5, 12);
+        foggy();
+        dark(true);
+        sentGlows();
+
+        lamp(9, 5, TORCH);
+        List<FogChanged> sent = sentGlows();
+        List<GlowDto> gmGlows = sent.reversed().stream().map(FogChanged::gm).filter(LightTests::isGlows)
+                .findFirst().orElseThrow().glows();
+        List<GlowDto> playerGlows = sent.reversed().stream().map(FogChanged::players).filter(LightTests::isGlows)
+                .findFirst().orElseThrow().glows();
+
+        assertThat(gmGlows).singleElement().isEqualTo(map(gm).glows().getFirst());
+        assertThat(playerGlows).singleElement().isEqualTo(map(player).glows().getFirst());
+        assertThat(playerGlows.getFirst().polygon()).as("cut short at what the players have explored")
+                .isNotEqualTo(gmGlows.getFirst().polygon());
+    }
+
     /** The glow updates sent since the last call, once all is done. */
     private List<FogChanged> sentGlows() {
         AwaitFog.done(fog);

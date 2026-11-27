@@ -16,37 +16,13 @@ public record StrokeDto(UUID id, String color, double width, double[] points, bo
                         UUID authorParticipantId) {
 
     public static StrokeDto from(Stroke s) {
-        return new StrokeDto(s.getId(), s.getColor(), s.getWidth(), points(s.getPoints()), s.isPlayerDrawn(),
+        return new StrokeDto(s.getId(), s.getColor(), s.getWidth(), Points.parse(s.getPoints()), s.isPlayerDrawn(),
                 s.getAuthorParticipantId());
-    }
-
-    /** The points of a stroke as stored, "x0,y0,x1,y1,...", read without boxing each number. */
-    public static double[] points(String stored) {
-        if (stored == null || stored.isEmpty()) {
-            return new double[0];
-        }
-        int count = 1;
-        for (int i = 0; i < stored.length(); i++) {
-            if (stored.charAt(i) == ',') {
-                count++;
-            }
-        }
-        double[] points = new double[count];
-        int start = 0;
-        for (int n = 0; n < count; n++) {
-            int end = stored.indexOf(',', start);
-            if (end < 0) {
-                end = stored.length();
-            }
-            points[n] = Double.parseDouble(stored.substring(start, end));
-            start = end + 1;
-        }
-        return points;
     }
 
     /** The points as boxed numbers, for an archive. */
     public List<Double> pointList() {
-        return Arrays.stream(points).boxed().toList();
+        return Points.boxed(points);
     }
 
     // An array compares by identity; two strokes are the same when everything in them is.
