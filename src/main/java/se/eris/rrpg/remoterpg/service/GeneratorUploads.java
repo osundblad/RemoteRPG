@@ -1,0 +1,244 @@
+package se.eris.rrpg.remoterpg.service;
+
+import org.springframework.web.server.ResponseStatusException;
+import se.eris.rrpg.remoterpg.dto.GeneratorUploadResult;
+import se.eris.rrpg.remoterpg.generator.TableJson;
+import se.eris.rrpg.remoterpg.service.GeneratorService.FileKind;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+
+import static se.eris.rrpg.remoterpg.service.GeneratorService.FORMS_FOLDER;
+import static se.eris.rrpg.remoterpg.service.GeneratorService.MAX_FILE_BYTES;
+import static se.eris.rrpg.remoterpg.service.GeneratorService.MAX_FORM_CHARS;
+import static se.eris.rrpg.remoterpg.service.GeneratorService.MAX_ZIP_BYTES;
+import static se.eris.rrpg.remoterpg.service.GeneratorService.MAX_ZIP_FILES;
+import static se.eris.rrpg.remoterpg.service.GeneratorService.extension;
+import static se.eris.rrpg.remoterpg.service.GeneratorService.formName;
+
+/**
+ * Reads the files of a table project's upload: magic-item table files and bare tables in .json or .json5, forms, and
+ * ZIPs of them. What it finds is only read here; {@link GeneratorService#upload} checks it and saves it.
+ */
+final class GeneratorUploads {
+
+    private static final Set<String> FORM_EXTENSIONS = Set.of("yaml", "yml", "txt", "md");
+
+    private final JsonMapper json;
+    private final JsonMapper json5;
+
+    GeneratorUploads(JsonMapper json, JsonMapper json5) {
+        this.json = json;
+        this.json5 = json5;
+    }
+
+    /**
+     * Reads the files (a ZIP's too) into what they hold, adding to {@code errors} what cannot be read. {@code kinds}
+     * says what files that are not clearly tables are.
+     */
+    Found read(Map<String, byte[]> files, Map<String, FileKind> kinds, List<String> errors) {
+        Found found = new Found(kinds);
+        files.forEach((fileName, bytes) -> {
+            if (fileName.toLowerCase(Locale.ROOT).endsWith(".zip")) {
+                unzip(fileName, bytes, found, errors);
+            } else if (!readFile(fileName, bytes, false, found, errors)) {
+                errors.add(fileName + ": not a table or form file");
+            }
+        });
+        return found;
+    }
+
+    /**
+     * The tables and forms of an upload, by name.
+     */
+    static final class Found {
+        final Map<String, TableJson> tables = new LinkedHashMap<>();
+        final Map<String, String> forms = new LinkedHashMap<>();
+        /** What the uploader says the files that are not clearly tables are. */
+        final Map<String, FileKind> kinds;
+        final List<GeneratorUploadResult.Undecided> undecided = new ArrayList<>();
+        /** Tables that cannot be used yet, as uploaded, by name. */
+        final Map<String, ToFix> toFix = new LinkedHashMap<>();
+
+        Found(Map<String, FileKind> kinds) {
+            this.kinds = kinds;
+        }
+
+        boolean hasTable(String name) {
+            return tables.containsKey(name) || toFix.containsKey(name);
+        }
+    }
+
+    /** An uploaded table that cannot be used yet: its text as uploaded, and why. */
+    record ToFix(String text, String problem) {
+    }
+
+    /**
+     * Reads a table or form file into {@code found}; {@code form} reads it as a form whatever its extension.
+     * Returns false for files that are neither.
+     */
+    private boolean readFile(String fileName, byte[] bytes, boolean form, Found found, List<String> errors) {
+        String extension = extension(fileName);
+        if (form || FORM_EXTENSIONS.contains(extension)) {
+            addForm(fileName, bytes, found, errors);
+            return true;
+        }
+        if (!Json5.EXTENSIONS.contains(extension)) {
+            return false;
+        }
+        FileKind kind = found.kinds.get(fileName);
+        if (kind == FileKind.SKIP) {
+            return true;
+        }
+        if (kind == FileKind.FORM) {
+            addForm(fileName, bytes, found, errors);
+            return true;
+        }
+        String format = extension.equals("json5") ? "JSON5" : "JSON";
+        String text = text(bytes);
+        JsonNode node;
+        try {
+            node = json5.readTree(bytes);
+        } catch (JacksonException e) {
+            String invalid = "not valid " + format + " (" + describe(e) + ")";
+            if (kind == null && (text.contains("$[") || text.contains("${"))) {
+                // A table with a mistake in it, or a form with tags: only the uploader knows.
+                found.undecided.add(new GeneratorUploadResult.Undecided(fileName, invalid));
+            } else {
+                addTableToFix(fileName, text, invalid, found, errors);
+            }
+            return true;
+        }
+        JsonNode tableNode = node.has("table") ? node.get("table") : node;
+        if (!tableNode.isObject() || !tableNode.has("entries")) {
+            if (kind == FileKind.TABLE) {
+                addTableToFix(fileName, text, "it has no entries", found, errors);
+            } else {
+                found.undecided.add(new GeneratorUploadResult.Undecided(fileName,
+                        "valid " + format + ", but it has no table entries"));
+            }
+            return true;
+        }
+        try {
+            TableJson table = json.treeToValue(tableNode, TableJson.class);
+            String name = TableJson.tableName(
+                    table.name() == null || table.name().isBlank() ? baseName(fileName) : table.name());
+            if (found.hasTable(name)) {
+                errors.add(fileName + ": another file also has table " + name);
+            } else {
+                found.tables.put(name, table.withTableNames().withName(name));
+            }
+        } catch (JacksonException e) {
+            addTableToFix(fileName, text, "not in the table format (" + describe(e) + ")", found, errors);
+        }
+        return true;
+    }
+
+    /** A table file that cannot be used yet, kept as uploaded and named after the file, to be fixed in the Raw tab. */
+    private static void addTableToFix(String fileName, String text, String problem, Found found, List<String> errors) {
+        String name = baseName(fileName).strip().replaceAll("[^\\p{L}\\p{N}_]+", "_");
+        if (name.isEmpty()) {
+            errors.add(fileName + ": " + problem);
+        } else if (text.length() > MAX_FORM_CHARS) {
+            errors.add(fileName + ": " + problem + "; too large to keep");
+        } else if (found.hasTable(name)) {
+            errors.add(fileName + ": another file also has table " + name);
+        } else {
+            found.toFix.put(name, new ToFix(text, problem));
+        }
+    }
+
+    /** Where and why a file did not parse, e.g. "line 3, column 7: Unexpected character ('}')". */
+    private static String describe(JacksonException e) {
+        String message = e.getOriginalMessage();
+        int newline = message.indexOf('\n');
+        String first = newline < 0 ? message : message.substring(0, newline);
+        return e.getLocation() == null || e.getLocation().getLineNr() < 1
+                ? first
+                : "line %d, column %d: %s".formatted(e.getLocation().getLineNr(), e.getLocation().getColumnNr(), first);
+    }
+
+    private static void addForm(String fileName, byte[] bytes, Found found, List<String> errors) {
+        String text = text(bytes);
+        if (text.length() > MAX_FORM_CHARS) {
+            errors.add(fileName + ": a form has at most %d characters".formatted(MAX_FORM_CHARS));
+            return;
+        }
+        // The file's own name, without the folders a ZIP or the browser gave it (either kind of slash), checked as a
+        // form named by hand is: a name such as "../../x" would otherwise reach the project's download as a path.
+        String name;
+        try {
+            int folders = Math.max(fileName.lastIndexOf('/'), fileName.lastIndexOf('\\'));
+            name = formName(fileName.substring(folders + 1));
+        } catch (ResponseStatusException e) {
+            errors.add(fileName + ": " + e.getReason());
+            return;
+        }
+        if (found.forms.containsKey(name)) {
+            errors.add(fileName + ": another file is also called " + name);
+        } else {
+            found.forms.put(name, text);
+        }
+    }
+
+    private static String text(byte[] bytes) {
+        String text = new String(bytes, StandardCharsets.UTF_8);
+        return text.startsWith("\uFEFF") ? text.substring(1) : text;
+    }
+
+    private void unzip(String fileName, byte[] bytes, Found found, List<String> errors) {
+        try (ZipInputStream zip = Zips.open(new ByteArrayInputStream(bytes))) {
+            ZipEntry entry;
+            int files = 0;
+            long unpacked = 0;
+            while ((entry = zip.getNextEntry()) != null) {
+                String entryName = entry.getName();
+                String file = entryName.substring(entryName.lastIndexOf('/') + 1);
+                if (entry.isDirectory() || entryName.startsWith("__MACOSX/") || file.startsWith(".")) {
+                    continue;
+                }
+                boolean form = ("/" + entryName).contains("/" + FORMS_FOLDER);
+                if (!form && !FORM_EXTENSIONS.contains(extension(file)) && !Json5.EXTENSIONS.contains(extension(file))) {
+                    continue;
+                }
+                // A ZIP of a few MB may unpack to far more: what is read of it is bounded in count and size.
+                if (++files > MAX_ZIP_FILES) {
+                    errors.add(fileName + ": only the first %d files were read".formatted(MAX_ZIP_FILES));
+                    return;
+                }
+                byte[] content = zip.readNBytes(MAX_FILE_BYTES + 1);
+                if (content.length > MAX_FILE_BYTES) {
+                    errors.add(entryName + ": larger than 5 MB");
+                    continue;
+                }
+                unpacked += content.length;
+                if (unpacked > MAX_ZIP_BYTES) {
+                    errors.add(fileName + ": larger than %d MB unpacked; the rest was not read"
+                            .formatted(MAX_ZIP_BYTES / 1024 / 1024));
+                    return;
+                }
+                readFile(file, content, form, found, errors);
+            }
+        } catch (IOException | IllegalArgumentException e) {
+            // IllegalArgumentException: an entry name that is not valid UTF-8.
+            errors.add(fileName + ": not a ZIP file");
+        }
+    }
+
+    private static String baseName(String fileName) {
+        int dot = fileName.lastIndexOf('.');
+        return dot > 0 ? fileName.substring(0, dot) : fileName;
+    }
+}
