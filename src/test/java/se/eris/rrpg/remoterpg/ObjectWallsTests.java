@@ -35,7 +35,7 @@ import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.UndoService;
 import se.eris.rrpg.remoterpg.service.WallCommands;
-import se.eris.rrpg.remoterpg.web.SessionController;
+import se.eris.rrpg.remoterpg.web.MapFileController;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -74,7 +74,7 @@ class ObjectWallsTests {
     @Autowired
     ObjectImportService imports;
     @Autowired
-    SessionController controller;
+    MapFileController controller;
     @Autowired
     ObjectCommands objectCommands;
     @Autowired

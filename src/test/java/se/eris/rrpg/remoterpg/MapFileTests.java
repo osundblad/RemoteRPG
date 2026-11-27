@@ -61,7 +61,7 @@ import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.TurnTracker;
 import se.eris.rrpg.remoterpg.service.WallCommands;
-import se.eris.rrpg.remoterpg.web.SessionController;
+import se.eris.rrpg.remoterpg.web.MapFileController;
 import se.eris.rrpg.remoterpg.ws.PlayerFilter;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -119,7 +119,7 @@ class MapFileTests {
     @Autowired
     ArchiveService archives;
     @Autowired
-    SessionController controller;
+    MapFileController controller;
     @Autowired
     PlayerFilter playerFilter;
 

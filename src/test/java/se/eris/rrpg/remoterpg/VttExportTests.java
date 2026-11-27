@@ -36,7 +36,7 @@ import se.eris.rrpg.remoterpg.service.VttExportService;
 import se.eris.rrpg.remoterpg.service.VttImportService;
 import se.eris.rrpg.remoterpg.service.VttImportService.Options;
 import se.eris.rrpg.remoterpg.service.WallCommands;
-import se.eris.rrpg.remoterpg.web.SessionController;
+import se.eris.rrpg.remoterpg.web.MapFileController;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -76,7 +76,7 @@ class VttExportTests {
     @Autowired
     ImageService images;
     @Autowired
-    SessionController controller;
+    MapFileController controller;
 
     private final ObjectMapper json = new ObjectMapper();
 

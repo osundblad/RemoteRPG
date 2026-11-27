@@ -52,7 +52,7 @@ import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.VttImportService;
 import se.eris.rrpg.remoterpg.service.VttImportService.Options;
 import se.eris.rrpg.remoterpg.service.WallCommands;
-import se.eris.rrpg.remoterpg.web.SessionController;
+import se.eris.rrpg.remoterpg.web.MapFileController;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -105,7 +105,7 @@ class VttImportTests {
     @Autowired
     UndoService undo;
     @Autowired
-    SessionController controller;
+    MapFileController controller;
 
     ParticipantPrincipal gm;
     ParticipantPrincipal player;
