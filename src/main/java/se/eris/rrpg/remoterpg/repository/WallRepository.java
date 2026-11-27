@@ -7,14 +7,13 @@ import se.eris.rrpg.remoterpg.store.PlayState;
 
 import java.util.Comparator;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 
-/** The walls, doors and windows of the campaigns' maps (see {@link PlayRepository}). */
+/** The walls, doors and windows of the campaigns' maps (see {@link MapPlayRepository}). */
 @Repository
-public class WallRepository extends PlayRepository<Wall> {
+public class WallRepository extends MapPlayRepository<Wall> {
 
-    private static final Comparator<Wall> MADE = Comparator.comparing(Wall::getCreatedAt).thenComparing(Wall::getId);
+    private static final Comparator<Wall> MADE = made(Wall::getCreatedAt, Wall::getId);
 
     public WallRepository(PlayState state) {
         super(state, Kinds.WALL);
@@ -22,14 +21,6 @@ public class WallRepository extends PlayRepository<Wall> {
 
     public List<Wall> findByMapIdOrderByCreatedAt(UUID mapId) {
         return onMap(mapId, MADE);
-    }
-
-    public Optional<Wall> findByIdAndMapId(UUID id, UUID mapId) {
-        return onMap(id, mapId, Wall::getMapId);
-    }
-
-    public long countByMapId(UUID mapId) {
-        return countOnMap(mapId);
     }
 
     /** The walls an object brought with it. */

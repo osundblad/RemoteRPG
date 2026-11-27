@@ -63,52 +63,28 @@ public final class RangeTable extends Table {
         return text != null && VARIABLE_NAME.matcher(text).matches();
     }
 
-    /**
-     * Used only for validation, must not call addAll.
-     */
-    private RangeTable() {
-        super("used only to validate ranges", Set.of(), Set.of(), Attributes.empty());
-        this.variable = null;
-    }
-
-    private RangeTable(String name, String variable, List<RangeTableEntry> entries, Collection<Table> subTables, Set<Parameter> parameters, Attributes attributes) {
+    private RangeTable(String name, String variable, List<RangeTableEntry> entries, Collection<Table> subTables,
+                       Set<Parameter> parameters, Attributes attributes) {
         super(name, subTables, parameters, attributes);
         this.variable = variable;
-        addAll(entries);
+        entries.forEach(this::add);
     }
 
-    public static RangeTable from(String name) {
-        return from(name, null, List.of(), Set.of(), Set.of(), Attributes.empty());
+    /**
+     * A table of these rows that looks up {@link #DEFAULT_VARIABLE}.
+     *
+     * @throws IllegalArgumentException when two rows overlap, or more than one is the fallback
+     */
+    public static RangeTable from(String name, List<RangeTableEntry> entries) {
+        return from(name, null, entries, Set.of(), Set.of(), Attributes.empty());
     }
 
-    public RangeTable addAll(List<RangeTableEntry> entries) {
-        // validate that none of the added entries overlap
-        RangeTable tmpValidationTable = new RangeTable();
-        entries.forEach(tmpValidationTable::add);
-        // validate that none of the added entries overlap the existing entries
-        entries.forEach(this::validateNoOverlap);
-        // add the entries
-        entries.forEach(this::addInternal);
-        return this;
-    }
-
-    public RangeTable add(RangeTableEntry entry) {
-        validateNoOverlap(entry);
-        addInternal(entry);
-        return this;
-    }
-
-    private void addInternal(RangeTableEntry entry) {
-        if (entry.isFallback()) {
-            this.fallback = entry;
-            return;
-        }
-        this.entries.add(entry);
-        this.ranges.add(entry.range());
-        this.byStart.put(entry.range().from() == null ? Integer.MIN_VALUE : entry.range().from(), entry);
-    }
-
-    private void validateNoOverlap(RangeTableEntry entry) {
+    /**
+     * Adds a row while the table is made; a table is not changed after.
+     *
+     * @throws IllegalArgumentException when it overlaps a row added before, or is a second fallback
+     */
+    private void add(RangeTableEntry entry) {
         if (entry.isFallback()) {
             if (this.fallback != null) {
                 throw new IllegalArgumentException("Fallback entry already set to %s".formatted(this.fallback));
@@ -123,6 +99,9 @@ public final class RangeTable extends Table {
             throw new IllegalArgumentException("Entry %s overlaps with existing entry %s"
                     .formatted(entry, overlap.map(Object::toString).orElse("?")));
         }
+        this.entries.add(entry);
+        this.ranges.add(entry.range());
+        this.byStart.put(entry.range().from() == null ? Integer.MIN_VALUE : entry.range().from(), entry);
     }
 
     /** The entry whose range holds the value, else the fallback entry; found in log n steps (see {@link #byStart}). */

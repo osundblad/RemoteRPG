@@ -5,6 +5,7 @@ import se.eris.rrpg.remoterpg.store.Kind;
 import se.eris.rrpg.remoterpg.store.Kinds;
 import se.eris.rrpg.remoterpg.store.PlayState;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -12,6 +13,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.ToIntFunction;
 
 /**
  * What the repositories of the play state's things share: the methods of a Spring Data repository the services use,
@@ -104,26 +106,26 @@ public abstract class PlayRepository<E> {
         return sorted(state.findAll(kind, campaignOfMap(mapId), mapId), order);
     }
 
-    /** The one with this id, when it is on the map. */
-    protected Optional<E> onMap(UUID id, UUID mapId, Function<E, UUID> mapOf) {
-        return findIn(campaignOfMap(mapId), id).filter(e -> mapId.equals(mapOf.apply(e)));
-    }
-
     /** The one with this id, when it is the campaign's. */
     protected Optional<E> findIn(UUID campaignId, UUID id) {
         return campaignId == null || id == null ? Optional.empty() : state.find(kind, campaignId, id);
-    }
-
-    /** How many are on the map now, as the transaction under way sees it. */
-    protected long countOnMap(UUID mapId) {
-        CampaignRows rows = state.current(campaignOfMap(mapId));
-        return rows == null ? 0 : rows.group(kind, mapId).size();
     }
 
     /** How many of the campaign's are there now, as the transaction under way sees it. */
     protected long countInCampaign(UUID campaignId) {
         CampaignRows rows = state.current(campaignId);
         return rows == null ? 0 : rows.count(kind);
+    }
+
+    /** The order things were made in: the time they were made, then their ids for those made at once. */
+    protected static <T> Comparator<T> made(Function<T, Instant> createdAt, Function<T, UUID> id) {
+        return Comparator.comparing(createdAt).thenComparing(id);
+    }
+
+    /** Bottom first, as the board stacks things: by their stack order, then in the order they were made in. */
+    protected static <T> Comparator<T> stacked(ToIntFunction<T> stackOrder, Function<T, Instant> createdAt,
+                                               Function<T, UUID> id) {
+        return Comparator.comparingInt(stackOrder).thenComparing(made(createdAt, id));
     }
 
     protected static <T> List<T> sorted(List<T> list, Comparator<T> order) {

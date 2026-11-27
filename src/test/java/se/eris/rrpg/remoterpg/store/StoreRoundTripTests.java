@@ -38,6 +38,7 @@ import se.eris.rrpg.remoterpg.domain.TokenWound;
 import se.eris.rrpg.remoterpg.domain.Wall;
 import se.eris.rrpg.remoterpg.domain.WallKind;
 import se.eris.rrpg.remoterpg.domain.WeaponStats;
+import se.eris.rrpg.remoterpg.dto.HitLocationDto.Box;
 
 import java.util.List;
 import java.util.Map;
@@ -93,8 +94,10 @@ class StoreRoundTripTests {
         CampaignGear sword = new CampaignGear(id, "Sword", GearEffects.NONE, 0);
         sword.setWeapon(new WeaponStats("1d8", "Sword", 10, 10));
         HitLocationTable humanoid = new HitLocationTable(id, "Humanoid", 20, 0);
-        humanoid.setTotalBox(new double[]{0.1, 0.2, 0.3, 0.4});
+        humanoid.setTotalBox(new Box(0.1, 0.2, 0.3, 0.4));
+        humanoid.setRollBox(new Box(5, 6, 1, 1.5));
         HitLocation head = new HitLocation(id, humanoid.getId(), 1, "Head", 1, 3, 0);
+        head.setBox(new Box(3, 0, 2, 2));
         HitLocation leg = new HitLocation(id, humanoid.getId(), 2, "Leg", 4, 20, 1);
         Token hero = new Token(id, map.getId(), TokenType.PC, "Hero", 10.5, 20.25, "#ffffff", player.getId(), null);
         hero.getStates().add(new TokenState(stunned.getId(), 3));

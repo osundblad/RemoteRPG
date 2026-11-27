@@ -17,8 +17,7 @@ import java.util.UUID;
 @Repository
 public class ParticipantRepository extends PlayRepository<Participant> {
 
-    private static final Comparator<Participant> JOINED = Comparator.comparing(Participant::getCreatedAt)
-            .thenComparing(Participant::getId);
+    private static final Comparator<Participant> JOINED = made(Participant::getCreatedAt, Participant::getId);
 
     public ParticipantRepository(PlayState state) {
         super(state, Kinds.PARTICIPANT);

@@ -85,7 +85,7 @@ public class TurnTracker {
         List<BoardEvent> events = new ArrayList<>();
         events.add(BoardEvent.mapUpdated(MapDto.from(maps.save(map))));
         Set<UUID> noAction = noActionStates(map);
-        for (Token token : tokens.findByMapIdForUpdate(mapId)) {
+        for (Token token : tokens.findByMapIdOrderByCreatedAt(mapId)) {
             boolean wasActed = token.isActed();
             boolean changed = countDownStates(token);
             token.setActed(heldBack(token, noAction));
@@ -191,7 +191,7 @@ public class TurnTracker {
         if (cmd == null || cmd.tokenId() == null || cmd.stateId() == null) {
             throw Errors.badRequest("Token and state are required");
         }
-        Token token = tokens.findForUpdate(cmd.tokenId(), mapId)
+        Token token = tokens.findByIdAndMapId(cmd.tokenId(), mapId)
                 .orElseThrow(() -> Errors.notFound("Token not found"));
         if (!actor.isGm() && !actor.participantId().equals(token.getOwnerParticipantId())) {
             throw Errors.forbidden("You can only change the states of your own token");

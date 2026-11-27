@@ -140,7 +140,7 @@ class LostUpdateTests {
         CountDownLatch locked = new CountDownLatch(1);
         CountDownLatch finish = new CountDownLatch(1);
         CompletableFuture<Void> first = heldOpen(() -> {
-            GameSession session = campaigns.findForUpdate(sessionId).orElseThrow();
+            GameSession session = campaigns.findById(sessionId).orElseThrow();
             session.setRules(session.getRules().withTrackExperience(true));
         }, locked, finish);
         assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue();
@@ -174,7 +174,7 @@ class LostUpdateTests {
         CountDownLatch locked = new CountDownLatch(1);
         CountDownLatch finish = new CountDownLatch(1);
         CompletableFuture<Void> first = heldOpen(() -> {
-            Token token = tokens.findForUpdate(orc, mapId).orElseThrow();
+            Token token = tokens.findByIdAndMapId(orc, mapId).orElseThrow();
             token.getStates().add(new TokenState(stunned, null));
         }, locked, finish);
         assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue();

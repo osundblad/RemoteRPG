@@ -9,67 +9,50 @@ import se.eris.rrpg.remoterpg.generator.engine.table.range.RangeTableEntry;
 import java.util.List;
 import java.util.Set;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class RangeTableTest {
 
     @Test
-    void add() {
+    void aRowTwiceOverlapsItself() {
         RangeTableEntry entry = RangeTableEntry.from("id", IntRange.range(1, 5), EvaluatableString.from("1-5"));
 
-        RangeTable table = RangeTable.from("name");
-
-        // When
-        table.add(entry);
-        assertThrows(IllegalArgumentException.class, () -> table.add(entry));
-
-        // Then: validate that none were added
-        for (int i = 1; i <= 5; i++) {
-            assertEquals("1-5", table.get(i).asString());
-        }
+        assertThatThrownBy(() -> RangeTable.from("name", List.of(entry, entry)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Entry %s overlaps with existing entry %s".formatted(entry, entry));
     }
 
     @Test
-    void add_unmatched() {
+    void aSecondFallbackIsAnError() {
         RangeTableEntry entry = RangeTableEntry.from("id", IntRange.MATCH_ALL, EvaluatableString.from("*-*"));
 
-        RangeTable table = RangeTable.from("name");
-
-        // When
-        table.add(entry);
-        assertThrows(IllegalArgumentException.class, () -> table.add(entry));
+        assertThatThrownBy(() -> RangeTable.from("name", List.of(entry, entry)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Fallback entry already set to %s".formatted(entry));
     }
 
     @Test
-    void addAll() {
+    void rowsThatTouchDoNotOverlap() {
         RangeTableEntry e1 = RangeTableEntry.from("id", IntRange.range(1, 5), EvaluatableString.from("1-5"));
         RangeTableEntry e2 = RangeTableEntry.from("id", IntRange.from(6), EvaluatableString.from("6+"));
-        List<RangeTableEntry> entries = List.of(e1, e2);
 
-        RangeTable table = RangeTable.from("name");
+        RangeTable table = RangeTable.from("name", List.of(e1, e2));
 
-        // When
-        table.addAll(entries);
-
-        // Then
         assertEquals("1-5", table.get(5).asString());
         assertEquals("6+", table.get(Integer.MAX_VALUE).asString());
     }
 
     @Test
-    void addAll_overlapping() {
+    void overlappingRowsAreAnError_withAFallbackBetween() {
         RangeTableEntry e1 = RangeTableEntry.from("id", IntRange.range(1, 5), EvaluatableString.from("1-5"));
+        RangeTableEntry fallback = RangeTableEntry.from("id", IntRange.MATCH_ALL, EvaluatableString.from("rest"));
         RangeTableEntry e2 = RangeTableEntry.from("id", IntRange.single(5), EvaluatableString.from("6-7"));
-        List<RangeTableEntry> entries = List.of(e1, e2);
 
-        RangeTable table = RangeTable.from("name");
-
-        // When
-        assertThrows(IllegalArgumentException.class, () -> table.addAll(entries));
-
-        // Then: validate that none were added
-        assertThrows(IllegalArgumentException.class, () -> table.get(1));
-        assertThrows(IllegalArgumentException.class, () -> table.get(5));
+        assertThatThrownBy(() -> RangeTable.from("name", List.of(e1, fallback, e2)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Entry %s overlaps with existing entry %s".formatted(e2, e1));
     }
 
     @Test

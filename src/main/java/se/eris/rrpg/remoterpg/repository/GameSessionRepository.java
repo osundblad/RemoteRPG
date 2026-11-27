@@ -32,11 +32,6 @@ public class GameSessionRepository extends PlayRepository<GameSession> {
         return ids.isEmpty() ? Optional.empty() : findById(ids.getFirst());
     }
 
-    /** The campaign, to change: a change holds the campaign's turn, so nothing else changes it meanwhile. */
-    public Optional<GameSession> findForUpdate(UUID id) {
-        return findById(id);
-    }
-
     public boolean existsByJoinCode(String joinCode) {
         return Boolean.TRUE.equals(jdbc.queryForObject("select exists (select 1 from game_session where join_code = ?)",
                 Boolean.class, joinCode));

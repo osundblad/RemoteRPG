@@ -24,6 +24,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
@@ -99,19 +100,8 @@ public class HitLocations {
         validate(list);
         for (int t = 0; t < list.size(); t++) {
             HitLocationTableDto dto = list.get(t);
-            HitLocationTable table = new HitLocationTable(sessionId, dto.name().trim(), dto.die(), t);
-            table.setTotalBox(dto.totalBox() == null ? null : dto.totalBox().toArray());
-            table.setRollBox(dto.rollBox() == null ? null : dto.rollBox().toArray());
-            tables.save(table);
-            List<HitLocationDto> rows = dto.locations();
-            int[] numbers = numbers(rows, Map.of());
-            for (int i = 0; i < rows.size(); i++) {
-                HitLocationDto l = rows.get(i);
-                HitLocation location = new HitLocation(sessionId, table.getId(), numbers[i], l.name().trim(),
-                        l.rollFrom(), l.rollTo(), i);
-                location.setBox(l.box() == null ? null : l.box().toArray());
-                locations.save(location);
-            }
+            HitLocationTable table = tables.save(table(sessionId, dto, null, t));
+            locations.saveAll(locations(sessionId, table.getId(), dto.locations(), List.of(), new HashSet<>()));
         }
     }
 
@@ -149,7 +139,7 @@ public class HitLocations {
         if (request.enabled() && !request.totalHpUsed() && (!request.hitLocationsUsed() || !anyLocation)) {
             throw Errors.badRequest("Hit points need Total HP or at least one hit location");
         }
-        GameSession session = sessions.findForUpdate(sessionId)
+        GameSession session = sessions.findById(sessionId)
                 .orElseThrow(() -> Errors.notFound("Session not found"));
         session.setRules(session.getRules().withHitPointsEnabled(request.enabled())
                 .withTotalHpUsed(request.totalHpUsed()).withHitLocationsUsed(request.hitLocationsUsed())
@@ -157,53 +147,39 @@ public class HitLocations {
                 .withHitRollsInLog(request.hitRollsInLog()));
         sessions.save(session);
 
+        Saved saved = replaceTables(sessionId, list);
+        Map<UUID, List<HitLocation>> byTable = saved.locations().stream()
+                .collect(Collectors.groupingBy(HitLocation::getTableId));
+        return BoardEvent.hitPointsChanged(dto(session, saved.tables().stream()
+                .map(t -> dto(t, byTable.getOrDefault(t.getId(), List.of())))
+                .toList()));
+    }
+
+    /** The campaign's tables and their locations as saved, in the order of the list. */
+    private record Saved(List<HitLocationTable> tables, List<HitLocation> locations) {
+    }
+
+    /**
+     * Puts the list's tables and locations in place of the campaign's: the stored ones it names (see
+     * {@link #matchTables}) are changed to it, the others deleted, and new ones made.
+     */
+    private Saved replaceTables(UUID sessionId, List<HitLocationTableDto> list) {
         List<HitLocationTable> existingTables = tables.findBySessionIdOrderBySortOrder(sessionId);
         List<HitLocationTable> matched = matchTables(list, existingTables);
         Map<UUID, List<HitLocation>> existingLocations = locations.findBySessionIdOrderBySortOrder(sessionId).stream()
                 .collect(Collectors.groupingBy(HitLocation::getTableId));
-        Set<UUID> keptTables = new HashSet<>();
         Set<UUID> keptLocations = new HashSet<>();
         List<HitLocationTable> savedTables = new ArrayList<>();
         List<HitLocation> savedLocations = new ArrayList<>();
         for (int t = 0; t < list.size(); t++) {
             HitLocationTableDto dto = list.get(t);
-            HitLocationTable table = matched.get(t);
-            if (table == null) {
-                table = new HitLocationTable(sessionId, dto.name().trim(), dto.die(), t);
-            } else {
-                keptTables.add(table.getId());
-                table.setName(dto.name().trim());
-                table.setDie(dto.die());
-                table.setSortOrder(t);
-            }
-            table.setTotalBox(dto.totalBox() == null ? null : dto.totalBox().toArray());
-            table.setRollBox(dto.rollBox() == null ? null : dto.rollBox().toArray());
+            HitLocationTable table = table(sessionId, dto, matched.get(t), t);
             savedTables.add(table);
-
-            Map<UUID, HitLocation> existing = existingLocations.getOrDefault(table.getId(), List.of()).stream()
-                    .collect(Collectors.toMap(HitLocation::getId, Function.identity()));
-            List<HitLocationDto> rows = dto.locations();
-            int[] numbers = numbers(rows, existing);
-            for (int i = 0; i < rows.size(); i++) {
-                HitLocationDto l = rows.get(i);
-                HitLocation location;
-                if (l.id() == null) {
-                    location = new HitLocation(sessionId, table.getId(), numbers[i], l.name().trim(), l.rollFrom(),
-                            l.rollTo(), i);
-                } else {
-                    location = existing.get(l.id());
-                    if (!keptLocations.add(l.id())) {
-                        throw Errors.badRequest("Unknown hit location");
-                    }
-                    location.setName(l.name().trim());
-                    location.setRollFrom(l.rollFrom());
-                    location.setRollTo(l.rollTo());
-                    location.setSortOrder(i);
-                }
-                location.setBox(l.box() == null ? null : l.box().toArray());
-                savedLocations.add(location);
-            }
+            savedLocations.addAll(locations(sessionId, table.getId(), dto.locations(),
+                    existingLocations.getOrDefault(table.getId(), List.of()), keptLocations));
         }
+        Set<UUID> keptTables = matched.stream().filter(Objects::nonNull).map(HitLocationTable::getId)
+                .collect(Collectors.toSet());
         Set<UUID> removedLocations = existingLocations.values().stream().flatMap(List::stream)
                 .map(HitLocation::getId).filter(id -> !keptLocations.contains(id)).collect(Collectors.toSet());
         locations.deleteAllById(removedLocations);
@@ -211,12 +187,52 @@ public class HitLocations {
                 .filter(id -> !keptTables.contains(id)).toList());
         tables.saveAll(savedTables);
         locations.saveAll(savedLocations);
+        return new Saved(savedTables, savedLocations);
+    }
 
-        Map<UUID, List<HitLocation>> byTable = savedLocations.stream()
-                .collect(Collectors.groupingBy(HitLocation::getTableId));
-        return BoardEvent.hitPointsChanged(dto(session, savedTables.stream()
-                .map(t -> dto(t, byTable.getOrDefault(t.getId(), List.of())))
-                .toList()));
+    /** The table at {@code index} of the list: the stored one it names changed to it, or a new one when none. */
+    private static HitLocationTable table(UUID sessionId, HitLocationTableDto dto, HitLocationTable stored,
+                                          int index) {
+        HitLocationTable table = stored != null ? stored
+                : new HitLocationTable(sessionId, dto.name().trim(), dto.die(), index);
+        table.setName(dto.name().trim());
+        table.setDie(dto.die());
+        table.setSortOrder(index);
+        table.setTotalBox(dto.totalBox());
+        table.setRollBox(dto.rollBox());
+        return table;
+    }
+
+    /**
+     * The locations of a table as the list has them: the stored ones it names (by id) changed to it, and new ones.
+     * {@code kept} gets the ids of the stored ones; an id given twice, or one not of the table, is rejected.
+     */
+    private static List<HitLocation> locations(UUID sessionId, UUID tableId, List<HitLocationDto> list,
+                                                List<HitLocation> stored, Set<UUID> kept) {
+        Map<UUID, HitLocation> existing = stored.stream()
+                .collect(Collectors.toMap(HitLocation::getId, Function.identity()));
+        int[] numbers = numbers(list, existing);
+        List<HitLocation> result = new ArrayList<>();
+        for (int i = 0; i < list.size(); i++) {
+            HitLocationDto l = list.get(i);
+            HitLocation location;
+            if (l.id() == null) {
+                location = new HitLocation(sessionId, tableId, numbers[i], l.name().trim(), l.rollFrom(),
+                        l.rollTo(), i);
+            } else {
+                location = existing.get(l.id());
+                if (!kept.add(l.id())) {
+                    throw Errors.badRequest("Unknown hit location");
+                }
+                location.setName(l.name().trim());
+                location.setRollFrom(l.rollFrom());
+                location.setRollTo(l.rollTo());
+                location.setSortOrder(i);
+            }
+            location.setBox(l.box());
+            result.add(location);
+        }
+        return result;
     }
 
     /**
@@ -252,7 +268,7 @@ public class HitLocations {
         return new HitLocationTableDto(table.getId(), table.getName(), table.getDie(),
                 rows.stream().sorted(Comparator.comparingInt(HitLocation::getSortOrder)).map(HitLocationDto::from)
                         .toList(),
-                Box.of(table.getTotalBox()), Box.of(table.getRollBox()));
+                table.getTotalBox(), table.getRollBox());
     }
 
     private GameSession session(UUID sessionId) {
@@ -306,11 +322,6 @@ public class HitLocations {
         }
     }
 
-    /** The box of Total HP, when it has one, inside the grid and not on top of a hit location's box. */
-    private static void checkTotalBox(Box box, List<HitLocationDto> list) {
-        checkExtraBox(box, "Total HP", list);
-    }
-
     /**
      * The box of the roll button, when it has one, inside the grid and not on top of a hit location's box or that of
      * Total HP.
@@ -322,6 +333,10 @@ public class HitLocations {
         }
     }
 
+    /**
+     * The box of something in the figure besides the locations (Total HP, the roll button), when it has one: inside
+     * the grid and not on top of a hit location's box.
+     */
     private static void checkExtraBox(Box box, String name, List<HitLocationDto> list) {
         if (box == null) {
             return;
@@ -360,7 +375,7 @@ public class HitLocations {
                 throw Errors.badRequest("The hit locations of " + name + " are required");
             }
             validate(table.die(), table.locations());
-            checkTotalBox(table.totalBox(), table.locations());
+            checkExtraBox(table.totalBox(), "Total HP", table.locations());
             checkRollBox(table.rollBox(), table.totalBox(), table.locations());
         }
     }

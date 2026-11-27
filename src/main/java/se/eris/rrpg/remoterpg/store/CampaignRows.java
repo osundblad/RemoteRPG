@@ -82,6 +82,11 @@ public final class CampaignRows {
         return groups.getOrDefault(kind, Map.of()).keySet();
     }
 
+    /** Whether a token of the campaign is the character's: its first one (whose id the character's is) or a copy. */
+    public boolean hasCharacter(UUID characterId) {
+        return all(Kinds.TOKEN).anyMatch(t -> characterId.equals(((Rows.TokenRow) t.row()).characterId()));
+    }
+
     /** How many things of a kind there are. */
     public int count(Kind<?> kind) {
         return groups.getOrDefault(kind, Map.of()).size();

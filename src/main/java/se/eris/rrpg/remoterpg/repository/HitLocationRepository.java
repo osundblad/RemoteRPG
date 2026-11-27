@@ -5,22 +5,11 @@ import se.eris.rrpg.remoterpg.domain.HitLocation;
 import se.eris.rrpg.remoterpg.store.Kinds;
 import se.eris.rrpg.remoterpg.store.PlayState;
 
-import java.util.Comparator;
-import java.util.List;
-import java.util.UUID;
-
-/** The hit locations of each campaign's tables (see {@link PlayRepository}). */
+/** The hit locations of each campaign's tables (see {@link SortedPlayRepository}). */
 @Repository
-public class HitLocationRepository extends PlayRepository<HitLocation> {
-
-    private static final Comparator<HitLocation> SORTED = Comparator.comparingInt(HitLocation::getSortOrder)
-            .thenComparing(HitLocation::getId);
+public class HitLocationRepository extends SortedPlayRepository<HitLocation> {
 
     public HitLocationRepository(PlayState state) {
-        super(state, Kinds.HIT_LOCATION);
-    }
-
-    public List<HitLocation> findBySessionIdOrderBySortOrder(UUID sessionId) {
-        return inCampaign(sessionId, SORTED);
+        super(state, Kinds.HIT_LOCATION, HitLocation::getSortOrder);
     }
 }

@@ -1,0 +1,32 @@
+package se.eris.rrpg.remoterpg.repository;
+
+import se.eris.rrpg.remoterpg.store.CampaignRows;
+import se.eris.rrpg.remoterpg.store.Kind;
+import se.eris.rrpg.remoterpg.store.PlayState;
+
+import java.util.Optional;
+import java.util.UUID;
+
+/**
+ * The repository of things kept on a map (tokens, walls, objects, floors, notes, drawings): those whose kind groups
+ * them by their map (see {@link Kind#groupOf}).
+ *
+ * @param <E> the entity
+ */
+public abstract class MapPlayRepository<E> extends PlayRepository<E> {
+
+    protected MapPlayRepository(PlayState state, Kind<E> kind) {
+        super(state, kind);
+    }
+
+    /** The one with this id, when it is on the map. */
+    public Optional<E> findByIdAndMapId(UUID id, UUID mapId) {
+        return findIn(campaignOfMap(mapId), id).filter(e -> mapId.equals(kind.groupOf().apply(e)));
+    }
+
+    /** How many are on the map now, as the transaction under way sees it. */
+    public long countByMapId(UUID mapId) {
+        CampaignRows rows = state.current(campaignOfMap(mapId));
+        return rows == null ? 0 : rows.group(kind, mapId).size();
+    }
+}

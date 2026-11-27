@@ -9,12 +9,11 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 
-/** The drawings on the campaigns' maps (see {@link PlayRepository}). */
+/** The drawings on the campaigns' maps (see {@link MapPlayRepository}). */
 @Repository
-public class StrokeRepository extends PlayRepository<Stroke> {
+public class StrokeRepository extends MapPlayRepository<Stroke> {
 
-    private static final Comparator<Stroke> MADE = Comparator.comparing(Stroke::getCreatedAt)
-            .thenComparing(Stroke::getId);
+    private static final Comparator<Stroke> MADE = made(Stroke::getCreatedAt, Stroke::getId);
 
     public StrokeRepository(PlayState state) {
         super(state, Kinds.STROKE);
@@ -26,10 +25,6 @@ public class StrokeRepository extends PlayRepository<Stroke> {
 
     public List<Stroke> findByMapIdAndAuthorParticipantId(UUID mapId, UUID authorParticipantId) {
         return where(onMap(mapId, MADE), s -> authorParticipantId.equals(s.getAuthorParticipantId()));
-    }
-
-    public long countByMapId(UUID mapId) {
-        return countOnMap(mapId);
     }
 
     public long countByMapIdAndPlayerDrawnTrue(UUID mapId) {

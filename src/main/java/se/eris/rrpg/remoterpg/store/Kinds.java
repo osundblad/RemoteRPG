@@ -30,6 +30,7 @@ import se.eris.rrpg.remoterpg.domain.TokenWound;
 import se.eris.rrpg.remoterpg.domain.Wall;
 import se.eris.rrpg.remoterpg.domain.WallKind;
 import se.eris.rrpg.remoterpg.domain.WeaponStatsConverter;
+import se.eris.rrpg.remoterpg.dto.HitLocationDto.Box;
 import se.eris.rrpg.remoterpg.store.Kind.Policy;
 import se.eris.rrpg.remoterpg.store.Rows.CampaignGearRow;
 import se.eris.rrpg.remoterpg.store.Rows.CampaignSkillRow;
@@ -59,6 +60,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
+import java.util.function.ToDoubleFunction;
 import java.util.stream.IntStream;
 
 /**
@@ -130,12 +132,12 @@ public final class Kinds {
                         m.getGridColor(), m.getBackgroundColor(), m.isFogEnabled(), m.isAutoRecalculateFog(),
                         m.getDefaultVisionRadius(), m.isTurnsEnabled(), m.getTurn(), m.isStatesEnabled(),
                         m.isStateTurnsGmOnly(), m.isRevealed(), m.getSortOrder(),
-                        pc == null ? null : pc.getX(), pc == null ? null : pc.getY(),
-                        pc == null ? null : pc.getWidth(), pc == null ? null : pc.getHeight(),
-                        npc == null ? null : npc.getX(), npc == null ? null : npc.getY(),
-                        npc == null ? null : npc.getWidth(), npc == null ? null : npc.getHeight(),
-                        object == null ? null : object.getX(), object == null ? null : object.getY(),
-                        object == null ? null : object.getWidth(), object == null ? null : object.getHeight(),
+                        pc == null ? null : pc.x(), pc == null ? null : pc.y(),
+                        pc == null ? null : pc.width(), pc == null ? null : pc.height(),
+                        npc == null ? null : npc.x(), npc == null ? null : npc.y(),
+                        npc == null ? null : npc.width(), npc == null ? null : npc.height(),
+                        object == null ? null : object.x(), object == null ? null : object.y(),
+                        object == null ? null : object.width(), object == null ? null : object.height(),
                         m.isDark(), m.getAmbientLight(), m.getAmbientSight(), m.isBakedLighting(), micros(m.getCreatedAt())));
             },
             stored -> {
@@ -250,8 +252,10 @@ public final class Kinds {
             Policy.IMMEDIATE, "session_id", "session_id", HitLocationTable::getId, HitLocationTable::getSessionId,
             HitLocationTable::getSessionId,
             t -> Stored.of(new HitLocationTableRow(t.getId(), t.getSessionId(), t.getName(), t.getDie(),
-                    t.getSortOrder(), t.getTotalBoxX(), t.getTotalBoxY(), t.getTotalBoxW(), t.getTotalBoxH(),
-                    t.getRollBoxX(), t.getRollBoxY(), t.getRollBoxW(), t.getRollBoxH())),
+                    t.getSortOrder(), boxValue(t.getTotalBox(), Box::x), boxValue(t.getTotalBox(), Box::y),
+                    boxValue(t.getTotalBox(), Box::w), boxValue(t.getTotalBox(), Box::h),
+                    boxValue(t.getRollBox(), Box::x), boxValue(t.getRollBox(), Box::y),
+                    boxValue(t.getRollBox(), Box::w), boxValue(t.getRollBox(), Box::h))),
             stored -> {
                 HitLocationTableRow row = (HitLocationTableRow) stored.row();
                 HitLocationTable t = new HitLocationTable();
@@ -260,14 +264,8 @@ public final class Kinds {
                 t.setName(row.name());
                 t.setDie(row.die());
                 t.setSortOrder(row.sortOrder());
-                t.setTotalBoxX(row.totalBoxX());
-                t.setTotalBoxY(row.totalBoxY());
-                t.setTotalBoxW(row.totalBoxW());
-                t.setTotalBoxH(row.totalBoxH());
-                t.setRollBoxX(row.rollBoxX());
-                t.setRollBoxY(row.rollBoxY());
-                t.setRollBoxW(row.rollBoxW());
-                t.setRollBoxH(row.rollBoxH());
+                t.setTotalBox(box(row.totalBoxX(), row.totalBoxY(), row.totalBoxW(), row.totalBoxH()));
+                t.setRollBox(box(row.rollBoxX(), row.rollBoxY(), row.rollBoxW(), row.rollBoxH()));
                 return t;
             });
 
@@ -275,8 +273,8 @@ public final class Kinds {
             RowTable.of("hit_location", HitLocationRow.class, "id"), List.of(), Policy.IMMEDIATE, "session_id",
             "session_id", HitLocation::getId, HitLocation::getSessionId, HitLocation::getSessionId,
             l -> Stored.of(new HitLocationRow(l.getId(), l.getSessionId(), l.getTableId(), l.getNumber(), l.getName(),
-                    l.getRollFrom(), l.getRollTo(), l.getSortOrder(), l.getBoxX(), l.getBoxY(), l.getBoxW(),
-                    l.getBoxH())),
+                    l.getRollFrom(), l.getRollTo(), l.getSortOrder(), boxValue(l.getBox(), Box::x),
+                    boxValue(l.getBox(), Box::y), boxValue(l.getBox(), Box::w), boxValue(l.getBox(), Box::h))),
             stored -> {
                 HitLocationRow row = (HitLocationRow) stored.row();
                 HitLocation l = new HitLocation();
@@ -288,10 +286,7 @@ public final class Kinds {
                 l.setRollFrom(row.rollFrom());
                 l.setRollTo(row.rollTo());
                 l.setSortOrder(row.sortOrder());
-                l.setBoxX(row.boxX());
-                l.setBoxY(row.boxY());
-                l.setBoxW(row.boxW());
-                l.setBoxH(row.boxH());
+                l.setBox(box(row.boxX(), row.boxY(), row.boxW(), row.boxH()));
                 return l;
             });
 
@@ -543,9 +538,20 @@ public final class Kinds {
         return value == null ? null : value.name();
     }
 
+    /** The area of its four columns; null when they are null (the map uses the default area). */
     private static PlacementArea area(Integer x, Integer y, Integer width, Integer height) {
-        return x == null && y == null && width == null && height == null ? null
+        return x == null || y == null || width == null || height == null ? null
                 : new PlacementArea(x, y, width, height);
+    }
+
+    /** The box of its four columns; null when they are null (it is not placed in the figure). */
+    private static Box box(Double x, Double y, Double w, Double h) {
+        return x == null || y == null || w == null || h == null ? null : new Box(x, y, w, h);
+    }
+
+    /** One of a box's values, as its column holds it: null for no box. */
+    private static Double boxValue(Box box, ToDoubleFunction<Box> value) {
+        return box == null ? null : value.applyAsDouble(box);
     }
 
     private static byte[] copy(byte[] bytes) {

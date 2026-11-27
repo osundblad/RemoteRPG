@@ -7,16 +7,15 @@ import se.eris.rrpg.remoterpg.store.PlayState;
 
 import java.util.Comparator;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 
-/** The floors on the campaigns' maps (see {@link PlayRepository}). */
+/** The floors on the campaigns' maps (see {@link MapPlayRepository}). */
 @Repository
-public class MapFloorRepository extends PlayRepository<MapFloor> {
+public class MapFloorRepository extends MapPlayRepository<MapFloor> {
 
     /** Bottom first, as the board stacks them. */
-    private static final Comparator<MapFloor> STACKED = Comparator.comparingInt(MapFloor::getStackOrder)
-            .thenComparing(MapFloor::getCreatedAt).thenComparing(MapFloor::getId);
+    private static final Comparator<MapFloor> STACKED = stacked(MapFloor::getStackOrder, MapFloor::getCreatedAt,
+            MapFloor::getId);
 
     public MapFloorRepository(PlayState state) {
         super(state, Kinds.MAP_FLOOR);
@@ -24,14 +23,6 @@ public class MapFloorRepository extends PlayRepository<MapFloor> {
 
     public List<MapFloor> findByMapIdStacked(UUID mapId) {
         return onMap(mapId, STACKED);
-    }
-
-    public Optional<MapFloor> findByIdAndMapId(UUID id, UUID mapId) {
-        return onMap(id, mapId, MapFloor::getMapId);
-    }
-
-    public long countByMapId(UUID mapId) {
-        return countOnMap(mapId);
     }
 
     /** How many of the campaign's floors, on any of its maps, have this picture as their texture. */

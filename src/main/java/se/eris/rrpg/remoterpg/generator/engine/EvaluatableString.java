@@ -6,6 +6,7 @@ import se.eris.rrpg.remoterpg.generator.engine.ResultTemplate.Roll;
 import se.eris.rrpg.remoterpg.generator.engine.ResultTemplate.Text;
 
 import java.util.List;
+import java.util.regex.Pattern;
 
 /**
  * An entry's result text, read once into its parts (see {@link ResultTemplate}): {@code $[name]} is replaced by a
@@ -22,6 +23,13 @@ public class EvaluatableString {
      * Forms assign it ({@code åsa=3d6}) and expressions read it ({@code $åsa}).
      */
     public static final String VARIABLE_NAME = "\\p{L}[\\p{L}\\p{Nd}_]*";
+
+    /**
+     * {@code name=} or {@code name = } before an expression, which sets the variable (but not {@code name==}, a
+     * comparison); spaces before it are part of it. Group 1 is the name. Forms, expressions and the variables a table
+     * reads all tell an assignment by it.
+     */
+    public static final Pattern ASSIGNMENT = Pattern.compile("\\s*(" + VARIABLE_NAME + ")\\s*=(?!=)");
 
     private final String result;
     private final List<Part> parts;

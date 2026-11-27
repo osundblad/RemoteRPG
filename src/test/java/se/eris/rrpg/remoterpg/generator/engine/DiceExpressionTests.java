@@ -247,6 +247,10 @@ class DiceExpressionTests {
         assertThat(eval("x=$a > 3 ? 'big' : 'small'", v)).isEqualTo("big");
         assertThat(v.get("x")).contains("big");
         assertThat(eval("$a==5", v)).isEqualTo("1");
+        assertThat(eval(" y = 2", v)).isEqualTo("2");
+        assertThat(v.get("y")).contains(2.0);
+        assertThatThrownBy(() -> eval("y==2", v)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Expected '(' in expression [y==2]");
         assertThatThrownBy(() -> eval("1 ? 2")).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("':'");
         assertThatThrownBy(() -> eval("1 = 2")).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> eval("1 ? 2 : (")).isInstanceOf(IllegalArgumentException.class);

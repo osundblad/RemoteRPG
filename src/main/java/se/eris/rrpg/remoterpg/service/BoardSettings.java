@@ -45,7 +45,7 @@ public class BoardSettings {
             throw Errors.badRequest("The door thickness must be between " + MIN_DOOR_THICKNESS + " and "
                     + MAX_DOOR_THICKNESS + " pixels");
         }
-        GameSession session = sessions.findForUpdate(sessionId)
+        GameSession session = sessions.findById(sessionId)
                 .orElseThrow(() -> Errors.notFound("Session not found"));
         CampaignRules rules = session.getRules();
         if (change.playersMoveAnyPc() != null) {

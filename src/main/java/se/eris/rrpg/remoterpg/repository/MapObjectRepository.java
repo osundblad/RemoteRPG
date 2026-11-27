@@ -7,16 +7,15 @@ import se.eris.rrpg.remoterpg.store.PlayState;
 
 import java.util.Comparator;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 
-/** The objects on the campaigns' maps (see {@link PlayRepository}). */
+/** The objects on the campaigns' maps (see {@link MapPlayRepository}). */
 @Repository
-public class MapObjectRepository extends PlayRepository<MapObject> {
+public class MapObjectRepository extends MapPlayRepository<MapObject> {
 
     /** Bottom first, as the board stacks them. */
-    private static final Comparator<MapObject> STACKED = Comparator.comparingInt(MapObject::getStackOrder)
-            .thenComparing(MapObject::getCreatedAt).thenComparing(MapObject::getId);
+    private static final Comparator<MapObject> STACKED = stacked(MapObject::getStackOrder, MapObject::getCreatedAt,
+            MapObject::getId);
 
     public MapObjectRepository(PlayState state) {
         super(state, Kinds.MAP_OBJECT);
@@ -24,14 +23,6 @@ public class MapObjectRepository extends PlayRepository<MapObject> {
 
     public List<MapObject> findByMapIdOrderByStackOrderAscCreatedAtAsc(UUID mapId) {
         return onMap(mapId, STACKED);
-    }
-
-    public Optional<MapObject> findByIdAndMapId(UUID id, UUID mapId) {
-        return onMap(id, mapId, MapObject::getMapId);
-    }
-
-    public long countByMapId(UUID mapId) {
-        return countOnMap(mapId);
     }
 
     /** The highest stack order on the map; 0 with no objects. */

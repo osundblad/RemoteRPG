@@ -8,20 +8,17 @@ import se.eris.rrpg.remoterpg.store.PlayState;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.UUID;
 
 /**
- * The tokens of the campaigns (see {@link PlayRepository}). What used to lock rows now reads the token: a change to a
+ * The tokens of the campaigns (see {@link MapPlayRepository}). Nothing is locked to change a token: a change to a
  * campaign holds its turn, so nothing else changes it meanwhile.
  */
 @Repository
-public class TokenRepository extends PlayRepository<Token> {
+public class TokenRepository extends MapPlayRepository<Token> {
 
     /** The order they were made in. */
-    private static final Comparator<Token> MADE = Comparator.comparing(Token::getCreatedAt)
-            .thenComparing(Token::getId);
-    private static final Comparator<Token> BY_ID = Comparator.comparing(Token::getId);
+    private static final Comparator<Token> MADE = made(Token::getCreatedAt, Token::getId);
 
     public TokenRepository(PlayState state) {
         super(state, Kinds.TOKEN);
@@ -29,22 +26,6 @@ public class TokenRepository extends PlayRepository<Token> {
 
     public List<Token> findByMapIdOrderByCreatedAt(UUID mapId) {
         return onMap(mapId, MADE);
-    }
-
-    public Optional<Token> findForUpdate(UUID id, UUID mapId) {
-        return findByIdAndMapId(id, mapId);
-    }
-
-    public List<Token> findByMapIdForUpdate(UUID mapId) {
-        return onMap(mapId, BY_ID);
-    }
-
-    public Optional<Token> findByIdAndMapId(UUID id, UUID mapId) {
-        return onMap(id, mapId, Token::getMapId);
-    }
-
-    public long countByMapId(UUID mapId) {
-        return countOnMap(mapId);
     }
 
     public long countByMapIdAndOwnerParticipantId(UUID mapId, UUID ownerParticipantId) {

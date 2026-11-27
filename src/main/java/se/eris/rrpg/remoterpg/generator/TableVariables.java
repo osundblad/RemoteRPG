@@ -50,9 +50,6 @@ public final class TableVariables {
                     + "|\\$(?<variable>" + EvaluatableString.VARIABLE_NAME + ")(?<after>\\s*(?:[=!]=|\\?\\?)\\s*(?=['\"]))?"
                     + "|\\$\\[\\s*(?<table>" + EvaluatableString.TABLE_NAME + ")\\s*]",
             Pattern.DOTALL);
-    /** {@code name=} before an expression (not {@code ==}): it sets the variable. */
-    private static final Pattern ASSIGNMENT =
-            Pattern.compile("\\s*(" + EvaluatableString.VARIABLE_NAME + ")\\s*=(?!=)");
 
     /** A table, and the sub-tables its {@code $[name]} finds: its own, then those of the tables around it. */
     private record Scope(Scope around, TableJson table) {
@@ -166,7 +163,7 @@ public final class TableVariables {
         }
         Set<String> setHere = new HashSet<>();
         for (String expression : expressions) {
-            Matcher assignment = ASSIGNMENT.matcher(expression);
+            Matcher assignment = EvaluatableString.ASSIGNMENT.matcher(expression);
             if (assignment.lookingAt()) {
                 setHere.add(assignment.group(1));
             }

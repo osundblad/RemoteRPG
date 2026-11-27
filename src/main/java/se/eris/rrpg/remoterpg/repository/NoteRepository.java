@@ -7,14 +7,13 @@ import se.eris.rrpg.remoterpg.store.PlayState;
 
 import java.util.Comparator;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 
-/** The notes on the campaigns' maps (see {@link PlayRepository}). */
+/** The notes on the campaigns' maps (see {@link MapPlayRepository}). */
 @Repository
-public class NoteRepository extends PlayRepository<Note> {
+public class NoteRepository extends MapPlayRepository<Note> {
 
-    private static final Comparator<Note> MADE = Comparator.comparing(Note::getCreatedAt).thenComparing(Note::getId);
+    private static final Comparator<Note> MADE = made(Note::getCreatedAt, Note::getId);
 
     public NoteRepository(PlayState state) {
         super(state, Kinds.NOTE);
@@ -22,13 +21,5 @@ public class NoteRepository extends PlayRepository<Note> {
 
     public List<Note> findByMapIdOrderByCreatedAt(UUID mapId) {
         return onMap(mapId, MADE);
-    }
-
-    public Optional<Note> findByIdAndMapId(UUID id, UUID mapId) {
-        return onMap(id, mapId, Note::getMapId);
-    }
-
-    public long countByMapId(UUID mapId) {
-        return countOnMap(mapId);
     }
 }

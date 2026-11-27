@@ -7,7 +7,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.IntUnaryOperator;
 import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import java.util.stream.IntStream;
 
 /**
@@ -37,13 +36,6 @@ import java.util.stream.IntStream;
  * modifier's sign ({@code +1}, not {@code 1}).
  */
 public final class DiceExpression {
-
-    /**
-     * An expression, perhaps assigning its value to a variable first: {@code name=} or {@code name = } before it (but
-     * not {@code ==}, a comparison). Group 2 is the variable, group 3 the expression.
-     */
-    private static final Pattern ASSIGNMENT = Pattern.compile(
-            "^(\\s*(" + EvaluatableString.VARIABLE_NAME + ")\\s*=(?!=))?(.*)$", Pattern.DOTALL);
 
     /**
      * Rolls the table of a {@code $[...]} in an expression.
@@ -107,22 +99,23 @@ public final class DiceExpression {
         if (expression.length() > MAX_LENGTH) {
             throw new IllegalArgumentException("Expression longer than %d characters".formatted(MAX_LENGTH));
         }
-        Matcher matcher = ASSIGNMENT.matcher(expression);
-        if (matcher.matches()) {
-            String dice = matcher.group(3);
-            DiceExpression diceExpression = new DiceExpression(dice, random, context, tables);
-            Object value = diceExpression.conditional();
-            diceExpression.skipSpace();
-            if (diceExpression.pos < dice.length()) {
-                throw diceExpression.error("Unexpected '%s'".formatted(dice.charAt(diceExpression.pos)));
-            }
-            if (value instanceof String text && text.length() > MAX_TEXT_LENGTH) {
-                throw tooLong();
-            }
-            context.put(matcher.group(2), value);
-            return format(value);
+        // The expression may assign its value to a variable first (see EvaluatableString.ASSIGNMENT).
+        Matcher assignment = EvaluatableString.ASSIGNMENT.matcher(expression);
+        boolean assigns = assignment.lookingAt();
+        String dice = assigns ? expression.substring(assignment.end()) : expression;
+        DiceExpression diceExpression = new DiceExpression(dice, random, context, tables);
+        Object value = diceExpression.conditional();
+        diceExpression.skipSpace();
+        if (diceExpression.pos < dice.length()) {
+            throw diceExpression.error("Unexpected '%s'".formatted(dice.charAt(diceExpression.pos)));
         }
-        return expression;
+        if (value instanceof String text && text.length() > MAX_TEXT_LENGTH) {
+            throw tooLong();
+        }
+        if (assigns) {
+            context.put(assignment.group(1), value);
+        }
+        return format(value);
     }
 
     private Object conditional() {

@@ -143,8 +143,7 @@ public class CampaignStore {
         }
         for (Entry entry : campaigns.values()) {
             CampaignRows rows = entry.rows;
-            if (rows != null && rows.all(Kinds.TOKEN)
-                    .anyMatch(t -> characterId.equals(((Rows.TokenRow) t.row()).characterId()))) {
+            if (rows != null && rows.hasCharacter(characterId)) {
                 return rows.campaignId();
             }
         }

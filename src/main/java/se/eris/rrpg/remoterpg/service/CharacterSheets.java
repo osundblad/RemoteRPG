@@ -319,7 +319,7 @@ public class CharacterSheets {
         Authorization.requireGm(actor, sessionId);
         List<Change> changes = new ArrayList<>();
         SheetCampaign campaign = campaigns.load(sessionId); // read once for every sheet
-        for (CharacterSheet sheet : sheets.findBySessionIdForUpdate(sessionId)) {
+        for (CharacterSheet sheet : sheets.findBySessionId(sessionId)) {
             if (grant(sheet)) {
                 sheets.save(sheet);
                 changes.add(projection.change(campaign, sheet.getCharacterId(), sheet, false));
@@ -378,7 +378,7 @@ public class CharacterSheets {
     public List<Change> refreshSheets(UUID sessionId) {
         List<Change> changes = new ArrayList<>();
         SheetCampaign campaign = campaigns.load(sessionId); // read once for every sheet
-        for (CharacterSheet sheet : sheets.findBySessionIdForUpdate(sessionId)) {
+        for (CharacterSheet sheet : sheets.findBySessionId(sessionId)) {
             rematch(campaign, sheet);
             sheets.save(sheet);
             changes.add(projection.change(campaign, sheet.getCharacterId(), sheet, false));
@@ -436,7 +436,7 @@ public class CharacterSheets {
         newByOldName.forEach((old, name) -> renames.put(key(old), name));
         List<Change> changes = new ArrayList<>();
         SheetCampaign campaign = campaigns.load(sessionId); // read once for every sheet
-        for (CharacterSheet sheet : sheets.findBySessionIdForUpdate(sessionId)) {
+        for (CharacterSheet sheet : sheets.findBySessionId(sessionId)) {
             List<SkillValue> list = new ArrayList<>(sheet.getSkills());
             Set<String> had = list.stream().map(s -> key(s.name())).collect(Collectors.toSet());
             boolean changed = false;
@@ -512,7 +512,7 @@ public class CharacterSheets {
      * so another change of it waits rather than one of the two being lost, and the tokens it read are as committed.
      */
     private Optional<CharacterSheet> lockSheet(Token token) {
-        return sheets.findForUpdate(token.getCharacterId());
+        return sheets.findById(token.getCharacterId());
     }
 
     private Token accessible(ParticipantPrincipal actor, UUID sessionId, UUID tokenId) {

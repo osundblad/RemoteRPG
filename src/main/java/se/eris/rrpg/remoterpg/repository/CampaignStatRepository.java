@@ -5,22 +5,11 @@ import se.eris.rrpg.remoterpg.domain.CampaignStat;
 import se.eris.rrpg.remoterpg.store.Kinds;
 import se.eris.rrpg.remoterpg.store.PlayState;
 
-import java.util.Comparator;
-import java.util.List;
-import java.util.UUID;
-
-/** The stats of each campaign's sheets (see {@link PlayRepository}). */
+/** The stats of each campaign's sheets (see {@link SortedPlayRepository}). */
 @Repository
-public class CampaignStatRepository extends PlayRepository<CampaignStat> {
-
-    private static final Comparator<CampaignStat> SORTED = Comparator.comparingInt(CampaignStat::getSortOrder)
-            .thenComparing(CampaignStat::getId);
+public class CampaignStatRepository extends SortedPlayRepository<CampaignStat> {
 
     public CampaignStatRepository(PlayState state) {
-        super(state, Kinds.CAMPAIGN_STAT);
-    }
-
-    public List<CampaignStat> findBySessionIdOrderBySortOrder(UUID sessionId) {
-        return inCampaign(sessionId, SORTED);
+        super(state, Kinds.CAMPAIGN_STAT, CampaignStat::getSortOrder);
     }
 }

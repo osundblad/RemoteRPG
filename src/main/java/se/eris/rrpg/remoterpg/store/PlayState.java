@@ -146,8 +146,7 @@ public class PlayState {
         if (unit != null && unit.campaign() != null) {
             CampaignRows rows = unit.current(unit.campaign(), Set.of(Kinds.TOKEN, Kinds.CHARACTER_SHEET));
             if (rows != null && (rows.get(Kinds.CHARACTER_SHEET, characterId) != null
-                    || rows.all(Kinds.TOKEN).anyMatch(t -> characterId.equals(
-                    ((Rows.TokenRow) t.row()).characterId())))) {
+                    || rows.hasCharacter(characterId))) {
                 return unit.campaign();
             }
         }

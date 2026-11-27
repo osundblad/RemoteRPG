@@ -12,16 +12,11 @@ import java.util.UUID;
  */
 public record HitLocationDto(UUID id, String name, int rollFrom, int rollTo, Box box, Integer number) {
 
-    /** A box in the figure's grid: the top left corner and the size, in cells, snapped to half cells. */
+    /**
+     * A box in the figure's grid: the top left corner and the size, in cells, snapped to half cells. The hit locations
+     * and their tables keep their boxes as they are sent.
+     */
     public record Box(double x, double y, double w, double h) {
-
-        public double[] toArray() {
-            return new double[] {x, y, w, h};
-        }
-
-        public static Box of(double[] box) {
-            return box == null ? null : new Box(box[0], box[1], box[2], box[3]);
-        }
 
         /** Whether each value is a whole number of half cells. */
         public boolean onHalfCells() {
@@ -46,7 +41,7 @@ public record HitLocationDto(UUID id, String name, int rollFrom, int rollTo, Box
     }
 
     public static HitLocationDto from(HitLocation l) {
-        return new HitLocationDto(l.getId(), l.getName(), l.getRollFrom(), l.getRollTo(), Box.of(l.getBox()),
+        return new HitLocationDto(l.getId(), l.getName(), l.getRollFrom(), l.getRollTo(), l.getBox(),
                 l.getNumber());
     }
 

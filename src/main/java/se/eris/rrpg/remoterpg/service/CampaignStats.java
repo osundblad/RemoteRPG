@@ -15,11 +15,10 @@ import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -97,11 +96,7 @@ public class CampaignStats {
     @Transactional(readOnly = true)
     public CampaignStatsDto withCounts(ParticipantPrincipal actor, UUID sessionId) {
         Authorization.requireGm(actor, sessionId);
-        Map<UUID, Long> counts = new HashMap<>();
-        for (Object[] row : sheets.countStatValues(sessionId)) {
-            counts.put((UUID) row[0], ((Number) row[1]).longValue());
-        }
-        return new CampaignStatsDto(list(sessionId), counts);
+        return new CampaignStatsDto(list(sessionId), sheets.countStatValues(sessionId));
     }
 
     /**
@@ -136,7 +131,7 @@ public class CampaignStats {
         }
         List<CampaignStatDto> list = request.stats();
         validate(list);
-        GameSession session = sessions.findForUpdate(sessionId).orElseThrow(() -> Errors.notFound("Session not found"));
+        GameSession session = sessions.findById(sessionId).orElseThrow(() -> Errors.notFound("Session not found"));
         Set<String> abbreviations = list.stream().map(s -> s.abbreviation().trim()).collect(Collectors.toSet());
         List<SheetField> fields;
         try {
@@ -152,26 +147,7 @@ public class CampaignStats {
                 ? session.getRules().tablesProjectIds()
                 : request.tablesProjectIds() == null ? List.of() : request.tablesProjectIds();
         if (request.derivedValues() != null) {
-            if (tablesProjects.size() > MAX_TABLES_PROJECTS) {
-                throw Errors.badRequest("Derived values can roll on the tables of at most %d projects"
-                        .formatted(MAX_TABLES_PROJECTS));
-            }
-            if (tablesProjects.stream().anyMatch(java.util.Objects::isNull)
-                    || new HashSet<>(tablesProjects).size() < tablesProjects.size()) {
-                throw Errors.badRequest("Every tables project can be listed once");
-            }
-            for (UUID project : tablesProjects) {
-                if (!session.getRules().tablesProjectIds().contains(project) && !generator.readableBy(owner, project)) {
-                    throw Errors.badRequest("No such tables project");
-                }
-            }
-            Set<String> tableNames = null;
-            if (!tablesProjects.isEmpty()) {
-                tableNames = new HashSet<>();
-                for (UUID project : tablesProjects) {
-                    tableNames.addAll(generator.tableNamesOf(project));
-                }
-            }
+            Set<String> tableNames = tableNames(tablesProjects, session.getRules().tablesProjectIds(), owner);
             try {
                 DerivedValues.validate(request.derivedValues(), readable, tableNames);
             } catch (IllegalArgumentException e) {
@@ -207,6 +183,35 @@ public class CampaignStats {
         return BoardEvent.statsChanged(saved.stream().map(CampaignStatDto::from).toList(),
                 session.getRules().statModifierStyle(), session.getRules().derivedValues(),
                 session.getRules().tablesProjectIds(), session.getRules().fields());
+    }
+
+    /**
+     * The names of the tables the derived values may roll on: those of the tables projects, after checking them (at
+     * most {@link #MAX_TABLES_PROJECTS}, each listed once, each one the campaign already has or one {@code owner} can
+     * read). Null when there are no projects, so no table may be rolled.
+     */
+    private Set<String> tableNames(List<UUID> tablesProjects, List<UUID> linked, String owner) {
+        if (tablesProjects.size() > MAX_TABLES_PROJECTS) {
+            throw Errors.badRequest("Derived values can roll on the tables of at most %d projects"
+                    .formatted(MAX_TABLES_PROJECTS));
+        }
+        if (tablesProjects.stream().anyMatch(Objects::isNull)
+                || new HashSet<>(tablesProjects).size() < tablesProjects.size()) {
+            throw Errors.badRequest("Every tables project can be listed once");
+        }
+        for (UUID project : tablesProjects) {
+            if (!linked.contains(project) && !generator.readableBy(owner, project)) {
+                throw Errors.badRequest("No such tables project");
+            }
+        }
+        if (tablesProjects.isEmpty()) {
+            return null;
+        }
+        Set<String> tableNames = new HashSet<>();
+        for (UUID project : tablesProjects) {
+            tableNames.addAll(generator.tableNamesOf(project));
+        }
+        return tableNames;
     }
 
     private static void validate(List<CampaignStatDto> list) {

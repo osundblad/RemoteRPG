@@ -2,6 +2,8 @@ package se.eris.rrpg.remoterpg.store;
 
 import org.junit.jupiter.api.Test;
 import se.eris.rrpg.remoterpg.domain.GameSession;
+import se.eris.rrpg.remoterpg.domain.Token;
+import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.Wall;
 import se.eris.rrpg.remoterpg.domain.WallKind;
 
@@ -51,6 +53,17 @@ class CampaignRowsTests {
         assertThat(fewer.ids(Kinds.WALL)).containsExactly(wall.getId());
         assertThat(fewer.get(Kinds.WALL, other.getId())).isNull();
         assertThat(rows.with(Map.of(Kinds.WALL, Map.of()))).isSameAs(rows);
+    }
+
+    @Test
+    void aCharacterIsTheCampaignsWhenOneOfItsTokensIs() {
+        Token token = new Token(session.getId(), mapA, TokenType.NPC, "Orc", 0, 0, "#00ff00", null, null);
+        CampaignRows withToken = rows.with(Map.of(Kinds.TOKEN,
+                Map.of(token.getId(), Kinds.TOKEN.toStored().apply(token))));
+
+        assertThat(withToken.hasCharacter(token.getCharacterId())).isTrue();
+        assertThat(withToken.hasCharacter(wall.getId())).isFalse();
+        assertThat(rows.hasCharacter(token.getCharacterId())).isFalse();
     }
 
     @Test

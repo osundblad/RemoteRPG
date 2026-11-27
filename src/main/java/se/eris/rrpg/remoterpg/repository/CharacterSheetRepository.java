@@ -38,15 +38,6 @@ public class CharacterSheetRepository extends PlayRepository<CharacterSheet> {
         return inCampaign(sessionId, BY_CHARACTER);
     }
 
-    /** The sheet, to change: a change holds the campaign's turn, so nothing else changes it meanwhile. */
-    public Optional<CharacterSheet> findForUpdate(UUID characterId) {
-        return findById(characterId);
-    }
-
-    public List<CharacterSheet> findBySessionIdForUpdate(UUID sessionId) {
-        return findBySessionId(sessionId);
-    }
-
     /** Deletes the campaign's sheets whose character has no token left; gives how many. */
     public int deleteOrphans(UUID sessionId) {
         Set<UUID> characters = tokens.findBySessionId(sessionId).stream().map(Token::getCharacterId)
@@ -57,12 +48,12 @@ public class CharacterSheetRepository extends PlayRepository<CharacterSheet> {
         return orphans.size();
     }
 
-    /** How many of the campaign's sheets have a value of each stat: the stat's id, and the count (a long). */
-    public List<Object[]> countStatValues(UUID sessionId) {
+    /** How many of the campaign's sheets have a value of each stat, by the stat's id; a stat none has is left out. */
+    public Map<UUID, Long> countStatValues(UUID sessionId) {
         Map<UUID, Long> counts = new TreeMap<>();
         for (CharacterSheet sheet : findBySessionId(sessionId)) {
             sheet.getStats().forEach(stat -> counts.merge(stat.getStatId(), 1L, Long::sum));
         }
-        return counts.entrySet().stream().map(e -> new Object[]{e.getKey(), e.getValue()}).toList();
+        return counts;
     }
 }

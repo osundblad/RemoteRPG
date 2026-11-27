@@ -39,7 +39,7 @@ class RangeTableBenchmarkTests {
 
         long started = System.nanoTime();
         assertTimeoutPreemptively(Duration.ofSeconds(10), () -> {
-            RangeTable table = RangeTable.from("names").addAll(rows);
+            RangeTable table = RangeTable.from("names", rows);
             for (int i = 0; i < LOOKUPS; i++) {
                 int value = random.nextInt(2 * ROWS);
                 assertThat(table.get(value).range().contains(value)).isTrue();
@@ -63,9 +63,10 @@ class RangeTableBenchmarkTests {
             next += length + 1 + random.nextInt(3); // sometimes a gap
         }
         rows.add(row(IntRange.from(next + 5)));
-        RangeTable table = RangeTable.from("t").addAll(rows);
-        RangeTable withFallback = RangeTable.from("f").addAll(rows)
-                .add(RangeTableEntry.from(null, IntRange.MATCH_ALL, new EvaluatableString("rest")));
+        RangeTable table = RangeTable.from("t", rows);
+        List<RangeTableEntry> withRest = new ArrayList<>(rows);
+        withRest.add(RangeTableEntry.from(null, IntRange.MATCH_ALL, new EvaluatableString("rest")));
+        RangeTable withFallback = RangeTable.from("f", withRest);
 
         for (int value = -60; value < next + 10; value++) {
             int v = value;

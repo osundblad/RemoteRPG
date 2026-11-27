@@ -48,9 +48,9 @@ public final class FormFiller {
      */
     public static final int MAX_OUTPUT_LENGTH = 1_000_000;
 
-    /** {@code name=expression} among a tag's parameters. */
+    /** {@code name=expression} among a tag's parameters: group 1 is the name, group 2 the expression. */
     private static final Pattern ASSIGNMENT =
-            Pattern.compile("(" + EvaluatableString.VARIABLE_NAME + ")\\s*=\\s*(.+)", Pattern.DOTALL);
+            Pattern.compile(EvaluatableString.ASSIGNMENT.pattern() + "\\s*(.+)", Pattern.DOTALL);
 
     private static final Pattern HEAD = Pattern.compile(
             "(" + EvaluatableString.TABLE_NAME + ")(?:#(" + EvaluatableString.TABLE_NAME + "))?(?:\\.([^\\s.#]+))?");

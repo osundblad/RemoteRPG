@@ -117,7 +117,7 @@ public class ImageService {
             throw Errors.badRequest("Unknown floor texture");
         }
         // The campaign's turn: the same texture asked for twice at once is stored once.
-        sessions.findForUpdate(sessionId).orElseThrow(() -> Errors.notFound("Session not found"));
+        sessions.findById(sessionId).orElseThrow(() -> Errors.notFound("Session not found"));
         return images.findIdOfBuiltin(sessionId, builtin).orElseGet(() -> {
             UUID id = store(actor, sessionId, file, ImageType.FLOOR);
             StoredImage image = images.findById(id).orElseThrow();
@@ -187,7 +187,7 @@ public class ImageService {
      * same time are counted one after the other rather than each against the same total.
      */
     void requirePlayerRoom(UUID sessionId, long bytes, String message) {
-        sessions.findForUpdate(sessionId).orElseThrow(() -> Errors.notFound("Session not found"));
+        sessions.findById(sessionId).orElseThrow(() -> Errors.notFound("Session not found"));
         if (images.totalBytesBySessionId(sessionId) + bytes > playerCampaignLimitBytes) {
             throw Errors.badRequest(message);
         }

@@ -239,6 +239,16 @@ class FormFillerTests {
     }
 
     @Test
+    void aComparisonIsNoAssignment_asInExpressionsAndTheVariablesATableReads() {
+        fill("$[vapen x==1, y = 2]");
+
+        assertThat(FormFiller.assignment("x==1")).isEmpty();
+        assertThat(FormFiller.assignment(" x = =1")).contains(new FormFiller.Assignment("x", "=1"));
+        assertThat(rolls).containsExactly(new FormFiller.Roll("vapen", List.of("x==1")));
+        assertThat(scopes.getFirst().get("y")).contains(2.0);
+    }
+
+    @Test
     void commasInQuotesDoNotSplitParameters() {
         fill("$[vapen v='a, b', magic]");
 
@@ -306,7 +316,7 @@ class FormFillerTests {
         }
 
         @ParameterizedTest
-        @ValueSource(strings = {"31", "race:elf", "=3", "1a=2"})
+        @ValueSource(strings = {"31", "race:elf", "=3", "1a=2", "x==1", "x == 1"})
         void aPartThatIsNotAnAssignmentIsAnError(String text) {
             assertThatThrownBy(() -> assign(text))
                     .isInstanceOf(IllegalArgumentException.class)
