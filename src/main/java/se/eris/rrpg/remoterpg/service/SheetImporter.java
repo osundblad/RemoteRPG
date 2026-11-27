@@ -73,6 +73,37 @@ public final class SheetImporter {
         requireSize(input);
         Map<String, CampaignStat> statsByKey = campaign.stats().stream()
                 .collect(Collectors.toMap(s -> key(s.getAbbreviation()), Function.identity()));
+        List<StatValue> statValues = statValues(sheet, input, statsByKey, modifiers);
+        List<SkillValue> skillValues = skillValues(sheet, input, gm);
+        SheetInput.Hp hp = input.hp();
+        Integer totalMax = hp != null && valid(hp.total()) ? hp.total() : null;
+        List<LocationHp> locationValues = locationValues(campaign, sheet, hp);
+        int totalAp = hp != null && valid(hp.ap()) ? hp.ap() : 0;
+        List<SheetGear> gear = gear(sheet, input, statsByKey);
+
+        sheet.getStats().clear();
+        sheet.getStats().addAll(statValues);
+        sheet.setSkills(List.copyOf(skillValues));
+        sheet.getLocations().clear();
+        sheet.getLocations().addAll(locationValues);
+        sheet.setTotalAp(totalAp);
+        if (gear != null) {
+            sheet.setGear(gear);
+        }
+        if (input.fields() != null) {
+            sheet.setData(sheet.getData().withFields(SheetFields.kept(input.fields(), campaign.fields())));
+        }
+        Integer oldTotal = sheet.getTotalHpCurrent();
+        sheet.setTotalHpMax(totalMax);
+        sheet.setTotalHpCurrent(totalMax == null ? null : oldTotal == null ? totalMax : Math.min(oldTotal, totalMax));
+    }
+
+    /**
+     * The file's stat values for the campaign's stats (by abbreviation), each keeping its modifier, or taking the one
+     * {@code modifiers} gives, limited so the modified stat stays from 0 to the max value.
+     */
+    private static List<StatValue> statValues(CharacterSheet sheet, SheetInput input,
+                                              Map<String, CampaignStat> statsByKey, Map<String, Integer> modifiers) {
         Map<UUID, Integer> oldModifiers = new HashMap<>();
         sheet.getStats().forEach(s -> oldModifiers.put(s.getStatId(), s.getModifier()));
         if (modifiers != null) {
@@ -96,7 +127,14 @@ public final class SheetImporter {
                 }
             }
         }
+        return statValues;
+    }
 
+    /**
+     * The file's skills, with their experience (0 for those the file gives none), and the experience they hold: the
+     * file's when the GM gives it, else what the sheet's skills held.
+     */
+    private static List<SkillValue> skillValues(CharacterSheet sheet, SheetInput input, boolean gm) {
         Map<String, Integer> experience = new HashMap<>();
         if (input.experience() != null) {
             input.experience().forEach((name, value) -> {
@@ -127,9 +165,14 @@ public final class SheetImporter {
                 }
             }
         }
+        return skillValues;
+    }
 
-        SheetInput.Hp hp = input.hp();
-        Integer totalMax = hp != null && valid(hp.total()) ? hp.total() : null;
+    /**
+     * The sheet's hit locations with the file's max HP and armor of the locations of its table (which this sets on the
+     * sheet), keeping the current HP within the new max; those of other tables stay.
+     */
+    private static List<LocationHp> locationValues(SheetCampaign campaign, CharacterSheet sheet, SheetInput.Hp hp) {
         SheetCampaign.Tables campaignTables = campaign.tables();
         HitLocationTable named = hp == null ? null : campaignTables.named(hp.table());
         sheet.setHitLocationTableId(named == null ? null : named.getId());
@@ -165,9 +208,14 @@ public final class SheetImporter {
                 }
             }
         }
-        int totalAp = hp != null && valid(hp.ap()) ? hp.ap() : 0;
+        return locationValues;
+    }
 
-        List<SheetGear> gear = null;
+    /**
+     * The sheet's gear from the file's gear and weapons (a weapon keeping what it had of the one of its name), or null
+     * when the file has neither; what the file leaves out of the two stays as it was.
+     */
+    private static List<SheetGear> gear(CharacterSheet sheet, SheetInput input, Map<String, CampaignStat> statsByKey) {
         if (input.gear() != null || input.weapons() != null) {
             Map<String, UUID> statIds = new HashMap<>();
             statsByKey.forEach((k, stat) -> statIds.put(k, stat.getId()));
@@ -185,24 +233,9 @@ public final class SheetImporter {
                         .forEach(g -> pieces.add(sheetGear(g, g.name(), before.get(key(g.name())))));
             }
             Set<String> names = new HashSet<>();
-            gear = pieces.stream().filter(g -> names.add(key(g.name()))).limit(CampaignGears.MAX_GEAR).toList();
+            return pieces.stream().filter(g -> names.add(key(g.name()))).limit(CampaignGears.MAX_GEAR).toList();
         }
-
-        sheet.getStats().clear();
-        sheet.getStats().addAll(statValues);
-        sheet.setSkills(List.copyOf(skillValues));
-        sheet.getLocations().clear();
-        sheet.getLocations().addAll(locationValues);
-        sheet.setTotalAp(totalAp);
-        if (gear != null) {
-            sheet.setGear(gear);
-        }
-        if (input.fields() != null) {
-            sheet.setData(sheet.getData().withFields(SheetFields.kept(input.fields(), campaign.fields())));
-        }
-        Integer oldTotal = sheet.getTotalHpCurrent();
-        sheet.setTotalHpMax(totalMax);
-        sheet.setTotalHpCurrent(totalMax == null ? null : oldTotal == null ? totalMax : Math.min(oldTotal, totalMax));
+        return null;
     }
 
     /**

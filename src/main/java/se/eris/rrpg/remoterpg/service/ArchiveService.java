@@ -247,7 +247,27 @@ public class ArchiveService {
         if (archive.formatVersion() < 1 || archive.formatVersion() > CampaignArchive.FORMAT_VERSION) {
             throw Errors.badRequest("This archive was made by a newer version of RemoteRPG");
         }
+        GameSession session = newSession(archive, userId);
+        UUID sessionId = session.getId();
 
+        Participant newGm = new Participant(sessionId, gmName, Role.GM);
+        newGm.setUserId(userId);
+        Participant gm = participants.save(newGm);
+
+        Map<UUID, UUID> imageIds = mapArchive.importImages(sessionId, ArchiveFile.listOf(archive.images()), contents,
+                false);
+        Map<String, CampaignState> states = importLists(sessionId, archive);
+        // Copies of a character live on different maps, so their new character ids are shared across the maps.
+        Map<UUID, UUID> characterIds = new HashMap<>();
+        Map<UUID, String> descriptions = new LinkedHashMap<>();
+        importMaps(sessionId, archive, imageIds, characterIds, descriptions, states);
+        importSheets(sessionId, archive, characterIds, descriptions);
+        characterSheets.refreshWounds(sessionId);
+        return SessionService.info(session, gm);
+    }
+
+    /** The archive's campaign with its rules and hit location tables, owned by {@code userId} (null: nobody). */
+    private GameSession newSession(CampaignArchive archive, UUID userId) {
         GameSession session = new GameSession(ArchiveFile.text(archive.name(), MAX_SESSION_NAME, "Campaign name"),
                 sessionService.newJoinCode());
         if (archive.doorThickness() < BoardValidation.MIN_DOOR_THICKNESS
@@ -270,13 +290,14 @@ public class ArchiveService {
         sessions.save(session);
         UUID sessionId = session.getId();
         hitLocations.addAll(sessionId, tableList);
+        return session;
+    }
 
-        Participant newGm = new Participant(sessionId, gmName, Role.GM);
-        newGm.setUserId(userId);
-        Participant gm = participants.save(newGm);
-
-        Map<UUID, UUID> imageIds = mapArchive.importImages(sessionId, ArchiveFile.listOf(archive.images()), contents,
-                false);
+    /**
+     * The archive's stats, skills, sheet layouts, gear and states (the defaults for stats and states it has none of);
+     * returns the states by name, for the tokens in them.
+     */
+    private Map<String, CampaignState> importLists(UUID sessionId, CampaignArchive archive) {
         campaignStats.addAll(sessionId, archive.stats() == null
                 ? CampaignStats.DEFAULTS
                 : archive.stats().stream()
@@ -297,13 +318,18 @@ public class ArchiveService {
         library.addAll(CampaignGears.fromFile(ArchiveFile.listOf(archive.weapons()).stream()
                 .map(SheetArchive::gearInput).toList(), statIds, false, true));
         campaignGears.addAll(sessionId, library);
-        Map<String, CampaignState> states = campaignStates.addAll(sessionId, archive.states() == null
+        return campaignStates.addAll(sessionId, archive.states() == null
                 ? CampaignStates.DEFAULTS
                 : archive.states().stream()
                         .map(s -> s == null ? null : new CampaignStateDto(null, s.name(), s.icon(), s.hasDuration(),
                                 s.mayAct() != null ? s.mayAct() : !CampaignStates.NO_ACTION_ICONS.contains(s.icon())))
                         .toList());
+    }
 
+    /** The archive's maps, in their order, with their content; a campaign has at least one, and at most the limit. */
+    private void importMaps(UUID sessionId, CampaignArchive archive, Map<UUID, UUID> imageIds,
+                            Map<UUID, UUID> characterIds, Map<UUID, String> descriptions,
+                            Map<String, CampaignState> states) {
         List<MapEntry> mapEntries = new ArrayList<>(ArchiveFile.listOf(archive.maps()));
         if (mapEntries.isEmpty() || mapEntries.stream().anyMatch(Objects::isNull)) {
             throw Errors.badRequest("A campaign needs at least one map");
@@ -312,12 +338,14 @@ public class ArchiveService {
             throw Errors.badRequest("A campaign can have at most " + MapService.MAX_MAPS + " maps");
         }
         mapEntries.sort(Comparator.comparingInt(MapEntry::sortOrder));
-        // Copies of a character live on different maps, so their new character ids are shared across the maps.
-        Map<UUID, UUID> characterIds = new HashMap<>();
-        Map<UUID, String> descriptions = new LinkedHashMap<>();
         for (int i = 0; i < mapEntries.size(); i++) {
             mapArchive.importMap(sessionId, i, mapEntries.get(i), imageIds, characterIds, descriptions, states);
         }
+    }
+
+    /** The sheets of the characters the maps had, each once, and the characters' descriptions. */
+    private void importSheets(UUID sessionId, CampaignArchive archive, Map<UUID, UUID> characterIds,
+                              Map<UUID, String> descriptions) {
         Set<UUID> sheeted = new HashSet<>();
         for (SheetEntry sheet : ArchiveFile.listOf(archive.sheets())) {
             UUID characterId = sheet == null ? null : characterIds.get(sheet.characterId());
@@ -327,8 +355,6 @@ public class ArchiveService {
         }
         descriptions.forEach((characterId, description) ->
                 characterSheets.describe(sessionId, characterId, description));
-        characterSheets.refreshWounds(sessionId);
-        return SessionService.info(session, gm);
     }
 
     /**

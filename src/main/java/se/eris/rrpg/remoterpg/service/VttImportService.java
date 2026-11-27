@@ -136,6 +136,37 @@ public class VttImportService {
         }
 
         FogContext before = fog.lockedContext(mapId);
+        List<BoardEvent> events = clear(actor, sessionId, mapId, removed, removedObjects, options);
+        if (options.lights()) {
+            VttLights.setLight(map, file);
+        }
+        StoredImage image = images.save(new StoredImage(sessionId, ImageService.nameFromFilename(named.name()),
+                ImageType.BACKGROUND, contentType, file.image()));
+        MapService.becomePicture(map, image.getId(), scale, columns * SQUARE, rows * SQUARE);
+        events.add(BoardEvent.mapUpdated(MapDto.from(map)));
+
+        Added added = added(map, file, segments, openings, presentObjects, objectRoom, options);
+        List<MapObject> lights = added.lights();
+        objects.saveAll(added.objects()).forEach(object ->
+                events.add(BoardEvent.objectAdded(mapId, MapObjectDto.from(object))));
+        String color = options.color() == null ? null : options.color().toLowerCase(Locale.ROOT);
+        for (Wall wall : added.walls()) {
+            wall.setColor(color);
+            events.add(BoardEvent.wallAdded(mapId, WallDto.from(walls.save(wall))));
+        }
+        fog.onMapReplaced(map, before);
+        lightChanges.changed(mapId);
+        return new Result(events, new VttImported(segments.walls().size(), segments.obstacles().size(),
+                count(openings, WallKind.DOOR), count(openings, WallKind.WINDOW), lights.size(),
+                options.lights() ? VttLights.lamps(file).size() - lights.size() : 0));
+    }
+
+    /**
+     * Takes off the map what the import takes the place of: the walls and objects given, and its floors unless kept
+     * (which the GM may put back with the import's undo); the events that say so.
+     */
+    private List<BoardEvent> clear(ParticipantPrincipal actor, UUID sessionId, UUID mapId, List<Wall> removed,
+                                   List<MapObject> removedObjects, Options options) {
         List<BoardEvent> events = new ArrayList<>();
         for (Wall wall : removed) {
             walls.delete(wall);
@@ -153,14 +184,19 @@ public class VttImportService {
                 undo.keep(options.undoId(), actor, sessionId, mapId, kept -> kept.floors.addAll(removedFloors));
             }
         }
-        if (options.lights()) {
-            VttLights.setLight(map, file);
-        }
-        StoredImage image = images.save(new StoredImage(sessionId, ImageService.nameFromFilename(named.name()),
-                ImageType.BACKGROUND, contentType, file.image()));
-        MapService.becomePicture(map, image.getId(), scale, columns * SQUARE, rows * SQUARE);
-        events.add(BoardEvent.mapUpdated(MapDto.from(map)));
+        return events;
+    }
 
+    /** What an import adds to the map, not saved yet: walls (an obstacle's with it), and objects, lights among them. */
+    private record Added(List<Wall> walls, List<MapObject> objects, List<MapObject> lights) {
+    }
+
+    /**
+     * The walls, obstacles, openings and lights of the file on the map: obstacles and lights stacked above the
+     * objects there are, and the lights only as many as the map has room for.
+     */
+    private static Added added(GameMap map, VttFile file, VttWalls.Segments segments, List<Wall> openings,
+                               List<MapObject> presentObjects, int objectRoom, Options options) {
         List<MapObject> addedObjects = new ArrayList<>();
         List<Wall> added = new ArrayList<>();
         segments.walls().forEach(segment -> added.add(wall(map, segment, WallKind.WALL)));
@@ -180,18 +216,7 @@ public class VttImportService {
         List<MapObject> lights = !options.lights() ? List.of() : VttLights.objects(map, file, top + 1).stream()
                 .limit(Math.max(0, objectRoom - addedObjects.size())).toList();
         addedObjects.addAll(lights);
-        objects.saveAll(addedObjects).forEach(object ->
-                events.add(BoardEvent.objectAdded(mapId, MapObjectDto.from(object))));
-        String color = options.color() == null ? null : options.color().toLowerCase(Locale.ROOT);
-        for (Wall wall : added) {
-            wall.setColor(color);
-            events.add(BoardEvent.wallAdded(mapId, WallDto.from(walls.save(wall))));
-        }
-        fog.onMapReplaced(map, before);
-        lightChanges.changed(mapId);
-        return new Result(events, new VttImported(segments.walls().size(), segments.obstacles().size(),
-                count(openings, WallKind.DOOR), count(openings, WallKind.WINDOW), lights.size(),
-                options.lights() ? VttLights.lamps(file).size() - lights.size() : 0));
+        return new Added(added, addedObjects, lights);
     }
 
     /** The objects the import takes the place of: those that are nothing but obstacles or lights, unless kept. */

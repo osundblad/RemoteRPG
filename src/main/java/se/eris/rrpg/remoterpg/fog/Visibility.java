@@ -76,6 +76,50 @@ public final class Visibility {
         double r = radius * 1.5;
         List<Segment> segments = new ArrayList<>();
         List<Integer> wallIndexes = new ArrayList<>();
+        clipToBox(walls, ox, oy, r, segments, wallIndexes);
+
+        List<Darkness> near = new ArrayList<>();
+        List<Boolean> inside = new ArrayList<>();
+        for (Darkness area : darkness) {
+            if (overlapsBox(area.outline(), ox - r, oy - r, ox + r, oy + r)) {
+                near.add(area);
+                inside.add(contains(area.outline(), ox, oy));
+            }
+        }
+
+        Angles angles = rayAngles(segments, near, inside, ox, oy);
+        int n = angles.count();
+
+        Rays rays = new Rays(ox, oy, angles.values(), n);
+        for (int s = 0; s < segments.size(); s++) {
+            rays.stopAt(segments.get(s), s);
+        }
+        double[] polygon = new double[n * 2];
+        int[] hit = rays.hit;
+        for (int i = 0; i < n; i++) {
+            double dx = rays.dx[i];
+            double dy = rays.dy[i];
+            double nearest = rays.nearest[i];
+            for (int d = 0; d < near.size(); d++) {
+                double t = darknessStop(ox, oy, dx, dy, near.get(d), inside.get(d));
+                if (t < nearest) {
+                    nearest = t;
+                    hit[i] = IN_DARKNESS;
+                }
+            }
+            polygon[2 * i] = ox + dx * nearest;
+            polygon[2 * i + 1] = oy + dy * nearest;
+        }
+
+        return new Sight(polygon, glimpses(walls, wallIndexes, polygon, hit, n, ox, oy, radius));
+    }
+
+    /**
+     * The walls that reach into the box of half side {@code r} around the origin, cut off at it, and the box's own four
+     * sides after them; with the index in {@code walls} of each wall kept.
+     */
+    private static void clipToBox(List<Segment> walls, double ox, double oy, double r, List<Segment> segments,
+                                  List<Integer> wallIndexes) {
         for (int i = 0; i < walls.size(); i++) {
             Segment wall = walls.get(i);
             if (outsideBox(wall, ox - r, oy - r, ox + r, oy + r)) {
@@ -91,16 +135,18 @@ public final class Visibility {
         segments.add(new Segment(ox + r, oy - r, ox + r, oy + r));
         segments.add(new Segment(ox + r, oy + r, ox - r, oy + r));
         segments.add(new Segment(ox - r, oy + r, ox - r, oy - r));
+    }
 
-        List<Darkness> near = new ArrayList<>();
-        List<Boolean> inside = new ArrayList<>();
-        for (Darkness area : darkness) {
-            if (overlapsBox(area.outline(), ox - r, oy - r, ox + r, oy + r)) {
-                near.add(area);
-                inside.add(contains(area.outline(), ox, oy));
-            }
-        }
+    /** The first {@code count} of {@code values} are the angles of the rays, in order. */
+    private record Angles(double[] values, int count) {
+    }
 
+    /**
+     * The angles to cast rays at: at both ends of every segment and just beside them, and at the corners of the
+     * darknesses near, sorted.
+     */
+    private static Angles rayAngles(List<Segment> segments, List<Darkness> near, List<Boolean> inside, double ox,
+                                    double oy) {
         double[] angles = new double[segments.size() * 6];
         int n = 0;
         for (Segment s : segments) {
@@ -122,30 +168,16 @@ public final class Visibility {
             n += extra.length;
         }
         Arrays.sort(angles, 0, n);
+        return new Angles(angles, n);
+    }
 
-        Rays rays = new Rays(ox, oy, angles, n);
-        for (int s = 0; s < segments.size(); s++) {
-            rays.stopAt(segments.get(s), s);
-        }
-        double[] polygon = new double[n * 2];
-        int[] hit = rays.hit;
-        for (int i = 0; i < n; i++) {
-            double dx = rays.dx[i];
-            double dy = rays.dy[i];
-            double nearest = rays.nearest[i];
-            for (int d = 0; d < near.size(); d++) {
-                double t = darknessStop(ox, oy, dx, dy, near.get(d), inside.get(d));
-                if (t < nearest) {
-                    nearest = t;
-                    hit[i] = IN_DARKNESS;
-                }
-            }
-            polygon[2 * i] = ox + dx * nearest;
-            polygon[2 * i + 1] = oy + dy * nearest;
-        }
-
-        // No wall endpoint lies strictly between two neighbouring rays, so the nearest wall stays the same across
-        // the gap: when both rays hit the same wall, the stretch of its face between the two hits is in view.
+    /**
+     * The stretches of walls in view between neighbouring rays. No wall endpoint lies strictly between two neighbouring
+     * rays, so the nearest wall stays the same across the gap: when both rays hit the same wall, the stretch of its face
+     * between the two hits is in view.
+     */
+    private static List<Glimpse> glimpses(List<Segment> walls, List<Integer> wallIndexes, double[] polygon, int[] hit,
+                                          int n, double ox, double oy, double radius) {
         List<Glimpse> glimpses = new ArrayList<>();
         for (int i = 0; i < n; i++) {
             int j = (i + 1) % n;
@@ -163,7 +195,7 @@ public final class Visibility {
             double b = along(wall, face.x2(), face.y2());
             glimpses.add(new Glimpse(index, Math.min(a, b), Math.max(a, b)));
         }
-        return new Sight(polygon, glimpses);
+        return glimpses;
     }
 
     /** The rays from the origin in the order of their angles, and the nearest segment each has run into. */
