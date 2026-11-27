@@ -35,13 +35,15 @@ public class TokenRepository extends MapPlayRepository<Token> {
 
     public List<Token> findByOwnerParticipantId(UUID ownerParticipantId) {
         UUID campaignId = state.campaignOf(Kinds.PARTICIPANT, ownerParticipantId);
-        return where(inCampaign(campaignId, MADE), t -> ownerParticipantId.equals(t.getOwnerParticipantId()));
+        return sortedWhere(allInCampaign(campaignId), t -> ownerParticipantId.equals(t.getOwnerParticipantId()), MADE);
     }
 
-    /** The tokens of a character: the first one's and its copies on other maps. */
-    public List<Token> findByCharacterId(UUID characterId) {
-        UUID campaignId = state.campaignOfCharacter(characterId);
-        return where(inCampaign(campaignId, MADE), t -> characterId.equals(t.getCharacterId()));
+    /**
+     * The tokens of a character of the campaign, in the order they were made in: the first one's and its copies on
+     * other maps.
+     */
+    public List<Token> findByCharacterId(UUID sessionId, UUID characterId) {
+        return sortedWhere(allInCampaign(sessionId), t -> characterId.equals(t.getCharacterId()), MADE);
     }
 
     public List<Token> findBySessionId(UUID sessionId) {

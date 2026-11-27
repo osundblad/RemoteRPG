@@ -109,7 +109,7 @@ public class CharacterSheets {
     public CharacterSheetDto get(ParticipantPrincipal actor, UUID sessionId, UUID tokenId) {
         Token token = accessible(actor, sessionId, tokenId);
         return projection.dto(campaigns.load(sessionId), token.getCharacterId(),
-                sheets.findById(token.getCharacterId()).orElse(null), actor.isGm());
+                sheets.findIn(sessionId, token.getCharacterId()).orElse(null), actor.isGm());
     }
 
     /** The sheets the viewer may see: the GM every sheet in the campaign, a player those of the PCs they control. */
@@ -138,7 +138,7 @@ public class CharacterSheets {
      */
     public Change replace(ParticipantPrincipal actor, UUID sessionId, UUID tokenId, SheetInput input) {
         Token token = accessible(actor, sessionId, tokenId);
-        CharacterSheet sheet = sheets.findById(token.getCharacterId())
+        CharacterSheet sheet = sheets.findIn(sessionId, token.getCharacterId())
                 .orElseGet(() -> new CharacterSheet(token.getCharacterId(), sessionId));
         SheetCampaign campaign = campaigns.load(sessionId);
         apply(campaign, sheet, input, actor.isGm());
@@ -160,7 +160,7 @@ public class CharacterSheets {
         if (request == null) {
             throw Errors.badRequest("The current HP is required");
         }
-        CharacterSheet sheet = sheets.findById(token.getCharacterId())
+        CharacterSheet sheet = sheets.findIn(sessionId, token.getCharacterId())
                 .orElseThrow(() -> Errors.badRequest("The character has no sheet"));
         SheetCampaign campaign = campaigns.load(sessionId);
         int current = request.current();
@@ -201,7 +201,7 @@ public class CharacterSheets {
         if (request.experience() != null && request.experience() < 0) {
             throw Errors.badRequest("Experience cannot be below 0");
         }
-        CharacterSheet sheet = sheets.findById(token.getCharacterId())
+        CharacterSheet sheet = sheets.findIn(sessionId, token.getCharacterId())
                 .orElseThrow(() -> Errors.badRequest("The character has no sheet"));
         List<SkillValue> skills = new ArrayList<>(sheet.getSkills());
         int index = IntStream.range(0, skills.size())
@@ -227,7 +227,7 @@ public class CharacterSheets {
         if (request == null || request.statId() == null || request.modifier() == null) {
             throw Errors.badRequest("The stat and the modifier are required");
         }
-        CharacterSheet sheet = sheets.findById(token.getCharacterId())
+        CharacterSheet sheet = sheets.findIn(sessionId, token.getCharacterId())
                 .orElseThrow(() -> Errors.badRequest("The character has no sheet"));
         StatValue stat = sheet.getStats().stream().filter(s -> s.getStatId().equals(request.statId())).findFirst()
                 .orElseThrow(() -> Errors.badRequest("The character has no value for that stat"));
@@ -254,7 +254,7 @@ public class CharacterSheets {
         if (given != 1) {
             throw Errors.badRequest("Give either the gear to add or the gear to turn on or off");
         }
-        CharacterSheet sheet = sheets.findById(token.getCharacterId())
+        CharacterSheet sheet = sheets.findIn(sessionId, token.getCharacterId())
                 .orElseGet(() -> new CharacterSheet(token.getCharacterId(), sessionId));
         SheetCampaign campaign = campaigns.load(sessionId); // read once, for the check and the change
         List<SheetGear> pieces = new ArrayList<>(sheet.getGear());
@@ -384,7 +384,7 @@ public class CharacterSheets {
 
     /** Sets the description of an imported character, giving it a sheet if it has none. */
     public void describe(UUID sessionId, UUID characterId, String description) {
-        CharacterSheet sheet = sheets.findById(characterId)
+        CharacterSheet sheet = sheets.findIn(sessionId, characterId)
                 .orElseGet(() -> new CharacterSheet(characterId, sessionId));
         sheet.setDescription(BoardValidation.description(description));
         sheets.save(sheet);
@@ -494,13 +494,13 @@ public class CharacterSheets {
      * token), loaded whole so it can be kept after the deletion, for an undo to put back; empty otherwise.
      */
     public Optional<CharacterSheet> orphanedWithout(Token token) {
-        boolean others = tokens.findByCharacterId(token.getCharacterId()).stream()
+        boolean others = tokens.findByCharacterId(token.getSessionId(), token.getCharacterId()).stream()
                 .anyMatch(t -> !t.getId().equals(token.getId()));
         if (others) {
             return Optional.empty();
         }
         // A copy of its own, so that nothing done to the transaction's copy after the deletion changes what is kept.
-        return sheets.findById(token.getCharacterId()).map(sheets::copyOf);
+        return sheets.findIn(token.getSessionId(), token.getCharacterId()).map(sheets::copyOf);
     }
 
     /**
@@ -510,7 +510,7 @@ public class CharacterSheets {
      * location table that is gone (the sheet then uses the first).
      */
     public void restore(CharacterSheet sheet) {
-        if (sheets.existsById(sheet.getCharacterId())) {
+        if (sheets.findIn(sheet.getSessionId(), sheet.getCharacterId()).isPresent()) {
             return;
         }
         SheetCampaign campaign = campaigns.load(sheet.getSessionId());

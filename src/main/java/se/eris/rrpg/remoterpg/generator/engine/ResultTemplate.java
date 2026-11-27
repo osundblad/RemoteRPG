@@ -49,8 +49,8 @@ public final class ResultTemplate {
     }
 
     /**
-     * @throws IllegalArgumentException when a {@code ${} or {@code $[} is never closed, or {@code $[...]} does not
-     *                                  hold a table name
+     * @throws IllegalArgumentException when a {@code ${} or {@code $[} is never closed, {@code $[...]} does not hold a
+     *                                  table name, or a {@code $n} is too large a number
      */
     public static List<Part> parse(String text) {
         List<Part> parts = new ArrayList<>();
@@ -73,7 +73,7 @@ public final class ResultTemplate {
                     end++;
                 }
                 flush(literal, parts);
-                parts.add(new Ref(Integer.parseInt(text.substring(i + 1, end))));
+                parts.add(new Ref(refNumber(text.substring(i + 1, end))));
                 i = end;
             } else if (next == '[' || next == '{') {
                 char close = next == '[' ? ']' : '}';
@@ -150,7 +150,7 @@ public final class ResultTemplate {
     /** {@code $n} in an inline expression replaced by {@code value(n)}. */
     public static String replaceRefs(String expression, Function<Integer, String> value) {
         Matcher matcher = REF.matcher(expression);
-        return matcher.replaceAll(m -> Matcher.quoteReplacement(value.apply(Integer.parseInt(m.group(1)))));
+        return matcher.replaceAll(m -> Matcher.quoteReplacement(value.apply(refNumber(m.group(1)))));
     }
 
     /** The expression numbers referred to, both as {@code $n} and inside inline expressions. */
@@ -168,7 +168,21 @@ public final class ResultTemplate {
 
     /** The expression numbers an expression refers to as {@code $n}. */
     public static List<Integer> refsOf(String expression) {
-        return REF.matcher(expression).results().map(m -> Integer.parseInt(m.group(1))).toList();
+        return REF.matcher(expression).results().map(m -> refNumber(m.group(1))).toList();
+    }
+
+    /**
+     * The number of the expression {@code $digits} refers to.
+     *
+     * @throws IllegalArgumentException when it is too large a number to be one
+     */
+    private static int refNumber(String digits) {
+        try {
+            return Integer.parseInt(digits);
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("$%s is too large a number for an expression of the row"
+                    .formatted(digits), e);
+        }
     }
 
     /** A value as it is written in an expression: numbers as they are, anything else quoted. */

@@ -63,22 +63,18 @@ public record FogContext(boolean enabled, FogGrid visible, FogGrid explored, See
             double y1 = edge.y1();
             double dx = edge.x2() - x1;
             double dy = edge.y2() - y1;
-            double length = Math.hypot(dx, dy);
-            if (length == 0) {
+            if (dx == 0 && dy == 0) {
                 continue;
             }
-            double nx = dy / length * step;
-            double ny = -dx / length * step;
+            double[] normal = edge.normal(-step);
+            double nx = normal[0];
+            double ny = normal[1];
             if ((x1 + dx / 2 - cx) * nx + (y1 + dy / 2 - cy) * ny < 0) {
                 nx = -nx;
                 ny = -ny;
             }
-            int samples = (int) Math.ceil(length / step);
-            for (int i = 0; i <= samples; i++) {
-                double t = (double) i / samples;
-                if (explored.at(x1 + dx * t + nx, y1 + dy * t + ny)) {
-                    return true;
-                }
+            if (explored.anyAlong(x1, y1, edge.x2(), edge.y2(), nx, ny)) {
+                return true;
             }
         }
         return false;
@@ -101,18 +97,9 @@ public record FogContext(boolean enabled, FogGrid visible, FogGrid explored, See
             return true;
         }
         // Along each segment about a fog cell apart, so a line across an explored corridor is known too.
-        double step = explored.cell();
         for (int i = 0; i + 3 < points.length; i += 2) {
-            double x1 = points[i];
-            double y1 = points[i + 1];
-            double dx = points[i + 2] - x1;
-            double dy = points[i + 3] - y1;
-            int samples = Math.max(1, (int) Math.ceil(Math.hypot(dx, dy) / step));
-            for (int s = 1; s <= samples; s++) {
-                double t = (double) s / samples;
-                if (explored.at(x1 + dx * t, y1 + dy * t)) {
-                    return true;
-                }
+            if (explored.anyAlong(points[i], points[i + 1], points[i + 2], points[i + 3], 0, 0)) {
+                return true;
             }
         }
         return false;
@@ -145,12 +132,11 @@ public record FogContext(boolean enabled, FogGrid visible, FogGrid explored, See
     private boolean centreExplored(WallDto wall) {
         // A closed door blocks the view, so the cell it runs through is often in its own shadow: also look at the
         // cells right next to the centre on either side of the door.
-        double length = wall.length();
-        double step = explored.cell();
         double cx = (wall.x1() + wall.x2()) / 2;
         double cy = (wall.y1() + wall.y2()) / 2;
-        double nx = length == 0 ? 0 : -(wall.y2() - wall.y1()) / length * step;
-        double ny = length == 0 ? 0 : (wall.x2() - wall.x1()) / length * step;
+        double[] normal = wall.segment().normal(explored.cell());
+        double nx = normal[0];
+        double ny = normal[1];
         return explored.at(cx, cy) || explored.at(cx + nx, cy + ny) || explored.at(cx - nx, cy - ny);
     }
 

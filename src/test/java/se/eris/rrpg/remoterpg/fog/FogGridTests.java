@@ -24,6 +24,22 @@ class FogGridTests {
         assertThat(copy.at(1500, 1000)).isFalse();
     }
 
+    /** On a grid of 14-pixel cells with one set, at column 10 and row 3 (x 140 to 154, y 42 to 56). */
+    @Test
+    void aLineFindsASetCellItRunsThrough_atPointsAboutACellApart_bothEndsToo_movedByTheOffset() {
+        FogGrid grid = FogGrid.empty(0, 0, 700, 700);
+        grid.addPolygon(new double[]{140, 42, 154, 42, 154, 56, 140, 56}, 147, 49, 100);
+        assertThat(grid.cardinality()).isOne();
+
+        assertThat(grid.anyAlong(0, 49, 300, 49, 0, 0)).as("across it").isTrue();
+        assertThat(grid.anyAlong(147, 49, 147, 49, 0, 0)).as("a line of no length, on it").isTrue();
+        assertThat(grid.anyAlong(147, 49, 300, 49, 0, 0)).as("starting in it").isTrue();
+        assertThat(grid.anyAlong(0, 49, 147, 49, 0, 0)).as("ending in it").isTrue();
+        assertThat(grid.anyAlong(0, 49, 100, 49, 0, 0)).as("short of it").isFalse();
+        assertThat(grid.anyAlong(0, 20, 300, 20, 0, 0)).as("above it").isFalse();
+        assertThat(grid.anyAlong(0, 20, 300, 20, 0, 29)).as("above it, moved onto it").isTrue();
+    }
+
     @Test
     void outsideTheBoardIsNeverSet() {
         FogGrid grid = FogGrid.empty(0, 0, 500, 500);

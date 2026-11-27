@@ -2,11 +2,14 @@ package se.eris.rrpg.remoterpg.repository;
 
 import org.junit.jupiter.api.Test;
 import se.eris.rrpg.remoterpg.domain.CampaignStat;
+import se.eris.rrpg.remoterpg.domain.CharacterSheet;
 import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.GameSession;
 import se.eris.rrpg.remoterpg.domain.MapFloor;
 import se.eris.rrpg.remoterpg.domain.MapObject;
 import se.eris.rrpg.remoterpg.domain.Stroke;
+import se.eris.rrpg.remoterpg.domain.Token;
+import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.Wall;
 import se.eris.rrpg.remoterpg.domain.WallKind;
 import se.eris.rrpg.remoterpg.store.TestPlayState;
@@ -18,8 +21,8 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * What the repositories share: the things on a map are found and counted by their map, and a campaign's lists come in
- * their sort order.
+ * What the repositories share: the things on a map are found and counted by their map, counts see the transaction's
+ * changes, a campaign's lists come in their sort order, and a character's tokens and sheet are found in its campaign.
  */
 class PlayRepositoryTests {
 
@@ -60,6 +63,72 @@ class PlayRepositoryTests {
             assertThat(walls.countByMapId(other.getId())).isEqualTo(1);
             assertThat(walls.countByMapId(UUID.randomUUID())).isZero();
         });
+    }
+
+    @Test
+    void aCountInATransactionSeesWhatItAdded_andWhatADeletionTookWithIt() {
+        GameMapRepository maps = new GameMapRepository(play.state(), null);
+
+        play.inTransaction(() -> {
+            walls.save(wall(map, 30));
+            maps.save(new GameMap(campaign, "Third", 2, true));
+            assertThat(walls.countByMapId(map.getId())).isEqualTo(3);
+            assertThat(maps.countBySessionId(campaign)).isEqualTo(3);
+
+            maps.deleteById(other.getId());
+            assertThat(maps.countBySessionId(campaign)).isEqualTo(2);
+            assertThat(walls.countByMapId(other.getId())).as("its walls went with it").isZero();
+            assertThat(walls.countByMapId(map.getId())).isEqualTo(3);
+        });
+    }
+
+    @Test
+    void aCharactersTokensAndSheetAreFoundInItsCampaign_thoseTheTransactionMadeToo() {
+        Token hero = token(map, 20);
+        Token copy = token(other, 10);
+        copy.setCharacterId(hero.getCharacterId());
+        Token stranger = token(map, 0);
+        CharacterSheet sheet = new CharacterSheet(hero.getCharacterId(), campaign);
+        TestPlayState board = new TestPlayState().campaign(campaign, session, map, other, hero, copy, stranger,
+                sheet);
+        TokenRepository tokens = new TokenRepository(board.state());
+        CharacterSheetRepository sheets = new CharacterSheetRepository(board.state(), tokens);
+        UUID elsewhere = UUID.randomUUID();
+
+        board.readOnly(() -> {
+            assertThat(tokens.findByCharacterId(campaign, hero.getCharacterId())).map(Token::getId)
+                    .containsExactly(copy.getId(), hero.getId());
+            assertThat(tokens.findByCharacterId(elsewhere, hero.getCharacterId())).isEmpty();
+            assertThat(sheets.findIn(campaign, hero.getCharacterId())).map(CharacterSheet::getCharacterId)
+                    .contains(hero.getCharacterId());
+            assertThat(sheets.findIn(campaign, stranger.getCharacterId())).isEmpty();
+            assertThat(sheets.findIn(elsewhere, hero.getCharacterId())).isEmpty();
+        });
+        board.inTransaction(() -> {
+            Token another = token(map, 15);
+            another.setCharacterId(hero.getCharacterId());
+            tokens.save(another);
+            Token newcomer = token(map, 30);
+            tokens.save(newcomer);
+            CharacterSheet made = sheets.save(new CharacterSheet(newcomer.getCharacterId(), campaign));
+
+            assertThat(tokens.findByCharacterId(campaign, hero.getCharacterId())).map(Token::getId)
+                    .containsExactly(copy.getId(), another.getId(), hero.getId());
+            assertThat(tokens.findByCharacterId(campaign, newcomer.getCharacterId())).containsExactly(newcomer);
+            assertThat(sheets.findIn(campaign, newcomer.getCharacterId())).containsSame(made);
+            assertThat(sheets.findById(newcomer.getCharacterId())).containsSame(made);
+            CharacterSheet heros = sheets.findIn(campaign, hero.getCharacterId()).orElseThrow();
+            assertThat(sheets.findById(hero.getCharacterId())).containsSame(heros);
+            assertThat(sheets.findById(stranger.getCharacterId())).isEmpty();
+            assertThat(sheets.findById(UUID.randomUUID())).isEmpty();
+        });
+    }
+
+    private static Token token(GameMap map, int secondsMade) {
+        Token token = new Token(map.getSessionId(), map.getId(), TokenType.NPC, "Token", 0, 0, "#ffffff", null,
+                null);
+        token.setCreatedAt(Instant.ofEpochSecond(secondsMade));
+        return token;
     }
 
     @Test

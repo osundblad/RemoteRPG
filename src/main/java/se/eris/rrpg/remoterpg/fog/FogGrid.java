@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg.fog;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.BitSet;
+import java.util.List;
 
 /**
  * A coarse bitmap over the board in world pixels, starting at the board's top left corner {@code (originX,
@@ -162,6 +163,7 @@ public final class FogGrid {
         int minCol = Math.max(0, (int) Math.floor((minX - originX) / cell));
         int maxCol = Math.min(cols - 1, (int) Math.floor((maxX - originX) / cell));
         double[] crossings = new double[corners];
+        List<Segment> edges = Polygon.edges(polygon);
         boolean anyInside = false;
         boolean anyWellInside = false;
         boolean insideSet = false;
@@ -181,7 +183,7 @@ public final class FogGrid {
                 boolean set = bits.get(row * cols + col);
                 insideSet |= set;
                 // Once the polygon is known to have cells well inside it, only those set need a closer look.
-                if ((set || !anyWellInside) && wellInside(polygon, cx, cy)) {
+                if ((set || !anyWellInside) && wellInside(edges, cx, cy)) {
                     if (set) {
                         return true;
                     }
@@ -200,21 +202,32 @@ public final class FogGrid {
         return false;
     }
 
-    private boolean wellInside(double[] polygon, double x, double y) {
+    private boolean wellInside(List<Segment> edges, double x, double y) {
         double least = WELL_INSIDE * cell * WELL_INSIDE * cell;
-        for (int i = 0, j = polygon.length - 2; i < polygon.length; j = i, i += 2) {
-            double dx = polygon[i] - polygon[j];
-            double dy = polygon[i + 1] - polygon[j + 1];
-            double lengthSquared = dx * dx + dy * dy;
-            double t = lengthSquared == 0 ? 0
-                    : Math.clamp(((x - polygon[j]) * dx + (y - polygon[j + 1]) * dy) / lengthSquared, 0.0, 1.0);
-            double px = polygon[j] + dx * t - x;
-            double py = polygon[j + 1] + dy * t - y;
-            if (px * px + py * py < least) {
+        for (Segment edge : edges) {
+            if (edge.distanceSquaredTo(x, y) < least) {
                 return false;
             }
         }
         return true;
+    }
+
+    /**
+     * Whether a cell is set at points along the line from ({@code x1}, {@code y1}) to ({@code x2}, {@code y2}), both
+     * ends too, about a cell apart (one step for a line shorter than a cell), each moved by
+     * ({@code offsetX}, {@code offsetY}).
+     */
+    public boolean anyAlong(double x1, double y1, double x2, double y2, double offsetX, double offsetY) {
+        double dx = x2 - x1;
+        double dy = y2 - y1;
+        int samples = Math.max(1, (int) Math.ceil(Math.hypot(dx, dy) / cell));
+        for (int i = 0; i <= samples; i++) {
+            double t = (double) i / samples;
+            if (at(x1 + dx * t + offsetX, y1 + dy * t + offsetY)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Where the line at {@code y} crosses the polygon's edges, sorted, into {@code crossings}; how many there are. */

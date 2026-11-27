@@ -11,7 +11,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 /**
  * The campaigns (see {@link PlayRepository}). Their rows are written when a change commits, so the questions about all
@@ -69,12 +68,7 @@ public class GameSessionRepository extends PlayRepository<GameSession> {
 
     /** The campaigns with these ids, as committed, by id: without reading their play state into memory. */
     public Map<UUID, GameSession> findCommitted(Collection<UUID> ids) {
-        if (ids.isEmpty()) {
-            return Map.of();
-        }
-        String marks = ids.stream().map(_ -> "?").collect(Collectors.joining(", "));
-        return state.fromDatabase(Kinds.GAME_SESSION, "t.id in (" + marks + ")", ids.toArray()).stream()
-                .collect(Collectors.toMap(GameSession::getId, campaign -> campaign));
+        return committedById(ids);
     }
 
     /** The campaigns whose rules hold the text (a table project's id), as committed. */

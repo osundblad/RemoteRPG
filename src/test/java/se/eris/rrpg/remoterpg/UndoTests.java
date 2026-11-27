@@ -263,7 +263,7 @@ class UndoTests {
 
         @Test
         void putsBackASheetWithoutTheStatsAndTheHitLocationTableTheCampaignNoLongerHas() {
-            HitLocationTableDto humanoid = snapshots.snapshot(gm, sessionId).hitPoints().defaultTable();
+            HitLocationTableDto humanoid = Dtos.defaultTable(snapshots.snapshot(gm, sessionId).hitPoints());
             HitLocationTableDto beast = new HitLocationTableDto(null, "Beast", 6, List.of(
                     new HitLocationDto(null, "Hind legs", 1, 3, null, 1), new HitLocationDto(null, "Head", 4, 6, null, 2)),
                     new HitLocationDto.Box(0, 0, 1, 1));

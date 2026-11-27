@@ -95,7 +95,7 @@ class TableValidatorTests {
         }
 
         @ParameterizedTest
-        @ValueSource(strings = {"$2", "d(6", "many", "$[gold]"})
+        @ValueSource(strings = {"$2", "d(6", "many", "$[gold]", "$12345678901"})
         void aCountThatCannotBeWorkedOutIsWarnedAbout(String count) {
             assertThat(check(Map.of("orc.yaml", count)).warnings()).hasSize(1).first().asString()
                     .startsWith("t, row 1: the number of the form orc.yaml: ");
@@ -140,6 +140,18 @@ class TableValidatorTests {
                     .containsExactly("t, row 1: ${7 + $[nothing]}: no table called nothing");
             assertThat(validate(weight(row("${$[metal value=1]}"))).warnings()).singleElement().asString()
                     .contains("holds only a table name");
+        }
+
+        @Test
+        void aRefTooLargeForANumberIsAnError_inAnExpressionAWarning_sayingSo() {
+            TableValidator.Result inText = validate(weight(row("$12345678901 gp", "d(6)")));
+            TableValidator.Result inExpression = validate(weight(row("${$12345678901 + 1} gp", "d(6)")));
+
+            assertThat(inText.errors())
+                    .containsExactly("t, row 1: $12345678901 is too large a number for an expression of the row");
+            assertThat(inExpression.errors()).isEmpty();
+            assertThat(inExpression.warnings()).containsExactly(
+                    "t, row 1: ${$12345678901 + 1}: $12345678901 is too large a number for an expression of the row");
         }
 
         @Test

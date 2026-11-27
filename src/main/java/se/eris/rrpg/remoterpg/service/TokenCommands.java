@@ -250,7 +250,7 @@ public class TokenCommands {
         token.setOwnerParticipantId(owner);
         List<BoardEvent> events = new ArrayList<>();
         events.add(BoardEvent.tokenUpdated(mapId, tokenCache.dto(tokens.save(token))));
-        for (Token copy : tokens.findByCharacterId(token.getCharacterId())) {
+        for (Token copy : tokens.findByCharacterId(sessionId, token.getCharacterId())) {
             if (!copy.getId().equals(token.getId()) && copy.getSessionId().equals(sessionId)
                     && copy.getType() == TokenType.PC && !Objects.equals(copy.getOwnerParticipantId(), owner)) {
                 copy.setOwnerParticipantId(owner);

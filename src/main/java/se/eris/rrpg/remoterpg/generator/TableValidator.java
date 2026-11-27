@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 /**
  * Checks a table before it is saved. Errors stop the save (a bad name, a negative weight, a bad or overlapping range,
@@ -159,7 +160,7 @@ public final class TableValidator {
                 warnings.add("%s: no form called %s".formatted(where, form));
             }
             String of = "%s: the number of the form %s".formatted(where, form);
-            for (int n : ResultTemplate.refsOf(count)) {
+            for (int n : refs(() -> ResultTemplate.refsOf(count))) {
                 if (n < 1 || n > expressionCount) {
                     warnings.add("%s: there is no expression %d for $%d".formatted(of, n, n));
                 }
@@ -292,7 +293,7 @@ public final class TableValidator {
             errors.add("%s: %s".formatted(where, e.getMessage()));
             return;
         }
-        for (int n : ResultTemplate.refs(text)) {
+        for (int n : refs(() -> ResultTemplate.refs(text))) {
             if (n < 1 || n > expressionCount) {
                 warnings.add("%s: there is no expression %d for $%d".formatted(where, n, n));
             }
@@ -301,6 +302,18 @@ public final class TableValidator {
             if (part instanceof ResultTemplate.Inline(String expression)) {
                 checkExpression(expression, "%s: ${%s}".formatted(where, expression));
             }
+        }
+    }
+
+    /**
+     * The expression numbers {@code refs} finds; none when an expression's {@code $n} is too large a number, which
+     * checking that expression warns of.
+     */
+    private static List<Integer> refs(Supplier<List<Integer>> refs) {
+        try {
+            return refs.get();
+        } catch (IllegalArgumentException e) {
+            return List.of();
         }
     }
 

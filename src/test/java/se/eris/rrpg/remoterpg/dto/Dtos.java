@@ -113,6 +113,12 @@ public final class Dtos {
         return new HitLocationDto(id, name, rollFrom, rollTo, null, null);
     }
 
+    /** The first table of the settings, which sheets without a table of their own use; null when there is none. */
+    public static HitLocationTableDto defaultTable(HitPointsDto hitPoints) {
+        List<HitLocationTableDto> tables = hitPoints.tables();
+        return tables == null || tables.isEmpty() ? null : tables.getFirst();
+    }
+
     /** Settings that roll hit locations in the dice log. */
     public static HitPointsDto hitPoints(boolean enabled, boolean totalHpUsed, boolean hitLocationsUsed,
                                             List<HitLocationTableDto> tables, Boolean locationsReduceTotal,

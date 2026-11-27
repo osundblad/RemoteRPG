@@ -60,6 +60,8 @@ class StoreRoundTripTests {
     private PlatformTransactionManager transactions;
     @Autowired
     private JdbcTemplate jdbc;
+    @Autowired
+    private DelayedWrites delayed;
 
     private void inTransaction(Runnable work) {
         new TransactionTemplate(transactions).executeWithoutResult(_ -> work.run());
@@ -99,6 +101,35 @@ class StoreRoundTripTests {
         assertThat(read.getStates()).extracting(TokenState::getStateId)
                 .containsExactly(blind.getId(), prone.getId(), stunned.getId());
         assertThat(read.getStates()).extracting(TokenState::getTurnsLeft).containsExactly(3, 2, 2);
+        inTransaction(() -> state.delete(Kinds.GAME_SESSION, id, id));
+    }
+
+    @Test
+    void aTokenWhoseStatesAreStoredOutOfOrder_isNotChangedByATransactionThatOnlyReadsIt() {
+        GameSession campaign = new GameSession("Unchanged", "UC" + UUID.randomUUID().toString().substring(0, 8));
+        UUID id = campaign.getId();
+        GameMap map = new GameMap(id, "Map", 0, true);
+        CampaignState prone = new CampaignState(id, "Prone", "prone", false, true, 0);
+        CampaignState stunned = new CampaignState(id, "Stunned", "stun", true, false, 1);
+        Token hero = new Token(id, map.getId(), TokenType.PC, "Hero", 0, 0, "#ffffff", null, null);
+        hero.getStates().add(new TokenState(prone.getId(), 2));
+        hero.getStates().add(new TokenState(stunned.getId(), 2));
+        inTransaction(() -> {
+            state.save(Kinds.GAME_SESSION, campaign);
+            state.save(Kinds.GAME_MAP, map);
+            List.of(prone, stunned).forEach(s -> state.save(Kinds.CAMPAIGN_STATE, s));
+            state.save(Kinds.TOKEN, hero);
+        });
+        // The first state's row is stored anew, after the second's; then the campaign is read from the database.
+        inTransaction(() -> assertThat(jdbc.update("update token_state set turns_left = 2 where token_id = ? and "
+                + "state_id = ?", hero.getId(), prone.getId())).isEqualTo(1));
+        StoreProbe.forget(state, id);
+        CampaignRows loaded = state.committed(id);
+
+        inTransaction(() -> assertThat(state.find(Kinds.TOKEN, id, hero.getId())).isPresent());
+
+        assertThat(state.committed(id)).as("nothing committed").isSameAs(loaded);
+        assertThat(delayed.hasUnwritten(id)).isFalse();
         inTransaction(() -> state.delete(Kinds.GAME_SESSION, id, id));
     }
 

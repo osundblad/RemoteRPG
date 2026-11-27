@@ -412,10 +412,7 @@ class DiceExpressionTests {
         @ValueSource(strings = {"$ + 1", "1 + $", "$(1)", "$'a'", "$?", "$??1"})
         void aDollarWithoutAVariableNameIsAnError(String expression) {
             assertThatThrownBy(() -> eval(expression)).isInstanceOf(IllegalArgumentException.class)
-                    .hasMessageContaining("in expression [")
-                    .satisfiesAnyOf(
-                            e -> assertThat(e).hasMessageStartingWith("$ needs a variable name"),
-                            e -> assertThat(e).hasMessageStartingWith("Variable declaration '$' without name"));
+                    .hasMessage("$ needs a variable name in expression [" + expression + "]");
         }
 
         @Test

@@ -11,9 +11,10 @@ import java.util.regex.Matcher;
 
 /**
  * Evaluates the expressions of table entries: numbers, quoted strings, {@code + - * /}, parentheses and the dice
- * functions {@code d(sides)}, {@code d2()} ... {@code d1000()}, {@code nd(n, sides)}, {@code ndh(keep, n, sides)} and
- * {@code ndl(keep, n, sides)} (the sum of the highest or lowest {@code keep} of n dice: {@code ndl(2, 4, 6)}), plus
- * {@code floor}, {@code ceil}, {@code round}, {@code abs}, {@code min}, {@code max} and {@code clamp(value, min, max)}
+ * functions {@code d(sides)}, {@code d2()} ... {@code d1000000()} (a die has at most {@link #MAX_SIDES} sides),
+ * {@code nd(n, sides)}, {@code ndh(keep, n, sides)} and {@code ndl(keep, n, sides)} (the sum of the highest or lowest
+ * {@code keep} of n dice: {@code ndl(2, 4, 6)}), plus {@code floor}, {@code ceil}, {@code round}, {@code abs},
+ * {@code min}, {@code max} and {@code clamp(value, min, max)}
  * (see {@link DiceFunctions}). The syntax is the JavaScript subset the magic-item tables use, but nothing else is run,
  * so tables written by other game masters are safe to roll on the server.
  * {@code +} with a string joins text, as in JavaScript; whole numbers print without decimals. A text may be at most
@@ -354,9 +355,6 @@ public final class DiceExpression {
         }
         if (c == '$') {
             pos += 1;
-            if (pos >= text.length()) {
-                throw error("Variable declaration '%s' without name".formatted(c));
-            }
             String variable = identifier();
             if (variable.isEmpty()) {
                 throw error("$ needs a variable name");

@@ -103,6 +103,25 @@ class WeightTableTests {
     }
 
     @Test
+    void theTablesOfARowsExpressionBringTheirAttributesAfterTheRows_inTheOrderRolled() {
+        WeightTable first = WeightTable.from("first", Set.of(WeightRows.from(1, new EvaluatableString("1"),
+                Attributes.from(Map.of("why", List.of("first"), "size", List.of("small"))))));
+        WeightTable second = WeightTable.from("second", Set.of(
+                WeightRows.from(1, new EvaluatableString("2"), Attributes.from("why", "second", "again"))));
+        WeightTable sum = WeightTable.from("sum", Set.of(WeightRows.from(1,
+                new EvaluatableString("${$[first] + $[second] + $[first]}"), Attributes.from("why", "row"))),
+                List.of(first, second));
+
+        RollResult result = TableEvaluation.fromTables(RollContext.of(random, Parameters.from()), List.of(sum))
+                .roll("sum");
+
+        assertThat(result.string()).isEqualTo("4");
+        assertThat(result.attributes().attributes()).containsOnlyKeys("why", "size");
+        assertThat(result.getAttribute("why")).containsExactly("row", "first", "second", "again", "first");
+        assertThat(result.getAttribute("size")).containsExactly("small", "small");
+    }
+
+    @Test
     void aRowsExpressionRollsAProjectTable_butNamesOnlyATable() {
         WeightTable three = WeightTable.from("three", Set.of(WeightRows.from(1, new EvaluatableString("3"))));
         WeightTable sum = WeightTable.from("sum", Set.of(

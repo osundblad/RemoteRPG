@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.generator.engine.table;
 
+import se.eris.rrpg.remoterpg.generator.engine.Attributes;
 import se.eris.rrpg.remoterpg.generator.engine.EvaluatableString;
 import se.eris.rrpg.remoterpg.generator.engine.EvaluatedTableEntry;
 import se.eris.rrpg.remoterpg.generator.engine.MissingTableException;
@@ -13,6 +14,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * One roll: {@code $[name]} in a result is looked up among the rolled table's sub-tables, then among the sub-tables of
@@ -79,8 +81,10 @@ public class TableEvaluation {
                     .map(evaluation -> rollFrom(table, evaluation, depth))
                     .toList();
             RollResult result = entry.applyEvaluations(evaluated, context.budget(), table.getName());
-            for (RollResult rolled : inExpressions) {
-                result = result.merge(rolled.attributes());
+            if (!inExpressions.isEmpty()) {
+                // Merged at once: one at a time would copy what the earlier ones brought again at every step.
+                result = new RollResult(result.string(), Attributes.merged(Stream.concat(Stream.of(result),
+                        inExpressions.stream()).map(RollResult::attributes).toList()));
             }
             context.budget().made(table.getName(), result.string().length());
             return result;

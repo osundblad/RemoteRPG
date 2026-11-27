@@ -11,7 +11,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 /**
  * The people in the campaigns (see {@link PlayRepository}). Their rows are written when a change commits, so a user's
@@ -39,12 +38,12 @@ public class ParticipantRepository extends PlayRepository<Participant> {
     }
 
     public Optional<Participant> findBySessionIdAndRejoinKeyHash(UUID sessionId, String rejoinKeyHash) {
-        return inCampaign(sessionId, JOINED).stream().filter(p -> rejoinKeyHash.equals(p.getRejoinKeyHash()))
+        return sortedWhere(allInCampaign(sessionId), p -> rejoinKeyHash.equals(p.getRejoinKeyHash()), JOINED).stream()
                 .findFirst();
     }
 
     public Optional<Participant> findBySessionIdAndUserId(UUID sessionId, UUID userId) {
-        return inCampaign(sessionId, JOINED).stream().filter(p -> userId.equals(p.getUserId())).findFirst();
+        return sortedWhere(allInCampaign(sessionId), p -> userId.equals(p.getUserId()), JOINED).stream().findFirst();
     }
 
     /**
@@ -62,11 +61,6 @@ public class ParticipantRepository extends PlayRepository<Participant> {
 
     /** The participants with these ids, as committed, by id: without reading their campaigns into memory. */
     public Map<UUID, Participant> findCommitted(Collection<UUID> ids) {
-        if (ids.isEmpty()) {
-            return Map.of();
-        }
-        String marks = ids.stream().map(_ -> "?").collect(Collectors.joining(", "));
-        return state.fromDatabase(Kinds.PARTICIPANT, "t.id in (" + marks + ")", ids.toArray()).stream()
-                .collect(Collectors.toMap(Participant::getId, participant -> participant));
+        return committedById(ids);
     }
 }

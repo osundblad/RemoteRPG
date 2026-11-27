@@ -107,6 +107,18 @@ class ResultTemplateTests {
     }
 
     @Test
+    void aRefTooLargeForANumberIsAnError_sayingSo() {
+        String message = "$12345678901 is too large a number for an expression of the row";
+        assertThatThrownBy(() -> apply("$12345678901 m", List.of("1")))
+                .isExactlyInstanceOf(IllegalArgumentException.class).hasMessage(message);
+        assertThatThrownBy(() -> apply("${$12345678901 + 1}", List.of("1")))
+                .isExactlyInstanceOf(IllegalArgumentException.class).hasMessage(message);
+        assertThatThrownBy(() -> ResultTemplate.refs("${$12345678901}"))
+                .isExactlyInstanceOf(IllegalArgumentException.class).hasMessage(message);
+        assertThat(ResultTemplate.refs("$2147483647")).containsExactly(Integer.MAX_VALUE);
+    }
+
+    @Test
     void refsAreFoundInTextAndExpressions() {
         assertThat(ResultTemplate.refs("$1 ${2} ${$3 + 1} $$4")).containsExactly(1, 3);
     }

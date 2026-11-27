@@ -48,7 +48,7 @@ class SheetProjectionTests {
                 .toModel()));
         Token token = new Token(session.getId(), UUID.randomUUID(), TokenType.PC, "Hero", 0, 0, "#aabbcc", null,
                 null);
-        when(tokens.findByCharacterId(token.getCharacterId())).thenReturn(List.of(token));
+        when(tokens.findByCharacterId(session.getId(), token.getCharacterId())).thenReturn(List.of(token));
         when(tokens.save(any())).thenAnswer(saved -> saved.getArgument(0));
         CharacterSheet sheet = new CharacterSheet(token.getCharacterId(), session.getId());
         sheet.setGear(List.of(new SheetGear(UUID.randomUUID(), "Sword", true, null,

@@ -26,6 +26,6 @@ public class WallRepository extends MapPlayRepository<Wall> {
     /** The walls an object brought with it. */
     public List<Wall> findByObjectIdOrderByCreatedAt(UUID objectId) {
         UUID campaignId = state.campaignOf(Kinds.MAP_OBJECT, objectId);
-        return where(inCampaign(campaignId, MADE), w -> objectId.equals(w.getObjectId()));
+        return sortedWhere(allInCampaign(campaignId), w -> objectId.equals(w.getObjectId()), MADE);
     }
 }

@@ -145,6 +145,10 @@ public class PlayState {
         }
         UnitOfWork unit = unit();
         if (unit != null && unit.campaign() != null) {
+            // The sheet's id and the first token's are the character's.
+            if (unit.holds(Kinds.CHARACTER_SHEET, characterId) || unit.holds(Kinds.TOKEN, characterId)) {
+                return unit.campaign();
+            }
             CampaignRows rows = unit.current(unit.campaign(), Set.of(Kinds.TOKEN, Kinds.CHARACTER_SHEET));
             if (rows != null && (rows.get(Kinds.CHARACTER_SHEET, characterId) != null
                     || rows.hasCharacter(characterId))) {

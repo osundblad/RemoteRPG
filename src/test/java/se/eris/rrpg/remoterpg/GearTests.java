@@ -95,7 +95,7 @@ class GearTests {
 
     @Test
     void armorIsOnlyOnWithHitPoints() {
-        HitLocationTableDto hp = snapshots.snapshot(gm, sessionId).hitPoints().defaultTable();
+        HitLocationTableDto hp = Dtos.defaultTable(snapshots.snapshot(gm, sessionId).hitPoints());
         BoardEvent off = hitLocations.update(gm, sessionId, Dtos.hitPoints(false, true, true, hp.die(),
                 hp.locations(), false, null, true));
         assertThat(off.hitPoints().armorEnabled()).isFalse();
@@ -107,7 +107,7 @@ class GearTests {
 
     @Test
     void sheetsHaveBaseArmorPointsFromTheFileAtTotalHpAndTheLocations() {
-        int head = snapshots.snapshot(gm, sessionId).hitPoints().defaultTable().locations().stream()
+        int head = Dtos.defaultTable(snapshots.snapshot(gm, sessionId).hitPoints()).locations().stream()
                 .filter(l -> l.name().equals("Head")).findFirst().orElseThrow().number();
         CharacterSheetDto sheet = sheets.replace(gm, sessionId, hero, Dtos.sheetInput(null, null,
                 Dtos.sheetInputHp(12, Map.of("Head", 4, "Chest", 6), 2, Map.of(String.valueOf(head), 3, "chest", -1)),

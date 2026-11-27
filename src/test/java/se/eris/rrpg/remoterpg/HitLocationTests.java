@@ -69,8 +69,8 @@ class HitLocationTests {
         HitPointsDto hitPoints = snapshots.snapshot(player, sessionId).hitPoints();
         assertThat(hitPoints.enabled()).isFalse();
         assertThat(hitPoints.totalHpUsed()).isTrue();
-        assertThat(hitPoints.defaultTable().die()).isEqualTo(20);
-        assertThat(hitPoints.defaultTable().locations())
+        assertThat(Dtos.defaultTable(hitPoints).die()).isEqualTo(20);
+        assertThat(Dtos.defaultTable(hitPoints).locations())
                 .extracting(l -> l.name() + " " + l.rollFrom() + "-" + l.rollTo())
                 .containsExactly("Right leg 1-3", "Left leg 4-6", "Abdomen 7-9", "Chest 10-12", "Right arm 13-15",
                         "Left arm 16-18", "Head 19-20");
@@ -78,16 +78,18 @@ class HitLocationTests {
 
     @Test
     void theDefaultLocationsFormAFigureAndTheGmMovesTheBoxesWithinTheGrid() {
-        assertThat(current().defaultTable().locations()).allSatisfy(l -> assertThat(l.box()).isNotNull());
-        assertThat(current().defaultTable().locations().getLast().box()).isEqualTo(new HitLocationDto.Box(3, 0, 2, 2));
+        assertThat(Dtos.defaultTable(current()).locations()).allSatisfy(l -> assertThat(l.box()).isNotNull());
+        assertThat(Dtos.defaultTable(current()).locations().getLast().box())
+                .isEqualTo(new HitLocationDto.Box(3, 0, 2, 2));
 
-        List<HitLocationDto> list = new ArrayList<>(current().defaultTable().locations());
+        List<HitLocationDto> list = new ArrayList<>(Dtos.defaultTable(current()).locations());
         HitLocationDto head = list.removeLast();
         list.add(new HitLocationDto(head.id(), head.name(), head.rollFrom(), head.rollTo(), new HitLocationDto.Box(6, 8, 2, 2)));
         list.set(0, new HitLocationDto(list.getFirst().id(), "Right leg", 1, 3, null));
         hitLocations.update(gm, sessionId, Dtos.hitPoints(true, true, true, 20, list));
-        assertThat(current().defaultTable().locations().getLast().box()).isEqualTo(new HitLocationDto.Box(6, 8, 2, 2));
-        assertThat(current().defaultTable().locations().getFirst().box()).isNull();
+        assertThat(Dtos.defaultTable(current()).locations().getLast().box())
+                .isEqualTo(new HitLocationDto.Box(6, 8, 2, 2));
+        assertThat(Dtos.defaultTable(current()).locations().getFirst().box()).isNull();
 
         list.set(0, new HitLocationDto(list.getFirst().id(), "Right leg", 1, 3, new HitLocationDto.Box(13, 9, 2, 1)));
         assertThatThrownBy(() -> hitLocations.update(gm, sessionId, Dtos.hitPoints(true, true, true, 20, list)))
@@ -99,16 +101,17 @@ class HitLocationTests {
 
     @Test
     void boxesSnapToHalfCellsAndTotalHpHasABoxOfItsOwn() {
-        assertThat(current().defaultTable().totalBox()).isEqualTo(new HitLocationDto.Box(0, 0, 2, 2));
+        assertThat(Dtos.defaultTable(current()).totalBox()).isEqualTo(new HitLocationDto.Box(0, 0, 2, 2));
 
-        List<HitLocationDto> list = new ArrayList<>(current().defaultTable().locations());
+        List<HitLocationDto> list = new ArrayList<>(Dtos.defaultTable(current()).locations());
         HitLocationDto head = list.removeLast();
         list.add(new HitLocationDto(head.id(), head.name(), head.rollFrom(), head.rollTo(),
                 new HitLocationDto.Box(3.5, 0, 1.5, 2)));
         HitLocationDto.Box total = new HitLocationDto.Box(6, 7.5, 2, 2.5);
         hitLocations.update(gm, sessionId, Dtos.hitPoints(true, true, true, 20, list, false, total));
-        assertThat(current().defaultTable().locations().getLast().box()).isEqualTo(new HitLocationDto.Box(3.5, 0, 1.5, 2));
-        assertThat(current().defaultTable().totalBox()).isEqualTo(total);
+        assertThat(Dtos.defaultTable(current()).locations().getLast().box())
+                .isEqualTo(new HitLocationDto.Box(3.5, 0, 1.5, 2));
+        assertThat(Dtos.defaultTable(current()).totalBox()).isEqualTo(total);
 
         HitPointsDto quarter = Dtos.hitPoints(true, true, true, 20, list, false,
                 new HitLocationDto.Box(6.25, 7.5, 1, 1));
@@ -122,14 +125,14 @@ class HitLocationTests {
 
     @Test
     void aTableMayHaveARollButtonInItsFigure_besideTheLocationsAndTotalHp() {
-        HitLocationTableDto table = current().defaultTable();
+        HitLocationTableDto table = Dtos.defaultTable(current());
         assertThat(table.rollBox()).isNull();
         HitLocationDto.Box corner = new HitLocationDto.Box(6, 0, 2, 2);
 
         hitLocations.update(gm, sessionId, withRollBox(table, corner));
-        assertThat(current().defaultTable().rollBox()).isEqualTo(corner);
-        hitLocations.update(gm, sessionId, withRollBox(current().defaultTable(), null));
-        assertThat(current().defaultTable().rollBox()).isNull();
+        assertThat(Dtos.defaultTable(current()).rollBox()).isEqualTo(corner);
+        hitLocations.update(gm, sessionId, withRollBox(Dtos.defaultTable(current()), null));
+        assertThat(Dtos.defaultTable(current()).rollBox()).isNull();
 
         assertThatThrownBy(() -> hitLocations.update(gm, sessionId,
                 withRollBox(table, new HitLocationDto.Box(3, 0, 2, 2))))
@@ -164,7 +167,7 @@ class HitLocationTests {
 
     @Test
     void theGmEditsReordersAndRemovesLocations() {
-        List<HitLocationDto> list = new ArrayList<>(current().defaultTable().locations());
+        List<HitLocationDto> list = new ArrayList<>(Dtos.defaultTable(current()).locations());
         HitLocationDto head = list.removeLast();
         list.addFirst(Dtos.hitLocation(head.id(), "Skull", head.rollFrom(), head.rollTo()));
         list.removeIf(l -> l.name().equals("Chest"));
@@ -177,16 +180,17 @@ class HitLocationTests {
         assertThat(current()).isEqualTo(event.hitPoints());
         assertThat(current().enabled()).isTrue();
         assertThat(current().totalHpUsed()).isFalse();
-        assertThat(current().defaultTable().locations()).extracting(HitLocationDto::name)
+        assertThat(Dtos.defaultTable(current()).locations()).extracting(HitLocationDto::name)
                 .containsExactly("Skull", "Right leg", "Left leg", "Abdomen", "Right arm", "Left arm",
                         "Chest and wings");
-        assertThat(current().defaultTable().locations().getFirst().id()).isEqualTo(head.id());
+        assertThat(Dtos.defaultTable(current()).locations().getFirst().id()).isEqualTo(head.id());
     }
 
     @Test
     void locationsKeepTheirNumbersWhenRenamedOrMovedAndNewOnesGetTheNextOrTheOneAskedFor() {
-        assertThat(current().defaultTable().locations()).extracting(HitLocationDto::number).containsExactly(1, 2, 3, 4, 5, 6, 7);
-        List<HitLocationDto> list = new ArrayList<>(current().defaultTable().locations());
+        assertThat(Dtos.defaultTable(current()).locations()).extracting(HitLocationDto::number)
+                .containsExactly(1, 2, 3, 4, 5, 6, 7);
+        List<HitLocationDto> list = new ArrayList<>(Dtos.defaultTable(current()).locations());
         HitLocationDto head = list.removeLast();
         list.addFirst(new HitLocationDto(head.id(), "Skull", head.rollFrom(), head.rollTo(), null, 99));
         list.removeIf(l -> l.name().equals("Chest"));
@@ -194,11 +198,11 @@ class HitLocationTests {
         list.add(new HitLocationDto(null, "Tail", 21, 21, null, 4)); // Chest's number, freed
         save(true, 30, list.toArray(HitLocationDto[]::new));
 
-        assertThat(current().defaultTable().locations()).extracting(l -> l.name() + " " + l.number())
+        assertThat(Dtos.defaultTable(current()).locations()).extracting(l -> l.name() + " " + l.number())
                 .containsExactly("Skull 7", "Right leg 1", "Left leg 2", "Abdomen 3", "Right arm 5", "Left arm 6",
                         "Chest and wings 8", "Tail 4");
 
-        List<HitLocationDto> twice = new ArrayList<>(current().defaultTable().locations());
+        List<HitLocationDto> twice = new ArrayList<>(Dtos.defaultTable(current()).locations());
         twice.add(new HitLocationDto(null, "Wing", 22, 22, null, 1));
         assertThatThrownBy(() -> save(true, 30, twice.toArray(HitLocationDto[]::new)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Two hit locations have number 1");
@@ -209,7 +213,7 @@ class HitLocationTests {
     @Test
     void withoutLocationsOnlyTotalHpCounts() {
         save(true, 20);
-        assertThat(current().defaultTable().locations()).isEmpty();
+        assertThat(Dtos.defaultTable(current()).locations()).isEmpty();
         assertThat(current().totalHpUsed()).isTrue();
 
         assertThatThrownBy(() -> hitLocations.update(gm, sessionId, Dtos.hitPoints(true, false, true, 20, List.of())))
@@ -219,10 +223,10 @@ class HitLocationTests {
 
     @Test
     void unusedHitLocationsAreKeptForLater() {
-        List<HitLocationDto> list = current().defaultTable().locations();
+        List<HitLocationDto> list = Dtos.defaultTable(current()).locations();
         hitLocations.update(gm, sessionId, Dtos.hitPoints(true, true, false, 20, list));
         assertThat(current().hitLocationsUsed()).isFalse();
-        assertThat(current().defaultTable().locations()).isEqualTo(list);
+        assertThat(Dtos.defaultTable(current()).locations()).isEqualTo(list);
 
         assertThatThrownBy(() -> hitLocations.update(gm, sessionId, Dtos.hitPoints(true, false, false, 20, list)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Total HP or at least one");
@@ -231,7 +235,7 @@ class HitLocationTests {
     @Test
     void theDieSetsTheRollsTheLocationsMayHave() {
         save(true, 100, Dtos.hitLocation(null, "Body", 1, 90), Dtos.hitLocation(null, "Head", 91, 100));
-        assertThat(current().defaultTable().die()).isEqualTo(100);
+        assertThat(Dtos.defaultTable(current()).die()).isEqualTo(100);
         assertThatThrownBy(() -> save(true, 6, Dtos.hitLocation(null, "Body", 1, 7)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("from 1 to 6");
         assertThatThrownBy(() -> save(true, 1))
@@ -243,7 +247,7 @@ class HitLocationTests {
     @Test
     void rollsMayLeaveGapsButNotOverlap() {
         save(true, 20, Dtos.hitLocation(null, "Left", 1, 8), Dtos.hitLocation(null, "Right", 13, 20));
-        assertThat(current().defaultTable().locations()).hasSize(2);
+        assertThat(Dtos.defaultTable(current()).locations()).hasSize(2);
 
         assertThatThrownBy(() -> save(true, 20, Dtos.hitLocation(null, "Left", 1, 10),
                 Dtos.hitLocation(null, "Right", 10, 20)))
@@ -263,7 +267,7 @@ class HitLocationTests {
         assertThatThrownBy(() -> save(true, 20, Dtos.hitLocation(null, "Arm", 1, 2),
                 Dtos.hitLocation(null, " arm ", 3, 4)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("two hit locations");
-        assertThat(current().defaultTable().locations()).hasSize(7);
+        assertThat(Dtos.defaultTable(current()).locations()).hasSize(7);
     }
 
     private HitPointsDto withTables(HitLocationTableDto... tables) {
@@ -272,7 +276,7 @@ class HitLocationTests {
 
     @Test
     void tablesHaveTheirOwnDieLocationsAndNumbersAndAreRenamedReorderedAndRemoved() {
-        HitLocationTableDto humanoid = current().defaultTable();
+        HitLocationTableDto humanoid = Dtos.defaultTable(current());
         assertThat(current().tables()).extracting(HitLocationTableDto::name).containsExactly("Humanoid");
         HitLocationTableDto animal = new HitLocationTableDto(null, "Four-legged animal", 10, List.of(
                 new HitLocationDto(null, "Hind legs", 1, 4, new HitLocationDto.Box(0, 0, 2, 2), 1),
@@ -286,10 +290,10 @@ class HitLocationTests {
         HitLocationTableDto savedAnimal = current().tables().getLast();
         HitLocationTableDto beast = new HitLocationTableDto(savedAnimal.id(), "Beast", 10, savedAnimal.locations(),
                 null);
-        hitLocations.update(gm, sessionId, withTables(beast, current().defaultTable()));
+        hitLocations.update(gm, sessionId, withTables(beast, Dtos.defaultTable(current())));
         assertThat(current().tables()).extracting(HitLocationTableDto::name).containsExactly("Beast", "Humanoid");
-        assertThat(current().defaultTable().id()).isEqualTo(savedAnimal.id());
-        assertThat(current().defaultTable().locations()).isEqualTo(savedAnimal.locations());
+        assertThat(Dtos.defaultTable(current()).id()).isEqualTo(savedAnimal.id());
+        assertThat(Dtos.defaultTable(current()).locations()).isEqualTo(savedAnimal.locations());
 
         hitLocations.update(gm, sessionId, withTables(current().tables().getLast()));
         assertThat(current().tables()).extracting(HitLocationTableDto::id).containsExactly(humanoid.id());
@@ -297,7 +301,7 @@ class HitLocationTests {
 
     @Test
     void tableNamesAreCheckedAndATableWithoutIdIsTheOneOfItsName() {
-        HitLocationTableDto humanoid = current().defaultTable();
+        HitLocationTableDto humanoid = Dtos.defaultTable(current());
         HitLocationTableDto unnamed = new HitLocationTableDto(null, " ", 20, List.of(), null);
         assertThatThrownBy(() -> hitLocations.update(gm, sessionId, withTables(humanoid, unnamed)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("needs a name");
@@ -307,14 +311,14 @@ class HitLocationTests {
 
         hitLocations.update(gm, sessionId, withTables(new HitLocationTableDto(null, "HUMANOID", 12,
                 humanoid.locations().subList(0, 2), null)));
-        assertThat(current().defaultTable().id()).isEqualTo(humanoid.id());
-        assertThat(current().defaultTable().name()).isEqualTo("HUMANOID");
-        assertThat(current().defaultTable().die()).isEqualTo(12);
+        assertThat(Dtos.defaultTable(current()).id()).isEqualTo(humanoid.id());
+        assertThat(Dtos.defaultTable(current()).name()).isEqualTo("HUMANOID");
+        assertThat(Dtos.defaultTable(current()).die()).isEqualTo(12);
     }
 
     @Test
     void aLocationCannotMoveToAnotherTable() {
-        HitLocationTableDto humanoid = current().defaultTable();
+        HitLocationTableDto humanoid = Dtos.defaultTable(current());
         HitLocationTableDto thief = new HitLocationTableDto(null, "Thief", 20,
                 List.of(humanoid.locations().getFirst()), null);
         assertThatThrownBy(() -> hitLocations.update(gm, sessionId, withTables(
@@ -328,10 +332,10 @@ class HitLocationTests {
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
 
         SessionInfo other = sessions.create(new CreateSessionRequest("Other", "Mallory"));
-        UUID foreign = snapshots.snapshot(new ParticipantPrincipal(other.participantId(), other.sessionId(), Role.GM),
-                other.sessionId()).hitPoints().defaultTable().locations().getFirst().id();
+        UUID foreign = Dtos.defaultTable(snapshots.snapshot(new ParticipantPrincipal(other.participantId(),
+                other.sessionId(), Role.GM), other.sessionId()).hitPoints()).locations().getFirst().id();
         assertThatThrownBy(() -> save(true, 20, Dtos.hitLocation(foreign, "Stolen", 1, 2)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Unknown hit location");
-        assertThat(current().defaultTable().locations()).hasSize(7);
+        assertThat(Dtos.defaultTable(current()).locations()).hasSize(7);
     }
 }

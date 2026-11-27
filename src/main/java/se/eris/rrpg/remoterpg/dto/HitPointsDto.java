@@ -1,7 +1,5 @@
 package se.eris.rrpg.remoterpg.dto;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-
 import java.util.List;
 
 /**
@@ -24,11 +22,5 @@ public record HitPointsDto(boolean enabled, boolean totalHpUsed, boolean hitLoca
         locationsReduceTotal = locationsReduceTotal != null && locationsReduceTotal;
         armorEnabled = enabled && armorEnabled != null && armorEnabled;
         hitRollsInLog = hitRollsInLog == null || hitRollsInLog;
-    }
-
-    /** The first table, which sheets without a table of their own use; null when there is none. */
-    @JsonIgnore
-    public HitLocationTableDto defaultTable() {
-        return tables == null || tables.isEmpty() ? null : tables.getFirst();
     }
 }

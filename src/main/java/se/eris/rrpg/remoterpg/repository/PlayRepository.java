@@ -7,9 +7,12 @@ import se.eris.rrpg.remoterpg.store.PlayState;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -122,10 +125,26 @@ public abstract class PlayRepository<E> {
         return campaignId == null || id == null ? Optional.empty() : state.find(kind, campaignId, id);
     }
 
-    /** How many of the campaign's are there now, as the transaction under way sees it. */
+    /**
+     * How many of the campaign's are there now, as the transaction under way sees it: its changes to this kind and what
+     * its deletions take with them.
+     */
     protected long countInCampaign(UUID campaignId) {
-        CampaignRows rows = state.current(campaignId);
+        CampaignRows rows = state.current(campaignId, Set.of(kind));
         return rows == null ? 0 : rows.count(kind);
+    }
+
+    /**
+     * The ones with these ids, as committed, by id: without reading their campaigns into memory. For a kind written at
+     * once (see {@link PlayState#fromDatabase}).
+     */
+    protected Map<UUID, E> committedById(Collection<UUID> ids) {
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        String marks = ids.stream().map(_ -> "?").collect(Collectors.joining(", "));
+        return state.fromDatabase(kind, "t." + kind.table().keys().getFirst() + " in (" + marks + ")", ids.toArray())
+                .stream().collect(Collectors.toMap(kind.idOf(), Function.identity()));
     }
 
     /** The order things were made in: the time they were made, then their ids for those made at once. */
@@ -145,7 +164,13 @@ public abstract class PlayRepository<E> {
         return sorted;
     }
 
-    protected static <T> List<T> where(List<T> list, Predicate<T> test) {
-        return list.stream().filter(test).collect(Collectors.toCollection(ArrayList::new));
+    /**
+     * Those of {@code all} that pass the test, in this order: picked first, so that only they are sorted. For
+     * {@link #allInCampaign} and {@link #allOnMap}.
+     */
+    protected static <T> List<T> sortedWhere(List<T> all, Predicate<T> test, Comparator<T> order) {
+        List<T> found = all.stream().filter(test).collect(Collectors.toCollection(ArrayList::new));
+        found.sort(order);
+        return found;
     }
 }

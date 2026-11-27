@@ -21,12 +21,28 @@ public record Segment(double x1, double y1, double x2, double y2) {
 
     /** How far the point is from the nearest point of it. */
     public double distanceTo(double x, double y) {
+        return Math.sqrt(distanceSquaredTo(x, y));
+    }
+
+    /** The square of {@link #distanceTo}: to compare with a distance squared, without the root. */
+    public double distanceSquaredTo(double x, double y) {
         double dx = x2 - x1;
         double dy = y2 - y1;
         double t = along(x, y);
         double px = x1 + dx * t - x;
         double py = y1 + dy * t - y;
-        return Math.sqrt(px * px + py * py);
+        return px * px + py * py;
+    }
+
+    /**
+     * A vector {@code scale} long at right angles to it, {x, y}: to its right as it runs from its first end to its
+     * second on a board whose y runs down (to its left for a negative scale); {0, 0} for a segment of no length.
+     */
+    public double[] normal(double scale) {
+        double dx = x2 - x1;
+        double dy = y2 - y1;
+        double length = Math.hypot(dx, dy);
+        return length == 0 ? new double[]{0, 0} : new double[]{-dy / length * scale, dx / length * scale};
     }
 
     /**

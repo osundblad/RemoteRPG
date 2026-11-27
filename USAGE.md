@@ -949,7 +949,7 @@ color: "#8b4513"
   Drakar & Demoner's `rasjustering` gives each race's row weight 0 with `"${$ras == 'Alv'}": "=1"`, and a fallback
   row `0` for anyone else. A range table has `*` for the rest instead.
 - `expressions` are evaluated and replace `$1`, `$2`, ... in the result and the attributes: numbers, `+ - * /`,
-  parentheses, `'text'`, `d(6)`, `d2()` to `d1000()`, `nd(3, 6)` (3d6), `ndh(3, 4, 6)` and `ndl(2, 4, 6)` (roll 4d6
+  parentheses, `'text'`, `d(6)`, `d2()` to `d1000000()`, `nd(3, 6)` (3d6), `ndh(3, 4, 6)` and `ndl(2, 4, 6)` (roll 4d6
   and add the highest 3 or the lowest 2), `floor`, `ceil`, `round`, `abs`, `min`, `max`, `clamp(value, min, max)`
   (e.g. `clamp(nd(3, 6) - 2, 3, 18)`), and `text(value)`, in which the tables rolled keep their results as written
   (`text($[t])` is `+1` where `$[t]` alone is `1`).

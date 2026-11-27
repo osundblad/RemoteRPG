@@ -12,9 +12,10 @@ import java.util.UUID;
 
 /**
  * Reads a campaign's play state from the database: every row of every kind, with one select per table (see
- * {@link Kinds}). Child rows that keep an order have a column for it (a token's states, wounds and weapons), by which
- * {@link Kinds} sorts them; the others (a sheet's stats and hit points, one per stat or location) come in the order
- * they happen to be stored, which means nothing.
+ * {@link Kinds}). Child rows that keep an order have a column for it (a token's states, wounds and weapons), and come
+ * in that order, the order in which {@link Kinds} writes them, so that a thing read and not changed is the same as
+ * stored and is not written again; the others (a sheet's stats and hit points, one per stat or location) come in the
+ * order they happen to be stored, which means nothing.
  */
 @Component
 public class CampaignLoader {
@@ -36,7 +37,7 @@ public class CampaignLoader {
             List<Map<UUID, List<Record>>> children = new ArrayList<>();
             for (RowTable<?> child : kind.children()) {
                 String join = " join " + kind.table().name() + " t on t." + kind.table().keys().getFirst() + " = c."
-                        + child.parentColumn() + " where " + filter(kind, "t") + " order by c.ctid";
+                        + child.parentColumn() + " where " + filter(kind, "t") + " order by " + order(child, "c");
                 Map<UUID, List<Record>> byParent = new HashMap<>();
                 for (Record row : rows(child, "c", null, campaignId, join)) {
                     byParent.computeIfAbsent(parentOf(child, row), _ -> new ArrayList<>()).add(row);
@@ -62,6 +63,11 @@ public class CampaignLoader {
         }
         // The fog: its map's campaign.
         return alias + ".map_id in (select id from game_map where session_id = ?)";
+    }
+
+    /** The order of a child table's rows: by their sort order when they keep one, else as they are stored. */
+    private static String order(RowTable<?> child, String alias) {
+        return alias + (child.columns().contains("sort_order") ? ".sort_order" : ".ctid");
     }
 
     private <R extends Record> List<R> rows(RowTable<R> table, String alias, String where, UUID campaignId) {

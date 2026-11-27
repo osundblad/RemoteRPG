@@ -24,7 +24,7 @@ public class StrokeRepository extends MapPlayRepository<Stroke> {
     }
 
     public List<Stroke> findByMapIdAndAuthorParticipantId(UUID mapId, UUID authorParticipantId) {
-        return where(onMap(mapId, MADE), s -> authorParticipantId.equals(s.getAuthorParticipantId()));
+        return sortedWhere(allOnMap(mapId), s -> authorParticipantId.equals(s.getAuthorParticipantId()), MADE);
     }
 
     public long countByMapIdAndPlayerDrawnTrue(UUID mapId) {

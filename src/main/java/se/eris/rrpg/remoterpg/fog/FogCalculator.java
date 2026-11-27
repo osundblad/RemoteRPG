@@ -191,8 +191,9 @@ public final class FogCalculator {
         double dy = face.y2() - face.y1();
         double length = Math.hypot(dx, dy);
         double side = (x - face.x1()) * -dy + (y - face.y1()) * dx >= 0 ? BESIDE : -BESIDE;
-        double nx = -dy / length * side;
-        double ny = dx / length * side;
+        double[] normal = face.normal(side);
+        double nx = normal[0];
+        double ny = normal[1];
         int pieces = Math.max(1, (int) Math.ceil((to - from) * length / FACE_STEP));
         List<double[]> stretches = new ArrayList<>();
         double[] current = null;

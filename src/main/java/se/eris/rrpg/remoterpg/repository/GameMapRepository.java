@@ -37,7 +37,7 @@ public class GameMapRepository extends PlayRepository<GameMap> {
     }
 
     public List<GameMap> findBySessionIdAndMapImageId(UUID sessionId, UUID mapImageId) {
-        return where(inCampaign(sessionId, SORTED), m -> mapImageId.equals(m.getMapImageId()));
+        return sortedWhere(allInCampaign(sessionId), m -> mapImageId.equals(m.getMapImageId()), SORTED);
     }
 
     public long countBySessionId(UUID sessionId) {

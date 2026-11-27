@@ -134,12 +134,12 @@ class CharacterSheetTests {
 
     private void trackHitPoints(boolean totalHpUsed, boolean hitLocationsUsed) {
         hitLocations.update(gm, sessionId, Dtos.hitPoints(true, totalHpUsed, hitLocationsUsed, 20,
-                snapshots.snapshot(gm, sessionId).hitPoints().defaultTable().locations()));
+                Dtos.defaultTable(snapshots.snapshot(gm, sessionId).hitPoints()).locations()));
         sheets.refreshWounds(sessionId);
     }
 
     private UUID locationId(String name) {
-        return snapshots.snapshot(gm, sessionId).hitPoints().defaultTable().locations().stream()
+        return Dtos.defaultTable(snapshots.snapshot(gm, sessionId).hitPoints()).locations().stream()
                 .filter(l -> l.name().equals(name)).findFirst().orElseThrow().id();
     }
 
@@ -231,14 +231,16 @@ class CharacterSheetTests {
     @Test
     void sheetsReferToHitLocationsByNumberSoRenamingKeepsTheirHp() {
         UUID head = locationId("Head");
-        int headNumber = snapshots.snapshot(gm, sessionId).hitPoints().defaultTable().locations().stream()
+        int headNumber = Dtos.defaultTable(snapshots.snapshot(gm, sessionId).hitPoints()).locations().stream()
                 .filter(l -> l.id().equals(head)).findFirst().orElseThrow().number();
         CharacterSheetDto sheet = sheets.replace(gm, sessionId, orc, Dtos.sheetInput(null, null,
                 new SheetInput.Hp(null, map(String.valueOf(headNumber), 5, "chest", 6, "99", 3)))).sheet().sheet();
         assertThat(sheet.locations()).containsExactlyInAnyOrder(new CharacterSheetDto.LocationHp(head, 5, 5),
                 new CharacterSheetDto.LocationHp(locationId("Chest"), 6, 6));
 
-        List<HitLocationDto> renamed = snapshots.snapshot(gm, sessionId).hitPoints().defaultTable().locations().stream()
+        List<HitLocationDto> renamed = Dtos.defaultTable(snapshots.snapshot(gm, sessionId).hitPoints())
+
+                .locations().stream()
                 .map(l -> l.id().equals(head) ? new HitLocationDto(l.id(), "Skull", l.rollFrom(), l.rollTo(), l.box())
                         : l).toList();
         hitLocations.update(gm, sessionId, Dtos.hitPoints(false, true, true, 20, renamed));
@@ -800,7 +802,7 @@ class CharacterSheetTests {
         assertThat(sheets.get(gm, sessionId, hero).total()).isEqualTo(new CharacterSheetDto.Hp(15, 15));
 
         hitLocations.update(gm, sessionId, Dtos.hitPoints(true, true, true, 20,
-                snapshots.snapshot(gm, sessionId).hitPoints().defaultTable().locations(), true));
+                Dtos.defaultTable(snapshots.snapshot(gm, sessionId).hitPoints()).locations(), true));
         assertThat(snapshots.snapshot(gm, sessionId).hitPoints().locationsReduceTotal()).isTrue();
         CharacterSheetDto sheet = sheets.setCurrentHp(player, sessionId, hero, new SetCurrentHpRequest(head, -1))
                 .sheet().sheet();
@@ -817,7 +819,7 @@ class CharacterSheetTests {
     void hitsAtTwoLocationsAtOnceBothComeOffTotalHp() throws Exception {
         sheets.replace(gm, sessionId, orc, orcSheet(5)); // Total 15, Head 5, Chest 6
         hitLocations.update(gm, sessionId, Dtos.hitPoints(true, true, true, 20,
-                snapshots.snapshot(gm, sessionId).hitPoints().defaultTable().locations(), true));
+                Dtos.defaultTable(snapshots.snapshot(gm, sessionId).hitPoints()).locations(), true));
         UUID head = locationId("Head");
         UUID chest = locationId("Chest");
 
@@ -870,7 +872,7 @@ class CharacterSheetTests {
         assertThat(token(orc).wounds()).extracting(WoundDto::name).containsExactly("Chest", "Head");
         // Saved as the GM's page saves it: with the sheets and the tokens' wounds that follow, to send them
         RulesUpdate update = hitLocations.updateWithSheets(gm, sessionId, Dtos.hitPoints(false, true, true,
-                20, snapshots.snapshot(gm, sessionId).hitPoints().defaultTable().locations()));
+                20, Dtos.defaultTable(snapshots.snapshot(gm, sessionId).hitPoints()).locations()));
         assertThat(token(orc).wounds()).isEmpty();
         // The sheets matched again carry their tokens' wounds; the wounds put on after that find nothing more to do
         assertThat(update.sheets()).flatExtracting(CharacterSheets.Change::tokens)
@@ -1021,7 +1023,8 @@ class CharacterSheetTests {
     @Test
     void deletingAHitLocationDeletesItsHp() {
         sheets.replace(gm, sessionId, orc, orcSheet(5));
-        List<HitLocationDto> kept = snapshots.snapshot(gm, sessionId).hitPoints().defaultTable().locations().stream()
+        List<HitLocationDto> kept = Dtos.defaultTable(snapshots.snapshot(gm, sessionId).hitPoints())
+                .locations().stream()
                 .filter(l -> !l.name().equals("Head")).toList();
         hitLocations.update(gm, sessionId, Dtos.hitPoints(true, true, true, 20, kept));
 
@@ -1035,7 +1038,7 @@ class CharacterSheetTests {
                 new HitLocationDto(null, "Hind legs", 1, 3, null, 1), new HitLocationDto(null, "Head", 4, 6, null, 2)),
                 null);
         return hitLocations.update(gm, sessionId, Dtos.hitPoints(true, true, true, List.of(
-                snapshots.snapshot(gm, sessionId).hitPoints().defaultTable(), beast), false, false))
+                Dtos.defaultTable(snapshots.snapshot(gm, sessionId).hitPoints()), beast), false, false))
                 .hitPoints().tables().getLast().id();
     }
 
@@ -1044,7 +1047,7 @@ class CharacterSheetTests {
         UUID beast = addBeastTable();
         sheets.replace(gm, sessionId, orc, orcSheet(5));
         CharacterSheetDto humanoid = sheets.get(gm, sessionId, orc);
-        assertThat(humanoid.tableId()).isEqualTo(snapshots.snapshot(gm, sessionId).hitPoints().defaultTable().id());
+        assertThat(humanoid.tableId()).isEqualTo(Dtos.defaultTable(snapshots.snapshot(gm, sessionId).hitPoints()).id());
 
         CharacterSheetDto asBeast = sheets.replace(gm, sessionId, orc, Dtos.sheetInput(map(), map(),
                 new SheetInput.Hp(15, map("1", 7, "2", 3), null, null, " beast "))).sheetFor(gm);
@@ -1075,10 +1078,10 @@ class CharacterSheetTests {
         assertThat(sheets.get(gm, sessionId, orc).tableId()).isEqualTo(beast);
 
         HitPointsDto hp = snapshots.snapshot(gm, sessionId).hitPoints();
-        hitLocations.update(gm, sessionId, Dtos.hitPoints(true, true, true, List.of(hp.defaultTable()), false,
+        hitLocations.update(gm, sessionId, Dtos.hitPoints(true, true, true, List.of(Dtos.defaultTable(hp)), false,
                 false));
         CharacterSheetDto sheet = sheets.get(gm, sessionId, orc);
-        assertThat(sheet.tableId()).isEqualTo(hp.defaultTable().id());
+        assertThat(sheet.tableId()).isEqualTo(Dtos.defaultTable(hp).id());
         assertThat(sheet.locations()).isEmpty();
         assertThat(sheetRows.findById(token(orc).characterId()).orElseThrow().getHitLocationTableId()).isNull();
     }

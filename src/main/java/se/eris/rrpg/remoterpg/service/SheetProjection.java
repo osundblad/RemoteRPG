@@ -71,7 +71,7 @@ public class SheetProjection {
         List<TokenWeapon> weapons = weapons(sheet, () -> values);
         List<BoardEvent> tokenEvents = new ArrayList<>();
         Set<UUID> owners = new HashSet<>();
-        List<Token> characterTokens = tokens.findByCharacterId(characterId);
+        List<Token> characterTokens = tokens.findByCharacterId(sessionId, characterId);
         for (Token token : characterTokens) {
             if (token.getType() == TokenType.PC && token.getOwnerParticipantId() != null) {
                 owners.add(token.getOwnerParticipantId());
@@ -167,7 +167,8 @@ public class SheetProjection {
 
     /** The sheet of a character as the GM ({@code gm}) or a player sees it; see the other {@code dto}. */
     CharacterSheetDto dto(SheetCampaign campaign, UUID characterId, CharacterSheet sheet, boolean gm) {
-        return dto(campaign, characterId, tokenIds(tokens.findByCharacterId(characterId)), sheet, gm);
+        List<Token> characterTokens = tokens.findByCharacterId(campaign.session().getId(), characterId);
+        return dto(campaign, characterId, tokenIds(characterTokens), sheet, gm);
     }
 
     private static List<UUID> tokenIds(List<Token> characterTokens) {

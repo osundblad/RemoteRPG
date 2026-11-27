@@ -29,9 +29,16 @@ public class CharacterSheetRepository extends PlayRepository<CharacterSheet> {
         this.tokens = tokens;
     }
 
+    /** The sheet of a character, of whichever campaign has it: see {@link #findIn} for one of a known campaign. */
     @Override
     public Optional<CharacterSheet> findById(UUID characterId) {
         return findIn(state.campaignOfCharacter(characterId), characterId);
+    }
+
+    /** The sheet of a character of the campaign. */
+    @Override
+    public Optional<CharacterSheet> findIn(UUID sessionId, UUID characterId) {
+        return super.findIn(sessionId, characterId);
     }
 
     public List<CharacterSheet> findBySessionId(UUID sessionId) {

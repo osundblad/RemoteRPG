@@ -237,7 +237,7 @@ public class UndoService {
             }
             if (token.getType() == TokenType.PC) {
                 // A player controls the character: a PC put back is whoever's its tokens still on the board are
-                tokens.findByCharacterId(token.getCharacterId()).stream()
+                tokens.findByCharacterId(sessionId, token.getCharacterId()).stream()
                         .filter(other -> other.getSessionId().equals(sessionId) && other.getType() == TokenType.PC)
                         .findFirst()
                         .ifPresent(other -> token.setOwnerParticipantId(other.getOwnerParticipantId()));

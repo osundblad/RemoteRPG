@@ -606,19 +606,21 @@ class ArchiveTests {
         assertThat(hitPoints.enabled()).isTrue();
         assertThat(hitPoints.totalHpUsed()).isTrue();
         assertThat(hitPoints.hitLocationsUsed()).isFalse();
-        assertThat(hitPoints.defaultTable().die()).isEqualTo(12);
-        assertThat(hitPoints.defaultTable().locations()).extracting(l -> l.name() + " " + l.rollFrom() + "-" + l.rollTo())
+        assertThat(Dtos.defaultTable(hitPoints).die()).isEqualTo(12);
+        assertThat(Dtos.defaultTable(hitPoints).locations())
+                .extracting(l -> l.name() + " " + l.rollFrom() + "-" + l.rollTo())
                 .containsExactly("Tail 1-2", "Body 3-12");
-        assertThat(hitPoints.defaultTable().locations()).extracting(HitLocationDto::box)
+        assertThat(Dtos.defaultTable(hitPoints).locations()).extracting(HitLocationDto::box)
                 .containsExactly(null, new HitLocationDto.Box(1, 2, 3, 4.5));
-        assertThat(hitPoints.defaultTable().locations()).extracting(HitLocationDto::number).containsExactly(8, 9); // after 1-7
+        assertThat(Dtos.defaultTable(hitPoints).locations()).extracting(HitLocationDto::number)
+                .containsExactly(8, 9); // after 1-7
         assertThat(hitPoints.locationsReduceTotal()).isTrue();
-        assertThat(hitPoints.defaultTable().totalBox()).isEqualTo(new HitLocationDto.Box(5.5, 0, 2, 1.5));
+        assertThat(Dtos.defaultTable(hitPoints).totalBox()).isEqualTo(new HitLocationDto.Box(5.5, 0, 2, 1.5));
     }
 
     @Test
     void hitLocationTablesComeBackWithTheSheetsOnThemAndTheirHpAtOtherTables() throws IOException {
-        HitLocationTableDto humanoid = snapshots.snapshot(gm, sessionId).hitPoints().defaultTable();
+        HitLocationTableDto humanoid = Dtos.defaultTable(snapshots.snapshot(gm, sessionId).hitPoints());
         HitLocationTableDto beast = new HitLocationTableDto(null, "Beast", 6, List.of(
                 new HitLocationDto(null, "Hind legs", 1, 3, null, 1), new HitLocationDto(null, "Head", 4, 6, null, 2)),
                 new HitLocationDto.Box(0, 0, 1, 1));
@@ -667,9 +669,9 @@ class ArchiveTests {
         ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
         HitPointsDto hitPoints = snapshots.snapshot(newGm, imported.sessionId()).hitPoints();
         assertThat(hitPoints.tables()).extracting(HitLocationTableDto::name).containsExactly("Humanoid");
-        assertThat(hitPoints.defaultTable().die()).isEqualTo(24);
-        assertThat(hitPoints.defaultTable().locations()).hasSize(7);
-        assertThat(hitPoints.defaultTable().totalBox()).isEqualTo(HitLocations.DEFAULT_TOTAL_BOX);
+        assertThat(Dtos.defaultTable(hitPoints).die()).isEqualTo(24);
+        assertThat(Dtos.defaultTable(hitPoints).locations()).hasSize(7);
+        assertThat(Dtos.defaultTable(hitPoints).totalBox()).isEqualTo(HitLocations.DEFAULT_TOTAL_BOX);
     }
 
     @Test
@@ -728,7 +730,7 @@ class ArchiveTests {
                 List.of(new se.eris.rrpg.remoterpg.domain.DerivedValue("Bonus", "weapons", "$MIG > 12 ? '+1' : ''")), null));
         campaignSkills.update(gm, sessionId, new UpdateCampaignSkillsRequest(List.of(
                 new CampaignSkillDto(null, "Combat", true), new CampaignSkillDto(null, "Dodge", false)), true));
-        HitLocationTableDto hp = snapshots.snapshot(gm, sessionId).hitPoints().defaultTable();
+        HitLocationTableDto hp = Dtos.defaultTable(snapshots.snapshot(gm, sessionId).hitPoints());
         hitLocations.update(gm, sessionId, Dtos.hitPoints(true, true, true, hp.die(), hp.locations(), false, null,
                 true));
         UUID charisma = stats.getLast().id();
@@ -798,7 +800,7 @@ class ArchiveTests {
 
     @Test
     void theRollButtonAndWhereHitLocationsAreRolledComeBack_andArchivesWithoutThemRollInTheLog() throws IOException {
-        HitLocationTableDto humanoid = snapshots.snapshot(gm, sessionId).hitPoints().defaultTable();
+        HitLocationTableDto humanoid = Dtos.defaultTable(snapshots.snapshot(gm, sessionId).hitPoints());
         HitLocationDto.Box corner = new HitLocationDto.Box(6, 0, 2, 2);
         hitLocations.update(gm, sessionId, new HitPointsDto(true, true, true, List.of(new HitLocationTableDto(
                 humanoid.id(), humanoid.name(), humanoid.die(), humanoid.locations(), humanoid.totalBox(), corner)),
@@ -808,7 +810,7 @@ class ArchiveTests {
         SessionInfo imported = importArchive(new ByteArrayInputStream(archive));
         ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
         HitPointsDto hitPoints = snapshots.snapshot(newGm, imported.sessionId()).hitPoints();
-        assertThat(hitPoints.defaultTable().rollBox()).isEqualTo(corner);
+        assertThat(Dtos.defaultTable(hitPoints).rollBox()).isEqualTo(corner);
         assertThat(hitPoints.hitRollsInLog()).isFalse();
 
         byte[] older = rewrite(archive, campaign -> {
@@ -820,7 +822,7 @@ class ArchiveTests {
         SessionInfo fromOlder = importArchive(new ByteArrayInputStream(older));
         ParticipantPrincipal olderGm = new ParticipantPrincipal(fromOlder.participantId(), fromOlder.sessionId(), Role.GM);
         HitPointsDto olderHitPoints = snapshots.snapshot(olderGm, fromOlder.sessionId()).hitPoints();
-        assertThat(olderHitPoints.defaultTable().rollBox()).isNull();
+        assertThat(Dtos.defaultTable(olderHitPoints).rollBox()).isNull();
         assertThat(olderHitPoints.hitRollsInLog()).isTrue();
     }
 
@@ -838,8 +840,8 @@ class ArchiveTests {
         assertThat(hitPoints.enabled()).isFalse();
         assertThat(hitPoints.totalHpUsed()).isTrue();
         assertThat(hitPoints.hitLocationsUsed()).isTrue();
-        assertThat(hitPoints.defaultTable().die()).isEqualTo(HitLocations.DEFAULT_DIE);
-        assertThat(hitPoints.defaultTable().locations()).extracting(HitLocationDto::name)
+        assertThat(Dtos.defaultTable(hitPoints).die()).isEqualTo(HitLocations.DEFAULT_DIE);
+        assertThat(Dtos.defaultTable(hitPoints).locations()).extracting(HitLocationDto::name)
                 .containsExactly("Right leg", "Left leg", "Abdomen", "Chest", "Right arm", "Left arm", "Head");
     }
 

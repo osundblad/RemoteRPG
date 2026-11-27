@@ -5,6 +5,7 @@ import se.eris.rrpg.remoterpg.store.Kind;
 import se.eris.rrpg.remoterpg.store.PlayState;
 
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -24,9 +25,12 @@ public abstract class MapPlayRepository<E> extends PlayRepository<E> {
         return findIn(campaignOfMap(mapId), id).filter(e -> mapId.equals(kind.groupOf().apply(e)));
     }
 
-    /** How many are on the map now, as the transaction under way sees it. */
+    /**
+     * How many are on the map now, as the transaction under way sees it: its changes to this kind and what its
+     * deletions take with them.
+     */
     public long countByMapId(UUID mapId) {
-        CampaignRows rows = state.current(campaignOfMap(mapId));
+        CampaignRows rows = state.current(campaignOfMap(mapId), Set.of(kind));
         return rows == null ? 0 : rows.group(kind, mapId).size();
     }
 }
