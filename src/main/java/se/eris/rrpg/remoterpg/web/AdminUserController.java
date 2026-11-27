@@ -8,10 +8,10 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.domain.UserStatus;
 import se.eris.rrpg.remoterpg.dto.AdminUserDto;
 import se.eris.rrpg.remoterpg.dto.UpdateUserRequest;
+import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.UserAccess;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.Users;
@@ -65,8 +65,7 @@ public class AdminUserController {
         }
         if (body.displayName() != null) {
             // Their name in every campaign they are in changes too, and its players see it at once.
-            sessions.renameMember(userId, updated.displayName())
-                    .forEach(change -> publisher.publish(change.sessionId(), change.event()));
+            publisher.publishEach(sessions.renameMember(userId, updated.displayName()));
         }
         return updated;
     }

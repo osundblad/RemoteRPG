@@ -13,10 +13,11 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.util.WebUtils;
 import se.eris.rrpg.remoterpg.domain.AppUser;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
-import se.eris.rrpg.remoterpg.dto.DisplayNameRequest;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
+import se.eris.rrpg.remoterpg.dto.DisplayNameRequest;
 import se.eris.rrpg.remoterpg.dto.InviteInfo;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.RejoinKeyResponse;
@@ -32,12 +33,13 @@ import se.eris.rrpg.remoterpg.ws.ConnectionCheck;
 import se.eris.rrpg.remoterpg.ws.ParticipantSockets;
 
 import java.security.Principal;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 /**
  * Campaign logins: creating a campaign, joining one (with its join code or an invite), the browser's logins and
@@ -77,7 +79,7 @@ public class SessionController {
     @PostMapping("/sessions")
     public SessionInfo create(@Valid @RequestBody CreateSessionRequest request, HttpServletRequest httpRequest) {
         SessionInfo info = sessions.create(request, users.currentUserId(httpRequest).orElse(null));
-        login.login(new ParticipantPrincipal(info.participantId(), info.sessionId(), info.role()), httpRequest);
+        logIn(info, httpRequest);
         return info;
     }
 
@@ -87,22 +89,10 @@ public class SessionController {
      */
     @PostMapping("/sessions/join")
     public SessionInfo join(@Valid @RequestBody JoinSessionRequest request, HttpServletRequest httpRequest) {
-        JoinThrottle.Attempt attempt = joinThrottle.attempt(browserOf(httpRequest), httpRequest.getRemoteAddr());
-        SessionService.JoinResult result;
-        try {
-            result = sessions.join(request, users.currentUserId(httpRequest).orElse(null));
-        } catch (ResponseStatusException e) {
-            if (e.getStatusCode() != HttpStatus.NOT_FOUND) {
-                attempt.cleared(); // only a wrong code counts
-            }
-            throw e;
-        } catch (RuntimeException e) {
-            attempt.cleared();
-            throw e;
-        }
-        attempt.cleared();
+        SessionService.JoinResult result = throttled(httpRequest,
+                () -> sessions.join(request, users.currentUserId(httpRequest).orElse(null)));
         SessionInfo info = result.info();
-        login.login(new ParticipantPrincipal(info.participantId(), info.sessionId(), info.role()), httpRequest);
+        logIn(info, httpRequest);
         publisher.publish(info.sessionId(), BoardEvent.participantJoined(result.participant()));
         return info;
     }
@@ -114,13 +104,23 @@ public class SessionController {
      */
     @GetMapping("/sessions/invite/{joinCode}")
     public InviteInfo invite(@PathVariable String joinCode, HttpServletRequest httpRequest) {
-        JoinThrottle.Attempt attempt = joinThrottle.attempt(browserOf(httpRequest), httpRequest.getRemoteAddr());
-        if (joinCode.length() > 16) { // as long as a join code may be when joining
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No session with that join code");
-        }
-        InviteInfo invite;
+        return throttled(httpRequest, () -> {
+            if (joinCode.length() > JoinSessionRequest.MAX_JOIN_CODE) { // as long as one may be when joining
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No session with that join code");
+            }
+            return sessions.invite(joinCode);
+        });
+    }
+
+    /**
+     * Does what is asked with a join code as one attempt of the join throttle (see {@link JoinThrottle}): only a wrong
+     * code (a 404) counts, not a right one nor a request that failed for another reason.
+     */
+    private <T> T throttled(HttpServletRequest request, Supplier<T> withCode) {
+        JoinThrottle.Attempt attempt = joinThrottle.attempt(browserOf(request), request.getRemoteAddr());
+        T result;
         try {
-            invite = sessions.invite(joinCode);
+            result = withCode.get();
         } catch (ResponseStatusException e) {
             if (e.getStatusCode() != HttpStatus.NOT_FOUND) {
                 attempt.cleared(); // only a wrong code counts
@@ -131,7 +131,7 @@ public class SessionController {
             throw e;
         }
         attempt.cleared();
-        return invite;
+        return result;
     }
 
     /**
@@ -139,15 +139,13 @@ public class SessionController {
      * it sent none.
      */
     private static String browserOf(HttpServletRequest request) {
-        if (request.getCookies() == null) {
-            return null;
-        }
-        for (Cookie cookie : request.getCookies()) {
-            if (cookie.getName().equals("XSRF-TOKEN")) {
-                return cookie.getValue();
-            }
-        }
-        return null;
+        Cookie cookie = WebUtils.getCookie(request, "XSRF-TOKEN");
+        return cookie == null ? null : cookie.getValue();
+    }
+
+    /** Logs this browser in to the campaign it just created or joined, in the role it has there. */
+    private void logIn(SessionInfo info, HttpServletRequest request) {
+        login.login(new ParticipantPrincipal(info.participantId(), info.sessionId(), info.role()), request);
     }
 
     /** Who am I? Lets the SPA resume after a page reload. */
@@ -192,8 +190,7 @@ public class SessionController {
         Users.ServerRole role = UserAccess.signIn(request).flatMap(users::roleOf).orElse(Users.ServerRole.PENDING);
         AppUser renamed = userService.setDisplayName(new Users.Actor(role, me.getId()), me.getId(),
                 body.displayName());
-        sessions.renameMember(renamed.getId(), renamed.getDisplayName())
-                .forEach(change -> publisher.publish(change.sessionId(), change.event()));
+        publisher.publishEach(sessions.renameMember(renamed.getId(), renamed.getDisplayName()));
         return Map.of("displayName", renamed.getDisplayName());
     }
 

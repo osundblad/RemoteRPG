@@ -4,7 +4,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import se.eris.rrpg.remoterpg.domain.Role;
-import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.security.UserAccess;
 
@@ -47,18 +46,16 @@ public class ConnectionCheck {
     private record Known(Role role, boolean gone, Instant at) {
     }
 
-    private final ParticipantRepository participants;
     private final UserAccess users;
     private final Clock clock;
     private final ConcurrentMap<UUID, Known> known = new ConcurrentHashMap<>();
 
     @Autowired
-    public ConnectionCheck(ParticipantRepository participants, UserAccess users) {
-        this(participants, users, Clock.systemUTC());
+    public ConnectionCheck(UserAccess users) {
+        this(users, Clock.systemUTC());
     }
 
-    ConnectionCheck(ParticipantRepository participants, UserAccess users, Clock clock) {
-        this.participants = participants;
+    ConnectionCheck(UserAccess users, Clock clock) {
         this.users = users;
         this.clock = clock;
     }
@@ -93,9 +90,8 @@ public class ConnectionCheck {
     }
 
     private Known load(UUID participantId) {
-        Known found = participants.findById(participantId)
-                .map(participant -> new Known(participant.getRole(),
-                        participant.getUserId() != null && users.isBlocked(participant.getUserId()), clock.instant()))
+        Known found = users.activeParticipant(participantId)
+                .map(participant -> new Known(participant.getRole(), false, clock.instant()))
                 .orElseGet(() -> new Known(null, true, clock.instant()));
         known.put(participantId, found);
         return found;

@@ -10,9 +10,9 @@ import org.springframework.web.bind.annotation.RestController;
 import se.eris.rrpg.remoterpg.dto.CharacterSheetDto;
 import se.eris.rrpg.remoterpg.dto.SetCurrentHpRequest;
 import se.eris.rrpg.remoterpg.dto.SetExperienceRequest;
+import se.eris.rrpg.remoterpg.dto.SetStatModifierRequest;
 import se.eris.rrpg.remoterpg.dto.SheetGearRequest;
 import se.eris.rrpg.remoterpg.dto.SheetInput;
-import se.eris.rrpg.remoterpg.dto.SetStatModifierRequest;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.security.Principals;
 import se.eris.rrpg.remoterpg.service.CharacterSheets;
@@ -21,6 +21,7 @@ import se.eris.rrpg.remoterpg.ws.BoardEventPublisher;
 import java.security.Principal;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Function;
 
 /**
  * The characters' sheets: reading them, uploading one, and what changes in play (HP, experience, stat modifiers, gear),
@@ -54,20 +55,14 @@ public class SheetController {
     @PutMapping("/sessions/{sessionId}/tokens/{tokenId}/sheet")
     public CharacterSheetDto uploadSheet(@PathVariable UUID sessionId, @PathVariable UUID tokenId,
                                          @RequestBody SheetInput request, Principal principal) {
-        ParticipantPrincipal actor = Principals.from(principal);
-        CharacterSheets.Change change = characterSheets.replace(actor, sessionId, tokenId, request);
-        publisher.publishSheet(change);
-        return change.sheetFor(actor);
+        return changed(principal, actor -> characterSheets.replace(actor, sessionId, tokenId, request));
     }
 
     /** Sets the current HP of a token's character at a hit location, or its Total HP; returns the sheet. */
     @PutMapping("/sessions/{sessionId}/tokens/{tokenId}/sheet/hp")
     public CharacterSheetDto setCurrentHp(@PathVariable UUID sessionId, @PathVariable UUID tokenId,
                                           @RequestBody SetCurrentHpRequest request, Principal principal) {
-        ParticipantPrincipal actor = Principals.from(principal);
-        CharacterSheets.Change change = characterSheets.setCurrentHp(actor, sessionId, tokenId, request);
-        publisher.publishSheet(change);
-        return change.sheetFor(actor);
+        return changed(principal, actor -> characterSheets.setCurrentHp(actor, sessionId, tokenId, request));
     }
 
     /**
@@ -77,30 +72,30 @@ public class SheetController {
     @PutMapping("/sessions/{sessionId}/tokens/{tokenId}/sheet/experience")
     public CharacterSheetDto setExperience(@PathVariable UUID sessionId, @PathVariable UUID tokenId,
                                            @RequestBody SetExperienceRequest request, Principal principal) {
-        ParticipantPrincipal actor = Principals.from(principal);
-        CharacterSheets.Change change = characterSheets.setExperience(actor, sessionId, tokenId, request);
-        publisher.publishSheet(change);
-        return change.sheetFor(actor);
+        return changed(principal, actor -> characterSheets.setExperience(actor, sessionId, tokenId, request));
     }
 
     /** Sets the temporary modifier of one of a token's character's stats; returns the sheet. */
     @PutMapping("/sessions/{sessionId}/tokens/{tokenId}/sheet/stat-modifier")
     public CharacterSheetDto setStatModifier(@PathVariable UUID sessionId, @PathVariable UUID tokenId,
                                              @RequestBody SetStatModifierRequest request, Principal principal) {
-        ParticipantPrincipal actor = Principals.from(principal);
-        CharacterSheets.Change change = characterSheets.setStatModifier(actor, sessionId, tokenId, request);
-        publisher.publishSheet(change);
-        return change.sheetFor(actor);
+        return changed(principal, actor -> characterSheets.setStatModifier(actor, sessionId, tokenId, request));
     }
 
     /** Puts a copy of the campaign's gear on a token's character's sheet, or turns its gear on or off. */
     @PutMapping("/sessions/{sessionId}/tokens/{tokenId}/sheet/gear")
     public CharacterSheetDto setGear(@PathVariable UUID sessionId, @PathVariable UUID tokenId,
                                      @RequestBody SheetGearRequest request, Principal principal) {
+        return changed(principal, actor -> characterSheets.setGear(actor, sessionId, tokenId, request));
+    }
+
+    /** Makes the caller's change of a sheet, sends it to those who may see the sheet, and returns it as they see it. */
+    private CharacterSheetDto changed(Principal principal,
+                                      Function<ParticipantPrincipal, CharacterSheets.Change> change) {
         ParticipantPrincipal actor = Principals.from(principal);
-        CharacterSheets.Change change = characterSheets.setGear(actor, sessionId, tokenId, request);
-        publisher.publishSheet(change);
-        return change.sheetFor(actor);
+        CharacterSheets.Change made = change.apply(actor);
+        publisher.publishSheet(made);
+        return made.sheetFor(actor);
     }
 
     /** GM: grants the experience held in the skills of every character in the campaign; returns how many had some. */

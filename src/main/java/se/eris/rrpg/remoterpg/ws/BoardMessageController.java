@@ -2,117 +2,103 @@ package se.eris.rrpg.remoterpg.ws;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.http.HttpStatus;
+import org.springframework.messaging.converter.MessageConversionException;
 import org.springframework.messaging.handler.annotation.DestinationVariable;
 import org.springframework.messaging.handler.annotation.Header;
-import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
 import org.springframework.messaging.handler.annotation.MessageExceptionHandler;
 import org.springframework.messaging.handler.annotation.MessageMapping;
 import org.springframework.messaging.handler.annotation.Payload;
-import org.springframework.messaging.simp.annotation.SendToUser;
-import org.springframework.messaging.converter.MessageConversionException;
 import org.springframework.messaging.handler.annotation.support.MethodArgumentNotValidException;
 import org.springframework.messaging.handler.annotation.support.MethodArgumentTypeMismatchException;
-import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
+import org.springframework.messaging.simp.annotation.SendToUser;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
-import se.eris.rrpg.remoterpg.dto.FloorCommand;
-import se.eris.rrpg.remoterpg.dto.RemoveFloorCommand;
-import se.eris.rrpg.remoterpg.dto.ReorderFloorsCommand;
-import se.eris.rrpg.remoterpg.dto.RestoreCommand;
-import se.eris.rrpg.remoterpg.dto.UndoIdCommand;
 import se.eris.rrpg.remoterpg.dto.AddNoteCommand;
+import se.eris.rrpg.remoterpg.dto.AddObjectCommand;
 import se.eris.rrpg.remoterpg.dto.AddStrokeCommand;
 import se.eris.rrpg.remoterpg.dto.AddTokenCommand;
-import se.eris.rrpg.remoterpg.dto.CopyTokensCommand;
 import se.eris.rrpg.remoterpg.dto.AddWallCommand;
 import se.eris.rrpg.remoterpg.dto.AddWallsCommand;
 import se.eris.rrpg.remoterpg.dto.AssignOwnerCommand;
+import se.eris.rrpg.remoterpg.dto.BackgroundColorCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
+import se.eris.rrpg.remoterpg.dto.CopyTokensCommand;
+import se.eris.rrpg.remoterpg.dto.DefaultVisionCommand;
+import se.eris.rrpg.remoterpg.dto.DuplicateObjectCommand;
 import se.eris.rrpg.remoterpg.dto.EraseAlongCommand;
 import se.eris.rrpg.remoterpg.dto.EraseStrokeCommand;
-import se.eris.rrpg.remoterpg.dto.MoveNoteCommand;
-import se.eris.rrpg.remoterpg.dto.RemoveNoteCommand;
-import se.eris.rrpg.remoterpg.dto.UpdateNoteCommand;
-import se.eris.rrpg.remoterpg.dto.AddObjectCommand;
-import se.eris.rrpg.remoterpg.dto.DuplicateObjectCommand;
-import se.eris.rrpg.remoterpg.dto.MoveObjectCommand;
-import se.eris.rrpg.remoterpg.dto.RemoveObjectCommand;
-import se.eris.rrpg.remoterpg.dto.ReorderObjectsCommand;
-import se.eris.rrpg.remoterpg.dto.UpdateObjectCommand;
-import se.eris.rrpg.remoterpg.dto.RollCommand;
-import se.eris.rrpg.remoterpg.service.DiceRolls;
-import se.eris.rrpg.remoterpg.service.DragSnapshots;
+import se.eris.rrpg.remoterpg.dto.EraseWallPartsCommand;
+import se.eris.rrpg.remoterpg.dto.EraseWallPieceCommand;
 import se.eris.rrpg.remoterpg.dto.ErrorMessage;
-import se.eris.rrpg.remoterpg.dto.GmView;
+import se.eris.rrpg.remoterpg.dto.FloorCommand;
 import se.eris.rrpg.remoterpg.dto.FogSettings;
-import se.eris.rrpg.remoterpg.dto.BackgroundColorCommand;
-import se.eris.rrpg.remoterpg.dto.DefaultVisionCommand;
-import se.eris.rrpg.remoterpg.dto.PlacementAreasCommand;
+import se.eris.rrpg.remoterpg.dto.GmView;
 import se.eris.rrpg.remoterpg.dto.GridColorCommand;
 import se.eris.rrpg.remoterpg.dto.GridCommand;
 import se.eris.rrpg.remoterpg.dto.GridOpacityCommand;
 import se.eris.rrpg.remoterpg.dto.ImageOffsetCommand;
 import se.eris.rrpg.remoterpg.dto.ImageScaleCommand;
+import se.eris.rrpg.remoterpg.dto.LightSettings;
+import se.eris.rrpg.remoterpg.dto.MoveNoteCommand;
+import se.eris.rrpg.remoterpg.dto.MoveObjectCommand;
 import se.eris.rrpg.remoterpg.dto.MoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.PingCommand;
+import se.eris.rrpg.remoterpg.dto.PlacementAreasCommand;
+import se.eris.rrpg.remoterpg.dto.RemoveFloorCommand;
+import se.eris.rrpg.remoterpg.dto.RemoveNoteCommand;
+import se.eris.rrpg.remoterpg.dto.RemoveObjectCommand;
 import se.eris.rrpg.remoterpg.dto.RemoveTokenCommand;
-import se.eris.rrpg.remoterpg.dto.EraseWallPartsCommand;
-import se.eris.rrpg.remoterpg.dto.EraseWallPieceCommand;
 import se.eris.rrpg.remoterpg.dto.RenameMapCommand;
+import se.eris.rrpg.remoterpg.dto.ReorderFloorsCommand;
 import se.eris.rrpg.remoterpg.dto.ReorderMapsCommand;
+import se.eris.rrpg.remoterpg.dto.ReorderObjectsCommand;
 import se.eris.rrpg.remoterpg.dto.ResizeMapCommand;
+import se.eris.rrpg.remoterpg.dto.RestoreCommand;
 import se.eris.rrpg.remoterpg.dto.RevealMapCommand;
-import se.eris.rrpg.remoterpg.dto.SettingsChange;
 import se.eris.rrpg.remoterpg.dto.RevealTokenCommand;
+import se.eris.rrpg.remoterpg.dto.RollCommand;
 import se.eris.rrpg.remoterpg.dto.SetActedCommand;
 import se.eris.rrpg.remoterpg.dto.SetRoleCommand;
-import se.eris.rrpg.remoterpg.dto.SetTokenStateCommand;
-import se.eris.rrpg.remoterpg.dto.StatesCommand;
-import se.eris.rrpg.remoterpg.dto.SetTurnCommand;
-import se.eris.rrpg.remoterpg.dto.LightSettings;
 import se.eris.rrpg.remoterpg.dto.SetTokenLightCommand;
+import se.eris.rrpg.remoterpg.dto.SetTokenStateCommand;
+import se.eris.rrpg.remoterpg.dto.SetTurnCommand;
 import se.eris.rrpg.remoterpg.dto.SetVisionCommand;
+import se.eris.rrpg.remoterpg.dto.SettingsChange;
+import se.eris.rrpg.remoterpg.dto.StatesCommand;
 import se.eris.rrpg.remoterpg.dto.TurnsCommand;
+import se.eris.rrpg.remoterpg.dto.UndoIdCommand;
+import se.eris.rrpg.remoterpg.dto.UpdateNoteCommand;
+import se.eris.rrpg.remoterpg.dto.UpdateObjectCommand;
 import se.eris.rrpg.remoterpg.dto.UpdateTokenCommand;
 import se.eris.rrpg.remoterpg.dto.WallIdCommand;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.security.Principals;
 import se.eris.rrpg.remoterpg.service.BoardSettings;
+import se.eris.rrpg.remoterpg.service.DiceRolls;
+import se.eris.rrpg.remoterpg.service.DragSnapshots;
 import se.eris.rrpg.remoterpg.service.DrawingCommands;
 import se.eris.rrpg.remoterpg.service.FloorCommands;
+import se.eris.rrpg.remoterpg.service.MapService;
 import se.eris.rrpg.remoterpg.service.NoteCommands;
 import se.eris.rrpg.remoterpg.service.ObjectCommands;
+import se.eris.rrpg.remoterpg.service.SessionService;
+import se.eris.rrpg.remoterpg.service.StoredPositions.Kind;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.TurnTracker;
 import se.eris.rrpg.remoterpg.service.UndoService;
 import se.eris.rrpg.remoterpg.service.WallCommands;
-import se.eris.rrpg.remoterpg.service.FogService;
-import se.eris.rrpg.remoterpg.service.MapService;
-import se.eris.rrpg.remoterpg.service.SessionService;
-import se.eris.rrpg.remoterpg.service.StoredPositions.Kind;
 
 import java.security.Principal;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentMap;
 
 /** STOMP commands from clients. Each command is validated by the board's services and then broadcast. */
 @Controller
 public class BoardMessageController {
 
     private static final Logger log = LoggerFactory.getLogger(BoardMessageController.class);
-
-    /** The game master is not pestered more than this often by players asking to follow their view. */
-    private static final long GM_VIEW_REQUEST_INTERVAL_MS = 1000;
-
-    /** A participant pings at most this often. */
-    static final long PING_INTERVAL_MS = 400;
-    /** A participant rolls at most this often, so a stuck key cannot flood the dice log. */
-    static final long ROLL_INTERVAL_MS = 250;
 
     private final TokenCommands tokenCommands;
     private final BoardSettings boardSettings;
@@ -124,7 +110,6 @@ public class BoardMessageController {
     private final DrawingCommands drawingCommands;
     private final UndoService undoService;
     private final MapService maps;
-    private final FogService fog;
     private final SessionService sessions;
     private final PresenceService presence;
     private final BoardEventPublisher publisher;
@@ -135,39 +120,21 @@ public class BoardMessageController {
     private final DragSnapshots dragSnapshots;
     /** The drags whose positions went out and whose final move has not come yet (see {@link AbandonedDrags}). */
     private final UnfinishedDrags unfinished;
+    /** Who waits to follow the game master's view (see {@link GmViewRequests}). */
+    private final GmViewRequests gmView;
+    /** How often a participant may ping and roll (see {@link CommandThrottles}). */
+    private final CommandThrottles throttles;
 
-    /** When the game master was last asked for their view, per session, so the ask stays at most once a second. */
-    private final MinInterval<UUID> gmViewRequests = new MinInterval<>(GM_VIEW_REQUEST_INTERVAL_MS,
-            System::currentTimeMillis);
-
-    /** Who is waiting to follow the GM's view, per session. The GM's next answer goes to exactly these players. */
-    private final ConcurrentMap<UUID, Set<UUID>> pendingGmViewRequests = new ConcurrentHashMap<>();
-
-    /** When each participant last pinged. */
-    private final MinInterval<UUID> pings = new MinInterval<>(PING_INTERVAL_MS, System::currentTimeMillis);
-    /** When each participant last rolled. */
-    private final MinInterval<UUID> rolls = new MinInterval<>(ROLL_INTERVAL_MS, System::currentTimeMillis);
-
-    /**
-     * Forgets the times of pings, rolls and requests for the GM's view older than a minute, and who waited for a view the
-     * GM never shared, so the maps do not keep an entry for every participant and campaign there has ever been. Only
-     * the last few hundred milliseconds matter.
-     */
-    @Scheduled(fixedRate = 60_000)
-    public void forgetOldTimes() {
-        pings.forgetOlderThan(60_000);
-        rolls.forgetOlderThan(60_000);
-        gmViewRequests.forgetOlderThan(60_000);
-        // Nobody has asked for the GM's view in a minute (every ask records or falls within a recorded time): a GM
-        // who never answered leaves no waiting list behind.
-        pendingGmViewRequests.keySet().removeIf(sessionId -> !gmViewRequests.seenWithin(sessionId, 60_000));
-    }
-
-    public BoardMessageController(TokenCommands tokenCommands, BoardSettings boardSettings, TurnTracker turnTracker, NoteCommands noteCommands, ObjectCommands objectCommands, FloorCommands floorCommands, WallCommands wallCommands, DrawingCommands drawingCommands, UndoService undoService,
-                                  MapService maps, FogService fog, SessionService sessions,
-                                  PresenceService presence, BoardEventPublisher publisher, DiceRolls dice,
-                                  ParticipantSockets sockets, DragRelays drags, DragSnapshots dragSnapshots,
-                                  UnfinishedDrags unfinished) {
+    public BoardMessageController(TokenCommands tokenCommands, BoardSettings boardSettings, TurnTracker turnTracker,
+                                  NoteCommands noteCommands, ObjectCommands objectCommands,
+                                  FloorCommands floorCommands, WallCommands wallCommands,
+                                  DrawingCommands drawingCommands, UndoService undoService, MapService maps,
+                                  SessionService sessions, PresenceService presence, BoardEventPublisher publisher,
+                                  DiceRolls dice, ParticipantSockets sockets, DragRelays drags,
+                                  DragSnapshots dragSnapshots, UnfinishedDrags unfinished, GmViewRequests gmView,
+                                  CommandThrottles throttles) {
+        this.gmView = gmView;
+        this.throttles = throttles;
         this.dragSnapshots = dragSnapshots;
         this.unfinished = unfinished;
         this.dice = dice;
@@ -183,7 +150,6 @@ public class BoardMessageController {
         this.drawingCommands = drawingCommands;
         this.undoService = undoService;
         this.maps = maps;
-        this.fog = fog;
         this.sessions = sessions;
         this.presence = presence;
         this.publisher = publisher;
@@ -658,15 +624,15 @@ public class BoardMessageController {
 
     /**
      * Anyone points at a spot on a map. Not stored; players only get pings on maps shown to them (see PlayerFilter).
-     * A participant's pings closer together than {@link #PING_INTERVAL_MS} are dropped, so holding Alt and clicking
-     * cannot flood the table.
+     * A participant's pings closer together than {@link CommandThrottles#PING_INTERVAL_MS} are dropped, so holding
+     * Alt and clicking cannot flood the table.
      */
     @MessageMapping("/session/{sessionId}/map/{mapId}/ping")
     public void ping(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload PingCommand cmd,
                      Principal principal) {
         ParticipantPrincipal actor = Principals.from(principal);
         BoardEvent event = drawingCommands.ping(actor, sessionId, mapId, cmd);
-        if (pings.allow(actor.participantId())) {
+        if (throttles.ping(actor.participantId())) {
             publisher.publish(sessionId, event);
         }
     }
@@ -675,57 +641,27 @@ public class BoardMessageController {
 
     /**
      * Anyone rolls dice; everybody sees the result, or for a hidden roll only the game master and the roller. Rolls
-     * closer together than {@link #ROLL_INTERVAL_MS} are refused.
+     * closer together than {@link CommandThrottles#ROLL_INTERVAL_MS} are refused.
      */
     @MessageMapping("/session/{sessionId}/roll")
     public void roll(@DestinationVariable UUID sessionId, @Payload RollCommand cmd, Principal principal) {
         ParticipantPrincipal actor = Principals.from(principal);
-        if (!rolls.allow(actor.participantId())) {
-            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Rolling too fast, wait a moment");
-        }
+        throttles.roll(actor.participantId());
         publisher.publishRoll(sessionId, BoardEvent.rolled(dice.roll(actor, sessionId, cmd)));
     }
 
     // ---- show GM view ----
 
-    /**
-     * A player asks where the game master is looking. The asker is remembered so the GM's answer reaches only them;
-     * the GM is nudged at most once a second per session, so a flurry of asks is a single prompt.
-     */
+    /** A player asks where the game master is looking (see {@link GmViewRequests#request}). */
     @MessageMapping("/session/{sessionId}/gm-view/request")
     public void requestGmView(@DestinationVariable UUID sessionId, Principal principal) {
-        ParticipantPrincipal actor = Principals.from(principal);
-        if (!actor.sessionId().equals(sessionId)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not a participant of this session");
-        }
-        // Remember the asker even when the GM is not nudged again, so they still get the next shared view.
-        pendingGmViewRequests.computeIfAbsent(sessionId, _ -> ConcurrentHashMap.newKeySet()).add(actor.participantId());
-        if (gmViewRequests.allow(sessionId)) {
-            publisher.toGm(sessionId, BoardEvent.gmViewRequest());
-        }
+        gmView.request(Principals.from(principal), sessionId);
     }
 
-    /**
-     * The game master shares their view. It is delivered privately to each player who is asked to follow (and only when
-     * that map is revealed), so other players stay where they are.
-     */
+    /** The game master shares their view with those who asked (see {@link GmViewRequests#share}). */
     @MessageMapping("/session/{sessionId}/gm-view/publish")
     public void publishGmView(@DestinationVariable UUID sessionId, @Payload GmView cmd, Principal principal) {
-        ParticipantPrincipal actor = Principals.from(principal);
-        if (!actor.isGm() || !actor.sessionId().equals(sessionId)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the game master can share their view");
-        }
-        if (cmd.mapId() == null || !fog.isRevealedIn(sessionId, cmd.mapId())) {
-            // the GM is on a hidden map (or names one not of the campaign); leave the asker pending until the GM is on
-            // one they may see
-            return;
-        }
-        Set<UUID> waiting = pendingGmViewRequests.remove(sessionId);
-        if (waiting == null) {
-            return;
-        }
-        BoardEvent event = BoardEvent.gmView(cmd);
-        waiting.forEach(requester -> publisher.gmViewTo(requester, event));
+        gmView.share(Principals.from(principal), sessionId, cmd);
     }
 
     // Errors go only to the tab (WebSocket session) that sent the command, not to every tab of the participant.

@@ -27,7 +27,6 @@ import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 import se.eris.rrpg.remoterpg.domain.SignInProvider;
-import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.security.CampaignLoginFilter;
 import se.eris.rrpg.remoterpg.security.CsrfCookieFilter;
 import se.eris.rrpg.remoterpg.security.SessionLogin;
@@ -63,8 +62,7 @@ class SecurityConfig {
 
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, RrpgAuthProperties auth, SessionLogin logins,
-                                            ParticipantRepository participants, UserAccess userAccess,
-                                            SignInLinking linking, Users users,
+                                            UserAccess userAccess, SignInLinking linking, Users users,
                                             ObjectProvider<ClientRegistrationRepository> clientRegistrations) {
         boolean gateHosting = auth.requireGoogleLogin();
         boolean googleAvailable = clientRegistrations.getIfAvailable() != null;
@@ -99,7 +97,7 @@ class SecurityConfig {
                         .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))
                 .addFilterAfter(new CsrfCookieFilter(), BasicAuthenticationFilter.class)
                 // Each request is the campaign login its tab names; see SessionLogin.
-                .addFilterAfter(new CampaignLoginFilter(logins, participants, userAccess), BasicAuthenticationFilter.class)
+                .addFilterAfter(new CampaignLoginFilter(logins, userAccess), BasicAuthenticationFilter.class)
                 .exceptionHandling(ex -> ex.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
                 // POST /api/logout (SessionController) logs out only the tab's campaign.
                 .logout(AbstractHttpConfigurer::disable)
@@ -129,8 +127,7 @@ class SecurityConfig {
         OidcUserService delegate = new OidcUserService();
         return request -> {
             OidcUser user = delegate.loadUser(request);
-            refuseBlocked(users.signedIn(Users.Account.google(user.getSubject(), user.getEmail(),
-                    Boolean.TRUE.equals(user.getEmailVerified()), user.getFullName()), signedInUser(linking)));
+            refuseBlocked(users.signedIn(UserAccess.accountOf(SignInProvider.GOOGLE, user), signedInUser(linking)));
             return user;
         };
     }
@@ -143,13 +140,7 @@ class SecurityConfig {
         DefaultOAuth2UserService delegate = new DefaultOAuth2UserService();
         return request -> {
             OAuth2User user = delegate.loadUser(request);
-            Object email = user.getAttribute("email");
-            Object globalName = user.getAttribute("global_name");
-            Object username = user.getAttribute("username");
-            refuseBlocked(users.signedIn(new Users.Account(SignInProvider.DISCORD, user.getName(),
-                    email == null ? null : email.toString(), Boolean.TRUE.equals(user.getAttribute("verified")),
-                    globalName != null ? globalName.toString() : username == null ? null : username.toString()),
-                    signedInUser(linking)));
+            refuseBlocked(users.signedIn(UserAccess.accountOf(SignInProvider.DISCORD, user), signedInUser(linking)));
             return user;
         };
     }

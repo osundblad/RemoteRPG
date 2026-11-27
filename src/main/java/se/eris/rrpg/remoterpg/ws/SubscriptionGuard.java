@@ -69,27 +69,21 @@ public class SubscriptionGuard implements ChannelInterceptor {
         if (destination.startsWith(USER_QUEUE_PREFIX)) {
             return message;
         }
-        if (destination.startsWith(SESSION_TOPIC_PREFIX)) {
-            ParticipantPrincipal principal = Principals.from(accessor.getUser());
-            String rest = destination.substring(SESSION_TOPIC_PREFIX.length());
-            String sessionPart = rest.contains("/") ? rest.substring(0, rest.indexOf('/')) : rest;
-            try {
-                UUID sessionId = UUID.fromString(sessionPart);
-                if (sessionId.equals(principal.sessionId())) {
-                    // The GM topic carries hidden things (walls, NPCs in the dark); only the GM may listen to it.
-                    if (destination.equals(BoardEventPublisher.gmTopic(sessionId)) && principal.isGm()) {
-                        return message;
-                    }
-                    // The GM may listen to the players' topic too, to see the board as the players do.
-                    if (destination.equals(BoardEventPublisher.playersTopic(sessionId))) {
-                        return message;
-                    }
-                }
-            } catch (IllegalArgumentException ignored) {
-                // fall through to rejection
-            }
+        if (destination.startsWith(SESSION_TOPIC_PREFIX)
+                && mayListen(Principals.from(accessor.getUser()), destination)) {
+            return message;
         }
         throw new MessagingException("Subscription not allowed: " + destination);
+    }
+
+    /**
+     * Whether the login may listen to the topic: its own campaign's players' topic (the GM too, to see the board as
+     * the players do), or its GM topic for a game master only, as that carries hidden things (walls, NPCs in the dark).
+     */
+    private static boolean mayListen(ParticipantPrincipal login, String topic) {
+        UUID campaign = login.sessionId();
+        return topic.equals(BoardEventPublisher.playersTopic(campaign))
+                || login.isGm() && topic.equals(BoardEventPublisher.gmTopic(campaign));
     }
 
     /** Whether the connection's campaign login is in the campaign; false without one. */

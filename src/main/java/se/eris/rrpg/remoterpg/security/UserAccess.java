@@ -7,11 +7,14 @@ import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
+import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.stereotype.Component;
 import se.eris.rrpg.remoterpg.config.RrpgAuthProperties;
 import se.eris.rrpg.remoterpg.domain.AppUser;
+import se.eris.rrpg.remoterpg.domain.Participant;
 import se.eris.rrpg.remoterpg.domain.SignInProvider;
+import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.service.Users;
 
 import java.util.ArrayList;
@@ -27,46 +30,52 @@ import java.util.UUID;
 public class UserAccess {
 
     private final Users users;
+    private final ParticipantRepository participants;
 
-    public UserAccess(Users users) {
+    public UserAccess(Users users, ParticipantRepository participants) {
         this.users = users;
+        this.participants = participants;
+    }
+
+    /** The account of a sign-in kept with a request (see {@link #accountOf(SignInProvider, OAuth2User)}). */
+    public static Optional<Users.Account> accountOf(Authentication authentication) {
+        if (!(authentication instanceof OAuth2AuthenticationToken token) || token.getPrincipal().getName() == null) {
+            return Optional.empty();
+        }
+        return SignInProvider.ofRegistration(token.getAuthorizedClientRegistrationId())
+                .map(provider -> accountOf(provider, token.getPrincipal()));
     }
 
     /**
      * The account of a sign-in, from what its provider gave: Google ({@code sub}, {@code email},
      * {@code email_verified}, {@code name}), Discord ({@code id}, {@code email}, {@code verified},
-     * {@code global_name} or {@code username}) or Telegram ({@code id}, names, no email). Empty for anything else.
+     * {@code global_name} or {@code username}) or Telegram ({@code id}, names, no email). Used both when the user
+     * signs in and for every request after. An email counts as verified when the provider says true, as a boolean or
+     * as the text "true".
      */
-    public static Optional<Users.Account> accountOf(Authentication authentication) {
-        if (!(authentication instanceof OAuth2AuthenticationToken token)) {
-            return Optional.empty();
-        }
-        Optional<SignInProvider> provider = SignInProvider.ofRegistration(token.getAuthorizedClientRegistrationId());
-        String subject = token.getPrincipal().getName();
-        if (provider.isEmpty() || subject == null) {
-            return Optional.empty();
-        }
-        return Optional.of(switch (provider.get()) {
-            case GOOGLE -> new Users.Account(SignInProvider.GOOGLE, text(token, "sub", subject), text(token, "email"),
-                    yes(token, "email_verified"), text(token, "name"));
-            case DISCORD -> new Users.Account(SignInProvider.DISCORD, subject, text(token, "email"),
-                    yes(token, "verified"), text(token, "global_name", text(token, "username")));
+    public static Users.Account accountOf(SignInProvider provider, OAuth2User user) {
+        String subject = user.getName();
+        return switch (provider) {
+            case GOOGLE -> Users.Account.google(text(user, "sub", subject), text(user, "email"),
+                    yes(user, "email_verified"), text(user, "name"));
+            case DISCORD -> new Users.Account(SignInProvider.DISCORD, subject, text(user, "email"),
+                    yes(user, "verified"), text(user, "global_name", text(user, "username")));
             case TELEGRAM -> new Users.Account(SignInProvider.TELEGRAM, subject, null, false,
-                    TelegramLogin.displayName(token.getPrincipal().getAttributes()));
-        });
+                    TelegramLogin.displayName(user.getAttributes()));
+        };
     }
 
-    private static String text(OAuth2AuthenticationToken token, String attribute) {
-        return text(token, attribute, null);
+    private static String text(OAuth2User user, String attribute) {
+        return text(user, attribute, null);
     }
 
-    private static String text(OAuth2AuthenticationToken token, String attribute, String otherwise) {
-        Object value = token.getPrincipal().getAttribute(attribute);
+    private static String text(OAuth2User user, String attribute, String otherwise) {
+        Object value = user.getAttribute(attribute);
         return value == null ? otherwise : value.toString();
     }
 
-    private static boolean yes(OAuth2AuthenticationToken token, String attribute) {
-        Object value = token.getPrincipal().getAttribute(attribute);
+    private static boolean yes(OAuth2User user, String attribute) {
+        Object value = user.getAttribute(attribute);
         return Boolean.TRUE.equals(value) || "true".equals(String.valueOf(value));
     }
 
@@ -97,9 +106,13 @@ public class UserAccess {
         return currentUser(request).map(AppUser::getId);
     }
 
-    /** Whether the user is blocked now: their campaign logins stop working. */
-    public boolean isBlocked(UUID userId) {
-        return users.isBlocked(userId);
+    /**
+     * The participant as they are now, when their campaign login still works: they still exist (were not removed, nor
+     * their campaign deleted), and are no user who has been blocked. Empty otherwise.
+     */
+    public Optional<Participant> activeParticipant(UUID participantId) {
+        return participants.findById(participantId)
+                .filter(participant -> participant.getUserId() == null || !users.isBlocked(participant.getUserId()));
     }
 
     /** The sign-in's role now; empty when it is no sign-in of a user. */

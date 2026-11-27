@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.web;
 
 import org.junit.jupiter.api.Test;
 import se.eris.rrpg.remoterpg.config.RrpgAuthProperties;
+import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.security.SessionLogin;
 import se.eris.rrpg.remoterpg.security.SignInLinking;
 import se.eris.rrpg.remoterpg.security.TelegramLogin;
@@ -20,7 +21,7 @@ class AuthControllerTests {
 
     private static AuthController controller(boolean gate, String discordClientId, String telegramToken) {
         Users users = mock(Users.class);
-        UserAccess access = new UserAccess(users);
+        UserAccess access = new UserAccess(users, mock(ParticipantRepository.class));
         return new AuthController(new RrpgAuthProperties(gate, List.of()), access, users,
                 new TelegramLogin(telegramToken), new SignInLinking(access), new SessionLogin(),
                 new ParticipantSockets(mock(ConnectionCheck.class)), discordClientId);

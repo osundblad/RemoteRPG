@@ -1,11 +1,7 @@
 package se.eris.rrpg.remoterpg.web;
 
-import se.eris.rrpg.remoterpg.service.ObjectImportService;
-
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
-import org.springframework.http.ContentDisposition;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -26,16 +22,16 @@ import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.security.Principals;
 import se.eris.rrpg.remoterpg.service.MapFileService;
 import se.eris.rrpg.remoterpg.service.MapService;
+import se.eris.rrpg.remoterpg.service.ObjectImportService;
 import se.eris.rrpg.remoterpg.service.VttExportService;
 import se.eris.rrpg.remoterpg.service.VttImportService;
 import se.eris.rrpg.remoterpg.ws.BoardEventPublisher;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.security.Principal;
 import java.util.List;
 import java.util.Map;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
-import java.io.IOException;
 import java.util.UUID;
 
 /**
@@ -138,12 +134,7 @@ public class MapFileController {
                           @RequestParam(value = "pcs", defaultValue = "false") boolean pcs, Principal principal,
                           HttpServletResponse response) throws IOException {
         ParticipantPrincipal actor = Principals.from(principal);
-        String name = mapFiles.exportName(actor, sessionId, mapId);
-        response.setContentType("application/zip");
-        response.setHeader(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
-                .filename(MapFileService.fileName(name), StandardCharsets.UTF_8)
-                .build()
-                .toString());
+        ZipDownloads.attach(response, MapFileService.fileName(mapFiles.exportName(actor, sessionId, mapId)));
         mapFiles.export(actor, sessionId, mapId, npcs, pcs, response.getOutputStream());
     }
 

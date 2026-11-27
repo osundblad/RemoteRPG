@@ -37,13 +37,7 @@ public class CampaignOrder {
 
     /** Waits for the campaign's turn: until no other change to it is being handled. */
     public void lock(UUID sessionId) {
-        // Counted in before waiting, in the map's own atomic step, so the turn is not forgotten while this thread waits
-        Turn turn = turns.compute(sessionId, (_, existing) -> {
-            Turn taken = existing == null ? new Turn() : existing;
-            taken.users++;
-            return taken;
-        });
-        turn.lock.lock();
+        counted(sessionId).lock.lock();
     }
 
     /**
@@ -51,16 +45,23 @@ public class CampaignOrder {
      * may as well be left for later, such as forgetting an idle campaign.
      */
     public boolean tryLock(UUID sessionId) {
-        Turn turn = turns.compute(sessionId, (_, existing) -> {
-            Turn taken = existing == null ? new Turn() : existing;
-            taken.users++;
-            return taken;
-        });
-        if (turn.lock.tryLock()) {
+        if (counted(sessionId).lock.tryLock()) {
             return true;
         }
         turns.computeIfPresent(sessionId, (_, kept) -> --kept.users == 0 ? null : kept);
         return false;
+    }
+
+    /**
+     * The campaign's turn, with this taking of it counted in before it is waited for, in the map's own atomic step, so
+     * the turn is not forgotten while this thread waits.
+     */
+    private Turn counted(UUID sessionId) {
+        return turns.compute(sessionId, (_, existing) -> {
+            Turn taken = existing == null ? new Turn() : existing;
+            taken.users++;
+            return taken;
+        });
     }
 
     /** Ends this thread's turn with the campaign, when it has one. */

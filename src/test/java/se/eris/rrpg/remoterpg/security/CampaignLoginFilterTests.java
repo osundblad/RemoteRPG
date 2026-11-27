@@ -32,7 +32,8 @@ class CampaignLoginFilterTests {
     private final SessionLogin logins = mock(SessionLogin.class);
     private final ParticipantRepository participants = mock(ParticipantRepository.class);
     private final Users users = mock(Users.class);
-    private final CampaignLoginFilter filter = new CampaignLoginFilter(logins, participants, new UserAccess(users));
+    private final CampaignLoginFilter filter = new CampaignLoginFilter(logins,
+            new UserAccess(users, participants));
 
     @AfterEach
     void clear() {

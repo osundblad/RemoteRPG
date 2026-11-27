@@ -6,6 +6,7 @@ import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.security.UserAccess;
+import se.eris.rrpg.remoterpg.service.Users;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -24,13 +25,14 @@ class ConnectionCheckTests {
 
     private static final Instant NOW = Instant.parse("2026-11-20T10:00:00Z");
     private final ParticipantRepository participants = mock(ParticipantRepository.class);
-    private final UserAccess users = mock(UserAccess.class);
+    private final Users users = mock(Users.class);
+    private final UserAccess access = new UserAccess(users, participants);
     private final UUID sessionId = UUID.randomUUID();
     private final Participant participant = new Participant(sessionId, "Pat", Role.GM);
     private final ParticipantPrincipal asGm = new ParticipantPrincipal(participant.getId(), sessionId, Role.GM);
 
     private ConnectionCheck at(Instant now) {
-        return new ConnectionCheck(participants, users, Clock.fixed(now, ZoneOffset.UTC));
+        return new ConnectionCheck(access, Clock.fixed(now, ZoneOffset.UTC));
     }
 
     @Test
@@ -115,7 +117,7 @@ class ConnectionCheckTests {
         Participant other = new Participant(sessionId, "Sam", Role.PLAYER);
         when(participants.findById(other.getId())).thenReturn(Optional.of(other));
         MovingClock clock = new MovingClock();
-        ConnectionCheck check = new ConnectionCheck(participants, users, clock);
+        ConnectionCheck check = new ConnectionCheck(access, clock);
         check.forCommand(asGm);
         clock.now = NOW.plus(ConnectionCheck.KEEP).plusSeconds(1);
         check.forCommand(new ParticipantPrincipal(other.getId(), sessionId, Role.PLAYER));
@@ -133,7 +135,7 @@ class ConnectionCheckTests {
     void theSweepNeverForgetsAFindingStillInUse() {
         when(participants.findById(participant.getId())).thenReturn(Optional.of(participant));
         MovingClock clock = new MovingClock();
-        ConnectionCheck check = new ConnectionCheck(participants, users, clock);
+        ConnectionCheck check = new ConnectionCheck(access, clock);
         check.forCommand(asGm);
         clock.now = NOW.plus(ConnectionCheck.KEEP);
 

@@ -3,9 +3,6 @@ package se.eris.rrpg.remoterpg.web;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
-import org.springframework.http.ContentDisposition;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -19,8 +16,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
-import org.springframework.web.server.ResponseStatusException;
-import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.dto.AdminSessionDto;
@@ -29,6 +24,7 @@ import se.eris.rrpg.remoterpg.dto.ImageImportResult;
 import se.eris.rrpg.remoterpg.dto.RenameImageRequest;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.SetOwnerRequest;
+import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.security.Principals;
 import se.eris.rrpg.remoterpg.security.SessionLogin;
@@ -36,14 +32,13 @@ import se.eris.rrpg.remoterpg.security.UserAccess;
 import se.eris.rrpg.remoterpg.service.ArchiveService;
 import se.eris.rrpg.remoterpg.service.ImageService;
 import se.eris.rrpg.remoterpg.service.SessionService;
+import se.eris.rrpg.remoterpg.service.Thumbnails;
 import se.eris.rrpg.remoterpg.service.Users;
 import se.eris.rrpg.remoterpg.ws.BoardEventPublisher;
 import se.eris.rrpg.remoterpg.ws.ParticipantSockets;
-import se.eris.rrpg.remoterpg.service.Thumbnails;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.security.Principal;
 import java.util.List;
 import java.util.Optional;
@@ -86,17 +81,12 @@ public class AdminSessionController {
     /** The campaigns the caller manages, each saying whether they may switch to it and download it. */
     @GetMapping
     public List<AdminSessionDto> list(Principal principal, HttpServletRequest request) {
-        List<AdminSessionDto> all = sessions.listAll();
         Optional<ParticipantPrincipal> login = login(principal);
         Optional<UUID> user = users.currentUserId(request);
-        if (!authorization.serverAdmin(principal)) {
-            // A game master sees their own campaign; a player manages nothing.
-            ParticipantPrincipal actor = Principals.from(principal);
-            all = actor.isGm()
-                    ? all.stream().filter(session -> session.id().equals(actor.sessionId())).toList()
-                    : List.of();
-        }
-        return all.stream()
+        // A game master sees their own campaign; a player manages nothing. Only an admin gets here without a login.
+        ParticipantPrincipal actor = authorization.serverAdmin(principal) ? null : Principals.from(principal);
+        return sessions.listAll().stream()
+                .filter(session -> authorization.administers(principal, actor, session.id()))
                 .map(session -> session.withCanOpen(canOpen(principal, login, user, session.id())))
                 .toList();
     }
@@ -104,11 +94,7 @@ public class AdminSessionController {
     @DeleteMapping("/{sessionId}")
     public void delete(@PathVariable UUID sessionId, Principal principal) {
         // Only the owner deletes a campaign, or an admin (see AccessControl.md).
-        if (!authorization.serverAdmin(principal)
-                && !login(principal).map(actor -> sessions.ownsOrRuns(actor, sessionId)).orElse(false)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                    "Only the campaign's owner or an admin can delete it");
-        }
+        authorization.requireMayDelete(principal, actor -> sessions.ownsOrRuns(actor, sessionId));
         // Everybody in it is cut off at once; their apps say the campaign is gone
         sessions.deleteCampaign(sessionId).forEach(sockets::close);
     }
@@ -160,12 +146,7 @@ public class AdminSessionController {
     public void export(@PathVariable UUID sessionId, Principal principal, HttpServletRequest request,
                        HttpServletResponse response) throws IOException {
         requireCanOpen(principal, request, sessionId);
-        String name = archives.exportName(sessionId);
-        response.setContentType("application/zip");
-        response.setHeader(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
-                .filename(ArchiveService.fileName(name), StandardCharsets.UTF_8)
-                .build()
-                .toString());
+        ZipDownloads.attach(response, ArchiveService.fileName(archives.exportName(sessionId)));
         archives.export(sessionId, response.getOutputStream());
     }
 
@@ -232,10 +213,8 @@ public class AdminSessionController {
     }
 
     private void requireCanOpen(Principal principal, HttpServletRequest request, UUID sessionId) {
-        if (!canOpen(principal, login(principal), users.currentUserId(request), sessionId)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                    "Only the campaign's owner or a superadmin can switch to it or download it");
-        }
+        authorization.requireCanOpen(principal, login(principal), users.currentUserId(request),
+                sessions.ownerOf(sessionId), sessionId);
     }
 
     /** The caller's campaign login; empty for an admin who came here signed in but in no campaign. */

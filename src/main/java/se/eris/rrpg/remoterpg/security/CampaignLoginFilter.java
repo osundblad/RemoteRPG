@@ -14,7 +14,6 @@ import org.springframework.security.core.context.SecurityContextHolderStrategy;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
 import org.springframework.web.filter.OncePerRequestFilter;
 import se.eris.rrpg.remoterpg.domain.Role;
-import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.service.Users;
 
 import java.io.IOException;
@@ -33,13 +32,11 @@ import java.util.Optional;
 public class CampaignLoginFilter extends OncePerRequestFilter {
 
     private final SessionLogin logins;
-    private final ParticipantRepository participants;
     private final UserAccess users;
     private final SecurityContextHolderStrategy strategy = SecurityContextHolder.getContextHolderStrategy();
 
-    public CampaignLoginFilter(SessionLogin logins, ParticipantRepository participants, UserAccess users) {
+    public CampaignLoginFilter(SessionLogin logins, UserAccess users) {
         this.logins = logins;
-        this.participants = participants;
         this.users = users;
     }
 
@@ -75,8 +72,7 @@ public class CampaignLoginFilter extends OncePerRequestFilter {
      * or is a user who has been blocked.
      */
     private Optional<ParticipantPrincipal> current(ParticipantPrincipal stored) {
-        return participants.findById(stored.participantId())
-                .filter(participant -> participant.getUserId() == null || !users.isBlocked(participant.getUserId()))
+        return users.activeParticipant(stored.participantId())
                 .map(participant -> new ParticipantPrincipal(participant.getId(), participant.getSessionId(),
                         stored.asPlayer() ? Role.PLAYER : participant.getRole(),
                         stored.asPlayer() && participant.getRole() == Role.GM));

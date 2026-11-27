@@ -10,6 +10,7 @@ import se.eris.rrpg.remoterpg.service.Users;
 import java.security.Principal;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Predicate;
 
 /**
  * Who may do what (see AccessControl.md), in one place: the server's roles (admins, superadmins, approved users who
@@ -117,6 +118,21 @@ public class Authorization {
         requireGm(actor);
     }
 
+    /**
+     * Requires a game master of the campaign, refusing anyone else (a player, or a login of another campaign) with
+     * {@code refusal}.
+     */
+    public static void requireGm(ParticipantPrincipal actor, UUID sessionId, String refusal) {
+        if (!isGmOf(actor, sessionId)) {
+            throw forbidden(refusal);
+        }
+    }
+
+    /** Whether the login ({@code actor}, null for none) is a game master of the campaign. */
+    public static boolean isGmOf(ParticipantPrincipal actor, UUID sessionId) {
+        return actor != null && actor.isGm() && actor.sessionId().equals(sessionId);
+    }
+
     /** Requires a game master, without limiting the operation to that game master's current session. */
     public static void requireGm(ParticipantPrincipal actor) {
         if (!actor.isGm()) {
@@ -140,8 +156,27 @@ public class Authorization {
      * or null when they have none (an admin signed in, in no campaign).
      */
     public void requireAdminOf(Principal principal, ParticipantPrincipal actor, UUID sessionId) {
-        if (!serverAdmin(principal) && !(actor != null && actor.isGm() && actor.sessionId().equals(sessionId))) {
+        if (!administers(principal, actor, sessionId)) {
             throw forbidden("Only an admin may manage other campaigns");
+        }
+    }
+
+    /**
+     * Whether the caller manages the campaign on the admin page: a server administrator every campaign, a game master
+     * their own; {@code actor} is the caller's campaign login, or null when they have none.
+     */
+    public boolean administers(Principal principal, ParticipantPrincipal actor, UUID sessionId) {
+        return serverAdmin(principal) || isGmOf(actor, sessionId);
+    }
+
+    /**
+     * Requires a server administrator, or the campaign's owner acting as one of its game masters (in a campaign nobody
+     * owns, any of its GMs), to delete the campaign. {@code ownsOrRuns} tells whether a campaign login is that owner
+     * or GM; it is asked only for a caller who is no administrator and has a campaign login.
+     */
+    public void requireMayDelete(Principal principal, Predicate<ParticipantPrincipal> ownsOrRuns) {
+        if (!serverAdmin(principal) && !Principals.find(principal).map(ownsOrRuns::test).orElse(false)) {
+            throw forbidden("Only the campaign's owner or an admin can delete it");
         }
     }
 
@@ -157,9 +192,17 @@ public class Authorization {
             return true;
         }
         if (ownerUserId == null) {
-            return login.map(actor -> actor.isGm() && actor.sessionId().equals(sessionId)).orElse(false);
+            return login.map(actor -> isGmOf(actor, sessionId)).orElse(false);
         }
         return user.map(ownerUserId::equals).orElse(false);
+    }
+
+    /** Requires someone who may switch to the campaign or download it (see {@link #canOpen}). */
+    public void requireCanOpen(Principal principal, Optional<ParticipantPrincipal> login, Optional<UUID> user,
+                               UUID ownerUserId, UUID sessionId) {
+        if (!canOpen(principal, login, user, ownerUserId, sessionId)) {
+            throw forbidden("Only the campaign's owner or a superadmin can switch to it or download it");
+        }
     }
 
     private static boolean has(Principal principal, String role) {

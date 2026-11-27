@@ -9,6 +9,7 @@ import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
+import se.eris.rrpg.remoterpg.store.CampaignOrder;
 
 import java.io.BufferedReader;
 import java.io.ByteArrayInputStream;
@@ -19,7 +20,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
-import se.eris.rrpg.remoterpg.store.CampaignOrder;
 
 /**
  * Handles each change to a campaign made over HTTP (a sheet, the campaign's stats, its members...) in the campaign's
@@ -46,10 +46,7 @@ public class CampaignOrderFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        String type = request.getContentType();
-        String lowerType = type == null ? "" : type.toLowerCase(Locale.ROOT);
-        boolean upload = lowerType.startsWith("multipart/");
-        UUID campaign = READING.contains(request.getMethod()) || upload ? null
+        UUID campaign = READING.contains(request.getMethod()) || Multipart.is(request) ? null
                 : CampaignOrder.campaignOf(request.getRequestURI());
         if (campaign == null) {
             chain.doFilter(request, response);
@@ -57,7 +54,7 @@ public class CampaignOrderFilter extends OncePerRequestFilter {
         }
         HttpServletRequest whole;
         try {
-            whole = readWhole(request, lowerType);
+            whole = readWhole(request);
         } catch (RequestBodyLimit.TooLarge tooLarge) {
             tooLarge.send(response);
             return;
@@ -75,8 +72,9 @@ public class CampaignOrderFilter extends OncePerRequestFilter {
      * stream, so they are asked for (which reads them) and the request goes on as it is; any other body is kept in
      * memory and handed out again.
      */
-    private static HttpServletRequest readWhole(HttpServletRequest request, String lowerType) throws IOException {
-        if (lowerType.startsWith("application/x-www-form-urlencoded")) {
+    private static HttpServletRequest readWhole(HttpServletRequest request) throws IOException {
+        String type = request.getContentType();
+        if (type != null && type.toLowerCase(Locale.ROOT).startsWith("application/x-www-form-urlencoded")) {
             request.getParameterMap();
             return request;
         }

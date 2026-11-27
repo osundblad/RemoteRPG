@@ -185,4 +185,60 @@ class AuthorizationTests {
         assertThatThrownBy(() -> Authorization.requireGm(gm, UUID.randomUUID()))
                 .isInstanceOf(ResponseStatusException.class);
     }
+
+    @Test
+    void aGameMasterOfTheCampaign_isNeitherAPlayerNorAnotherCampaignsGm_norNobody() {
+        ParticipantPrincipal player = new ParticipantPrincipal(UUID.randomUUID(), ownCampaign, Role.PLAYER);
+
+        assertThat(Authorization.isGmOf(gm, ownCampaign)).isTrue();
+        assertThat(Authorization.isGmOf(gm, UUID.randomUUID())).isFalse();
+        assertThat(Authorization.isGmOf(player, ownCampaign)).isFalse();
+        assertThat(Authorization.isGmOf(null, ownCampaign)).isFalse();
+        assertThatCode(() -> Authorization.requireGm(gm, ownCampaign, "No")).doesNotThrowAnyException();
+        assertThatThrownBy(() -> Authorization.requireGm(player, ownCampaign, "Only the GM shares"))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Only the GM shares");
+        assertThatThrownBy(() -> Authorization.requireGm(gm, UUID.randomUUID(), "Only the GM shares"))
+                .as("refused with the same reason, not as a stranger").hasMessageContaining("Only the GM shares");
+    }
+
+    /** The campaigns listed on the admin page. */
+    @Test
+    void anAdminAdministersEveryCampaign_aGmTheirOwn_aPlayerNone() {
+        Authorization access = new Authorization(new RrpgAuthProperties(true, List.of()));
+        ParticipantPrincipal player = new ParticipantPrincipal(UUID.randomUUID(), ownCampaign, Role.PLAYER);
+        Principal admin = signedIn(null, RrpgAuthProperties.ADMIN_ROLE);
+
+        assertThat(access.administers(admin, null, UUID.randomUUID())).isTrue();
+        assertThat(access.administers(signedIn(gm, "GM"), gm, ownCampaign)).isTrue();
+        assertThat(access.administers(signedIn(gm, "GM"), gm, UUID.randomUUID())).isFalse();
+        assertThat(access.administers(signedIn(player, "PLAYER"), player, ownCampaign)).isFalse();
+    }
+
+    @Test
+    void aCampaignIsDeletedByAnAdmin_orByWhoOwnsOrRunsIt() {
+        Authorization access = new Authorization(new RrpgAuthProperties(true, List.of()));
+
+        assertThatCode(() -> access.requireMayDelete(signedIn(gm, RrpgAuthProperties.ADMIN_ROLE), _ -> {
+            throw new AssertionError("not asked for an admin");
+        })).doesNotThrowAnyException();
+        assertThatCode(() -> access.requireMayDelete(signedIn(gm, "GM"), gm::equals)).doesNotThrowAnyException();
+        assertThatThrownBy(() -> access.requireMayDelete(signedIn(gm, "GM"), _ -> false))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("Only the campaign's owner or an admin can delete it");
+        assertThatThrownBy(() -> access.requireMayDelete(signedIn(null, "GM"), _ -> true))
+                .as("no campaign login").isInstanceOf(ResponseStatusException.class);
+    }
+
+    @Test
+    void openingACampaignIsRefusedToWhoMayNotOpenIt() {
+        Authorization access = new Authorization(new RrpgAuthProperties(true, List.of()));
+        UUID owner = UUID.randomUUID();
+        Principal someone = signedIn(gm, "GM", RrpgAuthProperties.HOST_ROLE);
+
+        assertThatCode(() -> access.requireCanOpen(someone, Optional.of(gm), Optional.of(owner), owner, ownCampaign))
+                .doesNotThrowAnyException();
+        assertThatThrownBy(() -> access.requireCanOpen(someone, Optional.of(gm), Optional.empty(), owner, ownCampaign))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("Only the campaign's owner or a superadmin can switch to it or download it");
+    }
 }

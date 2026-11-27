@@ -3,8 +3,6 @@ package se.eris.rrpg.remoterpg.web;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
-import org.springframework.http.ContentDisposition;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -43,7 +41,6 @@ import se.eris.rrpg.remoterpg.service.Zips;
 import se.eris.rrpg.remoterpg.ws.BoardEventPublisher;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.security.Principal;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -259,11 +256,7 @@ public class GeneratorController {
         ParticipantPrincipal actor = Principals.from(principal);
         String owner = owners.of(request);
         String name = generator.projectName(actor, owner, projectId);
-        response.setContentType("application/zip");
-        response.setHeader(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
-                .filename(Zips.fileName(name, "tables", ".tables.zip"), StandardCharsets.UTF_8)
-                .build()
-                .toString());
+        ZipDownloads.attach(response, Zips.fileName(name, "tables", ".tables.zip"));
         generator.download(actor, owner, projectId, response.getOutputStream());
     }
 
