@@ -13,6 +13,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.util.unit.DataSize;
 import se.eris.rrpg.remoterpg.web.CampaignOrderFilter;
+import se.eris.rrpg.remoterpg.web.UploadTurnInterceptor;
 import se.eris.rrpg.remoterpg.web.RequestBodyLimit;
 
 import java.io.ByteArrayInputStream;
@@ -167,6 +168,32 @@ class CampaignOrderTests {
             }
         } finally {
             order.unlock(campaign);
+        }
+    }
+
+    /** An upload takes the turn once it has arrived, and ends it once it is handled and its events are sent. */
+    @Test
+    void anUploadIsHandledInItsCampaignsTurn_onceItHasArrived() throws Exception {
+        UploadTurnInterceptor interceptor = new UploadTurnInterceptor(order);
+        MockHttpServletRequest upload = upload();
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        assertThat(interceptor.preHandle(upload, response, new Object())).isTrue();
+        assertThat(free(campaign)).isFalse();
+        interceptor.afterCompletion(upload, response, new Object(), null);
+        assertThat(free(campaign)).isTrue();
+        interceptor.afterCompletion(upload, response, new Object(), null); // ended once only
+        assertThat(order.remembered()).isZero();
+
+        // Neither reading, nor a change the filter has taken the turn for, nor an upload of no campaign takes it here
+        MockHttpServletRequest notMultipart = new MockHttpServletRequest("PUT", "/api/sessions/" + campaign + "/stats");
+        MockHttpServletRequest library = new MockHttpServletRequest("POST", "/api/library/images");
+        library.setContentType("multipart/form-data; boundary=x");
+        for (MockHttpServletRequest request : new MockHttpServletRequest[]{
+                new MockHttpServletRequest("GET", "/api/sessions/" + campaign + "/board"), notMultipart, library}) {
+            interceptor.preHandle(request, response, new Object());
+            assertThat(order.remembered()).isZero();
+            interceptor.afterCompletion(request, response, new Object(), null);
         }
     }
 

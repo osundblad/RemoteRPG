@@ -19,6 +19,7 @@ import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.repository.MapObjectRepository;
 import se.eris.rrpg.remoterpg.repository.StoredImageRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.service.ImageService;
 import se.eris.rrpg.remoterpg.service.ObjectImportService;
 import se.eris.rrpg.remoterpg.service.SessionService;
 
@@ -227,6 +228,20 @@ class ObjectImportTests {
                     + "[{\"name\":\"A\",\"width\":1,\"image\":\"a.txt\"}]}").getBytes(StandardCharsets.UTF_8));
             notAnImage.put("a.txt", "hello".getBytes(StandardCharsets.UTF_8));
             assertThatThrownBy(() -> importArchive(gm, zip(notAnImage))).hasMessageContaining("is not a PNG");
+            assertThat(onMap()).isEmpty();
+        }
+
+        /** As every other way in, as a thumbnail could not be made of a larger one (see Thumbnails). */
+        @Test
+        void whenAnImageIsLargerThanAnyImageMayBe() throws IOException {
+            Map<String, byte[]> vast = new LinkedHashMap<>();
+            vast.put("objects.json", ("{\"format\":\"rrpg-objects\",\"objects\":"
+                    + "[{\"name\":\"A\",\"width\":1,\"image\":\"vast.png\"}]}").getBytes(StandardCharsets.UTF_8));
+            vast.put("vast.png", TestImages.pngOfSize(ImageService.MAX_SIDE + 1, 100));
+
+            assertThatThrownBy(() -> importArchive(gm, zip(vast)))
+                    .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST))
+                    .hasMessageContaining("\"vast.png\" may be at most " + ImageService.MAX_SIDE + " pixels");
             assertThat(onMap()).isEmpty();
         }
 

@@ -42,8 +42,11 @@ class WeightModsTests {
             "10, /4, 2",
             "1, /4, 1",
             "0, /4, 0",
+            "10, +5, 15",
+            "10, -3, 7",
+            "2000000000, +2000000000, 2147483647",
     })
-    void multiplyingAndDividingKeepTheWeightBetweenZeroAndTheLargest(int weight, String mod, int expected) {
+    void modifiersKeepTheWeightBetweenZeroAndTheLargest(int weight, String mod, int expected) {
         WeightMods mods = WeightMods.from(Map.of("${1}", mod));
 
         assertThat(mods.getAdaptedWeight(weight, Parameters.empty(), _ -> true)).isEqualTo(expected);

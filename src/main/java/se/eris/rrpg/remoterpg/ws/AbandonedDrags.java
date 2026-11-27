@@ -13,7 +13,9 @@ import se.eris.rrpg.remoterpg.service.StoredPositions;
  * only the final move stores a position, so they would keep showing it where the server never put it (until they
  * reload). Such a drag is ended, and everybody sent where the item is stored, as a finished move is sent, when the
  * connection that dragged closes, and when the drag has sent nothing for {@link #IDLE_MS} (far longer than anybody
- * holds a drag still). It is done in the campaign's turn (see {@link CampaignOrder}), as a command is.
+ * holds a drag still). It is done in the campaign's turn (see {@link CampaignOrder}), as a command is; the sweep runs on
+ * the one thread every {@code @Scheduled} task shares, so it does not wait for a turn another holds (a long import,
+ * say) but leaves that campaign's drags for its next round.
  */
 @Slf4j
 @Component
@@ -38,17 +40,24 @@ public class AbandonedDrags {
     /** The connection's drags under way end where the items are stored. */
     @EventListener
     public void onDisconnect(SessionDisconnectEvent event) {
-        drags.from(event.getSessionId()).forEach(this::putRight);
+        drags.from(event.getSessionId()).forEach(drag -> {
+            order.lock(drag.sessionId());
+            putRightInTurn(drag);
+        });
     }
 
     /** Drags that have sent nothing for long end where the items are stored. */
     @Scheduled(fixedRate = 5_000)
     public void sweep() {
-        drags.idleFor(IDLE_MS).forEach(this::putRight);
+        drags.idleFor(IDLE_MS).forEach(drag -> {
+            if (order.tryLock(drag.sessionId())) {
+                putRightInTurn(drag);
+            }
+        });
     }
 
-    private void putRight(UnfinishedDrags.Drag drag) {
-        order.lock(drag.sessionId());
+    /** Puts the drag right, in the campaign's turn, which the caller took and this ends. */
+    private void putRightInTurn(UnfinishedDrags.Drag drag) {
         try {
             // In the campaign's turn: a position or the final move that came meanwhile keeps the drag going
             if (!drags.end(drag)) {

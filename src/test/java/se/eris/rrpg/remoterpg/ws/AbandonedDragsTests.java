@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg.ws;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
@@ -13,6 +14,8 @@ import se.eris.rrpg.remoterpg.service.StoredPositions;
 import se.eris.rrpg.remoterpg.service.StoredPositions.Kind;
 
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -91,6 +94,40 @@ class AbandonedDragsTests {
         verify(publisher).publish(sessionId, stored);
         verify(positions, never()).settled(sessionId, mapId, Kind.TOKEN, crate);
         assertThat(drags.from("s1")).extracting(UnfinishedDrags.Drag::itemId).containsExactly(crate);
+    }
+
+    /** The sweep shares its thread with every scheduled task: it does not wait for a campaign's turn held long. */
+    @Test
+    @Timeout(10) // waiting for the turn, as the sweep did, would never end
+    void theSweepLeavesTheDragsOfACampaignWhoseTurnIsHeld_forItsNextRound() throws Exception {
+        step(pc, "s1");
+        now.addAndGet(AbandonedDrags.IDLE_MS + 1);
+        when(positions.settled(sessionId, mapId, Kind.TOKEN, pc)).thenReturn(stored);
+        CountDownLatch held = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        Thread importing = Thread.ofVirtual().start(() -> {
+            order.lock(sessionId);
+            held.countDown();
+            try {
+                release.await();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            } finally {
+                order.unlock(sessionId);
+            }
+        });
+        assertThat(held.await(5, TimeUnit.SECONDS)).isTrue();
+
+        abandoned.sweep();
+        verifyNoInteractions(publisher);
+        assertThat(drags.from("s1")).hasSize(1);
+
+        release.countDown();
+        importing.join(5_000);
+        abandoned.sweep();
+        verify(publisher).publish(sessionId, stored);
+        assertThat(drags.from("s1")).isEmpty();
+        assertThat(order.remembered()).isZero();
     }
 
     @Test

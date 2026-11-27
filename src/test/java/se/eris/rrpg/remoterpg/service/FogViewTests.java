@@ -72,6 +72,9 @@ class FogViewTests {
         assertThat(fog.context(map.getId())).isSameAs(context);
         assertThat(fog.isRevealed(map.getId())).isTrue();
         assertThat(fog.isRevealed(dark.getId())).isFalse();
+        assertThat(fog.isRevealedIn(campaign, map.getId())).isTrue();
+        assertThat(fog.isRevealedIn(UUID.randomUUID(), map.getId())).as("of another campaign").isFalse();
+        assertThat(fog.isRevealedIn(campaign, dark.getId())).isFalse();
         assertThat(fog.context(dark.getId()).enabled()).isFalse();
 
         play.inTransaction(() -> states.findById(map.getId()).orElseThrow().setExplored(new byte[0]));

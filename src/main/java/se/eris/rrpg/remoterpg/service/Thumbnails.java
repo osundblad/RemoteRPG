@@ -73,6 +73,8 @@ public class Thumbnails {
 
     /** Remembered for an image whose copy is the original itself. */
     private static final Thumbnail ORIGINAL = new Thumbnail(null, new byte[0]);
+    /** Not made, as the thread was interrupted while waiting its turn: the original this once, and nothing kept. */
+    private static final Thumbnail NOT_MADE = new Thumbnail(null, new byte[0]);
 
     private record Key(UUID imageId, int size) {
     }
@@ -132,6 +134,10 @@ public class Thumbnails {
         }
         try {
             Thumbnail made = decodeInTurn(original.get(), key.size());
+            if (made == NOT_MADE) {
+                mine.complete(ORIGINAL);
+                return ORIGINAL;
+            }
             Thumbnail kept = made == null ? ORIGINAL : made;
             remember(key, kept);
             mine.complete(kept);
@@ -149,7 +155,7 @@ public class Thumbnails {
             decoding.acquire();
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            return null;
+            return NOT_MADE;
         }
         try {
             return make(original, size);

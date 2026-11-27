@@ -26,6 +26,7 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
@@ -69,7 +70,7 @@ public class LibraryService {
      */
     @Transactional(readOnly = true)
     public LibraryPage search(String name, Collection<UUID> labelIds, int page) {
-        String pattern = "%" + (name == null ? "" : escapeLike(name.trim().toLowerCase())) + "%";
+        String pattern = "%" + (name == null ? "" : escapeLike(name.trim().toLowerCase(Locale.ROOT))) + "%";
         List<UUID> wanted = labelIds == null ? List.of() : labelIds.stream().distinct().toList();
         // An empty list cannot be bound to "in"; with no labels wanted the condition is not looked at anyway.
         List<UUID> bound = wanted.isEmpty() ? List.of(new UUID(0, 0)) : wanted;
@@ -242,7 +243,7 @@ public class LibraryService {
     private static LibraryImageDto describe(LibraryImage image) {
         return new LibraryImageDto(image.getId(), image.getName(), image.getContentType(), image.getWidth(),
                 image.getHeight(), image.getLabels().stream()
-                .sorted(Comparator.comparing(l -> l.getName().toLowerCase()))
+                .sorted(Comparator.comparing(l -> l.getName().toLowerCase(Locale.ROOT)))
                 .map(l -> new LibraryImageDto.Label(l.getId(), l.getName()))
                 .toList(), image.getCreatedAt());
     }

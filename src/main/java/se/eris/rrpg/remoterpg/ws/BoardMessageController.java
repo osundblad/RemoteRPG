@@ -715,8 +715,10 @@ public class BoardMessageController {
         if (!actor.isGm() || !actor.sessionId().equals(sessionId)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the game master can share their view");
         }
-        if (!fog.isRevealed(cmd.mapId())) {
-            return; // the GM is on a hidden map; leave the asker pending until the GM is on one they may see
+        if (cmd.mapId() == null || !fog.isRevealedIn(sessionId, cmd.mapId())) {
+            // the GM is on a hidden map (or names one not of the campaign); leave the asker pending until the GM is on
+            // one they may see
+            return;
         }
         Set<UUID> waiting = pendingGmViewRequests.remove(sessionId);
         if (waiting == null) {

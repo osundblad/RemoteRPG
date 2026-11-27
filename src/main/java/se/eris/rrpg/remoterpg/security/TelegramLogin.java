@@ -21,6 +21,7 @@ import java.util.Base64;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
@@ -130,7 +131,7 @@ public class TelegramLogin {
                 .map(entry -> entry.getKey() + "=" + entry.getValue())
                 .collect(Collectors.joining("\n"));
         if (!MessageDigest.isEqual(sign(data).getBytes(StandardCharsets.US_ASCII),
-                hash.toLowerCase().getBytes(StandardCharsets.US_ASCII))) {
+                hash.toLowerCase(Locale.ROOT).getBytes(StandardCharsets.US_ASCII))) {
             throw new IllegalArgumentException("Not a sign-in from Telegram");
         }
         Instant signedAt;

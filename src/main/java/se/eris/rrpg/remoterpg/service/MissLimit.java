@@ -26,28 +26,28 @@ final class MissLimit {
         this.clock = clock;
     }
 
-    /** Whether the key has missed {@code limit} times within the window. */
+    /**
+     * Whether the key has missed {@code limit} times within the window. Each key's misses are looked at and changed
+     * within the map's own lock of the key, so a miss counted meanwhile is never dropped with the list it went into.
+     */
     boolean exhausted(UUID key) {
-        Deque<Long> times = misses.get(key);
-        if (times == null) {
-            return false;
-        }
-        synchronized (times) {
+        boolean[] exhausted = {false};
+        misses.computeIfPresent(key, (_, times) -> {
             dropOld(times);
-            if (times.isEmpty()) {
-                misses.remove(key, times);
-            }
-            return times.size() >= limit;
-        }
+            exhausted[0] = times.size() >= limit;
+            return times.isEmpty() ? null : times;
+        });
+        return exhausted[0];
     }
 
     /** Counts a miss for the key. */
     void miss(UUID key) {
-        Deque<Long> times = misses.computeIfAbsent(key, _ -> new ArrayDeque<>());
-        synchronized (times) {
-            dropOld(times);
-            times.addLast(clock.getAsLong());
-        }
+        misses.compute(key, (_, times) -> {
+            Deque<Long> counted = times == null ? new ArrayDeque<>() : times;
+            dropOld(counted);
+            counted.addLast(clock.getAsLong());
+            return counted;
+        });
     }
 
     private void dropOld(Deque<Long> times) {

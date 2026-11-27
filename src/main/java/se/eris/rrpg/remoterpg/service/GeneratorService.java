@@ -58,6 +58,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import org.springframework.web.server.ResponseStatusException;
@@ -380,7 +381,7 @@ public class GeneratorService {
         Found found = new Found(kinds);
         List<String> errors = new ArrayList<>();
         files.forEach((fileName, bytes) -> {
-            if (fileName.toLowerCase().endsWith(".zip")) {
+            if (fileName.toLowerCase(Locale.ROOT).endsWith(".zip")) {
                 unzip(fileName, bytes, found, errors);
             } else if (!readFile(fileName, bytes, false, found, errors)) {
                 errors.add(fileName + ": not a table or form file");
@@ -746,7 +747,7 @@ public class GeneratorService {
                               Map<String, Long> fileSizes) {
         owned(actor, owner, projectId);
         fileSizes.forEach((fileName, size) -> {
-            long max = fileName.toLowerCase().endsWith(".zip") ? MAX_ZIP_BYTES : MAX_FILE_BYTES;
+            long max = fileName.toLowerCase(Locale.ROOT).endsWith(".zip") ? MAX_ZIP_BYTES : MAX_FILE_BYTES;
             if (size > max) {
                 throw Errors.badRequest("%s: a file may be at most %d MB".formatted(fileName, max / (1024 * 1024)));
             }
@@ -823,7 +824,7 @@ public class GeneratorService {
 
     private static String extension(String fileName) {
         int dot = fileName.lastIndexOf('.');
-        return dot > 0 && dot < fileName.length() - 1 ? fileName.substring(dot + 1).toLowerCase() : "";
+        return dot > 0 && dot < fileName.length() - 1 ? fileName.substring(dot + 1).toLowerCase(Locale.ROOT) : "";
     }
 
     private Set<String> tableNames(UUID projectId) {

@@ -105,11 +105,11 @@ public class WeightMods {
             }
             case "+" -> {
                 int n = Integer.parseInt(value);
-                yield v -> v + n;
+                yield v -> withinInt((long) v + n);
             }
             case "-" -> {
                 int n = Integer.parseInt(value);
-                yield v -> v - n;
+                yield v -> withinInt((long) v - n);
             }
             case "X" -> v -> 0;
             default -> throw new IllegalArgumentException("Unknown operator [%s]".formatted(operator));
@@ -122,6 +122,14 @@ public class WeightMods {
      */
     private static int times(int v, int n, int m) {
         return Math.clamp((long) v * n / m, 0, Integer.MAX_VALUE);
+    }
+
+    /**
+     * A sum as an int, at most the largest rather than wrapping round to a negative weight (which counts as 0, and
+     * would leave the row out). Below 0 it stays: a later modifier adds to what it is.
+     */
+    private static int withinInt(long sum) {
+        return Math.clamp(sum, Integer.MIN_VALUE, Integer.MAX_VALUE);
     }
 
     private static IntUnaryOperator multiplication(String expression) {

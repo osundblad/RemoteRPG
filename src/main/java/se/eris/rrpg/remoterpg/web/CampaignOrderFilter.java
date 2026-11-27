@@ -17,6 +17,7 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
+import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 
@@ -28,8 +29,8 @@ import java.util.UUID;
  * The request's body is read whole before the turn is taken, so a client that is slow to send it holds up only its own
  * request, not every other change to the campaign (nor, through the commands waiting for that turn, the threads that
  * handle every campaign's WebSocket commands). The body is at most {@link RequestBodyLimit}'s size, which that filter
- * enforces before this one. Reading takes no turn, and nor does a file upload: that is read while it is handled, and
- * a large picture on a slow line would hold up the whole table.
+ * enforces before this one. Reading takes no turn, and nor does a file upload here: a large picture on a slow line
+ * would hold up the whole table. An upload takes it once it has arrived ({@link UploadTurnInterceptor}).
  */
 @Component
 public class CampaignOrderFilter extends OncePerRequestFilter {
@@ -46,7 +47,7 @@ public class CampaignOrderFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         String type = request.getContentType();
-        String lowerType = type == null ? "" : type.toLowerCase();
+        String lowerType = type == null ? "" : type.toLowerCase(Locale.ROOT);
         boolean upload = lowerType.startsWith("multipart/");
         UUID campaign = READING.contains(request.getMethod()) || upload ? null
                 : CampaignOrder.campaignOf(request.getRequestURI());

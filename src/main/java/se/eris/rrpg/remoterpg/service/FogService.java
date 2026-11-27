@@ -145,6 +145,12 @@ public class FogService {
         return known(mapId).revealed();
     }
 
+    /** Whether the map is one of the campaign's that its players currently know about. */
+    @Transactional(propagation = Propagation.SUPPORTS)
+    public boolean isRevealedIn(UUID sessionId, UUID mapId) {
+        return sessionId.equals(state.campaignOf(Kinds.GAME_MAP, mapId)) && isRevealed(mapId);
+    }
+
     /**
      * Takes the map's campaign's turn for the rest of the transaction (see {@code CampaignStore}), then gives what the
      * players know of its fog now. Every change of the fog takes the turn before it reads what the players knew: two

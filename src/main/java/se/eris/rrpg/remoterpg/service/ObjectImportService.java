@@ -260,6 +260,7 @@ public class ObjectImportService {
         if (contentType == null) {
             throw Errors.badRequest("\"" + path + "\" is not a PNG, JPEG, GIF or WebP image");
         }
+        ImageService.requireSize(data, "\"" + path + "\"");
         StoredImage image = new StoredImage(sessionId, ImageService.nameFromFilename(path), ImageType.OBJECT,
                 contentType, data);
         image.setFolder(folder);

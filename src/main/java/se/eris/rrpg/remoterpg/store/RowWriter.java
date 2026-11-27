@@ -6,9 +6,10 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-import java.util.ArrayList;
 import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -30,7 +31,8 @@ public class RowWriter {
 
     /**
      * Writes the changes. A row that another campaign has under the same key is not overwritten: with {@code strict}
-     * that throws (the transaction rolls back), otherwise it is logged and left out.
+     * that throws (the transaction rolls back), otherwise it is logged and left out, with its child rows (which are the
+     * other campaign's).
      */
     public void write(Collection<Change> changes, boolean strict) {
         if (!TransactionSynchronizationManager.isActualTransactionActive()) {
@@ -50,20 +52,22 @@ public class RowWriter {
             if (saved.isEmpty()) {
                 continue;
             }
-            upsert(kind, saved, strict);
-            List<Change> withChildren = saved.stream().filter(Change::childrenChanged).toList();
+            Set<UUID> refused = upsert(kind, saved, strict);
+            List<Change> withChildren = saved.stream()
+                    .filter(c -> c.childrenChanged() && !refused.contains(c.id())).toList();
             for (int i = 0; i < kind.children().size(); i++) {
                 writeChildren(kind.children().get(i), i, withChildren);
             }
         }
     }
 
+    /** Upserts the rows; the ids of those another campaign has, which were not written. */
     @SuppressWarnings({"unchecked", "rawtypes"})
-    private void upsert(Kind<?> kind, List<Change> saved, boolean strict) {
+    private Set<UUID> upsert(Kind<?> kind, List<Change> saved, boolean strict) {
         RowTable table = kind.table();
         List<Object[]> values = saved.stream().map(c -> table.values(c.now().row())).toList();
         int[] counts = jdbc.batchUpdate(table.upsert(), values, table.sqlTypes());
-        List<UUID> refused = new ArrayList<>();
+        Set<UUID> refused = new LinkedHashSet<>();
         for (int i = 0; i < counts.length; i++) {
             if (counts[i] == 0) {
                 refused.add(saved.get(i).id());
@@ -76,6 +80,7 @@ public class RowWriter {
             }
             LOG.error("{}: left out", message);
         }
+        return refused;
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})

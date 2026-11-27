@@ -106,6 +106,27 @@ class CoalescingRunnerTests {
         assertThat(ran).containsExactly("map", "map");
     }
 
+    /** Even what no task should throw (an Error): a request made during that run still gets the run after it. */
+    @Test
+    void aRequestDuringAFailingRunStillGetsItsRun() {
+        CoalescingRunner<String>[] self = new CoalescingRunner[1];
+        self[0] = runner(key -> {
+            ran.add(key);
+            if (ran.size() == 1) {
+                self[0].request(key);
+                throw new StackOverflowError("broken");
+            }
+        });
+
+        self[0].request("map");
+        assertThatThrownBy(this::runNext).isInstanceOf(StackOverflowError.class);
+
+        assertThat(queued).hasSize(1);
+        runNext();
+        assertThat(ran).containsExactly("map", "map");
+        assertThat(self[0].idle()).isTrue();
+    }
+
     /** On real threads: many requests from many threads, and every one is followed by a run that starts after it. */
     @Test
     void everyRequestIsFollowedByARunThatStartsAfterIt() throws Exception {

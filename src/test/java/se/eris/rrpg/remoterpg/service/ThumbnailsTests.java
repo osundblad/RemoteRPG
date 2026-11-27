@@ -111,6 +111,24 @@ class ThumbnailsTests {
         assertThat(Thumbnails.decodedPixels(10, 10, 3)).isEqualTo(16);
     }
 
+    /** A request whose thread is interrupted while it waits to decode gets the original, and the next one a copy. */
+    @Test
+    void anInterruptedWaitServesTheOriginalOnce_andKeepsNothing() throws IOException {
+        StoredImage map = image("image/png", encode(noise(2000, 1000, false), "png"));
+
+        Thread.currentThread().interrupt();
+        Thumbnails.Thumbnail interrupted;
+        try {
+            interrupted = thumbnails.of(map, 100);
+        } finally {
+            assertThat(Thread.interrupted()).isTrue();
+        }
+
+        assertThat(interrupted.contentType()).isEqualTo("image/png");
+        assertThat(interrupted.data()).isEqualTo(map.getData());
+        assertThat(thumbnails.of(map, 100).contentType()).isEqualTo("image/jpeg");
+    }
+
     @Test
     void theSameThumbnailIsReused() throws IOException {
         StoredImage map = image("image/png", encode(noise(600, 400, false), "png"));

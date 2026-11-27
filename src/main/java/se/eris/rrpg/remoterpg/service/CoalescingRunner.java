@@ -53,10 +53,11 @@ public final class CoalescingRunner<K> {
 
     private void run(K key) {
         states.put(key, State.RUNNING);
-        boolean[] again = {false};
         try {
             task.accept(key);
         } finally {
+            // Also when the task threw: a request made meanwhile still gets its run, and the key is not left queued.
+            boolean[] again = {false};
             states.compute(key, (_, state) -> {
                 if (state == State.AGAIN) {
                     again[0] = true;
@@ -64,9 +65,9 @@ public final class CoalescingRunner<K> {
                 }
                 return null;
             });
-        }
-        if (again[0]) {
-            executor.execute(() -> run(key));
+            if (again[0]) {
+                executor.execute(() -> run(key));
+            }
         }
     }
 }
