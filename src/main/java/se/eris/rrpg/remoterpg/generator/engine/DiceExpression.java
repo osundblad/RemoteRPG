@@ -8,9 +8,11 @@ import java.util.Optional;
 import java.util.function.IntUnaryOperator;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
- * Evaluates the expressions of table entries: numbers, quoted strings, {@code + - * /}, parentheses and the dice
+ * Evaluates the expressions of table entries: numbers, quoted strings, {@code + - * /}, parentheses, dice written as
+ * players write them ({@code d20}, {@code 3d6}, {@code 1T10}: T is the Swedish way of writing d) and the dice
  * functions {@code d(sides)}, {@code d2()} ... {@code d1000000()} (a die has at most {@link #MAX_SIDES} sides),
  * {@code nd(n, sides)}, {@code ndh(keep, n, sides)} and {@code ndl(keep, n, sides)} (the sum of the highest or lowest
  * {@code keep} of n dice: {@code ndl(2, 4, 6)}), plus {@code floor}, {@code ceil}, {@code round}, {@code abs},
@@ -52,6 +54,9 @@ public final class DiceExpression {
          */
         String roll(String tag, VariableContext variables);
     }
+
+    /** Dice as players write them, after the number of dice: {@code d6}, {@code T10}. */
+    private static final Pattern DICE = Pattern.compile("[dDtT]\\d+");
 
     static final int MAX_LENGTH = 500;
     static final int MAX_DICE = 1000;
@@ -369,10 +374,14 @@ public final class DiceExpression {
             return context.get(variable).orElseThrow(() -> new VariableNotInContextException(variable));
         }
         if (Character.isDigit(c) || c == '.') {
-            return numberLiteral();
+            return numberOrDice();
         }
         if (Character.isLetter(c)) {
-            return call(identifier());
+            String name = identifier();
+            if (DICE.matcher(name).matches() && !next('(')) {
+                return functions.dice(1, name.substring(1));
+            }
+            return call(name);
         }
         throw error("Unexpected '%s'".formatted(c));
     }
@@ -435,6 +444,34 @@ public final class DiceExpression {
         }
         pos++;
         return out.toString();
+    }
+
+    /**
+     * A number, or dice written as players write them: {@code 3d6}, {@code 1T10}. Something else after the number is
+     * left for the caller, to fail on as it did before dice could be written so.
+     */
+    private Object numberOrDice() {
+        int start = pos;
+        double number = numberLiteral();
+        boolean whole = text.substring(start, pos).chars().allMatch(Character::isDigit);
+        if (whole && pos < text.length() && "dDtT".indexOf(text.charAt(pos)) >= 0) {
+            int dice = pos;
+            String name = identifier();
+            if (DICE.matcher(name).matches()) {
+                if (number > MAX_DICE) {
+                    throw error("At most %d dice".formatted(MAX_DICE));
+                }
+                return functions.dice((int) number, name.substring(1));
+            }
+            pos = dice;
+        }
+        return number;
+    }
+
+    /** Whether the next character, after any space, is {@code c}; it is not read. */
+    private boolean next(char c) {
+        skipSpace();
+        return pos < text.length() && text.charAt(pos) == c;
     }
 
     private double numberLiteral() {

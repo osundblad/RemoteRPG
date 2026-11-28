@@ -53,5 +53,7 @@ public enum EventType {
     GM_VIEW_REQUEST,
     GM_VIEW,
     PING,
-    ROLLED
+    ROLLED,
+    /** The fight on a map changed: it comes whole, or null once it is over. */
+    COMBAT_UPDATED
 }

@@ -247,7 +247,7 @@ public class SheetProjection {
      * The campaign's derived values for the sheet, rolling on its tables project when a formula asks, within the time
      * that every sheet worked out against {@code campaign} shares.
      */
-    private List<CharacterSheetDto.Value> derivedValues(SheetCampaign campaign, CharacterSheet sheet) {
+    List<CharacterSheetDto.Value> derivedValues(SheetCampaign campaign, CharacterSheet sheet) {
         CampaignRules rules = campaign.rules();
         List<UUID> projects = rules.tablesProjectIds();
         return DerivedValues.of(rules.derivedValues(), campaign.stats(), rules.fields(), sheet,

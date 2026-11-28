@@ -9,6 +9,9 @@ import { isTyping } from '../../board/typing';
 import { BoardStore } from '../../core/board.store';
 import { TableCommands } from '../../core/commands/table-commands';
 import { TurnCommands } from '../../core/commands/turn-commands';
+import { CombatCommands } from '../../core/commands/combat-commands';
+import { controls, currentEntry } from '../../core/combat';
+import { CombatEntry } from '../../core/models';
 import { WallCommands } from '../../core/commands/wall-commands';
 import { ActionId, SettingsService } from '../../core/settings.service';
 import { anyModalOpen } from '../../ui/modal';
@@ -59,6 +62,7 @@ export class BoardShortcuts {
   private readonly store = inject(BoardStore);
   private readonly tableCommands = inject(TableCommands);
   private readonly turnCommands = inject(TurnCommands);
+  private readonly combatCommands = inject(CombatCommands);
   private readonly wallCommands = inject(WallCommands);
   private readonly settings = inject(SettingsService);
   private readonly selection = inject(BoardSelection);
@@ -77,6 +81,23 @@ export class BoardShortcuts {
   private heldEraser: { eraser: Tool; previous: Tool; code?: string } | null = null;
 
   constructor(private readonly board: ShortcutTarget) {}
+
+  /**
+   * The entry of the shown map's fight whose turn it is, when the viewer may end it: the GM's every turn, a player's
+   * that of their own PCs.
+   */
+  private ownTurn(): CombatEntry | null {
+    const map = this.store.activeMap();
+    const turn = currentEntry(map?.combat);
+    if (!map || !turn) {
+      return null;
+    }
+    if (this.store.seesAsGm()) {
+      return turn;
+    }
+    const viewer = this.store.viewer();
+    return viewer && controls(turn, map.tokens, viewer.participantId) ? turn : null;
+  }
 
   onKeydown(event: KeyboardEvent): void {
     // Ctrl+Z (Cmd+Z on a Mac) undoes what was done last on the shown map, outside text fields and dialogs.
@@ -165,7 +186,7 @@ export class BoardShortcuts {
       return;
     }
     const action = this.actionFor(event);
-    if (action && this.dispatch(action)) {
+    if (action && this.dispatch(action, event.shiftKey)) {
       if (action === 'endWall' && this.heldEraser) {
         this.heldEraser.code = event.code;
       }
@@ -246,8 +267,11 @@ export class BoardShortcuts {
     return true;
   }
 
-  /** Runs a shortcut action, honouring the same permissions as the toolbar. Returns whether it did anything. */
-  private dispatch(action: ActionId): boolean {
+  /**
+   * Runs a shortcut action, honouring the same permissions as the toolbar; {@code shift} whether Shift was held.
+   * Returns whether it did anything.
+   */
+  private dispatch(action: ActionId, shift: boolean): boolean {
     const tool = this.board.tool;
     switch (action) {
       case 'move':
@@ -364,11 +388,41 @@ export class BoardShortcuts {
         return false;
       }
       case 'acted': {
+        // In a fight, on one's own turn, it ends the turn: the fight keeps who has acted.
+        const turn = this.ownTurn();
         const token = this.selection.selectedToken();
+        if (turn && (!token || turn.tokenIds.includes(token.id))) {
+          this.combatCommands.next(turn.id);
+          return true;
+        }
         if (!token || !this.store.activeMap()?.turnsEnabled || !this.tokens.mayMark(token)) {
           return false;
         }
         this.turnCommands.setActed(token.id, !token.acted);
+        return true;
+      }
+      case 'nextTurn': {
+        const combat = this.store.activeMap()?.combat;
+        if (shift) {
+          if (!combat || combat.stage === 'GATHERING' || !this.store.seesAsGm()) {
+            return false;
+          }
+          this.combatCommands.previous();
+          return true;
+        }
+        const turn = this.ownTurn();
+        if (!turn) {
+          return false;
+        }
+        this.combatCommands.next(turn.id);
+        return true;
+      }
+      case 'holdTurn': {
+        const turn = this.ownTurn();
+        if (!turn) {
+          return false;
+        }
+        this.combatCommands.hold(turn.id);
         return true;
       }
     }

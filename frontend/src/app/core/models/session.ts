@@ -1,3 +1,5 @@
+import { InitiativeRules } from './combat';
+
 export type Role = 'GM' | 'PLAYER';
 
 /**
@@ -83,6 +85,8 @@ export interface SessionSettings {
   doorThickness: number;
   /** Where tokens may be put down; the server puts them there whatever a client sends. */
   tokenSnap: TokenSnap;
+  /** How the fights decide who acts when; null or missing while the campaign does not use initiative. */
+  initiative?: InitiativeRules | null;
 }
 
 export interface ServerError {

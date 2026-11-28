@@ -151,3 +151,16 @@ derived values:
   förflyttning:
     section: stats
     formula: $[förflyttning value=$SMI+$FYS+$STO, ras=$ras ?? '']
+initiative:
+  value: roll
+  # The rules of 1987 to 1994: 1T10 + SMI every round, highest first; the tied roll again
+  formula: 1T10 + $SMI
+  without sheet: 1T10
+  when: every round
+  order: highest first
+  last tie: roll again
+  npcs alike: one per name
+  players roll: true
+  npc values gm only: true
+  surprise: nothing
+  round starts itself: false

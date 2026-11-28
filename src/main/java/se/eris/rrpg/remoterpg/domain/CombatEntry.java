@@ -1,0 +1,102 @@
+package se.eris.rrpg.remoterpg.domain;
+
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * One place in a fight's order: usually one PC or NPC, several that share a value and their turn (Orc 1 to 5), or a
+ * free entry with none, such as "Lair actions".
+ */
+@Getter
+@Setter
+@NoArgsConstructor
+@JsonIgnoreProperties(ignoreUnknown = true)
+public class CombatEntry {
+
+    private UUID id;
+
+    /** The PC/NPC tokens whose turn this is; none for a free entry. */
+    private List<UUID> tokens = new ArrayList<>();
+
+    /** A free entry's name; null for the entry of tokens, which go by their own names. */
+    private String label;
+
+    /** The initiative value; null while it is still to be rolled or typed. */
+    private Integer value;
+
+    /** The results of the rules' tie-breakers, worked out when the value came, so a reload changes nothing. */
+    private List<Double> ties = new ArrayList<>();
+
+    /** A random number for the rule "roll again", drawn when the value came. */
+    private int tieRoll;
+
+    /** Has had its turn this round. */
+    private boolean acted;
+
+    /** Was passed over this round without a turn: all its PCs/NPCs were in a state that keeps them from acting. */
+    private boolean passed;
+
+    /** Holds its action: its turn came, and it acts later this round, when it chooses. */
+    private boolean held;
+
+    /** Was surprised when the fight started. */
+    private boolean surprised;
+
+    /** A free entry the players do not see; an entry of tokens is seen as its tokens are. */
+    private boolean hidden;
+
+    /** Why the value could not be rolled (the GM types it then); null when nothing went wrong. */
+    private String problem;
+
+    /** A new entry of these tokens (none for a free entry). */
+    public CombatEntry(List<UUID> tokens, String label) {
+        this.id = UUID.randomUUID();
+        this.tokens = new ArrayList<>(tokens);
+        this.label = label;
+    }
+
+    /** Whether this is a free entry, of no PC/NPC. */
+    @JsonIgnore
+    public boolean isFree() {
+        return tokens.isEmpty();
+    }
+
+    /** Whether it is still to have its turn this round: not acted, held or passed over. */
+    @JsonIgnore
+    public boolean isWaiting() {
+        return !acted && !held && !passed;
+    }
+
+    /** Forgets its value and what came with it, for a new one. */
+    public void clearValue() {
+        value = null;
+        ties = new ArrayList<>();
+        tieRoll = 0;
+        problem = null;
+    }
+
+    /** A copy that shares nothing with this one. */
+    public CombatEntry copy() {
+        CombatEntry copy = new CombatEntry();
+        copy.id = id;
+        copy.tokens = new ArrayList<>(tokens);
+        copy.label = label;
+        copy.value = value;
+        copy.ties = new ArrayList<>(ties);
+        copy.tieRoll = tieRoll;
+        copy.acted = acted;
+        copy.passed = passed;
+        copy.held = held;
+        copy.surprised = surprised;
+        copy.hidden = hidden;
+        copy.problem = problem;
+        return copy;
+    }
+}

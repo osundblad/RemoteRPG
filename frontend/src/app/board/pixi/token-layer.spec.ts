@@ -224,6 +224,27 @@ describe('TokenLayer', () => {
     expect(tokens.layer.children.at(-1)).toBe(redrawn);
   });
 
+  it('rings the tokens whose turn it is in a fight, and those next fainter', () => {
+    const { tokens } = layer();
+    tokens.sync(renderState({ tokens: [orc, alice] }), null, null);
+    expect(tokens.views.get('orc')!.turnRing.visible).toBe(false);
+
+    tokens.sync(
+      renderState({ tokens: [orc, alice], turnTokenIds: ['orc'], nextTokenIds: ['alice'] }),
+      null,
+      null,
+    );
+    const turn = tokens.views.get('orc')!.turnRing;
+    const next = tokens.views.get('alice')!.turnRing;
+    expect(turn.visible).toBe(true);
+    expect(next.visible).toBe(true);
+    expect(next.alpha).toBeLessThan(turn.alpha);
+
+    tokens.sync(renderState({ tokens: [orc, alice] }), null, null);
+    expect(tokens.views.get('orc')!.turnRing.visible).toBe(false);
+    expect(tokens.views.get('alice')!.turnRing.visible).toBe(false);
+  });
+
   it('outlines the selected token only', () => {
     const { tokens } = layer();
     tokens.sync(renderState({ tokens: [orc, alice] }), null, null);

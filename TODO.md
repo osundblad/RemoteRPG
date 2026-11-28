@@ -157,3 +157,15 @@ ___
   bubbles), tables (rectangular or round, wood, cloth, things on top) and effects (darkness, fog, smoke, poison gas,
   fire), drawn with Perlin noise and outlines after Domination2. A set downloads as a `.objects.zip` (objects.json
   and PNGs), which the Objects panel imports onto a map, hidden, with the pictures in the image library.
+* 2026-11-28 Initiative, phase 1 (see Initiative.md): a campaign option on the Campaign page (off by default) with
+  presets for D&D 5e and 2024, Pathfinder 2e, Drakar och Demoner 1987–94, RuneQuest strike ranks, Call of Cthulhu /
+  BRP, Mythras and WFRP 4e, and in the bundled systems' settings files: a formula rolled against the sheet (stats,
+  attributes and derived values that are numbers; dice written `d20`, `1T10` in any expression now), one without a
+  sheet, once or every round, highest or lowest first, up to three tie-breakers and a last tie (as placed, PCs or
+  NPCs first, roll again), alike NPCs sharing a value, players rolling (or typing) their own, NPC values for the GM
+  only, surprise and a round that starts by itself. A fight per map (Start fight in the PC/NPC panel): gathering,
+  rounds counted by the map's turns (states count down at New round), Next / End turn / N, Previous / Shift+N,
+  Hold / H and act now or after the turn, groups, free entries, joining part way, dragging the order, passing over
+  those that may not act; rings on the board around whose turn it is and who is next, "Your turn" and "You're next"
+  for the players. The server filters what players get (no hidden NPCs or entries, no NPC values when they are the
+  GM's) and keeps the fight with the map and in campaign archives.

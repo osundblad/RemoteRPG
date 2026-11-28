@@ -28,7 +28,7 @@ it is made with, is on its **About** page (linked from the front page and the to
    The GM can rename the campaign later: double-click its name at the top of the board, or change it under
    the **Campaign** page (**Campaign** in the top bar). Everybody in the campaign sees the new name at once.
    The campaign's files are under **Files** on that page: **Download rules** / **Upload rules** for the PC/NPC
-   states, hit points, stats, derived values, skills and gear (to reuse in another campaign; uploading replaces
+   states, hit points, stats, derived values, initiative, skills and gear (to reuse in another campaign; uploading replaces
    them, and what the file leaves out is emptied), and **Download campaign** for everything in it, pictures too (a
    backup, or to move it to another server; for the campaign's owner when it has one). **Import as new campaign**
    makes a new campaign from such a file, with you as its game master, and offers to open it; the campaign you are
@@ -408,6 +408,107 @@ name that is not a derived value, or one that could not be worked out, shows as 
 value in double quotes when it is inside `{ … }` or starts with `{`, as YAML reads braces there itself. Tokens show
 their weapons' damage with the values filled in; a token's description shows `{name}` as written.
 
+### Initiative (GM)
+
+A campaign can decide who acts when in a fight by initiative. On the **Campaign** page, open **Initiative** (it has
+its own Save) and tick **Use initiative**; it is off until then, and maps go on counting plain turns. **Preset** fills
+in every setting as a game has it: D&D 5e and 2024, Pathfinder 2e, Drakar och Demoner 1987–94, RuneQuest (strike
+ranks), Call of Cthulhu / BRP, Mythras and WFRP 4e; each setting can then be changed, and the preset shows
+**Custom** once one is. A note under the preset says what it reads, such as DEX. The bundled systems' settings files
+come with their game's initiative.
+
+- **Values**: **Rolled by the formula**, or **Typed** by the GM and the players.
+- **Formula**: the value of a PC/NPC with a sheet. It is written as a derived value is, reading the stats by
+  abbreviation (`$DEX`), the attributes by key and the derived values that are numbers by name (spaces written as
+  `_`: `$Dex_mod`), and it may roll dice: `d20`, `1T10`, `2d6`, `d(20)`, `ndl(1, 2, 20)` (the lowest of two d20,
+  for disadvantage). A value that is not whole is rounded down. For example `d20 + floor(($DEX - 10) / 2)` or
+  `1T10 + $SMI`.
+- **Without a sheet**: the value of a PC/NPC without a sheet, or whose sheet lacks what the formula reads (the GM is
+  told why). It can read nothing of a sheet but with a fallback (`$DEX ?? 0`). Empty, such a value is typed.
+- **Decided**: **Once per fight**, or **Every round** (Drakar och Demoner, RuneQuest).
+- **Order**: **Highest first**, or **Lowest first** (strike ranks).
+- **Ties**: up to three formulas worked out with the value, such as `$DEX`; between equal values the higher result
+  goes first, also when the lowest value goes first. **Still tied** says who goes first after them: **As placed**
+  (the GM drags them), **PCs first**, **NPCs first** or **Roll again**. A free entry, such as lair actions, loses a
+  tie.
+- **Alike NPCs**: **One per name** lets NPCs called the same but for their number (Orc 1 to Orc 5) start a fight
+  sharing one value and their turn; **One each** gives every NPC its own.
+- **Surprised**: **Nothing**, **No turn in the first round**, or **Another formula in the first round**, given
+  under **When surprised** (D&D 2024: `ndl(1, 2, 20) + floor(($DEX - 10) / 2)`).
+- **Players roll their own PCs**: each player rolls, or types what their own dice showed, for the PCs they control;
+  when not, the server rolls every PC too. The server always rolls the NPCs.
+- **NPC values for the GM only**: the players see the NPCs' places in the order, not their values, and the NPCs'
+  rolls are hidden in the Dice log.
+- **The next round starts by itself**: after the last turn of a round; when not, the GM presses **New round**.
+
+Saving checks the formulas against the campaign's stats, attributes and derived values, and says what is wrong
+(`The formula: there is no stat, attribute or derived value DEX`). Initiative goes with the campaign settings file,
+under `initiative:`, with each setting in words:
+
+```yaml
+initiative:
+  formula: 1T10 + $SMI
+  without sheet: 1T10
+  when: every round
+  order: highest first
+  last tie: roll again
+  npcs alike: one per name
+```
+
+What the file leaves out gets its default (`d20`, once per fight, highest first, as placed); `initiative: true` is
+the defaults, and a file without `initiative` turns it off. The campaign archive keeps it too. Turning initiative off
+leaves the fights under way to go on by the defaults.
+
+### Fights
+
+In a campaign that uses [initiative](#initiative-gm), the GM's PC/NPC panel has **Start fight** (in the turn bar,
+or on its own while the map does not count turns). It lists every PC and NPC on the map: every PC ticked, and the
+NPCs the players can see; hidden NPCs are listed unticked and can be ticked, and stay hidden from the players in the
+fight too. With **One per name**, NPCs called the same but for their number share a value and a turn
+(**Separate** gives each its own). When the rules give surprise an effect, each can be ticked **Surprised**.
+**+ Free entry** adds a place of no PC/NPC, such as **Lair actions**, a trap or reinforcements, with a value (or
+none, to type later) and, ticked **Hidden**, kept from the players. **Start fight** turns on the map's turns at
+round 1 and clears who has acted.
+
+The fight then heads the PC/NPC list in place of the turn bar:
+
+- **Gathering the values.** The server rolls the NPCs at once, with their rolls in the Dice log (hidden when the
+  NPCs' values are the GM's, and always for NPCs hidden from the players), and the PCs whose players do not roll
+  their own. A player rolls for their PC with the dice button on its row, or clicks its value and types what their
+  own dice showed. The GM sees **Waiting for:** whom, and has **Roll the rest** and **Start round**, which starts
+  before every value is in: those without one go last. A PC/NPC whose sheet the formula cannot be worked out for is
+  rolled by the formula without a sheet, or waits for a typed value; a red **!** on its row tells the GM why. Once
+  the last value is in, the round starts.
+- **Whose turn it is** is ringed in gold, on its row and around its token on the board, for everybody; the next
+  one's ring is fainter. A player is told **Your turn**, with **End turn**, at the top of the board (the browser
+  tab's title says so too while another tab is shown), and **You're next** before that. **Next** (GM), **End turn**
+  or the **N** key ends the turn: the PC/NPC is marked as having acted, and the turn passes to the next one still
+  to act. Those whose PCs/NPCs are all in a state that keeps them from acting, or surprised in the first round when
+  the rules skip their turn, are passed over, crossed out. A group's turn is one: its PCs/NPCs act in any order,
+  ticked as they like. **Previous** (GM, or Shift+N) goes back one turn within the round.
+- **The end of a round.** After the last turn the round is over, and **New round** (GM; by itself when the rules
+  say so) starts the next one: the round counts on, the states that last turns count down and nobody has acted.
+  Values decided every round are gathered again; else the order is as it was.
+- **Holding.** On its turn a PC/NPC can **Hold** (or the **H** key): it waits under the order, and its player (or
+  the GM) has it act **Now**, interrupting the turn under way (which carries on after it), or **After this turn**.
+  When the values are decided once per fight, it keeps that place in later rounds. A held turn not taken by the end
+  of the round is gone.
+- **The GM changes the order**: drag a row to another place, or use **Up** and **Down** in its menu (the arrow at
+  the end of its row); its value stays, and so does whose turn it is. Click a value to type another; the row moves
+  to its place (a value taken away sends it last). The menu also has **Act now**, for one that is not having its
+  turn, **Group with next** (the PCs/NPCs of the row below join it, with its value), **Split** for a group (its last
+  PC/NPC gets a place of its own, with the same value) and **Take out**.
+- **+ Add to fight** (GM) adds PCs/NPCs not in it yet, or free entries, as at the start. One whose place has passed
+  this round acts from the next, or when the GM lets it act now.
+- **Players** see the order of what they know: not hidden NPCs or hidden free entries (while one of those has its
+  turn, the tracker says **The GM's turn**), and the NPCs' values only when the GM shows them (a **?** otherwise).
+- A PC/NPC deleted leaves the fight, and when it was its turn the turn passes on; it does not come back with Undo.
+- The ✕ at the top ends the fight (it asks first). The map keeps its turns, and New turn counts them again.
+
+While a fight is going on, the map's New turn and turning its turns off wait until it is ended. Ctrl+Z does not undo
+what is done in a fight; drag a row back, or press Previous. A running fight is kept in the campaign archive, but not
+in map files.
+
 ### Gear and weapons (GM)
 
 The **Campaign** page keeps a library of gear (armor, items, effects) and weapons to put on sheets. Besides **Add gear**
@@ -588,6 +689,7 @@ have not seen).
 | Erase                                   | Select **Erase**, then click or drag over a line, wall or door. To erase only parts of drawings, select **Erase parts** and drag over them: what you touch goes when you let go, across the line's whole width, and the rest stays. **Shift** as you press swaps an eraser for the other one, whole or parts; the top bar shows which one it is. Players (when they may draw) can only erase drawings made by players, not the GM's drawings, walls or doors. While drawing or building, holding the end-line key (Space by default) erases until you let go. GM: with **Erase wall parts** (or Shift with **Erase walls**), click a wall to erase only the stretch between the walls, doors or windows crossing it (red beforehand), or drag over the parts to erase (hold **Alt** to erase whole half squares; what a drag takes is cyan); they go when you let go, and doors and windows are left alone. The colors can be changed under **Eraser colors** on the **Draw** tab of the settings page.                                                                                                                                                                                                                                                                                                                                               |
 | Clear drawings                          | **Clear player drawings** (GM, and players when they may draw) removes everything the players drew. **Clear all drawings** (GM only) removes every drawing. Both ask for confirmation and are greyed out when there is nothing to clear.                                                                                                                                                                                                                                                                                   |
 | Edit a token                            | Press the pencil on its row in the **Tokens** list, or on the selected token's card (or double-click its name there); the panel edits its name, description, color and picture (the GM also gets owner and vision). Players can edit the PCs they control. Selecting a token only shows its description.                                                                                                                                                                                                                                                                                      |
+| End the turn (fight)                    | **N**, or **A** on your own turn: ends the turn of the PC/NPC whose turn it is, when it is yours (the GM: any). **Shift+N** (GM) goes back one turn. **H** holds the turn. The keys can be changed on the **Keyboard shortcuts** tab of the settings page. |
 | Remove a token                          | Click the trash button on its row in the **Tokens** list, or select it and press **Ctrl+Delete** (**Cmd+Delete** on a Mac); **Undo** brings it back.                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | Delete a note                           | GM: click the trashcan on its row in the **Notes** list, or in its window. It goes at once, unasked, as tokens and objects do; the **Undo** notice, or Ctrl+Z, brings it back with its title, both texts and its place.                                                                                                                                                                                                                                                                                                                   |
 | Wall / Door / Secret door / Window (GM) | Open **Walls** in the left menu, pick a tool and a color, and drag. Ends snap to half squares (hold Alt to place freely). The five preset colors (black, stone grey, farmhouse ochre, earth brown and iron) can be changed under **Wall palette** on the **Draw** tab of the settings page; the drawing colors are under **Draw palette**.                                                                                                                                                                                                          |

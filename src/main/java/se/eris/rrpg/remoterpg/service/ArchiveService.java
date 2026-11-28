@@ -6,6 +6,7 @@ import se.eris.rrpg.remoterpg.domain.GameSession;
 import se.eris.rrpg.remoterpg.domain.Participant;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.CampaignRules;
+import se.eris.rrpg.remoterpg.domain.InitiativeRules;
 import se.eris.rrpg.remoterpg.domain.DerivedValue;
 import se.eris.rrpg.remoterpg.domain.SheetField;
 import se.eris.rrpg.remoterpg.dto.CampaignArchive;
@@ -166,6 +167,26 @@ public class ArchiveService {
         }
     }
 
+    /**
+     * The archive's initiative rules, checked against its stats (the defaults when it has none), attributes and
+     * derived values; null when the campaign did not use initiative.
+     */
+    private static InitiativeRules initiative(CampaignArchive archive) {
+        InitiativeRules rules = archive.initiative();
+        if (rules == null) {
+            return null;
+        }
+        Set<String> readable = new HashSet<>(abbreviations(archive));
+        readable.addAll(SheetFields.keys(fields(archive)));
+        try {
+            InitiativeRolls.validate(rules, InitiativeRolls.names(readable,
+                    derivedValues(archive).stream().map(DerivedValue::name).toList()));
+        } catch (IllegalArgumentException e) {
+            throw Errors.badRequest("Initiative: " + e.getMessage());
+        }
+        return rules;
+    }
+
     /** The archive's derived values, checked against its stats (the defaults when it has none) and attributes. */
     private static List<DerivedValue> derivedValues(CampaignArchive archive) {
         List<DerivedValue> derived = ArchiveFile.listOf(archive.derivedValues());
@@ -212,7 +233,8 @@ public class ArchiveService {
                 rules.derivedValues(),
                 sheetLayouts.get(sessionId).full(),
                 sheetLayouts.get(sessionId).panel(),
-                rules.fields().isEmpty() ? null : rules.fields());
+                rules.fields().isEmpty() ? null : rules.fields(),
+                rules.initiative());
 
         ZipOutputStream zip = new ZipOutputStream(out);
         zip.putNextEntry(new ZipEntry(CAMPAIGN_FILE));
@@ -272,7 +294,7 @@ public class ArchiveService {
                 hitPoints == null ? null : hitPoints.locationsReduceTotal(),
                 hitPointsEnabled && Boolean.TRUE.equals(hitPoints.armorEnabled()),
                 archive.trackExperience(), archive.statModifierStyle(), derivedValues(archive), null,
-                hitPoints == null ? null : hitPoints.hitRollsInLog(), fields(archive), null));
+                hitPoints == null ? null : hitPoints.hitRollsInLog(), fields(archive), null, initiative(archive)));
         List<HitLocationTableDto> tableList = hitLocationTables(hitPoints);
         session.setOwnerUserId(userId);
         sessions.save(session);

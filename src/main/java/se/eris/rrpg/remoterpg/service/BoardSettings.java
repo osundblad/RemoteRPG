@@ -63,6 +63,6 @@ public class BoardSettings {
     public static SessionSettings settingsOf(GameSession session) {
         CampaignRules rules = session.getRules();
         return new SessionSettings(rules.playersMoveAnyPc(), rules.playersAddTokens(), rules.playersDraw(),
-                rules.doorThickness(), rules.tokenSnap());
+                rules.doorThickness(), rules.tokenSnap(), rules.initiative());
     }
 }

@@ -8,6 +8,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.CharacterSheets;
+import se.eris.rrpg.remoterpg.service.CombatChanged;
 import se.eris.rrpg.remoterpg.service.DragSnapshots;
 import se.eris.rrpg.remoterpg.service.FogChanged;
 import se.eris.rrpg.remoterpg.service.FogService;
@@ -113,6 +114,12 @@ public class BoardEventPublisher {
         }
         toGm(sessionId, event);
         template.convertAndSendToUser(event.roll().participantId().toString(), "/queue/roll", event);
+    }
+
+    /** A fight changed by another command (a token deleted, an NPC revealed): sent once that has been committed. */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void onCombatChanged(CombatChanged changed) {
+        changed.events().forEach(to(changed.sessionId()));
     }
 
     /** Fog changes come with a ready-made event per audience. Sent after the change has been committed. */

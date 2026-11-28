@@ -71,6 +71,7 @@ describe('CampaignPage', () => {
       'Stats',
       'Attributes',
       'Derived values',
+      'Initiative',
       'Skills',
       'Gear',
       'Sheet layout',
@@ -81,8 +82,10 @@ describe('CampaignPage', () => {
     expect(root.querySelector('app-campaign-gear-editor')).not.toBeNull();
     expect(folds()[3].querySelector('app-campaign-fields-editor')).not.toBeNull();
     expect(folds()[4].querySelector('app-campaign-derived-values-editor')).not.toBeNull();
-    expect(folds()[7].querySelector('a')?.getAttribute('href')).toBe('/campaign/sheet-designer');
+    expect(folds()[5].querySelector('app-campaign-initiative-editor')).not.toBeNull();
+    expect(folds()[8].querySelector('a')?.getAttribute('href')).toBe('/campaign/sheet-designer');
     expect(folds().map((d) => d.open)).toEqual([
+      false,
       false,
       false,
       false,
@@ -102,6 +105,7 @@ describe('CampaignPage', () => {
       false,
       false,
       false,
+      false,
     ]);
   });
 
@@ -118,7 +122,7 @@ describe('CampaignPage', () => {
       create()
         .folds()
         .map((d) => d.open),
-    ).toEqual([false, false, true, false, true, false, true, false]);
+    ).toEqual([false, false, true, false, true, false, true, false, false]);
     expect(localStorage.getItem('rrpg.campaignView')).toBeNull();
   });
 

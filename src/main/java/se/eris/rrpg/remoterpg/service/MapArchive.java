@@ -3,9 +3,12 @@ package se.eris.rrpg.remoterpg.service;
 import jakarta.persistence.EntityManager;
 import org.springframework.stereotype.Component;
 import se.eris.rrpg.remoterpg.domain.CampaignState;
+import se.eris.rrpg.remoterpg.domain.Combat;
+import se.eris.rrpg.remoterpg.domain.CombatEntry;
 import se.eris.rrpg.remoterpg.domain.FogState;
 import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.ImageType;
+import se.eris.rrpg.remoterpg.domain.InitiativeRules;
 import se.eris.rrpg.remoterpg.domain.MapFloor;
 import se.eris.rrpg.remoterpg.domain.MapObject;
 import se.eris.rrpg.remoterpg.domain.Note;
@@ -43,13 +46,16 @@ import se.eris.rrpg.remoterpg.repository.WallRepository;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.zip.CRC32;
 import java.util.zip.ZipEntry;
@@ -145,7 +151,7 @@ class MapArchive {
                                 t.getColor(), t.getImageId(), t.getVisionRadius(), t.getCreatedAt(), t.isRevealed(),
                                 t.getCharacterId(), t.getRotation(), t.isActed(), t.getStates().stream()
                                 .map(s -> new TokenStateEntry(stateNames.get(s.getStateId()), s.getTurnsLeft()))
-                                .toList(), t.getDarkSight(), t.getLight()))
+                                .toList(), t.getDarkSight(), t.getLight(), t.getId()))
                         .toList(),
                 walls.findByMapIdOrderByCreatedAt(mapId).stream()
                         .map(w -> new WallEntry(w.getId(), w.getX1(), w.getY1(), w.getX2(), w.getY2(), w.getKind(),
@@ -188,7 +194,8 @@ class MapArchive {
                         .map(f -> new FloorEntry(f.getName(), FloorDto.from(f).pointList(), f.getImageId(),
                                 f.getTileSquares(), f.getRotation(), f.getOffsetX(), f.getOffsetY(), f.getSoftEdge(),
                                 f.getOpacity(), f.getCreatedAt()))
-                        .toList());
+                        .toList(),
+                map.getCombat());
     }
 
     /** Writes the pictures' files to the archive, one at a time, so a large campaign is never in memory all at once. */
@@ -337,7 +344,13 @@ class MapArchive {
         map.setCreatedAt(createdAt(entry.createdAt()));
         UUID mapId = maps.save(map).getId();
 
-        importTokens(sessionId, mapId, ArchiveFile.listOf(entry.tokens()), imageIds, characterIds, descriptions, states);
+        Map<UUID, UUID> tokenIds = importTokens(sessionId, mapId, ArchiveFile.listOf(entry.tokens()), imageIds,
+                characterIds, descriptions, states);
+        if (entry.combat() != null) {
+            map.setCombat(importedCombat(entry.combat(), tokenIds));
+            map.setTurnsEnabled(true);
+            maps.save(map);
+        }
         // Objects first, so the walls that belong to them can say which.
         Map<UUID, UUID> objectIds = importObjects(sessionId, mapId, ArchiveFile.listOf(entry.objects()), imageIds);
         Map<UUID, UUID> wallIds = importWalls(sessionId, mapId, ArchiveFile.listOf(entry.walls()), objectIds);
@@ -351,13 +364,70 @@ class MapArchive {
     }
 
     /**
-     * Stores the tokens, and gives {@code descriptions} the description of each new character: that of the first of its
-     * tokens that has one. Each token in an archive has its character's description.
+     * The fight of an archive, checked as the commands check what they bring, with its tokens' new ids
+     * ({@code tokenIds}: archived id to new one): ids of tokens the map does not have are left out, and so are the
+     * entries left with none. Its entries get new ids.
      */
-    private void importTokens(UUID sessionId, UUID mapId, List<TokenEntry> entries, Map<UUID, UUID> imageIds,
-                              Map<UUID, UUID> characterIds, Map<UUID, String> descriptions,
-                              Map<String, CampaignState> states) {
+    static Combat importedCombat(Combat archived, Map<UUID, UUID> tokenIds) {
+        List<CombatEntry> entries = ArchiveFile.listOf(archived.getEntries());
+        limit(entries, CombatTracker.MAX_ENTRIES, "entries in a fight");
+        Combat combat = new Combat();
+        combat.setStage(archived.getStage() == null ? Combat.Stage.GATHERING : archived.getStage());
+        Set<UUID> placed = new HashSet<>();
+        for (CombatEntry e : entries) {
+            if (e == null) {
+                throw Errors.badRequest("A fight's entry is missing");
+            }
+            List<UUID> ids = ArchiveFile.listOf(e.getTokens()).stream().map(tokenIds::get).filter(Objects::nonNull)
+                    .filter(placed::add).toList();
+            boolean free = ArchiveFile.listOf(e.getTokens()).isEmpty();
+            if (!free && ids.isEmpty()) {
+                continue;
+            }
+            CombatEntry entry = new CombatEntry(ids,
+                    free ? BoardValidation.name(e.getLabel(), CombatTracker.MAX_LABEL, "An entry's name") : null);
+            if (e.getValue() != null && Math.abs(e.getValue()) > InitiativeRolls.MAX_VALUE) {
+                throw Errors.badRequest("A fight's value is from -%d to %d".formatted(InitiativeRolls.MAX_VALUE,
+                        InitiativeRolls.MAX_VALUE));
+            }
+            entry.setValue(e.getValue());
+            List<Double> ties = ArchiveFile.listOf(e.getTies());
+            entry.setTies(new ArrayList<>(ties.subList(0, Math.min(ties.size(), InitiativeRules.MAX_TIES))));
+            entry.setTieRoll(e.getTieRoll());
+            entry.setActed(e.isActed());
+            entry.setPassed(e.isPassed());
+            entry.setHeld(e.isHeld());
+            entry.setSurprised(!free && e.isSurprised());
+            entry.setHidden(free && e.isHidden());
+            String problem = e.getProblem();
+            entry.setProblem(problem == null || problem.length() <= MAX_COMBAT_PROBLEM ? problem
+                    : problem.substring(0, MAX_COMBAT_PROBLEM));
+            if (e.getId() != null && e.getId().equals(archived.getCurrent())) {
+                combat.setCurrent(entry.getId());
+            }
+            combat.getEntries().add(entry);
+        }
+        if (combat.getStage() == Combat.Stage.RUNNING && combat.getCurrent() == null) {
+            combat.setStage(Combat.Stage.ROUND_OVER);
+        } else if (combat.getStage() != Combat.Stage.RUNNING) {
+            combat.setCurrent(null);
+        }
+        return combat;
+    }
+
+    /** The longest problem with an entry's value an archive brings. */
+    private static final int MAX_COMBAT_PROBLEM = 500;
+
+    /**
+     * Stores the tokens, and gives {@code descriptions} the description of each new character: that of the first of its
+     * tokens that has one. Each token in an archive has its character's description. Returns the new tokens' ids by
+     * their ids in the archive, for its fight.
+     */
+    private Map<UUID, UUID> importTokens(UUID sessionId, UUID mapId, List<TokenEntry> entries,
+                                         Map<UUID, UUID> imageIds, Map<UUID, UUID> characterIds,
+                                         Map<UUID, String> descriptions, Map<String, CampaignState> states) {
         limit(entries, BoardValidation.MAX_TOKENS_PER_MAP, "tokens");
+        Map<UUID, UUID> ids = new HashMap<>();
         for (TokenEntry entry : entries) {
             if (entry.type() == null) {
                 throw Errors.badRequest("Token type is required");
@@ -398,7 +468,11 @@ class MapArchive {
             }
             token.setCreatedAt(createdAt(entry.createdAt()));
             tokens.save(token);
+            if (entry.id() != null) {
+                ids.putIfAbsent(entry.id(), token.getId());
+            }
         }
+        return ids;
     }
 
     /**

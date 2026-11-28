@@ -23,6 +23,23 @@ describe('CampaignApiService', () => {
     );
   });
 
+  it("saves the campaign's initiative, or that it uses none, and gives what was stored", () => {
+    const { api, http } = setup();
+    const saved: unknown[] = [];
+    const rules = { formula: '1T10 + $SMI' } as never;
+
+    api.saveInitiative('s1', rules).subscribe((r) => saved.push(r));
+    api.saveInitiative('s1', null).subscribe((r) => saved.push(r));
+
+    const [on, off] = http.match('/api/sessions/s1/initiative');
+    expect(on.request.method).toBe('PUT');
+    expect(on.request.body).toEqual({ initiative: rules });
+    expect(off.request.body).toEqual({ initiative: null });
+    on.flush({ initiative: { formula: '1T10 + $SMI', when: 'ONCE' } });
+    off.flush({ initiative: null });
+    expect(saved).toEqual([{ formula: '1T10 + $SMI', when: 'ONCE' }, null]);
+  });
+
   it('asks for the board as the players get it, with a map hidden from them when told to', () => {
     const { api, http } = setup();
     const asked = () =>

@@ -11,6 +11,7 @@ import {
   HitPoints,
   ImageInfo,
   ImageType,
+  InitiativeRules,
   MapState,
   SheetField,
   SheetLayouts,
@@ -24,7 +25,7 @@ import { tabQuery } from './api-urls';
 
 /**
  * REST API of a campaign: its members and join code, its board and images, maps' pictures and files (Universal VTT,
- * our own, a zip of objects), and the GM's settings (states, hit points, stats, skills, gear, sheet layouts).
+ * our own, a zip of objects), and the GM's settings (states, hit points, initiative, stats, skills, gear, sheet layouts).
  */
 @Injectable({ providedIn: 'root' })
 export class CampaignApiService {
@@ -206,6 +207,21 @@ export class CampaignApiService {
 
   saveHitPoints(sessionId: string, hitPoints: HitPoints): Observable<HitPoints> {
     return this.http.put<HitPoints>(`/api/sessions/${sessionId}/hit-points`, hitPoints);
+  }
+
+  /**
+   * GM: saves how the campaign's fights decide who acts when, or (null) that it does not use initiative, and returns
+   * the rules as stored, with the defaults filled in.
+   */
+  saveInitiative(
+    sessionId: string,
+    initiative: InitiativeRules | null,
+  ): Observable<InitiativeRules | null> {
+    return this.http
+      .put<{
+        initiative: InitiativeRules | null;
+      }>(`/api/sessions/${sessionId}/initiative`, { initiative })
+      .pipe(map((saved) => saved.initiative ?? null));
   }
 
   /** GM: the campaign's stats, with how many sheets have a value for each, by stat id. */

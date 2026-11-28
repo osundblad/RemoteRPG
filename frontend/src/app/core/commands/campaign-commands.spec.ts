@@ -66,6 +66,22 @@ describe('CampaignCommands', () => {
     });
   });
 
+  it("keeps the initiative saved in the campaign's settings, and none once turned off", async () => {
+    const stored = { formula: 'd20', when: 'ONCE' };
+    const api = { saveInitiative: vi.fn(() => of<object | null>(stored)) };
+    const { store } = await boardSession({ api });
+    const campaign = TestBed.inject(CampaignCommands);
+    const settings = store.board()!.settings;
+
+    await campaign.saveInitiative({ formula: 'd20' } as never);
+    expect(api.saveInitiative).toHaveBeenCalledWith('s1', { formula: 'd20' });
+    expect(store.board()!.settings).toEqual({ ...settings, initiative: stored });
+
+    api.saveInitiative.mockReturnValue(of(null));
+    await campaign.saveInitiative(null);
+    expect(store.board()!.settings.initiative).toBeNull();
+  });
+
   it('rejects saving the states or the hit points once out of the campaign, sending nothing', async () => {
     const api = {
       saveCampaignStates: vi.fn(() => of([])),

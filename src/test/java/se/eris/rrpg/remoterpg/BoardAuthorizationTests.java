@@ -225,7 +225,7 @@ class BoardAuthorizationTests {
         boardSettings.updateSettings(gm, sessionId, new SettingsChange(null, false, null, null, null));
         BoardEvent last = boardSettings.updateSettings(gm, sessionId, new SettingsChange(null, null, null, 30, null));
 
-        assertThat(last.settings()).isEqualTo(new SessionSettings(false, false, true, 30, TokenSnap.FREE));
+        assertThat(last.settings()).isEqualTo(new SessionSettings(false, false, true, 30, TokenSnap.FREE, null));
         refused(() -> boardSettings.updateSettings(gm, sessionId, new SettingsChange(null, null, null, 2, null)),
                 HttpStatus.BAD_REQUEST, "door thickness");
     }

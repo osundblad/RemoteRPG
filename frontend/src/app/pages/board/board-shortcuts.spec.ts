@@ -4,7 +4,7 @@ import { floor, mapObject } from '../../../testing/pixi-board';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Tool } from '../../board/pixi-board';
-import { Floor, MapObject, Token } from '../../core/models';
+import { CombatEntry, Floor, MapObject, MapState, Token } from '../../core/models';
 import { SettingsService } from '../../core/settings.service';
 import { BoardPlacing } from './board-placing';
 import { BoardObjects } from './board-objects';
@@ -16,12 +16,20 @@ import { BoardShortcuts } from './board-shortcuts';
 import { BoardUndo } from './board-undo';
 
 describe('BoardShortcuts', () => {
-  function setup({ seesAsGm = true, canDraw = true } = {}) {
+  function setup({
+    seesAsGm = true,
+    canDraw = true,
+    map = { turnsEnabled: true } as Partial<MapState>,
+  } = {}) {
     const store = {
       seesAsGm: signal(seesAsGm),
       isGm: signal(seesAsGm),
-      activeMap: signal({ turnsEnabled: true }),
+      activeMap: signal(map),
+      viewer: signal({ participantId: 'cara', role: seesAsGm ? 'GM' : 'PLAYER' }),
       setActed: vi.fn(),
+      next: vi.fn(),
+      previous: vi.fn(),
+      hold: vi.fn(),
     };
     const selection = {
       selectedToken: signal<Token | null>(null),
@@ -316,6 +324,65 @@ describe('BoardShortcuts', () => {
     expect(press()).toBe(false);
     shortcuts.onKeydown(key('keydown', { key: 'x' }));
     expect(actions.centerToken).toHaveBeenCalledTimes(2);
+  });
+
+  describe('in a fight', () => {
+    const hero = { id: 'hero', type: 'PC', ownerParticipantId: 'cara', acted: false } as Token;
+    const orc = { id: 'orc', type: 'NPC', ownerParticipantId: null, acted: false } as Token;
+    const entry = (id: string, tokenIds: string[]): CombatEntry => ({
+      id,
+      tokenIds,
+      label: null,
+      value: 10,
+      valueHidden: false,
+      acted: false,
+      passed: false,
+      held: false,
+      surprised: false,
+      hidden: false,
+      problem: null,
+    });
+    const fight = (current: string): Partial<MapState> => ({
+      turnsEnabled: true,
+      tokens: [hero, orc],
+      combat: { stage: 'RUNNING', current, entries: [entry('e1', ['hero']), entry('e2', ['orc'])] },
+    });
+
+    it("ends a player's own turn with N or A, and holds it with H", () => {
+      const { shortcuts, store, selection } = setup({ seesAsGm: false, map: fight('e1') });
+
+      shortcuts.onKeydown(key('keydown', { key: 'n' }));
+      expect(store.next).toHaveBeenCalledWith('e1');
+      shortcuts.onKeydown(key('keydown', { key: 'h' }));
+      expect(store.hold).toHaveBeenCalledWith('e1');
+      selection.selectedToken.set(hero);
+      shortcuts.onKeydown(key('keydown', { key: 'a' }));
+      expect(store.next).toHaveBeenCalledTimes(2);
+      expect(store.setActed).not.toHaveBeenCalled();
+    });
+
+    it("leaves somebody else's turn alone, and the acted mark to A", () => {
+      const { shortcuts, store, selection } = setup({ seesAsGm: false, map: fight('e2') });
+      const n = key('keydown', { key: 'n' });
+
+      shortcuts.onKeydown(n);
+      shortcuts.onKeydown(key('keydown', { key: 'N', shiftKey: true }));
+      expect(store.next).not.toHaveBeenCalled();
+      expect(store.previous).not.toHaveBeenCalled();
+      expect(n.defaultPrevented).toBe(false);
+      selection.selectedToken.set(hero);
+      shortcuts.onKeydown(key('keydown', { key: 'a' }));
+      expect(store.setActed).toHaveBeenCalledWith('hero', true);
+    });
+
+    it('lets the GM end any turn with N and go back with Shift+N', () => {
+      const { shortcuts, store } = setup({ map: fight('e2') });
+
+      shortcuts.onKeydown(key('keydown', { key: 'n' }));
+      expect(store.next).toHaveBeenCalledWith('e2');
+      shortcuts.onKeydown(key('keydown', { key: 'N', shiftKey: true }));
+      expect(store.previous).toHaveBeenCalled();
+    });
   });
 
   it('takes a shortcut on a digit pressed with Shift by the key it is on', () => {

@@ -25,3 +25,7 @@ export const MAX_LOCATION_NUMBER = 999;
 export const MIN_DIE = 2;
 export const MAX_DIE = 100;
 export const DEFAULT_DIE = 20;
+
+/** Initiative: the longest formula, and the most tie-breakers. */
+export const MAX_INITIATIVE_FORMULA = 500;
+export const MAX_INITIATIVE_TIES = 3;

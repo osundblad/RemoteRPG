@@ -123,6 +123,7 @@ const MAP_CONTENT_TYPES: Record<MapContentEvent['type'], true> = {
   FLOOR_REMOVED: true,
   FOG_UPDATED: true,
   GLOWS_UPDATED: true,
+  COMBAT_UPDATED: true,
 };
 
 function isCampaignEvent(event: BoardEvent): event is CampaignEvent {
@@ -346,6 +347,8 @@ function applyMapContentEvent(map: MapState, event: MapContentEvent): MapState {
       return { ...map, floors: (map.floors ?? []).filter((f) => f.id !== event.floorId) };
     case 'GLOWS_UPDATED':
       return { ...map, glows: event.glows };
+    case 'COMBAT_UPDATED':
+      return { ...map, combat: event.combat };
     case 'FOG_UPDATED': {
       const update = event.fogUpdate;
       const hiddenTokens = new Set(update.hiddenTokenIds);

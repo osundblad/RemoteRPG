@@ -17,7 +17,9 @@ import {
   CampaignStat,
   CampaignState,
   CharacterSheet,
+  Combat,
   DEFAULT_VISION_RADIUS,
+  InitiativeRules,
   NewTokenMode,
   Participant,
   Token,
@@ -34,6 +36,8 @@ import { controllerName, ShownState, shownStates, turnsLeftText } from '../token
 import { solidColor } from '../color-box';
 import { ENTITY_ROW_STYLES, LIST_FILTER_FROM } from './entity-row-styles';
 import { SheetSection } from './sheet-section';
+import { CombatStart } from './combat-start';
+import { CombatTracker } from './combat-tracker';
 import { KeptTokenListChoices, NONE_GAINED, NpcFilter } from './token-list-choices';
 import { valueOf } from '../../ui/dom-events';
 import { RetryingPicture } from '../../ui/retrying-picture';
@@ -70,7 +74,9 @@ const NPC_FILTER_TEXTS: Readonly<
  * only get the NPCs the GM revealed (and, with fog of war, those in sight). The New PC and New NPC buttons open the add
  * form with that type; Copy from map (GM) opens copying tokens from other maps. The button of the open form stays
  * pressed. While the map tracks turns, a turn bar heads the list (counter, and for the GM arrows to correct it and New
- * turn), and each row the viewer may mark gets a button for whether the token has acted this turn. While the map tracks
+ * turn), and each row the viewer may mark gets a button for whether the token has acted this turn. In a campaign that
+ * uses initiative the GM may start a fight (Start fight, see {@link CombatStart}); while there is one, its tracker (see
+ * {@link CombatTracker}) heads the list in place of the turn bar. While the map tracks
  * states, the states a token is in follow its name as small icons; hovering them lists the states. The stat/skill
  * search below the turn bar completes stat and skill names; when one is left, its value replaces the swatch of each
  * PC/NPC whose sheet has it and the viewer may see (the GM all, a player their own PCs). While the campaign tracks
@@ -80,9 +86,36 @@ const NPC_FILTER_TEXTS: Readonly<
  */
 @Component({
   selector: 'app-token-list',
-  imports: [FileButton, Icon, SheetSection, StatesTip, Stepper, RetryingPicture],
+  imports: [
+    CombatStart,
+    CombatTracker,
+    FileButton,
+    Icon,
+    SheetSection,
+    StatesTip,
+    Stepper,
+    RetryingPicture,
+  ],
   template: `
-    @if (turnsEnabled()) {
+    @if (combat(); as fight) {
+      <app-combat-tracker
+        [combat]="fight"
+        [round]="turn()"
+        [tokens]="tokens()"
+        [selfId]="selfId()"
+        [isGm]="isGm()"
+        [rules]="initiative()"
+        (addRequested)="joining.set(true)"
+      />
+      @if (isGm() && joining() && initiative(); as rules) {
+        <app-combat-start
+          [tokens]="tokens()"
+          [rules]="rules"
+          [inFight]="inFight()"
+          (closed)="joining.set(false)"
+        />
+      }
+    } @else if (turnsEnabled()) {
       <div class="turn-bar" role="group" aria-label="Turn">
         <span class="turn" aria-live="polite">Turn {{ turn() }}</span>
         @if (isGm()) {
@@ -116,7 +149,35 @@ const NPC_FILTER_TEXTS: Readonly<
             New turn
           </button>
         }
+        @if (offerFight()) {
+          <button
+            type="button"
+            class="small start-fight"
+            [class.active]="starting()"
+            [attr.aria-pressed]="starting()"
+            title="Start a fight: initiative decides who acts when"
+            (click)="starting.set(!starting())"
+          >
+            Start fight
+          </button>
+        }
       </div>
+    } @else if (offerFight()) {
+      <div class="turn-bar">
+        <button
+          type="button"
+          class="small start-fight"
+          [class.active]="starting()"
+          [attr.aria-pressed]="starting()"
+          title="Start a fight: initiative decides who acts when, and the map counts its rounds"
+          (click)="starting.set(!starting())"
+        >
+          Start fight
+        </button>
+      </div>
+    }
+    @if (offerFight() && starting() && initiative(); as rules) {
+      <app-combat-start [tokens]="tokens()" [rules]="rules" (closed)="starting.set(false)" />
     }
 
     @if (searchOffered()) {
@@ -554,6 +615,12 @@ const NPC_FILTER_TEXTS: Readonly<
       .new-turn {
         margin-left: auto;
       }
+      .start-fight {
+        margin-left: auto;
+      }
+      .new-turn + .start-fight {
+        margin-left: 0;
+      }
       .swatch-wrap {
         position: relative;
         flex: none;
@@ -627,6 +694,10 @@ export class TokenList {
   readonly defaultVision = input(DEFAULT_VISION_RADIUS);
   /** Whether the map tracks turns: shows the turn bar and who has acted. */
   readonly turnsEnabled = input(false);
+  /** The fight on the map, shown in place of the turn bar; null when there is none. */
+  readonly combat = input<Combat | null>(null);
+  /** The campaign's initiative rules: the GM may start a fight. Null while the campaign does not use initiative. */
+  readonly initiative = input<InitiativeRules | null>(null);
   readonly turn = input(1);
   /** Whether the map tracks states: shows the states each token is in. */
   readonly statesEnabled = input(false);
@@ -669,6 +740,19 @@ export class TokenList {
   protected readonly actions = inject(BoardActions);
 
   protected readonly datalistId = `sheet-search-${nextListId++}`;
+
+  /** GM: Start fight is open. */
+  protected readonly starting = signal(false);
+  /** GM: + Add to fight is open. */
+  protected readonly joining = signal(false);
+  /** The GM may start a fight: the campaign uses initiative and the map has none. */
+  protected readonly offerFight = computed(
+    () => this.isGm() && !!this.initiative() && !this.combat(),
+  );
+  /** The tokens in the fight, which + Add to fight leaves out. */
+  protected readonly inFight = computed(() =>
+    (this.combat()?.entries ?? []).flatMap((e) => e.tokenIds),
+  );
   private readonly kept = inject(KeptTokenListChoices);
   /** What the viewer has chosen here, kept while another section or page is shown. */
   private readonly choices = computed(() => this.kept.of(this.selfId()));

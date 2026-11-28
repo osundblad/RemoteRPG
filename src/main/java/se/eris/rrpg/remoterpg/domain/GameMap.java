@@ -98,6 +98,12 @@ public class GameMap {
     /** GM option: how many turns a state has left is shown to the GM only, not to the players. */
     private boolean stateTurnsGmOnly = true;
 
+    /**
+     * The fight on this map, while there is one (see {@link Combat}); null otherwise. Only a campaign that uses
+     * initiative starts one.
+     */
+    private Combat combat;
+
     /** Whether the players know about this map and can see it. */
     private boolean revealed;
 

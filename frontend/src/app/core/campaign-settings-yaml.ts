@@ -13,6 +13,7 @@ import {
   Gear,
   GearInput,
   HitPoints,
+  InitiativeRules,
   MAX_FIELD_CHOICES,
   MAX_FIELD_KEY,
   MAX_FIELD_LABEL,
@@ -29,6 +30,8 @@ import {
   MAX_ABBREVIATION,
   MAX_DERIVED,
   MAX_DERIVED_NAME,
+  MAX_INITIATIVE_FORMULA,
+  MAX_INITIATIVE_TIES,
   MAX_NAME,
   MAX_SKILL_ENTRIES,
   MAX_SKILLS,
@@ -36,6 +39,7 @@ import {
   MAX_STATS,
 } from './rules-limits';
 import { readHitPoints, tableEntry } from './hit-location-yaml';
+import { DEFAULT_INITIATIVE } from './initiative-presets';
 const DEFAULT_ICON = 'stunned';
 
 /** The version of the rules files this app writes; a newer one is refused, a missing one is the first. */
@@ -55,12 +59,63 @@ const KEYS = [
   'gear',
   'weapons',
   'derived values',
+  'initiative',
   'sheet layout',
   'sheet panel layout',
 ];
 const DERIVED_KEYS = ['section', 'formula'];
 const STAT_MODIFIER_STYLES: readonly StatModifierStyle[] = ['DELTA', 'STRUCK', 'CHEVRON'];
 const STATE_KEYS = ['icon', 'turns', 'may act'];
+
+/** The initiative settings whose values are one of a few, by key: the words a file writes, and what each stands for. */
+const INITIATIVE_WORDS = {
+  value: { roll: 'ROLL', typed: 'TYPED' },
+  when: { once: 'ONCE', 'every round': 'EVERY_ROUND' },
+  order: { 'highest first': 'HIGHEST_FIRST', 'lowest first': 'LOWEST_FIRST' },
+  'last tie': {
+    'as placed': 'AS_PLACED',
+    'pcs first': 'PCS_FIRST',
+    'npcs first': 'NPCS_FIRST',
+    'roll again': 'ROLL_AGAIN',
+  },
+  'npcs alike': { 'one each': 'EACH', 'one per name': 'BY_NAME' },
+  surprise: {
+    nothing: 'NOTHING',
+    'skip first turn': 'SKIP_FIRST_TURN',
+    'other formula': 'OTHER_FORMULA',
+  },
+} as const;
+type InitiativeWordKey = keyof typeof INITIATIVE_WORDS;
+/** Where each of those settings goes in the rules. */
+const INITIATIVE_WORD_FIELDS = {
+  value: 'value',
+  when: 'when',
+  order: 'order',
+  'last tie': 'lastTie',
+  'npcs alike': 'npcsAlike',
+  surprise: 'surprise',
+} as const satisfies Record<InitiativeWordKey, keyof InitiativeRules>;
+/** The initiative settings that are yes or no, and where each goes. */
+const INITIATIVE_FLAGS = {
+  'players roll': 'playersRoll',
+  'npc values gm only': 'npcValuesGmOnly',
+  'round starts itself': 'roundStartsItself',
+} as const satisfies Record<string, keyof InitiativeRules>;
+const INITIATIVE_KEYS = [
+  'value',
+  'formula',
+  'without sheet',
+  'when',
+  'order',
+  'ties',
+  'last tie',
+  'npcs alike',
+  'players roll',
+  'npc values gm only',
+  'surprise',
+  'surprised formula',
+  'round starts itself',
+];
 
 /**
  * A campaign settings file read: the stats, skills, PC/NPC states and hit points it gives the campaign (without ids), and the entries
@@ -83,6 +138,8 @@ export type CampaignSettingsFile =
       derivedValues: DerivedValue[];
       /** What each sheet can say besides its stats, such as a race. */
       fields: SheetField[];
+      /** How the fights decide who acts when; null when the campaign does not use initiative. */
+      initiative: InitiativeRules | null;
       /** How the sheets are laid out; null for the default layout. */
       sheetLayout: SheetLayout | null;
       /** How the Sheet panel shows them; null for as the full sheet. */
@@ -139,6 +196,19 @@ export type CampaignSettingsFile =
  *   Damage bonus:
  *     section: weapons
  *     formula: "$STR + $SIZ > 24 ? '+1D4' : ''"
+ * initiative:
+ *   value: roll
+ *   formula: d20 + floor(($DEX - 10) / 2)
+ *   without sheet: d20
+ *   when: once
+ *   order: highest first
+ *   ties: [$DEX]
+ *   last tie: as placed
+ *   npcs alike: one per name
+ *   players roll: true
+ *   npc values gm only: true
+ *   surprise: skip first turn
+ *   round starts itself: false
  * sheet layout:
  *   - row:
  *       - stats: { columns: 2 }
@@ -157,7 +227,9 @@ export type CampaignSettingsFile =
  * experience tells whether PCs/NPCs collect experience in their skills. Stats, states and hit locations are in the campaign's order; a
  * location hit by a single roll has just that number as its rolls. Armor (armor points; left out when off) needs hit
  * points. Gear and weapons are written as in sheet files, without on. The sheet layout (see {@link sheetLayoutToFile})
- * is left out when the campaign uses the default one, and so is the panel's when it is as the full sheet.
+ * is left out when the campaign uses the default one, and so is the panel's when it is as the full sheet. Initiative
+ * (left out when the campaign does not use it) has each setting in words; an empty formula without a sheet means those
+ * values are typed, and the surprised formula is left out when it is the formula.
  */
 export function campaignSettingsToYaml(
   stats: readonly CampaignStat[],
@@ -171,6 +243,7 @@ export function campaignSettingsToYaml(
   sheetLayout: SheetLayout | null = null,
   sheetPanelLayout: SheetLayout | null = null,
   fields: readonly SheetField[] = [],
+  initiative: InitiativeRules | null = null,
 ): string {
   const file = {
     version: RULES_FILE_VERSION,
@@ -225,6 +298,9 @@ export function campaignSettingsToYaml(
       derivedValues.map((d) => [d.name, { section: d.section, formula: d.formula }]),
     );
   }
+  if (initiative) {
+    (file as Record<string, unknown>)['initiative'] = initiativeEntry(initiative);
+  }
   if (sheetLayout?.children.length) {
     (file as Record<string, unknown>)['sheet layout'] = sheetLayoutToFile(sheetLayout);
   }
@@ -236,6 +312,121 @@ export function campaignSettingsToYaml(
   flowEntries(doc, 'gear');
   flowEntries(doc, 'weapons');
   return doc.toString({ nullStr: '' });
+}
+
+/** The initiative rules as the file has them: every setting, in words; the surprised formula only when there is one. */
+function initiativeEntry(rules: InitiativeRules): Record<string, unknown> {
+  const word = (key: InitiativeWordKey) => {
+    const value = rules[INITIATIVE_WORD_FIELDS[key]];
+    return Object.entries(INITIATIVE_WORDS[key]).find(([, v]) => v === value)?.[0];
+  };
+  return {
+    value: word('value'),
+    formula: rules.formula,
+    'without sheet': rules.withoutSheet,
+    when: word('when'),
+    order: word('order'),
+    ...(rules.ties.length ? { ties: [...rules.ties] } : {}),
+    'last tie': word('last tie'),
+    'npcs alike': word('npcs alike'),
+    'players roll': rules.playersRoll,
+    'npc values gm only': rules.npcValuesGmOnly,
+    surprise: word('surprise'),
+    ...(rules.surprisedFormula ? { 'surprised formula': rules.surprisedFormula } : {}),
+    'round starts itself': rules.roundStartsItself,
+  };
+}
+
+/**
+ * The file's initiative: missing, empty or false, the campaign does not use it; true, it does by the defaults; a map
+ * of settings, by those, each missing one at its default (as the server fills them in). A setting of an unknown word,
+ * a formula longer than the server takes and tie-breakers past the third are left out; the server checks what the
+ * formulas read.
+ */
+function readInitiative(value: unknown, ignored: string[]): InitiativeRules | null {
+  if (value === undefined || value === null || value === false) {
+    return null;
+  }
+  if (value === true) {
+    return { ...DEFAULT_INITIATIVE };
+  }
+  if (!isRecord(value)) {
+    ignored.push(`initiative ${shown(value)}`);
+    return null;
+  }
+  ignored.push(...unknownKeys(value, INITIATIVE_KEYS).map((k) => `initiative ${k}`));
+  const rules: InitiativeRules = { ...DEFAULT_INITIATIVE, ties: [] };
+  const set = rules as unknown as Record<string, unknown>;
+  for (const key of Object.keys(INITIATIVE_WORDS) as InitiativeWordKey[]) {
+    const given = value[key];
+    if (given === undefined || given === null) {
+      continue;
+    }
+    const known = initiativeWord(key, given);
+    if (known) {
+      set[INITIATIVE_WORD_FIELDS[key]] = known;
+    } else {
+      ignored.push(`initiative ${key} ${shown(given)}`);
+    }
+  }
+  for (const key of Object.keys(INITIATIVE_FLAGS) as (keyof typeof INITIATIVE_FLAGS)[]) {
+    const field = INITIATIVE_FLAGS[key];
+    rules[field] = flag(value, key, DEFAULT_INITIATIVE[field], 'initiative', ignored);
+  }
+  const formula = initiativeFormula(value, 'formula', ignored);
+  if (formula) {
+    rules.formula = formula;
+  }
+  // Empty, or null, is a value typed; missing is the default.
+  if (value['without sheet'] === null) {
+    rules.withoutSheet = '';
+  } else {
+    rules.withoutSheet = initiativeFormula(value, 'without sheet', ignored) ?? rules.withoutSheet;
+  }
+  rules.surprisedFormula = initiativeFormula(value, 'surprised formula', ignored) || null;
+  const ties = value['ties'];
+  const listed = Array.isArray(ties) ? ties : ties === undefined || ties === null ? [] : [ties];
+  for (const tie of listed) {
+    const text = typeof tie === 'string' || typeof tie === 'number' ? String(tie).trim() : '';
+    if (!text || text.length > MAX_INITIATIVE_FORMULA || rules.ties.length >= MAX_INITIATIVE_TIES) {
+      ignored.push(`initiative tie ${shown(tie)}`);
+      continue;
+    }
+    rules.ties.push(text);
+  }
+  return rules;
+}
+
+/** The setting's word, ignoring case, as the file writes it or as the rules name it (HIGHEST_FIRST); null if neither. */
+function initiativeWord(key: InitiativeWordKey, given: unknown): string | null {
+  if (typeof given !== 'string') {
+    return null;
+  }
+  const word = given.trim().toLowerCase().replace(/_/g, ' ');
+  const words: Record<string, string> = INITIATIVE_WORDS[key];
+  return (
+    words[word] ??
+    Object.values(words).find((v) => v.toLowerCase().replace(/_/g, ' ') === word) ??
+    null
+  );
+}
+
+/** A formula of the initiative settings, trimmed; null when missing, or left out as not a formula. */
+function initiativeFormula(
+  fields: Record<string, unknown>,
+  key: string,
+  ignored: string[],
+): string | null {
+  const given = fields[key];
+  if (given === undefined || given === null) {
+    return null;
+  }
+  const text = typeof given === 'string' || typeof given === 'number' ? String(given).trim() : null;
+  if (text === null || text.length > MAX_INITIATIVE_FORMULA) {
+    ignored.push(`initiative ${key} ${shown(given)}`);
+    return null;
+  }
+  return text;
 }
 
 /**
@@ -282,6 +473,7 @@ export function campaignSettingsFromYaml(
     gear: readGear(file['gear'], ignored, gearNames),
     weapons: readGear(file['weapons'], ignored, gearNames, true),
     derivedValues: readDerivedValues(file['derived values'], ignored),
+    initiative: readInitiative(file['initiative'], ignored),
     fields: readAttributes(entryAsWritten(doc, attributesKey), attributesKey, ignored),
     sheetLayout: sheetLayoutFromFile(file['sheet layout'], names, ignored),
     sheetPanelLayout: sheetLayoutFromFile(file['sheet panel layout'], names, ignored),

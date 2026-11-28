@@ -12,6 +12,7 @@ import {
   Gear,
   CampaignState,
   HitPoints,
+  InitiativeRules,
   Participant,
   Role,
   SessionSettings,
@@ -21,7 +22,7 @@ import {
 import { BoardStore } from '../board.store';
 
 /**
- * The campaign's rules, name, states, hit points, stats, skills and gear, and its people: roles, owner,
+ * The campaign's rules, name, states, hit points, initiative, stats, skills and gear, and its people: roles, owner,
  * members, the join code and rejoin links.
  */
 @Injectable({ providedIn: 'root' })
@@ -61,6 +62,20 @@ export class CampaignCommands {
       this.campaignApi.saveHitPoints(this.store.requireSessionId(), hitPoints),
     );
     this.store.updateBoard((board) => ({ ...board, hitPoints: saved }));
+  }
+
+  /**
+   * GM: saves how the campaign's fights decide who acts when, or (null) that it does not use initiative. Rejects with
+   * the server's error when a formula is not accepted.
+   */
+  async saveInitiative(initiative: InitiativeRules | null): Promise<void> {
+    const saved = await firstValueFrom(
+      this.campaignApi.saveInitiative(this.store.requireSessionId(), initiative),
+    );
+    this.store.updateBoard((board) => ({
+      ...board,
+      settings: { ...board.settings, initiative: saved },
+    }));
   }
 
   /** GM: the campaign's stats with how many sheets have a value for each. */

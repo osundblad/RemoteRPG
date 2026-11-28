@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg.store;
 
 import se.eris.rrpg.remoterpg.domain.CampaignRules;
+import se.eris.rrpg.remoterpg.domain.Combat;
 import se.eris.rrpg.remoterpg.domain.GearEffects;
 import se.eris.rrpg.remoterpg.domain.Light;
 import se.eris.rrpg.remoterpg.domain.SheetData;
@@ -38,6 +39,9 @@ public final class JsonColumn<T> {
 
     /** A light; null (no light) stays null. */
     public static final JsonColumn<Light> LIGHT = nullable(Light.class);
+
+    /** A map's fight; null (no fight) stays null. */
+    public static final JsonColumn<Combat> COMBAT = nullable(Combat.class);
 
     private final Class<T> type;
     private final T empty;

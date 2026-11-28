@@ -1,3 +1,4 @@
+import { Combat } from './combat';
 import { SheetInput } from './sheet';
 
 export type TokenType = 'PC' | 'NPC';
@@ -377,6 +378,8 @@ export interface MapState extends MapInfo {
   glows?: Glow[];
   /** GM gets every floor; players those they have explored some of (missing: none). */
   floors?: Floor[];
+  /** The fight on the map; null or missing when there is none. Players get what they may know of it. */
+  combat?: Combat | null;
 }
 
 export interface AddTokenCommand {

@@ -1,3 +1,6 @@
+import { TurnNotice, TurnNoticeKind } from '../board/turn-notice';
+import { controls, currentEntry, entryName, nextEntry } from '../core/combat';
+import { CombatCommands } from '../core/commands/combat-commands';
 import {
   Component,
   computed,
@@ -99,6 +102,7 @@ interface SheetSource {
     BoardHeader,
     GettingStarted,
     JoinNotices,
+    TurnNotice,
     ErrorBanner,
     MapTabs,
     BoardToolbar,
@@ -283,8 +287,8 @@ interface SheetSource {
           menus.openObjectMenu($event.objectId, $event.clientX, $event.clientY)
         "
       >
-        @if (store.lastError() || (store.isGm() && store.newPlayers().length)) {
-          <!-- At the top of the part of the board in sight: what went wrong, then who joined. -->
+        @if (store.lastError() || (store.isGm() && store.newPlayers().length) || turnNotice()) {
+          <!-- At the top of the part of the board in sight: what went wrong, then who joined, then a player's turn. -->
           <div class="board-top">
             @if (store.lastError(); as message) {
               <app-error-banner
@@ -300,6 +304,13 @@ interface SheetSource {
                 (pcGiven)="givePc($event)"
                 (newPcFor)="newPcFor($event)"
                 (dismissed)="store.forgetNewPlayer($event)"
+              />
+            }
+            @if (turnNotice(); as notice) {
+              <app-turn-notice
+                [kind]="notice.kind"
+                [name]="notice.name"
+                (endTurn)="combatCommands.next(notice.entryId)"
               />
             }
           </div>
@@ -721,6 +732,33 @@ export class BoardPage implements BoardView {
   });
 
   /** The shown map's PCs that nobody controls yet, offered to a player who just joined. */
+  protected readonly combatCommands = inject(CombatCommands);
+
+  /**
+   * A player's notice of a fight on the shown map: their own turn, or that it comes next. The GM, who runs the tracker,
+   * gets none, nor does the GM in the player view, who controls no PC.
+   */
+  protected readonly turnNotice = computed<{
+    kind: TurnNoticeKind;
+    name: string;
+    entryId: string;
+  } | null>(() => {
+    const viewer = this.store.viewer();
+    const map = this.store.activeMap();
+    if (!viewer || viewer.role !== 'PLAYER' || !map?.combat) {
+      return null;
+    }
+    for (const [kind, entry] of [
+      ['turn', currentEntry(map.combat)],
+      ['next', nextEntry(map.combat)],
+    ] as const) {
+      if (entry && controls(entry, map.tokens, viewer.participantId)) {
+        return { kind, name: entryName(entry, map.tokens), entryId: entry.id };
+      }
+    }
+    return null;
+  });
+
   protected readonly freePcs = computed(() =>
     (this.store.activeMap()?.tokens ?? []).filter((t) => t.type === 'PC' && !t.ownerParticipantId),
   );

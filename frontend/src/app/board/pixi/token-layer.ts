@@ -32,6 +32,12 @@ import {
 import type { Press } from './ping-hold';
 import type { Turnable } from './turning';
 
+/** The ring around the tokens whose turn it is in a fight, and the fainter one of those next. */
+const TURN_RING_COLOR = 0xffc83d;
+const TURN_RING_WIDTH = 4;
+const TURN_RING_GAP = 11;
+const NEXT_RING_ALPHA = 0.4;
+
 /** How a token that has acted this turn is shown: its face dimmed, a tick in the corner. */
 const ACTED_ALPHA = 0.45;
 const ACTED_BADGE_RADIUS = 10;
@@ -63,6 +69,8 @@ export interface TokenView {
   name: Text;
   /** The tick shown while the token has acted this turn. */
   actedBadge: Graphics;
+  /** The ring shown while it is the token's turn in a fight, or (fainter) next. */
+  turnRing: Graphics;
   /** The badges of the states it is in, rebuilt when {@code statesSignature} changes. */
   stateBadges: Container;
   statesSignature: string;
@@ -80,7 +88,10 @@ export interface TokenEvents {
   lost(): void;
 }
 
-/** The PC and NPC tokens: their discs, pictures, names, state badges and acted ticks, and dragging one. */
+/**
+ * The PC and NPC tokens: their discs, pictures, names, state badges, acted ticks and the rings of a fight's turn, and
+ * dragging one.
+ */
 export class TokenLayer {
   readonly layer = new Container();
   /**
@@ -120,6 +131,8 @@ export class TokenLayer {
   sync(state: RenderState, fog: FogMask | null, turningId: string | null): void {
     const seen = new Set<string>();
     const campaignStates = statesById(state.campaignStates);
+    const turn = new Set(state.turnTokenIds ?? []);
+    const next = new Set(state.nextTokenIds ?? []);
     for (const token of state.tokens) {
       seen.add(token.id);
       let view = this.views.get(token.id);
@@ -142,6 +155,8 @@ export class TokenLayer {
       const acted = state.turnsEnabled && token.acted;
       view.face.alpha = acted ? ACTED_ALPHA : 1;
       view.actedBadge.visible = acted;
+      view.turnRing.visible = turn.has(token.id) || next.has(token.id);
+      view.turnRing.alpha = turn.has(token.id) ? 1 : NEXT_RING_ALPHA;
       this.syncStateBadges(
         view,
         stateBadges(token, campaignStates, state.statesEnabled, state.showStateTurns),
@@ -447,6 +462,13 @@ export class TokenLayer {
     // Under the face, so the pointer on the rim is drawn over the ring.
     container.addChildAt(selection, 0);
 
+    // Outside the selection's ring, so both show on the token whose turn it is and that is selected.
+    const turnRing = new Graphics()
+      .circle(0, 0, TOKEN_RADIUS + TURN_RING_GAP)
+      .stroke({ width: TURN_RING_WIDTH, color: TURN_RING_COLOR });
+    turnRing.visible = false;
+    container.addChildAt(turnRing, 0);
+
     // A green tick in the top right corner once the token has acted this turn; it stays put when the token turns.
     const corner = TOKEN_RADIUS * Math.SQRT1_2;
     const actedBadge = new Graphics()
@@ -484,6 +506,7 @@ export class TokenLayer {
       signature,
       selection,
       actedBadge,
+      turnRing,
       stateBadges,
       statesSignature: '',
     };

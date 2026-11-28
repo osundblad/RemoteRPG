@@ -225,4 +225,8 @@ export interface RenderState {
   campaignStates: readonly CampaignState[];
   /** Whether the badges show how many turns the states have left. */
   showStateTurns: boolean;
+  /** The tokens whose turn it is in the map's fight, ringed for everybody (missing: none). */
+  turnTokenIds?: readonly string[];
+  /** The tokens whose turn comes next, with a fainter ring (missing: none). */
+  nextTokenIds?: readonly string[];
 }

@@ -1,3 +1,4 @@
+import { Combat } from './combat';
 import {
   Floor,
   FogUpdate,
@@ -258,6 +259,11 @@ export interface Rolled extends EventOf<'ROLLED'> {
   roll: Roll;
 }
 
+/** The fight on a map changed, started, or (null) is over: it comes whole. */
+export interface CombatUpdated extends MapEventOf<'COMBAT_UPDATED'> {
+  combat: Combat | null;
+}
+
 /** What changes on one map. */
 export type MapContentEvent =
   | TokenEvent
@@ -275,7 +281,8 @@ export type MapContentEvent =
   | FloorEvent
   | FloorRemoved
   | FogUpdated
-  | GlowsUpdated;
+  | GlowsUpdated
+  | CombatUpdated;
 
 /** What changes in the campaign, outside its maps. */
 export type CampaignEvent =

@@ -73,3 +73,17 @@ hit points:
           name: Head
           rolls: 19-20
           box: 3,0,2,2
+initiative:
+  value: roll
+  # The strike ranks of AGI (DEX in RuneQuest Glorantha) and SIZ; the weapon's, and 5 to ready it, are added by hand
+  formula: "($AGI <= 5 ? 5 : $AGI <= 8 ? 4 : $AGI <= 12 ? 3 : $AGI <= 15 ? 2 : $AGI <= 18 ? 1 : 0) + ($SIZ <= 6 ? 3 : $SIZ <= 14 ? 2 : $SIZ <= 21 ? 1 : 0)"
+  without sheet: ""
+  when: every round
+  order: lowest first
+  ties: [$AGI]
+  last tie: as placed
+  npcs alike: one per name
+  players roll: true
+  npc values gm only: true
+  surprise: nothing
+  round starts itself: false

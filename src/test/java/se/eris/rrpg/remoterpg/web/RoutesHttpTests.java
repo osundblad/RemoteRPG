@@ -169,6 +169,7 @@ class RoutesHttpTests {
             "POST /api/sessions/{sessionId}/participants/{participantId}/rejoin-key",
             "PUT /api/sessions/{sessionId}/gear",
             "PUT /api/sessions/{sessionId}/hit-points",
+            "PUT /api/sessions/{sessionId}/initiative",
             "PUT /api/sessions/{sessionId}/maps/{mapId}/image",
             "PUT /api/sessions/{sessionId}/name",
             "PUT /api/sessions/{sessionId}/sheet-layout",
@@ -272,7 +273,7 @@ class RoutesHttpTests {
     @Test
     void everyRouteIsKnown_noneLost() {
         assertThat(routes()).map(Route::name).containsExactlyInAnyOrderElementsOf(ROUTES);
-        assertThat(ROUTES).hasSize(99).containsAll(OPEN);
+        assertThat(ROUTES).hasSize(100).containsAll(OPEN);
     }
 
     /**

@@ -21,6 +21,7 @@ import java.util.UUID;
  * library of gear, {@code sheetLayout} how its sheets are laid out (null: the default) and
  * {@code sheetPanelLayout} its Sheet panel (null: as the full sheet). {@code roll} is a roll of
  * the dice; a hidden one goes only to the GM and the roller.
+ * {@code combat} is the fight on the map, null once it is over; the players get what they may know of it.
  * {@code sheet} is a character's changed sheet, which never goes on the players topic: it is sent to
  * the GM and, privately, to the player controlling the PC. Each factory sets only the fields of its event.
  * The GM topic gets every event; the players topic gets a filtered view (see PlayerFilter). {@code playersKnew} is
@@ -37,7 +38,7 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
                          CharacterSheetDto sheet, List<CampaignSkillDto> skills, Boolean trackExperience,
                          StatModifierStyle statModifierStyle, List<GearDto> gear,
                          List<DerivedValue> derivedValues, List<UUID> tablesProjectIds, List<SheetField> fields,
-                         RollDto roll,
+                         RollDto roll, CombatDto combat,
                          String sessionName, SheetLayoutNode sheetLayout,
                          SheetLayoutNode sheetPanelLayout, @JsonIgnore boolean playersKnew) {
 
@@ -221,6 +222,11 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
     /** Somebody points at a spot on a map; shown briefly and never stored. */
     public static BoardEvent ping(UUID mapId, PingDto ping) {
         return of(EventType.PING, mapId).ping(ping).build();
+    }
+
+    /** The fight on a map changed, started ({@code combat} is the fight) or is over (null). */
+    public static BoardEvent combatUpdated(UUID mapId, CombatDto combat) {
+        return of(EventType.COMBAT_UPDATED, mapId).combat(combat).build();
     }
 
     /** A roll of the dice, for the whole campaign. */

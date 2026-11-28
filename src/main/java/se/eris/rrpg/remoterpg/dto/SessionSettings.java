@@ -2,15 +2,17 @@ package se.eris.rrpg.remoterpg.dto;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import se.eris.rrpg.remoterpg.domain.InitiativeRules;
 import se.eris.rrpg.remoterpg.domain.TokenSnap;
 
 /**
- * GM controlled rules of the whole campaign. Also the payload of the settings command.
+ * GM controlled rules of the whole campaign, as everybody gets them.
  *
- * @param tokenSnap where tokens may be put down, for everyone: anywhere, on half squares or in the middle of squares
+ * @param tokenSnap  where tokens may be put down, for everyone: anywhere, on half squares or in the middle of squares
+ * @param initiative how the fights decide who acts when; null while the campaign does not use initiative
  */
 public record SessionSettings(boolean playersMoveAnyPc, boolean playersAddTokens, boolean playersDraw,
-                              int doorThickness, TokenSnap tokenSnap) {
+                              int doorThickness, TokenSnap tokenSnap, InitiativeRules initiative) {
 
     /** The default door thickness in world pixels when none is given. */
     public static final int DEFAULT_DOOR_THICKNESS = 16;
@@ -37,8 +39,9 @@ public record SessionSettings(boolean playersMoveAnyPc, boolean playersAddTokens
                                      @JsonProperty("playersAddTokens") boolean playersAddTokens,
                                      @JsonProperty("playersDraw") boolean playersDraw,
                                      @JsonProperty("doorThickness") Integer doorThickness,
-                                     @JsonProperty("tokenSnap") TokenSnap tokenSnap) {
+                                     @JsonProperty("tokenSnap") TokenSnap tokenSnap,
+                                     @JsonProperty("initiative") InitiativeRules initiative) {
         return new SessionSettings(playersMoveAnyPc, playersAddTokens, playersDraw,
-                doorThickness == null ? DEFAULT_DOOR_THICKNESS : doorThickness, tokenSnap);
+                doorThickness == null ? DEFAULT_DOOR_THICKNESS : doorThickness, tokenSnap, initiative);
     }
 }

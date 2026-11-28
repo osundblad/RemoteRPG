@@ -1,0 +1,841 @@
+package se.eris.rrpg.remoterpg.service;
+
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import se.eris.rrpg.remoterpg.dice.DiceNotation;
+import se.eris.rrpg.remoterpg.domain.Combat;
+import se.eris.rrpg.remoterpg.domain.CombatEntry;
+import se.eris.rrpg.remoterpg.domain.GameMap;
+import se.eris.rrpg.remoterpg.domain.InitiativeRules;
+import se.eris.rrpg.remoterpg.domain.Participant;
+import se.eris.rrpg.remoterpg.domain.Token;
+import se.eris.rrpg.remoterpg.domain.TokenType;
+import se.eris.rrpg.remoterpg.dto.ActNowCommand;
+import se.eris.rrpg.remoterpg.dto.BoardEvent;
+import se.eris.rrpg.remoterpg.dto.CombatDto;
+import se.eris.rrpg.remoterpg.dto.CombatEntriesCommand;
+import se.eris.rrpg.remoterpg.dto.CombatEntryCommand;
+import se.eris.rrpg.remoterpg.dto.EventType;
+import se.eris.rrpg.remoterpg.dto.GroupEntriesCommand;
+import se.eris.rrpg.remoterpg.dto.MapDto;
+import se.eris.rrpg.remoterpg.dto.MoveEntryCommand;
+import se.eris.rrpg.remoterpg.dto.RollDto;
+import se.eris.rrpg.remoterpg.dto.RollInitiativeCommand;
+import se.eris.rrpg.remoterpg.dto.SetInitiativeCommand;
+import se.eris.rrpg.remoterpg.dto.SplitEntryCommand;
+import se.eris.rrpg.remoterpg.dto.TokenDto;
+import se.eris.rrpg.remoterpg.repository.GameMapRepository;
+import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
+import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
+import se.eris.rrpg.remoterpg.repository.TokenRepository;
+import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+/**
+ * The fights on the maps of a campaign that uses initiative (see {@link Combat}): who acts when, and whose turn it is.
+ * A fight counts its rounds with the map's turns ({@link TurnTracker}), so the states on the PCs and NPCs count down
+ * at each new round as they do without one, and it keeps the tokens' acted marks: a PC/NPC is marked once its turn is
+ * over, and the marks are cleared at a new round.
+ * <p>
+ * The GM may do anything with a fight. A player rolls or types their own PCs' values while they are gathered, ends
+ * their own turn, and holds and acts with their own entries; an entry is a player's when they control all of its
+ * PCs. Every check is made here.
+ */
+@Service
+@Transactional
+public class CombatTracker {
+
+    /** The most entries a fight may have: every token a map may have, and free entries. */
+    static final int MAX_ENTRIES = 600;
+    /** The longest name of a free entry. */
+    static final int MAX_LABEL = 100;
+    /** The label of the rolls in the dice log. */
+    static final String ROLL_LABEL = "Initiative";
+    /** The longest name a roll in the dice log gives an entry. */
+    private static final int MAX_ROLL_NAME = 80;
+
+    private final BoardAccess access;
+    private final GameMapRepository maps;
+    private final TokenRepository tokens;
+    private final GameSessionRepository sessions;
+    private final ParticipantRepository participants;
+    private final TurnTracker turns;
+    /** The campaign's tokens, and their characters' descriptions. */
+    private final TokenCache tokenCache;
+    private final SheetCampaigns sheetCampaigns;
+    private final InitiativeRolls rolls;
+    private final ApplicationEventPublisher publisher;
+
+    public CombatTracker(BoardAccess access, GameMapRepository maps, TokenRepository tokens,
+                         GameSessionRepository sessions, ParticipantRepository participants, TurnTracker turns,
+                         TokenCache tokenCache, SheetCampaigns sheetCampaigns, InitiativeRolls rolls,
+                         ApplicationEventPublisher publisher) {
+        this.access = access;
+        this.maps = maps;
+        this.tokens = tokens;
+        this.sessions = sessions;
+        this.participants = participants;
+        this.turns = turns;
+        this.tokenCache = tokenCache;
+        this.sheetCampaigns = sheetCampaigns;
+        this.rolls = rolls;
+        this.publisher = publisher;
+    }
+
+    /**
+     * What a command did: the events to send, in order (the map, the tokens whose acted marks changed, then the fight),
+     * and the rolls it made, for the dice log; a roll of NPCs whose values the GM keeps, or of hidden NPCs, is hidden.
+     */
+    public record Change(List<BoardEvent> events, List<RollDto> rolls) {
+    }
+
+    /**
+     * Starts a fight on the map (GM), in a campaign that uses initiative: turns on the map's turns at round 1, clears
+     * the acted marks and rolls what the server rolls (the NPCs, and the PCs unless their players roll). Once every
+     * entry has a value the first round starts.
+     */
+    public Change start(ParticipantPrincipal actor, UUID sessionId, UUID mapId, CombatEntriesCommand cmd) {
+        GameMap map = access.gmMap(actor, sessionId, mapId);
+        InitiativeRules rules = sessions.require(sessionId).getRules().initiative();
+        if (rules == null) {
+            throw Errors.badRequest("The campaign does not use initiative: turn it on in the campaign's settings");
+        }
+        if (map.getCombat() != null) {
+            throw Errors.conflict("A fight is going on on this map already");
+        }
+        map.setCombat(new Combat());
+        Fight fight = new Fight(actor, map, rules);
+        List<CombatEntry> added = fight.newEntries(cmd);
+        if (added.isEmpty()) {
+            throw Errors.badRequest("A fight needs someone in it");
+        }
+        fight.combat.getEntries().addAll(added);
+        map.setTurnsEnabled(true);
+        map.setTurn(1);
+        fight.mapChanged = true;
+        fight.touched(turns.resetActed(map));
+        fight.gather(added);
+        fight.order.sort(fight.combat.getEntries());
+        fight.beginIfGathered();
+        return fight.finish();
+    }
+
+    /** Ends the fight on the map (GM). The map keeps its turns on, and the PCs and NPCs their acted marks. */
+    public Change end(ParticipantPrincipal actor, UUID sessionId, UUID mapId) {
+        Fight fight = fight(actor, sessionId, mapId, true);
+        fight.map.setCombat(null);
+        return fight.finish();
+    }
+
+    /**
+     * Rolls the values of entries: a player those of their own PCs that have none yet, when the players roll; the GM
+     * any, or every entry of PCs/NPCs without one ({@code rest}). An entry rolled while the fight runs takes its place.
+     */
+    public Change roll(ParticipantPrincipal actor, UUID sessionId, UUID mapId, RollInitiativeCommand cmd) {
+        Fight fight = fight(actor, sessionId, mapId, false);
+        if (!fight.rules.rolled()) {
+            throw Errors.badRequest("The values are typed in this campaign");
+        }
+        if (cmd == null) {
+            throw Errors.badRequest("Entries are required");
+        }
+        List<CombatEntry> which;
+        if (cmd.rollsTheRest()) {
+            fight.requireGm("Only the game master rolls for the rest");
+            which = fight.combat.getEntries().stream().filter(e -> !e.isFree() && e.getValue() == null).toList();
+            if (which.isEmpty()) {
+                throw Errors.badRequest("Every PC and NPC has a value");
+            }
+        } else {
+            if (cmd.entryIds() == null || cmd.entryIds().isEmpty()) {
+                throw Errors.badRequest("Entries are required");
+            }
+            which = cmd.entryIds().stream().distinct().map(fight::entry).toList();
+            for (CombatEntry e : which) {
+                if (e.isFree()) {
+                    throw Errors.badRequest("A free entry's value is typed");
+                }
+                if (!actor.isGm()) {
+                    fight.requireControls(e, "You can only roll for your own PCs");
+                    if (!fight.rules.playersRoll()) {
+                        throw Errors.forbidden("The game master rolls the values");
+                    }
+                    if (e.getValue() != null) {
+                        throw Errors.badRequest("It has a value already");
+                    }
+                }
+            }
+        }
+        which.forEach(fight::roll);
+        which.forEach(fight::placed);
+        fight.beginIfGathered();
+        return fight.finish();
+    }
+
+    /**
+     * Types an entry's value: the GM any entry's at any time (null takes it away); a player that of their own PCs
+     * while the values are gathered, when the players roll their own and it has none yet. The entry takes its place.
+     */
+    public Change setValue(ParticipantPrincipal actor, UUID sessionId, UUID mapId, SetInitiativeCommand cmd) {
+        Fight fight = fight(actor, sessionId, mapId, false);
+        CombatEntry entry = fight.entry(cmd == null ? null : cmd.entryId());
+        if (!actor.isGm()) {
+            fight.requireControls(entry, "You can only give your own PCs a value");
+            if (!fight.rules.playersRoll()) {
+                throw Errors.forbidden("The game master gives the values");
+            }
+            if (fight.combat.getStage() != Combat.Stage.GATHERING) {
+                throw Errors.badRequest("The values have been gathered");
+            }
+            if (entry.getValue() != null) {
+                throw Errors.badRequest("It has a value already");
+            }
+            if (cmd.value() == null) {
+                throw Errors.badRequest("A value is required");
+            }
+        }
+        if (cmd.value() == null) {
+            entry.clearValue();
+        } else {
+            requireValue(cmd.value());
+            fight.typed(entry, cmd.value());
+        }
+        fight.placed(entry);
+        fight.beginIfGathered();
+        return fight.finish();
+    }
+
+    /** Starts the round before every value is in (GM): the entries without one go last. */
+    public Change begin(ParticipantPrincipal actor, UUID sessionId, UUID mapId) {
+        Fight fight = fight(actor, sessionId, mapId, true);
+        if (fight.combat.getStage() != Combat.Stage.GATHERING) {
+            throw Errors.badRequest("The round has started already");
+        }
+        fight.beginRound(true);
+        return fight.finish();
+    }
+
+    /**
+     * Ends the turn under way (Next): the GM's, or a player's own. With an entry id it ends only that entry's turn, so
+     * two pressing Next at once move on once. The next entry still to act gets the turn; those whose PCs/NPCs are all
+     * in a state that keeps them from acting are passed over. After the last turn the round is over, and the next
+     * starts by itself when the rules say so.
+     */
+    public Change next(ParticipantPrincipal actor, UUID sessionId, UUID mapId, CombatEntryCommand cmd) {
+        Fight fight = fight(actor, sessionId, mapId, false);
+        CombatEntry current = fight.turnOf(cmd);
+        fight.requireControls(current, "You can only end your own turn");
+        current.setActed(true);
+        fight.markActed(current, true);
+        fight.advance(fight.indexOf(current));
+        if (fight.combat.getStage() == Combat.Stage.ROUND_OVER && fight.rules.roundStartsItself()) {
+            fight.newRound();
+        }
+        return fight.finish();
+    }
+
+    /**
+     * Goes back one turn (GM): the entry that acted last before the current one, within the round, gets the turn
+     * again, and is no longer marked as having acted. Between rounds it is the round's last.
+     */
+    public Change previous(ParticipantPrincipal actor, UUID sessionId, UUID mapId) {
+        Fight fight = fight(actor, sessionId, mapId, true);
+        Combat combat = fight.combat;
+        if (combat.getStage() == Combat.Stage.GATHERING) {
+            throw Errors.badRequest("The round has not started yet");
+        }
+        List<CombatEntry> entries = combat.getEntries();
+        int from = combat.currentEntry().map(fight::indexOf).orElse(entries.size());
+        for (int i = from - 1; i >= 0; i--) {
+            CombatEntry entry = entries.get(i);
+            if (entry.isActed() && !entry.isPassed()) {
+                entry.setActed(false);
+                fight.markActed(entry, false);
+                combat.setCurrent(entry.getId());
+                combat.setStage(Combat.Stage.RUNNING);
+                return fight.finish();
+            }
+        }
+        throw Errors.badRequest("This is the round's first turn");
+    }
+
+    /**
+     * Starts the next round (GM): the map's turn counts on, the states that last turns count down and the acted marks
+     * are cleared, as a new turn does without a fight. With values decided every round they are gathered again;
+     * else the round starts at the top.
+     */
+    public Change newRound(ParticipantPrincipal actor, UUID sessionId, UUID mapId) {
+        Fight fight = fight(actor, sessionId, mapId, true);
+        if (fight.combat.getStage() == Combat.Stage.GATHERING) {
+            throw Errors.badRequest("The round has not started yet");
+        }
+        fight.newRound();
+        return fight.finish();
+    }
+
+    /** Moves an entry to just before another, or to the end (GM). Its value stays, and so does whose turn it is. */
+    public Change move(ParticipantPrincipal actor, UUID sessionId, UUID mapId, MoveEntryCommand cmd) {
+        Fight fight = fight(actor, sessionId, mapId, true);
+        CombatEntry entry = fight.entry(cmd == null ? null : cmd.entryId());
+        List<CombatEntry> entries = fight.combat.getEntries();
+        if (cmd.before() == null) {
+            entries.remove(entry);
+            entries.add(entry);
+        } else {
+            CombatEntry before = fight.entry(cmd.before());
+            if (before != entry) {
+                entries.remove(entry);
+                entries.add(entries.indexOf(before), entry);
+            }
+        }
+        return fight.finish();
+    }
+
+    /** The entry whose turn it is holds its action (GM, or its player): it acts later, when it chooses. */
+    public Change hold(ParticipantPrincipal actor, UUID sessionId, UUID mapId, CombatEntryCommand cmd) {
+        Fight fight = fight(actor, sessionId, mapId, false);
+        CombatEntry current = fight.turnOf(cmd);
+        fight.requireControls(current, "You can only hold your own turn");
+        current.setHeld(true);
+        fight.advance(fight.indexOf(current));
+        return fight.finish();
+    }
+
+    /**
+     * An entry acts now: a held one (GM, or its player), or any other that is not having its turn (GM), such as one
+     * that joined after its place had passed. Now, it interrupts the turn under way, which carries on after it;
+     * {@code after}, it acts next. Between rounds it acts last in the round, and keeps that place.
+     */
+    public Change actNow(ParticipantPrincipal actor, UUID sessionId, UUID mapId, ActNowCommand cmd) {
+        Fight fight = fight(actor, sessionId, mapId, false);
+        Combat combat = fight.combat;
+        CombatEntry entry = fight.entry(cmd == null ? null : cmd.entryId());
+        if (entry.isHeld()) {
+            fight.requireControls(entry, "You can only act with your own PCs");
+        } else {
+            fight.requireGm("Only the game master lets an entry act out of turn");
+        }
+        if (combat.getStage() == Combat.Stage.GATHERING) {
+            throw Errors.badRequest("The round has not started yet");
+        }
+        if (entry.getId().equals(combat.getCurrent())) {
+            throw Errors.badRequest("It is its turn already");
+        }
+        entry.setHeld(false);
+        entry.setActed(false);
+        entry.setPassed(false);
+        fight.markActed(entry, false);
+        List<CombatEntry> entries = combat.getEntries();
+        entries.remove(entry);
+        CombatEntry current = combat.currentEntry().orElse(null);
+        if (current == null) {
+            entries.add(entry);
+            combat.setCurrent(entry.getId());
+            combat.setStage(Combat.Stage.RUNNING);
+        } else if (cmd.isAfter()) {
+            entries.add(entries.indexOf(current) + 1, entry);
+        } else {
+            entries.add(entries.indexOf(current), entry);
+            combat.setCurrent(entry.getId());
+        }
+        return fight.finish();
+    }
+
+    /**
+     * Adds entries to the fight (GM), PCs/NPCs that join it or free entries. They get their values as at the start
+     * and take their places; one whose place has passed this round acts from the next (or when the GM lets it act now).
+     */
+    public Change add(ParticipantPrincipal actor, UUID sessionId, UUID mapId, CombatEntriesCommand cmd) {
+        Fight fight = fight(actor, sessionId, mapId, true);
+        List<CombatEntry> added = fight.newEntries(cmd);
+        fight.combat.getEntries().addAll(added);
+        fight.gather(added);
+        added.forEach(fight::placed);
+        fight.beginIfGathered();
+        return fight.finish();
+    }
+
+    /** Takes an entry out of the fight (GM); when it is its turn, the turn passes on. Its tokens stay on the map. */
+    public Change remove(ParticipantPrincipal actor, UUID sessionId, UUID mapId, CombatEntryCommand cmd) {
+        Fight fight = fight(actor, sessionId, mapId, true);
+        CombatEntry entry = fight.entry(cmd == null ? null : cmd.entryId());
+        fight.leave(entry);
+        return fight.finish();
+    }
+
+    /**
+     * Puts the PCs/NPCs of several entries in the first of them (GM): they share its value and its turn. When it was
+     * the turn of one of the others, it is the first's.
+     */
+    public Change group(ParticipantPrincipal actor, UUID sessionId, UUID mapId, GroupEntriesCommand cmd) {
+        Fight fight = fight(actor, sessionId, mapId, true);
+        if (cmd == null || cmd.entryIds() == null) {
+            throw Errors.badRequest("Entries are required");
+        }
+        List<CombatEntry> grouped = cmd.entryIds().stream().distinct().map(fight::entry).toList();
+        if (grouped.size() < 2) {
+            throw Errors.badRequest("Group at least two entries");
+        }
+        if (grouped.stream().anyMatch(CombatEntry::isFree)) {
+            throw Errors.badRequest("A free entry cannot be grouped");
+        }
+        CombatEntry first = grouped.getFirst();
+        Combat combat = fight.combat;
+        for (CombatEntry other : grouped.subList(1, grouped.size())) {
+            first.getTokens().addAll(other.getTokens());
+            if (other.getId().equals(combat.getCurrent())) {
+                combat.setCurrent(first.getId());
+            }
+            combat.getEntries().remove(other);
+        }
+        fight.markActed(first, first.isActed() || first.isPassed());
+        return fight.finish();
+    }
+
+    /**
+     * Takes PCs/NPCs out of their entry into one of their own (GM), with the same value, right after it. The entry
+     * keeps at least one of its own.
+     */
+    public Change split(ParticipantPrincipal actor, UUID sessionId, UUID mapId, SplitEntryCommand cmd) {
+        Fight fight = fight(actor, sessionId, mapId, true);
+        CombatEntry entry = fight.entry(cmd == null ? null : cmd.entryId());
+        Set<UUID> taken = cmd.tokenIds() == null ? Set.of() : new LinkedHashSet<>(cmd.tokenIds());
+        if (taken.isEmpty() || !entry.getTokens().containsAll(taken)) {
+            throw Errors.badRequest("Choose PCs/NPCs of the entry to take out of it");
+        }
+        if (taken.size() == entry.getTokens().size()) {
+            throw Errors.badRequest("An entry keeps at least one of its PCs/NPCs");
+        }
+        CombatEntry split = entry.copy();
+        split.setId(UUID.randomUUID());
+        split.setTokens(new ArrayList<>(taken));
+        entry.getTokens().removeAll(taken);
+        List<CombatEntry> entries = fight.combat.getEntries();
+        entries.add(entries.indexOf(entry) + 1, split);
+        return fight.finish();
+    }
+
+    /**
+     * In the transaction that deletes it: a deleted token leaves the fight on its map, and so does its entry when it
+     * was its last PC/NPC (the turn passes on when it was its). The change goes out once that transaction commits
+     * ({@link CombatChanged}).
+     */
+    void tokenRemoved(GameMap map, UUID tokenId) {
+        Combat combat = map.getCombat();
+        CombatEntry entry = combat == null ? null : combat.entryOf(tokenId).orElse(null);
+        if (entry == null) {
+            return;
+        }
+        Fight fight = new Fight(null, map, rulesOf(map.getSessionId()));
+        entry.getTokens().remove(tokenId);
+        if (entry.getTokens().isEmpty()) {
+            fight.leave(entry);
+        }
+        publisher.publishEvent(new CombatChanged(map.getSessionId(), fight.finish().events()));
+    }
+
+    /**
+     * In the transaction that reveals an NPC, or hides it again: the players learn of it in the fight, or forget it,
+     * once that transaction commits ({@link CombatChanged}).
+     */
+    void tokenRevealed(GameMap map, UUID tokenId) {
+        Combat combat = map.getCombat();
+        if (combat != null && combat.entryOf(tokenId).isPresent()) {
+            publisher.publishEvent(new CombatChanged(map.getSessionId(),
+                    List.of(event(map, rulesOf(map.getSessionId())))));
+        }
+    }
+
+    /** The fight on a map as everybody gets it on a board load, for the GM; null when there is none. */
+    CombatDto dto(GameMap map, List<TokenDto> onMap, InitiativeRules rules) {
+        if (map.getCombat() == null) {
+            return null;
+        }
+        return CombatDto.of(map.getCombat(), onMap.stream().collect(Collectors.toMap(TokenDto::id,
+                Function.identity(), (a, _) -> a)), (rules == null ? InitiativeRules.DEFAULT : rules).npcValuesGmOnly());
+    }
+
+    private BoardEvent event(GameMap map, InitiativeRules rules) {
+        return BoardEvent.combatUpdated(map.getId(),
+                dto(map, tokenCache.onMap(map.getSessionId(), map.getId()), rules));
+    }
+
+    private InitiativeRules rulesOf(UUID sessionId) {
+        InitiativeRules rules = sessions.require(sessionId).getRules().initiative();
+        return rules == null ? InitiativeRules.DEFAULT : rules;
+    }
+
+    /**
+     * The fight on the map, for a command of the GM ({@code gm}) or of anybody who may see the map. A campaign that
+     * no longer uses initiative goes on with its fights by the default rules.
+     */
+    private Fight fight(ParticipantPrincipal actor, UUID sessionId, UUID mapId, boolean gm) {
+        GameMap map = gm ? access.gmMap(actor, sessionId, mapId) : access.mapFor(actor, sessionId, mapId);
+        if (map.getCombat() == null) {
+            throw Errors.badRequest("There is no fight on this map");
+        }
+        return new Fight(actor, map, rulesOf(sessionId));
+    }
+
+    private static void requireValue(int value) {
+        if (Math.abs(value) > InitiativeRolls.MAX_VALUE) {
+            throw Errors.badRequest("A value is from -%d to %d".formatted(InitiativeRolls.MAX_VALUE,
+                    InitiativeRolls.MAX_VALUE));
+        }
+    }
+
+    /** One command's work on a fight: the map, its fight and tokens, the rules, and what it changed. */
+    private final class Fight {
+
+        /** Who gave the command; null for a change that follows from another command (a token deleted). */
+        final ParticipantPrincipal actor;
+        final GameMap map;
+        final Combat combat;
+        final InitiativeRules rules;
+        final CombatOrder order;
+        /** The map's tokens, as this transaction has them. */
+        final Map<UUID, Token> onMap = new LinkedHashMap<>();
+        /** The campaign's states that keep a PC/NPC from acting. */
+        final Set<UUID> noAction;
+        /** The tokens whose acted marks or states changed. */
+        final Set<UUID> touched = new LinkedHashSet<>();
+        /** The rolls made, by what was rolled and whether they are hidden. */
+        final Map<RollKey, List<RollDto.PcRoll>> rolled = new LinkedHashMap<>();
+        boolean mapChanged;
+        private SheetCampaign campaign;
+
+        Fight(ParticipantPrincipal actor, GameMap map, InitiativeRules rules) {
+            this.actor = actor;
+            this.map = map;
+            this.combat = map.getCombat();
+            this.rules = rules;
+            tokens.findByMapIdOrderByCreatedAt(map.getId()).forEach(t -> onMap.put(t.getId(), t));
+            this.noAction = turns.noActionStates(map);
+            this.order = new CombatOrder(rules, this::hasPc);
+        }
+
+        /** What the sheets are read against, loaded once for the command. */
+        SheetCampaign campaign() {
+            if (campaign == null) {
+                campaign = sheetCampaigns.load(map.getSessionId());
+            }
+            return campaign;
+        }
+
+        void requireGm(String message) {
+            if (actor != null && !actor.isGm()) {
+                throw Errors.forbidden(message);
+            }
+        }
+
+        /** Refuses a player who does not control every PC of the entry; a free entry is the GM's. */
+        void requireControls(CombatEntry entry, String message) {
+            if (actor == null || actor.isGm()) {
+                return;
+            }
+            if (entry.isFree() || !entry.getTokens().stream().map(onMap::get)
+                    .allMatch(t -> t != null && BoardAccess.controls(actor, t))) {
+                throw Errors.forbidden(message);
+            }
+        }
+
+        CombatEntry entry(UUID id) {
+            if (id == null) {
+                throw Errors.badRequest("Entry id is required");
+            }
+            return combat.entry(id).orElseThrow(() -> Errors.notFound("Entry not found"));
+        }
+
+        int indexOf(CombatEntry entry) {
+            return combat.getEntries().indexOf(entry);
+        }
+
+        /** The entry whose turn it is, which must be the one the command names, when it names one. */
+        CombatEntry turnOf(CombatEntryCommand cmd) {
+            CombatEntry current = combat.currentEntry().orElse(null);
+            if (current == null) {
+                throw Errors.badRequest("It is nobody's turn");
+            }
+            if (cmd != null && cmd.entryId() != null && !cmd.entryId().equals(current.getId())) {
+                throw Errors.conflict("That turn is over already");
+            }
+            return current;
+        }
+
+        boolean hasPc(CombatEntry entry) {
+            return entry.getTokens().stream().map(onMap::get).anyMatch(t -> t != null && t.getType() == TokenType.PC);
+        }
+
+        /** Whether the players roll this entry themselves: all of its PCs/NPCs are PCs that players control. */
+        private boolean playersRoll(CombatEntry entry) {
+            return rules.playersRoll() && entry.getTokens().stream().map(onMap::get)
+                    .allMatch(t -> t != null && t.getType() == TokenType.PC && t.getOwnerParticipantId() != null);
+        }
+
+        /** Whether a roll of the entry is the GM's: of NPCs only, whose values the GM keeps, or not all revealed. */
+        private boolean hiddenRoll(CombatEntry entry) {
+            return !hasPc(entry) && (rules.npcValuesGmOnly() || entry.getTokens().stream().map(onMap::get)
+                    .anyMatch(t -> t != null && !t.isRevealed()));
+        }
+
+        /** The entries the command brings, checked against the map and the fight. */
+        List<CombatEntry> newEntries(CombatEntriesCommand cmd) {
+            if (cmd == null || cmd.entries() == null || cmd.entries().stream().anyMatch(Objects::isNull)) {
+                throw Errors.badRequest("Entries are required");
+            }
+            if (combat.getEntries().size() + cmd.entries().size() > MAX_ENTRIES) {
+                throw Errors.badRequest("A fight has at most " + MAX_ENTRIES + " entries");
+            }
+            Set<UUID> inFight = new HashSet<>();
+            combat.getEntries().forEach(e -> inFight.addAll(e.getTokens()));
+            List<CombatEntry> made = new ArrayList<>();
+            for (CombatEntriesCommand.NewEntry n : cmd.entries()) {
+                List<UUID> ids = n.tokenIds() == null ? List.of() : n.tokenIds();
+                for (UUID id : ids) {
+                    if (id == null || !onMap.containsKey(id)) {
+                        throw Errors.notFound("Token not found");
+                    }
+                    if (!inFight.add(id)) {
+                        throw Errors.badRequest(onMap.get(id).getLabel() + " is in the fight already");
+                    }
+                }
+                String label = ids.isEmpty() ? BoardValidation.name(n.label(), MAX_LABEL, "An entry's name") : null;
+                CombatEntry entry = new CombatEntry(ids, label);
+                entry.setSurprised(!ids.isEmpty() && n.isSurprised());
+                entry.setHidden(ids.isEmpty() && n.isHidden());
+                if (n.value() != null) {
+                    requireValue(n.value());
+                    typed(entry, n.value());
+                }
+                made.add(entry);
+            }
+            return made;
+        }
+
+        /** An entry's value typed: its tie-breakers are worked out from its first PC/NPC's sheet. */
+        void typed(CombatEntry entry, int value) {
+            Token first = first(entry);
+            entry.setValue(value);
+            entry.setProblem(null);
+            entry.setTies(first == null ? new ArrayList<>() : new ArrayList<>(rolls.ties(campaign(), rules, first)));
+            entry.setTieRoll(rolls.tieRoll());
+        }
+
+        /** Rolls the entries of PCs/NPCs that the server rolls and that have no value yet. */
+        void gather(Collection<CombatEntry> entries) {
+            if (!rules.rolled()) {
+                return;
+            }
+            for (CombatEntry entry : entries) {
+                if (!entry.isFree() && entry.getValue() == null && !playersRoll(entry)) {
+                    roll(entry);
+                }
+            }
+        }
+
+        /** Rolls an entry's value, by its first PC/NPC's sheet: those of a group are alike. */
+        void roll(CombatEntry entry) {
+            Token first = first(entry);
+            if (first == null) {
+                return;
+            }
+            InitiativeRolls.Rolled roll = rolls.roll(campaign(), rules, first,
+                    entry.isSurprised() && map.getTurn() == 1);
+            entry.setValue(roll.value());
+            entry.setTies(new ArrayList<>(roll.ties()));
+            entry.setTieRoll(roll.tieRoll());
+            entry.setProblem(roll.problem());
+            if (roll.dice() != null) {
+                rolled.computeIfAbsent(new RollKey(roll.formula(), hiddenRoll(entry)), _ -> new ArrayList<>())
+                        .add(new RollDto.PcRoll(entry.getTokens().getFirst(), name(entry), List.of(roll.dice())));
+            }
+        }
+
+        /** The entry's first PC/NPC; null for a free entry. */
+        private Token first(CombatEntry entry) {
+            return entry.isFree() ? null : onMap.get(entry.getTokens().getFirst());
+        }
+
+        /** An entry as the dice log names it: its PCs'/NPCs' names. */
+        private String name(CombatEntry entry) {
+            String names = entry.getTokens().stream().map(onMap::get).filter(Objects::nonNull).map(Token::getLabel)
+                    .collect(Collectors.joining(", "));
+            return names.length() > MAX_ROLL_NAME ? names.substring(0, MAX_ROLL_NAME - 1) + "…" : names;
+        }
+
+        /** An entry whose value came takes its place: all are sorted again while the values are gathered. */
+        void placed(CombatEntry entry) {
+            if (combat.getStage() == Combat.Stage.GATHERING) {
+                order.sort(combat.getEntries());
+            } else {
+                order.place(combat.getEntries(), entry);
+            }
+        }
+
+        /** The first round starts once every entry has a value, while they are gathered. */
+        void beginIfGathered() {
+            List<CombatEntry> entries = combat.getEntries();
+            if (combat.getStage() == Combat.Stage.GATHERING && !entries.isEmpty()
+                    && entries.stream().allMatch(e -> e.getValue() != null)) {
+                beginRound(true);
+            }
+        }
+
+        /** The round starts, with the entries in their order when {@code sort}, and the first to act has the turn. */
+        void beginRound(boolean sort) {
+            if (sort) {
+                order.sort(combat.getEntries());
+            }
+            combat.setStage(Combat.Stage.RUNNING);
+            advance(-1);
+        }
+
+        /**
+         * The turn passes to the first entry after {@code from} still to act this round, passing over those that may
+         * not act; after the last, the round is over.
+         */
+        void advance(int from) {
+            List<CombatEntry> entries = combat.getEntries();
+            for (int i = from + 1; i < entries.size(); i++) {
+                CombatEntry entry = entries.get(i);
+                if (!entry.isWaiting()) {
+                    continue;
+                }
+                if (passedOver(entry)) {
+                    entry.setPassed(true);
+                    markActed(entry, true);
+                    continue;
+                }
+                combat.setCurrent(entry.getId());
+                combat.setStage(Combat.Stage.RUNNING);
+                return;
+            }
+            combat.setCurrent(null);
+            combat.setStage(Combat.Stage.ROUND_OVER);
+        }
+
+        /**
+         * Whether the entry gets no turn: all of its PCs/NPCs are in a state that keeps them from acting, or it was
+         * surprised and the surprised skip the first round.
+         */
+        private boolean passedOver(CombatEntry entry) {
+            if (entry.isFree()) {
+                return false;
+            }
+            if (entry.isSurprised() && map.getTurn() == 1
+                    && rules.surprise() == InitiativeRules.Surprise.SKIP_FIRST_TURN) {
+                return true;
+            }
+            return entry.getTokens().stream().map(onMap::get).filter(Objects::nonNull)
+                    .allMatch(t -> TurnTracker.heldBack(t, noAction));
+        }
+
+        /** The next round: as {@link #newRound(ParticipantPrincipal, UUID, UUID)} says. */
+        void newRound() {
+            touched(turns.countOn(map));
+            for (CombatEntry entry : combat.getEntries()) {
+                entry.setActed(false);
+                entry.setPassed(false);
+                entry.setHeld(false);
+            }
+            if (rules.when() == InitiativeRules.When.EVERY_ROUND) {
+                combat.getEntries().stream().filter(e -> !e.isFree()).forEach(CombatEntry::clearValue);
+                combat.setStage(Combat.Stage.GATHERING);
+                combat.setCurrent(null);
+                gather(combat.getEntries());
+                order.sort(combat.getEntries());
+                beginIfGathered();
+            } else {
+                beginRound(false);
+            }
+        }
+
+        /** An entry leaves the fight; when it was its turn, the turn passes on. */
+        void leave(CombatEntry entry) {
+            if (entry.getId().equals(combat.getCurrent())) {
+                advance(indexOf(entry));
+            }
+            combat.getEntries().remove(entry);
+            beginIfGathered();
+        }
+
+        /**
+         * Marks the entry's PCs/NPCs as having acted ({@code acted}) or not; those in a state that keeps them from
+         * acting stay marked.
+         */
+        void markActed(CombatEntry entry, boolean acted) {
+            for (UUID id : entry.getTokens()) {
+                Token token = onMap.get(id);
+                if (token == null) {
+                    continue;
+                }
+                boolean mark = acted || TurnTracker.heldBack(token, noAction);
+                if (token.isActed() != mark) {
+                    token.setActed(mark);
+                    tokens.save(token);
+                    touched.add(id);
+                }
+            }
+        }
+
+        /** Notes what the turn tracker changed: the map, and the tokens it sent. */
+        void touched(List<BoardEvent> events) {
+            for (BoardEvent event : events) {
+                if (event.type() == EventType.MAP_UPDATED) {
+                    mapChanged = true;
+                } else if (event.token() != null) {
+                    touched.add(event.token().id());
+                }
+            }
+        }
+
+        /** Saves the map with its fight and gives the events and rolls of the command. */
+        Change finish() {
+            maps.save(map);
+            List<BoardEvent> events = new ArrayList<>();
+            if (mapChanged) {
+                events.add(BoardEvent.mapUpdated(MapDto.from(map)));
+            }
+            for (UUID id : touched) {
+                Token token = onMap.get(id);
+                if (token != null) {
+                    events.add(BoardEvent.tokenUpdated(map.getId(), tokenCache.dto(token)));
+                }
+            }
+            events.add(event(map, rules));
+            return new Change(events, rolls());
+        }
+
+        private List<RollDto> rolls() {
+            if (rolled.isEmpty()) {
+                return List.of();
+            }
+            UUID roller = actor == null ? null : actor.participantId();
+            String name = roller == null ? "?"
+                    : participants.findById(roller).map(Participant::getDisplayName).orElse("?");
+            Instant at = Instant.now();
+            List<RollDto> made = new ArrayList<>();
+            rolled.forEach((key, pcs) -> made.add(new RollDto(UUID.randomUUID(), roller, name, key.formula(),
+                    List.<DiceNotation.RolledRoll>of(), key.hidden(), at, List.copyOf(pcs), false, ROLL_LABEL)));
+            return made;
+        }
+    }
+
+    /** Rolls of the same formula that are hidden, or not, go in one roll of the dice log. */
+    private record RollKey(String formula, boolean hidden) {
+    }
+}

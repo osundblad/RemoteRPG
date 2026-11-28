@@ -231,6 +231,8 @@ describe('SettingsPage', () => {
       'Hold to rotate objects',
       'Lock or unlock object',
       'Mark selected PC/NPC as acted',
+      'Fight: end the turn (with Shift: back one turn, GM)',
+      'Fight: hold the turn',
       'Update FoW',
       'Switch GM / player view',
     ]);
@@ -248,6 +250,8 @@ describe('SettingsPage', () => {
       'Turn object right 15°',
       'Hold to rotate objects',
       'Mark selected PC/NPC as acted',
+      'Fight: end the turn (with Shift: back one turn, GM)',
+      'Fight: hold the turn',
     ]);
   });
 

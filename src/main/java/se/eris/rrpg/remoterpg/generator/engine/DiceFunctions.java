@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.generator.engine;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.function.IntUnaryOperator;
 import java.util.regex.Pattern;
@@ -52,6 +53,16 @@ final class DiceFunctions {
         };
     }
 
+    /** {@code count} dice of the sides written in {@code digits}, as players write them ({@code 3d6}): their sum. */
+    int dice(int count, String digits) {
+        int sides = sides(digits);
+        int total = 0;
+        for (int i = 0; i < count; i++) {
+            total += roll(sides);
+        }
+        return total;
+    }
+
     /** The sides of a {@code dN()}: more digits than a die may have sides is the error of too many sides. */
     private int sides(String digits) {
         String significant = digits.replaceFirst("^0+(?=.)", "");
@@ -99,8 +110,17 @@ final class DiceFunctions {
         if (used < 0 || used > rolled) {
             throw expression.error("%s() uses 0 to %d of the rolled dice, not %d".formatted(name, rolled, used));
         }
-        IntStream dice = IntStream.generate(() -> roll(sides)).limit(rolled).sorted();
-        return (highest ? dice.skip(rolled - used) : dice.limit(used)).sum();
+        int[] dice = IntStream.generate(() -> roll(sides)).limit(rolled).sorted().toArray();
+        int from = highest ? rolled - used : 0;
+        int to = highest ? rolled : used;
+        if (random instanceof DiceRecord record) {
+            for (int i = 0; i < rolled; i++) {
+                if (i < from || i >= to) {
+                    record.dropped(sides, dice[i]);
+                }
+            }
+        }
+        return Arrays.stream(dice, from, to).sum();
     }
 
     private double clamp(String name, List<Double> args) {

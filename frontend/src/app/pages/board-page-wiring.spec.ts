@@ -166,7 +166,7 @@ const snapshot = {
  * reach the page's canvas, dialogs and undo history through the actions the page provides. {@code api} adds REST
  * calls; {@code map} changes fields of the map shown.
  */
-async function setup(api: object = {}, map: object = {}) {
+async function setup(api: object = {}, map: object = {}, me: SessionInfo = gm) {
   let handlers!: SocketHandlers;
   const socket = {
     state: signal<ConnectionState>('disconnected'),
@@ -194,7 +194,7 @@ async function setup(api: object = {}, map: object = {}) {
     remove: { imports: [BoardCanvas] },
     add: { imports: [FakeCanvas] },
   });
-  TestBed.inject(BoardStore).enter(gm);
+  TestBed.inject(BoardStore).enter(me);
   socket.state.set('connected');
   handlers.onConnected();
   await Promise.resolve();
@@ -205,7 +205,8 @@ async function setup(api: object = {}, map: object = {}) {
   const root = fixture.nativeElement as HTMLElement;
   const canvas = fixture.debugElement.query(By.directive(FakeCanvas))
     .componentInstance as FakeCanvas;
-  const event = (e: Partial<BoardEvent>) => handlers.onEvent(e as BoardEvent, 'gm');
+  const event = (e: Partial<BoardEvent>) =>
+    handlers.onEvent(e as BoardEvent, me.role === 'GM' ? 'gm' : 'players');
   const button = (label: string) =>
     root.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
   /** The page's child component of type {@code type}, to have it say what the user did. */
@@ -451,6 +452,52 @@ describe('BoardPage wiring', () => {
     expect(tooltip()).toBe('Note');
     canvas.noteHovered.emit({ noteId: null, x: 0, y: 0 });
     expect(tooltip()).toBeNull();
+  });
+
+  it('tells a player at the top of the board that it is their turn, and then that it is over', async () => {
+    const entry = (id: string, tokenIds: string[]) => ({
+      id,
+      tokenIds,
+      label: null,
+      value: 10,
+      valueHidden: false,
+      acted: false,
+      passed: false,
+      held: false,
+      surprised: false,
+      hidden: false,
+      problem: null,
+    });
+    const combat = (current: string) => ({
+      stage: 'RUNNING',
+      current,
+      entries: [entry('e0', []), entry('e1', ['pip'])].map((e, i) =>
+        i === 0 ? { ...e, label: 'Lair actions' } : e,
+      ),
+    });
+    const cara: SessionInfo = {
+      ...gm,
+      participantId: 'p-cara',
+      displayName: 'Cara',
+      role: 'PLAYER',
+    };
+    const tokens = [{ ...snapshot.maps[0].tokens[0], ownerParticipantId: 'p-cara' }];
+    const { fixture, root, event, socket } = await setup(
+      {},
+      { tokens, combat: combat('e0') },
+      cara,
+    );
+
+    expect(root.querySelector('app-turn-notice')?.textContent?.trim()).toBe("You're next: Pip");
+    event({ type: 'COMBAT_UPDATED', mapId: 'm1', combat: combat('e1') } as Partial<BoardEvent>);
+    fixture.detectChanges();
+    expect(root.querySelector('app-turn-notice')?.textContent).toContain('Your turn: Pip');
+
+    [...root.querySelectorAll<HTMLButtonElement>('app-turn-notice button')][0].click();
+    expect(socket.bodies.at(-1)).toEqual(['map/m1/combat/next', { entryId: 'e1' }]);
+    event({ type: 'COMBAT_UPDATED', mapId: 'm1', combat: null } as Partial<BoardEvent>);
+    fixture.detectChanges();
+    expect(root.querySelector('app-turn-notice')).toBeNull();
   });
 
   it('offers the GM the free PCs for a player who just joined, and gives one', async () => {

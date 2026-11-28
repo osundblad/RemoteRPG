@@ -62,6 +62,9 @@ public class TurnTracker {
         if (cmd.enabled() == map.isTurnsEnabled()) {
             return List.of(BoardEvent.mapUpdated(MapDto.from(map)));
         }
+        if (map.getCombat() != null) {
+            throw Errors.badRequest("A fight is going on on this map: end it first");
+        }
         map.setTurnsEnabled(cmd.enabled());
         List<BoardEvent> events = new ArrayList<>();
         if (cmd.enabled()) {
@@ -79,11 +82,24 @@ public class TurnTracker {
      */
     public List<BoardEvent> nextTurn(ParticipantPrincipal actor, UUID sessionId, UUID mapId) {
         GameMap map = turnsMap(access.gmMap(actor, sessionId, mapId));
+        if (map.getCombat() != null) {
+            throw Errors.badRequest("A fight is going on on this map: New round counts its rounds");
+        }
+        return countOn(map);
+    }
+
+    /**
+     * The map's next turn, or a fight's next round: the counter moves on by one, the states that last turns count
+     * down, and nobody has acted any more, except those still in a state that keeps them from acting. The map's
+     * update comes first, then the tokens that changed.
+     */
+    List<BoardEvent> countOn(GameMap map) {
         if (map.getTurn() >= MAX_TURN) {
             throw Errors.badRequest("Turn must be between 1 and " + MAX_TURN);
         }
         map.setTurn(map.getTurn() + 1);
         List<BoardEvent> events = new ArrayList<>();
+        UUID mapId = map.getId();
         events.add(BoardEvent.mapUpdated(MapDto.from(maps.save(map))));
         Set<UUID> noAction = noActionStates(map);
         for (Token token : tokens.findByMapIdOrderByCreatedAt(mapId)) {
@@ -225,7 +241,7 @@ public class TurnTracker {
      * Clears every acted mark on the map, except on those in a state that keeps them from acting, who get one; an update
      * for each token that changed.
      */
-    private List<BoardEvent> resetActed(GameMap map) {
+    List<BoardEvent> resetActed(GameMap map) {
         Set<UUID> noAction = noActionStates(map);
         List<BoardEvent> events = new ArrayList<>();
         for (Token token : tokens.findByMapIdOrderByCreatedAt(map.getId())) {
@@ -239,7 +255,7 @@ public class TurnTracker {
     }
 
     /** The campaign's states that keep a PC/NPC from acting, if the map uses states (none otherwise). */
-    private Set<UUID> noActionStates(GameMap map) {
+    Set<UUID> noActionStates(GameMap map) {
         if (!map.isStatesEnabled()) {
             return Set.of();
         }
@@ -249,7 +265,8 @@ public class TurnTracker {
                 .collect(Collectors.toSet());
     }
 
-    private static boolean heldBack(Token token, Set<UUID> noAction) {
+    /** Whether the token is in one of the states {@code noAction}, which keep it from acting. */
+    static boolean heldBack(Token token, Set<UUID> noAction) {
         return token.getStates().stream().anyMatch(s -> noAction.contains(s.getStateId()));
     }
 

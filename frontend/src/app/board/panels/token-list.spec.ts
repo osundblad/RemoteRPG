@@ -14,6 +14,7 @@ import {
 import { provideBoardActions, providedBoardActions } from '../../../testing/board-actions';
 import { StatesTip } from '../states-tip';
 import { TokenList } from './token-list';
+import { CombatCommands } from '../../core/commands/combat-commands';
 
 const alice: Participant = {
   id: 'alice',
@@ -574,6 +575,86 @@ describe('TokenList', () => {
       fixture.detectChanges();
       await fixture.whenStable();
       expect(list.scrollTop).toBe(0);
+    });
+  });
+
+  describe('fights', () => {
+    const rules = {
+      value: 'ROLL',
+      formula: 'd20',
+      withoutSheet: 'd20',
+      when: 'ONCE',
+      order: 'HIGHEST_FIRST',
+      ties: [],
+      lastTie: 'AS_PLACED',
+      npcsAlike: 'BY_NAME',
+      playersRoll: true,
+      npcValuesGmOnly: true,
+      surprise: 'NOTHING',
+      surprisedFormula: null,
+      roundStartsItself: false,
+    } as const;
+    const tokens = () => [
+      token('1', 'Pip', 'PC', { ownerParticipantId: 'alice' }),
+      token('2', 'Orc', 'NPC'),
+    ];
+    const combat = {
+      stage: 'RUNNING',
+      current: 'e1',
+      entries: [
+        {
+          id: 'e1',
+          tokenIds: ['2'],
+          label: null,
+          value: 12,
+          valueHidden: false,
+          acted: false,
+          passed: false,
+          held: false,
+          surprised: false,
+          hidden: false,
+          problem: null,
+        },
+      ],
+    } as const;
+
+    beforeEach(() =>
+      TestBed.overrideProvider(CombatCommands, { useValue: { start: vi.fn(), add: vi.fn() } }),
+    );
+
+    it('offers the GM Start fight once the campaign uses initiative, with turns on or off', () => {
+      const off = setup(tokens(), { isGm: true });
+      expect(off.root.querySelector('.start-fight')).toBeNull();
+
+      for (const turnsEnabled of [false, true]) {
+        const { root, fixture } = setup(tokens(), { isGm: true, initiative: rules, turnsEnabled });
+        (root.querySelector('.start-fight') as HTMLButtonElement).click();
+        fixture.detectChanges();
+        expect(root.querySelector('app-combat-start h3')?.textContent).toBe('Start a fight');
+      }
+      const player = setup(tokens(), { initiative: rules, turnsEnabled: true });
+      expect(player.root.querySelector('.start-fight')).toBeNull();
+    });
+
+    it('shows the fight in place of the turn bar, and lets the GM add to it', () => {
+      const { root, fixture } = setup(tokens(), {
+        isGm: true,
+        initiative: rules,
+        turnsEnabled: true,
+        turn: 2,
+        combat,
+      });
+
+      expect(root.querySelector('.turn-bar')).toBeNull();
+      expect(root.querySelector('app-combat-tracker .round')?.textContent?.trim()).toBe('Round 2');
+      (
+        [...root.querySelectorAll('button')].find((b) =>
+          b.textContent?.includes('Add to fight'),
+        ) as HTMLButtonElement
+      ).click();
+      fixture.detectChanges();
+      expect(root.querySelector('app-combat-start h3')?.textContent).toBe('Add to the fight');
+      expect(root.querySelector('app-combat-start .choice')?.textContent?.trim()).toBe('Pip');
     });
   });
 

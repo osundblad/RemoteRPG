@@ -38,8 +38,10 @@ describe('CampaignSettingsFile', () => {
   let saveCampaignSkills: ReturnType<typeof vi.fn>;
   let saveCampaignGear: ReturnType<typeof vi.fn>;
   let saveSheetLayouts: ReturnType<typeof vi.fn>;
+  let saveInitiative: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
+    saveInitiative = vi.fn(async () => undefined);
     saveCampaignStats = vi.fn(async () => undefined);
     saveCampaignSkills = vi.fn(async () => undefined);
     saveCampaignStates = vi.fn(async () => undefined);
@@ -60,7 +62,9 @@ describe('CampaignSettingsFile', () => {
             skills: [{ id: 'k1', name: 'Listen', group: false }],
             states: [stunned],
             hitPoints,
+            settings: { initiative: null },
           }),
+          saveInitiative,
           saveCampaignStats,
           saveCampaignSkills,
           saveCampaignStates,
@@ -138,12 +142,55 @@ describe('CampaignSettingsFile', () => {
       armorEnabled: false,
       hitRollsInLog: true,
     });
+    expect(saveInitiative).toHaveBeenCalledWith(null); // the file has none: not used
     expect(saveCampaignGear).toHaveBeenCalledWith([]);
     expect(saveSheetLayouts).toHaveBeenCalledWith({ layout: null, panelLayout: null }); // the file has none
     // In the green of what worked (.saved), without a class that would mute it.
     const done = root.querySelector('[role=status]');
     expect(done?.textContent).toBe('Replaced; left out: nonsense.');
     expect([...done!.classList]).toEqual(['saved']);
+  });
+
+  it("replaces the initiative after the stats and hit points, as its formulas read the file's stats", async () => {
+    const { upload, button, settle } = create();
+    await upload(
+      'stats:\n  SMI: Smidighet\ninitiative:\n  formula: 1T10 + $SMI\n  when: every round\n  last tie: roll again\n',
+    );
+    button('Replace').click();
+    await settle();
+
+    expect(saveInitiative).toHaveBeenCalledWith(
+      expect.objectContaining({
+        formula: '1T10 + $SMI',
+        when: 'EVERY_ROUND',
+        lastTie: 'ROLL_AGAIN',
+      }),
+    );
+    expect(saveInitiative.mock.invocationCallOrder[0]).toBeGreaterThan(
+      saveHitPoints.mock.invocationCallOrder[0],
+    );
+    expect(saveCampaignGear.mock.invocationCallOrder[0]).toBeGreaterThan(
+      saveInitiative.mock.invocationCallOrder[0],
+    );
+  });
+
+  it('says when the initiative was refused, after the hit points were replaced', async () => {
+    saveInitiative.mockRejectedValue(
+      new HttpErrorResponse({
+        status: 400,
+        error: { message: 'The formula: there is no stat, attribute or derived value DEX' },
+      }),
+    );
+    const { root, upload, button, settle } = create();
+    await upload('initiative:\n  formula: d20 + $DEX\n');
+    button('Replace').click();
+    await settle();
+
+    expect(root.textContent).toContain('there is no stat, attribute or derived value DEX');
+    expect(root.textContent).toContain(
+      'The stats, skills, states and hit points were replaced already; the rest is as it was.',
+    );
+    expect(saveCampaignGear).not.toHaveBeenCalled();
   });
 
   it("replaces the sheet layout last, with the file's skill groups", async () => {

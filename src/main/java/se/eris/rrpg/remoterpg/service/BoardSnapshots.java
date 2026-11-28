@@ -4,9 +4,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.GameSession;
+import se.eris.rrpg.remoterpg.domain.InitiativeRules;
 import se.eris.rrpg.remoterpg.dto.AreaDto;
 import se.eris.rrpg.remoterpg.dto.BoardSnapshot;
+import se.eris.rrpg.remoterpg.dto.CombatDto;
 import se.eris.rrpg.remoterpg.dto.MapBoardDto;
+import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.fog.FogContext;
 import se.eris.rrpg.remoterpg.repository.GameMapRepository;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
@@ -16,6 +19,8 @@ import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
  * The board as a participant gets it when they enter a campaign or load it again: every map they may see with what is
@@ -72,10 +77,11 @@ public class BoardSnapshots {
         Authorization.requireMember(actor, sessionId);
         GameSession session = sessions.require(sessionId);
         boolean seesAll = actor.isGm() && !asPlayers;
+        boolean npcValuesGmOnly = npcValuesGmOnly(session);
         // The GM gets every map; players only the revealed ones, and on those only what the fog lets through.
         List<MapBoardDto> boards = maps.findBySessionIdOrderBySortOrder(sessionId).stream()
                 .filter(map -> seesAll || map.isRevealed() || actor.isGm() && map.getId().equals(besides))
-                .map(map -> mapBoard(seesAll, map))
+                .map(map -> mapBoard(seesAll, map, npcValuesGmOnly))
                 .toList();
         return new BoardSnapshot(
                 session.getId(),
@@ -112,18 +118,29 @@ public class BoardSnapshots {
         GameMap map = maps.findById(mapId)
                 .filter(m -> m.getSessionId().equals(sessionId))
                 .orElseThrow(() -> Errors.notFound("Map not found"));
-        return mapBoard(false, map, fog.previewContext(map.getSessionId(), mapId, x, y, map.getDefaultVisionRadius()));
+        return mapBoard(false, map, fog.previewContext(map.getSessionId(), mapId, x, y, map.getDefaultVisionRadius()),
+                npcValuesGmOnly(sessions.require(sessionId)));
     }
 
-    private MapBoardDto mapBoard(boolean seesAll, GameMap map) {
+    /** Whether the campaign keeps the NPCs' initiative values from the players (as the default rules do). */
+    private static boolean npcValuesGmOnly(GameSession session) {
+        InitiativeRules rules = session.getRules().initiative();
+        return (rules == null ? InitiativeRules.DEFAULT : rules).npcValuesGmOnly();
+    }
+
+    private MapBoardDto mapBoard(boolean seesAll, GameMap map, boolean npcValuesGmOnly) {
         // Players get what the fog lets through (walls and doors in explored areas). Secret doors they have not found
         // yet are sent as plain walls.
-        return mapBoard(seesAll, map, seesAll ? FogContext.disabled() : fog.context(map.getId()));
+        return mapBoard(seesAll, map, seesAll ? FogContext.disabled() : fog.context(map.getId()), npcValuesGmOnly);
     }
 
     /** The map with what {@code known} lets through, unless the caller {@code seesAll}. */
-    private MapBoardDto mapBoard(boolean seesAll, GameMap map, FogContext known) {
+    private MapBoardDto mapBoard(boolean seesAll, GameMap map, FogContext known, boolean npcValuesGmOnly) {
         UUID mapId = map.getId();
+        List<TokenDto> onMap = tokenCache.onMap(map.getSessionId(), mapId);
+        CombatDto combat = map.getCombat() == null ? null : CombatDto.of(map.getCombat(),
+                onMap.stream().collect(Collectors.toMap(TokenDto::id, Function.identity(), (a, _) -> a)),
+                npcValuesGmOnly);
         return new MapBoardDto(
                 mapId,
                 map.getName(),
@@ -155,7 +172,7 @@ public class BoardSnapshots {
                 map.getAmbientLight(),
                 map.getAmbientSight(),
                 map.isBakedLighting(),
-                tokenCache.onMap(map.getSessionId(), mapId).stream()
+                onMap.stream()
                         .filter(t -> seesAll || known.tokenVisible(t.type(), t.revealed(), t.x(), t.y()))
                         .map(t -> seesAll ? t : t.redacted(map.isStateTurnsGmOnly())).toList(),
                 caches.strokes().onMap(map.getSessionId(), mapId).stream()
@@ -176,6 +193,7 @@ public class BoardSnapshots {
                 lights.glows(map, known),
                 caches.floors().onMap(map.getSessionId(), mapId).stream()
                         .filter(f -> seesAll || known.floorVisible(f))
-                        .toList());
+                        .toList(),
+                combat == null || seesAll ? combat : combat.forPlayers(known));
     }
 }

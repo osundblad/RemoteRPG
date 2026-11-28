@@ -39,6 +39,7 @@ import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.server.support.WebSocketHttpRequestHandler;
 import se.eris.rrpg.remoterpg.ApplicationTest;
 import se.eris.rrpg.remoterpg.domain.ImageType;
+import se.eris.rrpg.remoterpg.domain.InitiativeRules;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.dto.BoardSnapshot;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
@@ -47,6 +48,7 @@ import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.security.Principals;
 import se.eris.rrpg.remoterpg.service.BoardSnapshots;
+import se.eris.rrpg.remoterpg.service.CampaignInitiative;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.FogService;
 import se.eris.rrpg.remoterpg.service.ImageService;
@@ -230,6 +232,29 @@ class StompRoutesTests {
                     event("MAP_UPDATED")),
             new Command(MAP + "/remove", null, error("A campaign needs at least one map")),
 
+            new Command(MAP + "/combat/start", "{\"entries\":[{\"tokenIds\":[\"{token}\"]}]}",
+                    event("COMBAT_UPDATED")).needing("initiative"),
+            new Command(MAP + "/combat/end", null, event("COMBAT_UPDATED")).needing("fight"),
+            new Command(MAP + "/combat/roll", "{\"entryIds\":[\"{entry}\"]}", event("COMBAT_UPDATED")),
+            new Command(MAP + "/combat/value", "{\"entryId\":\"{entry}\",\"value\":12}",
+                    event("COMBAT_UPDATED")),
+            new Command(MAP + "/combat/begin", null, error("The round has started already")).needing("fight"),
+            new Command(MAP + "/combat/next", "{}", event("COMBAT_UPDATED")).needing("fight"),
+            new Command(MAP + "/combat/previous", null, error("This is the round's first turn")).needing("fight"),
+            new Command(MAP + "/combat/new-round", null, event("COMBAT_UPDATED")).needing("fight"),
+            new Command(MAP + "/combat/move", "{\"entryId\":\"{entry}\",\"before\":null}",
+                    event("COMBAT_UPDATED")),
+            new Command(MAP + "/combat/hold", "{}", event("COMBAT_UPDATED")).needing("fight"),
+            new Command(MAP + "/combat/act-now", "{\"entryId\":\"{entry}\",\"after\":false}",
+                    event("COMBAT_UPDATED")),
+            new Command(MAP + "/combat/add", "{\"entries\":[{\"tokenIds\":[],\"label\":\"Trap\",\"value\":3}]}",
+                    event("COMBAT_UPDATED")).needing("fight"),
+            new Command(MAP + "/combat/remove", "{\"entryId\":\"{entry}\"}", event("COMBAT_UPDATED")),
+            new Command(MAP + "/combat/group", "{\"entryIds\":[\"{entry}\",\"{lair}\"]}",
+                    error("A free entry cannot be grouped")),
+            new Command(MAP + "/combat/split", "{\"entryId\":\"{entry}\",\"tokenIds\":[\"{token}\"]}",
+                    error("An entry keeps at least one of its PCs/NPCs")),
+
             new Command(APP + "/ping", null, event("PARTICIPANT_CONNECTED")),
             new Command(APP + "/participant/{participantId}/remove", null, event("PARTICIPANT_REMOVED")),
             new Command(APP + "/participant/{participantId}/role", "{\"role\":\"GM\"}",
@@ -255,7 +280,9 @@ class StompRoutesTests {
             "grid-color", "background-color", "default-vision", "placement-areas", "turns", "turn/next", "turn/set",
             "states", "image-scale", "image-offset", "grid-opacity", "size", "fog-settings", "remove",
             "participant/{participantId}/remove", "participant/{participantId}/role",
-            "participant/{participantId}/owner", "gm-view/publish");
+            "participant/{participantId}/owner", "gm-view/publish", "combat/start", "combat/end", "combat/begin",
+            "combat/previous", "combat/new-round", "combat/move", "combat/add", "combat/remove", "combat/group",
+            "combat/split");
 
     private static final String GM_ONLY_REFUSAL = "Only the game master can do that";
 
@@ -296,6 +323,8 @@ class StompRoutesTests {
     CampaignOrder order;
     @Autowired
     InboundGuard guard;
+    @Autowired
+    CampaignInitiative initiative;
 
     private final ObjectMapper json = new ObjectMapper();
     /** The tabs opened in a test, closed after it. */
@@ -324,7 +353,7 @@ class StompRoutesTests {
     void everyDestinationIsKnown_noneLost() {
         assertThat(destinations()).containsExactlyInAnyOrderElementsOf(COMMANDS.stream()
                 .map(Command::destination).toList());
-        assertThat(COMMANDS).hasSize(70);
+        assertThat(COMMANDS).hasSize(85);
         assertThat(GM_ONLY).allSatisfy(command -> assertThat(COMMANDS).map(StompRoutesTests::shortName)
                 .contains(command));
     }
@@ -861,7 +890,8 @@ class StompRoutesTests {
          * Makes what the name stands for, as the game master: the first map shown to the players ({@code mapId}), a
          * player, a second map, an NPC (on this map or the second), an unowned PC, a note, a note deleted with an undo
          * id ({@code undo}), objects, a floor texture, floors, a wall, door or secret door, a drawing, the campaign's
-         * first state; or turns, states, fog or an ask for the GM's view, which have no id.
+         * first state, a fight's entries (of the NPC, {@code entry}, and a free one, {@code lair}); or turns, states,
+         * fog, an ask for the GM's view, initiative or a fight, which have no id.
          */
         private String make(String name) {
             String map = command("map/" + firstMap);
@@ -929,6 +959,25 @@ class StompRoutesTests {
                     id("mapId");
                     gm.command(command("gm-view/request"), null, "GM_VIEW_REQUEST");
                     yield "";
+                }
+                case "initiative" -> {
+                    initiative.update(gmLogin, campaign, InitiativeRules.DEFAULT);
+                    yield "";
+                }
+                case "fight" -> {
+                    id("initiative");
+                    // a free entry that goes first, and an NPC rolled at once: the round runs, the free entry's turn
+                    gm.command(map + "/combat/start", "{\"entries\":[{\"tokenIds\":[],\"label\":\"Lair\","
+                            + "\"value\":50},{\"tokenIds\":[\"" + id("token") + "\"]}]}", "COMBAT_UPDATED");
+                    yield "";
+                }
+                case "entry", "lair" -> {
+                    id("fight");
+                    String token = id("token");
+                    yield snapshot().maps().getFirst().combat().entries().stream()
+                            .filter(e -> name.equals("lair") ? e.tokenIds().isEmpty() : e.tokenIds().contains(
+                                    UUID.fromString(token)))
+                            .findFirst().orElseThrow().id().toString();
                 }
                 default -> throw new IllegalArgumentException("Nothing to make for " + name);
             };

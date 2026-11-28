@@ -125,7 +125,7 @@ public final class Kinds {
                         part(object, PlacementArea::x), part(object, PlacementArea::y),
                         part(object, PlacementArea::width), part(object, PlacementArea::height),
                         m.isDark(), m.getAmbientLight(), m.getAmbientSight(), m.isBakedLighting(),
-                        micros(m.getCreatedAt())));
+                        micros(m.getCreatedAt()), JsonColumn.COMBAT.write(m.getCombat())));
             },
             stored -> {
                 GameMapRow row = (GameMapRow) stored.row();
@@ -165,6 +165,7 @@ public final class Kinds {
                 m.setAmbientSight(row.ambientSight());
                 m.setBakedLighting(row.bakedLighting());
                 m.setCreatedAt(row.createdAt());
+                m.setCombat(JsonColumn.COMBAT.read(row.combat()));
                 return m;
             });
 

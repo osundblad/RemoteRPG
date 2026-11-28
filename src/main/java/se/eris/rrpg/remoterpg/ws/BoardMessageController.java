@@ -14,6 +14,16 @@ import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
 import org.springframework.messaging.simp.annotation.SendToUser;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.server.ResponseStatusException;
+import se.eris.rrpg.remoterpg.dto.ActNowCommand;
+import se.eris.rrpg.remoterpg.dto.CombatEntriesCommand;
+import se.eris.rrpg.remoterpg.dto.CombatEntryCommand;
+import se.eris.rrpg.remoterpg.dto.GroupEntriesCommand;
+import se.eris.rrpg.remoterpg.dto.MoveEntryCommand;
+import se.eris.rrpg.remoterpg.dto.RollDto;
+import se.eris.rrpg.remoterpg.dto.RollInitiativeCommand;
+import se.eris.rrpg.remoterpg.dto.SetInitiativeCommand;
+import se.eris.rrpg.remoterpg.dto.SplitEntryCommand;
+import se.eris.rrpg.remoterpg.service.CombatTracker;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
 import se.eris.rrpg.remoterpg.dto.AddNoteCommand;
 import se.eris.rrpg.remoterpg.dto.AddObjectCommand;
@@ -123,6 +133,8 @@ public class BoardMessageController {
     private final GmViewRequests gmView;
     /** How often a participant may ping and roll (see {@link CommandThrottles}). */
     private final CommandThrottles throttles;
+    /** The fights on the maps. */
+    private final CombatTracker combats;
 
     public BoardMessageController(TokenCommands tokenCommands, BoardSettings boardSettings, TurnTracker turnTracker,
                                   NoteCommands noteCommands, ObjectCommands objectCommands,
@@ -131,7 +143,8 @@ public class BoardMessageController {
                                   CampaignMembers members, PresenceService presence, BoardEventPublisher publisher,
                                   DiceRolls dice, ParticipantSockets sockets, DragRelays drags,
                                   DragSnapshots dragSnapshots, UnfinishedDrags unfinished, GmViewRequests gmView,
-                                  CommandThrottles throttles) {
+                                  CommandThrottles throttles, CombatTracker combats) {
+        this.combats = combats;
         this.gmView = gmView;
         this.throttles = throttles;
         this.dragSnapshots = dragSnapshots;
@@ -553,6 +566,117 @@ public class BoardMessageController {
     public void setTokenState(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
                               @Payload SetTokenStateCommand cmd, ParticipantPrincipal actor) {
         publisher.publish(sessionId, turnTracker.setTokenState(actor, sessionId, mapId, cmd));
+    }
+
+    // ---- fights (initiative) ----
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/combat/start")
+    public void startCombat(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                            @Payload CombatEntriesCommand cmd, ParticipantPrincipal actor) {
+        publish(sessionId, combats.start(actor, sessionId, mapId, cmd));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/combat/end")
+    public void endCombat(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                          ParticipantPrincipal actor) {
+        publish(sessionId, combats.end(actor, sessionId, mapId));
+    }
+
+    /**
+     * Rolls initiative. A player's rolls closer together than {@link CommandThrottles#ROLL_INTERVAL_MS} are refused, as
+     * their dice rolls are.
+     */
+    @MessageMapping("/session/{sessionId}/map/{mapId}/combat/roll")
+    public void rollInitiative(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                               @Payload RollInitiativeCommand cmd, ParticipantPrincipal actor) {
+        if (!actor.isGm()) {
+            throttles.roll(actor.participantId());
+        }
+        publish(sessionId, combats.roll(actor, sessionId, mapId, cmd));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/combat/value")
+    public void setInitiative(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                              @Payload SetInitiativeCommand cmd, ParticipantPrincipal actor) {
+        publish(sessionId, combats.setValue(actor, sessionId, mapId, cmd));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/combat/begin")
+    public void beginRound(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                           ParticipantPrincipal actor) {
+        publish(sessionId, combats.begin(actor, sessionId, mapId));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/combat/next")
+    public void nextCombatTurn(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                               @Payload CombatEntryCommand cmd, ParticipantPrincipal actor) {
+        publish(sessionId, combats.next(actor, sessionId, mapId, cmd));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/combat/previous")
+    public void previousCombatTurn(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                                   ParticipantPrincipal actor) {
+        publish(sessionId, combats.previous(actor, sessionId, mapId));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/combat/new-round")
+    public void newCombatRound(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                               ParticipantPrincipal actor) {
+        publish(sessionId, combats.newRound(actor, sessionId, mapId));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/combat/move")
+    public void moveCombatEntry(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                                @Payload MoveEntryCommand cmd, ParticipantPrincipal actor) {
+        publish(sessionId, combats.move(actor, sessionId, mapId, cmd));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/combat/hold")
+    public void holdTurn(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                         @Payload CombatEntryCommand cmd, ParticipantPrincipal actor) {
+        publish(sessionId, combats.hold(actor, sessionId, mapId, cmd));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/combat/act-now")
+    public void actNow(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                       @Payload ActNowCommand cmd, ParticipantPrincipal actor) {
+        publish(sessionId, combats.actNow(actor, sessionId, mapId, cmd));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/combat/add")
+    public void addCombatEntries(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                                 @Payload CombatEntriesCommand cmd, ParticipantPrincipal actor) {
+        publish(sessionId, combats.add(actor, sessionId, mapId, cmd));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/combat/remove")
+    public void removeCombatEntry(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                                  @Payload CombatEntryCommand cmd, ParticipantPrincipal actor) {
+        publish(sessionId, combats.remove(actor, sessionId, mapId, cmd));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/combat/group")
+    public void groupCombatEntries(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                                   @Payload GroupEntriesCommand cmd, ParticipantPrincipal actor) {
+        publish(sessionId, combats.group(actor, sessionId, mapId, cmd));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/combat/split")
+    public void splitCombatEntry(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                                 @Payload SplitEntryCommand cmd, ParticipantPrincipal actor) {
+        publish(sessionId, combats.split(actor, sessionId, mapId, cmd));
+    }
+
+    /**
+     * Sends what a fight's command changed, then the rolls it made, which go into the dice log now that the change is
+     * saved (hidden ones to the GM only, see {@link BoardEventPublisher#publishRoll}).
+     */
+    private void publish(UUID sessionId, CombatTracker.Change change) {
+        change.events().forEach(publisher.to(sessionId));
+        for (RollDto roll : change.rolls()) {
+            dice.log(sessionId, roll);
+            publisher.publishRoll(sessionId, BoardEvent.rolled(roll));
+        }
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/image-scale")

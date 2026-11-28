@@ -33,6 +33,7 @@ import sraka from '../../../../src/test/resources/data/Drakar & Demoner/monsters
 };
 import { STATE_ICONS } from '../ui/icons';
 import { campaignSettingsFromYaml } from './campaign-settings-yaml';
+import { presetOf } from './initiative-presets';
 import { sheetFromYaml, sheetTable, withoutUnknownNames } from './sheet-yaml';
 
 /** The bundled systems' settings files, read as the Campaign page reads one. */
@@ -45,12 +46,17 @@ function settings(text: string) {
 }
 
 describe.each([
-  { system: 'Drakar & Demoner', text: dragonbaneSettings },
-  { system: 'Dungeons & Dragons', text: dndSettings },
-  { system: 'RuneQuest', text: runequestSettings },
-])('the bundled campaign settings of $system', ({ text }) => {
+  { system: 'Drakar & Demoner', text: dragonbaneSettings, preset: 'dod1987' },
+  { system: 'Dungeons & Dragons', text: dndSettings, preset: 'dnd5e' },
+  { system: 'RuneQuest', text: runequestSettings, preset: 'runequest' },
+])('the bundled campaign settings of $system', ({ text, preset }) => {
   it('read without anything left out', () => {
     expect(settings(text).ignored).toEqual([]);
+  });
+
+  it("use the initiative of the game's preset", () => {
+    const initiative = settings(text).initiative;
+    expect(initiative && presetOf(initiative)?.id).toBe(preset);
   });
 });
 

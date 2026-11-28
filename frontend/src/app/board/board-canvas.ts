@@ -1,3 +1,4 @@
+import { currentEntry, nextEntry, tokensOf } from '../core/combat';
 import {
   afterNextRender,
   Component,
@@ -355,6 +356,8 @@ export class BoardCanvas implements OnDestroy {
         statesEnabled: map.statesEnabled,
         campaignStates,
         showStateTurns,
+        turnTokenIds: tokensOf(currentEntry(map.combat)),
+        nextTokenIds: tokensOf(nextEntry(map.combat)),
       });
     });
 

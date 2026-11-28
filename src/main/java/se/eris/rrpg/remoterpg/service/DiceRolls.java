@@ -88,12 +88,27 @@ public class DiceRolls {
             if (cmd.id() != null && log.stream().anyMatch(r -> r.id().equals(cmd.id()))) {
                 throw Errors.badRequest("There is already a roll with that id");
             }
-            log.addLast(roll);
-            while (log.size() > MAX_LOG) {
-                log.removeFirst();
-            }
+            add(log, roll);
         }
         return roll;
+    }
+
+    /**
+     * Adds a roll the server made to the campaign's log, such as the initiative a fight rolled: once the command that
+     * rolled it is saved, so the log never has a roll of a change that did not happen.
+     */
+    public void log(UUID sessionId, RollDto roll) {
+        Deque<RollDto> log = logs.computeIfAbsent(sessionId, _ -> new ArrayDeque<>());
+        synchronized (log) {
+            add(log, roll);
+        }
+    }
+
+    private static void add(Deque<RollDto> log, RollDto roll) {
+        log.addLast(roll);
+        while (log.size() > MAX_LOG) {
+            log.removeFirst();
+        }
     }
 
     /** The PC tokens on a map of the campaign, sorted by name; only the GM rolls for them all. */

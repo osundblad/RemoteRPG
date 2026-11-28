@@ -17,6 +17,7 @@ import se.eris.rrpg.remoterpg.dto.CampaignStateDto;
 import se.eris.rrpg.remoterpg.dto.CampaignStatsDto;
 import se.eris.rrpg.remoterpg.dto.GearDto;
 import se.eris.rrpg.remoterpg.dto.HitPointsDto;
+import se.eris.rrpg.remoterpg.dto.InitiativeRequest;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.SessionNameDto;
 import se.eris.rrpg.remoterpg.dto.SheetLayoutRequest;
@@ -28,6 +29,7 @@ import se.eris.rrpg.remoterpg.security.GeneratorUser;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.security.UserAccess;
 import se.eris.rrpg.remoterpg.service.CampaignGears;
+import se.eris.rrpg.remoterpg.service.CampaignInitiative;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.CampaignSkills;
 import se.eris.rrpg.remoterpg.service.CampaignStates;
@@ -44,7 +46,7 @@ import java.util.UUID;
 
 /**
  * GM: a campaign's settings: its name, members and join code, and its rules (states, hit points, stats, skills, how
- * sheets are laid out, the library of gear). Each change is sent to the campaign as an event.
+ * sheets are laid out, the library of gear, initiative). Each change is sent to the campaign as an event.
  */
 @RestController
 @RequestMapping("/api")
@@ -60,12 +62,15 @@ public class CampaignSettingsController {
     private final CampaignGears campaignGears;
     private final UserAccess users;
     private final SheetLayouts sheetLayouts;
+    private final CampaignInitiative campaignInitiative;
 
     public CampaignSettingsController(SessionService sessions, CampaignMembers members,
                                       BoardEventPublisher publisher,
                                       CampaignStates campaignStates, HitLocations hitLocations,
                                       CampaignStats campaignStats, CampaignSkills campaignSkills,
-                                      CampaignGears campaignGears, UserAccess users, SheetLayouts sheetLayouts) {
+                                      CampaignGears campaignGears, UserAccess users, SheetLayouts sheetLayouts,
+                                      CampaignInitiative campaignInitiative) {
+        this.campaignInitiative = campaignInitiative;
         this.sessions = sessions;
         this.members = members;
         this.publisher = publisher;
@@ -117,6 +122,18 @@ public class CampaignSettingsController {
         RulesUpdate update = hitLocations.updateWithSheets(actor, sessionId, request);
         publisher.publishRules(sessionId, update);
         return update.event().hitPoints();
+    }
+
+    /**
+     * GM: saves whether the campaign uses initiative, and how (null: it does not), and returns it as stored; everybody
+     * gets the settings again.
+     */
+    @PutMapping("/sessions/{sessionId}/initiative")
+    public InitiativeRequest updateInitiative(@PathVariable UUID sessionId, @RequestBody InitiativeRequest request,
+                                              ParticipantPrincipal actor) {
+        BoardEvent event = campaignInitiative.update(actor, sessionId, request == null ? null : request.initiative());
+        publisher.publish(sessionId, event);
+        return new InitiativeRequest(event.settings().initiative());
     }
 
     /** GM: the campaign's stats, with how many sheets have a value for each. */

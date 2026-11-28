@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.service;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.domain.TokenSnap;
 import se.eris.rrpg.remoterpg.domain.TokenType;
@@ -54,10 +55,13 @@ public class TokenCommands {
     /** The campaign's tokens, and their characters' descriptions. */
     private final TokenCache tokenCache;
     private final MapRoom room;
+    /** The fights on the maps, which the tokens deleted leave. */
+    private final CombatTracker combats;
 
     public TokenCommands(BoardAccess access, TokenRepository tokens, GameSessionRepository sessions, FogService fog,
                          CharacterSheets sheets, UndoStash undo, DragSnapshots drags, TokenCache tokenCache,
-                         MapRoom room) {
+                         MapRoom room, CombatTracker combats) {
+        this.combats = combats;
         this.tokenCache = tokenCache;
         this.room = room;
         this.drags = drags;
@@ -275,7 +279,7 @@ public class TokenCommands {
 
     /** The GM may remove any token; a player only one they own, and only while players may add tokens. */
     public BoardEvent removeToken(ParticipantPrincipal actor, UUID sessionId, UUID mapId, RemoveTokenCommand cmd) {
-        access.mapFor(actor, sessionId, mapId);
+        GameMap map = access.mapFor(actor, sessionId, mapId);
         Token token = token(mapId, cmd.tokenId());
         if (!actor.isGm()) {
             if (!access.playersAddTokens(sessionId) || !BoardAccess.controls(actor, token)) {
@@ -287,6 +291,7 @@ public class TokenCommands {
             sheets.orphanedWithout(token).ifPresent(kept.sheets::add);
         }
         tokens.delete(token);
+        combats.tokenRemoved(map, token.getId());
         sheets.deleteOrphans(sessionId);
         if (kept != null) {
             // Detached by now: plain lists keep what it was in, had and was hurt in, for putting it back.
@@ -303,12 +308,13 @@ public class TokenCommands {
 
     /** GM only: reveals an NPC to the players, or hides it from them again. PCs are always known to the players. */
     public BoardEvent setTokenRevealed(ParticipantPrincipal actor, UUID sessionId, UUID mapId, RevealTokenCommand cmd) {
-        access.gmMap(actor, sessionId, mapId);
+        GameMap map = access.gmMap(actor, sessionId, mapId);
         Token token = token(mapId, cmd.tokenId());
         if (token.getType() != TokenType.NPC) {
             throw Errors.badRequest("Only NPC tokens can be hidden from the players");
         }
         token.setRevealed(cmd.revealed());
+        combats.tokenRevealed(map, token.getId());
         return BoardEvent.tokenUpdated(mapId, tokenCache.dto(tokens.save(token)));
     }
 

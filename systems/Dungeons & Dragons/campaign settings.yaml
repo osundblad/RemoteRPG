@@ -39,3 +39,17 @@ hit points:
   track: true
   total hp: true
   hit locations: false
+initiative:
+  value: roll
+  formula: d20 + floor(($DEX - 10) / 2)
+  without sheet: d20
+  when: once
+  order: highest first
+  ties: [$DEX]
+  last tie: as placed
+  npcs alike: one per name
+  players roll: true
+  npc values gm only: true
+  # 5e: the surprised have no turn in the first round. 2024: "other formula", "surprised formula: ndl(1, 2, 20) + ..."
+  surprise: skip first turn
+  round starts itself: false

@@ -15,7 +15,9 @@ import {
   Gear,
   HitLocationTable,
   HitPoints,
+  InitiativeRules,
 } from './models';
+import { DEFAULT_INITIATIVE } from './initiative-presets';
 
 const ICONS = ['stunned', 'prone', 'dead'];
 const stats: CampaignStat[] = [
@@ -253,6 +255,7 @@ describe('campaign settings files', () => {
       weapons: [],
       derivedValues: [],
       fields: [],
+      initiative: null,
       sheetLayout: null,
       sheetPanelLayout: null,
       ignored: [],
@@ -351,6 +354,7 @@ describe('campaign settings files', () => {
       weapons: [],
       derivedValues: [],
       fields: [],
+      initiative: null,
       sheetLayout: null,
       sheetPanelLayout: null,
       ignored: [],
@@ -424,6 +428,7 @@ describe('campaign settings files', () => {
       weapons: [],
       derivedValues: [],
       fields: [],
+      initiative: null,
       sheetLayout: null,
       sheetPanelLayout: null,
       ignored: expect.any(Array),
@@ -726,6 +731,137 @@ describe('campaign settings files', () => {
       ignored: [],
     });
     expect(campaignSettingsToYaml([], [], [], hitPoints)).not.toContain('derived values');
+  });
+
+  describe('initiative', () => {
+    const write = (initiative: InitiativeRules | null) =>
+      campaignSettingsToYaml(
+        [],
+        [],
+        [],
+        hitPoints,
+        false,
+        'CHEVRON',
+        [],
+        [],
+        null,
+        null,
+        [],
+        initiative,
+      );
+    const read = (text: string) => {
+      const file = campaignSettingsFromYaml(text, ICONS);
+      if (!file.ok) {
+        throw new Error(file.problems.join(' '));
+      }
+      return file;
+    };
+
+    it('is written with every setting in words, and read back as it was', () => {
+      const rules: InitiativeRules = {
+        ...DEFAULT_INITIATIVE,
+        formula: 'd20 + floor(($DEX - 10) / 2)',
+        ties: ['$DEX', '$INT'],
+        lastTie: 'NPCS_FIRST',
+        npcsAlike: 'EACH',
+        playersRoll: false,
+        surprise: 'OTHER_FORMULA',
+        surprisedFormula: 'ndl(1, 2, 20)',
+      };
+      const text = write(rules);
+
+      expect(text).toContain(
+        [
+          'initiative:',
+          '  value: roll',
+          '  formula: d20 + floor(($DEX - 10) / 2)',
+          '  without sheet: d20',
+          '  when: once',
+          '  order: highest first',
+          '  ties:',
+          '    - $DEX',
+          '    - $INT',
+          '  last tie: npcs first',
+          '  npcs alike: one each',
+          '  players roll: false',
+          '  npc values gm only: true',
+          '  surprise: other formula',
+          '  surprised formula: ndl(1, 2, 20)',
+          '  round starts itself: false',
+        ].join('\n'),
+      );
+      expect(read(text)).toMatchObject({ initiative: rules, ignored: [] });
+    });
+
+    it('writes values typed without a sheet as empty, the surprised formula only when there is one', () => {
+      const rules: InitiativeRules = {
+        ...DEFAULT_INITIATIVE,
+        value: 'TYPED',
+        withoutSheet: '',
+        when: 'EVERY_ROUND',
+        order: 'LOWEST_FIRST',
+        lastTie: 'ROLL_AGAIN',
+        surprise: 'SKIP_FIRST_TURN',
+        roundStartsItself: true,
+      };
+      const text = write(rules);
+      expect(text).toContain('  value: typed\n');
+      expect(text).toContain('  without sheet: ""\n');
+      expect(text).toContain('  surprise: skip first turn\n');
+      expect(text).not.toContain('surprised formula');
+      expect(text).not.toContain('ties');
+      expect(read(text).initiative).toEqual(rules);
+    });
+
+    it('is left out of the file of a campaign that does not use it, and read as not used', () => {
+      expect(write(null)).not.toContain('initiative');
+      expect(read(write(null)).initiative).toBeNull();
+      expect(read('initiative:\n').initiative).toBeNull();
+      expect(read('initiative: false\n').initiative).toBeNull();
+      expect(read('initiative: true\n').initiative).toEqual(DEFAULT_INITIATIVE);
+    });
+
+    it('fills in the defaults for what it leaves out, as the server does', () => {
+      expect(read('initiative:\n  formula: 1T10 + $SMI\n  when: Every Round\n').initiative).toEqual(
+        {
+          ...DEFAULT_INITIATIVE,
+          formula: '1T10 + $SMI',
+          when: 'EVERY_ROUND',
+        },
+      );
+      // an empty formula without a sheet is a value typed; the rules' own names are read too
+      expect(
+        read('initiative:\n  without sheet:\n  order: LOWEST_FIRST\n  ties: $AGI\n').initiative,
+      ).toEqual({ ...DEFAULT_INITIATIVE, withoutSheet: '', order: 'LOWEST_FIRST', ties: ['$AGI'] });
+    });
+
+    it('leaves out what it cannot use, and says what it was', () => {
+      const file = read(
+        [
+          'initiative:',
+          '  when: sometimes',
+          '  order: 3',
+          '  players roll: yes please',
+          `  formula: ${'1+'.repeat(250)}1`,
+          '  ties: [$A, $B, $C, $D, ""]',
+          '  colour: red',
+        ].join('\n'),
+      );
+      expect(file.initiative).toEqual({ ...DEFAULT_INITIATIVE, ties: ['$A', '$B', '$C'] });
+      expect(file.ignored).toEqual([
+        'initiative colour',
+        'initiative when sometimes',
+        'initiative order 3',
+        'initiative players roll yes please',
+        `initiative formula ${'1+'.repeat(250)}1`,
+        'initiative tie $D',
+        'initiative tie ',
+      ]);
+      expect(read('initiative: [d20]\n')).toMatchObject({
+        initiative: null,
+        ignored: ['initiative ["d20"]'],
+      });
+    });
   });
 
   it('write and read the attributes, one without label, type or choices as its key alone', () => {

@@ -17,7 +17,8 @@ import java.util.function.BiFunction;
  * on a map the GM has not revealed, and with fog of war on, NPC tokens outside the field of vision and drawings
  * and floors in unexplored areas are simply not sent; neither are walls and doors there. Secret doors the players have
  * not found yet are sent to them disguised as plain walls. Where the GM keeps them to themselves, the turns left on the
- * tokens' states are left out.
+ * tokens' states are left out. Of a fight they get the order of what they know, without the NPCs' values when those are
+ * the GM's.
  */
 @Component
 public class PlayerFilter {
@@ -71,6 +72,10 @@ public class PlayerFilter {
             case NOTE_UPDATED -> onRevealedMap(event, (_, mapId) -> event.note().revealed()
                     ? BoardEvent.noteUpdated(mapId, event.note().redacted())
                     : BoardEvent.noteRemoved(mapId, event.note().id()));
+            // A fight without what the players may not know: hidden NPCs and entries, and the NPCs' values when they are
+            // the GM's (see CombatDto.forPlayers).
+            case COMBAT_UPDATED -> onRevealedMap(event, (_, mapId) -> event.combat() == null ? event
+                    : BoardEvent.combatUpdated(mapId, event.combat().forPlayers(fog.context(mapId))));
             // Ids of things gone, and a ping: nothing hidden in them
             case TOKEN_REMOVED, WALL_REMOVED, NOTE_REMOVED, OBJECT_REMOVED, FLOOR_REMOVED, STROKE_ERASED,
                  STROKES_CLEARED, PLAYER_STROKES_CLEARED, PING -> onRevealedMap(event, (_, _) -> event);

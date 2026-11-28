@@ -6,6 +6,7 @@ import { HasUnsavedChanges, UnsavedDrafts } from '../ui/unsaved-drafts';
 import { CampaignDerivedValuesEditor } from './campaign-derived-values-editor';
 import { CampaignFieldsEditor } from './campaign-fields-editor';
 import { CampaignGearEditor } from './campaign-gear-editor';
+import { CampaignInitiativeEditor } from './campaign-initiative-editor';
 import { CampaignArchive } from './campaign-archive';
 import { CampaignNameEditor } from './campaign-name-editor';
 import { CampaignSettingsFile } from './campaign-settings-file';
@@ -17,13 +18,23 @@ import { HitLocationsEditor } from './hit-locations-editor';
 import { SECTION_HEADING_STYLES } from './page-styles';
 
 /** The sections of the page, folded open and closed. */
-type Fold = 'states' | 'hitPoints' | 'stats' | 'fields' | 'derived' | 'skills' | 'gear' | 'layout';
+type Fold =
+  | 'states'
+  | 'hitPoints'
+  | 'stats'
+  | 'fields'
+  | 'derived'
+  | 'initiative'
+  | 'skills'
+  | 'gear'
+  | 'layout';
 const FOLDS: readonly Fold[] = [
   'states',
   'hitPoints',
   'stats',
   'fields',
   'derived',
+  'initiative',
   'skills',
   'gear',
   'layout',
@@ -46,7 +57,7 @@ function storeOpen(open: readonly Fold[]): void {
 /**
  * GM: what is saved for the campaign and used by everybody in it, apart from the preferences each user keeps in their
  * own browser (the Settings page): its name, and the rules every character sheet follows (PC/NPC states, hit points,
- * stats, derived values, skills, the gear library and the sheet layout). Each section is saved on its own; leaving the page or closing
+ * stats, derived values, initiative, skills, the gear library and the sheet layout). Each section is saved on its own; leaving the page or closing
  * the tab with one unsaved asks first ({@link UnsavedDrafts}, and {@link unsavedChangesGuard} on its route).
  */
 @Component({
@@ -64,6 +75,7 @@ function storeOpen(open: readonly Fold[]): void {
     CampaignStatsEditor,
     CampaignDerivedValuesEditor,
     CampaignFieldsEditor,
+    CampaignInitiativeEditor,
     HitLocationsEditor,
     InfoTip,
   ],
@@ -80,9 +92,9 @@ function storeOpen(open: readonly Fold[]): void {
           <div class="file-row">
             <h3>Rules</h3>
             <p class="hint shared">
-              The PC/NPC states, hit points, stats, derived values, skills and gear below, as one
-              file to reuse in another campaign. Uploading one replaces them; what it leaves out is
-              emptied.
+              The PC/NPC states, hit points, stats, derived values, initiative, skills and gear
+              below, as one file to reuse in another campaign. Uploading one replaces them; what it
+              leaves out is emptied.
             </p>
             <app-campaign-settings-file />
           </div>
@@ -159,6 +171,22 @@ function storeOpen(open: readonly Fold[]): void {
             />
           </summary>
           <app-campaign-derived-values-editor />
+        </details>
+        <details
+          class="fold"
+          [open]="open().has('initiative')"
+          (toggle)="setOpen('initiative', $event)"
+        >
+          <summary class="heading">
+            <h2>Initiative</h2>
+            <app-info-tip
+              (click)="$event.preventDefault()"
+              tipId="initiative-info"
+              label="About initiative"
+              text="Who acts when in a fight: the GM starts one on a map, every PC and NPC in it gets a value, rolled or typed, and has its turn in their order. A preset fills in a game's rules: D&amp;D, Drakar och Demoner, RuneQuest's strike ranks and more."
+            />
+          </summary>
+          <app-campaign-initiative-editor />
         </details>
         <details class="fold" [open]="open().has('skills')" (toggle)="setOpen('skills', $event)">
           <summary class="heading">

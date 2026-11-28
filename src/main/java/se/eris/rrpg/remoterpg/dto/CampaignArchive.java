@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.dto;
 
+import se.eris.rrpg.remoterpg.domain.Combat;
+import se.eris.rrpg.remoterpg.domain.InitiativeRules;
 import se.eris.rrpg.remoterpg.domain.Light;
 import se.eris.rrpg.remoterpg.domain.DerivedValue;
 import se.eris.rrpg.remoterpg.domain.SheetField;
@@ -34,7 +36,8 @@ import java.util.UUID;
  * get none. {@code sheetLayout} is how the sheets are laid out, missing (the default layout) from archives made before
  * sheets had layouts and from campaigns using the default; {@code sheetPanelLayout}, the Sheet panel's,
  * is missing (as the full sheet) from those made before it had one of its own. {@code fields} are the campaign's
- * attributes, missing (none) from archives made before sheets had fields.
+ * attributes, missing (none) from archives made before sheets had fields. {@code initiative} is how the fights decide
+ * who acts when, null when the campaign does not use initiative and missing from archives made before it could.
  */
 public record CampaignArchive(
         int formatVersion,
@@ -59,7 +62,8 @@ public record CampaignArchive(
         List<DerivedValue> derivedValues,
         SheetLayoutNode sheetLayout,
         SheetLayoutNode sheetPanelLayout,
-        List<SheetField> fields) {
+        List<SheetField> fields,
+        InitiativeRules initiative) {
 
     public static final int FORMAT_VERSION = 1;
 
@@ -175,7 +179,9 @@ public record CampaignArchive(
      * to the GM only. A null placement area ({@code pcArea}, {@code npcArea}, {@code objectArea}) is the default one;
      * they are missing from archives made before maps had them. {@code dark}, {@code ambientLight},
      * {@code bakedLighting} and {@code ambientSight} are missing from archives made before light; those maps are not dark.
-     * {@code floors} is missing from archives made before floors, which have none.
+     * {@code floors} is missing from archives made before floors, which have none. {@code combat} is the fight on the
+     * map, its entries naming the tokens by their {@link TokenEntry#id()}; null when there is none, and missing from
+     * archives made before fights.
      */
     public record MapEntry(
             UUID id,
@@ -215,15 +221,16 @@ public record CampaignArchive(
             String ambientLight,
             Boolean bakedLighting,
             Integer ambientSight,
-            List<FloorEntry> floors) {
+            List<FloorEntry> floors,
+            Combat combat) {
 
-        /** The map with these tokens, hidden, and without what the PCs have seen and done on it. */
+        /** The map with these tokens, hidden, and without what the PCs have seen and done on it, or a fight. */
         public MapEntry fresh(List<TokenEntry> tokens) {
             return new MapEntry(id, name, mapImageId, worldWidth, worldHeight, originX, originY, showGrid, imageScale,
                     imageOffsetX, imageOffsetY, gridOpacity, gridColor, fogEnabled, autoRecalculateFog, false, sortOrder,
                     createdAt, tokens, walls, strokes, notes, null, objects, backgroundColor, defaultVisionRadius,
                     turnsEnabled, null, statesEnabled, stateTurnsGmOnly, pcArea, npcArea, objectArea, dark,
-                    ambientLight, bakedLighting, ambientSight, floors);
+                    ambientLight, bakedLighting, ambientSight, floors, null);
         }
     }
 
@@ -234,17 +241,18 @@ public record CampaignArchive(
      * each of those tokens is then a character of its own. {@code rotation} is missing from archives made before tokens
      * could be turned; those tokens face up. {@code acted} is missing from archives made before turns were tracked;
      * those tokens have not acted. {@code states} is missing from archives made before PC/NPC states. {@code darkSight}
-     * and {@code light} are missing from archives made before light; those tokens have none.
+     * and {@code light} are missing from archives made before light; those tokens have none. {@code id} names the token
+     * for the map's fight; missing from archives made before fights.
      */
     public record TokenEntry(TokenType type, String label, String description, double x, double y, String color,
                              UUID imageId, int visionRadius, Instant createdAt, Boolean revealed, UUID characterId,
                              Double rotation, Boolean acted, List<TokenStateEntry> states, Integer darkSight,
-                             Light light) {
+                             Light light, UUID id) {
 
         /** The token in these states, without its character's sheet; an NPC hidden. */
         public TokenEntry fresh(List<TokenStateEntry> states, boolean acted) {
             return new TokenEntry(type, label, description, x, y, color, imageId, visionRadius, createdAt, false, null,
-                    rotation, acted, states, darkSight, light);
+                    rotation, acted, states, darkSight, light, id);
         }
     }
 
