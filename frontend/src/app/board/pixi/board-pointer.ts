@@ -12,9 +12,10 @@ import { NoteLayer } from './note-layer';
 import { ObjectLayer } from './object-layer';
 import { HeldPress, PING_HOLD_SLOP_PX, PingHold, Press } from './ping-hold';
 import { AreaLayer } from './area-layer';
-import { rectangleSegments } from '../geometry';
+import { rectangleSegments, Segment } from '../geometry';
 import { circleOf, ellipseOf, WALL_SNAP } from './segment-points';
 import { SegmentTool } from './segment-tool';
+import { newWallPieces } from './wall-shapes';
 import { StrokeLayer } from './stroke-layer';
 import { TokenLayer } from './token-layer';
 import {
@@ -279,7 +280,7 @@ export class BoardPointer {
       this.segments.place(e, minLength, true, (from, to) => this.strokes.line(from, to));
     } else if (e.button === 0 && tool === 'wall' && isGm) {
       this.segments.place(e, WALL_SNAP / 2, true, (from, to) =>
-        this.callbacks.addWall('WALL', from.x, from.y, to.x, to.y),
+        this.addPlainWalls([{ x1: from.x, y1: from.y, x2: to.x, y2: to.y }]),
       );
     } else if (e.button === 0 && isDoorTool(tool) && isGm) {
       this.segments.place(e, WALL_SNAP / 2, false, (from, to) =>
@@ -290,7 +291,7 @@ export class BoardPointer {
       this.segments.place(e, WALL_SNAP / 2, false, (centre, edge) => {
         const ring = e.shiftKey ? ellipseOf(centre, edge) : circleOf(centre, edge);
         if (ring.length) {
-          this.callbacks.addWalls('WALL', ring);
+          this.addPlainWalls(ring);
         }
       });
     } else if (e.button === 0 && tool === 'room-wall' && isGm) {
@@ -298,7 +299,7 @@ export class BoardPointer {
       this.segments.place(e, WALL_SNAP / 2, false, (from, to) => {
         const sides = rectangleSegments(from, to, WALL_SNAP / 2);
         if (sides.length) {
-          this.callbacks.addWalls('WALL', sides);
+          this.addPlainWalls(sides);
         }
       });
     } else if (e.button === 0 && isFloorTool(tool) && isGm) {
@@ -319,6 +320,20 @@ export class BoardPointer {
     }
     this.requestRender();
   };
+
+  /**
+   * Plain walls drawn with a wall tool, placed around the doors, windows and secret doors already there, which stay
+   * open (see {@link newWallPieces}): a single wall nothing lies along as one wall, else its pieces together.
+   */
+  private addPlainWalls(segments: readonly Segment[]): void {
+    const pieces = newWallPieces(segments, this.board.state()?.walls ?? []);
+    if (segments.length === 1 && pieces.length === 1 && pieces[0] === segments[0]) {
+      const [wall] = pieces;
+      this.callbacks.addWall('WALL', wall.x1, wall.y1, wall.x2, wall.y2);
+    } else if (pieces.length) {
+      this.callbacks.addWalls('WALL', pieces);
+    }
+  }
 
   /** A left press with a floor tool. */
   private pressFloor(tool: Tool, e: FederatedPointerEvent): void {

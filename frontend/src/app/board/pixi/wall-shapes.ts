@@ -1,5 +1,6 @@
 import type { Graphics } from 'pixi.js';
 import type { Wall, WallCap, WallThickness } from '../../core/models';
+import { Segment, wallAroundOpenings } from '../geometry';
 
 /** How wide a thin wall is drawn, in map pixels: as every wall was before walls had a thickness. */
 export const THIN_WALL_WIDTH = 5;
@@ -189,6 +190,16 @@ export function windowMark(
 
 /** How far apart a wall's end and a door's may be and still meet, in map pixels (as the server cuts walls). */
 const MEETS = 2;
+
+/**
+ * The plain walls about to be drawn, as they will be: each cut around the doors, windows and secret doors already among
+ * {@code walls} that lie along it (see {@link wallAroundOpenings}), so those stay open. A wall nothing lies along is
+ * given back as it is.
+ */
+export function newWallPieces(segments: readonly Segment[], walls: readonly Wall[]): Segment[] {
+  const openings = walls.filter((w) => w.kind !== 'WALL');
+  return segments.flatMap((s) => wallAroundOpenings(s, openings));
+}
 
 /** Whether a wall is drawn as an opening in the walls: a door, a window or a revealed secret door. */
 export function isOpening(wall: Wall): boolean {
