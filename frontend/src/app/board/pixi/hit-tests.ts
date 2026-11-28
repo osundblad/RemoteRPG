@@ -10,6 +10,27 @@ export function doorAt(walls: readonly Wall[], p: Point2, slack: number): Wall |
 }
 
 /**
+ * The wall, door or window nearest to {@code p} within {@code slack} of it (or of the edge of a wall drawn
+ * {@code halfWidth} either side of its line), for the wall select tool; undefined when none is that near.
+ */
+export function wallAt(
+  walls: readonly Wall[],
+  p: Point2,
+  slack: number,
+  halfWidth: (wall: Wall) => number,
+): Wall | undefined {
+  let nearest: { wall: Wall; distance: number } | undefined;
+  for (const wall of walls) {
+    const distance =
+      distanceToSegment(p.x, p.y, wall.x1, wall.y1, wall.x2, wall.y2) - halfWidth(wall);
+    if (distance <= slack && (!nearest || distance < nearest.distance)) {
+      nearest = { wall, distance };
+    }
+  }
+  return nearest?.wall;
+}
+
+/**
  * What the wall eraser takes at {@code p}: every wall, door and window within {@code slack} of it (or of the edge of
  * a wall drawn {@code halfWidth} either side of its line), whole. With {@code piece} (the part eraser) only the nearest
  * plain wall, and of that only the stretch between the walls crossing it (doors and windows are left alone). Walls in

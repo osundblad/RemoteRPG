@@ -3,7 +3,7 @@ import { toolDisplay } from '../../board/tool-buttons';
 import { Tool } from '../../board/pixi-board';
 import { EraserTool, isEraser, otherEraser } from '../../board/pixi/tools';
 import { BoardStore } from '../../core/board.store';
-import type { WallCap, WallThickness } from '../../core/models';
+import type { Wall, WallCap, WallThickness } from '../../core/models';
 import { DrawingCommands } from '../../core/commands/drawing-commands';
 import { SettingsService } from '../../core/settings.service';
 import { BoardUndo } from './board-undo';
@@ -18,6 +18,7 @@ const GM_TOOLS: readonly Tool[] = [
   'window',
   'wall-eraser',
   'wall-part-eraser',
+  'wall-select',
   'floor',
   'floor-rect',
   'floor-fill',
@@ -94,6 +95,41 @@ export class BoardTools {
   readonly wallThickness = signal<WallThickness>('THIN');
   /** GM only: how new walls' free ends are drawn; round, as walls were before they had ends of their own. */
   readonly wallCap = signal<WallCap>('ROUND');
+  /** The ids of the walls selected with the wall select tool; none again whenever another tool is taken. */
+  private readonly selectedWallIds = linkedSignal<Tool, readonly string[]>({
+    source: () => this.tool(),
+    computation: () => [],
+  });
+  /** GM only: the walls, doors and windows selected with the wall select tool, of those still on the map shown. */
+  readonly selectedWalls = computed<readonly Wall[]>(() => {
+    const ids = this.selectedWallIds();
+    if (this.tool() !== 'wall-select' || !ids.length) {
+      return [];
+    }
+    return (this.store.activeMap()?.walls ?? []).filter((w) => ids.includes(w.id));
+  });
+  /** The ids of {@link selectedWalls}, for the board to make them glow. */
+  readonly selectedWallIdsShown = computed(() => this.selectedWalls().map((w) => w.id));
+
+  /**
+   * A wall, door or window clicked with the wall select tool (null: none near): it alone is selected, or with
+   * {@code add} (Shift held) added to those selected, or taken away if it was one; a click beside them all lets go
+   * of them, unless Shift is held.
+   */
+  selectWall(id: string | null, add: boolean): void {
+    const ids = this.selectedWalls().map((w) => w.id);
+    if (!id) {
+      if (!add) {
+        this.selectedWallIds.set([]);
+      }
+      return;
+    }
+    if (!add) {
+      this.selectedWallIds.set([id]);
+    } else {
+      this.selectedWallIds.set(ids.includes(id) ? ids.filter((i) => i !== id) : [...ids, id]);
+    }
+  }
   /** The eraser the board has in effect, which Shift swaps for the other one of its pair; null without one. */
   readonly eraserInEffect = signal<EraserTool | null>(null);
   /** The tool in hand (an eraser: the one in effect) and its color, for the top bar. */

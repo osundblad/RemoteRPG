@@ -1,5 +1,13 @@
 import { inject, Injectable } from '@angular/core';
 import { WallCap, WallKind, WallSegment, WallThickness } from '../models';
+
+/** A change to how walls look: each part left out stays as it is. */
+export interface WallStyleChange {
+  thickness?: WallThickness;
+  cap?: WallCap;
+  /** {@code #rrggbb}, or empty for the default look of walls drawn before colors existed. */
+  color?: string;
+}
 import { BoardStore } from '../board.store';
 
 /** The server takes at most this many walls in one message. */
@@ -46,6 +54,14 @@ export class WallCommands {
     cap: WallCap = 'ROUND',
   ): void {
     this.store.sendToMap('wall/add-many', { kind, segments, color, thickness, cap });
+  }
+
+  /**
+   * Changes how walls already drawn look; what {@code change} leaves out stays as it is. An empty color is the default
+   * look of walls drawn before colors existed.
+   */
+  styleWalls(wallIds: readonly string[], change: WallStyleChange): void {
+    this.store.sendToMap('wall/style', { wallIds, ...change });
   }
 
   toggleDoor(wallId: string): void {

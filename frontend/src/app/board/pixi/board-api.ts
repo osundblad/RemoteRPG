@@ -61,6 +61,12 @@ export interface BoardCallbacks {
 
   selectToken(id: string | null): void;
 
+  /**
+   * GM, with the wall select tool: a wall, door or window was clicked (null: nothing near), with {@code add} (Shift
+   * held) to add it to those selected, or take it away.
+   */
+  selectWall(id: string | null, add: boolean): void;
+
   /** An object was pressed (selected), or the selected one disappeared (null). */
   selectObject(id: string | null): void;
 

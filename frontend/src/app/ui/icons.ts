@@ -354,6 +354,10 @@ export const ICONS = {
   'wall-thick': {
     paths: [{ d: 'M4 12h16', width: 9 }],
   },
+  // The pointer on a wall: selecting walls drawn.
+  'wall-select': {
+    paths: ['M4 3l5 12 1.8-5.2L16 8z', { d: 'M11 20h10', width: 4 }],
+  },
   // A wall's end, outlined, against a dashed mark where its line ends: flat there, round past it, or square past it.
   'wall-cap-butt': {
     paths: ['M3 8h11v8H3', { d: 'M14 3v18', dash: '2 2', width: 1.25 }],

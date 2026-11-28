@@ -4,8 +4,8 @@ import { WallPart } from '../../board/pixi/board-api';
 import { BoardStore } from '../../core/board.store';
 import { DrawingCommands } from '../../core/commands/drawing-commands';
 import { NoteCommands } from '../../core/commands/note-commands';
-import { WallCommands } from '../../core/commands/wall-commands';
-import { MapState, WallCap, WallKind, WallSegment, WallThickness } from '../../core/models';
+import { WallCommands, WallStyleChange } from '../../core/commands/wall-commands';
+import { MapState, Wall, WallCap, WallKind, WallSegment, WallThickness } from '../../core/models';
 import { BoardUndo } from './board-undo';
 
 /**
@@ -75,6 +75,41 @@ export class BoardCommands {
       cap,
     );
     this.undo.rememberAdded('remove-walls', [id], undefined, undoId);
+  }
+
+  /**
+   * The walls selected with the wall select tool made to look as {@code change} says (what it leaves out stays as it
+   * is); Ctrl+Z makes them look as they did.
+   */
+  styleWalls(walls: readonly Wall[], change: WallStyleChange): void {
+    if (!walls.length) {
+      return;
+    }
+    this.undo.wallsStyled(
+      walls.map((w) => ({
+        id: w.id,
+        thickness: w.thickness ?? 'THIN',
+        cap: w.cap ?? 'ROUND',
+        color: w.color ?? '',
+      })),
+    );
+    this.wallCommands.styleWalls(
+      walls.map((w) => w.id),
+      change,
+    );
+  }
+
+  /** The walls selected with the wall select tool taken away, all with one undo, as the notice offers. */
+  deleteWalls(walls: readonly Wall[]): void {
+    if (!walls.length) {
+      return;
+    }
+    const undoId = crypto.randomUUID();
+    walls.forEach((w) => this.wallCommands.removeWall(w.id, undoId));
+    this.undo.deleted(
+      undoId,
+      walls.length === 1 ? 'Wall deleted' : `${walls.length} walls deleted`,
+    );
   }
 
   addWalls(

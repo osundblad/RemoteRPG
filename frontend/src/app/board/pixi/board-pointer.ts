@@ -1,4 +1,5 @@
 import { Application, Container, FederatedPointerEvent, Point } from 'pixi.js';
+import type { Wall } from '../../core/models';
 import { AreaGrip } from '../area-drag';
 import { PlacementKind } from '../placement-areas';
 import { BoardCallbacks } from './board-api';
@@ -7,7 +8,7 @@ import { BoxSelect } from './box-select';
 import { Eraser } from './eraser';
 import { FloorEditor } from './floor-editor';
 import { FloorTool } from './floor-tool';
-import { doorAt } from './hit-tests';
+import { doorAt, wallAt } from './hit-tests';
 import { NoteLayer } from './note-layer';
 import { ObjectLayer } from './object-layer';
 import { HeldPress, PING_HOLD_SLOP_PX, PingHold, Press } from './ping-hold';
@@ -15,7 +16,7 @@ import { AreaLayer } from './area-layer';
 import { rectangleSegments, Segment } from '../geometry';
 import { circleOf, ellipseOf, WALL_SNAP } from './segment-points';
 import { SegmentTool } from './segment-tool';
-import { newWallPieces } from './wall-shapes';
+import { newWallPieces, wallWidth, windowThickness } from './wall-shapes';
 import { StrokeLayer } from './stroke-layer';
 import { TokenLayer } from './token-layer';
 import {
@@ -282,6 +283,8 @@ export class BoardPointer {
       this.segments.place(e, WALL_SNAP / 2, true, (from, to) =>
         this.addPlainWalls([{ x1: from.x, y1: from.y, x2: to.x, y2: to.y }]),
       );
+    } else if (e.button === 0 && tool === 'wall-select' && isGm) {
+      this.selectWallAt(e);
     } else if (e.button === 0 && isDoorTool(tool) && isGm) {
       this.segments.place(e, WALL_SNAP / 2, false, (from, to) =>
         this.callbacks.addWall(wallKindOfTool(tool), from.x, from.y, to.x, to.y),
@@ -320,6 +323,29 @@ export class BoardPointer {
     }
     this.requestRender();
   };
+
+  /** A click with the wall select tool: the wall, door or window nearest to it (within a few pixels), or none. */
+  private selectWallAt(e: FederatedPointerEvent): void {
+    const state = this.board.state();
+    const widths = {
+      medium: this.viewer.mediumWallThickness,
+      thick: this.viewer.thickWallThickness,
+    };
+    const doorThickness = state?.doorThickness ?? 0;
+    const halfWidth = (wall: Wall) =>
+      (wall.kind === 'WALL' || (wall.kind === 'SECRET_DOOR' && !wall.revealed)
+        ? wallWidth(wall.thickness, widths)
+        : wall.kind === 'WINDOW'
+          ? windowThickness(doorThickness)
+          : doorThickness) / 2;
+    const wall = wallAt(
+      state?.walls ?? [],
+      this.view.toBoard(e.global),
+      6 / this.view.scale,
+      halfWidth,
+    );
+    this.callbacks.selectWall(wall?.id ?? null, e.shiftKey);
+  }
 
   /**
    * Plain walls drawn with a wall tool, placed around the doors, windows and secret doors already there, which stay
@@ -533,6 +559,8 @@ export class BoardPointer {
       (tool === 'note' && isGm)
     ) {
       cursor = 'crosshair';
+    } else if (tool === 'wall-select' && isGm) {
+      cursor = 'pointer';
     } else if (this.eraser.active()) {
       // The eraser ring drawn at the pointer stands in for the cursor.
       cursor = 'none';

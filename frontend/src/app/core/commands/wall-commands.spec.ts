@@ -11,6 +11,22 @@ describe('WallCommands', () => {
     sessionStorage.clear();
   });
 
+  it('changes how walls already drawn look, only as asked', async () => {
+    const { sent } = await boardSession();
+    const walls = TestBed.inject(WallCommands);
+
+    walls.styleWalls(['w1', 'w2'], { cap: 'BUTT' });
+    walls.styleWalls(['w3'], { thickness: 'THICK', cap: 'SQUARE', color: '' });
+
+    expect(sent).toEqual([
+      { destination: 'map/m1/wall/style', body: { wallIds: ['w1', 'w2'], cap: 'BUTT' } },
+      {
+        destination: 'map/m1/wall/style',
+        body: { wallIds: ['w3'], thickness: 'THICK', cap: 'SQUARE', color: '' },
+      },
+    ]);
+  });
+
   it('adds walls one by one or a chain at once, in the color, thickness and ends chosen (thin and round when none are)', async () => {
     const { sent } = await boardSession();
     const walls = TestBed.inject(WallCommands);

@@ -751,6 +751,39 @@ describe('PixiBoard', () => {
     });
   });
 
+  describe('walls selected with the wall select tool', () => {
+    beforeEach(() => vi.stubGlobal('fetch', () => new Promise(() => undefined)));
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('are picked by a click, the nearest within reach, with Shift to add; a click beside them picks none', async () => {
+      const made = await makeBoard();
+      made.board.render(
+        renderState({
+          walls: [
+            wall({ id: 'w', x1: 70, y1: 140, x2: 280, y2: 140 }),
+            wall({ id: 'd', x1: 70, y1: 280, x2: 140, y2: 280, kind: 'DOOR' }),
+          ],
+        }),
+      );
+      made.naturalSize();
+      made.board.setTool('wall-select');
+      const click = (x: number, y: number, shiftKey = false) => {
+        made.app.stage.emit('pointerdown', pointer(x, y, { shiftKey }));
+        made.app.stage.emit('pointerup', pointer(0, 0));
+      };
+
+      click(150, 143);
+      click(100, 284, true);
+      click(400, 400);
+
+      expect(made.callbacks.selectWall.mock.calls).toEqual([
+        ['w', false],
+        ['d', true],
+        [null, false],
+      ]);
+    });
+  });
+
   describe('walls drawn across doors', () => {
     /** A door along y = 140 from 140 to 210. */
     const door = wall({ id: 'd', x1: 140, y1: 140, x2: 210, y2: 140, kind: 'DOOR' });
@@ -939,7 +972,7 @@ describe('PixiBoard', () => {
         map: { grid: Graphics };
         preview: Graphics;
         tokens: TokenLayer;
-        walls: { layer: Graphics };
+        walls: { layer: Graphics; highlight: Graphics };
       };
       /** What was shown, and what lay just over the grid, when the picture was taken. */
       const seen: { frame: unknown; resolution: unknown; scene: Record<string, unknown> }[] = [];
@@ -968,6 +1001,7 @@ describe('PixiBoard', () => {
                     : under.children.length;
                 })(),
                 selectionShown: layers.tokens.views.get('orc')?.selection.visible ?? null,
+                wallGlowShown: layers.walls.highlight.visible,
                 tokenShown: layers.tokens.views.get('orc')?.container.visible ?? null,
               },
             });
@@ -1018,6 +1052,7 @@ describe('PixiBoard', () => {
         wallsShown: false,
         pencilWalls: 2,
         selectionShown: false,
+        wallGlowShown: false,
         tokenShown: true,
       });
       // All back as it was, the pencil grid and walls gone.
@@ -1026,6 +1061,7 @@ describe('PixiBoard', () => {
       expect(grid.parent!.children.length).toBe(children);
       expect(layers.preview.visible).toBe(true);
       expect(layers.tokens.views.get('orc')!.selection.visible).toBe(true);
+      expect(layers.walls.highlight.visible).toBe(true);
     });
 
     it('draws as the options say: the grid kept to the rooms, no hatching', async () => {

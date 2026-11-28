@@ -211,6 +211,8 @@ interface SheetSource {
         [(wallColor)]="tools.wallColor"
         [(wallThickness)]="tools.wallThickness"
         [(wallCap)]="tools.wallCap"
+        [selectedWalls]="tools.selectedWalls()"
+        (wallsStyled)="commands.styleWalls(tools.selectedWalls(), $event)"
         [wallPresetColors]="settings.wallPaletteColors()"
         [hasDrawings]="tools.hasDrawings()"
         [hasPlayerDrawings]="tools.hasPlayerDrawings()"
@@ -252,6 +254,8 @@ interface SheetSource {
         [wallColor]="tools.wallColor()"
         [wallThickness]="tools.wallThickness()"
         [wallCap]="tools.wallCap()"
+        [selectedWalls]="tools.selectedWallIdsShown()"
+        (wallSelected)="tools.selectWall($event.id, $event.add)"
         [eraseColors]="settings.eraseColors()"
         [pingOnHold]="settings.pingOnHold()"
         [selectedTokenId]="selection.selectedId()"
@@ -639,6 +643,7 @@ export class BoardPage implements BoardView {
     tool: this.tools.tool,
     canDraw: this.tools.canDraw,
     openPicture: () => this.openPicture(),
+    wallSelection: this.tools,
   });
 
   /** The hand-drawn picture of the map shown in its window, and the map's name; null while there is none. */

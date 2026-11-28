@@ -320,6 +320,12 @@ export class PixiBoard {
     this.viewer.wallThickness = thickness;
   }
 
+  /** The walls, doors and windows selected with the wall select tool, which glow. */
+  setSelectedWalls(ids: readonly string[]): void {
+    this.walls.setSelected(ids);
+    this.requestRender();
+  }
+
   /** How new walls' free ends are drawn (and previewed). */
   setWallCap(cap: WallCap): void {
     this.viewer.wallCap = cap;
@@ -614,6 +620,7 @@ export class PixiBoard {
       this.fog.layer,
       this.tokens.layer,
       this.tokens.names,
+      this.walls.highlight,
       this.walls.layer,
       this.objects.overheadLayer,
       this.eraser.highlight,
@@ -628,6 +635,7 @@ export class PixiBoard {
     // Only there to work the board: left out of its pictures (see sketch()).
     [
       this.eraser.highlight,
+      this.walls.highlight,
       this.turning.handle,
       this.preview,
       this.boxSelect.layer,

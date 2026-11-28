@@ -4,7 +4,8 @@ import { floor, mapObject } from '../../../testing/pixi-board';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Tool } from '../../board/pixi-board';
-import { CombatEntry, Floor, MapObject, MapState, Token } from '../../core/models';
+import { CombatEntry, Floor, MapObject, MapState, Token, Wall } from '../../core/models';
+import { BoardCommands } from './board-commands';
 import { SettingsService } from '../../core/settings.service';
 import { BoardPlacing } from './board-placing';
 import { BoardObjects } from './board-objects';
@@ -49,6 +50,11 @@ describe('BoardShortcuts', () => {
       mayRemoveToken: vi.fn(() => true),
       removeToken: vi.fn(),
       removeObjects: vi.fn(),
+      deleteWalls: vi.fn(),
+    };
+    const wallSelection = {
+      selectedWalls: signal<readonly Wall[]>([]),
+      selectWall: vi.fn(),
     };
     const undo = { undoLast: vi.fn(() => true) };
     const floors = {
@@ -69,6 +75,7 @@ describe('BoardShortcuts', () => {
         { provide: BoardTokens, useValue: commands },
         { provide: BoardUndo, useValue: undo },
         { provide: BoardFloors, useValue: floors },
+        { provide: BoardCommands, useValue: commands },
       ],
     });
     const canvas = {
@@ -90,6 +97,7 @@ describe('BoardShortcuts', () => {
           tool,
           canDraw: drawing,
           openPicture,
+          wallSelection,
         }),
     );
     return {
@@ -105,6 +113,7 @@ describe('BoardShortcuts', () => {
       drawing,
       actions,
       openPicture,
+      wallSelection,
     };
   }
 
@@ -271,6 +280,55 @@ describe('BoardShortcuts', () => {
       canvas.isBusy.mockReturnValue(true);
       shortcuts.onKeydown(key('keydown', presses[0]));
       expect(commands.removeToken).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('walls selected with the wall select tool', () => {
+    const press = (shortcuts: BoardShortcuts, init: KeyboardEventInit) => {
+      const event = key('keydown', init);
+      shortcuts.onKeydown(event);
+      return event.defaultPrevented;
+    };
+    const selected = [
+      {
+        id: 'w1',
+        x1: 0,
+        y1: 0,
+        x2: 70,
+        y2: 0,
+        kind: 'WALL',
+        doorOpen: false,
+        revealed: false,
+        color: null,
+      },
+    ] as Wall[];
+
+    it.each([{ key: 'Delete' }, { key: 'Backspace' }, { key: 'Delete', ctrlKey: true }])(
+      'are removed with %o by the GM',
+      (init) => {
+        const { shortcuts, commands, wallSelection } = setup();
+        wallSelection.selectedWalls.set(selected);
+        expect(press(shortcuts, init)).toBe(true);
+        expect(commands.deleteWalls).toHaveBeenCalledExactlyOnceWith(selected);
+        expect(wallSelection.selectWall).toHaveBeenCalledWith(null, false);
+      },
+    );
+
+    it('are not removed by a player', () => {
+      const { shortcuts, commands, wallSelection } = setup({ seesAsGm: false });
+      wallSelection.selectedWalls.set(selected);
+      press(shortcuts, { key: 'Delete' });
+      expect(commands.deleteWalls).not.toHaveBeenCalled();
+    });
+
+    it('are let go of with Escape; without any, Delete does nothing to walls', () => {
+      const { shortcuts, commands, wallSelection } = setup();
+      press(shortcuts, { key: 'Delete' });
+      expect(commands.deleteWalls).not.toHaveBeenCalled();
+      wallSelection.selectedWalls.set(selected);
+      expect(press(shortcuts, { key: 'Escape' })).toBe(true);
+      expect(wallSelection.selectWall).toHaveBeenCalledExactlyOnceWith(null, false);
+      expect(commands.deleteWalls).not.toHaveBeenCalled();
     });
   });
 
