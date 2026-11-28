@@ -1,4 +1,4 @@
-import { Sprite, Texture } from 'pixi.js';
+import { Container, Sprite, Texture } from 'pixi.js';
 import { describe, expect, it, vi } from 'vitest';
 import { fakeBoard, renderState } from '../../../testing/pixi-board';
 import { MapLayer } from './map-layer';
@@ -40,6 +40,38 @@ describe('MapLayer', () => {
     expect(map.grid.alpha).toBeCloseTo(0.4);
     expect(map.picture.scale.x).toBe(2);
     expect(map.picture.position).toMatchObject({ x: 35, y: -70 });
+  });
+
+  it('sketches the grid in pencil over the part in sight, in its color and strength, just over the grid', () => {
+    const { map } = layer();
+    const world = new Container();
+    const over = new Container();
+    world.addChild(map.grid, over);
+    map.sync(renderState({ gridColor: '#204060', gridOpacity: 0.6 }));
+    const area = { x: 140, y: 70, width: 350, height: 210 };
+
+    // Two sheet pixels to a map pixel, as at the natural zoom on a screen of twice the resolution.
+    const sketch = map.sketchGrid(area, 2);
+
+    expect(world.children).toEqual([map.grid, sketch, over]);
+    expect([sketch.x, sketch.y, sketch.scale.x]).toEqual([140, 70, 0.5]);
+    expect([sketch.texture.width, sketch.texture.height]).toEqual([700, 420]);
+    expect(sketch.alpha).toBeCloseTo(0.6);
+    const bytes = (sketch.texture.source as unknown as { resource: Uint8Array }).resource;
+    // Graphite on the square edges, in the grid's color: some pixels marked, most of the paper bare.
+    let marked = 0;
+    for (let k = 0; k < bytes.length; k += 4) {
+      if (bytes[k + 3] > 0) {
+        marked++;
+      }
+      // The color, where there is enough graphite for its bytes to tell it.
+      if (bytes[k + 3] > 64) {
+        expect(bytes[k + 2] / bytes[k + 3]).toBeCloseTo(0x60 / 255, 1);
+      }
+    }
+    expect(marked).toBeGreaterThan(0.02 * 700 * 420);
+    expect(marked).toBeLessThan(0.3 * 700 * 420);
+    sketch.destroy({ texture: true, textureSource: true });
   });
 
   it('fades the grid out as the squares get small on the screen', () => {

@@ -22,7 +22,8 @@ export type ActionId =
   | 'rotateHold'
   | 'lockObject'
   | 'nextTurn'
-  | 'holdTurn';
+  | 'holdTurn'
+  | 'mapPicture';
 
 /** Who an action is offered to, used by the settings page to show the right rows. */
 export type ActionAudience = 'all' | 'player' | 'gm';
@@ -56,6 +57,7 @@ export const SHORTCUT_ACTIONS: readonly ShortcutAction[] = [
   { id: 'holdTurn', label: 'Fight: hold the turn', audience: 'all' },
   { id: 'recalculateFog', label: 'Update FoW', audience: 'gm' },
   { id: 'playerView', label: 'Switch GM / player view', audience: 'gm' },
+  { id: 'mapPicture', label: 'Hand-drawn picture of the view', audience: 'gm' },
 ];
 
 /**
@@ -63,6 +65,7 @@ export const SHORTCUT_ACTIONS: readonly ShortcutAction[] = [
  * later entries win when keys are looked up.
  */
 const DEFAULT_SHORTCUTS: Record<ActionId, string> = {
+  mapPicture: 'i',
   nextTurn: 'n',
   holdTurn: 'h',
   center: 'c',

@@ -24,6 +24,7 @@ import { MapTabs } from '../board/map-tabs';
 import { placementAreas } from '../board/placement-areas';
 import { BoardNotes } from '../board/board-notes';
 import { BoardSheetWindows } from '../board/board-sheet-windows';
+import { SketchWindow } from '../board/sketch-window';
 import { JoinNotices, PcGiven } from '../board/join-notices';
 import {
   dismissGettingStarted,
@@ -99,6 +100,7 @@ interface SheetSource {
 @Component({
   selector: 'app-board-page',
   imports: [
+    SketchWindow,
     BoardHeader,
     GettingStarted,
     JoinNotices,
@@ -438,6 +440,14 @@ interface SheetSource {
       [campaign]="store.board()"
     />
 
+    @if (sketch(); as sketched) {
+      <app-sketch-window
+        [picture]="sketched.picture"
+        [name]="sketched.name"
+        (closed)="sketch.set(null)"
+      />
+    }
+
     <app-confirm-dialog
       [open]="tools.confirmClear() !== null"
       [heading]="tools.clearTexts().heading"
@@ -604,7 +614,22 @@ export class BoardPage implements BoardView {
     toolbar: this.toolbar,
     tool: this.tools.tool,
     canDraw: this.tools.canDraw,
+    openPicture: () => this.openPicture(),
   });
+
+  /** The hand-drawn picture of the map shown in its window, and the map's name; null while there is none. */
+  protected readonly sketch = signal<{ picture: Blob; name: string } | null>(null);
+
+  /**
+   * Takes a hand-drawn picture of the part of the map in sight (see {@link BoardCanvas.sketch}) and shows it in its
+   * window, in place of one shown already.
+   */
+  private openPicture(): void {
+    const name = this.store.activeMap()?.name ?? 'Map';
+    this.canvas()
+      .sketch()
+      ?.toBlob((picture) => picture && this.sketch.set({ picture, name }), 'image/png');
+  }
 
   /** Whether the GM has put the getting-started card away for good in this browser. */
   private readonly gettingStartedDismissed = signal(gettingStartedDismissed());

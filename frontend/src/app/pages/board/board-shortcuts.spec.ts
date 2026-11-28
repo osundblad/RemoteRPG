@@ -81,6 +81,7 @@ describe('BoardShortcuts', () => {
     };
     const tool = signal<Tool>('select');
     const drawing = signal(canDraw);
+    const openPicture = vi.fn();
     const shortcuts = TestBed.runInInjectionContext(
       () =>
         new BoardShortcuts({
@@ -88,6 +89,7 @@ describe('BoardShortcuts', () => {
           toolbar: () => toolbar,
           tool,
           canDraw: drawing,
+          openPicture,
         }),
     );
     return {
@@ -102,6 +104,7 @@ describe('BoardShortcuts', () => {
       tool,
       drawing,
       actions,
+      openPicture,
     };
   }
 
@@ -122,6 +125,20 @@ describe('BoardShortcuts', () => {
     shortcuts.onKeydown(cmdZ);
     expect(cmdZ.defaultPrevented).toBe(false);
   });
+
+  it.each([
+    [true, 1],
+    [false, 0],
+  ])(
+    'opens a hand-drawn picture of the view with I, for the GM only (GM: %s)',
+    (seesAsGm, opened) => {
+      const { shortcuts, openPicture } = setup({ seesAsGm });
+      const press = key('keydown', { key: 'i' });
+      shortcuts.onKeydown(press);
+      expect(openPicture).toHaveBeenCalledTimes(opened);
+      expect(press.defaultPrevented).toBe(opened === 1);
+    },
+  );
 
   describe('floors', () => {
     const press = (shortcuts: BoardShortcuts, init: KeyboardEventInit) => {

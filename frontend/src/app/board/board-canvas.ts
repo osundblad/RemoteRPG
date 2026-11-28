@@ -446,6 +446,14 @@ export class BoardCanvas implements OnDestroy {
     this.pixi?.resetView();
   }
 
+  /**
+   * A hand-drawn picture of the part of the map in sight, without what is only there to work the board (see
+   * {@link PixiBoard.sketch}); null before the board is drawn.
+   */
+  sketch(): HTMLCanvasElement | null {
+    return this.pixi?.sketch() ?? null;
+  }
+
   /** Pans so that the map point sits in the middle of the part in sight, keeping the zoom. */
   centerOn(x: number, y: number): void {
     const view = this.pixi?.getView();

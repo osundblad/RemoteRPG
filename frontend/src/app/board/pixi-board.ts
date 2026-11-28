@@ -1,4 +1,12 @@
-import { Application, Container, GlProgram, Graphics, ImageSource, Texture } from 'pixi.js';
+import {
+  Application,
+  Container,
+  GlProgram,
+  Graphics,
+  ImageSource,
+  Rectangle,
+  Texture,
+} from 'pixi.js';
 import { fetchPicture } from '../core/picture-fetch';
 import { DEFAULT_ERASE_COLORS, EraseColors } from '../core/settings.service';
 // Pixi compiles shader code with new Function unless this is loaded; the Content-Security-Policy forbids that.
@@ -31,6 +39,7 @@ import { BoxSelect } from './pixi/box-select';
 import { Covered } from './pixi/view-maths';
 import { Viewport } from './pixi/viewport';
 import { WallLayer } from './pixi/wall-layer';
+import { hideUi, markUi } from './pixi/picture';
 import { RenderScheduler } from './render-scheduler';
 import { TextureCache } from './texture-cache';
 
@@ -392,6 +401,37 @@ export class PixiBoard {
     this.view.applyView(centerX, centerY, scale);
   }
 
+  /**
+   * A picture of the part of the board in sight between the panels, as on the screen (tokens, notes, fog and light
+   * too) but without what is only there to work it (see {@link markUi}): no selections, previews, handles, tools'
+   * marks or pings, and no pointer, which the canvas never draws. When the grid shows, a hand-drawn one in pencil takes
+   * its place (see {@link MapLayer.sketchGrid}). At the screen's resolution, so as sharp as the board looks.
+   */
+  sketch(): HTMLCanvasElement {
+    const area = this.view.visibleArea();
+    const showUi = hideUi(this.app.stage);
+    const grid = this.map.grid;
+    const gridShown = grid.visible;
+    const resolution = this.app.renderer.resolution;
+    const sketch = gridShown
+      ? this.map.sketchGrid(this.view.viewRect(), this.view.scale * resolution)
+      : null;
+    grid.visible = false;
+    try {
+      return this.app.renderer.extract.canvas({
+        target: this.app.stage,
+        frame: new Rectangle(area.x, area.y, area.width, area.height),
+        resolution,
+        clearColor: this.app.renderer.background.color,
+      }) as HTMLCanvasElement;
+    } finally {
+      showUi();
+      grid.visible = gridShown;
+      sketch?.destroy({ texture: true, textureSource: true });
+      this.requestRender();
+    }
+  }
+
   /** Fits the whole board in the part in sight. */
   resetView(): void {
     this.view.resetView();
@@ -549,6 +589,16 @@ export class PixiBoard {
       this.floorEditor.layer,
     );
     this.map.ground.addChild(this.floors.layer);
+    // Only there to work the board: left out of its pictures (see sketch()).
+    [
+      this.eraser.highlight,
+      this.turning.handle,
+      this.preview,
+      this.boxSelect.layer,
+      this.areas.layer,
+      this.floorEditor.layer,
+      this.pings.layer,
+    ].forEach(markUi);
     // Under the interactive stage every visible shape catches the pointer; the preview only draws, so presses go
     // through to the objects and tokens beneath.
     this.preview.eventMode = 'none';

@@ -50,6 +50,8 @@ export interface ShortcutTarget {
   readonly tool: WritableSignal<Tool>;
   /** Whether the viewer may draw. */
   readonly canDraw: Signal<boolean>;
+  /** Opens the window with a hand-drawn picture of the part of the map in sight (the GM's). */
+  readonly openPicture: () => void;
 }
 
 /**
@@ -333,6 +335,12 @@ export class BoardShortcuts {
       case 'playerView':
         if (this.store.isGm()) {
           this.store.setViewAsPlayers(!this.store.viewAsPlayers());
+          return true;
+        }
+        return false;
+      case 'mapPicture':
+        if (this.store.isGm()) {
+          this.board.openPicture();
           return true;
         }
         return false;

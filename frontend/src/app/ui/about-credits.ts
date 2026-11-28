@@ -35,6 +35,7 @@ export const OPEN_SOURCE: readonly Project[] = [
   },
   { name: 'JSON5', url: 'https://json5.org', licence: 'MIT' },
   { name: 'YAML', url: 'https://eemeli.org/yaml/', licence: 'ISC' },
+  { name: 'Rough.js', url: 'https://roughjs.com', licence: 'MIT' },
   { name: 'Caddy', url: 'https://caddyserver.com', licence: 'Apache-2.0' },
   { name: 'Docker', url: 'https://www.docker.com', licence: 'Apache-2.0' },
   { name: 'TypeScript', url: 'https://www.typescriptlang.org', licence: 'Apache-2.0' },

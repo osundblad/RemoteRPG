@@ -22,6 +22,7 @@ import {
 import { isOnlyLight, objectAlpha, overheadAlpha, seeThrough } from '../object-alpha';
 import type { ObjectPlacement, RenderState } from './board-api';
 import { BoardContext, DRAG_SEND_INTERVAL_MS, GRID_SIZE, SELECTION_COLOR } from './board-context';
+import { markUi } from './picture';
 import { coverFrame } from './fog-cover';
 import type { Press } from './ping-hold';
 import type { Turnable } from './turning';
@@ -578,7 +579,8 @@ export class ObjectLayer {
   }
 
   private createBadge(object: MapObject): Container {
-    const badge = new Container({ label: LOCK_BADGE_LABEL });
+    // Shown to the GM on the object hovered or selected: a hint to work the board with, not part of it.
+    const badge = markUi(new Container({ label: LOCK_BADGE_LABEL }));
     const corner = object.round ? ((object.width * GRID_SIZE) / 2) * Math.SQRT1_2 : null;
     badge.position.set(
       corner ?? (object.width * GRID_SIZE) / 2,
@@ -663,6 +665,7 @@ export class ObjectLayer {
           )
     ).stroke({ width: 3, color: SELECTION_COLOR });
     selection.label = SELECTION_LABEL;
+    markUi(selection);
     selection.visible = this.isSelected(object.id);
     (overhead?.part ?? container).addChild(selection);
 

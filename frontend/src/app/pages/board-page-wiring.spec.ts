@@ -86,6 +86,12 @@ class FakeCanvas {
   readonly viewRect = vi.fn(() => ({ x: 0, y: 0, width: 2100, height: 1400 }));
   readonly centerOn = vi.fn();
   readonly resetView = vi.fn();
+  /** A hand-drawn picture of the view: a canvas whose PNG is a stand-in file. */
+  readonly sketch = vi.fn(() => {
+    const canvas = document.createElement('canvas');
+    canvas.toBlob = (done: BlobCallback) => done(new Blob(['png'], { type: 'image/png' }));
+    return canvas;
+  });
   readonly contentBounds = vi.fn(() => null);
   readonly pictureSize = vi.fn(() => null);
   readonly endWallChain = vi.fn(() => false);
@@ -248,6 +254,26 @@ describe('BoardPage wiring', () => {
 
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true }));
     expect(socket.sent.at(-1)).toBe('undo/restore');
+  });
+
+  it('shows the GM a hand-drawn picture of the view with I, in a window named after the map', async () => {
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:town');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    const { fixture, root, canvas } = await setup();
+    expect(root.querySelector('app-sketch-window')).toBeNull();
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'i', cancelable: true }));
+    fixture.detectChanges();
+
+    expect(canvas.sketch).toHaveBeenCalledTimes(1);
+    const window = root.querySelector('app-sketch-window')!;
+    expect(window.querySelector('.name')!.textContent).toContain('Town');
+    expect(window.querySelector('img')!.getAttribute('src')).toBe('blob:town');
+
+    window.querySelector<HTMLButtonElement>('button[aria-label="Close the picture"]')!.click();
+    fixture.detectChanges();
+    expect(root.querySelector('app-sketch-window')).toBeNull();
+    vi.restoreAllMocks();
   });
 
   it('asks the GM before removing a player from the People box in the top bar', async () => {

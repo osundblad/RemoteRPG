@@ -29,6 +29,7 @@ import {
   SELECTION_COLOR,
   TOKEN_RADIUS,
 } from './board-context';
+import { markUi } from './picture';
 import type { Press } from './ping-hold';
 import type { Turnable } from './turning';
 
@@ -455,9 +456,9 @@ export class TokenLayer {
     name.scale.set(tokenNameScale(this.board.view.scale));
     this.names.addChild(name); // placed under the token by arrangeNames
 
-    const selection = new Graphics()
-      .circle(0, 0, TOKEN_RADIUS + 6)
-      .stroke({ width: 3, color: SELECTION_COLOR });
+    const selection = markUi(
+      new Graphics().circle(0, 0, TOKEN_RADIUS + 6).stroke({ width: 3, color: SELECTION_COLOR }),
+    );
     selection.visible = token.id === this.board.viewer.selectedId;
     // Under the face, so the pointer on the rim is drawn over the ring.
     container.addChildAt(selection, 0);

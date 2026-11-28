@@ -2,6 +2,11 @@ import { Container, Graphics, Sprite } from 'pixi.js';
 import { parseColor } from '../geometry';
 import type { RenderState } from './board-api';
 import { BoardContext, GRID_SIZE } from './board-context';
+import { PencilSheet, polylines } from './pencil';
+import { edgeSeed, MapRect, sketchedGrid } from './sketched-grid';
+
+/** The width of the pencil grid's lines where the pencil presses hardest, in screen pixels. */
+const PENCIL_GRID_WIDTH = 2;
 
 /**
  * The bottom of the board: its background color, the map picture and the floors on it (cut off at the edge of the board,
@@ -94,6 +99,32 @@ export class MapLayer {
     });
     lines();
     this.grid.stroke({ width: 1 / scale, color, alpha: 0.7 });
+  }
+
+  /**
+   * The grid over the part of the board in {@code area} as if drawn by hand in pencil, for a picture of the board:
+   * Rough.js's sketchy edges (see {@link sketchedGrid}) drawn by a pencil on a sheet the size of the picture, with
+   * {@code pixels} of it to a map pixel (the zoom times the screen's resolution), in the grid's color and as strong as
+   * the grid shows now. Placed just over the grid, under everything else. Whoever asked for it destroys it, with its
+   * texture.
+   */
+  sketchGrid(area: MapRect, pixels: number): Sprite {
+    // The area comes from the screen through the view's transform: a width of 500.0000001 is 500.
+    const size = (length: number) => Math.max(1, Math.ceil(length * pixels - 1e-6));
+    const sheet = new PencilSheet(size(area.width), size(area.height));
+    const width = (PENCIL_GRID_WIDTH * pixels) / this.board.view.scale;
+    for (const line of polylines(sketchedGrid(this.board.view.board, area))) {
+      const onSheet = line.map((v, k) => (v - (k % 2 === 0 ? area.x : area.y)) * pixels);
+      // Seeded by where the stroke starts on the map, so it presses alike in every picture.
+      sheet.stroke(onSheet, { width, seed: edgeSeed(line.slice(0, 4)) });
+    }
+    const sketch = new Sprite(sheet.texture(parseColor(this.gridColor).color));
+    sketch.position.set(area.x, area.y);
+    sketch.scale.set(1 / pixels);
+    sketch.alpha = this.grid.alpha;
+    const parent = this.grid.parent;
+    parent?.addChildAt(sketch, parent.getChildIndex(this.grid) + 1);
+    return sketch;
   }
 
   /** A picture still loading is not put on the board once it is destroyed. */

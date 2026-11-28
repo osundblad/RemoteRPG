@@ -235,6 +235,7 @@ describe('SettingsPage', () => {
       'Fight: hold the turn',
       'Update FoW',
       'Switch GM / player view',
+      'Hand-drawn picture of the view',
     ]);
   });
 

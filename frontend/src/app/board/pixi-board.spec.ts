@@ -1,4 +1,4 @@
-import { Container, FederatedPointerEvent, Point } from 'pixi.js';
+import { Container, FederatedPointerEvent, Graphics, Point, Sprite } from 'pixi.js';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, Mock, vi } from 'vitest';
 import {
   drawlessApp,
@@ -880,6 +880,85 @@ describe('PixiBoard', () => {
     expect(tokensOf(board).views.get('orc')!.selection.visible).toBe(true);
     board.setSelected(null);
     expect(tokensOf(board).views.get('orc')!.selection.visible).toBe(false);
+  });
+
+  describe('a picture of the board', () => {
+    /** The board drawing nothing, but able to take a picture: what the scene held when it was taken. */
+    async function picturing() {
+      const made = await makeBoard();
+      const canvas = document.createElement('canvas');
+      const layers = made.board as unknown as {
+        map: { grid: Graphics };
+        preview: Graphics;
+        tokens: TokenLayer;
+      };
+      /** What was shown, and what lay just over the grid, when the picture was taken. */
+      const seen: { frame: unknown; resolution: unknown; scene: Record<string, unknown> }[] = [];
+      Object.assign(made.app.renderer, {
+        resolution: 2,
+        extract: {
+          canvas: vi.fn((options: { frame: unknown; resolution: unknown }) => {
+            const grid = layers.map.grid;
+            const over = grid.parent!.children[grid.parent!.getChildIndex(grid) + 1];
+            seen.push({
+              frame: options.frame,
+              resolution: options.resolution,
+              scene: {
+                gridShown: grid.visible,
+                // The pencil grid's sheet: as many pixels as the picture's frame at its resolution.
+                pencilGrid:
+                  over instanceof Sprite ? [over.texture.width, over.texture.height] : null,
+                previewShown: layers.preview.visible,
+                selectionShown: layers.tokens.views.get('orc')?.selection.visible ?? null,
+                tokenShown: layers.tokens.views.get('orc')?.container.visible ?? null,
+              },
+            });
+            return canvas;
+          }),
+        },
+      });
+      return { ...made, canvas, seen, layers };
+    }
+
+    it('is the part in sight between the panels, at the screen resolution, without the board work', async () => {
+      const { board, canvas, seen, layers } = await picturing();
+      board.render(renderState({ tokens: [orc], showGrid: true }));
+      board.setSelected('orc');
+      board.setCovered({ left: 300, right: 0 });
+      layers.preview.visible = true;
+      const grid = layers.map.grid;
+      const children = grid.parent!.children.length;
+
+      expect(board.sketch()).toBe(canvas);
+
+      expect(seen).toHaveLength(1);
+      expect(seen[0].frame).toMatchObject({ x: 300, y: 0, width: 500, height: 600 });
+      expect(seen[0].resolution).toBe(2);
+      expect(seen[0].scene).toEqual({
+        gridShown: false,
+        pencilGrid: [1000, 1200],
+        previewShown: false,
+        selectionShown: false,
+        tokenShown: true,
+      });
+      // All back as it was, the pencil grid gone.
+      expect(grid.visible).toBe(true);
+      expect(grid.parent!.children.length).toBe(children);
+      expect(layers.preview.visible).toBe(true);
+      expect(layers.tokens.views.get('orc')!.selection.visible).toBe(true);
+    });
+
+    it('draws no grid when the map shows none', async () => {
+      const { board, seen, layers } = await picturing();
+      board.render(renderState({ showGrid: false }));
+      const children = layers.map.grid.parent!.children.length;
+
+      board.sketch();
+
+      expect(seen[0].scene).toMatchObject({ gridShown: false, pencilGrid: null });
+      expect(layers.map.grid.parent!.children.length).toBe(children);
+      expect(layers.map.grid.visible).toBe(false);
+    });
   });
 
   describe('pictures', () => {
