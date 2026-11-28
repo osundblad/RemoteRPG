@@ -2,24 +2,11 @@ import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { token } from '../../../testing/pixi-board';
 import { CombatCommands } from '../../core/commands/combat-commands';
+import { DEFAULT_INITIATIVE } from '../../core/initiative-presets';
 import { InitiativeRules } from '../../core/models';
 import { CombatStart } from './combat-start';
 
-const RULES: InitiativeRules = {
-  value: 'ROLL',
-  formula: 'd20',
-  withoutSheet: 'd20',
-  when: 'ONCE',
-  order: 'HIGHEST_FIRST',
-  ties: [],
-  lastTie: 'AS_PLACED',
-  npcsAlike: 'BY_NAME',
-  playersRoll: true,
-  npcValuesGmOnly: true,
-  surprise: 'SKIP_FIRST_TURN',
-  surprisedFormula: null,
-  roundStartsItself: false,
-};
+const RULES: InitiativeRules = { ...DEFAULT_INITIATIVE, surprise: 'SKIP_FIRST_TURN' };
 
 const hero = token({ id: 'hero', label: 'Hero', type: 'PC', ownerParticipantId: 'cara' });
 const orc1 = token({ id: 'orc1', label: 'Orc 1' });

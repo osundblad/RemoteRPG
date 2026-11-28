@@ -37,11 +37,57 @@ describe('initiative presets', () => {
     });
   });
 
+  it('deal cards in the games that draw them: Dragonbane, the Year Zero Engine and Savage Worlds', () => {
+    const preset = (id: string) => INITIATIVE_PRESETS.find((p) => p.id === id)!.rules;
+    expect(preset('dragonbane')).toMatchObject({
+      value: 'CARDS',
+      deck: 'ONE_TO_TEN',
+      when: 'EVERY_ROUND',
+      shuffle: 'EVERY_ROUND',
+      order: 'LOWEST_FIRST',
+      swap: true,
+      keepCard: true,
+    });
+    expect(preset('yze')).toMatchObject({
+      value: 'CARDS',
+      deck: 'ONE_TO_TEN',
+      when: 'ONCE',
+      shuffle: 'WHEN_OUT',
+      order: 'LOWEST_FIRST',
+      swap: true,
+      keepCard: false,
+    });
+    expect(preset('savage-worlds')).toMatchObject({
+      value: 'CARDS',
+      deck: 'PLAYING_CARDS',
+      when: 'EVERY_ROUND',
+      shuffle: 'AFTER_JOKER',
+      order: 'HIGHEST_FIRST',
+      swap: false,
+    });
+    // the server refuses formulas reading what a campaign lacks, so the presets leave those to the notes
+    for (const id of ['dragonbane', 'yze', 'savage-worlds']) {
+      expect(preset(id)).toMatchObject({ cardsDrawn: '1', turns: '1', playersRoll: false });
+    }
+  });
+
   it('are known again from the rules they fill in, spaces and empty ties aside', () => {
     const dod = INITIATIVE_PRESETS.find((p) => p.id === 'dod1987')!;
     expect(presetOf(dod.rules)).toBe(dod);
     expect(presetOf({ ...dod.rules, formula: ' 1T10 + $SMI ', ties: [''] })).toBe(dod);
     expect(presetOf({ ...dod.rules, playersRoll: false })).toBeNull();
     expect(presetOf(DEFAULT_INITIATIVE)).toBeNull();
+  });
+
+  it('tell the card games apart by every card setting; an empty count is one', () => {
+    const dragonbane = INITIATIVE_PRESETS.find((p) => p.id === 'dragonbane')!;
+    expect(presetOf(dragonbane.rules)).toBe(dragonbane);
+    expect(presetOf({ ...dragonbane.rules, cardsDrawn: ' ', turns: ' 1 ' })).toBe(dragonbane);
+    expect(presetOf({ ...dragonbane.rules, turns: '$ferocity' })).toBeNull();
+    expect(presetOf({ ...dragonbane.rules, cardsDrawn: '2' })).toBeNull();
+    expect(presetOf({ ...dragonbane.rules, keepCard: false })).toBeNull();
+    expect(presetOf({ ...dragonbane.rules, swap: false })).toBeNull();
+    expect(presetOf({ ...dragonbane.rules, shuffle: 'WHEN_OUT' })).toBeNull();
+    expect(presetOf({ ...dragonbane.rules, deck: 'PLAYING_CARDS' })).toBeNull();
   });
 });

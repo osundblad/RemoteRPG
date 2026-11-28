@@ -1,10 +1,20 @@
 import { Component, computed, inject, input, output, signal } from '@angular/core';
-import { controls, entryName, nextEntry, roundText, shownEntries } from '../../core/combat';
+import {
+  cardName,
+  controls,
+  deckCards,
+  entryName,
+  nextEntry,
+  roundText,
+  shownEntries,
+  turnNumbers,
+  waiting,
+} from '../../core/combat';
 import { CombatCommands } from '../../core/commands/combat-commands';
 import { Combat, CombatEntry, InitiativeRules, Token } from '../../core/models';
 import { BoardActions } from '../../pages/board/board-actions';
 import { ConfirmService } from '../../ui/confirm';
-import { valueOf } from '../../ui/dom-events';
+import { checkedOf, valueOf } from '../../ui/dom-events';
 import { Icon } from '../../ui/icon';
 
 /** An entry as the tracker shows it, with its name and what the viewer may do with it. */
@@ -29,10 +39,16 @@ interface Row {
  * the turn under way or after it. The GM drags entries into another order (or moves them with their menu), types
  * values, groups an entry with the next, splits a group and takes entries out, adds PCs/NPCs or free entries, and ends
  * the fight.
+ * <p>
+ * When the values are drawn from cards, each shows its card; the GM deals the rest, sees the cards left, and chooses an
+ * entry's card in its menu. Whose turn it is may wait, when the rules let it: it swaps with one still to act after it,
+ * which then has the turn. An entry may keep its card for the next round, when the rules let it. A PC/NPC with more
+ * than one turn a round has an entry for each, numbered.
  */
 @Component({
   selector: 'app-combat-tracker',
   imports: [Icon],
+  host: { '[class.cards]': 'cards()' },
   template: `
     <div class="head" role="group" aria-label="Fight">
       <span class="round" aria-live="polite">{{ heading() }}</span>
@@ -43,11 +59,15 @@ interface Row {
               <button
                 type="button"
                 class="small"
-                title="Roll for every PC and NPC that has no value yet"
+                [title]="
+                  cards()
+                    ? 'Deal a card to every PC and NPC that has none yet'
+                    : 'Roll for every PC and NPC that has no value yet'
+                "
                 [disabled]="!toRoll()"
                 (click)="commands.rollTheRest()"
               >
-                Roll the rest
+                {{ cards() ? 'Deal the rest' : 'Roll the rest' }}
               </button>
             }
             <button
@@ -115,6 +135,11 @@ interface Row {
     }
     @if (isGm() && waitingFor().length) {
       <p class="hint waiting">Waiting for: {{ waitingFor().join(', ') }}</p>
+    }
+    @if (isGm() && combat().cardsLeft !== null) {
+      <p class="hint cards-left">
+        {{ combat().cardsLeft === 1 ? '1 card' : combat().cardsLeft + ' cards' }} left in the deck
+      </p>
     }
 
     <ol
@@ -195,14 +220,40 @@ interface Row {
             <button
               type="button"
               class="small roll"
-              [attr.aria-label]="'Roll initiative for ' + row.name"
-              title="Roll your initiative, or click the value to type what your own dice showed"
+              [attr.aria-label]="(cards() ? 'Draw a card for ' : 'Roll initiative for ') + row.name"
+              [title]="
+                cards()
+                  ? 'Draw your card'
+                  : 'Roll your initiative, or click the value to type what your own dice showed'
+              "
               (click)="commands.roll([row.entry.id])"
             >
               <app-icon name="dice" [size]="14" />
             </button>
           }
+          @if (keeps(row)) {
+            <label class="keep" title="Keep this card for the next round rather than draw one">
+              <input
+                type="checkbox"
+                [checked]="row.entry.keepCard"
+                (change)="commands.keepCard(row.entry.id, checkedOf($event))"
+              />
+              Keep
+            </label>
+          }
           @if (row.current && row.mine) {
+            @if (rules()?.swap) {
+              <button
+                type="button"
+                class="small wait"
+                title="Wait: swap with one still to act after you, who then acts"
+                [attr.aria-expanded]="swapping() === row.entry.id"
+                [disabled]="!swapTargets().length"
+                (click)="swapping.set(swapping() === row.entry.id ? null : row.entry.id)"
+              >
+                Wait
+              </button>
+            }
             <button
               type="button"
               class="small hold"
@@ -225,6 +276,16 @@ interface Row {
             </button>
           }
         </li>
+        @if (row.current && swapping() === row.entry.id) {
+          <li class="menu swap" role="group" aria-label="Swap with">
+            <span class="hint">Swap with:</span>
+            @for (target of swapTargets(); track target.entry.id) {
+              <button type="button" class="small" (click)="swap(row, target)">
+                {{ target.name }}
+              </button>
+            }
+          </li>
+        }
         @if (menuOf() === row.entry.id) {
           <li class="menu" role="group" [attr.aria-label]="'For ' + row.name">
             <button type="button" class="small" [disabled]="$first" (click)="moveUp(row)">
@@ -253,7 +314,7 @@ interface Row {
                 Group with next
               </button>
             }
-            @if (row.entry.tokenIds.length > 1) {
+            @if (row.entry.tokenIds.length > 1 && !row.entry.extraOf) {
               <button
                 type="button"
                 class="small"
@@ -262,6 +323,19 @@ interface Row {
               >
                 Split
               </button>
+            }
+            @if (deck(); as deck) {
+              <select
+                class="small choose-card"
+                [attr.aria-label]="'Card of ' + row.name"
+                title="Give it this card: who holds it gets this one's in exchange"
+                (change)="chooseCard(row, $event)"
+              >
+                <option value="" selected>Card…</option>
+                @for (card of deckCards(deck); track card) {
+                  <option [value]="card">{{ cardName(deck, card) }}</option>
+                }
+              </select>
             }
             <button type="button" class="small" (click)="remove(row.entry)">Take out</button>
           </li>
@@ -383,6 +457,22 @@ interface Row {
       font-variant-numeric: tabular-nums;
       font-weight: 600;
     }
+    /* Cards are written "10♥" or "Joker": wider than most numbers. */
+    :host(.cards) .value,
+    :host(.cards) .value-field {
+      width: 3.2rem;
+    }
+    .keep {
+      flex: none;
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-2xs);
+      color: var(--muted);
+      font-size: var(--text-xs);
+    }
+    .choose-card {
+      max-width: 6rem;
+    }
     button.value {
       padding: 0;
       background: none;
@@ -467,6 +557,18 @@ export class CombatTracker {
   protected readonly menuOf = signal<string | null>(null);
   /** The entry being dragged (GM). */
   protected readonly dragged = signal<string | null>(null);
+  /** The entry whose turn it is while it chooses whom to swap with (Wait); null else. */
+  protected readonly swapping = signal<string | null>(null);
+
+  /** Whether the values are drawn from cards. */
+  protected readonly cards = computed(() => this.rules()?.value === 'CARDS');
+  /** The deck the cards are drawn from, for the GM's choice of a card; null without cards. */
+  protected readonly deck = computed(() =>
+    this.cards() && this.isGm() ? (this.rules()?.deck ?? null) : null,
+  );
+  protected readonly deckCards = deckCards;
+  protected readonly cardName = cardName;
+  protected readonly checkedOf = checkedOf;
 
   protected readonly heading = computed(() => roundText(this.combat(), this.round()));
 
@@ -476,9 +578,13 @@ export class CombatTracker {
     const byId = new Map(tokens.map((t) => [t.id, t]));
     const current = combat.current;
     const next = nextEntry(combat)?.id ?? null;
-    return shownEntries(combat, tokens).map((entry) => ({
+    const shown = shownEntries(combat, tokens);
+    const turns = turnNumbers(shown);
+    return shown.map((entry) => ({
       entry,
-      name: entryName(entry, tokens),
+      name: turns.has(entry.id)
+        ? `${entryName(entry, tokens)} (turn ${turns.get(entry.id)})`
+        : entryName(entry, tokens),
       current: entry.id === current,
       next: entry.id === next,
       mine: this.isGm() || controls(entry, tokens, this.selfId()),
@@ -519,8 +625,22 @@ export class CombatTracker {
     }),
   );
 
-  /** Whether a player may type their own PC's value: while gathering, when it has none yet. */
-  protected typesOwn(row: Row): boolean {
+  /**
+   * The entries whose turn it is may swap with, when it waits: those still to act after it that have not waited
+   * this round and have a value.
+   */
+  protected readonly swapTargets = computed(() => {
+    const order = this.order();
+    const at = order.findIndex((r) => r.current);
+    return at < 0
+      ? []
+      : order
+          .slice(at + 1)
+          .filter((r) => waiting(r.entry) && !r.entry.waited && r.entry.value !== null);
+  });
+
+  /** Whether a player's own PC is still to get its value while gathering: rolled, drawn or (not cards) typed. */
+  private ownToGet(row: Row): boolean {
     return (
       !this.isGm() &&
       row.mine &&
@@ -530,16 +650,54 @@ export class CombatTracker {
     );
   }
 
-  /** Whether a player may roll their own PC's value. */
+  /** Whether a player may type their own PC's value: while gathering, when it has none yet; cards are drawn. */
+  protected typesOwn(row: Row): boolean {
+    return this.ownToGet(row) && !this.cards();
+  }
+
+  /** Whether a player may roll their own PC's value, or draw its card. */
   protected rollsOwn(row: Row): boolean {
-    return this.typesOwn(row) && this.rules()?.value !== 'TYPED';
+    return this.ownToGet(row) && this.rules()?.value !== 'TYPED';
+  }
+
+  /** Whether the viewer may tick that an entry keeps its card for the next round. */
+  protected keeps(row: Row): boolean {
+    const rules = this.rules();
+    return (
+      !!rules &&
+      rules.value === 'CARDS' &&
+      rules.keepCard &&
+      rules.when === 'EVERY_ROUND' &&
+      row.mine &&
+      row.entry.card !== null &&
+      this.combat().stage !== 'GATHERING'
+    );
   }
 
   protected valueText(entry: CombatEntry): string {
+    const deck = this.rules()?.deck;
+    if (entry.card !== null && deck && this.cards()) {
+      return cardName(deck, entry.card);
+    }
     if (entry.value !== null) {
       return String(entry.value);
     }
     return entry.valueHidden ? '?' : '–';
+  }
+
+  /** Whose turn it is waits: it swaps with the target, who then has the turn. */
+  protected swap(row: Row, target: Row): void {
+    this.swapping.set(null);
+    this.commands.swap(row.entry.id, target.entry.id);
+  }
+
+  /** GM: gives the entry the card chosen in its menu. */
+  protected chooseCard(row: Row, event: Event): void {
+    const card = Number(valueOf(event));
+    if (Number.isInteger(card) && card > 0) {
+      this.menuOf.set(null);
+      this.commands.chooseCard(row.entry.id, card);
+    }
   }
 
   protected rowTitle(row: Row): string {
@@ -608,11 +766,19 @@ export class CombatTracker {
     this.commands.actNow(entry.id, after);
   }
 
-  /** The entry under a GM's entry of PCs/NPCs that it can be grouped with: one of PCs/NPCs too. */
+  /**
+   * The entry under a GM's entry of PCs/NPCs that it can be grouped with: one of PCs/NPCs too; an extra turn goes with
+   * its PC/NPC's own entry, so neither may be one.
+   */
   protected groupable(row: Row): Row | null {
     const order = this.order();
     const below = order[order.indexOf(row) + 1];
-    return row.entry.tokenIds.length && below?.entry.tokenIds.length ? below : null;
+    return row.entry.tokenIds.length &&
+      !row.entry.extraOf &&
+      below?.entry.tokenIds.length &&
+      !below.entry.extraOf
+      ? below
+      : null;
   }
 
   /** Puts the PCs/NPCs of the entry below in this one, with its value. */

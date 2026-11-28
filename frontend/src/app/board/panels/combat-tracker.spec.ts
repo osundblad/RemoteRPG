@@ -3,25 +3,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { provideBoardActions, providedBoardActions } from '../../../testing/board-actions';
 import { token } from '../../../testing/pixi-board';
 import { CombatCommands } from '../../core/commands/combat-commands';
+import { DEFAULT_INITIATIVE } from '../../core/initiative-presets';
 import { Combat, CombatEntry, InitiativeRules } from '../../core/models';
 import { ConfirmService } from '../../ui/confirm';
 import { CombatTracker } from './combat-tracker';
 
-const RULES: InitiativeRules = {
-  value: 'ROLL',
-  formula: 'd20',
-  withoutSheet: 'd20',
-  when: 'ONCE',
-  order: 'HIGHEST_FIRST',
-  ties: [],
-  lastTie: 'AS_PLACED',
-  npcsAlike: 'BY_NAME',
-  playersRoll: true,
-  npcValuesGmOnly: true,
-  surprise: 'NOTHING',
-  surprisedFormula: null,
-  roundStartsItself: false,
-};
+const RULES: InitiativeRules = { ...DEFAULT_INITIATIVE };
 
 function entry(id: string, tokenIds: string[], fields: Partial<CombatEntry> = {}): CombatEntry {
   return {
@@ -30,6 +17,10 @@ function entry(id: string, tokenIds: string[], fields: Partial<CombatEntry> = {}
     label: null,
     value: null,
     valueHidden: false,
+    card: null,
+    extraOf: null,
+    waited: false,
+    keepCard: false,
     acted: false,
     passed: false,
     held: false,
@@ -93,6 +84,7 @@ describe('CombatTracker', () => {
 
   const running: Combat = {
     stage: 'RUNNING',
+    cardsLeft: null,
     current: 'b',
     entries: [
       entry('a', ['hero'], { value: 18, acted: true }),
@@ -177,6 +169,7 @@ describe('CombatTracker', () => {
   it("tells a player it is the GM's turn when whose turn it is is hidden from them", () => {
     const hidden: Combat = {
       stage: 'RUNNING',
+      cardsLeft: null,
       current: null,
       entries: [entry('a', ['hero'], { value: 5 })],
     };
@@ -187,6 +180,7 @@ describe('CombatTracker', () => {
   it('shows a value the GM keeps as a question mark, and none as a dash', () => {
     const gathering: Combat = {
       stage: 'GATHERING',
+      cardsLeft: null,
       current: null,
       entries: [entry('a', ['orc1'], { valueHidden: true }), entry('b', ['orc2'])],
     };
@@ -197,6 +191,7 @@ describe('CombatTracker', () => {
   it('lets a player roll, or type, their own value while the values are gathered', () => {
     const gathering: Combat = {
       stage: 'GATHERING',
+      cardsLeft: null,
       current: null,
       entries: [entry('a', ['orc1'], { value: 12 }), entry('b', ['hero'])],
     };
@@ -217,6 +212,7 @@ describe('CombatTracker', () => {
   it('tells the GM whom the round waits for, rolls for the rest or starts it', () => {
     const gathering: Combat = {
       stage: 'GATHERING',
+      cardsLeft: null,
       current: null,
       entries: [entry('a', ['orc1'], { value: 12 }), entry('b', ['hero']), entry('c', ['orc2'])],
     };
@@ -339,5 +335,122 @@ describe('CombatTracker', () => {
     fixture.componentInstance.addRequested.subscribe(added);
     button('+ Add to fight')!.click();
     expect(added).toHaveBeenCalled();
+  });
+  describe('with cards', () => {
+    const CARDS: InitiativeRules = {
+      ...RULES,
+      value: 'CARDS',
+      deck: 'PLAYING_CARDS',
+      when: 'EVERY_ROUND',
+      swap: true,
+      keepCard: true,
+    };
+    // Hero's turn: the king of spades; the orcs the Joker and the seven of hearts, still to act
+    const dealt: Combat = {
+      stage: 'RUNNING',
+      cardsLeft: 51,
+      current: 'a',
+      entries: [
+        entry('j', ['orc2'], { value: 53, card: 54, acted: true }),
+        entry('a', ['hero'], { value: 48, card: 48 }),
+        entry('b', ['orc1'], { value: 23, card: 23 }),
+      ],
+    };
+
+    it('shows the cards by name, and the GM how many the deck has left', () => {
+      const { root, rows } = setup(dealt, { isGm: true, rules: CARDS });
+      expect(rows().map((r) => r.value)).toEqual(['Joker', 'K♠', '7♥']);
+      expect(root.querySelector('.cards-left')?.textContent?.trim()).toBe(
+        '51 cards left in the deck',
+      );
+    });
+
+    it('lets whose turn it is wait: swap with one still to act, who then acts', () => {
+      const { button, fixture, root } = setup(dealt, { selfId: 'cara', rules: CARDS });
+      button('Wait')!.click();
+      fixture.detectChanges();
+      const swapWith = [...root.querySelectorAll('.swap button')].map((b) => b.textContent?.trim());
+      // the orc with the Joker has acted
+      expect(swapWith).toEqual(['Orc 1']);
+      button('Orc 1')!.click();
+      expect(commands.swap).toHaveBeenCalledWith('a', 'b');
+    });
+
+    it('offers no wait when the rules have none, nor with nobody to swap with', () => {
+      const { button } = setup(dealt, { selfId: 'cara', rules: { ...CARDS, swap: false } });
+      expect(button('Wait')).toBeUndefined();
+      const last = setup(
+        { ...dealt, entries: [dealt.entries[0], dealt.entries[2], dealt.entries[1]] },
+        { selfId: 'cara', rules: CARDS },
+      );
+      expect(last.button('Wait')!.disabled).toBe(true);
+    });
+
+    it('lets a player keep their card for the next round', () => {
+      const { root } = setup(dealt, { selfId: 'cara', rules: CARDS });
+      const keeps = root.querySelectorAll<HTMLInputElement>('.keep input');
+      expect(keeps.length).toBe(1);
+      keeps[0].checked = true;
+      keeps[0].dispatchEvent(new Event('change'));
+      expect(commands.keepCard).toHaveBeenCalledWith('a', true);
+      const once = setup(dealt, { selfId: 'cara', rules: { ...CARDS, when: 'ONCE' } });
+      expect(once.root.querySelector('.keep')).toBeNull();
+    });
+
+    it('lets a player draw their own card, but not type it', () => {
+      const gathering: Combat = {
+        stage: 'GATHERING',
+        cardsLeft: 52,
+        current: null,
+        entries: [entry('b', ['orc1'], { value: 23, card: 23 }), entry('a', ['hero'])],
+      };
+      const { button, root } = setup(gathering, { selfId: 'cara', rules: CARDS });
+      button('Draw a card for Hero')!.click();
+      expect(commands.roll).toHaveBeenCalledWith(['a']);
+      expect(root.querySelector('button.value')).toBeNull();
+      // the deck is the GM's to know
+      expect(root.querySelector('.cards-left')).toBeNull();
+    });
+
+    it('lets the GM deal the rest, and choose an entry its card', () => {
+      const { button, fixture, root } = setup(
+        { ...dealt, stage: 'GATHERING', current: null },
+        { isGm: true, rules: CARDS },
+      );
+      expect(button('Deal the rest')).toBeDefined();
+      button('More for Orc 1')!.click();
+      fixture.detectChanges();
+      const choose = root.querySelector<HTMLSelectElement>('select.choose-card')!;
+      expect(choose.options.length).toBe(55);
+      expect(choose.options[54].textContent?.trim()).toBe('Joker');
+      choose.value = '1';
+      choose.dispatchEvent(new Event('change'));
+      expect(commands.chooseCard).toHaveBeenCalledWith('b', 1);
+    });
+  });
+
+  it('numbers the turns of a PC/NPC with more than one a round, which group and split with its own', () => {
+    const twice: Combat = {
+      ...running,
+      entries: [
+        entry('a', ['hero'], { value: 18 }),
+        entry('t2', ['orc1'], { value: 15, extraOf: 't1' }),
+        entry('t1', ['orc1'], { value: 11 }),
+        entry('d', ['orc2'], { value: 9 }),
+      ],
+    };
+    const { button, fixture, rows } = setup(twice, { isGm: true });
+    expect(rows().map((r) => r.name)).toEqual([
+      'Hero',
+      'Orc 1 (turn 1)',
+      'Orc 1 (turn 2)',
+      'Orc 2',
+    ]);
+    button('More for Orc 1 (turn 1)')!.click();
+    fixture.detectChanges();
+    expect(button('Group with next')).toBeUndefined();
+    button('More for Orc 1 (turn 2)')!.click();
+    fixture.detectChanges();
+    expect(button('Group with next')).toBeDefined();
   });
 });

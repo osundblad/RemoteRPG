@@ -4,6 +4,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import se.eris.rrpg.remoterpg.dice.DiceNotation;
 import se.eris.rrpg.remoterpg.domain.CharacterSheet;
+import se.eris.rrpg.remoterpg.domain.CombatDeck;
 import se.eris.rrpg.remoterpg.domain.InitiativeRules;
 import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.dto.CharacterSheetDto;
@@ -16,6 +17,7 @@ import se.eris.rrpg.remoterpg.repository.CharacterSheetRepository;
 
 import java.security.SecureRandom;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -110,6 +112,25 @@ class InitiativeRolls {
     /** A number for the rule "roll again", drawn with each value so that a tie is decided the same way every time. */
     int tieRoll() {
         return random.applyAsInt(TIE_ROLL);
+    }
+
+    /**
+     * A count the rules work out for a PC/NPC by its sheet, such as its turns a round or the cards it draws: the
+     * formula's result rounded down, from 1 to {@code max}; 1 when it has no sheet, or the formula cannot be worked
+     * out for it.
+     */
+    int count(SheetCampaign campaign, Token token, String formula, int max) {
+        if (formula.equals("1")) {
+            return 1;
+        }
+        VariableContext variables = variables(campaign, token);
+        Attempt attempt = attempt(formula, variables == null ? VariableContext.newInstance() : variables);
+        return attempt.value() == null ? 1 : Math.clamp(attempt.value(), 1, max);
+    }
+
+    /** Draws cards from the fight's deck with these dice (see {@link InitiativeCards#draw}). */
+    InitiativeCards.Drawn draw(CombatDeck deck, Collection<Integer> held, int count, InitiativeRules.Order order) {
+        return InitiativeCards.draw(deck, held, count, order, random);
     }
 
     private Rolled rolled(Attempt attempt, String problem, List<Double> ties, String formula) {
@@ -309,6 +330,8 @@ class InitiativeRolls {
         if (rules.surprisedFormula() != null) {
             check("The formula when surprised", rules.surprisedFormula(), names);
         }
+        check("The cards drawn", rules.cardsDrawn(), names);
+        check("The turns a round", rules.turns(), names);
         for (int i = 0; i < rules.ties().size(); i++) {
             check("Tie-breaker " + (i + 1), rules.ties().get(i), names);
         }

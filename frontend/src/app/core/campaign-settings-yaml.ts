@@ -39,7 +39,7 @@ import {
   MAX_STATS,
 } from './rules-limits';
 import { readHitPoints, tableEntry } from './hit-location-yaml';
-import { DEFAULT_INITIATIVE } from './initiative-presets';
+import { countFormula, DEFAULT_INITIATIVE } from './initiative-presets';
 const DEFAULT_ICON = 'stunned';
 
 /** The version of the rules files this app writes; a newer one is refused, a missing one is the first. */
@@ -69,7 +69,13 @@ const STATE_KEYS = ['icon', 'turns', 'may act'];
 
 /** The initiative settings whose values are one of a few, by key: the words a file writes, and what each stands for. */
 const INITIATIVE_WORDS = {
-  value: { roll: 'ROLL', typed: 'TYPED' },
+  value: { roll: 'ROLL', typed: 'TYPED', cards: 'CARDS' },
+  deck: { '1-10': 'ONE_TO_TEN', '54 cards': 'PLAYING_CARDS' },
+  shuffle: {
+    'every round': 'EVERY_ROUND',
+    'after a joker': 'AFTER_JOKER',
+    'when out': 'WHEN_OUT',
+  },
   when: { once: 'ONCE', 'every round': 'EVERY_ROUND' },
   order: { 'highest first': 'HIGHEST_FIRST', 'lowest first': 'LOWEST_FIRST' },
   'last tie': {
@@ -89,6 +95,8 @@ type InitiativeWordKey = keyof typeof INITIATIVE_WORDS;
 /** Where each of those settings goes in the rules. */
 const INITIATIVE_WORD_FIELDS = {
   value: 'value',
+  deck: 'deck',
+  shuffle: 'shuffle',
   when: 'when',
   order: 'order',
   'last tie': 'lastTie',
@@ -100,9 +108,14 @@ const INITIATIVE_FLAGS = {
   'players roll': 'playersRoll',
   'npc values gm only': 'npcValuesGmOnly',
   'round starts itself': 'roundStartsItself',
+  swap: 'swap',
+  'keep card': 'keepCard',
 } as const satisfies Record<string, keyof InitiativeRules>;
 const INITIATIVE_KEYS = [
   'value',
+  'deck',
+  'shuffle',
+  'cards drawn',
   'formula',
   'without sheet',
   'when',
@@ -110,11 +123,14 @@ const INITIATIVE_KEYS = [
   'ties',
   'last tie',
   'npcs alike',
+  'turns',
   'players roll',
   'npc values gm only',
   'surprise',
   'surprised formula',
   'round starts itself',
+  'swap',
+  'keep card',
 ];
 
 /**
@@ -209,6 +225,7 @@ export type CampaignSettingsFile =
  *   npc values gm only: true
  *   surprise: skip first turn
  *   round starts itself: false
+ *   swap: false
  * sheet layout:
  *   - row:
  *       - stats: { columns: 2 }
@@ -229,7 +246,9 @@ export type CampaignSettingsFile =
  * points. Gear and weapons are written as in sheet files, without on. The sheet layout (see {@link sheetLayoutToFile})
  * is left out when the campaign uses the default one, and so is the panel's when it is as the full sheet. Initiative
  * (left out when the campaign does not use it) has each setting in words; an empty formula without a sheet means those
- * values are typed, and the surprised formula is left out when it is the formula.
+ * values are typed, and the surprised formula is left out when it is the formula. Turns (a round, by the sheet) are
+ * left out when they are 1. The deck (1-10 or 54 cards), when it is shuffled (every round, after a joker, when out),
+ * the cards drawn (left out when 1) and keep card are written only when the values are drawn (value: cards).
  */
 export function campaignSettingsToYaml(
   stats: readonly CampaignStat[],
@@ -320,8 +339,13 @@ function initiativeEntry(rules: InitiativeRules): Record<string, unknown> {
     const value = rules[INITIATIVE_WORD_FIELDS[key]];
     return Object.entries(INITIATIVE_WORDS[key]).find(([, v]) => v === value)?.[0];
   };
+  const cards = rules.value === 'CARDS';
+  const cardsDrawn = countFormula(rules.cardsDrawn);
+  const turns = countFormula(rules.turns);
   return {
     value: word('value'),
+    ...(cards ? { deck: word('deck'), shuffle: word('shuffle') } : {}),
+    ...(cards && cardsDrawn !== '1' ? { 'cards drawn': cardsDrawn } : {}),
     formula: rules.formula,
     'without sheet': rules.withoutSheet,
     when: word('when'),
@@ -329,11 +353,14 @@ function initiativeEntry(rules: InitiativeRules): Record<string, unknown> {
     ...(rules.ties.length ? { ties: [...rules.ties] } : {}),
     'last tie': word('last tie'),
     'npcs alike': word('npcs alike'),
+    ...(turns !== '1' ? { turns } : {}),
     'players roll': rules.playersRoll,
     'npc values gm only': rules.npcValuesGmOnly,
     surprise: word('surprise'),
     ...(rules.surprisedFormula ? { 'surprised formula': rules.surprisedFormula } : {}),
     'round starts itself': rules.roundStartsItself,
+    swap: rules.swap,
+    ...(cards ? { 'keep card': rules.keepCard } : {}),
   };
 }
 
@@ -384,6 +411,8 @@ function readInitiative(value: unknown, ignored: string[]): InitiativeRules | nu
     rules.withoutSheet = initiativeFormula(value, 'without sheet', ignored) ?? rules.withoutSheet;
   }
   rules.surprisedFormula = initiativeFormula(value, 'surprised formula', ignored) || null;
+  rules.cardsDrawn = countFormula(initiativeFormula(value, 'cards drawn', ignored));
+  rules.turns = countFormula(initiativeFormula(value, 'turns', ignored));
   const ties = value['ties'];
   const listed = Array.isArray(ties) ? ties : ties === undefined || ties === null ? [] : [ties];
   for (const tie of listed) {

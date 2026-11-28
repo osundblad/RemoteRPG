@@ -1,17 +1,29 @@
 import { Component, computed, inject } from '@angular/core';
 import { BoardStore } from '../core/board.store';
 import { CampaignCommands } from '../core/commands/campaign-commands';
-import { DEFAULT_INITIATIVE, INITIATIVE_PRESETS, presetOf } from '../core/initiative-presets';
 import {
+  countFormula,
+  DEFAULT_INITIATIVE,
+  INITIATIVE_PRESETS,
+  presetOf,
+} from '../core/initiative-presets';
+import {
+  InitiativeDeck,
   InitiativeLastTie,
   InitiativeNpcsAlike,
   InitiativeOrder,
   InitiativeRules,
+  InitiativeShuffle,
   InitiativeSurprise,
   InitiativeValueFrom,
   InitiativeWhen,
 } from '../core/models';
-import { MAX_INITIATIVE_FORMULA, MAX_INITIATIVE_TIES } from '../core/rules-limits';
+import {
+  MAX_INITIATIVE_CARDS_DRAWN,
+  MAX_INITIATIVE_FORMULA,
+  MAX_INITIATIVE_TIES,
+  MAX_INITIATIVE_TURNS,
+} from '../core/rules-limits';
 import { SaveBar } from '../ui/save-bar';
 import { checkedOf, valueOf } from '../ui/dom-events';
 import { CampaignDraft } from './campaign-draft';
@@ -32,6 +44,16 @@ interface Choice<T extends string> {
 const VALUE_FROM: readonly Choice<InitiativeValueFrom>[] = [
   { value: 'ROLL', label: 'Rolled by the formula' },
   { value: 'TYPED', label: 'Typed' },
+  { value: 'CARDS', label: 'Drawn from a deck of cards' },
+];
+const DECK: readonly Choice<InitiativeDeck>[] = [
+  { value: 'ONE_TO_TEN', label: '1 to 10' },
+  { value: 'PLAYING_CARDS', label: '52 cards and two Jokers' },
+];
+const SHUFFLE: readonly Choice<InitiativeShuffle>[] = [
+  { value: 'EVERY_ROUND', label: 'Every round' },
+  { value: 'AFTER_JOKER', label: 'After a round with a Joker' },
+  { value: 'WHEN_OUT', label: 'Only when the deck runs out' },
 ];
 const WHEN: readonly Choice<InitiativeWhen>[] = [
   { value: 'ONCE', label: 'Once per fight' },
@@ -67,7 +89,7 @@ function withTieFields(rules: InitiativeRules): InitiativeRules {
   };
 }
 
-/** What a saved draft sends: the formulas trimmed, the empty tie-breakers left out. */
+/** What a saved draft sends: the formulas trimmed (an empty count is 1), the empty tie-breakers left out. */
 function cleaned(rules: InitiativeRules): InitiativeRules {
   const surprised = rules.surprisedFormula?.trim();
   return {
@@ -76,13 +98,17 @@ function cleaned(rules: InitiativeRules): InitiativeRules {
     withoutSheet: rules.withoutSheet.trim(),
     ties: rules.ties.map((t) => t.trim()).filter(Boolean),
     surprisedFormula: rules.surprise === 'OTHER_FORMULA' && surprised ? surprised : null,
+    cardsDrawn: countFormula(rules.cardsDrawn),
+    turns: countFormula(rules.turns),
   };
 }
 
 /**
  * GM: whether the campaign uses initiative, and how its fights decide who acts when: a preset of a game fills in
- * every setting, each of which can then be changed. Edited as a draft and saved for the whole campaign; the server
- * checks the formulas against the campaign's stats, attributes and derived values.
+ * every setting, each of which can then be changed. The values are rolled by a formula, typed, or drawn from a deck
+ * of cards (its deck, when it is shuffled, and how many cards a PC/NPC draws); a PC/NPC may have several turns a round,
+ * may wait by swapping its value, and with cards dealt every round may keep its card. Edited as a draft and saved for
+ * the whole campaign; the server checks the formulas against the campaign's stats, attributes and derived values.
  */
 @Component({
   selector: 'app-campaign-initiative-editor',
@@ -107,6 +133,10 @@ function cleaned(rules: InitiativeRules): InitiativeRules {
         values do: stats as <code>$DEX</code>, attributes by key, and derived values that are
         numbers by name (spaces as <code>_</code>). It may roll dice: <code>d20</code>,
         <code>1T10</code>, <code>2d6</code>, <code>ndl(1, 2, 20)</code>.
+        @if (rules.value === 'CARDS') {
+          The server draws the cards, so nobody picks their own; the GM can choose an entry's card
+          in the fight.
+        }
       </p>
       <div class="fields">
         <label for="initiative-preset">Preset</label>
@@ -136,6 +166,46 @@ function cleaned(rules: InitiativeRules): InitiativeRules {
             <option [value]="c.value" [selected]="c.value === rules.value">{{ c.label }}</option>
           }
         </select>
+
+        @if (rules.value === 'CARDS') {
+          <label for="initiative-deck">Deck</label>
+          <select
+            id="initiative-deck"
+            title="The cards drawn: 1 to 10 (lowest first, say), or 52 playing cards and two Jokers by rank, the ace highest, then spades, hearts, diamonds, clubs; a Joker beats them all"
+            (change)="update({ deck: choiceOf(deck, $event) })"
+          >
+            @for (c of deck; track c.value) {
+              <option [value]="c.value" [selected]="c.value === rules.deck">{{ c.label }}</option>
+            }
+          </select>
+          <label for="initiative-shuffle">Shuffled</label>
+          <select
+            id="initiative-shuffle"
+            title="When the cards dealt go back into the deck to be drawn again; a deck that runs out is always shuffled"
+            (change)="update({ shuffle: choiceOf(shuffle, $event) })"
+          >
+            @for (c of shuffle; track c.value) {
+              <option [value]="c.value" [selected]="c.value === rules.shuffle">
+                {{ c.label }}
+              </option>
+            }
+          </select>
+          <label for="initiative-cards-drawn">Cards drawn</label>
+          <input
+            id="initiative-cards-drawn"
+            type="text"
+            class="formula"
+            placeholder="1"
+            [title]="
+              'How many cards a PC/NPC draws, by its sheet; it keeps the best (at most ' +
+              maxCardsDrawn +
+              ')'
+            "
+            [maxLength]="maxFormula"
+            [value]="rules.cardsDrawn"
+            (input)="update({ cardsDrawn: valueOf($event) })"
+          />
+        }
 
         @if (rules.value === 'ROLL') {
           <label for="initiative-formula">Formula</label>
@@ -224,13 +294,29 @@ function cleaned(rules: InitiativeRules): InitiativeRules {
           }
         </select>
 
+        <label for="initiative-turns">Turns per round</label>
+        <input
+          id="initiative-turns"
+          type="text"
+          class="formula"
+          placeholder="1"
+          [title]="
+            'How many turns a PC/NPC has a round, by its sheet, each with a value of its own (at most ' +
+            maxTurns +
+            ')'
+          "
+          [maxLength]="maxFormula"
+          [value]="rules.turns"
+          (input)="update({ turns: valueOf($event) })"
+        />
+
         <label for="initiative-surprise">Surprised</label>
         <select
           id="initiative-surprise"
           title="What being surprised at the start of a fight does"
           (change)="update({ surprise: choiceOf(surprise, $event) })"
         >
-          @for (c of surprise; track c.value) {
+          @for (c of surpriseChoices(); track c.value) {
             <option [value]="c.value" [selected]="c.value === rules.surprise">{{ c.label }}</option>
           }
         </select>
@@ -252,14 +338,20 @@ function cleaned(rules: InitiativeRules): InitiativeRules {
 
       <label
         class="option"
-        title="Each player rolls, or types what their own dice showed, for their PCs; when not, the server rolls every PC too"
+        [title]="
+          rules.value === 'CARDS'
+            ? 'Each player draws the cards of their PCs; when not, the server deals every PC too'
+            : 'Each player rolls, or types what their own dice showed, for their PCs; when not, the server rolls every PC too'
+        "
       >
         <input
           type="checkbox"
           [checked]="rules.playersRoll"
           (change)="update({ playersRoll: checkedOf($event) })"
         />
-        Players roll their own PCs
+        {{
+          rules.value === 'CARDS' ? 'Players draw for their own PCs' : 'Players roll their own PCs'
+        }}
       </label>
       <label
         class="option"
@@ -283,6 +375,30 @@ function cleaned(rules: InitiativeRules): InitiativeRules {
         />
         The next round starts by itself
       </label>
+      <label
+        class="option"
+        title="Rather than act, the PC/NPC whose turn it is swaps its value (or card) with one still to act after it, which then has the turn"
+      >
+        <input
+          type="checkbox"
+          [checked]="rules.swap"
+          (change)="update({ swap: checkedOf($event) })"
+        />
+        Wait: on its turn an entry may swap its value with one still to act
+      </label>
+      @if (rules.value === 'CARDS' && rules.when === 'EVERY_ROUND') {
+        <label
+          class="option"
+          title="Ticked during a round, a PC/NPC keeps its card for the next rather than drawing a new one (Dragonbane's Veteran)"
+        >
+          <input
+            type="checkbox"
+            [checked]="rules.keepCard"
+            (change)="update({ keepCard: checkedOf($event) })"
+          />
+          A PC/NPC may keep its card for the next round
+        </label>
+      }
     }
 
     <app-save-bar
@@ -351,6 +467,10 @@ export class CampaignInitiativeEditor {
   protected readonly presets = INITIATIVE_PRESETS;
   protected readonly maxFormula = MAX_INITIATIVE_FORMULA;
   protected readonly valueFrom = VALUE_FROM;
+  protected readonly deck = DECK;
+  protected readonly shuffle = SHUFFLE;
+  protected readonly maxTurns = MAX_INITIATIVE_TURNS;
+  protected readonly maxCardsDrawn = MAX_INITIATIVE_CARDS_DRAWN;
   protected readonly when = WHEN;
   protected readonly order = ORDER;
   protected readonly lastTie = LAST_TIE;
@@ -370,6 +490,13 @@ export class CampaignInitiativeEditor {
   protected readonly dirty = this.initiative.dirty;
   protected readonly saveRun = new SaveRun();
 
+  /** What surprise may do: another formula only when the values are rolled by one, not drawn. */
+  protected readonly surpriseChoices = computed(() =>
+    this.draft().rules.value === 'CARDS'
+      ? this.surprise.filter((c) => c.value !== 'OTHER_FORMULA')
+      : this.surprise,
+  );
+
   /** The preset the rules being edited are, or null (Custom). */
   protected readonly preset = computed(() => presetOf(cleaned(this.draft().rules)));
 
@@ -388,8 +515,15 @@ export class CampaignInitiativeEditor {
     return null;
   });
 
+  /** Changes the rules; drawn values have no surprised formula, so surprise then does nothing. */
   protected update(change: Partial<InitiativeRules>): void {
-    this.draft.update((d) => ({ ...d, rules: { ...d.rules, ...change } }));
+    this.draft.update((d) => {
+      const rules = { ...d.rules, ...change };
+      if (rules.value === 'CARDS' && rules.surprise === 'OTHER_FORMULA') {
+        rules.surprise = 'NOTHING';
+      }
+      return { ...d, rules };
+    });
     this.saveRun.error.set(null);
   }
 

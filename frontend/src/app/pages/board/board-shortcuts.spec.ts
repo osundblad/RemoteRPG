@@ -335,6 +335,10 @@ describe('BoardShortcuts', () => {
       label: null,
       value: 10,
       valueHidden: false,
+      card: null,
+      extraOf: null,
+      waited: false,
+      keepCard: false,
       acted: false,
       passed: false,
       held: false,
@@ -345,7 +349,12 @@ describe('BoardShortcuts', () => {
     const fight = (current: string): Partial<MapState> => ({
       turnsEnabled: true,
       tokens: [hero, orc],
-      combat: { stage: 'RUNNING', current, entries: [entry('e1', ['hero']), entry('e2', ['orc'])] },
+      combat: {
+        stage: 'RUNNING',
+        cardsLeft: null,
+        current,
+        entries: [entry('e1', ['hero']), entry('e2', ['orc'])],
+      },
     });
 
     it("ends a player's own turn with N or A, and holds it with H", () => {

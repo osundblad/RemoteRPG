@@ -813,6 +813,81 @@ describe('campaign settings files', () => {
       expect(read(text).initiative).toEqual(rules);
     });
 
+    it('writes the cards only when the values are drawn, the counts only when not 1', () => {
+      const rules: InitiativeRules = {
+        ...DEFAULT_INITIATIVE,
+        value: 'CARDS',
+        deck: 'PLAYING_CARDS',
+        shuffle: 'AFTER_JOKER',
+        cardsDrawn: '$level_headed + 1',
+        turns: '$ferocity',
+        when: 'EVERY_ROUND',
+        swap: true,
+        keepCard: true,
+      };
+      const text = write(rules);
+
+      expect(text).toContain(
+        [
+          '  value: cards',
+          '  deck: 54 cards',
+          '  shuffle: after a joker',
+          '  cards drawn: $level_headed + 1',
+          '  formula: d20',
+        ].join('\n'),
+      );
+      expect(text).toContain(
+        '  npcs alike: one per name\n  turns: $ferocity\n  players roll: true\n',
+      );
+      expect(text).toContain('  round starts itself: false\n  swap: true\n  keep card: true\n');
+      expect(read(text)).toMatchObject({ initiative: rules, ignored: [] });
+
+      const dealt = write({ ...rules, deck: 'ONE_TO_TEN', shuffle: 'WHEN_OUT', cardsDrawn: '1' });
+      expect(dealt).toContain('  deck: 1-10\n  shuffle: when out\n  formula: d20\n');
+      expect(dealt).not.toContain('cards drawn');
+
+      const rolled = write({ ...rules, value: 'ROLL', turns: ' 1 ' });
+      for (const key of ['deck', 'shuffle', 'cards drawn', 'keep card', 'turns']) {
+        expect(rolled, key).not.toContain(`  ${key}:`);
+      }
+      expect(rolled).toContain('  swap: true\n');
+      expect(read(rolled).initiative).toEqual({
+        ...DEFAULT_INITIATIVE,
+        when: 'EVERY_ROUND',
+        swap: true,
+      });
+    });
+
+    it('reads the cards by their words or by the names in the rules, a count missing or empty as 1', () => {
+      expect(
+        read(
+          [
+            'initiative:',
+            '  value: Cards',
+            '  deck: PLAYING_CARDS',
+            '  shuffle: After a Joker',
+            '  cards drawn:',
+            '  turns: 2',
+            '  keep card: true',
+          ].join('\n'),
+        ).initiative,
+      ).toEqual({
+        ...DEFAULT_INITIATIVE,
+        value: 'CARDS',
+        deck: 'PLAYING_CARDS',
+        shuffle: 'AFTER_JOKER',
+        turns: '2',
+        keepCard: true,
+      });
+      const file = read('initiative:\n  deck: 52\n  shuffle: never\n  swap: sometimes\n');
+      expect(file.initiative).toEqual(DEFAULT_INITIATIVE);
+      expect(file.ignored).toEqual([
+        'initiative deck 52',
+        'initiative shuffle never',
+        'initiative swap sometimes',
+      ]);
+    });
+
     it('is left out of the file of a campaign that does not use it, and read as not used', () => {
       expect(write(null)).not.toContain('initiative');
       expect(read(write(null)).initiative).toBeNull();

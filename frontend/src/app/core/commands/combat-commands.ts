@@ -89,4 +89,22 @@ export class CombatCommands {
   split(entryId: string, tokenIds: readonly string[]): void {
     this.store.sendToMap('combat/split', { entryId, tokenIds });
   }
+
+  /**
+   * Whose turn it is ({@code entryId}) waits: it swaps its value, or card, with {@code withId}, still to act after it,
+   * which then has the turn.
+   */
+  swap(entryId: string, withId: string): void {
+    this.store.sendToMap('combat/swap', { entryId, with: withId });
+  }
+
+  /** GM: gives an entry the card chosen; who held it gets the entry's in exchange. */
+  chooseCard(entryId: string, card: number): void {
+    this.store.sendToMap('combat/card', { entryId, card });
+  }
+
+  /** An entry keeps its card for the next round rather than drawing, or no longer does. */
+  keepCard(entryId: string, keep: boolean): void {
+    this.store.sendToMap('combat/keep-card', { entryId, keep });
+  }
 }

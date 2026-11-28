@@ -2,8 +2,8 @@
 
 A plan for initiative as an optional campaign feature: who acts when in a fight, for Dungeons & Dragons, RuneQuest,
 Drakar & Demoner and the other games people run on RemoteRPG. It builds on the turns, acted marks and states maps
-already have, so a campaign that leaves initiative off plays as today. Phase 1 is built (see §8 for what it left out
-or does differently); phases 2 to 5 are not.
+already have, so a campaign that leaves initiative off plays as today. Phases 1 and 2 are built (see §8 for what they
+left out or do differently); phases 3 to 5 are not.
 
 Sections:
 
@@ -588,6 +588,26 @@ out and adjusted by hand.
   - choose a card.
 - The Dragonbane, Year Zero and Savage Worlds presets.
 - **Tests:** the deck as a unit, with a seeded random; who may swap with whom; the deck running out.
+
+**As built**, phase 2 differs from the plan above in these ways:
+
+- The rules get **Deck** (1 to 10, or 52 and two Jokers), **Shuffled** (every round, after a round with a Joker,
+  only when the deck runs out), **Cards drawn** and **Turns per round** (formulas by the sheet, 1 by default, at
+  most 5 cards and 10 turns), **Wait** and **Keep card**. Waiting works with rolled values too, not only cards.
+- A card is a number (1 to 10; of the 54, 1 to 52 by rank and then suit, the deuce of clubs lowest, and 53 and 54
+  the Jokers). Its value is the card, both Jokers 53, so two Jokers are a tie for the last tie to settle. The deck
+  keeps the cards still to draw; the rest are held or put aside, and come back when it is shuffled, or when it runs
+  out. Cards drawn and not kept, cards of entries taken out, and cards typed over go back into the deck.
+- **After a Joker** shuffles when an entry holds a Joker as the round ends, so a Joker the GM swapped away does not.
+- **Choose a card** gives the entry the card at once rather than at the next draw; who held it gets the entry's
+  (or draws another when the entry had none).
+- **Keep card** is ticked during the round (by the player or the GM) and kept once, at the next round.
+- **Turns per round** is counted whenever an entry's values are gathered (at the start, on joining, and at each new
+  round when values are decided every round). Each extra turn is an entry with `extraOf` and the same PCs/NPCs,
+  numbered in the tracker; grouping and splitting go through the PC/NPC's own entry.
+- The deck is not reshuffled to make room when every card is held: the deal is refused, and NPCs are grouped.
+- Formula checks refuse names the campaign lacks even with a `??` fallback, so the presets keep Cards drawn and Turns
+  per round at 1, and their notes say what to write.
 
 ### Phase 3: durations on turns
 

@@ -600,6 +600,7 @@ describe('TokenList', () => {
     ];
     const combat = {
       stage: 'RUNNING',
+      cardsLeft: null,
       current: 'e1',
       entries: [
         {
@@ -608,6 +609,10 @@ describe('TokenList', () => {
           label: null,
           value: 12,
           valueHidden: false,
+          card: null,
+          extraOf: null,
+          waited: false,
+          keepCard: false,
           acted: false,
           passed: false,
           held: false,

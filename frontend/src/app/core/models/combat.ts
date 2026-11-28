@@ -1,5 +1,13 @@
-/** Where a campaign's initiative values come from: rolled by its formula, or typed. */
-export type InitiativeValueFrom = 'ROLL' | 'TYPED';
+/** Where a campaign's initiative values come from: rolled by its formula, typed, or drawn from a deck of cards. */
+export type InitiativeValueFrom = 'ROLL' | 'TYPED' | 'CARDS';
+/**
+ * The deck initiative cards are drawn from: ten cards numbered 1 to 10 (Dragonbane, the Year Zero Engine), or 52
+ * playing cards and two Jokers (Savage Worlds: by rank, the ace highest, then spades, hearts, diamonds, clubs; a Joker
+ * beats them all).
+ */
+export type InitiativeDeck = 'ONE_TO_TEN' | 'PLAYING_CARDS';
+/** When the cards dealt go back into the deck: before every round's deal, after a round a Joker was dealt in, or only once it has run out. */
+export type InitiativeShuffle = 'EVERY_ROUND' | 'AFTER_JOKER' | 'WHEN_OUT';
 /** Whether the values are decided once per fight or anew every round. */
 export type InitiativeWhen = 'ONCE' | 'EVERY_ROUND';
 /** Which values go first. */
@@ -37,6 +45,18 @@ export interface InitiativeRules {
   surprisedFormula: string | null;
   /** The next round starts by itself after the last turn of a round; otherwise the GM presses New round. */
   roundStartsItself: boolean;
+  /** The deck, when the values are drawn (CARDS). */
+  deck: InitiativeDeck;
+  /** When the cards dealt are shuffled back into the deck. */
+  shuffle: InitiativeShuffle;
+  /** How many cards a PC/NPC draws, keeping the best, by its sheet (Lightning Fast, Level Headed); '1' by default. */
+  cardsDrawn: string;
+  /** How many turns a PC/NPC has a round, by its sheet, each with a value of its own (Ferocity, Speed); '1' by default. */
+  turns: string;
+  /** On its turn an entry may wait: it swaps values with one still to act after it, which then has the turn. */
+  swap: boolean;
+  /** An entry may keep its card for the next round rather than draw (Dragonbane's Veteran), when cards are drawn every round. */
+  keepCard: boolean;
 }
 
 /**
@@ -57,6 +77,14 @@ export interface CombatEntry {
   label: string | null;
   /** The initiative value; null while there is none, or while it is kept from the players. */
   value: number | null;
+  /** The card it holds, when the values are drawn: 1 to 10, or 1 to 54 of playing cards (see cardName); else null. */
+  card: number | null;
+  /** The entry this is an extra turn of (a PC/NPC with more than one turn a round); null for its own. */
+  extraOf: string | null;
+  /** Has waited this round: swapped its value with one still to act. */
+  waited: boolean;
+  /** Keeps its card for the next round rather than drawing one. */
+  keepCard: boolean;
   /** The entry has a value, which the GM keeps from the players. */
   valueHidden: boolean;
   /** Has had its turn this round. */
@@ -82,6 +110,8 @@ export interface Combat {
   stage: CombatStage;
   current: string | null;
   entries: CombatEntry[];
+  /** The cards still in the deck, for the GM, when the values are drawn; else null. */
+  cardsLeft: number | null;
 }
 
 /** An entry a fight starts with or that joins it: PC/NPC tokens, or a free entry's label (and value). */

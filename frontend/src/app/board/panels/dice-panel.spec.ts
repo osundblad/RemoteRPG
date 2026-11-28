@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Roll, RollResult } from '../../core/models';
 import { SettingsService } from '../../core/settings.service';
 import { provideBoardActions, providedBoardActions } from '../../../testing/board-actions';
-import { describeParts, DicePanel, rollTime } from './dice-panel';
+import { cardDrawn, describeParts, DicePanel, rollTime } from './dice-panel';
 
 const alice = 'p-alice';
 
@@ -354,6 +354,32 @@ describe('DicePanel', () => {
     expect(requests).toEqual([{ notation: 'd20', hidden: false, forPcs: true }]);
   });
 
+  it('shows the initiative cards drawn by their names, each card a result', () => {
+    const card = (name: string, total: number) => ({
+      parts: [{ label: name, terms: [], total }],
+      total,
+    });
+    const drawn = roll({
+      id: 'r4',
+      notation: '2 cards, keeping the highest',
+      label: 'Initiative',
+      results: [],
+      pcs: [
+        { tokenId: 't1', name: 'Ada', results: [card('K♠', 48), card('Joker', 53)] },
+        { tokenId: 't2', name: 'Orc', results: [card('7', 7)] },
+      ],
+    });
+    const { el } = setup([drawn], true);
+    const rows = [...el.querySelectorAll('.pc-grid li.pc-line')].map((li) =>
+      [...li.children].map((cell) => cell.textContent?.trim()),
+    );
+    expect(rows).toEqual([
+      ['Ada', '', 'K♠', '', 'Joker'],
+      ['Orc', '', '7'],
+    ]);
+    expect(el.querySelector('.pc-grid .total')?.getAttribute('aria-label')).toBe('Ada total K♠');
+  });
+
   it('does not offer players to roll for all PCs', () => {
     const { el } = setup([]);
     expect(el.textContent).not.toContain('Roll for all PCs');
@@ -458,6 +484,21 @@ describe('rollTime', () => {
   it('gives hours and minutes on a 24-hour clock', () => {
     expect(rollTime(new Date(2026, 0, 1, 21, 7, 59).toISOString())).toBe('21:07');
     expect(rollTime(new Date(2026, 0, 1, 0, 0).toISOString())).toBe('00:00');
+  });
+});
+
+describe('cardDrawn', () => {
+  it('is the name of a part without terms, alone in its result', () => {
+    expect(cardDrawn({ parts: [{ label: '10♥', terms: [], total: 36 }], total: 36 })).toBe('10♥');
+    expect(
+      cardDrawn({
+        parts: [
+          { label: 'sb', terms: [{ sign: 1, count: 1, sides: 4, dice: [3], value: 3 }], total: 3 },
+        ],
+        total: 3,
+      }),
+    ).toBeNull();
+    expect(cardDrawn({ parts: [{ label: null, terms: [], total: 0 }], total: 0 })).toBeNull();
   });
 });
 

@@ -169,3 +169,10 @@ ___
   those that may not act; rings on the board around whose turn it is and who is next, "Your turn" and "You're next"
   for the players. The server filters what players get (no hidden NPCs or entries, no NPC values when they are the
   GM's) and keeps the fight with the map and in campaign archives.
+* 2026-11-28 Initiative, phase 2 (see Initiative.md): values drawn from cards, 1 to 10 or 54 with two Jokers
+  (rank, then suit), shuffled every round, after a round with a Joker or when the deck runs out; the server deals
+  (the players draw their own when the rules say so), every card in the Dice log by name, cards drawn keeping the
+  best (Lightning Fast, Level Headed), the GM choosing an entry's card (who held it gets the entry's), a deck that
+  is out refusing to deal; turns per round from the sheet, each turn an entry with its own value or card (Ferocity,
+  Speed); waiting (swapping values with one still to act, who then has the turn) and keeping a card for the next
+  round (Veteran); presets for Dragonbane, the Year Zero Engine and Savage Worlds.

@@ -19,8 +19,6 @@ import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 
 /**
  * The board as a participant gets it when they enter a campaign or load it again: every map they may see with what is
@@ -77,11 +75,11 @@ public class BoardSnapshots {
         Authorization.requireMember(actor, sessionId);
         GameSession session = sessions.require(sessionId);
         boolean seesAll = actor.isGm() && !asPlayers;
-        boolean npcValuesGmOnly = npcValuesGmOnly(session);
+        InitiativeRules initiative = initiativeOf(session);
         // The GM gets every map; players only the revealed ones, and on those only what the fog lets through.
         List<MapBoardDto> boards = maps.findBySessionIdOrderBySortOrder(sessionId).stream()
                 .filter(map -> seesAll || map.isRevealed() || actor.isGm() && map.getId().equals(besides))
-                .map(map -> mapBoard(seesAll, map, npcValuesGmOnly))
+                .map(map -> mapBoard(seesAll, map, initiative))
                 .toList();
         return new BoardSnapshot(
                 session.getId(),
@@ -119,28 +117,26 @@ public class BoardSnapshots {
                 .filter(m -> m.getSessionId().equals(sessionId))
                 .orElseThrow(() -> Errors.notFound("Map not found"));
         return mapBoard(false, map, fog.previewContext(map.getSessionId(), mapId, x, y, map.getDefaultVisionRadius()),
-                npcValuesGmOnly(sessions.require(sessionId)));
+                initiativeOf(sessions.require(sessionId)));
     }
 
-    /** Whether the campaign keeps the NPCs' initiative values from the players (as the default rules do). */
-    private static boolean npcValuesGmOnly(GameSession session) {
+    /** The campaign's initiative rules, by which its fights go on: the defaults once it no longer uses initiative. */
+    private static InitiativeRules initiativeOf(GameSession session) {
         InitiativeRules rules = session.getRules().initiative();
-        return (rules == null ? InitiativeRules.DEFAULT : rules).npcValuesGmOnly();
+        return rules == null ? InitiativeRules.DEFAULT : rules;
     }
 
-    private MapBoardDto mapBoard(boolean seesAll, GameMap map, boolean npcValuesGmOnly) {
+    private MapBoardDto mapBoard(boolean seesAll, GameMap map, InitiativeRules initiative) {
         // Players get what the fog lets through (walls and doors in explored areas). Secret doors they have not found
         // yet are sent as plain walls.
-        return mapBoard(seesAll, map, seesAll ? FogContext.disabled() : fog.context(map.getId()), npcValuesGmOnly);
+        return mapBoard(seesAll, map, seesAll ? FogContext.disabled() : fog.context(map.getId()), initiative);
     }
 
     /** The map with what {@code known} lets through, unless the caller {@code seesAll}. */
-    private MapBoardDto mapBoard(boolean seesAll, GameMap map, FogContext known, boolean npcValuesGmOnly) {
+    private MapBoardDto mapBoard(boolean seesAll, GameMap map, FogContext known, InitiativeRules initiative) {
         UUID mapId = map.getId();
         List<TokenDto> onMap = tokenCache.onMap(map.getSessionId(), mapId);
-        CombatDto combat = map.getCombat() == null ? null : CombatDto.of(map.getCombat(),
-                onMap.stream().collect(Collectors.toMap(TokenDto::id, Function.identity(), (a, _) -> a)),
-                npcValuesGmOnly);
+        CombatDto combat = CombatTracker.dto(map, onMap, initiative);
         return new MapBoardDto(
                 mapId,
                 map.getName(),

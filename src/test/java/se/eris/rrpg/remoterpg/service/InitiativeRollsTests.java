@@ -199,6 +199,37 @@ class InitiativeRollsTests {
     }
 
     @Nested
+    class Counts {
+
+        @Test
+        void aCountIsWorkedOutFromTheSheet_roundedDown() {
+            assertThat(rolls.count(campaign, withDex(15), "$DEX >= 15 ? 2 : 1", 10)).isEqualTo(2);
+            assertThat(rolls.count(campaign, withDex(12), "$DEX >= 15 ? 2 : 1", 10)).isEqualTo(1);
+            assertThat(rolls.count(campaign, withDex(15), "$DEX / 4", 10)).isEqualTo(3);
+        }
+
+        @Test
+        void aCountIsFrom1ToItsMost() {
+            assertThat(rolls.count(campaign, withDex(40), "$DEX", 10)).isEqualTo(10);
+            assertThat(rolls.count(campaign, withDex(-3), "$DEX", 10)).isEqualTo(1);
+        }
+
+        @Test
+        void withoutASheet_orAFormulaThatFails_itIs1() {
+            assertThat(rolls.count(campaign, withoutSheet(), "$DEX", 10)).isEqualTo(1);
+            assertThat(rolls.count(campaign, withoutSheet(), "2", 10)).isEqualTo(2);
+            assertThat(rolls.count(campaign, withDex(12), "$SPD", 10)).isEqualTo(1);
+        }
+
+        @Test
+        void theCountOf1ReadsNoSheet() {
+            Token token = withoutSheet();
+            assertThat(rolls.count(campaign, token, "1", 10)).isEqualTo(1);
+            verify(sheets, never()).findIn(any(), any());
+        }
+    }
+
+    @Nested
     class Checking {
 
         private final Set<String> names = Set.of("DEX", "SMI", "AGI", "SIZ", "Dex_mod");
@@ -225,6 +256,11 @@ class InitiativeRollsTests {
                     .hasMessage("Tie-breaker 2: there is no stat, attribute or derived value SPD");
             assertThatThrownBy(() -> check(InitiativeRules.DEFAULT.withSurprisedFormula("d20 + $Q")))
                     .hasMessage("The formula when surprised: there is no stat, attribute or derived value Q");
+            assertThatThrownBy(() -> check(InitiativeRules.DEFAULT.withCardsDrawn("$Lightning ? 2 : 1")))
+                    .hasMessage("The cards drawn: there is no stat, attribute or derived value Lightning");
+            assertThatThrownBy(() -> check(InitiativeRules.DEFAULT.withTurns("$Ferocity")))
+                    .hasMessage("The turns a round: there is no stat, attribute or derived value Ferocity");
+            check(InitiativeRules.DEFAULT.withTurns("$AGI > 15 ? 2 : 1").withCardsDrawn("$Dex_mod > 2 ? 2 : 1"));
         }
 
         @Test
@@ -254,7 +290,7 @@ class InitiativeRollsTests {
     @Test
     void theDefaultsFillInWhatIsMissing() {
         InitiativeRules rules = new InitiativeRules(null, " ", null, null, null, List.of(" ", "$DEX "), null, null,
-                null, null, null, " ", null);
+                null, null, null, " ", null, null, null, " ", null, null, null);
         assertThat(rules.formula()).isEqualTo("d20");
         assertThat(rules.withoutSheet()).isEqualTo("d20");
         assertThat(rules.ties()).containsExactly("$DEX");
@@ -264,5 +300,23 @@ class InitiativeRollsTests {
         assertThat(rules.roundStartsItself()).isFalse();
         assertThat(rules.formulaFor(true)).isEqualTo("d20");
         assertThat(rules.withWithoutSheet(" ").withoutSheet()).isEmpty();
+        assertThat(rules.deck()).isEqualTo(InitiativeRules.Deck.ONE_TO_TEN);
+        assertThat(rules.shuffle()).isEqualTo(InitiativeRules.Shuffle.EVERY_ROUND);
+        assertThat(rules.cardsDrawn()).isEqualTo("1");
+        assertThat(rules.turns()).isEqualTo("1");
+        assertThat(rules.swap()).isFalse();
+        assertThat(rules.keepCard()).isFalse();
+    }
+
+    @Test
+    void aCardIsKeptOnlyWhenTheCardsAreDrawnEveryRound() {
+        InitiativeRules cards = InitiativeRules.DEFAULT.withValue(InitiativeRules.ValueFrom.CARDS).withKeepCard(true);
+        assertThat(cards.cards()).isTrue();
+        assertThat(cards.rolled()).isFalse();
+        assertThat(cards.cardsKept()).isFalse();
+        assertThat(cards.withWhen(InitiativeRules.When.EVERY_ROUND).cardsKept()).isTrue();
+        assertThat(cards.withWhen(InitiativeRules.When.EVERY_ROUND).withKeepCard(false).cardsKept()).isFalse();
+        assertThat(InitiativeRules.DEFAULT.withWhen(InitiativeRules.When.EVERY_ROUND).withKeepCard(true).cardsKept())
+                .isFalse();
     }
 }

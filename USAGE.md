@@ -413,11 +413,22 @@ their weapons' damage with the values filled in; a token's description shows `{n
 A campaign can decide who acts when in a fight by initiative. On the **Campaign** page, open **Initiative** (it has
 its own Save) and tick **Use initiative**; it is off until then, and maps go on counting plain turns. **Preset** fills
 in every setting as a game has it: D&D 5e and 2024, Pathfinder 2e, Drakar och Demoner 1987–94, RuneQuest (strike
-ranks), Call of Cthulhu / BRP, Mythras and WFRP 4e; each setting can then be changed, and the preset shows
-**Custom** once one is. A note under the preset says what it reads, such as DEX. The bundled systems' settings files
-come with their game's initiative.
+ranks), Call of Cthulhu / BRP, Mythras and WFRP 4e, and with cards Dragonbane (Drakar och Demoner 2023), the Year
+Zero Engine and Savage Worlds; each setting can then be changed, and the preset shows **Custom** once one is. A note
+under the preset says what it reads, such as DEX, or what to write for the game's abilities. The bundled systems'
+settings files come with their game's initiative.
 
-- **Values**: **Rolled by the formula**, or **Typed** by the GM and the players.
+- **Values**: **Rolled by the formula**, **Typed** by the GM and the players, or **Drawn from a deck of cards**. The
+  server draws the cards, so nobody picks their own, and each draw shows in the Dice log.
+- **Deck** (cards): **1 to 10** (Dragonbane and the Year Zero Engine, lowest first), or **52 cards and two Jokers**
+  (Savage Worlds, highest first): by rank, the ace highest, then by suit, spades, hearts, diamonds, clubs; a Joker
+  beats them all. A deck deals each card once, so ten cards deal ten at most: group NPCs to share a card.
+- **Shuffled** (cards): when the cards dealt go back into the deck: **Every round**, **After a round with a Joker**
+  (Savage Worlds) or **Only when the deck runs out** (the Year Zero Engine, which deals once a fight). A deck that runs
+  out takes back the cards no one holds.
+- **Cards drawn** (cards): how many cards a PC/NPC draws, of which it keeps the best, as a formula reading its sheet:
+  `1`, or for Dragonbane's Lightning Fast or Savage Worlds' Level Headed one reading what the sheets have, such as
+  `$level_headed + 1`. At most 5.
 - **Formula**: the value of a PC/NPC with a sheet. It is written as a derived value is, reading the stats by
   abbreviation (`$DEX`), the attributes by key and the derived values that are numbers by name (spaces written as
   `_`: `$Dex_mod`), and it may roll dice: `d20`, `1T10`, `2d6`, `d(20)`, `ndl(1, 2, 20)` (the lowest of two d20,
@@ -433,13 +444,21 @@ come with their game's initiative.
   tie.
 - **Alike NPCs**: **One per name** lets NPCs called the same but for their number (Orc 1 to Orc 5) start a fight
   sharing one value and their turn; **One each** gives every NPC its own.
+- **Turns per round**: how many turns a PC/NPC has a round, as a formula reading its sheet, each turn with a value
+  (or card) of its own: `1`, or for Dragonbane's Ferocity or the Year Zero Engine's Speed one such as `$ferocity`.
+  At most 10.
 - **Surprised**: **Nothing**, **No turn in the first round**, or **Another formula in the first round**, given
   under **When surprised** (D&D 2024: `ndl(1, 2, 20) + floor(($DEX - 10) / 2)`).
-- **Players roll their own PCs**: each player rolls, or types what their own dice showed, for the PCs they control;
-  when not, the server rolls every PC too. The server always rolls the NPCs.
+- **Players roll their own PCs** (with cards **Players draw for their own PCs**): each player rolls, or types what
+  their own dice showed, for the PCs they control, or draws their cards; when not, the server rolls or deals every PC
+  too. The server always rolls or deals the NPCs.
 - **NPC values for the GM only**: the players see the NPCs' places in the order, not their values, and the NPCs'
   rolls are hidden in the Dice log.
 - **The next round starts by itself**: after the last turn of a round; when not, the GM presses **New round**.
+- **Wait**: on its turn a PC/NPC may swap its value (or card) with one still to act after it, which then has the
+  turn (Dragonbane, the Year Zero Engine).
+- **A PC/NPC may keep its card for the next round** (cards dealt every round): ticked during a round, it keeps its
+  card rather than drawing a new one (Dragonbane's Veteran).
 
 Saving checks the formulas against the campaign's stats, attributes and derived values, and says what is wrong
 (`The formula: there is no stat, attribute or derived value DEX`). Initiative goes with the campaign settings file,
@@ -455,8 +474,10 @@ initiative:
   npcs alike: one per name
 ```
 
-What the file leaves out gets its default (`d20`, once per fight, highest first, as placed); `initiative: true` is
-the defaults, and a file without `initiative` turns it off. The campaign archive keeps it too. Turning initiative off
+What the file leaves out gets its default (`d20`, once per fight, highest first, as placed, one turn a round);
+`initiative: true` is the defaults, and a file without `initiative` turns it off. Drawn values have `value: cards`,
+`deck: 1-10` or `deck: 54 cards`, `shuffle: every round`, `after a joker` or `when out`, `cards drawn` and
+`keep card: true`; `turns` and `swap: true` go with any values. The campaign archive keeps it too. Turning initiative off
 leaves the fights under way to go on by the defaults.
 
 ### Fights
@@ -502,6 +523,24 @@ The fight then heads the PC/NPC list in place of the turn bar:
   this round acts from the next, or when the GM lets it act now.
 - **Players** see the order of what they know: not hidden NPCs or hidden free entries (while one of those has its
   turn, the tracker says **The GM's turn**), and the NPCs' values only when the GM shows them (a **?** otherwise).
+- **Cards.** When the values are drawn from a deck, the server deals the NPCs' cards at once, and every card drawn
+  is in the Dice log by its name (**7**, **K♠**, **Joker**). The players draw their own with the button on their
+  PC's row when the rules say so; nobody types or picks their own. A card is worth its place in the order: of the ten
+  cards its number, of the 54 its rank and then suit, a Joker above them all. The GM sees how many cards the deck has
+  left, has **Deal the rest**, and chooses an entry's card with **Card…** in its menu (an ambusher's 1, say): who held
+  that card gets the entry's in exchange. A deck that runs out takes back the cards dealt and put aside; when every
+  card is held, the deal is refused, and NPCs must share cards in groups (a deck of ten deals ten). Typing a value
+  over a card puts the card back in the deck.
+- **Waiting.** When the rules let a PC/NPC wait, whose turn it is has **Wait**: it swaps its value, or card, with one
+  still to act after it that has not waited this round (pick which), and that one has the turn at once. The other
+  cannot refuse. A player waits only on their own turn; the GM on any.
+- **Keeping a card.** When the rules let a PC/NPC keep its card and the cards are dealt every round, its player (or
+  the GM) ticks **Keep** on its row during the round: at the next round it keeps that card rather than drawing. The
+  tick is for one round.
+- **More than one turn a round.** A PC/NPC whose sheet gives it more turns a round has a row for each, numbered
+  (**Troll (turn 1)**, **Troll (turn 2)**), with a value or card of its own; it is marked as having acted once all
+  of them are done. The turns are counted again whenever its values are gathered. Taking out its first row takes
+  out all of them, a lone extra row goes alone, and only its first row is grouped or split.
 - A PC/NPC deleted leaves the fight, and when it was its turn the turn passes on; it does not come back with Undo.
 - The ✕ at the top ends the fight (it asks first). The map keeps its turns, and New turn counts them again.
 

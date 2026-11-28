@@ -28,8 +28,17 @@ public class CombatEntry {
     /** A free entry's name; null for the entry of tokens, which go by their own names. */
     private String label;
 
-    /** The initiative value; null while it is still to be rolled or typed. */
+    /** The initiative value; null while it is still to be rolled, drawn or typed. */
     private Integer value;
+
+    /** The card it holds, when the values are drawn from cards (its value is the card's); else null. */
+    private Integer card;
+
+    /**
+     * The entry whose extra turn this is, for a PC/NPC with more than one turn a round; null for the PC/NPC's own
+     * entry. An extra turn has the same PCs/NPCs as its own entry, and a value of its own.
+     */
+    private UUID extraOf;
 
     /** The results of the rules' tie-breakers, worked out when the value came, so a reload changes nothing. */
     private List<Double> ties = new ArrayList<>();
@@ -45,6 +54,12 @@ public class CombatEntry {
 
     /** Holds its action: its turn came, and it acts later this round, when it chooses. */
     private boolean held;
+
+    /** Has waited this round: swapped its value with one still to act, which took its turn. */
+    private boolean waited;
+
+    /** Keeps its card for the next round rather than drawing (Dragonbane's Veteran). */
+    private boolean keepCard;
 
     /** Was surprised when the fight started. */
     private boolean surprised;
@@ -68,15 +83,28 @@ public class CombatEntry {
         return tokens.isEmpty();
     }
 
+    /** Whether this is an extra turn of another entry's PCs/NPCs. */
+    @JsonIgnore
+    public boolean isExtra() {
+        return extraOf != null;
+    }
+
+    /** Whether it is done this round: it has had its turn, or was passed over. */
+    @JsonIgnore
+    public boolean isDone() {
+        return acted || passed;
+    }
+
     /** Whether it is still to have its turn this round: not acted, held or passed over. */
     @JsonIgnore
     public boolean isWaiting() {
         return !acted && !held && !passed;
     }
 
-    /** Forgets its value and what came with it, for a new one. */
+    /** Forgets its value and what came with it, for a new one; its card, if any, is let go. */
     public void clearValue() {
         value = null;
+        card = null;
         ties = new ArrayList<>();
         tieRoll = 0;
         problem = null;
@@ -89,11 +117,15 @@ public class CombatEntry {
         copy.tokens = new ArrayList<>(tokens);
         copy.label = label;
         copy.value = value;
+        copy.card = card;
+        copy.extraOf = extraOf;
         copy.ties = new ArrayList<>(ties);
         copy.tieRoll = tieRoll;
         copy.acted = acted;
         copy.passed = passed;
         copy.held = held;
+        copy.waited = waited;
+        copy.keepCard = keepCard;
         copy.surprised = surprised;
         copy.hidden = hidden;
         copy.problem = problem;

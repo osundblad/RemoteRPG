@@ -523,7 +523,7 @@ describe('applyEvent', () => {
   });
 
   it('takes the fight on a map, and forgets it once it is over', () => {
-    const combat = { stage: 'GATHERING' as const, current: null, entries: [] };
+    const combat = { stage: 'GATHERING' as const, cardsLeft: null, current: null, entries: [] };
     const fighting = applyEvent(empty, event({ type: 'COMBAT_UPDATED', combat }));
     expect(fighting.maps[0].combat).toEqual(combat);
     const over = applyEvent(fighting, event({ type: 'COMBAT_UPDATED', combat: null }));

@@ -146,6 +146,73 @@ describe('CampaignInitiativeEditor', () => {
     );
   });
 
+  it('draws the values from a deck: its settings in place of the formulas, without a surprised formula', async () => {
+    const { byId, choose, type, toggle, checkbox, root, button, settle } = create();
+    toggle('Use initiative');
+    choose('surprise', 'OTHER_FORMULA');
+    expect(byId('deck')).toBeNull();
+    expect(checkbox('A PC/NPC may keep its card for the next round')).toBeUndefined();
+
+    choose('value', 'CARDS');
+    expect(byId('formula')).toBeNull();
+    expect(byId('without-sheet')).toBeNull();
+    expect(byId<HTMLSelectElement>('deck')!.value).toBe('ONE_TO_TEN');
+    expect(byId<HTMLSelectElement>('shuffle')!.value).toBe('EVERY_ROUND');
+    expect(byId<HTMLInputElement>('cards-drawn')!.value).toBe('1');
+    // surprise has no formula to take with cards
+    expect(byId<HTMLSelectElement>('surprise')!.value).toBe('NOTHING');
+    expect([...byId<HTMLSelectElement>('surprise')!.options].map((o) => o.value)).not.toContain(
+      'OTHER_FORMULA',
+    );
+    expect(checkbox('Players draw for their own PCs').checked).toBe(true);
+    // keeping a card means something only when the cards are dealt every round
+    expect(checkbox('A PC/NPC may keep its card for the next round')).toBeUndefined();
+    choose('when', 'EVERY_ROUND');
+    toggle('A PC/NPC may keep its card for the next round');
+
+    choose('deck', 'PLAYING_CARDS');
+    choose('shuffle', 'AFTER_JOKER');
+    type(byId<HTMLInputElement>('cards-drawn')!, ' $level_headed + 1 ');
+    type(byId<HTMLInputElement>('turns')!, ' ');
+    toggle('Wait: on its turn an entry may swap its value with one still to act');
+    expect(root.textContent).toContain('The server draws the cards');
+    button('Save').click();
+    await settle();
+    expect(saveInitiative).toHaveBeenCalledWith({
+      ...DEFAULT_INITIATIVE,
+      value: 'CARDS',
+      deck: 'PLAYING_CARDS',
+      shuffle: 'AFTER_JOKER',
+      when: 'EVERY_ROUND',
+      cardsDrawn: '$level_headed + 1',
+      turns: '1',
+      swap: true,
+      keepCard: true,
+    });
+  });
+
+  it('gives every way of deciding the values turns per round, and fills in the card games', () => {
+    const { byId, choose, type, toggle, checkbox } = create();
+    toggle('Use initiative');
+    type(byId<HTMLInputElement>('turns')!, '$ferocity');
+    expect(byId<HTMLSelectElement>('preset')!.value).toBe('');
+    choose('value', 'TYPED');
+    expect(byId<HTMLInputElement>('turns')!.value).toBe('$ferocity');
+
+    choose('preset', 'dragonbane');
+    expect(byId<HTMLSelectElement>('value')!.value).toBe('CARDS');
+    expect(byId<HTMLSelectElement>('order')!.value).toBe('LOWEST_FIRST');
+    expect(byId<HTMLInputElement>('turns')!.value).toBe('1');
+    expect(checkbox('A PC/NPC may keep its card for the next round').checked).toBe(true);
+    expect(
+      checkbox('Wait: on its turn an entry may swap its value with one still to act').checked,
+    ).toBe(true);
+    choose('preset', 'savage-worlds');
+    expect(byId<HTMLSelectElement>('deck')!.value).toBe('PLAYING_CARDS');
+    expect(byId<HTMLSelectElement>('shuffle')!.value).toBe('AFTER_JOKER');
+    expect(byId<HTMLSelectElement>('preset')!.value).toBe('savage-worlds');
+  });
+
   it('says why the server refused the rules', async () => {
     saveInitiative.mockRejectedValue(
       new HttpErrorResponse({

@@ -461,6 +461,10 @@ describe('BoardPage wiring', () => {
       label: null,
       value: 10,
       valueHidden: false,
+      card: null,
+      extraOf: null,
+      waited: false,
+      keepCard: false,
       acted: false,
       passed: false,
       held: false,
@@ -470,6 +474,7 @@ describe('BoardPage wiring', () => {
     });
     const combat = (current: string) => ({
       stage: 'RUNNING',
+      cardsLeft: null,
       current,
       entries: [entry('e0', []), entry('e1', ['pip'])].map((e, i) =>
         i === 0 ? { ...e, label: 'Lair actions' } : e,

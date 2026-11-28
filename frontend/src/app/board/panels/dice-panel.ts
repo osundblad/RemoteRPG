@@ -10,7 +10,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { Roll, RolledPart, RolledTerm } from '../../core/models';
+import { Roll, RolledPart, RolledTerm, RollResult } from '../../core/models';
 import { keyLabel, MAX_CUSTOM_DICE, SettingsService } from '../../core/settings.service';
 import { BoardActions } from '../../pages/board/board-actions';
 import { Icon } from '../../ui/icon';
@@ -82,10 +82,12 @@ export const QUICK_DICE: readonly number[] = [4, 6, 8, 10, 12, 20, 100];
                 <li class="pc-line">
                   <span class="pc ellipsis" [title]="pc.name">{{ pc.name }}</span>
                   @for (result of pc.results; track $index; let first = $first) {
-                    <span class="dice" [class.later]="!first">{{ describe(result.parts) }}</span>
-                    <strong class="total" [attr.aria-label]="pc.name + ' total ' + result.total">{{
-                      result.total
-                    }}</strong>
+                    <span class="dice" [class.later]="!first">{{ describe(result) }}</span>
+                    <strong
+                      class="total"
+                      [attr.aria-label]="pc.name + ' total ' + totalOf(result)"
+                      >{{ totalOf(result) }}</strong
+                    >
                   }
                 </li>
               }
@@ -94,9 +96,9 @@ export const QUICK_DICE: readonly number[] = [4, 6, 8, 10, 12, 20, 100];
             <ul class="lines" aria-label="Separate rolls">
               @for (result of roll.results; track $index) {
                 <li class="result">
-                  <span class="dice">{{ describe(result.parts) }}</span>
-                  <strong class="total" [attr.aria-label]="'Total ' + result.total">{{
-                    result.total
+                  <span class="dice">{{ describe(result) }}</span>
+                  <strong class="total" [attr.aria-label]="'Total ' + totalOf(result)">{{
+                    totalOf(result)
                   }}</strong>
                 </li>
               }
@@ -104,9 +106,9 @@ export const QUICK_DICE: readonly number[] = [4, 6, 8, 10, 12, 20, 100];
           } @else {
             @for (result of roll.results; track $index) {
               <div class="result">
-                <span class="dice">{{ describe(result.parts) }}</span>
-                <strong class="total" [attr.aria-label]="'Total ' + result.total">{{
-                  result.total
+                <span class="dice">{{ describe(result) }}</span>
+                <strong class="total" [attr.aria-label]="'Total ' + totalOf(result)">{{
+                  totalOf(result)
                 }}</strong>
               </div>
             }
@@ -553,8 +555,14 @@ export class DicePanel {
     this.actions.roll(notation, this.hidden(), this.isGm() && this.forPcs());
   }
 
-  protected describe(parts: readonly RolledPart[]): string {
-    return describeParts(parts);
+  /** What came up; nothing for a card drawn, which shows as its total. */
+  protected describe(result: RollResult): string {
+    return cardDrawn(result) === null ? describeParts(result.parts) : '';
+  }
+
+  /** The total, or the card drawn ("K♠"). */
+  protected totalOf(result: RollResult): string {
+    return cardDrawn(result) ?? String(result.total);
   }
 
   protected timeOf(roll: Roll): string {
@@ -570,6 +578,15 @@ export function rollTime(at: string): string {
   const time = new Date(at);
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${pad(time.getHours())}:${pad(time.getMinutes())}`;
+}
+
+/**
+ * The card a result is, for a card drawn for initiative: a single part with its name and no dice or numbers; null for
+ * a roll of the dice.
+ */
+export function cardDrawn(result: RollResult): string | null {
+  const [part, ...others] = result.parts;
+  return part && !others.length && part.label && !part.terms.length ? part.label : null;
 }
 
 /**

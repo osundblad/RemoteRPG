@@ -1,4 +1,57 @@
-import { Combat, CombatEntry, InitiativeRules, NewCombatEntry, Token } from './models';
+import {
+  Combat,
+  CombatEntry,
+  InitiativeDeck,
+  InitiativeRules,
+  NewCombatEntry,
+  Token,
+} from './models';
+
+const RANKS = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
+const SUITS = ['♣', '♦', '♥', '♠'];
+
+/** How many cards the deck has: ten, or 52 and two Jokers. */
+export function deckSize(deck: InitiativeDeck): number {
+  return deck === 'ONE_TO_TEN' ? 10 : 54;
+}
+
+/** Every card of the deck, from the lowest: 1 to 10, or the deuce of clubs to the ace of spades and the Jokers. */
+export function deckCards(deck: InitiativeDeck): number[] {
+  return Array.from({ length: deckSize(deck) }, (_, i) => i + 1);
+}
+
+/**
+ * A card as it is written, as the server numbers them: of ten, its number; of playing cards, 1 to 52 by rank and then
+ * suit (1 the two of clubs, 52 the ace of spades) and 53 and 54 the Jokers.
+ */
+export function cardName(deck: InitiativeDeck, card: number): string {
+  if (deck === 'ONE_TO_TEN') {
+    return String(card);
+  }
+  if (card > 52) {
+    return 'Joker';
+  }
+  return RANKS[Math.floor((card - 1) / 4)] + SUITS[(card - 1) % 4];
+}
+
+/**
+ * The turn each entry is of its PC/NPC, for those with more than one a round (an entry and its extra turns), counted
+ * in the order: 1 for the first of them. Entries of PCs/NPCs with one turn are left out.
+ */
+export function turnNumbers(entries: readonly CombatEntry[]): Map<string, number> {
+  const byOwn = new Map<string, string[]>();
+  for (const e of entries) {
+    const own = e.extraOf ?? e.id;
+    byOwn.set(own, [...(byOwn.get(own) ?? []), e.id]);
+  }
+  const numbers = new Map<string, number>();
+  for (const ids of byOwn.values()) {
+    if (ids.length > 1) {
+      ids.forEach((id, i) => numbers.set(id, i + 1));
+    }
+  }
+  return numbers;
+}
 
 /** The entry whose turn it is; null while gathering, between rounds, or during a turn the viewer may not know of. */
 export function currentEntry(combat: Combat | null | undefined): CombatEntry | null {

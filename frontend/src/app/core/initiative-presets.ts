@@ -3,7 +3,8 @@ import { InitiativeRules } from './models';
 /**
  * The rules a campaign starts from when it turns initiative on, as the server fills in what is left out: a d20 for
  * everyone, once per fight, highest first, the GM placing ties; NPCs called the same but for their number share a
- * value; the players roll their own, and the NPCs' values are the GM's.
+ * value; the players roll their own, and the NPCs' values are the GM's. One turn a round each, no waiting; drawn
+ * values (when chosen) come from the ten cards 1 to 10, one each, shuffled every round.
  */
 export const DEFAULT_INITIATIVE: InitiativeRules = {
   value: 'ROLL',
@@ -19,6 +20,12 @@ export const DEFAULT_INITIATIVE: InitiativeRules = {
   surprise: 'NOTHING',
   surprisedFormula: null,
   roundStartsItself: false,
+  deck: 'ONE_TO_TEN',
+  shuffle: 'EVERY_ROUND',
+  cardsDrawn: '1',
+  turns: '1',
+  swap: false,
+  keepCard: false,
 };
 
 /** How a game decides who acts when; {@code note} says what to check in the campaign, when there is something. */
@@ -115,6 +122,63 @@ export const INITIATIVE_PRESETS: readonly InitiativePreset[] = [
     rules: { ...DEFAULT_INITIATIVE, formula: '$I', withoutSheet: '', ties: ['$Ag'] },
     note: 'Reads I, ties by Ag.',
   },
+  {
+    id: 'dragonbane',
+    name: 'Dragonbane (Drakar och Demoner 2023)',
+    rules: {
+      ...DEFAULT_INITIATIVE,
+      value: 'CARDS',
+      deck: 'ONE_TO_TEN',
+      when: 'EVERY_ROUND',
+      shuffle: 'EVERY_ROUND',
+      order: 'LOWEST_FIRST',
+      playersRoll: false,
+      npcValuesGmOnly: false,
+      swap: true,
+      keepCard: true,
+    },
+    note:
+      'Cards 1 to 10, dealt every round, lowest first; a PC/NPC may wait (swap) or keep its card (Veteran). The ten ' +
+      'cards deal ten at most, so NPCs share a card in groups. The GM can choose the card of an ambusher. Lightning ' +
+      'Fast is Cards drawn and Ferocity Turns per round, as formulas reading what the sheets have (say ' +
+      '$lightning_fast + 1 or $ferocity).',
+  },
+  {
+    id: 'yze',
+    name: 'Year Zero Engine',
+    rules: {
+      ...DEFAULT_INITIATIVE,
+      value: 'CARDS',
+      deck: 'ONE_TO_TEN',
+      when: 'ONCE',
+      shuffle: 'WHEN_OUT',
+      order: 'LOWEST_FIRST',
+      playersRoll: false,
+      npcValuesGmOnly: false,
+      swap: true,
+    },
+    note:
+      'Cards 1 to 10, dealt once a fight, lowest first; a PC/NPC may swap on its turn. Speed is Turns per round, a ' +
+      'formula reading what the sheets have (say $speed).',
+  },
+  {
+    id: 'savage-worlds',
+    name: 'Savage Worlds',
+    rules: {
+      ...DEFAULT_INITIATIVE,
+      value: 'CARDS',
+      deck: 'PLAYING_CARDS',
+      when: 'EVERY_ROUND',
+      shuffle: 'AFTER_JOKER',
+      order: 'HIGHEST_FIRST',
+      playersRoll: false,
+      npcValuesGmOnly: false,
+    },
+    note:
+      'The action deck of 54 cards, dealt every round, highest first, shuffled after a Joker. A Joker goes first ' +
+      'and may hold to act whenever it likes. Extras of one name share a card. Level Headed is Cards drawn, a ' +
+      'formula reading what the sheets have (say $level_headed + 1).',
+  },
 ];
 
 /** The preset the rules are, or null when they are none of them (custom). */
@@ -143,6 +207,17 @@ function sameRules(a: InitiativeRules, b: InitiativeRules): boolean {
     a.npcValuesGmOnly === b.npcValuesGmOnly &&
     a.surprise === b.surprise &&
     (a.surprisedFormula?.trim() || null) === (b.surprisedFormula?.trim() || null) &&
-    a.roundStartsItself === b.roundStartsItself
+    a.roundStartsItself === b.roundStartsItself &&
+    a.deck === b.deck &&
+    a.shuffle === b.shuffle &&
+    countFormula(a.cardsDrawn) === countFormula(b.cardsDrawn) &&
+    countFormula(a.turns) === countFormula(b.turns) &&
+    a.swap === b.swap &&
+    a.keepCard === b.keepCard
   );
+}
+
+/** A formula of how many (cards drawn, turns), trimmed; empty is the server's default, 1. */
+export function countFormula(formula: string | null | undefined): string {
+  return formula?.trim() || '1';
 }

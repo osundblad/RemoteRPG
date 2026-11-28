@@ -4,6 +4,7 @@ import jakarta.persistence.EntityManager;
 import org.springframework.stereotype.Component;
 import se.eris.rrpg.remoterpg.domain.CampaignState;
 import se.eris.rrpg.remoterpg.domain.Combat;
+import se.eris.rrpg.remoterpg.domain.CombatDeck;
 import se.eris.rrpg.remoterpg.domain.CombatEntry;
 import se.eris.rrpg.remoterpg.domain.FogState;
 import se.eris.rrpg.remoterpg.domain.GameMap;
@@ -51,6 +52,7 @@ import java.util.Arrays;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -366,17 +368,25 @@ class MapArchive {
     /**
      * The fight of an archive, checked as the commands check what they bring, with its tokens' new ids
      * ({@code tokenIds}: archived id to new one): ids of tokens the map does not have are left out, and so are the
-     * entries left with none. Its entries get new ids.
+     * entries left with none, and the extra turns of entries left out. Its entries get new ids; an extra turn has its
+     * own entry's PCs/NPCs. A card is kept when it is a card of a deck and no other entry holds it; the deck keeps the
+     * cards of its kind that no entry holds.
      */
     static Combat importedCombat(Combat archived, Map<UUID, UUID> tokenIds) {
         List<CombatEntry> entries = ArchiveFile.listOf(archived.getEntries());
         limit(entries, CombatTracker.MAX_ENTRIES, "entries in a fight");
+        if (entries.stream().anyMatch(Objects::isNull)) {
+            throw Errors.badRequest("A fight's entry is missing");
+        }
         Combat combat = new Combat();
         combat.setStage(archived.getStage() == null ? Combat.Stage.GATHERING : archived.getStage());
         Set<UUID> placed = new HashSet<>();
+        // The entries made of the archive's own entries, by the archived one and by its id.
+        Map<CombatEntry, CombatEntry> made = new IdentityHashMap<>();
+        Map<UUID, CombatEntry> own = new HashMap<>();
         for (CombatEntry e : entries) {
-            if (e == null) {
-                throw Errors.badRequest("A fight's entry is missing");
+            if (e.getExtraOf() != null) {
+                continue;
             }
             List<UUID> ids = ArchiveFile.listOf(e.getTokens()).stream().map(tokenIds::get).filter(Objects::nonNull)
                     .filter(placed::add).toList();
@@ -386,26 +396,40 @@ class MapArchive {
             }
             CombatEntry entry = new CombatEntry(ids,
                     free ? BoardValidation.name(e.getLabel(), CombatTracker.MAX_LABEL, "An entry's name") : null);
-            if (e.getValue() != null && Math.abs(e.getValue()) > InitiativeRolls.MAX_VALUE) {
-                throw Errors.badRequest("A fight's value is from -%d to %d".formatted(InitiativeRolls.MAX_VALUE,
-                        InitiativeRolls.MAX_VALUE));
-            }
-            entry.setValue(e.getValue());
-            List<Double> ties = ArchiveFile.listOf(e.getTies());
-            entry.setTies(new ArrayList<>(ties.subList(0, Math.min(ties.size(), InitiativeRules.MAX_TIES))));
-            entry.setTieRoll(e.getTieRoll());
-            entry.setActed(e.isActed());
-            entry.setPassed(e.isPassed());
-            entry.setHeld(e.isHeld());
             entry.setSurprised(!free && e.isSurprised());
             entry.setHidden(free && e.isHidden());
-            String problem = e.getProblem();
-            entry.setProblem(problem == null || problem.length() <= MAX_COMBAT_PROBLEM ? problem
-                    : problem.substring(0, MAX_COMBAT_PROBLEM));
+            made.put(e, entry);
+            if (e.getId() != null) {
+                own.putIfAbsent(e.getId(), entry);
+            }
+        }
+        Set<Integer> cards = new HashSet<>();
+        for (CombatEntry e : entries) {
+            CombatEntry entry;
+            if (e.getExtraOf() == null) {
+                entry = made.get(e);
+            } else {
+                CombatEntry of = own.get(e.getExtraOf());
+                entry = of == null || of.isFree() ? null : new CombatEntry(of.getTokens(), null);
+                if (entry != null) {
+                    entry.setExtraOf(of.getId());
+                    entry.setSurprised(of.isSurprised());
+                }
+            }
+            if (entry == null) {
+                continue;
+            }
+            importedState(e, entry, cards);
             if (e.getId() != null && e.getId().equals(archived.getCurrent())) {
                 combat.setCurrent(entry.getId());
             }
             combat.getEntries().add(entry);
+        }
+        CombatDeck deck = archived.getDeck();
+        if (deck != null && deck.getKind() != null) {
+            List<Integer> left = ArchiveFile.listOf(deck.getLeft()).stream().filter(Objects::nonNull).distinct()
+                    .filter(card -> card >= 1 && card <= MAX_CARD && !cards.contains(card)).toList();
+            combat.setDeck(new CombatDeck(deck.getKind(), left));
         }
         if (combat.getStage() == Combat.Stage.RUNNING && combat.getCurrent() == null) {
             combat.setStage(Combat.Stage.ROUND_OVER);
@@ -414,6 +438,33 @@ class MapArchive {
         }
         return combat;
     }
+
+    /** What an archived entry had done this round, its value and its card, checked; {@code cards}: those held. */
+    private static void importedState(CombatEntry archived, CombatEntry entry, Set<Integer> cards) {
+        if (archived.getValue() != null && Math.abs(archived.getValue()) > InitiativeRolls.MAX_VALUE) {
+            throw Errors.badRequest("A fight's value is from -%d to %d".formatted(InitiativeRolls.MAX_VALUE,
+                    InitiativeRolls.MAX_VALUE));
+        }
+        entry.setValue(archived.getValue());
+        Integer card = archived.getCard();
+        if (card != null && card >= 1 && card <= MAX_CARD && cards.add(card)) {
+            entry.setCard(card);
+        }
+        List<Double> ties = ArchiveFile.listOf(archived.getTies());
+        entry.setTies(new ArrayList<>(ties.subList(0, Math.min(ties.size(), InitiativeRules.MAX_TIES))));
+        entry.setTieRoll(archived.getTieRoll());
+        entry.setActed(archived.isActed());
+        entry.setPassed(archived.isPassed());
+        entry.setHeld(archived.isHeld());
+        entry.setWaited(archived.isWaited());
+        entry.setKeepCard(archived.isKeepCard() && entry.getCard() != null);
+        String problem = archived.getProblem();
+        entry.setProblem(problem == null || problem.length() <= MAX_COMBAT_PROBLEM ? problem
+                : problem.substring(0, MAX_COMBAT_PROBLEM));
+    }
+
+    /** The highest card of any deck: the second Joker of the playing cards. */
+    private static final int MAX_CARD = InitiativeCards.size(InitiativeRules.Deck.PLAYING_CARDS);
 
     /** The longest problem with an entry's value an archive brings. */
     private static final int MAX_COMBAT_PROBLEM = 500;

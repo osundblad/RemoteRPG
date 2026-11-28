@@ -7,11 +7,17 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import se.eris.rrpg.remoterpg.domain.Combat.Stage;
 import se.eris.rrpg.remoterpg.domain.InitiativeRules;
+import se.eris.rrpg.remoterpg.domain.InitiativeRules.Deck;
+import se.eris.rrpg.remoterpg.domain.InitiativeRules.Order;
+import se.eris.rrpg.remoterpg.domain.InitiativeRules.Shuffle;
+import se.eris.rrpg.remoterpg.domain.InitiativeRules.ValueFrom;
+import se.eris.rrpg.remoterpg.domain.InitiativeRules.When;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.dto.ActNowCommand;
 import se.eris.rrpg.remoterpg.dto.AddTokenCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
+import se.eris.rrpg.remoterpg.dto.ChooseCardCommand;
 import se.eris.rrpg.remoterpg.dto.CombatDto;
 import se.eris.rrpg.remoterpg.dto.CombatEntriesCommand;
 import se.eris.rrpg.remoterpg.dto.CombatEntriesCommand.NewEntry;
@@ -19,6 +25,7 @@ import se.eris.rrpg.remoterpg.dto.CombatEntryCommand;
 import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.EventType;
 import se.eris.rrpg.remoterpg.dto.GroupEntriesCommand;
+import se.eris.rrpg.remoterpg.dto.KeepCardCommand;
 import se.eris.rrpg.remoterpg.dto.MapBoardDto;
 import se.eris.rrpg.remoterpg.dto.MoveEntryCommand;
 import se.eris.rrpg.remoterpg.dto.RemoveTokenCommand;
@@ -30,6 +37,7 @@ import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.SetInitiativeCommand;
 import se.eris.rrpg.remoterpg.dto.SetTokenStateCommand;
 import se.eris.rrpg.remoterpg.dto.SplitEntryCommand;
+import se.eris.rrpg.remoterpg.dto.SwapEntriesCommand;
 import se.eris.rrpg.remoterpg.dto.StatesCommand;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.dto.TurnsCommand;
@@ -50,6 +58,7 @@ import se.eris.rrpg.remoterpg.ws.PlayerFilter;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -125,8 +134,12 @@ class CombatTests {
     }
 
     private UUID add(TokenType type, String label, Integer agi, UUID owner) {
+        return add(type, label, agi, 10, owner);
+    }
+
+    private UUID add(TokenType type, String label, Integer agi, int str, UUID owner) {
         return tokenCommands.addToken(gm, sessionId, mapId, new AddTokenCommand(type, label, null, 35, 35,
-                "#ff0000", owner, null, agi == null ? null : Dtos.sheetInput(Map.of("AGI", agi, "STR", 10), null,
+                "#ff0000", owner, null, agi == null ? null : Dtos.sheetInput(Map.of("AGI", agi, "STR", str), null,
                         null))).token().id();
     }
 
@@ -823,6 +836,403 @@ class CombatTests {
             rules(null);
             next(player);
             assertThat(turn()).isEqualTo(orc1);
+        }
+    }
+
+    /**
+     * Dragonbane's cards: 1 to 10, drawn every round, lowest first; waiting swaps cards, and a card may be kept. The
+     * server deals, at random, so the tests choose the cards they need.
+     */
+    static final InitiativeRules CARDS = InitiativeRules.DEFAULT.withValue(ValueFrom.CARDS)
+            .withOrder(Order.LOWEST_FIRST).withWhen(When.EVERY_ROUND).withPlayersRoll(false).withSwap(true)
+            .withKeepCard(true);
+
+    private void card(UUID token, int card) {
+        combats.chooseCard(gm, sessionId, mapId, new ChooseCardCommand(entryId(token), card));
+    }
+
+    private List<Integer> cards() {
+        return combat().entries().stream().map(CombatDto.Entry::card).toList();
+    }
+
+    private void swap(ParticipantPrincipal who, UUID with) {
+        combats.swap(who, sessionId, mapId, new SwapEntriesCommand(null, entryId(with)));
+    }
+
+    /** Ends every turn of the round under way. */
+    private void endRound() {
+        while (combat().stage() == Stage.RUNNING) {
+            next(gm);
+        }
+    }
+
+    @Nested
+    class Cards {
+
+        @Test
+        void theServerDealsEveryoneACardOfTheirOwn_lowestFirst() {
+            rules(CARDS);
+            CombatTracker.Change change = start(hero, orc1, orc2);
+
+            CombatDto combat = combat();
+            assertThat(combat.stage()).isEqualTo(Stage.RUNNING);
+            assertThat(cards()).doesNotContainNull().doesNotHaveDuplicates().isSorted()
+                    .allSatisfy(card -> assertThat(card).isBetween(1, 10));
+            assertThat(combat.entries()).allSatisfy(e -> assertThat(e.value()).isEqualTo(e.card()));
+            assertThat(combat.cardsLeft()).isEqualTo(7);
+            assertThat(change.rolls()).extracting(RollDto::notation).containsOnly("1 card");
+            assertThat(change.rolls()).flatExtracting(RollDto::pcs).extracting(RollDto.PcRoll::name)
+                    .containsExactlyInAnyOrder("Hero", "Orc 1", "Orc 2");
+            assertThat(change.rolls()).flatExtracting(RollDto::pcs).allSatisfy(pc -> assertThat(pc.results())
+                    .singleElement().satisfies(r -> assertThat(r.parts().getFirst().label())
+                            .isEqualTo(String.valueOf(r.total()))));
+            // the NPCs' cards are the GM's, and the deck too
+            assertThat(playersCombat().cardsLeft()).isNull();
+            assertThat(playersCombat().entries()).filteredOn(e -> !e.tokenIds().contains(hero))
+                    .allSatisfy(e -> assertThat(e.card()).isNull());
+        }
+
+        @Test
+        void playersDrawTheirOwn_butCannotPickTheirCards() {
+            rules(CARDS.withPlayersRoll(true));
+            start(hero, orc1);
+            assertThat(combat().stage()).isEqualTo(Stage.GATHERING);
+            refused(() -> combats.setValue(player, sessionId, mapId, new SetInitiativeCommand(entryId(hero), 1)),
+                    HttpStatus.BAD_REQUEST, "The cards are drawn");
+
+            heroRolls();
+            assertThat(entry(hero).card()).isBetween(1, 10).isNotEqualTo(entry(orc1).card());
+            assertThat(combat().stage()).isEqualTo(Stage.RUNNING);
+        }
+
+        @Test
+        void theGmChoosesACard_andWhoHeldItGetsTheirsInExchange() {
+            rules(CARDS);
+            start(hero, orc1, orc2);
+            card(hero, 4);
+            card(orc1, 2);
+            card(orc2, 9);
+            assertThat(order()).containsExactly(orc1, hero, orc2);
+            assertThat(combat().cardsLeft()).isEqualTo(7);
+
+            card(hero, 2);
+            assertThat(entry(hero).card()).isEqualTo(2);
+            assertThat(entry(orc1).card()).isEqualTo(4);
+            assertThat(order()).containsExactly(hero, orc1, orc2);
+
+            // a card of the deck: the entry's own goes back in
+            card(orc2, 1);
+            assertThat(order()).containsExactly(orc2, hero, orc1);
+            assertThat(combat().cardsLeft()).isEqualTo(7);
+        }
+
+        @Test
+        void choosingACardIsRefusedWhatItCannotDo() {
+            rules(CARDS);
+            start(hero, orc1);
+            refused(() -> card(hero, 11), HttpStatus.BAD_REQUEST, "no such card");
+            refused(() -> combats.chooseCard(player, sessionId, mapId, new ChooseCardCommand(entryId(hero), 1)),
+                    HttpStatus.FORBIDDEN, "Only the game master");
+            rules(RULES);
+            refused(() -> card(hero, 1), HttpStatus.BAD_REQUEST, "not drawn from cards");
+        }
+
+        @Test
+        void aDeckOfTenDealsTen_soMoreMustShareCards() {
+            rules(CARDS);
+            List<UUID> many = new java.util.ArrayList<>(List.of(hero, orc1, orc2, ghost));
+            for (int i = 1; i <= 7; i++) {
+                many.add(add(TokenType.NPC, "Rat " + i, 3, null));
+            }
+            refused(() -> start(many.toArray(UUID[]::new)), HttpStatus.BAD_REQUEST,
+                    "The deck is out of cards: each of its 10 cards is held. Group PCs/NPCs to share a card");
+            assertThat(map().combat()).isNull();
+
+            start(of(hero), of(orc1), of(orc2), of(ghost), of(many.subList(4, 11).toArray(UUID[]::new)));
+            assertThat(combat().cardsLeft()).isEqualTo(5);
+        }
+
+        @Test
+        void theCardsAreDealtAgainEveryRound_butOneKeptStays() {
+            rules(CARDS);
+            start(hero, orc1, orc2);
+            card(hero, 5);
+            combats.keepCard(player, sessionId, mapId, new KeepCardCommand(entryId(hero), true));
+            assertThat(entry(hero).keepCard()).isTrue();
+
+            endRound();
+            combats.newRound(gm, sessionId, mapId);
+
+            assertThat(entry(hero).card()).isEqualTo(5);
+            assertThat(entry(hero).keepCard()).isFalse();
+            assertThat(cards()).doesNotContainNull().doesNotHaveDuplicates();
+            assertThat(combat().cardsLeft()).isEqualTo(7);
+        }
+
+        @Test
+        void keepingACardIsRefusedWhatItCannotDo() {
+            rules(CARDS);
+            start(hero, orc1);
+            refused(() -> combats.keepCard(player, sessionId, mapId, new KeepCardCommand(entryId(orc1), true)),
+                    HttpStatus.FORBIDDEN, "your own PCs' cards");
+            rules(CARDS.withKeepCard(false));
+            refused(() -> combats.keepCard(gm, sessionId, mapId, new KeepCardCommand(entryId(orc1), true)),
+                    HttpStatus.BAD_REQUEST, "do not let a card be kept");
+            rules(CARDS.withWhen(When.ONCE));
+            refused(() -> combats.keepCard(gm, sessionId, mapId, new KeepCardCommand(entryId(orc1), true)),
+                    HttpStatus.BAD_REQUEST, "do not let a card be kept");
+        }
+
+        @Test
+        void withoutShufflingEveryRound_theCardsDealtStayOut_untilTheDeckRunsOut() {
+            rules(CARDS.withShuffle(Shuffle.WHEN_OUT));
+            start(hero, orc1, orc2);
+            assertThat(combat().cardsLeft()).isEqualTo(7);
+            endRound();
+            combats.newRound(gm, sessionId, mapId);
+            assertThat(combat().cardsLeft()).isEqualTo(4);
+            endRound();
+            combats.newRound(gm, sessionId, mapId);
+            assertThat(combat().cardsLeft()).isEqualTo(1);
+            endRound();
+            // the last card, then the nine others shuffled back in
+            combats.newRound(gm, sessionId, mapId);
+            assertThat(combat().cardsLeft()).isEqualTo(7);
+            assertThat(cards()).doesNotHaveDuplicates();
+        }
+
+        @Test
+        void savageWorlds_aJokerGoesFirst_andTheDeckIsShuffledAfterItsRound() {
+            InitiativeRules savage = CARDS.withDeck(Deck.PLAYING_CARDS).withOrder(Order.HIGHEST_FIRST)
+                    .withShuffle(Shuffle.AFTER_JOKER).withSwap(false).withKeepCard(false);
+            rules(savage);
+            start(hero, orc1, orc2);
+            card(hero, 20);
+            card(orc1, 54);
+            card(orc2, 52);
+            assertThat(order()).containsExactly(orc1, orc2, hero);
+            assertThat(entry(orc1).value()).isEqualTo(53);
+
+            endRound();
+            combats.newRound(gm, sessionId, mapId);
+            assertThat(combat().cardsLeft()).isEqualTo(51);
+
+            // without a Joker the cards dealt stay out
+            card(hero, 20);
+            card(orc1, 30);
+            card(orc2, 40);
+            endRound();
+            combats.newRound(gm, sessionId, mapId);
+            assertThat(combat().cardsLeft()).isEqualTo(48);
+        }
+
+        @Test
+        void aSplitEntryDrawsACardOfItsOwn() {
+            rules(CARDS);
+            start(of(orc1, orc2), of(hero));
+            combats.split(gm, sessionId, mapId, new SplitEntryCommand(entryId(orc1), List.of(orc2)));
+            assertThat(entry(orc2).card()).isNotNull().isNotEqualTo(entry(orc1).card());
+            assertThat(cards()).doesNotHaveDuplicates();
+        }
+
+        @Test
+        void typingAValuePutsTheCardBack() {
+            rules(CARDS);
+            start(hero, orc1);
+            combats.setValue(gm, sessionId, mapId, new SetInitiativeCommand(entryId(orc1), 3));
+            assertThat(entry(orc1).card()).isNull();
+            assertThat(entry(orc1).value()).isEqualTo(3);
+            assertThat(combat().cardsLeft()).isEqualTo(9);
+        }
+    }
+
+    @Nested
+    class Waiting {
+
+        /** Hero 1, Orc 1 4, Orc 2 7: the hero's turn. */
+        private void dealt() {
+            rules(CARDS.withPlayersRoll(true));
+            start(hero, orc1, orc2);
+            card(orc1, 4);
+            card(orc2, 7);
+            card(hero, 1);
+            assertThat(turn()).isEqualTo(hero);
+        }
+
+        @Test
+        void waitingSwapsCardsWithOneStillToAct_whoThenHasTheTurn() {
+            dealt();
+            swap(player, orc2);
+
+            assertThat(entry(hero).card()).isEqualTo(7);
+            assertThat(entry(orc2).card()).isEqualTo(1);
+            assertThat(order()).containsExactly(orc2, orc1, hero);
+            assertThat(turn()).isEqualTo(orc2);
+            assertThat(entry(hero).waited()).isTrue();
+            assertThat(entry(hero).acted()).isFalse();
+
+            // the GM waits for an NPC
+            swap(gm, orc1);
+            assertThat(order()).containsExactly(orc1, orc2, hero);
+            assertThat(turn()).isEqualTo(orc1);
+        }
+
+        @Test
+        void oneWhoHasWaitedThisRoundCannotBeSwappedWith_untilTheNextRound() {
+            dealt();
+            swap(player, orc2);
+            refused(() -> swap(gm, hero), HttpStatus.BAD_REQUEST, "waited this round already");
+
+            endRound();
+            combats.newRound(gm, sessionId, mapId);
+            assertThat(combat().entries()).noneMatch(CombatDto.Entry::waited);
+        }
+
+        @Test
+        void waitingIsRefusedWhatItCannotDo() {
+            dealt();
+            refused(() -> combats.swap(player, sessionId, mapId, new SwapEntriesCommand(entryId(orc1),
+                    entryId(orc2))), HttpStatus.CONFLICT, "That turn is over already");
+            refused(() -> swap(player, hero), HttpStatus.BAD_REQUEST, "another entry");
+            next(player);
+            // the orc's turn: not the player's to wait, and the hero has acted
+            refused(() -> swap(player, orc2), HttpStatus.FORBIDDEN, "wait on your own turn");
+            refused(() -> swap(gm, hero), HttpStatus.BAD_REQUEST, "still to act after this turn");
+            rules(CARDS.withSwap(false));
+            refused(() -> swap(gm, orc2), HttpStatus.BAD_REQUEST, "do not let an entry wait");
+        }
+
+        @Test
+        void waitingSwapsRolledValuesToo() {
+            rules(RULES.withSwap(true));
+            running();
+            swap(player, orc2);
+            assertThat(entry(hero).value()).isEqualTo(9);
+            assertThat(entry(orc2).value()).isEqualTo(14);
+            assertThat(order()).containsExactly(orc2, orc1, hero);
+            assertThat(turn()).isEqualTo(orc2);
+        }
+    }
+
+    @Nested
+    class ExtraTurns {
+
+        /** Two turns a round for STR 14 or more. */
+        static final InitiativeRules TWO_FOR_THE_STRONG = RULES.withTurns("$STR >= 14 ? 2 : 1");
+
+        UUID troll;
+
+        @BeforeEach
+        void troll() {
+            troll = add(TokenType.NPC, "Troll", 7, 14, null);
+            tokenCommands.setTokenRevealed(gm, sessionId, mapId, new RevealTokenCommand(troll, true));
+        }
+
+        private List<CombatDto.Entry> trolls() {
+            return combat().entries().stream().filter(e -> e.tokenIds().contains(troll)).toList();
+        }
+
+        @Test
+        void aPcNpcGetsAnEntryForEachTurn_andHasActedOnceAllAreDone() {
+            // hero 24, orc 22, troll 21 twice
+            rules(TWO_FOR_THE_STRONG.withFormula("$AGI + $STR"));
+            start(hero, troll, orc1);
+            heroRolls();
+
+            assertThat(trolls()).hasSize(2).allSatisfy(e -> assertThat(e.value()).isEqualTo(21));
+            assertThat(trolls().get(1).extraOf()).isEqualTo(trolls().getFirst().id());
+            assertThat(trolls().getFirst().extraOf()).isNull();
+            assertThat(order()).containsExactly(hero, orc1, troll, troll);
+            next(player);
+            next(gm);
+            assertThat(turn()).isEqualTo(troll);
+            next(gm);
+            assertThat(turn()).isEqualTo(troll);
+            assertThat(combat().current()).isEqualTo(trolls().get(1).id());
+            assertThat(acted(troll)).isFalse();
+            next(gm);
+            assertThat(acted(troll)).isTrue();
+            assertThat(combat().stage()).isEqualTo(Stage.ROUND_OVER);
+            // the players see both
+            assertThat(playersCombat().entries()).filteredOn(e -> e.tokenIds().contains(troll)).hasSize(2);
+        }
+
+        @Test
+        void eachTurnDrawsACardOfItsOwn() {
+            rules(CARDS.withTurns("$STR >= 14 ? 3 : 1"));
+            start(hero, troll);
+            assertThat(trolls()).hasSize(3);
+            assertThat(cards()).hasSize(4).doesNotContainNull().doesNotHaveDuplicates();
+        }
+
+        @Test
+        void anExtraTurnGoesWithItsOwnEntry() {
+            rules(TWO_FOR_THE_STRONG);
+            start(hero, troll, orc1);
+            UUID extra = trolls().get(1).id();
+            refused(() -> combats.group(gm, sessionId, mapId, new GroupEntriesCommand(List.of(entryId(orc1),
+                    extra))), HttpStatus.BAD_REQUEST, "An extra turn goes with its PC/NPC's own entry");
+            refused(() -> combats.split(gm, sessionId, mapId, new SplitEntryCommand(extra, List.of(troll))),
+                    HttpStatus.BAD_REQUEST, "An extra turn goes with its PC/NPC's own entry");
+
+            // grouped with the orc, the troll's own turns are the group's, and the orc's turn is gone
+            combats.group(gm, sessionId, mapId, new GroupEntriesCommand(List.of(entryId(troll), entryId(orc1))));
+            assertThat(trolls()).hasSize(2).allSatisfy(e -> assertThat(e.tokenIds()).containsExactly(troll, orc1));
+        }
+
+        @Test
+        void takingOutAnEntryTakesItsExtraTurns_andAnExtraTurnGoesAlone() {
+            rules(TWO_FOR_THE_STRONG);
+            start(hero, troll);
+            combats.remove(gm, sessionId, mapId, new CombatEntryCommand(trolls().get(1).id()));
+            assertThat(trolls()).hasSize(1);
+
+            combats.remove(gm, sessionId, mapId, new CombatEntryCommand(entryId(troll)));
+            assertThat(trolls()).isEmpty();
+        }
+
+        @Test
+        void aDeletedTokenLeavesWithAllItsTurns() {
+            rules(TWO_FOR_THE_STRONG);
+            start(hero, troll);
+            tokenCommands.removeToken(gm, sessionId, mapId, new RemoveTokenCommand(troll, null));
+            assertThat(combat().entries()).hasSize(1);
+        }
+
+        @Test
+        void theTurnsAreCountedAgainWhenTheValuesAre() {
+            rules(TWO_FOR_THE_STRONG.withWhen(When.EVERY_ROUND).withPlayersRoll(false));
+            start(hero, troll);
+            assertThat(trolls()).hasSize(2);
+            rules(TWO_FOR_THE_STRONG.withWhen(When.EVERY_ROUND).withPlayersRoll(false).withTurns("1"));
+            endRound();
+            combats.newRound(gm, sessionId, mapId);
+            assertThat(trolls()).hasSize(1);
+        }
+
+        @Test
+        void theArchiveKeepsTheExtraTurns_andTheCards() throws IOException {
+            rules(CARDS.withTurns("$STR >= 14 ? 2 : 1"));
+            start(hero, troll);
+            List<Integer> cards = cards();
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            archives.export(sessionId, out);
+
+            SessionInfo imported = archives.importArchive(new ByteArrayInputStream(out.toByteArray()), "Morgan",
+                    null);
+
+            ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(),
+                    Role.GM);
+            CombatDto fight = board(snapshots, newGm, imported.sessionId()).maps().getFirst().combat();
+            assertThat(fight.entries()).extracting(CombatDto.Entry::card).containsExactlyElementsOf(cards);
+            assertThat(fight.cardsLeft()).isEqualTo(7);
+            List<CombatDto.Entry> extras = fight.entries().stream().filter(e -> e.extraOf() != null).toList();
+            assertThat(extras).singleElement().satisfies(extra -> {
+                CombatDto.Entry own = fight.entries().stream().filter(e -> e.id().equals(extra.extraOf()))
+                        .findFirst().orElseThrow();
+                assertThat(extra.tokenIds()).isEqualTo(own.tokenIds()).hasSize(1);
+            });
+            assertThat(new HashSet<>(fight.entries().stream().map(CombatDto.Entry::id).toList())).hasSize(3);
         }
     }
 

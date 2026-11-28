@@ -26,6 +26,11 @@ export const MIN_DIE = 2;
 export const MAX_DIE = 100;
 export const DEFAULT_DIE = 20;
 
-/** Initiative: the longest formula, and the most tie-breakers. */
+/**
+ * Initiative: the longest formula, the most tie-breakers, and the most turns a round and cards drawn a PC/NPC may
+ * have (more are taken as these).
+ */
 export const MAX_INITIATIVE_FORMULA = 500;
 export const MAX_INITIATIVE_TIES = 3;
+export const MAX_INITIATIVE_TURNS = 10;
+export const MAX_INITIATIVE_CARDS_DRAWN = 5;

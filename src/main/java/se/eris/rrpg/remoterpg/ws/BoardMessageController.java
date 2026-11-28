@@ -15,14 +15,17 @@ import org.springframework.messaging.simp.annotation.SendToUser;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.dto.ActNowCommand;
+import se.eris.rrpg.remoterpg.dto.ChooseCardCommand;
 import se.eris.rrpg.remoterpg.dto.CombatEntriesCommand;
 import se.eris.rrpg.remoterpg.dto.CombatEntryCommand;
 import se.eris.rrpg.remoterpg.dto.GroupEntriesCommand;
+import se.eris.rrpg.remoterpg.dto.KeepCardCommand;
 import se.eris.rrpg.remoterpg.dto.MoveEntryCommand;
 import se.eris.rrpg.remoterpg.dto.RollDto;
 import se.eris.rrpg.remoterpg.dto.RollInitiativeCommand;
 import se.eris.rrpg.remoterpg.dto.SetInitiativeCommand;
 import se.eris.rrpg.remoterpg.dto.SplitEntryCommand;
+import se.eris.rrpg.remoterpg.dto.SwapEntriesCommand;
 import se.eris.rrpg.remoterpg.service.CombatTracker;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
 import se.eris.rrpg.remoterpg.dto.AddNoteCommand;
@@ -665,6 +668,24 @@ public class BoardMessageController {
     public void splitCombatEntry(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
                                  @Payload SplitEntryCommand cmd, ParticipantPrincipal actor) {
         publish(sessionId, combats.split(actor, sessionId, mapId, cmd));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/combat/swap")
+    public void swapCombatEntries(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                                  @Payload SwapEntriesCommand cmd, ParticipantPrincipal actor) {
+        publish(sessionId, combats.swap(actor, sessionId, mapId, cmd));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/combat/card")
+    public void chooseCombatCard(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                                 @Payload ChooseCardCommand cmd, ParticipantPrincipal actor) {
+        publish(sessionId, combats.chooseCard(actor, sessionId, mapId, cmd));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/combat/keep-card")
+    public void keepCombatCard(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                               @Payload KeepCardCommand cmd, ParticipantPrincipal actor) {
+        publish(sessionId, combats.keepCard(actor, sessionId, mapId, cmd));
     }
 
     /**

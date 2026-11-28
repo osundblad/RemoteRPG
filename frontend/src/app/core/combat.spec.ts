@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { token } from '../../testing/pixi-board';
 import {
   baseName,
+  cardName,
   controls,
   currentEntry,
+  deckCards,
+  deckSize,
   entryName,
   fightChoices,
   fightEntries,
@@ -11,24 +14,12 @@ import {
   roundText,
   shownEntries,
   tokensOf,
+  turnNumbers,
 } from './combat';
+import { DEFAULT_INITIATIVE } from './initiative-presets';
 import { Combat, CombatEntry, InitiativeRules } from './models';
 
-const RULES: InitiativeRules = {
-  value: 'ROLL',
-  formula: 'd20',
-  withoutSheet: 'd20',
-  when: 'ONCE',
-  order: 'HIGHEST_FIRST',
-  ties: [],
-  lastTie: 'AS_PLACED',
-  npcsAlike: 'BY_NAME',
-  playersRoll: true,
-  npcValuesGmOnly: true,
-  surprise: 'NOTHING',
-  surprisedFormula: null,
-  roundStartsItself: false,
-};
+const RULES: InitiativeRules = { ...DEFAULT_INITIATIVE };
 
 function entry(id: string, tokenIds: string[], fields: Partial<CombatEntry> = {}): CombatEntry {
   return {
@@ -37,6 +28,10 @@ function entry(id: string, tokenIds: string[], fields: Partial<CombatEntry> = {}
     label: null,
     value: 10,
     valueHidden: false,
+    card: null,
+    extraOf: null,
+    waited: false,
+    keepCard: false,
     acted: false,
     passed: false,
     held: false,
@@ -48,7 +43,7 @@ function entry(id: string, tokenIds: string[], fields: Partial<CombatEntry> = {}
 }
 
 function fight(current: string | null, ...entries: CombatEntry[]): Combat {
-  return { stage: current ? 'RUNNING' : 'GATHERING', current, entries };
+  return { stage: current ? 'RUNNING' : 'GATHERING', current, entries, cardsLeft: null };
 }
 
 describe('combat', () => {
@@ -152,12 +147,46 @@ describe('combat', () => {
   });
 
   it('heads the round by what the fight is doing', () => {
-    expect(roundText({ stage: 'GATHERING', current: null, entries: [] }, 1)).toBe(
+    expect(roundText({ stage: 'GATHERING', cardsLeft: null, current: null, entries: [] }, 1)).toBe(
       'Round 1: initiative',
     );
-    expect(roundText({ stage: 'RUNNING', current: null, entries: [] }, 2)).toBe('Round 2');
-    expect(roundText({ stage: 'ROUND_OVER', current: null, entries: [] }, 3)).toBe(
+    expect(roundText({ stage: 'RUNNING', cardsLeft: null, current: null, entries: [] }, 2)).toBe(
+      'Round 2',
+    );
+    expect(roundText({ stage: 'ROUND_OVER', cardsLeft: null, current: null, entries: [] }, 3)).toBe(
       'Round 3 is over',
     );
+  });
+
+  it('names the cards as the server numbers them', () => {
+    expect(cardName('ONE_TO_TEN', 7)).toBe('7');
+    expect(deckCards('ONE_TO_TEN')).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    expect(deckSize('PLAYING_CARDS')).toBe(54);
+    expect([1, 4, 5, 33, 36, 37, 48, 52, 53, 54].map((c) => cardName('PLAYING_CARDS', c))).toEqual([
+      '2♣',
+      '2♠',
+      '3♣',
+      '10♣',
+      '10♠',
+      'J♣',
+      'K♠',
+      'A♠',
+      'Joker',
+      'Joker',
+    ]);
+  });
+
+  it('numbers the turns of a PC/NPC with more than one, in the order', () => {
+    const turns = turnNumbers([
+      entry('x2', ['troll'], { extraOf: 'x' }),
+      entry('o', ['orc1']),
+      entry('x', ['troll']),
+      entry('x3', ['troll'], { extraOf: 'x' }),
+    ]);
+    expect([...turns]).toEqual([
+      ['x2', 1],
+      ['x', 2],
+      ['x3', 3],
+    ]);
   });
 });

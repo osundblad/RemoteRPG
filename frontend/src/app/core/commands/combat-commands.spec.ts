@@ -65,4 +65,19 @@ describe('CombatCommands', () => {
       { destination: 'map/m1/combat/split', body: { entryId: 'e1', tokenIds: ['orc'] } },
     ]);
   });
+
+  it('waits, chooses a card and keeps one', async () => {
+    const { sent } = await boardSession();
+    const combat = TestBed.inject(CombatCommands);
+
+    combat.swap('e1', 'e3');
+    combat.chooseCard('e2', 53);
+    combat.keepCard('e1', true);
+
+    expect(sent).toEqual([
+      { destination: 'map/m1/combat/swap', body: { entryId: 'e1', with: 'e3' } },
+      { destination: 'map/m1/combat/card', body: { entryId: 'e2', card: 53 } },
+      { destination: 'map/m1/combat/keep-card', body: { entryId: 'e1', keep: true } },
+    ]);
+  });
 });

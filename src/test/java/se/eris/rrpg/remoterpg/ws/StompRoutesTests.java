@@ -254,6 +254,12 @@ class StompRoutesTests {
                     error("A free entry cannot be grouped")),
             new Command(MAP + "/combat/split", "{\"entryId\":\"{entry}\",\"tokenIds\":[\"{token}\"]}",
                     error("An entry keeps at least one of its PCs/NPCs")),
+            new Command(MAP + "/combat/swap", "{\"entryId\":null,\"with\":\"{entry}\"}",
+                    error("The rules do not let an entry wait")).needing("fight"),
+            new Command(MAP + "/combat/card", "{\"entryId\":\"{entry}\",\"card\":1}",
+                    error("The values are not drawn from cards in this campaign")),
+            new Command(MAP + "/combat/keep-card", "{\"entryId\":\"{entry}\",\"keep\":true}",
+                    error("The rules do not let a card be kept for the next round")),
 
             new Command(APP + "/ping", null, event("PARTICIPANT_CONNECTED")),
             new Command(APP + "/participant/{participantId}/remove", null, event("PARTICIPANT_REMOVED")),
@@ -282,7 +288,7 @@ class StompRoutesTests {
             "participant/{participantId}/remove", "participant/{participantId}/role",
             "participant/{participantId}/owner", "gm-view/publish", "combat/start", "combat/end", "combat/begin",
             "combat/previous", "combat/new-round", "combat/move", "combat/add", "combat/remove", "combat/group",
-            "combat/split");
+            "combat/split", "combat/card");
 
     private static final String GM_ONLY_REFUSAL = "Only the game master can do that";
 
@@ -353,7 +359,7 @@ class StompRoutesTests {
     void everyDestinationIsKnown_noneLost() {
         assertThat(destinations()).containsExactlyInAnyOrderElementsOf(COMMANDS.stream()
                 .map(Command::destination).toList());
-        assertThat(COMMANDS).hasSize(85);
+        assertThat(COMMANDS).hasSize(88);
         assertThat(GM_ONLY).allSatisfy(command -> assertThat(COMMANDS).map(StompRoutesTests::shortName)
                 .contains(command));
     }
