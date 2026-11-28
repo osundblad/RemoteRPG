@@ -443,7 +443,7 @@ class VttImportTests {
         @BeforeEach
         void wallAndHouse() {
             wallId = wallCommands.addWall(gm, sessionId, mapId,
-                    Dtos.addWall(0, 0, 700, 0, WallKind.WALL, null)).wall().id();
+                    Dtos.addWall(0, 0, 700, 0, WallKind.WALL, null)).getFirst().wall().id();
             objectImports.importObjects(gm, sessionId, mapId, "House.zip", new ByteArrayInputStream(ObjectsArchives.of(
                     "[{\"name\":\"House\",\"width\":4,\"height\":3,\"walls\":"
                             + "[{\"x1\":-2,\"y1\":-1.5,\"x2\":2,\"y2\":-1.5,\"kind\":\"WALL\"}]}]")), 350, 350, false);

@@ -385,7 +385,7 @@ public class BoardMessageController {
     @MessageMapping("/session/{sessionId}/map/{mapId}/wall/add")
     public void addWall(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
                         @Payload AddWallCommand cmd, ParticipantPrincipal actor) {
-        publisher.publish(sessionId, wallCommands.addWall(actor, sessionId, mapId, cmd));
+        wallCommands.addWall(actor, sessionId, mapId, cmd).forEach(publisher.to(sessionId));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/wall/add-many")

@@ -1,7 +1,8 @@
 import { FederatedPointerEvent, Graphics } from 'pixi.js';
 import { Point2 } from '../pinch';
 import type { BoardContext } from './board-context';
-import { circleOf, drawSnapRing, placedPoint } from './segment-points';
+import { Segment, rectangleSegments } from '../geometry';
+import { circleOf, drawSnapRing, ellipseOf, placedPoint, WALL_SNAP } from './segment-points';
 import { paintStroke } from './stroke-layer';
 import { ctrlSnapTarget, isLineTool } from './tools';
 import {
@@ -14,8 +15,9 @@ import {
 
 /**
  * The tools that place segments click by click: straight lines and walls as chains, doors and windows one at a time,
- * and circle walls from the centre to a point on the edge. The segment to come is shown in the preview, from the last
- * point to the pointer.
+ * and circle walls from the centre to a point on the edge (with Shift an ellipse, to a corner of its box). The segment
+ * to come is shown in the preview, from the last point to the pointer. A rectangle room is dragged from corner to
+ * corner instead.
  */
 export class SegmentTool {
   private wallDraft: { x1: number; y1: number; x2: number; y2: number } | null = null;
@@ -26,6 +28,9 @@ export class SegmentTool {
   private wallAnchor: Point2 | null = null;
   /** The line end the next straight-line point snaps to while Ctrl is held; ringed in the preview. */
   private lineSnap: Point2 | null = null;
+  /** The corner a rectangle room is dragged from, and the one it is dragged to; null while none is dragged. */
+  private roomFrom: Point2 | null = null;
+  private roomTo: Point2 | null = null;
 
   /** @param preview where the segment to come is shown, shared with the pen */
   constructor(
@@ -66,6 +71,63 @@ export class SegmentTool {
   reset(): void {
     this.wallDraft = null;
     this.wallAnchor = null;
+    this.roomFrom = null;
+    this.roomTo = null;
+  }
+
+  /** Shift was pressed or released: a circle wall's preview becomes an ellipse, or a circle again. */
+  redraw(): void {
+    if (this.wallDraft && this.board.viewer.tool === 'circle-wall') {
+      this.drawWallDraft();
+    }
+  }
+
+  /** A press with the room tool: the corner the room is dragged from. */
+  startRoom(e: FederatedPointerEvent): void {
+    this.roomFrom = this.linePoint(e);
+    this.roomTo = this.roomFrom;
+    this.drawRoom();
+  }
+
+  /** The room tool dragged on: the opposite corner follows the pointer. */
+  followRoom(e: FederatedPointerEvent): void {
+    if (this.roomFrom) {
+      this.roomTo = this.linePoint(e);
+      this.drawRoom();
+    }
+  }
+
+  /** The room tool let go: the room's four walls, or none when it is too narrow (or none was dragged). */
+  endRoom(): Segment[] {
+    const sides =
+      this.roomFrom && this.roomTo
+        ? rectangleSegments(this.roomFrom, this.roomTo, WALL_SNAP / 2)
+        : [];
+    this.cancelRoom();
+    return sides;
+  }
+
+  /** The room dragged is dropped, as another tool is taken or a second finger pinches. */
+  cancelRoom(): void {
+    if (this.roomFrom) {
+      this.roomFrom = null;
+      this.roomTo = null;
+      this.lineSnap = null;
+      this.preview.clear();
+      this.board.requestRender();
+    }
+  }
+
+  private drawRoom(): void {
+    this.preview.clear();
+    this.board.requestRender();
+    if (!this.roomFrom || !this.roomTo) {
+      return;
+    }
+    const sides = rectangleSegments(this.roomFrom, this.roomTo, 1);
+    sides.forEach((s) => this.preview.moveTo(s.x1, s.y1).lineTo(s.x2, s.y2));
+    this.preview.stroke({ width: 5, color: this.board.viewer.wallColor, alpha: 0.8, cap: 'round' });
+    this.drawSnapRing();
   }
 
   /**
@@ -173,7 +235,9 @@ export class SegmentTool {
     }
     if (tool === 'circle-wall') {
       const scale = this.board.view.scale;
-      const ring = circleOf({ x: d.x1, y: d.y1 }, { x: d.x2, y: d.y2 });
+      const centre = { x: d.x1, y: d.y1 };
+      const edge = { x: d.x2, y: d.y2 };
+      const ring = this.board.viewer.shiftHeld ? ellipseOf(centre, edge) : circleOf(centre, edge);
       ring.forEach((s) => this.preview.moveTo(s.x1, s.y1).lineTo(s.x2, s.y2));
       this.preview.stroke({ width: 5, color, alpha: 0.8, cap: 'round' });
       this.preview.moveTo(d.x1, d.y1).lineTo(d.x2, d.y2);

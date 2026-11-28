@@ -22,6 +22,7 @@ const ALL: Tool[] = [
   'part-eraser',
   'wall',
   'circle-wall',
+  'room-wall',
   'door',
   'secret',
   'window',
@@ -55,6 +56,7 @@ describe('tools', () => {
     expect(where((tool) => ctrlSnapTarget(tool) === 'wall')).toEqual([
       'wall',
       'circle-wall',
+      'room-wall',
       'door',
       'secret',
       'window',
@@ -66,7 +68,14 @@ describe('tools', () => {
   it('knows the line, door, wall and chain tools', () => {
     expect(where(isLineTool)).toEqual(['line', 'grid-line']);
     expect(where(isDoorTool)).toEqual(['door', 'secret', 'window']);
-    expect(where(isWallTool)).toEqual(['wall', 'circle-wall', 'door', 'secret', 'window']);
+    expect(where(isWallTool)).toEqual([
+      'wall',
+      'circle-wall',
+      'room-wall',
+      'door',
+      'secret',
+      'window',
+    ]);
     expect(where(isChainTool)).toEqual([
       'line',
       'grid-line',

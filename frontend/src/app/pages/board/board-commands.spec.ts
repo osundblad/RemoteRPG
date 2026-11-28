@@ -19,6 +19,32 @@ describe('BoardCommands', () => {
     expect(store.eraseWallParts).toHaveBeenCalledWith(parts, 'u1');
   });
 
+  it('sends a door with an undo id, which Ctrl+Z puts back the walls it cut with, but a wall without', () => {
+    const { commands, store, undo } = setup();
+
+    commands.addWall({ kind: 'DOOR', x1: 0, y1: 0, x2: 70, y2: 0 }, '#654321');
+    commands.addWall({ kind: 'WALL', x1: 0, y1: 0, x2: 0, y2: 70 }, '#654321');
+
+    const [door, wall] = store.addWall.mock.calls;
+    expect(door[0]).toBe('DOOR');
+    expect(door[7]).toEqual(expect.any(String));
+    expect(undo.rememberAdded).toHaveBeenNthCalledWith(
+      1,
+      'remove-walls',
+      [door[6]],
+      undefined,
+      door[7],
+    );
+    expect(wall[7]).toBeNull();
+    expect(undo.rememberAdded).toHaveBeenNthCalledWith(
+      2,
+      'remove-walls',
+      [wall[6]],
+      undefined,
+      null,
+    );
+  });
+
   describe('a move the board says the map of', () => {
     function withMoves() {
       const made = setup();

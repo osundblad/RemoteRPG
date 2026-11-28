@@ -19,6 +19,9 @@ final class WallPieces {
     /** The shortest piece (in board pixels) that stays as a wall. */
     private static final double MIN_LENGTH = 1;
 
+    /** How far (in board pixels) a door's ends may be off a wall's line for the door to lie along it. */
+    static final double ALONG_TOLERANCE = 2;
+
     private WallPieces() {
     }
 
@@ -79,6 +82,30 @@ final class WallPieces {
         if (Math.hypot(end[0] - start[0], end[1] - start[1]) >= MIN_LENGTH) {
             pieces.add(new Segment(start[0], start[1], end[0], end[1]));
         }
+    }
+
+    /**
+     * The stretch of {@code wall} a door or window lies along, as fractions along the wall ({@code [from, to]}): both
+     * its ends within {@link #ALONG_TOLERANCE} of the wall's line, and overlapping the wall by at least a piece's
+     * length; null when it does not (a door that only crosses the wall, or lies beyond its ends).
+     */
+    static double[] stretchUnder(Segment wall, Segment door) {
+        double rx = wall.x2() - wall.x1();
+        double ry = wall.y2() - wall.y1();
+        double length = Math.hypot(rx, ry);
+        if (length == 0) {
+            return null;
+        }
+        for (double[] end : new double[][]{{door.x1(), door.y1()}, {door.x2(), door.y2()}}) {
+            if (Math.abs((end[0] - wall.x1()) * ry - (end[1] - wall.y1()) * rx) / length > ALONG_TOLERANCE) {
+                return null;
+            }
+        }
+        double a = along(wall, door.x1(), door.y1(), length);
+        double b = along(wall, door.x2(), door.y2(), length);
+        double from = Math.clamp(Math.min(a, b), 0.0, 1.0);
+        double to = Math.clamp(Math.max(a, b), 0.0, 1.0);
+        return (to - from) * length < MIN_LENGTH ? null : new double[]{from, to};
     }
 
     /** Where along {@code wall} (0 at its start, 1 at its end) {@code other} crosses or touches it. */

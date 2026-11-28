@@ -30,8 +30,9 @@ export class WallCommands {
     y2: number,
     color: string,
     id: string | null = null,
+    undoId: string | null = null,
   ): void {
-    this.store.sendToMap('wall/add', { id, kind, x1, y1, x2, y2, color });
+    this.store.sendToMap('wall/add', { id, kind, x1, y1, x2, y2, color, undoId });
   }
 
   /** Several segments of one kind in one message, so the server recalculates the fog once. */

@@ -63,4 +63,19 @@ class WallPiecesTests {
         assertThat(WallPieces.left(WALL, List.of(new double[]{0, 1}))).isEmpty();
         assertThat(WallPieces.left(WALL, List.of(new double[]{0.002, 0.999}))).isEmpty(); // under a pixel each
     }
+
+    @Test
+    void aDoorAlongAWallCoversItsStretch_clippedToTheWall() {
+        assertThat(WallPieces.stretchUnder(WALL, new Segment(100, 0, 200, 0))).containsExactly(0.25, 0.5);
+        assertThat(WallPieces.stretchUnder(WALL, new Segment(200, 1.5, 100, -1))).containsExactly(0.25, 0.5);
+        assertThat(WallPieces.stretchUnder(WALL, new Segment(350, 0, 450, 0))).containsExactly(0.875, 1);
+    }
+
+    @Test
+    void aDoorOffTheWallsLine_acrossIt_orBeyondItsEnds_coversNothing() {
+        assertThat(WallPieces.stretchUnder(WALL, new Segment(100, 3, 200, 3))).isNull();
+        assertThat(WallPieces.stretchUnder(WALL, new Segment(100, -50, 100, 50))).isNull();
+        assertThat(WallPieces.stretchUnder(WALL, new Segment(400, 0, 480, 0))).isNull();
+        assertThat(WallPieces.stretchUnder(new Segment(5, 5, 5, 5), new Segment(0, 0, 10, 0))).isNull();
+    }
 }

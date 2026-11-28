@@ -58,15 +58,38 @@ public class WallCommands {
         fog.resetExploration(mapId);
     }
 
-    public BoardEvent addWall(ParticipantPrincipal actor, UUID sessionId, UUID mapId, AddWallCommand cmd) {
+    /**
+     * Adds a wall, door, secret door or window. A door, secret door or window placed along plain walls takes their
+     * place: the stretch of each it lies along is erased, and what is left on either side stays as walls of their own
+     * (put back with the command's undo id, which is kept for a door, secret door or window even when it cut nothing).
+     * The wall added comes first, then the walls it cut.
+     */
+    public List<BoardEvent> addWall(ParticipantPrincipal actor, UUID sessionId, UUID mapId, AddWallCommand cmd) {
         access.gmMap(actor, sessionId, mapId);
         requireWallKindAndColor(cmd.kind(), cmd.color());
         requireWallSegment(cmd.x1(), cmd.y1(), cmd.x2(), cmd.y2());
-        room.requireWallRoom(mapId, 1);
-        Wall wall = walls.save(withId(newWall(sessionId, mapId, cmd.x1(), cmd.y1(), cmd.x2(), cmd.y2(), cmd.kind(),
-                cmd.color()), cmd.id()));
+        Wall wall = withId(newWall(sessionId, mapId, cmd.x1(), cmd.y1(), cmd.x2(), cmd.y2(), cmd.kind(),
+                cmd.color()), cmd.id());
+        Map<Wall, List<Segment>> cut = new LinkedHashMap<>();
+        if (cmd.kind() != WallKind.WALL) {
+            for (Wall under : walls.findByMapIdOrderByCreatedAt(mapId)) {
+                double[] stretch = under.getKind() == WallKind.WALL
+                        ? WallPieces.stretchUnder(under.segment(), wall.segment()) : null;
+                if (stretch != null) {
+                    cut.put(under, WallPieces.left(under.segment(), List.<double[]>of(stretch)));
+                }
+            }
+        }
+        room.requireWallRoom(mapId, 1 + cut.values().stream().mapToLong(pieces -> pieces.size() - 1).sum());
+        List<BoardEvent> events = new ArrayList<>();
+        events.add(BoardEvent.wallAdded(mapId, WallDto.from(walls.save(wall))));
+        if (cmd.kind() != WallKind.WALL) {
+            // kept even when nothing was cut, so that the client's Undo of the door always finds it
+            UndoStash.Deleted undoable = undo.entry(cmd.undoId(), sessionId, mapId, actor.participantId());
+            cut.forEach((under, pieces) -> events.addAll(replace(under, pieces, undoable)));
+        }
         fog.autoRecalculate(mapId);
-        return BoardEvent.wallAdded(mapId, WallDto.from(wall));
+        return events;
     }
 
     /** Adds all segments or none, recalculating the fog once; one event per segment. */

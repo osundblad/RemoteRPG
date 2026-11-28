@@ -302,6 +302,10 @@ export const ICONS = {
     paths: ['M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3', 'M12 17h.01'],
     circles: [{ cx: 12, cy: 12, r: 10 }],
   },
+  /** A thick square: the four walls of a room. */
+  'room-wall': {
+    paths: [{ d: 'M4.5 4.5h15v15h-15z', width: 2.75 }],
+  },
   /** A thick ring around its centre point: a round wall. */
   'circle-wall': {
     paths: [{ d: 'M3.5 12a8.5 8.5 0 1 0 17 0a8.5 8.5 0 1 0-17 0', width: 2.75 }],

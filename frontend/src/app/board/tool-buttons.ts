@@ -95,8 +95,15 @@ export const WALL_BUTTONS: readonly ToolButton[] = [
     tool: 'circle-wall',
     label: 'Circle wall',
     icon: 'circle-wall',
-    title: `Circle wall: click the centre, then a point on the edge; press Escape or your end-wall key (Space by default) to cancel (hold Alt for free placement, Ctrl to snap to the end of a wall). The ring is made of wall segments that can be erased on their own, e.g. for a doorway`,
-    hint: 'click the centre, then a point on the edge.',
+    title: `Circle wall: click the centre, then a point on the edge; hold Shift for an ellipse, whose second point is a corner of the box it fits in. Press Escape or your end-wall key (Space by default) to cancel (hold Alt for free placement, Ctrl to snap to the end of a wall). The ring is made of wall segments that can be erased on their own, e.g. for a doorway`,
+    hint: 'click the centre, then a point on the edge; Shift for an ellipse.',
+  },
+  {
+    tool: 'room-wall',
+    label: 'Rectangle room',
+    icon: 'room-wall',
+    title: `Rectangle room: drag from one corner to the other to wall in a room (hold Alt for free placement, Ctrl to snap to the end of a wall). Its four sides are wall segments that can be erased on their own, and a door or window placed on one takes the place of the wall under it`,
+    hint: 'drag from one corner to the other.',
   },
   {
     tool: 'door',

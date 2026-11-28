@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   circleSegments,
+  ellipseSegments,
+  rectangleSegments,
   cutPolyline,
   distanceToPolyline,
   distanceToSegment,
@@ -194,6 +196,40 @@ describe('geometry', () => {
     it('takes crumbs too', () => {
       expectKept(line, [10.5, 0], 10, [20.5, 0, 100, 0]);
       expectKept(line, [11, 0], 10, [0, 0, 1, 0], [21, 0, 100, 0]);
+    });
+  });
+
+  describe('ellipseSegments', () => {
+    it('is a closed ring of segments on the ellipse, as many as for its perimeter', () => {
+      const ring = ellipseSegments(100, 200, 280, 70, 35);
+      expect(ring.length % 4).toBe(0);
+      expect(ring.length).toBeGreaterThan(16);
+      ring.forEach((s, i) => {
+        expect(((s.x1 - 100) / 280) ** 2 + ((s.y1 - 200) / 70) ** 2).toBeCloseTo(1);
+        const next = ring[(i + 1) % ring.length];
+        expect([s.x2, s.y2]).toEqual([next.x1, next.y1]);
+      });
+      expect(ring[0].x1).toBeCloseTo(380);
+    });
+
+    it('is none when flat', () => {
+      expect(ellipseSegments(0, 0, 100, 0.5, 35)).toEqual([]);
+      expect(ellipseSegments(0, 0, 0, 100, 35)).toEqual([]);
+    });
+  });
+
+  describe('rectangleSegments', () => {
+    it('is the four sides, clockwise from the top left, whichever corners are given', () => {
+      expect(rectangleSegments({ x: 140, y: 70 }, { x: 0, y: 0 }, 10)).toEqual([
+        { x1: 0, y1: 0, x2: 140, y2: 0 },
+        { x1: 140, y1: 0, x2: 140, y2: 70 },
+        { x1: 140, y1: 70, x2: 0, y2: 70 },
+        { x1: 0, y1: 70, x2: 0, y2: 0 },
+      ]);
+    });
+
+    it('is none when narrower than the least side', () => {
+      expect(rectangleSegments({ x: 0, y: 0 }, { x: 140, y: 9 }, 10)).toEqual([]);
     });
   });
 

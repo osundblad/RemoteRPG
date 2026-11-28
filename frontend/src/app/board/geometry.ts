@@ -122,6 +122,60 @@ export function circleSegments(
   });
 }
 
+/**
+ * A closed ring of segments around (cx, cy) with the radii {@code rx} across and {@code ry} down, about
+ * {@code segmentLength} long each, as {@link circleSegments} makes a circle: the same number of segments for its
+ * perimeter, a multiple of 4, starting due east. Empty when either radius is under a pixel.
+ */
+export function ellipseSegments(
+  cx: number,
+  cy: number,
+  rx: number,
+  ry: number,
+  segmentLength: number,
+): Segment[] {
+  if (rx < 1 || ry < 1) {
+    return [];
+  }
+  // Ramanujan's approximation of the perimeter
+  const h = ((rx - ry) / (rx + ry)) ** 2;
+  const perimeter = Math.PI * (rx + ry) * (1 + (3 * h) / (10 + Math.sqrt(4 - 3 * h)));
+  const wanted = Math.round(perimeter / segmentLength / 4) * 4;
+  const count = Math.max(MIN_CIRCLE_SEGMENTS, Math.min(MAX_CIRCLE_SEGMENTS, wanted));
+  const points = Array.from({ length: count }, (_, i) => {
+    const angle = (2 * Math.PI * i) / count;
+    return { x: cx + rx * Math.cos(angle), y: cy + ry * Math.sin(angle) };
+  });
+  return points.map((p, i) => {
+    const next = points[(i + 1) % count];
+    return { x1: p.x, y1: p.y, x2: next.x, y2: next.y };
+  });
+}
+
+/**
+ * The four sides of the rectangle with opposite corners {@code a} and {@code b}, clockwise from the top left, each
+ * sharing its ends with its neighbours; empty when it is narrower than {@code minSide} either way.
+ */
+export function rectangleSegments(
+  a: { x: number; y: number },
+  b: { x: number; y: number },
+  minSide: number,
+): Segment[] {
+  const left = Math.min(a.x, b.x);
+  const right = Math.max(a.x, b.x);
+  const top = Math.min(a.y, b.y);
+  const bottom = Math.max(a.y, b.y);
+  if (right - left < minSide || bottom - top < minSide) {
+    return [];
+  }
+  return [
+    { x1: left, y1: top, x2: right, y2: top },
+    { x1: right, y1: top, x2: right, y2: bottom },
+    { x1: right, y1: bottom, x2: left, y2: bottom },
+    { x1: left, y1: bottom, x2: left, y2: top },
+  ];
+}
+
 /** Distance from a point to a polyline given as a flat list x0, y0, x1, y1, ... */
 export function distanceToPolyline(px: number, py: number, points: readonly number[]): number {
   if (points.length < 2) {

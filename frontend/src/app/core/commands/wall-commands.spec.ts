@@ -16,13 +16,23 @@ describe('WallCommands', () => {
     const walls = TestBed.inject(WallCommands);
     const segment = { x1: 0, y1: 0, x2: 70, y2: 0 };
 
-    walls.addWall('DOOR', 0, 0, 70, 0, '#8b8680', 'w1');
+    walls.addWall('DOOR', 0, 0, 70, 0, '#8b8680', 'w1', 'u1');
     walls.addWalls('WALL', [segment, { x1: 70, y1: 0, x2: 70, y2: 70 }], '#000000');
 
     expect(sent).toEqual([
       {
         destination: 'map/m1/wall/add',
-        body: { id: 'w1', kind: 'DOOR', x1: 0, y1: 0, x2: 70, y2: 0, color: '#8b8680' },
+        body: {
+          id: 'w1',
+          kind: 'DOOR',
+          x1: 0,
+          y1: 0,
+          x2: 70,
+          y2: 0,
+          color: '#8b8680',
+          // what puts back the walls the door cut
+          undoId: 'u1',
+        },
       },
       {
         destination: 'map/m1/wall/add-many',

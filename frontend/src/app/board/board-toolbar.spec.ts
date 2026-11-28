@@ -789,6 +789,7 @@ describe('BoardToolbar', () => {
     expect(wallTools.map((b) => b.getAttribute('aria-label'))).toEqual([
       'Wall',
       'Circle wall',
+      'Rectangle room',
       'Door',
       'Secret door',
       'Window',
@@ -1040,14 +1041,14 @@ describe('BoardToolbar', () => {
 
     it('move up and down the rows of wall tools', () => {
       const toolbar = create(true, true).fixture.componentInstance;
-      toolbar.tool.set('circle-wall');
+      toolbar.tool.set('room-wall');
       toolbar.arrowKey(0, 1, false);
       expect(toolbar.tool()).toBe('wall-eraser');
       toolbar.arrowKey(1, 0, false);
       expect(toolbar.tool()).toBe('wall-part-eraser');
       toolbar.arrowKey(-1, 0, false);
       toolbar.arrowKey(0, -1, false);
-      expect(toolbar.tool()).toBe('circle-wall');
+      expect(toolbar.tool()).toBe('room-wall');
     });
 
     it('say with every eraser what Shift makes of it', () => {

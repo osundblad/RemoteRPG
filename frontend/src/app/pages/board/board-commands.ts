@@ -43,7 +43,11 @@ export class BoardCommands {
     this.wallCommands.eraseWallParts(parts, this.undo.eraseUndoId());
   }
 
-  /** A wall drawn in {@code color}, the color new walls, doors and secret doors are drawn in. */
+  /**
+   * A wall drawn in {@code color}, the color new walls, doors and secret doors are drawn in. A door, secret door or
+   * window takes the place of the plain walls it lies along (the server cuts them); Ctrl+Z takes it away and puts
+   * those walls back whole.
+   */
   addWall(
     wall: {
       kind: WallKind;
@@ -55,8 +59,9 @@ export class BoardCommands {
     color: string,
   ): void {
     const id = crypto.randomUUID();
-    this.wallCommands.addWall(wall.kind, wall.x1, wall.y1, wall.x2, wall.y2, color, id);
-    this.undo.rememberAdded('remove-walls', [id]);
+    const undoId = wall.kind === 'WALL' ? null : crypto.randomUUID();
+    this.wallCommands.addWall(wall.kind, wall.x1, wall.y1, wall.x2, wall.y2, color, id, undoId);
+    this.undo.rememberAdded('remove-walls', [id], undefined, undoId);
   }
 
   addWalls(kind: WallKind, segments: readonly WallSegment[], color: string): void {

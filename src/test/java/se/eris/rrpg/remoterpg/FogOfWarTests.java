@@ -325,8 +325,8 @@ class FogOfWarTests {
         settings(true, true);
         assertThat(tokenIdsSeenBy(player)).contains(nearNpc);
 
-        BoardEvent wall = wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(280, 100, 280, 400, WallKind.WALL));
-        BoardEvent far = wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(1000, 100, 1000, 170, WallKind.WALL));
+        BoardEvent wall = wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(280, 100, 280, 400, WallKind.WALL)).getFirst();
+        BoardEvent far = wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(1000, 100, 1000, 170, WallKind.WALL)).getFirst();
 
         assertThat(tokenIdsSeenBy(player)).doesNotContain(nearNpc);
         assertThat(filter.forPlayers(wall)).isEqualTo(wall);
@@ -338,7 +338,7 @@ class FogOfWarTests {
     @Test
     void aWallIsKnownOnceAPartOfItHasBeenSeen() {
         // The PC at (210,210) sees 420 px: this wall starts in sight and runs far out of it.
-        UUID wall = wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(400, 100, 1600, 100, WallKind.WALL))
+        UUID wall = wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(400, 100, 1600, 100, WallKind.WALL)).getFirst()
                 .wall().id();
 
         settings(true, false);
@@ -361,10 +361,10 @@ class FogOfWarTests {
     void aPassageBehindAClosedSecretDoorStaysUnknown() {
         settings(true, false);
         // The PC's room has its right wall at x=280, with a secret door from y=150 to 270 and a passage behind it.
-        UUID above = wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(280, 0, 280, 150, WallKind.WALL)).wall().id();
-        UUID secret = wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(280, 150, 280, 270, WallKind.SECRET_DOOR))
+        UUID above = wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(280, 0, 280, 150, WallKind.WALL)).getFirst().wall().id();
+        UUID secret = wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(280, 150, 280, 270, WallKind.SECRET_DOOR)).getFirst()
                 .wall().id();
-        UUID below = wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(280, 270, 280, 560, WallKind.WALL)).wall().id();
+        UUID below = wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(280, 270, 280, 560, WallKind.WALL)).getFirst().wall().id();
         wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(280, 150, 560, 150, WallKind.WALL));
         wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(280, 270, 560, 270, WallKind.WALL));
 
@@ -377,9 +377,9 @@ class FogOfWarTests {
     void wallsKeepTheirColorAndASecretDoorShownAsAWallKeepsItsOwn() {
         settings(true, true);
         BoardEvent wall = wallCommands.addWall(gm, sessionId, mapId,
-                Dtos.addWall(280, 0, 280, 150, WallKind.WALL, "#8B8680"));
+                Dtos.addWall(280, 0, 280, 150, WallKind.WALL, "#8B8680")).getFirst();
         UUID secret = wallCommands.addWall(gm, sessionId, mapId,
-                Dtos.addWall(280, 150, 280, 270, WallKind.SECRET_DOOR, "#8b8680")).wall().id();
+                Dtos.addWall(280, 150, 280, 270, WallKind.SECRET_DOOR, "#8b8680")).getFirst().wall().id();
 
         assertThat(wall.wall().color()).isEqualTo("#8b8680");
         assertThat(mapOf(player).walls()).extracting(WallDto::color).containsOnly("#8b8680");
@@ -393,7 +393,7 @@ class FogOfWarTests {
     @Test
     void exploringAWallSendsItWithTheFogUpdate() {
         settings(true, false);
-        UUID far = wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(1500, 1000, 1500, 1100, WallKind.WALL))
+        UUID far = wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(1500, 1000, 1500, 1100, WallKind.WALL)).getFirst()
                 .wall().id();
         assertThat(wallIdsSeenBy(player)).isEmpty();
 
@@ -407,11 +407,11 @@ class FogOfWarTests {
     @Test
     void withoutFogPlayersAlsoSeePlainWalls() {
         // The map starts without fog, so a plain wall is shared with the players (they draw it as a black line).
-        BoardEvent wall = wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(280, 100, 280, 400, WallKind.WALL));
+        BoardEvent wall = wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(280, 100, 280, 400, WallKind.WALL)).getFirst();
         assertThat(filter.forPlayers(wall)).isEqualTo(wall);
         assertThat(wallIdsSeenBy(player)).containsExactly(wall.wall().id());
 
-        BoardEvent far = wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(1500, 1000, 1500, 1100, WallKind.WALL));
+        BoardEvent far = wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(1500, 1000, 1500, 1100, WallKind.WALL)).getFirst();
         assertThat(filter.forPlayers(far)).isEqualTo(far);
 
         // Turning fog on takes the unexplored walls back from the players; the GM keeps them.
@@ -420,14 +420,14 @@ class FogOfWarTests {
         assertThat(wallIdsSeenBy(gm)).containsExactlyInAnyOrder(wall.wall().id(), far.wall().id());
 
         // A wall added in unexplored territory while fog is on is not relayed to the players either.
-        BoardEvent another = wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(1000, 100, 1000, 170, WallKind.WALL));
+        BoardEvent another = wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(1000, 100, 1000, 170, WallKind.WALL)).getFirst();
         assertThat(filter.forPlayers(another)).isNull();
     }
 
     @Test
     void doorsBlockOnlyWhileClosed() {
         settings(true, true);
-        UUID door = wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(280, 100, 280, 400, WallKind.DOOR))
+        UUID door = wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(280, 100, 280, 400, WallKind.DOOR)).getFirst()
                 .wall().id();
         assertThat(tokenIdsSeenBy(player)).doesNotContain(nearNpc);
 
@@ -444,7 +444,7 @@ class FogOfWarTests {
     @Test
     void windowsBlockOnlyWhileClosed() {
         settings(true, true);
-        UUID window = wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(280, 100, 280, 400, WallKind.WINDOW))
+        UUID window = wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(280, 100, 280, 400, WallKind.WINDOW)).getFirst()
                 .wall().id();
         assertThat(tokenIdsSeenBy(player)).doesNotContain(nearNpc);
 
@@ -458,9 +458,9 @@ class FogOfWarTests {
 
     @Test
     void playersOnlyKnowWindowsOnceTheirCentreHasBeenSeen() {
-        UUID near = wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(210, 400, 210, 560, WallKind.WINDOW))
+        UUID near = wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(210, 400, 210, 560, WallKind.WINDOW)).getFirst()
                 .wall().id();
-        UUID far = wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(1500, 1000, 1500, 1100, WallKind.WINDOW))
+        UUID far = wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(1500, 1000, 1500, 1100, WallKind.WINDOW)).getFirst()
                 .wall().id();
 
         settings(true, false);
@@ -475,10 +475,10 @@ class FogOfWarTests {
 
     @Test
     void playersOnlyKnowDoorsInExploredAreas() {
-        UUID near = wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(100, 100, 100, 300, WallKind.DOOR)).wall().id();
-        UUID far = wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(1500, 1000, 1500, 1100, WallKind.DOOR))
+        UUID near = wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(100, 100, 100, 300, WallKind.DOOR)).getFirst().wall().id();
+        UUID far = wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(1500, 1000, 1500, 1100, WallKind.DOOR)).getFirst()
                 .wall().id();
-        UUID wall = wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(700, 700, 700, 800, WallKind.WALL)).wall().id();
+        UUID wall = wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(700, 700, 700, 800, WallKind.WALL)).getFirst().wall().id();
         assertThat(wallIdsSeenBy(player)).containsExactlyInAnyOrder(near, far, wall); // no fog: doors and plain walls
 
         settings(true, false);
@@ -494,17 +494,17 @@ class FogOfWarTests {
         // Opening a known door is shown to the players; walls in unexplored territory are not.
         BoardEvent opened = wallCommands.toggleDoor(gm, sessionId, mapId, new WallIdCommand(near));
         assertThat(filter.forPlayers(opened)).isEqualTo(opened);
-        BoardEvent newWall = wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(1000, 100, 1000, 170, WallKind.WALL));
+        BoardEvent newWall = wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(1000, 100, 1000, 170, WallKind.WALL)).getFirst();
         assertThat(filter.forPlayers(newWall)).isNull();
     }
 
     @Test
     void aDoorIsOnlyKnownOnceItsCentreHasBeenSeen() {
         // The PC at (210,210) sees 420 px. This door's upper end is in sight, its centre (210,780) is not.
-        UUID longDoor = wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(210, 560, 210, 1000, WallKind.DOOR))
+        UUID longDoor = wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(210, 560, 210, 1000, WallKind.DOOR)).getFirst()
                 .wall().id();
         // This one's centre (210,480) is within sight.
-        UUID shortDoor = wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(210, 400, 210, 560, WallKind.DOOR))
+        UUID shortDoor = wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(210, 400, 210, 560, WallKind.DOOR)).getFirst()
                 .wall().id();
 
         settings(true, false);
@@ -515,7 +515,7 @@ class FogOfWarTests {
     @Test
     void secretDoorsAreHiddenUntilTheGmRevealsThemAndThenBehaveLikeDoors() {
         settings(true, true);
-        UUID secret = wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(280, 100, 280, 400, WallKind.SECRET_DOOR))
+        UUID secret = wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(280, 100, 280, 400, WallKind.SECRET_DOOR)).getFirst()
                 .wall().id();
 
         // It blocks the view like a wall, and to the players it is just that: a plain wall.
@@ -546,7 +546,7 @@ class FogOfWarTests {
     @Test
     void aSecretDoorRevealedInUnexploredTerritoryAppearsWhenItGetsExplored() {
         settings(true, false);
-        UUID secret = wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(1500, 1000, 1500, 1100, WallKind.SECRET_DOOR))
+        UUID secret = wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(1500, 1000, 1500, 1100, WallKind.SECRET_DOOR)).getFirst()
                 .wall().id();
         BoardEvent revealed = wallCommands.revealSecretDoor(gm, sessionId, mapId, new WallIdCommand(secret));
 
@@ -564,7 +564,7 @@ class FogOfWarTests {
         settings(true, false);
         // The PC at (210,210) sees 420 px: the upper end is in sight, the centre (250,780) is not.
         BoardEvent added = wallCommands.addWall(gm, sessionId, mapId,
-                Dtos.addWall(250, 560, 250, 1000, WallKind.SECRET_DOOR));
+                Dtos.addWall(250, 560, 250, 1000, WallKind.SECRET_DOOR)).getFirst();
         wallCommands.recalculateFog(gm, sessionId, mapId);
         added = BoardEvent.wallAdded(mapId, added.wall());
         UUID secret = added.wall().id();

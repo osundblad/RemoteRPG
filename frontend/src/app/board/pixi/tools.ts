@@ -9,6 +9,7 @@ export type Tool =
   | 'part-eraser'
   | 'wall'
   | 'circle-wall'
+  | 'room-wall'
   | 'door'
   | 'secret'
   | 'window'
@@ -29,6 +30,7 @@ export function snapsToGridByDefault(tool: Tool): boolean {
 export function ctrlSnapTarget(tool: Tool): 'line' | 'wall' {
   return tool === 'wall' ||
     tool === 'circle-wall' ||
+    tool === 'room-wall' ||
     tool === 'door' ||
     tool === 'secret' ||
     tool === 'window'
@@ -54,9 +56,9 @@ export function isDoorTool(tool: Tool): boolean {
   return tool === 'door' || tool === 'secret' || tool === 'window';
 }
 
-/** The tools only the game master has, that place walls, circle walls, doors and windows. */
+/** The tools only the game master has, that place walls, circle walls, rooms, doors and windows. */
 export function isWallTool(tool: Tool): boolean {
-  return tool === 'wall' || tool === 'circle-wall' || isDoorTool(tool);
+  return tool === 'wall' || tool === 'circle-wall' || tool === 'room-wall' || isDoorTool(tool);
 }
 
 /** The tools only the game master has, that lay floors and edit them. */

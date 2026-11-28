@@ -178,6 +178,17 @@ describe('BoardUndo', () => {
     expect(store.restoreDeleted).toHaveBeenCalledWith('u1');
   });
 
+  it('takes a door away and has the server put back the walls it cut, in one step', () => {
+    const { undo, store, map } = setup();
+    map.update((m) => ({ ...m, walls: [{ id: 'door' }] }) as unknown as MapState);
+
+    undo.rememberAdded('remove-walls', ['door'], 'm1', 'cut-1');
+    expect(undo.undoLast()).toBe(true);
+
+    expect(store.removeWall).toHaveBeenCalledWith('door');
+    expect(store.restoreDeleted).toHaveBeenCalledWith('cut-1');
+  });
+
   it('makes one step of a sweep of the eraser', () => {
     const { undo, store } = setup();
 

@@ -123,6 +123,50 @@ describe('SegmentTool', () => {
     expect(commit).toHaveBeenCalledWith({ x: 300, y: 300 }, { x: 500, y: 300 });
   });
 
+  it('drags a room from corner to corner: its four sides, on the grid; none when too narrow', () => {
+    const { segments, preview } = tool({ tool: 'room-wall' });
+
+    segments.startRoom(click(2, 3));
+    segments.followRoom(click(139, 68));
+    expect(preview.bounds.width).toBeGreaterThanOrEqual(140);
+    expect(segments.endRoom()).toEqual([
+      { x1: 0, y1: 0, x2: 140, y2: 0 },
+      { x1: 140, y1: 0, x2: 140, y2: 70 },
+      { x1: 140, y1: 70, x2: 0, y2: 70 },
+      { x1: 0, y1: 70, x2: 0, y2: 0 },
+    ]);
+    expect(preview.bounds.width).toBe(0);
+
+    segments.startRoom(click(0, 0));
+    segments.followRoom(click(140, 4));
+    expect(segments.endRoom()).toEqual([]);
+    expect(segments.endRoom()).toEqual([]); // nothing dragged
+  });
+
+  it('drops a room being dragged when told', () => {
+    const { segments, preview } = tool({ tool: 'room-wall' });
+    segments.startRoom(click(0, 0));
+    segments.followRoom(click(140, 140));
+    segments.cancelRoom();
+    expect(preview.bounds.width).toBe(0);
+    expect(segments.endRoom()).toEqual([]);
+  });
+
+  it('previews a circle wall as an ellipse while Shift is held, without locking its angle', () => {
+    const { segments, preview, board } = tool({ tool: 'circle-wall' });
+    const commit = vi.fn();
+
+    segments.place(click(700, 525), 35, false, commit);
+    segments.follow(click(840, 562, { altKey: true, shiftKey: true }));
+    const circle = preview.bounds.height;
+    board.viewer.shiftHeld = true;
+    segments.redraw();
+    expect(preview.bounds.height).toBeLessThan(circle);
+    // Alt and Shift: the corner stays where it is, not on a 45° line
+    segments.place(click(840, 562, { altKey: true, shiftKey: true }), 35, false, commit);
+    expect(commit).toHaveBeenCalledWith({ x: 700, y: 525 }, { x: 840, y: 562 });
+  });
+
   it('keeps every point on the board', () => {
     const { segments } = tool({ tool: 'line' });
     const commit = vi.fn();

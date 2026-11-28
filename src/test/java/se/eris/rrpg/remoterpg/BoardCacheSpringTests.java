@@ -145,7 +145,7 @@ class BoardCacheSpringTests {
         board();
 
         UUID wall = wallCommands.addWall(gm, sessionId, mapId,
-                Dtos.addWall(280, 100, 280, 400, WallKind.WALL)).wall().id();
+                Dtos.addWall(280, 100, 280, 400, WallKind.WALL)).getFirst().wall().id();
         assertThat(goblinSeen()).isFalse();
         assertThat(board().walls()).extracting(WallDto::id).containsExactly(wall);
 
@@ -157,7 +157,7 @@ class BoardCacheSpringTests {
     @Test
     void aDoorOpenedLetsTheFogThrough() {
         UUID door = wallCommands.addWall(gm, sessionId, mapId,
-                Dtos.addWall(280, 100, 280, 400, WallKind.DOOR)).wall().id();
+                Dtos.addWall(280, 100, 280, 400, WallKind.DOOR)).getFirst().wall().id();
         assertThat(goblinSeen()).isFalse();
         board();
 
@@ -170,7 +170,7 @@ class BoardCacheSpringTests {
     @Test
     void aWallPutBackByUndoBlocksTheFogAgain() {
         UUID wall = wallCommands.addWall(gm, sessionId, mapId,
-                Dtos.addWall(280, 100, 280, 400, WallKind.WALL)).wall().id();
+                Dtos.addWall(280, 100, 280, 400, WallKind.WALL)).getFirst().wall().id();
         UUID undoId = UUID.randomUUID();
         wallCommands.removeWall(gm, sessionId, mapId, new WallIdCommand(wall, undoId));
         assertThat(goblinSeen()).isTrue();
@@ -226,7 +226,7 @@ class BoardCacheSpringTests {
     @Test
     void aGmsDrawingBehindAWallComesToThePlayersWhenTheWallGoes_withoutReadingTheDrawingsAgain() {
         UUID wall = wallCommands.addWall(gm, sessionId, mapId,
-                Dtos.addWall(280, 100, 280, 400, WallKind.WALL)).wall().id();
+                Dtos.addWall(280, 100, 280, 400, WallKind.WALL)).getFirst().wall().id();
         // A GM's drawing stays known once its place is explored: the PC must not have looked past the wall yet.
         wallCommands.resetExploration(gm, sessionId, mapId);
         UUID mark = drawingCommands.addStroke(gm, sessionId, mapId,

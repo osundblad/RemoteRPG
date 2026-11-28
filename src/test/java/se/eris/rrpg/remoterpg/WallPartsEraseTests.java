@@ -61,7 +61,7 @@ class WallPartsEraseTests {
     }
 
     private UUID wall(double x1, double y1, double x2, double y2, WallKind kind) {
-        return wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(x1, y1, x2, y2, kind, "#654321")).wall().id();
+        return wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(x1, y1, x2, y2, kind, "#654321")).getFirst().wall().id();
     }
 
     private List<WallDto> walls() {

@@ -177,7 +177,10 @@ export class PixiBoard {
     this.pings = new PingLayer(this.view, this.renderScheduler, () => this.mapId);
     this.pingHold = new PingHold(board, (press) => this.pointer.pingFromHold(press));
     this.keys = new ModifierKeys(host, this.viewer, {
-      shiftChanged: () => this.eraser.draw(),
+      shiftChanged: () => {
+        this.eraser.draw();
+        this.segments.redraw();
+      },
       altChanged: (alt) => this.pointer.altChanged(alt),
     });
     this.boxSelect = new BoxSelect(board, this.objects);

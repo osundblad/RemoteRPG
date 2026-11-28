@@ -19,7 +19,8 @@ export type UndoStep =
   | { kind: 'move'; mapId: string; placements: Placement[] }
   | { kind: 'restore'; mapId: string; undoId: string; label: string }
   | { kind: 'erase-strokes'; mapId: string; ids: string[] }
-  | { kind: 'remove-walls'; mapId: string; ids: string[] }
+  /** Walls made here, and with {@code undoId} the walls a door cut, which the server puts back. */
+  | { kind: 'remove-walls'; mapId: string; ids: string[]; undoId?: string }
   | { kind: 'remove-floors'; mapId: string; ids: string[] }
   | { kind: 'floor-edit'; mapId: string; floor: Floor };
 

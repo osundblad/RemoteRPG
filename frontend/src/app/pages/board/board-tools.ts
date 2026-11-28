@@ -11,6 +11,7 @@ import { BoardUndo } from './board-undo';
 const GM_TOOLS: readonly Tool[] = [
   'wall',
   'circle-wall',
+  'room-wall',
   'door',
   'secret',
   'window',

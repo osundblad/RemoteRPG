@@ -1,6 +1,6 @@
 import type { FederatedPointerEvent, Graphics } from 'pixi.js';
 import { Floor, Stroke, Wall } from '../../core/models';
-import { circleSegments, Segment } from '../geometry';
+import { circleSegments, ellipseSegments, Segment } from '../geometry';
 import { pointsOf } from '../floor-geometry';
 import { Point2 } from '../pinch';
 import { BoardContext, GRID_SIZE } from './board-context';
@@ -69,8 +69,10 @@ export function placedPoint(
     return { point: snap, snap };
   }
   const toGrid = snapsToGridByDefault(viewer.tool) !== e.altKey;
+  // Shift makes the circle wall an ellipse, and the room tool has no angle to lock
+  const locks = viewer.tool !== 'circle-wall' && viewer.tool !== 'room-wall';
   const placed =
-    !toGrid && e.shiftKey && anchor ? lockAngle(anchor, p) : snapToWallGrid(p, !toGrid);
+    !toGrid && e.shiftKey && anchor && locks ? lockAngle(anchor, p) : snapToWallGrid(p, !toGrid);
   return { point: { x: view.clampX(placed.x), y: view.clampY(placed.y) }, snap: null };
 }
 
@@ -131,4 +133,18 @@ export function nearestLineEnd(
 export function circleOf(centre: Point2, edge: Point2): Segment[] {
   const radius = Math.hypot(edge.x - centre.x, edge.y - centre.y);
   return circleSegments(centre.x, centre.y, radius, CIRCLE_SEGMENT_LENGTH);
+}
+
+/**
+ * The ring of wall segments of an ellipse wall (the circle wall with Shift) around {@code centre}, fitting the box from
+ * it to {@code corner}: its radii are how far the corner is across and down. Empty when it is flat.
+ */
+export function ellipseOf(centre: Point2, corner: Point2): Segment[] {
+  return ellipseSegments(
+    centre.x,
+    centre.y,
+    Math.abs(corner.x - centre.x),
+    Math.abs(corner.y - centre.y),
+    CIRCLE_SEGMENT_LENGTH,
+  );
 }

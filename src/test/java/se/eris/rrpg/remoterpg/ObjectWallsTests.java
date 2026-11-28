@@ -237,7 +237,7 @@ class ObjectWallsTests {
         // A wall of the GM's own crosses the back wall a square right of the middle.
         double crossing = house.getX() + 70;
         Wall own = walls.findById(wallCommands.addWall(gm, sessionId, mapId,
-                Dtos.addWall(crossing, back.getY1() - 70, crossing, back.getY1() + 70, WallKind.WALL))
+                Dtos.addWall(crossing, back.getY1() - 70, crossing, back.getY1() + 70, WallKind.WALL)).getFirst()
                 .wall().id()).orElseThrow();
 
         // Erased left of the crossing, the back wall keeps the stretch right of it.

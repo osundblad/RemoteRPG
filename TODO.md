@@ -183,3 +183,7 @@ ___
   waits and values rolled again do; a turn that never came or never ended counts at New round. States that run out
   are told ("Stunned is over: Orc 2"), to players who see the PC/NPC when the turns are not the GM's. The fight keeps
   a log in memory (Log in the tracker), and Previous puts back what a turn changed, also into the round before.
+* 2026-11-28 Walls: a Rectangle room tool (drag corner to corner: four wall segments), Shift with Circle wall makes
+  an ellipse (the centre, then a corner of its box), and a door, secret door or window placed along a plain wall takes
+  its place: the server erases the stretch under it and keeps the rest, and Ctrl+Z takes the door away and puts the
+  wall back whole.

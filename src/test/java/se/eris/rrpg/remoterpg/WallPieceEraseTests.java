@@ -53,7 +53,7 @@ class WallPieceEraseTests {
     }
 
     private UUID wall(double x1, double y1, double x2, double y2, WallKind kind) {
-        return wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(x1, y1, x2, y2, kind, "#654321")).wall().id();
+        return wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(x1, y1, x2, y2, kind, "#654321")).getFirst().wall().id();
     }
 
     private List<WallDto> walls() {
@@ -110,17 +110,22 @@ class WallPieceEraseTests {
     }
 
     @Test
-    void aDoorInAWallCutsItAndOnlyTheGmErases() {
-        UUID wall = wall(0, 0, 420, 0, WallKind.WALL);
+    void aDoorPlacedInAWallTakesItsPlace_andOnlyTheGmErasesWhatIsLeft() {
+        wall(0, 0, 420, 0, WallKind.WALL);
         wall(175, 0, 245, 0, WallKind.DOOR);
-
-        refused(() -> wallCommands.eraseWallPiece(player, sessionId, mapId, Dtos.eraseWallPiece(wall, 10, 0)),
-                HttpStatus.FORBIDDEN, "Only the game master");
-
-        wallCommands.eraseWallPiece(gm, sessionId, mapId, Dtos.eraseWallPiece(wall, 210, 0));
         assertThat(walls()).extracting(WallDto::x1, WallDto::x2, WallDto::kind).containsExactlyInAnyOrder(
                 tuple(175.0, 245.0, WallKind.DOOR),
                 tuple(0.0, 175.0, WallKind.WALL),
+                tuple(245.0, 420.0, WallKind.WALL));
+        UUID left = walls().stream().filter(w -> w.kind() == WallKind.WALL && w.x1() == 0).findFirst()
+                .orElseThrow().id();
+
+        refused(() -> wallCommands.eraseWallPiece(player, sessionId, mapId, Dtos.eraseWallPiece(left, 10, 0)),
+                HttpStatus.FORBIDDEN, "Only the game master");
+
+        wallCommands.eraseWallPiece(gm, sessionId, mapId, Dtos.eraseWallPiece(left, 100, 0));
+        assertThat(walls()).extracting(WallDto::x1, WallDto::x2, WallDto::kind).containsExactlyInAnyOrder(
+                tuple(175.0, 245.0, WallKind.DOOR),
                 tuple(245.0, 420.0, WallKind.WALL));
     }
 }

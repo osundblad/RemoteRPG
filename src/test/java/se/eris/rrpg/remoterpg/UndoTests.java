@@ -510,9 +510,51 @@ class UndoTests {
         }
 
         @Test
+        void aDoorPlacedOnAWall_isTakenAway_andTheWallPutBackWhole() {
+            UUID wall = wallCommands.addWall(gm, sessionId, mapId,
+                    Dtos.addWall(0, 0, 700, 0, WallKind.WALL, "#123456")).getFirst().wall().id();
+            UUID door = UUID.randomUUID();
+            UUID undoId = UUID.randomUUID();
+            List<BoardEvent> events = wallCommands.addWall(gm, sessionId, mapId,
+                    new AddWallCommand(280, 0, 350, 0, WallKind.WINDOW, null, door, undoId));
+            assertThat(events).extracting(BoardEvent::type).containsExactly(EventType.WALL_ADDED,
+                    EventType.WALL_REMOVED, EventType.WALL_ADDED, EventType.WALL_ADDED);
+            assertThat(map().walls()).extracting(WallDto::x1, WallDto::x2, WallDto::kind, WallDto::color)
+                    .containsExactlyInAnyOrder(tuple(280.0, 350.0, WallKind.WINDOW, null),
+                            tuple(0.0, 280.0, WallKind.WALL, "#123456"),
+                            tuple(350.0, 700.0, WallKind.WALL, "#123456"));
+
+            // Undo: the client removes the door, and has the server put the wall back
+            wallCommands.removeWall(gm, sessionId, mapId, new WallIdCommand(door, null));
+            restore(gm, undoId);
+
+            assertThat(map().walls()).extracting(WallDto::id).containsExactly(wall);
+        }
+
+        @Test
+        void aDoorCutsOnlyPlainWallsAlongIt() {
+            wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(0, 0, 700, 0, WallKind.DOOR));
+            wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(300, -100, 300, 100, WallKind.WALL));
+            wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(0, 3, 700, 3, WallKind.WALL));
+            List<BoardEvent> events = wallCommands.addWall(gm, sessionId, mapId,
+                    Dtos.addWall(280, 0, 350, 0, WallKind.SECRET_DOOR));
+            assertThat(events).extracting(BoardEvent::type).containsExactly(EventType.WALL_ADDED);
+            assertThat(map().walls()).hasSize(4);
+        }
+
+        @Test
+        void undoingADoorThatCutNothing_putsNothingBack() {
+            UUID undoId = UUID.randomUUID();
+            wallCommands.addWall(gm, sessionId, mapId,
+                    new AddWallCommand(0, 0, 70, 0, WallKind.DOOR, null, UUID.randomUUID(), undoId));
+            assertThat(restore(gm, undoId)).isEmpty();
+            assertThat(map().walls()).hasSize(1);
+        }
+
+        @Test
         void putsBackARemovedWallAsItWas() {
             UUID door = wallCommands.addWall(gm, sessionId, mapId,
-                    Dtos.addWall(0, 0, 70, 0, WallKind.DOOR, "#8b4513")).wall().id();
+                    Dtos.addWall(0, 0, 70, 0, WallKind.DOOR, "#8b4513")).getFirst().wall().id();
             UUID undoId = UUID.randomUUID();
             wallCommands.removeWall(gm, sessionId, mapId, new WallIdCommand(door, undoId));
 
@@ -527,7 +569,7 @@ class UndoTests {
         @Test
         void putsBackAWallErasedInPartRemovingWhatWasLeftOfIt() {
             UUID wall = wallCommands.addWall(gm, sessionId, mapId,
-                    Dtos.addWall(0, 0, 700, 0, WallKind.WALL)).wall().id();
+                    Dtos.addWall(0, 0, 700, 0, WallKind.WALL)).getFirst().wall().id();
             wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(350, -70, 350, 70, WallKind.WALL));
             UUID undoId = UUID.randomUUID();
             wallCommands.eraseWallPiece(gm, sessionId, mapId, new EraseWallPieceCommand(wall, 500, 0, undoId));
@@ -545,9 +587,9 @@ class UndoTests {
         @Test
         void putsBackEveryWallASweepErasedPartsOf() {
             UUID across = wallCommands.addWall(gm, sessionId, mapId,
-                    Dtos.addWall(0, 0, 700, 0, WallKind.WALL)).wall().id();
+                    Dtos.addWall(0, 0, 700, 0, WallKind.WALL)).getFirst().wall().id();
             UUID down = wallCommands.addWall(gm, sessionId, mapId,
-                    Dtos.addWall(350, -70, 350, 70, WallKind.WALL)).wall().id();
+                    Dtos.addWall(350, -70, 350, 70, WallKind.WALL)).getFirst().wall().id();
             UUID undoId = UUID.randomUUID();
             wallCommands.eraseWallParts(gm, sessionId, mapId, new EraseWallPartsCommand(List.of(
                     new EraseWallPartsCommand.Part(across, List.of(new EraseWallPartsCommand.Span(0.4, 0.6))),
@@ -563,11 +605,11 @@ class UndoTests {
         @Test
         void putsBackOnlyTheWallWhenASweepErasedItsOwnPiecesToo() {
             UUID wall = wallCommands.addWall(gm, sessionId, mapId,
-                    Dtos.addWall(0, 0, 700, 0, WallKind.WALL)).wall().id();
+                    Dtos.addWall(0, 0, 700, 0, WallKind.WALL)).getFirst().wall().id();
             UUID left = wallCommands.addWall(gm, sessionId, mapId,
-                    Dtos.addWall(210, -70, 210, 70, WallKind.WALL)).wall().id();
+                    Dtos.addWall(210, -70, 210, 70, WallKind.WALL)).getFirst().wall().id();
             UUID right = wallCommands.addWall(gm, sessionId, mapId,
-                    Dtos.addWall(490, -70, 490, 70, WallKind.WALL)).wall().id();
+                    Dtos.addWall(490, -70, 490, 70, WallKind.WALL)).getFirst().wall().id();
             UUID undoId = UUID.randomUUID();
             wallCommands.eraseWallPiece(gm, sessionId, mapId, new EraseWallPieceCommand(wall, 600, 0, undoId));
             UUID rest = map().walls().stream().map(WallDto::id)
@@ -581,7 +623,7 @@ class UndoTests {
 
         @Test
         void areOnlyPutBackForTheGm() {
-            UUID wall = wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(0, 0, 70, 0, WallKind.WALL))
+            UUID wall = wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(0, 0, 70, 0, WallKind.WALL)).getFirst()
                     .wall().id();
             UUID undoId = UUID.randomUUID();
             wallCommands.removeWall(gm, sessionId, mapId, new WallIdCommand(wall, undoId));
