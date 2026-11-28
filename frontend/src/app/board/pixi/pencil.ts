@@ -77,30 +77,43 @@ export interface PencilStroke {
   width: number;
   /** Makes the stroke's unevenness: the same seed draws the same stroke. */
   seed: number;
-  /** How hard the pencil presses at {@code t} along the stroke (0 its start, 1 its end), 0 to 1. */
-  pressure?: (t: number) => number;
-  /** How fast the hand moves at {@code t}, 0 (slow, deliberate) to 1 (fast). */
-  speed?: (t: number) => number;
+  /** How hard the pencil presses {@code distance} along a stroke {@code length} long (sheet pixels), 0 to 1. */
+  pressure?: (distance: number, length: number) => number;
+  /** How fast the hand moves there, 0 (slow, deliberate) to 1 (fast). */
+  speed?: (distance: number, length: number) => number;
 }
 
 /**
- * A hand's pressure along a stroke: light where it lands and lifts, firm in the middle, and a little uneven on the
- * way, by the seed.
+ * How far the hand takes, from where the pencil lands and to where it lifts, to press and move as it does along the
+ * rest of a stroke, in sheet pixels: a few widths of the line, whatever the stroke's length.
  */
-export function handPressure(seed: number): (t: number) => number {
-  const rand = random(seed);
-  const wobble = Array.from({ length: 9 }, () => (rand() - 0.5) * 0.16);
-  return (t) => {
-    const at = Math.max(0, Math.min(1, t)) * (wobble.length - 1);
-    const k = Math.min(wobble.length - 2, Math.floor(at));
-    const uneven = wobble[k] + (wobble[k + 1] - wobble[k]) * (at - k);
-    return Math.max(0.15, Math.min(1, 0.4 + 0.55 * Math.sin(Math.PI * t) + uneven));
+export function handRamp(width: number): number {
+  return Math.max(4, 6 * width);
+}
+
+/** 0 where a stroke {@code length} long lands and lifts, rising smoothly to 1 {@code ramp} from either end. */
+function fromEnds(distance: number, length: number, ramp: number): number {
+  const f = Math.max(0, Math.min(1, Math.min(distance, length - distance) / ramp));
+  return f * f * (3 - 2 * f);
+}
+
+/**
+ * A hand's pressure along a stroke: light where it lands and lifts, firm the rest of the way ({@code ramp} from either
+ * end, see {@link handRamp}), and a little uneven, by the seed, in waves of some tens of pixels.
+ */
+export function handPressure(
+  seed: number,
+  ramp: number,
+): (distance: number, length: number) => number {
+  return (distance, length) => {
+    const uneven = 0.1 * perlin(distance, 0.37, 40, seed);
+    return Math.max(0.15, Math.min(1, 0.35 + 0.55 * fromEnds(distance, length, ramp) + uneven));
   };
 }
 
-/** A hand's speed along a stroke: slow where it lands and lifts, fastest midway. */
-export function handSpeed(t: number): number {
-  return Math.sin(Math.PI * Math.max(0, Math.min(1, t)));
+/** A hand's speed along a stroke: slow where it lands and lifts, steady and fairly fast in between. */
+export function handSpeed(ramp: number): (distance: number, length: number) => number {
+  return (distance, length) => 0.2 + 0.5 * fromEnds(distance, length, ramp);
 }
 
 /** How far apart the dabs of graphite are along a stroke, in pixels of the sheet. */
@@ -110,9 +123,9 @@ const STROKE_DARKNESS = 0.85;
 /** How soft the line is between the paper the graphite catches on and the paper it misses, in tooth height. */
 const CATCH_SOFTNESS = 0.2;
 /** How much of a stroke skips, at most, where the hand is fastest and lightest. */
-const SKIP = 0.55;
+const SKIP = 0.25;
 /** How long the runs of skipped dabs are, about, in pixels of the sheet. */
-const SKIP_WAVE = 5;
+const SKIP_WAVE = 3;
 
 /**
  * Smooth noise along a stroke, 0 to 1 by the distance along it: where the noise is low, a fast stroke skips, so the
@@ -152,8 +165,9 @@ export class PencilSheet {
    * as the pressure makes them; where the hand is fast and light, runs of them skip.
    */
   stroke(line: readonly number[], stroke: PencilStroke): void {
-    const pressure = stroke.pressure ?? handPressure(stroke.seed);
-    const speed = stroke.speed ?? handSpeed;
+    const ramp = handRamp(stroke.width);
+    const pressure = stroke.pressure ?? handPressure(stroke.seed, ramp);
+    const speed = stroke.speed ?? handSpeed(ramp);
     const lengths: number[] = [];
     let total = 0;
     for (let k = 2; k < line.length; k += 2) {
@@ -179,9 +193,17 @@ export class PencilSheet {
       const f = lengths[segment] ? Math.min(1, (distance - start) / lengths[segment]) : 0;
       const x = line[2 * segment] + (line[2 * segment + 2] - line[2 * segment]) * f;
       const y = line[2 * segment + 1] + (line[2 * segment + 3] - line[2 * segment + 1]) * f;
-      const t = distance / total;
-      const p = Math.max(0, Math.min(1, pressure(t)));
-      const v = Math.max(0, Math.min(1, speed(t)));
+      // Off the sheet: nothing to mark (a stroke may run on past the picture's edge).
+      if (
+        x < -stroke.width ||
+        y < -stroke.width ||
+        x > this.width + stroke.width ||
+        y > this.height + stroke.width
+      ) {
+        continue;
+      }
+      const p = Math.max(0, Math.min(1, pressure(distance, total)));
+      const v = Math.max(0, Math.min(1, speed(distance, total)));
       if (skip(distance) < SKIP * v * (1 - 0.5 * p)) {
         continue;
       }

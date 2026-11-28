@@ -2,6 +2,7 @@ import type { Op } from 'roughjs/bin/core';
 import { describe, expect, it } from 'vitest';
 import {
   handPressure,
+  handRamp,
   handSpeed,
   PencilSheet,
   PencilStroke,
@@ -54,22 +55,37 @@ describe("the paper's tooth", () => {
 });
 
 describe('a hand', () => {
-  it('presses lighter where the stroke lands and lifts than in the middle, unevenly by the seed', () => {
-    const press = handPressure(42);
-    expect(press(0.5)).toBeGreaterThan(press(0) + 0.3);
-    expect(press(0.5)).toBeGreaterThan(press(1) + 0.3);
-    for (let t = 0; t <= 1; t += 0.05) {
-      expect(press(t)).toBeGreaterThanOrEqual(0.15);
-      expect(press(t)).toBeLessThanOrEqual(1);
+  const ramp = handRamp(2);
+  const length = 400;
+
+  it('presses lighter where the stroke lands and lifts, firm the rest of the way, a little unevenly by the seed', () => {
+    const press = handPressure(42, ramp);
+    expect(ramp).toBe(12);
+    expect(press(0, length)).toBeLessThan(0.5);
+    expect(press(length, length)).toBeLessThan(0.5);
+    // Firm from a ramp in, all the way to a ramp from the end, not only in the middle.
+    for (const d of [ramp, 50, 200, 350, length - ramp]) {
+      expect(press(d, length)).toBeGreaterThan(0.75);
     }
-    expect(handPressure(42)(0.3)).toBe(press(0.3));
-    expect(handPressure(43)(0.3)).not.toBe(press(0.3));
+    for (let d = 0; d <= length; d += 5) {
+      expect(press(d, length)).toBeGreaterThanOrEqual(0.15);
+      expect(press(d, length)).toBeLessThanOrEqual(1);
+    }
+    expect(handPressure(42, ramp)(100, length)).toBe(press(100, length));
+    expect(handPressure(43, ramp)(100, length)).not.toBe(press(100, length));
   });
 
-  it('is slow where it lands and lifts, fastest midway', () => {
-    expect(handSpeed(0)).toBe(0);
-    expect(handSpeed(0.5)).toBe(1);
-    expect(handSpeed(1)).toBeCloseTo(0);
+  it('is slow where it lands and lifts, steady in between', () => {
+    const speed = handSpeed(ramp);
+    expect(speed(0, length)).toBeCloseTo(0.2);
+    expect(speed(length, length)).toBeCloseTo(0.2);
+    expect(speed(50, length)).toBeCloseTo(0.7);
+    expect(speed(300, length)).toBeCloseTo(0.7);
+  });
+
+  it('takes a few widths of the line to settle, at least 4 pixels', () => {
+    expect(handRamp(0.5)).toBe(4);
+    expect(handRamp(3)).toBe(18);
   });
 });
 

@@ -1,5 +1,6 @@
 import rough from 'roughjs';
 import type { Op } from 'roughjs/bin/core';
+import { between, random } from '../../objects/noise';
 import { GRID_SIZE } from './board-context';
 
 /** A rectangle in map pixels. */
@@ -11,47 +12,54 @@ export interface MapRect {
 }
 
 /**
- * How Rough.js sketches the grid (see https://shihn.ca/posts/2020/roughjs-algorithms/): each edge of a square is a
- * line whose ends stray up to {@code maxRandomnessOffset} map pixels (a square is 70) times {@code roughness}, bowed a
- * little in the middle, and drawn twice, as a quick stroke back and forth.
+ * How Rough.js sketches a stroke (see https://shihn.ca/posts/2020/roughjs-algorithms/): its ends stray up to
+ * {@code maxRandomnessOffset} map pixels (a square is 70) times {@code roughness}, and it bows a little; on a long
+ * stroke Rough.js tones both down. One stroke, not Rough.js's quick back and forth: a grid line is drawn once.
  */
-export const SKETCH = { roughness: 1, bowing: 1, maxRandomnessOffset: 2 } as const;
+export const SKETCH = {
+  roughness: 1,
+  bowing: 1,
+  maxRandomnessOffset: 2,
+  disableMultiStroke: true,
+} as const;
 
-/** Rough.js's random numbers; seeded per edge, so this one generator always draws the same edge alike. */
+/** How many squares one stroke of a grid line spans, at least and at most, before the hand lifts the pencil. */
+export const STROKE_SQUARES = [3, 8] as const;
+/** How far a stroke starts back over the one before it, at most, in squares, so a line has no gap where it restarts. */
+export const MAX_OVERLAP = 0.25;
+
+/** Rough.js's random numbers; seeded per stroke, so this one generator always draws the same stroke alike. */
 const generator = rough.generator();
 
 /**
- * The edges of the board's squares that lie in {@code area} (or touch it), each as [x1, y1, x2, y2] in map pixels: the
- * vertical ones, left to right and top to bottom, then the horizontal ones. Whole edges, one square long, so an edge
- * is the same whatever part of it is in sight; none outside the board.
+ * The grid lines of the board that cross {@code area} (or lie a square from it), each from one edge of the board to
+ * the other as [x1, y1, x2, y2] in map pixels: the vertical ones left to right, then the horizontal ones top to bottom.
+ * Whole lines, so a line is drawn alike whatever part of it is in sight.
  */
-export function gridEdges(board: MapRect, area: MapRect): number[][] {
+export function gridLines(board: MapRect, area: MapRect): number[][] {
   const columns = Math.round(board.width / GRID_SIZE);
   const rows = Math.round(board.height / GRID_SIZE);
-  const clamp = (n: number, max: number) => Math.max(0, Math.min(max, n));
-  const firstColumn = clamp(Math.floor((area.x - board.x) / GRID_SIZE), columns);
-  const lastColumn = clamp(Math.ceil((area.x + area.width - board.x) / GRID_SIZE), columns);
-  const firstRow = clamp(Math.floor((area.y - board.y) / GRID_SIZE), rows);
-  const lastRow = clamp(Math.ceil((area.y + area.height - board.y) / GRID_SIZE), rows);
-  const x = (i: number) => board.x + i * GRID_SIZE;
-  const y = (j: number) => board.y + j * GRID_SIZE;
-  const edges: number[][] = [];
-  for (let i = firstColumn; i <= lastColumn; i++) {
-    for (let j = firstRow; j < lastRow; j++) {
-      edges.push([x(i), y(j), x(i), y(j + 1)]);
+  const right = board.x + board.width;
+  const bottom = board.y + board.height;
+  const lines: number[][] = [];
+  for (let i = 0; i <= columns; i++) {
+    const x = board.x + i * GRID_SIZE;
+    if (x >= area.x - GRID_SIZE && x <= area.x + area.width + GRID_SIZE) {
+      lines.push([x, board.y, x, bottom]);
     }
   }
-  for (let j = firstRow; j <= lastRow; j++) {
-    for (let i = firstColumn; i < lastColumn; i++) {
-      edges.push([x(i), y(j), x(i + 1), y(j)]);
+  for (let j = 0; j <= rows; j++) {
+    const y = board.y + j * GRID_SIZE;
+    if (y >= area.y - GRID_SIZE && y <= area.y + area.height + GRID_SIZE) {
+      lines.push([board.x, y, right, y]);
     }
   }
-  return edges;
+  return lines;
 }
 
 /**
- * The seed Rough.js draws an edge with, from where the edge is: the same edge looks the same in every picture, and
- * the edges next to it differently. A whole number from 1 (0 would mean a new random one each time).
+ * The seed a line or stroke is drawn with, from where it is: the same one looks the same in every picture, and the
+ * ones next to it differently. A whole number from 1 (0 would mean a new random one each time).
  */
 export function edgeSeed(edge: readonly number[]): number {
   let hash = 0x811c9dc5;
@@ -63,13 +71,53 @@ export function edgeSeed(edge: readonly number[]): number {
 }
 
 /**
- * The hand-drawn strokes of the grid's edges in {@code area}, as Rough.js's path steps (move, line, cubic Bézier) in
- * map pixels, ready to replay on a canvas or a Pixi graphic.
+ * Where a hand lifts the pencil drawing {@code line} (x1, y1, x2, y2): strokes of {@link STROKE_SQUARES} squares,
+ * each starting a little back over the one before ({@link MAX_OVERLAP}), as [x1, y1, x2, y2]. The first starts where
+ * the line does and the last ends where it does; none is shorter than a square and a half, but on a shorter line.
+ */
+export function strokesAlong(line: readonly number[], seed: number): number[][] {
+  const [x1, y1, x2, y2] = line;
+  const length = Math.hypot(x2 - x1, y2 - y1);
+  const at = (d: number) => [x1 + ((x2 - x1) * d) / length, y1 + ((y2 - y1) * d) / length];
+  const rand = random(seed);
+  const strokes: number[][] = [];
+  let start = 0;
+  let end = 0;
+  while (end < length) {
+    end = Math.min(length, end + between(rand, STROKE_SQUARES[0], STROKE_SQUARES[1]) * GRID_SIZE);
+    if (length - end < 1.5 * GRID_SIZE) {
+      end = length;
+    }
+    strokes.push([...at(start), ...at(end)]);
+    start = Math.max(0, end - between(rand, 0.05, MAX_OVERLAP) * GRID_SIZE);
+  }
+  return strokes;
+}
+
+/** Whether the stroke [x1, y1, x2, y2] (along an axis) comes within a square of {@code area}. */
+function near(stroke: readonly number[], area: MapRect): boolean {
+  const [x1, y1, x2, y2] = stroke;
+  return (
+    Math.max(x1, x2) >= area.x - GRID_SIZE &&
+    Math.min(x1, x2) <= area.x + area.width + GRID_SIZE &&
+    Math.max(y1, y2) >= area.y - GRID_SIZE &&
+    Math.min(y1, y2) <= area.y + area.height + GRID_SIZE
+  );
+}
+
+/**
+ * The hand-drawn strokes of the grid lines in {@code area}, as Rough.js's path steps (move, cubic Bézier) in map
+ * pixels: each line in a few long strokes ({@link strokesAlong}), as a hand draws a grid, so the lines run on through
+ * the crossings. Only the strokes in or near the area.
  */
 export function sketchedGrid(board: MapRect, area: MapRect): Op[] {
-  return gridEdges(board, area).flatMap((edge) => {
-    const [x1, y1, x2, y2] = edge;
-    const drawable = generator.line(x1, y1, x2, y2, { ...SKETCH, seed: edgeSeed(edge) });
-    return drawable.sets.flatMap((set) => set.ops);
-  });
+  return gridLines(board, area).flatMap((line) =>
+    strokesAlong(line, edgeSeed(line))
+      .filter((stroke) => near(stroke, area))
+      .flatMap((stroke) => {
+        const [x1, y1, x2, y2] = stroke;
+        const drawable = generator.line(x1, y1, x2, y2, { ...SKETCH, seed: edgeSeed(stroke) });
+        return drawable.sets.flatMap((set) => set.ops);
+      }),
+  );
 }

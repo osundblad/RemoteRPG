@@ -883,10 +883,11 @@ the players' dice without the players seeing the rolls.
 Press `I` (changeable on the **Keyboard shortcuts** tab of the settings page) for a picture of the part of the map in
 sight between the panels, as you see it: the map's picture, floors, objects, drawings, walls, PCs/NPCs, notes, fog and
 light. What is only there to work the board is left out: selections, previews, handles, the tools' marks, pings and the
-mouse pointer. When the grid is on, it is drawn by hand in pencil instead: each edge of a square a slightly crooked,
-slightly bowed line drawn twice (as Rough.js draws), in the grid's color and opacity, with pencil marks that are
-lighter where a stroke starts and ends, catch on the paper's grain, and skip a little where the hand moves fast. The
-same view gives the same picture. Pan and zoom first to frame it; switch to the player view first for a picture as
+mouse pointer. When the grid is on, it is drawn by hand in pencil instead, in the grid's color and opacity: each grid
+line in a few long strokes of three to eight squares, as a hand draws a grid, each slightly bowed with its ends a touch
+off (as Rough.js draws) and starting a little back over the one before, so the lines run on through the crossings. The
+pencil marks are fine, lighter for a short way where a stroke lands and lifts, catch on the paper's grain, and now and
+then skip a little where the hand moves fast. The same view gives the same picture. Pan and zoom first to frame it; switch to the player view first for a picture as
 the players see the map.
 
 The picture opens in a window over the board, which you can drag by its title. **Download** saves it as a PNG file

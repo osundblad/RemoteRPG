@@ -6,7 +6,7 @@ import { PencilSheet, polylines } from './pencil';
 import { edgeSeed, MapRect, sketchedGrid } from './sketched-grid';
 
 /** The width of the pencil grid's lines where the pencil presses hardest, in screen pixels. */
-const PENCIL_GRID_WIDTH = 2;
+const PENCIL_GRID_WIDTH = 1.2;
 
 /**
  * The bottom of the board: its background color, the map picture and the floors on it (cut off at the edge of the board,
