@@ -138,23 +138,61 @@ describe('WallLayer', () => {
       );
     });
 
-    it('keeps a door apart from the walls, and cuts the walls flat where it ends, whatever their ends', () => {
-      // A door from (0, 100) to (140, 100), and a thick wall down from its right end.
+    it('keeps a door apart from the walls, and cuts the wall it is in flat where it ends, whatever its ends', () => {
+      // A door from (0, 100) to (140, 100), and a thick wall on from its right end, in line with it.
       const door = wall({ id: 'd', x1: 0, y1: 100, x2: 140, y2: 100, kind: 'DOOR' });
-      const down = (cap: 'BUTT' | 'ROUND' | 'SQUARE') =>
-        wall({ id: 'w', x1: 140, y1: 100, x2: 140, y2: 300, cap, thickness: 'THICK' });
+      const onwards = (cap: 'BUTT' | 'ROUND' | 'SQUARE') =>
+        wall({ id: 'w', x1: 140, y1: 100, x2: 280, y2: 100, cap, thickness: 'THICK' });
       for (const cap of ['BUTT', 'ROUND', 'SQUARE'] as const) {
-        const layered = drawn([door, down(cap)]);
+        const layered = drawn([door, onwards(cap)]);
         // The door trimmed 6 at each end, whatever the wall.
         const xs = filled(layered)[0].filter((_, k) => k % 2 === 0);
         expect([Math.min(...xs), Math.max(...xs)]).toEqual([6, 134]);
         // The wall cut flat at the door, at (140, 100): it starts there, with no end reaching past it.
         const [stroke] = strokes(layered);
         expect(stroke.cap).toBe('butt');
-        const ys = stroke.points.filter((_, k) => k % 2 === 1);
-        expect(Math.min(...ys)).toBe(100);
+        expect(Math.min(...stroke.points.filter((_, k) => k % 2 === 0))).toBe(140);
       }
     });
+
+    it("keeps a wall's own end where it meets a door's end at a corner", () => {
+      // The door along y = 100 up to (140, 100), and a thick square-ended wall down from there: a corner.
+      const door = wall({ id: 'd', x1: 0, y1: 100, x2: 140, y2: 100, kind: 'DOOR' });
+      const down = wall({
+        id: 'w',
+        x1: 140,
+        y1: 100,
+        x2: 140,
+        y2: 300,
+        cap: 'SQUARE',
+        thickness: 'THICK',
+      });
+      // The wall, 30 wide (the door's outline is 2).
+      expect(strokes(drawn([door, down])).filter((s) => s.width === 30)).toEqual([
+        expect.objectContaining({ points: [140, 100, 140, 300], cap: 'square' }),
+      ]);
+    });
+  });
+
+  it('draws a window the whole length of its opening, touching the walls cut flat on either side', () => {
+    const { walls } = layer();
+    walls.sync(
+      renderState({
+        walls: [
+          wall({ id: 'w1', x1: 0, y1: 100, x2: 70, y2: 100, thickness: 'THICK' }),
+          wall({ id: 'win', x1: 70, y1: 100, x2: 140, y2: 100, kind: 'WINDOW', doorOpen: true }),
+          wall({ id: 'w2', x1: 140, y1: 100, x2: 210, y2: 100, thickness: 'THICK' }),
+        ],
+        doorThickness: 12,
+      }),
+    );
+    const polygons = walls.layer.context.instructions
+      .filter((i) => i.action === 'fill')
+      .flatMap((i) => (i.data as { path: GraphicsPath }).path.instructions)
+      .filter((p) => p.action === 'poly')
+      .map((p) => (p.data as unknown[])[0] as number[]);
+    const xs = polygons[0].filter((_, k) => k % 2 === 0);
+    expect([Math.min(...xs), Math.max(...xs)]).toEqual([70, 140]);
   });
 
   it('draws a hidden secret door as thick as the wall it hides in', () => {
