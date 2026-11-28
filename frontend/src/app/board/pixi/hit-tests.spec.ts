@@ -51,6 +51,15 @@ describe('hit tests', () => {
       expect(taken[0].segment).toMatchObject({ x1: 100, y1: 0, x2: 200, y2: 0 });
     });
 
+    it('takes a thick wall anywhere on it, its half-width added to the reach', () => {
+      // 20 from the long wall's line: out of reach of a thin line, on a wall 50 thick.
+      expect(wallsToErase(walls, { x: 160, y: 20 }, 8, false, new Set())).toEqual([]);
+      const taken = wallsToErase(walls, { x: 160, y: 20 }, 8, false, new Set(), (w) =>
+        w.id === 'long' ? 25 : 0,
+      );
+      expect(taken.map(({ wall }) => wall.id)).toEqual(['long']);
+    });
+
     it('passes over the walls asked to be removed already', () => {
       const taken = wallsToErase(walls, { x: 160, y: 2 }, 8, false, new Set(['long']));
       expect(taken.map(({ wall }) => wall.id)).toEqual(['door']);

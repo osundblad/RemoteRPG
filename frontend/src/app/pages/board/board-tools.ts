@@ -3,6 +3,7 @@ import { toolDisplay } from '../../board/tool-buttons';
 import { Tool } from '../../board/pixi-board';
 import { EraserTool, isEraser, otherEraser } from '../../board/pixi/tools';
 import { BoardStore } from '../../core/board.store';
+import type { WallThickness } from '../../core/models';
 import { DrawingCommands } from '../../core/commands/drawing-commands';
 import { SettingsService } from '../../core/settings.service';
 import { BoardUndo } from './board-undo';
@@ -89,6 +90,8 @@ export class BoardTools {
   readonly penWidth = signal(4);
   /** GM only: the color new walls, doors and secret doors are drawn in. */
   readonly wallColor = signal(this.settings.wallPaletteColors()[0]);
+  /** GM only: how thick new walls are drawn; thin, as walls were before they had a thickness, until another is picked. */
+  readonly wallThickness = signal<WallThickness>('THIN');
   /** The eraser the board has in effect, which Shift swaps for the other one of its pair; null without one. */
   readonly eraserInEffect = signal<EraserTool | null>(null);
   /** The tool in hand (an eraser: the one in effect) and its color, for the top bar. */

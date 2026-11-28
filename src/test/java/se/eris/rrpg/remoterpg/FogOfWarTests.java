@@ -6,6 +6,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.WallKind;
+import se.eris.rrpg.remoterpg.domain.WallThickness;
+import se.eris.rrpg.remoterpg.dto.AddWallCommand;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.Dtos;
@@ -388,6 +390,19 @@ class FogOfWarTests {
 
         refused(() -> wallCommands.addWall(gm, sessionId, mapId,
                 Dtos.addWall(0, 0, 70, 0, WallKind.WALL, "brown")), HttpStatus.BAD_REQUEST, "Wall color");
+    }
+
+    @Test
+    void aSecretDoorShownAsAWallKeepsItsThickness_soItLooksLikeTheWallAroundIt() {
+        settings(true, true);
+        wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(280, 0, 280, 150, WallKind.WALL, null, null,
+                null, WallThickness.THICK));
+        UUID secret = wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(280, 150, 280, 270,
+                WallKind.SECRET_DOOR, null, null, null, WallThickness.THICK)).getFirst().wall().id();
+
+        assertThat(mapOf(player).walls()).extracting(WallDto::thickness).containsOnly(WallThickness.THICK);
+        assertThat(mapOf(player).walls()).filteredOn(w -> w.id().equals(secret))
+                .extracting(WallDto::kind).containsExactly(WallKind.WALL);
     }
 
     @Test

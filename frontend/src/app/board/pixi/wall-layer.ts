@@ -8,6 +8,7 @@ import {
   SECRET_COLOR,
   secretDoorMark,
   windowMark,
+  wallWidth,
   windowThickness,
 } from './wall-shapes';
 
@@ -27,8 +28,13 @@ export class WallLayer {
    * the same walls: comparing it is enough, where serialising every wall on each render (as often as every 40 ms
    * while someone drags) was not cheap on a map of many walls.
    */
-  private wallsDrawn: { walls: RenderState['walls']; doorThickness: number; isGm: boolean } | null =
-    null;
+  private wallsDrawn: {
+    walls: RenderState['walls'];
+    doorThickness: number;
+    mediumWallThickness: number;
+    thickWallThickness: number;
+    isGm: boolean;
+  } | null = null;
 
   constructor(private readonly viewer: Viewer) {
     // Under the interactive stage every visible shape catches the pointer; this only draws.
@@ -36,7 +42,8 @@ export class WallLayer {
   }
 
   /**
-   * Walls, doors and secret doors in the color the GM drew them in: a wall as a solid line, a door as a rectangle
+   * Walls, doors and secret doors in the color the GM drew them in: a wall as a solid line as thick as it is (thin,
+   * medium or thick, centred on its line; see {@link wallWidth}), a door as a rectangle
    * (filled when closed, a faint fill with a solid outline when open) and a secret door as a dashed line while
    * hidden; once revealed, as a door marked with a purple dashed outline and a centre diamond. A window is a thin
    * rectangle: pale glass with a pane line when open, filled with shutter slats when closed. Walls drawn before
@@ -50,17 +57,26 @@ export class WallLayer {
    */
   sync(state: RenderState): boolean {
     const isGm = this.viewer.isGm;
-    // The door thickness and the viewer's role change how the walls look, so they redraw them too.
+    // The door and wall thicknesses and the viewer's role change how the walls look, so they redraw them too.
     const drawn = this.wallsDrawn;
     if (
       drawn &&
       drawn.walls === state.walls &&
       drawn.doorThickness === state.doorThickness &&
+      drawn.mediumWallThickness === state.mediumWallThickness &&
+      drawn.thickWallThickness === state.thickWallThickness &&
       drawn.isGm === isGm
     ) {
       return false;
     }
-    this.wallsDrawn = { walls: state.walls, doorThickness: state.doorThickness, isGm };
+    this.wallsDrawn = {
+      walls: state.walls,
+      doorThickness: state.doorThickness,
+      mediumWallThickness: state.mediumWallThickness,
+      thickWallThickness: state.thickWallThickness,
+      isGm,
+    };
+    const widths = { medium: state.mediumWallThickness, thick: state.thickWallThickness };
     const g = this.layer.clear();
     for (const wall of state.walls) {
       const secret = wall.kind === 'SECRET_DOOR';
@@ -68,7 +84,7 @@ export class WallLayer {
         g.moveTo(wall.x1, wall.y1)
           .lineTo(wall.x2, wall.y2)
           .stroke({
-            width: 5,
+            width: wallWidth(wall.thickness, widths),
             color: wall.color ?? (isGm ? WALL_COLOR : PLAYER_WALL_COLOR),
             alpha: wall.color || !isGm ? 1 : 0.9,
             cap: 'round',
@@ -76,7 +92,12 @@ export class WallLayer {
       } else if (secret && !wall.revealed) {
         // A hidden secret door blocks like a wall and is shown to the GM as a dashed line.
         dashedLine(g, wall.x1, wall.y1, wall.x2, wall.y2);
-        g.stroke({ width: 5, color: wall.color ?? SECRET_COLOR, alpha: 0.95 });
+        // As thick as the wall it hides in.
+        g.stroke({
+          width: wallWidth(wall.thickness, widths),
+          color: wall.color ?? SECRET_COLOR,
+          alpha: 0.95,
+        });
       } else if (wall.kind === 'WINDOW') {
         const color = wall.color ? colorNumber(wall.color) : WINDOW_COLOR;
         const thickness = windowThickness(state.doorThickness);

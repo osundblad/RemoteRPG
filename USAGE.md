@@ -757,7 +757,7 @@ have not seen).
 | End the turn (fight)                    | **N**, or **A** on your own turn: ends the turn of the PC/NPC whose turn it is, when it is yours (the GM: any). **Shift+N** (GM) goes back one turn. **H** holds the turn. The keys can be changed on the **Keyboard shortcuts** tab of the settings page. |
 | Remove a token                          | Click the trash button on its row in the **Tokens** list, or select it and press **Ctrl+Delete** (**Cmd+Delete** on a Mac); **Undo** brings it back.                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | Delete a note                           | GM: click the trashcan on its row in the **Notes** list, or in its window. It goes at once, unasked, as tokens and objects do; the **Undo** notice, or Ctrl+Z, brings it back with its title, both texts and its place.                                                                                                                                                                                                                                                                                                                   |
-| Wall / Door / Secret door / Window (GM) | Open **Walls** in the left menu, pick a tool and a color, and drag. Ends snap to half squares (hold Alt to place freely). **Circle wall**: click the centre, then a point on the edge; hold **Shift** for an ellipse, whose second point is a corner of the box it fits in. **Rectangle room**: drag from one corner to the other for its four walls. A door, secret door or window placed along a wall takes its place: the stretch of wall under it goes, and the rest stays on either side; Ctrl+Z takes the door away and puts the wall back whole. The five preset colors (black, stone grey, farmhouse ochre, earth brown and iron) can be changed under **Wall palette** on the **Draw** tab of the settings page; the drawing colors are under **Draw palette**. |
+| Wall / Door / Secret door / Window (GM) | Open **Walls** in the left menu, pick a tool, a color and (for walls) a thickness, and drag. Ends snap to half squares (hold Alt to place freely). **Circle wall**: click the centre, then a point on the edge; hold **Shift** for an ellipse, whose second point is a corner of the box it fits in. **Rectangle room**: drag from one corner to the other for its four walls. A door, secret door or window placed along a wall takes its place: the stretch of wall under it goes, and the rest stays on either side; Ctrl+Z takes the door away and puts the wall back whole. The five preset colors (black, stone grey, farmhouse ochre, earth brown and iron) can be changed under **Wall palette** on the **Draw** tab of the settings page; the drawing colors are under **Draw palette**. |
 | Open/close door or window               | GM: click the door or window with the **Move** tool. **Erase walls** removes doors and windows too.                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | Reveal a secret door                    | GM: click the dashed secret door with the **Move** tool.                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 
@@ -777,18 +777,26 @@ map tab) to hide the board from the players:
 Walls, doors, secret doors and windows all block the view (doors and windows only while closed). Each is drawn in the
 color the GM picked for it:
 
-- **Wall** (a solid line): players see it as a sharp line once a PC has looked at it, and only the part
+- **Wall** (a solid line, thin, medium or thick): players see it as a sharp line once a PC has looked at it, and only the part
   that has been in view (in steps of half a square), so a long wall does not give away how far it runs. A wall that
   only touches the seen area, like the side of a passage behind a closed secret door, stays unknown.
 - **Door** (a filled rectangle; only outlined when open): players see it once the center of the door has been seen, but
   it blocks their view until the GM opens it by clicking it.
 - **Secret door** (dashed for the GM): blocks the view like a wall, and players see it as just that, a plain wall in the
-  secret door's color, so draw it in the color of the surrounding wall. Clicking it as GM *reveals* it: from then on it
+  secret door's color and thickness, so draw it in the color and thickness of the surrounding wall. Clicking it as GM *reveals* it: from then on it
   works as an ordinary door (players see it once the center has been seen, and you open and close it by clicking),
   marked with a purple dashed outline.
 - **Window** (a thin rectangle, half as thick as a door): open, it is pale glass with a pane line down the middle and
   the PCs see through it; closed (shutters or curtains), it is filled with slats across and blocks the view. Players see
   it once its center has been seen, like a door, and the GM opens and closes it by clicking it.
+
+**Wall thickness**: under the wall colors in **Walls**, three buttons set how thick new walls (and secret doors) are
+drawn: **thin** (5 pixels, for dungeons with solid rock behind the walls), **medium** and **thick**. Picking one picks
+the wall tool too, as a color does. A wall is drawn centred on its line, whatever its thickness, and only the line
+counts for what the PCs see: a thick wall looks heavier, it does not block more. Medium walls are 18 pixels and thick
+ones 30 until the GM sets them under **Medium wall thickness** and **Thick wall thickness** on the **Draw** tab of the
+settings page (6 to 80 pixels each), for the whole campaign; walls already drawn follow. Walls drawn before walls had a
+thickness, and walls from map files and dd2vtt imports, are thin, as walls always were. The campaign archive keeps both.
 
 Walls drawn before wall colors existed keep the old look: red for the GM and brown for players, doors orange (green when
 open), hidden secret doors dashed purple.

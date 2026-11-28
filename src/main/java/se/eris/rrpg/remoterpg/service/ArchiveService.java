@@ -235,7 +235,9 @@ public class ArchiveService {
                 sheetLayouts.get(sessionId).full(),
                 sheetLayouts.get(sessionId).panel(),
                 rules.fields().isEmpty() ? null : rules.fields(),
-                rules.initiative());
+                rules.initiative(),
+                rules.mediumWallThickness(),
+                rules.thickWallThickness());
 
         ZipOutputStream zip = new ZipOutputStream(out);
         zip.putNextEntry(new ZipEntry(CAMPAIGN_FILE));
@@ -285,6 +287,13 @@ public class ArchiveService {
         GameSession session = new GameSession(BoardValidation.name(archive.name(), MAX_SESSION_NAME, "Campaign name"),
                 sessionService.newJoinCode());
         BoardValidation.requireDoorThickness(archive.doorThickness());
+        // Archives made before walls had a thickness have none: the defaults.
+        if (archive.mediumWallThickness() != null) {
+            BoardValidation.requireWallThickness(archive.mediumWallThickness());
+        }
+        if (archive.thickWallThickness() != null) {
+            BoardValidation.requireWallThickness(archive.thickWallThickness());
+        }
 
         HitPointsEntry hitPoints = archive.hitPoints();
         boolean hitPointsEnabled = hitPoints != null && hitPoints.enabled();
@@ -295,7 +304,8 @@ public class ArchiveService {
                 hitPoints == null ? null : hitPoints.locationsReduceTotal(),
                 hitPointsEnabled && Boolean.TRUE.equals(hitPoints.armorEnabled()),
                 archive.trackExperience(), archive.statModifierStyle(), derivedValues(archive), null,
-                hitPoints == null ? null : hitPoints.hitRollsInLog(), fields(archive), null, initiative(archive)));
+                hitPoints == null ? null : hitPoints.hitRollsInLog(), fields(archive), null, initiative(archive),
+                archive.mediumWallThickness(), archive.thickWallThickness()));
         List<HitLocationTableDto> tableList = hitLocationTables(hitPoints);
         session.setOwnerUserId(userId);
         sessions.save(session);

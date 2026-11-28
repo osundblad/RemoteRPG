@@ -215,6 +215,9 @@ export interface RenderState {
   playersMoveAnyPc: boolean;
   /** GM option: how thick (board pixels) doors are drawn as rectangles. */
   doorThickness: number;
+  /** How thick medium and thick walls are drawn, in world pixels, as the campaign sets them. */
+  mediumWallThickness: number;
+  thickWallThickness: number;
   /** GM option: where tokens may be put down. */
   tokenSnap: TokenSnap;
   /** Whether the map tracks turns, so tokens that have acted are dimmed and ticked. */

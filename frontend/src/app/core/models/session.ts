@@ -83,6 +83,10 @@ export interface SessionSettings {
   playersDraw: boolean;
   /** How thick (in world pixels) doors are drawn as rectangles. */
   doorThickness: number;
+  /** How thick (in world pixels) medium walls are drawn; missing from an older server: 18. */
+  mediumWallThickness?: number;
+  /** How thick (in world pixels) thick walls are drawn; missing from an older server: 30. */
+  thickWallThickness?: number;
   /** Where tokens may be put down; the server puts them there whatever a client sends. */
   tokenSnap: TokenSnap;
   /** How the fights decide who acts when; null or missing while the campaign does not use initiative. */

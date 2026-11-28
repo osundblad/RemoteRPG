@@ -123,6 +123,17 @@ describe('SegmentTool', () => {
     expect(commit).toHaveBeenCalledWith({ x: 300, y: 300 }, { x: 500, y: 300 });
   });
 
+  it('shows the walls being drawn as thick as chosen', () => {
+    const width = (wallThickness: 'THIN' | 'THICK') => {
+      const { segments, preview } = tool({ tool: 'room-wall', wallThickness });
+      segments.startRoom(click(0, 0));
+      segments.followRoom(click(140, 70));
+      return preview.bounds.height;
+    };
+    // The room's sides 70 apart, plus half the wall's width beyond each (and the snap ring on the corner).
+    expect(width('THICK') - width('THIN')).toBeCloseTo(30 - 5, 0);
+  });
+
   it('drags a room from corner to corner: its four sides, on the grid; none when too narrow', () => {
     const { segments, preview } = tool({ tool: 'room-wall' });
 

@@ -19,6 +19,7 @@ import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.domain.TokenState;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.Wall;
+import se.eris.rrpg.remoterpg.domain.WallThickness;
 import se.eris.rrpg.remoterpg.dto.AreaDto;
 import se.eris.rrpg.remoterpg.dto.CampaignArchive.FloorEntry;
 import se.eris.rrpg.remoterpg.dto.CampaignArchive.FogEntry;
@@ -158,7 +159,8 @@ class MapArchive {
                         .toList(),
                 walls.findByMapIdOrderByCreatedAt(mapId).stream()
                         .map(w -> new WallEntry(w.getId(), w.getX1(), w.getY1(), w.getX2(), w.getY2(), w.getKind(),
-                                w.isDoorOpen(), w.isRevealed(), w.getColor(), w.getCreatedAt(), w.getObjectId()))
+                                w.isDoorOpen(), w.isRevealed(), w.getColor(), w.getCreatedAt(), w.getObjectId(),
+                                w.getThickness()))
                         .toList(),
                 strokes.findByMapIdOrderByCreatedAt(mapId).stream()
                         .map(s -> new StrokeEntry(s.getColor(), s.getWidth(), StrokeDto.from(s).pointList(),
@@ -560,7 +562,7 @@ class MapArchive {
             wall.setDoorOpen(entry.doorOpen());
             wall.setRevealed(entry.revealed());
             wall.setColor(color);
-
+            wall.setThickness(entry.thickness() == null ? WallThickness.THIN : entry.thickness());
             wall.setCreatedAt(createdAt(entry.createdAt()));
             wall.setObjectId(entry.objectId() == null ? null : objectIds.get(entry.objectId()));
             UUID id = walls.save(wall).getId();

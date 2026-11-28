@@ -140,6 +140,10 @@ class ArchiveImportLimitsTests {
                         "This archive was made by a newer version of RemoteRPG"),
                 arguments("no format", (Consumer<ObjectNode>) c -> c.put("formatVersion", 0),
                         "This archive was made by a newer version of RemoteRPG"),
+                arguments("a medium wall thickness over 80", (Consumer<ObjectNode>) c -> c.put("mediumWallThickness", 81),
+                        "A wall thickness must be between 6 and 80 pixels"),
+                arguments("a thick wall thickness under 6", (Consumer<ObjectNode>) c -> c.put("thickWallThickness", 2),
+                        "A wall thickness must be between 6 and 80 pixels"),
                 arguments("no maps", (Consumer<ObjectNode>) c -> c.putArray("maps"),
                         "A campaign needs at least one map"),
                 arguments("21 maps", (Consumer<ObjectNode>) c -> {

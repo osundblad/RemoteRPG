@@ -5,6 +5,7 @@ import {
   contrastTone,
   dashedLine,
   doorRectangle,
+  wallWidth,
   windowThickness,
 } from './wall-shapes';
 
@@ -71,5 +72,15 @@ describe('wall shapes', () => {
 
   it('reads a #rrggbb color as a number', () => {
     expect(colorNumber('#5b8db8')).toBe(0x5b8db8);
+  });
+});
+
+describe('wallWidth', () => {
+  it("is 5 for a thin wall (or one without a thickness), and the campaign's widths for medium and thick", () => {
+    const widths = { medium: 18, thick: 30 };
+    expect(wallWidth('THIN', widths)).toBe(5);
+    expect(wallWidth(undefined, widths)).toBe(5);
+    expect(wallWidth('MEDIUM', widths)).toBe(18);
+    expect(wallWidth('THICK', { medium: 18, thick: 44 })).toBe(44);
   });
 });

@@ -1091,6 +1091,31 @@ describe('BoardToolbar', () => {
       expect(toolbar.penColor()).toBe('#000000');
     });
 
+    it('pick how thick walls are drawn under the wall colors, thin at first, taking up the wall tool', () => {
+      localStorage.setItem('rrpg.toolbarSection', 'Walls');
+      const { fixture } = create(true, true);
+      const toolbar = fixture.componentInstance;
+      const root = fixture.nativeElement as HTMLElement;
+      const button = (label: string) =>
+        [...root.querySelectorAll<HTMLButtonElement>('[aria-label="Wall thickness"] button')].find(
+          (b) => b.getAttribute('aria-label')!.startsWith(label),
+        )!;
+      expect(toolbar.wallThickness()).toBe('THIN');
+      expect(button('Thin').getAttribute('aria-pressed')).toBe('true');
+      toolbar.tool.set('pen');
+
+      button('Thick').click();
+      fixture.detectChanges();
+
+      expect(toolbar.wallThickness()).toBe('THICK');
+      expect(button('Thick').getAttribute('aria-pressed')).toBe('true');
+      expect(button('Thin').getAttribute('aria-pressed')).toBe('false');
+      expect(toolbar.tool()).toBe('wall');
+      button('Medium').click();
+      expect(toolbar.wallThickness()).toBe('MEDIUM');
+      localStorage.removeItem('rrpg.toolbarSection');
+    });
+
     it('step through the wall palette with Shift while building', () => {
       const toolbar = create(true, true).fixture.componentInstance;
       toolbar.tool.set('door');

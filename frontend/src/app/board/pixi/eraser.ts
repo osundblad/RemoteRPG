@@ -1,5 +1,6 @@
 import { Graphics, Point, StrokeStyle } from 'pixi.js';
 import { Stroke, Wall } from '../../core/models';
+import { wallWidth } from './wall-shapes';
 import {
   cutPolyline,
   mergeSpans,
@@ -452,7 +453,11 @@ export class Eraser {
 
   private wallsToErase(p: Point2, piece: boolean): { wall: Wall; segment: Segment }[] {
     const walls = this.board.state()?.walls ?? [];
-    return wallsToErase(walls, p, this.eraseRadius(), piece, this.erasingWalls);
+    const { mediumWallThickness: medium, thickWallThickness: thick } = this.board.viewer;
+    // A plain wall is taken anywhere on it, however thick it is drawn.
+    const halfWidth = (wall: Wall) =>
+      wall.kind === 'WALL' ? wallWidth(wall.thickness, { medium, thick }) / 2 : 0;
+    return wallsToErase(walls, p, this.eraseRadius(), piece, this.erasingWalls, halfWidth);
   }
 
   private strokesToErase(p: Point2): Stroke[] {

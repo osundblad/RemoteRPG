@@ -41,6 +41,9 @@ public class Wall {
     /** The color the GM drew it in ({@code #rrggbb}); null for the default look. */
     private String color;
 
+    /** How thick it is drawn, centred on its line; only the look (see {@link WallThickness}). */
+    private WallThickness thickness = WallThickness.THIN;
+
     /**
      * The object it belongs to, such as the house whose wall, door or window it is: it follows the object when that
      * is moved, turned, resized, duplicated or deleted. Null for a wall of its own.

@@ -9,6 +9,7 @@ import {
   colorNumber,
   doorRectangle,
   secretDoorMark,
+  wallWidth,
   windowMark,
   windowThickness,
 } from './wall-shapes';
@@ -126,7 +127,12 @@ export class SegmentTool {
     }
     const sides = rectangleSegments(this.roomFrom, this.roomTo, 1);
     sides.forEach((s) => this.preview.moveTo(s.x1, s.y1).lineTo(s.x2, s.y2));
-    this.preview.stroke({ width: 5, color: this.board.viewer.wallColor, alpha: 0.8, cap: 'round' });
+    this.preview.stroke({
+      width: this.wallWidth(),
+      color: this.board.viewer.wallColor,
+      alpha: 0.8,
+      cap: 'round',
+    });
     this.drawSnapRing();
   }
 
@@ -239,7 +245,7 @@ export class SegmentTool {
       const edge = { x: d.x2, y: d.y2 };
       const ring = this.board.viewer.shiftHeld ? ellipseOf(centre, edge) : circleOf(centre, edge);
       ring.forEach((s) => this.preview.moveTo(s.x1, s.y1).lineTo(s.x2, s.y2));
-      this.preview.stroke({ width: 5, color, alpha: 0.8, cap: 'round' });
+      this.preview.stroke({ width: this.wallWidth(), color, alpha: 0.8, cap: 'round' });
       this.preview.moveTo(d.x1, d.y1).lineTo(d.x2, d.y2);
       this.preview.stroke({ width: 1.5 / scale, color, alpha: 0.6 });
       this.preview.circle(d.x1, d.y1, 4 / scale).fill({ color, alpha: 0.8 });
@@ -247,7 +253,13 @@ export class SegmentTool {
       return;
     }
     this.preview.moveTo(d.x1, d.y1).lineTo(d.x2, d.y2);
-    this.preview.stroke({ width: 5, color, alpha: 0.8, cap: 'round' });
+    this.preview.stroke({ width: this.wallWidth(), color, alpha: 0.8, cap: 'round' });
     this.drawSnapRing();
+  }
+
+  /** How wide the walls being drawn will be, as thick as chosen. */
+  private wallWidth(): number {
+    const { wallThickness, mediumWallThickness, thickWallThickness } = this.board.viewer;
+    return wallWidth(wallThickness, { medium: mediumWallThickness, thick: thickWallThickness });
   }
 }

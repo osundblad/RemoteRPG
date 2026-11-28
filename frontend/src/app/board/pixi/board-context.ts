@@ -1,5 +1,5 @@
 import type { Application, Texture } from 'pixi.js';
-import type { TokenSnap } from '../../core/models';
+import type { TokenSnap, WallThickness } from '../../core/models';
 import type { EraseColors } from '../../core/settings.service';
 import type { TextureCache } from '../texture-cache';
 import type { BoardCallbacks, RenderState } from './board-api';
@@ -37,6 +37,10 @@ export interface Viewer {
   myParticipantId: string;
   /** GM option: how thick (board pixels) doors are drawn as rectangles. */
   doorThickness: number;
+  /** The thickness new walls are drawn with, and how wide medium and thick walls are (world pixels). */
+  wallThickness: WallThickness;
+  mediumWallThickness: number;
+  thickWallThickness: number;
   /** GM option: where tokens may be put down. */
   tokenSnap: TokenSnap;
   /** The selected token or object (ids never clash); of several objects, the primary one. */

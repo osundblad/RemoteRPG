@@ -10,9 +10,10 @@ export function doorAt(walls: readonly Wall[], p: Point2, slack: number): Wall |
 }
 
 /**
- * What the wall eraser takes at {@code p}: every wall, door and window within {@code slack} of it, whole. With
- * {@code piece} (the part eraser) only the nearest plain wall, and of that only the stretch between the walls crossing it
- * (doors and windows are left alone). Walls in {@code skip} (asked to be removed already) are passed over.
+ * What the wall eraser takes at {@code p}: every wall, door and window within {@code slack} of it (or of the edge of
+ * a wall drawn {@code halfWidth} either side of its line), whole. With {@code piece} (the part eraser) only the nearest
+ * plain wall, and of that only the stretch between the walls crossing it (doors and windows are left alone). Walls in
+ * {@code skip} (asked to be removed already) are passed over.
  */
 export function wallsToErase(
   walls: readonly Wall[],
@@ -20,6 +21,7 @@ export function wallsToErase(
   slack: number,
   piece: boolean,
   skip: ReadonlySet<string>,
+  halfWidth: (wall: Wall) => number = () => 0,
 ): { wall: Wall; segment: Segment }[] {
   const near = walls
     .filter((w) => !skip.has(w.id))
@@ -27,7 +29,7 @@ export function wallsToErase(
       wall,
       distance: distanceToSegment(p.x, p.y, wall.x1, wall.y1, wall.x2, wall.y2),
     }))
-    .filter(({ distance }) => distance <= slack);
+    .filter(({ wall, distance }) => distance <= slack + halfWidth(wall));
   if (!piece) {
     return near.map(({ wall }) => ({ wall, segment: wall }));
   }
