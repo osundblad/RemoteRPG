@@ -941,10 +941,15 @@ describe('PixiBoard', () => {
             wall({ id: 'w1', x2: 1400, y1: 140, y2: 140, color: '#333333' }),
             wall({ id: 'w2', x2: 1400, y1: 210, y2: 210 }),
           ],
+          floors: [floor({ id: 'room' })],
         }),
       );
       board.setSelected('orc');
       board.setCovered({ left: 300, right: 0 });
+      const sketchWalls = vi.spyOn(
+        layers.walls as unknown as { sketch: (...args: unknown[]) => unknown },
+        'sketch',
+      );
       layers.preview.visible = true;
       const grid = layers.map.grid;
       const children = grid.parent!.children.length;
@@ -954,6 +959,10 @@ describe('PixiBoard', () => {
       expect(seen).toHaveLength(1);
       expect(seen[0].frame).toMatchObject({ x: 300, y: 0, width: 500, height: 600 });
       expect(seen[0].resolution).toBe(2);
+      // The walls are sketched knowing the floors, for the hatching outside them.
+      expect(sketchWalls).toHaveBeenCalledWith(expect.anything(), expect.any(Number), [
+        expect.objectContaining({ id: 'room' }),
+      ]);
       expect(seen[0].scene).toEqual({
         gridShown: false,
         pencilGrid: [1000, 1200],

@@ -900,7 +900,12 @@ over the grid: walls of a color and thickness joined end to end in one stroke ro
 as pencil dashes as thick as the wall it hides in, a door as a
 rectangle hatched when closed and outlined when open (a revealed secret door outlined in purple, with a purple
 diamond), and a window as a thin rectangle with its pane line or slats; the grid is rubbed out inside doors and
-windows, as the board's filled doors hide it. The same view gives the same picture. Pan and zoom first to frame it; switch to the player view first for a picture as
+windows, as the board's filled doors hide it. Where the map has floors, the rock outside the thin walls is hatched, as on
+Dyson Logos's dungeon maps: a band about half a square wide along the outside of the walls, its outer edge ragged,
+filled with small clusters of short parallel pencil strokes, each cluster at its own angle, in the wall's color. The
+floors tell the rooms from the rock: a thin wall is hatched on the side that has no floor, and only where its other
+side has one, so a thin wall between two rooms, or one with no floor on either side, is not hatched, and nor are medium
+and thick walls (walls with a room on either side). The same view gives the same picture. Pan and zoom first to frame it; switch to the player view first for a picture as
 the players see the map.
 
 The picture opens in a window over the board, which you can drag by its title. **Download** saves it as a PNG file

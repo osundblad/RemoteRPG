@@ -1,6 +1,7 @@
 import rough from 'roughjs';
 import type { Op } from 'roughjs/bin/core';
-import type { Wall } from '../../core/models';
+import type { Floor, Wall } from '../../core/models';
+import { HATCH_WIDTH, hatching } from './hatching';
 import { MapRect, PencilLine, polylines } from './pencil';
 import { edgeSeed, SKETCH } from './sketched-grid';
 import {
@@ -191,7 +192,8 @@ export function wallOpenings(walls: readonly Wall[], doorThickness: number): num
  * one line around its corners, as wide as the board draws them ({@code widths}); a hidden secret door as dashes as wide
  * as the wall it hides in; a door as a rectangle as long as the opening and as thick as the GM
  * chose, hatched when closed (a revealed secret door outlined in purple, with a purple diamond); a window as a thin
- * rectangle with a pane line when open, slats across when closed.
+ * rectangle with a pane line when open, slats across when closed. With {@code floors} (what is room), the rock outside
+ * the thin walls that bound a room is hatched, as on Dyson Logos's maps (see {@link hatching}).
  */
 export function sketchedWalls(
   walls: readonly Wall[],
@@ -199,6 +201,7 @@ export function sketchedWalls(
   isGm: boolean,
   area: MapRect,
   widths: WallWidths = DEFAULT_WALL_WIDTHS,
+  floors: readonly Floor[] = [],
 ): PencilColor[] {
   const byColor = new Map<number, PencilLine[]>();
   const add = (color: number, width: number, ...lines: readonly (readonly number[])[]) => {
@@ -210,6 +213,11 @@ export function sketchedWalls(
       ]);
     }
   };
+
+  // The rock outside the thin walls that bound a room, hatched in the color of the wall it lies along.
+  for (const { color, strokes } of hatching(walls, floors, area, (w) => wallColor(w, isGm).color)) {
+    add(color, HATCH_WIDTH, ...strokes);
+  }
 
   // The plain walls by color and width: only walls alike are drawn as one run.
   const plain = new Map<string, { color: number; width: number; segments: number[][] }>();

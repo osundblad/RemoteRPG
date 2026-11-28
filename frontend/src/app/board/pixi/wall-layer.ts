@@ -1,4 +1,5 @@
 import { Container, Graphics } from 'pixi.js';
+import type { Floor } from '../../core/models';
 import type { RenderState } from './board-api';
 import type { Viewer } from './board-context';
 import { MapRect, pencilSprite } from './pencil';
@@ -130,12 +131,12 @@ export class WallLayer {
   }
 
   /**
-   * The walls, doors and windows over {@code area} as if drawn by hand in pencil, for a picture of the board (see
-   * {@link sketchedWalls}): one sheet per color, {@code pixels} of it to a map pixel, together placed just under the
+   * The walls, doors and windows over {@code area} as if drawn by hand in pencil, for a picture of the board, with the
+   * rock outside thin walls hatched where {@code floors} show which side is room (see {@link sketchedWalls}): one sheet per color, {@code pixels} of it to a map pixel, together placed just under the
    * walls as drawn, which the picture hides. Null when there are no walls. Whoever asked for it destroys it, with its
    * children and their textures.
    */
-  sketch(area: MapRect, pixels: number): Container | null {
+  sketch(area: MapRect, pixels: number, floors: readonly Floor[] = []): Container | null {
     const drawn = this.wallsDrawn;
     if (!drawn || drawn.walls.length === 0) {
       return null;
@@ -148,6 +149,7 @@ export class WallLayer {
       drawn.isGm,
       area,
       widths,
+      floors,
     )) {
       sketch.addChild(pencilSprite(lines, area, pixels, color));
     }

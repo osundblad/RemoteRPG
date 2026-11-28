@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Wall, WallKind } from '../../core/models';
+import type { Floor, Wall, WallKind } from '../../core/models';
+import { HATCH_WIDTH } from './hatching';
 import type { PencilLine } from './pencil';
 import { sketchedWalls, wallChains, wallOpenings } from './sketched-walls';
 import { contrastTone, SECRET_COLOR, THIN_WALL_WIDTH } from './wall-shapes';
@@ -91,6 +92,35 @@ describe('sketchedWalls', () => {
     ]) {
       expect(through(lines[0].points, x, y)).toBe(true);
     }
+  });
+
+  it('hatches the rock outside thin walls, in their color, once floors tell the room from the rock', () => {
+    const room = [
+      wall(0, 0, 140, 0),
+      wall(140, 0, 140, 140),
+      wall(140, 140, 0, 140),
+      wall(0, 140, 0, 0),
+    ];
+    const stone: Floor = {
+      id: 'f',
+      name: 'Stone',
+      points: [0, 0, 140, 0, 140, 140, 0, 140],
+      imageId: 'img',
+      tileSquares: 1,
+      rotation: 0,
+      offsetX: 0,
+      offsetY: 0,
+      softEdge: 0,
+      opacity: 1,
+      stackOrder: 1,
+    };
+    const hatched = (floors: Floor[]) =>
+      (
+        sketchedWalls(room, 12, true, AREA, undefined, floors).find((c) => c.color === 0x333333)
+          ?.lines ?? []
+      ).filter((l) => l.width === HATCH_WIDTH);
+    expect(hatched([])).toEqual([]);
+    expect(hatched([stone]).length).toBeGreaterThan(10);
   });
 
   it('draws each wall as thick as the board does, and joins only walls alike into one run', () => {

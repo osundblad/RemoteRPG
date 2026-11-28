@@ -432,7 +432,9 @@ export class PixiBoard {
     const openings = wallsShown ? this.walls.openings() : [];
     const sketch = gridShown ? this.map.sketchGrid(mapArea, pixels, openings) : null;
     grid.visible = false;
-    const wallSketch = wallsShown ? this.walls.sketch(mapArea, pixels) : null;
+    // The floors tell the rooms from the rock, for the hatching outside the walls.
+    const floors = this.lastState?.floors ?? [];
+    const wallSketch = wallsShown ? this.walls.sketch(mapArea, pixels, floors) : null;
     walls.visible = false;
     try {
       return this.app.renderer.extract.canvas({
