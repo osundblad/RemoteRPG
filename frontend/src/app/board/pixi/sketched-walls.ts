@@ -2,7 +2,7 @@ import rough from 'roughjs';
 import type { Op } from 'roughjs/bin/core';
 import type { Floor, Wall, WallCap } from '../../core/models';
 import { HATCH_WIDTH, hatching } from './hatching';
-import { LineCap, MapRect, PencilLine, polylines } from './pencil';
+import { LineCap, LineEnds, MapRect, PencilLine, polylines } from './pencil';
 import { edgeSeed, SKETCH } from './sketched-grid';
 import {
   contrastTone,
@@ -10,7 +10,8 @@ import {
   doorColor,
   doorRectangle,
   hiddenSecretColor,
-  openingInsets,
+  isOpening,
+  openingEnds,
   SECRET_COLOR,
   wallChains,
   wallColor,
@@ -121,9 +122,7 @@ function near(points: readonly number[], area: MapRect, margin: number): boolean
  */
 export function wallOpenings(walls: readonly Wall[], doorThickness: number): number[][] {
   return walls
-    .filter(
-      (w) => w.kind === 'DOOR' || w.kind === 'WINDOW' || (w.kind === 'SECRET_DOOR' && w.revealed),
-    )
+    .filter(isOpening)
     .map((w) =>
       doorRectangle(
         w.x1,
@@ -131,7 +130,6 @@ export function wallOpenings(walls: readonly Wall[], doorThickness: number): num
         w.x2,
         w.y2,
         w.kind === 'WINDOW' ? windowThickness(doorThickness) : doorThickness,
-        openingInsets(w, walls),
       ),
     );
 }
@@ -145,9 +143,9 @@ function pencilCap(cap: WallCap | undefined): LineCap {
  * The walls, doors and windows as a hand draws them in pencil, by color, as the board shows them to the viewer (see
  * {@link WallLayer}), only those near {@code area}: plain walls of a color, thickness and ends joined end to end (see
  * {@link wallChains}), each run one line around its corners, as wide as the board draws them ({@code widths}), its free
- * ends as the walls' are; a hidden secret door as dashes as wide as the wall it hides in, ending like it; a door as a
- * rectangle as long as the opening (running up to a wall with flat ends, see {@link openingInsets}) and as thick as the
- * GM chose, hatched when closed (a revealed secret door outlined in purple, with a purple diamond); a window as a thin
+ * ends as the walls' are but cut flat where a door or window ends (see {@link openingEnds}); a hidden secret door as
+ * dashes as wide as the wall it hides in, ending like it; a door as a rectangle in its opening, a little apart from the
+ * walls as on the board, and as thick as the GM chose, hatched when closed (a revealed secret door outlined in purple, with a purple diamond); a window as a thin
  * rectangle with a pane line when open, slats across when closed. All with a firm hand. With {@code floors} (what is room), the rock outside the thin walls that bound a room is
  * hatched, as on Dyson Logos's maps (see {@link hatching}), in quick strokes.
  */
@@ -182,13 +180,11 @@ export function sketchedWalls(
   const addWall = (
     color: number,
     width: number,
-    cap: WallCap | undefined,
+    cap: LineCap | LineEnds,
     ...lines: readonly (readonly number[])[]
-  ) => put(color, width, { firm: true, cap: pencilCap(cap) }, lines);
-  // The walls a door or window runs right up to, picked out once.
-  const flatEnded = walls.filter(
-    (w) => w.kind === 'WALL' && (w.cap === 'BUTT' || w.cap === 'SQUARE'),
-  );
+  ) => put(color, width, { firm: true, cap }, lines);
+  // A wall's end at a door or window is cut flat for it, whatever the wall's ends.
+  const atOpening = openingEnds(walls);
 
   // The rock outside the thin walls that bound a room, hatched in the color of the wall it lies along: quick strokes.
   for (const { color, strokes } of hatching(walls, floors, area, (w) => wallColor(w, isGm).color)) {
@@ -214,19 +210,12 @@ export function sketchedWalls(
       addWall(
         hiddenSecretColor(wall),
         wallWidth(wall.thickness, widths),
-        wall.cap,
+        pencilCap(wall.cap),
         ...dashes(x1, y1, x2, y2).map(sketchedPath),
       );
     } else if (wall.kind === 'WINDOW') {
       const color = windowColor(wall);
-      const c = doorRectangle(
-        x1,
-        y1,
-        x2,
-        y2,
-        windowThickness(doorThickness),
-        openingInsets(wall, flatEnded),
-      );
+      const c = doorRectangle(x1, y1, x2, y2, windowThickness(doorThickness));
       add(color, PENCIL_OUTLINE_WIDTH, ...sketchedOutline(c));
       if (wall.doorOpen) {
         const pane = [(c[0] + c[6]) / 2, (c[1] + c[7]) / 2, (c[2] + c[4]) / 2, (c[3] + c[5]) / 2];
@@ -249,7 +238,7 @@ export function sketchedWalls(
       }
     } else {
       const color = doorColor(wall);
-      const c = doorRectangle(x1, y1, x2, y2, doorThickness, openingInsets(wall, flatEnded));
+      const c = doorRectangle(x1, y1, x2, y2, doorThickness);
       const secret = wall.kind === 'SECRET_DOOR';
       add(secret ? SECRET_COLOR : color, PENCIL_OUTLINE_WIDTH, ...sketchedOutline(c));
       if (!wall.doorOpen) {
@@ -268,7 +257,14 @@ export function sketchedWalls(
     }
   }
   for (const { color, width, cap, segments } of plain.values()) {
-    addWall(color, width, cap, ...wallChains(segments).map(sketchedPath));
+    for (const chain of wallChains(segments)) {
+      const n = chain.length;
+      const ends: LineEnds = [
+        atOpening(chain[0], chain[1]) ? 'butt' : pencilCap(cap),
+        atOpening(chain[n - 2], chain[n - 1]) ? 'butt' : pencilCap(cap),
+      ];
+      addWall(color, width, ends, sketchedPath(chain));
+    }
   }
   return [...byColor].map(([color, lines]) => ({ color, lines }));
 }

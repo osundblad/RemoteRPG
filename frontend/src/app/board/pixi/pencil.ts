@@ -16,9 +16,12 @@ export interface PencilLine {
   width: number;
   /** Drawn with a firm, steady hand (walls): pressed hard all the way to its ends, never skipping. */
   firm?: boolean;
-  /** How its ends are drawn; round when not said (see {@link LineCap}). */
-  cap?: LineCap;
+  /** How its ends are drawn, both alike or its first end's and its last's; round when not said (see {@link LineCap}). */
+  cap?: LineCap | LineEnds;
 }
+
+/** A line's first end and its last, each drawn as its own cap says. */
+export type LineEnds = readonly [LineCap, LineCap];
 
 /**
  * How a line's ends are drawn: {@code butt} ends flat right at its end, {@code round} with a half circle as wide as the
@@ -106,8 +109,8 @@ export interface PencilStroke {
   pressure?: (distance: number, length: number) => number;
   /** How fast the hand moves there, 0 (slow, deliberate) to 1 (fast). */
   speed?: (distance: number, length: number) => number;
-  /** How its ends are drawn; round when not said. */
-  cap?: LineCap;
+  /** How its ends are drawn, both alike or its first end's and its last's; round when not said. */
+  cap?: LineCap | LineEnds;
 }
 
 /**
@@ -193,17 +196,19 @@ function skipNoise(seed: number, length: number): (distance: number) => number {
 }
 
 /**
- * The line as its cap draws it, and the planes its flat ends cut it at (none for round ends or a closed line): a square
- * end is first drawn on by half the line's width, along its first or last stretch.
+ * The line as its caps draw it (both ends alike, or its first end's and its last's), and the planes its flat ends cut
+ * it at (none for a round end or a closed line): a square end is first drawn on by half the line's width, along its
+ * first or last stretch.
  */
 function capEnds(
   line: readonly number[],
-  cap: LineCap,
+  cap: LineCap | LineEnds,
   width: number,
 ): { line: readonly number[]; start: CapPlane | null; end: CapPlane | null } {
   const n = line.length;
   const closed = n >= 6 && Math.hypot(line[0] - line[n - 2], line[1] - line[n - 1]) < 0.01;
-  if (cap === 'round' || closed || n < 4) {
+  const [startCap, endCap] = typeof cap === 'string' ? [cap, cap] : cap;
+  if ((startCap === 'round' && endCap === 'round') || closed || n < 4) {
     return { line, start: null, end: null };
   }
   /** The unit vector from (x1, y1) towards (x2, y2), or null when they are one point. */
@@ -222,16 +227,17 @@ function capEnds(
   if (!first || !last) {
     return { line, start: null, end: null };
   }
-  const reach = cap === 'square' ? width / 2 : 0;
+  const reach = (end: LineCap) => (end === 'square' ? width / 2 : 0);
   const drawn = [...line];
-  drawn[0] -= first.dx * reach;
-  drawn[1] -= first.dy * reach;
-  drawn[n - 2] += last.dx * reach;
-  drawn[n - 1] += last.dy * reach;
+  drawn[0] -= first.dx * reach(startCap);
+  drawn[1] -= first.dy * reach(startCap);
+  drawn[n - 2] += last.dx * reach(endCap);
+  drawn[n - 1] += last.dy * reach(endCap);
   return {
     line: drawn,
-    start: { x: drawn[0], y: drawn[1], dx: first.dx, dy: first.dy },
-    end: { x: drawn[n - 2], y: drawn[n - 1], dx: -last.dx, dy: -last.dy },
+    start: startCap === 'round' ? null : { x: drawn[0], y: drawn[1], dx: first.dx, dy: first.dy },
+    end:
+      endCap === 'round' ? null : { x: drawn[n - 2], y: drawn[n - 1], dx: -last.dx, dy: -last.dy },
   };
 }
 

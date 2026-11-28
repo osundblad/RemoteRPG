@@ -82,8 +82,8 @@ export function dashedLine(g: Graphics, x1: number, y1: number, x2: number, y2: 
 /**
  * The four corners of a door drawn as a rectangle: centred on the segment, as thick as {@code thickness}, and trimmed
  * at each end by {@code inset} (one for both ends, or the first end's and the second's), {@link DOOR_END_INSET} unless
- * said, where a wall's round end reaches into it (purely cosmetic; vision and exploration still use the full segment;
- * see {@link openingInsets}). Returned flat as [x0,y0, x1,y1, x2,y2, x3,y3] for {@link Graphics.poly}.
+ * said, so it sits in the wall's opening apart from the walls (purely cosmetic; vision and exploration still use the
+ * full segment). Returned flat as [x0,y0, x1,y1, x2,y2, x3,y3] for {@link Graphics.poly}.
  */
 export function doorRectangle(
   x1: number,
@@ -163,9 +163,8 @@ export function windowMark(
   color: number,
   open: boolean,
   alpha = 1,
-  insets: readonly [number, number] = [DOOR_END_INSET, DOOR_END_INSET],
 ): void {
-  const c = doorRectangle(x1, y1, x2, y2, thickness, insets);
+  const c = doorRectangle(x1, y1, x2, y2, thickness);
   if (open) {
     g.poly(c).fill({ color: WINDOW_GLASS, alpha: 0.35 * alpha });
     g.moveTo((c[0] + c[6]) / 2, (c[1] + c[7]) / 2)
@@ -190,23 +189,93 @@ export function windowMark(
 /** How far apart a wall's end and a door's may be and still meet, in map pixels (as the server cuts walls). */
 const MEETS = 2;
 
+/** Whether a wall is drawn as an opening in the walls: a door, a window or a revealed secret door. */
+export function isOpening(wall: Wall): boolean {
+  return (
+    wall.kind === 'DOOR' ||
+    wall.kind === 'WINDOW' ||
+    (wall.kind === 'SECRET_DOOR' && !!wall.revealed)
+  );
+}
+
 /**
- * How much a door or window is trimmed at its first end and its second: not at all where a plain wall with flat ends
- * (butt or square) ends, so the wall runs right up to it, and {@link DOOR_END_INSET} elsewhere, where a round end
- * reaches into it (or nothing does).
+ * Tells whether a point is where a door or window ends (within {@link MEETS}): a wall ending there is cut flat for it,
+ * whatever its ends (see {@link strokeWallRun}).
  */
-export function openingInsets(opening: Wall, walls: readonly Wall[]): [number, number] {
-  const flatEndAt = (x: number, y: number) =>
-    walls.some(
-      (w) =>
-        w.kind === 'WALL' &&
-        (w.cap === 'BUTT' || w.cap === 'SQUARE') &&
-        (Math.hypot(w.x1 - x, w.y1 - y) <= MEETS || Math.hypot(w.x2 - x, w.y2 - y) <= MEETS),
-    );
-  return [
-    flatEndAt(opening.x1, opening.y1) ? 0 : DOOR_END_INSET,
-    flatEndAt(opening.x2, opening.y2) ? 0 : DOOR_END_INSET,
+export function openingEnds(walls: readonly Wall[]): (x: number, y: number) => boolean {
+  const ends = walls.filter(isOpening).flatMap((w) => [
+    [w.x1, w.y1],
+    [w.x2, w.y2],
+  ]);
+  return (x, y) => ends.some(([ex, ey]) => Math.hypot(ex - x, ey - y) <= MEETS);
+}
+
+/** How a run of walls is stroked: its width, color and opacity. */
+export interface WallRunStyle {
+  width: number;
+  color: number | string;
+  alpha: number;
+}
+
+/**
+ * Strokes a run of walls (x0, y0, x1, y1, ...; see {@link wallChains}) on {@code g}: its free ends as {@code cap} says
+ * (see {@link wallStrokeEnds}), but flat where {@code flatAt} says (where a door or window ends, the wall is cut clean
+ * for it); a closed room has no ends. Pixi gives a stroke one end for both, so a run flat at one end only is stroked
+ * flat, and its other end drawn on: half its width further for a square end, a half circle beyond it for a round one.
+ */
+export function strokeWallRun(
+  g: Graphics,
+  points: readonly number[],
+  style: WallRunStyle,
+  cap: WallCap | undefined,
+  flatAt: (x: number, y: number) => boolean,
+): void {
+  const n = points.length;
+  const closed = n >= 8 && points[0] === points[n - 2] && points[1] === points[n - 1];
+  const flatStart = !closed && flatAt(points[0], points[1]);
+  const flatEnd = !closed && flatAt(points[n - 2], points[n - 1]);
+  const ends = wallStrokeEnds(cap);
+  if (ends.cap === 'butt' || (!flatStart && !flatEnd)) {
+    wallPath(g, points);
+    g.stroke({ ...style, ...ends });
+    return;
+  }
+  /** The unit vector out of the run at (x, y), its end, from (fromX, fromY), the point before. */
+  const out = (x: number, y: number, fromX: number, fromY: number) => {
+    const length = Math.hypot(x - fromX, y - fromY) || 1;
+    return [(x - fromX) / length, (y - fromY) / length];
+  };
+  const [sx, sy] = out(points[0], points[1], points[2], points[3]);
+  const [ex, ey] = out(points[n - 2], points[n - 1], points[n - 4], points[n - 3]);
+  const half = style.width / 2;
+  if (ends.cap === 'square') {
+    const drawn = [...points];
+    if (!flatStart) {
+      drawn[0] += sx * half;
+      drawn[1] += sy * half;
+    }
+    if (!flatEnd) {
+      drawn[n - 2] += ex * half;
+      drawn[n - 1] += ey * half;
+    }
+    wallPath(g, drawn);
+    g.stroke({ ...style, cap: 'butt', join: 'miter' });
+    return;
+  }
+  wallPath(g, points);
+  g.stroke({ ...style, cap: 'butt', join: 'round' });
+  const freeEnds: [boolean, number, number, number, number][] = [
+    [!flatStart, points[0], points[1], sx, sy],
+    [!flatEnd, points[n - 2], points[n - 1], ex, ey],
   ];
+  for (const [free, x, y, ux, uy] of freeEnds) {
+    if (free) {
+      const angle = Math.atan2(uy, ux);
+      g.arc(x, y, half, angle - Math.PI / 2, angle + Math.PI / 2)
+        .closePath()
+        .fill({ color: style.color, alpha: style.alpha });
+    }
+  }
 }
 
 /**

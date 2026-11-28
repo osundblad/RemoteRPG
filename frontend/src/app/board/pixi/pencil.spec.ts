@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import {
   firmPressure,
   handPressure,
+  LineCap,
+  LineEnds,
   handRamp,
   handSpeed,
   PencilSheet,
@@ -161,7 +163,7 @@ describe('PencilSheet', () => {
 
   describe('the ends of a line', () => {
     /** A firm stroke 10 wide from (20, 30) to (80, 30), and how much graphite lies in a box of the sheet. */
-    function ended(cap?: 'butt' | 'round' | 'square', line = [20, 30, 80, 30]) {
+    function ended(cap?: LineCap | LineEnds, line = [20, 30, 80, 30]) {
       const sheet = new PencilSheet(120, 60);
       sheet.stroke(line, { width: 10, seed: 4, pressure: () => 1, speed: () => 0, cap });
       const inBox = (x0: number, x1: number, y0: number, y1: number) => {
@@ -198,6 +200,19 @@ describe('PencilSheet', () => {
       expect(inBox(83, 85, 34, 35)).toBeGreaterThan(0);
       expect(inBox(86, 95, 20, 40)).toBe(0);
       expect(inBox(5, 14, 20, 40)).toBe(0);
+    });
+
+    it('ends each end of a line as its own cap says', () => {
+      // Flat at its first end, round at its last.
+      const { inBox } = ended(['butt', 'round']);
+      expect(inBox(5, 20, 20, 40)).toBe(0);
+      expect(inBox(80, 84, 28, 32)).toBeGreaterThan(0);
+      // Square at its first end, flat at its last.
+      const other = ended(['square', 'butt']);
+      expect(other.inBox(15, 20, 28, 32)).toBeGreaterThan(0);
+      expect(other.inBox(80, 90, 20, 40)).toBe(0);
+      // Both alike, as one cap for both.
+      expect(ended(['butt', 'butt']).sheet.graphite).toEqual(ended('butt').sheet.graphite);
     });
 
     it('gives a closed line no ends to cut: its corner where it starts and ends stays whole', () => {

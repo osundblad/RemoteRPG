@@ -81,6 +81,7 @@ describe('tools', () => {
       'grid-line',
       'wall',
       'circle-wall',
+      'room-wall',
       'door',
       'secret',
       'window',

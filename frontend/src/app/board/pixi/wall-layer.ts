@@ -9,12 +9,11 @@ import {
   doorColor,
   doorRectangle,
   hiddenSecretColor,
-  openingInsets,
+  openingEnds,
   secretDoorMark,
+  strokeWallRun,
   wallChains,
   wallColor,
-  wallPath,
-  wallStrokeEnds,
   wallWidth,
   windowColor,
   windowMark,
@@ -46,7 +45,8 @@ export class WallLayer {
    * Walls, doors and secret doors in the color the GM drew them in: a wall as a solid line as thick as it is (thin,
    * medium or thick, centred on its line; see {@link wallWidth}), walls alike (color, thickness and ends) that meet end
    * to end drawn as one line round their corners, its free ends flat, round or square as the walls' ends are (see
-   * {@link wallStrokeEnds}); a door as a rectangle, running right up to a wall with flat ends
+   * {@link wallStrokeEnds}) but cut flat where a door or window ends (see {@link strokeWallRun}); a door as a
+   * rectangle in that opening, a little apart from the walls
    * (filled when closed, a faint fill with a solid outline when open) and a secret door as a dashed line while
    * hidden; once revealed, as a door marked with a purple dashed outline and a centre diamond. A window is a thin
    * rectangle: pale glass with a pane line when open, filled with shutter slats when closed. Walls drawn before
@@ -103,16 +103,13 @@ export class WallLayer {
         runs.set(key, run);
       }
     }
+    // A wall's end at a door or window is cut flat for it, whatever the wall's ends.
+    const atOpening = openingEnds(state.walls);
     for (const { width, color, alpha, cap, segments } of runs.values()) {
       for (const chain of wallChains(segments)) {
-        wallPath(g, chain);
-        g.stroke({ width, color, alpha, ...wallStrokeEnds(cap) });
+        strokeWallRun(g, chain, { width, color, alpha }, cap, atOpening);
       }
     }
-    // The walls a door or window may run right up to (see openingInsets), picked out once.
-    const flatEnded = state.walls.filter(
-      (w) => w.kind === 'WALL' && (w.cap === 'BUTT' || w.cap === 'SQUARE'),
-    );
     for (const wall of state.walls) {
       const secret = wall.kind === 'SECRET_DOOR';
       if (wall.kind === 'WALL') {
@@ -137,21 +134,12 @@ export class WallLayer {
           thickness,
           windowColor(wall),
           wall.doorOpen,
-          1,
-          openingInsets(wall, flatEnded),
         );
       } else {
         // A door (or a revealed secret door) is a rectangle: as long as the opening, as thick as the GM chose.
         // In its own color an open door is only outlined, so open and closed still tell apart.
         const color = doorColor(wall);
-        const corners = doorRectangle(
-          wall.x1,
-          wall.y1,
-          wall.x2,
-          wall.y2,
-          state.doorThickness,
-          openingInsets(wall, flatEnded),
-        );
+        const corners = doorRectangle(wall.x1, wall.y1, wall.x2, wall.y2, state.doorThickness);
         g.poly(corners).fill({ color, alpha: wall.color && wall.doorOpen ? 0.25 : 0.9 });
         if (secret) {
           // A revealed secret door keeps the open/closed fill, but a purple dashed outline and a purple diamond

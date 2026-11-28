@@ -12,6 +12,7 @@ import { NoteLayer } from './note-layer';
 import { ObjectLayer } from './object-layer';
 import { HeldPress, PING_HOLD_SLOP_PX, PingHold, Press } from './ping-hold';
 import { AreaLayer } from './area-layer';
+import { rectangleSegments } from '../geometry';
 import { circleOf, ellipseOf, WALL_SNAP } from './segment-points';
 import { SegmentTool } from './segment-tool';
 import { StrokeLayer } from './stroke-layer';
@@ -43,7 +44,6 @@ export type Mode =
   | 'areaDrag'
   | 'floorRect'
   | 'floorDrag'
-  | 'roomRect'
   | 'box'
   | 'pinch';
 
@@ -165,10 +165,6 @@ export class BoardPointer {
     if (this.mode === 'floorRect' || this.mode === 'floorDrag') {
       this.mode = 'none';
     }
-    if (this.mode === 'roomRect') {
-      this.segments.cancelRoom();
-      this.mode = 'none';
-    }
   }
 
   /** The placement areas are no longer shown: a drag of one ends. */
@@ -213,9 +209,6 @@ export class BoardPointer {
         this.mode = 'none';
       } else if (this.mode === 'floorRect') {
         this.floorTool.cancel();
-        this.mode = 'none';
-      } else if (this.mode === 'roomRect') {
-        this.segments.cancelRoom();
         this.mode = 'none';
       }
       this.pingHold.cancel();
@@ -305,8 +298,13 @@ export class BoardPointer {
         }
       });
     } else if (e.button === 0 && tool === 'room-wall' && isGm) {
-      this.mode = 'roomRect';
-      this.segments.startRoom(e);
+      // A click on one corner, then one on the other: the room's four walls, none when it is too narrow.
+      this.segments.place(e, WALL_SNAP / 2, false, (from, to) => {
+        const sides = rectangleSegments(from, to, WALL_SNAP / 2);
+        if (sides.length) {
+          this.callbacks.addWalls('WALL', sides);
+        }
+      });
     } else if (e.button === 0 && isFloorTool(tool) && isGm) {
       this.pressFloor(tool, e);
     } else if (e.button === 0 && tool === 'note' && isGm) {
@@ -429,9 +427,6 @@ export class BoardPointer {
       case 'floorRect':
         this.floorTool.follow(e);
         break;
-      case 'roomRect':
-        this.segments.followRoom(e);
-        break;
       case 'floorDrag':
         this.floorEditor.dragTo(e);
         break;
@@ -481,11 +476,6 @@ export class BoardPointer {
       this.turning.end();
     } else if (this.mode === 'floorRect') {
       this.floorTool.endRectangle();
-    } else if (this.mode === 'roomRect') {
-      const sides = this.segments.endRoom();
-      if (sides.length) {
-        this.callbacks.addWalls('WALL', sides);
-      }
     } else if (this.mode === 'floorDrag') {
       this.floorEditor.endDrag();
     } else if (this.mode === 'areaDrag') {

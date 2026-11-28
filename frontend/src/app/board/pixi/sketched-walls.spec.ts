@@ -99,16 +99,14 @@ describe('sketchedWalls', () => {
     expect(lines.every((l) => l.firm)).toBe(true);
     // The plain wall and the secret door's dashes end as theirs do; the door's outline is not a wall's end.
     expect(inColor(walls, 0x333333).filter((l) => l.width === THIN_WALL_WIDTH)).toEqual([
-      expect.objectContaining({ cap: 'butt' }),
+      expect.objectContaining({ cap: ['butt', 'butt'] }),
     ]);
     expect(inColor(walls, 0x555555).every((l) => l.cap === 'square')).toBe(true);
     expect(lines.filter((l) => l.width === 2).every((l) => l.cap === undefined)).toBe(true);
     // Round for a wall without ends of its own.
     expect(
-      sketchedWalls([wall(0, 0, 140, 0)], 12, true, AREA)
-        .flatMap((c) => c.lines)
-        .every((l) => l.cap === 'round'),
-    ).toBe(true);
+      sketchedWalls([wall(0, 0, 140, 0)], 12, true, AREA).flatMap((c) => c.lines.map((l) => l.cap)),
+    ).toEqual([['round', 'round']]);
   });
 
   it('joins walls only with walls that end alike', () => {
@@ -116,7 +114,7 @@ describe('sketchedWalls', () => {
       [wall(0, 0, 70, 0, { cap: 'BUTT' }), wall(70, 0, 140, 0, { cap: 'ROUND' })],
       0x333333,
     );
-    expect(lines.map((l) => l.cap).sort()).toEqual(['butt', 'round']);
+    expect(lines.map((l) => (l.cap as readonly string[])[0]).sort()).toEqual(['butt', 'round']);
   });
 
   it('draws each wall as thick as the board does, and joins only walls alike into one run', () => {
@@ -214,31 +212,24 @@ describe('sketchedWalls', () => {
     ]);
   });
 
-  it('draws a door right up to a wall with flat ends, and a little short of a round one, as the board does', () => {
+  it('cuts a wall flat where a door or window ends, and keeps the door apart from it, as the board does', () => {
     // A wall up to x = 140, and a door on from there.
-    const doorStart = (cap: 'BUTT' | 'ROUND') => {
-      const lines = sketchedWalls(
-        [wall(0, 0, 140, 0, { cap }), wall(140, 0, 210, 0, { kind: 'DOOR' })],
-        12,
-        true,
-        AREA,
-      ).flatMap((c) => c.lines);
-      // The door's outline, 2 wide (the wall is 5).
+    for (const cap of ['BUTT', 'ROUND', 'SQUARE'] as const) {
+      const walls = [wall(0, 0, 140, 0, { cap }), wall(140, 0, 210, 0, { kind: 'DOOR' })];
+      const lines = sketchedWalls(walls, 12, true, AREA).flatMap((c) => c.lines);
+      // The wall: its free end as its ends are, its end at the door flat.
+      const free = cap === 'BUTT' ? 'butt' : cap === 'SQUARE' ? 'square' : 'round';
+      expect(lines.filter((l) => l.width === THIN_WALL_WIDTH).map((l) => l.cap)).toEqual([
+        [free, 'butt'],
+      ]);
+      // The door's outline (2 wide) starts 6 along, a little apart from the wall.
       const xs = lines
         .filter((l) => l.width === 2)
         .flatMap((l) => l.points.filter((_, k) => k % 2 === 0));
-      return Math.min(...xs);
-    };
-    expect(doorStart('BUTT')).toBeGreaterThan(137);
-    expect(doorStart('BUTT')).toBeLessThan(143);
-    expect(doorStart('ROUND')).toBeGreaterThan(143);
-    expect(doorStart('ROUND')).toBeLessThan(149);
-    expect(
-      wallOpenings(
-        [wall(0, 0, 140, 0, { cap: 'SQUARE' }), wall(140, 0, 210, 0, { kind: 'DOOR' })],
-        12,
-      ),
-    ).toEqual([[140, 6, 204, 6, 204, -6, 140, -6]]);
+      expect(Math.min(...xs)).toBeGreaterThan(143);
+      expect(Math.min(...xs)).toBeLessThan(149);
+      expect(wallOpenings(walls, 12)).toEqual([[146, 6, 204, 6, 204, -6, 146, -6]]);
+    }
   });
 
   it('draws the same walls alike every time', () => {

@@ -126,8 +126,8 @@ describe('SegmentTool', () => {
   it('shows the walls being drawn ending as chosen, a room as one closed line with corners to match', () => {
     const drawnWith = (wallCap: 'BUTT' | 'ROUND' | 'SQUARE') => {
       const { segments, preview } = tool({ tool: 'room-wall', wallCap });
-      segments.startRoom(click(0, 0));
-      segments.followRoom(click(140, 70));
+      segments.place(click(0, 0), 35, false, vi.fn());
+      segments.follow(click(140, 70));
       const wallStroke = preview.context.instructions.find((i) => i.action === 'stroke')!;
       const data = wallStroke.data as {
         style: { cap?: string; join?: string };
@@ -147,41 +147,39 @@ describe('SegmentTool', () => {
   it('shows the walls being drawn as thick as chosen', () => {
     const width = (wallThickness: 'THIN' | 'THICK') => {
       const { segments, preview } = tool({ tool: 'room-wall', wallThickness });
-      segments.startRoom(click(0, 0));
-      segments.followRoom(click(140, 70));
+      segments.place(click(0, 0), 35, false, vi.fn());
+      segments.follow(click(140, 70));
       return preview.bounds.height;
     };
     // The room's sides 70 apart, plus half the wall's width beyond each (and the snap ring on the corner).
     expect(width('THICK') - width('THIN')).toBeCloseTo(30 - 5, 0);
   });
 
-  it('drags a room from corner to corner: its four sides, on the grid; none when too narrow', () => {
+  it('places a room by a click on one corner and one on the other, on the grid, showing it in between', () => {
     const { segments, preview } = tool({ tool: 'room-wall' });
+    const commit = vi.fn();
 
-    segments.startRoom(click(2, 3));
-    segments.followRoom(click(139, 68));
+    segments.place(click(2, 3), 35, false, commit);
+    segments.follow(click(139, 68));
     expect(preview.bounds.width).toBeGreaterThanOrEqual(140);
-    expect(segments.endRoom()).toEqual([
-      { x1: 0, y1: 0, x2: 140, y2: 0 },
-      { x1: 140, y1: 0, x2: 140, y2: 70 },
-      { x1: 140, y1: 70, x2: 0, y2: 70 },
-      { x1: 0, y1: 70, x2: 0, y2: 0 },
-    ]);
-    expect(preview.bounds.width).toBe(0);
+    segments.place(click(139, 68), 35, false, commit);
 
-    segments.startRoom(click(0, 0));
-    segments.followRoom(click(140, 4));
-    expect(segments.endRoom()).toEqual([]);
-    expect(segments.endRoom()).toEqual([]); // nothing dragged
+    expect(commit.mock.calls).toEqual([
+      [
+        { x: 0, y: 0 },
+        { x: 140, y: 70 },
+      ],
+    ]);
+    expect(segments.chaining).toBe(false);
+    expect(preview.bounds.width).toBe(0);
   });
 
-  it('drops a room being dragged when told', () => {
+  it('drops a room under way when told, as with Escape', () => {
     const { segments, preview } = tool({ tool: 'room-wall' });
-    segments.startRoom(click(0, 0));
-    segments.followRoom(click(140, 140));
-    segments.cancelRoom();
+    segments.place(click(0, 0), 35, false, vi.fn());
+    segments.follow(click(140, 140));
+    expect(segments.end()).toBe(true);
     expect(preview.bounds.width).toBe(0);
-    expect(segments.endRoom()).toEqual([]);
   });
 
   it('previews a circle wall as an ellipse while Shift is held, without locking its angle', () => {
