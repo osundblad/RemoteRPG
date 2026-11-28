@@ -189,7 +189,7 @@ describe('sketchedWalls', () => {
 
     const closed = wall(0, 0, 70, 0, { kind: 'WINDOW' });
     expect(inColor([closed], 0x333333)).toHaveLength(4);
-    // Slats every 8 pixels or so along the 58 between the window's trimmed ends, in a tone that shows on its color.
+    // Slats every 8 pixels or so along the window's 70, in a tone that shows on its color.
     expect(inColor([closed], contrastTone(0x333333)).length).toBeGreaterThanOrEqual(5);
   });
 
@@ -204,10 +204,11 @@ describe('sketchedWalls', () => {
       ],
       12,
     );
-    // Trimmed 6 at each end (no wall with flat ends meets them), as thick as the door (12) or half of it for the window.
+    // A door trimmed 6 at each end, as thick as it is (12); a window half as thick, the whole length of its opening.
     expect(openings).toEqual([
       [6, 76, 64, 76, 64, 64, 6, 64],
-      [6, 143, 64, 143, 64, 137, 6, 137],
+      // The window the whole length of its opening, touching the walls.
+      [0, 143, 70, 143, 70, 137, 0, 137],
       [6, 286, 64, 286, 64, 274, 6, 274],
     ]);
   });
@@ -230,6 +231,15 @@ describe('sketchedWalls', () => {
       expect(Math.min(...xs)).toBeLessThan(149);
       expect(wallOpenings(walls, 12)).toEqual([[146, 6, 204, 6, 204, -6, 146, -6]]);
     }
+  });
+
+  it("keeps a wall's own end where it meets a door's end at a corner", () => {
+    // A door along y = 0 up to (140, 0), and a square-ended wall down from there.
+    const walls = [wall(0, 0, 140, 0, { kind: 'DOOR' }), wall(140, 0, 140, 140, { cap: 'SQUARE' })];
+    const lines = sketchedWalls(walls, 12, true, AREA).flatMap((c) => c.lines);
+    expect(lines.filter((l) => l.width === THIN_WALL_WIDTH).map((l) => l.cap)).toEqual([
+      ['square', 'square'],
+    ]);
   });
 
   it('draws the same walls alike every time', () => {

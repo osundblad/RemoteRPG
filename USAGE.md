@@ -911,11 +911,11 @@ pencil marks are fine, lighter for a short way where a stroke lands and lifts, c
 then skip a little where the hand moves fast. The walls are drawn in pencil too, in their colors and as thick as on the board,
 over the grid, with a firm, steady hand: pressed hard right to their ends, never fading or skipping. Walls alike (color,
 thickness and ends) are joined end to end in one stroke round their corners, its free ends flat, round or square as
-the walls' **Wall ends** are on the board but cut flat where a door or window ends (the pencil's corners are round,
-whatever the ends), a hidden secret door
+the walls' **Wall ends** are on the board but cut flat where they run on into a door or window (the pencil's corners
+are round, whatever the ends), a hidden secret door
 as pencil dashes as thick as the wall it hides in and ending like it, a door as a
 rectangle in its opening, a little apart from the walls as on the board, hatched when closed and outlined when open (a revealed secret door outlined in purple, with a purple
-diamond), and a window as a thin rectangle with its pane line or slats; the grid is rubbed out inside doors and
+diamond), and a window as a thin rectangle touching the walls, with its pane line or slats; the grid is rubbed out inside doors and
 windows, as the board's filled doors hide it. With the hatching chosen, where the map has floors, the rock outside the
 thin walls is hatched, as on
 Dyson Logos's dungeon maps: a band about half a square wide along the outside of the walls, its outer edge ragged,

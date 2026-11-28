@@ -121,17 +121,17 @@ function near(points: readonly number[], area: MapRect, margin: number): boolean
  * pixels): where the pencil grid is rubbed out, as the board's filled doors and windows hide the grid.
  */
 export function wallOpenings(walls: readonly Wall[], doorThickness: number): number[][] {
-  return walls
-    .filter(isOpening)
-    .map((w) =>
-      doorRectangle(
-        w.x1,
-        w.y1,
-        w.x2,
-        w.y2,
-        w.kind === 'WINDOW' ? windowThickness(doorThickness) : doorThickness,
-      ),
-    );
+  return walls.filter(isOpening).map((w) =>
+    doorRectangle(
+      w.x1,
+      w.y1,
+      w.x2,
+      w.y2,
+      w.kind === 'WINDOW' ? windowThickness(doorThickness) : doorThickness,
+      // A window touches the walls; a door sits apart from them.
+      w.kind === 'WINDOW' ? 0 : undefined,
+    ),
+  );
 }
 
 /** The pencil's end for a wall's: round when the wall has none of its own. */
@@ -143,10 +143,11 @@ function pencilCap(cap: WallCap | undefined): LineCap {
  * The walls, doors and windows as a hand draws them in pencil, by color, as the board shows them to the viewer (see
  * {@link WallLayer}), only those near {@code area}: plain walls of a color, thickness and ends joined end to end (see
  * {@link wallChains}), each run one line around its corners, as wide as the board draws them ({@code widths}), its free
- * ends as the walls' are but cut flat where a door or window ends (see {@link openingEnds}); a hidden secret door as
- * dashes as wide as the wall it hides in, ending like it; a door as a rectangle in its opening, a little apart from the
- * walls as on the board, and as thick as the GM chose, hatched when closed (a revealed secret door outlined in purple, with a purple diamond); a window as a thin
- * rectangle with a pane line when open, slats across when closed. All with a firm hand. With {@code floors} (what is room), the rock outside the thin walls that bound a room is
+ * ends as the walls' are but cut flat where they run on into a door or window (see {@link openingEnds}); a hidden
+ * secret door as dashes as wide as the wall it hides in, ending like it; a door as a rectangle in its opening, a little
+ * apart from the walls as on the board, and as thick as the GM chose, hatched when closed (a revealed secret door outlined in purple, with a purple diamond); a window as a thin
+ * rectangle the whole length of its opening, touching the walls, with a pane line when open, slats across when closed.
+ * All with a firm hand. With {@code floors} (what is room), the rock outside the thin walls that bound a room is
  * hatched, as on Dyson Logos's maps (see {@link hatching}), in quick strokes.
  */
 export function sketchedWalls(
@@ -215,7 +216,8 @@ export function sketchedWalls(
       );
     } else if (wall.kind === 'WINDOW') {
       const color = windowColor(wall);
-      const c = doorRectangle(x1, y1, x2, y2, windowThickness(doorThickness));
+      // The whole length of its opening, touching the walls, as on the board.
+      const c = doorRectangle(x1, y1, x2, y2, windowThickness(doorThickness), 0);
       add(color, PENCIL_OUTLINE_WIDTH, ...sketchedOutline(c));
       if (wall.doorOpen) {
         const pane = [(c[0] + c[6]) / 2, (c[1] + c[7]) / 2, (c[2] + c[4]) / 2, (c[3] + c[5]) / 2];
@@ -260,8 +262,8 @@ export function sketchedWalls(
     for (const chain of wallChains(segments)) {
       const n = chain.length;
       const ends: LineEnds = [
-        atOpening(chain[0], chain[1]) ? 'butt' : pencilCap(cap),
-        atOpening(chain[n - 2], chain[n - 1]) ? 'butt' : pencilCap(cap),
+        atOpening(chain[0], chain[1], chain[2], chain[3]) ? 'butt' : pencilCap(cap),
+        atOpening(chain[n - 2], chain[n - 1], chain[n - 4], chain[n - 3]) ? 'butt' : pencilCap(cap),
       ];
       addWall(color, width, ends, sketchedPath(chain));
     }
