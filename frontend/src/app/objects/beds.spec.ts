@@ -39,7 +39,9 @@ const bed = (kind: BedKind, more: Settings = {}, seed = 3): Bed =>
 /** Whether a part is of the fur: its skin, or its hairs. */
 const ofFur = (p: Part) => p.outline === 'pelt' || p.material === 'fur';
 
-describe('beds', () => {
+// Several tests make a hundred or more beds, fur and all: one to two seconds each alone, past Vitest's 5 s by itself
+// when the whole suite shares the machine (8 s seen), so they get the time the other generator specs have.
+describe('beds', { timeout: 30_000 }, () => {
   it('come in seven types, each sized to fit when picked', () => {
     expect(Object.keys(BED_KINDS)).toEqual([
       'singleBed',
