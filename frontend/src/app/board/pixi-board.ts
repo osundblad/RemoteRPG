@@ -41,6 +41,7 @@ import { Covered } from './pixi/view-maths';
 import { Viewport } from './pixi/viewport';
 import { WallLayer } from './pixi/wall-layer';
 import { hideUi, markUi } from './pixi/picture';
+import { DEFAULT_SKETCH_OPTIONS, SketchOptions } from './sketch-options';
 import { DEFAULT_WALL_WIDTHS } from './pixi/wall-shapes';
 import { RenderScheduler } from './render-scheduler';
 import { TextureCache } from './texture-cache';
@@ -415,9 +416,11 @@ export class PixiBoard {
    * A picture of the part of the board in sight between the panels, as on the screen (tokens, notes, fog and light
    * too) but without what is only there to work it (see {@link markUi}): no selections, previews, handles, tools'
    * marks or pings, and no pointer, which the canvas never draws. When the grid shows, a hand-drawn one in pencil takes
-   * its place (see {@link MapLayer.sketchGrid}). At the screen's resolution, so as sharp as the board looks.
+   * its place (see {@link MapLayer.sketchGrid}), kept to the rooms if {@code options} say so; the walls are drawn in
+   * pencil too, the rock outside them hatched if they say so. At the screen's resolution, so as sharp as the board
+   * looks.
    */
-  sketch(): HTMLCanvasElement {
+  sketch(options: SketchOptions = DEFAULT_SKETCH_OPTIONS): HTMLCanvasElement {
     const area = this.view.visibleArea();
     const showUi = hideUi(this.app.stage);
     const grid = this.map.grid;
@@ -430,11 +433,15 @@ export class PixiBoard {
     const wallsShown = walls.visible;
     // The grid is rubbed out under the doors and windows, which the board fills over it.
     const openings = wallsShown ? this.walls.openings() : [];
-    const sketch = gridShown ? this.map.sketchGrid(mapArea, pixels, openings) : null;
-    grid.visible = false;
-    // The floors tell the rooms from the rock, for the hatching outside the walls.
+    // The floors tell the rooms from the rock: for the grid kept to the rooms, and the hatching outside the walls.
     const floors = this.lastState?.floors ?? [];
-    const wallSketch = wallsShown ? this.walls.sketch(mapArea, pixels, floors) : null;
+    const sketch = gridShown
+      ? this.map.sketchGrid(mapArea, pixels, openings, options.gridInRooms ? floors : null)
+      : null;
+    grid.visible = false;
+    const wallSketch = wallsShown
+      ? this.walls.sketch(mapArea, pixels, options.hatching ? floors : [], options.wallCaps)
+      : null;
     walls.visible = false;
     try {
       return this.app.renderer.extract.canvas({

@@ -25,6 +25,8 @@ import { placementAreas } from '../board/placement-areas';
 import { BoardNotes } from '../board/board-notes';
 import { BoardSheetWindows } from '../board/board-sheet-windows';
 import { SketchWindow } from '../board/sketch-window';
+import { SketchOptionsDialog } from '../board/sketch-options-dialog';
+import type { SketchOptions } from '../board/sketch-options';
 import { JoinNotices, PcGiven } from '../board/join-notices';
 import {
   dismissGettingStarted,
@@ -101,6 +103,7 @@ interface SheetSource {
   selector: 'app-board-page',
   imports: [
     SketchWindow,
+    SketchOptionsDialog,
     BoardHeader,
     GettingStarted,
     JoinNotices,
@@ -449,6 +452,13 @@ interface SheetSource {
         [picture]="sketched.picture"
         [name]="sketched.name"
         (closed)="sketch.set(null)"
+        (optionsRequested)="sketchOptionsOpen.set(true)"
+      />
+    }
+    @if (sketchOptionsOpen()) {
+      <app-sketch-options-dialog
+        (drawn)="drawPicture($event)"
+        (cancelled)="sketchOptionsOpen.set(false)"
       />
     }
 
@@ -623,15 +633,23 @@ export class BoardPage implements BoardView {
 
   /** The hand-drawn picture of the map shown in its window, and the map's name; null while there is none. */
   protected readonly sketch = signal<{ picture: Blob; name: string } | null>(null);
+  /** Whether the dialog asking what the hand-drawn picture shows is open. */
+  protected readonly sketchOptionsOpen = signal(false);
+
+  /** The picture's shortcut: first asks what it shows (see {@link SketchOptionsDialog}). */
+  private openPicture(): void {
+    this.sketchOptionsOpen.set(true);
+  }
 
   /**
-   * Takes a hand-drawn picture of the part of the map in sight (see {@link BoardCanvas.sketch}) and shows it in its
-   * window, in place of one shown already.
+   * Takes a hand-drawn picture of the part of the map in sight with {@code options} (see {@link BoardCanvas.sketch})
+   * and shows it in its window, in place of one shown already.
    */
-  private openPicture(): void {
+  protected drawPicture(options: SketchOptions): void {
+    this.sketchOptionsOpen.set(false);
     const name = this.store.activeMap()?.name ?? 'Map';
     this.canvas()
-      .sketch()
+      .sketch(options)
       ?.toBlob((picture) => picture && this.sketch.set({ picture, name }), 'image/png');
   }
 

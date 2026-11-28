@@ -257,21 +257,58 @@ describe('BoardPage wiring', () => {
     expect(socket.sent.at(-1)).toBe('undo/restore');
   });
 
-  it('shows the GM a hand-drawn picture of the view with I, in a window named after the map', async () => {
+  it('asks the GM what to draw with I, then shows the hand-drawn picture of the view in a window named after the map', async () => {
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:town');
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
     const { fixture, root, canvas } = await setup();
+    const buttonIn = (where: Element, text: string) =>
+      [...where.querySelectorAll<HTMLButtonElement>('button')].find(
+        (b) => b.textContent?.trim() === text,
+      )!;
     expect(root.querySelector('app-sketch-window')).toBeNull();
 
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'i', cancelable: true }));
     fixture.detectChanges();
 
-    expect(canvas.sketch).toHaveBeenCalledTimes(1);
+    // First what to draw: nothing is drawn until Draw is pressed.
+    const dialog = root.querySelector('app-sketch-options-dialog')!;
+    expect(canvas.sketch).not.toHaveBeenCalled();
+    dialog.querySelector<HTMLInputElement>('input[name=gridInRooms]')!.click();
+    dialog.querySelector<HTMLInputElement>('input[name=wallCaps][value=butt]')!.click();
+    buttonIn(dialog, 'Draw').click();
+    fixture.detectChanges();
+
+    expect(root.querySelector('app-sketch-options-dialog')).toBeNull();
+    expect(canvas.sketch).toHaveBeenCalledExactlyOnceWith({
+      gridInRooms: true,
+      hatching: true,
+      wallCaps: 'butt',
+    });
     const window = root.querySelector('app-sketch-window')!;
     expect(window.querySelector('.name')!.textContent).toContain('Town');
     expect(window.querySelector('img')!.getAttribute('src')).toBe('blob:town');
 
-    window.querySelector<HTMLButtonElement>('button[aria-label="Close the picture"]')!.click();
+    // Options asks again, starting from what was chosen, and draws the view anew.
+    buttonIn(window, 'Options').click();
+    fixture.detectChanges();
+    const again = root.querySelector('app-sketch-options-dialog')!;
+    expect(again.querySelector<HTMLInputElement>('input[name=gridInRooms]')!.checked).toBe(true);
+    buttonIn(again, 'Draw').click();
+    fixture.detectChanges();
+    expect(canvas.sketch).toHaveBeenCalledTimes(2);
+
+    // Cancel draws nothing more.
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'i', cancelable: true }));
+    fixture.detectChanges();
+    buttonIn(root.querySelector('app-sketch-options-dialog')!, 'Cancel').click();
+    fixture.detectChanges();
+    expect(root.querySelector('app-sketch-options-dialog')).toBeNull();
+    expect(canvas.sketch).toHaveBeenCalledTimes(2);
+
+    root
+      .querySelector('app-sketch-window')!
+      .querySelector<HTMLButtonElement>('button[aria-label="Close the picture"]')!
+      .click();
     fixture.detectChanges();
     expect(root.querySelector('app-sketch-window')).toBeNull();
     vi.restoreAllMocks();

@@ -1,5 +1,6 @@
 import { Container, Graphics, Sprite } from 'pixi.js';
 import { parseColor } from '../geometry';
+import type { Floor } from '../../core/models';
 import type { RenderState } from './board-api';
 import { BoardContext, GRID_SIZE } from './board-context';
 import { MapRect, pencilSprite, polylines } from './pencil';
@@ -105,13 +106,15 @@ export class MapLayer {
    * The grid over the part of the board in {@code area} as if drawn by hand in pencil, for a picture of the board:
    * Rough.js's sketchy edges (see {@link sketchedGrid}) drawn by a pencil on a sheet the size of the picture, with
    * {@code pixels} of it to a map pixel (the zoom times the screen's resolution), in the grid's color and as strong as
-   * the grid shows now, and rubbed out inside the polygons {@code rubbedOut} (the doors and windows). Placed just over
-   * the grid, under everything else. Whoever asked for it destroys it, with its texture.
+   * the grid shows now, and rubbed out inside the polygons {@code rubbedOut} (the doors and windows) and, with
+   * {@code keptIn}, outside those floors (the grid kept to the rooms). Placed just over the grid, under everything
+   * else. Whoever asked for it destroys it, with its texture.
    */
   sketchGrid(
     area: MapRect,
     pixels: number,
     rubbedOut: readonly (readonly number[])[] = [],
+    keptIn: readonly Floor[] | null = null,
   ): Sprite {
     // The width is the same on the screen at every zoom, as the grid's.
     const width = PENCIL_GRID_WIDTH / this.board.view.scale;
@@ -119,7 +122,14 @@ export class MapLayer {
       points,
       width,
     }));
-    const sketch = pencilSprite(lines, area, pixels, parseColor(this.gridColor).color, rubbedOut);
+    const sketch = pencilSprite(
+      lines,
+      area,
+      pixels,
+      parseColor(this.gridColor).color,
+      rubbedOut,
+      keptIn?.map((floor) => floor.points) ?? null,
+    );
     sketch.alpha = this.grid.alpha;
     const parent = this.grid.parent;
     parent?.addChildAt(sketch, parent.getChildIndex(this.grid) + 1);

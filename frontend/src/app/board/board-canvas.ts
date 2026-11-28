@@ -25,6 +25,7 @@ import {
   WallThickness,
 } from '../core/models';
 import { DEFAULT_WALL_WIDTHS } from './pixi/wall-shapes';
+import type { SketchOptions } from './sketch-options';
 import { DEFAULT_ERASE_COLORS, EraseColors } from '../core/settings.service';
 import { Bounds } from './board-growth';
 import { PixiBoard, Tool, TOKEN_IMAGE_SIZE } from './pixi-board';
@@ -463,8 +464,8 @@ export class BoardCanvas implements OnDestroy {
    * A hand-drawn picture of the part of the map in sight, without what is only there to work the board (see
    * {@link PixiBoard.sketch}); null before the board is drawn.
    */
-  sketch(): HTMLCanvasElement | null {
-    return this.pixi?.sketch() ?? null;
+  sketch(options?: SketchOptions): HTMLCanvasElement | null {
+    return this.pixi?.sketch(options) ?? null;
   }
 
   /** Pans so that the map point sits in the middle of the part in sight, keeping the zoom. */

@@ -1,6 +1,7 @@
 import type { Op } from 'roughjs/bin/core';
 import { describe, expect, it } from 'vitest';
 import {
+  firmPressure,
   handPressure,
   handRamp,
   handSpeed,
@@ -156,6 +157,87 @@ describe('PencilSheet', () => {
     for (let x = 0; x < 200; x++) {
       expect(at(x, 5) + at(x, 54)).toBe(0);
     }
+  });
+
+  describe('the ends of a line', () => {
+    /** A firm stroke 10 wide from (20, 30) to (80, 30), and how much graphite lies in a box of the sheet. */
+    function ended(cap?: 'butt' | 'round' | 'square', line = [20, 30, 80, 30]) {
+      const sheet = new PencilSheet(120, 60);
+      sheet.stroke(line, { width: 10, seed: 4, pressure: () => 1, speed: () => 0, cap });
+      const inBox = (x0: number, x1: number, y0: number, y1: number) => {
+        let sum = 0;
+        for (let y = y0; y < y1; y++) {
+          for (let x = x0; x < x1; x++) {
+            sum += sheet.graphite[y * 120 + x];
+          }
+        }
+        return sum;
+      };
+      return { sheet, inBox };
+    }
+
+    it('ends a butt line flat, right at its end', () => {
+      const { inBox } = ended('butt');
+      expect(inBox(70, 80, 26, 34)).toBeGreaterThan(0);
+      expect(inBox(80, 90, 20, 40)).toBe(0);
+      expect(inBox(5, 20, 20, 40)).toBe(0);
+    });
+
+    it('ends a round line in a half circle as wide as the line', () => {
+      const { inBox } = ended('round');
+      // Straight on, within half the width; not in the corners past the circle.
+      expect(inBox(80, 84, 28, 32)).toBeGreaterThan(0);
+      expect(inBox(83, 85, 34, 35)).toBe(0);
+      expect(inBox(86, 95, 20, 40)).toBe(0);
+      // Round is what a line ends in when nothing is said.
+      expect(ended().sheet.graphite).toEqual(ended('round').sheet.graphite);
+    });
+
+    it('ends a square line flat, half the width past its end, corners and all', () => {
+      const { inBox } = ended('square');
+      expect(inBox(83, 85, 34, 35)).toBeGreaterThan(0);
+      expect(inBox(86, 95, 20, 40)).toBe(0);
+      expect(inBox(5, 14, 20, 40)).toBe(0);
+    });
+
+    it('gives a closed line no ends to cut: its corner where it starts and ends stays whole', () => {
+      const room = [20, 20, 80, 20, 80, 50, 20, 50, 20, 20];
+      expect(ended('butt', room).sheet.graphite).toEqual(ended('round', room).sheet.graphite);
+    });
+  });
+
+  it('presses a firm line hard right to its ends, where a quick one fades', () => {
+    const ends = (firm: boolean) => {
+      const sheet = new PencilSheet(200, 20);
+      const seed = 6;
+      sheet.stroke([10, 10, 190, 10], {
+        width: 4,
+        seed,
+        ...(firm ? { pressure: firmPressure(seed), speed: () => 0 } : {}),
+      });
+      let sum = 0;
+      for (let y = 6; y < 14; y++) {
+        for (const x of [10, 11, 12, 13, 186, 187, 188, 189]) {
+          sum += sheet.graphite[y * 200 + x];
+        }
+      }
+      return sum;
+    };
+    expect(ends(true)).toBeGreaterThan(ends(false) * 1.5);
+    for (let d = 0; d <= 100; d += 10) {
+      expect(firmPressure(1)(d, 100)).toBeGreaterThanOrEqual(0.9);
+    }
+  });
+
+  it('keeps the graphite only inside the polygons it is kept in', () => {
+    const { sheet, at } = drawn(firm);
+    sheet.keepInside([[0, 0, 100, 0, 100, 20, 0, 20]]);
+    for (let y = 0; y < 20; y++) {
+      for (let x = 100; x < 200; x++) {
+        expect(at(x, y)).toBe(0);
+      }
+    }
+    expect(at(50, 10) + at(50, 9)).toBeGreaterThan(0);
   });
 
   it('rubs out the graphite inside a polygon, and only there', () => {

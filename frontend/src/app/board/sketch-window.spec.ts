@@ -52,6 +52,14 @@ describe('SketchWindow', () => {
     expect(revoked).toEqual(['blob:picture-1', 'blob:picture-2']);
   });
 
+  it('asks for other options with its Options button, to draw the view anew', () => {
+    const { fixture, button } = setup();
+    const asked = vi.fn();
+    fixture.componentInstance.optionsRequested.subscribe(asked);
+    button('Options')!.click();
+    expect(asked).toHaveBeenCalledTimes(1);
+  });
+
   it('closes with its close button', () => {
     const { fixture, el } = setup();
     const closed = vi.fn();

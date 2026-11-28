@@ -21,7 +21,8 @@ describe('WallLayer', () => {
         doorThickness: 12,
       }),
     );
-    expect(walls.openings()).toEqual([[6, 76, 134, 76, 134, 64, 6, 64]]);
+    // The whole opening, from end to end: in a picture the door runs right up to the walls.
+    expect(walls.openings()).toEqual([[0, 76, 140, 76, 140, 64, 0, 64]]);
   });
 
   it('sketches the walls in pencil for a picture, a sheet per color, just under the walls as drawn', () => {

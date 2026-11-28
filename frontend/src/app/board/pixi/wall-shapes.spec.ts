@@ -32,6 +32,11 @@ describe('wall shapes', () => {
       expect(doorRectangle(0, 0, 100, 0, 16)).toEqual([6, 8, 94, 8, 94, -8, 6, -8]);
     });
 
+    it('is pulled in as much as asked: not at all for a picture, where the walls end as chosen', () => {
+      expect(doorRectangle(0, 0, 100, 0, 16, 0)).toEqual([0, 8, 100, 8, 100, -8, 0, -8]);
+      expect(doorRectangle(0, 0, 100, 0, 16, 10)).toEqual([10, 8, 90, 8, 90, -8, 10, -8]);
+    });
+
     it('never pulls the ends of a short door past its middle', () => {
       const [ax, , bx] = doorRectangle(0, 0, 8, 0, 10);
       expect(ax).toBe(4);

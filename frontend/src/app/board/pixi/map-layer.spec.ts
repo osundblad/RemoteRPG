@@ -1,6 +1,6 @@
 import { Container, Sprite, Texture } from 'pixi.js';
 import { describe, expect, it, vi } from 'vitest';
-import { fakeBoard, renderState } from '../../../testing/pixi-board';
+import { fakeBoard, floor, renderState } from '../../../testing/pixi-board';
 import { MapLayer } from './map-layer';
 
 /** A map layer on the board of the tests, the view at its natural size. */
@@ -71,6 +71,33 @@ describe('MapLayer', () => {
     }
     expect(marked).toBeGreaterThan(0.02 * 700 * 420);
     expect(marked).toBeLessThan(0.3 * 700 * 420);
+    sketch.destroy({ texture: true, textureSource: true });
+  });
+
+  it('keeps the pencil grid to the rooms when asked: inside the floors, nowhere else', () => {
+    const { map } = layer();
+    new Container().addChild(map.grid);
+    map.sync(renderState({}));
+    const area = { x: 0, y: 0, width: 350, height: 210 };
+    const room = floor({ id: 'room', points: [0, 0, 140, 0, 140, 140, 0, 140] });
+
+    const sketch = map.sketchGrid(area, 1, [], [room]);
+
+    const bytes = (sketch.texture.source as unknown as { resource: Uint8Array }).resource;
+    let inside = 0;
+    let outside = 0;
+    for (let y = 0; y < 210; y++) {
+      for (let x = 0; x < 350; x++) {
+        const alpha = bytes[(y * 350 + x) * 4 + 3];
+        if (x < 140 && y < 140) {
+          inside += alpha;
+        } else {
+          outside += alpha;
+        }
+      }
+    }
+    expect(inside).toBeGreaterThan(0);
+    expect(outside).toBe(0);
     sketch.destroy({ texture: true, textureSource: true });
   });
 

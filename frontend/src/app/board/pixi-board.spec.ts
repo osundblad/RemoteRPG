@@ -959,10 +959,13 @@ describe('PixiBoard', () => {
       expect(seen).toHaveLength(1);
       expect(seen[0].frame).toMatchObject({ x: 300, y: 0, width: 500, height: 600 });
       expect(seen[0].resolution).toBe(2);
-      // The walls are sketched knowing the floors, for the hatching outside them.
-      expect(sketchWalls).toHaveBeenCalledWith(expect.anything(), expect.any(Number), [
-        expect.objectContaining({ id: 'room' }),
-      ]);
+      // The walls are sketched knowing the floors, for the hatching outside them, with round ends.
+      expect(sketchWalls).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.any(Number),
+        [expect.objectContaining({ id: 'room' })],
+        'round',
+      );
       expect(seen[0].scene).toEqual({
         gridShown: false,
         pencilGrid: [1000, 1200],
@@ -978,6 +981,45 @@ describe('PixiBoard', () => {
       expect(grid.parent!.children.length).toBe(children);
       expect(layers.preview.visible).toBe(true);
       expect(layers.tokens.views.get('orc')!.selection.visible).toBe(true);
+    });
+
+    it('draws as the options say: the grid kept to the rooms, no hatching, flat wall ends', async () => {
+      const { board, layers } = await picturing();
+      board.render(
+        renderState({
+          showGrid: true,
+          walls: [wall({ id: 'w1', x2: 1400, y1: 140, y2: 140 })],
+          floors: [floor({ id: 'room' })],
+        }),
+      );
+      const sketchWalls = vi.spyOn(
+        layers.walls as unknown as { sketch: (...args: unknown[]) => unknown },
+        'sketch',
+      );
+      const sketchGrid = vi.spyOn(
+        layers.map as unknown as { sketchGrid: (...args: unknown[]) => unknown },
+        'sketchGrid',
+      );
+
+      board.sketch({ gridInRooms: true, hatching: false, wallCaps: 'butt' });
+
+      expect(sketchGrid).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.any(Number),
+        [],
+        [expect.objectContaining({ id: 'room' })],
+      );
+      expect(sketchWalls).toHaveBeenCalledWith(expect.anything(), expect.any(Number), [], 'butt');
+
+      // Without the grid kept to the rooms, it is drawn everywhere.
+      board.sketch({ gridInRooms: false, hatching: true, wallCaps: 'square' });
+      expect(sketchGrid).toHaveBeenLastCalledWith(expect.anything(), expect.any(Number), [], null);
+      expect(sketchWalls).toHaveBeenLastCalledWith(
+        expect.anything(),
+        expect.any(Number),
+        [expect.objectContaining({ id: 'room' })],
+        'square',
+      );
     });
 
     it('draws no grid when the map shows none', async () => {

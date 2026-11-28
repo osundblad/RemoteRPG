@@ -14,7 +14,18 @@ export interface MapRect {
 export interface PencilLine {
   points: readonly number[];
   width: number;
+  /** Drawn with a firm, steady hand (walls): pressed hard all the way to its ends, never skipping. */
+  firm?: boolean;
+  /** How its ends are drawn; round when not said (see {@link LineCap}). */
+  cap?: LineCap;
 }
+
+/**
+ * How a line's ends are drawn: {@code butt} ends flat right at its end, {@code round} with a half circle as wide as the
+ * line, {@code square} flat but half the line's width past its end. A closed line (a room's walls all round) has no
+ * ends, whatever its cap.
+ */
+export type LineCap = 'butt' | 'round' | 'square';
 
 /** How far apart the points of a curve are put, at most, in map pixels, before the pencil follows them. */
 const CURVE_STEP = 4;
@@ -95,6 +106,24 @@ export interface PencilStroke {
   pressure?: (distance: number, length: number) => number;
   /** How fast the hand moves there, 0 (slow, deliberate) to 1 (fast). */
   speed?: (distance: number, length: number) => number;
+  /** How its ends are drawn; round when not said. */
+  cap?: LineCap;
+}
+
+/**
+ * A firm, steady hand's pressure, for walls: hard all the way, from where it lands to where it lifts, a little uneven on
+ * the way, by the seed.
+ */
+export function firmPressure(seed: number): (distance: number, length: number) => number {
+  return (distance) => Math.max(0, Math.min(1, 0.95 + 0.05 * perlin(distance, 0.37, 60, seed)));
+}
+
+/** A plane a dab is cut at: a point on it, and the way in (a unit vector). */
+interface CapPlane {
+  x: number;
+  y: number;
+  dx: number;
+  dy: number;
 }
 
 /**
@@ -164,6 +193,49 @@ function skipNoise(seed: number, length: number): (distance: number) => number {
 }
 
 /**
+ * The line as its cap draws it, and the planes its flat ends cut it at (none for round ends or a closed line): a square
+ * end is first drawn on by half the line's width, along its first or last stretch.
+ */
+function capEnds(
+  line: readonly number[],
+  cap: LineCap,
+  width: number,
+): { line: readonly number[]; start: CapPlane | null; end: CapPlane | null } {
+  const n = line.length;
+  const closed = n >= 6 && Math.hypot(line[0] - line[n - 2], line[1] - line[n - 1]) < 0.01;
+  if (cap === 'round' || closed || n < 4) {
+    return { line, start: null, end: null };
+  }
+  /** The unit vector from (x1, y1) towards (x2, y2), or null when they are one point. */
+  const unit = (x1: number, y1: number, x2: number, y2: number) => {
+    const length = Math.hypot(x2 - x1, y2 - y1);
+    return length > 0 ? { dx: (x2 - x1) / length, dy: (y2 - y1) / length } : null;
+  };
+  let first: { dx: number; dy: number } | null = null;
+  for (let k = 2; k < n && !first; k += 2) {
+    first = unit(line[0], line[1], line[k], line[k + 1]);
+  }
+  let last: { dx: number; dy: number } | null = null;
+  for (let k = n - 4; k >= 0 && !last; k -= 2) {
+    last = unit(line[k], line[k + 1], line[n - 2], line[n - 1]);
+  }
+  if (!first || !last) {
+    return { line, start: null, end: null };
+  }
+  const reach = cap === 'square' ? width / 2 : 0;
+  const drawn = [...line];
+  drawn[0] -= first.dx * reach;
+  drawn[1] -= first.dy * reach;
+  drawn[n - 2] += last.dx * reach;
+  drawn[n - 1] += last.dy * reach;
+  return {
+    line: drawn,
+    start: { x: drawn[0], y: drawn[1], dx: first.dx, dy: first.dy },
+    end: { x: drawn[n - 2], y: drawn[n - 1], dx: -last.dx, dy: -last.dy },
+  };
+}
+
+/**
  * A sheet of paper the size of a picture, in its pixels, that pencil strokes mark: how much graphite each pixel holds,
  * 0 to 1. A stroke is many tiny dabs along its path (see {@link stroke}); a dab only marks the paper that the pencil's
  * pressure reaches: light pressure the peaks of the paper's tooth, heavier pressure its valleys too.
@@ -184,7 +256,9 @@ export class PencilSheet {
    * Draws a stroke along {@code line} (x0, y0, x1, y1, ...), in pixels of the sheet: dabs half a pixel apart, as wide
    * as the pressure makes them; where the hand is fast and light, runs of them skip.
    */
-  stroke(line: readonly number[], stroke: PencilStroke): void {
+  stroke(points: readonly number[], stroke: PencilStroke): void {
+    const capped = capEnds(points, stroke.cap ?? 'round', stroke.width);
+    const line = capped.line;
     const lengths: number[] = [];
     let total = 0;
     for (let k = 2; k < line.length; k += 2) {
@@ -229,12 +303,30 @@ export class PencilSheet {
       if (skip(distance) < SKIP * v * (1 - 0.5 * p)) {
         continue;
       }
-      this.dab(x, y, (stroke.width / 2) * (0.4 + 0.6 * p), p, dabAlpha);
+      // A flat end cuts the dabs that reach past it: those within a width of it.
+      const cut: CapPlane[] = [];
+      if (capped.start && distance < stroke.width) {
+        cut.push(capped.start);
+      }
+      if (capped.end && distance > total - stroke.width) {
+        cut.push(capped.end);
+      }
+      this.dab(x, y, (stroke.width / 2) * (0.4 + 0.6 * p), p, dabAlpha, cut);
     }
   }
 
-  /** One dab of graphite, round with a soft edge, at (cx, cy) with radius r: it marks the paper pressure p reaches. */
-  private dab(cx: number, cy: number, r: number, p: number, alpha: number): void {
+  /**
+   * One dab of graphite, round with a soft edge, at (cx, cy) with radius r: it marks the paper pressure p reaches, but
+   * not past the planes {@code cut} (a flat end), where it fades out over half a pixel.
+   */
+  private dab(
+    cx: number,
+    cy: number,
+    r: number,
+    p: number,
+    alpha: number,
+    cut: readonly CapPlane[] = [],
+  ): void {
     const paper = tooth!;
     const left = Math.max(0, Math.floor(cx - r - 1));
     const right = Math.min(this.width - 1, Math.ceil(cx + r + 1));
@@ -244,7 +336,11 @@ export class PencilSheet {
       const row = y * this.width;
       const toothRow = (y & (TOOTH_TILE - 1)) * TOOTH_TILE;
       for (let x = left; x <= right; x++) {
-        const edge = Math.min(1, r - Math.hypot(x + 0.5 - cx, y + 0.5 - cy) + 0.5);
+        let edge = Math.min(1, r - Math.hypot(x + 0.5 - cx, y + 0.5 - cy) + 0.5);
+        for (const plane of cut) {
+          const inside = (x + 0.5 - plane.x) * plane.dx + (y + 0.5 - plane.y) * plane.dy + 0.5;
+          edge = Math.min(edge, inside);
+        }
         if (edge <= 0) {
           continue;
         }
@@ -290,6 +386,51 @@ export class PencilSheet {
     }
   }
 
+  /**
+   * Keeps the graphite only inside the polygons (x0, y0, ... in pixels of the sheet; even-odd within one, any of them
+   * counts), and rubs out the rest: the grid kept to the rooms. Filled row by row, so a large sheet costs no more than
+   * its pixels and the polygons' edges.
+   */
+  keepInside(polygons: readonly (readonly number[])[]): void {
+    const keep = new Uint8Array(this.width * this.height);
+    for (const polygon of polygons) {
+      const n = polygon.length / 2;
+      if (n < 3) {
+        continue;
+      }
+      // Only the rows the polygon spans.
+      const ys = polygon.filter((_, k) => k % 2 === 1);
+      const top = Math.max(0, Math.floor(Math.min(...ys)));
+      const bottom = Math.min(this.height - 1, Math.ceil(Math.max(...ys)));
+      for (let y = top; y <= bottom; y++) {
+        const cy = y + 0.5;
+        const crossings: number[] = [];
+        for (let k = 0, j = n - 1; k < n; j = k++) {
+          const [ax, ay, bx, by] = [
+            polygon[2 * k],
+            polygon[2 * k + 1],
+            polygon[2 * j],
+            polygon[2 * j + 1],
+          ];
+          if (ay > cy !== by > cy) {
+            crossings.push(ax + ((cy - ay) * (bx - ax)) / (by - ay));
+          }
+        }
+        crossings.sort((a, b) => a - b);
+        for (let c = 0; c + 1 < crossings.length; c += 2) {
+          const from = Math.max(0, Math.ceil(crossings[c] - 0.5));
+          const to = Math.min(this.width - 1, Math.floor(crossings[c + 1] - 0.5));
+          keep.fill(1, y * this.width + from, y * this.width + to + 1);
+        }
+      }
+    }
+    this.graphite.forEach((_, i) => {
+      if (!keep[i]) {
+        this.graphite[i] = 0;
+      }
+    });
+  }
+
   /** The graphite in {@code color} (0xrrggbb) as premultiplied RGBA bytes, row by row: clear where there is none. */
   pixels(color: number): Uint8Array {
     const [r, g, b] = [(color >> 16) & 0xff, (color >> 8) & 0xff, color & 0xff];
@@ -321,8 +462,9 @@ export class PencilSheet {
  * The pencil lines drawn in {@code color} on a sheet over {@code area}, as a sprite placed there on the map: {@code
  * pixels} pixels of the sheet to a map pixel (the zoom times the screen's resolution), so the picture taken of it is as
  * sharp as the board. Each line is seeded by where it starts, so it presses alike in every picture. The graphite is
- * rubbed out again inside the convex polygons {@code rubbedOut} (x0, y0, ... in map pixels). Whoever asked for it
- * destroys it, with its texture.
+ * rubbed out again inside the convex polygons {@code rubbedOut} (x0, y0, ... in map pixels) and, with {@code keptIn},
+ * outside those polygons (the rooms' floors). A firm line is drawn by a firm hand ({@link firmPressure}). Whoever asked
+ * for it destroys it, with its texture.
  */
 export function pencilSprite(
   lines: readonly PencilLine[],
@@ -330,16 +472,28 @@ export function pencilSprite(
   pixels: number,
   color: number,
   rubbedOut: readonly (readonly number[])[] = [],
+  keptIn: readonly (readonly number[])[] | null = null,
 ): Sprite {
   // The area comes from the screen through the view's transform: a width of 500.0000001 is 500.
   const size = (length: number) => Math.max(1, Math.ceil(length * pixels - 1e-6));
   const sheet = new PencilSheet(size(area.width), size(area.height));
   for (const line of lines) {
     const onSheet = line.points.map((v, k) => (v - (k % 2 === 0 ? area.x : area.y)) * pixels);
-    sheet.stroke(onSheet, { width: line.width * pixels, seed: lineSeed(line.points) });
+    const seed = lineSeed(line.points);
+    sheet.stroke(onSheet, {
+      width: line.width * pixels,
+      seed,
+      cap: line.cap,
+      ...(line.firm ? { pressure: firmPressure(seed), speed: () => 0 } : {}),
+    });
   }
+  const toSheet = (polygon: readonly number[]) =>
+    polygon.map((v, k) => (v - (k % 2 === 0 ? area.x : area.y)) * pixels);
   for (const corners of rubbedOut) {
-    sheet.erase(corners.map((v, k) => (v - (k % 2 === 0 ? area.x : area.y)) * pixels));
+    sheet.erase(toSheet(corners));
+  }
+  if (keptIn) {
+    sheet.keepInside(keptIn.map(toSheet));
   }
   const sprite = new Sprite(sheet.texture(color));
   sprite.position.set(area.x, area.y);

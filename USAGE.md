@@ -889,18 +889,25 @@ the players' dice without the players seeing the rolls.
 ### Hand-drawn picture of the map (GM)
 
 Press `I` (changeable on the **Keyboard shortcuts** tab of the settings page) for a picture of the part of the map in
-sight between the panels, as you see it: the map's picture, floors, objects, drawings, walls, PCs/NPCs, notes, fog and
+sight between the panels. A dialog first asks what to draw: **Grid only inside the rooms** (the pencil grid kept to the
+floors, none outside them, and none at all on a map without floors), **Dyson hatching outside the walls** (described
+below), and how the **Wall ends** are drawn: flat right at the wall's end (butt), round (a half circle as wide as the
+wall), or flat half the wall's width past its end (square); a closed run of walls (a room all round) has no ends.
+**Draw** draws the picture; this browser remembers the choices for the next one. The picture shows the map as you see
+it: the map's picture, floors, objects, drawings, walls, PCs/NPCs, notes, fog and
 light. What is only there to work the board is left out: selections, previews, handles, the tools' marks, pings and the
 mouse pointer. When the grid is on, it is drawn by hand in pencil instead, in the grid's color and opacity: each grid
 line in a few long strokes of three to eight squares, as a hand draws a grid, each slightly bowed with its ends a touch
 off (as Rough.js draws) and starting a little back over the one before, so the lines run on through the crossings. The
 pencil marks are fine, lighter for a short way where a stroke lands and lifts, catch on the paper's grain, and now and
 then skip a little where the hand moves fast. The walls are drawn in pencil too, in their colors and as thick as on the board,
-over the grid: walls of a color and thickness joined end to end in one stroke round their corners, a hidden secret door
+over the grid, with a firm, steady hand: pressed hard right to their ends, never fading or skipping. Walls of a color
+and thickness are joined end to end in one stroke round their corners, a hidden secret door
 as pencil dashes as thick as the wall it hides in, a door as a
-rectangle hatched when closed and outlined when open (a revealed secret door outlined in purple, with a purple
+rectangle as long as its opening (so walls ending flat meet it), hatched when closed and outlined when open (a revealed secret door outlined in purple, with a purple
 diamond), and a window as a thin rectangle with its pane line or slats; the grid is rubbed out inside doors and
-windows, as the board's filled doors hide it. Where the map has floors, the rock outside the thin walls is hatched, as on
+windows, as the board's filled doors hide it. With the hatching chosen, where the map has floors, the rock outside the
+thin walls is hatched, as on
 Dyson Logos's dungeon maps: a band about half a square wide along the outside of the walls, its outer edge ragged,
 filled with small clusters of short parallel pencil strokes, each cluster at its own angle, in the wall's color. The
 floors tell the rooms from the rock: a thin wall is hatched on the side that has no floor, and only where its other
@@ -908,9 +915,10 @@ side has one, so a thin wall between two rooms, or one with no floor on either s
 and thick walls (walls with a room on either side). The same view gives the same picture. Pan and zoom first to frame it; switch to the player view first for a picture as
 the players see the map.
 
-The picture opens in a window over the board, which you can drag by its title. **Download** saves it as a PNG file
-named after the map, and **Copy** puts it on the clipboard (in browsers that allow it). Pressing `I` again replaces
-the picture; the window's close button closes it. Nothing is saved on the server.
+The picture opens in a window over the board, which you can drag by its title. **Options** asks again what to draw and
+draws the view anew, to compare. **Download** saves it as a PNG file named after the map, and **Copy** puts it on the
+clipboard (in browsers that allow it). Pressing `I` again asks and replaces the picture; the window's close button
+closes it. Nothing is saved on the server.
 
 ### Pinging a spot
 

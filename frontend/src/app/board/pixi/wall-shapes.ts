@@ -81,8 +81,9 @@ export function dashedLine(g: Graphics, x1: number, y1: number, x2: number, y2: 
 
 /**
  * The four corners of a door drawn as a rectangle: centred on the segment, as thick as {@code thickness}, and trimmed
- * by {@link DOOR_END_INSET} at each end (purely cosmetic; vision and exploration still use the full segment). Returned
- * flat as [x0,y0, x1,y1, x2,y2, x3,y3] for {@link Graphics.poly}.
+ * by {@code inset} at each end, on the board {@link DOOR_END_INSET}, where the walls' round ends reach into it (purely
+ * cosmetic; vision and exploration still use the full segment). Returned flat as [x0,y0, x1,y1, x2,y2, x3,y3] for
+ * {@link Graphics.poly}.
  */
 export function doorRectangle(
   x1: number,
@@ -90,17 +91,18 @@ export function doorRectangle(
   x2: number,
   y2: number,
   thickness: number,
+  inset = DOOR_END_INSET,
 ): number[] {
   const length = Math.hypot(x2 - x1, y2 - y1);
   // Unit vector along the segment; zero-length doors collapse to a point so there is nothing to trim.
   const ux = length === 0 ? 0 : (x2 - x1) / length;
   const uy = length === 0 ? 0 : (y2 - y1) / length;
   // Pull each end in by the inset, but never past the midpoint of a very short door.
-  const inset = Math.min(DOOR_END_INSET, length / 2);
-  const ax = x1 + ux * inset;
-  const ay = y1 + uy * inset;
-  const bx = x2 - ux * inset;
-  const by = y2 - uy * inset;
+  const trim = Math.min(inset, length / 2);
+  const ax = x1 + ux * trim;
+  const ay = y1 + uy * trim;
+  const bx = x2 - ux * trim;
+  const by = y2 - uy * trim;
   // Perpendicular unit vector, scaled to half the thickness.
   const hx = -uy * (thickness / 2);
   const hy = ux * (thickness / 2);

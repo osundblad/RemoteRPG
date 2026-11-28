@@ -15,7 +15,8 @@ import { fitInViewport } from '../ui/viewport';
 
 /**
  * A window over the board with a hand-drawn picture of the map (see {@code PixiBoard.sketch}): drag it by its title,
- * save the picture as a PNG file with Download, or put it on the clipboard with Copy.
+ * draw it anew with other options with Options, save the picture as a PNG file with Download, or put it on the
+ * clipboard with Copy.
  */
 @Component({
   selector: 'app-sketch-window',
@@ -32,6 +33,7 @@ import { fitInViewport } from '../ui/viewport';
     >
       <div class="titlebar" (pointerdown)="startDrag($event)">
         <span class="name ellipsis">{{ name() }}</span>
+        <button type="button" (click)="optionsRequested.emit()">Options</button>
         <a class="button" [href]="url()" [download]="fileName()">Download</a>
         @if (canCopy) {
           <button type="button" (click)="copy()">{{ copied() ? 'Copied' : 'Copy' }}</button>
@@ -104,6 +106,8 @@ export class SketchWindow {
   /** The map's name: the window's title and the file's name. */
   readonly name = input.required<string>();
   readonly closed = output<void>();
+  /** Options was pressed: ask what to draw again, and draw the same view anew. */
+  readonly optionsRequested = output<void>();
 
   /** Whether the browser lets a page put a picture on the clipboard. */
   protected readonly canCopy =
