@@ -138,20 +138,22 @@ describe('WallLayer', () => {
       );
     });
 
-    it('runs a door right up to a wall with flat ends, and keeps it short of a round one', () => {
-      // A door from (0, 100) to (140, 100), and a thin wall down from its right end.
+    it('keeps a door apart from the walls, and cuts the walls flat where it ends, whatever their ends', () => {
+      // A door from (0, 100) to (140, 100), and a thick wall down from its right end.
       const door = wall({ id: 'd', x1: 0, y1: 100, x2: 140, y2: 100, kind: 'DOOR' });
       const down = (cap: 'BUTT' | 'ROUND' | 'SQUARE') =>
-        wall({ id: 'w', x1: 140, y1: 100, x2: 140, y2: 300, cap });
-      const ends = (walls: ReturnType<typeof wall>[]) => {
-        const xs = filled(drawn(walls))[0].filter((_, k) => k % 2 === 0);
-        return [Math.min(...xs), Math.max(...xs)];
-      };
-      // Its left end, with no wall there, is pulled in as always; its right end only short of a round wall.
-      expect(ends([door, down('BUTT')])).toEqual([6, 140]);
-      expect(ends([door, down('SQUARE')])).toEqual([6, 140]);
-      expect(ends([door, down('ROUND')])).toEqual([6, 134]);
-      expect(ends([door])).toEqual([6, 134]);
+        wall({ id: 'w', x1: 140, y1: 100, x2: 140, y2: 300, cap, thickness: 'THICK' });
+      for (const cap of ['BUTT', 'ROUND', 'SQUARE'] as const) {
+        const layered = drawn([door, down(cap)]);
+        // The door trimmed 6 at each end, whatever the wall.
+        const xs = filled(layered)[0].filter((_, k) => k % 2 === 0);
+        expect([Math.min(...xs), Math.max(...xs)]).toEqual([6, 134]);
+        // The wall cut flat at the door, at (140, 100): it starts there, with no end reaching past it.
+        const [stroke] = strokes(layered);
+        expect(stroke.cap).toBe('butt');
+        const ys = stroke.points.filter((_, k) => k % 2 === 1);
+        expect(Math.min(...ys)).toBe(100);
+      }
     });
   });
 

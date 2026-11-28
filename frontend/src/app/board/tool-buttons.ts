@@ -102,8 +102,8 @@ export const WALL_BUTTONS: readonly ToolButton[] = [
     tool: 'room-wall',
     label: 'Rectangle room',
     icon: 'room-wall',
-    title: `Rectangle room: drag from one corner to the other to wall in a room (hold Alt for free placement, Ctrl to snap to the end of a wall). Its four sides are wall segments that can be erased on their own, and a door or window placed on one takes the place of the wall under it`,
-    hint: 'drag from one corner to the other.',
+    title: `Rectangle room: click one corner, then the opposite one, to wall in a room. Press Escape or your end-wall key (Space by default) to cancel (hold Alt for free placement, Ctrl to snap to the end of a wall). Its four sides are wall segments that can be erased on their own, and a door or window placed on one takes the place of the wall under it`,
+    hint: 'click one corner, then the opposite one.',
   },
   {
     tool: 'door',

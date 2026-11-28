@@ -1,11 +1,12 @@
-import type { Graphics } from 'pixi.js';
+import { Graphics, GraphicsPath } from 'pixi.js';
 import { describe, expect, it } from 'vitest';
 import {
   colorNumber,
   contrastTone,
   dashedLine,
   doorRectangle,
-  openingInsets,
+  openingEnds,
+  strokeWallRun,
   wallChains,
   wallPath,
   wallStrokeEnds,
@@ -88,24 +89,26 @@ describe('wall ends', () => {
     expect(wallStrokeEnds(undefined)).toEqual({ cap: 'round', join: 'round' });
   });
 
-  it('trims a door short only where no wall with flat ends meets it', () => {
-    const door = wall({ id: 'd', x1: 0, y1: 0, x2: 140, y2: 0, kind: 'DOOR' });
-    const at = (
-      x: number,
-      y: number,
-      cap: 'BUTT' | 'ROUND' | 'SQUARE',
-      kind: 'WALL' | 'DOOR' = 'WALL',
-    ) => wall({ id: `${x}`, x1: x, y1: y, x2: x - 70, y2: y, cap, kind });
-    expect(openingInsets(door, [])).toEqual([6, 6]);
-    // A wall from (280, 0) back to (210, 0) does not reach the door's second end.
-    expect(openingInsets(door, [at(0, 0, 'BUTT'), at(280, 0, 'SQUARE')])).toEqual([0, 6]);
-    // Its second end (140, 0) met by a wall's second end, within the 2 pixels the server cuts walls to.
-    expect(
-      openingInsets(door, [wall({ id: 'w', x1: 210, y1: 0, x2: 141.5, y2: 0, cap: 'SQUARE' })]),
-    ).toEqual([6, 0]);
-    expect(openingInsets(door, [at(0, 0, 'ROUND'), at(0, 0, 'BUTT', 'DOOR')])).toEqual([6, 6]);
-    expect(openingInsets(door, [at(0, 0, 'BUTT'), at(0, 3, 'BUTT')])).toEqual([0, 6]);
-    expect(openingInsets(door, [at(0, 3, 'BUTT')])).toEqual([6, 6]);
+  it('knows where doors, windows and revealed secret doors end, within 2 pixels; not walls or hidden secret doors', () => {
+    const atOpening = openingEnds([
+      wall({ id: 'd', x1: 0, y1: 0, x2: 70, y2: 0, kind: 'DOOR' }),
+      wall({ id: 'w', x1: 0, y1: 100, x2: 70, y2: 100, kind: 'WINDOW' }),
+      wall({ id: 's', x1: 0, y1: 200, x2: 70, y2: 200, kind: 'SECRET_DOOR', revealed: true }),
+      wall({ id: 'h', x1: 0, y1: 300, x2: 70, y2: 300, kind: 'SECRET_DOOR' }),
+      wall({ id: 'p', x1: 0, y1: 400, x2: 70, y2: 400 }),
+    ]);
+    expect([atOpening(0, 0), atOpening(71.5, 0), atOpening(70, 100), atOpening(0, 200)]).toEqual([
+      true,
+      true,
+      true,
+      true,
+    ]);
+    expect([atOpening(73, 0), atOpening(0, 300), atOpening(0, 400), atOpening(35, 0)]).toEqual([
+      false,
+      false,
+      false,
+      false,
+    ]);
   });
 
   it('trims each end of a door as much as asked', () => {
@@ -155,6 +158,97 @@ describe('wallChains', () => {
         .map(either)
         .sort(),
     );
+  });
+});
+
+describe('strokeWallRun', () => {
+  /** What a run of walls 10 wide from (0, 0) via (100, 0) to (100, 100) is drawn as, flat where asked. */
+  function drawn(
+    cap: 'BUTT' | 'ROUND' | 'SQUARE' | undefined,
+    flatAt: (x: number, y: number) => boolean,
+  ) {
+    const g = new Graphics();
+    strokeWallRun(
+      g,
+      [0, 0, 100, 0, 100, 100],
+      { width: 10, color: 0x333333, alpha: 1 },
+      cap,
+      flatAt,
+    );
+    return g.context.instructions.map((i) => {
+      const data = i.data as { style: { cap?: string; join?: string }; path: GraphicsPath };
+      const path = data.path.instructions;
+      return {
+        action: i.action,
+        cap: data.style.cap,
+        join: data.style.join,
+        points: path
+          .filter((p) => p.action === 'moveTo' || p.action === 'lineTo')
+          .flatMap((p) => p.data as number[]),
+        arcs: path.filter((p) => p.action === 'arc').map((p) => (p.data as number[]).slice(0, 3)),
+      };
+    });
+  }
+  const nowhere = () => false;
+  /** Flat at the run's last end, (100, 100): a door there. */
+  const doorAtEnd = (x: number, y: number) => x === 100 && y === 100;
+
+  it('ends a run as its walls end where no door or window is', () => {
+    expect(drawn('ROUND', nowhere)).toEqual([
+      expect.objectContaining({
+        action: 'stroke',
+        cap: 'round',
+        join: 'round',
+        points: [0, 0, 100, 0, 100, 100],
+      }),
+    ]);
+    expect(drawn('SQUARE', nowhere)).toEqual([
+      expect.objectContaining({ action: 'stroke', cap: 'square', join: 'miter' }),
+    ]);
+    expect(drawn(undefined, nowhere)).toEqual([expect.objectContaining({ cap: 'round' })]);
+  });
+
+  it('cuts a run flat where a door or window ends, and draws its other end as its walls end', () => {
+    // Square: flat at the door, half the width further at the free end.
+    expect(drawn('SQUARE', doorAtEnd)).toEqual([
+      expect.objectContaining({
+        action: 'stroke',
+        cap: 'butt',
+        join: 'miter',
+        points: [-5, 0, 100, 0, 100, 100],
+      }),
+    ]);
+    // Round: flat along the run, with a half circle beyond the free end only.
+    const round = drawn('ROUND', doorAtEnd);
+    expect(round[0]).toEqual(
+      expect.objectContaining({
+        action: 'stroke',
+        cap: 'butt',
+        join: 'round',
+        points: [0, 0, 100, 0, 100, 100],
+      }),
+    );
+    expect(round.slice(1)).toEqual([
+      expect.objectContaining({ action: 'fill', arcs: [[0, 0, 5]] }),
+    ]);
+    // Butt, or a door at both ends: flat, as it is.
+    expect(drawn('BUTT', doorAtEnd)).toEqual([expect.objectContaining({ cap: 'butt' })]);
+    expect(drawn('ROUND', () => true)).toEqual([
+      expect.objectContaining({ action: 'stroke', cap: 'butt', points: [0, 0, 100, 0, 100, 100] }),
+    ]);
+  });
+
+  it('gives a room all round no ends to cut, whatever is at its corners', () => {
+    const g = new Graphics();
+    strokeWallRun(
+      g,
+      [0, 0, 100, 0, 100, 100, 0, 0],
+      { width: 10, color: 1, alpha: 1 },
+      'ROUND',
+      () => true,
+    );
+    expect(g.context.instructions).toHaveLength(1);
+    expect((g.context.instructions[0].data as { style: { cap?: string } }).style.cap).toBe('round');
   });
 });
 

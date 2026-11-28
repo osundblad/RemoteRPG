@@ -40,10 +40,16 @@ export function ctrlSnapTarget(tool: Tool): 'line' | 'wall' {
 
 /**
  * Tools whose segments are placed click by click from an anchor: walls and lines as chains, doors one at a time,
- * and circle walls from the centre to a point on the edge.
+ * circle walls from the centre to a point on the edge, and rectangle rooms from one corner to the other.
  */
 export function isChainTool(tool: Tool): boolean {
-  return tool === 'wall' || tool === 'circle-wall' || isLineTool(tool) || isDoorTool(tool);
+  return (
+    tool === 'wall' ||
+    tool === 'circle-wall' ||
+    tool === 'room-wall' ||
+    isLineTool(tool) ||
+    isDoorTool(tool)
+  );
 }
 
 /** The straight-line drawing tools: a free line, and one snapped to the grid. */
