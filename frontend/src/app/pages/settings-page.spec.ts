@@ -364,6 +364,27 @@ describe('SettingsPage', () => {
     expect(updateSettings).toHaveBeenCalledWith({ doorThickness: 28 });
   });
 
+  it('lets the GM set how thick medium and thick walls are, 18 and 30 at first, sending only that', () => {
+    const { root, open, updateSettings } = create(true);
+    open('Draw');
+    const slider = (label: string) =>
+      [...root.querySelectorAll('label')]
+        .find((l) => l.textContent?.includes(label))!
+        .querySelector('input[type=range]') as HTMLInputElement;
+    expect(slider('Medium wall thickness').value).toBe('18');
+    expect(slider('Thick wall thickness').value).toBe('30');
+    expect(slider('Thick wall thickness').min).toBe('6');
+    expect(slider('Thick wall thickness').max).toBe('80');
+
+    slider('Medium wall thickness').value = '24';
+    slider('Medium wall thickness').dispatchEvent(new Event('input'));
+    slider('Thick wall thickness').value = '44';
+    slider('Thick wall thickness').dispatchEvent(new Event('input'));
+
+    expect(updateSettings).toHaveBeenCalledWith({ mediumWallThickness: 24 });
+    expect(updateSettings).toHaveBeenCalledWith({ thickWallThickness: 44 });
+  });
+
   it('links back to the board of the campaign the tab is in', () => {
     const { fixture, root } = create(false);
     (TestBed.inject(BoardStore).me as WritableSignal<SessionInfo | null>).set({

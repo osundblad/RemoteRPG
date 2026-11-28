@@ -130,8 +130,14 @@ export function handSpeed(ramp: number): (distance: number, length: number) => n
   return (distance, length) => 0.2 + 0.5 * fromEnds(distance, length, ramp);
 }
 
-/** How far apart the dabs of graphite are along a stroke, in pixels of the sheet. */
-const DAB_STEP = 0.5;
+/**
+ * How far apart the dabs of graphite are along a stroke, in pixels of the sheet: half a pixel, or an eighth of the
+ * stroke's width on a wide one (a thick wall), so each pixel gets about as many dabs whatever the width, and a wide
+ * stroke costs in proportion to its width rather than to its width squared.
+ */
+function dabStep(width: number): number {
+  return Math.max(0.5, width / 8);
+}
 /** How dark the middle of a stroke gets once all its dabs are down, at full pressure, on a peak. */
 const STROKE_DARKNESS = 0.85;
 /** How soft the line is between the paper the graphite catches on and the paper it misses, in tooth height. */
@@ -196,11 +202,12 @@ export class PencilSheet {
     const skip = skipNoise(stroke.seed, total);
     // Each pixel the middle of the stroke crosses gets about this many dabs: each adds as much as makes them, together,
     // the stroke's darkness.
-    const dabsOver = Math.max(1, stroke.width / DAB_STEP);
+    const step = dabStep(stroke.width);
+    const dabsOver = Math.max(1, stroke.width / step);
     const dabAlpha = 1 - Math.pow(1 - STROKE_DARKNESS, 1 / dabsOver);
     let segment = 0;
     let start = 0;
-    for (let distance = 0; distance <= total; distance += DAB_STEP) {
+    for (let distance = 0; distance <= total; distance += step) {
       while (segment < lengths.length - 1 && distance > start + lengths[segment]) {
         start += lengths[segment];
         segment++;

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Wall, WallKind } from '../../core/models';
 import type { PencilLine } from './pencil';
-import { PENCIL_WALL_WIDTH, sketchedWalls, wallChains, wallOpenings } from './sketched-walls';
-import { contrastTone, SECRET_COLOR } from './wall-shapes';
+import { sketchedWalls, wallChains, wallOpenings } from './sketched-walls';
+import { contrastTone, SECRET_COLOR, THIN_WALL_WIDTH } from './wall-shapes';
 
 const AREA = { x: -1000, y: -1000, width: 3000, height: 3000 };
 
@@ -82,7 +82,7 @@ describe('sketchedWalls', () => {
     ];
     const lines = inColor(room, 0x333333);
     expect(lines).toHaveLength(1);
-    expect(lines[0].width).toBe(PENCIL_WALL_WIDTH);
+    expect(lines[0].width).toBe(THIN_WALL_WIDTH);
     for (const [x, y] of [
       [0, 0],
       [140, 0],
@@ -91,6 +91,27 @@ describe('sketchedWalls', () => {
     ]) {
       expect(through(lines[0].points, x, y)).toBe(true);
     }
+  });
+
+  it('draws each wall as thick as the board does, and joins only walls alike into one run', () => {
+    const widths = { medium: 18, thick: 44 };
+    // Three walls end to end: thin, thin, thick.
+    const walls = [
+      wall(0, 0, 70, 0),
+      wall(70, 0, 140, 0),
+      wall(140, 0, 210, 0, { thickness: 'THICK' }),
+      wall(0, 70, 70, 70, { thickness: 'MEDIUM' }),
+      wall(0, 140, 70, 140, { kind: 'SECRET_DOOR', thickness: 'THICK' }),
+    ];
+    const lines = sketchedWalls(walls, 12, true, AREA, widths).find(
+      (c) => c.color === 0x333333,
+    )!.lines;
+    const thin = lines.filter((l) => l.width === THIN_WALL_WIDTH);
+    expect(thin).toHaveLength(1);
+    expect(through(thin[0].points, 140, 0)).toBe(true);
+    expect(lines.filter((l) => l.width === 18)).toHaveLength(1);
+    // The thick wall by itself, and the secret door's dashes as thick as it.
+    expect(lines.filter((l) => l.width === 44).length).toBeGreaterThan(1);
   });
 
   it('keeps the colors apart, walls drawn before colors red for the GM and brown for players', () => {
@@ -106,7 +127,7 @@ describe('sketchedWalls', () => {
     const dashes = inColor([secret], SECRET_COLOR);
     // Dashes of 12 with gaps of 9 along 70: at 0, 21, 42 and 63.
     expect(dashes).toHaveLength(4);
-    expect(dashes.every((l) => l.width === PENCIL_WALL_WIDTH)).toBe(true);
+    expect(dashes.every((l) => l.width === THIN_WALL_WIDTH)).toBe(true);
 
     const far = wall(10_000, 10_000, 10_070, 10_000);
     expect(sketchedWalls([far], 12, true, AREA)).toEqual([]);

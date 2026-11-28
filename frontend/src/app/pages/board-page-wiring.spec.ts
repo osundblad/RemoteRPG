@@ -39,6 +39,7 @@ class FakeCanvas {
   readonly penColor = input<unknown>();
   readonly penWidth = input<unknown>();
   readonly wallColor = input<unknown>();
+  readonly wallThickness = input<unknown>();
   readonly pingOnHold = input<unknown>();
   readonly eraseColors = input<unknown>();
   readonly selectedTokenId = input<unknown>();
@@ -274,6 +275,26 @@ describe('BoardPage wiring', () => {
     fixture.detectChanges();
     expect(root.querySelector('app-sketch-window')).toBeNull();
     vi.restoreAllMocks();
+  });
+
+  it('draws walls as thick as picked in the toolbar, thin until then', async () => {
+    const { fixture, canvas, socket, child } = await setup();
+    const wall = { kind: 'WALL', x1: 0, y1: 0, x2: 140, y2: 0 };
+    canvas.wallDrawn.emit(wall);
+    expect(socket.bodies.at(-1)).toEqual([
+      'map/m1/wall/add',
+      expect.objectContaining({ thickness: 'THIN' }),
+    ]);
+
+    child(BoardToolbar).wallThickness.set('MEDIUM');
+    fixture.detectChanges();
+    canvas.wallDrawn.emit(wall);
+    canvas.wallsDrawn.emit({ kind: 'WALL', segments: [wall] });
+
+    expect(socket.bodies.slice(-2)).toEqual([
+      ['map/m1/wall/add', expect.objectContaining({ thickness: 'MEDIUM' })],
+      ['map/m1/wall/add-many', expect.objectContaining({ thickness: 'MEDIUM' })],
+    ]);
   });
 
   it('asks the GM before removing a player from the People box in the top bar', async () => {

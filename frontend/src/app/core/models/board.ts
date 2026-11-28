@@ -303,6 +303,12 @@ export interface BoardGrowth {
  */
 export type WallKind = 'WALL' | 'DOOR' | 'SECRET_DOOR' | 'WINDOW';
 
+/**
+ * How thick a wall is drawn, centred on its line: thin is 5 pixels (as every wall was before walls had a thickness),
+ * medium and thick as wide as the campaign sets them. Only the look: it blocks sight along its line.
+ */
+export type WallThickness = 'THIN' | 'MEDIUM' | 'THICK';
+
 /** One straight piece of a wall, as sent when adding several at once. */
 export interface WallSegment {
   x1: number;
@@ -327,6 +333,8 @@ export interface Wall {
   revealed: boolean;
   /** The color the GM drew it in (`#rrggbb`); null for walls drawn before colors existed, which keep the old look. */
   color: string | null;
+  /** How thick a plain wall (or a hidden secret door, which looks like one) is drawn; missing: thin. */
+  thickness?: WallThickness;
 }
 
 /**

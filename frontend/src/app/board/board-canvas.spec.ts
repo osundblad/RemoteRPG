@@ -13,6 +13,7 @@ function fakePixi() {
     destroy: vi.fn(),
     setPen: vi.fn(),
     setWallColor: vi.fn(),
+    setWallThickness: vi.fn(),
     setSelected: vi.fn(),
     setSelectedFloor: vi.fn(),
     setTool: vi.fn(),
@@ -119,6 +120,16 @@ describe('BoardCanvas', () => {
     fixture.detectChanges();
     expect(pixi.setTool).toHaveBeenLastCalledWith('pen');
     expect(calls()).toEqual([before[0] + 1, before[1], before[2] + 1, before[3] + 1]);
+  });
+
+  it('hands the board the thickness new walls are drawn with, thin at first', async () => {
+    const { fixture, pixi } = await render();
+    expect(pixi.setWallThickness).toHaveBeenLastCalledWith('THIN');
+
+    fixture.componentRef.setInput('wallThickness', 'THICK');
+    fixture.detectChanges();
+
+    expect(pixi.setWallThickness).toHaveBeenLastCalledWith('THICK');
   });
 
   it('hands the board the eraser colors, and again when the user changes them', async () => {

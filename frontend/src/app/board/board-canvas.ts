@@ -22,7 +22,9 @@ import {
   SessionSettings,
   WallKind,
   WallSegment,
+  WallThickness,
 } from '../core/models';
+import { DEFAULT_WALL_WIDTHS } from './pixi/wall-shapes';
 import { DEFAULT_ERASE_COLORS, EraseColors } from '../core/settings.service';
 import { Bounds } from './board-growth';
 import { PixiBoard, Tool, TOKEN_IMAGE_SIZE } from './pixi-board';
@@ -177,6 +179,8 @@ export class BoardCanvas implements OnDestroy {
   readonly penWidth = input(4);
   /** The color walls being drawn are previewed in. */
   readonly wallColor = input('#000000');
+  /** The thickness new walls are drawn with, shown as they are drawn. */
+  readonly wallThickness = input<WallThickness>('THIN');
   /** The colors marking what the erasers would take, as the user chose on the settings page. */
   readonly eraseColors = input<EraseColors>(DEFAULT_ERASE_COLORS);
   readonly selectedTokenId = input<string | null>(null);
@@ -351,6 +355,8 @@ export class BoardCanvas implements OnDestroy {
         playersDraw: settings.playersDraw,
         playersMoveAnyPc: settings.playersMoveAnyPc,
         doorThickness: settings.doorThickness,
+        mediumWallThickness: settings.mediumWallThickness ?? DEFAULT_WALL_WIDTHS.medium,
+        thickWallThickness: settings.thickWallThickness ?? DEFAULT_WALL_WIDTHS.thick,
         tokenSnap: settings.tokenSnap,
         turnsEnabled: map.turnsEnabled,
         statesEnabled: map.statesEnabled,
@@ -375,6 +381,13 @@ export class BoardCanvas implements OnDestroy {
       const color = this.wallColor();
       if (this.ready() && this.pixi) {
         this.pixi.setWallColor(color);
+      }
+    });
+
+    effect(() => {
+      const thickness = this.wallThickness();
+      if (this.ready() && this.pixi) {
+        this.pixi.setWallThickness(thickness);
       }
     });
 

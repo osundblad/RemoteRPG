@@ -78,6 +78,36 @@ describe('WallLayer', () => {
     expect(bounds.height).toBeLessThan(10); // a line 5 pixels wide
   });
 
+  it('draws a wall as thick as it is, centred on its line: thin 5, medium and thick as the campaign sets them', () => {
+    const { walls } = layer();
+    const height = (thickness: 'THIN' | 'MEDIUM' | 'THICK', state = {}) => {
+      walls.sync(
+        renderState({ walls: [wall({ id: 'w', y1: 100, y2: 100, thickness })], ...state }),
+      );
+      const bounds = walls.layer.bounds;
+      // Centred on the line at y = 100.
+      expect(bounds.y + bounds.height / 2).toBeCloseTo(100, 0);
+      return bounds.height;
+    };
+
+    expect(height('THIN')).toBeCloseTo(5, 0);
+    expect(height('MEDIUM')).toBeCloseTo(18, 0);
+    expect(height('THICK')).toBeCloseTo(30, 0);
+    // The campaign's widths changed: drawn again, as wide.
+    expect(height('MEDIUM', { mediumWallThickness: 24 })).toBeCloseTo(24, 0);
+    expect(height('THICK', { thickWallThickness: 44 })).toBeCloseTo(44, 0);
+  });
+
+  it('draws a hidden secret door as thick as the wall it hides in', () => {
+    const { walls } = layer();
+    walls.sync(
+      renderState({
+        walls: [wall({ id: 's', y1: 100, y2: 100, kind: 'SECRET_DOOR', thickness: 'THICK' })],
+      }),
+    );
+    expect(walls.layer.bounds.height).toBeCloseTo(30, 0);
+  });
+
   it('draws a door as a rectangle as thick as the GM chose', () => {
     const { walls } = layer();
 

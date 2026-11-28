@@ -5,7 +5,7 @@ import { BoardStore } from '../../core/board.store';
 import { DrawingCommands } from '../../core/commands/drawing-commands';
 import { NoteCommands } from '../../core/commands/note-commands';
 import { WallCommands } from '../../core/commands/wall-commands';
-import { MapState, WallKind, WallSegment } from '../../core/models';
+import { MapState, WallKind, WallSegment, WallThickness } from '../../core/models';
 import { BoardUndo } from './board-undo';
 
 /**
@@ -44,9 +44,9 @@ export class BoardCommands {
   }
 
   /**
-   * A wall drawn in {@code color}, the color new walls, doors and secret doors are drawn in. A door, secret door or
-   * window takes the place of the plain walls it lies along (the server cuts them); Ctrl+Z takes it away and puts
-   * those walls back whole.
+   * A wall drawn in {@code color}, the color new walls, doors and secret doors are drawn in, and as thick as
+   * {@code thickness}. A door, secret door or window takes the place of the plain walls it lies along (the server cuts
+   * them); Ctrl+Z takes it away and puts those walls back whole.
    */
   addWall(
     wall: {
@@ -57,16 +57,32 @@ export class BoardCommands {
       y2: number;
     },
     color: string,
+    thickness: WallThickness = 'THIN',
   ): void {
     const id = crypto.randomUUID();
     const undoId = wall.kind === 'WALL' ? null : crypto.randomUUID();
-    this.wallCommands.addWall(wall.kind, wall.x1, wall.y1, wall.x2, wall.y2, color, id, undoId);
+    this.wallCommands.addWall(
+      wall.kind,
+      wall.x1,
+      wall.y1,
+      wall.x2,
+      wall.y2,
+      color,
+      id,
+      undoId,
+      thickness,
+    );
     this.undo.rememberAdded('remove-walls', [id], undefined, undoId);
   }
 
-  addWalls(kind: WallKind, segments: readonly WallSegment[], color: string): void {
+  addWalls(
+    kind: WallKind,
+    segments: readonly WallSegment[],
+    color: string,
+    thickness: WallThickness = 'THIN',
+  ): void {
     const withIds = segments.map((s) => ({ ...s, id: crypto.randomUUID() }));
-    this.wallCommands.addWalls(kind, withIds, color);
+    this.wallCommands.addWalls(kind, withIds, color, thickness);
     this.undo.rememberAdded(
       'remove-walls',
       withIds.map((s) => s.id),

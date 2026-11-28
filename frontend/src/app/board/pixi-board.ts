@@ -9,6 +9,7 @@ import {
 } from 'pixi.js';
 import { fetchPicture } from '../core/picture-fetch';
 import { DEFAULT_ERASE_COLORS, EraseColors } from '../core/settings.service';
+import type { WallThickness } from '../core/models';
 // Pixi compiles shader code with new Function unless this is loaded; the Content-Security-Policy forbids that.
 import 'pixi.js/unsafe-eval';
 import { Bounds } from './board-growth';
@@ -40,6 +41,7 @@ import { Covered } from './pixi/view-maths';
 import { Viewport } from './pixi/viewport';
 import { WallLayer } from './pixi/wall-layer';
 import { hideUi, markUi } from './pixi/picture';
+import { DEFAULT_WALL_WIDTHS } from './pixi/wall-shapes';
 import { RenderScheduler } from './render-scheduler';
 import { TextureCache } from './texture-cache';
 
@@ -88,6 +90,9 @@ export class PixiBoard {
     playersMoveAnyPc: false,
     myParticipantId: '',
     doorThickness: 16,
+    wallThickness: 'THIN',
+    mediumWallThickness: DEFAULT_WALL_WIDTHS.medium,
+    thickWallThickness: DEFAULT_WALL_WIDTHS.thick,
     tokenSnap: 'FREE',
     selectedId: null,
     selectedObjectIds: new Set(),
@@ -308,6 +313,11 @@ export class PixiBoard {
     this.viewer.wallColor = color;
   }
 
+  /** The thickness new walls are drawn with (and previewed at). */
+  setWallThickness(thickness: WallThickness): void {
+    this.viewer.wallThickness = thickness;
+  }
+
   /** The colors marking what the erasers would take. */
   setEraseColors(colors: EraseColors): void {
     this.viewer.eraseColors = colors;
@@ -477,6 +487,8 @@ export class PixiBoard {
     viewer.canMoveAnyToken = state.isGm;
     viewer.playersMoveAnyPc = state.playersMoveAnyPc;
     viewer.doorThickness = state.doorThickness;
+    viewer.mediumWallThickness = state.mediumWallThickness;
+    viewer.thickWallThickness = state.thickWallThickness;
     viewer.tokenSnap = state.tokenSnap;
     viewer.myParticipantId = state.myParticipantId;
     if (state.mapId !== this.mapId) {

@@ -144,6 +144,20 @@ describe('PencilSheet', () => {
     expect(Math.max(...sheet.graphite)).toBeGreaterThan(0.5);
   });
 
+  it('fills the middle of a wide stroke (a thick wall) and stays within its width', () => {
+    const sheet = new PencilSheet(200, 60);
+    sheet.stroke([10, 30, 190, 30], { width: 40, seed: 2, pressure: () => 1, speed: () => 0 });
+    const at = (x: number, y: number) => sheet.graphite[y * 200 + x];
+    let middle = 0;
+    for (let x = 40; x < 160; x++) {
+      middle += at(x, 30);
+    }
+    expect(middle / 120).toBeGreaterThan(0.5);
+    for (let x = 0; x < 200; x++) {
+      expect(at(x, 5) + at(x, 54)).toBe(0);
+    }
+  });
+
   it('rubs out the graphite inside a polygon, and only there', () => {
     const { sheet, at } = drawn(firm);
     sheet.erase([50, 0, 100, 0, 100, 20, 50, 20]);

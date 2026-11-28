@@ -10,11 +10,14 @@ import se.eris.rrpg.remoterpg.domain.StatModifierStyle;
 import se.eris.rrpg.remoterpg.domain.TokenSnap;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.WallKind;
+import se.eris.rrpg.remoterpg.domain.WallThickness;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
 import se.eris.rrpg.remoterpg.dto.AddNoteCommand;
 import se.eris.rrpg.remoterpg.dto.AddObjectCommand;
 import se.eris.rrpg.remoterpg.dto.AddTokenCommand;
 import se.eris.rrpg.remoterpg.dto.BackgroundColorCommand;
+import se.eris.rrpg.remoterpg.dto.BoardSnapshot;
+import se.eris.rrpg.remoterpg.dto.AddWallCommand;
 import se.eris.rrpg.remoterpg.dto.AreaDto;
 import se.eris.rrpg.remoterpg.dto.DefaultVisionCommand;
 import se.eris.rrpg.remoterpg.dto.Dtos;
@@ -181,7 +184,8 @@ class ArchiveTests {
 
     @Test
     void export_anExportedCampaignComesBackAsANewCampaignWithEverythingOnIt() throws IOException {
-        boardSettings.updateSettings(gm, sessionId, new SettingsChange(false, false, true, 24, TokenSnap.FREE));
+        boardSettings.updateSettings(gm, sessionId,
+                new SettingsChange(false, false, true, 24, TokenSnap.FREE, 24, 44));
         UUID background = TestImages.storeBackground(images, gm, sessionId);
         maps.setImage(gm, sessionId, mapId, background, 1400, 1050);
         maps.setBackgroundColor(gm, sessionId, mapId, new BackgroundColorCommand("#123abc"));
@@ -201,6 +205,8 @@ class ArchiveTests {
         wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(210, 0, 210, 280, WallKind.DOOR, "#aa0000"));
         wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(0, 280, 210, 280, WallKind.SECRET_DOOR));
         wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(420, 0, 420, 140, WallKind.WINDOW, "#8b8680"));
+        wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(560, 0, 560, 140, WallKind.WALL, null, null,
+                null, WallThickness.THICK));
         drawingCommands.addStroke(gm, sessionId, mapId, Dtos.addStroke("#123456", 3, List.of(10.0, 10.0, 50.5, 60.25)));
         UUID noteId = UUID.randomUUID();
         noteCommands.addNote(gm, sessionId, mapId, new AddNoteCommand(noteId, "Clue", 70, 70));
@@ -446,6 +452,27 @@ class ArchiveTests {
                     assertThat(o.round()).isFalse();
                     assertThat(o.height()).isEqualTo(1);
                 });
+    }
+
+    @Test
+    void wallsFromArchivesMadeBeforeWallsHadAThicknessAreThin_andTheThicknessesTheDefaults() throws IOException {
+        wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(0, 0, 210, 0, WallKind.WALL, null, null, null,
+                WallThickness.MEDIUM));
+        boardSettings.updateSettings(gm, sessionId, new SettingsChange(null, null, null, null, null, 24, 44));
+        byte[] archive = rewrite(export(sessionId), campaign -> {
+            campaign.remove(List.of("mediumWallThickness", "thickWallThickness"));
+            campaign.get("maps").forEach(map -> map.get("walls")
+                    .forEach(wall -> ((ObjectNode) wall).remove("thickness")));
+            return campaign;
+        });
+
+        SessionInfo imported = importArchive(new ByteArrayInputStream(archive));
+
+        ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
+        BoardSnapshot board = board(snapshots, newGm, imported.sessionId());
+        assertThat(board.maps().getFirst().walls()).extracting(WallDto::thickness).containsOnly(WallThickness.THIN);
+        assertThat(board.settings().mediumWallThickness()).isEqualTo(18);
+        assertThat(board.settings().thickWallThickness()).isEqualTo(30);
     }
 
     @Test
@@ -1002,7 +1029,7 @@ class ArchiveTests {
                 map.strokes().stream().map(s -> new StrokeDto(none, s.color(), s.width(), s.points(),
                         s.playerDrawn(), null)).toList(),
                 map.walls().stream().map(w -> new WallDto(none, w.x1(), w.y1(), w.x2(), w.y2(), w.kind(),
-                        w.doorOpen(), w.revealed(), w.color())).toList(),
+                        w.doorOpen(), w.revealed(), w.color(), w.thickness())).toList(),
                 map.notes().stream().map(n -> new NoteDto(none, n.title(), n.playerText(), n.gmText(), n.x(), n.y(),
                         n.revealed())).toList(),
                 map.objects().stream().map(o -> new MapObjectDto(none, o.name(), o.description(),

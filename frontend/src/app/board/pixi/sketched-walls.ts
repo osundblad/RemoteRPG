@@ -5,17 +5,18 @@ import { MapRect, PencilLine, polylines } from './pencil';
 import { edgeSeed, SKETCH } from './sketched-grid';
 import {
   contrastTone,
+  DEFAULT_WALL_WIDTHS,
   doorColor,
   doorRectangle,
   hiddenSecretColor,
   SECRET_COLOR,
   wallColor,
+  wallWidth,
+  WallWidths,
   windowColor,
   windowThickness,
 } from './wall-shapes';
 
-/** How wide a wall is drawn in pencil, in map pixels: as on the board. */
-export const PENCIL_WALL_WIDTH = 5;
 /** How wide the outline of a door or window is drawn, in map pixels. */
 const PENCIL_OUTLINE_WIDTH = 2;
 /** How wide the fine lines are drawn: a closed door's hatching, a window's pane or slats, in map pixels. */
@@ -186,8 +187,9 @@ export function wallOpenings(walls: readonly Wall[], doorThickness: number): num
 
 /**
  * The walls, doors and windows as a hand draws them in pencil, by color, as the board shows them to the viewer (see
- * {@link WallLayer}), only those near {@code area}: plain walls of a color joined end to end, each run one line around
- * its corners; a hidden secret door as dashes; a door as a rectangle as long as the opening and as thick as the GM
+ * {@link WallLayer}), only those near {@code area}: plain walls of a color and thickness joined end to end, each run
+ * one line around its corners, as wide as the board draws them ({@code widths}); a hidden secret door as dashes as wide
+ * as the wall it hides in; a door as a rectangle as long as the opening and as thick as the GM
  * chose, hatched when closed (a revealed secret door outlined in purple, with a purple diamond); a window as a thin
  * rectangle with a pane line when open, slats across when closed.
  */
@@ -196,6 +198,7 @@ export function sketchedWalls(
   doorThickness: number,
   isGm: boolean,
   area: MapRect,
+  widths: WallWidths = DEFAULT_WALL_WIDTHS,
 ): PencilColor[] {
   const byColor = new Map<number, PencilLine[]>();
   const add = (color: number, width: number, ...lines: readonly (readonly number[])[]) => {
@@ -208,14 +211,23 @@ export function sketchedWalls(
     }
   };
 
-  const plain = new Map<number, number[][]>();
+  // The plain walls by color and width: only walls alike are drawn as one run.
+  const plain = new Map<string, { color: number; width: number; segments: number[][] }>();
   for (const wall of walls) {
     const { x1, y1, x2, y2 } = wall;
     if (wall.kind === 'WALL') {
       const { color } = wallColor(wall, isGm);
-      plain.set(color, [...(plain.get(color) ?? []), [x1, y1, x2, y2]]);
+      const width = wallWidth(wall.thickness, widths);
+      const key = `${color}/${width}`;
+      const run = plain.get(key) ?? { color, width, segments: [] };
+      run.segments.push([x1, y1, x2, y2]);
+      plain.set(key, run);
     } else if (wall.kind === 'SECRET_DOOR' && !wall.revealed) {
-      add(hiddenSecretColor(wall), PENCIL_WALL_WIDTH, ...dashes(x1, y1, x2, y2).map(sketchedPath));
+      add(
+        hiddenSecretColor(wall),
+        wallWidth(wall.thickness, widths),
+        ...dashes(x1, y1, x2, y2).map(sketchedPath),
+      );
     } else if (wall.kind === 'WINDOW') {
       const color = windowColor(wall);
       const c = doorRectangle(x1, y1, x2, y2, windowThickness(doorThickness));
@@ -259,8 +271,8 @@ export function sketchedWalls(
       }
     }
   }
-  for (const [color, segments] of plain) {
-    add(color, PENCIL_WALL_WIDTH, ...wallChains(segments).map(sketchedPath));
+  for (const { color, width, segments } of plain.values()) {
+    add(color, width, ...wallChains(segments).map(sketchedPath));
   }
   return [...byColor].map(([color, lines]) => ({ color, lines }));
 }

@@ -39,6 +39,12 @@ public class BoardSettings {
         if (thickness != null) {
             requireDoorThickness(thickness);
         }
+        if (change.mediumWallThickness() != null) {
+            BoardValidation.requireWallThickness(change.mediumWallThickness());
+        }
+        if (change.thickWallThickness() != null) {
+            BoardValidation.requireWallThickness(change.thickWallThickness());
+        }
         GameSession session = sessions.require(sessionId);
         CampaignRules rules = session.getRules();
         if (change.playersMoveAnyPc() != null) {
@@ -56,6 +62,12 @@ public class BoardSettings {
         if (change.tokenSnap() != null) {
             rules = rules.withTokenSnap(change.tokenSnap());
         }
+        if (change.mediumWallThickness() != null) {
+            rules = rules.withMediumWallThickness(change.mediumWallThickness());
+        }
+        if (change.thickWallThickness() != null) {
+            rules = rules.withThickWallThickness(change.thickWallThickness());
+        }
         session.setRules(rules);
         return BoardEvent.settingsChanged(settingsOf(session));
     }
@@ -63,6 +75,7 @@ public class BoardSettings {
     public static SessionSettings settingsOf(GameSession session) {
         CampaignRules rules = session.getRules();
         return new SessionSettings(rules.playersMoveAnyPc(), rules.playersAddTokens(), rules.playersDraw(),
-                rules.doorThickness(), rules.tokenSnap(), rules.initiative());
+                rules.doorThickness(), rules.tokenSnap(), rules.initiative(), rules.mediumWallThickness(),
+                rules.thickWallThickness());
     }
 }

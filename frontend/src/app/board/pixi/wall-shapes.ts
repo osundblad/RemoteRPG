@@ -1,5 +1,25 @@
 import type { Graphics } from 'pixi.js';
-import type { Wall } from '../../core/models';
+import type { Wall, WallThickness } from '../../core/models';
+
+/** How wide a thin wall is drawn, in map pixels: as every wall was before walls had a thickness. */
+export const THIN_WALL_WIDTH = 5;
+/** The campaign's widths of medium and thick walls before it sets them, in map pixels. */
+export const DEFAULT_WALL_WIDTHS: WallWidths = { medium: 18, thick: 30 };
+
+/** How wide medium and thick walls are drawn, in map pixels, as the campaign sets them. */
+export interface WallWidths {
+  medium: number;
+  thick: number;
+}
+
+/** How wide a wall of this thickness is drawn, centred on its line, in map pixels; missing is thin. */
+export function wallWidth(thickness: WallThickness | undefined, widths: WallWidths): number {
+  return thickness === 'MEDIUM'
+    ? widths.medium
+    : thickness === 'THICK'
+      ? widths.thick
+      : THIN_WALL_WIDTH;
+}
 
 const WALL_COLOR = 0xff4d4d;
 /** Players see the plain walls as brown lines (the GM keeps the red ones). */

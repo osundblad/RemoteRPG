@@ -33,6 +33,8 @@ import java.util.UUID;
  * @param tokenSnap            where tokens may be put down, for everyone (default {@link TokenSnap#FREE})
  * @param initiative           how fights decide who acts when; null while the campaign does not use initiative
  *                             (default null)
+ * @param mediumWallThickness  how thick medium walls are drawn, in world pixels (default 18; below 1 is the default)
+ * @param thickWallThickness   how thick thick walls are drawn, in world pixels (default 30; below 1 is the default)
  */
 @With
 @JsonIgnoreProperties(ignoreUnknown = true)
@@ -42,12 +44,14 @@ public record CampaignRules(Boolean playersMoveAnyPc, Boolean playersAddTokens, 
                             Boolean trackExperience, StatModifierStyle statModifierStyle,
                             List<DerivedValue> derivedValues, List<UUID> tablesProjectIds,
                             Boolean hitRollsInLog, List<SheetField> fields, TokenSnap tokenSnap,
-                            InitiativeRules initiative) {
+                            InitiativeRules initiative, Integer mediumWallThickness, Integer thickWallThickness) {
 
     public static final int DEFAULT_DOOR_THICKNESS = 16;
+    public static final int DEFAULT_MEDIUM_WALL_THICKNESS = 18;
+    public static final int DEFAULT_THICK_WALL_THICKNESS = 30;
 
     public static final CampaignRules DEFAULT = new CampaignRules(null, null, null, null, null, null, null, null, null,
-            null, null, null, null, null, null, null, null);
+            null, null, null, null, null, null, null, null, null, null);
 
     public CampaignRules {
         playersMoveAnyPc = playersMoveAnyPc == null || playersMoveAnyPc;
@@ -66,5 +70,9 @@ public record CampaignRules(Boolean playersMoveAnyPc, Boolean playersAddTokens, 
         hitRollsInLog = hitRollsInLog == null || hitRollsInLog;
         fields = fields == null ? List.of() : List.copyOf(fields);
         tokenSnap = tokenSnap == null ? TokenSnap.FREE : tokenSnap;
+        mediumWallThickness = mediumWallThickness == null || mediumWallThickness < 1 ? DEFAULT_MEDIUM_WALL_THICKNESS
+                : mediumWallThickness;
+        thickWallThickness = thickWallThickness == null || thickWallThickness < 1 ? DEFAULT_THICK_WALL_THICKNESS
+                : thickWallThickness;
     }
 }

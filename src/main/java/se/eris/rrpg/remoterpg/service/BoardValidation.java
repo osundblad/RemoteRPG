@@ -88,6 +88,11 @@ public final class BoardValidation {
 
     static final int MAX_DOOR_THICKNESS = 40;
 
+    /** The widths medium and thick walls may be set to: thicker than a thin wall (5), at most 80 pixels. */
+    static final int MIN_WALL_THICKNESS = 6;
+
+    static final int MAX_WALL_THICKNESS = 80;
+
     /** The longest token label, in characters. */
     static final int MAX_TOKEN_LABEL = 50;
 
@@ -120,6 +125,14 @@ public final class BoardValidation {
     static void requireStrokeWidth(double width) {
         if (!Double.isFinite(width) || width < 0.5 || width > MAX_STROKE_WIDTH) {
             throw Errors.badRequest("Stroke width must be from 0.5 to " + (int) MAX_STROKE_WIDTH);
+        }
+    }
+
+    /** Refuses a wall thickness outside {@link #MIN_WALL_THICKNESS} to {@link #MAX_WALL_THICKNESS} pixels. */
+    static void requireWallThickness(int pixels) {
+        if (pixels < MIN_WALL_THICKNESS || pixels > MAX_WALL_THICKNESS) {
+            throw Errors.badRequest("A wall thickness must be between " + MIN_WALL_THICKNESS + " and "
+                    + MAX_WALL_THICKNESS + " pixels");
         }
     }
 

@@ -12,10 +12,11 @@ import {
   untracked,
 } from '@angular/core';
 import { Campaign } from '../core/board-state';
-import { Note, Token, TokenSnap } from '../core/models';
+import { Note, Token, TokenSnap, WallThickness } from '../core/models';
 import { BoardActions } from '../pages/board/board-actions';
 import { DEFAULT_WALL_PALETTE } from '../core/settings.service';
 import { Icon } from '../ui/icon';
+import { IconName } from '../ui/icons';
 import { ColorPalette, paletteStep, seedRecent } from './color-palette';
 import { gridStep } from './grid-step';
 import { NoteList } from './note-list';
@@ -223,6 +224,21 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
                   [(recent)]="wallRecent"
                   (picked)="pickWallTool()"
                 />
+                <div class="thickness" role="group" aria-label="Wall thickness">
+                  @for (choice of wallThicknesses; track choice.value) {
+                    <button
+                      type="button"
+                      class="icon"
+                      [attr.aria-label]="choice.label"
+                      [attr.aria-pressed]="wallThickness() === choice.value"
+                      [class.active]="wallThickness() === choice.value"
+                      [title]="choice.label"
+                      (click)="pickWallThickness(choice.value)"
+                    >
+                      <app-icon [name]="choice.icon" [size]="18" />
+                    </button>
+                  }
+                </div>
               </div>
             }
 
@@ -329,6 +345,19 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
     </ng-template>
   `,
   styles: `
+    /* The wall thicknesses: three buttons sized as the tool row's, four to a line, so they line up under it. */
+    .thickness {
+      display: flex;
+      gap: var(--space-xs);
+    }
+    .thickness button {
+      flex: 0 0 calc((100% - 0.75rem) / 4);
+      min-width: 0;
+      padding-inline: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
     :host {
       display: flex;
       flex-shrink: 0;
@@ -525,6 +554,30 @@ export class BoardToolbar {
   ]);
   /** GM only: the color new walls, doors and secret doors are drawn in. */
   readonly wallColor = model(DEFAULT_WALL_PALETTE[0]);
+  /** GM only: how thick new walls (and secret doors, which look like them) are drawn. */
+  readonly wallThickness = model<WallThickness>('THIN');
+  /** The wall thicknesses to pick from, thinnest first; the widths of medium and thick are the campaign's. */
+  protected readonly wallThicknesses: readonly {
+    value: WallThickness;
+    label: string;
+    icon: IconName;
+  }[] = [
+    {
+      value: 'THIN',
+      label: 'Thin walls (5 pixels): for dungeons, solid rock behind them',
+      icon: 'wall-thin',
+    },
+    {
+      value: 'MEDIUM',
+      label: 'Medium walls (as thick as the campaign sets them)',
+      icon: 'wall-medium',
+    },
+    {
+      value: 'THICK',
+      label: 'Thick walls (as thick as the campaign sets them)',
+      icon: 'wall-thick',
+    },
+  ];
   /** First row of the wall palette; customizable on the settings page. */
   readonly wallPresetColors = input<readonly string[]>(DEFAULT_WALL_PALETTE);
 
@@ -635,6 +688,12 @@ export class BoardToolbar {
     if (!WALL_TOOLS.includes(this.tool())) {
       this.tool.set(this.lastWallTool);
     }
+  }
+
+  /** Picking a thickness, as a color, means drawing walls: unless a wall tool is in hand, take the last one used. */
+  protected pickWallThickness(thickness: WallThickness): void {
+    this.wallThickness.set(thickness);
+    this.pickWallTool();
   }
 
   /** Picking a texture means laying a floor: unless a tool that does is in hand, take the last one used. */

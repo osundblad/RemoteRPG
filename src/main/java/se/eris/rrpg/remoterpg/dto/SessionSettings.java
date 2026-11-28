@@ -2,20 +2,31 @@ package se.eris.rrpg.remoterpg.dto;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import se.eris.rrpg.remoterpg.domain.CampaignRules;
 import se.eris.rrpg.remoterpg.domain.InitiativeRules;
 import se.eris.rrpg.remoterpg.domain.TokenSnap;
 
 /**
  * GM controlled rules of the whole campaign, as everybody gets them.
  *
- * @param tokenSnap  where tokens may be put down, for everyone: anywhere, on half squares or in the middle of squares
- * @param initiative how the fights decide who acts when; null while the campaign does not use initiative
+ * @param tokenSnap           where tokens may be put down, for everyone: anywhere, on half squares or in the middle of
+ *                            squares
+ * @param initiative          how the fights decide who acts when; null while the campaign does not use initiative
+ * @param mediumWallThickness how thick medium walls are drawn, in world pixels (thin ones are 5)
+ * @param thickWallThickness  how thick thick walls are drawn, in world pixels
  */
 public record SessionSettings(boolean playersMoveAnyPc, boolean playersAddTokens, boolean playersDraw,
-                              int doorThickness, TokenSnap tokenSnap, InitiativeRules initiative) {
+                              int doorThickness, TokenSnap tokenSnap, InitiativeRules initiative,
+                              int mediumWallThickness, int thickWallThickness) {
 
     /** The default door thickness in world pixels when none is given. */
     public static final int DEFAULT_DOOR_THICKNESS = 16;
+
+    /** The settings with the default wall thicknesses. */
+    public SessionSettings(boolean playersMoveAnyPc, boolean playersAddTokens, boolean playersDraw,
+                           int doorThickness, TokenSnap tokenSnap, InitiativeRules initiative) {
+        this(playersMoveAnyPc, playersAddTokens, playersDraw, doorThickness, tokenSnap, initiative, 0, 0);
+    }
 
     /**
      * A client (or an older message) that omits the door thickness gets the default rather than a zero, and one that
@@ -27,6 +38,12 @@ public record SessionSettings(boolean playersMoveAnyPc, boolean playersAddTokens
         }
         if (tokenSnap == null) {
             tokenSnap = TokenSnap.FREE;
+        }
+        if (mediumWallThickness <= 0) {
+            mediumWallThickness = CampaignRules.DEFAULT_MEDIUM_WALL_THICKNESS;
+        }
+        if (thickWallThickness <= 0) {
+            thickWallThickness = CampaignRules.DEFAULT_THICK_WALL_THICKNESS;
         }
     }
 
@@ -40,8 +57,12 @@ public record SessionSettings(boolean playersMoveAnyPc, boolean playersAddTokens
                                      @JsonProperty("playersDraw") boolean playersDraw,
                                      @JsonProperty("doorThickness") Integer doorThickness,
                                      @JsonProperty("tokenSnap") TokenSnap tokenSnap,
-                                     @JsonProperty("initiative") InitiativeRules initiative) {
+                                     @JsonProperty("initiative") InitiativeRules initiative,
+                                     @JsonProperty("mediumWallThickness") Integer mediumWallThickness,
+                                     @JsonProperty("thickWallThickness") Integer thickWallThickness) {
         return new SessionSettings(playersMoveAnyPc, playersAddTokens, playersDraw,
-                doorThickness == null ? DEFAULT_DOOR_THICKNESS : doorThickness, tokenSnap, initiative);
+                doorThickness == null ? DEFAULT_DOOR_THICKNESS : doorThickness, tokenSnap, initiative,
+                mediumWallThickness == null ? 0 : mediumWallThickness,
+                thickWallThickness == null ? 0 : thickWallThickness);
     }
 }

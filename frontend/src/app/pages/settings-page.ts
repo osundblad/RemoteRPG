@@ -25,6 +25,7 @@ import { checkedOf, numberOf } from '../ui/dom-events';
 import { Icon } from '../ui/icon';
 import { PageHeader } from '../ui/page-header';
 import { InfoTip } from '../ui/info-tip';
+import { DEFAULT_WALL_WIDTHS } from '../board/pixi/wall-shapes';
 import { SECTION_HEADING_STYLES } from './page-styles';
 
 export type SettingsTab = 'shortcuts' | 'draw' | 'maps' | 'tokens' | 'misc';
@@ -113,7 +114,7 @@ const ERASE_COLORS: readonly {
 
 /**
  * The user's own preferences (shortcuts, the palettes offered in the color pickers, eraser colors, pencil width, what selecting does,
- * whether a long click pings), kept in this browser, and for the GM the door thickness, which is the campaign's. What else the campaign shares with
+ * whether a long click pings), kept in this browser, and for the GM the door and wall thicknesses, which are the campaign's. What else the campaign shares with
  * everybody in it is on the Campaign page.
  */
 @Component({
@@ -283,6 +284,30 @@ const ERASE_COLORS: readonly {
                   {{ doorThickness() }} px</span
                 >
               </label>
+              @for (wall of wallWidths(); track wall.key) {
+                <label class="setting-row">
+                  <span
+                    >{{ wall.label }}
+                    <app-info-tip
+                      [tipId]="wall.key + '-info'"
+                      [label]="'About ' + wall.label.toLowerCase()"
+                      [text]="wall.info"
+                  /></span>
+                  <span
+                    ><input
+                      type="range"
+                      [min]="minWallThickness"
+                      [max]="maxWallThickness"
+                      step="1"
+                      [attr.aria-describedby]="wall.key + '-info'"
+                      [disabled]="!store.board()"
+                      [value]="wall.pixels"
+                      (input)="setWallThickness(wall.key, numberOf($event))"
+                    />
+                    {{ wall.pixels }} px</span
+                  >
+                </label>
+              }
             </section>
           }
         } @else if (tab() === 'maps') {
@@ -460,6 +485,28 @@ export class SettingsPage {
     () => this.store.board()?.settings.doorThickness ?? 16,
   );
 
+  /** The server accepts a medium or thick wall thickness in this range (world pixels); thin walls are 5. */
+  protected readonly minWallThickness = 6;
+  protected readonly maxWallThickness = 80;
+  /** How thick the campaign draws medium and thick walls (thin ones are 5 pixels), as the GM may set them. */
+  protected readonly wallWidths = computed(() => {
+    const settings = this.store.board()?.settings;
+    return [
+      {
+        key: 'mediumWallThickness' as const,
+        label: 'Medium wall thickness',
+        info: 'How thick walls drawn as medium are drawn on the board, for everyone. Thin walls are 5 pixels.',
+        pixels: settings?.mediumWallThickness ?? DEFAULT_WALL_WIDTHS.medium,
+      },
+      {
+        key: 'thickWallThickness' as const,
+        label: 'Thick wall thickness',
+        info: 'How thick walls drawn as thick are drawn on the board, for everyone. Thin walls are 5 pixels.',
+        pixels: settings?.thickWallThickness ?? DEFAULT_WALL_WIDTHS.thick,
+      },
+    ];
+  });
+
   protected readonly rebinding = signal<ActionId | null>(null);
 
   /** The shortcuts offered to this user: GM-only and player-only rows are filtered by role. */
@@ -501,5 +548,13 @@ export class SettingsPage {
   /** Sets the new door thickness for the campaign; the other rules stay as they are. */
   protected setDoorThickness(doorThickness: number): void {
     this.campaignCommands.updateSettings({ doorThickness });
+  }
+
+  /** Sets how thick medium or thick walls are drawn for the campaign; the other rules stay as they are. */
+  protected setWallThickness(
+    key: 'mediumWallThickness' | 'thickWallThickness',
+    pixels: number,
+  ): void {
+    this.campaignCommands.updateSettings({ [key]: pixels });
   }
 }

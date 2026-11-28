@@ -129,6 +129,7 @@ public class ObjectCommands {
             twin.setDoorOpen(wall.isDoorOpen());
             twin.setRevealed(wall.isRevealed());
             twin.setColor(wall.getColor());
+            twin.setThickness(wall.getThickness());
             twin.setObjectId(copy.getId());
             events.add(BoardEvent.wallAdded(mapId, WallDto.from(walls.save(twin))));
         }

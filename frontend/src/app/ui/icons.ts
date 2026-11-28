@@ -344,6 +344,16 @@ export const ICONS = {
     ],
   },
   /** An X: closes a window or a popup (never deletes: that is the trash can). */
+  // Wall thickness: a line as thick as the walls it draws, thin, medium or thick.
+  'wall-thin': {
+    paths: [{ d: 'M4 12h16', width: 2 }],
+  },
+  'wall-medium': {
+    paths: [{ d: 'M4 12h16', width: 5 }],
+  },
+  'wall-thick': {
+    paths: [{ d: 'M4 12h16', width: 9 }],
+  },
   close: {
     lines: [
       { x1: 18, y1: 6, x2: 6, y2: 18 },

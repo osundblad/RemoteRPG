@@ -8,5 +8,12 @@ import se.eris.rrpg.remoterpg.domain.TokenSnap;
  * each other (as two complete settings, each made from the rules before both, would).
  */
 public record SettingsChange(Boolean playersMoveAnyPc, Boolean playersAddTokens, Boolean playersDraw,
-                             Integer doorThickness, TokenSnap tokenSnap) {
+                             Integer doorThickness, TokenSnap tokenSnap, Integer mediumWallThickness,
+                             Integer thickWallThickness) {
+
+    /** A change that leaves the wall thicknesses as they are. */
+    public SettingsChange(Boolean playersMoveAnyPc, Boolean playersAddTokens, Boolean playersDraw,
+                          Integer doorThickness, TokenSnap tokenSnap) {
+        this(playersMoveAnyPc, playersAddTokens, playersDraw, doorThickness, tokenSnap, null, null);
+    }
 }
