@@ -14,6 +14,7 @@ function fakePixi() {
     setPen: vi.fn(),
     setWallColor: vi.fn(),
     setWallThickness: vi.fn(),
+    setWallCap: vi.fn(),
     setSelected: vi.fn(),
     setSelectedFloor: vi.fn(),
     setTool: vi.fn(),
@@ -120,6 +121,16 @@ describe('BoardCanvas', () => {
     fixture.detectChanges();
     expect(pixi.setTool).toHaveBeenLastCalledWith('pen');
     expect(calls()).toEqual([before[0] + 1, before[1], before[2] + 1, before[3] + 1]);
+  });
+
+  it('hands the board how new walls end, round at first', async () => {
+    const { fixture, pixi } = await render();
+    expect(pixi.setWallCap).toHaveBeenLastCalledWith('ROUND');
+
+    fixture.componentRef.setInput('wallCap', 'BUTT');
+    fixture.detectChanges();
+
+    expect(pixi.setWallCap).toHaveBeenLastCalledWith('BUTT');
   });
 
   it('hands the board the thickness new walls are drawn with, thin at first', async () => {

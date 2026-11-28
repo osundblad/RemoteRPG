@@ -22,6 +22,7 @@ import {
   SessionSettings,
   WallKind,
   WallSegment,
+  WallCap,
   WallThickness,
 } from '../core/models';
 import { DEFAULT_WALL_WIDTHS } from './pixi/wall-shapes';
@@ -181,6 +182,8 @@ export class BoardCanvas implements OnDestroy {
   readonly wallColor = input('#000000');
   /** The thickness new walls are drawn with, shown as they are drawn. */
   readonly wallThickness = input<WallThickness>('THIN');
+  /** How new walls' free ends are drawn, shown as they are drawn. */
+  readonly wallCap = input<WallCap>('ROUND');
   /** The colors marking what the erasers would take, as the user chose on the settings page. */
   readonly eraseColors = input<EraseColors>(DEFAULT_ERASE_COLORS);
   readonly selectedTokenId = input<string | null>(null);
@@ -388,6 +391,13 @@ export class BoardCanvas implements OnDestroy {
       const thickness = this.wallThickness();
       if (this.ready() && this.pixi) {
         this.pixi.setWallThickness(thickness);
+      }
+    });
+
+    effect(() => {
+      const cap = this.wallCap();
+      if (this.ready() && this.pixi) {
+        this.pixi.setWallCap(cap);
       }
     });
 

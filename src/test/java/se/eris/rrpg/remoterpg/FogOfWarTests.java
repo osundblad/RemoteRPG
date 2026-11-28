@@ -6,6 +6,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.WallKind;
+import se.eris.rrpg.remoterpg.domain.WallCap;
 import se.eris.rrpg.remoterpg.domain.WallThickness;
 import se.eris.rrpg.remoterpg.dto.AddWallCommand;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
@@ -398,9 +399,12 @@ class FogOfWarTests {
         wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(280, 0, 280, 150, WallKind.WALL, null, null,
                 null, WallThickness.THICK));
         UUID secret = wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(280, 150, 280, 270,
-                WallKind.SECRET_DOOR, null, null, null, WallThickness.THICK)).getFirst().wall().id();
+                WallKind.SECRET_DOOR, null, null, null, WallThickness.THICK, WallCap.BUTT)).getFirst().wall().id();
 
         assertThat(mapOf(player).walls()).extracting(WallDto::thickness).containsOnly(WallThickness.THICK);
+        // And its ends: a player cannot tell it from a wall by how it ends.
+        assertThat(mapOf(player).walls()).filteredOn(w -> w.id().equals(secret)).extracting(WallDto::cap)
+                .containsExactly(WallCap.BUTT);
         assertThat(mapOf(player).walls()).filteredOn(w -> w.id().equals(secret))
                 .extracting(WallDto::kind).containsExactly(WallKind.WALL);
     }

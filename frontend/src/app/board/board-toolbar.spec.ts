@@ -1091,6 +1091,35 @@ describe('BoardToolbar', () => {
       expect(toolbar.penColor()).toBe('#000000');
     });
 
+    it('pick how walls end under their thickness, round at first, taking up the wall tool', () => {
+      localStorage.setItem('rrpg.toolbarSection', 'Walls');
+      const { fixture } = create(true, true);
+      const toolbar = fixture.componentInstance;
+      const root = fixture.nativeElement as HTMLElement;
+      const groups = [...root.querySelectorAll('[role=group]')].map((g) =>
+        g.getAttribute('aria-label'),
+      );
+      expect(groups.indexOf('Wall ends')).toBe(groups.indexOf('Wall thickness') + 1);
+      const button = (label: string) =>
+        [...root.querySelectorAll<HTMLButtonElement>('[aria-label="Wall ends"] button')].find((b) =>
+          b.getAttribute('aria-label')!.startsWith(label),
+        )!;
+      expect(toolbar.wallCap()).toBe('ROUND');
+      expect(button('Wall ends round').getAttribute('aria-pressed')).toBe('true');
+      toolbar.tool.set('pen');
+
+      button('Wall ends flat, right').click();
+      fixture.detectChanges();
+
+      expect(toolbar.wallCap()).toBe('BUTT');
+      expect(button('Wall ends flat, right').getAttribute('aria-pressed')).toBe('true');
+      expect(button('Wall ends round').getAttribute('aria-pressed')).toBe('false');
+      expect(toolbar.tool()).toBe('wall');
+      button('Wall ends flat, half').click();
+      expect(toolbar.wallCap()).toBe('SQUARE');
+      localStorage.removeItem('rrpg.toolbarSection');
+    });
+
     it('pick how thick walls are drawn under the wall colors, thin at first, taking up the wall tool', () => {
       localStorage.setItem('rrpg.toolbarSection', 'Walls');
       const { fixture } = create(true, true);

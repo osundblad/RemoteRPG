@@ -4,6 +4,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.Wall;
 import se.eris.rrpg.remoterpg.domain.WallKind;
+import se.eris.rrpg.remoterpg.domain.WallCap;
 import se.eris.rrpg.remoterpg.domain.WallThickness;
 import se.eris.rrpg.remoterpg.dto.AddWallCommand;
 import se.eris.rrpg.remoterpg.dto.AddWallsCommand;
@@ -70,7 +71,7 @@ public class WallCommands {
         requireWallKindAndColor(cmd.kind(), cmd.color());
         requireWallSegment(cmd.x1(), cmd.y1(), cmd.x2(), cmd.y2());
         Wall wall = withId(newWall(sessionId, mapId, cmd.x1(), cmd.y1(), cmd.x2(), cmd.y2(), cmd.kind(),
-                cmd.color(), cmd.thickness()), cmd.id());
+                cmd.color(), cmd.thickness(), cmd.cap()), cmd.id());
         Map<Wall, List<Segment>> cut = new LinkedHashMap<>();
         if (cmd.kind() != WallKind.WALL) {
             for (Wall under : walls.findByMapIdOrderByCreatedAt(mapId)) {
@@ -114,7 +115,7 @@ public class WallCommands {
         List<BoardEvent> events = new ArrayList<>();
         for (AddWallsCommand.WallSegment s : segments) {
             Wall wall = walls.save(withId(newWall(sessionId, mapId, s.x1(), s.y1(), s.x2(), s.y2(), cmd.kind(),
-                    cmd.color(), cmd.thickness()), s.id()));
+                    cmd.color(), cmd.thickness(), cmd.cap()), s.id()));
             events.add(BoardEvent.wallAdded(mapId, WallDto.from(wall)));
         }
         fog.autoRecalculate(mapId);
@@ -130,12 +131,16 @@ public class WallCommands {
         }
     }
 
-    /** A new wall; without a thickness, thin (it matters for plain walls and hidden secret doors, which look alike). */
+    /**
+     * A new wall; without a thickness, thin, and without ends, round (they matter for plain walls and hidden secret
+     * doors, which look alike).
+     */
     private Wall newWall(UUID sessionId, UUID mapId, double x1, double y1, double x2, double y2, WallKind kind,
-                         String color, WallThickness thickness) {
+                         String color, WallThickness thickness, WallCap cap) {
         Wall wall = new Wall(sessionId, mapId, round(x1), round(y1), round(x2), round(y2), kind);
         wall.setColor(color == null ? null : color.toLowerCase(Locale.ROOT));
         wall.setThickness(thickness == null ? WallThickness.THIN : thickness);
+        wall.setCap(cap == null ? WallCap.ROUND : cap);
         return wall;
     }
 
@@ -278,6 +283,7 @@ public class WallCommands {
                     round(piece.x2()), round(piece.y2()), WallKind.WALL);
             rest.setColor(wall.getColor());
             rest.setThickness(wall.getThickness());
+            rest.setCap(wall.getCap());
             rest.setObjectId(wall.getObjectId());
             Wall saved = walls.save(rest);
             if (undoable != null) {

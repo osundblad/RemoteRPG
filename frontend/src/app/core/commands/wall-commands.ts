@@ -1,5 +1,5 @@
 import { inject, Injectable } from '@angular/core';
-import { WallKind, WallSegment, WallThickness } from '../models';
+import { WallCap, WallKind, WallSegment, WallThickness } from '../models';
 import { BoardStore } from '../board.store';
 
 /** The server takes at most this many walls in one message. */
@@ -32,8 +32,9 @@ export class WallCommands {
     id: string | null = null,
     undoId: string | null = null,
     thickness: WallThickness = 'THIN',
+    cap: WallCap = 'ROUND',
   ): void {
-    this.store.sendToMap('wall/add', { id, kind, x1, y1, x2, y2, color, undoId, thickness });
+    this.store.sendToMap('wall/add', { id, kind, x1, y1, x2, y2, color, undoId, thickness, cap });
   }
 
   /** Several segments of one kind in one message, so the server recalculates the fog once. */
@@ -42,8 +43,9 @@ export class WallCommands {
     segments: readonly WallSegment[],
     color: string,
     thickness: WallThickness = 'THIN',
+    cap: WallCap = 'ROUND',
   ): void {
-    this.store.sendToMap('wall/add-many', { kind, segments, color, thickness });
+    this.store.sendToMap('wall/add-many', { kind, segments, color, thickness, cap });
   }
 
   toggleDoor(wallId: string): void {

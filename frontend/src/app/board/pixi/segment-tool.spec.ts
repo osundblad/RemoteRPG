@@ -123,6 +123,27 @@ describe('SegmentTool', () => {
     expect(commit).toHaveBeenCalledWith({ x: 300, y: 300 }, { x: 500, y: 300 });
   });
 
+  it('shows the walls being drawn ending as chosen, a room as one closed line with corners to match', () => {
+    const drawnWith = (wallCap: 'BUTT' | 'ROUND' | 'SQUARE') => {
+      const { segments, preview } = tool({ tool: 'room-wall', wallCap });
+      segments.startRoom(click(0, 0));
+      segments.followRoom(click(140, 70));
+      const wallStroke = preview.context.instructions.find((i) => i.action === 'stroke')!;
+      const data = wallStroke.data as {
+        style: { cap?: string; join?: string };
+        path: { instructions: { action: string }[] };
+      };
+      return {
+        cap: data.style.cap,
+        join: data.style.join,
+        closed: data.path.instructions.some((p) => p.action === 'closePath'),
+      };
+    };
+    expect(drawnWith('BUTT')).toEqual({ cap: 'butt', join: 'miter', closed: true });
+    expect(drawnWith('SQUARE')).toEqual({ cap: 'square', join: 'miter', closed: true });
+    expect(drawnWith('ROUND')).toEqual({ cap: 'round', join: 'round', closed: true });
+  });
+
   it('shows the walls being drawn as thick as chosen', () => {
     const width = (wallThickness: 'THIN' | 'THICK') => {
       const { segments, preview } = tool({ tool: 'room-wall', wallThickness });

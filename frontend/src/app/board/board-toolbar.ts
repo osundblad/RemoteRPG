@@ -12,7 +12,7 @@ import {
   untracked,
 } from '@angular/core';
 import { Campaign } from '../core/board-state';
-import { Note, Token, TokenSnap, WallThickness } from '../core/models';
+import { Note, Token, TokenSnap, WallCap, WallThickness } from '../core/models';
 import { BoardActions } from '../pages/board/board-actions';
 import { DEFAULT_WALL_PALETTE } from '../core/settings.service';
 import { Icon } from '../ui/icon';
@@ -234,6 +234,21 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
                       [class.active]="wallThickness() === choice.value"
                       [title]="choice.label"
                       (click)="pickWallThickness(choice.value)"
+                    >
+                      <app-icon [name]="choice.icon" [size]="18" />
+                    </button>
+                  }
+                </div>
+                <div class="thickness" role="group" aria-label="Wall ends">
+                  @for (choice of wallCaps; track choice.value) {
+                    <button
+                      type="button"
+                      class="icon"
+                      [attr.aria-label]="choice.label"
+                      [attr.aria-pressed]="wallCap() === choice.value"
+                      [class.active]="wallCap() === choice.value"
+                      [title]="choice.label"
+                      (click)="pickWallCap(choice.value)"
                     >
                       <app-icon [name]="choice.icon" [size]="18" />
                     </button>
@@ -578,6 +593,18 @@ export class BoardToolbar {
       icon: 'wall-thick',
     },
   ];
+  /** GM only: how new walls' (and secret doors') free ends are drawn. */
+  readonly wallCap = model<WallCap>('ROUND');
+  /** The wall ends to pick from; where walls meet they are drawn as one, with no ends there. */
+  protected readonly wallCaps: readonly { value: WallCap; label: string; icon: IconName }[] = [
+    { value: 'BUTT', label: 'Wall ends flat, right at the end (butt)', icon: 'wall-cap-butt' },
+    { value: 'ROUND', label: 'Wall ends round', icon: 'wall-cap-round' },
+    {
+      value: 'SQUARE',
+      label: 'Wall ends flat, half the wall’s width past the end (square)',
+      icon: 'wall-cap-square',
+    },
+  ];
   /** First row of the wall palette; customizable on the settings page. */
   readonly wallPresetColors = input<readonly string[]>(DEFAULT_WALL_PALETTE);
 
@@ -693,6 +720,12 @@ export class BoardToolbar {
   /** Picking a thickness, as a color, means drawing walls: unless a wall tool is in hand, take the last one used. */
   protected pickWallThickness(thickness: WallThickness): void {
     this.wallThickness.set(thickness);
+    this.pickWallTool();
+  }
+
+  /** Picking how walls end means drawing walls, as picking a thickness does. */
+  protected pickWallCap(cap: WallCap): void {
+    this.wallCap.set(cap);
     this.pickWallTool();
   }
 

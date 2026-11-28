@@ -1,7 +1,7 @@
 import { Application, Container, GlProgram, Graphics, ImageSource, Texture } from 'pixi.js';
 import { fetchPicture } from '../core/picture-fetch';
 import { DEFAULT_ERASE_COLORS, EraseColors } from '../core/settings.service';
-import type { WallThickness } from '../core/models';
+import type { WallCap, WallThickness } from '../core/models';
 // Pixi compiles shader code with new Function unless this is loaded; the Content-Security-Policy forbids that.
 import 'pixi.js/unsafe-eval';
 import { Bounds } from './board-growth';
@@ -82,6 +82,7 @@ export class PixiBoard {
     myParticipantId: '',
     doorThickness: 16,
     wallThickness: 'THIN',
+    wallCap: 'ROUND',
     mediumWallThickness: DEFAULT_WALL_WIDTHS.medium,
     thickWallThickness: DEFAULT_WALL_WIDTHS.thick,
     tokenSnap: 'FREE',
@@ -307,6 +308,11 @@ export class PixiBoard {
   /** The thickness new walls are drawn with (and previewed at). */
   setWallThickness(thickness: WallThickness): void {
     this.viewer.wallThickness = thickness;
+  }
+
+  /** How new walls' free ends are drawn (and previewed). */
+  setWallCap(cap: WallCap): void {
+    this.viewer.wallCap = cap;
   }
 
   /** The colors marking what the erasers would take. */

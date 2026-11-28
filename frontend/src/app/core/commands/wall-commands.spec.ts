@@ -11,13 +11,19 @@ describe('WallCommands', () => {
     sessionStorage.clear();
   });
 
-  it('adds walls one by one or a chain at once, in the color and thickness chosen (thin when none is)', async () => {
+  it('adds walls one by one or a chain at once, in the color, thickness and ends chosen (thin and round when none are)', async () => {
     const { sent } = await boardSession();
     const walls = TestBed.inject(WallCommands);
     const segment = { x1: 0, y1: 0, x2: 70, y2: 0 };
 
     walls.addWall('DOOR', 0, 0, 70, 0, '#8b8680', 'w1', 'u1');
-    walls.addWalls('WALL', [segment, { x1: 70, y1: 0, x2: 70, y2: 70 }], '#000000', 'THICK');
+    walls.addWalls(
+      'WALL',
+      [segment, { x1: 70, y1: 0, x2: 70, y2: 70 }],
+      '#000000',
+      'THICK',
+      'BUTT',
+    );
 
     expect(sent).toEqual([
       {
@@ -33,6 +39,7 @@ describe('WallCommands', () => {
           // what puts back the walls the door cut
           undoId: 'u1',
           thickness: 'THIN',
+          cap: 'ROUND',
         },
       },
       {
@@ -42,6 +49,7 @@ describe('WallCommands', () => {
           segments: [segment, { x1: 70, y1: 0, x2: 70, y2: 70 }],
           color: '#000000',
           thickness: 'THICK',
+          cap: 'BUTT',
         },
       },
     ]);
