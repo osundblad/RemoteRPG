@@ -17,8 +17,9 @@ export function rememberFolded(key: string, name: string, folded: boolean): void
 }
 
 /**
- * A section under its heading that folds and unfolds by double-clicking the heading, or with the arrow after it, which
- * shows while the pointer is on the heading (always on touch screens). With {@link rememberAs} it starts folded or not
+ * A section under its heading that folds and unfolds with a click on the heading's line, as headings with an arrow do
+ * elsewhere, or with the arrow after the heading (the one to focus from the keyboard), which shows while the pointer is
+ * on the heading (always on touch screens). With {@link rememberAs} it starts folded or not
  * as it was left in this browser. A section of a character sheet (Stats, Skills, ...) is boxed; a {@code group} of
  * rows in a list (the token list's PCs and NPCs) is not.
  *
@@ -34,7 +35,10 @@ export function rememberFolded(key: string, name: string, folded: boolean): void
   },
   template: `
     @if (!hideHeading()) {
-      <div class="section-head" (dblclick)="headDoubleClicked($event)">
+      <!-- The click on the line is for the pointer only: the arrow is the control to focus and press from the keyboard,
+           with aria-expanded, so the line is no second one. -->
+      <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -->
+      <div class="section-head" (click)="headClicked($event)">
         <span class="heading">
           <ng-content select="[sectionHeading]">{{ heading() }}</ng-content>
         </span>
@@ -44,10 +48,7 @@ export function rememberFolded(key: string, name: string, folded: boolean): void
           [class.closed]="folded()"
           [attr.aria-expanded]="!folded()"
           [attr.aria-label]="(folded() ? 'Unfold ' : 'Fold ') + heading()"
-          [title]="
-            folded() ? 'Unfold (or double-click the heading)' : 'Fold (or double-click the heading)'
-          "
-          (click)="toggle()"
+          [title]="folded() ? 'Unfold' : 'Fold'"
         >
           <app-icon name="chevron-down" [size]="14" />
         </button>
@@ -78,7 +79,7 @@ export function rememberFolded(key: string, name: string, folded: boolean): void
       align-items: center;
       gap: var(--space-xs);
       user-select: none;
-      cursor: default;
+      cursor: pointer;
     }
     .heading {
       color: var(--muted);
@@ -155,10 +156,16 @@ export class SheetSection {
   /** Whether only the heading shows. */
   readonly folded = this.foldedNow.asReadonly();
 
-  /** A double click on the arrow, or on a control on the heading's line, is two clicks on that; not a fold. */
-  protected headDoubleClicked(event: MouseEvent): void {
+  /**
+   * A click on the heading's line or its arrow folds or unfolds the section; one on another control there (the NPCs'
+   * filter) is that control's. The second click of a double-click is left alone, so a double-click, as these headings
+   * once took, folds once rather than folding and unfolding again. A click from the keyboard counts no clicks (0).
+   */
+  protected headClicked(event: MouseEvent): void {
+    const head = event.currentTarget as Element;
     const control = (event.target as Element).closest('button, input, label, select, a');
-    if (!control || !(event.currentTarget as Element).contains(control)) {
+    const other = control && head.contains(control) && !control.classList.contains('fold');
+    if (!other && event.detail <= 1) {
       this.toggle();
     }
   }

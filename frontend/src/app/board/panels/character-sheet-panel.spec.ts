@@ -226,7 +226,7 @@ describe('CharacterSheetPanel', () => {
       expect(root.querySelector('app-sheet-section [aria-label="Stats"]')).not.toBeNull();
     });
 
-    it('fold with the arrow after the heading and by double-clicking it, and stay folded', async () => {
+    it('fold with the arrow after the heading and by clicking the heading, and stay folded', async () => {
       const { root, settle } = await create();
       const skills = () =>
         [...root.querySelectorAll('app-sheet-section')].find(
@@ -243,7 +243,9 @@ describe('CharacterSheetPanel', () => {
       expect(arrow().getAttribute('aria-label')).toBe('Unfold Skills');
       expect(JSON.parse(localStorage.getItem('rrpg.sheet.foldedSections')!)).toEqual(['skills']);
 
-      skills().querySelector('.section-head')!.dispatchEvent(new MouseEvent('dblclick'));
+      skills()
+        .querySelector('.section-head')!
+        .dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
       await settle();
       expect(skills().querySelector('ul.skills')).not.toBeNull();
       expect(localStorage.getItem('rrpg.sheet.foldedSections')).toBe('[]');

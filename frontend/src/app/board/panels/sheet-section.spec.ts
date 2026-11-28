@@ -60,29 +60,71 @@ describe('SheetSection', () => {
         s.querySelector('button.fold')?.getAttribute('aria-label')?.endsWith(heading),
       )!;
     const arrow = (heading: string) => section(heading).querySelector<HTMLButtonElement>('.fold')!;
-    const doubleClick = (target: Element) => {
-      target.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    /** A click as the browser sends it: {@code detail} counts the clicks in a row (0 from the keyboard). */
+    const click = (target: Element, detail = 1) => {
+      target.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail }));
       fixture.detectChanges();
     };
-    return { fixture, root, section, arrow, doubleClick };
+    /** A double-click as the browser sends it: two clicks, the second counting two, then the dblclick. */
+    const doubleClick = (target: Element) => {
+      click(target, 1);
+      click(target, 2);
+      target.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, detail: 2 }));
+      fixture.detectChanges();
+    };
+    return { fixture, root, section, arrow, click, doubleClick };
   }
 
-  it('folds and unfolds with the arrow after the heading, and by double-clicking the heading', () => {
-    const { fixture, root, section, arrow, doubleClick } = setup();
+  it('folds and unfolds with a click on the heading, its line or the arrow after it', () => {
+    const { root, section, arrow, click } = setup();
     expect(arrow('Stats').getAttribute('aria-label')).toBe('Fold Stats');
     expect(arrow('Stats').getAttribute('aria-expanded')).toBe('true');
+    expect(arrow('Stats').title).toBe('Fold');
 
-    arrow('Stats').click();
-    fixture.detectChanges();
+    click(section('Stats').querySelector('.heading')!);
     expect(root.querySelector('.stats')).toBeNull();
     expect(section('Stats').classList).toContain('folded');
     expect(arrow('Stats').getAttribute('aria-label')).toBe('Unfold Stats');
+    expect(arrow('Stats').getAttribute('aria-expanded')).toBe('false');
+    expect(arrow('Stats').title).toBe('Unfold');
 
-    doubleClick(section('Stats').querySelector('.heading')!);
+    // The rest of the heading's line, past the text.
+    click(section('Stats').querySelector('.section-head')!);
     expect(root.querySelector('.stats')).not.toBeNull();
-    // Double-clicking the arrow is two clicks on it, which leave the section as it was.
-    doubleClick(arrow('Stats'));
+
+    // The arrow folds once, not once for itself and again for the line it is on.
+    click(arrow('Stats'));
+    expect(root.querySelector('.stats')).toBeNull();
+    // From the keyboard (Enter or Space on the arrow), which counts no clicks.
+    click(arrow('Stats'), 0);
     expect(root.querySelector('.stats')).not.toBeNull();
+
+    // A group's heading (the PCs) folds alike, whatever takes the place of its text.
+    click(section('PCs').querySelector('.count')!);
+    expect(root.querySelector('.pcs')).toBeNull();
+  });
+
+  it.each(['heading', 'arrow'] as const)(
+    'folds once on a double-click on the %s, as the heading once took',
+    (where) => {
+      const { root, section, arrow, doubleClick } = setup();
+      doubleClick(where === 'arrow' ? arrow('Stats') : section('Stats').querySelector('.heading')!);
+      expect(root.querySelector('.stats')).toBeNull();
+      doubleClick(where === 'arrow' ? arrow('Stats') : section('Stats').querySelector('.heading')!);
+      expect(root.querySelector('.stats')).not.toBeNull();
+    },
+  );
+
+  it("leaves a control on the heading's line to itself", () => {
+    const { root, section } = setup();
+    const box = section('PCs').querySelector<HTMLInputElement>('input[type=checkbox]')!;
+    box.click();
+    expect(box.checked).toBe(true);
+    expect(root.querySelector('.pcs')).not.toBeNull();
+    // The label around it, which passes the click on to the box.
+    (box.closest('label') as HTMLLabelElement).click();
+    expect(box.checked).toBe(false);
+    expect(root.querySelector('.pcs')).not.toBeNull();
   });
 
   it('remembers each section where its use says, and starts as it was left', () => {

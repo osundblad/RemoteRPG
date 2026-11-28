@@ -93,7 +93,7 @@ describe('TokenList', () => {
     ]);
   });
 
-  it('folds a group like a sheet section: with the arrow after its heading or a double click, remembered', () => {
+  it('folds a group like a sheet section: with the arrow after its heading or a click on it, remembered', () => {
     localStorage.removeItem('rrpg.tokenListCollapsed');
     const { fixture, root, button, groups } = setup(
       [token('1', 'Orc', 'NPC'), token('2', 'Pip', 'PC')],
@@ -112,19 +112,18 @@ describe('TokenList', () => {
     button('Unfold PCs')!.click();
     fixture.detectChanges();
     expect(groups()[0].names).toEqual(['Pip']);
-    const head = root.querySelector('app-sheet-section .section-head') as HTMLElement;
-    head.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
-    fixture.detectChanges();
+    const click = (target: Element) => {
+      target.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+      fixture.detectChanges();
+    };
+    const heading = root.querySelector('app-sheet-section .heading') as HTMLElement;
+    click(heading);
     expect(groups()).toEqual([{ label: 'NPCs', names: ['Orc'] }]);
-    head.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
-    fixture.detectChanges();
+    click(heading);
     expect(groups()[0].names).toEqual(['Pip']);
 
-    // A double click on the NPCs' filter, on their heading's line, only works the filter.
-    root
-      .querySelector('.reveal-label app-icon')!
-      .dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
-    fixture.detectChanges();
+    // A click on the NPCs' filter, on their heading's line, only works the filter.
+    click(root.querySelector('.reveal-label app-icon')!);
     expect(groups()[1].names).toEqual(['Orc']);
     localStorage.removeItem('rrpg.tokenListCollapsed');
   });
