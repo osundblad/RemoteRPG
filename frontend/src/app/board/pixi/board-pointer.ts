@@ -42,7 +42,6 @@ export type Mode =
   | 'objectDrag'
   | 'turn'
   | 'areaDrag'
-  | 'floorRect'
   | 'floorDrag'
   | 'box'
   | 'pinch';
@@ -162,7 +161,7 @@ export class BoardPointer {
       this.eraser.finish();
       this.mode = 'none';
     }
-    if (this.mode === 'floorRect' || this.mode === 'floorDrag') {
+    if (this.mode === 'floorDrag') {
       this.mode = 'none';
     }
   }
@@ -206,9 +205,6 @@ export class BoardPointer {
     if (this.mode !== 'pinch') {
       if (this.mode === 'draw') {
         this.strokes.cancel();
-        this.mode = 'none';
-      } else if (this.mode === 'floorRect') {
-        this.floorTool.cancel();
         this.mode = 'none';
       }
       this.pingHold.cancel();
@@ -329,8 +325,7 @@ export class BoardPointer {
     if (tool === 'floor') {
       this.floorTool.click(e);
     } else if (tool === 'floor-rect') {
-      this.mode = 'floorRect';
-      this.floorTool.startRectangle(e);
+      this.floorTool.clickRectangle(e);
     } else if (tool === 'floor-fill') {
       this.floorTool.fillRoom(e);
     } else if (this.floorEditor.press(e)) {
@@ -424,9 +419,6 @@ export class BoardPointer {
       case 'areaDrag':
         this.areas.dragTo(e);
         break;
-      case 'floorRect':
-        this.floorTool.follow(e);
-        break;
       case 'floorDrag':
         this.floorEditor.dragTo(e);
         break;
@@ -474,8 +466,6 @@ export class BoardPointer {
       }
     } else if (this.mode === 'turn') {
       this.turning.end();
-    } else if (this.mode === 'floorRect') {
-      this.floorTool.endRectangle();
     } else if (this.mode === 'floorDrag') {
       this.floorEditor.endDrag();
     } else if (this.mode === 'areaDrag') {

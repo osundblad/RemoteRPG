@@ -95,19 +95,34 @@ describe('FloorTool', () => {
     expect(addFloor).toHaveBeenCalledExactlyOnceWith([11, 13, 303, 7, 211, 99]);
   });
 
-  it('lays a rectangle from corner to corner, and nothing for a click', () => {
+  it('lays a rectangle by a click on one corner and one on the other, showing it in between', () => {
     const { floors, at, addFloor, preview } = setup('floor-rect');
-    floors.startRectangle(at(140, 140));
+    floors.clickRectangle(at(140, 140));
     expect(floors.drawing).toBe(true);
+    expect(addFloor).not.toHaveBeenCalled();
     floors.follow(at(1, 2));
     expect(preview.bounds.width).toBeGreaterThanOrEqual(140);
-    floors.endRectangle();
+    floors.clickRectangle(at(1, 2));
     expect(addFloor).toHaveBeenCalledExactlyOnceWith([140, 140, 0, 140, 0, 0, 140, 0]);
-
-    floors.startRectangle(at(140, 140));
-    floors.endRectangle();
-    expect(addFloor).toHaveBeenCalledTimes(1);
     expect(floors.drawing).toBe(false);
+    expect(preview.bounds.width).toBe(0);
+  });
+
+  it('keeps the first corner when the second click makes no rectangle, and drops it on cancel', () => {
+    const { floors, at, addFloor } = setup('floor-rect');
+    floors.clickRectangle(at(140, 140));
+    // On the same spot, and in line with it: no rectangle, the first corner kept.
+    floors.clickRectangle(at(140, 140));
+    floors.clickRectangle(at(280, 140));
+    expect(addFloor).not.toHaveBeenCalled();
+    expect(floors.drawing).toBe(true);
+    floors.clickRectangle(at(280, 280));
+    expect(addFloor).toHaveBeenCalledExactlyOnceWith([140, 140, 280, 140, 280, 280, 140, 280]);
+
+    floors.clickRectangle(at(0, 0));
+    expect(floors.cancel()).toBe(true);
+    floors.clickRectangle(at(140, 140));
+    expect(addFloor).toHaveBeenCalledTimes(1);
   });
 
   it('fills the room clicked, or says it is not closed', () => {

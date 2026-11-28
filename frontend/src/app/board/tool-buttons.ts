@@ -153,8 +153,8 @@ export const FLOOR_BUTTONS: readonly ToolButton[] = [
     label: 'Rectangular floor',
     icon: 'floor-rect',
     title:
-      'Rectangular floor: drag from one corner to the other (hold Alt for free placement, Ctrl to snap to the end of a wall or a corner of a floor)',
-    hint: 'drag from one corner to the other.',
+      'Rectangular floor: click one corner, then the opposite one. Press Escape to cancel (hold Alt for free placement, Ctrl to snap to the end of a wall or a corner of a floor)',
+    hint: 'click one corner, then the opposite one.',
   },
   {
     tool: 'floor',
