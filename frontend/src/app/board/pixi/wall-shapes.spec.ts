@@ -5,6 +5,7 @@ import {
   contrastTone,
   dashedLine,
   doorRectangle,
+  newWallPieces,
   OpeningEnds,
   openingEnds,
   strokeWallRun,
@@ -127,6 +128,21 @@ describe('wall ends', () => {
     expect(off(20)).toBe(false);
     // A wall of no length goes nowhere.
     expect(atOpening(70, 0, 70, 0)).toBe(false);
+  });
+
+  it('cuts walls about to be drawn around the doors, windows and secret doors already there, not other walls', () => {
+    const side = { x1: 0, y1: 0, x2: 280, y2: 0 };
+    const along = (kind: 'WALL' | 'DOOR' | 'WINDOW' | 'SECRET_DOOR', x: number) =>
+      wall({ id: `${kind}${x}`, x1: x, y1: 0, x2: x + 35, y2: 0, kind });
+    expect(newWallPieces([side], [along('WALL', 35)])).toEqual([side]);
+    expect(
+      newWallPieces([side], [along('DOOR', 35), along('WINDOW', 105), along('SECRET_DOOR', 175)]),
+    ).toEqual([
+      { x1: 0, y1: 0, x2: 35, y2: 0 },
+      { x1: 70, y1: 0, x2: 105, y2: 0 },
+      { x1: 140, y1: 0, x2: 175, y2: 0 },
+      { x1: 210, y1: 0, x2: 280, y2: 0 },
+    ]);
   });
 
   it('trims each end of a door as much as asked', () => {

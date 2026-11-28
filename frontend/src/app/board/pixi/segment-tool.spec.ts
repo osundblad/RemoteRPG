@@ -1,6 +1,6 @@
 import { Graphics } from 'pixi.js';
 import { describe, expect, it, vi } from 'vitest';
-import { fakeBoard, press, renderState, stroke } from '../../../testing/pixi-board';
+import { fakeBoard, press, renderState, stroke, wall } from '../../../testing/pixi-board';
 import { FederatedPointerEvent, Point } from 'pixi.js';
 import type { Viewer } from './board-context';
 import { SegmentTool } from './segment-tool';
@@ -153,6 +153,37 @@ describe('SegmentTool', () => {
     };
     // The room's sides 70 apart, plus half the wall's width beyond each (and the snap ring on the corner).
     expect(width('THICK') - width('THIN')).toBeCloseTo(30 - 5, 0);
+  });
+
+  it('shows a room around the doors already along its sides, its walls cut flat at them', () => {
+    const door = wall({ id: 'd', x1: 35, y1: 0, x2: 105, y2: 0, kind: 'DOOR' });
+    const { segments, preview } = tool({ tool: 'room-wall' }, renderState({ walls: [door] }));
+    segments.place(click(0, 0), 35, false, vi.fn());
+    segments.follow(click(140, 70));
+    const walls = preview.context.instructions
+      .filter((i) => i.action === 'stroke')
+      .map((i) => {
+        const data = i.data as {
+          style: { cap?: string };
+          path: { instructions: { action: string; data: unknown }[] };
+        };
+        return {
+          cap: data.style.cap,
+          closed: data.path.instructions.some((p) => p.action === 'closePath'),
+          points: data.path.instructions
+            .filter((p) => p.action === 'moveTo' || p.action === 'lineTo')
+            .flatMap((p) => p.data as number[]),
+        };
+      });
+    // One run round from the door's far end to its near end, open at the door and cut flat there.
+    expect(walls).toEqual([expect.objectContaining({ cap: 'butt', closed: false })]);
+    const [{ points }] = walls;
+    expect([points.slice(0, 2), points.slice(-2)].sort()).toEqual(
+      [
+        [105, 0],
+        [35, 0],
+      ].sort(),
+    );
   });
 
   it('places a room by a click on one corner and one on the other, on the grid, showing it in between', () => {

@@ -1,16 +1,18 @@
 import { FederatedPointerEvent, Graphics } from 'pixi.js';
 import { Point2 } from '../pinch';
 import type { BoardContext } from './board-context';
-import { rectangleSegments } from '../geometry';
+import { rectangleSegments, Segment } from '../geometry';
 import { circleOf, drawSnapRing, ellipseOf, placedPoint } from './segment-points';
 import { paintStroke } from './stroke-layer';
 import { ctrlSnapTarget, isLineTool } from './tools';
 import {
   colorNumber,
   doorRectangle,
+  newWallPieces,
+  openingEnds,
   secretDoorMark,
-  wallPath,
-  wallStrokeEnds,
+  strokeWallRun,
+  wallChains,
   wallWidth,
   windowMark,
   windowThickness,
@@ -184,13 +186,7 @@ export class SegmentTool {
     }
     if (tool === 'room-wall') {
       // The room's four sides, from the first corner to the pointer.
-      this.ringPath(rectangleSegments({ x: d.x1, y: d.y1 }, { x: d.x2, y: d.y2 }, 1));
-      this.preview.stroke({
-        width: this.wallWidth(),
-        color,
-        alpha: 0.8,
-        ...wallStrokeEnds(this.board.viewer.wallCap),
-      });
+      this.drawWalls(rectangleSegments({ x: d.x1, y: d.y1 }, { x: d.x2, y: d.y2 }, 1));
       this.drawSnapRing();
       return;
     }
@@ -199,35 +195,30 @@ export class SegmentTool {
       const centre = { x: d.x1, y: d.y1 };
       const edge = { x: d.x2, y: d.y2 };
       const ring = this.board.viewer.shiftHeld ? ellipseOf(centre, edge) : circleOf(centre, edge);
-      this.ringPath(ring);
-      this.preview.stroke({
-        width: this.wallWidth(),
-        color,
-        alpha: 0.8,
-        ...wallStrokeEnds(this.board.viewer.wallCap),
-      });
+      this.drawWalls(ring);
       this.preview.moveTo(d.x1, d.y1).lineTo(d.x2, d.y2);
       this.preview.stroke({ width: 1.5 / scale, color, alpha: 0.6 });
       this.preview.circle(d.x1, d.y1, 4 / scale).fill({ color, alpha: 0.8 });
       this.drawSnapRing();
       return;
     }
-    this.preview.moveTo(d.x1, d.y1).lineTo(d.x2, d.y2);
-    this.preview.stroke({
-      width: this.wallWidth(),
-      color,
-      alpha: 0.8,
-      ...wallStrokeEnds(this.board.viewer.wallCap),
-    });
+    this.drawWalls([d]);
     this.drawSnapRing();
   }
 
-  /** Adds walls that go round (a room's sides, a circle's segments, in order) to the preview as one closed line. */
-  private ringPath(sides: readonly { x1: number; y1: number; x2: number; y2: number }[]): void {
-    if (!sides.length) {
-      return;
+  /**
+   * The walls to come, in the preview as the board will draw them: around the doors and windows already there (see
+   * {@link newWallPieces}), walls meeting end to end as one line (a room or circle closed all round), ending as
+   * chosen but cut flat where they run on into an opening.
+   */
+  private drawWalls(segments: readonly Segment[]): void {
+    const walls = this.board.state()?.walls ?? [];
+    const pieces = newWallPieces(segments, walls);
+    const style = { width: this.wallWidth(), color: this.board.viewer.wallColor, alpha: 0.8 };
+    const atOpening = openingEnds(walls);
+    for (const chain of wallChains(pieces.map((s) => [s.x1, s.y1, s.x2, s.y2]))) {
+      strokeWallRun(this.preview, chain, style, this.board.viewer.wallCap, atOpening);
     }
-    wallPath(this.preview, [sides[0].x1, sides[0].y1, ...sides.flatMap((s) => [s.x2, s.y2])]);
   }
 
   /** How wide the walls being drawn will be, as thick as chosen. */

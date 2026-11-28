@@ -751,6 +751,51 @@ describe('PixiBoard', () => {
     });
   });
 
+  describe('walls drawn across doors', () => {
+    /** A door along y = 140 from 140 to 210. */
+    const door = wall({ id: 'd', x1: 140, y1: 140, x2: 210, y2: 140, kind: 'DOOR' });
+
+    async function withTool(tool: Tool) {
+      const made = await makeBoard();
+      made.board.render(renderState({ walls: [door] }));
+      made.naturalSize();
+      made.board.setTool(tool);
+      const click = (x: number, y: number) => {
+        made.app.stage.emit('pointerdown', pointer(x, y));
+        made.app.stage.emit('pointerup', pointer(0, 0));
+      };
+      return { ...made, click };
+    }
+
+    beforeEach(() => vi.stubGlobal('fetch', () => new Promise(() => undefined)));
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('leave the doors open: a room is placed around them', async () => {
+      const { callbacks, click } = await withTool('room-wall');
+      click(70, 140);
+      click(280, 280);
+      expect(callbacks.addWalls).toHaveBeenCalledExactlyOnceWith('WALL', [
+        { x1: 70, y1: 140, x2: 140, y2: 140 },
+        { x1: 210, y1: 140, x2: 280, y2: 140 },
+        { x1: 280, y1: 140, x2: 280, y2: 280 },
+        { x1: 280, y1: 280, x2: 70, y2: 280 },
+        { x1: 70, y1: 280, x2: 70, y2: 140 },
+      ]);
+    });
+
+    it('leave the doors open: a wall along one is placed in pieces, one elsewhere whole', async () => {
+      const { callbacks, click } = await withTool('wall');
+      click(70, 140);
+      click(280, 140);
+      expect(callbacks.addWalls).toHaveBeenCalledExactlyOnceWith('WALL', [
+        { x1: 70, y1: 140, x2: 140, y2: 140 },
+        { x1: 210, y1: 140, x2: 280, y2: 140 },
+      ]);
+      click(280, 280);
+      expect(callbacks.addWall).toHaveBeenCalledExactlyOnceWith('WALL', 280, 140, 280, 280);
+    });
+  });
+
   describe('floors', () => {
     const planks = floor({ id: 'f1' });
 

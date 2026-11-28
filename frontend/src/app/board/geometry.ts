@@ -176,6 +176,73 @@ export function rectangleSegments(
   ];
 }
 
+/** How far off a wall's line a door's ends may be and it still lies along the wall, in map pixels (as the server). */
+const ALONG_TOLERANCE_PX = 2;
+/** A piece of wall shorter than this, in map pixels, is no wall (as the server). */
+const MIN_WALL_PIECE_PX = 1;
+
+/**
+ * The stretch of {@code wall} a door or window lies along, as fractions along the wall: both its ends within
+ * {@link ALONG_TOLERANCE_PX} of the wall's line, and overlapping the wall by at least {@link MIN_WALL_PIECE_PX}; null
+ * when it does not (a door that only crosses the wall, or lies beyond its ends). Mirrors the server's
+ * WallPieces.stretchUnder, which cuts a wall under a door placed on it.
+ */
+export function stretchUnder(wall: Segment, door: Segment): Span | null {
+  const rx = wall.x2 - wall.x1;
+  const ry = wall.y2 - wall.y1;
+  const length = Math.hypot(rx, ry);
+  if (length === 0) {
+    return null;
+  }
+  const offLine = (x: number, y: number) =>
+    Math.abs((x - wall.x1) * ry - (y - wall.y1) * rx) / length;
+  if (
+    offLine(door.x1, door.y1) > ALONG_TOLERANCE_PX ||
+    offLine(door.x2, door.y2) > ALONG_TOLERANCE_PX
+  ) {
+    return null;
+  }
+  const along = (x: number, y: number) =>
+    ((x - wall.x1) * rx + (y - wall.y1) * ry) / (length * length);
+  const a = along(door.x1, door.y1);
+  const b = along(door.x2, door.y2);
+  const from = Math.min(1, Math.max(0, Math.min(a, b)));
+  const to = Math.min(1, Math.max(0, Math.max(a, b)));
+  return (to - from) * length < MIN_WALL_PIECE_PX ? null : [from, to];
+}
+
+/**
+ * A wall about to be drawn, without the stretches where doors, windows or secret doors already lie along it (see
+ * {@link stretchUnder}): the openings stay open, as a door placed on a wall cuts it. Pieces shorter than
+ * {@link MIN_WALL_PIECE_PX} go; the wall whole when nothing lies along it.
+ */
+export function wallAroundOpenings(wall: Segment, openings: readonly Segment[]): Segment[] {
+  const spans = openings
+    .map((opening) => stretchUnder(wall, opening))
+    .filter((span): span is Span => span !== null);
+  if (!spans.length) {
+    return [wall];
+  }
+  const length = Math.hypot(wall.x2 - wall.x1, wall.y2 - wall.y1);
+  // A piece keeps the wall's own ends exactly, so it still meets the walls it met there.
+  const piece = (from: number, to: number): Segment => {
+    const { x1, y1, x2, y2 } = segmentSpan(wall, [from, to]);
+    return {
+      ...(from === 0 ? { x1: wall.x1, y1: wall.y1 } : { x1, y1 }),
+      ...(to === 1 ? { x2: wall.x2, y2: wall.y2 } : { x2, y2 }),
+    };
+  };
+  const pieces: Segment[] = [];
+  let at = 0;
+  for (const [from, to] of [...mergeSpans(spans), [1, 1] as Span]) {
+    if ((from - at) * length >= MIN_WALL_PIECE_PX) {
+      pieces.push(piece(at, from));
+    }
+    at = Math.max(at, to);
+  }
+  return pieces;
+}
+
 /** Distance from a point to a polyline given as a flat list x0, y0, x1, y1, ... */
 export function distanceToPolyline(px: number, py: number, points: readonly number[]): number {
   if (points.length < 2) {

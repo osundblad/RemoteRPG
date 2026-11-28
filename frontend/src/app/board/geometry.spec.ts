@@ -16,11 +16,62 @@ import {
   snapObjectCentre,
   snapToHalfSquares,
   snapToSquareCentres,
+  stretchUnder,
   tokenDrop,
+  wallAroundOpenings,
   wallPieceAt,
   wallSpans,
   wallSteps,
 } from './geometry';
+
+describe('walls around openings', () => {
+  const wall = { x1: 0, y1: 0, x2: 280, y2: 0 };
+
+  it('finds the stretch of a wall a door lies along, as the server does, and none for a door across it', () => {
+    expect(stretchUnder(wall, { x1: 70, y1: 0, x2: 140, y2: 0 })).toEqual([0.25, 0.5]);
+    // Backwards, and within 2 pixels of the line.
+    expect(stretchUnder(wall, { x1: 140, y1: 1.5, x2: 70, y2: -1.5 })).toEqual([0.25, 0.5]);
+    // Off the line, across it, or past its end.
+    expect(stretchUnder(wall, { x1: 70, y1: 3, x2: 140, y2: 3 })).toBeNull();
+    expect(stretchUnder(wall, { x1: 70, y1: -35, x2: 70, y2: 35 })).toBeNull();
+    expect(stretchUnder(wall, { x1: 300, y1: 0, x2: 370, y2: 0 })).toBeNull();
+    // Partly past its end: the part along it.
+    expect(stretchUnder(wall, { x1: 245, y1: 0, x2: 315, y2: 0 })).toEqual([0.875, 1]);
+    expect(
+      stretchUnder({ x1: 5, y1: 5, x2: 5, y2: 5 }, { x1: 0, y1: 0, x2: 70, y2: 0 }),
+    ).toBeNull();
+  });
+
+  it('leaves the doors along a wall open, and the wall whole where none is', () => {
+    expect(wallAroundOpenings(wall, [{ x1: 70, y1: 0, x2: 140, y2: 0 }])).toEqual([
+      { x1: 0, y1: 0, x2: 70, y2: 0 },
+      { x1: 140, y1: 0, x2: 280, y2: 0 },
+    ]);
+    // Overlapping doors as one gap; one at the end leaves no piece past it.
+    expect(
+      wallAroundOpenings(wall, [
+        { x1: 70, y1: 0, x2: 140, y2: 0 },
+        { x1: 105, y1: 0, x2: 175, y2: 0 },
+        { x1: 245, y1: 0, x2: 280, y2: 0 },
+      ]),
+    ).toEqual([
+      { x1: 0, y1: 0, x2: 70, y2: 0 },
+      { x1: 175, y1: 0, x2: 245, y2: 0 },
+    ]);
+    // A door all along it: no wall at all; none along it: the very same wall.
+    expect(wallAroundOpenings(wall, [{ x1: -10, y1: 0, x2: 290, y2: 0 }])).toEqual([]);
+    const across = [{ x1: 70, y1: -35, x2: 70, y2: 35 }];
+    expect(wallAroundOpenings(wall, across)[0]).toBe(wall);
+  });
+
+  it("keeps the wall's own ends exactly on its pieces, so they still meet the walls they met", () => {
+    const odd = { x1: 0.1, y1: 0.7, x2: 0.3, y2: 280.9 };
+    const pieces = wallAroundOpenings(odd, [{ x1: 0.2, y1: 100, x2: 0.2, y2: 150 }]);
+    expect(pieces).toHaveLength(2);
+    expect([pieces[0].x1, pieces[0].y1]).toEqual([0.1, 0.7]);
+    expect([pieces[1].x2, pieces[1].y2]).toEqual([0.3, 280.9]);
+  });
+});
 
 describe('geometry', () => {
   describe('wallSpans', () => {
