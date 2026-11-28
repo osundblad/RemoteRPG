@@ -68,6 +68,8 @@ export function setupBoardCommands() {
     eraseAlong: vi.fn(),
     eraseWallParts: vi.fn(),
     addWall: vi.fn(),
+    styleWalls: vi.fn(),
+    removeWall: vi.fn(),
   };
   // The view shows the middle of the board, away from the placement areas along its edges.
   const viewRect = signal({ x: 700, y: 350, width: 700, height: 700 });
@@ -82,6 +84,7 @@ export function setupBoardCommands() {
     moved: vi.fn(),
     eraseUndoId: vi.fn(() => 'u1'),
     rememberAdded: vi.fn(),
+    wallsStyled: vi.fn(),
   };
   TestBed.configureTestingModule({
     providers: [

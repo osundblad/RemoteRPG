@@ -15,6 +15,7 @@ export type Tool =
   | 'window'
   | 'wall-eraser'
   | 'wall-part-eraser'
+  | 'wall-select'
   | 'floor'
   | 'floor-rect'
   | 'floor-fill'

@@ -137,6 +137,15 @@ export const WALL_ERASER: ToolButton = {
   hint: 'click a wall or door to erase it; Shift erases parts of walls.',
 };
 
+export const WALL_SELECT: ToolButton = {
+  tool: 'wall-select',
+  label: 'Select walls',
+  icon: 'wall-select',
+  title:
+    'Select walls: click a wall, door or window to select it, Shift+click to add or take away more; then pick a thickness, ends or color above to change them, or press Delete to remove them (Ctrl+Z puts them back)',
+  hint: 'click a wall, door or window; Shift+click for more. Then pick its look, or press Delete.',
+};
+
 export const WALL_PART_ERASER: ToolButton = {
   tool: 'wall-part-eraser',
   label: 'Erase wall parts',

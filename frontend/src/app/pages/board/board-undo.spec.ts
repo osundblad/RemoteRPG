@@ -23,6 +23,7 @@ describe('BoardUndo', () => {
       moveObject: vi.fn(),
       eraseStroke: vi.fn(),
       removeWall: vi.fn(),
+      styleWalls: vi.fn(),
       removeFloor: vi.fn(),
       updateFloor: vi.fn(),
       lastError: signal<string | null>(null),
@@ -50,6 +51,29 @@ describe('BoardUndo', () => {
     expect(undo.undoLast()).toBe(true);
     expect(store.restoreDeleted).toHaveBeenLastCalledWith('u2');
     expect(undo.undoNotice()).toBeNull();
+  });
+
+  it('makes walls look as they did, those still there, each look in one go', () => {
+    const { undo, store, map } = setup();
+    map.set({ ...map(), walls: [{ id: 'a' }, { id: 'b' }, { id: 'c' }] } as unknown as MapState);
+    undo.wallsStyled([
+      { id: 'a', thickness: 'THICK', cap: 'BUTT', color: '#000000' },
+      { id: 'b', thickness: 'THICK', cap: 'BUTT', color: '#000000' },
+      { id: 'c', thickness: 'THIN', cap: 'ROUND', color: '' },
+      { id: 'gone', thickness: 'THIN', cap: 'ROUND', color: '' },
+    ]);
+
+    expect(undo.undoLast()).toBe(true);
+
+    expect(store.styleWalls.mock.calls).toEqual([
+      [['a', 'b'], { thickness: 'THICK', cap: 'BUTT', color: '#000000' }],
+      [['c'], { thickness: 'THIN', cap: 'ROUND', color: '' }],
+    ]);
+    // Nothing left of it: nothing to undo.
+    undo.wallsStyled([{ id: 'gone', thickness: 'THIN', cap: 'ROUND', color: '' }]);
+    expect(undo.undoLast()).toBe(false);
+    undo.wallsStyled([]);
+    expect(undo.undoLast()).toBe(false);
   });
 
   it('puts the notice away after a while, leaving Ctrl+Z', () => {

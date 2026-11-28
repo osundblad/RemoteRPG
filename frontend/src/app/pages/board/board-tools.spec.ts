@@ -1,4 +1,4 @@
-import { computed, signal } from '@angular/core';
+import { computed, signal, WritableSignal } from '@angular/core';
 import { provideBoardStore } from '../../../testing/board-store';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
@@ -39,6 +39,49 @@ describe('BoardTools', () => {
     const tools = TestBed.runInInjectionContext(() => new BoardTools());
     return { tools, store, undo, playersDraw, tokenSnap, viewAsPlayers };
   }
+
+  describe('the walls selected with the wall select tool', () => {
+    function withWalls() {
+      const made = setup(true);
+      const walls = ['a', 'b', 'c'].map((id) => ({ id, kind: 'WALL' }));
+      (made.store.activeMap as unknown as WritableSignal<unknown>).set({ walls });
+      made.tools.tool.set('wall-select');
+      const ids = () => made.tools.selectedWalls().map((w) => w.id);
+      return { ...made, walls, ids };
+    }
+
+    it('are the one clicked, with Shift more or fewer, and none for a click beside them', () => {
+      const { tools, ids } = withWalls();
+      tools.selectWall('a', false);
+      expect(ids()).toEqual(['a']);
+      tools.selectWall('b', true);
+      tools.selectWall('c', true);
+      expect(ids()).toEqual(['a', 'b', 'c']);
+      tools.selectWall('b', true);
+      expect(ids()).toEqual(['a', 'c']);
+      expect(tools.selectedWallIdsShown()).toEqual(['a', 'c']);
+      tools.selectWall('b', false);
+      expect(ids()).toEqual(['b']);
+      // Beside them all: with Shift kept, else let go of.
+      tools.selectWall(null, true);
+      expect(ids()).toEqual(['b']);
+      tools.selectWall(null, false);
+      expect(ids()).toEqual([]);
+    });
+
+    it('are let go of when another tool is taken, and only those still on the map count', () => {
+      const { tools, store, ids, walls } = withWalls();
+      tools.selectWall('a', false);
+      tools.selectWall('b', true);
+      (store.activeMap as unknown as WritableSignal<unknown>).set({ walls: walls.slice(1) });
+      expect(ids()).toEqual(['b']);
+
+      tools.tool.set('wall');
+      expect(ids()).toEqual([]);
+      tools.tool.set('wall-select');
+      expect(ids()).toEqual([]);
+    });
+  });
 
   it('tells the top bar where tokens snap while Move is in hand, and only then', () => {
     const { tools, tokenSnap } = setup(false);

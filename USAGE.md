@@ -798,6 +798,12 @@ ones 30 until the GM sets them under **Medium wall thickness** and **Thick wall 
 settings page (6 to 80 pixels each), for the whole campaign; walls already drawn follow. Walls drawn before walls had a
 thickness, and walls from map files and dd2vtt imports, are thin, as walls always were. The campaign archive keeps both.
 
+**Select walls**: the last tool in **Walls** selects walls already drawn, to change them: click a wall, door or
+window to select it (it glows), Shift+click to add another or take one away, and click beside them all to let go.
+With walls selected, the thickness, end and color buttons change those walls (and are what the next walls are drawn
+with); the buttons show what the selected walls share. Delete (or Backspace, or Ctrl+Delete) removes them, and Ctrl+Z
+puts them back, as it undoes a change of their look. Escape lets go of them, and so does taking another tool.
+
 **Wall ends**: under the thickness buttons, three more set how new walls' (and secret doors') free ends are drawn:
 **flat, right at the end** (butt), **round** (a half circle as wide as the wall), or **flat, half the wall's width past
 the end** (square). Picking one picks the wall tool too. Walls alike (color, thickness and ends) that meet end to end

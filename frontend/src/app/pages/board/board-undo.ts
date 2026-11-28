@@ -1,12 +1,12 @@
 import { DestroyRef, inject, Injectable, signal } from '@angular/core';
-import { Placement, UndoHistory, UndoStep } from '../../board/undo-history';
+import { Placement, UndoHistory, UndoStep, WallStyleBefore } from '../../board/undo-history';
 import { BoardStore } from '../../core/board.store';
 import { DrawingCommands } from '../../core/commands/drawing-commands';
 import { FloorCommands } from '../../core/commands/floor-commands';
 import { ObjectCommands } from '../../core/commands/object-commands';
 import { TableCommands } from '../../core/commands/table-commands';
 import { TokenCommands } from '../../core/commands/token-commands';
-import { WallCommands } from '../../core/commands/wall-commands';
+import { WallCommands, WallStyleChange } from '../../core/commands/wall-commands';
 import { Floor } from '../../core/models';
 
 /** How long the notice offering to undo a deletion stays, in milliseconds. */
@@ -129,6 +129,24 @@ export class BoardUndo {
         left.forEach((id) => this.floorCommands.removeFloor(id));
         return left.length > 0;
       }
+      case 'wall-style': {
+        // Those still there, each group that looked alike as it did.
+        const groups = new Map<string, { ids: string[]; change: WallStyleChange }>();
+        for (const wall of step.walls) {
+          if (!map?.walls.some((w) => w.id === wall.id)) {
+            continue;
+          }
+          const key = `${wall.thickness}/${wall.cap}/${wall.color}`;
+          const group = groups.get(key) ?? {
+            ids: [],
+            change: { thickness: wall.thickness, cap: wall.cap, color: wall.color },
+          };
+          group.ids.push(wall.id);
+          groups.set(key, group);
+        }
+        groups.forEach(({ ids, change }) => this.wallCommands.styleWalls(ids, change));
+        return groups.size > 0;
+      }
       case 'floor-edit': {
         const now = map?.floors?.find((f) => f.id === step.floor.id);
         if (!now) {
@@ -196,6 +214,14 @@ export class BoardUndo {
       this.history.push(
         kind === 'remove-walls' && undoId ? { kind, mapId, ids, undoId } : { kind, mapId, ids },
       );
+    }
+  }
+
+  /** The look of walls on the shown map was changed, from how they looked: Ctrl+Z makes them look so again. */
+  wallsStyled(before: WallStyleBefore[]): void {
+    const mapId = this.store.activeMap()?.id;
+    if (mapId && before.length) {
+      this.history.push({ kind: 'wall-style', mapId, walls: before });
     }
   }
 

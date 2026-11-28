@@ -1,7 +1,7 @@
 import { Graphics } from 'pixi.js';
 import type { Wall } from '../../core/models';
 import type { RenderState } from './board-api';
-import type { Viewer } from './board-context';
+import { SELECTION_COLOR, Viewer } from './board-context';
 import {
   colorNumber,
   dashedLine,
@@ -40,9 +40,45 @@ export class WallLayer {
     isGm: boolean;
   } | null = null;
 
+  /** Just under the walls: a glow along those selected with the wall select tool. */
+  readonly highlight = new Graphics();
+  /** The walls, doors and windows selected with the wall select tool. */
+  private selected: ReadonlySet<string> = new Set();
+
   constructor(private readonly viewer: Viewer) {
     // Under the interactive stage every visible shape catches the pointer; this only draws.
     this.layer.eventMode = 'none';
+    this.highlight.eventMode = 'none';
+  }
+
+  /** The walls selected with the wall select tool, to glow; none to glow no more. */
+  setSelected(ids: readonly string[]): void {
+    this.selected = new Set(ids);
+    this.drawHighlight();
+  }
+
+  /** A glow along each selected wall, door or window, a little wider than it is drawn. */
+  private drawHighlight(): void {
+    const g = this.highlight.clear();
+    const drawn = this.wallsDrawn;
+    if (!drawn || !this.selected.size) {
+      return;
+    }
+    const widths = { medium: drawn.mediumWallThickness, thick: drawn.thickWallThickness };
+    for (const wall of drawn.walls) {
+      if (!this.selected.has(wall.id)) {
+        continue;
+      }
+      const width =
+        wall.kind === 'WALL' || (wall.kind === 'SECRET_DOOR' && !wall.revealed)
+          ? wallWidth(wall.thickness, widths)
+          : wall.kind === 'WINDOW'
+            ? windowThickness(drawn.doorThickness)
+            : drawn.doorThickness;
+      g.moveTo(wall.x1, wall.y1)
+        .lineTo(wall.x2, wall.y2)
+        .stroke({ width: width + 12, color: SELECTION_COLOR, alpha: 0.55, cap: 'round' });
+    }
   }
 
   /**
@@ -147,6 +183,7 @@ export class WallLayer {
         }
       }
     }
+    this.drawHighlight();
     return true;
   }
 }

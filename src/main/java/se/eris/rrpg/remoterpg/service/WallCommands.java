@@ -13,6 +13,7 @@ import se.eris.rrpg.remoterpg.dto.WallDto;
 import se.eris.rrpg.remoterpg.dto.WallIdCommand;
 import se.eris.rrpg.remoterpg.dto.EraseWallPartsCommand;
 import se.eris.rrpg.remoterpg.dto.EraseWallPieceCommand;
+import se.eris.rrpg.remoterpg.dto.StyleWallsCommand;
 import se.eris.rrpg.remoterpg.fog.Segment;
 import se.eris.rrpg.remoterpg.repository.WallRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
@@ -166,6 +167,44 @@ public class WallCommands {
         }
         wall.reveal();
         return BoardEvent.wallUpdated(mapId, WallDto.from(walls.save(wall)));
+    }
+
+    /**
+     * Changes how walls already drawn look (their thickness, ends and color, each left as it is when not given), all of
+     * them or none; only the look, so the fog stays as it is. One event per wall.
+     */
+    public List<BoardEvent> styleWalls(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
+                                       StyleWallsCommand cmd) {
+        access.gmMap(actor, sessionId, mapId);
+        List<UUID> ids = cmd.wallIds();
+        if (ids == null || ids.isEmpty()) {
+            throw Errors.badRequest("Walls are required");
+        }
+        if (ids.size() > MAX_WALLS_PER_COMMAND) {
+            throw Errors.badRequest("Too many walls at once");
+        }
+        if (ids.stream().distinct().count() != ids.size()) {
+            throw Errors.badRequest("Each wall can be listed once");
+        }
+        String color = cmd.color();
+        if (color != null && !color.isEmpty()) {
+            requireWallColor(color);
+        }
+        List<Wall> styled = ids.stream().map(id -> findWall(mapId, new WallIdCommand(id))).toList();
+        List<BoardEvent> events = new ArrayList<>();
+        for (Wall wall : styled) {
+            if (cmd.thickness() != null) {
+                wall.setThickness(cmd.thickness());
+            }
+            if (cmd.cap() != null) {
+                wall.setCap(cmd.cap());
+            }
+            if (color != null) {
+                wall.setColor(color.isEmpty() ? null : color.toLowerCase(Locale.ROOT));
+            }
+            events.add(BoardEvent.wallUpdated(mapId, WallDto.from(walls.save(wall))));
+        }
+        return events;
     }
 
     public BoardEvent removeWall(ParticipantPrincipal actor, UUID sessionId, UUID mapId, WallIdCommand cmd) {

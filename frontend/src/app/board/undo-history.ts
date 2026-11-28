@@ -1,4 +1,4 @@
-import { Floor } from '../core/models';
+import { Floor, WallCap, WallThickness } from '../core/models';
 
 /** Where a token or object stood, and how it was turned, on a map. */
 export interface Placement {
@@ -22,7 +22,17 @@ export type UndoStep =
   /** Walls made here, and with {@code undoId} the walls a door cut, which the server puts back. */
   | { kind: 'remove-walls'; mapId: string; ids: string[]; undoId?: string }
   | { kind: 'remove-floors'; mapId: string; ids: string[] }
-  | { kind: 'floor-edit'; mapId: string; floor: Floor };
+  | { kind: 'floor-edit'; mapId: string; floor: Floor }
+  /** Walls whose look was changed, as they looked before (an empty color: the default look). */
+  | { kind: 'wall-style'; mapId: string; walls: WallStyleBefore[] };
+
+/** How a wall looked before its look was changed. */
+export interface WallStyleBefore {
+  id: string;
+  thickness: WallThickness;
+  cap: WallCap;
+  color: string;
+}
 
 /** How many steps can be undone. */
 const KEPT = 30;

@@ -7,7 +7,7 @@ import { heldEraserFor, modifierHint, toolDisplay } from './tool-buttons';
 import { SIDE_SECTIONS } from './panels/side-panel';
 import { ColorPalette } from './color-palette';
 import { BoardState } from '../core/board-state';
-import { Note, Token } from '../core/models';
+import { Note, Token, Wall } from '../core/models';
 import { BoardFloors } from '../pages/board/board-floors';
 import { provideBoardActions, providedBoardActions } from '../../testing/board-actions';
 import { floor } from '../../testing/pixi-board';
@@ -795,6 +795,7 @@ describe('BoardToolbar', () => {
       'Window',
       'Erase walls',
       'Erase wall parts',
+      'Select walls',
     ]);
     (wallTools[1] as HTMLButtonElement).click();
     expect(fixture.componentInstance.tool()).toBe('circle-wall');
@@ -1089,6 +1090,63 @@ describe('BoardToolbar', () => {
       expect(toolbar.penColor()).toBe('#ff3b30');
       toolbar.arrowKey(0, -1, true);
       expect(toolbar.penColor()).toBe('#000000');
+    });
+
+    it('change the look of the walls selected with the wall select tool, showing what they share', () => {
+      localStorage.setItem('rrpg.toolbarSection', 'Walls');
+      const { fixture } = create(true, true);
+      const toolbar = fixture.componentInstance;
+      const root = fixture.nativeElement as HTMLElement;
+      const inGroup = (group: string, label: string) =>
+        [...root.querySelectorAll<HTMLButtonElement>(`[aria-label="${group}"] button`)].find((b) =>
+          b.getAttribute('aria-label')!.startsWith(label),
+        )!;
+      const styled = vi.fn();
+      toolbar.wallsStyled.subscribe(styled);
+      const wall = (id: string, fields: Partial<Wall>): Wall => ({
+        id,
+        x1: 0,
+        y1: 0,
+        x2: 70,
+        y2: 0,
+        kind: 'WALL',
+        doorOpen: false,
+        revealed: false,
+        color: '#000000',
+        ...fields,
+      });
+      toolbar.tool.set('wall-select');
+      fixture.componentRef.setInput('selectedWalls', [
+        wall('a', { thickness: 'THICK', cap: 'BUTT' }),
+        wall('b', { thickness: 'THICK', cap: 'SQUARE' }),
+      ]);
+      fixture.detectChanges();
+
+      // What they share is shown as picked; where they differ, nothing is.
+      expect(inGroup('Wall thickness', 'Thick').getAttribute('aria-pressed')).toBe('true');
+      expect(inGroup('Wall thickness', 'Thin').getAttribute('aria-pressed')).toBe('false');
+      expect(
+        [...root.querySelectorAll('[aria-label="Wall ends"] button')].some(
+          (b) => b.getAttribute('aria-pressed') === 'true',
+        ),
+      ).toBe(false);
+
+      // Picking changes them, and keeps the select tool in hand.
+      inGroup('Wall thickness', 'Medium').click();
+      inGroup('Wall ends', 'Wall ends round').click();
+      expect(styled.mock.calls).toEqual([[{ thickness: 'MEDIUM' }], [{ cap: 'ROUND' }]]);
+      expect(toolbar.tool()).toBe('wall-select');
+      root.querySelector<HTMLButtonElement>('[aria-label="Use color #8b8680"]')!.click();
+      expect(styled).toHaveBeenLastCalledWith({ color: '#8b8680' });
+      expect(toolbar.tool()).toBe('wall-select');
+
+      // Without walls selected, picking is for the walls to come, and takes up the wall tool.
+      fixture.componentRef.setInput('selectedWalls', []);
+      fixture.detectChanges();
+      inGroup('Wall thickness', 'Thin').click();
+      expect(styled).toHaveBeenCalledTimes(3);
+      expect(toolbar.tool()).toBe('wall');
+      localStorage.removeItem('rrpg.toolbarSection');
     });
 
     it('pick how walls end under their thickness, round at first, taking up the wall tool', () => {

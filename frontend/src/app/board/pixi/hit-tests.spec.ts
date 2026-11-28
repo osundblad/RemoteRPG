@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Stroke, Wall, WallKind } from '../../core/models';
-import { doorAt, strokesToErase, wallsToErase } from './hit-tests';
+import { doorAt, strokesToErase, wallAt, wallsToErase } from './hit-tests';
 
 function wall(id: string, kind: WallKind, x1: number, y1: number, x2: number, y2: number): Wall {
   return { id, kind, x1, y1, x2, y2, doorOpen: false, revealed: false, color: null };
@@ -26,6 +26,29 @@ describe('hit tests', () => {
 
     it('finds nothing out of reach', () => {
       expect(doorAt(walls, { x: 50, y: 70 }, 10)).toBeUndefined();
+    });
+  });
+
+  describe('wallAt', () => {
+    const walls = [
+      wall('w', 'WALL', 0, 0, 100, 0),
+      wall('d', 'DOOR', 0, 50, 100, 50),
+      wall('thick', 'WALL', 0, 100, 100, 100),
+    ];
+    const halfWidth = (w: Wall) => (w.id === 'thick' ? 15 : 2.5);
+
+    it('finds the nearest wall, door or window within reach of its edge', () => {
+      expect(wallAt(walls, { x: 50, y: 4 }, 6, halfWidth)?.id).toBe('w');
+      expect(wallAt(walls, { x: 50, y: 45 }, 6, halfWidth)?.id).toBe('d');
+      // Within the width of a thick wall, far from its line.
+      expect(wallAt(walls, { x: 50, y: 80 }, 6, halfWidth)?.id).toBe('thick');
+      // Between two, the nearer.
+      expect(wallAt(walls, { x: 50, y: 30 }, 30, halfWidth)?.id).toBe('d');
+    });
+
+    it('finds nothing out of reach', () => {
+      expect(wallAt(walls, { x: 50, y: 25 }, 6, halfWidth)).toBeUndefined();
+      expect(wallAt([], { x: 0, y: 0 }, 6, halfWidth)).toBeUndefined();
     });
   });
 

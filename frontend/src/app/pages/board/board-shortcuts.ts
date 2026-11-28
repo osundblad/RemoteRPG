@@ -5,6 +5,8 @@ import { heldEraserFor } from '../../board/tool-buttons';
 import { nextRotationStep } from '../../board/geometry';
 import { arrowStep } from '../../board/grid-step';
 import { Tool } from '../../board/pixi-board';
+import { BoardCommands } from './board-commands';
+import type { BoardTools } from './board-tools';
 import { isTyping } from '../../board/typing';
 import { BoardStore } from '../../core/board.store';
 import { TableCommands } from '../../core/commands/table-commands';
@@ -50,6 +52,8 @@ export interface ShortcutTarget {
   readonly tool: WritableSignal<Tool>;
   /** Whether the viewer may draw. */
   readonly canDraw: Signal<boolean>;
+  /** The walls selected with the wall select tool, for Delete to remove and Escape to let go of. */
+  readonly wallSelection: Pick<BoardTools, 'selectedWalls' | 'selectWall'>;
 }
 
 /**
@@ -71,6 +75,7 @@ export class BoardShortcuts {
   private readonly tokens = inject(BoardTokens);
   private readonly undo = inject(BoardUndo);
   private readonly floors = inject(BoardFloors);
+  private readonly commands = inject(BoardCommands);
   private readonly actions = inject(BoardActions);
 
   /**
@@ -157,6 +162,11 @@ export class BoardShortcuts {
       event.preventDefault();
       return;
     }
+    // Delete (or Backspace) removes the walls selected with the wall select tool.
+    if ((event.key === 'Backspace' || event.key === 'Delete') && this.deleteSelectedWalls()) {
+      event.preventDefault();
+      return;
+    }
     // Escape always ends wall, line and floor drawing, regardless of the configured shortcut, then editing the placement
     // areas, and then lets go of the objects or the floor selected.
     if (event.key === 'Escape') {
@@ -164,6 +174,9 @@ export class BoardShortcuts {
         event.preventDefault();
       } else if (this.placing.editingAreas()) {
         this.placing.setEditingAreas(false);
+        event.preventDefault();
+      } else if (this.board.wallSelection.selectedWalls().length > 0) {
+        this.board.wallSelection.selectWall(null, false);
         event.preventDefault();
       } else if (this.selection.selectedObjectIds().size > 0) {
         this.selection.selectObject(null);
@@ -246,6 +259,9 @@ export class BoardShortcuts {
    * did anything.
    */
   private deleteSelected(): boolean {
+    if (this.deleteSelectedWalls()) {
+      return true;
+    }
     const token = this.selection.selectedToken();
     if (token) {
       if (!this.tokens.mayRemoveToken(token)) {
@@ -264,6 +280,17 @@ export class BoardShortcuts {
       return false;
     }
     this.objects.removeObjects(objects);
+    return true;
+  }
+
+  /** Removes the walls selected with the wall select tool (the GM's), all with one undo. Whether there were any. */
+  private deleteSelectedWalls(): boolean {
+    const walls = this.board.wallSelection.selectedWalls();
+    if (!walls.length || !this.store.seesAsGm()) {
+      return false;
+    }
+    this.commands.deleteWalls(walls);
+    this.board.wallSelection.selectWall(null, false);
     return true;
   }
 

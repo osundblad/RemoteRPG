@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { setupBoardCommands as setup } from '../../../testing/board-commands';
+import type { Wall } from '../../core/models';
 
 describe('BoardCommands', () => {
   it('erases parts of drawings under the undo id of the sweep', () => {
@@ -43,6 +44,53 @@ describe('BoardCommands', () => {
       undefined,
       null,
     );
+  });
+
+  describe('walls selected with the wall select tool', () => {
+    const wall = (id: string, fields: Partial<Wall> = {}): Wall => ({
+      id,
+      x1: 0,
+      y1: 0,
+      x2: 70,
+      y2: 0,
+      kind: 'WALL',
+      doorOpen: false,
+      revealed: false,
+      color: '#000000',
+      ...fields,
+    });
+
+    it('change their look, remembering how they looked for Ctrl+Z (the default look as an empty color)', () => {
+      const { commands, store, undo } = setup();
+      const walls = [wall('a', { thickness: 'THICK', cap: 'BUTT' }), wall('b', { color: null })];
+
+      commands.styleWalls(walls, { thickness: 'MEDIUM' });
+
+      expect(store.styleWalls).toHaveBeenCalledExactlyOnceWith(['a', 'b'], { thickness: 'MEDIUM' });
+      expect(undo.wallsStyled).toHaveBeenCalledExactlyOnceWith([
+        { id: 'a', thickness: 'THICK', cap: 'BUTT', color: '#000000' },
+        { id: 'b', thickness: 'THIN', cap: 'ROUND', color: '' },
+      ]);
+      commands.styleWalls([], { cap: 'ROUND' });
+      expect(store.styleWalls).toHaveBeenCalledTimes(1);
+    });
+
+    it('are removed together, all put back by one undo, as the notice offers', () => {
+      const { commands, store, undo } = setup();
+
+      commands.deleteWalls([wall('a'), wall('b')]);
+
+      const [[, undoId]] = store.removeWall.mock.calls;
+      expect(store.removeWall.mock.calls).toEqual([
+        ['a', undoId],
+        ['b', undoId],
+      ]);
+      expect(undo.deleted).toHaveBeenCalledExactlyOnceWith(undoId, '2 walls deleted');
+      commands.deleteWalls([wall('c')]);
+      expect(undo.deleted).toHaveBeenLastCalledWith(expect.any(String), 'Wall deleted');
+      commands.deleteWalls([]);
+      expect(undo.deleted).toHaveBeenCalledTimes(2);
+    });
   });
 
   describe('a move the board says the map of', () => {

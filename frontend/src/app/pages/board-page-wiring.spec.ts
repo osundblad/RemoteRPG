@@ -41,6 +41,7 @@ class FakeCanvas {
   readonly wallColor = input<unknown>();
   readonly wallThickness = input<unknown>();
   readonly wallCap = input<unknown>();
+  readonly selectedWalls = input<unknown>();
   readonly pingOnHold = input<unknown>();
   readonly eraseColors = input<unknown>();
   readonly selectedTokenId = input<unknown>();
@@ -65,6 +66,7 @@ class FakeCanvas {
   readonly wallDrawn = output<unknown>();
   readonly wallsDrawn = output<unknown>();
   readonly doorToggled = output<unknown>();
+  readonly wallSelected = output<{ id: string | null; add: boolean }>();
   readonly secretRevealed = output<unknown>();
   readonly wallErased = output<unknown>();
   readonly wallPieceErased = output<unknown>();

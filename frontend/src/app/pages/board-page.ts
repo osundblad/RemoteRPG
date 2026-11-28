@@ -206,6 +206,8 @@ interface SheetSource {
         [(wallColor)]="tools.wallColor"
         [(wallThickness)]="tools.wallThickness"
         [(wallCap)]="tools.wallCap"
+        [selectedWalls]="tools.selectedWalls()"
+        (wallsStyled)="commands.styleWalls(tools.selectedWalls(), $event)"
         [wallPresetColors]="settings.wallPaletteColors()"
         [hasDrawings]="tools.hasDrawings()"
         [hasPlayerDrawings]="tools.hasPlayerDrawings()"
@@ -247,6 +249,8 @@ interface SheetSource {
         [wallColor]="tools.wallColor()"
         [wallThickness]="tools.wallThickness()"
         [wallCap]="tools.wallCap()"
+        [selectedWalls]="tools.selectedWallIdsShown()"
+        (wallSelected)="tools.selectWall($event.id, $event.add)"
         [eraseColors]="settings.eraseColors()"
         [pingOnHold]="settings.pingOnHold()"
         [selectedTokenId]="selection.selectedId()"
@@ -618,6 +622,7 @@ export class BoardPage implements BoardView {
     toolbar: this.toolbar,
     tool: this.tools.tool,
     canDraw: this.tools.canDraw,
+    wallSelection: this.tools,
   });
 
   /** Whether the GM has put the getting-started card away for good in this browser. */

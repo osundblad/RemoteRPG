@@ -184,6 +184,8 @@ export class BoardCanvas implements OnDestroy {
   readonly wallThickness = input<WallThickness>('THIN');
   /** How new walls' free ends are drawn, shown as they are drawn. */
   readonly wallCap = input<WallCap>('ROUND');
+  /** The walls, doors and windows selected with the wall select tool, which glow. */
+  readonly selectedWalls = input<readonly string[]>([]);
   /** The colors marking what the erasers would take, as the user chose on the settings page. */
   readonly eraseColors = input<EraseColors>(DEFAULT_ERASE_COLORS);
   readonly selectedTokenId = input<string | null>(null);
@@ -224,6 +226,8 @@ export class BoardCanvas implements OnDestroy {
   readonly wallDrawn = output<WallDraft>();
   readonly wallsDrawn = output<WallsDraft>();
   readonly doorToggled = output<string>();
+  /** GM, with the wall select tool: a wall, door or window clicked (null: none near), to add to those selected or not. */
+  readonly wallSelected = output<{ id: string | null; add: boolean }>();
   readonly secretRevealed = output<string>();
   readonly wallErased = output<string>();
   /** A click of the wall part eraser: the stretch of the wall around the point, between the walls crossing it. */
@@ -402,6 +406,13 @@ export class BoardCanvas implements OnDestroy {
     });
 
     effect(() => {
+      const ids = this.selectedWalls();
+      if (this.ready() && this.pixi) {
+        this.pixi.setSelectedWalls(ids);
+      }
+    });
+
+    effect(() => {
       const tokenId = this.selectedTokenId();
       const id = tokenId ?? this.selectedObjectId();
       const objectIds = tokenId ? new Set<string>() : this.selectedObjectIds();
@@ -545,6 +556,7 @@ export class BoardCanvas implements OnDestroy {
         eraseAlong: (path, radius) => this.strokePartsErased.emit({ path, radius }),
         selectToken: (id) => this.tokenSelected.emit(id),
         selectObject: (id) => this.objectSelected.emit(id),
+        selectWall: (id, add) => this.wallSelected.emit({ id, add }),
         toggleObject: (id) => this.objectToggled.emit(id),
         selectObjects: (ids, add) => this.objectsBoxed.emit({ ids, add }),
         moveObject: (objectId, x, y, rotation, done, mapId) =>

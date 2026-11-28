@@ -12,7 +12,8 @@ import {
   untracked,
 } from '@angular/core';
 import { Campaign } from '../core/board-state';
-import { Note, Token, TokenSnap, WallCap, WallThickness } from '../core/models';
+import { Note, Token, TokenSnap, Wall, WallCap, WallThickness } from '../core/models';
+import type { WallStyleChange } from '../core/commands/wall-commands';
 import { BoardActions } from '../pages/board/board-actions';
 import { DEFAULT_WALL_PALETTE } from '../core/settings.service';
 import { Icon } from '../ui/icon';
@@ -41,6 +42,7 @@ import {
   WALL_BUTTONS,
   WALL_ERASER,
   WALL_PART_ERASER,
+  WALL_SELECT,
   WALL_TOOLS,
 } from './tool-buttons';
 
@@ -222,7 +224,7 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
                   [(color)]="wallColor"
                   [presetColors]="wallPresetColors()"
                   [(recent)]="wallRecent"
-                  (picked)="pickWallTool()"
+                  (picked)="pickWallColor($event)"
                 />
                 <div class="thickness" role="group" aria-label="Wall thickness">
                   @for (choice of wallThicknesses; track choice.value) {
@@ -230,8 +232,8 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
                       type="button"
                       class="icon"
                       [attr.aria-label]="choice.label"
-                      [attr.aria-pressed]="wallThickness() === choice.value"
-                      [class.active]="wallThickness() === choice.value"
+                      [attr.aria-pressed]="shownThickness() === choice.value"
+                      [class.active]="shownThickness() === choice.value"
                       [title]="choice.label"
                       (click)="pickWallThickness(choice.value)"
                     >
@@ -245,8 +247,8 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
                       type="button"
                       class="icon"
                       [attr.aria-label]="choice.label"
-                      [attr.aria-pressed]="wallCap() === choice.value"
-                      [class.active]="wallCap() === choice.value"
+                      [attr.aria-pressed]="shownCap() === choice.value"
+                      [class.active]="shownCap() === choice.value"
                       [title]="choice.label"
                       (click)="pickWallCap(choice.value)"
                     >
@@ -595,6 +597,24 @@ export class BoardToolbar {
   ];
   /** GM only: how new walls' (and secret doors') free ends are drawn. */
   readonly wallCap = model<WallCap>('ROUND');
+  /** GM only: the walls, doors and windows selected with the wall select tool, whose look the buttons change. */
+  readonly selectedWalls = input<readonly Wall[]>([]);
+  /** A thickness, ends or color picked while walls are selected: for them. */
+  readonly wallsStyled = output<WallStyleChange>();
+  /** Whether the look picked goes to the walls selected, rather than to the walls to come. */
+  protected readonly styling = computed(
+    () => this.tool() === 'wall-select' && this.selectedWalls().length > 0,
+  );
+  /** The thickness shown as picked: the selected walls' when they share one (none when not), else the one to come. */
+  protected readonly shownThickness = computed(() =>
+    this.styling()
+      ? shared(this.selectedWalls().map((w) => w.thickness ?? 'THIN'))
+      : this.wallThickness(),
+  );
+  /** The ends shown as picked, as {@link shownThickness}. */
+  protected readonly shownCap = computed(() =>
+    this.styling() ? shared(this.selectedWalls().map((w) => w.cap ?? 'ROUND')) : this.wallCap(),
+  );
   /** The wall ends to pick from; where walls meet they are drawn as one, with no ends there. */
   protected readonly wallCaps: readonly { value: WallCap; label: string; icon: IconName }[] = [
     { value: 'BUTT', label: 'Wall ends flat, right at the end (butt)', icon: 'wall-cap-butt' },
@@ -648,6 +668,7 @@ export class BoardToolbar {
     ...WALL_BUTTONS,
     WALL_ERASER,
     WALL_PART_ERASER,
+    WALL_SELECT,
   ];
 
   protected readonly noteButton = NOTE_BUTTON;
@@ -717,16 +738,39 @@ export class BoardToolbar {
     }
   }
 
-  /** Picking a thickness, as a color, means drawing walls: unless a wall tool is in hand, take the last one used. */
-  protected pickWallThickness(thickness: WallThickness): void {
-    this.wallThickness.set(thickness);
-    this.pickWallTool();
+  /**
+   * A wall color picked: for the walls selected with the wall select tool, if any; else it means building, and unless
+   * a wall tool is in hand the last one used is taken.
+   */
+  protected pickWallColor(color: string): void {
+    if (this.styling()) {
+      this.wallsStyled.emit({ color });
+    } else {
+      this.pickWallTool();
+    }
   }
 
-  /** Picking how walls end means drawing walls, as picking a thickness does. */
+  /**
+   * Picking a thickness: for the walls selected, if any (and for those to come); else, as a color, it means drawing
+   * walls: unless a wall tool is in hand, take the last one used.
+   */
+  protected pickWallThickness(thickness: WallThickness): void {
+    this.wallThickness.set(thickness);
+    if (this.styling()) {
+      this.wallsStyled.emit({ thickness });
+    } else {
+      this.pickWallTool();
+    }
+  }
+
+  /** Picking how walls end, as picking a thickness. */
   protected pickWallCap(cap: WallCap): void {
     this.wallCap.set(cap);
-    this.pickWallTool();
+    if (this.styling()) {
+      this.wallsStyled.emit({ cap });
+    } else {
+      this.pickWallTool();
+    }
   }
 
   /** Picking a texture means laying a floor: unless a tool that does is in hand, take the last one used. */
@@ -804,4 +848,9 @@ export class BoardToolbar {
   }
 
   protected readonly valueOf = valueOf;
+}
+
+/** The value all of {@code values} share, or null when they differ (or there are none). */
+function shared<T>(values: readonly T[]): T | null {
+  return values.length && values.every((v) => v === values[0]) ? values[0] : null;
 }

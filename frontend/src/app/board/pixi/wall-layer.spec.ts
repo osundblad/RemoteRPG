@@ -195,6 +195,39 @@ describe('WallLayer', () => {
     expect([Math.min(...xs), Math.max(...xs)]).toEqual([70, 140]);
   });
 
+  it('glows along the walls, doors and windows selected, a little wider than each is drawn', () => {
+    const { walls } = layer();
+    const widths = () =>
+      walls.highlight.context.instructions
+        .filter((i) => i.action === 'stroke')
+        .map((i) => (i.data as { style: { width: number } }).style.width);
+    walls.sync(
+      renderState({
+        walls: [
+          wall({ id: 'thick', y1: 100, y2: 100, thickness: 'THICK' }),
+          wall({ id: 'door', y1: 200, y2: 200, kind: 'DOOR' }),
+          wall({ id: 'other', y1: 300, y2: 300 }),
+        ],
+        doorThickness: 12,
+      }),
+    );
+    expect(widths()).toEqual([]);
+
+    walls.setSelected(['thick', 'door', 'gone']);
+    expect(widths()).toEqual([30 + 12, 12 + 12]);
+
+    // Drawn again with the walls; none once none are selected.
+    walls.sync(
+      renderState({
+        walls: [wall({ id: 'door', y1: 200, y2: 200, kind: 'DOOR' })],
+        doorThickness: 12,
+      }),
+    );
+    expect(widths()).toEqual([12 + 12]);
+    walls.setSelected([]);
+    expect(widths()).toEqual([]);
+  });
+
   it('draws a hidden secret door as thick as the wall it hides in', () => {
     const { walls } = layer();
     walls.sync(
