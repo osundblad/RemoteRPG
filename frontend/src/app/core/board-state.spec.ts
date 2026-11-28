@@ -2,6 +2,7 @@ import { floor } from '../../testing/pixi-board';
 import { describe, expect, it } from 'vitest';
 import {
   applyEvent,
+  MAX_COMBAT_LOG,
   BoardState,
   campaignOf,
   needsSync,
@@ -528,6 +529,26 @@ describe('applyEvent', () => {
     expect(fighting.maps[0].combat).toEqual(combat);
     const over = applyEvent(fighting, event({ type: 'COMBAT_UPDATED', combat: null }));
     expect(over.maps[0].combat).toBeNull();
+  });
+
+  it("adds lines to the fight's log, keeps the last of them, and forgets it with the fight", () => {
+    const line = (n: number) => ({ at: '2026-01-01T10:00:00Z', round: 1, text: `Line ${n}` });
+    let state = applyEvent(empty, event({ type: 'COMBAT_LOGGED', combatLog: [line(1), line(2)] }));
+    expect(state.maps[0].combatLog?.map((l) => l.text)).toEqual(['Line 1', 'Line 2']);
+    state = applyEvent(
+      state,
+      event({
+        type: 'COMBAT_LOGGED',
+        combatLog: Array.from({ length: MAX_COMBAT_LOG }, (_, i) => line(i + 3)),
+      }),
+    );
+    expect(state.maps[0].combatLog).toHaveLength(MAX_COMBAT_LOG);
+    expect(state.maps[0].combatLog?.[0].text).toBe('Line 3');
+    state = applyEvent(state, event({ type: 'COMBAT_UPDATED', combat: null }));
+    expect(state.maps[0].combatLog).toEqual([]);
+    // states that ran out are told by the store; the map is as it was
+    const same = applyEvent(state, event({ type: 'STATES_ENDED', statesEnded: [] }));
+    expect(same.maps[0]).toBe(state.maps[0]);
   });
 
   it('applies a fog update: new bitmaps, revealed things appear, hidden things vanish', () => {

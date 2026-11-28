@@ -4,7 +4,7 @@ import { Icon } from '../ui/icon';
 import { DescriptionView } from './description-view';
 import { IconName } from '../ui/icons';
 import { placeInViewport } from '../ui/viewport';
-import { ShownState, turnsLeftText } from './token-states';
+import { ShownState, shownTurnsText } from './token-states';
 
 /** Keeps the popup this far from its anchor beside it (half as far below it), in pixels. */
 const GAP = 8;
@@ -74,8 +74,8 @@ export interface TipAnchor {
             <li>
               <app-icon [name]="s.icon" [size]="14" />
               <span class="name">{{ s.name }}</span>
-              @if (s.turnsLeft !== null) {
-                <span class="left">{{ turnsText(s.turnsLeft) }}</span>
+              @if (turnsText(s); as left) {
+                <span class="left">{{ left }}</span>
               }
             </li>
           }
@@ -244,8 +244,9 @@ export class StatesTip {
     return hp ?? 'Wounded';
   }
 
-  protected turnsText(turns: number): string {
-    return turnsLeftText(turns);
+  /** The turns a state has left, and on whose turns when another's; null when it lasts until cleared. */
+  protected turnsText(state: ShownState): string | null {
+    return shownTurnsText(state);
   }
 
   /**

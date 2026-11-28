@@ -182,9 +182,16 @@ export interface SheetInput {
 }
 
 /**
+ * When a state set for a number of turns counts one down: at each new turn (or a fight's new round), or in a fight at
+ * the start or the end of its PC/NPC's turn.
+ */
+export type StateCountsAt = 'NEW_ROUND' | 'TURN_START' | 'TURN_END';
+
+/**
  * A state from the campaign's list (stunned, prone, ...). {@code icon} names a built-in state icon; with
- * {@code hasDuration} it can be set for a number of turns. Without {@code mayAct} a PC/NPC in it is marked as having
- * acted, on maps with turns and states. A new state has no id until it is saved.
+ * {@code hasDuration} it can be set for a number of turns, counted down as {@code countsAt} says. Without
+ * {@code mayAct} a PC/NPC in it is marked as having acted, on maps with turns and states. A new state has no id until
+ * it is saved.
  */
 export interface CampaignState {
   id: string | null;
@@ -192,6 +199,8 @@ export interface CampaignState {
   icon: string;
   hasDuration: boolean;
   mayAct: boolean;
+  /** When its turns count down (missing in older data: at the new round). */
+  countsAt?: StateCountsAt;
 }
 
 /**

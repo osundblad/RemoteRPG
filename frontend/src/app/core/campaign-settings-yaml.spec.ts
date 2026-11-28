@@ -1185,6 +1185,101 @@ describe('campaign settings files', () => {
     expect(campaignSettingsFromYaml('version: one\n', ICONS)).toMatchObject({ ok: false });
   });
 
+  it('write and read when the turns of a state count down, the new round being left out', () => {
+    const timed: CampaignState[] = [
+      {
+        id: 's1',
+        name: 'Stunned',
+        icon: 'stunned',
+        hasDuration: true,
+        mayAct: false,
+        countsAt: 'TURN_END',
+      },
+      {
+        id: 's2',
+        name: 'Blessed',
+        icon: 'prone',
+        hasDuration: true,
+        mayAct: true,
+        countsAt: 'TURN_START',
+      },
+      {
+        id: 's3',
+        name: 'Prone',
+        icon: 'prone',
+        hasDuration: true,
+        mayAct: true,
+        countsAt: 'NEW_ROUND',
+      },
+      // without turns it has no count
+      {
+        id: 's4',
+        name: 'Dead',
+        icon: 'dead',
+        hasDuration: false,
+        mayAct: false,
+        countsAt: 'TURN_END',
+      },
+    ];
+    const text = campaignSettingsToYaml(stats, skills, timed, hitPoints);
+    expect(text).toContain(
+      [
+        'states:',
+        '  Stunned:',
+        '    icon: stunned',
+        '    turns: true',
+        '    may act: false',
+        '    counts down: turn end',
+        '  Blessed:',
+        '    icon: prone',
+        '    turns: true',
+        '    may act: true',
+        '    counts down: turn start',
+        '  Prone:',
+        '    icon: prone',
+        '    turns: true',
+        '    may act: true',
+        '  Dead:',
+        '    icon: dead',
+        '    turns: false',
+        '    may act: false',
+        'hit points:',
+      ].join('\n'),
+    );
+    const read = campaignSettingsFromYaml(text, ICONS);
+    expect(read.ok && read.states.map((s) => [s.name, s.countsAt])).toEqual([
+      ['Stunned', 'TURN_END'],
+      ['Blessed', 'TURN_START'],
+      ['Prone', undefined],
+      ['Dead', undefined],
+    ]);
+  });
+
+  it('read counts down by the names the campaign gives it too, and leave out a word it does not know', () => {
+    const read = campaignSettingsFromYaml(
+      [
+        'states:',
+        '  Stunned:',
+        '    counts down: TURN_START',
+        '  Prone:',
+        '    counts down: Turn End',
+        '  Burning:',
+        '    counts down: sometimes',
+        '  Dead:',
+        '    turns: false',
+        '    counts down: turn end',
+      ].join('\n'),
+      ICONS,
+    );
+    expect(read.ok && read.states.map((s) => [s.name, s.countsAt])).toEqual([
+      ['Stunned', 'TURN_START'],
+      ['Prone', 'TURN_END'],
+      ['Burning', undefined],
+      ['Dead', undefined],
+    ]);
+    expect(read.ok && read.ignored).toEqual(['Burning counts down sometimes']);
+  });
+
   it('write and read whether experience is tracked', () => {
     const text = campaignSettingsToYaml(stats, skills, states, hitPoints, true);
     expect(text).toContain('  # Övrigt\ntrack experience: true\nstates:');

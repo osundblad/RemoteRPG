@@ -453,4 +453,26 @@ describe('CombatTracker', () => {
     fixture.detectChanges();
     expect(button('Group with next')).toBeDefined();
   });
+
+  it("shows the fight's log when asked, and the GM can go back into the round before", () => {
+    const gathering: Combat = { ...running, stage: 'GATHERING', current: null };
+    const log = [
+      { at: '2026-01-01T10:00:00Z', round: 1, text: 'Round 1' },
+      { at: '2026-01-01T10:01:00Z', round: 1, text: "Hero's turn" },
+    ];
+    const { button, fixture, root } = setup(gathering, { isGm: true, log });
+    expect(root.querySelector('.log')).toBeNull();
+    button('Log')!.click();
+    fixture.detectChanges();
+    expect([...root.querySelectorAll('.log li')].map((li) => li.textContent?.trim())).toEqual([
+      'R1 Round 1',
+      "R1 Hero's turn",
+    ]);
+    button('Previous turn')!.click();
+    expect(commands.previous).toHaveBeenCalled();
+
+    const first = setup(gathering, { isGm: true, round: 1 });
+    expect(first.button('Previous turn')).toBeUndefined();
+    expect(first.button('Log')).toBeUndefined();
+  });
 });

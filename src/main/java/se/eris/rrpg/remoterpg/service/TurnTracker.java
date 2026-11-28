@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg.service;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.CampaignState;
+import se.eris.rrpg.remoterpg.domain.Combat;
 import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.domain.TokenState;
@@ -10,6 +11,7 @@ import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.MapDto;
 import se.eris.rrpg.remoterpg.dto.SetActedCommand;
 import se.eris.rrpg.remoterpg.dto.SetTokenStateCommand;
+import se.eris.rrpg.remoterpg.dto.StateEndedDto;
 import se.eris.rrpg.remoterpg.dto.StatesCommand;
 import se.eris.rrpg.remoterpg.dto.SetTurnCommand;
 import se.eris.rrpg.remoterpg.dto.TurnsCommand;
@@ -19,10 +21,14 @@ import se.eris.rrpg.remoterpg.repository.TokenRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BiPredicate;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 import static se.eris.rrpg.remoterpg.service.BoardValidation.*;
@@ -85,15 +91,20 @@ public class TurnTracker {
         if (map.getCombat() != null) {
             throw Errors.badRequest("A fight is going on on this map: New round counts its rounds");
         }
-        return countOn(map);
+        List<StateEndedDto> ended = new ArrayList<>();
+        List<BoardEvent> events = countOn(map, (_, _) -> true, ended);
+        if (!ended.isEmpty()) {
+            events.add(BoardEvent.statesEnded(mapId, ended));
+        }
+        return events;
     }
 
     /**
-     * The map's next turn, or a fight's next round: the counter moves on by one, the states that last turns count
-     * down, and nobody has acted any more, except those still in a state that keeps them from acting. The map's
-     * update comes first, then the tokens that changed.
+     * The map's next turn, or a fight's next round: the counter moves on by one, the states that last turns and that
+     * {@code counts} now count down (those that run out go in {@code ended}), and nobody has acted any more, except
+     * those still in a state that keeps them from acting. The map's update comes first, then the tokens that changed.
      */
-    List<BoardEvent> countOn(GameMap map) {
+    List<BoardEvent> countOn(GameMap map, BiPredicate<Token, TokenState> counts, List<StateEndedDto> ended) {
         if (map.getTurn() >= MAX_TURN) {
             throw Errors.badRequest("Turn must be between 1 and " + MAX_TURN);
         }
@@ -104,7 +115,7 @@ public class TurnTracker {
         Set<UUID> noAction = noActionStates(map);
         for (Token token : tokens.findByMapIdOrderByCreatedAt(mapId)) {
             boolean wasActed = token.isActed();
-            boolean changed = map.isStatesEnabled() && countDownStates(token);
+            boolean changed = map.isStatesEnabled() && countDown(token, state -> counts.test(token, state), ended);
             token.setActed(heldBack(token, noAction));
             if (changed || token.isActed() != wasActed) {
                 events.add(BoardEvent.tokenUpdated(mapId, tokenCache.dto(tokens.save(token))));
@@ -113,15 +124,19 @@ public class TurnTracker {
         return events;
     }
 
-    /** One turn less for each of the token's states that lasts turns; those that run out are cleared. */
-    private static boolean countDownStates(Token token) {
+    /**
+     * One turn less for each of the token's states that lasts turns and {@code counts} now; those that run out are
+     * cleared, and go in {@code ended}. Whether any changed.
+     */
+    static boolean countDown(Token token, Predicate<TokenState> counts, List<StateEndedDto> ended) {
         boolean changed = false;
         for (Iterator<TokenState> it = token.getStates().iterator(); it.hasNext(); ) {
             TokenState state = it.next();
-            if (state.getTurnsLeft() != null) {
+            if (state.getTurnsLeft() != null && counts.test(state)) {
                 changed = true;
                 if (state.getTurnsLeft() <= 1) {
                     it.remove();
+                    ended.add(StateEndedDto.of(token, state.getStateId()));
                 } else {
                     state.setTurnsLeft(state.getTurnsLeft() - 1);
                 }
@@ -194,7 +209,9 @@ public class TurnTracker {
     /**
      * Puts a PC or NPC in a campaign state or takes it out of it: the GM any, a player those they control. Setting a
      * state it is already in replaces its number of turns. Put in a state that keeps it from acting, on a map that
-     * tracks turns, it is marked as having acted; taken out of it, it keeps the mark until the next turn.
+     * tracks turns, it is marked as having acted; taken out of it, it keeps the mark until the next turn. A state set
+     * for a number of turns while the map's fight runs may count them down on the turns of one of its entries
+     * ({@code turnOf}) rather than its own.
      */
     public BoardEvent setTokenState(ParticipantPrincipal actor, UUID sessionId, UUID mapId, SetTokenStateCommand cmd) {
         GameMap map = access.mapFor(actor, sessionId, mapId);
@@ -222,7 +239,16 @@ public class TurnTracker {
                 }
                 requireStateTurns(cmd.turns());
             }
-            token.getStates().add(new TokenState(state.getId(), cmd.turns()));
+            if (cmd.turnOf() != null) {
+                if (cmd.turns() == null) {
+                    throw Errors.badRequest("Only a state set for a number of turns counts them on another's turns");
+                }
+                if (map.getCombat() == null || map.getCombat().getStage() != Combat.Stage.RUNNING
+                        || map.getCombat().entry(cmd.turnOf()).isEmpty()) {
+                    throw Errors.badRequest("Its turns count on an entry of the fight going on");
+                }
+            }
+            token.getStates().add(new TokenState(state.getId(), cmd.turns(), cmd.turnOf()));
             if (!state.isMayAct() && map.isTurnsEnabled()) {
                 token.setActed(true);
             }
@@ -252,6 +278,13 @@ public class TurnTracker {
             }
         }
         return events;
+    }
+
+    /** The campaign's states, by id. */
+    Map<UUID, CampaignState> statesById(GameMap map) {
+        Map<UUID, CampaignState> byId = new HashMap<>();
+        campaignStates.findBySessionIdOrderBySortOrder(map.getSessionId()).forEach(s -> byId.put(s.getId(), s));
+        return byId;
     }
 
     /** The campaign's states that keep a PC/NPC from acting, if the map uses states (none otherwise). */

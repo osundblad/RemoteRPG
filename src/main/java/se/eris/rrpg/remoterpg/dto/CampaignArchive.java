@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.dto;
 
+import se.eris.rrpg.remoterpg.domain.CampaignState;
 import se.eris.rrpg.remoterpg.domain.Combat;
 import se.eris.rrpg.remoterpg.domain.InitiativeRules;
 import se.eris.rrpg.remoterpg.domain.Light;
@@ -153,12 +154,17 @@ public record CampaignArchive(
     /**
      * A state from the campaign's list; tokens refer to it by name. {@code mayAct} is missing from archives made before
      * states could keep a PC/NPC from acting; those may act, except the default stunned, paralyzed and dead ones.
+     * {@code countsAt} is missing from those made before states could count down at turns: at the new round.
      */
-    public record StateEntry(String name, String icon, boolean hasDuration, Boolean mayAct) {
+    public record StateEntry(String name, String icon, boolean hasDuration, Boolean mayAct,
+                             CampaignState.CountsAt countsAt) {
     }
 
-    /** A state a token is in, by name; {@code turnsLeft} is null when it lasts until cleared. */
-    public record TokenStateEntry(String name, Integer turnsLeft) {
+    /**
+     * A state a token is in, by name; {@code turnsLeft} is null when it lasts until cleared. {@code turnOf} is the id,
+     * in the archive, of the entry of the map's fight on whose turns it counts down; null for its own PC/NPC's.
+     */
+    public record TokenStateEntry(String name, Integer turnsLeft, UUID turnOf) {
     }
 
     /**

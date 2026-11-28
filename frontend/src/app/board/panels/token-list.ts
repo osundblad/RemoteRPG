@@ -18,6 +18,7 @@ import {
   CampaignState,
   CharacterSheet,
   Combat,
+  CombatLogLine,
   DEFAULT_VISION_RADIUS,
   InitiativeRules,
   NewTokenMode,
@@ -32,7 +33,13 @@ import { scrollToSelected } from '../../ui/scroll-into-list';
 import { Stepper } from '../../ui/stepper';
 import { StatesTip, TipAnchor } from '../states-tip';
 import { matchSheetSearch, sheetSearchEntries, sheetValue } from '../sheet-search';
-import { controllerName, ShownState, shownStates, turnsLeftText } from '../token-states';
+import {
+  controllerName,
+  fightEntryNames,
+  ShownState,
+  shownStates,
+  shownTurnsText,
+} from '../token-states';
 import { solidColor } from '../color-box';
 import { ENTITY_ROW_STYLES, LIST_FILTER_FROM } from './entity-row-styles';
 import { SheetSection } from './sheet-section';
@@ -105,6 +112,7 @@ const NPC_FILTER_TEXTS: Readonly<
         [selfId]="selfId()"
         [isGm]="isGm()"
         [rules]="initiative()"
+        [log]="combatLog()"
         (addRequested)="joining.set(true)"
       />
       @if (isGm() && joining() && initiative(); as rules) {
@@ -696,6 +704,8 @@ export class TokenList {
   readonly turnsEnabled = input(false);
   /** The fight on the map, shown in place of the turn bar; null when there is none. */
   readonly combat = input<Combat | null>(null);
+  /** The fight's log, oldest first. */
+  readonly combatLog = input<readonly CombatLogLine[]>([]);
   /** The campaign's initiative rules: the GM may start a fight. Null while the campaign does not use initiative. */
   readonly initiative = input<InitiativeRules | null>(null);
   readonly turn = input(1);
@@ -955,12 +965,20 @@ export class TokenList {
   }
 
   protected statesOf(token: Token): ShownState[] {
-    return shownStates(token, this.campaignStates(), this.showStateTurns());
+    return shownStates(
+      token,
+      this.campaignStates(),
+      this.showStateTurns(),
+      fightEntryNames(this.combat(), this.tokens()),
+    );
   }
 
   protected statesText(token: Token): string {
     return this.statesOf(token)
-      .map((s) => (s.turnsLeft === null ? s.name : `${s.name} (${turnsLeftText(s.turnsLeft)})`))
+      .map((s) => {
+        const left = shownTurnsText(s);
+        return left === null ? s.name : `${s.name} (${left})`;
+      })
       .join(', ');
   }
 

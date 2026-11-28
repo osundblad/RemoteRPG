@@ -28,7 +28,7 @@ describe('TurnCommands', () => {
     ]);
   });
 
-  it('turns states on, keeps their turns to the GM, and puts a token in a state for some turns or until cleared', async () => {
+  it('turns states on, keeps their turns to the GM, and puts a token in a state for some turns (of another) or until cleared', async () => {
     const { sent } = await boardSession();
     const turns = TestBed.inject(TurnCommands);
 
@@ -36,6 +36,7 @@ describe('TurnCommands', () => {
     turns.setStateTurnsGmOnly(false);
     turns.setTokenState('orc', 'prone', true, 2);
     turns.setTokenState('orc', 'stunned', false);
+    turns.setTokenState('orc', 'stunned', true, 1, 'e-hero');
 
     expect(sent).toEqual([
       { destination: 'map/m1/states', body: { enabled: true } },
@@ -47,6 +48,10 @@ describe('TurnCommands', () => {
       {
         destination: 'map/m1/token/state',
         body: { tokenId: 'orc', stateId: 'stunned', on: false, turns: null },
+      },
+      {
+        destination: 'map/m1/token/state',
+        body: { tokenId: 'orc', stateId: 'stunned', on: true, turns: 1, turnOf: 'e-hero' },
       },
     ]);
   });

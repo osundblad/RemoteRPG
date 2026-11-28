@@ -26,10 +26,21 @@ export const MENU_TURNS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
 export const TURNS_HOVER_MS = 500;
 const HALF = TURNS_RADIUS + TURN_BUTTON;
 
+/**
+ * A state set or cleared: {@code turns} for a number of turns (null until cleared), counted on the turns of the fight's
+ * entry {@code turnOf} rather than the PC/NPC's own (null).
+ */
 export interface StateChange {
   stateId: string;
   on: boolean;
   turns: number | null;
+  turnOf: string | null;
+}
+
+/** The fight's entry whose turn it is, on whose turns a state can count down: its id and name. */
+export interface TurnOf {
+  entryId: string;
+  name: string;
 }
 
 interface Slice {
@@ -70,7 +81,9 @@ function sector(from: number, to: number): string {
 /**
  * The states of one PC or NPC as a ring around it: a click toggles a state (until cleared). Resting on a state that
  * can last turns for half a second shows turn numbers outside it, which set the state for that many turns; with the
- * keyboard, a digit does the same. Escape or a click elsewhere closes it.
+ * keyboard, a digit does the same. During another's turn in a fight ({@link turnOf}), a toggle under the ring has
+ * the turns set count down on that one's turns rather than the PC/NPC's own ("until the end of the caster's next
+ * turn"). Escape or a click elsewhere closes it.
  */
 @Component({
   selector: 'app-state-menu',
@@ -128,11 +141,25 @@ function sector(from: number, to: number): string {
             role="menuitem"
             [style.left.px]="turnPosition(slice, j).x"
             [style.top.px]="turnPosition(slice, j).y"
-            [attr.aria-label]="slice.state.name + ' for ' + n + (n === 1 ? ' turn' : ' turns')"
+            [attr.aria-label]="turnLabel(slice, n)"
             [class.current]="slice.turnsLeft === n"
             (click)="setTurns(slice, n)"
           >
             {{ n }}
+          </button>
+        }
+      }
+      @if (turnOf(); as of) {
+        @if (turnsAvailable()) {
+          <button
+            type="button"
+            class="turn-of"
+            [style.top.px]="turnOfTop"
+            [attr.aria-pressed]="onTheirTurns()"
+            [title]="turnOfTitle(of)"
+            (click)="onTheirTurns.set(!onTheirTurns())"
+          >
+            On {{ of.name }}'s turns
           </button>
         }
       }
@@ -221,6 +248,26 @@ function sector(from: number, to: number): string {
       background: #5b2a86;
       border-color: #fff;
     }
+    /* Under the ring and its turn numbers, as the caption is above them. */
+    .turn-of {
+      pointer-events: auto;
+      position: absolute;
+      left: 50%;
+      transform: translateX(-50%);
+      max-width: ${HALF * 2}px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      padding: var(--space-2xs) var(--space-sm);
+      border-radius: 999px;
+      font-size: var(--text-xs);
+      background: var(--overlay);
+      border: 1px solid var(--border-strong);
+    }
+    .turn-of[aria-pressed='true'] {
+      background: #5b2a86;
+      border-color: #fff;
+    }
     .caption {
       position: absolute;
       left: 50%;
@@ -251,6 +298,8 @@ export class StateMenu implements OnDestroy {
   readonly y = input.required<number>();
   /** Whether the map tracks turns, so states can be set for a number of them. */
   readonly turnsAvailable = input(false);
+  /** The fight's entry whose turn it is, when it is not the PC/NPC's own: turns set may count down on its turns. */
+  readonly turnOf = input<TurnOf | null>(null);
   readonly changed = output<StateChange>();
   readonly closed = output<void>();
 
@@ -263,6 +312,9 @@ export class StateMenu implements OnDestroy {
   protected readonly size = HALF * 2;
   protected readonly turns = MENU_TURNS;
   protected readonly captionTop = HALF - TURNS_RADIUS - TURN_BUTTON / 2 - 4;
+  protected readonly turnOfTop = HALF + TURNS_RADIUS + TURN_BUTTON / 2 + 4;
+  /** Whether the turns set count down on {@link turnOf}'s turns. */
+  protected readonly onTheirTurns = signal(false);
   protected readonly hovered = signal<number | null>(null);
   /** The slice whose turn numbers are showing. */
   protected readonly turnsIndex = signal<number | null>(null);
@@ -353,12 +405,32 @@ export class StateMenu implements OnDestroy {
     this.clearTimer();
   }
 
+  protected turnOfTitle(of: TurnOf): string {
+    return `Turns set count down at ${of.name}'s turns, not its own (until the end of the caster's next turn, say)`;
+  }
+
+  /** A turn number's name: for how many turns, and on whose when they are another's. */
+  protected turnLabel(slice: Slice, n: number): string {
+    const of = this.theirs();
+    return `${slice.state.name} for ${n} ${n === 1 ? 'turn' : 'turns'}${of ? ` of ${of.name}` : ''}`;
+  }
+
+  /** The entry on whose turns the turns set count down, when the toggle says so; null for the PC/NPC's own. */
+  private theirs(): TurnOf | null {
+    return this.onTheirTurns() ? this.turnOf() : null;
+  }
+
   protected toggle(slice: Slice): void {
-    this.changed.emit({ stateId: slice.state.id, on: !slice.active, turns: null });
+    this.changed.emit({ stateId: slice.state.id, on: !slice.active, turns: null, turnOf: null });
   }
 
   protected setTurns(slice: Slice, turns: number): void {
-    this.changed.emit({ stateId: slice.state.id, on: true, turns });
+    this.changed.emit({
+      stateId: slice.state.id,
+      on: true,
+      turns,
+      turnOf: this.theirs()?.entryId ?? null,
+    });
   }
 
   protected onKey(event: KeyboardEvent): void {

@@ -221,7 +221,8 @@ public class ArchiveService {
         CampaignArchive archive = new CampaignArchive(CampaignArchive.FORMAT_VERSION, Instant.now(),
                 session.getName(), rules.playersMoveAnyPc(), rules.playersAddTokens(), rules.playersDraw(),
                 rules.doorThickness(), session.getCreatedAt(), imageEntries, mapEntries,
-                stateList.stream().map(s -> new StateEntry(s.name(), s.icon(), s.hasDuration(), s.mayAct())).toList(),
+                stateList.stream().map(s -> new StateEntry(s.name(), s.icon(), s.hasDuration(), s.mayAct(),
+                        s.countsAt())).toList(),
                 hitPointsEntry(hitLocations.get(sessionId)),
                 campaignStats.list(sessionId).stream().map(s -> new StatEntry(s.name(), s.abbreviation())).toList(),
                 sheetArchive.archived(sessionId),
@@ -332,7 +333,8 @@ public class ArchiveService {
                 ? CampaignStates.DEFAULTS
                 : archive.states().stream()
                         .map(s -> s == null ? null : new CampaignStateDto(null, s.name(), s.icon(), s.hasDuration(),
-                                s.mayAct() != null ? s.mayAct() : !CampaignStates.NO_ACTION_ICONS.contains(s.icon())))
+                                s.mayAct() != null ? s.mayAct() : !CampaignStates.NO_ACTION_ICONS.contains(s.icon()),
+                                s.countsAt()))
                         .toList());
     }
 

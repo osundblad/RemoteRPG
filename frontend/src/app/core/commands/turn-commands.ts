@@ -37,8 +37,23 @@ export class TurnCommands {
     this.store.sendToMap('states', { turnsGmOnly });
   }
 
-  /** Puts a token in a campaign state (for {@code turns} turns, or until cleared when null) or takes it out. */
-  setTokenState(tokenId: string, stateId: string, on: boolean, turns: number | null = null): void {
-    this.store.sendToMap('token/state', { tokenId, stateId, on, turns });
+  /**
+   * Puts a token in a campaign state (for {@code turns} turns, or until cleared when null) or takes it out. With
+   * {@code turnOf}, an entry of the map's fight, the turns count down on that entry's turns rather than its own.
+   */
+  setTokenState(
+    tokenId: string,
+    stateId: string,
+    on: boolean,
+    turns: number | null = null,
+    turnOf: string | null = null,
+  ): void {
+    this.store.sendToMap('token/state', {
+      tokenId,
+      stateId,
+      on,
+      turns,
+      ...(turnOf ? { turnOf } : {}),
+    });
   }
 }

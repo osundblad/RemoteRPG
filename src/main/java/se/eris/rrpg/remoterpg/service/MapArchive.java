@@ -152,7 +152,8 @@ class MapArchive {
                                 tokenCache.descriptionOf(t.getSessionId(), t.getCharacterId()), t.getX(), t.getY(),
                                 t.getColor(), t.getImageId(), t.getVisionRadius(), t.getCreatedAt(), t.isRevealed(),
                                 t.getCharacterId(), t.getRotation(), t.isActed(), t.getStates().stream()
-                                .map(s -> new TokenStateEntry(stateNames.get(s.getStateId()), s.getTurnsLeft()))
+                                .map(s -> new TokenStateEntry(stateNames.get(s.getStateId()), s.getTurnsLeft(),
+                                        s.getTurnOf()))
                                 .toList(), t.getDarkSight(), t.getLight(), t.getId()))
                         .toList(),
                 walls.findByMapIdOrderByCreatedAt(mapId).stream()
@@ -348,10 +349,17 @@ class MapArchive {
 
         Map<UUID, UUID> tokenIds = importTokens(sessionId, mapId, ArchiveFile.listOf(entry.tokens()), imageIds,
                 characterIds, descriptions, states);
+        Map<UUID, UUID> entryIds = new HashMap<>();
         if (entry.combat() != null) {
-            map.setCombat(importedCombat(entry.combat(), tokenIds));
+            map.setCombat(importedCombat(entry.combat(), tokenIds, entryIds));
             map.setTurnsEnabled(true);
             maps.save(map);
+        }
+        for (Token token : tokens.findByMapIdOrderByCreatedAt(mapId)) {
+            if (token.getStates().stream().anyMatch(s -> s.getTurnOf() != null)) {
+                token.getStates().forEach(s -> s.setTurnOf(s.getTurnOf() == null ? null : entryIds.get(s.getTurnOf())));
+                tokens.save(token);
+            }
         }
         // Objects first, so the walls that belong to them can say which.
         Map<UUID, UUID> objectIds = importObjects(sessionId, mapId, ArchiveFile.listOf(entry.objects()), imageIds);
@@ -370,9 +378,9 @@ class MapArchive {
      * ({@code tokenIds}: archived id to new one): ids of tokens the map does not have are left out, and so are the
      * entries left with none, and the extra turns of entries left out. Its entries get new ids; an extra turn has its
      * own entry's PCs/NPCs. A card is kept when it is a card of a deck and no other entry holds it; the deck keeps the
-     * cards of its kind that no entry holds.
+     * cards of its kind that no entry holds. {@code entryIds} gets the entries' new ids by their archived ones.
      */
-    static Combat importedCombat(Combat archived, Map<UUID, UUID> tokenIds) {
+    static Combat importedCombat(Combat archived, Map<UUID, UUID> tokenIds, Map<UUID, UUID> entryIds) {
         List<CombatEntry> entries = ArchiveFile.listOf(archived.getEntries());
         limit(entries, CombatTracker.MAX_ENTRIES, "entries in a fight");
         if (entries.stream().anyMatch(Objects::isNull)) {
@@ -420,6 +428,9 @@ class MapArchive {
                 continue;
             }
             importedState(e, entry, cards);
+            if (e.getId() != null) {
+                entryIds.putIfAbsent(e.getId(), entry.getId());
+            }
             if (e.getId() != null && e.getId().equals(archived.getCurrent())) {
                 combat.setCurrent(entry.getId());
             }
@@ -457,6 +468,8 @@ class MapArchive {
         entry.setPassed(archived.isPassed());
         entry.setHeld(archived.isHeld());
         entry.setWaited(archived.isWaited());
+        entry.setStarted(archived.isStarted());
+        entry.setEnded(archived.isEnded());
         entry.setKeepCard(archived.isKeepCard() && entry.getCard() != null);
         String problem = archived.getProblem();
         entry.setProblem(problem == null || problem.length() <= MAX_COMBAT_PROBLEM ? problem
@@ -507,7 +520,8 @@ class MapArchive {
                     BoardValidation.requireStateTurns(turns);
                 }
                 if (token.getStates().stream().noneMatch(t -> t.getStateId().equals(state.getId()))) {
-                    token.getStates().add(new TokenState(state.getId(), turns));
+                    // the entry it counts on gets its new id with the fight, which comes after the tokens
+                    token.getStates().add(new TokenState(state.getId(), turns, turns == null ? null : s.turnOf()));
                 }
             }
             if (entry.characterId() != null) {

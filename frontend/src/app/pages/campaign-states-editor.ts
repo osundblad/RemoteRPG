@@ -2,7 +2,7 @@ import { Component, computed, ElementRef, inject, signal, viewChildren } from '@
 import { ConfirmDialog } from '../board/confirm-dialog';
 import { BoardStore } from '../core/board.store';
 import { CampaignCommands } from '../core/commands/campaign-commands';
-import { CampaignState } from '../core/models';
+import { CampaignState, StateCountsAt } from '../core/models';
 import { Icon } from '../ui/icon';
 import { SaveBar } from '../ui/save-bar';
 import { STATE_ICONS, stateIcon } from '../ui/icons';
@@ -15,9 +15,22 @@ import { checkedOf, valueOf } from '../ui/dom-events';
 export const MAX_STATES = 24;
 export const MAX_STATE_NAME = 40;
 
+/** When a state's turns count down, as the Counts down select offers it. */
+const COUNTS_AT: readonly { value: StateCountsAt; label: string }[] = [
+  { value: 'NEW_ROUND', label: 'At each new round' },
+  { value: 'TURN_START', label: 'At the start of its turn' },
+  { value: 'TURN_END', label: 'At the end of its turn' },
+];
+
+/** Why the turns count down when they do, on the Counts down select. */
+const COUNTS_AT_TITLE =
+  "When a turn of the state is counted off. At the start or end of its turn: in a fight, at its PC/NPC's own turn; " +
+  'elsewhere, and for PCs/NPCs not in the fight, at the new turn (or round).';
+
 /**
  * GM: the campaign's list of PC/NPC states (stunned, prone, ...), each with an icon, whether it can last a number
- * of turns and whether a PC/NPC in it may act. Edited as a draft and saved for the whole campaign; states removed from the list leave every token.
+ * of turns and when those count down, and whether a PC/NPC in it may act. Edited as a draft and saved for the whole
+ * campaign; states removed from the list leave every token.
  */
 @Component({
   selector: 'app-campaign-states-editor',
@@ -28,6 +41,7 @@ export const MAX_STATE_NAME = 40;
         <span class="turns" title="Can be set for a number of turns, counted down by New turn"
           >Turns</span
         >
+        <span class="counts-at" [title]="countsAtTitle">Counts down</span>
         <span
           class="may-act"
           title="Unchecked: a PC/NPC in it is marked as having acted, every turn it is in it"
@@ -92,6 +106,24 @@ export const MAX_STATE_NAME = 40;
             [checked]="state.hasDuration"
             (change)="update(i, { hasDuration: checkedOf($event) })"
           />
+          @if (state.hasDuration) {
+            <select
+              class="counts-at"
+              [attr.aria-label]="
+                'Counts down: when the turns of ' + (state.name || 'the new state') + ' count down'
+              "
+              [title]="countsAtTitle"
+              (change)="update(i, { countsAt: countsAtOf($event) })"
+            >
+              @for (c of countsAt; track c.value) {
+                <option [value]="c.value" [selected]="c.value === (state.countsAt ?? 'NEW_ROUND')">
+                  {{ c.label }}
+                </option>
+              }
+            </select>
+          } @else {
+            <span class="counts-at"></span>
+          }
           <input
             type="checkbox"
             class="may-act"
@@ -144,7 +176,7 @@ export const MAX_STATE_NAME = 40;
     .header,
     li {
       display: grid;
-      grid-template-columns: auto auto minmax(0, 1fr) 3rem 3.75rem auto;
+      grid-template-columns: auto auto minmax(0, 1fr) 3rem minmax(0, 13rem) 3.75rem auto;
       align-items: center;
       gap: var(--space-sm);
     }
@@ -152,6 +184,7 @@ export const MAX_STATE_NAME = 40;
       margin-bottom: var(--space-xs);
     }
     .header .turns,
+    .header .counts-at,
     .header .may-act {
       grid-column: 4;
       text-align: center;
@@ -159,14 +192,21 @@ export const MAX_STATE_NAME = 40;
       color: var(--muted);
       font-size: var(--text-sm);
     }
-    .header .may-act {
+    .header .counts-at {
       grid-column: 5;
+      text-align: left;
+    }
+    .header .may-act {
+      grid-column: 6;
     }
     /* As wide as the trashcan button below it. */
     .header::after {
       content: '';
-      grid-column: 6;
+      grid-column: 7;
       width: calc(16px + 2 * var(--space-xs) + 2px);
+    }
+    select.counts-at {
+      min-width: 0;
     }
     .states {
       list-style: none;
@@ -208,6 +248,8 @@ export class CampaignStatesEditor {
   private readonly campaignCommands = inject(CampaignCommands);
 
   protected readonly icons = STATE_ICONS;
+  protected readonly countsAt = COUNTS_AT;
+  protected readonly countsAtTitle = COUNTS_AT_TITLE;
   protected readonly maxStates = MAX_STATES;
   protected readonly maxName = MAX_STATE_NAME;
 
@@ -251,6 +293,12 @@ export class CampaignStatesEditor {
     this.saveRun.error.set(null);
   }
 
+  /** The choice the Counts down select was set to. */
+  protected countsAtOf(event: Event): StateCountsAt {
+    const value = valueOf(event);
+    return (COUNTS_AT.find((c) => c.value === value) ?? COUNTS_AT[0]).value;
+  }
+
   protected setIcon(index: number, icon: string): void {
     this.update(index, { icon });
     this.pickingFor.set(null);
@@ -268,7 +316,14 @@ export class CampaignStatesEditor {
 
   protected add(): void {
     this.states.addAndFocus(
-      { id: null, name: '', icon: 'stunned', hasDuration: true, mayAct: true },
+      {
+        id: null,
+        name: '',
+        icon: 'stunned',
+        hasDuration: true,
+        mayAct: true,
+        countsAt: 'NEW_ROUND',
+      },
       this.nameInputs,
     );
     this.pickingFor.set(null);
@@ -297,11 +352,16 @@ export class CampaignStatesEditor {
     void this.store();
   }
 
+  /** Saves the list: names trimmed, and a state without turns counting at the new round. */
   protected async store(): Promise<void> {
     await this.saveRun.run(
       () =>
         this.campaignCommands.saveCampaignStates(
-          this.draft().map((s) => ({ ...s, name: s.name.trim() })),
+          this.draft().map((s) => ({
+            ...s,
+            name: s.name.trim(),
+            countsAt: s.hasDuration ? (s.countsAt ?? 'NEW_ROUND') : 'NEW_ROUND',
+          })),
         ),
       'Could not save the states.',
     );

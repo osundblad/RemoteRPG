@@ -2,8 +2,8 @@
 
 A plan for initiative as an optional campaign feature: who acts when in a fight, for Dungeons & Dragons, RuneQuest,
 Drakar & Demoner and the other games people run on RemoteRPG. It builds on the turns, acted marks and states maps
-already have, so a campaign that leaves initiative off plays as today. Phases 1 and 2 are built (see §8 for what they
-left out or do differently); phases 3 to 5 are not.
+already have, so a campaign that leaves initiative off plays as today. Phases 1 to 3 are built (see §8 for what they
+left out or do differently); phases 4 and 5 are not.
 
 Sections:
 
@@ -618,6 +618,26 @@ out and adjusted by hand.
 - Previous with everything a turn changed.
 - **Tests:** expiry at start and end of turns with ties, holds and rerolls (the cases Fantasy Grounds gets wrong);
   Previous restoring states.
+
+**As built**, phase 3 differs from the plan above in these ways:
+
+- **Counts down at** is a field of each campaign state (`counts_at`, V103), offered for states with a duration. In a
+  fight a state counts at its PC/NPC's own entry, not at its extra turns.
+- **Once a round.** Each entry notes whether its turn has started and ended this round; a state counts as its turn
+  starts or ends, once, and one whose turn never started or ended counts at New round. So a held turn, a wait (the
+  turn comes again later), acting now and values rolled again never count a state twice or not at all. A passed-over
+  entry's turn starts and ends at once; what counts as it starts may let it act.
+- **"…on [current]'s turns"** stores the entry's id on the token's state (`token_state.turn_of`). It counts at the
+  start of that entry's turns for a state that counts at a turn's start, else at their end. When that entry leaves,
+  or the fight ends, the state counts on its own again. The archive keeps it, with the fight's new entry ids.
+- **Announced** with a `STATES_ENDED` event, also for a map's New turn without a fight, shown as a notice; players
+  hear of the PCs/NPCs they see, only when the turns left are not the GM's.
+- **The fight log** has rounds, turns, holds, acting now, waits, joining and leaving, passing over and states that
+  ran out; values stay in the dice log. Lines about hidden NPCs or entries, or turns the GM keeps, are the GM's. It
+  comes with board loads and in `COMBAT_LOGGED` events, at most 200 lines.
+- **Previous** keeps, per map in memory, the last 50 turn changes (Next, Hold, New round, acting now, waiting,
+  starting the round): the fight and the tokens before and after. It puts back a step only while the fight is as the
+  step left it; tokens changed since keep their own. Otherwise it goes back within the round as in phase 1.
 
 ### Phase 4: the rest of the games
 

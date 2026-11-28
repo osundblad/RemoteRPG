@@ -2,13 +2,16 @@ package se.eris.rrpg.remoterpg.ws;
 
 import org.springframework.stereotype.Component;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
+import se.eris.rrpg.remoterpg.dto.CombatLogLine;
 import se.eris.rrpg.remoterpg.dto.EventType;
 import se.eris.rrpg.remoterpg.dto.MapObjectDto;
+import se.eris.rrpg.remoterpg.dto.StateEndedDto;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.dto.WallDto;
 import se.eris.rrpg.remoterpg.fog.FogContext;
 import se.eris.rrpg.remoterpg.service.FogService;
 
+import java.util.List;
 import java.util.UUID;
 import java.util.function.BiFunction;
 
@@ -76,6 +79,21 @@ public class PlayerFilter {
             // the GM's (see CombatDto.forPlayers).
             case COMBAT_UPDATED -> onRevealedMap(event, (_, mapId) -> event.combat() == null ? event
                     : BoardEvent.combatUpdated(mapId, event.combat().forPlayers(fog.context(mapId))));
+            // The lines of a fight's log that are not the GM's alone
+            case COMBAT_LOGGED -> onRevealedMap(event, (_, mapId) -> {
+                List<CombatLogLine> shown = event.combatLog().stream().filter(l -> !l.gmOnly()).toList();
+                return shown.isEmpty() ? null : BoardEvent.combatLogged(mapId, shown);
+            });
+            // States that ran out, of tokens the players see, unless the turns left are the GM's
+            case STATES_ENDED -> onRevealedMap(event, (_, mapId) -> {
+                if (fog.stateTurnsHidden(mapId)) {
+                    return null;
+                }
+                FogContext known = fog.context(mapId);
+                List<StateEndedDto> shown = event.statesEnded().stream()
+                        .filter(s -> known.tokenVisible(s.type(), s.revealed(), s.x(), s.y())).toList();
+                return shown.isEmpty() ? null : BoardEvent.statesEnded(mapId, shown);
+            });
             // Ids of things gone, and a ping: nothing hidden in them
             case TOKEN_REMOVED, WALL_REMOVED, NOTE_REMOVED, OBJECT_REMOVED, FLOOR_REMOVED, STROKE_ERASED,
                  STROKES_CLEARED, PLAYER_STROKES_CLEARED, PING -> onRevealedMap(event, (_, _) -> event);

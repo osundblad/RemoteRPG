@@ -6,6 +6,7 @@ import { MapState, Token, TokenState } from '../../core/models';
 import { BoardObjects } from './board-objects';
 import { BoardTokens } from './board-tokens';
 import { BoardMenus, withoutTurns } from './board-menus';
+import { TurnCommands } from '../../core/commands/turn-commands';
 import { BoardSelection } from './board-selection';
 
 const poisoned: TokenState = { stateId: 's1', turnsLeft: 3 } as TokenState;
@@ -71,6 +72,74 @@ describe('BoardMenus', () => {
     const shown = player.menus.statesMenuStates();
     expect(shown).toEqual([{ stateId: 's1', turnsLeft: null }]);
     expect(player.menus.statesMenuStates()).toBe(shown);
+  });
+
+  describe("on another's turn in a fight", () => {
+    const entry = (id: string, tokenIds: string[]) => ({
+      id,
+      tokenIds,
+      label: null,
+      value: 10,
+      valueHidden: false,
+      card: null,
+      extraOf: null,
+      acted: false,
+      passed: false,
+      held: false,
+      waited: false,
+      keepCard: false,
+      surprised: false,
+      hidden: false,
+      problem: null,
+    });
+    const fight = (stage: 'RUNNING' | 'ROUND_OVER', current: string | null) => ({
+      stage,
+      current,
+      cardsLeft: null,
+      entries: [entry('e-orc', ['orc']), entry('e-rat', ['rat1', 'rat2'])],
+    });
+
+    function withFight(combat: ReturnType<typeof fight>) {
+      const test = setup(true);
+      const rats = [
+        { id: 'rat1', label: 'Rat 1', states: [] },
+        { id: 'rat2', label: 'Rat 2', states: [] },
+      ] as unknown as Token[];
+      test.map.update((m) => ({ ...m, tokens: [...m.tokens, ...rats], combat }) as MapState);
+      return test;
+    }
+
+    it("offers the turns of whose turn it is, by its name, when it is not the PC/NPC's own", () => {
+      const { menus } = withFight(fight('RUNNING', 'e-rat'));
+      menus.openStates('orc', 1, 2);
+      expect(menus.statesMenuTurnOf()).toEqual({ entryId: 'e-rat', name: 'Rat 1, Rat 2' });
+    });
+
+    it('offers none on its own turn, between rounds, or while it is nobody the viewer knows', () => {
+      const own = withFight(fight('RUNNING', 'e-orc'));
+      own.menus.openStates('orc', 1, 2);
+      expect(own.menus.statesMenuTurnOf()).toBeNull();
+      TestBed.resetTestingModule();
+      const over = withFight(fight('ROUND_OVER', null));
+      over.menus.openStates('orc', 1, 2);
+      expect(over.menus.statesMenuTurnOf()).toBeNull();
+      TestBed.resetTestingModule();
+      const hidden = withFight(fight('RUNNING', null));
+      hidden.menus.openStates('orc', 1, 2);
+      expect(hidden.menus.statesMenuTurnOf()).toBeNull();
+    });
+
+    it('sets a state on those turns', () => {
+      const turnCommands = { setTokenState: vi.fn() };
+      TestBed.overrideProvider(TurnCommands, { useValue: turnCommands });
+      const { menus } = withFight(fight('RUNNING', 'e-rat'));
+      menus.setTokenState('orc', { stateId: 's1', on: true, turns: 2, turnOf: 'e-rat' });
+      menus.setTokenState('orc', { stateId: 's1', on: false, turns: null, turnOf: null });
+      expect(turnCommands.setTokenState.mock.calls).toEqual([
+        ['orc', 's1', true, 2, 'e-rat'],
+        ['orc', 's1', false, null, null],
+      ]);
+    });
   });
 
   it('opens the states menu only for a PC/NPC the viewer may mark, and closes it when the PC/NPC goes', () => {

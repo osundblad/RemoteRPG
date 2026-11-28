@@ -1,4 +1,4 @@
-import { Combat } from './combat';
+import { Combat, CombatLogLine, StateEnded } from './combat';
 import {
   Floor,
   FogUpdate,
@@ -264,6 +264,16 @@ export interface CombatUpdated extends MapEventOf<'COMBAT_UPDATED'> {
   combat: Combat | null;
 }
 
+/** Lines added to the log of the fight on a map; players get those they may know of. */
+export interface CombatLogged extends MapEventOf<'COMBAT_LOGGED'> {
+  combatLog: CombatLogLine[];
+}
+
+/** States set for a number of turns ran out on tokens of a map; players hear of those they see, unless the turns left are the GM's. */
+export interface StatesEnded extends MapEventOf<'STATES_ENDED'> {
+  statesEnded: StateEnded[];
+}
+
 /** What changes on one map. */
 export type MapContentEvent =
   | TokenEvent
@@ -282,7 +292,9 @@ export type MapContentEvent =
   | FloorRemoved
   | FogUpdated
   | GlowsUpdated
-  | CombatUpdated;
+  | CombatUpdated
+  | CombatLogged
+  | StatesEnded;
 
 /** What changes in the campaign, outside its maps. */
 export type CampaignEvent =

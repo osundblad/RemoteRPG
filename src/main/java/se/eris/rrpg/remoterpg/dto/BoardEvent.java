@@ -22,6 +22,7 @@ import java.util.UUID;
  * {@code sheetPanelLayout} its Sheet panel (null: as the full sheet). {@code roll} is a roll of
  * the dice; a hidden one goes only to the GM and the roller.
  * {@code combat} is the fight on the map, null once it is over; the players get what they may know of it.
+ * {@code combatLog} are lines added to its log, and {@code statesEnded} the states that ran out on the map's tokens.
  * {@code sheet} is a character's changed sheet, which never goes on the players topic: it is sent to
  * the GM and, privately, to the player controlling the PC. Each factory sets only the fields of its event.
  * The GM topic gets every event; the players topic gets a filtered view (see PlayerFilter). {@code playersKnew} is
@@ -38,7 +39,8 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
                          CharacterSheetDto sheet, List<CampaignSkillDto> skills, Boolean trackExperience,
                          StatModifierStyle statModifierStyle, List<GearDto> gear,
                          List<DerivedValue> derivedValues, List<UUID> tablesProjectIds, List<SheetField> fields,
-                         RollDto roll, CombatDto combat,
+                         RollDto roll, CombatDto combat, List<CombatLogLine> combatLog,
+                         List<StateEndedDto> statesEnded,
                          String sessionName, SheetLayoutNode sheetLayout,
                          SheetLayoutNode sheetPanelLayout, @JsonIgnore boolean playersKnew) {
 
@@ -227,6 +229,16 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
     /** The fight on a map changed, started ({@code combat} is the fight) or is over (null). */
     public static BoardEvent combatUpdated(UUID mapId, CombatDto combat) {
         return of(EventType.COMBAT_UPDATED, mapId).combat(combat).build();
+    }
+
+    /** Lines added to the log of the fight on the map. */
+    public static BoardEvent combatLogged(UUID mapId, List<CombatLogLine> lines) {
+        return of(EventType.COMBAT_LOGGED, mapId).combatLog(List.copyOf(lines)).build();
+    }
+
+    /** States that ran out on tokens of the map. */
+    public static BoardEvent statesEnded(UUID mapId, List<StateEndedDto> ended) {
+        return of(EventType.STATES_ENDED, mapId).statesEnded(List.copyOf(ended)).build();
     }
 
     /** A roll of the dice, for the whole campaign. */

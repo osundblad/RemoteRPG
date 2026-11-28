@@ -43,12 +43,13 @@ public class BoardSnapshots {
     /** The campaign's tokens, and their characters' descriptions. */
     private final TokenCache tokenCache;
     private final BoardCaches caches;
+    private final FightLog fightLog;
 
     public BoardSnapshots(GameSessionRepository sessions, CampaignMembers members, GameMapRepository maps,
                           FogService fog, LightService lights,
                           CampaignStates campaignStates, HitLocations hitLocations, CampaignStats campaignStats,
                           CampaignSkills campaignSkills, CampaignGears campaignGears, DiceRolls diceRolls,
-                          SheetLayouts sheetLayouts, BoardCaches caches) {
+                          SheetLayouts sheetLayouts, BoardCaches caches, FightLog fightLog) {
         this.sessions = sessions;
         this.members = members;
         this.maps = maps;
@@ -63,6 +64,7 @@ public class BoardSnapshots {
         this.sheetLayouts = sheetLayouts;
         this.tokenCache = caches.tokens();
         this.caches = caches;
+        this.fightLog = fightLog;
     }
 
     /**
@@ -190,6 +192,7 @@ public class BoardSnapshots {
                 caches.floors().onMap(map.getSessionId(), mapId).stream()
                         .filter(f -> seesAll || known.floorVisible(f))
                         .toList(),
-                combat == null || seesAll ? combat : combat.forPlayers(known));
+                combat == null || seesAll ? combat : combat.forPlayers(known),
+                combat == null ? List.of() : fightLog.lines(mapId, seesAll));
     }
 }

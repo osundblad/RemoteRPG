@@ -315,8 +315,11 @@ interface SheetSource {
             }
           </div>
         }
-        @if (undo.undoNotice() || placing.placedNotice()) {
+        @if (undo.undoNotice() || placing.placedNotice() || store.statesEnded().length) {
           <div class="board-notices">
+            @for (ended of store.statesEnded(); track ended.id) {
+              <div class="board-notice floating state-ended" role="status">{{ ended.text }}</div>
+            }
             @if (undo.undoNotice(); as notice) {
               <div class="board-notice floating" role="status">
                 {{ notice.text }}
@@ -381,6 +384,7 @@ interface SheetSource {
         [x]="menus.statesMenu()!.x"
         [y]="menus.statesMenu()!.y"
         [turnsAvailable]="!!store.activeMap()?.turnsEnabled"
+        [turnOf]="menus.statesMenuTurnOf()"
         (changed)="menus.setTokenState(token.id, $event)"
         (closed)="menus.statesMenu.set(null)"
       />

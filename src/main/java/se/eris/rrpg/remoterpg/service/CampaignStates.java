@@ -76,7 +76,8 @@ public class CampaignStates {
         for (int i = 0; i < list.size(); i++) {
             CampaignStateDto s = list.get(i);
             saved.add(states.save(
-                    new CampaignState(sessionId, s.name().trim(), s.icon(), s.hasDuration(), s.mayAct(), i)));
+                    new CampaignState(sessionId, s.name().trim(), s.icon(), s.hasDuration(), s.mayAct(),
+                            s.countsAt(), i)));
         }
         return saved.stream().collect(Collectors.toMap(CampaignState::getName, Function.identity()));
     }
@@ -102,7 +103,8 @@ public class CampaignStates {
         Set<UUID> stopped = new HashSet<>();
         OrderedLists.Merged<CampaignState> merged = OrderedLists.merge(list,
                 states.findBySessionIdOrderBySortOrder(sessionId), CampaignStateDto::id, CampaignState::getId,
-                (s, i) -> new CampaignState(sessionId, s.name().trim(), s.icon(), s.hasDuration(), s.mayAct(), i),
+                (s, i) -> new CampaignState(sessionId, s.name().trim(), s.icon(), s.hasDuration(), s.mayAct(),
+                        s.countsAt(), i),
                 (s, state, i) -> {
                     if (state.isHasDuration() && !s.hasDuration()) {
                         untimed.add(state.getId());
@@ -114,6 +116,7 @@ public class CampaignStates {
                     state.setIcon(s.icon());
                     state.setHasDuration(s.hasDuration());
                     state.setMayAct(s.mayAct());
+                    state.setCountsAt(s.countsAt());
                     state.setSortOrder(i);
                 }, "Unknown state");
         List<CampaignState> saved = merged.saved();

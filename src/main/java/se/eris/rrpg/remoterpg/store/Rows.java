@@ -37,7 +37,7 @@ public final class Rows {
     }
 
     public record CampaignStateRow(UUID id, UUID sessionId, String name, String icon, boolean hasDuration,
-                                   boolean mayAct, int sortOrder) {
+                                   boolean mayAct, int sortOrder, String countsAt) {
     }
 
     public record CampaignSkillRow(UUID id, UUID sessionId, String name, boolean isGroup, int sortOrder) {
@@ -84,7 +84,7 @@ public final class Rows {
     }
 
     /** A state of a token; {@code sortOrder} keeps the token's states in the order they were set. */
-    public record TokenStateRow(UUID tokenId, UUID stateId, Integer turnsLeft, int sortOrder) {
+    public record TokenStateRow(UUID tokenId, UUID stateId, Integer turnsLeft, int sortOrder, UUID turnOf) {
     }
 
     public record TokenWoundRow(UUID tokenId, int sortOrder, String name, int currentHp, int maxHp) {

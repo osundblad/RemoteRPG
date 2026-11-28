@@ -1,9 +1,10 @@
 import { computed, inject, signal } from '@angular/core';
 import { TokenHover } from '../../board/board-canvas';
 import { ObjectMenuChoice, stackEnds } from '../../board/object-menu';
-import { StateChange } from '../../board/state-menu';
-import { controllerName, shownStates } from '../../board/token-states';
+import { StateChange, TurnOf } from '../../board/state-menu';
+import { controllerName, fightEntryNames, shownStates } from '../../board/token-states';
 import { BoardStore } from '../../core/board.store';
+import { currentEntry, entryName } from '../../core/combat';
 import { TurnCommands } from '../../core/commands/turn-commands';
 import { TokenState } from '../../core/models';
 import { BoardObjects } from './board-objects';
@@ -49,7 +50,12 @@ export class BoardMenus {
       return null;
     }
     const states = map.statesEnabled
-      ? shownStates(token, this.store.board()?.states ?? [], this.showStateTurns())
+      ? shownStates(
+          token,
+          this.store.board()?.states ?? [],
+          this.showStateTurns(),
+          fightEntryNames(map.combat, map.tokens),
+        )
       : [];
     const wounds = this.store.board()?.hitPoints.enabled ? (token.wounds ?? []) : [];
     const owner = controllerName(token, this.store.board()?.participants ?? []);
@@ -111,6 +117,24 @@ export class BoardMenus {
     return this.showStateTurns() ? states : withoutTurns(states);
   });
 
+  /**
+   * The fight's entry whose turn it is, on whose turns the open states menu may set a state counting down: while the
+   * shown map's fight runs, the viewer knows whose turn it is, and it is not one of the PC/NPC's own entries.
+   */
+  readonly statesMenuTurnOf = computed<TurnOf | null>(() => {
+    const token = this.statesMenuToken();
+    const map = this.store.activeMap();
+    const combat = map?.combat;
+    if (!token || !map || combat?.stage !== 'RUNNING') {
+      return null;
+    }
+    const current = currentEntry(combat);
+    if (!current || current.tokenIds.includes(token.id)) {
+      return null;
+    }
+    return { entryId: current.id, name: entryName(current, map.tokens) };
+  });
+
   openStates(tokenId: string, x: number, y: number): void {
     const token = this.store.activeMap()?.tokens.find((t) => t.id === tokenId);
     if (token && this.store.activeMap()?.statesEnabled && this.tokens.mayMark(token)) {
@@ -161,6 +185,12 @@ export class BoardMenus {
   }
 
   setTokenState(tokenId: string, change: StateChange): void {
-    this.turnCommands.setTokenState(tokenId, change.stateId, change.on, change.turns);
+    this.turnCommands.setTokenState(
+      tokenId,
+      change.stateId,
+      change.on,
+      change.turns,
+      change.turnOf,
+    );
   }
 }

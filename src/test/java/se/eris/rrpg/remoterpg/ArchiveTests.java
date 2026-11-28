@@ -992,7 +992,7 @@ class ArchiveTests {
                 map.defaultVisionRadius(), 0, map.turnsEnabled(), map.turn(), map.statesEnabled(), map.stateTurnsGmOnly(),
                 map.pcArea(), map.npcArea(), map.objectArea(), map.dark(), map.ambientLight(), map.ambientSight(), map.bakedLighting(),
                 List.of(), List.of(),
-                List.of(), List.of(), List.of(), map.fog(), List.of(), List.of(), null);
+                List.of(), List.of(), List.of(), map.fog(), List.of(), List.of(), null, List.of());
         return new MapContent(settings,
                 map.tokens().stream().map(t -> new TokenDto(none, t.type(), t.label(), t.description(), t.x(), t.y(),
                         t.color(), null, t.imageId() == null ? null : nameId(imageNames.get(t.imageId())),

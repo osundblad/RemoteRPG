@@ -36,7 +36,7 @@ public record TokenDto(UUID id, TokenType type, String label, String description
      */
     public TokenDto redacted(boolean hideStateTurns) {
         List<TokenStateDto> shown = hideStateTurns
-                ? states.stream().map(s -> new TokenStateDto(s.stateId(), null)).toList()
+                ? states.stream().map(s -> new TokenStateDto(s.stateId(), null, null)).toList()
                 : states;
         return new TokenDto(id, type, label, description, x, y, color, ownerParticipantId, imageId, visionRadius,
                 revealed, null, rotation, acted, shown, wounds.stream().map(WoundDto::redacted).toList(),

@@ -97,6 +97,9 @@ const CAMPAIGN_TYPES: Record<CampaignEvent['type'], true> = {
   PARTICIPANT_REMOVED: true,
   PARTICIPANT_UPDATED: true,
 };
+/** The most lines of a fight's log a map keeps, as the server does. */
+export const MAX_COMBAT_LOG = 200;
+
 const MAP_CONTENT_TYPES: Record<MapContentEvent['type'], true> = {
   TOKEN_ADDED: true,
   TOKEN_MOVED: true,
@@ -124,6 +127,8 @@ const MAP_CONTENT_TYPES: Record<MapContentEvent['type'], true> = {
   FOG_UPDATED: true,
   GLOWS_UPDATED: true,
   COMBAT_UPDATED: true,
+  COMBAT_LOGGED: true,
+  STATES_ENDED: true,
 };
 
 function isCampaignEvent(event: BoardEvent): event is CampaignEvent {
@@ -348,7 +353,18 @@ function applyMapContentEvent(map: MapState, event: MapContentEvent): MapState {
     case 'GLOWS_UPDATED':
       return { ...map, glows: event.glows };
     case 'COMBAT_UPDATED':
-      return { ...map, combat: event.combat };
+      // a fight over takes its log with it
+      return event.combat
+        ? { ...map, combat: event.combat }
+        : { ...map, combat: null, combatLog: [] };
+    case 'COMBAT_LOGGED':
+      return {
+        ...map,
+        combatLog: [...(map.combatLog ?? []), ...event.combatLog].slice(-MAX_COMBAT_LOG),
+      };
+    case 'STATES_ENDED':
+      // told as a notice (BoardStore); the tokens' states come with their own updates
+      return map;
     case 'FOG_UPDATED': {
       const update = event.fogUpdate;
       const hiddenTokens = new Set(update.hiddenTokenIds);

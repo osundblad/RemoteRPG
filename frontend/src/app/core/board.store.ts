@@ -43,6 +43,8 @@ const SYNC_RETRY_MAX_MS = 30_000;
 const MAP_ASK_MS = 10_000;
 /** How many of the rolls that arrived as they were made the store remembers; more than can come between two renders. */
 const LIVE_ROLLS_KEPT = 20;
+/** How long a notice that a state ran out stays. */
+export const STATE_ENDED_MS = 8000;
 /** Said when a change could not be sent: the connection is down. */
 const NOT_SENT = 'Not connected: that change was not saved. Make it again once the board is back.';
 
@@ -83,6 +85,9 @@ export class BoardStore {
    * or puts the notice away. Someone coming back (a reload, a rejoin link) is already known and is not listed.
    */
   readonly newPlayers = signal<readonly Participant[]>([]);
+  /** States that just ran out on the shown map's tokens, each told for {@link STATE_ENDED_MS}. */
+  readonly statesEnded = signal<readonly { id: number; text: string }[]>([]);
+  private endedNotices = 0;
   private readonly gmViews = new Subject<GmView>();
   /**
    * Each GM view a player receives after asking to follow, as it comes; the page jumps to it. An event, not a value:
@@ -654,7 +659,29 @@ export class BoardStore {
       return;
     }
     this.noteFirstJoin(event, board);
+    this.noteStatesEnded(event, board);
     this.updateBoard((current) => applyEvent(current, event));
+  }
+
+  /** States that ran out on the shown map's tokens are told for a while: "Stunned is over: Orc 2". */
+  private noteStatesEnded(event: BoardEvent, board: BoardState | null): void {
+    if (event.type !== 'STATES_ENDED' || !board || event.mapId !== this.activeMapId()) {
+      return;
+    }
+    const map = board.maps.find((m) => m.id === event.mapId);
+    const names = new Map(board.states.map((s) => [s.id, s.name]));
+    for (const ended of event.statesEnded) {
+      const token = map?.tokens.find((t) => t.id === ended.tokenId);
+      const id = ++this.endedNotices;
+      this.statesEnded.update((all) => [
+        ...all,
+        { id, text: `${names.get(ended.stateId) ?? 'A state'} is over: ${token?.label ?? '?'}` },
+      ]);
+      setTimeout(
+        () => this.statesEnded.update((all) => all.filter((n) => n.id !== id)),
+        STATE_ENDED_MS,
+      );
+    }
   }
 
   /** GM: a player the board has not seen before joined; see {@link newPlayers}. */

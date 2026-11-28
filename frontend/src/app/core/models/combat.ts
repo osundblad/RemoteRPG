@@ -114,6 +114,20 @@ export interface Combat {
   cardsLeft: number | null;
 }
 
+/** A line of a fight's log ("Round 2", "Orc 1's turn", "Stunned is over: Orc 2"): when, in which round, and what. */
+export interface CombatLogLine {
+  /** When, as an ISO timestamp. */
+  at: string;
+  round: number;
+  text: string;
+}
+
+/** A state set for a number of turns that ran out on a token. */
+export interface StateEnded {
+  tokenId: string;
+  stateId: string;
+}
+
 /** An entry a fight starts with or that joins it: PC/NPC tokens, or a free entry's label (and value). */
 export interface NewCombatEntry {
   tokenIds: string[];

@@ -20,6 +20,8 @@ const dead: CampaignState = {
   hasDuration: false,
   mayAct: false,
 };
+/** A state as it is saved: with when its turns count down, at the new round unless chosen. */
+const saved = (state: CampaignState): CampaignState => ({ countsAt: 'NEW_ROUND', ...state });
 
 describe('CampaignStatesEditor', () => {
   let board: ReturnType<typeof signal<unknown>>;
@@ -73,10 +75,11 @@ describe('CampaignStatesEditor', () => {
     expect(button('Move Stunned').draggable).toBe(true);
   });
 
-  it('names the Turns and May act columns once, in a header above the checkboxes', () => {
+  it('names the Turns, Counts down and May act columns once, in a header above them', () => {
     const { root } = create();
     expect([...root.querySelectorAll('.header span')].map((h) => h.textContent?.trim())).toEqual([
       'Turns',
+      'Counts down',
       'May act',
     ]);
     expect(root.querySelector('ul')?.textContent).not.toContain('Turns');
@@ -96,7 +99,51 @@ describe('CampaignStatesEditor', () => {
     box.dispatchEvent(new Event('change'));
     fixture.detectChanges();
     await click('Save');
-    expect(saveCampaignStates).toHaveBeenCalledWith([{ ...stunned, mayAct: true }, dead]);
+    expect(saveCampaignStates).toHaveBeenCalledWith([
+      saved({ ...stunned, mayAct: true }),
+      saved(dead),
+    ]);
+  });
+
+  it('chooses when the turns of a state that lasts turns count down, and only of such a state', async () => {
+    const { fixture, root, click } = create();
+    const selects = [...root.querySelectorAll<HTMLSelectElement>('select.counts-at')];
+    // Dead lasts until cleared, so it has none
+    expect(selects.map((s) => s.getAttribute('aria-label'))).toEqual([
+      'Counts down: when the turns of Stunned count down',
+    ]);
+    expect([...selects[0].options].map((o) => [o.value, o.textContent?.trim()])).toEqual([
+      ['NEW_ROUND', 'At each new round'],
+      ['TURN_START', 'At the start of its turn'],
+      ['TURN_END', 'At the end of its turn'],
+    ]);
+    expect(selects[0].value).toBe('NEW_ROUND');
+    expect(selects[0].title).toContain('in a fight');
+    selects[0].value = 'TURN_END';
+    selects[0].dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    await click('Save');
+    expect(saveCampaignStates).toHaveBeenCalledWith([
+      { ...stunned, countsAt: 'TURN_END' },
+      saved(dead),
+    ]);
+  });
+
+  it('saves a state that no longer lasts turns as counting at the new round', async () => {
+    const { fixture, root, click } = create();
+    board.set({ states: [{ ...stunned, countsAt: 'TURN_START' }, dead], maps: [] });
+    fixture.detectChanges();
+    expect(root.querySelector<HTMLSelectElement>('select.counts-at')!.value).toBe('TURN_START');
+    const turns = root.querySelector<HTMLInputElement>('input.turns')!;
+    turns.checked = false;
+    turns.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(root.querySelector('select.counts-at')).toBeNull();
+    await click('Save');
+    expect(saveCampaignStates).toHaveBeenCalledWith([
+      { ...stunned, hasDuration: false, countsAt: 'NEW_ROUND' },
+      saved(dead),
+    ]);
   });
 
   it('saves a reordered list with a new state', async () => {
@@ -116,9 +163,16 @@ describe('CampaignStatesEditor', () => {
     await click('Save');
 
     expect(saveCampaignStates).toHaveBeenCalledWith([
-      dead,
-      stunned,
-      { id: null, name: 'Hidden', icon: 'hidden', hasDuration: true, mayAct: true },
+      saved(dead),
+      saved(stunned),
+      {
+        id: null,
+        name: 'Hidden',
+        icon: 'hidden',
+        hasDuration: true,
+        mayAct: true,
+        countsAt: 'NEW_ROUND',
+      },
     ]);
   });
 
@@ -142,7 +196,7 @@ describe('CampaignStatesEditor', () => {
     expect(root.textContent).toContain('Dead is set on PCs or NPCs');
 
     await click('Save and remove');
-    expect(saveCampaignStates).toHaveBeenCalledWith([stunned]);
+    expect(saveCampaignStates).toHaveBeenCalledWith([saved(stunned)]);
     expect(button('Add state')).toBeDefined();
   });
 

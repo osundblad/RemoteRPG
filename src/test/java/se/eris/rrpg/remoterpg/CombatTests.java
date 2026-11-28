@@ -16,7 +16,10 @@ import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.dto.ActNowCommand;
 import se.eris.rrpg.remoterpg.dto.AddTokenCommand;
+import se.eris.rrpg.remoterpg.domain.CampaignState.CountsAt;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
+import se.eris.rrpg.remoterpg.dto.CampaignStateDto;
+import se.eris.rrpg.remoterpg.dto.CombatLogLine;
 import se.eris.rrpg.remoterpg.dto.ChooseCardCommand;
 import se.eris.rrpg.remoterpg.dto.CombatDto;
 import se.eris.rrpg.remoterpg.dto.CombatEntriesCommand;
@@ -37,10 +40,13 @@ import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.SetInitiativeCommand;
 import se.eris.rrpg.remoterpg.dto.SetTokenStateCommand;
 import se.eris.rrpg.remoterpg.dto.SplitEntryCommand;
+import se.eris.rrpg.remoterpg.dto.StateEndedDto;
 import se.eris.rrpg.remoterpg.dto.SwapEntriesCommand;
 import se.eris.rrpg.remoterpg.dto.StatesCommand;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
+import se.eris.rrpg.remoterpg.dto.TokenStateDto;
 import se.eris.rrpg.remoterpg.dto.TurnsCommand;
+import se.eris.rrpg.remoterpg.dto.UpdateCampaignStatesRequest;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.ArchiveService;
 import se.eris.rrpg.remoterpg.service.BoardSnapshots;
@@ -238,7 +244,7 @@ class CombatTests {
             assertThat(entry(hero).value()).isNull();
             assertThat(order()).containsExactly(orc1, orc2, hero);
             assertThat(change.events()).extracting(BoardEvent::type).startsWith(EventType.MAP_UPDATED)
-                    .endsWith(EventType.COMBAT_UPDATED);
+                    .endsWith(EventType.COMBAT_UPDATED, EventType.COMBAT_LOGGED);
             // the NPCs' values are the GM's: their roll too
             assertThat(change.rolls()).singleElement().satisfies(roll -> {
                 assertThat(roll.label()).isEqualTo("Initiative");
@@ -1233,6 +1239,320 @@ class CombatTests {
                 assertThat(extra.tokenIds()).isEqualTo(own.tokenIds()).hasSize(1);
             });
             assertThat(new HashSet<>(fight.entries().stream().map(CombatDto.Entry::id).toList())).hasSize(3);
+        }
+    }
+
+    /**
+     * States set for a number of turns in a fight: those that count at the new round, or at the start or the end of
+     * their PC/NPC's turn, or of another entry's; each counts once a round, whatever the order, holds and values
+     * rolled again do. AGI orders the fight: the hero 14, Orc 1 12, Orc 2 9.
+     */
+    @Nested
+    class Durations {
+
+        @BeforeEach
+        void states() {
+            List<CampaignStateDto> list = new java.util.ArrayList<>(campaignStates.list(sessionId));
+            list.add(new CampaignStateDto(null, "Inspired", "blessed", true, true, CountsAt.TURN_START));
+            list.add(new CampaignStateDto(null, "Dazed", "stunned", true, false, CountsAt.TURN_START));
+            list.add(new CampaignStateDto(null, "Reeling", "stunned", true, false, CountsAt.TURN_END));
+            list.add(new CampaignStateDto(null, "Marked", "frightened", true, true, CountsAt.TURN_END));
+            list.add(new CampaignStateDto(null, "Hasted", "concentrating", true, true, CountsAt.NEW_ROUND));
+            campaignStates.update(gm, sessionId, new UpdateCampaignStatesRequest(list));
+            turnTracker.setStatesEnabled(gm, sessionId, mapId, new StatesCommand(true, false));
+        }
+
+        private UUID state(String name) {
+            return campaignStates.list(sessionId).stream().filter(s -> s.name().equals(name)).findFirst()
+                    .orElseThrow().id();
+        }
+
+        private void put(UUID token, String state, int turns) {
+            turnTracker.setTokenState(gm, sessionId, mapId, new SetTokenStateCommand(token, state(state), true,
+                    turns));
+        }
+
+        /** The turns left of the token's state; null when it is not in it. */
+        private Integer left(UUID token, String state) {
+            return map().tokens().stream().filter(t -> t.id().equals(token)).findFirst().orElseThrow().states()
+                    .stream().filter(s -> s.stateId().equals(state(state))).findFirst()
+                    .map(TokenStateDto::turnsLeft).orElse(null);
+        }
+
+        private List<String> log() {
+            return map().combatLog().stream().map(CombatLogLine::text).toList();
+        }
+
+        @Test
+        void aStateCountsAtTheStartOfItsTurn_onceARound() {
+            running();
+            put(orc1, "Inspired", 2);
+            next(player);
+            assertThat(left(orc1, "Inspired")).isEqualTo(1);
+            endRound();
+            // the orc's turn started this round: the new round does not count it again
+            combats.newRound(gm, sessionId, mapId);
+            assertThat(left(orc1, "Inspired")).isEqualTo(1);
+
+            CombatTracker.Change change = combats.next(gm, sessionId, mapId, new CombatEntryCommand(null));
+            assertThat(left(orc1, "Inspired")).isNull();
+            assertThat(change.events()).filteredOn(e -> e.type() == EventType.STATES_ENDED).singleElement()
+                    .satisfies(e -> assertThat(e.statesEnded()).extracting(StateEndedDto::tokenId)
+                            .containsExactly(orc1));
+            assertThat(log()).contains("Inspired is over: Orc 1");
+        }
+
+        @Test
+        void keptFromActingUntilTheStartOfItsTurn_itActsThen() {
+            running();
+            put(orc1, "Dazed", 1);
+            assertThat(acted(orc1)).isTrue();
+            next(player);
+            assertThat(turn()).isEqualTo(orc1);
+            assertThat(entry(orc1).passed()).isFalse();
+            assertThat(acted(orc1)).isFalse();
+        }
+
+        @Test
+        void keptFromActingUntilTheEndOfItsTurn_itIsPassedOver_andActsTheNextRound() {
+            running();
+            put(orc1, "Reeling", 1);
+            next(player);
+            assertThat(turn()).isEqualTo(orc2);
+            assertThat(entry(orc1).passed()).isTrue();
+            assertThat(left(orc1, "Reeling")).isNull();
+            endRound();
+            combats.newRound(gm, sessionId, mapId);
+            next(gm);
+            assertThat(turn()).isEqualTo(orc1);
+        }
+
+        @Test
+        void aHeldTurnThatNeverEnds_countsAtTheNewRound() {
+            running();
+            put(hero, "Marked", 1);
+            combats.hold(player, sessionId, mapId, new CombatEntryCommand(null));
+            assertThat(left(hero, "Marked")).isEqualTo(1);
+            endRound();
+            combats.newRound(gm, sessionId, mapId);
+            assertThat(left(hero, "Marked")).isNull();
+        }
+
+        @Test
+        void aStateThatCountsAtTheNewRound_doesSo_andSoDoTheStatesOfThoseNotInTheFight() {
+            UUID bystander = add(TokenType.NPC, "Bystander", 5, null);
+            running();
+            put(hero, "Hasted", 2);
+            put(bystander, "Marked", 1);
+            next(player);
+            assertThat(left(hero, "Hasted")).isEqualTo(2);
+            endRound();
+            combats.newRound(gm, sessionId, mapId);
+            assertThat(left(hero, "Hasted")).isEqualTo(1);
+            assertThat(left(bystander, "Marked")).isNull();
+        }
+
+        @Test
+        void valuesRolledAgainChangeTheOrder_butAStateStillCountsAtItsOwnTurn() {
+            // the hero's turn first this round, the orcs': 30 and 20 the next
+            rules(RULES.withWhen(InitiativeRules.When.EVERY_ROUND).withValue(InitiativeRules.ValueFrom.TYPED));
+            start(hero, orc1, orc2);
+            combats.setValue(gm, sessionId, mapId, new SetInitiativeCommand(entryId(orc2), 1));
+            combats.setValue(gm, sessionId, mapId, new SetInitiativeCommand(entryId(orc1), 2));
+            combats.setValue(gm, sessionId, mapId, new SetInitiativeCommand(entryId(hero), 3));
+            assertThat(order()).containsExactly(hero, orc1, orc2);
+            next(gm);
+            next(gm);
+            // in Orc 2's turn: until the start of its next turn, which is the next round's
+            put(orc2, "Inspired", 1);
+            next(gm);
+            combats.newRound(gm, sessionId, mapId);
+            assertThat(left(orc2, "Inspired")).isEqualTo(1);
+            combats.setValue(gm, sessionId, mapId, new SetInitiativeCommand(entryId(hero), 3));
+            combats.setValue(gm, sessionId, mapId, new SetInitiativeCommand(entryId(orc1), 20));
+            combats.setValue(gm, sessionId, mapId, new SetInitiativeCommand(entryId(orc2), 30));
+            assertThat(order()).containsExactly(orc2, orc1, hero);
+            assertThat(turn()).isEqualTo(orc2);
+            assertThat(left(orc2, "Inspired")).isNull();
+        }
+
+        @Test
+        void aGroupsPcsNpcsCountAtItsTurn() {
+            start(of(hero), of(orc1, orc2));
+            heroRolls();
+            put(orc1, "Inspired", 1);
+            put(orc2, "Inspired", 1);
+            next(player);
+            assertThat(left(orc1, "Inspired")).isNull();
+            assertThat(left(orc2, "Inspired")).isNull();
+        }
+
+        @Test
+        void aStateMayCountOnAnotherEntrysTurns() {
+            running();
+            UUID heroEntry = entryId(hero);
+            // until the end of the hero's next turn
+            turnTracker.setTokenState(gm, sessionId, mapId, new SetTokenStateCommand(orc2, state("Marked"), true, 2,
+                    heroEntry));
+            assertThat(map().tokens().stream().filter(t -> t.id().equals(orc2)).findFirst().orElseThrow().states())
+                    .containsExactly(new TokenStateDto(state("Marked"), 2, heroEntry));
+            next(player);
+            assertThat(left(orc2, "Marked")).isEqualTo(1);
+            endRound();
+            combats.newRound(gm, sessionId, mapId);
+            next(player);
+            assertThat(left(orc2, "Marked")).isNull();
+        }
+
+        @Test
+        void aStateCountsOnAnotherEntrysTurnsOnlyAsTheRulesAllow() {
+            running();
+            refused(() -> turnTracker.setTokenState(gm, sessionId, mapId, new SetTokenStateCommand(orc2,
+                    state("Marked"), true, null, entryId(hero))), HttpStatus.BAD_REQUEST, "set for a number of turns");
+            refused(() -> turnTracker.setTokenState(gm, sessionId, mapId, new SetTokenStateCommand(orc2,
+                    state("Marked"), true, 1, UUID.randomUUID())), HttpStatus.BAD_REQUEST, "an entry of the fight");
+        }
+
+        @Test
+        void anEntryThatLeaves_orAFightThatEnds_leavesTheStatesToCountOnTheirOwn() {
+            running();
+            turnTracker.setTokenState(gm, sessionId, mapId, new SetTokenStateCommand(orc2, state("Marked"), true, 2,
+                    entryId(orc1)));
+            turnTracker.setTokenState(gm, sessionId, mapId, new SetTokenStateCommand(orc1, state("Marked"), true, 2,
+                    entryId(hero)));
+            combats.remove(gm, sessionId, mapId, new CombatEntryCommand(entryId(orc1)));
+            assertThat(map().tokens().stream().filter(t -> t.id().equals(orc2)).findFirst().orElseThrow().states())
+                    .containsExactly(new TokenStateDto(state("Marked"), 2, null));
+            combats.end(gm, sessionId, mapId);
+            assertThat(map().tokens()).flatExtracting(TokenDto::states).extracting(TokenStateDto::turnOf)
+                    .containsOnlyNulls();
+        }
+
+        @Test
+        void thePlayersHearOfStatesEnded_thatTheySee_whenTheTurnsAreNotTheGms() {
+            UUID shadow = add(TokenType.NPC, "Shadow", 3, null);
+            start(hero, orc1, shadow);
+            heroRolls();
+            put(orc1, "Inspired", 1);
+            put(shadow, "Inspired", 1);
+            next(player);
+            CombatTracker.Change change = combats.next(gm, sessionId, mapId, new CombatEntryCommand(null));
+            BoardEvent ended = change.events().stream().filter(e -> e.type() == EventType.STATES_ENDED)
+                    .findFirst().orElseThrow();
+            assertThat(ended.statesEnded()).extracting(StateEndedDto::tokenId).containsExactly(shadow);
+            assertThat(filter.forPlayers(ended)).isNull();
+
+            BoardEvent seen = combats.next(gm, sessionId, mapId, new CombatEntryCommand(null)).events().stream()
+                    .filter(e -> e.type() == EventType.STATES_ENDED).findFirst().orElse(null);
+            assertThat(seen).isNull();
+            endRound();
+            put(orc1, "Inspired", 1);
+            combats.newRound(gm, sessionId, mapId);
+            BoardEvent orc = combats.next(player, sessionId, mapId, new CombatEntryCommand(null)).events().stream()
+                    .filter(e -> e.type() == EventType.STATES_ENDED).findFirst().orElseThrow();
+            assertThat(filter.forPlayers(orc).statesEnded()).extracting(StateEndedDto::tokenId)
+                    .containsExactly(orc1);
+            turnTracker.setStatesEnabled(gm, sessionId, mapId, new StatesCommand(null, true));
+            assertThat(filter.forPlayers(orc)).isNull();
+        }
+
+        @Test
+        void theFightKeepsALog_withoutWhatThePlayersMayNotKnowForThem() {
+            start(hero, orc1, ghost);
+            combats.setValue(gm, sessionId, mapId, new SetInitiativeCommand(entryId(ghost), 30));
+            heroRolls();
+            next(gm);
+            combats.hold(player, sessionId, mapId, new CombatEntryCommand(null));
+
+            assertThat(log()).containsExactly("The fight starts", "Round 1", "Ghost's turn", "Hero's turn",
+                    "Hero holds", "Orc 1's turn");
+            assertThat(board(snapshots, player, sessionId).maps().getFirst().combatLog())
+                    .extracting(CombatLogLine::text)
+                    .containsExactly("The fight starts", "Round 1", "Hero's turn", "Hero holds", "Orc 1's turn");
+            BoardEvent logged = combats.next(gm, sessionId, mapId, new CombatEntryCommand(null)).events().stream()
+                    .filter(e -> e.type() == EventType.COMBAT_LOGGED).findFirst().orElseThrow();
+            assertThat(logged.combatLog()).extracting(CombatLogLine::text).containsExactly("Round 1 is over");
+
+            combats.end(gm, sessionId, mapId);
+            start(hero);
+            assertThat(log()).startsWith("The fight starts").doesNotContain("Hero holds");
+        }
+
+        @Test
+        void previousPutsBackWhatTheTurnChanged() {
+            running();
+            put(orc1, "Inspired", 1);
+            next(player);
+            assertThat(left(orc1, "Inspired")).isNull();
+
+            combats.previous(gm, sessionId, mapId);
+
+            assertThat(turn()).isEqualTo(hero);
+            assertThat(left(orc1, "Inspired")).isEqualTo(1);
+            assertThat(acted(hero)).isFalse();
+            assertThat(log()).endsWith("Back to Hero's turn");
+        }
+
+        @Test
+        void previousGoesBackIntoTheRoundBefore_withItsStatesAndValues() {
+            rules(RULES.withWhen(InitiativeRules.When.EVERY_ROUND).withPlayersRoll(false));
+            start(hero, orc1, orc2);
+            put(hero, "Hasted", 2);
+            endRound();
+            combats.newRound(gm, sessionId, mapId);
+            assertThat(map().turn()).isEqualTo(2);
+            assertThat(left(hero, "Hasted")).isEqualTo(1);
+
+            combats.previous(gm, sessionId, mapId);
+
+            assertThat(map().turn()).isEqualTo(1);
+            assertThat(combat().stage()).isEqualTo(Stage.ROUND_OVER);
+            assertThat(left(hero, "Hasted")).isEqualTo(2);
+            assertThat(combat().entries()).allSatisfy(e -> assertThat(e.acted()).isTrue());
+            combats.previous(gm, sessionId, mapId);
+            assertThat(turn()).isEqualTo(orc2);
+        }
+
+        @Test
+        void aTokenChangedSince_keepsItsOwn_andAFightChangedOtherwiseGoesBackOnlyWithinTheRound() {
+            running();
+            put(orc1, "Inspired", 1);
+            next(player);
+            put(orc1, "Hasted", 3);
+            combats.previous(gm, sessionId, mapId);
+            assertThat(turn()).isEqualTo(hero);
+            assertThat(left(orc1, "Inspired")).isNull();
+            assertThat(left(orc1, "Hasted")).isEqualTo(3);
+
+            next(player);
+            combats.move(gm, sessionId, mapId, new MoveEntryCommand(entryId(orc2), entryId(hero)));
+            combats.previous(gm, sessionId, mapId);
+            assertThat(turn()).isEqualTo(hero);
+            assertThat(order()).containsExactly(orc2, hero, orc1);
+        }
+
+        @Test
+        void theArchiveKeepsTheEntryAStateCountsOn() throws IOException {
+            running();
+            turnTracker.setTokenState(gm, sessionId, mapId, new SetTokenStateCommand(orc2, state("Marked"), true, 2,
+                    entryId(hero)));
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            archives.export(sessionId, out);
+
+            SessionInfo imported = archives.importArchive(new ByteArrayInputStream(out.toByteArray()), "Morgan",
+                    null);
+
+            ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(),
+                    Role.GM);
+            MapBoardDto map = board(snapshots, newGm, imported.sessionId()).maps().getFirst();
+            UUID newHero = map.tokens().stream().filter(t -> t.label().equals("Hero")).findFirst().orElseThrow().id();
+            UUID heroEntry = map.combat().entries().stream().filter(e -> e.tokenIds().contains(newHero)).findFirst()
+                    .orElseThrow().id();
+            assertThat(map.tokens().stream().filter(t -> t.label().equals("Orc 2")).findFirst().orElseThrow()
+                    .states()).extracting(TokenStateDto::turnOf).containsExactly(heroEntry);
+            assertThat(board(snapshots, newGm, imported.sessionId()).states()).filteredOn(s -> s.name()
+                    .equals("Inspired")).singleElement().satisfies(s -> assertThat(s.countsAt())
+                    .isEqualTo(CountsAt.TURN_START));
         }
     }
 

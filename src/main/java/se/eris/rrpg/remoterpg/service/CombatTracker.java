@@ -5,12 +5,14 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.dice.DiceNotation;
 import se.eris.rrpg.remoterpg.domain.Combat;
+import se.eris.rrpg.remoterpg.domain.CampaignState;
 import se.eris.rrpg.remoterpg.domain.CombatDeck;
 import se.eris.rrpg.remoterpg.domain.CombatEntry;
 import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.InitiativeRules;
 import se.eris.rrpg.remoterpg.domain.Participant;
 import se.eris.rrpg.remoterpg.domain.Token;
+import se.eris.rrpg.remoterpg.domain.TokenState;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.dto.ActNowCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
@@ -18,6 +20,7 @@ import se.eris.rrpg.remoterpg.dto.ChooseCardCommand;
 import se.eris.rrpg.remoterpg.dto.CombatDto;
 import se.eris.rrpg.remoterpg.dto.CombatEntriesCommand;
 import se.eris.rrpg.remoterpg.dto.CombatEntryCommand;
+import se.eris.rrpg.remoterpg.dto.CombatLogLine;
 import se.eris.rrpg.remoterpg.dto.EventType;
 import se.eris.rrpg.remoterpg.dto.GroupEntriesCommand;
 import se.eris.rrpg.remoterpg.dto.KeepCardCommand;
@@ -27,6 +30,7 @@ import se.eris.rrpg.remoterpg.dto.RollDto;
 import se.eris.rrpg.remoterpg.dto.RollInitiativeCommand;
 import se.eris.rrpg.remoterpg.dto.SetInitiativeCommand;
 import se.eris.rrpg.remoterpg.dto.SplitEntryCommand;
+import se.eris.rrpg.remoterpg.dto.StateEndedDto;
 import se.eris.rrpg.remoterpg.dto.SwapEntriesCommand;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.repository.GameMapRepository;
@@ -34,11 +38,14 @@ import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.repository.TokenRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.store.JsonColumn;
+import se.eris.rrpg.remoterpg.store.PlayState;
 
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -86,11 +93,15 @@ public class CombatTracker {
     private final SheetCampaigns sheetCampaigns;
     private final InitiativeRolls rolls;
     private final ApplicationEventPublisher publisher;
+    private final FightLog fightLog;
+    private final FightHistory history;
+    private final PlayState state;
 
     public CombatTracker(BoardAccess access, GameMapRepository maps, TokenRepository tokens,
                          GameSessionRepository sessions, ParticipantRepository participants, TurnTracker turns,
                          TokenCache tokenCache, SheetCampaigns sheetCampaigns, InitiativeRolls rolls,
-                         ApplicationEventPublisher publisher) {
+                         ApplicationEventPublisher publisher, FightLog fightLog, FightHistory history,
+                         PlayState state) {
         this.access = access;
         this.maps = maps;
         this.tokens = tokens;
@@ -101,11 +112,15 @@ public class CombatTracker {
         this.sheetCampaigns = sheetCampaigns;
         this.rolls = rolls;
         this.publisher = publisher;
+        this.fightLog = fightLog;
+        this.history = history;
+        this.state = state;
     }
 
     /**
-     * What a command did: the events to send, in order (the map, the tokens whose acted marks changed, then the fight),
-     * and the rolls it made, for the dice log; a roll of NPCs whose values the GM keeps, or of hidden NPCs, is hidden.
+     * What a command did: the events to send, in order (the map, the tokens whose acted marks or states changed, the
+     * fight, the states that ran out, the lines added to the fight's log), and the rolls it made, for the dice log; a
+     * roll of NPCs whose values the GM keeps, or of hidden NPCs, is hidden.
      */
     public record Change(List<BoardEvent> events, List<RollDto> rolls) {
     }
@@ -126,11 +141,13 @@ public class CombatTracker {
         }
         map.setCombat(new Combat());
         Fight fight = new Fight(actor, map, rules);
+        fight.fresh = true;
         List<CombatEntry> added = fight.newEntries(cmd);
         if (added.isEmpty()) {
             throw Errors.badRequest("A fight needs someone in it");
         }
         fight.combat.getEntries().addAll(added);
+        fight.log("The fight starts", false);
         map.setTurnsEnabled(true);
         map.setTurn(1);
         fight.mapChanged = true;
@@ -141,9 +158,14 @@ public class CombatTracker {
         return fight.finish();
     }
 
-    /** Ends the fight on the map (GM). The map keeps its turns on, and the PCs and NPCs their acted marks. */
+    /**
+     * Ends the fight on the map (GM). The map keeps its turns on, and the PCs and NPCs their acted marks; states that
+     * counted down on an entry's turns count on their own from now. The fight's log and its turns for Previous are
+     * gone.
+     */
     public Change end(ParticipantPrincipal actor, UUID sessionId, UUID mapId) {
         Fight fight = fight(actor, sessionId, mapId, true);
+        fight.forgetTurnsOf(fight.combat.getEntries().stream().map(CombatEntry::getId).collect(Collectors.toSet()));
         fight.map.setCombat(null);
         return fight.finish();
     }
@@ -240,6 +262,7 @@ public class CombatTracker {
         if (fight.combat.getStage() != Combat.Stage.GATHERING) {
             throw Errors.badRequest("The round has started already");
         }
+        fight.recordTurn();
         fight.beginRound(true);
         return fight.finish();
     }
@@ -254,7 +277,9 @@ public class CombatTracker {
         Fight fight = fight(actor, sessionId, mapId, false);
         CombatEntry current = fight.turnOf(cmd);
         fight.requireControls(current, "You can only end your own turn");
+        fight.recordTurn();
         current.setActed(true);
+        fight.turnEnds(current);
         fight.markActed(current);
         fight.advance(fight.indexOf(current));
         if (fight.combat.getStage() == Combat.Stage.ROUND_OVER && fight.rules.roundStartsItself()) {
@@ -264,12 +289,25 @@ public class CombatTracker {
     }
 
     /**
-     * Goes back one turn (GM): the entry that acted last before the current one, within the round, gets the turn
-     * again, and is no longer marked as having acted. Between rounds it is the round's last.
+     * Goes back one turn (GM), also into the round before: what the last turn change (Next, Hold, New round, acting
+     * now, waiting, starting the round) did is put back, the fight as it was and the round, and the states and acted
+     * marks of the tokens that are as the turn left them (one changed since keeps its own). When the fight has changed
+     * otherwise since, or the server has restarted, the entry that acted last before the current one, within the round,
+     * gets the turn again, and is no longer marked as having acted; between rounds it is the round's last.
      */
     public Change previous(ParticipantPrincipal actor, UUID sessionId, UUID mapId) {
         Fight fight = fight(actor, sessionId, mapId, true);
         Combat combat = fight.combat;
+        FightHistory.Step step = history.last(mapId).orElse(null);
+        if (step != null && step.combatAfter().equals(JsonColumn.COMBAT.write(combat))
+                && step.roundAfter() == fight.map.getTurn()) {
+            fight.undo(step);
+            state.afterCommit(() -> history.drop(mapId, step));
+            return fight.finish();
+        }
+        if (step != null) {
+            state.afterCommit(() -> history.clear(mapId));
+        }
         if (combat.getStage() == Combat.Stage.GATHERING) {
             throw Errors.badRequest("The round has not started yet");
         }
@@ -282,6 +320,7 @@ public class CombatTracker {
                 fight.markActed(entry);
                 combat.setCurrent(entry.getId());
                 combat.setStage(Combat.Stage.RUNNING);
+                fight.log("Back to " + fight.logName(entry) + "'s turn", fight.hiddenFromPlayers(entry));
                 return fight.finish();
             }
         }
@@ -298,6 +337,7 @@ public class CombatTracker {
         if (fight.combat.getStage() == Combat.Stage.GATHERING) {
             throw Errors.badRequest("The round has not started yet");
         }
+        fight.recordTurn();
         fight.newRound();
         return fight.finish();
     }
@@ -325,7 +365,9 @@ public class CombatTracker {
         Fight fight = fight(actor, sessionId, mapId, false);
         CombatEntry current = fight.turnOf(cmd);
         fight.requireControls(current, "You can only hold your own turn");
+        fight.recordTurn();
         current.setHeld(true);
+        fight.log(fight.logName(current) + " holds", fight.hiddenFromPlayers(current));
         fight.advance(fight.indexOf(current));
         return fight.finish();
     }
@@ -350,6 +392,9 @@ public class CombatTracker {
         if (entry.getId().equals(combat.getCurrent())) {
             throw Errors.badRequest("It is its turn already");
         }
+        fight.recordTurn();
+        fight.log(fight.logName(entry) + (cmd.isAfter() ? " acts after this turn" : " acts now"),
+                fight.hiddenFromPlayers(entry));
         entry.setHeld(false);
         entry.setActed(false);
         entry.setPassed(false);
@@ -361,11 +406,13 @@ public class CombatTracker {
             entries.add(entry);
             combat.setCurrent(entry.getId());
             combat.setStage(Combat.Stage.RUNNING);
+            fight.turnStarts(entry);
         } else if (cmd.isAfter()) {
             entries.add(entries.indexOf(current) + 1, entry);
         } else {
             entries.add(entries.indexOf(current), entry);
             combat.setCurrent(entry.getId());
+            fight.turnStarts(entry);
         }
         return fight.finish();
     }
@@ -378,6 +425,7 @@ public class CombatTracker {
         Fight fight = fight(actor, sessionId, mapId, true);
         List<CombatEntry> added = fight.newEntries(cmd);
         fight.combat.getEntries().addAll(added);
+        added.forEach(e -> fight.log(fight.logName(e) + " joins the fight", fight.hiddenFromPlayers(e)));
         fight.gather(added).forEach(fight::placed);
         fight.beginIfGathered();
         return fight.finish();
@@ -387,6 +435,7 @@ public class CombatTracker {
     public Change remove(ParticipantPrincipal actor, UUID sessionId, UUID mapId, CombatEntryCommand cmd) {
         Fight fight = fight(actor, sessionId, mapId, true);
         CombatEntry entry = fight.entry(cmd == null ? null : cmd.entryId());
+        fight.log(fight.logName(entry) + " leaves the fight", fight.hiddenFromPlayers(entry));
         fight.leave(entry);
         return fight.finish();
     }
@@ -493,6 +542,9 @@ public class CombatTracker {
         if (other.getValue() == null) {
             throw Errors.badRequest("It has no value to swap yet");
         }
+        fight.recordTurn();
+        fight.log(fight.logName(current) + " waits: " + fight.logName(other) + " acts first",
+                fight.hiddenFromPlayers(current) || fight.hiddenFromPlayers(other));
         CombatEntry was = current.copy();
         current.setValue(other.getValue());
         current.setCard(other.getCard());
@@ -510,6 +562,7 @@ public class CombatTracker {
         entries.set(entries.indexOf(other), current);
         entries.set(at, other);
         fight.combat.setCurrent(other.getId());
+        fight.turnStarts(other);
         return fight.finish();
     }
 
@@ -671,8 +724,20 @@ public class CombatTracker {
         final Set<UUID> touched = new LinkedHashSet<>();
         /** The rolls made, by what was rolled and whether they are hidden. */
         final Map<RollKey, List<RollDto.PcRoll>> rolled = new LinkedHashMap<>();
+        /** The states that ran out. */
+        final List<StateEndedDto> ended = new ArrayList<>();
+        /** The lines for the fight's log. */
+        final List<CombatLogLine> log = new ArrayList<>();
         boolean mapChanged;
+        /** The fight starts: its log and turns for Previous start anew. */
+        boolean fresh;
         private SheetCampaign campaign;
+        /** The campaign's states by id, read when first needed. */
+        private Map<UUID, CampaignState> states;
+        /** The fight, the round and the tokens before a turn change, for Previous; null when it is none. */
+        private String combatBefore;
+        private int roundBefore;
+        private Map<UUID, FightHistory.TokenSnap> tokensBefore;
 
         Fight(ParticipantPrincipal actor, GameMap map, InitiativeRules rules) {
             this.actor = actor;
@@ -690,6 +755,163 @@ public class CombatTracker {
                 campaign = sheetCampaigns.load(map.getSessionId());
             }
             return campaign;
+        }
+
+        /** A line for the fight's log, in this round; {@code gmOnly} when the players may not know of it. */
+        void log(String text, boolean gmOnly) {
+            log.add(new CombatLogLine(Instant.now(), map.getTurn(), text, gmOnly));
+        }
+
+        /** An entry as the log names it: a free entry's label, or its PCs'/NPCs' names. */
+        String logName(CombatEntry entry) {
+            return entry.isFree() ? entry.getLabel() : name(entry);
+        }
+
+        /** Whether the players do not know of the entry: a hidden free entry, or one of NPCs hidden from them. */
+        boolean hiddenFromPlayers(CombatEntry entry) {
+            if (entry.isFree()) {
+                return entry.isHidden();
+            }
+            return entry.getTokens().stream().map(onMap::get).filter(Objects::nonNull)
+                    .allMatch(t -> t.getType() != TokenType.PC && !t.isRevealed());
+        }
+
+        /** The campaign's states by id. */
+        private Map<UUID, CampaignState> states() {
+            if (states == null) {
+                states = turns.statesById(map);
+            }
+            return states;
+        }
+
+        /**
+         * The turns a token's state counts down at: those of the entry it was set to count on, while the fight has it;
+         * else, for a state that counts at a turn, those of the token's own entry, while it is in the fight. Null: at
+         * the new round.
+         */
+        private Clock clock(Token token, TokenState state) {
+            CampaignState campaignState = states().get(state.getStateId());
+            CampaignState.CountsAt at = campaignState == null ? CampaignState.CountsAt.NEW_ROUND
+                    : campaignState.getCountsAt();
+            if (state.getTurnOf() != null) {
+                CombatEntry of = combat.entry(state.getTurnOf()).orElse(null);
+                if (of != null) {
+                    return new Clock(of, at == CampaignState.CountsAt.TURN_START);
+                }
+            }
+            if (at == CampaignState.CountsAt.NEW_ROUND) {
+                return null;
+            }
+            return combat.entryOf(token.getId()).map(own -> new Clock(own, at == CampaignState.CountsAt.TURN_START))
+                    .orElse(null);
+        }
+
+        /**
+         * Whether a token's state counts down at the new round: one that counts at the new round, and one that counts
+         * at a turn that did not start (or end) this round, so that each counts once a round.
+         */
+        boolean countsAtNewRound(Token token, TokenState state) {
+            Clock clock = clock(token, state);
+            return clock == null || (clock.atStart() ? !clock.entry().isStarted() : !clock.entry().isEnded());
+        }
+
+        /** The entry's turn starts: the states that count down as it does, once a round. */
+        void turnStarts(CombatEntry entry) {
+            if (!entry.isStarted()) {
+                entry.setStarted(true);
+                countTurn(entry, true);
+            }
+        }
+
+        /** The entry's turn ends: the states that count down as it does, once a round. */
+        void turnEnds(CombatEntry entry) {
+            if (!entry.isEnded()) {
+                entry.setEnded(true);
+                countTurn(entry, false);
+            }
+        }
+
+        /** Counts down the states of the map's tokens whose clock is the start ({@code atStart}) or end of the turn. */
+        private void countTurn(CombatEntry entry, boolean atStart) {
+            if (!map.isStatesEnabled()) {
+                return;
+            }
+            for (Token token : onMap.values()) {
+                boolean changed = TurnTracker.countDown(token, s -> {
+                    Clock clock = clock(token, s);
+                    return clock != null && clock.entry() == entry && clock.atStart() == atStart;
+                }, ended);
+                if (changed) {
+                    tokens.save(token);
+                    touched.add(token.getId());
+                    combat.entriesOf(token.getId()).forEach(this::markActed);
+                }
+            }
+        }
+
+        /** States set to count on any of these entries' turns count on their own from now. */
+        void forgetTurnsOf(Set<UUID> entryIds) {
+            for (Token token : onMap.values()) {
+                boolean changed = false;
+                for (TokenState s : token.getStates()) {
+                    if (s.getTurnOf() != null && entryIds.contains(s.getTurnOf())) {
+                        s.setTurnOf(null);
+                        changed = true;
+                    }
+                }
+                if (changed) {
+                    tokens.save(token);
+                    touched.add(token.getId());
+                }
+            }
+        }
+
+        /** Notes the fight, the round and the tokens as they are, before a turn change, for Previous. */
+        void recordTurn() {
+            combatBefore = JsonColumn.COMBAT.write(combat);
+            roundBefore = map.getTurn();
+            tokensBefore = snaps();
+        }
+
+        /** The map's tokens' states and acted marks as they are. */
+        private Map<UUID, FightHistory.TokenSnap> snaps() {
+            Map<UUID, FightHistory.TokenSnap> snaps = new HashMap<>();
+            onMap.forEach((id, t) -> snaps.put(id, snap(t)));
+            return snaps;
+        }
+
+        private static FightHistory.TokenSnap snap(Token token) {
+            return new FightHistory.TokenSnap(token.getStates().stream().map(FightHistory.StateSnap::of).toList(),
+                    token.isActed());
+        }
+
+        /**
+         * Puts back what a turn change did: the fight and the round as they were, and the states and acted marks of
+         * the tokens that are as it left them.
+         */
+        void undo(FightHistory.Step step) {
+            Combat before = step.before();
+            combat.setStage(before.getStage());
+            combat.setCurrent(before.getCurrent());
+            combat.setEntries(before.getEntries());
+            combat.setDeck(before.getDeck());
+            if (map.getTurn() != step.roundBefore()) {
+                map.setTurn(step.roundBefore());
+                mapChanged = true;
+            }
+            step.tokensBefore().forEach((id, was) -> {
+                Token token = onMap.get(id);
+                if (token != null && snap(token).equals(step.tokensAfter().get(id)) && !snap(token).equals(was)) {
+                    token.setStates(new ArrayList<>(was.states().stream().map(FightHistory.StateSnap::state)
+                            .toList()));
+                    token.setActed(was.acted());
+                    tokens.save(token);
+                    touched.add(id);
+                }
+            });
+            CombatEntry current = combat.currentEntry().orElse(null);
+            log(current == null ? "Back to round " + map.getTurn() : "Back to " + logName(current) + "'s turn",
+                    current != null && hiddenFromPlayers(current));
         }
 
         void requireGm(String message) {
@@ -967,6 +1189,7 @@ public class CombatTracker {
                 order.sort(combat.getEntries());
             }
             combat.setStage(Combat.Stage.RUNNING);
+            log("Round " + map.getTurn(), false);
             advance(-1);
         }
 
@@ -981,17 +1204,23 @@ public class CombatTracker {
                 if (!entry.isWaiting()) {
                     continue;
                 }
+                // what counts down as its turn starts may let it act after all
+                turnStarts(entry);
                 if (passedOver(entry)) {
                     entry.setPassed(true);
+                    turnEnds(entry);
                     markActed(entry);
+                    log(logName(entry) + " is passed over", hiddenFromPlayers(entry));
                     continue;
                 }
                 combat.setCurrent(entry.getId());
                 combat.setStage(Combat.Stage.RUNNING);
+                log(logName(entry) + "'s turn", hiddenFromPlayers(entry));
                 return;
             }
             combat.setCurrent(null);
             combat.setStage(Combat.Stage.ROUND_OVER);
+            log("Round " + map.getTurn() + " is over", false);
         }
 
         /**
@@ -1017,12 +1246,14 @@ public class CombatTracker {
         void newRound() {
             boolean joker = combat.getEntries().stream().map(CombatEntry::getCard)
                     .anyMatch(card -> card != null && InitiativeCards.joker(rules.deck(), card));
-            touched(turns.countOn(map));
+            touched(turns.countOn(map, this::countsAtNewRound, ended));
             for (CombatEntry entry : combat.getEntries()) {
                 entry.setActed(false);
                 entry.setPassed(false);
                 entry.setHeld(false);
                 entry.setWaited(false);
+                entry.setStarted(false);
+                entry.setEnded(false);
             }
             if (rules.when() == InitiativeRules.When.EVERY_ROUND) {
                 for (CombatEntry entry : combat.getEntries()) {
@@ -1073,6 +1304,7 @@ public class CombatTracker {
                 releaseCard(e);
                 combat.getEntries().remove(e);
             }
+            forgetTurnsOf(gone.stream().map(CombatEntry::getId).collect(Collectors.toSet()));
             if (at >= 0) {
                 advance(at - before - 1);
             }
@@ -1127,6 +1359,37 @@ public class CombatTracker {
                 }
             }
             events.add(event(map, rules));
+            UUID mapId = map.getId();
+            if (!ended.isEmpty()) {
+                for (StateEndedDto e : ended) {
+                    Token token = onMap.get(e.tokenId());
+                    CampaignState was = states().get(e.stateId());
+                    log("%s is over: %s".formatted(was == null ? "A state" : was.getName(),
+                            token == null ? "?" : token.getLabel()), map.isStateTurnsGmOnly()
+                            || token == null || token.getType() != TokenType.PC && !token.isRevealed());
+                }
+                events.add(BoardEvent.statesEnded(mapId, ended));
+            }
+            boolean over = map.getCombat() == null;
+            List<CombatLogLine> lines = over ? List.of() : List.copyOf(log);
+            if (!lines.isEmpty()) {
+                events.add(BoardEvent.combatLogged(mapId, lines));
+            }
+            FightHistory.Step step = over || combatBefore == null ? null : new FightHistory.Step(combatBefore,
+                    roundBefore, tokensBefore, JsonColumn.COMBAT.write(combat), map.getTurn(), snaps());
+            boolean anew = fresh || over;
+            state.afterCommit(() -> {
+                if (anew) {
+                    fightLog.clear(mapId);
+                    history.clear(mapId);
+                }
+                if (!lines.isEmpty()) {
+                    fightLog.add(mapId, lines);
+                }
+                if (step != null) {
+                    history.push(mapId, step);
+                }
+            });
             return new Change(events, rolls());
         }
 
@@ -1147,5 +1410,9 @@ public class CombatTracker {
 
     /** Rolls of the same formula that are hidden, or not, go in one roll of the dice log. */
     private record RollKey(String formula, boolean hidden) {
+    }
+
+    /** The turns a state counts down at: those of an entry, as they start ({@code atStart}) or end. */
+    private record Clock(CombatEntry entry, boolean atStart) {
     }
 }

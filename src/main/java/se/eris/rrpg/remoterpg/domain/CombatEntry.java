@@ -61,6 +61,12 @@ public class CombatEntry {
     /** Keeps its card for the next round rather than drawing (Dragonbane's Veteran). */
     private boolean keepCard;
 
+    /** Its turn has started this round, and the states that count down as it starts have. */
+    private boolean started;
+
+    /** Its turn has ended this round (it acted, or was passed over), and the states that count down then have. */
+    private boolean ended;
+
     /** Was surprised when the fight started. */
     private boolean surprised;
 
@@ -126,6 +132,8 @@ public class CombatEntry {
         copy.held = held;
         copy.waited = waited;
         copy.keepCard = keepCard;
+        copy.started = started;
+        copy.ended = ended;
         copy.surprised = surprised;
         copy.hidden = hidden;
         copy.problem = problem;

@@ -55,5 +55,9 @@ public enum EventType {
     PING,
     ROLLED,
     /** The fight on a map changed: it comes whole, or null once it is over. */
-    COMBAT_UPDATED
+    COMBAT_UPDATED,
+    /** Lines added to the log of the fight on a map. */
+    COMBAT_LOGGED,
+    /** States set for a number of turns ran out on tokens of a map. */
+    STATES_ENDED
 }

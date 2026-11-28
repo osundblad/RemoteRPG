@@ -176,3 +176,10 @@ ___
   is out refusing to deal; turns per round from the sheet, each turn an entry with its own value or card (Ferocity,
   Speed); waiting (swapping values with one still to act, who then has the turn) and keeping a card for the next
   round (Veteran); presets for Dragonbane, the Year Zero Engine and Savage Worlds.
+* 2026-11-28 Initiative, phase 3 (see Initiative.md): durations on turns. Each campaign state says when its turns
+  count down (Counts down on the Campaign page, `counts down:` in the settings file): at the new round, or in a
+  fight at the start or the end of its PC/NPC's turn; in the ring menu, during another's turn, "On X's turns" counts
+  them at that entry's turns ("until the end of the caster's next turn"). Each counts once a round, whatever holds,
+  waits and values rolled again do; a turn that never came or never ended counts at New round. States that run out
+  are told ("Stunned is over: Orc 2"), to players who see the PC/NPC when the turns are not the GM's. The fight keeps
+  a log in memory (Log in the tracker), and Previous puts back what a turn changed, also into the round before.

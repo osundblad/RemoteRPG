@@ -1,4 +1,14 @@
-import { Component, computed, inject, input, output, signal } from '@angular/core';
+import {
+  afterRenderEffect,
+  Component,
+  computed,
+  ElementRef,
+  inject,
+  input,
+  output,
+  signal,
+  viewChild,
+} from '@angular/core';
 import {
   cardName,
   controls,
@@ -11,7 +21,7 @@ import {
   waiting,
 } from '../../core/combat';
 import { CombatCommands } from '../../core/commands/combat-commands';
-import { Combat, CombatEntry, InitiativeRules, Token } from '../../core/models';
+import { Combat, CombatEntry, CombatLogLine, InitiativeRules, Token } from '../../core/models';
 import { BoardActions } from '../../pages/board/board-actions';
 import { ConfirmService } from '../../ui/confirm';
 import { checkedOf, valueOf } from '../../ui/dom-events';
@@ -55,6 +65,17 @@ interface Row {
       @if (isGm()) {
         <span class="controls">
           @if (combat().stage === 'GATHERING') {
+            @if (round() > 1) {
+              <button
+                type="button"
+                class="icon step"
+                aria-label="Previous turn"
+                title="Back to the last turn of the round before (Shift+N)"
+                (click)="commands.previous()"
+              >
+                <app-icon name="back" [size]="14" />
+              </button>
+            }
             @if (rules()?.value !== 'TYPED') {
               <button
                 type="button"
@@ -83,7 +104,7 @@ interface Row {
               type="button"
               class="icon step"
               aria-label="Previous turn"
-              title="Back to the previous turn of this round (Shift+N)"
+              title="Back to the previous turn, putting back what it counted down (Shift+N)"
               (click)="commands.previous()"
             >
               <app-icon name="back" [size]="14" />
@@ -374,8 +395,33 @@ interface Row {
       </div>
     }
 
-    @if (isGm()) {
-      <button type="button" class="small add" (click)="addRequested.emit()">+ Add to fight</button>
+    <div class="foot">
+      @if (isGm()) {
+        <button type="button" class="small add" (click)="addRequested.emit()">
+          + Add to fight
+        </button>
+      }
+      @if (log().length) {
+        <button
+          type="button"
+          class="small log-toggle"
+          [attr.aria-expanded]="logShown()"
+          title="What happened in the fight: rounds, turns, holds, waits and states that ran out"
+          (click)="logShown.set(!logShown())"
+        >
+          Log
+        </button>
+      }
+    </div>
+    @if (logShown() && log().length) {
+      <ol #logList class="log" aria-label="Fight log">
+        @for (line of log(); track $index) {
+          <li>
+            <span class="log-round">R{{ line.round }}</span>
+            {{ line.text }}
+          </li>
+        }
+      </ol>
     }
   `,
   styles: `
@@ -528,8 +574,29 @@ interface Row {
       align-items: center;
       gap: var(--space-xs);
     }
-    .add {
-      align-self: flex-start;
+    .foot {
+      display: flex;
+      align-items: center;
+      gap: var(--space-xs);
+    }
+    .log-toggle {
+      margin-left: auto;
+    }
+    .log {
+      list-style: none;
+      margin: 0;
+      padding: var(--space-xs);
+      max-height: 10rem;
+      overflow-y: auto;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      color: var(--muted);
+      font-size: var(--text-xs);
+    }
+    .log-round {
+      display: inline-block;
+      min-width: 2rem;
+      font-variant-numeric: tabular-nums;
     }
   `,
 })
@@ -544,12 +611,18 @@ export class CombatTracker {
   readonly isGm = input(false);
   /** The campaign's initiative rules; null once the campaign no longer uses initiative. */
   readonly rules = input<InitiativeRules | null>(null);
+  /** The fight's log, oldest first. */
+  readonly log = input<readonly CombatLogLine[]>([]);
   /** The GM's + Add to fight. */
   readonly addRequested = output();
 
   protected readonly commands = inject(CombatCommands);
   private readonly actions = inject(BoardActions);
   private readonly confirm = inject(ConfirmService);
+
+  /** Whether the fight's log is open, its newest line in sight. */
+  protected readonly logShown = signal(false);
+  private readonly logList = viewChild<ElementRef<HTMLElement>>('logList');
 
   /** The entry whose value field is open. */
   protected readonly editing = signal<string | null>(null);
@@ -571,6 +644,17 @@ export class CombatTracker {
   protected readonly checkedOf = checkedOf;
 
   protected readonly heading = computed(() => roundText(this.combat(), this.round()));
+
+  constructor() {
+    // The newest line in sight, as it comes, while the log is open.
+    afterRenderEffect(() => {
+      this.log();
+      const list = this.logList()?.nativeElement;
+      if (list) {
+        list.scrollTop = list.scrollHeight;
+      }
+    });
+  }
 
   private readonly rows = computed<Row[]>(() => {
     const combat = this.combat();

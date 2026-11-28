@@ -6,7 +6,8 @@ import java.util.UUID;
 /**
  * A map with its content, already filtered for the requester: players do not get hidden NPC tokens, unexplored
  * drawings, walls, secret doors, objects or floors, and {@code glows} only as far as they have explored. {@code combat}
- * is the fight on the map, null when there is none; players get what they may know of it.
+ * is the fight on the map, null when there is none; players get what they may know of it. {@code combatLog} is its
+ * log, oldest first, without the GM's lines for players; empty without a fight.
  */
 public record MapBoardDto(UUID id, String name, UUID mapImageId, boolean fogEnabled, boolean autoRecalculateFog,
                           boolean revealed, int originX, int originY, int worldWidth, int worldHeight, boolean showGrid, String gridColor, double imageScale, int imageOffsetX, int imageOffsetY, double gridOpacity,
@@ -16,5 +17,5 @@ public record MapBoardDto(UUID id, String name, UUID mapImageId, boolean fogEnab
                           boolean dark, String ambientLight, int ambientSight, boolean bakedLighting,
                           List<TokenDto> tokens, List<StrokeDto> strokes, List<WallDto> walls,
                           List<NoteDto> notes, List<MapObjectDto> objects, FogDto fog, List<GlowDto> glows,
-                          List<FloorDto> floors, CombatDto combat) {
+                          List<FloorDto> floors, CombatDto combat, List<CombatLogLine> combatLog) {
 }

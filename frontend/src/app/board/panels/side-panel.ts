@@ -116,6 +116,7 @@ import { TokenList } from './token-list';
                       [turnsEnabled]="map()?.turnsEnabled ?? false"
                       [turn]="map()?.turn ?? 1"
                       [combat]="map()?.combat ?? null"
+                      [combatLog]="map()?.combatLog ?? []"
                       [initiative]="b.settings.initiative ?? null"
                       [statesEnabled]="map()?.statesEnabled ?? false"
                       [campaignStates]="b.states"

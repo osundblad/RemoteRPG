@@ -173,7 +173,7 @@ public final class Kinds {
             RowTable.of("campaign_state", CampaignStateRow.class, "id"), List.of(), Policy.IMMEDIATE, "session_id",
             "session_id", CampaignState::getId, CampaignState::getSessionId, CampaignState::getSessionId,
             s -> Stored.of(new CampaignStateRow(s.getId(), s.getSessionId(), s.getName(), s.getIcon(),
-                    s.isHasDuration(), s.isMayAct(), s.getSortOrder())),
+                    s.isHasDuration(), s.isMayAct(), s.getSortOrder(), name(s.getCountsAt()))),
             stored -> {
                 CampaignStateRow row = (CampaignStateRow) stored.row();
                 CampaignState s = new CampaignState();
@@ -184,6 +184,8 @@ public final class Kinds {
                 s.setHasDuration(row.hasDuration());
                 s.setMayAct(row.mayAct());
                 s.setSortOrder(row.sortOrder());
+                s.setCountsAt(row.countsAt() == null ? CampaignState.CountsAt.NEW_ROUND
+                        : CampaignState.CountsAt.valueOf(row.countsAt()));
                 return s;
             });
 
@@ -320,7 +322,7 @@ public final class Kinds {
                     t.getOwnerParticipantId(), t.getImageId(), t.getVisionRadius(), t.getDarkSight(),
                     JsonColumn.LIGHT.write(t.getLight()), t.isRevealed(), t.isActed(), micros(t.getCreatedAt())),
                     List.of(indexed(t.getStates(), (s, i) -> new TokenStateRow(t.getId(), s.getStateId(),
-                                    s.getTurnsLeft(), i)),
+                                    s.getTurnsLeft(), i, s.getTurnOf())),
                             indexed(t.getWounds(), (w, i) -> new TokenWoundRow(t.getId(), i, w.getName(),
                                     w.getCurrentHp(), w.getMaxHp())),
                             indexed(t.getWeapons(), (w, i) -> new TokenWeaponRow(t.getId(), i, w.getName(),
@@ -347,7 +349,7 @@ public final class Kinds {
                 t.setActed(row.acted());
                 t.setCreatedAt(row.createdAt());
                 t.setStates(new ArrayList<>(map(sorted(stored.<TokenStateRow>children(0), TokenStateRow::sortOrder),
-                        s -> new TokenState(s.stateId(), s.turnsLeft()))));
+                        s -> new TokenState(s.stateId(), s.turnsLeft(), s.turnOf()))));
                 t.setWounds(new ArrayList<>(map(sorted(stored.<TokenWoundRow>children(1), TokenWoundRow::sortOrder),
                         w -> new TokenWound(w.name(), w.currentHp(), w.maxHp()))));
                 t.setWeapons(new ArrayList<>(map(sorted(stored.<TokenWeaponRow>children(2),

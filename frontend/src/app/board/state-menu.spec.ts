@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CampaignState, TokenState } from '../core/models';
-import { MENU_TURNS, StateChange, StateMenu, TURNS_HOVER_MS } from './state-menu';
+import { MENU_TURNS, StateChange, StateMenu, TURNS_HOVER_MS, TurnOf } from './state-menu';
 
 const states: CampaignState[] = [
   { id: 's1', name: 'Stunned', icon: 'stunned', hasDuration: true, mayAct: false },
@@ -16,8 +16,13 @@ describe('StateMenu', () => {
     vi.restoreAllMocks();
   });
 
-  function create(tokenStates: TokenState[] = [], turnsAvailable = true) {
+  function create(
+    tokenStates: TokenState[] = [],
+    turnsAvailable = true,
+    turnOf: TurnOf | null = null,
+  ) {
     const fixture = TestBed.createComponent(StateMenu);
+    fixture.componentRef.setInput('turnOf', turnOf);
     fixture.componentRef.setInput('states', states);
     fixture.componentRef.setInput('tokenStates', tokenStates);
     fixture.componentRef.setInput('tokenLabel', 'Pip');
@@ -68,8 +73,8 @@ describe('StateMenu', () => {
     slice('Stunned').dispatchEvent(new MouseEvent('click'));
     slice('Prone').dispatchEvent(new MouseEvent('click'));
     expect(changes).toEqual([
-      { stateId: 's1', on: true, turns: null },
-      { stateId: 's2', on: false, turns: null },
+      { stateId: 's1', on: true, turns: null, turnOf: null },
+      { stateId: 's2', on: false, turns: null, turnOf: null },
     ]);
   });
 
@@ -82,7 +87,7 @@ describe('StateMenu', () => {
     expect(turns().map((b) => b.textContent?.trim())).toEqual(MENU_TURNS.map(String));
 
     turns()[2].click();
-    expect(changes).toEqual([{ stateId: 's1', on: true, turns: 3 }]);
+    expect(changes).toEqual([{ stateId: 's1', on: true, turns: 3, turnOf: null }]);
   });
 
   it('hides the turn numbers when another state is entered', () => {
@@ -119,10 +124,51 @@ describe('StateMenu', () => {
     key('4', slice('Dead'));
     key('Escape', menu);
     expect(changes).toEqual([
-      { stateId: 's2', on: true, turns: null },
-      { stateId: 's2', on: true, turns: 4 },
+      { stateId: 's2', on: true, turns: null, turnOf: null },
+      { stateId: 's2', on: true, turns: 4, turnOf: null },
     ]);
     expect(closed()).toBe(1);
+  });
+
+  describe("during another's turn in a fight", () => {
+    const orc: TurnOf = { entryId: 'e-orc', name: 'Orc 1' };
+
+    it("sets turns counting on that one's turns once its toggle is pressed", () => {
+      const { fixture, root, rest, turns, changes } = create([], true, orc);
+      const toggle = root.querySelector<HTMLButtonElement>('.turn-of')!;
+      expect(toggle.textContent?.trim()).toBe("On Orc 1's turns");
+      expect(toggle.getAttribute('aria-pressed')).toBe('false');
+      expect(toggle.title).toContain("at Orc 1's turns, not its own");
+
+      rest('Stunned', TURNS_HOVER_MS);
+      turns()[0].click();
+      toggle.click();
+      fixture.detectChanges();
+      expect(toggle.getAttribute('aria-pressed')).toBe('true');
+      expect(turns()[1].getAttribute('aria-label')).toBe('Stunned for 2 turns of Orc 1');
+      turns()[1].click();
+      expect(changes).toEqual([
+        { stateId: 's1', on: true, turns: 1, turnOf: null },
+        { stateId: 's1', on: true, turns: 2, turnOf: 'e-orc' },
+      ]);
+    });
+
+    it('keeps a state set until cleared its own, and the digits follow the toggle', () => {
+      const { fixture, root, slice, changes } = create([], true, orc);
+      root.querySelector<HTMLButtonElement>('.turn-of')!.click();
+      fixture.detectChanges();
+      slice('Stunned').dispatchEvent(new MouseEvent('click'));
+      slice('Stunned').dispatchEvent(new KeyboardEvent('keydown', { key: '3', bubbles: true }));
+      expect(changes).toEqual([
+        { stateId: 's1', on: true, turns: null, turnOf: null },
+        { stateId: 's1', on: true, turns: 3, turnOf: 'e-orc' },
+      ]);
+    });
+
+    it('offers no toggle on a map that does not track turns, nor outside a fight', () => {
+      expect(create([], false, orc).root.querySelector('.turn-of')).toBeNull();
+      expect(create([], true, null).root.querySelector('.turn-of')).toBeNull();
+    });
   });
 
   it('closes on a press outside it', () => {

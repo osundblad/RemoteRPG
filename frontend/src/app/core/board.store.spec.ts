@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { provideApi } from '../../testing/api';
 
 import { BoardSocketService, ConnectionState, SocketHandlers } from './board-socket.service';
-import { BoardStore } from './board.store';
+import { BoardStore, STATE_ENDED_MS } from './board.store';
 import { CampaignCommands } from './commands/campaign-commands';
 import { DrawingCommands } from './commands/drawing-commands';
 import { MapCommands } from './commands/map-commands';
@@ -361,6 +361,45 @@ describe('BoardStore', () => {
       socket.offline = true;
       vi.advanceTimersByTime(60_000);
       expect(store.lastError()).toBeNull();
+    });
+  });
+
+  describe('states that run out', () => {
+    const withOrc = () =>
+      of({
+        ...snapshot('m1'),
+        states: [{ id: 'st', name: 'Stunned', icon: 'stunned', hasDuration: true, mayAct: false }],
+        maps: [
+          {
+            ...snapshot('m1').maps[0],
+            tokens: [{ id: 'orc', label: 'Orc 2', type: 'NPC' }],
+          },
+        ],
+      } as unknown as BoardSnapshot);
+
+    it('tells of a state over on the shown map for a while', async () => {
+      const { store, connected, event } = setup(withOrc);
+      await connected();
+      event({
+        type: 'STATES_ENDED',
+        mapId: 'm1',
+        statesEnded: [{ tokenId: 'orc', stateId: 'st' }],
+      });
+
+      expect(store.statesEnded().map((n) => n.text)).toEqual(['Stunned is over: Orc 2']);
+      vi.advanceTimersByTime(STATE_ENDED_MS);
+      expect(store.statesEnded()).toEqual([]);
+    });
+
+    it('says nothing of another map', async () => {
+      const { store, connected, event } = setup(withOrc);
+      await connected();
+      event({
+        type: 'STATES_ENDED',
+        mapId: 'm2',
+        statesEnded: [{ tokenId: 'orc', stateId: 'st' }],
+      });
+      expect(store.statesEnded()).toEqual([]);
     });
   });
 

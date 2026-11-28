@@ -1,4 +1,4 @@
-import { Combat } from './combat';
+import { Combat, CombatLogLine } from './combat';
 import { SheetInput } from './sheet';
 
 export type TokenType = 'PC' | 'NPC';
@@ -97,10 +97,15 @@ export interface Wound {
   level?: WoundLevel;
 }
 
-/** A campaign state a token is in; {@code turnsLeft} is null when it lasts until cleared. */
+/**
+ * A campaign state a token is in; {@code turnsLeft} is null when it lasts until cleared. {@code turnOf} is the entry of
+ * the map's fight on whose turns it counts down ("until the end of the caster's next turn"), rather than its own PC/NPC's;
+ * null else, and for players when the turns left are the GM's.
+ */
 export interface TokenState {
   stateId: string;
   turnsLeft: number | null;
+  turnOf?: string | null;
 }
 
 /**
@@ -380,6 +385,8 @@ export interface MapState extends MapInfo {
   floors?: Floor[];
   /** The fight on the map; null or missing when there is none. Players get what they may know of it. */
   combat?: Combat | null;
+  /** The fight's log, oldest first, without the GM's lines for players; missing or empty without a fight. */
+  combatLog?: CombatLogLine[];
 }
 
 export interface AddTokenCommand {

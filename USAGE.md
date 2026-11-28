@@ -167,6 +167,18 @@ hits and puts the cursor in the field for its damage. The roll goes to the **Dic
 GM's roll for an NPC only to the GM), unless the GM unticks **Roll hit locations in the Dice log** on the **Campaign**
 page: then it is rolled in the figure only, for whoever clicked.
 
+On a map whose **States** box is on, **Shift+click** a PC/NPC you may mark (the GM any, a player their own) to open
+the ring of the campaign's states around it: a click sets a state until cleared, or clears it. Resting on a state that
+can last turns, on a map that counts turns, shows turn numbers outside the ring, which set it for that many turns (a
+digit key does the same). The campaign's states are listed on the **Campaign** page (GM), each with its icon, whether
+it can last turns (**Turns**), whether a PC/NPC in it may act, and when its turns count down (**Counts down**): **At
+each new round**, the default, or in a fight **At the start of its turn** or **At the end of its turn**, at its
+PC/NPC's own turn (elsewhere, and for PCs/NPCs not in the fight, they count down at the new turn or round). In a
+fight, during the turn of somebody else, a toggle under the ring, **On Orc 1's turns**, has the turns set count
+down at that one's turns rather than the PC/NPC's own, for "until the end of the caster's next turn"; the PC/NPC's
+card then says so after the turns left ("1 turn left on Orc 1's turns"). The campaign settings file writes it as
+`counts down: turn start` or `turn end`.
+
 - **+ PC / + NPC:** the buttons below the list clear the selection and open the add form with that type, with the
   cursor in the name. The button stays pressed while its form is open and stays open after adding, for the next one;
   press it again or **Cancel** to close the form. Selecting a token also closes it. Players who may add PC tokens get **+ PC** only.
@@ -506,7 +518,10 @@ The fight then heads the PC/NPC list in place of the turn bar:
   or the **N** key ends the turn: the PC/NPC is marked as having acted, and the turn passes to the next one still
   to act. Those whose PCs/NPCs are all in a state that keeps them from acting, or surprised in the first round when
   the rules skip their turn, are passed over, crossed out. A group's turn is one: its PCs/NPCs act in any order,
-  ticked as they like. **Previous** (GM, or Shift+N) goes back one turn within the round.
+  ticked as they like. **Previous** (GM, or Shift+N) goes back one turn, also into the round before, and puts back
+  what that turn changed: whose turn it was, the round, the states it counted down or ran out and the values dealt or
+  rolled for a new round. A PC/NPC whose states or acted mark were changed since keeps them; when the fight itself was
+  changed since (a row dragged, say), or the server has restarted, Previous only goes back within the round.
 - **The end of a round.** After the last turn the round is over, and **New round** (GM; by itself when the rules
   say so) starts the next one: the round counts on, the states that last turns count down and nobody has acted.
   Values decided every round are gathered again; else the order is as it was.
@@ -537,6 +552,17 @@ The fight then heads the PC/NPC list in place of the turn bar:
 - **Keeping a card.** When the rules let a PC/NPC keep its card and the cards are dealt every round, its player (or
   the GM) ticks **Keep** on its row during the round: at the next round it keeps that card rather than drawing. The
   tick is for one round.
+- **States in a fight.** A state set for a number of turns counts down once a round: one that counts at each new
+  round does so at New round, and one that counts at the start or the end of its PC/NPC's turn does so as that turn
+  starts or ends (see the states on the Campaign page). So "stunned until the start of its next turn" ends as that
+  turn starts and lets it act, and "until the end of its next turn" passes it over first. A turn that never came, or
+  never ended (held to the end of the round, or never reached), counts at New round; so do the states of PCs/NPCs not
+  in the fight. One set to count on another's turns does so at theirs. When a state runs out, a notice at the
+  bottom of the board says so (**Stunned is over: Orc 2**), to the players too when they see the PC/NPC and the
+  turns left are not the GM's.
+- **The log.** **Log** at the foot of the fight shows what happened in it: rounds, whose turn it was, who held,
+  waited, joined or left, and the states that ran out, each with its round. Players get what they may know of. It
+  is kept in the server's memory, like the dice log: it starts with each fight and is gone after a restart.
 - **More than one turn a round.** A PC/NPC whose sheet gives it more turns a round has a row for each, numbered
   (**Troll (turn 1)**, **Troll (turn 2)**), with a value or card of its own; it is marked as having acted once all
   of them are done. The turns are counted again whenever its values are gathered. Taking out its first row takes

@@ -21,6 +21,7 @@ import {
   MAX_SHEET_FIELDS,
   SheetField,
   SheetLayout,
+  StateCountsAt,
   StatModifierStyle,
 } from './models';
 import { sheetLayoutFromFile, sheetLayoutToFile } from './sheet-layout-yaml';
@@ -65,7 +66,13 @@ const KEYS = [
 ];
 const DERIVED_KEYS = ['section', 'formula'];
 const STAT_MODIFIER_STYLES: readonly StatModifierStyle[] = ['DELTA', 'STRUCK', 'CHEVRON'];
-const STATE_KEYS = ['icon', 'turns', 'may act'];
+const STATE_KEYS = ['icon', 'turns', 'may act', 'counts down'];
+/** When a state's turns count down, by the words a file writes. */
+const COUNTS_DOWN_WORDS: Record<string, StateCountsAt> = {
+  'new round': 'NEW_ROUND',
+  'turn start': 'TURN_START',
+  'turn end': 'TURN_END',
+};
 
 /** The initiative settings whose values are one of a few, by key: the words a file writes, and what each stands for. */
 const INITIATIVE_WORDS = {
@@ -181,6 +188,7 @@ export type CampaignSettingsFile =
  *     icon: stunned
  *     turns: true
  *     may act: false
+ *     counts down: turn end
  * hit points:
  *   track: true
  *   total hp: true
@@ -241,7 +249,9 @@ export type CampaignSettingsFile =
  * figure of a body has its box (x, y, width and height in grid cells, in halves), and so may Total HP.
  * Stats are keyed by abbreviation, as in sheet files. Stat modifier style is how sheets show a stat temporarily
  * lowered or raised: chevron (the default, left out), delta or struck. A group of skills is a comment above its first skill. Track
- * experience tells whether PCs/NPCs collect experience in their skills. Stats, states and hit locations are in the campaign's order; a
+ * experience tells whether PCs/NPCs collect experience in their skills. A state that lasts turns says when they count
+ * down (counts down: turn start or turn end, in a fight at its PC/NPC's turn; left out for new round, the default).
+ * Stats, states and hit locations are in the campaign's order; a
  * location hit by a single roll has just that number as its rolls. Armor (armor points; left out when off) needs hit
  * points. Gear and weapons are written as in sheet files, without on. The sheet layout (see {@link sheetLayoutToFile})
  * is left out when the campaign uses the default one, and so is the panel's when it is as the full sheet. Initiative
@@ -295,7 +305,17 @@ export function campaignSettingsToYaml(
     ...(trackExperience ? { 'track experience': true } : {}),
     states: states.length
       ? Object.fromEntries(
-          states.map((s) => [s.name, { icon: s.icon, turns: s.hasDuration, 'may act': s.mayAct }]),
+          states.map((s) => [
+            s.name,
+            {
+              icon: s.icon,
+              turns: s.hasDuration,
+              'may act': s.mayAct,
+              ...(s.hasDuration && s.countsAt && s.countsAt !== 'NEW_ROUND'
+                ? { 'counts down': countsDownWord(s.countsAt) }
+                : {}),
+            },
+          ]),
         )
       : null,
     'hit points': {
@@ -756,15 +776,42 @@ function readStates(value: unknown, icons: readonly string[], ignored: string[])
         ignored.push(`${name} icon ${given}`);
       }
     }
+    const hasDuration = flag(fields, 'turns', true, name, ignored);
+    const countsAt = countsDown(fields['counts down'], name, ignored);
     states.push({
       id: null,
       name,
       icon,
-      hasDuration: flag(fields, 'turns', true, name, ignored),
+      hasDuration,
       mayAct: flag(fields, 'may act', true, name, ignored),
+      ...(hasDuration && countsAt !== 'NEW_ROUND' ? { countsAt } : {}),
     });
   }
   return states;
+}
+
+/** A state's counts down as the file writes it. */
+function countsDownWord(countsAt: StateCountsAt): string {
+  return Object.entries(COUNTS_DOWN_WORDS).find(([, v]) => v === countsAt)?.[0] ?? 'new round';
+}
+
+/**
+ * When a state's turns count down, by the file's words (ignoring case) or the names the campaign gives them
+ * (TURN_END); missing, at the new round, and so is a word not known, which is noted as left out.
+ */
+function countsDown(given: unknown, name: string, ignored: string[]): StateCountsAt {
+  if (given === undefined || given === null) {
+    return 'NEW_ROUND';
+  }
+  const word = typeof given === 'string' ? given.trim().toLowerCase().replace(/_/g, ' ') : '';
+  const known =
+    COUNTS_DOWN_WORDS[word] ??
+    Object.values(COUNTS_DOWN_WORDS).find((v) => v.toLowerCase().replace(/_/g, ' ') === word);
+  if (!known) {
+    ignored.push(`${name} counts down ${shown(given)}`);
+    return 'NEW_ROUND';
+  }
+  return known;
 }
 
 /**
