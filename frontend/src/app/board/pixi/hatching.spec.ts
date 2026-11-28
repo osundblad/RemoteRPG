@@ -104,6 +104,26 @@ describe('hatching', () => {
     expect(strokes.length).toBeLessThan(400 * CLUSTER_STROKES[1]);
   });
 
+  it("packs the strokes close, as on Dyson's maps: the rock along a wall dark with them", () => {
+    // A room 10 squares across: along the middle of its top side, how much stroke lies in each square pixel of the band.
+    const walls = [
+      wall(0, 0, 700, 0),
+      wall(700, 0, 700, 700),
+      wall(700, 700, 0, 700),
+      wall(0, 700, 0, 0),
+    ];
+    const strokes = strokesOf(walls, [floor([0, 0, 700, 0, 700, 700, 0, 700])]);
+    let ink = 0;
+    for (const [x1, y1, x2, y2] of strokes) {
+      const [mx, my] = [(x1 + x2) / 2, (y1 + y2) / 2];
+      if (my < 0 && mx > 100 && mx < 600) {
+        ink += Math.hypot(x2 - x1, y2 - y1);
+      }
+    }
+    // At least 0.3 pixels of stroke per square pixel: strokes about 3 pixels apart, or closer, all the way.
+    expect(ink / (500 * BAND_SQUARES * GRID_SIZE)).toBeGreaterThan(0.3);
+  });
+
   it('hatches only thin walls: medium and thick walls are walls with rooms on both sides', () => {
     expect(strokesOf(room({ thickness: 'MEDIUM' }), [floor(ROOM)])).toEqual([]);
     expect(strokesOf(room({ thickness: 'THICK' }), [floor(ROOM)])).toEqual([]);

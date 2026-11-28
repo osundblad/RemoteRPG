@@ -18,11 +18,14 @@ export const BAND_SQUARES = 0.55;
 /** How far the band's edge wanders, as a share of its reach. */
 const BAND_RAGGEDNESS = 0.3;
 /** How large a cluster of strokes is, in squares: one cell of the band. */
-export const CELL_SQUARES = 0.3;
-/** How many strokes a cluster has, at least and at most. */
-export const CLUSTER_STROKES = [3, 5] as const;
-/** How wide a hatching stroke is at full pressure, in map pixels. */
-export const HATCH_WIDTH = 1.4;
+export const CELL_SQUARES = 0.28;
+/**
+ * How many strokes a cluster has, at least and at most: packed close, about 2.5 to 3.5 map pixels apart, so the band
+ * reads as dark rock with a grain, as Dyson's does, rather than as scattered strokes.
+ */
+export const CLUSTER_STROKES = [6, 9] as const;
+/** How wide a hatching stroke is at full pressure, in map pixels: fine, so strokes packed close stay apart. */
+export const HATCH_WIDTH = 1.1;
 /** A wall is judged a piece at a time, as long as this at most: which side is room may change along a wall. */
 const PIECE = GRID_SIZE / 2;
 /** How far to each side of a wall to look for floor, in map pixels: floors are drawn up to walls, not always onto them. */
@@ -252,11 +255,12 @@ export function hatching(
       const [dx, dy] = [Math.cos(angle), Math.sin(angle)];
       const count =
         CLUSTER_STROKES[0] + Math.floor(rand() * (CLUSTER_STROKES[1] - CLUSTER_STROKES[0] + 1));
-      const spacing = (cell * 0.9) / count;
+      // Spread over the whole cell, and a little longer than it, so the clusters meet and leave no gaps between them.
+      const spacing = cell / count;
       const strokes = byColor.get(edge.color) ?? [];
       for (let k = 0; k < count; k++) {
         const across = (k - (count - 1) / 2) * spacing + between(rand, -0.15, 0.15) * spacing;
-        const half = cell * between(rand, 0.45, 0.65);
+        const half = cell * between(rand, 0.5, 0.7);
         const shift = between(rand, -0.1, 0.1) * cell;
         const cx = centre.x - dy * across + dx * shift;
         const cy = centre.y + dx * across + dy * shift;
