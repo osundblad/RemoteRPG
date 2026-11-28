@@ -5,6 +5,7 @@ import {
   contrastTone,
   dashedLine,
   doorRectangle,
+  OpeningEnds,
   openingEnds,
   strokeWallRun,
   wallChains,
@@ -102,18 +103,35 @@ describe('wall ends', () => {
       wall({ id: 'h', x1: 0, y1: 300, x2: 70, y2: 300, kind: 'SECRET_DOOR' }),
       wall({ id: 'p', x1: 0, y1: 400, x2: 70, y2: 400 }),
     ]);
-    expect([atOpening(0, 0), atOpening(71.5, 0), atOpening(70, 100), atOpening(0, 200)]).toEqual([
-      true,
-      true,
-      true,
-      true,
-    ]);
-    expect([atOpening(73, 0), atOpening(0, 300), atOpening(0, 400), atOpening(35, 0)]).toEqual([
-      false,
-      false,
-      false,
-      false,
-    ]);
+    // Walls running on into them, from either side, in line.
+    expect([
+      atOpening(0, 0, -70, 0),
+      atOpening(71.5, 0, 140, 0),
+      atOpening(70, 100, 140, 100),
+      atOpening(0, 200, -70, 200),
+    ]).toEqual([true, true, true, true]);
+    // Too far from an end, a hidden secret door, a wall, or the middle of a door.
+    expect([
+      atOpening(73, 0, 140, 0),
+      atOpening(0, 300, -70, 300),
+      atOpening(0, 400, -70, 400),
+      atOpening(35, 0, -70, 0),
+    ]).toEqual([false, false, false, false]);
+  });
+
+  it('cuts a wall only where it runs on into the opening, not where it meets its end at a corner', () => {
+    const atOpening = openingEnds([wall({ id: 'd', x1: 0, y1: 0, x2: 70, y2: 0, kind: 'DOOR' })]);
+    // A wall coming down to the door's end, at a right angle: a corner.
+    expect(atOpening(70, 0, 70, -140)).toBe(false);
+    // Nearly in line (5 degrees off), it still runs on into it; 20 degrees off, it does not.
+    const off = (degrees: number) => {
+      const a = (degrees * Math.PI) / 180;
+      return atOpening(70, 0, 70 + 140 * Math.cos(a), 140 * Math.sin(a));
+    };
+    expect(off(5)).toBe(true);
+    expect(off(20)).toBe(false);
+    // A wall of no length goes nowhere.
+    expect(atOpening(70, 0, 70, 0)).toBe(false);
   });
 
   it('trims each end of a door as much as asked', () => {
@@ -168,10 +186,7 @@ describe('wallChains', () => {
 
 describe('strokeWallRun', () => {
   /** What a run of walls 10 wide from (0, 0) via (100, 0) to (100, 100) is drawn as, flat where asked. */
-  function drawn(
-    cap: 'BUTT' | 'ROUND' | 'SQUARE' | undefined,
-    flatAt: (x: number, y: number) => boolean,
-  ) {
+  function drawn(cap: 'BUTT' | 'ROUND' | 'SQUARE' | undefined, flatAt: OpeningEnds) {
     const g = new Graphics();
     strokeWallRun(
       g,

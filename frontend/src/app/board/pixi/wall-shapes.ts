@@ -149,7 +149,8 @@ export function contrastTone(color: number): number {
 }
 
 /**
- * A window as on a floor plan: a thin rectangle along the wall. Open, it is pale glass with a pane line down the
+ * A window as on a floor plan: a thin rectangle along the wall, the whole length of its opening, so it touches the
+ * walls on either side (unlike a door, which sits apart from them). Open, it is pale glass with a pane line down the
  * middle; closed, it is filled in its color with slats across, for the shutters or curtains. {@code alpha} fades the
  * whole mark, for the preview.
  */
@@ -164,7 +165,7 @@ export function windowMark(
   open: boolean,
   alpha = 1,
 ): void {
-  const c = doorRectangle(x1, y1, x2, y2, thickness);
+  const c = doorRectangle(x1, y1, x2, y2, thickness, 0);
   if (open) {
     g.poly(c).fill({ color: WINDOW_GLASS, alpha: 0.35 * alpha });
     g.moveTo((c[0] + c[6]) / 2, (c[1] + c[7]) / 2)
@@ -198,16 +199,40 @@ export function isOpening(wall: Wall): boolean {
   );
 }
 
+/** How far from the line of a door or window a wall may turn and still run on into it: about 10 degrees. */
+const IN_LINE = Math.sin((10 * Math.PI) / 180);
+
 /**
- * Tells whether a point is where a door or window ends (within {@link MEETS}): a wall ending there is cut flat for it,
- * whatever its ends (see {@link strokeWallRun}).
+ * Whether a wall end at (x, y), reached from (fromX, fromY), runs on into a door or window ending there (within
+ * {@link MEETS}), in line with it: the opening is in that wall, so the wall is cut flat for it, whatever its ends (see
+ * {@link strokeWallRun}). A wall meeting a door's end at an angle, at a corner, keeps its own end.
  */
-export function openingEnds(walls: readonly Wall[]): (x: number, y: number) => boolean {
-  const ends = walls.filter(isOpening).flatMap((w) => [
-    [w.x1, w.y1],
-    [w.x2, w.y2],
-  ]);
-  return (x, y) => ends.some(([ex, ey]) => Math.hypot(ex - x, ey - y) <= MEETS);
+export type OpeningEnds = (x: number, y: number, fromX: number, fromY: number) => boolean;
+
+/** Where the doors, windows and revealed secret doors among {@code walls} end, and which way they run (see {@link OpeningEnds}). */
+export function openingEnds(walls: readonly Wall[]): OpeningEnds {
+  const ends = walls.filter(isOpening).flatMap((w) => {
+    const length = Math.hypot(w.x2 - w.x1, w.y2 - w.y1);
+    if (length === 0) {
+      return [];
+    }
+    const [ux, uy] = [(w.x2 - w.x1) / length, (w.y2 - w.y1) / length];
+    return [
+      [w.x1, w.y1, ux, uy],
+      [w.x2, w.y2, ux, uy],
+    ];
+  });
+  return (x, y, fromX, fromY) => {
+    const length = Math.hypot(x - fromX, y - fromY);
+    if (length === 0) {
+      return false;
+    }
+    const [dx, dy] = [(x - fromX) / length, (y - fromY) / length];
+    return ends.some(
+      ([ex, ey, ux, uy]) =>
+        Math.hypot(ex - x, ey - y) <= MEETS && Math.abs(dx * uy - dy * ux) < IN_LINE,
+    );
+  };
 }
 
 /** How a run of walls is stroked: its width, color and opacity. */
@@ -219,8 +244,8 @@ export interface WallRunStyle {
 
 /**
  * Strokes a run of walls (x0, y0, x1, y1, ...; see {@link wallChains}) on {@code g}: its free ends as {@code cap} says
- * (see {@link wallStrokeEnds}), but flat where {@code flatAt} says (where a door or window ends, the wall is cut clean
- * for it); a closed room has no ends. Pixi gives a stroke one end for both, so a run flat at one end only is stroked
+ * (see {@link wallStrokeEnds}), but flat where {@code flatAt} says (where it runs on into a door or window, the wall
+ * is cut clean for it); a closed room has no ends. Pixi gives a stroke one end for both, so a run flat at one end only is stroked
  * flat, and its other end drawn on: half its width further for a square end, a half circle beyond it for a round one.
  */
 export function strokeWallRun(
@@ -228,12 +253,12 @@ export function strokeWallRun(
   points: readonly number[],
   style: WallRunStyle,
   cap: WallCap | undefined,
-  flatAt: (x: number, y: number) => boolean,
+  flatAt: OpeningEnds,
 ): void {
   const n = points.length;
   const closed = n >= 8 && points[0] === points[n - 2] && points[1] === points[n - 1];
-  const flatStart = !closed && flatAt(points[0], points[1]);
-  const flatEnd = !closed && flatAt(points[n - 2], points[n - 1]);
+  const flatStart = !closed && flatAt(points[0], points[1], points[2], points[3]);
+  const flatEnd = !closed && flatAt(points[n - 2], points[n - 1], points[n - 4], points[n - 3]);
   const ends = wallStrokeEnds(cap);
   if (ends.cap === 'butt' || (!flatStart && !flatEnd)) {
     wallPath(g, points);

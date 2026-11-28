@@ -786,7 +786,7 @@ color the GM picked for it:
   secret door's color and thickness, so draw it in the color and thickness of the surrounding wall. Clicking it as GM *reveals* it: from then on it
   works as an ordinary door (players see it once the center has been seen, and you open and close it by clicking),
   marked with a purple dashed outline.
-- **Window** (a thin rectangle, half as thick as a door): open, it is pale glass with a pane line down the middle and
+- **Window** (a thin rectangle, half as thick as a door, touching the walls on either side): open, it is pale glass with a pane line down the middle and
   the PCs see through it; closed (shutters or curtains), it is filled with slats across and blocks the view. Players see
   it once its center has been seen, like a door, and the GM opens and closes it by clicking it.
 
@@ -802,9 +802,10 @@ thickness, and walls from map files and dd2vtt imports, are thin, as walls alway
 **flat, right at the end** (butt), **round** (a half circle as wide as the wall), or **flat, half the wall's width past
 the end** (square). Picking one picks the wall tool too. Walls alike (color, thickness and ends) that meet end to end
 are drawn as one line round their corners, so only a run's free ends get the end chosen, and its corners are round
-with round ends and sharp with flat ones; a room's walls all round have no ends at all. Where a door or window ends,
-a wall is always cut flat, whatever its ends, and the door or window sits in that opening a little apart from the
-walls. Like the thickness, it is only the look. Walls drawn before walls had ends of their own, and walls from map files and dd2vtt
+with round ends and sharp with flat ones; a room's walls all round have no ends at all. Where a wall runs on into a
+door or window (the opening is in that wall), its end there is cut flat, whatever its ends: a door sits in that
+opening a little apart from the walls, and a window fills it, touching them. A wall meeting a door's end at an angle,
+at a corner, keeps its own end, so a square end fills the corner. Like the thickness, it is only the look. Walls drawn before walls had ends of their own, and walls from map files and dd2vtt
 imports, have round ends; the campaign archive keeps them.
 
 Walls drawn before wall colors existed keep the old look: red for the GM and brown for players, doors orange (green when
