@@ -44,6 +44,9 @@ public class Wall {
     /** How thick it is drawn, centred on its line; only the look (see {@link WallThickness}). */
     private WallThickness thickness = WallThickness.THIN;
 
+    /** How its free ends are drawn; only the look (see {@link WallCap}). */
+    private WallCap cap = WallCap.ROUND;
+
     /**
      * The object it belongs to, such as the house whose wall, door or window it is: it follows the object when that
      * is moved, turned, resized, duplicated or deleted. Null for a wall of its own.

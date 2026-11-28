@@ -5,7 +5,7 @@ import { BoardStore } from '../../core/board.store';
 import { DrawingCommands } from '../../core/commands/drawing-commands';
 import { NoteCommands } from '../../core/commands/note-commands';
 import { WallCommands } from '../../core/commands/wall-commands';
-import { MapState, WallKind, WallSegment, WallThickness } from '../../core/models';
+import { MapState, WallCap, WallKind, WallSegment, WallThickness } from '../../core/models';
 import { BoardUndo } from './board-undo';
 
 /**
@@ -44,8 +44,8 @@ export class BoardCommands {
   }
 
   /**
-   * A wall drawn in {@code color}, the color new walls, doors and secret doors are drawn in, and as thick as
-   * {@code thickness}. A door, secret door or window takes the place of the plain walls it lies along (the server cuts
+   * A wall drawn in {@code color}, the color new walls, doors and secret doors are drawn in, as thick as
+   * {@code thickness} and its ends as {@code cap} says. A door, secret door or window takes the place of the plain walls it lies along (the server cuts
    * them); Ctrl+Z takes it away and puts those walls back whole.
    */
   addWall(
@@ -58,6 +58,7 @@ export class BoardCommands {
     },
     color: string,
     thickness: WallThickness = 'THIN',
+    cap: WallCap = 'ROUND',
   ): void {
     const id = crypto.randomUUID();
     const undoId = wall.kind === 'WALL' ? null : crypto.randomUUID();
@@ -71,6 +72,7 @@ export class BoardCommands {
       id,
       undoId,
       thickness,
+      cap,
     );
     this.undo.rememberAdded('remove-walls', [id], undefined, undoId);
   }
@@ -80,9 +82,10 @@ export class BoardCommands {
     segments: readonly WallSegment[],
     color: string,
     thickness: WallThickness = 'THIN',
+    cap: WallCap = 'ROUND',
   ): void {
     const withIds = segments.map((s) => ({ ...s, id: crypto.randomUUID() }));
-    this.wallCommands.addWalls(kind, withIds, color, thickness);
+    this.wallCommands.addWalls(kind, withIds, color, thickness, cap);
     this.undo.rememberAdded(
       'remove-walls',
       withIds.map((s) => s.id),

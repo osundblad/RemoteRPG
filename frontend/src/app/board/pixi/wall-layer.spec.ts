@@ -1,4 +1,4 @@
-import { Container, Sprite } from 'pixi.js';
+import { Container, type GraphicsPath, Sprite } from 'pixi.js';
 import { describe, expect, it } from 'vitest';
 import { fakeBoard, renderState, wall } from '../../../testing/pixi-board';
 import { WallLayer } from './wall-layer';
@@ -21,8 +21,8 @@ describe('WallLayer', () => {
         doorThickness: 12,
       }),
     );
-    // The whole opening, from end to end: in a picture the door runs right up to the walls.
-    expect(walls.openings()).toEqual([[0, 76, 140, 76, 140, 64, 0, 64]]);
+    // As drawn: trimmed 6 at each end, where no wall with flat ends meets it.
+    expect(walls.openings()).toEqual([[6, 76, 134, 76, 134, 64, 6, 64]]);
   });
 
   it('sketches the walls in pencil for a picture, a sheet per color, just under the walls as drawn', () => {
@@ -97,6 +97,105 @@ describe('WallLayer', () => {
     // The campaign's widths changed: drawn again, as wide.
     expect(height('MEDIUM', { mediumWallThickness: 24 })).toBeCloseTo(24, 0);
     expect(height('THICK', { thickWallThickness: 44 })).toBeCloseTo(44, 0);
+  });
+
+  describe('the ends of walls', () => {
+    /** The layer drawn from these walls. */
+    function drawn(walls: ReturnType<typeof wall>[]) {
+      const made = layer().walls;
+      made.sync(renderState({ walls, doorThickness: 12 }));
+      return made;
+    }
+    /** What the layer asks Pixi to stroke: each line's points, whether it closes, and its ends, joins and width. */
+    function strokes(layered: WallLayer) {
+      return layered.layer.context.instructions
+        .filter((i) => i.action === 'stroke')
+        .map((i) => {
+          const data = i.data as {
+            style: { cap?: string; join?: string; width?: number };
+            path: GraphicsPath;
+          };
+          const path = data.path.instructions;
+          return {
+            points: path
+              .filter((p) => p.action === 'moveTo' || p.action === 'lineTo')
+              .flatMap((p) => p.data as number[]),
+            closed: path.some((p) => p.action === 'closePath'),
+            cap: data.style.cap,
+            join: data.style.join,
+            width: data.style.width,
+          };
+        });
+    }
+    /** The polygons the layer fills (a door's rectangle), each as its corners. */
+    function filled(layered: WallLayer): number[][] {
+      return layered.layer.context.instructions
+        .filter((i) => i.action === 'fill')
+        .flatMap((i) => (i.data as { path: GraphicsPath }).path.instructions)
+        .filter((p) => p.action === 'poly')
+        .map((p) => (p.data as unknown[])[0] as number[]);
+    }
+    /** A thick wall (30 wide) from (100, 100) to (240, 100), ending as asked. */
+    const thick = (cap?: 'BUTT' | 'ROUND' | 'SQUARE') =>
+      wall({ id: 'w', x1: 100, y1: 100, x2: 240, y2: 100, thickness: 'THICK', cap });
+
+    it('ends a wall flat at its end (butt), round, or flat half its width past it (square); round when not said', () => {
+      const line = { points: [100, 100, 240, 100], closed: false, width: 30 };
+      expect(strokes(drawn([thick('BUTT')]))).toEqual([{ ...line, cap: 'butt', join: 'miter' }]);
+      expect(strokes(drawn([thick('ROUND')]))).toEqual([{ ...line, cap: 'round', join: 'round' }]);
+      expect(strokes(drawn([thick('SQUARE')]))).toEqual([
+        { ...line, cap: 'square', join: 'miter' },
+      ]);
+      expect(strokes(drawn([thick()]))).toEqual([{ ...line, cap: 'round', join: 'round' }]);
+    });
+
+    it('draws walls alike meeting end to end as one line: a room of flat-ended walls closes with sharp corners', () => {
+      const room = [
+        [100, 100, 240, 100],
+        [240, 100, 240, 240],
+        [240, 240, 100, 240],
+        [100, 240, 100, 100],
+      ].map(([x1, y1, x2, y2], i) =>
+        wall({ id: `r${i}`, x1, y1, x2, y2, thickness: 'THICK', cap: 'BUTT' }),
+      );
+      expect(strokes(drawn(room))).toEqual([
+        {
+          points: [100, 100, 240, 100, 240, 240, 100, 240],
+          closed: true,
+          cap: 'butt',
+          join: 'miter',
+          width: 30,
+        },
+      ]);
+      // A wall of other ends is not joined to them: it ends as it does, and the rest is a run with two ends.
+      const mixed = [{ ...room[0], cap: 'ROUND' as const }, ...room.slice(1)];
+      expect(strokes(drawn(mixed))).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ points: [100, 100, 240, 100], cap: 'round' }),
+          expect.objectContaining({
+            points: [240, 100, 240, 240, 100, 240, 100, 100],
+            closed: false,
+            cap: 'butt',
+          }),
+        ]),
+      );
+    });
+
+    it('runs a door right up to a wall with flat ends, and keeps it short of a round one', () => {
+      // A door from (0, 100) to (140, 100), and a thin wall down from its right end.
+      const door = wall({ id: 'd', x1: 0, y1: 100, x2: 140, y2: 100, kind: 'DOOR' });
+      const down = (cap: 'BUTT' | 'ROUND' | 'SQUARE') =>
+        wall({ id: 'w', x1: 140, y1: 100, x2: 140, y2: 300, cap });
+      const ends = (walls: ReturnType<typeof wall>[]) => {
+        const xs = filled(drawn(walls))[0].filter((_, k) => k % 2 === 0);
+        return [Math.min(...xs), Math.max(...xs)];
+      };
+      // Its left end, with no wall there, is pulled in as always; its right end only short of a round wall.
+      expect(ends([door, down('BUTT')])).toEqual([6, 140]);
+      expect(ends([door, down('SQUARE')])).toEqual([6, 140]);
+      expect(ends([door, down('ROUND')])).toEqual([6, 134]);
+      expect(ends([door])).toEqual([6, 134]);
+    });
   });
 
   it('draws a hidden secret door as thick as the wall it hides in', () => {

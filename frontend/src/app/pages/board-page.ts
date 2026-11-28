@@ -210,6 +210,7 @@ interface SheetSource {
         [presetColors]="settings.paletteColors()"
         [(wallColor)]="tools.wallColor"
         [(wallThickness)]="tools.wallThickness"
+        [(wallCap)]="tools.wallCap"
         [wallPresetColors]="settings.wallPaletteColors()"
         [hasDrawings]="tools.hasDrawings()"
         [hasPlayerDrawings]="tools.hasPlayerDrawings()"
@@ -250,6 +251,7 @@ interface SheetSource {
         [penWidth]="tools.penWidth()"
         [wallColor]="tools.wallColor()"
         [wallThickness]="tools.wallThickness()"
+        [wallCap]="tools.wallCap()"
         [eraseColors]="settings.eraseColors()"
         [pingOnHold]="settings.pingOnHold()"
         [selectedTokenId]="selection.selectedId()"
@@ -265,9 +267,17 @@ interface SheetSource {
         (strokeDrawn)="commands.addStroke($event)"
         (strokeErased)="commands.eraseStroke($event)"
         (strokePartsErased)="commands.eraseAlong($event)"
-        (wallDrawn)="commands.addWall($event, tools.wallColor(), tools.wallThickness())"
+        (wallDrawn)="
+          commands.addWall($event, tools.wallColor(), tools.wallThickness(), tools.wallCap())
+        "
         (wallsDrawn)="
-          commands.addWalls($event.kind, $event.segments, tools.wallColor(), tools.wallThickness())
+          commands.addWalls(
+            $event.kind,
+            $event.segments,
+            tools.wallColor(),
+            tools.wallThickness(),
+            tools.wallCap()
+          )
         "
         (doorToggled)="wallCommands.toggleDoor($event)"
         (secretRevealed)="wallCommands.revealSecretDoor($event)"

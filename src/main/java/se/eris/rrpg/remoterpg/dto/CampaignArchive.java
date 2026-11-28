@@ -10,6 +10,7 @@ import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.StatModifierStyle;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.WallKind;
+import se.eris.rrpg.remoterpg.domain.WallCap;
 import se.eris.rrpg.remoterpg.domain.WallThickness;
 
 import java.time.Instant;
@@ -268,11 +269,12 @@ public record CampaignArchive(
     /**
      * {@code objectId} is the {@link ObjectEntry#id()} of the object the wall belongs to (a house's wall, door or
      * window); null for a wall of its own, and missing from archives made before walls could belong to objects.
-     * {@code thickness} is missing from archives made before walls had one: those walls are thin.
+     * {@code thickness} is missing from archives made before walls had one: those walls are thin; {@code cap} from
+     * archives made before walls had ends of their own: those walls have round ends.
      */
     public record WallEntry(UUID id, double x1, double y1, double x2, double y2, WallKind kind, boolean doorOpen,
                             boolean revealed, String color, Instant createdAt, UUID objectId,
-                            WallThickness thickness) {
+                            WallThickness thickness, WallCap cap) {
     }
 
     /** {@code points} is a flat list: x0, y0, x1, y1, ... in map pixel coordinates. */

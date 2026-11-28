@@ -9,6 +9,8 @@ import {
   colorNumber,
   doorRectangle,
   secretDoorMark,
+  wallPath,
+  wallStrokeEnds,
   wallWidth,
   windowMark,
   windowThickness,
@@ -126,12 +128,12 @@ export class SegmentTool {
       return;
     }
     const sides = rectangleSegments(this.roomFrom, this.roomTo, 1);
-    sides.forEach((s) => this.preview.moveTo(s.x1, s.y1).lineTo(s.x2, s.y2));
+    this.ringPath(sides);
     this.preview.stroke({
       width: this.wallWidth(),
       color: this.board.viewer.wallColor,
       alpha: 0.8,
-      cap: 'round',
+      ...wallStrokeEnds(this.board.viewer.wallCap),
     });
     this.drawSnapRing();
   }
@@ -244,8 +246,13 @@ export class SegmentTool {
       const centre = { x: d.x1, y: d.y1 };
       const edge = { x: d.x2, y: d.y2 };
       const ring = this.board.viewer.shiftHeld ? ellipseOf(centre, edge) : circleOf(centre, edge);
-      ring.forEach((s) => this.preview.moveTo(s.x1, s.y1).lineTo(s.x2, s.y2));
-      this.preview.stroke({ width: this.wallWidth(), color, alpha: 0.8, cap: 'round' });
+      this.ringPath(ring);
+      this.preview.stroke({
+        width: this.wallWidth(),
+        color,
+        alpha: 0.8,
+        ...wallStrokeEnds(this.board.viewer.wallCap),
+      });
       this.preview.moveTo(d.x1, d.y1).lineTo(d.x2, d.y2);
       this.preview.stroke({ width: 1.5 / scale, color, alpha: 0.6 });
       this.preview.circle(d.x1, d.y1, 4 / scale).fill({ color, alpha: 0.8 });
@@ -253,8 +260,21 @@ export class SegmentTool {
       return;
     }
     this.preview.moveTo(d.x1, d.y1).lineTo(d.x2, d.y2);
-    this.preview.stroke({ width: this.wallWidth(), color, alpha: 0.8, cap: 'round' });
+    this.preview.stroke({
+      width: this.wallWidth(),
+      color,
+      alpha: 0.8,
+      ...wallStrokeEnds(this.board.viewer.wallCap),
+    });
     this.drawSnapRing();
+  }
+
+  /** Adds walls that go round (a room's sides, a circle's segments, in order) to the preview as one closed line. */
+  private ringPath(sides: readonly { x1: number; y1: number; x2: number; y2: number }[]): void {
+    if (!sides.length) {
+      return;
+    }
+    wallPath(this.preview, [sides[0].x1, sides[0].y1, ...sides.flatMap((s) => [s.x2, s.y2])]);
   }
 
   /** How wide the walls being drawn will be, as thick as chosen. */

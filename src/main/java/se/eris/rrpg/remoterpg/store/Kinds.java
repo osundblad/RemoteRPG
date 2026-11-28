@@ -24,6 +24,7 @@ import se.eris.rrpg.remoterpg.domain.TokenWeapon;
 import se.eris.rrpg.remoterpg.domain.TokenWound;
 import se.eris.rrpg.remoterpg.domain.Wall;
 import se.eris.rrpg.remoterpg.domain.WallKind;
+import se.eris.rrpg.remoterpg.domain.WallCap;
 import se.eris.rrpg.remoterpg.domain.WallThickness;
 import se.eris.rrpg.remoterpg.dto.HitLocationDto.Box;
 import se.eris.rrpg.remoterpg.store.Kind.Policy;
@@ -365,7 +366,8 @@ public final class Kinds {
             w -> Stored.of(new WallRow(w.getId(), w.getSessionId(), w.getMapId(), w.getX1(), w.getY1(), w.getX2(),
                     w.getY2(), name(w.getKind()), w.isDoorOpen(), w.isRevealed(), w.getColor(), w.getObjectId(),
                     micros(w.getCreatedAt()),
-                    name(w.getThickness() == null ? WallThickness.THIN : w.getThickness()))),
+                    name(w.getThickness() == null ? WallThickness.THIN : w.getThickness()),
+                    name(w.getCap() == null ? WallCap.ROUND : w.getCap()))),
             stored -> {
                 WallRow row = (WallRow) stored.row();
                 Wall w = new Wall();
@@ -383,6 +385,7 @@ public final class Kinds {
                 w.setObjectId(row.objectId());
                 w.setCreatedAt(row.createdAt());
                 w.setThickness(row.thickness() == null ? WallThickness.THIN : WallThickness.valueOf(row.thickness()));
+                w.setCap(row.cap() == null ? WallCap.ROUND : WallCap.valueOf(row.cap()));
                 return w;
             });
 

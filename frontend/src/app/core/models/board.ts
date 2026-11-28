@@ -309,6 +309,13 @@ export type WallKind = 'WALL' | 'DOOR' | 'SECRET_DOOR' | 'WINDOW';
  */
 export type WallThickness = 'THIN' | 'MEDIUM' | 'THICK';
 
+/**
+ * How a wall's free ends are drawn: butt ends flat right at its end, round with a half circle as wide as the wall (as
+ * every wall did before walls had ends of their own), square flat but half its width past its end. Where walls meet
+ * they are drawn as one, with no ends there. Only the look: it blocks sight along its line.
+ */
+export type WallCap = 'BUTT' | 'ROUND' | 'SQUARE';
+
 /** One straight piece of a wall, as sent when adding several at once. */
 export interface WallSegment {
   x1: number;
@@ -335,6 +342,8 @@ export interface Wall {
   color: string | null;
   /** How thick a plain wall (or a hidden secret door, which looks like one) is drawn; missing: thin. */
   thickness?: WallThickness;
+  /** How a plain wall's (or a hidden secret door's) free ends are drawn; missing: round. */
+  cap?: WallCap;
 }
 
 /**

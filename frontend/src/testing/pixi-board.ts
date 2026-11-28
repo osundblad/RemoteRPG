@@ -95,6 +95,7 @@ export function fakeBoard(
       penWidth: 4,
       wallColor: '#000000',
       wallThickness: 'THIN',
+      wallCap: 'ROUND',
       eraseColors: DEFAULT_ERASE_COLORS,
       isGm: true,
       canDraw: true,

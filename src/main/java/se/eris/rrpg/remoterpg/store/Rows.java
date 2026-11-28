@@ -95,7 +95,7 @@ public final class Rows {
 
     public record WallRow(UUID id, UUID sessionId, UUID mapId, double x1, double y1, double x2, double y2, String kind,
                           boolean doorOpen, boolean revealed, String color, UUID objectId, Instant createdAt,
-                          String thickness) {
+                          String thickness, String cap) {
     }
 
     public record MapObjectRow(UUID id, UUID sessionId, UUID mapId, String name, String description, UUID imageId,

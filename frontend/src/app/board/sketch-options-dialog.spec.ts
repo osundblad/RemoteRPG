@@ -26,24 +26,23 @@ describe('SketchOptionsDialog', () => {
   }
 
   it('starts with what this browser chose last', () => {
-    rememberSketchOptions({ gridInRooms: true, hatching: false, wallCaps: 'square' });
+    rememberSketchOptions({ gridInRooms: true, hatching: false });
     const { input } = setup();
     expect(input('gridInRooms').checked).toBe(true);
     expect(input('hatching').checked).toBe(false);
-    expect(input('wallCaps', 'square').checked).toBe(true);
-    expect(input('wallCaps', 'round').checked).toBe(false);
+    // The walls end as drawn on the board: nothing to ask.
+    expect(input('wallCaps')).toBeNull();
   });
 
   it('draws with what is chosen, and remembers it for the next picture', () => {
     const { fixture, input, button, drawn } = setup();
     input('gridInRooms').click();
     input('hatching').click();
-    input('wallCaps', 'butt').click();
     fixture.detectChanges();
 
     button('Draw').click();
 
-    const chosen = { gridInRooms: true, hatching: false, wallCaps: 'butt' };
+    const chosen = { gridInRooms: true, hatching: false };
     expect(drawn).toHaveBeenCalledWith(chosen);
     expect(rememberedSketchOptions()).toEqual(chosen);
   });

@@ -757,7 +757,7 @@ have not seen).
 | End the turn (fight)                    | **N**, or **A** on your own turn: ends the turn of the PC/NPC whose turn it is, when it is yours (the GM: any). **Shift+N** (GM) goes back one turn. **H** holds the turn. The keys can be changed on the **Keyboard shortcuts** tab of the settings page. |
 | Remove a token                          | Click the trash button on its row in the **Tokens** list, or select it and press **Ctrl+Delete** (**Cmd+Delete** on a Mac); **Undo** brings it back.                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | Delete a note                           | GM: click the trashcan on its row in the **Notes** list, or in its window. It goes at once, unasked, as tokens and objects do; the **Undo** notice, or Ctrl+Z, brings it back with its title, both texts and its place.                                                                                                                                                                                                                                                                                                                   |
-| Wall / Door / Secret door / Window (GM) | Open **Walls** in the left menu, pick a tool, a color and (for walls) a thickness, and drag. Ends snap to half squares (hold Alt to place freely). **Circle wall**: click the centre, then a point on the edge; hold **Shift** for an ellipse, whose second point is a corner of the box it fits in. **Rectangle room**: drag from one corner to the other for its four walls. A door, secret door or window placed along a wall takes its place: the stretch of wall under it goes, and the rest stays on either side; Ctrl+Z takes the door away and puts the wall back whole. The five preset colors (black, stone grey, farmhouse ochre, earth brown and iron) can be changed under **Wall palette** on the **Draw** tab of the settings page; the drawing colors are under **Draw palette**. |
+| Wall / Door / Secret door / Window (GM) | Open **Walls** in the left menu, pick a tool, a color and (for walls) a thickness and ends, and drag. Ends snap to half squares (hold Alt to place freely). **Circle wall**: click the centre, then a point on the edge; hold **Shift** for an ellipse, whose second point is a corner of the box it fits in. **Rectangle room**: drag from one corner to the other for its four walls. A door, secret door or window placed along a wall takes its place: the stretch of wall under it goes, and the rest stays on either side; Ctrl+Z takes the door away and puts the wall back whole. The five preset colors (black, stone grey, farmhouse ochre, earth brown and iron) can be changed under **Wall palette** on the **Draw** tab of the settings page; the drawing colors are under **Draw palette**. |
 | Open/close door or window               | GM: click the door or window with the **Move** tool. **Erase walls** removes doors and windows too.                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | Reveal a secret door                    | GM: click the dashed secret door with the **Move** tool.                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 
@@ -797,6 +797,15 @@ counts for what the PCs see: a thick wall looks heavier, it does not block more.
 ones 30 until the GM sets them under **Medium wall thickness** and **Thick wall thickness** on the **Draw** tab of the
 settings page (6 to 80 pixels each), for the whole campaign; walls already drawn follow. Walls drawn before walls had a
 thickness, and walls from map files and dd2vtt imports, are thin, as walls always were. The campaign archive keeps both.
+
+**Wall ends**: under the thickness buttons, three more set how new walls' (and secret doors') free ends are drawn:
+**flat, right at the end** (butt), **round** (a half circle as wide as the wall), or **flat, half the wall's width past
+the end** (square). Picking one picks the wall tool too. Walls alike (color, thickness and ends) that meet end to end
+are drawn as one line round their corners, so only a run's free ends get the end chosen, and its corners are round
+with round ends and sharp with flat ones; a room's walls all round have no ends at all. A door or window runs right up
+to a wall with flat ends; next to a round end, or none, it stops a little short, where the round end reaches. Like the
+thickness, it is only the look. Walls drawn before walls had ends of their own, and walls from map files and dd2vtt
+imports, have round ends; the campaign archive keeps them.
 
 Walls drawn before wall colors existed keep the old look: red for the GM and brown for players, doors orange (green when
 open), hidden secret doors dashed purple.
@@ -890,10 +899,8 @@ the players' dice without the players seeing the rolls.
 
 Press `I` (changeable on the **Keyboard shortcuts** tab of the settings page) for a picture of the part of the map in
 sight between the panels. A dialog first asks what to draw: **Grid only inside the rooms** (the pencil grid kept to the
-floors, none outside them, and none at all on a map without floors), **Dyson hatching outside the walls** (described
-below), and how the **Wall ends** are drawn: flat right at the wall's end (butt), round (a half circle as wide as the
-wall), or flat half the wall's width past its end (square); a closed run of walls (a room all round) has no ends.
-**Draw** draws the picture; this browser remembers the choices for the next one. The picture shows the map as you see
+floors, none outside them, and none at all on a map without floors) and **Dyson hatching outside the walls** (described
+below). **Draw** draws the picture; this browser remembers the choices for the next one. The picture shows the map as you see
 it: the map's picture, floors, objects, drawings, walls, PCs/NPCs, notes, fog and
 light. What is only there to work the board is left out: selections, previews, handles, the tools' marks, pings and the
 mouse pointer. When the grid is on, it is drawn by hand in pencil instead, in the grid's color and opacity: each grid
@@ -901,10 +908,11 @@ line in a few long strokes of three to eight squares, as a hand draws a grid, ea
 off (as Rough.js draws) and starting a little back over the one before, so the lines run on through the crossings. The
 pencil marks are fine, lighter for a short way where a stroke lands and lifts, catch on the paper's grain, and now and
 then skip a little where the hand moves fast. The walls are drawn in pencil too, in their colors and as thick as on the board,
-over the grid, with a firm, steady hand: pressed hard right to their ends, never fading or skipping. Walls of a color
-and thickness are joined end to end in one stroke round their corners, a hidden secret door
-as pencil dashes as thick as the wall it hides in, a door as a
-rectangle as long as its opening (so walls ending flat meet it), hatched when closed and outlined when open (a revealed secret door outlined in purple, with a purple
+over the grid, with a firm, steady hand: pressed hard right to their ends, never fading or skipping. Walls alike (color,
+thickness and ends) are joined end to end in one stroke round their corners, its free ends flat, round or square as
+the walls' **Wall ends** are on the board (the pencil's corners are round, whatever the ends), a hidden secret door
+as pencil dashes as thick as the wall it hides in and ending like it, a door as a
+rectangle running right up to a wall with flat ends and a little short of a round one, as on the board, hatched when closed and outlined when open (a revealed secret door outlined in purple, with a purple
 diamond), and a window as a thin rectangle with its pane line or slats; the grid is rubbed out inside doors and
 windows, as the board's filled doors hide it. With the hatching chosen, where the map has floors, the rock outside the
 thin walls is hatched, as on

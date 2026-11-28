@@ -8,7 +8,10 @@ import org.springframework.mock.web.MockMultipartFile;
 import se.eris.rrpg.remoterpg.domain.MapObject;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.Wall;
+import se.eris.rrpg.remoterpg.domain.WallCap;
 import se.eris.rrpg.remoterpg.domain.WallKind;
+import se.eris.rrpg.remoterpg.domain.WallThickness;
+import se.eris.rrpg.remoterpg.store.PlayState;
 import se.eris.rrpg.remoterpg.dto.AddWallsCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.Dtos;
@@ -82,6 +85,8 @@ class ObjectWallsTests {
     MapObjectRepository objects;
     @Autowired
     WallRepository walls;
+    @Autowired
+    PlayState state;
 
     ParticipantPrincipal gm;
     UUID sessionId;
@@ -204,6 +209,26 @@ class ObjectWallsTests {
                         (double) w[4] + 70, w[5]})
                 .toList());
         assertThat(walls.findByMapIdOrderByCreatedAt(mapId)).hasSize(6);
+    }
+
+    @Test
+    void aDuplicatesWallsAreAsThickAndEndAlikeAsTheOriginals() {
+        importHouse(HOUSE);
+        MapObject house = house();
+        state.inNewTransaction(() -> {
+            Wall back = walls.findByObjectIdOrderByCreatedAt(house.getId()).stream()
+                    .filter(w -> w.getKind() == WallKind.WALL).findFirst().orElseThrow();
+            back.setThickness(WallThickness.THICK);
+            back.setCap(WallCap.SQUARE);
+            walls.save(back);
+        });
+
+        UUID copy = objectCommands.duplicateObject(gm, sessionId, mapId,
+                new DuplicateObjectCommand(house.getId(), null)).getFirst().object().id();
+
+        assertThat(walls.findByObjectIdOrderByCreatedAt(copy)).filteredOn(w -> w.getKind() == WallKind.WALL)
+                .extracting(Wall::getThickness, Wall::getCap)
+                .containsExactly(tuple(WallThickness.THICK, WallCap.SQUARE));
     }
 
     @Test
