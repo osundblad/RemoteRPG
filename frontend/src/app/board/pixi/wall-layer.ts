@@ -1,23 +1,22 @@
-import { Graphics } from 'pixi.js';
+import { Container, Graphics } from 'pixi.js';
 import type { RenderState } from './board-api';
 import type { Viewer } from './board-context';
+import { MapRect, pencilSprite } from './pencil';
+import { sketchedWalls, wallOpenings } from './sketched-walls';
 import {
-  colorNumber,
   dashedLine,
+  doorColor,
   doorRectangle,
-  SECRET_COLOR,
+  hiddenSecretColor,
   secretDoorMark,
+  wallColor,
+  windowColor,
   windowMark,
   windowThickness,
 } from './wall-shapes';
 
-const WALL_COLOR = 0xff4d4d;
-/** Players see the plain walls as brown lines (the GM keeps the red ones). */
-const PLAYER_WALL_COLOR = 0x8b5a2b;
-const DOOR_COLOR = 0xffa500;
-const OPEN_DOOR_COLOR = 0x7ee081;
-/** Windows drawn before colors existed: steel blue. */
-const WINDOW_COLOR = 0x5b8db8;
+/** How wide a wall (and a hidden secret door's dashes) is drawn, in map pixels. */
+export const WALL_WIDTH = 5;
 
 /** The walls, doors and windows of the map, drawn above the fog so they keep a sharp edge where it fades out. */
 export class WallLayer {
@@ -67,24 +66,27 @@ export class WallLayer {
       if (wall.kind === 'WALL') {
         g.moveTo(wall.x1, wall.y1)
           .lineTo(wall.x2, wall.y2)
-          .stroke({
-            width: 5,
-            color: wall.color ?? (isGm ? WALL_COLOR : PLAYER_WALL_COLOR),
-            alpha: wall.color || !isGm ? 1 : 0.9,
-            cap: 'round',
-          });
+          .stroke({ width: WALL_WIDTH, ...wallColor(wall, isGm), cap: 'round' });
       } else if (secret && !wall.revealed) {
         // A hidden secret door blocks like a wall and is shown to the GM as a dashed line.
         dashedLine(g, wall.x1, wall.y1, wall.x2, wall.y2);
-        g.stroke({ width: 5, color: wall.color ?? SECRET_COLOR, alpha: 0.95 });
+        g.stroke({ width: WALL_WIDTH, color: hiddenSecretColor(wall), alpha: 0.95 });
       } else if (wall.kind === 'WINDOW') {
-        const color = wall.color ? colorNumber(wall.color) : WINDOW_COLOR;
         const thickness = windowThickness(state.doorThickness);
-        windowMark(g, wall.x1, wall.y1, wall.x2, wall.y2, thickness, color, wall.doorOpen);
+        windowMark(
+          g,
+          wall.x1,
+          wall.y1,
+          wall.x2,
+          wall.y2,
+          thickness,
+          windowColor(wall),
+          wall.doorOpen,
+        );
       } else {
         // A door (or a revealed secret door) is a rectangle: as long as the opening, as thick as the GM chose.
         // In its own color an open door is only outlined, so open and closed still tell apart.
-        const color = wall.color ?? (wall.doorOpen ? OPEN_DOOR_COLOR : DOOR_COLOR);
+        const color = doorColor(wall);
         const corners = doorRectangle(wall.x1, wall.y1, wall.x2, wall.y2, state.doorThickness);
         g.poly(corners).fill({ color, alpha: wall.color && wall.doorOpen ? 0.25 : 0.9 });
         if (secret) {
@@ -97,5 +99,36 @@ export class WallLayer {
       }
     }
     return true;
+  }
+
+  /** The rectangles of the doors and windows as drawn, in map pixels (see {@link wallOpenings}); none before walls. */
+  openings(): number[][] {
+    const drawn = this.wallsDrawn;
+    return drawn ? wallOpenings(drawn.walls, drawn.doorThickness) : [];
+  }
+
+  /**
+   * The walls, doors and windows over {@code area} as if drawn by hand in pencil, for a picture of the board (see
+   * {@link sketchedWalls}): one sheet per color, {@code pixels} of it to a map pixel, together placed just under the
+   * walls as drawn, which the picture hides. Null when there are no walls. Whoever asked for it destroys it, with its
+   * children and their textures.
+   */
+  sketch(area: MapRect, pixels: number): Container | null {
+    const drawn = this.wallsDrawn;
+    if (!drawn || drawn.walls.length === 0) {
+      return null;
+    }
+    const sketch = new Container();
+    for (const { color, lines } of sketchedWalls(
+      drawn.walls,
+      drawn.doorThickness,
+      drawn.isGm,
+      area,
+    )) {
+      sketch.addChild(pencilSprite(lines, area, pixels, color));
+    }
+    const parent = this.layer.parent;
+    parent?.addChildAt(sketch, parent.getChildIndex(this.layer));
+    return sketch;
   }
 }

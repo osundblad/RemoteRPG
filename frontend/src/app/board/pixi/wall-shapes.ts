@@ -1,4 +1,38 @@
 import type { Graphics } from 'pixi.js';
+import type { Wall } from '../../core/models';
+
+const WALL_COLOR = 0xff4d4d;
+/** Players see the plain walls as brown lines (the GM keeps the red ones). */
+const PLAYER_WALL_COLOR = 0x8b5a2b;
+const DOOR_COLOR = 0xffa500;
+const OPEN_DOOR_COLOR = 0x7ee081;
+/** Windows drawn before colors existed: steel blue. */
+const WINDOW_COLOR = 0x5b8db8;
+
+/**
+ * The color of a plain wall: the one the GM drew it in; one drawn before colors existed is red for the GM and brown
+ * for players, the GM's a little see-through.
+ */
+export function wallColor(wall: Wall, isGm: boolean): { color: number; alpha: number } {
+  return wall.color
+    ? { color: colorNumber(wall.color), alpha: 1 }
+    : { color: isGm ? WALL_COLOR : PLAYER_WALL_COLOR, alpha: isGm ? 0.9 : 1 };
+}
+
+/** The color of a door (or a revealed secret door): its own, or, drawn before colors existed, orange or green open. */
+export function doorColor(wall: Wall): number {
+  return wall.color ? colorNumber(wall.color) : wall.doorOpen ? OPEN_DOOR_COLOR : DOOR_COLOR;
+}
+
+/** The color of a hidden secret door's dashes: its own, or purple. */
+export function hiddenSecretColor(wall: Wall): number {
+  return wall.color ? colorNumber(wall.color) : SECRET_COLOR;
+}
+
+/** The color of a window: its own, or, drawn before colors existed, steel blue. */
+export function windowColor(wall: Wall): number {
+  return wall.color ? colorNumber(wall.color) : WINDOW_COLOR;
+}
 
 /** The purple of a secret door: its dashed line while hidden, and its mark once revealed. */
 export const SECRET_COLOR = 0xd36bff;

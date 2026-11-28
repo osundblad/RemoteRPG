@@ -137,6 +137,24 @@ describe('PencilSheet', () => {
     expect(fast.total).toBeLessThan(slow.total * 0.9);
   });
 
+  it('presses a short stroke (a dash) firmly too, settling within a quarter of its length', () => {
+    const sheet = new PencilSheet(40, 20);
+    // A dash 12 pixels long, 5 wide: with a ramp of 30 it would never be pressed hard.
+    sheet.stroke([10, 10, 22, 10], { width: 5, seed: 3 });
+    expect(Math.max(...sheet.graphite)).toBeGreaterThan(0.5);
+  });
+
+  it('rubs out the graphite inside a polygon, and only there', () => {
+    const { sheet, at } = drawn(firm);
+    sheet.erase([50, 0, 100, 0, 100, 20, 50, 20]);
+    for (let y = 8; y <= 11; y++) {
+      for (let x = 50; x < 100; x++) {
+        expect(at(x, y)).toBe(0);
+      }
+      expect(at(45, y) + at(120, y)).toBeGreaterThan(0);
+    }
+  });
+
   it('draws the same stroke for the same seed', () => {
     expect(drawn({ seed: 5 }).sheet.graphite).toEqual(drawn({ seed: 5 }).sheet.graphite);
     expect(drawn({ seed: 5 }).sheet.graphite).not.toEqual(drawn({ seed: 6 }).sheet.graphite);

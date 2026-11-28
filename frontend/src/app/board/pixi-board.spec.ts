@@ -891,6 +891,7 @@ describe('PixiBoard', () => {
         map: { grid: Graphics };
         preview: Graphics;
         tokens: TokenLayer;
+        walls: { layer: Graphics };
       };
       /** What was shown, and what lay just over the grid, when the picture was taken. */
       const seen: { frame: unknown; resolution: unknown; scene: Record<string, unknown> }[] = [];
@@ -909,6 +910,15 @@ describe('PixiBoard', () => {
                 pencilGrid:
                   over instanceof Sprite ? [over.texture.width, over.texture.height] : null,
                 previewShown: layers.preview.visible,
+                wallsShown: layers.walls.layer.visible,
+                // The pencil walls, a sheet per color, just under the walls as drawn.
+                pencilWalls: (() => {
+                  const walls = layers.walls.layer;
+                  const under = walls.parent!.children[walls.parent!.getChildIndex(walls) - 1];
+                  return under instanceof Sprite || under === layers.tokens.names
+                    ? 0
+                    : under.children.length;
+                })(),
                 selectionShown: layers.tokens.views.get('orc')?.selection.visible ?? null,
                 tokenShown: layers.tokens.views.get('orc')?.container.visible ?? null,
               },
@@ -922,7 +932,17 @@ describe('PixiBoard', () => {
 
     it('is the part in sight between the panels, at the screen resolution, without the board work', async () => {
       const { board, canvas, seen, layers } = await picturing();
-      board.render(renderState({ tokens: [orc], showGrid: true }));
+      board.render(
+        renderState({
+          tokens: [orc],
+          showGrid: true,
+          // Across the whole board, so in the part in sight too.
+          walls: [
+            wall({ id: 'w1', x2: 1400, y1: 140, y2: 140, color: '#333333' }),
+            wall({ id: 'w2', x2: 1400, y1: 210, y2: 210 }),
+          ],
+        }),
+      );
       board.setSelected('orc');
       board.setCovered({ left: 300, right: 0 });
       layers.preview.visible = true;
@@ -938,11 +958,14 @@ describe('PixiBoard', () => {
         gridShown: false,
         pencilGrid: [1000, 1200],
         previewShown: false,
+        wallsShown: false,
+        pencilWalls: 2,
         selectionShown: false,
         tokenShown: true,
       });
-      // All back as it was, the pencil grid gone.
+      // All back as it was, the pencil grid and walls gone.
       expect(grid.visible).toBe(true);
+      expect(layers.walls.layer.visible).toBe(true);
       expect(grid.parent!.children.length).toBe(children);
       expect(layers.preview.visible).toBe(true);
       expect(layers.tokens.views.get('orc')!.selection.visible).toBe(true);
@@ -955,7 +978,7 @@ describe('PixiBoard', () => {
 
       board.sketch();
 
-      expect(seen[0].scene).toMatchObject({ gridShown: false, pencilGrid: null });
+      expect(seen[0].scene).toMatchObject({ gridShown: false, pencilGrid: null, pencilWalls: 0 });
       expect(layers.map.grid.parent!.children.length).toBe(children);
       expect(layers.map.grid.visible).toBe(false);
     });

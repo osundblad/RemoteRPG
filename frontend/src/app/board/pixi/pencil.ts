@@ -1,6 +1,20 @@
-import { BufferImageSource, Texture } from 'pixi.js';
+import { BufferImageSource, Sprite, Texture } from 'pixi.js';
 import type { Op } from 'roughjs/bin/core';
 import { perlin, random } from '../../objects/noise';
+
+/** A rectangle in map pixels. */
+export interface MapRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** A pencil line on the map: its points (x0, y0, x1, y1, ...) and its width at full pressure, in map pixels. */
+export interface PencilLine {
+  points: readonly number[];
+  width: number;
+}
 
 /** How far apart the points of a curve are put, at most, in map pixels, before the pencil follows them. */
 const CURVE_STEP = 4;
@@ -165,9 +179,6 @@ export class PencilSheet {
    * as the pressure makes them; where the hand is fast and light, runs of them skip.
    */
   stroke(line: readonly number[], stroke: PencilStroke): void {
-    const ramp = handRamp(stroke.width);
-    const pressure = stroke.pressure ?? handPressure(stroke.seed, ramp);
-    const speed = stroke.speed ?? handSpeed(ramp);
     const lengths: number[] = [];
     let total = 0;
     for (let k = 2; k < line.length; k += 2) {
@@ -178,6 +189,10 @@ export class PencilSheet {
     if (total === 0) {
       return;
     }
+    // A short stroke (a dash, a slat) settles quicker: within a quarter of its length, so it too gets pressed firmly.
+    const ramp = Math.min(handRamp(stroke.width), total / 4);
+    const pressure = stroke.pressure ?? handPressure(stroke.seed, ramp);
+    const speed = stroke.speed ?? handSpeed(ramp);
     const skip = skipNoise(stroke.seed, total);
     // Each pixel the middle of the stroke crosses gets about this many dabs: each adds as much as makes them, together,
     // the stroke's darkness.
@@ -239,6 +254,35 @@ export class PencilSheet {
     }
   }
 
+  /**
+   * Rubs out the graphite inside the convex polygon through {@code corners} (x0, y0, ...), in pixels of the sheet: as
+   * a careful hand rubs the grid out where a door is drawn.
+   */
+  erase(corners: readonly number[]): void {
+    const n = corners.length / 2;
+    const xs = corners.filter((_, k) => k % 2 === 0);
+    const ys = corners.filter((_, k) => k % 2 === 1);
+    const left = Math.max(0, Math.floor(Math.min(...xs)));
+    const right = Math.min(this.width - 1, Math.ceil(Math.max(...xs)));
+    const top = Math.max(0, Math.floor(Math.min(...ys)));
+    const bottom = Math.min(this.height - 1, Math.ceil(Math.max(...ys)));
+    /** Which side of the edge from corner k to the next the point is on. */
+    const side = (k: number, x: number, y: number) => {
+      const [ax, ay] = [corners[2 * k], corners[2 * k + 1]];
+      const [bx, by] = [corners[(2 * k + 2) % (2 * n)], corners[(2 * k + 3) % (2 * n)]];
+      return Math.sign((bx - ax) * (y - ay) - (by - ay) * (x - ax));
+    };
+    for (let y = top; y <= bottom; y++) {
+      for (let x = left; x <= right; x++) {
+        const sides = new Set(Array.from({ length: n }, (_, k) => side(k, x + 0.5, y + 0.5)));
+        sides.delete(0);
+        if (sides.size <= 1) {
+          this.graphite[y * this.width + x] = 0;
+        }
+      }
+    }
+  }
+
   /** The graphite in {@code color} (0xrrggbb) as premultiplied RGBA bytes, row by row: clear where there is none. */
   pixels(color: number): Uint8Array {
     const [r, g, b] = [(color >> 16) & 0xff, (color >> 8) & 0xff, color & 0xff];
@@ -264,4 +308,44 @@ export class PencilSheet {
       }),
     });
   }
+}
+
+/**
+ * The pencil lines drawn in {@code color} on a sheet over {@code area}, as a sprite placed there on the map: {@code
+ * pixels} pixels of the sheet to a map pixel (the zoom times the screen's resolution), so the picture taken of it is as
+ * sharp as the board. Each line is seeded by where it starts, so it presses alike in every picture. The graphite is
+ * rubbed out again inside the convex polygons {@code rubbedOut} (x0, y0, ... in map pixels). Whoever asked for it
+ * destroys it, with its texture.
+ */
+export function pencilSprite(
+  lines: readonly PencilLine[],
+  area: MapRect,
+  pixels: number,
+  color: number,
+  rubbedOut: readonly (readonly number[])[] = [],
+): Sprite {
+  // The area comes from the screen through the view's transform: a width of 500.0000001 is 500.
+  const size = (length: number) => Math.max(1, Math.ceil(length * pixels - 1e-6));
+  const sheet = new PencilSheet(size(area.width), size(area.height));
+  for (const line of lines) {
+    const onSheet = line.points.map((v, k) => (v - (k % 2 === 0 ? area.x : area.y)) * pixels);
+    sheet.stroke(onSheet, { width: line.width * pixels, seed: lineSeed(line.points) });
+  }
+  for (const corners of rubbedOut) {
+    sheet.erase(corners.map((v, k) => (v - (k % 2 === 0 ? area.x : area.y)) * pixels));
+  }
+  const sprite = new Sprite(sheet.texture(color));
+  sprite.position.set(area.x, area.y);
+  sprite.scale.set(1 / pixels);
+  return sprite;
+}
+
+/** A seed for a line from where it starts and goes first: the same line, the same seed; the next one another. */
+function lineSeed(points: readonly number[]): number {
+  let hash = 0x811c9dc5;
+  for (const n of points.slice(0, 4)) {
+    hash = Math.imul(hash ^ Math.round(n * 8), 0x01000193);
+    hash ^= hash >>> 15;
+  }
+  return hash >>> 0;
 }

@@ -413,10 +413,17 @@ export class PixiBoard {
     const grid = this.map.grid;
     const gridShown = grid.visible;
     const resolution = this.app.renderer.resolution;
-    const sketch = gridShown
-      ? this.map.sketchGrid(this.view.viewRect(), this.view.scale * resolution)
-      : null;
+    // The same part of the map, in map pixels, and how many of the picture's pixels go to one.
+    const mapArea = this.view.viewRect();
+    const pixels = this.view.scale * resolution;
+    const walls = this.walls.layer;
+    const wallsShown = walls.visible;
+    // The grid is rubbed out under the doors and windows, which the board fills over it.
+    const openings = wallsShown ? this.walls.openings() : [];
+    const sketch = gridShown ? this.map.sketchGrid(mapArea, pixels, openings) : null;
     grid.visible = false;
+    const wallSketch = wallsShown ? this.walls.sketch(mapArea, pixels) : null;
+    walls.visible = false;
     try {
       return this.app.renderer.extract.canvas({
         target: this.app.stage,
@@ -427,7 +434,9 @@ export class PixiBoard {
     } finally {
       showUi();
       grid.visible = gridShown;
+      walls.visible = wallsShown;
       sketch?.destroy({ texture: true, textureSource: true });
+      wallSketch?.destroy({ children: true, texture: true, textureSource: true });
       this.requestRender();
     }
   }

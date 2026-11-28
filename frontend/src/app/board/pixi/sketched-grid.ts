@@ -2,14 +2,9 @@ import rough from 'roughjs';
 import type { Op } from 'roughjs/bin/core';
 import { between, random } from '../../objects/noise';
 import { GRID_SIZE } from './board-context';
+import type { MapRect } from './pencil';
 
-/** A rectangle in map pixels. */
-export interface MapRect {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
+export type { MapRect };
 
 /**
  * How Rough.js sketches a stroke (see https://shihn.ca/posts/2020/roughjs-algorithms/): its ends stray up to

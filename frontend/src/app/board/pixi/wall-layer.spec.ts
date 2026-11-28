@@ -1,3 +1,4 @@
+import { Container, Sprite } from 'pixi.js';
 import { describe, expect, it } from 'vitest';
 import { fakeBoard, renderState, wall } from '../../../testing/pixi-board';
 import { WallLayer } from './wall-layer';
@@ -11,6 +12,48 @@ function layer(isGm = true) {
 const plain = wall({ id: 'w1' });
 
 describe('WallLayer', () => {
+  it('tells where its doors and windows are drawn, none before it has walls', () => {
+    const { walls } = layer();
+    expect(walls.openings()).toEqual([]);
+    walls.sync(
+      renderState({
+        walls: [plain, wall({ id: 'd1', y1: 70, y2: 70, kind: 'DOOR' })],
+        doorThickness: 12,
+      }),
+    );
+    expect(walls.openings()).toEqual([[6, 76, 134, 76, 134, 64, 6, 64]]);
+  });
+
+  it('sketches the walls in pencil for a picture, a sheet per color, just under the walls as drawn', () => {
+    const { walls } = layer();
+    const world = new Container();
+    const under = new Container();
+    world.addChild(under, walls.layer);
+    expect(walls.sketch({ x: 0, y: 0, width: 400, height: 300 }, 2)).toBeNull();
+    walls.sync(renderState({ walls: [] }));
+    expect(walls.sketch({ x: 0, y: 0, width: 400, height: 300 }, 2)).toBeNull();
+
+    walls.sync(
+      renderState({
+        walls: [
+          wall({ id: 'w1', color: '#333333' }),
+          wall({ id: 'w2', y1: 70, y2: 70, color: '#aa0000' }),
+          wall({ id: 'w3', x1: 10_000, x2: 10_140, color: '#00aa00' }),
+        ],
+      }),
+    );
+    const sketch = walls.sketch({ x: 0, y: 0, width: 400, height: 300 }, 2)!;
+
+    expect(world.children).toEqual([under, sketch, walls.layer]);
+    // Two colors near the area; the far wall's is left out.
+    expect(sketch.children).toHaveLength(2);
+    for (const sheet of sketch.children as Sprite[]) {
+      expect([sheet.texture.width, sheet.texture.height]).toEqual([800, 600]);
+      expect(sheet.scale.x).toBe(0.5);
+    }
+    sketch.destroy({ children: true, texture: true, textureSource: true });
+  });
+
   it('draws the walls only when they, the door thickness or who looks changed', () => {
     const { walls, viewer } = layer();
     const state = renderState({ walls: [plain] });

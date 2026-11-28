@@ -74,6 +74,36 @@ describe('MapLayer', () => {
     sketch.destroy({ texture: true, textureSource: true });
   });
 
+  it('rubs the pencil grid out where a door or window is', () => {
+    const { map } = layer();
+    new Container().addChild(map.grid);
+    map.sync(renderState({}));
+    const area = { x: 0, y: 0, width: 350, height: 210 };
+    // A door across the grid line x = 140, from y 20 to 120, 12 thick.
+    const door = [134, 20, 146, 20, 146, 120, 134, 120];
+
+    const sketch = map.sketchGrid(area, 1, [door]);
+
+    const bytes = (sketch.texture.source as unknown as { resource: Uint8Array }).resource;
+    const alpha = (x: number, y: number) => bytes[(y * 350 + x) * 4 + 3];
+    let inside = 0;
+    for (let y = 25; y < 115; y++) {
+      for (let x = 135; x < 146; x++) {
+        inside += alpha(x, y);
+      }
+    }
+    expect(inside).toBe(0);
+    // The same line below the door is still drawn.
+    let below = 0;
+    for (let y = 130; y < 200; y++) {
+      for (let x = 136; x < 145; x++) {
+        below += alpha(x, y);
+      }
+    }
+    expect(below).toBeGreaterThan(0);
+    sketch.destroy({ texture: true, textureSource: true });
+  });
+
   it('fades the grid out as the squares get small on the screen', () => {
     const { map, board } = layer();
     map.sync(renderState({ gridOpacity: 1 }));
