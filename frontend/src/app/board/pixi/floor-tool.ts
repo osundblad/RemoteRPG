@@ -18,7 +18,8 @@ const DOUBLE_CLICK_MS = 400;
 const SAME_SPOT_PX = 6;
 
 /**
- * Draws new floors: corner by corner ('floor'), as a rectangle dragged ('floor-rect') or the room clicked ('floor-fill').
+ * Draws new floors: corner by corner ('floor'), as a rectangle from a click on one corner to one on the other
+ * ('floor-rect') or the room clicked ('floor-fill').
  * An outline closes by itself where it meets itself (see {@link withCorner}). The floor is reported, not drawn here.
  */
 export class FloorTool {
@@ -63,19 +64,20 @@ export class FloorTool {
     }
   }
 
-  /** A press with the rectangle tool. */
-  startRectangle(e: FederatedPointerEvent): void {
-    this.rectFrom = this.point(e);
-    this.pointer = this.rectFrom;
-    this.draw();
-  }
-
-  /** The rectangle tool is let go. */
-  endRectangle(): void {
+  /**
+   * A click with the rectangle tool: its first corner, or the opposite one, which lays the floor. A second click that
+   * makes no rectangle (in line with the first corner) is let be, and the first corner kept.
+   */
+  clickRectangle(e: FederatedPointerEvent): void {
+    const p = this.point(e);
     const from = this.rectFrom;
-    const to = this.pointer;
-    this.cancel();
-    const polygon = from && to && rectangle(from, to);
+    if (!from) {
+      this.rectFrom = p;
+      this.pointer = p;
+      this.draw();
+      return;
+    }
+    const polygon = rectangle(from, p);
     if (polygon) {
       this.commit(polygon);
     }

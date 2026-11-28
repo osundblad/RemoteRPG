@@ -711,7 +711,7 @@ A floor is a closed shape filled with a texture: the planks of a room, a patch o
 picture, under the grid and everything else, and never blocks the view. Open **Floors** in the left menu (shortcut `O`),
 pick a texture and a tool:
 
-- **Rectangular floor:** drag from one corner to the other.
+- **Rectangular floor:** click one corner, then the opposite one (Escape cancels after the first).
 - **Floor:** click its corners. It closes by itself as soon as its outline meets itself, at a corner or anywhere along a
   line; lines drawn before that point go. A double-click, Enter or the end-line key (Space by default) closes it back to
   where it began, Backspace takes back a corner, and Escape drops it.

@@ -787,16 +787,21 @@ describe('PixiBoard', () => {
       expect(board.deleteFloorCorner()).toBe(false);
     });
 
-    it('are drawn as a rectangle, during which the board is busy', async () => {
-      const { board, callbacks, press, move, release } = await withTool('floor-rect');
-      press(210, 210);
-      expect(board.isBusy()).toBe(true);
+    it('are drawn as a rectangle by two clicks, with no press held in between', async () => {
+      const { board, callbacks, click, move } = await withTool('floor-rect');
+      click(210, 210);
+      expect(board.isBusy()).toBe(false);
       move(350, 280);
-      release();
+      expect(callbacks.addFloor).not.toHaveBeenCalled();
+      click(350, 280);
       expect(callbacks.addFloor).toHaveBeenCalledExactlyOnceWith([
         210, 210, 350, 210, 350, 280, 210, 280,
       ]);
-      expect(board.isBusy()).toBe(false);
+      // Escape drops a rectangle under way.
+      click(210, 210);
+      expect(board.endWallChain()).toBe(true);
+      click(350, 280);
+      expect(callbacks.addFloor).toHaveBeenCalledTimes(1);
     });
 
     it('fill a room, or say why not', async () => {
@@ -837,16 +842,14 @@ describe('PixiBoard', () => {
     });
 
     it('under way are dropped when another tool is taken or another map shown', async () => {
-      const { board, callbacks, press, move, release } = await withTool('floor-rect');
-      press(210, 210);
+      const { board, callbacks, click, move } = await withTool('floor-rect');
+      click(210, 210);
       move(350, 280);
       board.setTool('select');
-      release();
       board.setTool('floor-rect');
-      press(210, 210);
-      move(350, 280);
+      click(350, 280); // the first corner again, of a new rectangle
       board.render(renderState({ mapId: 'm2' }));
-      release();
+      click(490, 420);
       expect(callbacks.addFloor).not.toHaveBeenCalled();
     });
 
