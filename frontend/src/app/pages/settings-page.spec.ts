@@ -220,11 +220,11 @@ describe('SettingsPage', () => {
   it('shows the GM the walls shortcut but not the player-only one', () => {
     expect(rows(create(true).root)).toEqual([
       'Move',
-      'Draw',
+      'Draw tools (the one used last)',
       'Fit to view',
       'Centre on the selected PC/NPC or object',
-      'Walls',
-      'Floors',
+      'Wall tools (the one used last)',
+      'Floor tools (the one used last)',
       'End line, wall or floor / hold to erase',
       'Turn object left 15° (selected walls too; Shift: a quarter turn)',
       'Turn object right 15° (selected walls too; Shift: a quarter turn)',
@@ -241,7 +241,7 @@ describe('SettingsPage', () => {
   it('shows a player the GM-view shortcut but not the walls one', () => {
     expect(rows(create(false).root)).toEqual([
       'Move',
-      'Draw',
+      'Draw tools (the one used last)',
       'Fit to view',
       'Centre on the selected PC/NPC or object',
       'Show GM view',

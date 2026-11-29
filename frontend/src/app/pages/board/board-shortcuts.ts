@@ -1,6 +1,6 @@
 import { inject, Signal, WritableSignal } from '@angular/core';
 import { BoardCanvas } from '../../board/board-canvas';
-import { BoardToolbar } from '../../board/board-toolbar';
+import { BoardToolbar, ToolTabSection } from '../../board/board-toolbar';
 import { heldEraserFor } from '../../board/tool-buttons';
 import { nextRotationStep } from '../../board/geometry';
 import { arrowStep } from '../../board/grid-step';
@@ -54,7 +54,7 @@ export interface ShortcutTarget {
     | 'pointerOnBoard'
     | 'viewCenter'
   >;
-  readonly toolbar: () => Pick<BoardToolbar, 'arrowKey' | 'showFloors'> | undefined;
+  readonly toolbar: () => Pick<BoardToolbar, 'arrowKey' | 'showFloors' | 'showSection'> | undefined;
   /** The tool in hand; the shortcuts pick tools, and the end-line key holds an eraser. */
   readonly tool: WritableSignal<Tool>;
   /** Whether the viewer may draw. */
@@ -311,6 +311,16 @@ export class BoardShortcuts {
     return true;
   }
 
+  /** Shows a section of tools with the one used last there; {@code tool} without the toolbar. */
+  private showSection(section: ToolTabSection, tool: Tool): void {
+    const toolbar = this.board.toolbar();
+    if (toolbar) {
+      toolbar.showSection(section);
+    } else {
+      this.board.tool.set(tool);
+    }
+  }
+
   /**
    * Copies what is selected, to paste (the GM's): the walls with the wall select tool, the objects with the select
    * tool. Whether there was any.
@@ -383,15 +393,16 @@ export class BoardShortcuts {
       case 'fit':
         this.board.canvas().resetView();
         return true;
+      // The section, with the tool used last there.
       case 'draw':
         if (this.board.canDraw()) {
-          tool.set('pen');
+          this.showSection('Draw', 'pen');
           return true;
         }
         return false;
       case 'walls':
         if (this.store.seesAsGm()) {
-          tool.set('wall');
+          this.showSection('Walls', 'wall');
           return true;
         }
         return false;

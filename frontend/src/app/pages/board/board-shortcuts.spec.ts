@@ -70,7 +70,7 @@ describe('BoardShortcuts', () => {
       select: vi.fn(),
       remove: vi.fn(),
     };
-    const toolbar = { arrowKey: vi.fn(() => false), showFloors: vi.fn() };
+    const toolbar = { arrowKey: vi.fn(() => false), showFloors: vi.fn(), showSection: vi.fn() };
     const actions = { centerToken: vi.fn(), centerObject: vi.fn() };
     TestBed.configureTestingModule({
       providers: [
@@ -454,16 +454,18 @@ describe('BoardShortcuts', () => {
     expect(escape.defaultPrevented).toBe(true);
   });
 
-  it('picks tools with their keys, as far as the viewer may use them', () => {
+  it('shows the draw and wall tools with their keys, as far as the viewer may use them', () => {
     const player = setup({ seesAsGm: false, canDraw: false });
     player.shortcuts.onKeydown(key('keydown', { key: 'd' }));
     player.shortcuts.onKeydown(key('keydown', { key: 'w' }));
     expect(player.tool()).toBe('select');
+    expect(player.toolbar.showSection).not.toHaveBeenCalled();
 
     TestBed.resetTestingModule();
     const gm = setup();
     gm.shortcuts.onKeydown(key('keydown', { key: 'w' }));
-    expect(gm.tool()).toBe('wall');
+    gm.shortcuts.onKeydown(key('keydown', { key: 'd' }));
+    expect(gm.toolbar.showSection.mock.calls).toEqual([['Walls'], ['Draw']]);
     gm.shortcuts.onKeydown(key('keydown', { key: 'm' }));
     expect(gm.tool()).toBe('select');
   });
