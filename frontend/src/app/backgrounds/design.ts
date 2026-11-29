@@ -102,12 +102,13 @@ export interface AreaFeature extends FeatureBase {
 }
 
 /** What a boundary is. */
-export type BoundaryStyle = 'fence' | 'stone-wall' | 'hedge';
+export type BoundaryStyle = 'fence' | 'stone-wall' | 'palisade' | 'hedge';
 
 /** What a new boundary of each kind is like: a fence slim, a wall broader, a hedge broad and tall. */
 export const BOUNDARY_DEFAULTS: Record<BoundaryStyle, { width: number; height: number }> = {
   fence: { width: 0.2, height: 0.6 },
   'stone-wall': { width: 0.5, height: 0.4 },
+  palisade: { width: 0.35, height: 1.2 },
   hedge: { width: 0.9, height: 0.9 },
 };
 
@@ -305,7 +306,10 @@ export function usableFeature(raw: unknown, index: number): Feature | null {
       return {
         ...base,
         kind,
-        style: raw['style'] === 'fence' || raw['style'] === 'hedge' ? raw['style'] : 'stone-wall',
+        style:
+          raw['style'] === 'fence' || raw['style'] === 'palisade' || raw['style'] === 'hedge'
+            ? raw['style']
+            : 'stone-wall',
         width: width(0.4),
         height: numberIn(raw['height'], 0, 3, 0.5),
       };

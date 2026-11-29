@@ -1536,7 +1536,8 @@ several workers at once, where the browser has them), and remembers what was mad
   picture follows once it rests. **Undo** and **Redo** (Ctrl+Z, Ctrl+Shift+Z; Cmd on a Mac) take back any change, in
   the editor or in the settings.
 - **Drawing features**, with the tools over the editor:
-  - **Road**, **River** and **Fence or wall** (a dry stone wall, a wooden fence or a hedge, chosen beside the tool):
+  - **Road**, **River** and **Fence or wall** (a dry stone wall, a wooden fence, a palisade or a hedge, chosen beside
+    the tool):
     click along it; a double-click, Enter or a right click ends it.
   - **Lake** and **Area** (of another ground: a field, a clearing, a paved square): click round it and click the first
     point (or double-click, or press Enter) to close it, or drag an oval to start from.
@@ -1558,9 +1559,11 @@ several workers at once, where the browser has them), and remembers what was mad
     shore with it.
   - a **lake**: its shallows, bank and how ragged its shore is.
   - an **area**: its ground, and a ragged or soft edge of a width.
-  - a **boundary**: a dry stone wall, a wooden fence (posts a square apart and a rail) or a hedge, its width, and its
+  - a **boundary**: a dry stone wall, a wooden fence (posts a square apart and a rail), a palisade (logs standing side
+    by side, seen as their sawn ends with bark round them) or a hedge, its width, and its
     height, which says how long its shadow is (to the bottom right, the light coming from the top left, as on the
-    rest of the map): a wall's, a hedge's and a fence post's from their foot, a fence rail's only that far off.
+    rest of the map): a wall's, a palisade's, a hedge's and a fence post's from their foot, a fence rail's only that
+    far off.
     **Shadows of fences, walls and hedges** (under Features) turns them off for the whole picture.
   - For roads, rivers and boundaries, **Width at point** sets the width at the marked point (eased to its
     neighbours'), so a river can widen; **Same width all along** takes those away again.

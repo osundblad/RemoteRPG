@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { boundaryPixel, shadowCover } from './boundary-look';
+import { BoundaryStyle } from './design';
 import { Rgb, SQUARE } from './materials';
 
 const out: Rgb = [0, 0, 0];
-const at = (style: 'fence' | 'stone-wall' | 'hedge', u: number, v: number, hw = 7) =>
+const at = (style: BoundaryStyle, u: number, v: number, hw = 7) =>
   boundaryPixel(style, u, v, hw, u, v, 3, out);
 
 describe('boundaryPixel', () => {
@@ -32,27 +33,38 @@ describe('boundaryPixel', () => {
     }
   });
 
+  it('draws a palisade as the ends of logs side by side, bark round their end grain', () => {
+    // A log at every diameter or so along it: covered at their middles, all along.
+    const middles = Array.from({ length: 12 }, (_, k) => at('palisade', k * 19, 0, 10));
+    expect(middles.every((c) => c === 1)).toBe(true);
+    // Nothing well beyond its half width.
+    expect(at('palisade', 40, 13, 10)).toBe(0);
+    expect(at('palisade', 40, -13, 10)).toBe(0);
+    // The bark at a log's rim darker than its end grain.
+    const grain: Rgb = [0, 0, 0];
+    const bark: Rgb = [0, 0, 0];
+    boundaryPixel('palisade', 0, 0, 10, 0, 0, 3, grain);
+    boundaryPixel('palisade', 0, 8, 10, 0, 0, 3, bark);
+    expect(bark[0] + bark[1] + bark[2]).toBeLessThan(grain[0] + grain[1] + grain[2]);
+  });
+
   it("casts the shadow of what stands on the ground, or of what is raised: a fence's rail", () => {
-    const shadow = (
-      style: 'fence' | 'stone-wall' | 'hedge',
-      u: number,
-      v: number,
-      raised: boolean,
-    ) => shadowCover(style, u, v, 7, u, v, 3, raised);
+    const shadow = (style: BoundaryStyle, u: number, v: number, raised: boolean) =>
+      shadowCover(style, u, v, 7, u, v, 3, raised);
     // A fence: its posts stand, its rail is raised.
     expect(shadow('fence', 0, 5, false)).toBe(1);
     expect(shadow('fence', SQUARE / 2, 0, false)).toBe(0);
     expect(shadow('fence', SQUARE / 2, 0, true)).toBe(1);
     expect(shadow('fence', 0, 5, true)).toBe(0);
-    // Walls and hedges stand whole on the ground.
-    for (const style of ['stone-wall', 'hedge'] as const) {
+    // Walls, palisades and hedges stand whole on the ground.
+    for (const style of ['stone-wall', 'palisade', 'hedge'] as const) {
       expect(shadow(style, 10, 0, false)).toBe(at(style, 10, 0));
       expect(shadow(style, 10, 0, true)).toBe(0);
     }
   });
 
   it('gives colors a picture can hold', () => {
-    for (const style of ['fence', 'stone-wall', 'hedge'] as const) {
+    for (const style of ['fence', 'stone-wall', 'palisade', 'hedge'] as const) {
       for (let u = 0; u < 140; u += 7) {
         for (let v = -8; v <= 8; v += 2) {
           if (boundaryPixel(style, u, v, 10, u, v, 9, out) > 0) {

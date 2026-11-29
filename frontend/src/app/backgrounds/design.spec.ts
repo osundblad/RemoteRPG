@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   alwaysClosed,
+  BOUNDARY_DEFAULTS,
   designOf,
   fewestPoints,
   MAX_FEATURES,
@@ -154,6 +155,16 @@ describe('a background design as kept', () => {
     })!.features;
     expect(none).toMatchObject({ bank: null });
     expect(unset).toMatchObject({ bank: 'mud' });
+  });
+
+  it('knows a palisade, and what a new one is like', () => {
+    const [kept] = usableDesign({
+      version: 1,
+      base,
+      features: [{ kind: 'boundary', style: 'palisade', curve: line(0, 0, 4, 0) }],
+    })!.features;
+    expect(kept).toMatchObject({ kind: 'boundary', style: 'palisade' });
+    expect(BOUNDARY_DEFAULTS.palisade).toEqual({ width: 0.35, height: 1.2 });
   });
 
   it('keeps no more features than it may', () => {

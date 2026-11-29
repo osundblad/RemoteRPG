@@ -27,6 +27,8 @@ export function boundaryPixel(
       return fence(u, v, hw, seed, out);
     case 'stone-wall':
       return stoneWall(u, v, hw, seed, out);
+    case 'palisade':
+      return palisade(u, v, hw, seed, out);
     case 'hedge':
       return hedge(u, v, hw, x, y, seed, out);
   }
@@ -120,6 +122,47 @@ function stoneWall(u: number, v: number, hw: number, seed: number, out: Rgb): nu
   out[0] = (grey + warm * 14) * dome * gap + 40 * (1 - gap);
   out[1] = (grey + warm * 6) * dome * gap + 37 * (1 - gap);
   out[2] = (grey - warm * 8) * dome * gap + 35 * (1 - gap);
+  return cover;
+}
+
+/**
+ * A palisade: logs standing side by side, seen from above as their sawn ends: pale end grain with growth rings and a
+ * dark rim of bark, darker towards it; each log a little thicker or thinner and a little off the line.
+ */
+function palisade(u: number, v: number, hw: number, seed: number, out: Rgb): number {
+  // Logs a diameter apart, a little closer, so they touch; the one nearest and its neighbours may cover the pixel.
+  const spacing = Math.max(4, hw * 1.9);
+  const nearest = Math.round(u / spacing);
+  let cover = 0;
+  for (let k = nearest - 1; k <= nearest + 1; k++) {
+    const size = unitHash(k, 0, seed + 7);
+    const radius = hw * (0.86 + 0.14 * size);
+    const centreU = k * spacing + (unitHash(k, 1, seed + 7) - 0.5) * hw * 0.15;
+    const centreV = (unitHash(k, 2, seed + 7) - 0.5) * hw * 0.2;
+    const du = u - centreU;
+    const dv = v - centreV;
+    const d = Math.sqrt(du * du + dv * dv);
+    const log = 1 - smoothstep(radius - 1, radius + 0.5, d);
+    if (log <= cover) {
+      continue;
+    }
+    cover = log;
+    const r = d / radius;
+    if (r > 0.82) {
+      // Bark round the edge.
+      const bark = 0.85 + 0.3 * unitHash(Math.floor(Math.atan2(dv, du) * 6), k, seed + 9);
+      out[0] = 66 * bark;
+      out[1] = 48 * bark;
+      out[2] = 32 * bark;
+    } else {
+      // End grain: rings round the heart, darker towards the bark.
+      const rings = 7 * Math.sin(d * 1.3 + size * 9);
+      const shade = 1 - 0.18 * r;
+      out[0] = (170 + rings) * shade;
+      out[1] = (134 + rings * 0.8) * shade;
+      out[2] = (90 + rings * 0.6) * shade;
+    }
+  }
   return cover;
 }
 

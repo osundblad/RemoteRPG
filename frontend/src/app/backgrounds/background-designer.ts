@@ -110,6 +110,7 @@ const TOOLS: readonly { id: Tool; icon: IconName; label: string; hint: string }[
 export const BOUNDARY_STYLES: readonly { id: BoundaryStyle; label: string }[] = [
   { id: 'stone-wall', label: 'Dry stone wall' },
   { id: 'fence', label: 'Wooden fence' },
+  { id: 'palisade', label: 'Palisade' },
   { id: 'hedge', label: 'Hedge' },
 ];
 
