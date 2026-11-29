@@ -25,6 +25,7 @@ describe('BoardUndo', () => {
       removeWall: vi.fn(),
       styleWalls: vi.fn(),
       moveWalls: vi.fn(),
+      placeWalls: vi.fn(),
       removeFloor: vi.fn(),
       updateFloor: vi.fn(),
       lastError: signal<string | null>(null),
@@ -52,6 +53,20 @@ describe('BoardUndo', () => {
     expect(undo.undoLast()).toBe(true);
     expect(store.restoreDeleted).toHaveBeenLastCalledWith('u2');
     expect(undo.undoNotice()).toBeNull();
+  });
+
+  it('puts turned walls back exactly where they were, those still there', () => {
+    const { undo, store, map } = setup();
+    map.set({ ...map(), walls: [{ id: 'a' }] } as unknown as MapState);
+    const a = { id: 'a', x1: 0, y1: 0, x2: 70, y2: 0 };
+    undo.wallsPlaced([a, { id: 'gone', x1: 0, y1: 70, x2: 70, y2: 70 }]);
+
+    expect(undo.undoLast()).toBe(true);
+    expect(store.placeWalls).toHaveBeenCalledExactlyOnceWith([a]);
+    undo.wallsPlaced([{ id: 'gone', x1: 0, y1: 0, x2: 70, y2: 0 }]);
+    expect(undo.undoLast()).toBe(false);
+    undo.wallsPlaced([]);
+    expect(undo.undoLast()).toBe(false);
   });
 
   it('moves walls back, those still there', () => {

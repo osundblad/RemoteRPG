@@ -176,6 +176,39 @@ export function rectangleSegments(
   ];
 }
 
+/**
+ * Walls turned together {@code degrees} clockwise around the middle of their bounding box, the middle put on the
+ * nearest multiple of {@code step} (half a square), so a quarter turn keeps walls on that grid on it; their ends kept to
+ * two decimals, as the server keeps them.
+ */
+export function turnedAround<T extends Segment & { id: string }>(
+  walls: readonly T[],
+  degrees: number,
+  step: number,
+): (Segment & { id: string })[] {
+  if (!walls.length) {
+    return [];
+  }
+  const xs = walls.flatMap((w) => [w.x1, w.x2]);
+  const ys = walls.flatMap((w) => [w.y1, w.y2]);
+  const snap = (v: number) => Math.round(v / step) * step;
+  const cx = snap((Math.min(...xs) + Math.max(...xs)) / 2);
+  const cy = snap((Math.min(...ys) + Math.max(...ys)) / 2);
+  const a = (degrees * Math.PI) / 180;
+  const cos = Math.cos(a);
+  const sin = Math.sin(a);
+  const keep = (v: number) => Math.round(v * 100) / 100 + 0; // + 0: no -0
+  const turn = (x: number, y: number) => [
+    keep(cx + (x - cx) * cos - (y - cy) * sin),
+    keep(cy + (x - cx) * sin + (y - cy) * cos),
+  ];
+  return walls.map((w) => {
+    const [x1, y1] = turn(w.x1, w.y1);
+    const [x2, y2] = turn(w.x2, w.y2);
+    return { id: w.id, x1, y1, x2, y2 };
+  });
+}
+
 /** How far off a wall's line a door's ends may be and it still lies along the wall, in map pixels (as the server). */
 const ALONG_TOLERANCE_PX = 2;
 /** A piece of wall shorter than this, in map pixels, is no wall (as the server). */

@@ -86,6 +86,27 @@ describe('BoardCommands', () => {
       expect(undo.wallsMoved).toHaveBeenCalledExactlyOnceWith(['a', 'b'], 35, -70);
     });
 
+    it('are turned around their middle, remembered for Ctrl+Z to put back exactly; no turn, nothing sent', () => {
+      const { commands, store, undo } = setup();
+      const walls = [
+        wall('a', { x1: 0, y1: 0, x2: 140, y2: 0 }),
+        wall('b', { x1: 140, y1: 0, x2: 140, y2: 70 }),
+      ];
+
+      commands.rotateWalls(walls, 90);
+      commands.rotateWalls(walls, 0);
+      commands.rotateWalls([], 15);
+
+      expect(undo.wallsPlaced).toHaveBeenCalledExactlyOnceWith([
+        { id: 'a', x1: 0, y1: 0, x2: 140, y2: 0 },
+        { id: 'b', x1: 140, y1: 0, x2: 140, y2: 70 },
+      ]);
+      expect(store.placeWalls).toHaveBeenCalledExactlyOnceWith([
+        { id: 'a', x1: 105, y1: -35, x2: 105, y2: 105 },
+        { id: 'b', x1: 105, y1: 105, x2: 35, y2: 105 },
+      ]);
+    });
+
     it('are removed together, all put back by one undo, as the notice offers', () => {
       const { commands, store, undo } = setup();
 

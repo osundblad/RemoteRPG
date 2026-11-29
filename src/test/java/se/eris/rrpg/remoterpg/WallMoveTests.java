@@ -9,6 +9,8 @@ import se.eris.rrpg.remoterpg.dto.AddWallCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.EventType;
 import se.eris.rrpg.remoterpg.dto.MoveWallsCommand;
+import se.eris.rrpg.remoterpg.dto.PlaceWallsCommand;
+import se.eris.rrpg.remoterpg.dto.PlaceWallsCommand.Place;
 import se.eris.rrpg.remoterpg.dto.WallDto;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.BoardSnapshots;
@@ -16,6 +18,7 @@ import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.WallCommands;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 
@@ -24,7 +27,7 @@ import static org.assertj.core.api.Assertions.tuple;
 import static se.eris.rrpg.remoterpg.Refusals.refused;
 import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
-/** Walls already drawn moved together with the wall select tool. */
+/** Walls already drawn moved, turned or put back together with the wall select tool. */
 @ApplicationTest
 class WallMoveTests {
 
@@ -97,5 +100,44 @@ class WallMoveTests {
 
         refused(() -> wallCommands.moveWalls(player, sessionId, mapId,
                 new MoveWallsCommand(List.of(wall), 35, 0)), HttpStatus.FORBIDDEN, "game master");
+    }
+
+    @Test
+    void theGmPutsWallsWhereEachIsSaid_turnedOrBack_roundedAsWallsAre() {
+        UUID wall = wall(70, 70, 210, 70, WallKind.WALL);
+        UUID door = wall(210, 70, 280, 70, WallKind.DOOR);
+
+        List<BoardEvent> events = wallCommands.placeWalls(gm, sessionId, mapId, new PlaceWallsCommand(List.of(
+                new Place(wall, 140, 0, 140, 140.004), new Place(door, 140, 140, 140, 210))));
+
+        assertThat(events).extracting(BoardEvent::type).containsOnly(EventType.WALL_UPDATED).hasSize(2);
+        assertThat(walls()).extracting(WallDto::id, WallDto::x1, WallDto::y1, WallDto::x2, WallDto::y2)
+                .containsExactlyInAnyOrder(tuple(wall, 140.0, 0.0, 140.0, 140.0),
+                        tuple(door, 140.0, 140.0, 140.0, 210.0));
+    }
+
+    @Test
+    void placingIsAllOrNone_andOnlyTheGms() {
+        UUID wall = wall(70, 70, 210, 70, WallKind.WALL);
+        UUID other = wall(70, 140, 210, 140, WallKind.WALL);
+
+        refused(() -> wallCommands.placeWalls(gm, sessionId, mapId, new PlaceWallsCommand(List.of(
+                new Place(wall, 0, 0, 70, 0), new Place(other, 0, 0, 0.5, 0)))), HttpStatus.BAD_REQUEST,
+                "Wall is too short");
+        refused(() -> wallCommands.placeWalls(gm, sessionId, mapId, new PlaceWallsCommand(List.of(
+                new Place(wall, 0, 0, 70, 0), new Place(other, -1_000_000, 0, 0, 0)))), HttpStatus.BAD_REQUEST,
+                "Coordinate out of range");
+        refused(() -> wallCommands.placeWalls(gm, sessionId, mapId, new PlaceWallsCommand(List.of(
+                new Place(UUID.randomUUID(), 0, 0, 70, 0)))), HttpStatus.NOT_FOUND, "Wall not found");
+        refused(() -> wallCommands.placeWalls(gm, sessionId, mapId, new PlaceWallsCommand(null)),
+                HttpStatus.BAD_REQUEST, "Walls are required");
+        refused(() -> wallCommands.placeWalls(gm, sessionId, mapId,
+                new PlaceWallsCommand(Arrays.asList(new Place(wall, 0, 0, 70, 0), null))),
+                HttpStatus.BAD_REQUEST, "Wall is required");
+        assertThat(walls()).extracting(WallDto::x1, WallDto::y1).containsExactlyInAnyOrder(
+                tuple(70.0, 70.0), tuple(70.0, 140.0));
+
+        refused(() -> wallCommands.placeWalls(player, sessionId, mapId, new PlaceWallsCommand(List.of(
+                new Place(wall, 0, 0, 70, 0)))), HttpStatus.FORBIDDEN, "game master");
     }
 }

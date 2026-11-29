@@ -17,12 +17,46 @@ import {
   snapToHalfSquares,
   snapToSquareCentres,
   stretchUnder,
+  turnedAround,
   tokenDrop,
   wallAroundOpenings,
   wallPieceAt,
   wallSpans,
   wallSteps,
 } from './geometry';
+
+describe('turnedAround', () => {
+  const walls = [
+    { id: 'a', x1: 0, y1: 0, x2: 140, y2: 0 },
+    { id: 'b', x1: 140, y1: 0, x2: 140, y2: 70 },
+  ];
+
+  it('turns walls a quarter clockwise around their middle on the half-square grid, keeping them on it', () => {
+    // The box is 0..140 by 0..70: its middle (70, 35) is on the grid.
+    expect(turnedAround(walls, 90, 35)).toEqual([
+      { id: 'a', x1: 105, y1: -35, x2: 105, y2: 105 },
+      { id: 'b', x1: 105, y1: 105, x2: 35, y2: 105 },
+    ]);
+    // Back again, exactly.
+    expect(turnedAround(turnedAround(walls, 90, 35), -90, 35)).toEqual(walls);
+  });
+
+  it("puts the middle on the grid, so walls on it stay on it when the box's middle is off it", () => {
+    // 0..70 by 0..35: the middle (35, 17.5) goes to (35, 35) (or 0), a corner of the grid.
+    const turned = turnedAround([{ id: 'a', x1: 0, y1: 0, x2: 70, y2: 35 }], 90, 35);
+    for (const v of [turned[0].x1, turned[0].y1, turned[0].x2, turned[0].y2]) {
+      expect(v % 35).toBe(0);
+    }
+  });
+
+  it('turns by any angle, keeping the ends to two decimals; nothing for no walls', () => {
+    const [a] = turnedAround([{ id: 'a', x1: 0, y1: 0, x2: 140, y2: 0 }], 15, 35);
+    expect(Math.hypot(a.x2 - a.x1, a.y2 - a.y1)).toBeCloseTo(140, 1);
+    expect([a.x1, a.y1, a.x2, a.y2].every((v) => Number.isInteger(Math.round(v * 100)))).toBe(true);
+    expect(Math.atan2(a.y2 - a.y1, a.x2 - a.x1) * (180 / Math.PI)).toBeCloseTo(15, 1);
+    expect(turnedAround([], 90, 35)).toEqual([]);
+  });
+});
 
 describe('walls around openings', () => {
   const wall = { x1: 0, y1: 0, x2: 280, y2: 0 };

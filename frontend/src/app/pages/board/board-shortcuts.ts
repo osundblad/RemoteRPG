@@ -374,6 +374,15 @@ export class BoardShortcuts {
       case 'rotateLeft':
       case 'rotateRight': {
         const direction = action === 'rotateLeft' ? -1 : 1;
+        // The walls selected with the wall select tool (the GM's): 15° a turn, with Shift a quarter turn.
+        const walls = this.board.wallSelection.selectedWalls();
+        if (walls.length && this.store.seesAsGm()) {
+          if (this.board.canvas().isBusy()) {
+            return false;
+          }
+          this.commands.rotateWalls(walls, direction * (shift ? 90 : 15));
+          return true;
+        }
         const token = this.selection.selectedToken();
         if (token) {
           if (!this.tokens.mayMoveToken(token) || this.board.canvas().isBusy()) {

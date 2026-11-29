@@ -142,7 +142,7 @@ export const WALL_SELECT: ToolButton = {
   label: 'Select walls',
   icon: 'wall-select',
   title:
-    'Select walls: click a wall, door or window to select it, Shift+click to add or take away more, or drag a box to select all it touches (Shift+drag to add them); drag a selected one to move them all (by half squares; hold Alt to move freely); pick a thickness, ends or color above to change them, or press Delete to remove them (Ctrl+Z undoes each)',
+    'Select walls: click a wall, door or window to select it, Shift+click to add or take away more, or drag a box to select all it touches (Shift+drag to add them); drag a selected one to move them all (by half squares; hold Alt to move freely); turn them with your turn keys (Q and E by default, 15°; with Shift a quarter turn); pick a thickness, ends or color above to change them, or press Delete to remove them (Ctrl+Z undoes each)',
   hint: 'click walls or drag a box (Shift adds); drag them to move; pick their look, or press Delete.',
 };
 

@@ -5,6 +5,8 @@ import { BoardStore } from '../../core/board.store';
 import { DrawingCommands } from '../../core/commands/drawing-commands';
 import { NoteCommands } from '../../core/commands/note-commands';
 import { WallCommands, WallStyleChange } from '../../core/commands/wall-commands';
+import { turnedAround } from '../../board/geometry';
+import { WALL_SNAP } from '../../board/pixi/segment-points';
 import { MapState, Wall, WallCap, WallKind, WallSegment, WallThickness } from '../../core/models';
 import { BoardUndo } from './board-undo';
 
@@ -106,6 +108,18 @@ export class BoardCommands {
     }
     this.undo.wallsMoved(ids, dx, dy);
     this.wallCommands.moveWalls(ids, dx, dy);
+  }
+
+  /**
+   * The walls selected with the wall select tool turned together {@code degrees} clockwise, around their middle on the
+   * half-square grid (see {@link turnedAround}); Ctrl+Z puts them back exactly where they were.
+   */
+  rotateWalls(walls: readonly Wall[], degrees: number): void {
+    if (!walls.length || !degrees) {
+      return;
+    }
+    this.undo.wallsPlaced(walls.map(({ id, x1, y1, x2, y2 }) => ({ id, x1, y1, x2, y2 })));
+    this.wallCommands.placeWalls(turnedAround(walls, degrees, WALL_SNAP));
   }
 
   /** The walls selected with the wall select tool taken away, all with one undo, as the notice offers. */
