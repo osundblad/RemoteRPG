@@ -1,4 +1,4 @@
-import { BackgroundSettings, MAX_BACKGROUND_SQUARES } from './settings';
+import { BackgroundSettings, MAX_BACKGROUND_SQUARES, PATCH_SIZES } from './settings';
 import { MATERIALS } from './materials';
 
 /**
@@ -160,6 +160,12 @@ function squaresOf(value: unknown, fallback: number): number {
   return Math.round(numberIn(value, 1, MAX_BACKGROUND_SQUARES, fallback));
 }
 
+/** The patches' size as kept, when it is not their usual one. */
+function patchSizeOf(value: unknown): { patchSize?: number } {
+  const size = numberIn(value, PATCH_SIZES.least, PATCH_SIZES.most, 1);
+  return size === 1 ? {} : { patchSize: size };
+}
+
 /** The ground's settings as kept, each one usable: what is missing or wrong takes the default. */
 export function usableBase(raw: unknown): BackgroundSettings {
   const base = isObject(raw) ? raw : {};
@@ -167,6 +173,8 @@ export function usableBase(raw: unknown): BackgroundSettings {
     material: materialOr(base['material'], MATERIALS[0].id),
     patch: materialOr(base['patch'], null),
     patchAmount: numberIn(base['patchAmount'], 0.05, 0.95, 0.3),
+    // Their usual size unless another is chosen: kept only then, so a design made before reads as it was.
+    ...patchSizeOf(base['patchSize']),
     widthSquares: squaresOf(base['widthSquares'], 30),
     heightSquares: squaresOf(base['heightSquares'], 20),
     seed: Math.floor(numberIn(base['seed'], 0, 2 ** 32 - 1, 1)),

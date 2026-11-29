@@ -152,6 +152,22 @@ describe('BackgroundGeneratorPage', () => {
     expect(settings().patch).toBeNull();
   });
 
+  it('makes the patches smaller or larger, halving or doubling in even steps', () => {
+    const { el, change, settings, control } = render(null);
+    const label = () =>
+      [...el.querySelectorAll('label')].find((l) => l.textContent?.includes('Patch size'))!;
+    expect(control<HTMLInputElement>('Patch size').disabled).toBe(true);
+    expect(label().textContent).toContain('Patch size: 100%');
+    change('Patch material', 'dirt');
+    change('Patch size', '-1', 'input');
+    expect(settings().patchSize).toBe(0.5);
+    expect(label().textContent).toContain('Patch size: 50%');
+    change('Patch size', '2', 'input');
+    expect(settings().patchSize).toBe(4);
+    change('Patch size', '0', 'input');
+    expect(settings().patchSize).toBeUndefined();
+  });
+
   it('turns the shadows of fences, walls and hedges off, and on again', () => {
     const { el, fixture, settings } = render(null);
     const shadows = el.querySelector<HTMLInputElement>('input[aria-label="Shadows"]')!;

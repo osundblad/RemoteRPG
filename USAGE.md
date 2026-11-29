@@ -1525,7 +1525,8 @@ several workers at once, where the browser has them), and remembers what was mad
 
 - **Ground:** a material (grass, dirt, sand, mud, snow, gravel, rock, flagstones, squared flagstones, cobblestones,
   brick, wooden planks, shallow or deep water, lava or ice), optionally **patches** of a second one (e.g. grass on
-  flagstones) and how much they cover, and the size in squares (opened from a map, its board's size; at most 80 each
+  flagstones), how much they cover and how large they are (**Patch size**, a quarter to four times their usual size,
+  about four squares across: smaller ones are more, covering as much), and the size in squares (opened from a map, its board's size; at most 80 each
   way). **New design** draws the same settings differently. The picture is one continuous texture with no seams or
   repeats, made at the board's own scale, so it fits the grid as it is.
 - **The editor** shows the picture as it will be, with a margin round the map, darkened, where features may run on

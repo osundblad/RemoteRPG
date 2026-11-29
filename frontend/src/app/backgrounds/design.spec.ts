@@ -138,6 +138,14 @@ describe('a background design as kept', () => {
     ]);
   });
 
+  it("keeps the patches' size when it is not their usual one, within its limits", () => {
+    expect(usableBase({ ...base, patchSize: 0.5 })).toMatchObject({ patchSize: 0.5 });
+    expect(usableBase({ ...base, patchSize: 1 })).not.toHaveProperty('patchSize');
+    expect(usableBase(base)).not.toHaveProperty('patchSize');
+    expect(usableBase({ ...base, patchSize: 99 })).toMatchObject({ patchSize: 4 });
+    expect(usableBase({ ...base, patchSize: 0.01 })).toMatchObject({ patchSize: 0.25 });
+  });
+
   it('keeps shadows turned off, and nothing of them when they are on', () => {
     expect(usableBase({ ...base, shadows: false })).toMatchObject({ shadows: false });
     expect(usableBase({ ...base, shadows: true })).not.toHaveProperty('shadows');

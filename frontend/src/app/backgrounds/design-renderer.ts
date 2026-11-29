@@ -25,17 +25,21 @@ import type { BackgroundSettings } from './settings';
 /** Wavelength of the patches, in board pixels: a few squares across. */
 const PATCH_SCALE = 320;
 
-/** How much of a pixel is covered by the patch material, from 0 to 1, with soft edges. */
-export function patchCover(x: number, y: number, amount: number, seed: number): number {
+/**
+ * How much of a pixel is covered by the patch material, from 0 to 1, with soft edges. {@code size} scales the patches
+ * (1 their usual size, about four squares across): smaller ones are more, covering as much.
+ */
+export function patchCover(x: number, y: number, amount: number, seed: number, size = 1): number {
   if (amount <= 0) {
     return 0;
   }
   if (amount >= 1) {
     return 1;
   }
-  const p = warp(x, y, PATCH_SCALE, PATCH_SCALE * 0.15, seed + 501);
+  const scale = PATCH_SCALE * size;
+  const p = warp(x, y, scale, scale * 0.15, seed + 501);
   // Large, rounded shapes, with a ragged fringe from the fine noise added at their edges.
-  const n = fbm(p.x, p.y, PATCH_SCALE, seed + 503, 3) + perlin(x, y, 9, seed + 505) * 0.04;
+  const n = fbm(p.x, p.y, scale, seed + 503, 3) + perlin(x, y, 9, seed + 505) * 0.04;
   // The fractal noise is roughly normal around 0 with most values within ±0.5.
   const threshold = (0.5 - amount) * 0.9;
   return smoothstep(threshold - 0.05, threshold + 0.05, n);
@@ -109,6 +113,7 @@ export function renderDesign(
   const main = materialById(settings.material);
   const patch: Material | null = settings.patch ? materialById(settings.patch) : null;
   const amount = patch ? settings.patchAmount : 0;
+  const patchSize = settings.patchSize ?? 1;
   const seed = settings.seed >>> 0;
   const patchSeed = (seed + 0x9e3779b9) >>> 0;
   const waterSeed = (seed + 0x7f4a7c15) >>> 0;
@@ -425,7 +430,7 @@ export function renderDesign(
       const waterCover = wet < 0 ? 0 : (1 - smoothstep(-1.2, 1.2, water)) * (1 - 0.55 * onRoad);
       if (waterCover < 1) {
         if (fromArea < 0) {
-          const cover = patch ? patchCover(x, y, amount, seed) : 0;
+          const cover = patch ? patchCover(x, y, amount, seed, patchSize) : 0;
           if (cover < 1) {
             main.pixel(x, y, seed, color);
           }

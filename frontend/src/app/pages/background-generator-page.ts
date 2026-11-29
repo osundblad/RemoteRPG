@@ -24,7 +24,7 @@ import {
 import { DesignHistory } from '../backgrounds/design-history';
 import { MaterialSelect } from '../backgrounds/material-select';
 import { SQUARE } from '../backgrounds/materials';
-import { BackgroundSettings } from '../backgrounds/settings';
+import { BackgroundSettings, PATCH_SIZES } from '../backgrounds/settings';
 import { BackgroundDesigns } from '../core/background-designs.service';
 import { BoardStore } from '../core/board.store';
 import { MapCommands } from '../core/commands/map-commands';
@@ -126,6 +126,21 @@ function draft(): BackgroundDesign {
               [value]="amountPercent()"
               [disabled]="!base().patch"
               (input)="setBase({ patchAmount: +valueOf($event) / 100 })"
+            />
+          </label>
+          <label
+            class="field"
+            title="Smaller patches are more, covering as much of the ground; larger ones fewer"
+            >Patch size: {{ patchSizePercent() }}%
+            <input
+              type="range"
+              aria-label="Patch size"
+              [min]="patchSteps.least"
+              [max]="patchSteps.most"
+              step="0.25"
+              [value]="patchSizeStep()"
+              [disabled]="!base().patch"
+              (input)="setBase({ patchSize: 2 ** +valueOf($event) })"
             />
           </label>
           <div class="pair">
@@ -723,6 +738,16 @@ export class BackgroundGeneratorPage {
       : null;
   });
   protected readonly amountPercent = computed(() => Math.round(this.base().patchAmount * 100));
+  /** The patch size slider's ends: halving and doubling steps, a quarter to four times the usual size. */
+  protected readonly patchSteps = {
+    least: Math.log2(PATCH_SIZES.least),
+    most: Math.log2(PATCH_SIZES.most),
+  };
+  /** Where the patch size is on its slider, which halves and doubles it in even steps. */
+  protected readonly patchSizeStep = computed(() => Math.log2(this.base().patchSize ?? 1));
+  protected readonly patchSizePercent = computed(() =>
+    Math.round((this.base().patchSize ?? 1) * 100),
+  );
   /** The features as the list shows them: the topmost (drawn last) first. */
   protected readonly listed = computed(() => [...this.design().features].reverse());
   /** The chosen feature; null for none. */

@@ -86,6 +86,39 @@ describe('patchCover', () => {
     expect(covered(0.5)).toBeGreaterThan(0.25);
     expect(covered(0.5)).toBeLessThan(0.75);
   });
+
+  it("is as it was at the patches' usual size", () => {
+    for (let i = 0; i < 50; i++) {
+      expect(patchCover(i * 37, i * 53, 0.4, 7, 1)).toBe(patchCover(i * 37, i * 53, 0.4, 7));
+    }
+  });
+
+  it('makes smaller patches more, covering about as much of the ground', () => {
+    /** How often the ground turns from patch to none or back along a long row, and how much of it they cover. */
+    const along = (size: number) => {
+      let changes = 0;
+      let covered = 0;
+      let was = false;
+      const count = 4000;
+      for (let i = 0; i < count; i++) {
+        // With some hysteresis, so the ragged fringe at an edge counts as one edge.
+        const cover = patchCover(i * 3, 500, 0.4, 7, size);
+        const is: boolean = cover > 0.8 ? true : cover < 0.2 ? false : was;
+        changes += i > 0 && is !== was ? 1 : 0;
+        covered += is ? 1 : 0;
+        was = is;
+      }
+      return { changes, share: covered / count };
+    };
+    const small = along(0.25);
+    const usual = along(1);
+    const large = along(4);
+    expect(small.changes).toBeGreaterThan(usual.changes * 2.5);
+    expect(usual.changes).toBeGreaterThan(large.changes);
+    // Over many small patches the share is near what was asked; the same share asked whatever the size.
+    expect(small.share).toBeGreaterThan(0.25);
+    expect(small.share).toBeLessThan(0.55);
+  });
 });
 
 describe('generateBackground', () => {
