@@ -6,6 +6,7 @@ import se.eris.rrpg.remoterpg.domain.WallKind;
 import se.eris.rrpg.remoterpg.domain.WallThickness;
 import se.eris.rrpg.remoterpg.fog.Segment;
 
+import java.util.Collection;
 import java.util.UUID;
 
 /**
@@ -16,6 +17,9 @@ import java.util.UUID;
  */
 public record WallDto(UUID id, double x1, double y1, double x2, double y2, WallKind kind, boolean doorOpen,
                       boolean revealed, String color, WallThickness thickness, WallCap cap) {
+
+    /** How far off a wall may lie and still count as in line with another, in board pixels. */
+    private static final double IN_LINE = 1;
 
     public WallDto {
         thickness = thickness == null ? WallThickness.THIN : thickness;
@@ -45,6 +49,37 @@ public record WallDto(UUID id, double x1, double y1, double x2, double y2, WallK
      */
     public WallDto asPlainWall() {
         return new WallDto(id, x1, y1, x2, y2, WallKind.WALL, false, false, color, thickness, cap);
+    }
+
+    /**
+     * This secret door as the players see it until they find it: a plain wall that looks like the plain wall it lies in
+     * (one of {@code walls} in line with it that touches it or runs over it): its color, thickness and ends, so neither
+     * the wall nor the hatching along it tells it from the rest of that wall, whatever it was drawn in. Its own look
+     * when it lies in no wall.
+     */
+    public WallDto asPlainWallAmong(Collection<WallDto> walls) {
+        WallDto look = walls.stream()
+                .filter(w -> w.kind() == WallKind.WALL && !w.id().equals(id) && inLineWith(w))
+                .findFirst().orElse(this);
+        return new WallDto(id, x1, y1, x2, y2, WallKind.WALL, false, false, look.color, look.thickness, look.cap);
+    }
+
+    /** Whether the wall lies on this one's line (within a pixel) and touches or overlaps it along it. */
+    private boolean inLineWith(WallDto wall) {
+        double length = length();
+        if (length == 0) {
+            return false;
+        }
+        double ux = (x2 - x1) / length;
+        double uy = (y2 - y1) / length;
+        double off1 = Math.abs((wall.x1() - x1) * uy - (wall.y1() - y1) * ux);
+        double off2 = Math.abs((wall.x2() - x1) * uy - (wall.y2() - y1) * ux);
+        if (off1 > IN_LINE || off2 > IN_LINE) {
+            return false;
+        }
+        double along1 = (wall.x1() - x1) * ux + (wall.y1() - y1) * uy;
+        double along2 = (wall.x2() - x1) * ux + (wall.y2() - y1) * uy;
+        return Math.max(along1, along2) >= -IN_LINE && Math.min(along1, along2) <= length + IN_LINE;
     }
 
     /** The part of this wall from {@code from} to {@code to} along it (0 at its first end, 1 at its second). */

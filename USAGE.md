@@ -790,8 +790,10 @@ color the GM picked for it:
   only touches the seen area, like the side of a passage behind a closed secret door, stays unknown.
 - **Door** (a filled rectangle; only outlined when open): players see it once the center of the door has been seen, but
   it blocks their view until the GM opens it by clicking it.
-- **Secret door** (dashed for the GM): blocks the view like a wall, and players see it as just that, a plain wall in the
-  secret door's color and thickness, so draw it in the color and thickness of the surrounding wall. Clicking it as GM *reveals* it: from then on it
+- **Secret door** (dashed for the GM): blocks the view like a wall, and players see it as just that, a plain wall that
+  looks like the wall it lies in (the wall in line with it that touches it: its color, thickness and ends), whatever
+  the secret door was drawn in, so neither the wall nor the Dyson hatching along it gives it away; a secret door in no
+  wall shows in its own color, thickness and ends. Clicking it as GM *reveals* it: from then on it
   works as an ordinary door (players see it once the center has been seen, and you open and close it by clicking),
   marked with a purple dashed outline.
 - **Window** (a thin rectangle, half as thick as a door, touching the walls on either side): open, it is pale glass with a pane line down the middle and

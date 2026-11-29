@@ -116,7 +116,7 @@ public class PlayerFilter {
      * as plain walls.
      */
     private BoardEvent wall(BoardEvent event, UUID mapId) {
-        WallDto wall = fog.context(mapId).playerView(event.wall());
+        WallDto wall = fog.playerView(mapId, event.wall());
         if (wall == null) {
             return null;
         }
