@@ -177,6 +177,18 @@ function draft(): BackgroundDesign {
           </button>
 
           <h2>Features</h2>
+          <label
+            class="check"
+            title="Fences, walls and hedges cast their shadows to the bottom right, the light coming from the top left"
+          >
+            <input
+              type="checkbox"
+              aria-label="Shadows"
+              [checked]="base().shadows !== false"
+              (change)="setBase({ shadows: checkedOf($event) })"
+            />
+            Shadows of fences, walls and hedges
+          </label>
           @if (design().features.length === 0) {
             <p class="hint">
               None yet: draw roads, rivers, lakes, areas and fences with the tools over the picture.
@@ -634,7 +646,7 @@ function draft(): BackgroundDesign {
       background: var(--panel-strong);
       border-color: var(--border-strong);
     }
-    .check {
+    .modes .check {
       margin-left: var(--space-sm);
     }
     .actions {

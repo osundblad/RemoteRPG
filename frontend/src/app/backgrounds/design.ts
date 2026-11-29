@@ -169,6 +169,8 @@ export function usableBase(raw: unknown): BackgroundSettings {
     widthSquares: squaresOf(base['widthSquares'], 30),
     heightSquares: squaresOf(base['heightSquares'], 20),
     seed: Math.floor(numberIn(base['seed'], 0, 2 ** 32 - 1, 1)),
+    // Shadows unless turned off: kept only then, so a design made before the choice reads as it was.
+    ...(base['shadows'] === false ? { shadows: false } : {}),
   };
 }
 

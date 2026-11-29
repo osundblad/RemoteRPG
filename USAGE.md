@@ -1560,7 +1560,8 @@ several workers at once, where the browser has them), and remembers what was mad
   - an **area**: its ground, and a ragged or soft edge of a width.
   - a **boundary**: a dry stone wall, a wooden fence (posts a square apart and a rail) or a hedge, its width, and its
     height, which says how long its shadow is (to the bottom right, the light coming from the top left, as on the
-    rest of the map).
+    rest of the map): a wall's, a hedge's and a fence post's from their foot, a fence rail's only that far off.
+    **Shadows of fences, walls and hedges** (under Features) turns them off for the whole picture.
   - For roads, rivers and boundaries, **Width at point** sets the width at the marked point (eased to its
     neighbours'), so a river can widen; **Same width all along** takes those away again.
 - **Use as the map's background** (the GM, opened from a map) generates the picture and makes it that map's picture,

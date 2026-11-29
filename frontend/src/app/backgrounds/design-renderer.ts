@@ -17,7 +17,8 @@ import {
   rowCrossings,
   WET,
 } from './feature-field';
-import { boundaryPixel, SHADOW_PER_HEIGHT } from './boundary-look';
+import { boundaryPixel, SHADOW_PER_HEIGHT, shadowCover } from './boundary-look';
+import { widthOf } from './design-edits';
 import { Material, materialById, Rgb, SQUARE } from './materials';
 import type { BackgroundSettings } from './settings';
 
@@ -152,6 +153,8 @@ export function renderDesign(
   });
   const groups = groupIds.length;
   const boundaries = features.filter(({ feature }) => feature.kind === 'boundary').length;
+  /** Whether boundaries cast shadows: unless the design turns them off. */
+  const shadows = settings.shadows !== false;
   const shadowFrom: Nearest = { distance: Infinity, segment: 0, t: 0 };
   /** Each road group's signed distance at the pixel, its cover, and its nearest road with its distance and width. */
   const roadSd = new Float64Array(groups);
@@ -220,7 +223,28 @@ export function renderDesign(
     const dy = compiled.by[s] - compiled.ay[s];
     return dx * (py - compiled.ay[s]) - dy * (px - compiled.ax[s]) < 0 ? -1 : 1;
   };
-  const scratch: Rgb = [0, 0, 0];
+  /** How much of a boundary, at the point (qx, qy), casts its shadow onto the pixel; 0 where none of it is. */
+  const castFrom = (f: number, qx: number, qy: number, raised: boolean): number => {
+    if (!nearestInCell(compiled, x, y, qx, qy, f, shadowFrom)) {
+      return 0;
+    }
+    const s = shadowFrom.segment;
+    const hw = halfWidth(s, shadowFrom.t);
+    if (shadowFrom.distance > 1.2 * hw + 2) {
+      return 0;
+    }
+    const feature = features[f].feature as Feature & { kind: 'boundary' };
+    return shadowCover(
+      feature.style,
+      alongAt(s, shadowFrom.t),
+      sideOf(s, qx, qy) * shadowFrom.distance,
+      hw,
+      qx,
+      qy,
+      seeds[f],
+      raised,
+    );
+  };
 
   /**
    * Draws the boundaries at the pixel: their shadows first (a pixel is in shadow where a boundary is at the place the
@@ -228,32 +252,24 @@ export function renderDesign(
    * themselves, in list order, in their own coordinates along and across them.
    */
   const drawBoundaries = (): void => {
-    for (let f = 0; f < count; f++) {
+    for (let f = 0; f < count && shadows; f++) {
       const feature = features[f].feature;
       if (feature.kind !== 'boundary' || feature.height <= 0) {
         continue;
       }
-      const offset = feature.height * SHADOW_PER_HEIGHT;
-      const qx = x - offset;
-      const qy = y - offset;
-      if (!nearestInCell(compiled, x, y, qx, qy, f, shadowFrom)) {
-        continue;
+      // The shadow runs from the boundary's foot to its full length: looked for at steps of under half its half
+      // width, so it has neither gaps nor steps; what is raised (a fence's rail) casts only at the far end.
+      const full = feature.height * SHADOW_PER_HEIGHT;
+      const step = Math.max(1.5, (widthOf(feature) * SQUARE * 0.4) / 2);
+      const steps = Math.min(32, Math.max(1, Math.ceil((full * Math.SQRT2) / step)));
+      let shade = 0;
+      for (let k = 1; k <= steps && shade < 1; k++) {
+        const offset = (full * k) / steps;
+        shade = Math.max(shade, castFrom(f, x - offset, y - offset, false));
+        if (k === steps) {
+          shade = Math.max(shade, castFrom(f, x - offset, y - offset, true));
+        }
       }
-      const s = shadowFrom.segment;
-      const hw = halfWidth(s, shadowFrom.t);
-      if (shadowFrom.distance > 1.2 * hw + 2) {
-        continue;
-      }
-      const shade = boundaryPixel(
-        feature.style,
-        alongAt(s, shadowFrom.t),
-        sideOf(s, qx, qy) * shadowFrom.distance,
-        hw,
-        qx,
-        qy,
-        seeds[f],
-        scratch,
-      );
       if (shade > 0) {
         const dark = 1 - 0.38 * shade;
         color[0] *= dark;

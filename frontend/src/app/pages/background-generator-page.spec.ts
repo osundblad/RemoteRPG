@@ -152,6 +152,20 @@ describe('BackgroundGeneratorPage', () => {
     expect(settings().patch).toBeNull();
   });
 
+  it('turns the shadows of fences, walls and hedges off, and on again', () => {
+    const { el, fixture, settings } = render(null);
+    const shadows = el.querySelector<HTMLInputElement>('input[aria-label="Shadows"]')!;
+    expect(shadows.checked).toBe(true);
+    shadows.checked = false;
+    shadows.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(settings().shadows).toBe(false);
+    shadows.checked = true;
+    shadows.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(settings().shadows).toBeUndefined();
+  });
+
   it('changes only the seed with New design, never to the same one', () => {
     const { click, settings } = render(null);
     const before = settings();

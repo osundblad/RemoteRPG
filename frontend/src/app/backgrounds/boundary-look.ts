@@ -32,8 +32,12 @@ export function boundaryPixel(
   }
 }
 
-/** A wooden fence: square posts at intervals and two rails along it, the grain running along. */
-function fence(u: number, v: number, hw: number, seed: number, out: Rgb): number {
+/** How much of a pixel a fence's posts and its rail cover, each from 0 to 1. */
+function fenceParts(
+  u: number,
+  v: number,
+  hw: number,
+): { post: number; rail: number; toPost: number } {
   const postHalf = Math.max(3, hw);
   const railHalf = Math.max(1.2, hw * 0.38);
   const across = Math.abs(v);
@@ -43,6 +47,39 @@ function fence(u: number, v: number, hw: number, seed: number, out: Rgb): number
     (1 - smoothstep(postHalf - 1, postHalf + 0.5, across)) *
     (1 - smoothstep(postHalf - 1, postHalf + 0.5, toPost));
   const rail = 1 - smoothstep(railHalf - 0.8, railHalf + 0.5, across);
+  return { post, rail, toPost };
+}
+
+/**
+ * How much of a boundary casts a shadow from a pixel (in its coordinates, as {@link boundaryPixel}): what stands on the
+ * ground ({@code raised} false: a wall, a hedge, a fence's posts), whose shadow runs from its foot to its full length,
+ * or what is raised above it (a fence's rail), whose shadow lies only that far off.
+ */
+export function shadowCover(
+  style: BoundaryStyle,
+  u: number,
+  v: number,
+  hw: number,
+  x: number,
+  y: number,
+  seed: number,
+  raised: boolean,
+): number {
+  if (style === 'fence') {
+    const parts = fenceParts(u, v, hw);
+    return raised ? parts.rail : parts.post;
+  }
+  return raised ? 0 : boundaryPixel(style, u, v, hw, x, y, seed, SCRATCH);
+}
+
+/** A color written and not wanted: a shadow needs only how much is covered. */
+const SCRATCH: Rgb = [0, 0, 0];
+
+/** A wooden fence: square posts at intervals and two rails along it, the grain running along. */
+function fence(u: number, v: number, hw: number, seed: number, out: Rgb): number {
+  const { post, rail, toPost } = fenceParts(u, v, hw);
+  const across = Math.abs(v);
+  const railHalf = Math.max(1.2, hw * 0.38);
   const cover = Math.max(post, rail);
   if (cover <= 0) {
     return 0;

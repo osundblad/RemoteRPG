@@ -243,6 +243,48 @@ describe('boundaries', () => {
     expect(pixel(walled, x, beyond)).toEqual(pixel(ground, x, beyond));
   });
 
+  it('cast a shadow from their foot to its full length, with no light between', () => {
+    const x = 6 * SQUARE;
+    const y = 5 * SQUARE;
+    // Half its length off: past the wall's edge, and still in its shadow.
+    const half = SHADOW_PER_HEIGHT / 2;
+    expect(sum(pixel(walled, x + half, y + half))).toBeLessThan(
+      sum(pixel(ground, x + half, y + half)),
+    );
+  });
+
+  it("cast a fence's rail only its full length off, and its posts from their foot", () => {
+    const fence = {
+      ...newFeature('boundary', pts(0, 5, 12, 5), 'fence', 42)!,
+      style: 'fence',
+      width: 0.2,
+      height: 1,
+    } as BackgroundDesign['features'][number];
+    const fenced = { ...ground, features: [fence] };
+    const y = 5 * SQUARE;
+    const between = 6 * SQUARE + SQUARE / 2;
+    const post = 6 * SQUARE;
+    const [half, full] = [SHADOW_PER_HEIGHT / 2, SHADOW_PER_HEIGHT];
+    // Behind the rail between two posts: in shadow only as far off as the rail's shadow lies.
+    expect(pixel(fenced, between + half, y + half)).toEqual(
+      pixel(ground, between + half, y + half),
+    );
+    expect(sum(pixel(fenced, between + full, y + full))).toBeLessThan(
+      sum(pixel(ground, between + full, y + full)),
+    );
+    // A post's shadow runs from its foot.
+    expect(sum(pixel(fenced, post + half, y + half))).toBeLessThan(
+      sum(pixel(ground, post + half, y + half)),
+    );
+  });
+
+  it('cast none when the design has shadows turned off', () => {
+    const plain = { ...walled, base: { ...walled.base, shadows: false } };
+    const shade = [6 * SQUARE + SHADOW_PER_HEIGHT, 5 * SQUARE + SHADOW_PER_HEIGHT] as const;
+    expect(pixel(plain, ...shade)).toEqual(pixel(ground, ...shade));
+    expect(pixel(plain, 6 * SQUARE, 5 * SQUARE)).toEqual(pixel(walled, 6 * SQUARE, 5 * SQUARE));
+  });
+
   it('are drawn over water and roads', () => {
     const water = newFeature('river', pts(6, 0, 6, 10), 'water', 41)!;
     const crossing = [6 * SQUARE, 5 * SQUARE] as const;

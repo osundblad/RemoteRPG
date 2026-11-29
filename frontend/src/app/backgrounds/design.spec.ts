@@ -137,6 +137,12 @@ describe('a background design as kept', () => {
     ]);
   });
 
+  it('keeps shadows turned off, and nothing of them when they are on', () => {
+    expect(usableBase({ ...base, shadows: false })).toMatchObject({ shadows: false });
+    expect(usableBase({ ...base, shadows: true })).not.toHaveProperty('shadows');
+    expect(usableBase(base)).not.toHaveProperty('shadows');
+  });
+
   it('keeps a bank chosen as none, and gives one not chosen yet mud', () => {
     const [none, unset] = usableDesign({
       version: 1,

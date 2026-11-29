@@ -15,6 +15,8 @@ export interface BackgroundSettings {
   heightSquares: number;
   /** Any 32-bit number; the same settings and seed always give the same picture. */
   seed: number;
+  /** Whether fences, walls and hedges cast shadows: unless false. */
+  shadows?: boolean;
 }
 
 /** The width and height in board pixels of a background. */

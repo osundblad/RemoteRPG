@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { boundaryPixel } from './boundary-look';
+import { boundaryPixel, shadowCover } from './boundary-look';
 import { Rgb, SQUARE } from './materials';
 
 const out: Rgb = [0, 0, 0];
@@ -29,6 +29,25 @@ describe('boundaryPixel', () => {
       const edge = Array.from({ length: 80 }, (_, i) => at(style, i * 9, middle, 20));
       expect(edge.some((c) => c > 0.5)).toBe(true);
       expect(edge.some((c) => c < 0.5)).toBe(true);
+    }
+  });
+
+  it("casts the shadow of what stands on the ground, or of what is raised: a fence's rail", () => {
+    const shadow = (
+      style: 'fence' | 'stone-wall' | 'hedge',
+      u: number,
+      v: number,
+      raised: boolean,
+    ) => shadowCover(style, u, v, 7, u, v, 3, raised);
+    // A fence: its posts stand, its rail is raised.
+    expect(shadow('fence', 0, 5, false)).toBe(1);
+    expect(shadow('fence', SQUARE / 2, 0, false)).toBe(0);
+    expect(shadow('fence', SQUARE / 2, 0, true)).toBe(1);
+    expect(shadow('fence', 0, 5, true)).toBe(0);
+    // Walls and hedges stand whole on the ground.
+    for (const style of ['stone-wall', 'hedge'] as const) {
+      expect(shadow(style, 10, 0, false)).toBe(at(style, 10, 0));
+      expect(shadow(style, 10, 0, true)).toBe(0);
     }
   });
 
