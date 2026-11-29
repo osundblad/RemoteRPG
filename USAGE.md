@@ -1376,6 +1376,8 @@ stores nothing on the server. Its settings and the set being made are remembered
     picks the view; under the picture is what it is for, and a sample **PC** to drag over the house (or move with the
     arrow keys) to see what happens to it and to the roof. Seen from inside, it brings [its walls](#the-objects-panel) as map walls along the middle of the walls
     drawn: the door closed, the windows open (glass), and gaps where a ruin's walls have fallen (a ruin has no door).
+    These map walls, doors and windows are black and of medium thickness, their ends flat half the wall's width past
+    the end (square).
   - **Design the building** (Buildings) turns the house shown into a design of your own, drawn on a plan of 16 by
     16 squares below the settings. It starts as that house: its rectangle, door and windows, and a hearth under each
     chimney. The mouse wheel or a pinch zooms the plan in round the pointer, up to twice its size; a drag with the
@@ -1443,7 +1445,7 @@ stores nothing on the server. Its settings and the set being made are remembered
   or remove it.
 - **Download zip** saves the set as `<File name>.objects.zip`: `objects.json` (each object's name, size, shape,
   color, opacity, whether it blocks vision or is darkness, its pictures beneath and over the tokens, and a house's
-  walls, door and windows) and the PNG pictures (a house's roof as `<name> overhead.png`). Import it in a
+  walls, door and windows, with the color, thickness and ends each is drawn with) and the PNG pictures (a house's roof as `<name> overhead.png`). Import it in a
   campaign with **Import objects (zip)** in the [Objects panel](#the-objects-panel).
 - **Add to Map** (GM, when the tab is in a campaign) puts the whole set on the map shown on the board without a zip to
   save and import: hidden from the players, in rows where the map's **Objects** placement area has room, the pictures

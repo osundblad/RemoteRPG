@@ -2,6 +2,7 @@
  * What the object generator page knows about each kind of object it makes (trees, ponds, pools, furniture, statues,
  * buildings, effects): the settings it offers, the map object those settings describe, and how its picture is drawn.
  */
+import type { WallCap, WallThickness } from '../core/models';
 
 /** Pictures are drawn at twice the board's 70 pixels per square, so they stay sharp when zoomed in. */
 export const PX_PER_SQUARE = 140;
@@ -104,6 +105,12 @@ export interface ObjectWall {
   y2: number;
   kind: 'WALL' | 'DOOR' | 'WINDOW' | 'SECRET_DOOR';
   open: boolean;
+  /** The color it is drawn in on the map (#rrggbb); the default look without it. */
+  color?: string;
+  /** How thick it is drawn on the map; thin without it. */
+  thickness?: WallThickness;
+  /** How its ends are drawn on the map; round without it. */
+  cap?: WallCap;
 }
 
 export type GeneratorId =

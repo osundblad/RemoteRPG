@@ -284,23 +284,35 @@ export const BUILDINGS: ObjectGenerator = {
    * door, closed, and the windows, open, where the picture has them, and gaps where a ruin's walls have fallen.
    * Seen from outside it brings none: the whole house blocks the view. A designed building brings its walls seen
    * from inside, and only its outer walls, closed all round, seen from outside: it blocks the view where it stands.
+   * All are drawn black, of medium thickness and with square ends on the map ({@link BUILDING_WALL_LOOK}).
    */
   walls(settings: Settings, seed: number): ObjectWall[] {
-    const design = designOf(settings);
-    if (design) {
-      return designMapWalls(
-        design,
-        lookOf(settings, seed),
-        showsRoof(settings) && !layered(settings),
-      );
-    }
-    if (showsRoof(settings) && !layered(settings)) {
-      return [];
-    }
-    const house = houseShape(settings, seed);
-    return mapWalls(house, floorPlan(house));
+    return buildingWalls(settings, seed).map((wall) => ({ ...wall, ...BUILDING_WALL_LOOK }));
   },
 };
+
+/**
+ * How a building's map walls, doors and windows are drawn on the map: black, of medium thickness, their ends flat half
+ * the wall's width past the end (square), so the walls close at the corners.
+ */
+export const BUILDING_WALL_LOOK = { color: '#000000', thickness: 'MEDIUM', cap: 'SQUARE' } as const;
+
+/** The building's map walls as {@link BUILDINGS}' walls describes them, before they are given their look. */
+function buildingWalls(settings: Settings, seed: number): ObjectWall[] {
+  const design = designOf(settings);
+  if (design) {
+    return designMapWalls(
+      design,
+      lookOf(settings, seed),
+      showsRoof(settings) && !layered(settings),
+    );
+  }
+  if (showsRoof(settings) && !layered(settings)) {
+    return [];
+  }
+  const house = houseShape(settings, seed);
+  return mapWalls(house, floorPlan(house));
+}
 
 /** Draws the building within its pictures' {@link paddingOf padding}. */
 function padded(ctx: CanvasRenderingContext2D, settings: Settings, draw: () => void): void {
