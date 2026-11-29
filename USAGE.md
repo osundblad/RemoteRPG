@@ -803,7 +803,7 @@ ones 30 until the GM sets them under **Medium wall thickness** and **Thick wall 
 settings page (6 to 80 pixels each), for the whole campaign; walls already drawn follow. Walls drawn before walls had a
 thickness, and walls from map files and dd2vtt imports, are thin, as walls always were. The campaign archive keeps both.
 
-**Select walls**: the last tool in **Walls** selects walls already drawn, to change them: click a wall, door or
+**Select walls**: the first tool in **Walls** selects walls already drawn, to change them: click a wall, door or
 window to select it (it glows), Shift+click to add another or take one away, and click beside them all to let go.
 Drag a box to select every wall, door and window it touches; Shift+drag adds them to those selected. Drag one of the
 selected walls to move them all: they follow by half squares, as walls are drawn (hold Alt to move them freely), and

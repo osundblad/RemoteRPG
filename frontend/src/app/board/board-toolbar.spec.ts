@@ -4,6 +4,7 @@ import { By } from '@angular/platform-browser';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BoardToolbar, TOOL_SECTIONS } from './board-toolbar';
 import { heldEraserFor, modifierHint, toolDisplay } from './tool-buttons';
+import type { Tool } from './pixi/tools';
 import { SIDE_SECTIONS } from './panels/side-panel';
 import { ColorPalette } from './color-palette';
 import { BoardState } from '../core/board-state';
@@ -76,6 +77,36 @@ describe('toolDisplay', () => {
       color: null,
     });
     expect(toolDisplay('note')).toEqual({ label: 'Add note', icon: 'note', color: null });
+    expect(toolDisplay('wall-select')).toEqual({
+      label: 'Select walls',
+      icon: 'wall-select',
+      color: null,
+    });
+  });
+
+  it('shows no tool but Move as Move', () => {
+    const tools: Tool[] = [
+      'pen',
+      'line',
+      'grid-line',
+      'eraser',
+      'part-eraser',
+      'wall',
+      'circle-wall',
+      'room-wall',
+      'door',
+      'secret',
+      'window',
+      'wall-eraser',
+      'wall-part-eraser',
+      'wall-select',
+      'floor',
+      'floor-rect',
+      'floor-fill',
+      'floor-edit',
+      'note',
+    ];
+    expect(tools.filter((tool) => toolDisplay(tool).label === 'Move')).toEqual([]);
   });
 });
 
@@ -787,18 +818,22 @@ describe('BoardToolbar', () => {
 
     const wallTools = [...content().querySelectorAll('.compact button')];
     expect(wallTools.map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Select walls',
       'Wall',
-      'Circle wall',
       'Rectangle room',
+      'Circle wall',
       'Door',
       'Secret door',
       'Window',
       'Erase walls',
       'Erase wall parts',
-      'Select walls',
     ]);
-    (wallTools[1] as HTMLButtonElement).click();
+    (wallTools[3] as HTMLButtonElement).click();
     expect(fixture.componentInstance.tool()).toBe('circle-wall');
+    (wallTools[2] as HTMLButtonElement).click();
+    expect(fixture.componentInstance.tool()).toBe('room-wall');
+    (wallTools[0] as HTMLButtonElement).click();
+    expect(fixture.componentInstance.tool()).toBe('wall-select');
 
     labelled(walls, 'Erase walls')!.click();
     expect(fixture.componentInstance.tool()).toBe('wall-eraser');
@@ -1042,14 +1077,22 @@ describe('BoardToolbar', () => {
 
     it('move up and down the rows of wall tools', () => {
       const toolbar = create(true, true).fixture.componentInstance;
+      // Four a row: Select walls, Wall, Rectangle room, Circle wall; Door, Secret door, Window, Erase walls; Erase wall
+      // parts.
       toolbar.tool.set('room-wall');
       toolbar.arrowKey(0, 1, false);
-      expect(toolbar.tool()).toBe('wall-eraser');
+      expect(toolbar.tool()).toBe('window');
       toolbar.arrowKey(1, 0, false);
-      expect(toolbar.tool()).toBe('wall-part-eraser');
+      expect(toolbar.tool()).toBe('wall-eraser');
       toolbar.arrowKey(-1, 0, false);
       toolbar.arrowKey(0, -1, false);
       expect(toolbar.tool()).toBe('room-wall');
+      toolbar.tool.set('door');
+      toolbar.arrowKey(0, 1, false);
+      expect(toolbar.tool()).toBe('wall-part-eraser');
+      toolbar.arrowKey(0, -1, false);
+      toolbar.arrowKey(0, -1, false);
+      expect(toolbar.tool()).toBe('wall-select');
     });
 
     it('say with every eraser what Shift makes of it', () => {
