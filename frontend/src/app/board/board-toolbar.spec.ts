@@ -438,6 +438,48 @@ describe('BoardToolbar', () => {
       expect(fixture.componentInstance.tool()).toBe('floor-rect');
     });
 
+    it('brings a section up with the tool used last there, remembered in this browser', () => {
+      localStorage.removeItem('rrpg.sectionTools');
+      const first = create(true, true).fixture;
+      const toolbar = first.componentInstance;
+      // None used yet: the first drawing tool of each.
+      toolbar.showSection('Walls');
+      expect(toolbar.dock.shown()).toBe('Walls');
+      expect(toolbar.tool()).toBe('wall');
+      // Each taken as a click takes it, the toolbar seeing each.
+      for (const tool of ['wall-select', 'part-eraser', 'floor-edit', 'select'] as const) {
+        toolbar.tool.set(tool);
+        TestBed.tick();
+      }
+      toolbar.showSection('Draw');
+      expect(toolbar.dock.shown()).toBe('Draw');
+      expect(toolbar.tool()).toBe('part-eraser');
+      first.destroy();
+
+      // Another toolbar (a reload): the same tools, kept in this browser.
+      const again = create(true, true).fixture.componentInstance;
+      again.showSection('Walls');
+      expect(again.tool()).toBe('wall-select');
+      again.showFloors();
+      expect(again.tool()).toBe('floor-edit');
+      localStorage.removeItem('rrpg.sectionTools');
+    });
+
+    it("brings a section up with its first drawing tool when the one kept is not the viewer's, or is no tool", () => {
+      localStorage.setItem(
+        'rrpg.sectionTools',
+        JSON.stringify({ Draw: 'wall', Walls: 'nonsense', Floors: 42 }),
+      );
+      const toolbar = create(true, true).fixture.componentInstance;
+      toolbar.showSection('Draw');
+      expect(toolbar.tool()).toBe('pen');
+      toolbar.showSection('Walls');
+      expect(toolbar.tool()).toBe('wall');
+      toolbar.showSection('Floors');
+      expect(toolbar.tool()).toBe('floor-rect');
+      localStorage.removeItem('rrpg.sectionTools');
+    });
+
     it('lets go of its tools when it is left, and of no others', () => {
       const { fixture } = create(true, true);
       const { tool } = fixture.componentInstance;

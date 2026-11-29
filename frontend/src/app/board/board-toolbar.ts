@@ -13,6 +13,8 @@ import {
 } from '@angular/core';
 import { Campaign } from '../core/board-state';
 import { Note, Token, TokenSnap, Wall, WallCap, WallThickness } from '../core/models';
+import { readJson, writeJson } from '../core/storage';
+import { isRecord } from '../core/plain-values';
 import type { WallStyleChange } from '../core/commands/wall-commands';
 import { BoardActions } from '../pages/board/board-actions';
 import { DEFAULT_WALL_PALETTE } from '../core/settings.service';
@@ -47,6 +49,32 @@ import {
 } from './tool-buttons';
 
 export type ToolSection = 'Play' | 'Draw' | 'Walls' | 'Floors' | 'Notes' | 'Sheet';
+
+/** The sections whose tools a shortcut takes up, the one used last (see {@link BoardToolbar.showSection}). */
+export type ToolTabSection = 'Draw' | 'Walls' | 'Floors';
+const TOOL_TAB_SECTIONS: readonly ToolTabSection[] = ['Draw', 'Walls', 'Floors'];
+
+/** The tool taken last in each of those sections. */
+type SectionTools = Record<ToolTabSection, Tool>;
+
+/** Each section's tool before one was taken there in this browser: its first drawing tool. */
+const DEFAULT_SECTION_TOOLS: SectionTools = { Draw: 'pen', Walls: 'wall', Floors: 'floor-rect' };
+
+/** Where this browser keeps the tool taken last in each section. */
+const SECTION_TOOLS_KEY = 'rrpg.sectionTools';
+
+/** The tool taken last in each section in this browser; a section without one kept (or kept wrong), its default. */
+function rememberedSectionTools(): SectionTools {
+  const kept = readJson(SECTION_TOOLS_KEY, isRecord, {});
+  const toolOf = (section: ToolTabSection) =>
+    typeof kept[section] === 'string' ? (kept[section] as Tool) : DEFAULT_SECTION_TOOLS[section];
+  return { Draw: toolOf('Draw'), Walls: toolOf('Walls'), Floors: toolOf('Floors') };
+}
+
+/** Keeps the tool taken last in each section in this browser (a convenience: without storage it is not kept). */
+function rememberSectionTools(tools: SectionTools): void {
+  writeJson(SECTION_TOOLS_KEY, tools);
+}
 const SECTION_NAMES: readonly ToolSection[] = ['Play', 'Draw', 'Walls', 'Floors', 'Notes', 'Sheet'];
 
 /** The left strip's sections, with the icons that stand for them. */
@@ -651,10 +679,37 @@ export class BoardToolbar {
     this.dock.sections().map((name) => TOOL_SECTIONS[name]),
   );
 
-  /** Shows the Floors section (the shortcut for floors asks for it). */
+  /**
+   * The tool taken last in each section with tools, of those the viewer has there, kept in this browser: a shortcut
+   * for the section takes it up again (see {@link showSection}).
+   */
+  private readonly sectionTools = signal<SectionTools>(rememberedSectionTools());
+
+  /** The tools of a section the viewer may take up there. */
+  private sectionButtons(section: ToolSection): readonly ToolButton[] {
+    return section === 'Draw'
+      ? this.drawButtons()
+      : section === 'Walls'
+        ? this.wallButtons
+        : section === 'Floors'
+          ? this.floorButtons
+          : [];
+  }
+
+  /**
+   * Shows a section with tools (its shortcut asks for it) and takes up the tool used last there, in this browser; its
+   * first drawing tool when none was, or that one is not the viewer's.
+   */
+  showSection(section: ToolTabSection): void {
+    this.dock.show(section);
+    const tools = this.sectionButtons(section).map((b) => b.tool);
+    const last = this.sectionTools()[section];
+    this.tool.set(tools.includes(last) ? last : DEFAULT_SECTION_TOOLS[section]);
+  }
+
+  /** Shows the Floors section, with the tool used last there (the shortcut for floors asks for it). */
   showFloors(): void {
-    this.dock.show('Floors');
-    this.pickFloorTool();
+    this.showSection('Floors');
   }
 
   /** Shows the Sheet section, the one home of the character sheets (the side panel's Sheet button asks for it). */
@@ -708,6 +763,16 @@ export class BoardToolbar {
       } else if (FLOOR_DRAW_TOOLS.includes(tool)) {
         this.lastFloorTool = tool;
       }
+      // The tool taken last in its section, whichever it is (an eraser, Select walls, Edit floors too), kept.
+      untracked(() => {
+        const section = TOOL_TAB_SECTIONS.find((s) =>
+          this.sectionButtons(s).some((b) => b.tool === tool),
+        );
+        if (section && this.sectionTools()[section] !== tool) {
+          this.sectionTools.update((kept) => ({ ...kept, [section]: tool }));
+          rememberSectionTools(this.sectionTools());
+        }
+      });
     });
     // Floors are in the way only while they are worked on: leaving their section lets go of their tools.
     let floorsShown = false;

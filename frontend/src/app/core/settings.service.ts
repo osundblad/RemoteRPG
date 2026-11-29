@@ -37,12 +37,12 @@ export interface ShortcutAction {
 /** The shortcuts, in the order they are shown on the settings page. */
 export const SHORTCUT_ACTIONS: readonly ShortcutAction[] = [
   { id: 'move', label: 'Move', audience: 'all' },
-  { id: 'draw', label: 'Draw', audience: 'all' },
+  { id: 'draw', label: 'Draw tools (the one used last)', audience: 'all' },
   { id: 'fit', label: 'Fit to view', audience: 'all' },
   { id: 'center', label: 'Centre on the selected PC/NPC or object', audience: 'all' },
   { id: 'gmView', label: 'Show GM view', audience: 'player' },
-  { id: 'walls', label: 'Walls', audience: 'gm' },
-  { id: 'floors', label: 'Floors', audience: 'gm' },
+  { id: 'walls', label: 'Wall tools (the one used last)', audience: 'gm' },
+  { id: 'floors', label: 'Floor tools (the one used last)', audience: 'gm' },
   { id: 'endWall', label: 'End line, wall or floor / hold to erase', audience: 'all' },
   {
     id: 'rotateLeft',
