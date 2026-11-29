@@ -67,6 +67,9 @@ export interface BoardCallbacks {
    */
   selectWall(id: string | null, add: boolean): void;
 
+  /** GM, with the wall select tool: the walls selected were dragged {@code dx} and {@code dy} (board pixels). */
+  moveWalls(ids: string[], dx: number, dy: number): void;
+
   /** GM, with the wall select tool: a box selected these walls; with {@code add} (Shift held), along with those selected. */
   selectWalls(ids: string[], add: boolean): void;
 

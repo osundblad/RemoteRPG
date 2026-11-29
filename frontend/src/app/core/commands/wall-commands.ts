@@ -1,6 +1,18 @@
 import { inject, Injectable } from '@angular/core';
 import { WallCap, WallKind, WallSegment, WallThickness } from '../models';
 
+/** How many walls the server takes in one command. */
+const WALLS_PER_COMMAND = 128;
+
+/** The ids in batches the server takes, in order. */
+function batches(ids: readonly string[]): string[][] {
+  const out: string[][] = [];
+  for (let i = 0; i < ids.length; i += WALLS_PER_COMMAND) {
+    out.push(ids.slice(i, i + WALLS_PER_COMMAND));
+  }
+  return out;
+}
+
 /** A change to how walls look: each part left out stays as it is. */
 export interface WallStyleChange {
   thickness?: WallThickness;
@@ -61,7 +73,16 @@ export class WallCommands {
    * look of walls drawn before colors existed.
    */
   styleWalls(wallIds: readonly string[], change: WallStyleChange): void {
-    this.store.sendToMap('wall/style', { wallIds, ...change });
+    for (const ids of batches(wallIds)) {
+      this.store.sendToMap('wall/style', { wallIds: ids, ...change });
+    }
+  }
+
+  /** Moves walls already drawn together, each by {@code dx} and {@code dy} (board pixels). */
+  moveWalls(wallIds: readonly string[], dx: number, dy: number): void {
+    for (const ids of batches(wallIds)) {
+      this.store.sendToMap('wall/move', { wallIds: ids, dx, dy });
+    }
   }
 
   toggleDoor(wallId: string): void {

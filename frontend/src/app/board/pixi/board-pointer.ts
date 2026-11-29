@@ -16,6 +16,7 @@ import { AreaLayer } from './area-layer';
 import { rectangleSegments, Segment } from '../geometry';
 import { circleOf, ellipseOf, WALL_SNAP } from './segment-points';
 import { SegmentTool } from './segment-tool';
+import { WallDrag } from './wall-drag';
 import { newWallPieces, wallWidth, windowThickness } from './wall-shapes';
 import { StrokeLayer } from './stroke-layer';
 import { TokenLayer } from './token-layer';
@@ -46,6 +47,7 @@ export type Mode =
   | 'areaDrag'
   | 'floorDrag'
   | 'box'
+  | 'wallDrag'
   | 'pinch';
 
 /** The pieces of the board the pointer works: its layers and tools, and what draws the pictures over the tokens. */
@@ -62,6 +64,7 @@ export interface PointerParts {
   areas: AreaLayer;
   turning: Turning;
   boxSelect: BoxSelect;
+  wallDrag: WallDrag;
   /** The pictures over the tokens follow their objects (see PixiBoard). */
   updateOverhead: () => void;
 }
@@ -166,6 +169,10 @@ export class BoardPointer {
     if (this.mode === 'floorDrag') {
       this.mode = 'none';
     }
+    if (this.mode === 'wallDrag') {
+      this.parts.wallDrag.cancel();
+      this.mode = 'none';
+    }
   }
 
   /** The placement areas are no longer shown: a drag of one ends. */
@@ -187,6 +194,7 @@ export class BoardPointer {
     this.lockedPress = null;
     this.groupPressId = null;
     this.boxSelect.cancel();
+    this.parts.wallDrag.cancel();
   }
 
   /**
@@ -207,6 +215,9 @@ export class BoardPointer {
     if (this.mode !== 'pinch') {
       if (this.mode === 'draw') {
         this.strokes.cancel();
+        this.mode = 'none';
+      } else if (this.mode === 'wallDrag') {
+        this.parts.wallDrag.cancel();
         this.mode = 'none';
       }
       this.pingHold.cancel();
@@ -284,11 +295,16 @@ export class BoardPointer {
         this.addPlainWalls([{ x1: from.x, y1: from.y, x2: to.x, y2: to.y }]),
       );
     } else if (e.button === 0 && tool === 'wall-select' && isGm) {
-      // A box of walls once it moves; held still, a click on the wall there. Pixi reuses its events: kept as values.
-      const at = e.global.clone();
-      const add = e.shiftKey;
-      this.boxSelect.startWalls(e, () => this.selectWallAt(at, add));
-      this.mode = 'box';
+      const under = this.wallUnder(e.global);
+      if (under && this.parts.wallDrag.start(e, under.id)) {
+        // On a selected wall: the selected walls dragged; held still, a click on it.
+        this.mode = 'wallDrag';
+      } else {
+        // A box of walls once it moves; held still, a click on the wall there.
+        const add = e.shiftKey;
+        this.boxSelect.startWalls(e, () => this.callbacks.selectWall(under?.id ?? null, add));
+        this.mode = 'box';
+      }
       this.updateCursor();
     } else if (e.button === 0 && isDoorTool(tool) && isGm) {
       this.segments.place(e, WALL_SNAP / 2, false, (from, to) =>
@@ -329,11 +345,8 @@ export class BoardPointer {
     this.requestRender();
   };
 
-  /**
-   * A click with the wall select tool at {@code global} (on the screen): the wall, door or window nearest to it (within
-   * a few pixels), or none; with {@code add}, along with those selected.
-   */
-  private selectWallAt(global: Point, add: boolean): void {
+  /** The wall, door or window nearest to {@code global} (on the screen), within a few pixels of its edge; or none. */
+  private wallUnder(global: Point): Wall | undefined {
     const state = this.board.state();
     const widths = {
       medium: this.viewer.mediumWallThickness,
@@ -346,13 +359,7 @@ export class BoardPointer {
         : wall.kind === 'WINDOW'
           ? windowThickness(doorThickness)
           : doorThickness) / 2;
-    const wall = wallAt(
-      state?.walls ?? [],
-      this.view.toBoard(global),
-      6 / this.view.scale,
-      halfWidth,
-    );
-    this.callbacks.selectWall(wall?.id ?? null, add);
+    return wallAt(state?.walls ?? [], this.view.toBoard(global), 6 / this.view.scale, halfWidth);
   }
 
   /**
@@ -451,6 +458,9 @@ export class BoardPointer {
       case 'box':
         this.boxSelect.grow(e.global);
         break;
+      case 'wallDrag':
+        this.parts.wallDrag.follow(e);
+        break;
       case 'draw':
         this.strokes.extend(this.view.toBoard(e.global));
         break;
@@ -494,6 +504,8 @@ export class BoardPointer {
     this.lockedPress = null;
     if (this.mode === 'box') {
       this.boxSelect.end(!!lockedClick);
+    } else if (this.mode === 'wallDrag') {
+      this.parts.wallDrag.end();
     }
     if (lockedClick && this.objects.has(lockedClick.id)) {
       this.callbacks.selectObject(lockedClick.id);
@@ -556,7 +568,7 @@ export class BoardPointer {
   updateCursor(): void {
     const { tool, canDraw, isGm } = this.viewer;
     let cursor = 'default';
-    if (this.mode === 'pan') {
+    if (this.mode === 'pan' || this.mode === 'wallDrag') {
       cursor = 'grabbing';
     } else if (this.mode === 'box') {
       cursor = 'crosshair';

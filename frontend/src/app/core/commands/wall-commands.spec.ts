@@ -11,6 +11,28 @@ describe('WallCommands', () => {
     sessionStorage.clear();
   });
 
+  it('moves walls already drawn together, and sends many walls in batches the server takes', async () => {
+    const { sent } = await boardSession();
+    const walls = TestBed.inject(WallCommands);
+    const many = Array.from({ length: 130 }, (_, i) => `w${i}`);
+
+    walls.moveWalls(['a', 'b'], 35, -70);
+    walls.moveWalls(many, 0, 35);
+    walls.styleWalls(many, { cap: 'BUTT' });
+
+    expect(
+      sent.map((m) => [m.destination, (m.body as { wallIds: string[] }).wallIds.length]),
+    ).toEqual([
+      ['map/m1/wall/move', 2],
+      ['map/m1/wall/move', 128],
+      ['map/m1/wall/move', 2],
+      ['map/m1/wall/style', 128],
+      ['map/m1/wall/style', 2],
+    ]);
+    expect(sent[0].body).toEqual({ wallIds: ['a', 'b'], dx: 35, dy: -70 });
+    expect(sent[2].body).toEqual({ wallIds: ['w128', 'w129'], dx: 0, dy: 35 });
+  });
+
   it('changes how walls already drawn look, only as asked', async () => {
     const { sent } = await boardSession();
     const walls = TestBed.inject(WallCommands);

@@ -231,6 +231,8 @@ export class BoardCanvas implements OnDestroy {
   readonly wallSelected = output<{ id: string | null; add: boolean }>();
   /** GM, with the wall select tool: a box selected these walls (with Shift, along with those selected). */
   readonly wallsBoxed = output<{ ids: string[]; add: boolean }>();
+  /** GM, with the wall select tool: the walls selected were dragged this far (board pixels). */
+  readonly wallsMoved = output<{ ids: string[]; dx: number; dy: number }>();
   readonly secretRevealed = output<string>();
   readonly wallErased = output<string>();
   /** A click of the wall part eraser: the stretch of the wall around the point, between the walls crossing it. */
@@ -569,6 +571,7 @@ export class BoardCanvas implements OnDestroy {
         selectObject: (id) => this.objectSelected.emit(id),
         selectWall: (id, add) => this.wallSelected.emit({ id, add }),
         selectWalls: (ids, add) => this.wallsBoxed.emit({ ids, add }),
+        moveWalls: (ids, dx, dy) => this.wallsMoved.emit({ ids, dx, dy }),
         toggleObject: (id) => this.objectToggled.emit(id),
         selectObjects: (ids, add) => this.objectsBoxed.emit({ ids, add }),
         moveObject: (objectId, x, y, rotation, done, mapId) =>

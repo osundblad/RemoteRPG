@@ -796,6 +796,41 @@ describe('PixiBoard', () => {
       ]);
       expect(made.callbacks.selectWall).toHaveBeenCalledTimes(3);
     });
+
+    it('drag the walls selected by half squares (with Alt freely); a press on one held still is a click', async () => {
+      const made = await makeBoard();
+      made.board.render(
+        renderState({
+          walls: [
+            wall({ id: 'w', x1: 70, y1: 140, x2: 280, y2: 140 }),
+            wall({ id: 'd', x1: 70, y1: 280, x2: 140, y2: 280, kind: 'DOOR' }),
+          ],
+        }),
+      );
+      made.naturalSize();
+      made.board.setTool('wall-select');
+      made.board.setSelectedWalls(['w', 'd']);
+      const drag = (from: [number, number], to: [number, number], fields = {}) => {
+        made.app.stage.emit('pointerdown', pointer(...from, fields));
+        made.app.stage.emit('globalpointermove', pointer(...to, fields));
+        made.app.stage.emit('pointerup', pointer(...to));
+      };
+
+      // From a selected wall: both move, 40 and 60 rounded to whole half squares.
+      drag([150, 142], [190, 202]);
+      drag([150, 142], [161, 145], { altKey: true });
+      expect(made.callbacks.moveWalls.mock.calls).toEqual([
+        [['w', 'd'], 35, 70],
+        [['w', 'd'], 11, 3],
+      ]);
+      // A press held still on one is a click on it; from beside them, a box.
+      made.app.stage.emit('pointerdown', pointer(100, 282, { shiftKey: true }));
+      made.app.stage.emit('pointerup', pointer(100, 282));
+      expect(made.callbacks.selectWall).toHaveBeenCalledExactlyOnceWith('d', true);
+      drag([400, 400], [500, 500]);
+      expect(made.callbacks.moveWalls).toHaveBeenCalledTimes(2);
+      expect(made.callbacks.selectWalls).toHaveBeenCalledOnce();
+    });
   });
 
   describe('walls drawn across doors', () => {

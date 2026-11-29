@@ -69,6 +69,7 @@ export function setupBoardCommands() {
     eraseWallParts: vi.fn(),
     addWall: vi.fn(),
     styleWalls: vi.fn(),
+    moveWalls: vi.fn(),
     removeWall: vi.fn(),
   };
   // The view shows the middle of the board, away from the placement areas along its edges.
@@ -85,6 +86,7 @@ export function setupBoardCommands() {
     eraseUndoId: vi.fn(() => 'u1'),
     rememberAdded: vi.fn(),
     wallsStyled: vi.fn(),
+    wallsMoved: vi.fn(),
   };
   TestBed.configureTestingModule({
     providers: [

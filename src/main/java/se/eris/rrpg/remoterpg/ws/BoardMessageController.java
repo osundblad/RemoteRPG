@@ -25,6 +25,7 @@ import se.eris.rrpg.remoterpg.dto.RollDto;
 import se.eris.rrpg.remoterpg.dto.RollInitiativeCommand;
 import se.eris.rrpg.remoterpg.dto.SetInitiativeCommand;
 import se.eris.rrpg.remoterpg.dto.SplitEntryCommand;
+import se.eris.rrpg.remoterpg.dto.MoveWallsCommand;
 import se.eris.rrpg.remoterpg.dto.StyleWallsCommand;
 import se.eris.rrpg.remoterpg.dto.SwapEntriesCommand;
 import se.eris.rrpg.remoterpg.service.CombatTracker;
@@ -426,6 +427,12 @@ public class BoardMessageController {
     public void styleWalls(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
                            @Payload StyleWallsCommand cmd, ParticipantPrincipal actor) {
         wallCommands.styleWalls(actor, sessionId, mapId, cmd).forEach(publisher.to(sessionId));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/wall/move")
+    public void moveWalls(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                          @Payload MoveWallsCommand cmd, ParticipantPrincipal actor) {
+        wallCommands.moveWalls(actor, sessionId, mapId, cmd).forEach(publisher.to(sessionId));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/wall/remove")
