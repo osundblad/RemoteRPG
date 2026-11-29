@@ -42,6 +42,30 @@ describe('MapLayer', () => {
     expect(map.picture.position).toMatchObject({ x: 35, y: -70 });
   });
 
+  it('draws the grid in the chosen color alone, one screen pixel wide at any zoom', () => {
+    const { map, board } = layer();
+    const strokes = () =>
+      map.grid.context.instructions
+        .filter((i) => i.action === 'stroke')
+        .map((i) => {
+          const { width, color, alpha } = (
+            i.data as { style: { width: number; color: number; alpha: number } }
+          ).style;
+          return { width, color, alpha };
+        });
+
+    // A grid darker than the ground: no light edge around its lines.
+    map.sync(renderState({ gridColor: '#202020' }));
+    expect(strokes()).toEqual([{ width: 1, color: 0x202020, alpha: 0.7 }]);
+
+    board.view.applyView(700, 525, 2);
+    map.drawGrid();
+    expect(strokes()).toEqual([{ width: 0.5, color: 0x202020, alpha: 0.7 }]);
+
+    map.sync(renderState({ gridColor: '#ffffff' }));
+    expect(strokes()).toEqual([{ width: 0.5, color: 0xffffff, alpha: 0.7 }]);
+  });
+
   it('fades the grid out as the squares get small on the screen', () => {
     const { map, board } = layer();
     map.sync(renderState({ gridOpacity: 1 }));
