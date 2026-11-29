@@ -16,13 +16,21 @@ import { rectangle } from './building-design';
 const SIZE = 100;
 
 describe('the view of the building plan', () => {
-  it('zooms between fitted and twice the size, the workspace always covering the canvas', () => {
-    expect(clampedView({ scale: 0.5, x: 10, y: 10 }, SIZE)).toEqual(FITTED);
-    expect(clampedView({ scale: 5, x: -500, y: 20 }, SIZE)).toEqual({
-      scale: MAX_PLAN_ZOOM,
-      x: -100,
-      y: 0,
+  it('zooms between fitted and six times the size, moved no further than three squares past the edges', () => {
+    // A square is 6.25 pixels fitted: three of them, 18.75.
+    expect(clampedView({ scale: 0.5, x: 10, y: -10 }, SIZE)).toEqual({ scale: 1, x: 10, y: -10 });
+    expect(clampedView({ scale: 0.5, x: 50, y: -50 }, SIZE)).toEqual({
+      scale: 1,
+      x: 18.75,
+      y: -18.75,
     });
+    // Six times: the workspace 600 pixels, three squares 112.5.
+    expect(clampedView({ scale: 9, x: -900, y: 200 }, SIZE)).toEqual({
+      scale: MAX_PLAN_ZOOM,
+      x: 100 - 600 - 112.5,
+      y: 112.5,
+    });
+    expect(MAX_PLAN_ZOOM).toBe(6);
   });
 
   it('zooms round a point, which stays where it is', () => {
@@ -42,11 +50,11 @@ describe('the view of the building plan', () => {
     expect(wheeledView(FITTED, 50, 50, 500, SIZE)).toEqual(FITTED);
   });
 
-  it('moves round when zoomed in, as far as the edge of the workspace', () => {
+  it('moves round as far as three squares past the edges of the workspace, fitted too', () => {
     const view = { scale: 2, x: -50, y: -50 };
     expect(pannedView(view, 20, -10, SIZE)).toEqual({ scale: 2, x: -30, y: -60 });
-    expect(pannedView(view, 500, -500, SIZE)).toEqual({ scale: 2, x: 0, y: -100 });
-    expect(pannedView(FITTED, 20, 20, SIZE)).toEqual(FITTED);
+    expect(pannedView(view, 500, -500, SIZE)).toEqual({ scale: 2, x: 37.5, y: -137.5 });
+    expect(pannedView(FITTED, 50, 10, SIZE)).toEqual({ scale: 1, x: 18.75, y: 10 });
   });
 
   it('is what a preview of the design shows, as zoomed and moved', () => {

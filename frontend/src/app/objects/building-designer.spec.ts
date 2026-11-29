@@ -239,14 +239,14 @@ describe('BuildingDesigner', () => {
       return event.defaultPrevented;
     };
 
-    it('shows the plan up to twice its size round the pointer, a press going where it shows', () => {
+    it('shows the plan up to six times its size round the pointer, a press going where it shows', () => {
       const { el, tool, click, last } = render();
       const canvas = el.querySelector('canvas')!;
-      expect(wheel(canvas, 0, 0, -100_000)).toBe(true);
-      // Zoomed in twice round the top left corner: a press at 28 half squares of the canvas is at 14 of the plan.
+      expect(wheel(canvas, 16, 16, -100_000)).toBe(true);
+      // Zoomed in six times round the middle: a press 6 half squares of the canvas from it is 1 of the plan.
       tool('Hearth');
-      click(28, 28);
-      expect(last().hearths).toEqual([{ x: 13, y: 13 }]);
+      click(22, 22);
+      expect(last().hearths).toEqual([{ x: 16, y: 16 }]);
       // Zoomed in as far as it goes, the wheel scrolls the page on; but a pinch on a trackpad (Ctrl) never does.
       expect(wheel(canvas, 0, 0, -100)).toBe(false);
       expect(wheel(canvas, 0, 0, -100, { ctrlKey: true })).toBe(true);
@@ -254,14 +254,61 @@ describe('BuildingDesigner', () => {
 
     it('moves round with a drag of the right button', () => {
       const { el, tool, click, last, pointer } = render();
-      wheel(el.querySelector('canvas')!, 0, 0, -100_000);
+      wheel(el.querySelector('canvas')!, 16, 16, -100_000);
       pointer('pointerdown', 20, 20, { button: 2, buttons: 2 });
-      pointer('pointermove', 10, 10, { buttons: 2 });
-      pointer('pointerup', 10, 10, { button: 2 });
-      // Moved 10 half squares of the canvas (160 pixels) up and left: 5 half squares of the plan.
+      pointer('pointermove', 14, 14, { buttons: 2 });
+      pointer('pointerup', 14, 14, { button: 2 });
+      // Moved 6 half squares of the canvas (96 pixels) up and left: 1 half square of the plan.
       tool('Hearth');
-      click(18, 18);
-      expect(last().hearths).toEqual([{ x: 13, y: 13 }]);
+      click(16, 16);
+      expect(last().hearths).toEqual([{ x: 16, y: 16 }]);
+    });
+
+    it('moves round with the left button while Space is held over the plan, and Space then scrolls nothing', () => {
+      const { el, tool, click, last, pointer, fixture, changes } = render();
+      const canvas = el.querySelector('canvas')!;
+      wheel(canvas, 16, 16, -100_000);
+      tool('Hearth');
+      const space = (type: 'keydown' | 'keyup', target: EventTarget = window) => {
+        const event = new KeyboardEvent(type, { key: ' ', bubbles: true, cancelable: true });
+        target.dispatchEvent(event);
+        fixture.detectChanges();
+        return event.defaultPrevented;
+      };
+      // Away from the plan, Space is the page's.
+      expect(space('keydown')).toBe(false);
+      space('keyup');
+      pointer('pointerenter', 16, 16);
+      expect(space('keydown')).toBe(true);
+      expect(canvas.style.cursor).toBe('grab');
+      pointer('pointerdown', 20, 20, { button: 0, buttons: 1 });
+      expect(canvas.style.cursor).toBe('grabbing');
+      pointer('pointermove', 14, 14, { buttons: 1 });
+      pointer('pointerup', 14, 14, { button: 0 });
+      space('keyup');
+      // The drag moved the plan: it placed no hearth.
+      expect(changes).toEqual([]);
+      click(16, 16);
+      expect(last().hearths).toEqual([{ x: 16, y: 16 }]);
+
+      // Typed into a field, it is a space.
+      const field = document.createElement('input');
+      document.body.appendChild(field);
+      expect(space('keydown', field)).toBe(false);
+      field.remove();
+    });
+
+    it('fits the whole plan in view again with Fit, which is off while it is', () => {
+      const { el, fixture } = render();
+      const fit = el.querySelector<HTMLButtonElement>('button[aria-label="Fit the plan"]')!;
+      expect(fit.disabled).toBe(true);
+      wheel(el.querySelector('canvas')!, 16, 16, -500);
+      fixture.detectChanges();
+      expect(fit.disabled).toBe(false);
+      fit.click();
+      fixture.detectChanges();
+      expect(fit.disabled).toBe(true);
+      expect(fixture.componentInstance.view()).toEqual({ scale: 1, x: 0, y: 0 });
     });
   });
 

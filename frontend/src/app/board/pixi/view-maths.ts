@@ -90,10 +90,18 @@ export function fittedView(width: number, height: number, board: WorldRect): Vie
 
 /**
  * The view after the mouse wheel turned by {@code deltaY} over the canvas point {@code (px, py)}: zoomed in or out,
- * with the board point under the pointer staying under it.
+ * with the board point under the pointer staying under it, within the zoom limits ({@code min} to {@code max}: the
+ * board's unless given, as the building designer's plan has its own).
  */
-export function wheelView(view: View, px: number, py: number, deltaY: number): View {
-  const newScale = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, view.scale * Math.exp(-deltaY * 0.0015)));
+export function wheelView(
+  view: View,
+  px: number,
+  py: number,
+  deltaY: number,
+  min = MIN_ZOOM,
+  max = MAX_ZOOM,
+): View {
+  const newScale = Math.max(min, Math.min(max, view.scale * Math.exp(-deltaY * 0.0015)));
   const ratio = newScale / view.scale;
   return { scale: newScale, x: px - (px - view.x) * ratio, y: py - (py - view.y) * ratio };
 }

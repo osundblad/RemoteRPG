@@ -59,6 +59,11 @@ describe('view maths', () => {
       expect(wheelView({ scale: 1, x: 0, y: 0 }, 0, 0, 100).scale).toBeLessThan(1);
       expect(wheelView({ scale: MIN_ZOOM, x: 0, y: 0 }, 0, 0, 1000).scale).toBe(MIN_ZOOM);
     });
+
+    it("keeps to limits of its own when given them, as the building designer's plan does", () => {
+      expect(wheelView({ scale: 1, x: 0, y: 0 }, 0, 0, 1000, 1, 6).scale).toBe(1);
+      expect(wheelView({ scale: 1, x: 0, y: 0 }, 0, 0, -100_000, 1, 6).scale).toBe(6);
+    });
   });
 
   describe('resizeShift', () => {

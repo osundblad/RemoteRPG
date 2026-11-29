@@ -947,7 +947,9 @@ describe('ObjectGeneratorPage', () => {
         new WheelEvent('wheel', { deltaY: -100_000, clientX: 0, clientY: 0, cancelable: true }),
       );
       fixture.detectChanges();
-      expect(frame()).toMatchObject({ squares: 8, x: 8, y: 7.5 });
+      // As far as the plan zooms, six times: 16 squares across become 16 / 6.
+      expect(frame()).toMatchObject({ x: 8, y: 7.5 });
+      expect((frame() as { squares: number }).squares).toBeCloseTo(16 / 6);
 
       // Back to a generated house, and to a design: the whole plan again.
       click('Back to a generated house');

@@ -1,3 +1,4 @@
+import { wheelView } from '../board/pixi/view-maths';
 import { bounds, BuildingDesign, WORKSPACE } from './building-design';
 import type { PreviewFrame } from './object-renderer';
 import { PinchStart, pinchView, Point2 } from '../board/pinch';
@@ -15,20 +16,25 @@ export interface PlanView {
 /** The whole workspace, fitted to the canvas. */
 export const FITTED: PlanView = { scale: 1, x: 0, y: 0 };
 
-/** The plan zooms in at most this far: twice its fitted size. */
-export const MAX_PLAN_ZOOM = 2;
+/** The plan zooms in at most this far: six times its fitted size. */
+export const MAX_PLAN_ZOOM = 6;
+
+/** How far past the workspace's edges the plan moves, in squares (of the plan, as zoomed). */
+export const PLAN_MARGIN = 3;
 
 /**
  * The view kept within its limits on a canvas {@code size} pixels across: zoomed between fitted and
- * {@link MAX_PLAN_ZOOM}, and the workspace always covering the whole canvas.
+ * {@link MAX_PLAN_ZOOM}, and moved no further than {@link PLAN_MARGIN} squares past the workspace's edges, so it never
+ * leaves the canvas.
  */
 export function clampedView(view: PlanView, size: number): PlanView {
   const scale = Math.max(1, Math.min(MAX_PLAN_ZOOM, view.scale));
-  const least = size - size * scale;
+  const margin = PLAN_MARGIN * (size / WORKSPACE) * scale;
+  const least = size - size * scale - margin;
   return {
     scale,
-    x: Math.max(least, Math.min(0, view.x)),
-    y: Math.max(least, Math.min(0, view.y)),
+    x: Math.max(least, Math.min(margin, view.x)),
+    y: Math.max(least, Math.min(margin, view.y)),
   };
 }
 
@@ -56,7 +62,8 @@ export function wheeledView(
   deltaY: number,
   size: number,
 ): PlanView {
-  return zoomedView(view, px, py, view.scale * Math.exp(-deltaY * 0.0015), size);
+  // As the board zooms with the wheel, within the plan's limits.
+  return clampedView(wheelView(view, px, py, deltaY, 1, MAX_PLAN_ZOOM), size);
 }
 
 /** The view moved by {@code (dx, dy)} canvas pixels, as far as it goes. */

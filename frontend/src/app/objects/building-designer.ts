@@ -13,6 +13,7 @@ import {
 } from '@angular/core';
 import { ConfirmDialog } from '../board/confirm-dialog';
 import { fingers, PinchStart, Point2 } from '../board/pinch';
+import { isTyping } from '../board/typing';
 import { SettingsService } from '../core/settings.service';
 import { valueOf } from '../ui/dom-events';
 import { Icon } from '../ui/icon';
@@ -153,7 +154,12 @@ const OPENING_COLOR: Record<OpeningKind, string> = {
 @Component({
   selector: 'app-building-designer',
   imports: [Icon, ConfirmDialog],
-  host: { '(keydown)': 'onKey($event)' },
+  host: {
+    '(keydown)': 'onKey($event)',
+    '(window:keydown)': 'onSpace($event, true)',
+    '(window:keyup)': 'onSpace($event, false)',
+    '(window:blur)': 'spaceHeld.set(false)',
+  },
   template: `
     <section class="designer" aria-label="Building designer">
       <div class="toolbar" role="toolbar" aria-label="Designer tools">
@@ -171,6 +177,16 @@ const OPENING_COLOR: Record<OpeningKind, string> = {
           </button>
         }
         <span class="spacer"></span>
+        <button
+          type="button"
+          class="tool"
+          aria-label="Fit the plan"
+          title="Fit the whole plan in view"
+          [disabled]="fitted()"
+          (click)="view.set(fittedView)"
+        >
+          <app-icon name="fit-view" [size]="18" />
+        </button>
         <button
           type="button"
           class="tool"
@@ -197,13 +213,15 @@ const OPENING_COLOR: Record<OpeningKind, string> = {
         [width]="canvasPx"
         [height]="canvasPx"
         tabindex="0"
-        title="Scroll or pinch to zoom in, up to twice the size; drag with the right or middle button to move round"
+        title="Scroll or pinch to zoom in, up to six times the size; drag with the right or middle button, or hold Space and drag, to move round"
+        [style.cursor]="panning() ? 'grabbing' : spaceHeld() ? 'grab' : null"
         [attr.aria-label]="'Plan of the building: ' + summary()"
         (pointerdown)="onDown($event)"
         (pointermove)="onMove($event)"
         (pointerup)="onUp($event)"
         (pointercancel)="onUp($event)"
-        (pointerleave)="hover.set(null)"
+        (pointerenter)="overPlan = true"
+        (pointerleave)="hover.set(null); overPlan = false"
         (contextmenu)="onContextMenu($event)"
         (wheel)="onWheel($event)"
       ></canvas>
@@ -321,8 +339,17 @@ export class BuildingDesigner {
   private readonly touches = new Map<number, Point2>();
   /** How the pinch under way began; null while fewer than two fingers are on the plan. */
   private pinch: PinchStart | null = null;
-  /** A pan under way, with the right or middle button: where the pointer was (canvas pixels). */
+  /** A pan under way, with the right or middle button or Space held: where the pointer was (canvas pixels). */
   private pan: Point2 | null = null;
+  /** Whether a pan is under way, for the cursor. */
+  protected readonly panning = signal(false);
+  /** Whether Space is held while the pointer is over the plan: the left button then moves the plan round. */
+  protected readonly spaceHeld = signal(false);
+  /** Whether the pointer is over the plan, so Space means moving it round rather than scrolling the page. */
+  protected overPlan = false;
+  /** Whether the whole plan is in view, as it starts. */
+  protected readonly fitted = computed(() => sameView(this.view(), FITTED));
+  protected readonly fittedView = FITTED;
   /** A drag under way: painting or taking away squares, or erasing. */
   private drag: { kind: 'squares'; add: boolean; done: Set<number> } | { kind: 'erase' } | null =
     null;
@@ -432,8 +459,9 @@ export class BuildingDesigner {
         return;
       }
     }
-    if (event.button === 1 || event.button === 2) {
+    if (event.button === 1 || event.button === 2 || (event.button === 0 && this.spaceHeld())) {
       this.pan = this.canvasPoint(event);
+      this.panning.set(true);
       return;
     }
     if (event.button !== 0) {
@@ -500,7 +528,26 @@ export class BuildingDesigner {
       this.pinch = null;
     }
     this.pan = null;
+    this.panning.set(false);
     this.endDrag();
+  }
+
+  /**
+   * Space held over the plan moves it round with the left button, as in most drawing programs (and does not scroll
+   * the page then); typed into a field, it is a space.
+   */
+  protected onSpace(event: KeyboardEvent, down: boolean): void {
+    if (event.key !== ' ') {
+      return;
+    }
+    if (!down) {
+      this.spaceHeld.set(false);
+      return;
+    }
+    if (this.overPlan && !isTyping(event.target)) {
+      event.preventDefault();
+      this.spaceHeld.set(true);
+    }
   }
 
   /** Ends the drag under way, passing on what it changed. */

@@ -1438,8 +1438,9 @@ stores nothing on the server. Its settings and the set being made are remembered
     the wall's width past the end (square).
   - **Design the building** (Buildings) turns the house shown into a design of your own, drawn on a plan of 16 by
     16 squares below the settings. It starts as that house: its rectangle, door and windows, and a hearth under each
-    chimney. The mouse wheel or a pinch zooms the plan in round the pointer, up to twice its size; a drag with the
-    right or middle button (or two fingers) moves it round. The tools above the plan:
+    chimney. The mouse wheel or a pinch zooms the plan in round the pointer, up to six times its size, as on the board;
+    a drag with the right or middle button, a left drag while Space is held, or two fingers, moves it round, as far
+    as three squares past its edges. **Fit** (beside Undo) shows the whole plan again. The tools above the plan:
     - **Squares:** drag over squares to add them to the building, any shape (an L, a T, a courtyard); a drag that
       starts on one of its squares takes squares away instead. The outer walls run round the squares by themselves.
     - **Inner wall:** click where a wall starts and at each corner, as on the map (ends snap to half squares, and each
