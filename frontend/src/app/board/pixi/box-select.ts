@@ -1,17 +1,29 @@
 import { Graphics, Point, PointData } from 'pixi.js';
 import { BoardContext, SELECTION_COLOR } from './board-context';
+import { wallsTouching } from './hit-tests';
 import { ObjectLayer } from './object-layer';
 import { Press } from './ping-hold';
 
 /**
  * The box the GM draws with Shift+drag on the board to select the objects it touches (with Ctrl/Cmd, along with those
- * already selected). Held still, the press is a ping or a click instead: the box only shows once it has grown.
+ * already selected), or with the wall select tool to select the walls, doors and windows it touches (with Shift, along
+ * with those already selected). Held still, the press is a ping or a click instead: the box only shows once it has
+ * grown.
  */
 export class BoxSelect {
   /** The box as drawn, in board pixels; it catches no presses. */
   readonly layer = new Graphics();
-  /** Where it began (board pixels), whether it has grown yet, and Ctrl/Cmd to add. */
-  private box: { start: Point; end: Point; grown: boolean; add: boolean } | null = null;
+  /**
+   * Where it began (board pixels), whether it has grown yet, and whether to add to those selected; for walls, what a
+   * press held still does instead (a click on one wall).
+   */
+  private box: {
+    start: Point;
+    end: Point;
+    grown: boolean;
+    add: boolean;
+    wallClick: (() => void) | null;
+  } | null = null;
 
   constructor(
     private readonly board: BoardContext,
@@ -23,7 +35,22 @@ export class BoxSelect {
   /** A Shift press on the empty board: a box, once it moves. */
   start(press: Press): void {
     const start = this.board.view.toBoard(press.global);
-    this.box = { start, end: start, grown: false, add: press.ctrlKey || press.metaKey };
+    this.box = {
+      start,
+      end: start,
+      grown: false,
+      add: press.ctrlKey || press.metaKey,
+      wallClick: null,
+    };
+  }
+
+  /**
+   * A press with the wall select tool: a box of walls once it moves, with Shift added to those selected; held still,
+   * {@code click} (on the wall there) is done instead.
+   */
+  startWalls(press: Press, click: () => void): void {
+    const start = this.board.view.toBoard(press.global);
+    this.box = { start, end: start, grown: false, add: press.shiftKey, wallClick: click };
   }
 
   /** The box follows the pointer, once it has clearly moved. */
@@ -55,7 +82,17 @@ export class BoxSelect {
     if (!box) {
       return;
     }
-    if (box.grown) {
+    if (box.wallClick) {
+      if (box.grown) {
+        const walls = wallsTouching(this.board.state()?.walls ?? [], boxRect(box.start, box.end));
+        this.board.callbacks.selectWalls(
+          walls.map((w) => w.id),
+          box.add,
+        );
+      } else {
+        box.wallClick();
+      }
+    } else if (box.grown) {
       this.board.callbacks.selectObjects(
         this.objects.idsTouching(boxRect(box.start, box.end)),
         box.add,

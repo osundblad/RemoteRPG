@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Stroke, Wall, WallKind } from '../../core/models';
-import { doorAt, strokesToErase, wallAt, wallsToErase } from './hit-tests';
+import { doorAt, strokesToErase, wallAt, wallsTouching, wallsToErase } from './hit-tests';
 
 function wall(id: string, kind: WallKind, x1: number, y1: number, x2: number, y2: number): Wall {
   return { id, kind, x1, y1, x2, y2, doorOpen: false, revealed: false, color: null };
@@ -49,6 +49,35 @@ describe('hit tests', () => {
     it('finds nothing out of reach', () => {
       expect(wallAt(walls, { x: 50, y: 25 }, 6, halfWidth)).toBeUndefined();
       expect(wallAt([], { x: 0, y: 0 }, 6, halfWidth)).toBeUndefined();
+    });
+  });
+
+  describe('wallsTouching', () => {
+    const rect = { left: 100, top: 100, right: 200, bottom: 200 };
+    const ids = (walls: Wall[]) => wallsTouching(walls, rect).map((w) => w.id);
+
+    it('finds the walls, doors and windows with any part in the box', () => {
+      expect(
+        ids([
+          wall('inside', 'WALL', 120, 120, 180, 120),
+          wall('across', 'DOOR', 0, 150, 300, 150),
+          wall('one end in', 'WINDOW', 150, 150, 400, 400),
+          // Across the corner at (100, 100), through (110, 110).
+          wall('diagonal through', 'WALL', 50, 170, 170, 50),
+          wall('on its edge', 'WALL', 100, 0, 100, 300),
+        ]),
+      ).toEqual(['inside', 'across', 'one end in', 'diagonal through', 'on its edge']);
+    });
+
+    it('leaves out those that pass by', () => {
+      expect(
+        ids([
+          wall('above', 'WALL', 0, 50, 300, 50),
+          // Its line passes the corner at (100, 100) on the outside.
+          wall('past the corner', 'WALL', 0, 120, 120, 0),
+          wall('beside', 'DOOR', 250, 0, 250, 300),
+        ]),
+      ).toEqual([]);
     });
   });
 

@@ -284,7 +284,12 @@ export class BoardPointer {
         this.addPlainWalls([{ x1: from.x, y1: from.y, x2: to.x, y2: to.y }]),
       );
     } else if (e.button === 0 && tool === 'wall-select' && isGm) {
-      this.selectWallAt(e);
+      // A box of walls once it moves; held still, a click on the wall there. Pixi reuses its events: kept as values.
+      const at = e.global.clone();
+      const add = e.shiftKey;
+      this.boxSelect.startWalls(e, () => this.selectWallAt(at, add));
+      this.mode = 'box';
+      this.updateCursor();
     } else if (e.button === 0 && isDoorTool(tool) && isGm) {
       this.segments.place(e, WALL_SNAP / 2, false, (from, to) =>
         this.callbacks.addWall(wallKindOfTool(tool), from.x, from.y, to.x, to.y),
@@ -324,8 +329,11 @@ export class BoardPointer {
     this.requestRender();
   };
 
-  /** A click with the wall select tool: the wall, door or window nearest to it (within a few pixels), or none. */
-  private selectWallAt(e: FederatedPointerEvent): void {
+  /**
+   * A click with the wall select tool at {@code global} (on the screen): the wall, door or window nearest to it (within
+   * a few pixels), or none; with {@code add}, along with those selected.
+   */
+  private selectWallAt(global: Point, add: boolean): void {
     const state = this.board.state();
     const widths = {
       medium: this.viewer.mediumWallThickness,
@@ -340,11 +348,11 @@ export class BoardPointer {
           : doorThickness) / 2;
     const wall = wallAt(
       state?.walls ?? [],
-      this.view.toBoard(e.global),
+      this.view.toBoard(global),
       6 / this.view.scale,
       halfWidth,
     );
-    this.callbacks.selectWall(wall?.id ?? null, e.shiftKey);
+    this.callbacks.selectWall(wall?.id ?? null, add);
   }
 
   /**

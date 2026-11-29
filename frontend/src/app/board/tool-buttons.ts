@@ -142,8 +142,8 @@ export const WALL_SELECT: ToolButton = {
   label: 'Select walls',
   icon: 'wall-select',
   title:
-    'Select walls: click a wall, door or window to select it, Shift+click to add or take away more; then pick a thickness, ends or color above to change them, or press Delete to remove them (Ctrl+Z puts them back)',
-  hint: 'click a wall, door or window; Shift+click for more. Then pick its look, or press Delete.',
+    'Select walls: click a wall, door or window to select it, Shift+click to add or take away more, or drag a box to select all it touches (Shift+drag to add them); then pick a thickness, ends or color above to change them, or press Delete to remove them (Ctrl+Z puts them back)',
+  hint: 'click a wall, door or window, or drag a box; Shift adds. Then pick their look, or press Delete.',
 };
 
 export const WALL_PART_ERASER: ToolButton = {

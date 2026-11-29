@@ -30,6 +30,53 @@ export function wallAt(
   return nearest?.wall;
 }
 
+/** A rectangle on the board, its sides in board pixels. */
+export interface BoardRect {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+/** The walls, doors and windows of which any part lies in {@code rect}, for a box drawn with the wall select tool. */
+export function wallsTouching(walls: readonly Wall[], rect: BoardRect): Wall[] {
+  return walls.filter((wall) => segmentTouches(wall, rect));
+}
+
+/** Whether any part of the segment lies in the rectangle (Liang–Barsky: what is left of it, clipped to each side). */
+function segmentTouches(
+  { x1, y1, x2, y2 }: Segment,
+  { left, top, right, bottom }: BoardRect,
+): boolean {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  let from = 0;
+  let to = 1;
+  for (const [p, q] of [
+    [-dx, x1 - left],
+    [dx, right - x1],
+    [-dy, y1 - top],
+    [dy, bottom - y1],
+  ]) {
+    if (p === 0) {
+      if (q < 0) {
+        return false;
+      }
+      continue;
+    }
+    const r = q / p;
+    if (p < 0) {
+      from = Math.max(from, r);
+    } else {
+      to = Math.min(to, r);
+    }
+    if (from > to) {
+      return false;
+    }
+  }
+  return true;
+}
+
 /**
  * What the wall eraser takes at {@code p}: every wall, door and window within {@code slack} of it (or of the edge of
  * a wall drawn {@code halfWidth} either side of its line), whole. With {@code piece} (the part eraser) only the nearest

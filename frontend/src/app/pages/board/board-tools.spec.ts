@@ -69,6 +69,18 @@ describe('BoardTools', () => {
       expect(ids()).toEqual([]);
     });
 
+    it('are those a box touches, or with Shift those and the ones selected already', () => {
+      const { tools, ids } = withWalls();
+      tools.selectWall('a', false);
+      tools.selectWalls(['b', 'c'], false);
+      expect(ids()).toEqual(['b', 'c']);
+      tools.selectWall('a', false);
+      tools.selectWalls(['a', 'c'], true);
+      expect(ids()).toEqual(['a', 'c']);
+      tools.selectWalls([], false);
+      expect(ids()).toEqual([]);
+    });
+
     it('are let go of when another tool is taken, and only those still on the map count', () => {
       const { tools, store, ids, walls } = withWalls();
       tools.selectWall('a', false);

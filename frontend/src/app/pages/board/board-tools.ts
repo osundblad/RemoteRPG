@@ -111,6 +111,12 @@ export class BoardTools {
   /** The ids of {@link selectedWalls}, for the board to make them glow. */
   readonly selectedWallIdsShown = computed(() => this.selectedWalls().map((w) => w.id));
 
+  /** The walls a box drawn with the wall select tool touches: they alone are selected, or with {@code add} added. */
+  selectWalls(ids: readonly string[], add: boolean): void {
+    const kept = add ? this.selectedWalls().map((w) => w.id) : [];
+    this.selectedWallIds.set([...kept, ...ids.filter((id) => !kept.includes(id))]);
+  }
+
   /**
    * A wall, door or window clicked with the wall select tool (null: none near): it alone is selected, or with
    * {@code add} (Shift held) added to those selected, or taken away if it was one; a click beside them all lets go

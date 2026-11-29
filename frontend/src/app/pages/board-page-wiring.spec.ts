@@ -67,6 +67,7 @@ class FakeCanvas {
   readonly wallsDrawn = output<unknown>();
   readonly doorToggled = output<unknown>();
   readonly wallSelected = output<{ id: string | null; add: boolean }>();
+  readonly wallsBoxed = output<{ ids: string[]; add: boolean }>();
   readonly secretRevealed = output<unknown>();
   readonly wallErased = output<unknown>();
   readonly wallPieceErased = output<unknown>();
