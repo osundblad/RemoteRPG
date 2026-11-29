@@ -74,6 +74,31 @@ describe('MapLayer', () => {
     sketch.destroy({ texture: true, textureSource: true });
   });
 
+  it('sketches the grid in pen when asked: dark ink wherever it marks, where the pencil is mostly faint', () => {
+    const { map } = layer();
+    new Container().addChild(map.grid);
+    map.sync(renderState({ gridColor: '#000000' }));
+    const area = { x: 0, y: 0, width: 350, height: 210 };
+    /** The share of the marked pixels that are nearly black. */
+    const darkShare = (sketch: Sprite) => {
+      const bytes = (sketch.texture.source as unknown as { resource: Uint8Array }).resource;
+      let marked = 0;
+      let dark = 0;
+      for (let k = 3; k < bytes.length; k += 4) {
+        marked += bytes[k] > 0 ? 1 : 0;
+        dark += bytes[k] > 0.85 * 255 ? 1 : 0;
+      }
+      sketch.destroy({ texture: true, textureSource: true });
+      return dark / marked;
+    };
+
+    const pen = darkShare(map.sketchGrid(area, 2, [], null, 'pen'));
+    const pencil = darkShare(map.sketchGrid(area, 2));
+
+    expect(pen).toBeGreaterThan(0.4);
+    expect(pencil).toBeLessThan(pen / 2);
+  });
+
   it('keeps the pencil grid to the rooms when asked: inside the floors, nowhere else', () => {
     const { map } = layer();
     new Container().addChild(map.grid);

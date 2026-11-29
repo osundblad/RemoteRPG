@@ -443,9 +443,9 @@ export class PixiBoard {
   /**
    * A picture of the part of the board in sight between the panels, as on the screen (tokens, notes, fog and light
    * too) but without what is only there to work it (see {@link markUi}): no selections, previews, handles, tools'
-   * marks or pings, and no pointer, which the canvas never draws. When the grid shows, a hand-drawn one in pencil takes
-   * its place (see {@link MapLayer.sketchGrid}), kept to the rooms if {@code options} say so; the walls are drawn in
-   * pencil too, the rock outside them hatched if they say so. At the screen's resolution, so as sharp as the board
+   * marks or pings, and no pointer, which the canvas never draws. When the grid shows, a hand-drawn one takes its place
+   * (see {@link MapLayer.sketchGrid}), kept to the rooms if {@code options} say so; the walls are drawn by hand too,
+   * the rock outside them hatched if they say so; all in pencil or in pen, as they say. At the screen's resolution, so as sharp as the board
    * looks.
    */
   sketch(options: SketchOptions = DEFAULT_SKETCH_OPTIONS): HTMLCanvasElement {
@@ -464,11 +464,17 @@ export class PixiBoard {
     // The floors tell the rooms from the rock: for the grid kept to the rooms, and the hatching outside the walls.
     const floors = this.lastState?.floors ?? [];
     const sketch = gridShown
-      ? this.map.sketchGrid(mapArea, pixels, openings, options.gridInRooms ? floors : null)
+      ? this.map.sketchGrid(
+          mapArea,
+          pixels,
+          openings,
+          options.gridInRooms ? floors : null,
+          options.drawnWith,
+        )
       : null;
     grid.visible = false;
     const wallSketch = wallsShown
-      ? this.walls.sketch(mapArea, pixels, options.hatching ? floors : [])
+      ? this.walls.sketch(mapArea, pixels, options.hatching ? floors : [], options.drawnWith)
       : null;
     walls.visible = false;
     try {

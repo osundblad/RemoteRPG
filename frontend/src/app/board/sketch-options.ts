@@ -1,5 +1,6 @@
 import { isRecord } from '../core/plain-values';
 import { readJson, writeJson } from '../core/storage';
+import type { DrawnWith } from './pixi/pencil';
 
 /** What a hand-drawn picture of the map shows, as chosen before it is drawn. */
 export interface SketchOptions {
@@ -7,12 +8,15 @@ export interface SketchOptions {
   gridInRooms: boolean;
   /** The rock outside thin walls hatched, as on Dyson Logos's maps (see {@code hatching}). */
   hatching: boolean;
+  /** Whether the walls, the grid and the hatching are drawn in pencil or in pen (ink). */
+  drawnWith: DrawnWith;
 }
 
 /** The options before any were chosen in this browser: as the picture was drawn before there were any. */
 export const DEFAULT_SKETCH_OPTIONS: SketchOptions = {
   gridInRooms: false,
   hatching: true,
+  drawnWith: 'pencil',
 };
 
 /** Where this browser keeps the options chosen last. */
@@ -28,6 +32,10 @@ export function rememberedSketchOptions(): SketchOptions {
         : DEFAULT_SKETCH_OPTIONS.gridInRooms,
     hatching:
       typeof kept['hatching'] === 'boolean' ? kept['hatching'] : DEFAULT_SKETCH_OPTIONS.hatching,
+    drawnWith:
+      kept['drawnWith'] === 'pen' || kept['drawnWith'] === 'pencil'
+        ? kept['drawnWith']
+        : DEFAULT_SKETCH_OPTIONS.drawnWith,
   };
 }
 

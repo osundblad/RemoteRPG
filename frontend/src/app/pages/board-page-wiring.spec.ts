@@ -283,6 +283,7 @@ describe('BoardPage wiring', () => {
     const dialog = root.querySelector('app-sketch-options-dialog')!;
     expect(canvas.sketch).not.toHaveBeenCalled();
     dialog.querySelector<HTMLInputElement>('input[name=gridInRooms]')!.click();
+    dialog.querySelector<HTMLInputElement>('input[name=drawnWith][value=pen]')!.click();
     buttonIn(dialog, 'Draw').click();
     fixture.detectChanges();
 
@@ -290,6 +291,7 @@ describe('BoardPage wiring', () => {
     expect(canvas.sketch).toHaveBeenCalledExactlyOnceWith({
       gridInRooms: true,
       hatching: true,
+      drawnWith: 'pen',
     });
     const window = root.querySelector('app-sketch-window')!;
     expect(window.querySelector('.name')!.textContent).toContain('Town');

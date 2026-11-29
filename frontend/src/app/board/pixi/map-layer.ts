@@ -3,7 +3,7 @@ import { parseColor } from '../geometry';
 import type { Floor } from '../../core/models';
 import type { RenderState } from './board-api';
 import { BoardContext, GRID_SIZE } from './board-context';
-import { MapRect, pencilSprite, polylines } from './pencil';
+import { DrawnWith, MapRect, pencilSprite, polylines } from './pencil';
 import { sketchedGrid } from './sketched-grid';
 
 /** The width of the pencil grid's lines where the pencil presses hardest, in screen pixels. */
@@ -97,14 +97,15 @@ export class MapLayer {
    * Rough.js's sketchy edges (see {@link sketchedGrid}) drawn by a pencil on a sheet the size of the picture, with
    * {@code pixels} of it to a map pixel (the zoom times the screen's resolution), in the grid's color and as strong as
    * the grid shows now, and rubbed out inside the polygons {@code rubbedOut} (the doors and windows) and, with
-   * {@code keptIn}, outside those floors (the grid kept to the rooms). Placed just over the grid, under everything
-   * else. Whoever asked for it destroys it, with its texture.
+   * {@code keptIn}, outside those floors (the grid kept to the rooms); in pen instead with {@code drawnWith}. Placed
+   * just over the grid, under everything else. Whoever asked for it destroys it, with its texture.
    */
   sketchGrid(
     area: MapRect,
     pixels: number,
     rubbedOut: readonly (readonly number[])[] = [],
     keptIn: readonly Floor[] | null = null,
+    drawnWith: DrawnWith = 'pencil',
   ): Sprite {
     // The width is the same on the screen at every zoom, as the grid's.
     const width = PENCIL_GRID_WIDTH / this.board.view.scale;
@@ -119,6 +120,7 @@ export class MapLayer {
       parseColor(this.gridColor).color,
       rubbedOut,
       keptIn?.map((floor) => floor.points) ?? null,
+      drawnWith,
     );
     sketch.alpha = this.grid.alpha;
     const parent = this.grid.parent;

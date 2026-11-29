@@ -30,6 +30,12 @@ export type LineEnds = readonly [LineCap, LineCap];
  */
 export type LineCap = 'butt' | 'round' | 'square';
 
+/**
+ * What draws a picture's lines: a pencil, whose graphite catches on the paper's tooth, pressed harder or lighter and
+ * skipping where the hand is fast, or a pen, whose ink wets the paper evenly, nearly black, in lines of a steady width.
+ */
+export type DrawnWith = 'pencil' | 'pen';
+
 /** How far apart the points of a curve are put, at most, in map pixels, before the pencil follows them. */
 const CURVE_STEP = 4;
 
@@ -99,6 +105,39 @@ export function toothTile(seed = 11): Float32Array {
 }
 
 let tooth: Float32Array | null = null;
+
+/**
+ * The paper's fibres as a pen's ink feels them, 0 to 1 over a tile that repeats without a seam: the tooth (see {@link
+ * toothTile}) blurred over a few pixels, so the ink's edge wanders in and out smoothly rather than pixel by pixel.
+ */
+export function fibreTile(seed = 11): Float32Array {
+  let tile = toothTile(seed);
+  const at = (x: number, y: number) =>
+    tile[(y & (TOOTH_TILE - 1)) * TOOTH_TILE + (x & (TOOTH_TILE - 1))];
+  // A box blur 5 pixels wide, three times over: close to a soft round blur.
+  for (let pass = 0; pass < 3; pass++) {
+    const next = new Float32Array(tile.length);
+    for (let y = 0; y < TOOTH_TILE; y++) {
+      for (let x = 0; x < TOOTH_TILE; x++) {
+        let sum = 0;
+        for (let d = -2; d <= 2; d++) {
+          sum += pass % 2 === 0 ? at(x + d, y) : at(x, y + d);
+        }
+        next[y * TOOTH_TILE + x] = sum / 5;
+      }
+    }
+    tile = next;
+  }
+  let low = Infinity;
+  let high = -Infinity;
+  for (const h of tile) {
+    low = Math.min(low, h);
+    high = Math.max(high, h);
+  }
+  return tile.map((h) => (h - low) / (high - low));
+}
+
+let fibres: Float32Array | null = null;
 
 /** One pencil stroke: its width at full pressure, in pixels of the sheet, and how the hand moves along it. */
 export interface PencilStroke {
@@ -178,6 +217,12 @@ const CATCH_SOFTNESS = 0.2;
 const SKIP = 0.25;
 /** How long the runs of skipped dabs are, about, in pixels of the sheet. */
 const SKIP_WAVE = 3;
+/** How dark a pen's ink is wherever it goes, whatever the pressure. */
+const INK_DARKNESS = 0.96;
+/** How much wider, at most, a pen's line is where it lands and lifts, the ink pooling while the nib rests there. */
+const INK_BLOB = 0.25;
+/** How far a pen's ink bleeds into the paper's fibres at a line's edge, either way, in pixels of the sheet. */
+const INK_BLEED = 0.3;
 
 /**
  * Smooth noise along a stroke, 0 to 1 by the distance along it: where the noise is low, a fast stroke skips, so the
@@ -242,29 +287,42 @@ function capEnds(
 }
 
 /**
- * A sheet of paper the size of a picture, in its pixels, that pencil strokes mark: how much graphite each pixel holds,
- * 0 to 1. A stroke is many tiny dabs along its path (see {@link stroke}); a dab only marks the paper that the pencil's
- * pressure reaches: light pressure the peaks of the paper's tooth, heavier pressure its valleys too.
+ * A sheet of paper the size of a picture, in its pixels, that pencil (or pen) strokes mark: how much graphite (or ink)
+ * each pixel holds, 0 to 1. A stroke is many tiny dabs along its path (see {@link stroke}); a pencil's dab only marks
+ * the paper that its pressure reaches: light pressure the peaks of the paper's tooth, heavier pressure its valleys too.
+ * A pen's dab inks all the paper it covers, as dark as ink is, its edge a little ragged where the ink bleeds.
  */
 export class PencilSheet {
-  /** The graphite on each pixel, row by row, 0 (bare paper) to 1. */
+  /** The graphite (or ink) on each pixel, row by row, 0 (bare paper) to 1. */
   readonly graphite: Float32Array;
 
   constructor(
     readonly width: number,
     readonly height: number,
+    readonly drawnWith: DrawnWith = 'pencil',
   ) {
     this.graphite = new Float32Array(width * height);
     tooth ??= toothTile();
+    if (drawnWith === 'pen') {
+      fibres ??= fibreTile();
+    }
   }
 
   /**
    * Draws a stroke along {@code line} (x0, y0, x1, y1, ...), in pixels of the sheet: dabs half a pixel apart, as wide
-   * as the pressure makes them; where the hand is fast and light, runs of them skip.
+   * as the pressure makes them; where the hand is fast and light, runs of them skip. A pen's stroke keeps its width,
+   * but for a blob of ink at a round end, and never skips.
    */
   stroke(points: readonly number[], stroke: PencilStroke): void {
+    const pen = this.drawnWith === 'pen';
     const capped = capEnds(points, stroke.cap ?? 'round', stroke.width);
     const line = capped.line;
+    const n = points.length;
+    const closed =
+      n >= 6 && Math.hypot(points[0] - points[n - 2], points[1] - points[n - 1]) < 0.01;
+    // A pen pools its ink where it lands and lifts, at an end left round; a flat end cuts the line, a closed one has none.
+    const blobAtStart = pen && !closed && !capped.start;
+    const blobAtEnd = pen && !closed && !capped.end;
     const lengths: number[] = [];
     let total = 0;
     for (let k = 2; k < line.length; k += 2) {
@@ -284,7 +342,7 @@ export class PencilSheet {
     // the stroke's darkness.
     const step = dabStep(stroke.width);
     const dabsOver = Math.max(1, stroke.width / step);
-    const dabAlpha = 1 - Math.pow(1 - STROKE_DARKNESS, 1 / dabsOver);
+    const dabAlpha = pen ? INK_DARKNESS : 1 - Math.pow(1 - STROKE_DARKNESS, 1 / dabsOver);
     let segment = 0;
     let start = 0;
     for (let distance = 0; distance <= total; distance += step) {
@@ -306,7 +364,7 @@ export class PencilSheet {
       }
       const p = Math.max(0, Math.min(1, pressure(distance, total)));
       const v = Math.max(0, Math.min(1, speed(distance, total)));
-      if (skip(distance) < SKIP * v * (1 - 0.5 * p)) {
+      if (!pen && skip(distance) < SKIP * v * (1 - 0.5 * p)) {
         continue;
       }
       // A flat end cuts the dabs that reach past it: those within a width of it.
@@ -317,7 +375,49 @@ export class PencilSheet {
       if (capped.end && distance > total - stroke.width) {
         cut.push(capped.end);
       }
-      this.dab(x, y, (stroke.width / 2) * (0.4 + 0.6 * p), p, dabAlpha, cut);
+      if (pen) {
+        const fromStart = blobAtStart ? distance : Infinity;
+        const fromEnd = blobAtEnd ? total - distance : Infinity;
+        const blob = Math.max(0, 1 - Math.min(fromStart, fromEnd) / stroke.width);
+        const r = (stroke.width / 2) * (0.9 + 0.1 * p) * (1 + INK_BLOB * blob * blob);
+        this.ink(x, y, r, cut);
+      } else {
+        this.dab(x, y, (stroke.width / 2) * (0.4 + 0.6 * p), p, dabAlpha, cut);
+      }
+    }
+  }
+
+  /**
+   * One dab of a pen's ink, round, at (cx, cy) with radius r: all the paper it covers gets as dark as ink is (it does
+   * not add up, as graphite does: ink on ink stays ink), its edge moved a little in or out by the paper's fibres (see
+   * {@link fibreTile}), and not past the planes {@code cut} (a flat end).
+   */
+  private ink(cx: number, cy: number, r: number, cut: readonly CapPlane[] = []): void {
+    const paper = fibres!;
+    const reach = r + INK_BLEED + 1;
+    const left = Math.max(0, Math.floor(cx - reach));
+    const right = Math.min(this.width - 1, Math.ceil(cx + reach));
+    const top = Math.max(0, Math.floor(cy - reach));
+    const bottom = Math.min(this.height - 1, Math.ceil(cy + reach));
+    for (let y = top; y <= bottom; y++) {
+      const row = y * this.width;
+      const toothRow = (y & (TOOTH_TILE - 1)) * TOOTH_TILE;
+      for (let x = left; x <= right; x++) {
+        const fibre = paper[toothRow + (x & (TOOTH_TILE - 1))] - 0.5;
+        let edge = Math.min(
+          1,
+          r - Math.hypot(x + 0.5 - cx, y + 0.5 - cy) + 0.5 + 2 * INK_BLEED * fibre,
+        );
+        for (const plane of cut) {
+          const inside = (x + 0.5 - plane.x) * plane.dx + (y + 0.5 - plane.y) * plane.dy + 0.5;
+          edge = Math.min(edge, inside);
+        }
+        if (edge <= 0) {
+          continue;
+        }
+        const i = row + x;
+        this.graphite[i] = Math.max(this.graphite[i], INK_DARKNESS * edge);
+      }
     }
   }
 
@@ -465,7 +565,8 @@ export class PencilSheet {
 }
 
 /**
- * The pencil lines drawn in {@code color} on a sheet over {@code area}, as a sprite placed there on the map: {@code
+ * The pencil lines (or pen lines, {@code drawnWith}) drawn in {@code color} on a sheet over {@code area}, as a sprite
+ * placed there on the map: {@code
  * pixels} pixels of the sheet to a map pixel (the zoom times the screen's resolution), so the picture taken of it is as
  * sharp as the board. Each line is seeded by where it starts, so it presses alike in every picture. The graphite is
  * rubbed out again inside the convex polygons {@code rubbedOut} (x0, y0, ... in map pixels) and, with {@code keptIn},
@@ -479,10 +580,11 @@ export function pencilSprite(
   color: number,
   rubbedOut: readonly (readonly number[])[] = [],
   keptIn: readonly (readonly number[])[] | null = null,
+  drawnWith: DrawnWith = 'pencil',
 ): Sprite {
   // The area comes from the screen through the view's transform: a width of 500.0000001 is 500.
   const size = (length: number) => Math.max(1, Math.ceil(length * pixels - 1e-6));
-  const sheet = new PencilSheet(size(area.width), size(area.height));
+  const sheet = new PencilSheet(size(area.width), size(area.height), drawnWith);
   for (const line of lines) {
     const onSheet = line.points.map((v, k) => (v - (k % 2 === 0 ? area.x : area.y)) * pixels);
     const seed = lineSeed(line.points);

@@ -1,6 +1,7 @@
 import type { Op } from 'roughjs/bin/core';
 import { describe, expect, it } from 'vitest';
 import {
+  fibreTile,
   firmPressure,
   handPressure,
   LineCap,
@@ -54,6 +55,24 @@ describe("the paper's tooth", () => {
     expect(mean).toBeGreaterThan(0.3);
     expect(mean).toBeLessThan(0.7);
     expect(toothTile()).toEqual(tile);
+  });
+});
+
+describe("the paper's fibres, as ink feels them", () => {
+  it('soften the tooth: from 0 to 1 still, but changing little from one pixel to the next', () => {
+    const fibres = fibreTile();
+    const rough = toothTile();
+    expect(Math.min(...fibres)).toBe(0);
+    expect(Math.max(...fibres)).toBe(1);
+    const step = (tile: Float32Array) => {
+      let sum = 0;
+      for (let k = 1; k < tile.length; k++) {
+        sum += Math.abs(tile[k] - tile[k - 1]);
+      }
+      return sum / tile.length;
+    };
+    expect(step(fibres)).toBeLessThan(step(rough) / 3);
+    expect(fibreTile()).toEqual(fibres);
   });
 });
 
@@ -159,6 +178,85 @@ describe('PencilSheet', () => {
     for (let x = 0; x < 200; x++) {
       expect(at(x, 5) + at(x, 54)).toBe(0);
     }
+  });
+
+  describe('in pen', () => {
+    /** A stroke along y = 15 from x = 20 to x = 180 on a sheet 200 by 30, in pen, and the ink in a column. */
+    function inked(stroke: Partial<PencilStroke>) {
+      const sheet = new PencilSheet(200, 30, 'pen');
+      sheet.stroke([20, 15, 180, 15], { width: 10, seed: 1, ...stroke });
+      const at = (x: number, y: number) => sheet.graphite[y * 200 + x];
+      /** How many pixels of column x are inked darker than half. */
+      const across = (x: number) =>
+        Array.from({ length: 30 }, (_, y) => at(x, y)).filter((g) => g > 0.5).length;
+      return { sheet, at, across };
+    }
+
+    it('inks the paper evenly, its valleys too, nearly black however lightly and quickly it is drawn', () => {
+      const { at } = inked({ width: 4, pressure: () => 0.35, speed: () => 1 });
+      for (let x = 25; x < 175; x++) {
+        expect(at(x, 15)).toBeGreaterThan(0.9);
+      }
+      // The pencil, as light and quick, leaves the valleys bare and skips.
+      const pencil = new PencilSheet(200, 30);
+      pencil.stroke([20, 15, 180, 15], { width: 4, seed: 1, pressure: () => 0.35, speed: () => 1 });
+      const bare = Array.from({ length: 150 }, (_, k) => pencil.graphite[15 * 200 + 25 + k]).filter(
+        (g) => g < 0.5,
+      );
+      expect(bare.length).toBeGreaterThan(30);
+    });
+
+    it('keeps its width however hard it is pressed, its edge crisp', () => {
+      const hard = inked({ pressure: () => 1, speed: () => 0 });
+      const light = inked({ pressure: () => 0.35, speed: () => 0 });
+      expect(hard.across(100)).toBeGreaterThanOrEqual(9);
+      expect(hard.across(100)).toBeLessThanOrEqual(11);
+      expect(Math.abs(hard.across(100) - light.across(100))).toBeLessThanOrEqual(1);
+      // Across the line: ink or bare paper, but for a pixel or two at each edge.
+      const between = Array.from({ length: 30 }, (_, y) => hard.at(100, y)).filter(
+        (g) => g > 0.05 && g < 0.9,
+      );
+      expect(between.length).toBeLessThanOrEqual(4);
+    });
+
+    it('pools a blob of ink where it lands and lifts, at a round end only', () => {
+      const round = inked({ pressure: () => 1, speed: () => 0 });
+      expect(round.across(20)).toBeGreaterThanOrEqual(round.across(100) + 2);
+      expect(round.across(180)).toBeGreaterThanOrEqual(round.across(100) + 2);
+      // A flat end cuts the line as it is.
+      const flat = inked({ pressure: () => 1, speed: () => 0, cap: 'butt' });
+      expect(flat.across(21)).toBeLessThanOrEqual(flat.across(100));
+      // A closed line has no ends to pool at.
+      const sheet = new PencilSheet(120, 120, 'pen');
+      sheet.stroke([20, 20, 100, 20, 100, 100, 20, 100, 20, 20], {
+        width: 10,
+        seed: 1,
+        pressure: () => 1,
+        speed: () => 0,
+      });
+      const column = (x: number) =>
+        Array.from({ length: 120 }, (_, y) => sheet.graphite[y * 120 + x]).filter((g) => g > 0.5)
+          .length;
+      // Down the left side, the top and bottom walls crossing: as wide where it starts as halfway.
+      const row = (y: number) =>
+        Array.from({ length: 120 }, (_, x) => sheet.graphite[y * 120 + x]).filter((g) => g > 0.5)
+          .length;
+      expect(row(25)).toBe(row(60));
+      expect(column(60)).toBeGreaterThan(0);
+    });
+
+    it('stays where its stroke goes, never more than ink', () => {
+      const { sheet, at } = inked({ width: 4, pressure: () => 1, speed: () => 0 });
+      for (let y = 0; y < 30; y++) {
+        for (let x = 0; x < 200; x++) {
+          expect(at(x, y)).toBeLessThanOrEqual(0.96);
+          if (Math.abs(y + 0.5 - 15) > 4.5 || x < 14 || x > 186) {
+            expect(at(x, y)).toBe(0);
+          }
+        }
+      }
+      expect(Math.max(...sheet.graphite)).toBeCloseTo(0.96);
+    });
   });
 
   describe('the ends of a line', () => {

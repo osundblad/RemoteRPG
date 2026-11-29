@@ -2,7 +2,7 @@ import { Container, Graphics } from 'pixi.js';
 import type { Floor, Wall } from '../../core/models';
 import type { RenderState } from './board-api';
 import { SELECTION_COLOR, Viewer } from './board-context';
-import { MapRect, pencilSprite } from './pencil';
+import { DrawnWith, MapRect, pencilSprite } from './pencil';
 import { sketchedWalls, wallOpenings } from './sketched-walls';
 import {
   dashedLine,
@@ -203,13 +203,19 @@ export class WallLayer {
   }
 
   /**
-   * The walls, doors and windows over {@code area} as if drawn by hand in pencil, for a picture of the board, with the
+   * The walls, doors and windows over {@code area} as if drawn by hand in pencil (or pen, {@code drawnWith}), for a
+   * picture of the board, with the
    * rock outside thin walls hatched where {@code floors} show which side is room, each wall ending as its own ends say
    * (see {@link sketchedWalls}): one sheet per color, {@code pixels} of it to a map pixel, together placed just under the
    * walls as drawn, which the picture hides. Null when there are no walls. Whoever asked for it destroys it, with its
    * children and their textures.
    */
-  sketch(area: MapRect, pixels: number, floors: readonly Floor[] = []): Container | null {
+  sketch(
+    area: MapRect,
+    pixels: number,
+    floors: readonly Floor[] = [],
+    drawnWith: DrawnWith = 'pencil',
+  ): Container | null {
     const drawn = this.wallsDrawn;
     if (!drawn || drawn.walls.length === 0) {
       return null;
@@ -224,7 +230,7 @@ export class WallLayer {
       widths,
       floors,
     )) {
-      sketch.addChild(pencilSprite(lines, area, pixels, color));
+      sketch.addChild(pencilSprite(lines, area, pixels, color, [], null, drawnWith));
     }
     const parent = this.layer.parent;
     parent?.addChildAt(sketch, parent.getChildIndex(this.layer));
