@@ -1034,7 +1034,7 @@ A campaign has one or more maps, shown as **tabs** along the top of the board:
   **Background palette** on the **Maps** tab of the settings page.
 - **Generated background:** **Generate background…** in the **Background** group (GM only) makes a picture of the
   ground instead of uploading one. Pick a material (grass, dirt, sand, mud, snow, gravel, rock, flagstones,
-  cobblestones, brick, wooden planks, shallow or deep water, lava or ice), optionally **patches** of a second one
+  squared flagstones, cobblestones, brick, wooden planks, shallow or deep water, lava or ice), optionally **patches** of a second one
   (e.g. grass on flagstones) and how much they cover, and the size in squares (the board's size at first, at most 80
   each way). The preview shows the whole picture on the left and a piece at full size on the right; **New design**
   draws the same settings differently. The picture is one continuous texture with no seams or repeats, made at the
@@ -1432,8 +1432,8 @@ stores nothing on the server. Its settings and the set being made are remembered
     picks the view; under the picture is what it is for, and a sample **PC** to drag over the house (or move with the
     arrow keys) to see what happens to it and to the roof. Seen from inside, it brings [its walls](#the-objects-panel) as map walls along the middle of the walls
     drawn: the door closed, the windows open (glass), and gaps where a ruin's walls have fallen (a ruin has no door).
-    These map walls, doors and windows are black and of medium thickness, their ends flat half the wall's width past
-    the end (square).
+    These map walls, doors and windows are black and thin (the picture shows the walls thick enough), their ends flat
+    half the wall's width past the end (square).
   - **Design the building** (Buildings) turns the house shown into a design of your own, drawn on a plan of 16 by
     16 squares below the settings. It starts as that house: its rectangle, door and windows, and a hearth under each
     chimney. The mouse wheel or a pinch zooms the plan in round the pointer, up to twice its size; a drag with the

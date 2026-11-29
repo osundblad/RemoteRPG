@@ -420,6 +420,20 @@ function courses(id: string, label: string, look: CourseLook): Material {
   };
 }
 
+/**
+ * Squared flagstones: stones cut square, of a light grey, laid in courses of varying lengths, as the building
+ * designer's stone floors are drawn: courses of 0.4 square, stones of 0.7 to 1.6 of that.
+ */
+const SQUARED_FLAGSTONES = courses('squared-flagstones', 'Squared flagstones', {
+  colors: ['#988f80', '#a49c8c', '#b3ab9b', '#bab3a4', '#aaa292'],
+  gap: '#6e695f',
+  height: SQUARE * 0.4,
+  minLength: 20,
+  maxLength: 32,
+  joint: 1.2,
+  wood: false,
+});
+
 /** Brick: red bricks in running bond, four courses to a square. */
 const BRICK = courses('brick', 'Brick', {
   colors: ['#8a3f2c', '#9a4a33', '#7c3826', '#a3563b', '#874530'],
@@ -533,6 +547,7 @@ export const MATERIALS: readonly Material[] = [
   GRAVEL,
   ROCK,
   FLAGSTONES,
+  SQUARED_FLAGSTONES,
   COBBLESTONES,
   BRICK,
   PLANKS,

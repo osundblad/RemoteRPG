@@ -235,14 +235,14 @@ describe('a designed building', () => {
       ]);
     });
 
-    it('brings all its walls seen from inside, and only its outer walls, closed, seen from outside, black and medium', () => {
+    it('brings all its walls seen from inside, and only its outer walls, closed, seen from outside, black and thin', () => {
       const inside = { ...settings(lHouse()), view: 'inside' };
       const layered = { ...settings(lHouse()), view: 'layered' };
       const outside = { ...settings(lHouse()), view: 'roof' };
       const drawn = designMapWalls(lHouse(), look()).map((w) => ({
         ...w,
         color: '#000000',
-        thickness: 'MEDIUM',
+        thickness: 'THIN',
         cap: 'SQUARE',
       }));
       expect(BUILDINGS.walls!(inside, 7)).toEqual(drawn);
@@ -250,7 +250,7 @@ describe('a designed building', () => {
       const outer = BUILDINGS.walls!(outside, 7);
       expect(outer.every((w) => w.kind === 'WALL')).toBe(true);
       expect(
-        outer.every((w) => w.color === '#000000' && w.thickness === 'MEDIUM' && w.cap === 'SQUARE'),
+        outer.every((w) => w.color === '#000000' && w.thickness === 'THIN' && w.cap === 'SQUARE'),
       ).toBe(true);
       const half = WALLS['stone'].thickness / 2;
       const total = outer.reduce((sum, w) => sum + length(w), 0);

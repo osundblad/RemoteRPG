@@ -37,6 +37,7 @@ describe('the materials of backgrounds', () => {
       'deep-water': 'f24c678b',
       dirt: '39ba3abe',
       flagstones: '3b244a46',
+      'squared-flagstones': 'e7ae2ee8',
       grass: 'a92e9c81',
       gravel: '8d28ec8a',
       ice: '1cd14e9f',
