@@ -106,6 +106,7 @@ const MAP_CONTENT_TYPES: Record<MapContentEvent['type'], true> = {
   TOKEN_UPDATED: true,
   TOKEN_REMOVED: true,
   STROKE_ADDED: true,
+  STROKE_UPDATED: true,
   STROKE_ERASED: true,
   STROKE_SPLIT: true,
   STROKES_CLEARED: true,
@@ -319,6 +320,7 @@ function applyMapContentEvent(map: MapState, event: MapContentEvent): MapState {
     case 'TOKEN_REMOVED':
       return { ...map, tokens: map.tokens.filter((t) => t.id !== event.tokenId) };
     case 'STROKE_ADDED':
+    case 'STROKE_UPDATED':
       return { ...map, strokes: upsert<Stroke>(map.strokes, event.stroke) };
     case 'STROKE_ERASED':
       return { ...map, strokes: map.strokes.filter((s) => s.id !== event.strokeId) };

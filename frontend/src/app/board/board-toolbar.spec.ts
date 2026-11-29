@@ -77,6 +77,11 @@ describe('toolDisplay', () => {
       color: null,
     });
     expect(toolDisplay('note')).toEqual({ label: 'Add note', icon: 'note', color: null });
+    expect(toolDisplay('line-select')).toEqual({
+      label: 'Select lines',
+      icon: 'line-select',
+      color: null,
+    });
     expect(toolDisplay('wall-select')).toEqual({
       label: 'Select walls',
       icon: 'wall-select',
@@ -86,6 +91,7 @@ describe('toolDisplay', () => {
 
   it('shows no tool but Move as Move', () => {
     const tools: Tool[] = [
+      'line-select',
       'pen',
       'line',
       'grid-line',
@@ -843,7 +849,14 @@ describe('BoardToolbar', () => {
     const drawTools = [...content().querySelectorAll('.compact button')].map((b) =>
       b.getAttribute('aria-label'),
     );
-    expect(drawTools).toEqual(['Draw', 'Line', 'Grid line', 'Erase drawings', 'Erase parts']);
+    expect(drawTools).toEqual([
+      'Select lines',
+      'Draw',
+      'Line',
+      'Grid line',
+      'Erase drawings',
+      'Erase parts',
+    ]);
     // The clear buttons say in words what they clear.
     const clear = [...content().querySelectorAll('.clear-row button')];
     expect(clear.map((b) => [b.getAttribute('aria-label'), b.textContent?.trim()])).toEqual([
@@ -1177,6 +1190,41 @@ describe('BoardToolbar', () => {
       expect(toolbar.penColor()).toBe('#000000');
     });
 
+    it('change the color and width of the drawings selected with the line select tool', () => {
+      localStorage.setItem('rrpg.toolbarSection', 'Draw');
+      const { fixture } = create(true, true);
+      const toolbar = fixture.componentInstance;
+      const root = fixture.nativeElement as HTMLElement;
+      const styled = vi.fn();
+      toolbar.strokesStyled.subscribe(styled);
+      toolbar.tool.set('line-select');
+      fixture.componentRef.setInput('selectedStrokes', [
+        { id: 'l1', color: '#000000', width: 4, points: [0, 0, 1, 1], playerDrawn: false },
+      ]);
+      fixture.detectChanges();
+
+      const width = root.querySelector<HTMLInputElement>('input[type=range]')!;
+      width.value = '9';
+      width.dispatchEvent(new Event('input'));
+      width.dispatchEvent(new Event('change'));
+      expect(styled).toHaveBeenLastCalledWith({ width: 9 });
+      const swatch = [
+        ...root.querySelectorAll<HTMLButtonElement>('button[aria-label^="Use color"]'),
+      ][0];
+      swatch.click();
+      expect(styled).toHaveBeenLastCalledWith({ color: expect.any(String) });
+      expect(toolbar.tool()).toBe('line-select');
+
+      // Without drawings selected, a color means drawing, and a width only the lines to come.
+      fixture.componentRef.setInput('selectedStrokes', []);
+      fixture.detectChanges();
+      width.dispatchEvent(new Event('change'));
+      swatch.click();
+      expect(styled).toHaveBeenCalledTimes(2);
+      expect(toolbar.tool()).toBe('pen');
+      localStorage.removeItem('rrpg.toolbarSection');
+    });
+
     it('change the look of the walls selected with the wall select tool, showing what they share', () => {
       localStorage.setItem('rrpg.toolbarSection', 'Walls');
       const { fixture } = create(true, true);
@@ -1382,8 +1430,8 @@ describe('BoardToolbar', () => {
       noDrawing.buttons.map((b) => b.getAttribute('aria-label') ?? b.textContent?.trim()),
     ).toEqual(['Move', 'Fit view']);
 
-    // Draw, Line, Grid line, Erase drawings, Erase parts, Clear my drawings, Clear player drawings, the color picker, five preset swatches
-    // and the seeded starting-color swatch.
-    expect(create(false, false, { all: false, players: false }, true).buttons).toHaveLength(14);
+    // Select lines, Draw, Line, Grid line, Erase drawings, Erase parts, Clear my drawings, Clear player drawings, the color
+    // picker, five preset swatches and the seeded starting-color swatch.
+    expect(create(false, false, { all: false, players: false }, true).buttons).toHaveLength(15);
   });
 });

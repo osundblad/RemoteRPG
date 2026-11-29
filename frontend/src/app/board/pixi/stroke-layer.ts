@@ -3,7 +3,7 @@ import { Stroke } from '../../core/models';
 import { cutPolyline, parseColor } from '../geometry';
 import { Point2 } from '../pinch';
 import type { RenderState } from './board-api';
-import type { BoardContext } from './board-context';
+import { BoardContext, SELECTION_COLOR } from './board-context';
 
 /** A line drawn with the pen is sent in pieces of at most this many points. */
 const MAX_STROKE_POINTS = 1800;
@@ -36,8 +36,14 @@ export function paintStroke(
  */
 export class StrokeLayer {
   readonly layer = new Container();
+  /** Just under the drawings: a glow along those selected with the line select tool. */
+  readonly highlight = new Graphics();
   /** The drawings on the board, by id. */
   private readonly views = new Map<string, Graphics>();
+  /** What each view was painted from: a drawing that changed (moved, turned, recolored) is painted anew. */
+  private readonly painted = new Map<string, Stroke>();
+  /** The drawings selected with the line select tool. */
+  private selected: ReadonlySet<string> = new Set();
   /** Lines finished here, shown until the server's copy of them arrives. */
   private readonly pending = new Set<Graphics>();
   /** Drawings asked to be erased and not yet gone; hidden meanwhile. */
@@ -51,7 +57,38 @@ export class StrokeLayer {
   constructor(
     private readonly board: BoardContext,
     private readonly preview: Graphics,
-  ) {}
+  ) {
+    this.highlight.eventMode = 'none';
+  }
+
+  /** The drawings selected with the line select tool, to glow; none to glow no more. */
+  setSelected(ids: readonly string[]): void {
+    this.selected = new Set(ids);
+    this.drawHighlight();
+  }
+
+  /** The drawings selected, of those on the board. */
+  selectedStrokes(): readonly Stroke[] {
+    return (this.board.state()?.strokes ?? []).filter((s) => this.selected.has(s.id));
+  }
+
+  /** A glow along each selected drawing, a little wider than it is drawn. */
+  private drawHighlight(): void {
+    const g = this.highlight.clear();
+    for (const { points, width } of this.selectedStrokes()) {
+      const glow = { color: SELECTION_COLOR, alpha: 0.55 };
+      if (points.length === 2) {
+        g.circle(points[0], points[1], (width + 12) / 2).fill(glow);
+        continue;
+      }
+      g.moveTo(points[0], points[1]);
+      for (let i = 2; i + 1 < points.length; i += 2) {
+        g.lineTo(points[i], points[i + 1]);
+      }
+      g.stroke({ ...glow, width: width + 12, cap: 'round', join: 'round' });
+    }
+    this.board.requestRender();
+  }
 
   /** Whether the eraser may take the drawing whole: it is on the board and not being erased already, even in part. */
   erasable(id: string): boolean {
@@ -121,17 +158,24 @@ export class StrokeLayer {
         paintStroke(g, stroke.color, stroke.width, stroke.points);
         this.layer.addChild(g);
         this.views.set(stroke.id, g);
+        this.painted.set(stroke.id, stroke);
         added = true;
+      } else if (this.painted.get(stroke.id) !== stroke) {
+        // Changed (moved, turned, another color or width): painted as it is now.
+        this.painted.set(stroke.id, stroke);
+        this.paint(stroke);
       }
     }
     for (const [id, view] of this.views) {
       if (!seen.has(id)) {
         view.destroy();
         this.views.delete(id);
+        this.painted.delete(id);
         this.erasing.delete(id);
         this.cuts.delete(id);
       }
     }
+    this.drawHighlight();
     if (added) {
       // What is left of a drawing erased in part goes where the drawing was in the stack.
       state.strokes.forEach((stroke, i) => {

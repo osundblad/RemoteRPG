@@ -1,7 +1,7 @@
 import { DestroyRef, inject, Injectable, signal } from '@angular/core';
 import { Placement, UndoHistory, UndoStep, WallStyleBefore } from '../../board/undo-history';
 import { BoardStore } from '../../core/board.store';
-import { DrawingCommands } from '../../core/commands/drawing-commands';
+import { DrawingCommands, StrokePlace } from '../../core/commands/drawing-commands';
 import { FloorCommands } from '../../core/commands/floor-commands';
 import { ObjectCommands } from '../../core/commands/object-commands';
 import { TableCommands } from '../../core/commands/table-commands';
@@ -152,6 +152,28 @@ export class BoardUndo {
         groups.forEach(({ ids, change }) => this.wallCommands.styleWalls(ids, change));
         return groups.size > 0;
       }
+      case 'stroke-style': {
+        // Those still there, each in one go: a drawing's look is its color and width.
+        const left = step.strokes.filter((was) => map?.strokes.some((s) => s.id === was.id));
+        left.forEach(({ id, color, width }) =>
+          this.drawingCommands.styleStrokes([id], { color, width }),
+        );
+        return left.length > 0;
+      }
+      case 'stroke-move': {
+        const left = step.ids.filter((id) => map?.strokes.some((s) => s.id === id));
+        if (left.length) {
+          this.drawingCommands.moveStrokes(left, -step.dx, -step.dy);
+        }
+        return left.length > 0;
+      }
+      case 'stroke-place': {
+        const left = step.strokes.filter((place) => map?.strokes.some((s) => s.id === place.id));
+        if (left.length) {
+          this.drawingCommands.placeStrokes(left);
+        }
+        return left.length > 0;
+      }
       case 'wall-place': {
         const left = step.walls.filter((place) => map?.walls.some((w) => w.id === place.id));
         if (left.length) {
@@ -241,6 +263,43 @@ export class BoardUndo {
     const mapId = this.store.activeMap()?.id;
     if (mapId && before.length) {
       this.history.push({ kind: 'wall-style', mapId, walls: before });
+    }
+  }
+
+  /** Drawings on the shown map changed their look, from {@code before}: Ctrl+Z makes them look so again. */
+  strokesStyled(before: { id: string; color: string; width: number }[]): void {
+    this.pushOnShownMap(before.length > 0, (mapId) => ({
+      kind: 'stroke-style',
+      mapId,
+      strokes: before,
+    }));
+  }
+
+  /** Drawings on the shown map were moved together this far: Ctrl+Z moves them back. */
+  strokesMoved(ids: readonly string[], dx: number, dy: number): void {
+    this.pushOnShownMap(ids.length > 0, (mapId) => ({
+      kind: 'stroke-move',
+      mapId,
+      ids: [...ids],
+      dx,
+      dy,
+    }));
+  }
+
+  /** Drawings on the shown map were put elsewhere (turned), from {@code before}: Ctrl+Z puts them back exactly. */
+  strokesPlaced(before: readonly StrokePlace[]): void {
+    this.pushOnShownMap(before.length > 0, (mapId) => ({
+      kind: 'stroke-place',
+      mapId,
+      strokes: [...before],
+    }));
+  }
+
+  /** Pushes the step made for the shown map, if there is one and {@code any}. */
+  private pushOnShownMap(any: boolean, step: (mapId: string) => UndoStep): void {
+    const mapId = this.store.activeMap()?.id;
+    if (mapId && any) {
+      this.history.push(step(mapId));
     }
   }
 

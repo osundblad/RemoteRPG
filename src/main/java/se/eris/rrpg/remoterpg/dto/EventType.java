@@ -9,6 +9,8 @@ public enum EventType {
     STROKE_ERASED,
     /** A drawing was erased in part: what is left of it takes its place. */
     STROKE_SPLIT,
+    /** A drawing changed: moved, turned, or another color or width. */
+    STROKE_UPDATED,
     STROKES_CLEARED,
     PLAYER_STROKES_CLEARED,
     WALL_ADDED,

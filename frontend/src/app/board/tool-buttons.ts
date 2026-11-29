@@ -53,8 +53,21 @@ export const DRAW_BUTTONS: readonly ToolButton[] = [
 ];
 
 /** The draw section's tools: those that draw, then the erasers, which tell a player they erase players' drawings. */
+/** Selecting drawings made, to change them; first in the Draw section. A player's: only drawings made by players. */
+export function lineSelectButton(isGm: boolean): ToolButton {
+  const which = isGm ? 'a drawing' : "a player's drawing";
+  return {
+    tool: 'line-select',
+    label: 'Select lines',
+    icon: 'line-select',
+    title: `Select lines: click ${which} to select it, Shift+click to add or take away more, or drag a box to select all it touches (Shift+drag to add them); drag a selected one to move them all (by half squares; hold Alt to move freely); turn them with your turn keys (Q and E by default, 15°; with Shift a quarter turn); copy them with Ctrl+C and paste copies at the pointer with Ctrl+V; pick a color or width below to change them, or press Delete to remove them (Ctrl+Z undoes each)`,
+    hint: 'click lines or drag a box (Shift adds); drag them to move; pick their look, or press Delete.',
+  };
+}
+
 export function drawButtonsFor(isGm: boolean): readonly ToolButton[] {
   return [
+    lineSelectButton(isGm),
     ...DRAW_BUTTONS,
     {
       tool: 'eraser',
@@ -255,6 +268,7 @@ export function toolDisplay(tool: Tool): ToolDisplay {
     return { label: 'Erase parts', icon: 'part-eraser', color: null };
   }
   const button = [
+    lineSelectButton(true),
     ...DRAW_BUTTONS,
     ...WALL_BUTTONS,
     WALL_ERASER,

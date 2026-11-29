@@ -1,5 +1,6 @@
 import { Floor, WallCap, WallThickness } from '../core/models';
 import type { WallPlace } from '../core/commands/wall-commands';
+import type { StrokePlace } from '../core/commands/drawing-commands';
 
 /** Where a token or object stood, and how it was turned, on a map. */
 export interface Placement {
@@ -30,6 +31,12 @@ export type UndoStep =
   | { kind: 'wall-style'; mapId: string; walls: WallStyleBefore[] }
   /** Walls put elsewhere (turned), with where each was before. */
   | { kind: 'wall-place'; mapId: string; walls: WallPlace[] }
+  /** Drawings whose look was changed, as they looked before. */
+  | { kind: 'stroke-style'; mapId: string; strokes: { id: string; color: string; width: number }[] }
+  /** Drawings moved together this far. */
+  | { kind: 'stroke-move'; mapId: string; ids: string[]; dx: number; dy: number }
+  /** Drawings put elsewhere (turned), with where each was before. */
+  | { kind: 'stroke-place'; mapId: string; strokes: StrokePlace[] }
   /** Walls moved together this far. */
   | { kind: 'wall-move'; mapId: string; ids: string[]; dx: number; dy: number };
 

@@ -60,6 +60,10 @@ public class PlayerFilter {
             case FLOOR_ADDED, FLOOR_UPDATED -> onRevealedMap(event, this::floor);
             case STROKE_ADDED -> onRevealedMap(event, (_, mapId) -> fog.context(mapId)
                     .strokeVisible(event.stroke().playerDrawn(), event.stroke().points()) ? event : null);
+            // A drawing moved where the fog hides it is gone for the players; one moved into sight comes.
+            case STROKE_UPDATED -> onRevealedMap(event, (_, mapId) -> fog.context(mapId)
+                    .strokeVisible(event.stroke().playerDrawn(), event.stroke().points())
+                    ? event : BoardEvent.strokeErased(mapId, event.stroke().id()));
             case STROKE_SPLIT -> onRevealedMap(event, (_, mapId) -> {
                 // Each piece is a drawing of its own: one that lies wholly in unexplored territory is not known.
                 FogContext context = fog.context(mapId);

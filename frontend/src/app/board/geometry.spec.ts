@@ -19,12 +19,32 @@ import {
   stretchUnder,
   turnedAround,
   offsetTo,
+  pointSegments,
+  turnedPoints,
   tokenDrop,
   wallAroundOpenings,
   wallPieceAt,
   wallSpans,
   wallSteps,
 } from './geometry';
+
+describe('turnedPoints', () => {
+  it('turns drawings a quarter clockwise around their middle on the grid, and back exactly', () => {
+    const lines = [[0, 0, 140, 0, 140, 70]];
+    expect(turnedPoints(lines, 90, 35)).toEqual([[105, -35, 105, 105, 35, 105]]);
+    expect(turnedPoints(turnedPoints(lines, 90, 35), -90, 35)).toEqual(lines);
+    expect(turnedPoints([], 90, 35)).toEqual([]);
+  });
+
+  it('gives a drawing its points as segments, a dot as one of no length', () => {
+    expect(pointSegments([0, 0, 10, 0, 10, 10])).toEqual([
+      { x1: 0, y1: 0, x2: 10, y2: 0 },
+      { x1: 10, y1: 0, x2: 10, y2: 10 },
+      { x1: 10, y1: 10, x2: 10, y2: 10 },
+    ]);
+    expect(pointSegments([5, 5])).toEqual([{ x1: 5, y1: 5, x2: 5, y2: 5 }]);
+  });
+});
 
 describe('offsetTo', () => {
   it('moves walls so their middle lands at a point, by whole half squares; nothing for no walls', () => {

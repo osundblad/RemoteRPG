@@ -69,6 +69,10 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
         return of(EventType.STROKE_ADDED, mapId).stroke(stroke).build();
     }
 
+    public static BoardEvent strokeUpdated(UUID mapId, StrokeDto stroke) {
+        return of(EventType.STROKE_UPDATED, mapId).stroke(stroke).build();
+    }
+
     public static BoardEvent strokeErased(UUID mapId, UUID strokeId) {
         return of(EventType.STROKE_ERASED, mapId).strokeId(strokeId).build();
     }

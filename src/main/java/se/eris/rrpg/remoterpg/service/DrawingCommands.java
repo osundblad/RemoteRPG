@@ -7,10 +7,13 @@ import se.eris.rrpg.remoterpg.dto.AddStrokeCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.EraseAlongCommand;
 import se.eris.rrpg.remoterpg.dto.EraseStrokeCommand;
+import se.eris.rrpg.remoterpg.dto.MoveStrokesCommand;
 import se.eris.rrpg.remoterpg.dto.PingCommand;
 import se.eris.rrpg.remoterpg.dto.PingDto;
+import se.eris.rrpg.remoterpg.dto.PlaceStrokesCommand;
 import se.eris.rrpg.remoterpg.dto.Points;
 import se.eris.rrpg.remoterpg.dto.StrokeDto;
+import se.eris.rrpg.remoterpg.dto.StyleStrokesCommand;
 import se.eris.rrpg.remoterpg.repository.StrokeRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
@@ -18,6 +21,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 import static se.eris.rrpg.remoterpg.service.BoardValidation.*;
@@ -84,6 +88,104 @@ public class DrawingCommands {
         strokes.delete(stroke);
         undo.keep(cmd.undoId(), actor, sessionId, mapId, kept -> kept.strokes.add(stroke));
         return BoardEvent.strokeErased(mapId, cmd.strokeId());
+    }
+
+    /**
+     * Changes how drawings already made look (their color and width, each left as it is when not given), all of them
+     * or none, with the rights of {@link #eraseStroke}. One event per drawing.
+     */
+    public List<BoardEvent> styleStrokes(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
+                                         StyleStrokesCommand cmd) {
+        access.requireMayDraw(actor, sessionId, mapId);
+        if (cmd.color() != null) {
+            requireColor(cmd.color());
+        }
+        if (cmd.width() != null) {
+            requireStrokeWidth(cmd.width());
+        }
+        List<Stroke> styled = listedStrokes(actor, mapId, cmd.strokeIds());
+        List<BoardEvent> events = new ArrayList<>();
+        for (Stroke stroke : styled) {
+            if (cmd.color() != null) {
+                stroke.setColor(cmd.color());
+            }
+            if (cmd.width() != null) {
+                stroke.setWidth(cmd.width());
+            }
+            events.add(BoardEvent.strokeUpdated(mapId, StrokeDto.from(strokes.save(stroke))));
+        }
+        return events;
+    }
+
+    /**
+     * Moves drawings already made together, by the same distance, all of them or none (one moved off the board is
+     * refused), with the rights of {@link #eraseStroke}. One event per drawing.
+     */
+    public List<BoardEvent> moveStrokes(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
+                                        MoveStrokesCommand cmd) {
+        access.requireMayDraw(actor, sessionId, mapId);
+        List<Stroke> moved = listedStrokes(actor, mapId, cmd.strokeIds());
+        List<List<Double>> points = new ArrayList<>();
+        for (Stroke stroke : moved) {
+            double[] at = Points.parse(stroke.getPoints());
+            for (int i = 0; i < at.length; i++) {
+                at[i] += i % 2 == 0 ? cmd.dx() : cmd.dy();
+            }
+            List<Double> shifted = Points.boxed(at);
+            PointValues.requireStroke(shifted);
+            points.add(shifted);
+        }
+        List<BoardEvent> events = new ArrayList<>();
+        for (int i = 0; i < moved.size(); i++) {
+            Stroke stroke = moved.get(i);
+            stroke.setPoints(PointValues.stored(points.get(i)));
+            events.add(BoardEvent.strokeUpdated(mapId, StrokeDto.from(strokes.save(stroke))));
+        }
+        return events;
+    }
+
+    /**
+     * Puts drawings already made where the command says, each its own points (turned together, or put back as they
+     * were), all of them or none, with the rights of {@link #eraseStroke}. One event per drawing.
+     */
+    public List<BoardEvent> placeStrokes(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
+                                         PlaceStrokesCommand cmd) {
+        access.requireMayDraw(actor, sessionId, mapId);
+        List<PlaceStrokesCommand.Place> places = cmd.strokes() == null ? List.of() : cmd.strokes();
+        if (places.stream().anyMatch(Objects::isNull)) {
+            throw Errors.badRequest("Stroke is required");
+        }
+        List<Stroke> placed = listedStrokes(actor, mapId, places.stream().map(PlaceStrokesCommand.Place::id).toList());
+        places.forEach(place -> PointValues.requireStroke(place.points()));
+        List<BoardEvent> events = new ArrayList<>();
+        for (int i = 0; i < placed.size(); i++) {
+            Stroke stroke = placed.get(i);
+            stroke.setPoints(PointValues.stored(places.get(i).points()));
+            events.add(BoardEvent.strokeUpdated(mapId, StrokeDto.from(strokes.save(stroke))));
+        }
+        return events;
+    }
+
+    /**
+     * The drawings listed, each once, at least one and at most {@link BoardValidation#MAX_STROKES_PER_COMMAND}, all on
+     * the map; a player's only drawings made by players.
+     */
+    private List<Stroke> listedStrokes(ParticipantPrincipal actor, UUID mapId, List<UUID> ids) {
+        if (ids == null || ids.isEmpty()) {
+            throw Errors.badRequest("Strokes are required");
+        }
+        if (ids.size() > MAX_STROKES_PER_COMMAND) {
+            throw Errors.badRequest("Too many strokes at once");
+        }
+        if (ids.stream().anyMatch(Objects::isNull) || ids.stream().distinct().count() != ids.size()) {
+            throw Errors.badRequest("Each stroke can be listed once");
+        }
+        List<Stroke> listed = ids.stream().map(id -> strokes.findById(id).filter(s -> s.getMapId().equals(mapId))
+                .orElseThrow(() -> Errors.notFound("Stroke not found"))).toList();
+        if (!actor.isGm() && listed.stream().anyMatch(s -> !s.isPlayerDrawn())) {
+            throw Errors.forbidden("Players can only change drawings made by players");
+        }
+        return listed;
     }
 
     /**

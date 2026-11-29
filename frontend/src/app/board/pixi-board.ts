@@ -42,6 +42,7 @@ import { Viewport } from './pixi/viewport';
 import { WallLayer } from './pixi/wall-layer';
 import { hideUi, markUi } from './pixi/picture';
 import { DEFAULT_SKETCH_OPTIONS, SketchOptions } from './sketch-options';
+import { StrokeDrag } from './pixi/stroke-drag';
 import { WallDrag } from './pixi/wall-drag';
 import { DEFAULT_WALL_WIDTHS } from './pixi/wall-shapes';
 import { RenderScheduler } from './render-scheduler';
@@ -215,6 +216,7 @@ export class PixiBoard {
       turning: this.turning,
       boxSelect: this.boxSelect,
       wallDrag: new WallDrag(board, this.preview, this.walls),
+      strokeDrag: new StrokeDrag(board, this.preview, this.strokes),
       updateOverhead: () => this.updateOverhead(),
     });
   }
@@ -320,6 +322,12 @@ export class PixiBoard {
   /** The thickness new walls are drawn with (and previewed at). */
   setWallThickness(thickness: WallThickness): void {
     this.viewer.wallThickness = thickness;
+  }
+
+  /** The drawings selected with the line select tool, which glow. */
+  setSelectedStrokes(ids: readonly string[]): void {
+    this.strokes.setSelected(ids);
+    this.requestRender();
   }
 
   /** The walls, doors and windows selected with the wall select tool, which glow. */
@@ -622,6 +630,7 @@ export class PixiBoard {
       this.map.mapMask,
       this.map.ground,
       this.map.grid,
+      this.strokes.highlight,
       this.strokes.layer,
       this.objects.layer,
       this.light.layer,
@@ -644,6 +653,7 @@ export class PixiBoard {
     [
       this.eraser.highlight,
       this.walls.highlight,
+      this.strokes.highlight,
       this.turning.handle,
       this.preview,
       this.boxSelect.layer,

@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { Stroke, Wall, WallKind } from '../../core/models';
-import { doorAt, strokesToErase, wallAt, wallsTouching, wallsToErase } from './hit-tests';
+import {
+  doorAt,
+  strokeAt,
+  strokesToErase,
+  strokesTouching,
+  wallAt,
+  wallsTouching,
+  wallsToErase,
+} from './hit-tests';
 
 function wall(id: string, kind: WallKind, x1: number, y1: number, x2: number, y2: number): Wall {
   return { id, kind, x1, y1, x2, y2, doorOpen: false, revealed: false, color: null };
@@ -49,6 +57,32 @@ describe('hit tests', () => {
     it('finds nothing out of reach', () => {
       expect(wallAt(walls, { x: 50, y: 25 }, 6, halfWidth)).toBeUndefined();
       expect(wallAt([], { x: 0, y: 0 }, 6, halfWidth)).toBeUndefined();
+    });
+  });
+
+  describe('strokeAt and strokesTouching', () => {
+    const gms = stroke('gm', [0, 0, 100, 0], false, 4);
+    const players = stroke('player', [0, 50, 100, 50], true, 20);
+    const dot = stroke('dot', [300, 300], true, 6);
+
+    it('finds the nearest drawing within reach of its edge, of those the viewer may change', () => {
+      expect(strokeAt([gms, players], { x: 50, y: 6 }, 6, true)?.id).toBe('gm');
+      // Within the width of a wide one.
+      expect(strokeAt([gms, players], { x: 50, y: 64 }, 6, true)?.id).toBe('player');
+      expect(strokeAt([gms, players], { x: 50, y: 30 }, 6, true)).toBeUndefined();
+      // A player: only drawings made by players, though the GM's is nearer (38 from the player's edge).
+      expect(strokeAt([gms, players], { x: 50, y: 2 }, 40, false)?.id).toBe('player');
+    });
+
+    it('finds the drawings with any part in a box, a dot too, of those the viewer may change', () => {
+      const rect = { left: 40, top: -10, right: 60, bottom: 10 };
+      expect(strokesTouching([gms, players, dot], rect, true).map((s) => s.id)).toEqual(['gm']);
+      expect(strokesTouching([gms, players, dot], rect, false)).toEqual([]);
+      const all = { left: -10, top: -10, right: 400, bottom: 400 };
+      expect(strokesTouching([gms, players, dot], all, false).map((s) => s.id)).toEqual([
+        'player',
+        'dot',
+      ]);
     });
   });
 

@@ -21,12 +21,15 @@ import se.eris.rrpg.remoterpg.dto.CombatEntryCommand;
 import se.eris.rrpg.remoterpg.dto.GroupEntriesCommand;
 import se.eris.rrpg.remoterpg.dto.KeepCardCommand;
 import se.eris.rrpg.remoterpg.dto.MoveEntryCommand;
+import se.eris.rrpg.remoterpg.dto.MoveStrokesCommand;
+import se.eris.rrpg.remoterpg.dto.PlaceStrokesCommand;
 import se.eris.rrpg.remoterpg.dto.RollDto;
 import se.eris.rrpg.remoterpg.dto.RollInitiativeCommand;
 import se.eris.rrpg.remoterpg.dto.SetInitiativeCommand;
 import se.eris.rrpg.remoterpg.dto.SplitEntryCommand;
 import se.eris.rrpg.remoterpg.dto.MoveWallsCommand;
 import se.eris.rrpg.remoterpg.dto.PlaceWallsCommand;
+import se.eris.rrpg.remoterpg.dto.StyleStrokesCommand;
 import se.eris.rrpg.remoterpg.dto.StyleWallsCommand;
 import se.eris.rrpg.remoterpg.dto.SwapEntriesCommand;
 import se.eris.rrpg.remoterpg.service.CombatTracker;
@@ -452,6 +455,24 @@ public class BoardMessageController {
     public void addStroke(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
                           @Payload AddStrokeCommand cmd, ParticipantPrincipal actor) {
         publisher.publish(sessionId, drawingCommands.addStroke(actor, sessionId, mapId, cmd));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/stroke/style")
+    public void styleStrokes(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                             @Payload StyleStrokesCommand cmd, ParticipantPrincipal actor) {
+        drawingCommands.styleStrokes(actor, sessionId, mapId, cmd).forEach(publisher.to(sessionId));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/stroke/move")
+    public void moveStrokes(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                            @Payload MoveStrokesCommand cmd, ParticipantPrincipal actor) {
+        drawingCommands.moveStrokes(actor, sessionId, mapId, cmd).forEach(publisher.to(sessionId));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/stroke/place")
+    public void placeStrokes(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                             @Payload PlaceStrokesCommand cmd, ParticipantPrincipal actor) {
+        drawingCommands.placeStrokes(actor, sessionId, mapId, cmd).forEach(publisher.to(sessionId));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/stroke/erase")

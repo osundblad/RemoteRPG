@@ -42,6 +42,7 @@ class FakeCanvas {
   readonly wallThickness = input<unknown>();
   readonly wallCap = input<unknown>();
   readonly selectedWalls = input<unknown>();
+  readonly selectedStrokes = input<unknown>();
   readonly pingOnHold = input<unknown>();
   readonly eraseColors = input<unknown>();
   readonly selectedTokenId = input<unknown>();
@@ -69,6 +70,9 @@ class FakeCanvas {
   readonly wallSelected = output<{ id: string | null; add: boolean }>();
   readonly wallsBoxed = output<{ ids: string[]; add: boolean }>();
   readonly wallsMoved = output<{ ids: string[]; dx: number; dy: number }>();
+  readonly strokeSelected = output<{ id: string | null; add: boolean }>();
+  readonly strokesBoxed = output<{ ids: string[]; add: boolean }>();
+  readonly strokesMoved = output<{ ids: string[]; dx: number; dy: number }>();
   readonly secretRevealed = output<unknown>();
   readonly wallErased = output<unknown>();
   readonly wallPieceErased = output<unknown>();

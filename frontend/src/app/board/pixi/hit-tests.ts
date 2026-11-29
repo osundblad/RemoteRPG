@@ -111,6 +111,52 @@ export function wallsToErase(
   return [{ wall: nearest, segment: wallPieceAt(nearest, others, p.x, p.y) }];
 }
 
+/**
+ * The drawing nearest to {@code p} within {@code slack} of its edge (as wide as it is drawn) of those the viewer may
+ * change ({@link mayErase}), for the line select tool; undefined when none is that near.
+ */
+export function strokeAt(
+  strokes: readonly Stroke[],
+  p: Point2,
+  slack: number,
+  isGm: boolean,
+): Stroke | undefined {
+  let nearest: { stroke: Stroke; distance: number } | undefined;
+  for (const stroke of strokes) {
+    if (!mayErase(stroke, isGm)) {
+      continue;
+    }
+    const distance = distanceToPolyline(p.x, p.y, stroke.points) - stroke.width / 2;
+    if (distance <= slack && (!nearest || distance < nearest.distance)) {
+      nearest = { stroke, distance };
+    }
+  }
+  return nearest?.stroke;
+}
+
+/** The drawings the viewer may change with any part in {@code rect}, for a box drawn with the line select tool. */
+export function strokesTouching(
+  strokes: readonly Stroke[],
+  rect: BoardRect,
+  isGm: boolean,
+): Stroke[] {
+  return strokes.filter((stroke) => {
+    if (!mayErase(stroke, isGm)) {
+      return false;
+    }
+    const p = stroke.points;
+    if (p.length === 2) {
+      return segmentTouches({ x1: p[0], y1: p[1], x2: p[0], y2: p[1] }, rect);
+    }
+    for (let i = 0; i + 3 < p.length; i += 2) {
+      if (segmentTouches({ x1: p[i], y1: p[i + 1], x2: p[i + 2], y2: p[i + 3] }, rect)) {
+        return true;
+      }
+    }
+    return false;
+  });
+}
+
 /** Whether the eraser may take a drawing, or parts of it: players only erase drawings made by players. */
 export function mayErase(stroke: Stroke, isGm: boolean): boolean {
   return isGm || stroke.playerDrawn;

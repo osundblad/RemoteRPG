@@ -43,6 +43,8 @@ public final class BoardValidation {
     static final double MAX_ERASE_RADIUS = 1_000;
 
     static final int MAX_STROKES_PER_MAP = 5_000;
+    /** The most drawings one command changes; the client sends more in batches. */
+    static final int MAX_STROKES_PER_COMMAND = 128;
 
     public static final int MAX_PLAYER_STROKES_PER_MAP = 1_000;
 

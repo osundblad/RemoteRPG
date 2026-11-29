@@ -213,6 +213,8 @@ interface SheetSource {
         [(wallCap)]="tools.wallCap"
         [selectedWalls]="tools.selectedWalls()"
         (wallsStyled)="commands.styleWalls(tools.selectedWalls(), $event)"
+        [selectedStrokes]="tools.selectedStrokes()"
+        (strokesStyled)="commands.styleStrokes(tools.selectedStrokes(), $event)"
         [wallPresetColors]="settings.wallPaletteColors()"
         [hasDrawings]="tools.hasDrawings()"
         [hasPlayerDrawings]="tools.hasPlayerDrawings()"
@@ -255,6 +257,10 @@ interface SheetSource {
         [wallThickness]="tools.wallThickness()"
         [wallCap]="tools.wallCap()"
         [selectedWalls]="tools.selectedWallIdsShown()"
+        [selectedStrokes]="tools.selectedStrokeIdsShown()"
+        (strokeSelected)="tools.selectStroke($event.id, $event.add)"
+        (strokesBoxed)="tools.selectStrokes($event.ids, $event.add)"
+        (strokesMoved)="commands.moveStrokes($event.ids, $event.dx, $event.dy)"
         (wallSelected)="tools.selectWall($event.id, $event.add)"
         (wallsBoxed)="tools.selectWalls($event.ids, $event.add)"
         (wallsMoved)="commands.moveWalls($event.ids, $event.dx, $event.dy)"
@@ -646,6 +652,7 @@ export class BoardPage implements BoardView {
     canDraw: this.tools.canDraw,
     openPicture: () => this.openPicture(),
     wallSelection: this.tools,
+    strokeSelection: this.tools,
   });
 
   /** The hand-drawn picture of the map shown in its window, and the map's name; null while there is none. */

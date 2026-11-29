@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { setupBoardCommands as setup } from '../../../testing/board-commands';
-import type { Wall } from '../../core/models';
+import type { Stroke, Wall } from '../../core/models';
 
 describe('BoardCommands', () => {
   it('erases parts of drawings under the undo id of the sweep', () => {
@@ -44,6 +44,78 @@ describe('BoardCommands', () => {
       undefined,
       null,
     );
+  });
+
+  describe('drawings selected with the line select tool', () => {
+    const line = (id: string, fields: Partial<Stroke> = {}): Stroke => ({
+      id,
+      color: '#000000',
+      width: 4,
+      points: [0, 0, 140, 0],
+      playerDrawn: false,
+      authorParticipantId: null,
+      ...fields,
+    });
+
+    it('change their look, move and turn, each remembered for Ctrl+Z; nothing sent for nothing', () => {
+      const { commands, store, undo } = setup();
+      const a = line('a', { color: '#ff0000', width: 6 });
+      const b = line('b', { points: [140, 0, 140, 70] });
+
+      commands.styleStrokes([a, b], { width: 10 });
+      commands.moveStrokes(['a'], 35, 0);
+      commands.rotateStrokes([a, b], 90);
+      commands.styleStrokes([], { width: 1 });
+      commands.moveStrokes(['a'], 0, 0);
+      commands.rotateStrokes([a], 0);
+
+      expect(undo.strokesStyled).toHaveBeenCalledExactlyOnceWith([
+        { id: 'a', color: '#ff0000', width: 6 },
+        { id: 'b', color: '#000000', width: 4 },
+      ]);
+      expect(store.styleStrokes).toHaveBeenCalledExactlyOnceWith(['a', 'b'], { width: 10 });
+      expect(undo.strokesMoved).toHaveBeenCalledExactlyOnceWith(['a'], 35, 0);
+      expect(store.moveStrokes).toHaveBeenCalledExactlyOnceWith(['a'], 35, 0);
+      expect(undo.strokesPlaced).toHaveBeenCalledExactlyOnceWith([
+        { id: 'a', points: [0, 0, 140, 0] },
+        { id: 'b', points: [140, 0, 140, 70] },
+      ]);
+      // The box 0..140 by 0..70: its middle (70, 35) on the grid.
+      expect(store.placeStrokes).toHaveBeenCalledExactlyOnceWith([
+        { id: 'a', points: [105, -35, 105, 105] },
+        { id: 'b', points: [105, 105, 35, 105] },
+      ]);
+    });
+
+    it('are pasted as copies at a point by whole half squares, a player’s staying a player’s, taken away by one undo', () => {
+      const { commands, store, undo } = setup();
+      const copied = [line('a'), line('p', { points: [0, 70, 140, 70], playerDrawn: true })];
+
+      // The middle (70, 35) to (420, 320): 350 and 285, as whole half squares 350 and 280.
+      const ids = commands.pasteStrokes(copied, { x: 420, y: 320 });
+
+      expect(store.addStroke.mock.calls).toEqual([
+        ['#000000', 4, [350, 280, 490, 280], ids[0], false],
+        ['#000000', 4, [350, 350, 490, 350], ids[1], true],
+      ]);
+      expect(undo.rememberAdded).toHaveBeenCalledExactlyOnceWith('erase-strokes', ids);
+      expect(commands.pasteStrokes([], { x: 0, y: 0 })).toEqual([]);
+    });
+
+    it('are removed together, all put back by one undo, as the notice offers', () => {
+      const { commands, store, undo } = setup();
+      commands.deleteStrokes([line('a'), line('b')]);
+      const [[, undoId]] = store.eraseStroke.mock.calls;
+      expect(store.eraseStroke.mock.calls).toEqual([
+        ['a', undoId],
+        ['b', undoId],
+      ]);
+      expect(undo.deleted).toHaveBeenCalledExactlyOnceWith(undoId, '2 drawings deleted');
+      commands.deleteStrokes([line('c')]);
+      expect(undo.deleted).toHaveBeenLastCalledWith(expect.any(String), 'Drawing deleted');
+      commands.deleteStrokes([]);
+      expect(undo.deleted).toHaveBeenCalledTimes(2);
+    });
   });
 
   describe('walls selected with the wall select tool', () => {

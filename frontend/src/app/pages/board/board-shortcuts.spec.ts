@@ -4,7 +4,7 @@ import { floor, mapObject } from '../../../testing/pixi-board';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Tool } from '../../board/pixi-board';
-import { CombatEntry, Floor, MapObject, MapState, Token, Wall } from '../../core/models';
+import { CombatEntry, Floor, MapObject, MapState, Stroke, Token, Wall } from '../../core/models';
 import { BoardCommands } from './board-commands';
 import { SettingsService } from '../../core/settings.service';
 import { BoardPlacing } from './board-placing';
@@ -52,6 +52,9 @@ describe('BoardShortcuts', () => {
       removeObjects: vi.fn(),
       deleteWalls: vi.fn(),
       rotateWalls: vi.fn(),
+      deleteStrokes: vi.fn(),
+      rotateStrokes: vi.fn(),
+      pasteStrokes: vi.fn(() => ['line-copy']),
       pasteWalls: vi.fn(() => ['copy-1']),
       copyObjects: vi.fn((objects: readonly MapObject[]) => objects.length > 0),
       pasteObjects: vi.fn((_at: { x: number; y: number }) => false),
@@ -62,6 +65,13 @@ describe('BoardShortcuts', () => {
       selectWalls: vi.fn(),
       copiedWalls: signal<readonly Wall[]>([]),
       copyWalls: vi.fn(() => wallSelection.selectedWalls().length > 0),
+    };
+    const strokeSelection = {
+      selectedStrokes: signal<readonly Stroke[]>([]),
+      selectStroke: vi.fn(),
+      selectStrokes: vi.fn(),
+      copiedStrokes: signal<readonly Stroke[]>([]),
+      copyStrokes: vi.fn(() => strokeSelection.selectedStrokes().length > 0),
     };
     const undo = { undoLast: vi.fn(() => true) };
     const floors = {
@@ -107,6 +117,7 @@ describe('BoardShortcuts', () => {
           canDraw: drawing,
           openPicture,
           wallSelection,
+          strokeSelection,
         }),
     );
     return {
@@ -123,6 +134,7 @@ describe('BoardShortcuts', () => {
       actions,
       openPicture,
       wallSelection,
+      strokeSelection,
     };
   }
 
@@ -423,6 +435,47 @@ describe('BoardShortcuts', () => {
       wallSelection.copiedWalls.set(selected);
       expect(press(shortcuts, { key: 'v', ctrlKey: true })).toBe(false);
       expect(commands.pasteWalls).not.toHaveBeenCalled();
+    });
+
+    it('as drawings with the line select tool: removed, turned, let go of, copied and pasted', () => {
+      const { shortcuts, commands, strokeSelection, tool } = setup();
+      const line = { id: 'l1', points: [0, 0, 70, 0] } as Stroke;
+      tool.set('line-select');
+      strokeSelection.selectedStrokes.set([line]);
+      expect(press(shortcuts, { key: 'e' })).toBe(true);
+      expect(press(shortcuts, { key: 'Q', shiftKey: true })).toBe(true);
+      expect(commands.rotateStrokes.mock.calls).toEqual([
+        [[line], 15],
+        [[line], -90],
+      ]);
+      expect(press(shortcuts, { key: 'c', ctrlKey: true })).toBe(true);
+      expect(strokeSelection.copyStrokes).toHaveBeenCalledOnce();
+      strokeSelection.copiedStrokes.set([line]);
+      expect(press(shortcuts, { key: 'v', ctrlKey: true })).toBe(true);
+      expect(commands.pasteStrokes).toHaveBeenCalledExactlyOnceWith([line], { x: 400, y: 300 });
+      expect(strokeSelection.selectStrokes).toHaveBeenCalledExactlyOnceWith(['line-copy'], false);
+      expect(press(shortcuts, { key: 'Delete' })).toBe(true);
+      expect(commands.deleteStrokes).toHaveBeenCalledExactlyOnceWith([line]);
+      strokeSelection.selectStroke.mockClear();
+      expect(press(shortcuts, { key: 'Escape' })).toBe(true);
+      expect(strokeSelection.selectStroke).toHaveBeenCalledExactlyOnceWith(null, false);
+    });
+
+    it('leave drawings alone for a viewer who may not draw', () => {
+      const { shortcuts, commands, strokeSelection, tool } = setup({
+        seesAsGm: false,
+        canDraw: false,
+      });
+      const line = { id: 'l1', points: [0, 0, 70, 0] } as Stroke;
+      tool.set('line-select');
+      strokeSelection.selectedStrokes.set([line]);
+      strokeSelection.copiedStrokes.set([line]);
+      press(shortcuts, { key: 'e' });
+      press(shortcuts, { key: 'Delete' });
+      press(shortcuts, { key: 'v', ctrlKey: true });
+      expect(commands.rotateStrokes).not.toHaveBeenCalled();
+      expect(commands.deleteStrokes).not.toHaveBeenCalled();
+      expect(commands.pasteStrokes).not.toHaveBeenCalled();
     });
 
     it('are not removed by a player', () => {

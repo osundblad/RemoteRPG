@@ -14,6 +14,8 @@ describe('mayHold', () => {
     expect(mayHold('note', true, false)).toBe(false);
     expect(mayHold('wall-part-eraser', true, false)).toBe(false);
     expect(mayHold('select', false, false)).toBe(true);
+    expect(mayHold('line-select', true, false)).toBe(true);
+    expect(mayHold('line-select', false, true)).toBe(false);
   });
 });
 
@@ -90,6 +92,32 @@ describe('BoardTools', () => {
       tools.selectWall(null, false);
       expect(tools.copyWalls()).toBe(false);
       expect(tools.copiedWalls()).toEqual([walls[0], walls[2]]);
+    });
+
+    it('lets the drawings be selected, boxed and copied with the line select tool, as walls are', () => {
+      const made = setup(true);
+      const strokes = ['l1', 'l2', 'l3'].map((id) => ({ id, points: [0, 0, 1, 1] }));
+      (made.store.activeMap as unknown as WritableSignal<unknown>).set({ walls: [], strokes });
+      made.tools.tool.set('line-select');
+      const ids = () => made.tools.selectedStrokes().map((s) => s.id);
+      made.tools.selectStroke('l1', false);
+      made.tools.selectStroke('l2', true);
+      expect(ids()).toEqual(['l1', 'l2']);
+      expect(made.tools.selectedStrokeIdsShown()).toEqual(['l1', 'l2']);
+      made.tools.selectStroke('l1', true);
+      expect(ids()).toEqual(['l2']);
+      made.tools.selectStrokes(['l3'], true);
+      expect(ids()).toEqual(['l2', 'l3']);
+      expect(made.tools.copyStrokes()).toBe(true);
+      expect(made.tools.copiedStrokes()).toEqual([strokes[1], strokes[2]]);
+      made.tools.selectStroke(null, true);
+      expect(ids()).toEqual(['l2', 'l3']);
+      made.tools.selectStroke(null, false);
+      expect(ids()).toEqual([]);
+      expect(made.tools.copyStrokes()).toBe(false);
+      made.tools.selectStrokes(['l1'], false);
+      made.tools.tool.set('pen');
+      expect(ids()).toEqual([]);
     });
 
     it('are let go of when another tool is taken, and only those still on the map count', () => {
