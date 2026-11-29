@@ -922,9 +922,9 @@ the players' dice without the players seeing the rolls.
 ### Hand-drawn picture of the map (GM)
 
 Press `I` (changeable on the **Keyboard shortcuts** tab of the settings page) for a picture of the part of the map in
-sight between the panels. A dialog first asks what to draw: **Grid only inside the rooms** (the pencil grid kept to the
-floors, none outside them, and none at all on a map without floors) and **Dyson hatching outside the walls** (described
-below). **Draw** draws the picture; this browser remembers the choices for the next one. The picture shows the map as you see
+sight between the panels. A dialog first asks what to draw: **Drawn with** **Pencil** or **Pen** (described below),
+**Grid only inside the rooms** (the hand-drawn grid kept to the floors, none outside them, and none at all on a map
+without floors) and **Dyson hatching outside the walls** (described below). **Draw** draws the picture; this browser remembers the choices for the next one. The picture shows the map as you see
 it: the map's picture, floors, objects, drawings, walls, PCs/NPCs, notes, fog and
 light. What is only there to work the board is left out: selections, previews, handles, the tools' marks, pings and the
 mouse pointer. When the grid is on, it is drawn by hand in pencil instead, in the grid's color and opacity: each grid
@@ -945,7 +945,10 @@ Dyson Logos's dungeon maps: a band about half a square wide along the outside of
 filled with small clusters of short parallel pencil strokes, each cluster at its own angle, in the wall's color. The
 floors tell the rooms from the rock: a thin wall is hatched on the side that has no floor, and only where its other
 side has one, so a thin wall between two rooms, or one with no floor on either side, is not hatched, and nor are medium
-and thick walls (walls with a room on either side). The same view gives the same picture. Pan and zoom first to frame it; switch to the player view first for a picture as
+and thick walls (walls with a room on either side). Drawn with the **Pen** instead, the grid, the walls and the hatching
+are the same lines in ink: dark wherever the pen goes, however lightly, never catching on the grain or skipping, each
+line keeping its width but for a small blob of ink where the pen lands and lifts at a round end, its edge wandering a
+little where the ink bleeds into the paper. The same view gives the same picture. Pan and zoom first to frame it; switch to the player view first for a picture as
 the players see the map.
 
 The picture opens in a window over the board, which you can drag by its title. **Options** asks again what to draw and
