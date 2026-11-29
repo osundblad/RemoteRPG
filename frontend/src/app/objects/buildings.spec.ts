@@ -248,11 +248,15 @@ describe('the map walls a house brings', () => {
     }
   });
 
-  it('has its walls, door and windows drawn black, thin and with square ends on the map', () => {
+  it('has its walls not drawn on the map, as its picture shows them, and its door and windows black', () => {
     const walls = BUILDINGS.walls!(inside, 5);
     expect(new Set(walls.map((w) => w.kind))).toEqual(new Set(['WALL', 'DOOR', 'WINDOW']));
     for (const wall of walls) {
-      expect([wall.color, wall.thickness, wall.cap]).toEqual(['#000000', 'THIN', 'SQUARE']);
+      expect([wall.color, wall.thickness, wall.cap]).toEqual([
+        wall.kind === 'WALL' ? '#00000000' : '#000000',
+        'THIN',
+        'SQUARE',
+      ]);
     }
   });
 

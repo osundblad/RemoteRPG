@@ -606,6 +606,17 @@ class FogOfWarTests {
     }
 
     @Test
+    void aWallNotDrawnAtAllStillBlocksTheView() {
+        settings(true, true);
+        assertThat(tokenIdsSeenBy(player)).contains(nearNpc);
+
+        wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(280, 100, 280, 400, WallKind.WALL, "#00000000"));
+
+        assertThat(tokenIdsSeenBy(player)).doesNotContain(nearNpc);
+        assertThat(mapOf(player).walls()).extracting(WallDto::color).containsExactly("#00000000");
+    }
+
+    @Test
     void theGmHidesAFoundSecretDoorAgain_closed_andAPlainWallToThePlayersOnceMore() {
         settings(true, true);
         UUID secret = wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(280, 100, 280, 400, WallKind.SECRET_DOOR))

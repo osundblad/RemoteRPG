@@ -257,6 +257,7 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
                   [(color)]="wallColor"
                   [presetColors]="wallPresetColors()"
                   [(recent)]="wallRecent"
+                  alpha
                   (picked)="pickWallColor($event)"
                 />
                 <div class="thickness" role="group" aria-label="Wall thickness">

@@ -79,10 +79,14 @@ class AddWallsTests {
     }
 
     @Test
-    void wallsAreAlwaysSolid() {
+    void wallsMayBeSeeThrough_downToNotDrawnAtAll() {
+        wallCommands.addWalls(gm, sessionId, mapId, new AddWallsCommand(square(), WallKind.WALL, "#ABCDEF80"));
+        wallCommands.addWalls(gm, sessionId, mapId, new AddWallsCommand(square(), WallKind.WALL, "#00000000"));
+
+        assertThat(walls()).extracting(WallDto::color).containsOnly("#abcdef80", "#00000000");
         refused(() -> wallCommands.addWalls(gm, sessionId, mapId,
-                new AddWallsCommand(square(), WallKind.WALL, "#abcdef80")), HttpStatus.BAD_REQUEST, "Wall color");
-        assertThat(walls()).isEmpty();
+                new AddWallsCommand(square(), WallKind.WALL, "#abcdef8")), HttpStatus.BAD_REQUEST,
+                "Wall color must be a hex value like #aabbcc or #aabbcc80");
     }
 
     @Test

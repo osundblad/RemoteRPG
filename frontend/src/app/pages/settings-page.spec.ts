@@ -336,7 +336,7 @@ describe('SettingsPage', () => {
     expect(settings.eraseColors()).toEqual({ whole: '#654321', part: '#00e5ff' });
   });
 
-  it('lets the draw palette hold see-through colors but keeps the wall palette solid', () => {
+  it('lets the draw and wall palettes hold see-through colors but keeps the grid palette solid', () => {
     const { fixture, root, open, settings } = create(true);
     open('Draw');
     pickColor(
@@ -347,11 +347,18 @@ describe('SettingsPage', () => {
     pickColor(
       fixture,
       root.querySelector('[aria-label="Wall palette color 1"]') as HTMLButtonElement,
+      '#65432100',
+    );
+    open('Maps');
+    pickColor(
+      fixture,
+      root.querySelector('[aria-label="Grid palette color 1"]') as HTMLButtonElement,
       '#65432180',
     );
 
     expect(settings.paletteColors()[0]).toBe('#12345680');
-    expect(settings.wallPaletteColors()[0]).toBe('#654321');
+    expect(settings.wallPaletteColors()[0]).toBe('#65432100');
+    expect(settings.gridPaletteColors()[0]).toBe('#654321');
   });
 
   it('lets the GM set the door thickness for the campaign, sending only it', () => {

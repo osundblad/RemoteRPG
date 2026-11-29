@@ -258,4 +258,16 @@ describe('sketchedWalls', () => {
     ];
     expect(sketchedWalls(walls, 12, true, AREA)).toEqual(sketchedWalls(walls, 12, true, AREA));
   });
+
+  it("leaves out a wall not drawn at all on the board (a building's, its picture showing it), but not its door", () => {
+    const undrawn = wall(0, 0, 140, 0, { color: '#00000000' });
+    const door = wall(140, 0, 210, 0, { kind: 'DOOR', color: '#000000' });
+    const colors = sketchedWalls([undrawn, door], 12, true, AREA);
+    expect(colors.map((c) => c.color)).toEqual([0x000000]);
+    expect(colors[0].lines.length).toBeGreaterThan(0);
+    // One merely see-through is drawn, in its color.
+    expect(inColor([wall(0, 0, 140, 0, { color: '#33333380' })], 0x333333).length).toBeGreaterThan(
+      0,
+    );
+  });
 });

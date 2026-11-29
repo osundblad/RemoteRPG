@@ -31,13 +31,19 @@ const OPEN_DOOR_COLOR = 0x7ee081;
 const WINDOW_COLOR = 0x5b8db8;
 
 /**
- * The color of a plain wall: the one the GM drew it in; one drawn before colors existed is red for the GM and brown
- * for players, the GM's a little see-through.
+ * The color of a plain wall: the one the GM drew it in, as see-through as that is (not at all to not drawn: a wall a
+ * building's picture already shows); one drawn before colors existed is red for the GM and brown for players, the GM's
+ * a little see-through.
  */
 export function wallColor(wall: Wall, isGm: boolean): { color: number; alpha: number } {
   return wall.color
-    ? { color: colorNumber(wall.color), alpha: 1 }
+    ? { color: colorNumber(wall.color), alpha: colorAlpha(wall.color) }
     : { color: isGm ? WALL_COLOR : PLAYER_WALL_COLOR, alpha: isGm ? 0.9 : 1 };
+}
+
+/** Whether the wall is drawn in a color the GM made wholly see-through: it blocks the view, but is not drawn. */
+export function isUndrawn(wall: Wall): boolean {
+  return wall.color !== null && colorAlpha(wall.color) === 0;
 }
 
 /** The color of a door (or a revealed secret door): its own, or, drawn before colors existed, orange or green open. */
@@ -398,7 +404,12 @@ export function wallPath(g: Graphics, points: readonly number[]): void {
   }
 }
 
-/** A {@code #rrggbb} color as a number. */
+/** A {@code #rrggbb} color as a number; of a see-through {@code #rrggbbaa} one, its color without the alpha. */
 export function colorNumber(color: string): number {
-  return parseInt(color.slice(1), 16);
+  return parseInt(color.slice(1, 7), 16);
+}
+
+/** How opaque a {@code #rrggbb} or {@code #rrggbbaa} color is, 0 (wholly see-through) to 1. */
+export function colorAlpha(color: string): number {
+  return color.length === 9 ? parseInt(color.slice(7, 9), 16) / 255 : 1;
 }

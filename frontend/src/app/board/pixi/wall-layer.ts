@@ -148,6 +148,9 @@ export class WallLayer {
     // A wall's end at a door or window is cut flat for it, whatever the wall's ends.
     const atOpening = openingEnds(state.walls);
     for (const { width, color, alpha, cap, segments } of runs.values()) {
+      if (alpha === 0) {
+        continue; // wholly see-through: it blocks the view, but nothing is drawn
+      }
       for (const chain of wallChains(segments)) {
         strokeWallRun(g, chain, { width, color, alpha }, cap, atOpening);
       }

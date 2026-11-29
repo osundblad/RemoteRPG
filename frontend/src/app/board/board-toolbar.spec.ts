@@ -1425,13 +1425,13 @@ describe('BoardToolbar', () => {
       expect(fixture.componentInstance.penColor()).toBe('#ff3b30'); // the drawing color is separate
     });
 
-    it('keeps wall colors solid, without opacity', () => {
+    it('lets wall colors be see-through, down to not drawn at all, with an opacity slider', () => {
       const { fixture } = create(true, true);
       const root = fixture.nativeElement as HTMLElement;
       root.querySelector<HTMLButtonElement>('app-color-palette button.trigger')!.click();
       fixture.detectChanges();
       expect(root.querySelector('[role=dialog]')).not.toBeNull();
-      expect(root.querySelector('[role=dialog] input[aria-label="Opacity"]')).toBeNull();
+      expect(root.querySelector('[role=dialog] input[aria-label="Opacity"]')).not.toBeNull();
     });
 
     it('takes the last used wall tool when a wall color is picked', () => {

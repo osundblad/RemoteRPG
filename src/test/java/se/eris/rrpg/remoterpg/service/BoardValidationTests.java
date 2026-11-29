@@ -100,7 +100,7 @@ class BoardValidationTests {
                 refused("a solid colour with an alpha byte", () -> BoardValidation.solidColor("#aabbcc80", "Grid"),
                         "Grid must be a hex value like #aabbcc"),
                 refused("a wall colour of three digits", () -> BoardValidation.requireWallColor("#abc"),
-                        "Wall color must be a hex value like #aabbcc"),
+                        "Wall color must be a hex value like #aabbcc or #aabbcc80"),
                 refused("a note title of 101 characters", () -> BoardValidation.noteTitle("t".repeat(101)),
                         "Note title must be at most 100 characters"),
                 refused("a note text of 10001 characters", () -> BoardValidation.noteText("t".repeat(10_001)),

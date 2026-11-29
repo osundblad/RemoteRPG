@@ -284,19 +284,24 @@ export const BUILDINGS: ObjectGenerator = {
    * door, closed, and the windows, open, where the picture has them, and gaps where a ruin's walls have fallen.
    * Seen from outside it brings none: the whole house blocks the view. A designed building brings its walls seen
    * from inside, and only its outer walls, closed all round, seen from outside: it blocks the view where it stands.
-   * All are drawn black, thin and with square ends on the map ({@link BUILDING_WALL_LOOK}).
+   * Its walls are not drawn on the map, its picture showing them ({@link BUILDING_WALL_LOOK}); its doors and windows
+   * are black ({@link BUILDING_OPENING_LOOK}).
    */
   walls(settings: Settings, seed: number): ObjectWall[] {
-    return buildingWalls(settings, seed).map((wall) => ({ ...wall, ...BUILDING_WALL_LOOK }));
+    return buildingWalls(settings, seed).map((wall) => ({
+      ...wall,
+      ...(wall.kind === 'WALL' ? BUILDING_WALL_LOOK : BUILDING_OPENING_LOOK),
+    }));
   },
 };
 
 /**
- * How a building's map walls, doors and windows are drawn on the map: black and thin, as the building's picture shows
- * its walls thick enough, their ends flat half the wall's width past the end (square), so the walls close at the
- * corners.
+ * How a building's map walls are drawn on the map: not at all (wholly see-through), as the building's picture shows
+ * them, though they still block the view; thin, their ends flat half the wall's width past the end (square).
  */
-export const BUILDING_WALL_LOOK = { color: '#000000', thickness: 'THIN', cap: 'SQUARE' } as const;
+export const BUILDING_WALL_LOOK = { color: '#00000000', thickness: 'THIN', cap: 'SQUARE' } as const;
+/** How a building's doors, windows and secret doors are drawn: black, to be seen and opened over its picture. */
+export const BUILDING_OPENING_LOOK = { ...BUILDING_WALL_LOOK, color: '#000000' } as const;
 
 /** The building's map walls as {@link BUILDINGS}' walls describes them, before they are given their look. */
 function buildingWalls(settings: Settings, seed: number): ObjectWall[] {

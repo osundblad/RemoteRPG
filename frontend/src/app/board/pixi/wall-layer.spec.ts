@@ -79,6 +79,27 @@ describe('WallLayer', () => {
     expect(bounds.height).toBeLessThan(10); // a line 5 pixels wide
   });
 
+  it('draws a see-through wall as see-through, and one not drawn at all not at all, a door still drawn', () => {
+    const { walls } = layer();
+    const strokes = () =>
+      walls.layer.context.instructions
+        .filter((i) => i.action === 'stroke')
+        .map((i) => (i.data as { style: { alpha: number } }).style.alpha);
+
+    walls.sync(renderState({ walls: [wall({ id: 'w', color: '#00000080' })] }));
+    expect(strokes()).toHaveLength(1);
+    expect(strokes()[0]).toBeCloseTo(128 / 255);
+
+    walls.sync(renderState({ walls: [wall({ id: 'w', color: '#00000000' })] }));
+    expect(strokes()).toEqual([]);
+    expect(walls.layer.bounds.width).toBe(0);
+
+    // A building's door, black over its picture, is drawn whatever its walls.
+    const door = wall({ id: 'd', kind: 'DOOR', color: '#000000', x1: 140, x2: 210 });
+    walls.sync(renderState({ walls: [wall({ id: 'w', color: '#00000000' }), door] }));
+    expect(walls.layer.bounds.width).toBeGreaterThan(0);
+  });
+
   it('draws a wall as thick as it is, centred on its line: thin 5, medium and thick as the campaign sets them', () => {
     const { walls } = layer();
     const height = (thickness: 'THIN' | 'MEDIUM' | 'THICK', state = {}) => {

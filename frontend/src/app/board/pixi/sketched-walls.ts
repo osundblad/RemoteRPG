@@ -12,6 +12,7 @@ import {
   doorRectangle,
   hiddenSecretColor,
   isOpening,
+  isUndrawn,
   openingEnds,
   SECRET_COLOR,
   wallChains,
@@ -207,6 +208,9 @@ export function sketchedWalls(
   >();
   for (const wall of walls) {
     const { x1, y1, x2, y2 } = wall;
+    if (wall.kind === 'WALL' && isUndrawn(wall)) {
+      continue; // wholly see-through on the board, so not drawn here either
+    }
     if (wall.kind === 'WALL') {
       const { color } = wallColor(wall, isGm);
       const width = wallWidth(wall.thickness, widths);

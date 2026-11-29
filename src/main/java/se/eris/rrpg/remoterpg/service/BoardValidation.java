@@ -297,9 +297,21 @@ public final class BoardValidation {
         }
     }
 
-    /** Walls are always drawn solid: their color is {@code #rrggbb}, without an alpha byte. */
+    /**
+     * A wall's color, in lower case: {@code #rrggbb}, or {@code #rrggbbaa} with an alpha byte for a see-through wall
+     * (00: not drawn at all, as the walls a building's picture already shows, though it still blocks the view). One
+     * that is not is refused with "{@code what} must be a hex value like #aabbcc or #aabbcc80".
+     */
+    static String wallColor(String color, String what) {
+        if (color == null || !COLOR.matcher(color).matches()) {
+            throw Errors.badRequest(what + " must be a hex value like #aabbcc or #aabbcc80");
+        }
+        return color.toLowerCase(Locale.ROOT);
+    }
+
+    /** Refuses a wall color that is none (see {@link #wallColor}). */
     static void requireWallColor(String color) {
-        solidColor(color, "Wall color");
+        wallColor(color, "Wall color");
     }
 
     /** The value kept to two decimals. */

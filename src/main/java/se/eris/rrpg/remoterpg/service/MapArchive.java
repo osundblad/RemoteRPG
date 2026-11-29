@@ -561,7 +561,7 @@ class MapArchive {
                 throw Errors.badRequest("Wall kind is required");
             }
             BoardValidation.requireWallSegment(entry.x1(), entry.y1(), entry.x2(), entry.y2());
-            String color = entry.color() == null ? null : BoardValidation.solidColor(entry.color(), "Wall color");
+            String color = entry.color() == null ? null : BoardValidation.wallColor(entry.color(), "Wall color");
             // Kept to two decimals, as the board keeps the walls drawn on it.
             Wall wall = new Wall(sessionId, mapId, BoardValidation.round(entry.x1()), BoardValidation.round(entry.y1()),
                     BoardValidation.round(entry.x2()), BoardValidation.round(entry.y2()), entry.kind());

@@ -1,15 +1,18 @@
 import { Graphics, GraphicsPath } from 'pixi.js';
 import { describe, expect, it } from 'vitest';
 import {
+  colorAlpha,
   colorNumber,
   contrastTone,
   dashedLine,
   doorRectangle,
+  isUndrawn,
   newWallPieces,
-  OpeningEnds,
   openingEnds,
+  OpeningEnds,
   strokeWallRun,
   wallChains,
+  wallColor,
   wallPath,
   wallStrokeEnds,
   wallWidth,
@@ -85,6 +88,36 @@ describe('wall shapes', () => {
 
   it('reads a #rrggbb color as a number', () => {
     expect(colorNumber('#5b8db8')).toBe(0x5b8db8);
+  });
+});
+
+describe('wall colors', () => {
+  it('read a color as its number and its opacity, a see-through one too', () => {
+    expect(colorNumber('#123456')).toBe(0x123456);
+    expect(colorNumber('#12345680')).toBe(0x123456);
+    expect(colorAlpha('#123456')).toBe(1);
+    expect(colorAlpha('#12345680')).toBeCloseTo(128 / 255);
+    expect(colorAlpha('#12345600')).toBe(0);
+  });
+
+  it("give a wall its own color and opacity, the old look without one; only a wholly see-through one isn't drawn", () => {
+    const wall = (color: string | null) =>
+      ({
+        id: 'w',
+        x1: 0,
+        y1: 0,
+        x2: 70,
+        y2: 0,
+        kind: 'WALL',
+        doorOpen: false,
+        revealed: false,
+        color,
+      }) as const;
+    expect(wallColor(wall('#12345680'), true)).toEqual({ color: 0x123456, alpha: 128 / 255 });
+    expect(wallColor(wall(null), false).alpha).toBe(1);
+    expect(
+      [wall('#00000000'), wall('#00000001'), wall('#000000'), wall(null)].map(isUndrawn),
+    ).toEqual([true, false, false, false]);
   });
 });
 

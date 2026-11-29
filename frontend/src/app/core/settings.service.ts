@@ -132,11 +132,12 @@ export function keyLabel(key: string): string {
 export type PaletteId = 'draw' | 'wall' | 'background' | 'grid' | 'token' | 'object';
 
 /**
- * The palettes that may hold see-through colors (#rrggbbaa): drawings, tokens and objects. Walls, the map background
- * and the grid are always solid.
+ * The palettes that may hold see-through colors (#rrggbbaa): drawings, walls (down to not drawn at all, though they
+ * still block the view), tokens and objects. The map background and the grid are always solid.
  */
 export const ALPHA_PALETTES: ReadonlySet<PaletteId> = new Set<PaletteId>([
   'draw',
+  'wall',
   'token',
   'object',
 ]);
