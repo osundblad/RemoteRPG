@@ -14,7 +14,7 @@ describe('ObjectCommands', () => {
     sessionStorage.clear();
   });
 
-  it('adds an object to the map shown or the one given, and duplicates one', async () => {
+  it('adds an object to the map shown or the one given, and duplicates or pastes one', async () => {
     const { sent } = await boardSession();
     const objects = TestBed.inject(ObjectCommands);
     const add = { name: 'Chair' } as AddObjectCommand;
@@ -23,12 +23,17 @@ describe('ObjectCommands', () => {
     objects.addObject(add, 'm2');
     objects.duplicateObject('chest');
     objects.duplicateObject('chest', 'copy');
+    objects.duplicateObject('chest', 'pasted', { x: 350, y: 420, fromMapId: 'm2' });
 
     expect(sent).toEqual([
       { destination: 'map/m1/object/add', body: add },
       { destination: 'map/m2/object/add', body: add },
       { destination: 'map/m1/object/duplicate', body: { objectId: 'chest' } },
       { destination: 'map/m1/object/duplicate', body: { objectId: 'chest', copyId: 'copy' } },
+      {
+        destination: 'map/m1/object/duplicate',
+        body: { objectId: 'chest', copyId: 'pasted', x: 350, y: 420, fromMapId: 'm2' },
+      },
     ]);
   });
 

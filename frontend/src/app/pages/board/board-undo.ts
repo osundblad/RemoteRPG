@@ -124,6 +124,11 @@ export class BoardUndo {
         }
         return left.length > 0;
       }
+      case 'remove-objects': {
+        const left = step.ids.filter((id) => map?.objects.some((o) => o.id === id));
+        left.forEach((id) => this.objectCommands.removeObject(id));
+        return left.length > 0;
+      }
       case 'remove-floors': {
         const left = step.ids.filter((id) => map?.floors?.some((f) => f.id === id));
         left.forEach((id) => this.floorCommands.removeFloor(id));
@@ -215,11 +220,11 @@ export class BoardUndo {
   }
 
   /**
-   * Drawings, walls or floors made here, with the ids made for them, so Ctrl+Z can erase them again; with
+   * Drawings, walls, floors or objects made here, with the ids made for them, so Ctrl+Z can erase them again; with
    * {@code undoId}, what the server put aside as they were made (the walls a door cut) is put back too.
    */
   rememberAdded(
-    kind: 'erase-strokes' | 'remove-walls' | 'remove-floors',
+    kind: 'erase-strokes' | 'remove-walls' | 'remove-floors' | 'remove-objects',
     ids: string[],
     mapId = this.store.activeMap()?.id,
     undoId: string | null = null,

@@ -27,6 +27,7 @@ describe('BoardUndo', () => {
       moveWalls: vi.fn(),
       placeWalls: vi.fn(),
       removeFloor: vi.fn(),
+      removeObject: vi.fn(),
       updateFloor: vi.fn(),
       lastError: signal<string | null>(null),
     };
@@ -66,6 +67,17 @@ describe('BoardUndo', () => {
     undo.wallsPlaced([{ id: 'gone', x1: 0, y1: 0, x2: 70, y2: 0 }]);
     expect(undo.undoLast()).toBe(false);
     undo.wallsPlaced([]);
+    expect(undo.undoLast()).toBe(false);
+  });
+
+  it('takes pasted objects away again, those still there', () => {
+    const { undo, store, map } = setup();
+    map.set({ ...map(), objects: [{ id: 'copy-1' }] } as unknown as MapState);
+    undo.rememberAdded('remove-objects', ['copy-1', 'gone']);
+
+    expect(undo.undoLast()).toBe(true);
+    expect(store.removeObject).toHaveBeenCalledExactlyOnceWith('copy-1');
+    undo.rememberAdded('remove-objects', ['gone']);
     expect(undo.undoLast()).toBe(false);
   });
 

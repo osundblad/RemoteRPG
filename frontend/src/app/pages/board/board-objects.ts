@@ -1,4 +1,6 @@
-import { inject, Injectable } from '@angular/core';
+import { inject, Injectable, signal } from '@angular/core';
+import { offsetTo } from '../../board/geometry';
+import { GRID_SIZE } from '../../board/pixi/board-context';
 import { ObjectMove } from '../../board/board-canvas';
 import { restacked, stackEnds, StackPlace } from '../../board/object-menu';
 import { NewObject, ObjectPictureFile } from '../../board/panels/object-panel';
@@ -163,6 +165,50 @@ export class BoardObjects {
    * Copies the objects, each one square right of and below it, on top in their own order, and selects the copies, so
    * they can be dragged away together.
    */
+  /** The objects copied (Ctrl+C) and the map they are on, to paste (Ctrl+V) here or on another map; none at first. */
+  readonly copiedObjects = signal<{ mapId: string; objects: readonly MapObject[] } | null>(null);
+
+  /** GM only: copies the objects, bottom first as they are stacked; whether there were any. */
+  copyObjects(objects: readonly MapObject[]): boolean {
+    const map = this.store.activeMap();
+    if (!map || !objects.length || !this.store.seesAsGm()) {
+      return false;
+    }
+    this.copiedObjects.set({
+      mapId: map.id,
+      objects: map.objects.filter((o) => objects.some((picked) => picked.id === o.id)),
+    });
+    return true;
+  }
+
+  /**
+   * GM only: copies of the objects copied, as Duplicate makes them (hidden, unlocked, on top, with walls of their own),
+   * arranged as the originals, with their middle at {@code at}, moved by whole squares so each stays as it was on the
+   * grid; the copies are then the objects selected, and Ctrl+Z takes them all away. Whether there were any.
+   */
+  pasteObjects(at: { x: number; y: number }): boolean {
+    const copied = this.copiedObjects();
+    const mapId = this.store.activeMap()?.id;
+    if (!copied || !copied.objects.length || !mapId || !this.store.seesAsGm()) {
+      return false;
+    }
+    const centres = copied.objects.map((o) => ({ x1: o.x, y1: o.y, x2: o.x, y2: o.y }));
+    const { dx, dy } = offsetTo(centres, at, GRID_SIZE);
+    const fromMapId = copied.mapId === mapId ? undefined : copied.mapId;
+    const copies = copied.objects.map((o) => {
+      const copyId = crypto.randomUUID();
+      this.objectCommands.duplicateObject(o.id, copyId, {
+        x: o.x + dx,
+        y: o.y + dy,
+        ...(fromMapId ? { fromMapId } : {}),
+      });
+      return copyId;
+    });
+    this.undo.rememberAdded('remove-objects', copies);
+    this.selection.selectObjects(copies);
+    return true;
+  }
+
   duplicateObjects(objects: readonly MapObject[]): void {
     const bottomFirst = this.store.activeMap()?.objects ?? [];
     const copies = bottomFirst

@@ -629,6 +629,11 @@ With several selected:
   copies, ready to be dragged away together; **Show 3 to players** or **Hide 3 from players**, and **Lock 3 in place** or
   **Unlock 3**, go by the one right-clicked.
   Right-clicking an object outside the selection selects just it first.
+- **Ctrl+C** (Cmd+C on a Mac), with the move tool in hand, copies the selected objects, and **Ctrl+V** pastes copies of
+  them with their middle at the pointer (in the middle of the view when the pointer is off the board), arranged as the
+  originals and moved by whole squares, on this map or another of the campaign. The copies are made as **Duplicate**
+  makes them (hidden from the players, unlocked, on top, with walls of their own), are then the objects selected, and
+  Ctrl+Z takes them all away again.
 
 The buttons on a row, the pencil and the trash can only while you point at it (or reach it with Tab; on a touch
 screen, while it is selected):
