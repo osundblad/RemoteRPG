@@ -256,6 +256,7 @@ interface SheetSource {
         [wallCap]="tools.wallCap()"
         [selectedWalls]="tools.selectedWallIdsShown()"
         (wallSelected)="tools.selectWall($event.id, $event.add)"
+        (wallsBoxed)="tools.selectWalls($event.ids, $event.add)"
         [eraseColors]="settings.eraseColors()"
         [pingOnHold]="settings.pingOnHold()"
         [selectedTokenId]="selection.selectedId()"

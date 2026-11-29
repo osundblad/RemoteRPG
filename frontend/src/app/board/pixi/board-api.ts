@@ -67,6 +67,9 @@ export interface BoardCallbacks {
    */
   selectWall(id: string | null, add: boolean): void;
 
+  /** GM, with the wall select tool: a box selected these walls; with {@code add} (Shift held), along with those selected. */
+  selectWalls(ids: string[], add: boolean): void;
+
   /** An object was pressed (selected), or the selected one disappeared (null). */
   selectObject(id: string | null): void;
 

@@ -781,6 +781,20 @@ describe('PixiBoard', () => {
         ['d', true],
         [null, false],
       ]);
+
+      // A box: the walls and doors it touches, with Shift along with those selected.
+      const drag = (from: [number, number], to: [number, number], shiftKey = false) => {
+        made.app.stage.emit('pointerdown', pointer(...from, { shiftKey }));
+        made.app.stage.emit('globalpointermove', pointer(...to, { shiftKey }));
+        made.app.stage.emit('pointerup', pointer(...to));
+      };
+      drag([100, 100], [300, 300]);
+      drag([120, 260], [130, 300], true);
+      expect(made.callbacks.selectWalls.mock.calls).toEqual([
+        [['w', 'd'], false],
+        [['d'], true],
+      ]);
+      expect(made.callbacks.selectWall).toHaveBeenCalledTimes(3);
     });
   });
 
