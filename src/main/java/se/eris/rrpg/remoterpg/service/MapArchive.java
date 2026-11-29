@@ -89,13 +89,16 @@ class MapArchive {
     /** The campaign's tokens, and their characters' descriptions. */
     private final TokenCache tokenCache;
     private final ImageService imageService;
+    /** The maps' background designs, which travel with them. */
+    private final BackgroundDesignService designs;
 
     MapArchive(GameMapRepository maps, TokenRepository tokens, WallRepository walls, StrokeRepository strokes,
                NoteRepository notes, MapObjectRepository objects, MapFloorRepository floors,
                StoredImageRepository images,
                FogStateRepository fogStates, EntityManager entityManager, TokenCache tokenCache,
-               ImageService imageService) {
+               ImageService imageService, BackgroundDesignService designs) {
         this.imageService = imageService;
+        this.designs = designs;
         this.maps = maps;
         this.tokens = tokens;
         this.walls = walls;
@@ -203,7 +206,8 @@ class MapArchive {
                         .toList(),
                 map.getCombat(),
                 map.isHatching(),
-                map.getHatchingColor());
+                map.getHatchingColor(),
+                designs.forArchive(mapId).orElse(null));
     }
 
     /** Writes the pictures' files to the archive, one at a time, so a large campaign is never in memory all at once. */
@@ -378,6 +382,7 @@ class MapArchive {
         if (entry.fog() != null) {
             importFog(mapId, entry.fog(), wallIds);
         }
+        designs.importDesign(mapId, entry.backgroundDesign(), imageIds);
         return mapId;
     }
 

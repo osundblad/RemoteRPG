@@ -63,12 +63,9 @@ public class MapService {
     private final LightChanges lights;
     private final LightService light;
     private final PlayState state;
-    /** The maps' background designs, forgotten with the maps. */
-    private final BackgroundDesignStore designs;
 
     public MapService(GameMapRepository maps, BoardAccess access, FogService fog, CharacterSheets sheets,
-                      LightChanges lights, LightService light, PlayState state, BackgroundDesignStore designs) {
-        this.designs = designs;
+                      LightChanges lights, LightService light, PlayState state) {
         this.lights = lights;
         this.light = light;
         this.state = state;
@@ -447,10 +444,7 @@ public class MapService {
         maps.delete(map); // with its tokens, walls, objects, drawings, notes and fog
         sheets.deleteOrphans(sessionId);
         // What the server keeps of it in memory goes once it is gone for good: when the deletion fails, it is kept.
-        state.afterCommit(() -> {
-            light.forget(List.of(mapId));
-            designs.forget(List.of(mapId));
-        });
+        state.afterCommit(() -> light.forget(List.of(mapId)));
         return BoardEvent.mapRemoved(mapId, revealed);
     }
 

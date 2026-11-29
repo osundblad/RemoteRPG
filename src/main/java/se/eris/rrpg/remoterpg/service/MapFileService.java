@@ -5,6 +5,7 @@ import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.CampaignState;
 import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.TokenType;
+import se.eris.rrpg.remoterpg.dto.BackgroundDesignDto;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.CampaignArchive.FloorEntry;
 import se.eris.rrpg.remoterpg.dto.CampaignArchive.ImageEntry;
@@ -118,9 +119,10 @@ public class MapFileService {
         zip.finish();
     }
 
-    /** The pictures of the map, its objects, its floors and its tokens. */
+    /** The pictures of the map, its objects, its floors, its tokens, and the one made from its background design. */
     private static Set<UUID> imagesOf(MapEntry map) {
         return Stream.of(Stream.ofNullable(map.mapImageId()),
+                        Stream.ofNullable(map.backgroundDesign()).map(BackgroundDesignDto::imageId),
                         map.tokens().stream().map(TokenEntry::imageId),
                         map.objects().stream().map(ObjectEntry::imageId),
                         map.objects().stream().map(ObjectEntry::overheadImageId),

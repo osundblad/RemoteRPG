@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg;
 
+import se.eris.rrpg.remoterpg.service.BackgroundDesignService;
+import se.eris.rrpg.remoterpg.dto.BackgroundDesignDto;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -154,6 +156,8 @@ class ArchiveTests {
     @Autowired
     ArchiveService archives;
     @Autowired
+    BackgroundDesignService backgroundDesigns;
+    @Autowired
     SheetLayouts sheetLayouts;
     @Autowired
     GameSessionRepository sessionRepository;
@@ -183,6 +187,45 @@ class ArchiveTests {
         mapId = board(snapshots, gm, sessionId).maps().getFirst().id();
         SessionInfo joined = members.join(new JoinSessionRequest(joinCode, "Alice", null), null).info();
         player = new ParticipantPrincipal(joined.participantId(), sessionId, Role.PLAYER);
+    }
+
+    @Test
+    void export_aMapsBackgroundDesignComesBackWithIt_itsPictureByItsNewId() throws IOException {
+        UUID background = TestImages.storeBackground(images, gm, sessionId);
+        maps.setImage(gm, sessionId, mapId, background, 1400, 1050);
+        JsonNode design = json.readTree(
+                "{\"version\": 1, \"base\": {\"material\": \"sand\"}, \"features\": [{\"kind\": \"lake\", \"later\": true}]}");
+        backgroundDesigns.save(gm, sessionId, mapId, new BackgroundDesignDto(background, design));
+
+        SessionInfo imported = importArchive(new ByteArrayInputStream(export(sessionId)));
+
+        ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
+        MapBoardDto copy = board(snapshots, newGm, imported.sessionId()).maps().getFirst();
+        BackgroundDesignDto kept = backgroundDesigns.design(newGm, imported.sessionId(), copy.id()).orElseThrow();
+        assertThat(kept.design()).isEqualTo(design);
+        assertThat(kept.imageId()).isEqualTo(copy.mapImageId()).isNotEqualTo(background);
+    }
+
+    @Test
+    void import_aMapWithoutADesign_orWithOneThatIsNone_comesInWithoutOne() throws IOException {
+        backgroundDesigns.save(gm, sessionId, mapId, new BackgroundDesignDto(null, json.readTree("{\"version\": 1}")));
+        byte[] archive = export(sessionId);
+
+        for (byte[] changed : List.of(
+                rewrite(archive, campaign -> {
+                    ((ObjectNode) campaign.get("maps").get(0)).remove("backgroundDesign");
+                    return campaign;
+                }),
+                rewrite(archive, campaign -> {
+                    ((ObjectNode) campaign.get("maps").get(0).get("backgroundDesign")).put("design", "a lake");
+                    return campaign;
+                }))) {
+            SessionInfo imported = importArchive(new ByteArrayInputStream(changed));
+            ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(),
+                    Role.GM);
+            UUID copy = board(snapshots, newGm, imported.sessionId()).maps().getFirst().id();
+            assertThat(backgroundDesigns.design(newGm, imported.sessionId(), copy)).isEmpty();
+        }
     }
 
     @Test

@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg;
 
+import se.eris.rrpg.remoterpg.service.BackgroundDesignService;
+import se.eris.rrpg.remoterpg.dto.BackgroundDesignDto;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -95,6 +97,8 @@ class MapFileTests {
     BoardSnapshots snapshots;
     @Autowired
     MapFileService mapFiles;
+    @Autowired
+    BackgroundDesignService backgroundDesigns;
     @Autowired
     MapService maps;
     @Autowired
@@ -292,6 +296,25 @@ class MapFileTests {
         assertThat(file).containsKey("images/" + background + ".png").hasSize(1 + 3 + (npcs ? 1 : 0));
         assertThat(read.get("map").get("fog").isNull()).isTrue();
         assertThat(read.toString()).doesNotContain("Alice").contains("For the GM");
+    }
+
+    @Test
+    void itsBackgroundDesignComesWithIt_inThisCampaignAndAnother() throws IOException {
+        fill();
+        JsonNode design = new ObjectMapper().readTree("{\"version\": 1, \"features\": []}");
+        backgroundDesigns.save(gm, sessionId, mapId, new BackgroundDesignDto(background, design));
+        byte[] file = export(true, true);
+
+        MapBoardDto here = importMap(file);
+        assertThat(backgroundDesigns.design(gm, sessionId, here.id())).hasValue(
+                new BackgroundDesignDto(background, design));
+
+        SessionInfo other = sessions.create(new CreateSessionRequest("Other", "GM"), null);
+        ParticipantPrincipal otherGm = new ParticipantPrincipal(other.participantId(), other.sessionId(), Role.GM);
+        UUID copy = mapFiles.importMap(otherGm, other.sessionId(), new ByteArrayInputStream(file)).mapId();
+        BackgroundDesignDto there = backgroundDesigns.design(otherGm, other.sessionId(), copy).orElseThrow();
+        assertThat(there.design()).isEqualTo(design);
+        assertThat(there.imageId()).isNotNull().isNotEqualTo(background);
     }
 
     @Test

@@ -34,7 +34,8 @@ class MapArchiveTests {
     private final MapArchive archive = new MapArchive(mock(GameMapRepository.class), mock(TokenRepository.class),
             mock(WallRepository.class), mock(StrokeRepository.class), mock(NoteRepository.class),
             mock(MapObjectRepository.class), mock(MapFloorRepository.class), images, mock(FogStateRepository.class),
-            mock(EntityManager.class), mock(TokenCache.class), mock(ImageService.class));
+            mock(EntityManager.class), mock(TokenCache.class), mock(ImageService.class),
+            mock(BackgroundDesignService.class));
 
     private static ImageEntry entry(UUID id) {
         return new ImageEntry(id, "Floor", null, ImageType.BACKGROUND, "image/png", "images/" + id + ".png",

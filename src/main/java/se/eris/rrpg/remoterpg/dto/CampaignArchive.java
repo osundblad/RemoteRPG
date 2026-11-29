@@ -192,7 +192,9 @@ public record CampaignArchive(
      * {@code floors} is missing from archives made before floors, which have none. {@code combat} is the fight on the
      * map, its entries naming the tokens by their {@link TokenEntry#id()}; null when there is none, and missing from
      * archives made before fights. {@code hatching} and {@code hatchingColor} (null: the walls' colors) are missing from
-     * archives made before Dyson hatching; those maps have none.
+     * archives made before Dyson hatching; those maps have none. {@code backgroundDesign} is what the background
+     * generator made the map's picture from, its picture by its id in the archive; null when it has none, and missing
+     * from archives made before the generator kept designs.
      */
     public record MapEntry(
             UUID id,
@@ -235,7 +237,8 @@ public record CampaignArchive(
             List<FloorEntry> floors,
             Combat combat,
             Boolean hatching,
-            String hatchingColor) {
+            String hatchingColor,
+            BackgroundDesignDto backgroundDesign) {
 
         /** The map with these tokens, hidden, and without what the PCs have seen and done on it, or a fight. */
         public MapEntry fresh(List<TokenEntry> tokens) {
@@ -243,7 +246,8 @@ public record CampaignArchive(
                     imageOffsetX, imageOffsetY, gridOpacity, gridColor, fogEnabled, autoRecalculateFog, false, sortOrder,
                     createdAt, tokens, walls, strokes, notes, null, objects, backgroundColor, defaultVisionRadius,
                     turnsEnabled, null, statesEnabled, stateTurnsGmOnly, pcArea, npcArea, objectArea, dark,
-                    ambientLight, bakedLighting, ambientSight, floors, null, hatching, hatchingColor);
+                    ambientLight, bakedLighting, ambientSight, floors, null, hatching, hatchingColor,
+                    backgroundDesign);
         }
     }
 

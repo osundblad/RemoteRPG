@@ -10,8 +10,8 @@ import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
 import se.eris.rrpg.remoterpg.dto.BackgroundDesignDto;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.repository.BackgroundDesignRepository;
 import se.eris.rrpg.remoterpg.service.BackgroundDesignService;
-import se.eris.rrpg.remoterpg.service.BackgroundDesignStore;
 import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.ImageService;
@@ -28,8 +28,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static se.eris.rrpg.remoterpg.Refusals.refused;
 
 /**
- * A map keeps the design its background was generated from, for its GM to open again: kept in the server's memory
- * only for now, as the page sent it, and forgotten with the map or its campaign once their deletion is committed.
+ * A map keeps the design its background was generated from, for its GM to open again: kept in the database as the page
+ * sent it, and gone with the map or its campaign once their deletion is committed.
  */
 @ApplicationTest
 class BackgroundDesignTests {
@@ -49,7 +49,7 @@ class BackgroundDesignTests {
     @Autowired
     BackgroundDesignService designs;
     @Autowired
-    BackgroundDesignStore store;
+    BackgroundDesignRepository store;
     @Autowired
     PlatformTransactionManager transactions;
 
@@ -116,7 +116,7 @@ class BackgroundDesignTests {
         refused(() -> designs.save(player, sessionId, town, design(null)), HttpStatus.FORBIDDEN, "game master");
         refused(() -> designs.save(gm, sessionId, UUID.randomUUID(), design(null)), HttpStatus.NOT_FOUND,
                 "Map not found");
-        assertThat(store.find(town)).isEmpty();
+        assertThat(store.findById(town)).isEmpty();
     }
 
     @Test
@@ -137,7 +137,7 @@ class BackgroundDesignTests {
         TestCampaign other = TestCampaign.create(sessions, members, snapshots, "Other", "Bo");
         UUID theirs = images.store(other.gm(), other.sessionId(), TestImages.png("theirs.png"), ImageType.BACKGROUND);
         refused(() -> designs.save(gm, sessionId, town, design(theirs)), HttpStatus.BAD_REQUEST, "Unknown image");
-        assertThat(store.find(town)).isEmpty();
+        assertThat(store.findById(town)).isEmpty();
     }
 
     @Test
@@ -148,10 +148,10 @@ class BackgroundDesignTests {
             maps.removeMap(gm, sessionId, dungeon);
             throw new IllegalStateException("The commit fails");
         })).hasMessage("The commit fails");
-        assertThat(store.find(dungeon)).isPresent();
+        assertThat(store.findById(dungeon)).isPresent();
 
         maps.removeMap(gm, sessionId, dungeon);
-        assertThat(store.find(dungeon)).isEmpty();
+        assertThat(store.findById(dungeon)).isEmpty();
     }
 
     @Test
@@ -161,7 +161,7 @@ class BackgroundDesignTests {
 
         sessions.deleteCampaign(sessionId);
 
-        assertThat(store.find(town)).isEmpty();
-        assertThat(store.find(dungeon)).isEmpty();
+        assertThat(store.findById(town)).isEmpty();
+        assertThat(store.findById(dungeon)).isEmpty();
     }
 }

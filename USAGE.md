@@ -1567,8 +1567,8 @@ several workers at once, where the browser has them), and remembers what was mad
   replacing the current one, and the board takes its size; it is kept among the campaign's backgrounds. The map keeps
   the **design** it was made from, so opening the generator from it again (**Edit background…**) goes on from there;
   where the board's size has changed since, **Match the board** takes it, and where the map has another picture now,
-  the page says so. For now the design is kept only while the server runs: after a restart the map's picture stays,
-  but the generator starts again from the board's size and the last settings. **Download** saves the picture as a file
+  the page says so. The design goes with the map into campaign archives and map files (its picture with it), and is
+  deleted with the map. **Download** saves the picture as a file
   instead (WebP, or JPEG where the browser cannot write WebP). A very big picture may be too large for some browsers
   (an iPad's among them): then make it smaller.
 ## Image library
