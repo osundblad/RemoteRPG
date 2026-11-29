@@ -51,7 +51,10 @@ import {
 
 export type ToolSection = 'Play' | 'Draw' | 'Walls' | 'Floors' | 'Notes' | 'Sheet';
 
-/** The sections whose tools a shortcut takes up, the one used last (see {@link BoardToolbar.showSection}). */
+/**
+ * The sections whose tools their shortcut or their icon takes up, the one used last (see
+ * {@link BoardToolbar.showSection}).
+ */
 export type ToolTabSection = 'Draw' | 'Walls' | 'Floors';
 const TOOL_TAB_SECTIONS: readonly ToolTabSection[] = ['Draw', 'Walls', 'Floors'];
 
@@ -117,7 +120,7 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
       [pinned]="dock.pinned() ? 'Play' : null"
       pinnedPlace="above"
       [reorderable]="true"
-      (picked)="dock.pick($event)"
+      (picked)="pickSection($event)"
       (moved)="dock.move($event.id, $event.target, $event.after)"
     />
 
@@ -710,8 +713,8 @@ export class BoardToolbar {
   );
 
   /**
-   * The tool taken last in each section with tools, of those the viewer has there, kept in this browser: a shortcut
-   * for the section takes it up again (see {@link showSection}).
+   * The tool taken last in each section with tools, of those the viewer has there, kept in this browser: the section's
+   * shortcut or icon takes it up again (see {@link showSection}).
    */
   private readonly sectionTools = signal<SectionTools>(rememberedSectionTools());
 
@@ -732,6 +735,23 @@ export class BoardToolbar {
    */
   showSection(section: ToolTabSection): void {
     this.dock.show(section);
+    this.takeSectionTool(section);
+  }
+
+  /**
+   * A section's icon picked in the strip: that section shown, or the panel hidden when it was the one shown. A section
+   * with tools shown so takes up the tool used last there, as its shortcut does.
+   */
+  protected pickSection(id: string): void {
+    this.dock.pick(id);
+    const section = TOOL_TAB_SECTIONS.find((s) => s === id);
+    if (section && this.dock.shown() === section) {
+      this.takeSectionTool(section);
+    }
+  }
+
+  /** Takes up the tool used last in a section, in this browser; its first drawing tool when none was, or that one is not the viewer's. */
+  private takeSectionTool(section: ToolTabSection): void {
     const tools = this.sectionButtons(section).map((b) => b.tool);
     const last = this.sectionTools()[section];
     this.tool.set(tools.includes(last) ? last : DEFAULT_SECTION_TOOLS[section]);
