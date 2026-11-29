@@ -330,6 +330,13 @@ describe('applyEvent', () => {
     // A player may get to know a piece of a drawing the fog hid until then.
     state = applyEvent(state, event({ type: 'STROKE_SPLIT', strokeId: 'x', strokes: left('x1') }));
     expect(ids()).toEqual(['a', 'b2', 'c', 'x1']);
+    // A drawing changed (moved, turned, recolored) takes its own place.
+    state = applyEvent(
+      state,
+      event({ type: 'STROKE_UPDATED', stroke: { ...stroke, id: 'b2', color: '#ff0000' } }),
+    );
+    expect(ids()).toEqual(['a', 'b2', 'c', 'x1']);
+    expect(town(state).strokes[1].color).toBe('#ff0000');
     state = applyEvent(state, event({ type: 'STROKES_CLEARED' }));
     state = applyEvent(
       applyEvent(state, event({ type: 'STROKE_ADDED', stroke })),

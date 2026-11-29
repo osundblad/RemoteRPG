@@ -12,10 +12,11 @@ import {
   untracked,
 } from '@angular/core';
 import { Campaign } from '../core/board-state';
-import { Note, Token, TokenSnap, Wall, WallCap, WallThickness } from '../core/models';
+import { Note, Stroke, Token, TokenSnap, Wall, WallCap, WallThickness } from '../core/models';
 import { readJson, writeJson } from '../core/storage';
 import { isRecord } from '../core/plain-values';
 import type { WallStyleChange } from '../core/commands/wall-commands';
+import type { StrokeStyleChange } from '../core/commands/drawing-commands';
 import { BoardActions } from '../pages/board/board-actions';
 import { DEFAULT_WALL_PALETTE } from '../core/settings.service';
 import { Icon } from '../ui/icon';
@@ -194,7 +195,7 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
                   [presetColors]="presetColors()"
                   [(recent)]="penRecent"
                   alpha
-                  (picked)="pickDrawTool()"
+                  (picked)="pickPenColor($event)"
                 />
                 <label class="field"
                   >Width {{ penWidth() }}
@@ -204,6 +205,7 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
                     [max]="maxPenWidth()"
                     [value]="penWidth()"
                     (input)="penWidth.set(+valueOf($event))"
+                    (change)="pickPenWidth(+valueOf($event))"
                   />
                 </label>
                 <div class="clear-row" role="group" aria-label="Clear drawings">
@@ -625,6 +627,34 @@ export class BoardToolbar {
   ];
   /** GM only: how new walls' (and secret doors') free ends are drawn. */
   readonly wallCap = model<WallCap>('ROUND');
+  /** The drawings selected with the line select tool, whose look the color and width change. */
+  readonly selectedStrokes = input<readonly Stroke[]>([]);
+  /** A color or width picked while drawings are selected: for them. */
+  readonly strokesStyled = output<StrokeStyleChange>();
+  /** Whether the color and width picked go to the drawings selected, rather than to the lines to come. */
+  protected readonly strokeStyling = computed(
+    () => this.tool() === 'line-select' && this.selectedStrokes().length > 0,
+  );
+
+  /**
+   * A drawing color picked: for the drawings selected with the line select tool, if any (and the lines to come); else
+   * it means drawing, and unless a draw tool is in hand the last one used is taken.
+   */
+  protected pickPenColor(color: string): void {
+    if (this.strokeStyling()) {
+      this.strokesStyled.emit({ color });
+    } else {
+      this.pickDrawTool();
+    }
+  }
+
+  /** A width let go of on the slider: for the drawings selected with the line select tool, if any. */
+  protected pickPenWidth(width: number): void {
+    if (this.strokeStyling()) {
+      this.strokesStyled.emit({ width });
+    }
+  }
+
   /** GM only: the walls, doors and windows selected with the wall select tool, whose look the buttons change. */
   readonly selectedWalls = input<readonly Wall[]>([]);
   /** A thickness, ends or color picked while walls are selected: for them. */

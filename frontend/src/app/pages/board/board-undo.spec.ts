@@ -26,6 +26,9 @@ describe('BoardUndo', () => {
       styleWalls: vi.fn(),
       moveWalls: vi.fn(),
       placeWalls: vi.fn(),
+      styleStrokes: vi.fn(),
+      moveStrokes: vi.fn(),
+      placeStrokes: vi.fn(),
       removeFloor: vi.fn(),
       removeObject: vi.fn(),
       updateFloor: vi.fn(),
@@ -78,6 +81,36 @@ describe('BoardUndo', () => {
     expect(undo.undoLast()).toBe(true);
     expect(store.removeObject).toHaveBeenCalledExactlyOnceWith('copy-1');
     undo.rememberAdded('remove-objects', ['gone']);
+    expect(undo.undoLast()).toBe(false);
+  });
+
+  it('makes drawings look, lie and turn as they did, those still there', () => {
+    const { undo, store, map } = setup();
+    map.set({ ...map(), strokes: [{ id: 'a' }, { id: 'b' }] } as unknown as MapState);
+
+    undo.strokesStyled([
+      { id: 'a', color: '#ff0000', width: 6 },
+      { id: 'gone', color: '#000000', width: 4 },
+    ]);
+    undo.strokesMoved(['a', 'b', 'gone'], 35, -70);
+    undo.strokesPlaced([{ id: 'b', points: [0, 0, 70, 0] }]);
+
+    expect(undo.undoLast()).toBe(true);
+    expect(store.placeStrokes).toHaveBeenCalledExactlyOnceWith([
+      { id: 'b', points: [0, 0, 70, 0] },
+    ]);
+    expect(undo.undoLast()).toBe(true);
+    expect(store.moveStrokes).toHaveBeenCalledExactlyOnceWith(['a', 'b'], -35, 70);
+    expect(undo.undoLast()).toBe(true);
+    expect(store.styleStrokes).toHaveBeenCalledExactlyOnceWith(['a'], {
+      color: '#ff0000',
+      width: 6,
+    });
+
+    undo.strokesMoved(['gone'], 35, 0);
+    expect(undo.undoLast()).toBe(false);
+    undo.strokesStyled([]);
+    undo.strokesPlaced([]);
     expect(undo.undoLast()).toBe(false);
   });
 

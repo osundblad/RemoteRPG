@@ -208,6 +208,12 @@ class StompRoutesTests {
 
             new Command(MAP + "/stroke/add", "{\"color\":\"#000000\",\"width\":2,\"points\":[0,0,100,100],"
                     + "\"id\":\"{new}\"}", event("STROKE_ADDED")),
+            new Command(MAP + "/stroke/style", "{\"strokeIds\":[\"{stroke}\"],\"width\":6}",
+                    event("STROKE_UPDATED")),
+            new Command(MAP + "/stroke/move", "{\"strokeIds\":[\"{stroke}\"],\"dx\":0,\"dy\":0}",
+                    event("STROKE_UPDATED")),
+            new Command(MAP + "/stroke/place", "{\"strokes\":[{\"id\":\"{stroke}\",\"points\":[0,0,100,100]}]}",
+                    event("STROKE_UPDATED")),
             new Command(MAP + "/stroke/erase", "{\"strokeId\":\"{stroke}\"}", event("STROKE_ERASED")),
             new Command(MAP + "/stroke/erase-along", "{\"path\":[50,0,50,100],\"radius\":5}",
                     event("STROKE_SPLIT")).needing("stroke"),
@@ -365,7 +371,7 @@ class StompRoutesTests {
     void everyDestinationIsKnown_noneLost() {
         assertThat(destinations()).containsExactlyInAnyOrderElementsOf(COMMANDS.stream()
                 .map(Command::destination).toList());
-        assertThat(COMMANDS).hasSize(91);
+        assertThat(COMMANDS).hasSize(94);
         assertThat(GM_ONLY).allSatisfy(command -> assertThat(COMMANDS).map(StompRoutesTests::shortName)
                 .contains(command));
     }

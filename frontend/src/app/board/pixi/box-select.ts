@@ -1,6 +1,6 @@
 import { Graphics, Point, PointData } from 'pixi.js';
 import { BoardContext, SELECTION_COLOR } from './board-context';
-import { wallsTouching } from './hit-tests';
+import { strokesTouching, wallsTouching } from './hit-tests';
 import { ObjectLayer } from './object-layer';
 import { Press } from './ping-hold';
 
@@ -22,7 +22,8 @@ export class BoxSelect {
     end: Point;
     grown: boolean;
     add: boolean;
-    wallClick: (() => void) | null;
+    /** With the wall or line select tool: what the box selects, and what a press held still does instead. */
+    items: { kind: 'walls' | 'strokes'; click: () => void } | null;
   } | null = null;
 
   constructor(
@@ -40,7 +41,7 @@ export class BoxSelect {
       end: start,
       grown: false,
       add: press.ctrlKey || press.metaKey,
-      wallClick: null,
+      items: null,
     };
   }
 
@@ -49,8 +50,17 @@ export class BoxSelect {
    * {@code click} (on the wall there) is done instead.
    */
   startWalls(press: Press, click: () => void): void {
+    this.startItems('walls', press, click);
+  }
+
+  /** A press with the line select tool: a box of the drawings the viewer may change, as {@link startWalls}. */
+  startStrokes(press: Press, click: () => void): void {
+    this.startItems('strokes', press, click);
+  }
+
+  private startItems(kind: 'walls' | 'strokes', press: Press, click: () => void): void {
     const start = this.board.view.toBoard(press.global);
-    this.box = { start, end: start, grown: false, add: press.shiftKey, wallClick: click };
+    this.box = { start, end: start, grown: false, add: press.shiftKey, items: { kind, click } };
   }
 
   /** The box follows the pointer, once it has clearly moved. */
@@ -82,15 +92,26 @@ export class BoxSelect {
     if (!box) {
       return;
     }
-    if (box.wallClick) {
-      if (box.grown) {
-        const walls = wallsTouching(this.board.state()?.walls ?? [], boxRect(box.start, box.end));
+    if (box.items) {
+      const rect = boxRect(box.start, box.end);
+      if (!box.grown) {
+        box.items.click();
+      } else if (box.items.kind === 'walls') {
+        const walls = wallsTouching(this.board.state()?.walls ?? [], rect);
         this.board.callbacks.selectWalls(
           walls.map((w) => w.id),
           box.add,
         );
       } else {
-        box.wallClick();
+        const strokes = strokesTouching(
+          this.board.state()?.strokes ?? [],
+          rect,
+          this.board.viewer.isGm,
+        );
+        this.board.callbacks.selectStrokes(
+          strokes.map((s) => s.id),
+          box.add,
+        );
       }
     } else if (box.grown) {
       this.board.callbacks.selectObjects(

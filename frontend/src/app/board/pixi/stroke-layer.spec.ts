@@ -27,6 +27,41 @@ describe('StrokeLayer', () => {
     expect(strokes.erasable('s2')).toBe(false);
   });
 
+  it('paints a drawing that changed anew, keeping its place', () => {
+    const { strokes } = layer();
+    strokes.sync(renderState({ strokes: [line, stroke({ id: 's2', points: [5, 5, 9, 9] })] }));
+    const view = strokes.layer.children[0] as Graphics;
+    const before = view.bounds.width;
+
+    strokes.sync(
+      renderState({
+        strokes: [{ ...line, points: [0, 0, 300, 0] }, stroke({ id: 's2', points: [5, 5, 9, 9] })],
+      }),
+    );
+
+    expect(strokes.layer.children[0]).toBe(view);
+    expect(view.bounds.width).toBeGreaterThan(before);
+  });
+
+  it('glows along the drawings selected, a little wider than each is drawn', () => {
+    const thick = stroke({ id: 's2', points: [0, 50, 100, 50], width: 10 });
+    const state = renderState({ strokes: [line, thick] });
+    const made = fakeBoard({}, state);
+    const strokes = new StrokeLayer(made.board, new Graphics());
+    strokes.sync(state);
+    const widths = () =>
+      strokes.highlight.context.instructions
+        .filter((i) => i.action === 'stroke')
+        .map((i) => (i.data as { style: { width: number } }).style.width);
+    expect(widths()).toEqual([]);
+
+    strokes.setSelected(['s2', 'gone']);
+    expect(strokes.selectedStrokes()).toEqual([thick]);
+    expect(widths()).toEqual([10 + 12]);
+    strokes.setSelected([]);
+    expect(widths()).toEqual([]);
+  });
+
   it('draws a line where the pen goes, skipping steps too small to see, and sends it once let go', () => {
     const { strokes, callbacks, preview } = layer();
 

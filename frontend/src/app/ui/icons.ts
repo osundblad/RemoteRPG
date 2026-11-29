@@ -354,6 +354,13 @@ export const ICONS = {
   'wall-thick': {
     paths: [{ d: 'M4 12h16', width: 9 }],
   },
+  // The pointer on a drawn line: selecting drawings.
+  'line-select': {
+    paths: [
+      'M4 3l5 12 1.8-5.2L16 8z',
+      { d: 'M10 20c2.5-3 4.5 1 7-1.5 1.5-1.5 2.5-0.5 4-1.5', width: 2 },
+    ],
+  },
   // The pointer on a wall: selecting walls drawn.
   'wall-select': {
     paths: ['M4 3l5 12 1.8-5.2L16 8z', { d: 'M11 20h10', width: 4 }],

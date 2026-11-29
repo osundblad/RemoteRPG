@@ -208,6 +208,8 @@ interface SheetSource {
         [(wallCap)]="tools.wallCap"
         [selectedWalls]="tools.selectedWalls()"
         (wallsStyled)="commands.styleWalls(tools.selectedWalls(), $event)"
+        [selectedStrokes]="tools.selectedStrokes()"
+        (strokesStyled)="commands.styleStrokes(tools.selectedStrokes(), $event)"
         [wallPresetColors]="settings.wallPaletteColors()"
         [hasDrawings]="tools.hasDrawings()"
         [hasPlayerDrawings]="tools.hasPlayerDrawings()"
@@ -250,6 +252,10 @@ interface SheetSource {
         [wallThickness]="tools.wallThickness()"
         [wallCap]="tools.wallCap()"
         [selectedWalls]="tools.selectedWallIdsShown()"
+        [selectedStrokes]="tools.selectedStrokeIdsShown()"
+        (strokeSelected)="tools.selectStroke($event.id, $event.add)"
+        (strokesBoxed)="tools.selectStrokes($event.ids, $event.add)"
+        (strokesMoved)="commands.moveStrokes($event.ids, $event.dx, $event.dy)"
         (wallSelected)="tools.selectWall($event.id, $event.add)"
         (wallsBoxed)="tools.selectWalls($event.ids, $event.add)"
         (wallsMoved)="commands.moveWalls($event.ids, $event.dx, $event.dy)"
@@ -625,6 +631,7 @@ export class BoardPage implements BoardView {
     tool: this.tools.tool,
     canDraw: this.tools.canDraw,
     wallSelection: this.tools,
+    strokeSelection: this.tools,
   });
 
   /** Whether the GM has put the getting-started card away for good in this browser. */

@@ -8,7 +8,7 @@ import { BoxSelect } from './box-select';
 import { Eraser } from './eraser';
 import { FloorEditor } from './floor-editor';
 import { FloorTool } from './floor-tool';
-import { doorAt, wallAt } from './hit-tests';
+import { doorAt, strokeAt, wallAt } from './hit-tests';
 import { NoteLayer } from './note-layer';
 import { ObjectLayer } from './object-layer';
 import { HeldPress, PING_HOLD_SLOP_PX, PingHold, Press } from './ping-hold';
@@ -16,6 +16,7 @@ import { AreaLayer } from './area-layer';
 import { rectangleSegments, Segment } from '../geometry';
 import { circleOf, ellipseOf, WALL_SNAP } from './segment-points';
 import { SegmentTool } from './segment-tool';
+import { StrokeDrag } from './stroke-drag';
 import { WallDrag } from './wall-drag';
 import { newWallPieces, wallWidth, windowThickness } from './wall-shapes';
 import { StrokeLayer } from './stroke-layer';
@@ -48,6 +49,7 @@ export type Mode =
   | 'floorDrag'
   | 'box'
   | 'wallDrag'
+  | 'strokeDrag'
   | 'pinch';
 
 /** The pieces of the board the pointer works: its layers and tools, and what draws the pictures over the tokens. */
@@ -65,6 +67,7 @@ export interface PointerParts {
   turning: Turning;
   boxSelect: BoxSelect;
   wallDrag: WallDrag;
+  strokeDrag: StrokeDrag;
   /** The pictures over the tokens follow their objects (see PixiBoard). */
   updateOverhead: () => void;
 }
@@ -173,6 +176,10 @@ export class BoardPointer {
       this.parts.wallDrag.cancel();
       this.mode = 'none';
     }
+    if (this.mode === 'strokeDrag') {
+      this.parts.strokeDrag.cancel();
+      this.mode = 'none';
+    }
   }
 
   /** The placement areas are no longer shown: a drag of one ends. */
@@ -195,6 +202,7 @@ export class BoardPointer {
     this.groupPressId = null;
     this.boxSelect.cancel();
     this.parts.wallDrag.cancel();
+    this.parts.strokeDrag.cancel();
   }
 
   /**
@@ -218,6 +226,9 @@ export class BoardPointer {
         this.mode = 'none';
       } else if (this.mode === 'wallDrag') {
         this.parts.wallDrag.cancel();
+        this.mode = 'none';
+      } else if (this.mode === 'strokeDrag') {
+        this.parts.strokeDrag.cancel();
         this.mode = 'none';
       }
       this.pingHold.cancel();
@@ -294,6 +305,23 @@ export class BoardPointer {
       this.segments.place(e, WALL_SNAP / 2, true, (from, to) =>
         this.addPlainWalls([{ x1: from.x, y1: from.y, x2: to.x, y2: to.y }]),
       );
+    } else if (e.button === 0 && tool === 'line-select' && canDraw) {
+      const under = strokeAt(
+        this.board.state()?.strokes ?? [],
+        this.view.toBoard(e.global),
+        6 / this.view.scale,
+        isGm,
+      );
+      if (under && this.parts.strokeDrag.start(e, under.id)) {
+        // On a selected drawing: the selected drawings dragged; held still, a click on it.
+        this.mode = 'strokeDrag';
+      } else {
+        // A box of drawings once it moves; held still, a click on the drawing there.
+        const add = e.shiftKey;
+        this.boxSelect.startStrokes(e, () => this.callbacks.selectStroke(under?.id ?? null, add));
+        this.mode = 'box';
+      }
+      this.updateCursor();
     } else if (e.button === 0 && tool === 'wall-select' && isGm) {
       const under = this.wallUnder(e.global);
       if (under && this.parts.wallDrag.start(e, under.id)) {
@@ -461,6 +489,9 @@ export class BoardPointer {
       case 'wallDrag':
         this.parts.wallDrag.follow(e);
         break;
+      case 'strokeDrag':
+        this.parts.strokeDrag.follow(e);
+        break;
       case 'draw':
         this.strokes.extend(this.view.toBoard(e.global));
         break;
@@ -506,6 +537,8 @@ export class BoardPointer {
       this.boxSelect.end(!!lockedClick);
     } else if (this.mode === 'wallDrag') {
       this.parts.wallDrag.end();
+    } else if (this.mode === 'strokeDrag') {
+      this.parts.strokeDrag.end();
     }
     if (lockedClick && this.objects.has(lockedClick.id)) {
       this.callbacks.selectObject(lockedClick.id);
@@ -568,7 +601,7 @@ export class BoardPointer {
   updateCursor(): void {
     const { tool, canDraw, isGm } = this.viewer;
     let cursor = 'default';
-    if (this.mode === 'pan' || this.mode === 'wallDrag') {
+    if (this.mode === 'pan' || this.mode === 'wallDrag' || this.mode === 'strokeDrag') {
       cursor = 'grabbing';
     } else if (this.mode === 'box') {
       cursor = 'crosshair';
@@ -579,7 +612,7 @@ export class BoardPointer {
       (tool === 'note' && isGm)
     ) {
       cursor = 'crosshair';
-    } else if (tool === 'wall-select' && isGm) {
+    } else if ((tool === 'wall-select' && isGm) || (tool === 'line-select' && canDraw)) {
       cursor = 'pointer';
     } else if (this.eraser.active()) {
       // The eraser ring drawn at the pointer stands in for the cursor.

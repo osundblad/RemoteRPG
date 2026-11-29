@@ -186,6 +186,8 @@ export class BoardCanvas implements OnDestroy {
   readonly wallCap = input<WallCap>('ROUND');
   /** The walls, doors and windows selected with the wall select tool, which glow. */
   readonly selectedWalls = input<readonly string[]>([]);
+  /** The drawings selected with the line select tool, which glow. */
+  readonly selectedStrokes = input<readonly string[]>([]);
   /** The colors marking what the erasers would take, as the user chose on the settings page. */
   readonly eraseColors = input<EraseColors>(DEFAULT_ERASE_COLORS);
   readonly selectedTokenId = input<string | null>(null);
@@ -232,6 +234,12 @@ export class BoardCanvas implements OnDestroy {
   readonly wallsBoxed = output<{ ids: string[]; add: boolean }>();
   /** GM, with the wall select tool: the walls selected were dragged this far (board pixels). */
   readonly wallsMoved = output<{ ids: string[]; dx: number; dy: number }>();
+  /** With the line select tool: a drawing clicked (null: none near), to add to those selected or not. */
+  readonly strokeSelected = output<{ id: string | null; add: boolean }>();
+  /** With the line select tool: a box selected these drawings (with Shift, along with those selected). */
+  readonly strokesBoxed = output<{ ids: string[]; add: boolean }>();
+  /** With the line select tool: the drawings selected were dragged this far (board pixels). */
+  readonly strokesMoved = output<{ ids: string[]; dx: number; dy: number }>();
   readonly secretRevealed = output<string>();
   readonly wallErased = output<string>();
   /** A click of the wall part eraser: the stretch of the wall around the point, between the walls crossing it. */
@@ -417,6 +425,13 @@ export class BoardCanvas implements OnDestroy {
     });
 
     effect(() => {
+      const ids = this.selectedStrokes();
+      if (this.ready() && this.pixi) {
+        this.pixi.setSelectedStrokes(ids);
+      }
+    });
+
+    effect(() => {
       const tokenId = this.selectedTokenId();
       const id = tokenId ?? this.selectedObjectId();
       const objectIds = tokenId ? new Set<string>() : this.selectedObjectIds();
@@ -568,6 +583,9 @@ export class BoardCanvas implements OnDestroy {
         selectWall: (id, add) => this.wallSelected.emit({ id, add }),
         selectWalls: (ids, add) => this.wallsBoxed.emit({ ids, add }),
         moveWalls: (ids, dx, dy) => this.wallsMoved.emit({ ids, dx, dy }),
+        selectStroke: (id, add) => this.strokeSelected.emit({ id, add }),
+        selectStrokes: (ids, add) => this.strokesBoxed.emit({ ids, add }),
+        moveStrokes: (ids, dx, dy) => this.strokesMoved.emit({ ids, dx, dy }),
         toggleObject: (id) => this.objectToggled.emit(id),
         selectObjects: (ids, add) => this.objectsBoxed.emit({ ids, add }),
         moveObject: (objectId, x, y, rotation, done, mapId) =>

@@ -104,7 +104,8 @@ export interface TokenRemoved extends MapEventOf<'TOKEN_REMOVED'> {
   tokenId: string;
 }
 
-export interface StrokeAdded extends MapEventOf<'STROKE_ADDED'> {
+/** A drawing was made, or changed (moved, turned, another color or width): it replaces the one with its id. */
+export interface StrokeAdded extends MapEventOf<'STROKE_ADDED' | 'STROKE_UPDATED'> {
   stroke: Stroke;
 }
 

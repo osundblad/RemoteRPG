@@ -15,9 +15,11 @@ import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.FogSettings;
 import se.eris.rrpg.remoterpg.dto.FogUpdate;
 import se.eris.rrpg.remoterpg.dto.MapBoardDto;
+import se.eris.rrpg.remoterpg.dto.MoveStrokesCommand;
 import se.eris.rrpg.remoterpg.dto.RevealMapCommand;
 import se.eris.rrpg.remoterpg.dto.EventType;
 import se.eris.rrpg.remoterpg.dto.RevealTokenCommand;
+import se.eris.rrpg.remoterpg.dto.StrokeDto;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.dto.WallDto;
 import se.eris.rrpg.remoterpg.dto.WallIdCommand;
@@ -287,6 +289,24 @@ class FogOfWarTests {
         assertThat(filter.forPlayers(far)).isNull();
         assertThat(mapOf(player).strokes()).isEmpty();
         assertThat(mapOf(gm).strokes()).hasSize(1);
+    }
+
+    @Test
+    void aDrawingMovedIntoUnexploredAreasIsGoneForPlayers_andOneMovedIntoSightComes() {
+        settings(true, false);
+        StrokeDto near = drawingCommands.addStroke(gm, sessionId, mapId, Dtos.addStroke("#000000", 4,
+                List.of(210.0, 250.0, 280.0, 250.0))).stroke();
+
+        BoardEvent away = drawingCommands.moveStrokes(gm, sessionId, mapId,
+                new MoveStrokesCommand(List.of(near.id()), 1400, 800)).getFirst();
+        assertThat(away.type()).isEqualTo(EventType.STROKE_UPDATED);
+        BoardEvent known = filter.forPlayers(away);
+        assertThat(known.type()).isEqualTo(EventType.STROKE_ERASED);
+        assertThat(known.strokeId()).isEqualTo(near.id());
+
+        BoardEvent back = drawingCommands.moveStrokes(gm, sessionId, mapId,
+                new MoveStrokesCommand(List.of(near.id()), -1400, -800)).getFirst();
+        assertThat(filter.forPlayers(back)).isEqualTo(back);
     }
 
     @Test

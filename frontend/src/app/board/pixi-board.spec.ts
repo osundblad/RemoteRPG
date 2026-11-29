@@ -844,6 +844,49 @@ describe('PixiBoard', () => {
     });
   });
 
+  describe('drawings with the line select tool', () => {
+    beforeEach(() => vi.stubGlobal('fetch', () => new Promise(() => undefined)));
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('are picked by a click or a box, and the ones selected dragged by half squares', async () => {
+      const made = await makeBoard();
+      made.board.render(
+        renderState({
+          strokes: [
+            stroke({ id: 'a', points: [70, 140, 280, 140] }),
+            stroke({ id: 'b', points: [70, 280, 140, 280] }),
+          ],
+        }),
+      );
+      made.naturalSize();
+      made.board.setTool('line-select');
+      const drag = (from: [number, number], to: [number, number], fields = {}) => {
+        made.app.stage.emit('pointerdown', pointer(...from, fields));
+        made.app.stage.emit('globalpointermove', pointer(...to, fields));
+        made.app.stage.emit('pointerup', pointer(...to));
+      };
+      const click = (x: number, y: number, shiftKey = false) => {
+        made.app.stage.emit('pointerdown', pointer(x, y, { shiftKey }));
+        made.app.stage.emit('pointerup', pointer(x, y));
+      };
+
+      click(150, 142);
+      click(100, 282, true);
+      click(400, 400);
+      expect(made.callbacks.selectStroke.mock.calls).toEqual([
+        ['a', false],
+        ['b', true],
+        [null, false],
+      ]);
+      drag([50, 100], [300, 300]);
+      expect(made.callbacks.selectStrokes).toHaveBeenCalledExactlyOnceWith(['a', 'b'], false);
+
+      made.board.setSelectedStrokes(['a', 'b']);
+      drag([150, 142], [190, 202]);
+      expect(made.callbacks.moveStrokes).toHaveBeenCalledExactlyOnceWith(['a', 'b'], 35, 70);
+    });
+  });
+
   describe('walls drawn across doors', () => {
     /** A door along y = 140 from 140 to 210. */
     const door = wall({ id: 'd', x1: 140, y1: 140, x2: 210, y2: 140, kind: 'DOOR' });

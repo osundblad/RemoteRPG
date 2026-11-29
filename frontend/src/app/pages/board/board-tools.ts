@@ -3,7 +3,7 @@ import { toolDisplay } from '../../board/tool-buttons';
 import { Tool } from '../../board/pixi-board';
 import { EraserTool, isEraser, otherEraser } from '../../board/pixi/tools';
 import { BoardStore } from '../../core/board.store';
-import type { Wall, WallCap, WallThickness } from '../../core/models';
+import type { Stroke, Wall, WallCap, WallThickness } from '../../core/models';
 import { DrawingCommands } from '../../core/commands/drawing-commands';
 import { SettingsService } from '../../core/settings.service';
 import { BoardUndo } from './board-undo';
@@ -27,7 +27,7 @@ const GM_TOOLS: readonly Tool[] = [
 ];
 
 /** The tools that draw, which a player has only while the GM lets players draw. */
-const DRAW_TOOLS: readonly Tool[] = ['pen', 'line', 'grid-line'];
+const DRAW_TOOLS: readonly Tool[] = ['line-select', 'pen', 'line', 'grid-line'];
 
 /** Whether a tool may stay in hand, with what the viewer may do now. */
 export function mayHold(tool: Tool, canDraw: boolean, seesAsGm: boolean): boolean {
@@ -108,6 +108,53 @@ export class BoardTools {
     }
     return (this.store.activeMap()?.walls ?? []).filter((w) => ids.includes(w.id));
   });
+  /** The ids of the drawings selected with the line select tool; none again whenever another tool is taken. */
+  private readonly selectedStrokeIds = linkedSignal<Tool, readonly string[]>({
+    source: () => this.tool(),
+    computation: () => [],
+  });
+  /** The drawings selected with the line select tool, of those still on the map shown. */
+  readonly selectedStrokes = computed<readonly Stroke[]>(() => {
+    const ids = this.selectedStrokeIds();
+    if (this.tool() !== 'line-select' || !ids.length) {
+      return [];
+    }
+    return (this.store.activeMap()?.strokes ?? []).filter((s) => ids.includes(s.id));
+  });
+  /** The ids of {@link selectedStrokes}, for the board to make them glow. */
+  readonly selectedStrokeIdsShown = computed(() => this.selectedStrokes().map((s) => s.id));
+  /** The drawings copied with the line select tool (Ctrl+C), to paste (Ctrl+V); none at first. */
+  readonly copiedStrokes = signal<readonly Stroke[]>([]);
+
+  /** A drawing clicked with the line select tool, as {@link selectWall} does with walls. */
+  selectStroke(id: string | null, add: boolean): void {
+    const ids = this.selectedStrokes().map((s) => s.id);
+    if (!id) {
+      if (!add) {
+        this.selectedStrokeIds.set([]);
+      }
+      return;
+    }
+    this.selectedStrokeIds.set(
+      !add ? [id] : ids.includes(id) ? ids.filter((i) => i !== id) : [...ids, id],
+    );
+  }
+
+  /** The drawings a box drawn with the line select tool touches: they alone, or with {@code add} added. */
+  selectStrokes(ids: readonly string[], add: boolean): void {
+    const kept = add ? this.selectedStrokes().map((s) => s.id) : [];
+    this.selectedStrokeIds.set([...kept, ...ids.filter((id) => !kept.includes(id))]);
+  }
+
+  /** Copies the drawings selected, if any; whether there were any. */
+  copyStrokes(): boolean {
+    const strokes = this.selectedStrokes();
+    if (strokes.length) {
+      this.copiedStrokes.set(strokes);
+    }
+    return strokes.length > 0;
+  }
+
   /** The walls copied with the wall select tool (Ctrl+C), to paste (Ctrl+V), on this map or another; none at first. */
   readonly copiedWalls = signal<readonly Wall[]>([]);
 

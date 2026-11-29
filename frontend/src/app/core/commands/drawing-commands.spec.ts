@@ -22,6 +22,30 @@ describe('DrawingCommands', () => {
     });
   });
 
+  it('changes, moves and places lines already drawn, in batches the server takes; a copy as its original', async () => {
+    const { sent } = await boardSession();
+    const drawing = TestBed.inject(DrawingCommands);
+    const many = Array.from({ length: 129 }, (_, i) => `s${i}`);
+
+    drawing.styleStrokes(['a'], { width: 6 });
+    drawing.moveStrokes(many, 35, 0);
+    drawing.placeStrokes([{ id: 'a', points: [0, 0, 70, 0] }]);
+    drawing.addStroke('#00ff00', 2, [0, 0, 1, 1], 'copy', true);
+
+    expect(sent.map((m) => m.destination)).toEqual([
+      'map/m1/stroke/style',
+      'map/m1/stroke/move',
+      'map/m1/stroke/move',
+      'map/m1/stroke/place',
+      'map/m1/stroke/add',
+    ]);
+    expect(sent[0].body).toEqual({ strokeIds: ['a'], width: 6 });
+    expect((sent[1].body as { strokeIds: string[] }).strokeIds).toHaveLength(128);
+    expect(sent[2].body).toEqual({ strokeIds: ['s128'], dx: 35, dy: 0 });
+    expect(sent[3].body).toEqual({ strokes: [{ id: 'a', points: [0, 0, 70, 0] }] });
+    expect(sent[4].body).toMatchObject({ id: 'copy', asPlayer: true });
+  });
+
   it('marks a line the GM draws in the player view as a player’s', async () => {
     const { store, last } = await boardSession();
     store.setViewAsPlayers(true);

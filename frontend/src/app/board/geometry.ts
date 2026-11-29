@@ -197,6 +197,52 @@ export function offsetTo(
   };
 }
 
+/** A drawing's points (x0, y0, x1, y1, ...) as segments from each point to the next, for the box and turning maths. */
+export function pointSegments(points: readonly number[]): Segment[] {
+  const out: Segment[] = [];
+  for (let i = 0; i + 1 < points.length; i += 2) {
+    const j = i + 2 < points.length ? i + 2 : i;
+    out.push({ x1: points[i], y1: points[i + 1], x2: points[j], y2: points[j + 1] });
+  }
+  return out;
+}
+
+/**
+ * Drawings (their points, x0, y0, ...) turned together {@code degrees} clockwise around the middle of their bounding
+ * box, the middle put on the nearest multiple of {@code step}, as {@link turnedAround} turns walls; each point kept to
+ * two decimals, as the server keeps them.
+ */
+export function turnedPoints(
+  lists: readonly (readonly number[])[],
+  degrees: number,
+  step: number,
+): number[][] {
+  const all = lists.flat();
+  if (!all.length) {
+    return [];
+  }
+  const xs = all.filter((_, k) => k % 2 === 0);
+  const ys = all.filter((_, k) => k % 2 === 1);
+  const snap = (v: number) => Math.round(v / step) * step;
+  const cx = snap((Math.min(...xs) + Math.max(...xs)) / 2);
+  const cy = snap((Math.min(...ys) + Math.max(...ys)) / 2);
+  const a = (degrees * Math.PI) / 180;
+  const [cos, sin] = [Math.cos(a), Math.sin(a)];
+  const keep = (v: number) => Math.round(v * 100) / 100 + 0;
+  return lists.map((points) =>
+    points.flatMap((_, k) => {
+      if (k % 2 === 1) {
+        return [];
+      }
+      const [x, y] = [points[k], points[k + 1]];
+      return [
+        keep(cx + (x - cx) * cos - (y - cy) * sin),
+        keep(cy + (x - cx) * sin + (y - cy) * cos),
+      ];
+    }),
+  );
+}
+
 /**
  * Walls turned together {@code degrees} clockwise around the middle of their bounding box, the middle put on the
  * nearest multiple of {@code step} (half a square), so a quarter turn keeps walls on that grid on it; their ends kept to

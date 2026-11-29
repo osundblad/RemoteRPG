@@ -2,12 +2,20 @@ import { inject, Injectable } from '@angular/core';
 import { EraserSweep, NoteMove, StrokeDraft } from '../../board/board-canvas';
 import { WallPart } from '../../board/pixi/board-api';
 import { BoardStore } from '../../core/board.store';
-import { DrawingCommands } from '../../core/commands/drawing-commands';
+import { DrawingCommands, StrokeStyleChange } from '../../core/commands/drawing-commands';
 import { NoteCommands } from '../../core/commands/note-commands';
 import { WallCommands, WallStyleChange } from '../../core/commands/wall-commands';
-import { offsetTo, turnedAround } from '../../board/geometry';
+import { offsetTo, pointSegments, turnedAround, turnedPoints } from '../../board/geometry';
 import { WALL_SNAP } from '../../board/pixi/segment-points';
-import { MapState, Wall, WallCap, WallKind, WallSegment, WallThickness } from '../../core/models';
+import {
+  MapState,
+  Stroke,
+  Wall,
+  WallCap,
+  WallKind,
+  WallSegment,
+  WallThickness,
+} from '../../core/models';
 import { BoardUndo } from './board-undo';
 
 /**
@@ -157,6 +165,81 @@ export class BoardCommands {
     const ids = [...groups.values()].flatMap((g) => g.segments.map((s) => s.id));
     this.undo.rememberAdded('remove-walls', ids);
     return ids;
+  }
+
+  /** The drawings selected with the line select tool made to look as {@code change} says; Ctrl+Z undoes it. */
+  styleStrokes(strokes: readonly Stroke[], change: StrokeStyleChange): void {
+    if (!strokes.length) {
+      return;
+    }
+    this.undo.strokesStyled(strokes.map(({ id, color, width }) => ({ id, color, width })));
+    this.drawingCommands.styleStrokes(
+      strokes.map((s) => s.id),
+      change,
+    );
+  }
+
+  /** The drawings selected with the line select tool moved together this far; Ctrl+Z moves them back. */
+  moveStrokes(ids: readonly string[], dx: number, dy: number): void {
+    if (!ids.length || (!dx && !dy)) {
+      return;
+    }
+    this.undo.strokesMoved(ids, dx, dy);
+    this.drawingCommands.moveStrokes(ids, dx, dy);
+  }
+
+  /**
+   * The drawings selected with the line select tool turned together {@code degrees} clockwise around their middle on
+   * the half-square grid (see {@link turnedPoints}); Ctrl+Z puts them back exactly where they were.
+   */
+  rotateStrokes(strokes: readonly Stroke[], degrees: number): void {
+    if (!strokes.length || !degrees) {
+      return;
+    }
+    this.undo.strokesPlaced(strokes.map(({ id, points }) => ({ id, points: [...points] })));
+    const turned = turnedPoints(
+      strokes.map((s) => s.points),
+      degrees,
+      WALL_SNAP,
+    );
+    this.drawingCommands.placeStrokes(strokes.map((s, i) => ({ id: s.id, points: turned[i] })));
+  }
+
+  /**
+   * Copies of {@code strokes} (copied with the line select tool) put with their middle at {@code at}, by whole half
+   * squares, each as its original (a player's drawing stays a player's); Ctrl+Z takes them all away again. Returns the
+   * new drawings' ids, to select them.
+   */
+  pasteStrokes(strokes: readonly Stroke[], at: { x: number; y: number }): string[] {
+    if (!strokes.length) {
+      return [];
+    }
+    const { dx, dy } = offsetTo(
+      strokes.flatMap((s) => pointSegments(s.points)),
+      at,
+      WALL_SNAP,
+    );
+    const ids = strokes.map((stroke) => {
+      const id = crypto.randomUUID();
+      const points = stroke.points.map((v, k) => v + (k % 2 === 0 ? dx : dy));
+      this.drawingCommands.addStroke(stroke.color, stroke.width, points, id, stroke.playerDrawn);
+      return id;
+    });
+    this.undo.rememberAdded('erase-strokes', ids);
+    return ids;
+  }
+
+  /** The drawings selected with the line select tool taken away, all with one undo, as the notice offers. */
+  deleteStrokes(strokes: readonly Stroke[]): void {
+    if (!strokes.length) {
+      return;
+    }
+    const undoId = crypto.randomUUID();
+    strokes.forEach((s) => this.drawingCommands.eraseStroke(s.id, undoId));
+    this.undo.deleted(
+      undoId,
+      strokes.length === 1 ? 'Drawing deleted' : `${strokes.length} drawings deleted`,
+    );
   }
 
   /** The walls selected with the wall select tool taken away, all with one undo, as the notice offers. */

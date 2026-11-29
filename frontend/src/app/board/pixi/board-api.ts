@@ -67,6 +67,18 @@ export interface BoardCallbacks {
    */
   selectWall(id: string | null, add: boolean): void;
 
+  /**
+   * With the line select tool: a drawing was clicked (null: none near), with {@code add} (Shift held) to add it to
+   * those selected, or take it away.
+   */
+  selectStroke(id: string | null, add: boolean): void;
+
+  /** With the line select tool: a box selected these drawings; with {@code add} (Shift held), along with those. */
+  selectStrokes(ids: string[], add: boolean): void;
+
+  /** With the line select tool: the drawings selected were dragged {@code dx} and {@code dy} (board pixels). */
+  moveStrokes(ids: string[], dx: number, dy: number): void;
+
   /** GM, with the wall select tool: the walls selected were dragged {@code dx} and {@code dy} (board pixels). */
   moveWalls(ids: string[], dx: number, dy: number): void;
 

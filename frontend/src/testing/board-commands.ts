@@ -73,6 +73,11 @@ export function setupBoardCommands() {
     styleWalls: vi.fn(),
     moveWalls: vi.fn(),
     placeWalls: vi.fn(),
+    styleStrokes: vi.fn(),
+    moveStrokes: vi.fn(),
+    placeStrokes: vi.fn(),
+    addStroke: vi.fn(),
+    eraseStroke: vi.fn(),
     removeWall: vi.fn(),
   };
   // The view shows the middle of the board, away from the placement areas along its edges.
@@ -91,6 +96,9 @@ export function setupBoardCommands() {
     wallsStyled: vi.fn(),
     wallsMoved: vi.fn(),
     wallsPlaced: vi.fn(),
+    strokesStyled: vi.fn(),
+    strokesMoved: vi.fn(),
+    strokesPlaced: vi.fn(),
   };
   TestBed.configureTestingModule({
     providers: [

@@ -64,6 +64,11 @@ export interface ShortcutTarget {
     BoardTools,
     'selectedWalls' | 'selectWall' | 'selectWalls' | 'copiedWalls' | 'copyWalls'
   >;
+  /** The drawings selected with the line select tool, as {@link wallSelection} for walls. */
+  readonly strokeSelection: Pick<
+    BoardTools,
+    'selectedStrokes' | 'selectStroke' | 'selectStrokes' | 'copiedStrokes' | 'copyStrokes'
+  >;
 }
 
 /**
@@ -191,7 +196,10 @@ export class BoardShortcuts {
       return;
     }
     // Delete (or Backspace) removes the walls selected with the wall select tool.
-    if ((event.key === 'Backspace' || event.key === 'Delete') && this.deleteSelectedWalls()) {
+    if (
+      (event.key === 'Backspace' || event.key === 'Delete') &&
+      (this.deleteSelectedWalls() || this.deleteSelectedStrokes())
+    ) {
       event.preventDefault();
       return;
     }
@@ -205,6 +213,9 @@ export class BoardShortcuts {
         event.preventDefault();
       } else if (this.board.wallSelection.selectedWalls().length > 0) {
         this.board.wallSelection.selectWall(null, false);
+        event.preventDefault();
+      } else if (this.board.strokeSelection.selectedStrokes().length > 0) {
+        this.board.strokeSelection.selectStroke(null, false);
         event.preventDefault();
       } else if (this.selection.selectedObjectIds().size > 0) {
         this.selection.selectObject(null);
@@ -287,7 +298,7 @@ export class BoardShortcuts {
    * did anything.
    */
   private deleteSelected(): boolean {
-    if (this.deleteSelectedWalls()) {
+    if (this.deleteSelectedWalls() || this.deleteSelectedStrokes()) {
       return true;
     }
     const token = this.selection.selectedToken();
@@ -327,6 +338,9 @@ export class BoardShortcuts {
    */
   private copySelected(): boolean {
     const tool = this.board.tool();
+    if (tool === 'line-select') {
+      return this.board.canDraw() && this.board.strokeSelection.copyStrokes();
+    }
     if (!this.store.seesAsGm()) {
       return false;
     }
@@ -341,6 +355,9 @@ export class BoardShortcuts {
     const tool = this.board.tool();
     if (tool === 'wall-select') {
       return this.pasteWalls();
+    }
+    if (tool === 'line-select') {
+      return this.pasteStrokes();
     }
     if (tool !== 'select' || !this.store.seesAsGm() || this.board.canvas().isBusy()) {
       return false;
@@ -366,6 +383,32 @@ export class BoardShortcuts {
     const canvas = this.board.canvas();
     const ids = this.commands.pasteWalls(copied, canvas.pointerOnBoard() ?? canvas.viewCenter());
     this.board.wallSelection.selectWalls(ids, false);
+    return true;
+  }
+
+  /**
+   * Pastes the drawings copied, with the line select tool in hand: their middle at the pointer, or in the middle of the
+   * view when the pointer is not over the board; the copies are then the drawings selected. Whether it did.
+   */
+  private pasteStrokes(): boolean {
+    const copied = this.board.strokeSelection.copiedStrokes();
+    if (!copied.length || !this.board.canDraw() || this.board.canvas().isBusy()) {
+      return false;
+    }
+    const canvas = this.board.canvas();
+    const ids = this.commands.pasteStrokes(copied, canvas.pointerOnBoard() ?? canvas.viewCenter());
+    this.board.strokeSelection.selectStrokes(ids, false);
+    return true;
+  }
+
+  /** Removes the drawings selected with the line select tool, all with one undo. Whether there were any. */
+  private deleteSelectedStrokes(): boolean {
+    const strokes = this.board.strokeSelection.selectedStrokes();
+    if (!strokes.length || !this.board.canDraw()) {
+      return false;
+    }
+    this.commands.deleteStrokes(strokes);
+    this.board.strokeSelection.selectStroke(null, false);
     return true;
   }
 
@@ -453,6 +496,15 @@ export class BoardShortcuts {
       case 'rotateLeft':
       case 'rotateRight': {
         const direction = action === 'rotateLeft' ? -1 : 1;
+        // The drawings selected with the line select tool: 15° a turn, with Shift a quarter turn.
+        const strokes = this.board.strokeSelection.selectedStrokes();
+        if (strokes.length && this.board.canDraw()) {
+          if (this.board.canvas().isBusy()) {
+            return false;
+          }
+          this.commands.rotateStrokes(strokes, direction * (shift ? 90 : 15));
+          return true;
+        }
         // The walls selected with the wall select tool (the GM's): 15° a turn, with Shift a quarter turn.
         const walls = this.board.wallSelection.selectedWalls();
         if (walls.length && this.store.seesAsGm()) {
