@@ -471,6 +471,35 @@ describe('BoardToolbar', () => {
       localStorage.removeItem('rrpg.sectionTools');
     });
 
+    it('brings a section up with the tool used last there when its icon is picked too, and leaves the tool when hidden', () => {
+      localStorage.removeItem('rrpg.sectionTools');
+      const { fixture } = create(true, true);
+      const { tool, dock } = fixture.componentInstance;
+      const take = (picked: Tool) => {
+        tool.set(picked);
+        TestBed.tick();
+      };
+      open(fixture, 'Walls');
+      expect(tool()).toBe('wall');
+      take('door');
+      open(fixture, 'Draw');
+      expect(tool()).toBe('pen');
+      take('line');
+      // A section without tools leaves the tool in hand.
+      open(fixture, 'Notes');
+      expect(tool()).toBe('line');
+      open(fixture, 'Walls');
+      expect(tool()).toBe('door');
+      // The icon of the section shown hides the panel, and the tool stays.
+      open(fixture, 'Walls');
+      expect(dock.shown()).toBeNull();
+      expect(tool()).toBe('door');
+      open(fixture, 'Draw');
+      expect(dock.shown()).toBe('Draw');
+      expect(tool()).toBe('line');
+      localStorage.removeItem('rrpg.sectionTools');
+    });
+
     it("brings a section up with its first drawing tool when the one kept is not the viewer's, or is no tool", () => {
       localStorage.setItem(
         'rrpg.sectionTools',
@@ -492,14 +521,14 @@ describe('BoardToolbar', () => {
       open(fixture, 'Floors');
       tool.set('floor-edit');
       fixture.detectChanges();
-      open(fixture, 'Walls');
+      open(fixture, 'Notes');
       fixture.detectChanges();
       expect(tool()).toBe('select');
 
       open(fixture, 'Floors');
       tool.set('wall');
       fixture.detectChanges();
-      open(fixture, 'Walls');
+      open(fixture, 'Notes');
       fixture.detectChanges();
       expect(tool()).toBe('wall');
     });
@@ -905,6 +934,9 @@ describe('BoardToolbar', () => {
     const caption = () => root.querySelector('.content .tool-caption')?.textContent?.trim();
 
     const draw = open(fixture, 'Draw');
+    expect(caption()).toBe('Draw: drag on the board to draw freehand.');
+    fixture.componentInstance.tool.set('select');
+    fixture.detectChanges();
     expect(caption()).toBe('Pick a tool above; hover one to read what it does.');
     labelled(draw, 'Line')!.click();
     fixture.detectChanges();
