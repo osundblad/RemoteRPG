@@ -26,18 +26,32 @@ export interface ViewLimits {
 /** As the building designer's plan: up to six times, and three of its sixteen squares past the edges. */
 export const DEFAULT_LIMITS: ViewLimits = { maxZoom: 6, margin: 3 / 16 };
 
+/** A canvas's size in its pixels: a square's side, or a width and a height. Fitted, the content fills it. */
+export type CanvasSize = number | { width: number; height: number };
+
+/** The width and height of a canvas size. */
+export function sidesOf(size: CanvasSize): { width: number; height: number } {
+  return typeof size === 'number' ? { width: size, height: size } : size;
+}
+
+/** One coordinate of the view's offset kept within its limits along a side {@code side} pixels long. */
+function clampedOffset(offset: number, side: number, scale: number, margin: number): number {
+  const reach = margin * side * scale;
+  return Math.max(side - side * scale - reach, Math.min(reach, offset));
+}
+
 /**
- * The view kept within its limits on a canvas {@code size} pixels across: zoomed between fitted and the most it may,
- * and moved no further than its margin past the content's edges, so the content never leaves the canvas.
+ * The view kept within its limits on a canvas of {@code size}: zoomed between fitted and the most it may, and moved
+ * no further than its margin past the content's edges (along each side, a share of that side), so the content never
+ * leaves the canvas.
  */
-export function clampedView(view: View, size: number, limits = DEFAULT_LIMITS): View {
+export function clampedView(view: View, size: CanvasSize, limits = DEFAULT_LIMITS): View {
+  const { width, height } = sidesOf(size);
   const scale = Math.max(1, Math.min(limits.maxZoom, view.scale));
-  const margin = limits.margin * size * scale;
-  const least = size - size * scale - margin;
   return {
     scale,
-    x: Math.max(least, Math.min(margin, view.x)),
-    y: Math.max(least, Math.min(margin, view.y)),
+    x: clampedOffset(view.x, width, scale, limits.margin),
+    y: clampedOffset(view.y, height, scale, limits.margin),
   };
 }
 
@@ -47,7 +61,7 @@ export function zoomedView(
   px: number,
   py: number,
   scale: number,
-  size: number,
+  size: CanvasSize,
   limits = DEFAULT_LIMITS,
 ): View {
   const next = Math.max(1, Math.min(limits.maxZoom, scale));
@@ -65,7 +79,7 @@ export function wheeledView(
   px: number,
   py: number,
   deltaY: number,
-  size: number,
+  size: CanvasSize,
   limits = DEFAULT_LIMITS,
 ): View {
   return clampedView(wheelView(view, px, py, deltaY, 1, limits.maxZoom), size, limits);
@@ -76,7 +90,7 @@ export function pannedView(
   view: View,
   dx: number,
   dy: number,
-  size: number,
+  size: CanvasSize,
   limits = DEFAULT_LIMITS,
 ): View {
   return clampedView({ ...view, x: view.x + dx, y: view.y + dy }, size, limits);
@@ -87,7 +101,7 @@ export function pinchedView(
   start: PinchStart,
   distance: number,
   middle: Point2,
-  size: number,
+  size: CanvasSize,
   limits = DEFAULT_LIMITS,
 ): View {
   return clampedView(pinchView(start, distance, middle, 1, limits.maxZoom), size, limits);
@@ -139,18 +153,35 @@ export class PanZoom {
   /** Whether the pointer is over the canvas, so Space means moving it rather than scrolling the page. */
   private over = false;
 
+  /**
+   * @param view the view it changes
+   * @param size the canvas's size, in its pixels
+   * @param limits how far it zooms and moves; a function when they change, as with the size of what is shown
+   */
   constructor(
     readonly view: WritableSignal<View>,
-    private readonly size: () => number,
-    private readonly limits: ViewLimits = DEFAULT_LIMITS,
+    private readonly size: () => CanvasSize,
+    private readonly limits: ViewLimits | (() => ViewLimits) = DEFAULT_LIMITS,
   ) {}
+
+  /** The limits as they are now. */
+  private get currentLimits(): ViewLimits {
+    return typeof this.limits === 'function' ? this.limits() : this.limits;
+  }
 
   /**
    * The mouse wheel zooms in or out round the pointer; where it is zoomed as far as it goes, the page scrolls on
    * instead (but a pinch on a trackpad, which comes with Ctrl, never zooms the page).
    */
   wheel(event: WheelEvent, at: Point2): void {
-    const next = wheeledView(this.view(), at.x, at.y, event.deltaY, this.size(), this.limits);
+    const next = wheeledView(
+      this.view(),
+      at.x,
+      at.y,
+      event.deltaY,
+      this.size(),
+      this.currentLimits,
+    );
     if (event.ctrlKey || !sameView(next, this.view())) {
       event.preventDefault();
     }
@@ -194,7 +225,7 @@ export class PanZoom {
     if (this.pan) {
       const dx = at.x - this.pan.x;
       const dy = at.y - this.pan.y;
-      this.view.set(pannedView(this.view(), dx, dy, this.size(), this.limits));
+      this.view.set(pannedView(this.view(), dx, dy, this.size(), this.currentLimits));
       this.pan = at;
       return true;
     }
@@ -258,6 +289,6 @@ export class PanZoom {
   private followPinch(): void {
     const [a, b] = [...this.touches.values()];
     const { distance, middle } = fingers(a, b);
-    this.view.set(pinchedView(this.pinch!, distance, middle, this.size(), this.limits));
+    this.view.set(pinchedView(this.pinch!, distance, middle, this.size(), this.currentLimits));
   }
 }

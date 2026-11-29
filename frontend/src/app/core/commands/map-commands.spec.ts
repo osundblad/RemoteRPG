@@ -108,10 +108,23 @@ describe('MapCommands', () => {
     await boardSession({ api });
     const file = new File(['png'], 'town.png', { type: 'image/png' });
 
-    await TestBed.inject(MapCommands).setMapImage(file);
+    expect(await TestBed.inject(MapCommands).setMapImage(file)).toBe('img-1');
 
     expect(api.uploadImage).toHaveBeenCalledWith('s1', file, 'BACKGROUND');
     expect(api.setMapImage).toHaveBeenCalledWith('s1', 'm1', 'img-1', 1400, 1050);
+  });
+
+  it('makes a picture the background of another map than the shown one, when named', async () => {
+    const api = {
+      uploadImage: vi.fn(() => of({ imageId: 'img-1' })),
+      setMapImage: vi.fn(() => of(undefined)),
+    };
+    vi.stubGlobal('createImageBitmap', async () => ({ width: 700, height: 700, close: vi.fn() }));
+    await boardSession({ api });
+
+    await TestBed.inject(MapCommands).setMapImage(new File(['png'], 'a.png'), 'm2');
+
+    expect(api.setMapImage).toHaveBeenCalledWith('s1', 'm2', 'img-1', 700, 700);
   });
 
   it('imports a Universal VTT file on the map it was chosen for', async () => {

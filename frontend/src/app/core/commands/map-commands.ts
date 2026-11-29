@@ -107,13 +107,16 @@ export class MapCommands {
     this.store.sendToMap('size', sides);
   }
 
-  /** Uploads a picture and makes it the background of the shown map. */
-  async setMapImage(file: File): Promise<void> {
+  /**
+   * Uploads a picture and makes it the background of a map, the shown one unless another is named; the board takes
+   * the picture's size. Resolves to the stored picture's id.
+   */
+  async setMapImage(file: File, mapId: string = this.store.requireMapId()): Promise<string> {
     const sessionId = this.store.requireSessionId();
-    const mapId = this.store.requireMapId();
     const { width, height } = await imageSize(file);
     const imageId = await this.campaignImages.uploadImage(file, 'BACKGROUND');
     await firstValueFrom(this.campaignApi.setMapImage(sessionId, mapId, imageId, width, height));
+    return imageId;
   }
 
   /** Reuses an already stored background image as the shown map's background (no re-upload). */

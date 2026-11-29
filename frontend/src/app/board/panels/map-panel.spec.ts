@@ -1,12 +1,13 @@
 import { TestBed } from '@angular/core/testing';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BoardGrowth, ImageInfo, MapInfo, Wall } from '../../core/models';
 import { DEFAULT_GRID_PALETTE, SettingsService } from '../../core/settings.service';
 import { Bounds } from '../board-growth';
 import { provideBoardActions, providedBoardActions } from '../../../testing/board-actions';
 import { chooseFile, clearImage, pickColor } from '../../../testing/dom-helpers';
 import { By } from '@angular/platform-browser';
-import { BackgroundDialog } from '../background-dialog';
+import { Router } from '@angular/router';
+import { BackgroundDesigns } from '../../core/background-designs.service';
 import { VttImportDialog } from '../vtt-import-dialog';
 import { MapPanel } from './map-panel';
 
@@ -19,7 +20,23 @@ function rangeOf(el: HTMLElement, label: string): HTMLInputElement {
 }
 
 describe('MapPanel', () => {
-  beforeEach(() => provideBoardActions());
+  /** The maps with a background design: none, unless a test gives one. */
+  let designed: Set<string>;
+  beforeEach(() => {
+    provideBoardActions();
+    designed = new Set();
+    TestBed.configureTestingModule({
+      providers: [
+        {
+          provide: BackgroundDesigns,
+          useValue: {
+            has: (mapId: string) => designed.has(mapId),
+            load: vi.fn(async () => null),
+          },
+        },
+      ],
+    });
+  });
 
   const map = (worldWidth = 2100, worldHeight = 1400): MapInfo => ({
     id: 'm1',
@@ -941,41 +958,21 @@ describe('MapPanel', () => {
   });
 
   describe('generated background', () => {
-    // jsdom has no canvas: the dialog's preview then draws nothing, without jsdom's warning.
-    beforeEach(() => {
-      vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
-    });
-    afterEach(() => vi.restoreAllMocks());
-
-    it('opens the generator at the board size and sends what it makes on as the map picture', () => {
-      const { fixture, el } = setup(map(2100, 1400));
-      const chosen: File[] = [];
-      providedBoardActions().uploadMap.mockImplementation(async (file) => void chosen.push(file));
-      expect(el.querySelector('app-background-dialog')).toBeNull();
+    it('opens the background generator in this tab, for the map shown', () => {
+      const { el } = setup(map(2100, 1400));
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
 
       buttonIn(el, 'Generate background').click();
-      fixture.detectChanges();
-      const dialog = fixture.debugElement.query(By.directive(BackgroundDialog));
-      expect(dialog.componentInstance.settings()).toMatchObject({
-        widthSquares: 30,
-        heightSquares: 20,
-      });
 
-      const file = new File(['x'], 'grass-1.webp', { type: 'image/webp' });
-      (dialog.componentInstance as BackgroundDialog).generated.emit(file);
-      fixture.detectChanges();
-
-      expect(chosen).toEqual([file]);
-      expect(el.querySelector('app-background-dialog')).toBeNull();
+      expect(navigate).toHaveBeenCalledWith(['/backgrounds'], { queryParams: { map: 'm1' } });
     });
 
-    it('closes the generator when it is cancelled', () => {
-      const { fixture, el } = setup(map());
-      buttonIn(el, 'Generate background').click();
-      fixture.detectChanges();
-      fixture.debugElement.query(By.directive(BackgroundDialog)).componentInstance.cancelled.emit();
-      fixture.detectChanges();
-      expect(el.querySelector('app-background-dialog')).toBeNull();
+    it("asks for the map's design, and edits its background where it has one", () => {
+      designed.add('m1');
+      const { el } = setup(map());
+      expect(TestBed.inject(BackgroundDesigns).load).toHaveBeenCalledWith('m1');
+      expect(buttonIn(el, 'Edit background')).toBeDefined();
+      expect(buttonIn(el, 'Generate background')).toBeUndefined();
     });
   });
 });

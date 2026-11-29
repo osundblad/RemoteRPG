@@ -18,6 +18,7 @@ it is made with, is on its **About** page (linked from the front page and the to
 - [Rejoining](#rejoining)
 - [Random tables (GM)](#random-tables-gm)
 - [Object generator](#object-generator)
+- [Background generator](#background-generator)
 - [Image library](#image-library)
 
 ## Playing
@@ -1033,14 +1034,10 @@ A campaign has one or more maps, shown as **tabs** along the top of the board:
   default. It fills the board and the surrounding space, so it shows wherever the picture does not cover. It is per
   map, shown to everybody and kept in campaign archives. The five colors offered in its picker are the
   **Background palette** on the **Maps** tab of the settings page.
-- **Generated background:** **Generate background…** in the **Background** group (GM only) makes a picture of the
-  ground instead of uploading one. Pick a material (grass, dirt, sand, mud, snow, gravel, rock, flagstones,
-  squared flagstones, cobblestones, brick, wooden planks, shallow or deep water, lava or ice), optionally **patches** of a second one
-  (e.g. grass on flagstones) and how much they cover, and the size in squares (the board's size at first, at most 80
-  each way). The preview shows the whole picture on the left and a piece at full size on the right; **New design**
-  draws the same settings differently. The picture is one continuous texture with no seams or repeats, made at the
-  board's own scale, so it fits the grid as it is. **Generate** makes it the map's picture (replacing the current
-  one) and keeps it among the campaign's backgrounds. A big map takes a few seconds.
+- **Generated background:** **Generate background…** in the **Background** group (GM only) opens the
+  [background generator](#background-generator) in this tab, for the map shown, to make a picture of the ground
+  instead of uploading one; its **Use as the map's background** makes it the map's picture. A map whose background
+  was made there has **Edit background…** instead, which opens what it was made from.
 - **Importing a map (dd2vtt):** **Import dd2vtt...** in the **Background** group (GM only) reads a map in the
   Universal VTT format, as Dungeondraft and other map makers export it (`.dd2vtt`, `.df2vtt` or `.uvtt`, up to 100 MB),
   or a zip with one such file in it. The shown map gets its picture, scaled to fit the grid, its board size, its walls,
@@ -1518,6 +1515,62 @@ stores nothing on the server. Its settings and the set being made are remembered
   in the image library as for an imported zip. The set is kept, to add to another map or download; the **Board**
   button returns to the board.
 
+
+## Background generator
+
+The **Background generator** page (**Generate background…** in the Map panel, or linked at the bottom of the front
+page) makes a picture of the ground for a map instead of uploading one, with roads, rivers, lakes, areas of another
+ground and fences, walls and hedges drawn on it. Anyone can use it, in a campaign or not; it draws in the browser (in
+several workers at once, where the browser has them), and remembers what was made last in the browser.
+
+- **Ground:** a material (grass, dirt, sand, mud, snow, gravel, rock, flagstones, squared flagstones, cobblestones,
+  brick, wooden planks, shallow or deep water, lava or ice), optionally **patches** of a second one (e.g. grass on
+  flagstones) and how much they cover, and the size in squares (opened from a map, its board's size; at most 80 each
+  way). **New design** draws the same settings differently. The picture is one continuous texture with no seams or
+  repeats, made at the board's own scale, so it fits the grid as it is.
+- **The editor** shows the picture as it will be, with a margin round the map, darkened, where features may run on
+  (a lake at the map's edge). It zooms and moves as the generators' boards do: the mouse wheel or a pinch zooms it
+  round the pointer; a drag with the right or middle button, a left drag while Space is held, or two fingers moves it
+  round (with Select, a left drag where there is no feature too); **1:1** shows it at full size (as on the board at
+  100%), **Fit** the whole map again. A coarse look comes at once, then every pixel; while something is dragged, the
+  picture follows once it rests. **Undo** and **Redo** (Ctrl+Z, Ctrl+Shift+Z; Cmd on a Mac) take back any change, in
+  the editor or in the settings.
+- **Drawing features**, with the tools over the editor:
+  - **Road**, **River** and **Fence or wall** (a dry stone wall, a wooden fence or a hedge, chosen beside the tool):
+    click along it; a double-click, Enter or a right click ends it.
+  - **Lake** and **Area** (of another ground: a field, a clearing, a paved square): click round it and click the first
+    point (or double-click, or press Enter) to close it, or drag an oval to start from.
+  - Escape stops; fewer points than it needs draw nothing. The tool stays in hand for the next one.
+- **Changing them**, with **Select**: click a feature to choose it (inside a lake or area, or on a line); drag its
+  points, or the feature itself; double-click its line to add a point there; Delete takes the marked point away (or
+  the feature, when no point is marked); the arrow keys move the marked point a tenth of a square (a square with
+  Shift). A curve runs **smooth through its points**, or with **Bézier handles** to drag (the curve keeps its shape
+  when it gets them; Alt makes a corner of a point); a road, river or boundary of three points or more can go
+  **round**.
+- **Features** lists them, the topmost first (drawn over those below): choose one, hide it for now, raise or lower
+  it, or delete it. The chosen one's settings are under the list: its name, and
+  - a **road**: its surface (any material, sampled where it lies, so bends have no seams), width, worn **verge** with
+    specks of the surface, and how ragged its edges are. Roads of one material join where they meet; a soft surface
+    (dirt, mud, sand, gravel, snow, grass) has two wheel ruts; across water a road is a **ford**, the water shallow over
+    it.
+  - a **river**: its width, how far in its water is shallow (a stream narrower than that stays shallow), and its
+    **bank** (mud unless another, or none, is chosen) and the bank's width. A river running into a lake makes one
+    shore with it.
+  - a **lake**: its shallows, bank and how ragged its shore is.
+  - an **area**: its ground, and a ragged or soft edge of a width.
+  - a **boundary**: a dry stone wall, a wooden fence (posts a square apart and a rail) or a hedge, its width, and its
+    height, which says how long its shadow is (to the bottom right, the light coming from the top left, as on the
+    rest of the map).
+  - For roads, rivers and boundaries, **Width at point** sets the width at the marked point (eased to its
+    neighbours'), so a river can widen; **Same width all along** takes those away again.
+- **Use as the map's background** (the GM, opened from a map) generates the picture and makes it that map's picture,
+  replacing the current one, and the board takes its size; it is kept among the campaign's backgrounds. The map keeps
+  the **design** it was made from, so opening the generator from it again (**Edit background…**) goes on from there;
+  where the board's size has changed since, **Match the board** takes it, and where the map has another picture now,
+  the page says so. For now the design is kept only while the server runs: after a restart the map's picture stays,
+  but the generator starts again from the board's size and the last settings. **Download** saves the picture as a file
+  instead (WebP, or JPEG where the browser cannot write WebP). A very big picture may be too large for some browsers
+  (an iPad's among them): then make it smaller.
 ## Image library
 
 The **Image library** page (linked from the home page, the object generator and the Objects panel) holds ready-made

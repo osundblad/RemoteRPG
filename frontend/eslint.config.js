@@ -53,7 +53,7 @@ module.exports = defineConfig([
       // The color picker is a form control of its own: a label around it names it.
       '@angular-eslint/template/label-has-associated-control': [
         'error',
-        { controlComponents: ['app-color-picker'] },
+        { controlComponents: ['app-color-picker', 'app-material-select'] },
       ],
     },
   },

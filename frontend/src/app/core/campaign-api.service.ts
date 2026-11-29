@@ -172,6 +172,29 @@ export class CampaignApiService {
     return this.http.post<{ mapId: string }>(`/api/sessions/${sessionId}/maps/import`, body);
   }
 
+  /** A map's background design as the server keeps it (GM only); null when it has none. */
+  backgroundDesign(
+    sessionId: string,
+    mapId: string,
+  ): Observable<{ imageId: string | null; design: unknown } | null> {
+    return this.http.get<{ imageId: string | null; design: unknown } | null>(
+      `/api/sessions/${sessionId}/maps/${mapId}/background-design`,
+    );
+  }
+
+  /** Keeps a background design as the map's, with the picture made from it (GM only). */
+  saveBackgroundDesign(
+    sessionId: string,
+    mapId: string,
+    imageId: string | null,
+    design: unknown,
+  ): Observable<void> {
+    return this.http.put<void>(`/api/sessions/${sessionId}/maps/${mapId}/background-design`, {
+      imageId,
+      design,
+    });
+  }
+
   setMapImage(
     sessionId: string,
     mapId: string,

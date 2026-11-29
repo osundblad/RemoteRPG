@@ -818,6 +818,43 @@ export const ICONS = {
       { d: 'M8 7a4 4 0 1 0 8 0 4 4 0 1 0-8 0', dash: '2 3' },
     ],
   },
+  /** A road narrowing into the distance, its middle dashed. */
+  road: {
+    paths: ['M6 21 10 3', 'M18 21 14 3', 'M12 20v-2', 'M12 14v-2', 'M12 8V6'],
+  },
+  /** A river: two wavy banks. */
+  river: {
+    paths: ['M2 7c3 3 6-3 10 0s7 3 10 0', 'M2 15c3 3 6-3 10 0s7 3 10 0'],
+  },
+  /** A lake: a rounded outline with a ripple in it. */
+  lake: {
+    paths: ['M5 9c1-4 8-6 12-3s4 9 0 11-10 2-12-2-1-4 0-6Z', 'M9 12c1-1 2 1 3 0s2 1 3 0'],
+  },
+  /** An area of another ground: a dashed outline. */
+  area: {
+    paths: [{ d: 'M4 6c3-3 12-3 15 0s2 10-1 12-11 2-13-2-4-7-1-10Z', dash: '3 2.5' }],
+  },
+  /** A fence: posts and two rails. */
+  boundary: {
+    paths: ['M5 21V6', 'M12 21V6', 'M19 21V6', 'M3 10h18', 'M3 16h18'],
+  },
+  /** A smooth curve through three points. */
+  'curve-smooth': {
+    paths: ['M3 18c3-12 15-12 18 0'],
+    circles: [
+      { cx: 3, cy: 18, r: 1.5, fill: 'currentColor' },
+      { cx: 12, cy: 9, r: 1.5, fill: 'currentColor' },
+      { cx: 21, cy: 18, r: 1.5, fill: 'currentColor' },
+    ],
+  },
+  /** A Bézier curve with its two handles. */
+  'curve-bezier': {
+    paths: ['M3 19C6 6 18 6 21 19', { d: 'M3 19 6 5M21 19 18 5', width: 1.25 }],
+    circles: [
+      { cx: 6, cy: 5, r: 1.5 },
+      { cx: 18, cy: 5, r: 1.5 },
+    ],
+  },
 } satisfies Record<string, IconDef>;
 
 /** The name of any icon in {@link ICONS}; using it as an input type makes typos a compile error. */

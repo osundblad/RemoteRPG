@@ -3,7 +3,7 @@
  * them (shared math, colors, noise) can be shown to leave every picture as it was. See describe() below.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { renderArea } from '../backgrounds/background-renderer';
+import { renderArea } from '../backgrounds/design-renderer';
 import { renderTile } from '../backgrounds/floor-tile';
 import { MATERIALS as GROUNDS } from '../backgrounds/materials';
 import { bagsPixels, BagLook, PlacedBag } from './bag-picture';

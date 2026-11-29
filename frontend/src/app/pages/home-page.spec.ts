@@ -63,11 +63,11 @@ async function render(
 }
 
 describe('HomePage links', () => {
-  it('links to the help beside the object generator, the image library and the about page', async () => {
+  it('links to the help beside the object and background generators, the image library and the about page', async () => {
     const el = await render({ loginRequired: false, canHost: true, email: null });
 
     const links = [...el.querySelectorAll('.tools a')].map((a) => a.getAttribute('href'));
-    expect(links).toEqual(['#/help', '#/objects', '#/library', '#/about']);
+    expect(links).toEqual(['#/help', '#/objects', '#/backgrounds', '#/library', '#/about']);
   });
 
   it('opens them in the app, without loading the page again', async () => {

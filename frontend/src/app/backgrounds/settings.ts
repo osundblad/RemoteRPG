@@ -1,0 +1,23 @@
+import { SQUARE } from './materials';
+
+/** The most squares a generated background can have along each side (5600 pixels). */
+export const MAX_BACKGROUND_SQUARES = 80;
+
+/** What a generated background's ground is made of, and how big it is. */
+export interface BackgroundSettings {
+  /** The id of the main material. */
+  material: string;
+  /** The id of a second material scattered over the main one in patches, or null for none. */
+  patch: string | null;
+  /** How much of the ground the patches cover, from 0 (none) to 1 (all). */
+  patchAmount: number;
+  widthSquares: number;
+  heightSquares: number;
+  /** Any 32-bit number; the same settings and seed always give the same picture. */
+  seed: number;
+}
+
+/** The width and height in board pixels of a background. */
+export function backgroundSize(settings: BackgroundSettings): { width: number; height: number } {
+  return { width: settings.widthSquares * SQUARE, height: settings.heightSquares * SQUARE };
+}

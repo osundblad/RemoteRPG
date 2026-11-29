@@ -10,6 +10,7 @@ import {
   pinchedView,
   resizedView,
   sameView,
+  sidesOf,
   View,
   wheeledView,
   zoomedView,
@@ -77,6 +78,18 @@ describe('the view of a generator board', () => {
     expect(pinchedView(start, 5, { x: 50, y: 50 }, SIZE)).toEqual(FITTED);
   });
 
+  it('keeps each side of a canvas that is not square to its own length', () => {
+    const size = { width: 200, height: 100 };
+    // Fitted, the margin is 3/16 of each side: 37.5 across, 18.75 down.
+    expect(clampedView({ scale: 1, x: 90, y: 90 }, size)).toEqual({ scale: 1, x: 37.5, y: 18.75 });
+    expect(clampedView({ scale: 2, x: -900, y: -900 }, size)).toEqual({
+      scale: 2,
+      x: 200 - 400 - 75,
+      y: 100 - 200 - 37.5,
+    });
+    expect(sidesOf(100)).toEqual({ width: 100, height: 100 });
+  });
+
   it('is the same view on a larger canvas, resized', () => {
     expect(resizedView({ scale: 2, x: -50, y: 10 }, 2)).toEqual({ scale: 2, x: -100, y: 20 });
     expect(sameView(resizedView(FITTED, 3), FITTED)).toBe(true);
@@ -136,6 +149,21 @@ describe('PanZoom', () => {
     expect(pz.panning()).toBe(false);
     expect(pz.cursor()).toBeNull();
     expect(pz.move(pointer('pointermove'), { x: 70, y: 45 })).toBe(false);
+  });
+
+  it('keeps to limits that change, on a canvas that is not square', () => {
+    const view = signal<View>(FITTED);
+    let maxZoom = 2;
+    const pz = new PanZoom(
+      view,
+      () => ({ width: 200, height: 100 }),
+      () => ({ maxZoom, margin: 0 }),
+    );
+    pz.wheel(new WheelEvent('wheel', { deltaY: -100_000 }), { x: 100, y: 50 });
+    expect(view()).toEqual({ scale: 2, x: -100, y: -50 });
+    maxZoom = 4;
+    pz.wheel(new WheelEvent('wheel', { deltaY: -100_000 }), { x: 100, y: 50 });
+    expect(view().scale).toBe(4);
   });
 
   it('moves round with any button it is told to grab with', () => {

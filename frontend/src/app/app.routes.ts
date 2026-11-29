@@ -119,6 +119,12 @@ export const routes: Routes = [
     path: 'objects',
     loadComponent: () => import('./pages/object-generator-page').then((m) => m.ObjectGeneratorPage),
   },
+  // Open to everybody too: it draws in the browser; opened from a map, its GM makes it that map's background.
+  {
+    path: 'backgrounds',
+    loadComponent: () =>
+      import('./pages/background-generator-page').then((m) => m.BackgroundGeneratorPage),
+  },
   {
     path: 'library',
     loadComponent: () => import('./pages/library-page').then((m) => m.LibraryPage),

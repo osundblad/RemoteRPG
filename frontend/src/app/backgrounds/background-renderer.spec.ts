@@ -4,10 +4,10 @@ import {
   backgroundFileName,
   backgroundSize,
   generateBackground,
-  patchCover,
   Pixels,
-  renderArea,
 } from './background-renderer';
+import { designOf } from './design';
+import { patchCover, renderArea } from './design-renderer';
 import { materialById, Rgb } from './materials';
 
 const settings = (changes: Partial<BackgroundSettings> = {}): BackgroundSettings => ({
@@ -93,7 +93,7 @@ describe('generateBackground', () => {
     let encoded: Pixels | null = null;
     const progress: number[] = [];
     const file = await generateBackground(
-      settings(),
+      designOf(settings()),
       (done) => progress.push(done),
       async (pixels) => {
         encoded = pixels;

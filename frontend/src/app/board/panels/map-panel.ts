@@ -12,9 +12,10 @@ import {
 } from '@angular/core';
 import { MapInfo, MapState, VttImported, VttImportOptions } from '../../core/models';
 import { SettingsService } from '../../core/settings.service';
+import { Router } from '@angular/router';
+import { BackgroundDesigns } from '../../core/background-designs.service';
 import { BoardActions } from '../../pages/board/board-actions';
 import { Anchor, growthForAnchor, changesSize, growthToFit, SQUARE_PX } from '../board-growth';
-import { BackgroundDialog } from '../background-dialog';
 import { ColorPicker } from '../color-picker';
 import { isOnlyLight, isOnlyObstacle } from '../object-alpha';
 import { ImageColorSelector } from '../image-color-selector';
@@ -35,7 +36,7 @@ export const MIN_OPACITY_PERCENT = 5;
 /** The background picture and the size (in squares) of the map being shown. */
 @Component({
   selector: 'app-map-panel',
-  imports: [FileButton, BackgroundDialog, ColorPicker, Icon, ImageColorSelector, VttImportDialog],
+  imports: [FileButton, ColorPicker, Icon, ImageColorSelector, VttImportDialog],
   template: `
     <fieldset>
       <legend>Background</legend>
@@ -58,21 +59,12 @@ export const MIN_OPACITY_PERCENT = 5;
       />
       <button
         type="button"
-        title="Make a seamless background of grass, stone, water and more, the size of the board"
+        title="Make a seamless background of grass, stone, water and more, the size of the board, on a page of its own"
         [disabled]="!map()"
-        (click)="generating.set(true)"
+        (click)="openGenerator()"
       >
-        Generate background...
+        {{ map() && designs.has(map()!.id) ? 'Edit background...' : 'Generate background...' }}
       </button>
-      @if (generating()) {
-        <app-background-dialog
-          [initialWidth]="currentColumns()"
-          [initialHeight]="currentRows()"
-          [replaces]="!!map()?.mapImageId"
-          (generated)="generating.set(false); actions.uploadMap($event)"
-          (cancelled)="generating.set(false)"
-        />
-      }
       <button
         type="button"
         appFileButton
@@ -464,9 +456,11 @@ export class MapPanel {
    * everything on the board.
    */
   protected readonly actions = inject(BoardActions);
-
-  /** Whether the dialog that generates a background is open. */
-  protected readonly generating = signal(false);
+  private readonly router = inject(Router);
+  /** The maps' background designs: a map with one has its background edited rather than generated anew. */
+  protected readonly designs = inject(BackgroundDesigns);
+  /** The map whose design was asked for last, so each is asked for once. */
+  private designAskedFor: string | null = null;
 
   /** A Universal VTT file chosen elsewhere (the getting-started card); null again once the panel asks about it. */
   readonly vttFile = model<File | null>(null);
@@ -542,6 +536,14 @@ export class MapPanel {
   });
 
   // The inputs show the map's size and can be edited; a new size from the server (or another map) replaces them.
+  /** Opens the background generator, in this tab, for the map shown. */
+  protected openGenerator(): void {
+    const map = this.map();
+    if (map) {
+      void this.router.navigate(['/backgrounds'], { queryParams: { map: map.id } });
+    }
+  }
+
   protected readonly currentColumns = computed(() => squaresOf(this.map()?.worldWidth));
   protected readonly currentRows = computed(() => squaresOf(this.map()?.worldHeight));
   protected readonly columns = linkedSignal(() => this.currentColumns());
@@ -551,6 +553,14 @@ export class MapPanel {
   );
 
   constructor() {
+    // Whether the shown map has a background design, for the button's name: asked once per map.
+    effect(() => {
+      const mapId = this.map()?.id;
+      if (mapId && mapId !== this.designAskedFor) {
+        this.designAskedFor = mapId;
+        untracked(() => this.designs.load(mapId).catch(() => null));
+      }
+    });
     effect(() => {
       const file = this.vttFile();
       const mapId = this.map()?.id;
