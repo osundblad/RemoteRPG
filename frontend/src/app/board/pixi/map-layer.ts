@@ -67,9 +67,9 @@ export class MapLayer {
   }
 
   /**
-   * Draws the grid in the chosen color with a contrasting outline (dark for light colors, light for dark ones), so
-   * it shows on any map. The widths are in screen pixels: the grid is redrawn when the zoom changes so the lines
-   * never fade away or get fat.
+   * Draws the grid in the chosen color only, nothing around its lines (a light edge around dark lines showed as a glow
+   * on mid-tone ground): the GM picks the color and opacity that show on the map. The width is in screen pixels: the
+   * grid is redrawn when the zoom changes so the lines never fade away or get fat.
    */
   drawGrid(): void {
     const scale = this.board.view.scale;
@@ -89,17 +89,7 @@ export class MapLayer {
     };
     this.grid.clear();
     lines();
-    const { color } = parseColor(this.gridColor);
-    const luminance =
-      (0.299 * ((color >> 16) & 0xff) + 0.587 * ((color >> 8) & 0xff) + 0.114 * (color & 0xff)) /
-      255;
-    this.grid.stroke({
-      width: 3 / scale,
-      color: luminance > 0.5 ? 0x000000 : 0xffffff,
-      alpha: 0.35,
-    });
-    lines();
-    this.grid.stroke({ width: 1 / scale, color, alpha: 0.7 });
+    this.grid.stroke({ width: 1 / scale, color: parseColor(this.gridColor).color, alpha: 0.7 });
   }
 
   /**
