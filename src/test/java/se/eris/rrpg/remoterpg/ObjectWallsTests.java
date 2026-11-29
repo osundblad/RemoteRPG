@@ -9,6 +9,7 @@ import se.eris.rrpg.remoterpg.domain.MapObject;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.Wall;
 import se.eris.rrpg.remoterpg.domain.WallCap;
+import se.eris.rrpg.remoterpg.domain.WallCap;
 import se.eris.rrpg.remoterpg.domain.WallKind;
 import se.eris.rrpg.remoterpg.domain.WallThickness;
 import se.eris.rrpg.remoterpg.store.PlayState;
@@ -147,6 +148,23 @@ class ObjectWallsTests {
                 new Object[]{WallKind.DOOR, x - 35, y + 105, x + 35, y + 105, false},
                 new Object[]{WallKind.WINDOW, x + 70, y + 105, x + 105, y + 105, true});
         assertThat(walls.findByMapIdOrderByCreatedAt(mapId)).hasSize(3);
+    }
+
+    @Test
+    void importedWallsAreDrawnAsTheirObjectSays_thinRoundEndedInTheDefaultColorWithout() {
+        importHouse("""
+                [{"name":"House","width":4,"height":3,"walls":[
+                  {"x1":-2,"y1":-1.5,"x2":2,"y2":-1.5,"kind":"WALL","color":"#000000","thickness":"MEDIUM",
+                   "cap":"SQUARE"},
+                  {"x1":-0.5,"y1":1.5,"x2":0.5,"y2":1.5,"kind":"DOOR","color":"#AABBCC"},
+                  {"x1":1,"y1":1.5,"x2":1.5,"y2":1.5,"kind":"WINDOW"}]}]""");
+
+        assertThat(walls.findByObjectIdOrderByCreatedAt(house().getId()))
+                .extracting(Wall::getKind, Wall::getColor, Wall::getThickness, Wall::getCap)
+                .containsExactlyInAnyOrder(
+                        tuple(WallKind.WALL, "#000000", WallThickness.MEDIUM, WallCap.SQUARE),
+                        tuple(WallKind.DOOR, "#aabbcc", WallThickness.THIN, WallCap.ROUND),
+                        tuple(WallKind.WINDOW, null, WallThickness.THIN, WallCap.ROUND));
     }
 
     @Test
@@ -363,7 +381,7 @@ class ObjectWallsTests {
     class Refused {
 
         @Test
-        void wallsOutsideTheObject_withoutAKind_orTooShort_andNothingIsPlaced() {
+        void wallsOutsideTheObject_withoutAKind_tooShort_orInNoColor_andNothingIsPlaced() {
             assertThatThrownBy(() -> importHouse("""
                     [{"name":"Hut","width":2,"walls":[{"x1":-1,"y1":0,"x2":1.5,"y2":0,"kind":"WALL"}]}]"""))
                     .hasMessageContaining("lies outside it");
@@ -373,6 +391,9 @@ class ObjectWallsTests {
             assertThatThrownBy(() -> importHouse("""
                     [{"name":"Hut","width":2,"walls":[{"x1":0,"y1":0,"x2":0.001,"y2":0,"kind":"WALL"}]}]"""))
                     .hasMessageContaining("too short");
+            assertThatThrownBy(() -> importHouse("""
+                    [{"name":"Hut","width":2,"walls":[{"x1":-1,"y1":0,"x2":1,"y2":0,"kind":"WALL","color":"black"}]}]"""))
+                    .hasMessageContaining("Wall color of object \"Hut\" must be a hex value like #aabbcc");
             assertThat(objects.findByMapIdOrderByStackOrderAscCreatedAtAsc(mapId)).isEmpty();
             assertThat(walls.findByMapIdOrderByCreatedAt(mapId)).isEmpty();
         }

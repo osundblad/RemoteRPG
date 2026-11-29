@@ -8,7 +8,9 @@ import se.eris.rrpg.remoterpg.domain.MapObject;
 import se.eris.rrpg.remoterpg.domain.ObjectFrame;
 import se.eris.rrpg.remoterpg.domain.StoredImage;
 import se.eris.rrpg.remoterpg.domain.Wall;
+import se.eris.rrpg.remoterpg.domain.WallCap;
 import se.eris.rrpg.remoterpg.domain.WallKind;
+import se.eris.rrpg.remoterpg.domain.WallThickness;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.MapObjectDto;
 import se.eris.rrpg.remoterpg.dto.WallDto;
@@ -65,8 +67,11 @@ public class ObjectImportService {
     /**
      * A wall of an object: from ({@code x1}, {@code y1}) to ({@code x2}, {@code y2}) in squares from the object's
      * centre, right and down, within the object. {@code open} is for a door or window: whether it starts open.
+     * {@code color} ({@code #rrggbb}), {@code thickness} and {@code cap} (its ends) are how it is drawn; without them,
+     * in the default color, thin and with round ends, as an archive made before they were there.
      */
-    public record ObjectWall(Double x1, Double y1, Double x2, Double y2, WallKind kind, Boolean open) {
+    public record ObjectWall(Double x1, Double y1, Double x2, Double y2, WallKind kind, Boolean open, String color,
+                             WallThickness thickness, WallCap cap) {
     }
 
     /** The whole of {@value #OBJECTS_FILE}. */
@@ -245,6 +250,10 @@ public class ObjectImportService {
                     entryWall.kind());
             wall.setDoorOpen(Boolean.TRUE.equals(entryWall.open())
                     && (entryWall.kind() == WallKind.DOOR || entryWall.kind() == WallKind.WINDOW));
+            wall.setColor(entryWall.color() == null ? null
+                    : BoardValidation.solidColor(entryWall.color(), "Wall color of object \"" + object.getName() + "\""));
+            wall.setThickness(entryWall.thickness() == null ? WallThickness.THIN : entryWall.thickness());
+            wall.setCap(entryWall.cap() == null ? WallCap.ROUND : entryWall.cap());
             wall.setObjectId(object.getId());
             result.add(wall);
         }

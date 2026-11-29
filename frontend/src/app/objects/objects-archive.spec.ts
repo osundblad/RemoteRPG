@@ -99,6 +99,12 @@ describe('objects archive', () => {
     // The house brings its walls, door and windows; the trees bring none.
     expect(file.objects[1].walls).toEqual(wallsOf(house));
     expect(file.objects[1].walls?.some((w) => w.kind === 'DOOR')).toBe(true);
+    // With how each is drawn on the map: black, of medium thickness, with square ends.
+    expect(
+      file.objects[1].walls?.every(
+        (w) => w.color === '#000000' && w.thickness === 'MEDIUM' && w.cap === 'SQUARE',
+      ),
+    ).toBe(true);
     expect(file.objects[0]).not.toHaveProperty('walls');
   });
 

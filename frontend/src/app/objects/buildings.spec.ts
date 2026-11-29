@@ -248,6 +248,14 @@ describe('the map walls a house brings', () => {
     }
   });
 
+  it('has its walls, door and windows drawn black, of medium thickness and with square ends on the map', () => {
+    const walls = BUILDINGS.walls!(inside, 5);
+    expect(new Set(walls.map((w) => w.kind))).toEqual(new Set(['WALL', 'DOOR', 'WINDOW']));
+    for (const wall of walls) {
+      expect([wall.color, wall.thickness, wall.cap]).toEqual(['#000000', 'MEDIUM', 'SQUARE']);
+    }
+  });
+
   it('has one door, closed, in the front wall, and windows, open, in the long walls', () => {
     const walls = BUILDINGS.walls!(inside, 5);
     const doors = walls.filter((w) => w.kind === 'DOOR');
