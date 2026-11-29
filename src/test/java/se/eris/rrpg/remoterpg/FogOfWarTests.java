@@ -42,6 +42,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static se.eris.rrpg.remoterpg.Refusals.refused;
 import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
@@ -414,19 +415,40 @@ class FogOfWarTests {
     }
 
     @Test
-    void aSecretDoorShownAsAWallKeepsItsThickness_soItLooksLikeTheWallAroundIt() {
+    void aSecretDoorShownAsAWallLooksLikeTheWallItLiesIn_whateverItWasDrawnIn() {
         settings(true, true);
+        // A thick wall of the default color with round ends, and a thin black secret door with flat ends in it: as
+        // drawn, the door would stand out from the wall, and so would the hatching along it.
         wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(280, 0, 280, 150, WallKind.WALL, null, null,
                 null, WallThickness.THICK));
-        UUID secret = wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(280, 150, 280, 270,
-                WallKind.SECRET_DOOR, null, null, null, WallThickness.THICK, WallCap.BUTT)).getFirst().wall().id();
+        BoardEvent added = wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(280, 150, 280, 270,
+                WallKind.SECRET_DOOR, "#000000", null, null, WallThickness.THIN, WallCap.BUTT)).getFirst();
+        UUID secret = added.wall().id();
 
-        assertThat(mapOf(player).walls()).extracting(WallDto::thickness).containsOnly(WallThickness.THICK);
-        // And its ends: a player cannot tell it from a wall by how it ends.
-        assertThat(mapOf(player).walls()).filteredOn(w -> w.id().equals(secret)).extracting(WallDto::cap)
-                .containsExactly(WallCap.BUTT);
         assertThat(mapOf(player).walls()).filteredOn(w -> w.id().equals(secret))
-                .extracting(WallDto::kind).containsExactly(WallKind.WALL);
+                .extracting(WallDto::kind, WallDto::color, WallDto::thickness, WallDto::cap)
+                .containsExactly(tuple(WallKind.WALL, null, WallThickness.THICK, WallCap.ROUND));
+        // The same as it comes, live.
+        assertThat(filter.forPlayers(added).wall())
+                .extracting(WallDto::kind, WallDto::color, WallDto::thickness, WallDto::cap)
+                .containsExactly(WallKind.WALL, null, WallThickness.THICK, WallCap.ROUND);
+        // The GM sees it as it was drawn.
+        assertThat(mapOf(gm).walls()).filteredOn(w -> w.id().equals(secret))
+                .extracting(WallDto::kind, WallDto::color).containsExactly(tuple(WallKind.SECRET_DOOR, "#000000"));
+    }
+
+    @Test
+    void aSecretDoorInNoWallLooksAsItWasDrawn() {
+        settings(true, true);
+        // A wall nearby, but neither in line with the door nor touching it.
+        wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(140, 0, 140, 150, WallKind.WALL));
+        wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(280, 300, 280, 400, WallKind.WALL));
+        UUID secret = wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(280, 150, 280, 270,
+                WallKind.SECRET_DOOR, "#000000", null, null, WallThickness.THICK, WallCap.BUTT)).getFirst().wall().id();
+
+        assertThat(mapOf(player).walls()).filteredOn(w -> w.id().equals(secret))
+                .extracting(WallDto::kind, WallDto::color, WallDto::thickness, WallDto::cap)
+                .containsExactly(tuple(WallKind.WALL, "#000000", WallThickness.THICK, WallCap.BUTT));
     }
 
     @Test

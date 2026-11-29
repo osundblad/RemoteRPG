@@ -10,6 +10,7 @@ import se.eris.rrpg.remoterpg.dto.BoardSnapshot;
 import se.eris.rrpg.remoterpg.dto.CombatDto;
 import se.eris.rrpg.remoterpg.dto.MapBoardDto;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
+import se.eris.rrpg.remoterpg.dto.WallDto;
 import se.eris.rrpg.remoterpg.fog.FogContext;
 import se.eris.rrpg.remoterpg.repository.GameMapRepository;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
@@ -141,6 +142,7 @@ public class BoardSnapshots {
         UUID mapId = map.getId();
         List<TokenDto> onMap = tokenCache.onMap(map.getSessionId(), mapId);
         CombatDto combat = CombatTracker.dto(map, onMap, initiative);
+        List<WallDto> walls = caches.walls().onMap(map.getSessionId(), mapId);
         return new MapBoardDto(
                 mapId,
                 map.getName(),
@@ -179,8 +181,8 @@ public class BoardSnapshots {
                 caches.strokes().onMap(map.getSessionId(), mapId).stream()
                         .filter(s -> known.strokeVisible(s.playerDrawn(), s.points()))
                         .toList(),
-                caches.walls().onMap(map.getSessionId(), mapId).stream()
-                        .map(w -> seesAll ? w : known.playerView(w))
+                walls.stream()
+                        .map(w -> seesAll ? w : known.playerView(w, walls))
                         .filter(Objects::nonNull)
                         .toList(),
                 caches.notes().onMap(map.getSessionId(), mapId).stream()

@@ -7,6 +7,8 @@ import se.eris.rrpg.remoterpg.dto.FogDto;
 import se.eris.rrpg.remoterpg.dto.MapObjectDto;
 import se.eris.rrpg.remoterpg.dto.WallDto;
 
+import java.util.Collection;
+
 import static se.eris.rrpg.remoterpg.domain.BoardGrid.SQUARE;
 
 /**
@@ -112,16 +114,17 @@ public record FogContext(boolean enabled, FogGrid visible, FogGrid explored, See
      * closed secret door, stays unknown. Only the seen part of a wall is sent, from the first to the last seen
      * {@link SeenWalls#PIECE piece}, so a long wall does not give away how far it runs. A still hidden secret door,
      * or a revealed one whose centre is still unexplored, is shown as a plain wall once looked at, so a gap in the
-     * line never gives it away.
+     * line never gives it away; it looks like the wall it lies in, one of the map's {@code walls} (see
+     * {@link WallDto#asPlainWallAmong}), so neither does its color, nor the hatching along it.
      */
-    public WallDto playerView(WallDto wall) {
+    public WallDto playerView(WallDto wall, Collection<WallDto> walls) {
         if (wall.isOpenable() && (!enabled || centreExplored(wall))) {
             return wall;
         }
         if (wall.kind() == WallKind.DOOR || wall.kind() == WallKind.WINDOW) {
             return null;
         }
-        WallDto plain = wall.kind() == WallKind.WALL ? wall : wall.asPlainWall();
+        WallDto plain = wall.kind() == WallKind.WALL ? wall : wall.asPlainWallAmong(walls);
         if (!enabled) {
             return plain;
         }

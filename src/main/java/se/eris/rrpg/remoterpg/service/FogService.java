@@ -129,6 +129,17 @@ public class FogService {
         return known(mapId).fog();
     }
 
+    /**
+     * What the players know of a wall of the map now (see {@link FogContext#playerView}): a hidden secret door looks
+     * like the wall it lies in.
+     */
+    @Transactional(propagation = Propagation.SUPPORTS)
+    public WallDto playerView(UUID mapId, WallDto wall) {
+        UUID sessionId = state.campaignOf(Kinds.GAME_MAP, mapId);
+        List<WallDto> walls = sessionId == null ? List.of() : caches.walls().onMap(sessionId, mapId);
+        return context(mapId).playerView(wall, walls);
+    }
+
     /** Whether the players currently know about the map. Unknown maps count as hidden. */
     @Transactional(propagation = Propagation.SUPPORTS)
     public boolean isRevealed(UUID mapId) {
@@ -494,8 +505,8 @@ public class FogService {
         List<WallDto> revealed = new ArrayList<>();
         List<UUID> hidden = new ArrayList<>();
         for (WallDto full : walls) {
-            WallDto was = before.playerView(full);
-            WallDto is = after.playerView(full);
+            WallDto was = before.playerView(full, walls);
+            WallDto is = after.playerView(full, walls);
             if (is != null && !is.equals(was)) {
                 revealed.add(is);
             } else if (was != null && is == null) {
