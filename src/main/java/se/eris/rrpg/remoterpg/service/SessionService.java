@@ -58,6 +58,7 @@ public class SessionService {
     private final UndoStash undo;
     private final LightService lights;
     private final PlayState state;
+    private final MapHatchingStore hatching;
     private final AppUserRepository users;
     /** The campaign's game master is one of its members, named and shown as they are. */
     private final CampaignMembers members;
@@ -66,7 +67,8 @@ public class SessionService {
                           StoredImageRepository images, PresenceTracker presence, CampaignStates campaignStates,
                           HitLocations hitLocations, CampaignStats campaignStats, DiceRolls diceRolls,
                           AppUserRepository users, CampaignMembers members, UndoStash undo, LightService lights,
-                          PlayState state) {
+                          PlayState state, MapHatchingStore hatching) {
+        this.hatching = hatching;
         this.members = members;
         this.undo = undo;
         this.lights = lights;
@@ -200,6 +202,7 @@ public class SessionService {
             diceRolls.forget(sessionId);
             undo.forgetCampaign(sessionId);
             lights.forget(mapIds);
+            hatching.forget(mapIds);
         });
         return inIt;
     }

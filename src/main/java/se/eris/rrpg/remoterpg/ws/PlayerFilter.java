@@ -98,9 +98,11 @@ public class PlayerFilter {
                         .filter(s -> known.tokenVisible(s.type(), s.revealed(), s.x(), s.y())).toList();
                 return shown.isEmpty() ? null : BoardEvent.statesEnded(mapId, shown);
             });
-            // Ids of things gone, and a ping: nothing hidden in them
+            // Ids of things gone, a ping, and whether the map is hatched (each draws it from what they know): nothing
+            // hidden in them
             case TOKEN_REMOVED, WALL_REMOVED, NOTE_REMOVED, OBJECT_REMOVED, FLOOR_REMOVED, STROKE_ERASED,
-                 STROKES_CLEARED, PLAYER_STROKES_CLEARED, PING -> onRevealedMap(event, (_, _) -> event);
+                 STROKES_CLEARED, PLAYER_STROKES_CLEARED, PING, HATCHING_CHANGED ->
+                    onRevealedMap(event, (_, _) -> event);
         };
     }
 

@@ -187,6 +187,8 @@ export interface RenderState {
   worldHeight: number;
   /** Whether the square grid is drawn over the picture. */
   showGrid: boolean;
+  /** Whether the rock outside the walls is drawn with Dyson hatching (see {@code HatchingLayer}). */
+  hatching: boolean;
   /** Color of the grid lines, #rrggbb. */
   gridColor: string;
   /** How strongly the grid shows, 0.05 to 1. It also fades out by itself when zoomed far out. */

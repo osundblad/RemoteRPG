@@ -952,7 +952,8 @@ little where the ink bleeds into the paper. The same view gives the same picture
 the players see the map.
 
 The picture opens in a window over the board, which you can drag by its title. **Options** asks again what to draw and
-draws the view anew, to compare. **Download** saves it as a PNG file named after the map, and **Copy** puts it on the
+draws the view anew, to compare. The board's own Dyson hatching (see **Dyson hatching** under [Maps](#maps)) is left
+out of the picture, which draws its own when it is chosen. **Download** saves it as a PNG file named after the map, and **Copy** puts it on the
 clipboard (in browsers that allow it). Pressing `I` again asks and replaces the picture; the window's close button
 closes it. Nothing is saved on the server.
 
@@ -1067,6 +1068,17 @@ A campaign has one or more maps, shown as **tabs** along the top of the board:
   **Grid opacity** is a slider (5-100%, 50% by default, per map) that makes the lines fainter or stronger. On top of
   that the grid fades out by itself when you zoom out: it is fully shown at about 32 pixels per square and gone below
   about 6, so a zoomed-out board is not covered in lines.
+- **Dyson hatching:** the **Dyson hatching** group under **Map** (GM only) holds **Hatch the rock outside the walls**:
+  per map, off by default, it hatches the rock along the outside of the thin walls on the board, for the GM and the
+  players, as on Dyson Logos's dungeon maps and as the hand-drawn picture's hatching (see
+  [Hand-drawn picture of the map](#hand-drawn-picture-of-the-map-gm)): a band about half a square wide, its outer edge
+  ragged, filled with clusters of short parallel strokes, in the wall's color. The floors tell the rooms from the rock:
+  a thin wall is hatched on its side without floor, where its other side has one. Each viewer's board draws it from
+  what they know of the map, so the players' hatching lies along the walls they have explored, on the side where they
+  know no floor; it shows over the fog, as walls do, and gives nothing away: a secret door they have not found is a
+  plain wall to them, and the room behind it is rock until they find it and look in. It fades out when zoomed far
+  out, as the grid does, and is drawn a part at a time on a large map. For now the server keeps the setting in its
+  memory only: after a restart of the server it is off again until the GM ticks it.
 - **Image scale:** under **Map** (GM only, once the map has a picture) a slider scales the picture from 10% to 400% of its natural size, with a
   reset icon at the end of its label, so the picture's own squares can be lined up with the overlay grid (70 pixels per
   square at 100%). The **Exact scale** field next to it takes the scale in 0.01% steps. The **Squares** field shows

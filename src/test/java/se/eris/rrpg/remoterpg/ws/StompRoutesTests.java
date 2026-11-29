@@ -227,6 +227,7 @@ class StompRoutesTests {
             new Command(MAP + "/rename", "{\"name\":\"Hall\"}", event("MAP_UPDATED")),
             new Command(MAP + "/reveal", "{\"revealed\":false}", event("MAP_UPDATED")),
             new Command(MAP + "/grid", "{\"visible\":false}", event("MAP_UPDATED")),
+            new Command(MAP + "/hatching", "{\"on\":true}", event("HATCHING_CHANGED")),
             new Command(MAP + "/grid-color", "{\"color\":\"#123456\"}", event("MAP_UPDATED")),
             new Command(MAP + "/background-color", "{\"color\":\"#654321\"}", event("MAP_UPDATED")),
             new Command(MAP + "/default-vision", "{\"visionRadius\":4}", event("MAP_UPDATED")),
@@ -294,7 +295,7 @@ class StompRoutesTests {
             "fog/reset", "note/add", "note/move", "note/update", "note/remove", "object/add", "object/update",
             "object/duplicate", "object/reorder", "object/remove", "floor/add", "floor/update", "floor/reorder",
             "floor/remove", "wall/add", "wall/add-many", "wall/toggle", "wall/reveal", "wall/erase-piece",
-            "wall/erase-parts", "wall/style", "wall/move", "wall/place", "wall/remove", "stroke/clear", "maps/add", "maps/reorder", "rename", "reveal", "grid",
+            "wall/erase-parts", "wall/style", "wall/move", "wall/place", "wall/remove", "stroke/clear", "maps/add", "maps/reorder", "rename", "reveal", "grid", "hatching",
             "grid-color", "background-color", "default-vision", "placement-areas", "turns", "turn/next", "turn/set",
             "states", "image-scale", "image-offset", "grid-opacity", "size", "fog-settings", "remove",
             "participant/{participantId}/remove", "participant/{participantId}/role",
@@ -371,7 +372,7 @@ class StompRoutesTests {
     void everyDestinationIsKnown_noneLost() {
         assertThat(destinations()).containsExactlyInAnyOrderElementsOf(COMMANDS.stream()
                 .map(Command::destination).toList());
-        assertThat(COMMANDS).hasSize(94);
+        assertThat(COMMANDS).hasSize(95);
         assertThat(GM_ONLY).allSatisfy(command -> assertThat(COMMANDS).map(StompRoutesTests::shortName)
                 .contains(command));
     }

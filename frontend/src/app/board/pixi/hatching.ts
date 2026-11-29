@@ -139,41 +139,61 @@ function cellSeed(i: number, j: number, seed: number): number {
   return (h ^ (h >>> 13)) >>> 0;
 }
 
+/** The side of a cell of the hatching, in map pixels: one cluster of strokes at most in each. */
+export const HATCH_CELL = CELL_SQUARES * GRID_SIZE;
+/** How far the band reaches from a wall at most, its ragged edge and all, in map pixels. */
+const FARTHEST = BAND_SQUARES * GRID_SIZE * (1 + BAND_RAGGEDNESS);
 /**
- * The hatching in the rock outside the walls near {@code area}, by color (the color of the wall a cluster lies along):
- * see the top of this file. Cells are fixed to the map, so a cluster is drawn alike in every picture of that part of it.
+ * How far around some cells the walls and floors lie that shape their hatching, in map pixels: the band's reach, a
+ * stroke's from its cell, and how far to the side of a wall floors are looked for.
  */
-export function hatching(
+export const HATCH_MARGIN = FARTHEST + 2 * HATCH_CELL + Math.max(...SIDE_PROBES);
+
+/** A range of cells of the hatching, both ends included: columns i0 to i1, rows j0 to j1. */
+export interface CellRange {
+  i0: number;
+  i1: number;
+  j0: number;
+  j1: number;
+}
+
+/** What the hatching of some walls and floors needs, worked out once: where the band is, and how a stroke is cut to it. */
+interface Prepared {
+  bandAt: (p: Point2) => Edge | null;
+  clipped: (ax: number, ay: number, bx: number, by: number) => number[] | null;
+  seed: number;
+}
+
+/** The band along the walls' rock side, by the floors; null when there is nothing to hatch. */
+function prepare(
   walls: readonly Wall[],
   floors: readonly Floor[],
-  area: MapRect,
   colorOf: (wall: Wall) => number,
-  seed = 1947,
-): Hatching[] {
+  seed: number,
+): Prepared | null {
   if (floors.length === 0) {
-    return [];
+    return null;
   }
   const isRoom = roomTest(floors);
   const edges = edgesOf(walls, isRoom, colorOf);
   if (edges.length === 0) {
-    return [];
+    return null;
   }
-  const cell = CELL_SQUARES * GRID_SIZE;
+  const cell = HATCH_CELL;
   const reach = BAND_SQUARES * GRID_SIZE;
-  const farthest = reach * (1 + BAND_RAGGEDNESS);
 
   // The edges by the buckets of the map they come near, so a point looks only at the edges around it.
-  const bucket = farthest + cell;
+  const bucket = FARTHEST + cell;
   const buckets = new Map<string, Edge[]>();
   for (const e of edges) {
     for (
-      let bx = Math.floor((Math.min(e.x1, e.x2) - farthest) / bucket);
-      bx <= Math.floor((Math.max(e.x1, e.x2) + farthest) / bucket);
+      let bx = Math.floor((Math.min(e.x1, e.x2) - FARTHEST) / bucket);
+      bx <= Math.floor((Math.max(e.x1, e.x2) + FARTHEST) / bucket);
       bx++
     ) {
       for (
-        let by = Math.floor((Math.min(e.y1, e.y2) - farthest) / bucket);
-        by <= Math.floor((Math.max(e.y1, e.y2) + farthest) / bucket);
+        let by = Math.floor((Math.min(e.y1, e.y2) - FARTHEST) / bucket);
+        by <= Math.floor((Math.max(e.y1, e.y2) + FARTHEST) / bucket);
         by++
       ) {
         const key = `${bx},${by}`;
@@ -229,18 +249,16 @@ export function hatching(
     return [mx - ux * back, my - uy * back, mx + ux * forth, my + uy * forth];
   };
 
+  return { bandAt, clipped, seed };
+}
+
+/** The clusters of the cells in {@code cells}, column by column, by color (the color of the wall each lies along). */
+function clustersIn(prepared: Prepared, cells: CellRange): Hatching[] {
+  const { bandAt, clipped, seed } = prepared;
+  const cell = HATCH_CELL;
   const byColor = new Map<number, number[][]>();
-  const margin = farthest + cell;
-  for (
-    let i = Math.floor((area.x - margin) / cell);
-    i <= Math.ceil((area.x + area.width + margin) / cell);
-    i++
-  ) {
-    for (
-      let j = Math.floor((area.y - margin) / cell);
-      j <= Math.ceil((area.y + area.height + margin) / cell);
-      j++
-    ) {
+  for (let i = cells.i0; i <= cells.i1; i++) {
+    for (let j = cells.j0; j <= cells.j1; j++) {
       const rand = random(cellSeed(i, j, seed));
       const centre = {
         x: (i + between(rand, 0.2, 0.8)) * cell,
@@ -275,4 +293,43 @@ export function hatching(
   return [...byColor]
     .filter(([, strokes]) => strokes.length > 0)
     .map(([color, strokes]) => ({ color, strokes }));
+}
+
+/**
+ * The hatching in the rock outside the walls near {@code area}, by color (the color of the wall a cluster lies along):
+ * see the top of this file. Cells are fixed to the map, so a cluster is drawn alike in every picture of that part of it.
+ */
+export function hatching(
+  walls: readonly Wall[],
+  floors: readonly Floor[],
+  area: MapRect,
+  colorOf: (wall: Wall) => number,
+  seed = 1947,
+): Hatching[] {
+  const prepared = prepare(walls, floors, colorOf, seed);
+  if (!prepared) {
+    return [];
+  }
+  const margin = FARTHEST + HATCH_CELL;
+  return clustersIn(prepared, {
+    i0: Math.floor((area.x - margin) / HATCH_CELL),
+    i1: Math.ceil((area.x + area.width + margin) / HATCH_CELL),
+    j0: Math.floor((area.y - margin) / HATCH_CELL),
+    j1: Math.ceil((area.y + area.height + margin) / HATCH_CELL),
+  });
+}
+
+/**
+ * The hatching of just the cells in {@code cells}, as {@link hatching} draws it there: the board draws its hatching a
+ * part at a time, each part from the walls and floors within {@link HATCH_MARGIN} of it, which are all that shape it.
+ */
+export function hatchingInCells(
+  walls: readonly Wall[],
+  floors: readonly Floor[],
+  cells: CellRange,
+  colorOf: (wall: Wall) => number,
+  seed = 1947,
+): Hatching[] {
+  const prepared = prepare(walls, floors, colorOf, seed);
+  return prepared ? clustersIn(prepared, cells) : [];
 }

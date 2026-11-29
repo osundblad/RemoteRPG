@@ -158,6 +158,11 @@ export class BoardActions {
     this.mapCommands.growMap(growth);
   }
 
+  /** Draws the map with Dyson hatching outside its walls (true), or without. */
+  setHatching(on: boolean): void {
+    this.mapCommands.setHatching(on);
+  }
+
   /** Shows (true) or hides the grid over the map. */
   setGridVisible(visible: boolean): void {
     this.mapCommands.setGridVisible(visible);

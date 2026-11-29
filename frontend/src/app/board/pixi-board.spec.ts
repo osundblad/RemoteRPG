@@ -1066,6 +1066,22 @@ describe('PixiBoard', () => {
     expect(tokensOf(board).views.get('orc')!.selection.visible).toBe(false);
   });
 
+  it("draws the map's hatching over the fog, as the walls are, but under the tokens", async () => {
+    const { board } = await makeBoard();
+    const layers = board as unknown as {
+      fog: { layer: Container };
+      hatching: { layer: Container };
+      tokens: { layer: Container };
+    };
+    const world = layers.hatching.layer.parent!;
+    expect(world.getChildIndex(layers.hatching.layer)).toBe(
+      world.getChildIndex(layers.fog.layer) + 1,
+    );
+    expect(world.getChildIndex(layers.tokens.layer)).toBe(
+      world.getChildIndex(layers.hatching.layer) + 1,
+    );
+  });
+
   describe('a picture of the board', () => {
     /** The board drawing nothing, but able to take a picture: what the scene held when it was taken. */
     async function picturing() {
@@ -1077,6 +1093,7 @@ describe('PixiBoard', () => {
         tokens: TokenLayer;
         walls: { layer: Graphics; highlight: Graphics };
         strokes: { highlight: Graphics };
+        hatching: { layer: Container };
       };
       /** What was shown, and what lay just over the grid, when the picture was taken. */
       const seen: { frame: unknown; resolution: unknown; scene: Record<string, unknown> }[] = [];
@@ -1107,6 +1124,7 @@ describe('PixiBoard', () => {
                 selectionShown: layers.tokens.views.get('orc')?.selection.visible ?? null,
                 wallGlowShown: layers.walls.highlight.visible,
                 lineGlowShown: layers.strokes.highlight.visible,
+                hatchingShown: layers.hatching.layer.visible,
                 tokenShown: layers.tokens.views.get('orc')?.container.visible ?? null,
               },
             });
@@ -1162,6 +1180,8 @@ describe('PixiBoard', () => {
         selectionShown: false,
         wallGlowShown: false,
         lineGlowShown: false,
+        // The board's own hatching: the picture draws its own, when asked to.
+        hatchingShown: false,
         tokenShown: true,
       });
       // All back as it was, the pencil grid and walls gone.
@@ -1172,6 +1192,7 @@ describe('PixiBoard', () => {
       expect(layers.tokens.views.get('orc')!.selection.visible).toBe(true);
       expect(layers.walls.highlight.visible).toBe(true);
       expect(layers.strokes.highlight.visible).toBe(true);
+      expect(layers.hatching.layer.visible).toBe(true);
     });
 
     it('draws as the options say: the grid kept to the rooms, no hatching, in pen', async () => {

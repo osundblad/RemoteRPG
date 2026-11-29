@@ -54,6 +54,7 @@ describe('MapCommands', () => {
     maps.setDefaultVision(6);
     maps.setMapLight(light);
     maps.setGridVisible(false);
+    maps.setHatching(true);
     maps.setGridColor('#ffffff');
     maps.setBackgroundColor('#2b2d36');
     maps.growMap({ left: 1, top: 0, right: 2, bottom: -1 });
@@ -67,6 +68,7 @@ describe('MapCommands', () => {
         body: light,
       },
       { destination: 'map/m1/grid', body: { visible: false } },
+      { destination: 'map/m1/hatching', body: { on: true } },
       { destination: 'map/m1/grid-color', body: { color: '#ffffff' } },
       { destination: 'map/m1/background-color', body: { color: '#2b2d36' } },
       { destination: 'map/m1/size', body: { left: 1, top: 0, right: 2, bottom: -1 } },

@@ -180,6 +180,18 @@ describe('BoardCanvas', () => {
     expect(pixi.clear).not.toHaveBeenCalled();
   });
 
+  it('tells the board whether the map is hatched, not until it says so', async () => {
+    const { fixture, pixi } = await render();
+    const last = () => (pixi.render.mock.calls.at(-1)![0] as RenderState).hatching;
+    expect(last()).toBe(false);
+
+    fixture.componentRef.setInput('map', { ...map, hatching: true } as unknown as MapState);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(last()).toBe(true);
+  });
+
   it('shows the GM a fogged map as unexplored before the first Update FoW, and players nothing new', async () => {
     const { fixture, pixi } = await render();
     const fogged = { ...map, fogEnabled: true, fog: null, worldWidth: 700, worldHeight: 350 };

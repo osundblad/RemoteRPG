@@ -404,6 +404,11 @@ export interface MapState extends MapInfo {
   combat?: Combat | null;
   /** The fight's log, oldest first, without the GM's lines for players; missing or empty without a fight. */
   combatLog?: CombatLogLine[];
+  /**
+   * The map is drawn with Dyson hatching in the rock outside its walls, which each browser draws from the walls and
+   * floors it has (missing: it is not).
+   */
+  hatching?: boolean;
 }
 
 export interface AddTokenCommand {

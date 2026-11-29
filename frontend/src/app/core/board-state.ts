@@ -127,6 +127,7 @@ const MAP_CONTENT_TYPES: Record<MapContentEvent['type'], true> = {
   FLOOR_REMOVED: true,
   FOG_UPDATED: true,
   GLOWS_UPDATED: true,
+  HATCHING_CHANGED: true,
   COMBAT_UPDATED: true,
   COMBAT_LOGGED: true,
   STATES_ENDED: true,
@@ -354,6 +355,8 @@ function applyMapContentEvent(map: MapState, event: MapContentEvent): MapState {
       return { ...map, floors: (map.floors ?? []).filter((f) => f.id !== event.floorId) };
     case 'GLOWS_UPDATED':
       return { ...map, glows: event.glows };
+    case 'HATCHING_CHANGED':
+      return { ...map, hatching: event.hatching };
     case 'COMBAT_UPDATED':
       // a fight over takes its log with it
       return event.combat

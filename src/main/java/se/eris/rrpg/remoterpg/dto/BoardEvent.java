@@ -23,6 +23,7 @@ import java.util.UUID;
  * the dice; a hidden one goes only to the GM and the roller.
  * {@code combat} is the fight on the map, null once it is over; the players get what they may know of it.
  * {@code combatLog} are lines added to its log, and {@code statesEnded} the states that ran out on the map's tokens.
+ * {@code hatching} is whether a map is drawn with Dyson hatching.
  * {@code sheet} is a character's changed sheet, which never goes on the players topic: it is sent to
  * the GM and, privately, to the player controlling the PC. Each factory sets only the fields of its event.
  * The GM topic gets every event; the players topic gets a filtered view (see PlayerFilter). {@code playersKnew} is
@@ -42,7 +43,7 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
                          RollDto roll, CombatDto combat, List<CombatLogLine> combatLog,
                          List<StateEndedDto> statesEnded,
                          String sessionName, SheetLayoutNode sheetLayout,
-                         SheetLayoutNode sheetPanelLayout, @JsonIgnore boolean playersKnew) {
+                         SheetLayoutNode sheetPanelLayout, Boolean hatching, @JsonIgnore boolean playersKnew) {
 
     /** An event of the type about the map (null: campaign wide), settled, with nothing else set yet. */
     private static BoardEventBuilder of(EventType type, UUID mapId) {
@@ -161,6 +162,11 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
 
     public static BoardEvent mapAdded(MapDto map) {
         return of(EventType.MAP_ADDED, map.id()).map(map).build();
+    }
+
+    /** The map is drawn with Dyson hatching ({@code on}) or without. */
+    public static BoardEvent hatchingChanged(UUID mapId, boolean on) {
+        return of(EventType.HATCHING_CHANGED, mapId).hatching(on).build();
     }
 
     public static BoardEvent mapUpdated(MapDto map) {

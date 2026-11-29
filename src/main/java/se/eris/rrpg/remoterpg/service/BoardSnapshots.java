@@ -44,12 +44,14 @@ public class BoardSnapshots {
     private final TokenCache tokenCache;
     private final BoardCaches caches;
     private final FightLog fightLog;
+    private final MapHatchingStore hatching;
 
     public BoardSnapshots(GameSessionRepository sessions, CampaignMembers members, GameMapRepository maps,
                           FogService fog, LightService lights,
                           CampaignStates campaignStates, HitLocations hitLocations, CampaignStats campaignStats,
                           CampaignSkills campaignSkills, CampaignGears campaignGears, DiceRolls diceRolls,
-                          SheetLayouts sheetLayouts, BoardCaches caches, FightLog fightLog) {
+                          SheetLayouts sheetLayouts, BoardCaches caches, FightLog fightLog, MapHatchingStore hatching) {
+        this.hatching = hatching;
         this.sessions = sessions;
         this.members = members;
         this.maps = maps;
@@ -170,6 +172,7 @@ public class BoardSnapshots {
                 map.getAmbientLight(),
                 map.getAmbientSight(),
                 map.isBakedLighting(),
+                hatching.isOn(mapId),
                 onMap.stream()
                         .filter(t -> seesAll || known.tokenVisible(t.type(), t.revealed(), t.x(), t.y()))
                         .map(t -> seesAll ? t : t.redacted(map.isStateTurnsGmOnly())).toList(),

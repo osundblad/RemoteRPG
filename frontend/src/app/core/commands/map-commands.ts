@@ -62,6 +62,11 @@ export class MapCommands {
     this.store.sendToMap('light', light);
   }
 
+  /** Draws the shown map with Dyson hatching in the rock outside its walls, or without, for everybody. */
+  setHatching(on: boolean): void {
+    this.store.sendToMap('hatching', { on });
+  }
+
   /** Shows or hides the grid over the shown map, for everybody. */
   setGridVisible(visible: boolean): void {
     this.store.sendToMap('grid', { visible });

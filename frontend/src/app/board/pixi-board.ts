@@ -23,6 +23,7 @@ import { FloorEditor } from './pixi/floor-editor';
 import { FloorLayer, textureKey } from './pixi/floor-layer';
 import { FloorTool } from './pixi/floor-tool';
 import { FogLayer } from './pixi/fog-layer';
+import { HatchingLayer } from './pixi/hatching-layer';
 import { LightLayer } from './pixi/light-layer';
 import { MapLayer } from './pixi/map-layer';
 import { ModifierKeys } from './pixi/modifier-keys';
@@ -64,7 +65,8 @@ GlProgram.defaultOptions.preferredFragmentPrecision = 'highp';
  * PixiJS renderer for the shared board. It is deliberately independent of Angular: it receives plain state via
  * {@link render} and reports user intent through {@link BoardCallbacks}.
  *
- * Layers, bottom to top: backdrop, map, floors, grid, strokes, objects, light, fog, tokens, walls, the objects' pictures over the
+ * Layers, bottom to top: backdrop, map, floors, grid, strokes, objects, light, fog, the map's Dyson hatching (over the
+ * fog as the walls are, see {@link HatchingLayer}), tokens, walls, the objects' pictures over the
  * tokens, notes, rotate handle, live preview, and the placement areas or a floor while the GM edits them. Walls sit above the fog
  * so they keep a sharp edge where the soft fog fades out. Objects sit below the fog, so it darkens them just like the
  * map they stand on; a picture over the tokens (a tree's crown, a roof) has the darkness and the fog drawn over it again, and turns
@@ -113,6 +115,7 @@ export class PixiBoard {
   private readonly strokes: StrokeLayer;
   private readonly objects: ObjectLayer;
   private readonly fog = new FogLayer();
+  private readonly hatching: HatchingLayer;
   private readonly light = new LightLayer();
   private readonly tokens: TokenLayer;
   private readonly walls: WallLayer;
@@ -183,6 +186,7 @@ export class PixiBoard {
       lost: () => this.pointer.lostGrip(),
     });
     this.walls = new WallLayer(this.viewer);
+    this.hatching = new HatchingLayer(board);
     this.eraser = new Eraser(board, this.strokes);
     this.notes = new NoteLayer(board, {
       pointerDown: (id, container, e) => this.pointer.onNotePointerDown(id, container, e),
@@ -445,7 +449,8 @@ export class PixiBoard {
    * too) but without what is only there to work it (see {@link markUi}): no selections, previews, handles, tools'
    * marks or pings, and no pointer, which the canvas never draws. When the grid shows, a hand-drawn one takes its place
    * (see {@link MapLayer.sketchGrid}), kept to the rooms if {@code options} say so; the walls are drawn by hand too,
-   * the rock outside them hatched if they say so; all in pencil or in pen, as they say. At the screen's resolution, so as sharp as the board
+   * the rock outside them hatched if they say so (the board's own hatching is left out); all in pencil or in pen, as they
+   * say. At the screen's resolution, so as sharp as the board
    * looks.
    */
   sketch(options: SketchOptions = DEFAULT_SKETCH_OPTIONS): HTMLCanvasElement {
@@ -477,6 +482,10 @@ export class PixiBoard {
       ? this.walls.sketch(mapArea, pixels, options.hatching ? floors : [], options.drawnWith)
       : null;
     walls.visible = false;
+    // The board's own hatching is left out: the picture draws its own, in pencil or pen, when it is asked for.
+    const hatching = this.hatching.layer;
+    const hatchingShown = hatching.visible;
+    hatching.visible = false;
     try {
       return this.app.renderer.extract.canvas({
         target: this.app.stage,
@@ -488,6 +497,7 @@ export class PixiBoard {
       showUi();
       grid.visible = gridShown;
       walls.visible = wallsShown;
+      hatching.visible = hatchingShown;
       sketch?.destroy({ texture: true, textureSource: true });
       wallSketch?.destroy({ children: true, texture: true, textureSource: true });
       this.requestRender();
@@ -512,6 +522,7 @@ export class PixiBoard {
     this.pings.dropAll();
     this.mapId = null;
     this.lastState = null;
+    this.hatching.sync(null);
     this.world.visible = false;
     this.pings.layer.visible = false;
     this.requestRender();
@@ -553,6 +564,7 @@ export class PixiBoard {
     if (this.walls.sync(state)) {
       this.eraser.draw();
     }
+    this.hatching.sync(state);
     this.tokens.sync(state, this.fog.mask, this.turning.id);
     this.updateOverhead();
     // The rotate handle follows the selected token or object to where the state put it.
@@ -591,6 +603,7 @@ export class PixiBoard {
     this.light.destroy();
     this.map.destroy();
     this.floors.destroy();
+    this.hatching.destroy();
     this.host.removeEventListener('contextmenu', this.preventContextMenu);
     this.app.destroy(true, { children: true });
   }
@@ -641,6 +654,7 @@ export class PixiBoard {
       this.objects.layer,
       this.light.layer,
       this.fog.layer,
+      this.hatching.layer,
       this.tokens.layer,
       this.tokens.names,
       this.walls.highlight,
@@ -693,6 +707,7 @@ export class PixiBoard {
     this.floorEditor.draw();
     this.objects.fitToZoom();
     this.map.drawGrid();
+    this.hatching.fitToZoom();
     this.turning.updateHandle();
     this.requestRender();
   }

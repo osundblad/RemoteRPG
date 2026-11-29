@@ -788,6 +788,22 @@ describe('applyEvent', () => {
       expect(state.maps[1].tokens).toEqual([token]);
     });
 
+    it('takes whether a map is hatched, and keeps it when the map changes', () => {
+      let state = applyEvent(
+        withDungeon(),
+        event({ type: 'HATCHING_CHANGED', mapId: 'm2', hatching: true }),
+      );
+      expect(state.maps[1].hatching).toBe(true);
+      expect(state.maps[0].hatching).toBeUndefined();
+      state = applyEvent(
+        state,
+        event({ type: 'MAP_UPDATED', mapId: 'm2', map: { ...dungeonInfo, name: 'Crypt' } }),
+      );
+      expect(state.maps[1]).toMatchObject({ name: 'Crypt', hatching: true });
+      state = applyEvent(state, event({ type: 'HATCHING_CHANGED', mapId: 'm2', hatching: false }));
+      expect(state.maps[1].hatching).toBe(false);
+    });
+
     it('keeps the maps in tab order when a map moves or arrives', () => {
       let state = applyEvent(withDungeon(), event({ type: 'TOKEN_ADDED', mapId: 'm2', token }));
       state = applyEvent(

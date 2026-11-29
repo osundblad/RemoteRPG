@@ -93,12 +93,13 @@ describe('MapPanel', () => {
     };
   }
 
-  it('puts the picture first, as it is what a new map needs first, then the size and the grid', () => {
+  it('puts the picture first, as it is what a new map needs first, then the size, the grid and the hatching', () => {
     const { el } = setup(map());
     expect([...el.querySelectorAll('legend')].map((l) => l.textContent?.trim())).toEqual([
       'Background',
       'Size',
       'Grid',
+      'Dyson hatching',
     ]);
   });
 
@@ -303,6 +304,27 @@ describe('MapPanel', () => {
     fixture.componentRef.setInput('map', { ...map(), showGrid: false });
     fixture.detectChanges();
     expect(box.checked).toBe(false);
+  });
+
+  it('has a Dyson hatching checkbox, off until the map has it, that follows the map and reports changes', () => {
+    const { fixture, el } = setup(map());
+    const box = el.querySelector('input[name=hatching]') as HTMLInputElement;
+    expect(box.closest('fieldset')?.querySelector('legend')?.textContent).toBe('Dyson hatching');
+    expect(box.checked).toBe(false);
+    const emitted: boolean[] = [];
+    providedBoardActions().setHatching.mockImplementation((v) => emitted.push(v));
+
+    box.checked = true;
+    box.dispatchEvent(new Event('change'));
+    expect(emitted).toEqual([true]);
+
+    fixture.componentRef.setInput('map', { ...map(), hatching: true });
+    fixture.detectChanges();
+    expect(box.checked).toBe(true);
+    // Not greyed with the grid: the hatching has nothing to do with it.
+    fixture.componentRef.setInput('map', { ...map(), hatching: true, showGrid: false });
+    fixture.detectChanges();
+    expect(box.disabled).toBe(false);
   });
 
   it('has a Background color picker that follows the map and reports the chosen color', () => {

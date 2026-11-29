@@ -2,7 +2,15 @@ import { describe, expect, it } from 'vitest';
 import type { Floor, Wall, WallKind, WallThickness } from '../../core/models';
 import { inPolygon, pointsOf } from '../floor-geometry';
 import { GRID_SIZE } from './board-context';
-import { BAND_SQUARES, CLUSTER_STROKES, hatching, isThinWall } from './hatching';
+import {
+  BAND_SQUARES,
+  CLUSTER_STROKES,
+  HATCH_CELL,
+  HATCH_MARGIN,
+  hatching,
+  hatchingInCells,
+  isThinWall,
+} from './hatching';
 
 const AREA = { x: -700, y: -700, width: 2100, height: 2100 };
 
@@ -168,4 +176,66 @@ describe('hatching', () => {
     expect(left.length).toBeGreaterThan(0);
     expect(left.every((s) => allKeys.has(key(s)))).toBe(true);
   });
+
+  it('gives the same strokes a part at a time, each part from only the walls and floors within reach of it', () => {
+    // Two rooms far apart, one with a red wall, and the cells over both.
+    const far = (w: Wall) => ({ ...w, id: `${w.id}-far`, x1: w.x1 + 1400, x2: w.x2 + 1400 });
+    const walls = [...room(), ...room({ color: '#aa0000' }).map(far)];
+    const floors = [floor(ROOM), floor(ROOM.map((v, k) => (k % 2 === 0 ? v + 1400 : v)))];
+    const all = { i0: -20, i1: 109, j0: -20, j1: 31 };
+    const keyed = (hatches: { color: number; strokes: number[][] }[]) =>
+      hatches
+        .flatMap(({ color, strokes }) =>
+          strokes.map((st) => `${color}:${st.map((v) => v.toFixed(3))}`),
+        )
+        .sort();
+    const whole = keyed(hatchingInCells(walls, floors, all, colorOf));
+
+    const parts: { color: number; strokes: number[][] }[] = [];
+    for (let i0 = all.i0; i0 <= all.i1; i0 += 16) {
+      for (let j0 = all.j0; j0 <= all.j1; j0 += 16) {
+        const cells = { i0, i1: Math.min(all.i1, i0 + 15), j0, j1: Math.min(all.j1, j0 + 15) };
+        const [left, top] = [
+          cells.i0 * HATCH_CELL - HATCH_MARGIN,
+          cells.j0 * HATCH_CELL - HATCH_MARGIN,
+        ];
+        const [right, bottom] = [
+          (cells.i1 + 1) * HATCH_CELL + HATCH_MARGIN,
+          (cells.j1 + 1) * HATCH_CELL + HATCH_MARGIN,
+        ];
+        const within = (xs: number[], ys: number[]) =>
+          Math.max(...xs) >= left &&
+          Math.min(...xs) <= right &&
+          Math.max(...ys) >= top &&
+          Math.min(...ys) <= bottom;
+        const near = walls.filter((w) => within([w.x1, w.x2], [w.y1, w.y2]));
+        const nearFloors = floors.filter((f) =>
+          within(
+            f.points.filter((_, k) => k % 2 === 0),
+            f.points.filter((_, k) => k % 2 === 1),
+          ),
+        );
+        parts.push(...hatchingInCells(near, nearFloors, cells, colorOf));
+      }
+    }
+
+    expect(whole.length).toBeGreaterThan(200);
+    expect(whole.some((k) => k.startsWith(`${0xaa0000}:`))).toBe(true);
+    expect(keyed(parts)).toEqual(whole);
+    // And a picture's hatching is the cells around its area.
+    expect(keyed(hatching(walls, floors, AREA, colorOf))).toEqual(
+      keyed(hatchingInCells(walls, floors, cellsAround(AREA), colorOf)),
+    );
+  });
 });
+
+/** The cells {@link hatching} looks at for a picture of {@code area}: those within the band's reach of it. */
+function cellsAround(area: { x: number; y: number; width: number; height: number }) {
+  const margin = BAND_SQUARES * GRID_SIZE * 1.3 + HATCH_CELL;
+  return {
+    i0: Math.floor((area.x - margin) / HATCH_CELL),
+    i1: Math.ceil((area.x + area.width + margin) / HATCH_CELL),
+    j0: Math.floor((area.y - margin) / HATCH_CELL),
+    j1: Math.ceil((area.y + area.height + margin) / HATCH_CELL),
+  };
+}

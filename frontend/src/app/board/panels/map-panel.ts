@@ -307,6 +307,21 @@ export const MIN_OPACITY_PERCENT = 5;
         />
       </label>
     </fieldset>
+    <fieldset>
+      <legend>Dyson hatching</legend>
+      <label
+        class="field check"
+        title="As on Dyson Logos's dungeon maps: a band of short strokes in the rock along the outside of the thin walls that bound a floor. Everybody sees it; the players only along the walls they know."
+      >
+        <input
+          type="checkbox"
+          name="hatching"
+          [checked]="map()?.hatching ?? false"
+          (change)="actions.setHatching(checkedOf($event))"
+        />
+        Hatch the rock outside the walls
+      </label>
+    </fieldset>
   `,
   styles: `
     :host {
@@ -411,9 +426,9 @@ export const MIN_OPACITY_PERCENT = 5;
 export class MapPanel {
   protected readonly settings = inject(SettingsService);
   /** The map being shown. */
-  readonly map = input<(MapInfo & Partial<Pick<MapState, 'walls' | 'objects' | 'floors'>>) | null>(
-    null,
-  );
+  readonly map = input<
+    (MapInfo & Partial<Pick<MapState, 'walls' | 'objects' | 'floors' | 'hatching'>>) | null
+  >(null);
   /**
    * Changes the map's picture, grid and size (whole squares added on each side; negative numbers, from Fit to content,
    * remove squares), searches the background images, and reads the picture's natural size and the area covered by
