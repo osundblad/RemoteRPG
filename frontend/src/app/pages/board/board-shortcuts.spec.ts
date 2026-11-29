@@ -51,6 +51,7 @@ describe('BoardShortcuts', () => {
       removeToken: vi.fn(),
       removeObjects: vi.fn(),
       deleteWalls: vi.fn(),
+      rotateWalls: vi.fn(),
     };
     const wallSelection = {
       selectedWalls: signal<readonly Wall[]>([]),
@@ -296,6 +297,38 @@ describe('BoardShortcuts', () => {
         expect(wallSelection.selectWall).toHaveBeenCalledWith(null, false);
       },
     );
+
+    it('are turned 15° with the turn keys, a quarter turn with Shift, ahead of a token selected', () => {
+      const { shortcuts, commands, wallSelection, selection } = setup();
+      wallSelection.selectedWalls.set(selected);
+      selection.selectedToken.set({ id: 'pip', rotation: 0 } as Token);
+      expect(press(shortcuts, { key: 'e' })).toBe(true);
+      expect(press(shortcuts, { key: 'q' })).toBe(true);
+      expect(press(shortcuts, { key: 'E', shiftKey: true })).toBe(true);
+      expect(press(shortcuts, { key: 'Q', shiftKey: true })).toBe(true);
+      expect(commands.rotateWalls.mock.calls).toEqual([
+        [selected, 15],
+        [selected, -15],
+        [selected, 90],
+        [selected, -90],
+      ]);
+      expect(commands.rotateTokenTo).not.toHaveBeenCalled();
+    });
+
+    it('are not turned while the board is busy', () => {
+      const gm = setup();
+      gm.wallSelection.selectedWalls.set(selected);
+      gm.canvas.isBusy.mockReturnValue(true);
+      expect(press(gm.shortcuts, { key: 'e' })).toBe(false);
+      expect(gm.commands.rotateWalls).not.toHaveBeenCalled();
+    });
+
+    it('are not turned by a player', () => {
+      const { shortcuts, commands, wallSelection } = setup({ seesAsGm: false });
+      wallSelection.selectedWalls.set(selected);
+      press(shortcuts, { key: 'e' });
+      expect(commands.rotateWalls).not.toHaveBeenCalled();
+    });
 
     it('are not removed by a player', () => {
       const { shortcuts, commands, wallSelection } = setup({ seesAsGm: false });

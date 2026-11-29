@@ -33,6 +33,28 @@ describe('WallCommands', () => {
     expect(sent[2].body).toEqual({ wallIds: ['w128', 'w129'], dx: 0, dy: 35 });
   });
 
+  it('puts walls where each place says, in batches the server takes', async () => {
+    const { sent } = await boardSession();
+    const walls = TestBed.inject(WallCommands);
+    const places = Array.from({ length: 129 }, (_, i) => ({
+      id: `w${i}`,
+      x1: 0,
+      y1: i,
+      x2: 70,
+      y2: i,
+    }));
+
+    walls.placeWalls(places);
+
+    expect(sent.map((m) => [m.destination, (m.body as { walls: unknown[] }).walls.length])).toEqual(
+      [
+        ['map/m1/wall/place', 128],
+        ['map/m1/wall/place', 1],
+      ],
+    );
+    expect(sent[1].body).toEqual({ walls: [places[128]] });
+  });
+
   it('changes how walls already drawn look, only as asked', async () => {
     const { sent } = await boardSession();
     const walls = TestBed.inject(WallCommands);

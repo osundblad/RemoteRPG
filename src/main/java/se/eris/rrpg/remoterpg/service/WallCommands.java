@@ -14,6 +14,7 @@ import se.eris.rrpg.remoterpg.dto.WallIdCommand;
 import se.eris.rrpg.remoterpg.dto.EraseWallPartsCommand;
 import se.eris.rrpg.remoterpg.dto.EraseWallPieceCommand;
 import se.eris.rrpg.remoterpg.dto.MoveWallsCommand;
+import se.eris.rrpg.remoterpg.dto.PlaceWallsCommand;
 import se.eris.rrpg.remoterpg.dto.StyleWallsCommand;
 import se.eris.rrpg.remoterpg.fog.Segment;
 import se.eris.rrpg.remoterpg.repository.WallRepository;
@@ -24,6 +25,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 import static se.eris.rrpg.remoterpg.service.BoardValidation.*;
@@ -217,6 +219,35 @@ public class WallCommands {
             wall.setY1(round(wall.getY1() + dy));
             wall.setX2(round(wall.getX2() + dx));
             wall.setY2(round(wall.getY2() + dy));
+            events.add(BoardEvent.wallUpdated(mapId, WallDto.from(walls.save(wall))));
+        }
+        fog.autoRecalculate(mapId);
+        return events;
+    }
+
+    /**
+     * Puts walls already drawn where the command says, each its own ends (turned together, or put back as they were),
+     * all of them or none (a wall off the board, or too short, is refused); the fog follows. One event per wall.
+     */
+    public List<BoardEvent> placeWalls(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
+                                       PlaceWallsCommand cmd) {
+        access.gmMap(actor, sessionId, mapId);
+        List<PlaceWallsCommand.Place> places = cmd.walls() == null ? List.of() : cmd.walls();
+        if (places.stream().anyMatch(Objects::isNull)) {
+            throw Errors.badRequest("Wall is required");
+        }
+        List<Wall> placed = listedWalls(mapId, places.stream().map(PlaceWallsCommand.Place::id).toList());
+        for (PlaceWallsCommand.Place place : places) {
+            requireWallSegment(place.x1(), place.y1(), place.x2(), place.y2());
+        }
+        List<BoardEvent> events = new ArrayList<>();
+        for (int i = 0; i < placed.size(); i++) {
+            Wall wall = placed.get(i);
+            PlaceWallsCommand.Place place = places.get(i);
+            wall.setX1(round(place.x1()));
+            wall.setY1(round(place.y1()));
+            wall.setX2(round(place.x2()));
+            wall.setY2(round(place.y2()));
             events.add(BoardEvent.wallUpdated(mapId, WallDto.from(walls.save(wall))));
         }
         fog.autoRecalculate(mapId);

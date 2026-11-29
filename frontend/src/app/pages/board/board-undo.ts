@@ -6,7 +6,7 @@ import { FloorCommands } from '../../core/commands/floor-commands';
 import { ObjectCommands } from '../../core/commands/object-commands';
 import { TableCommands } from '../../core/commands/table-commands';
 import { TokenCommands } from '../../core/commands/token-commands';
-import { WallCommands, WallStyleChange } from '../../core/commands/wall-commands';
+import { WallCommands, WallPlace, WallStyleChange } from '../../core/commands/wall-commands';
 import { Floor } from '../../core/models';
 
 /** How long the notice offering to undo a deletion stays, in milliseconds. */
@@ -147,6 +147,13 @@ export class BoardUndo {
         groups.forEach(({ ids, change }) => this.wallCommands.styleWalls(ids, change));
         return groups.size > 0;
       }
+      case 'wall-place': {
+        const left = step.walls.filter((place) => map?.walls.some((w) => w.id === place.id));
+        if (left.length) {
+          this.wallCommands.placeWalls(left);
+        }
+        return left.length > 0;
+      }
       case 'wall-move': {
         const left = step.ids.filter((id) => map?.walls.some((w) => w.id === id));
         if (left.length) {
@@ -229,6 +236,14 @@ export class BoardUndo {
     const mapId = this.store.activeMap()?.id;
     if (mapId && before.length) {
       this.history.push({ kind: 'wall-style', mapId, walls: before });
+    }
+  }
+
+  /** Walls on the shown map were put elsewhere (turned), from {@code before}: Ctrl+Z puts them back there exactly. */
+  wallsPlaced(before: readonly WallPlace[]): void {
+    const mapId = this.store.activeMap()?.id;
+    if (mapId && before.length) {
+      this.history.push({ kind: 'wall-place', mapId, walls: [...before] });
     }
   }
 

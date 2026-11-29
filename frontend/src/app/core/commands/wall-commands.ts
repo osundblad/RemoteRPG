@@ -13,6 +13,15 @@ function batches(ids: readonly string[]): string[][] {
   return out;
 }
 
+/** Where a wall goes: its two ends, in board pixels. */
+export interface WallPlace {
+  id: string;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+}
+
 /** A change to how walls look: each part left out stays as it is. */
 export interface WallStyleChange {
   thickness?: WallThickness;
@@ -75,6 +84,13 @@ export class WallCommands {
   styleWalls(wallIds: readonly string[], change: WallStyleChange): void {
     for (const ids of batches(wallIds)) {
       this.store.sendToMap('wall/style', { wallIds: ids, ...change });
+    }
+  }
+
+  /** Puts walls already drawn where each place says: turned, or put back as they were. */
+  placeWalls(places: readonly WallPlace[]): void {
+    for (let i = 0; i < places.length; i += WALLS_PER_COMMAND) {
+      this.store.sendToMap('wall/place', { walls: places.slice(i, i + WALLS_PER_COMMAND) });
     }
   }
 

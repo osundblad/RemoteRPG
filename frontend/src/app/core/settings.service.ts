@@ -43,8 +43,16 @@ export const SHORTCUT_ACTIONS: readonly ShortcutAction[] = [
   { id: 'walls', label: 'Walls', audience: 'gm' },
   { id: 'floors', label: 'Floors', audience: 'gm' },
   { id: 'endWall', label: 'End line, wall or floor / hold to erase', audience: 'all' },
-  { id: 'rotateLeft', label: 'Turn object left 15°', audience: 'all' },
-  { id: 'rotateRight', label: 'Turn object right 15°', audience: 'all' },
+  {
+    id: 'rotateLeft',
+    label: 'Turn object left 15° (selected walls too; Shift: a quarter turn)',
+    audience: 'all',
+  },
+  {
+    id: 'rotateRight',
+    label: 'Turn object right 15° (selected walls too; Shift: a quarter turn)',
+    audience: 'all',
+  },
   { id: 'rotateHold', label: 'Hold to rotate objects', audience: 'all' },
   { id: 'lockObject', label: 'Lock or unlock object', audience: 'gm' },
   { id: 'acted', label: 'Mark selected PC/NPC as acted', audience: 'all' },
