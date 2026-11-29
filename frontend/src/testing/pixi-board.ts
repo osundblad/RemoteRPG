@@ -206,6 +206,7 @@ export function renderState(fields: Partial<RenderState> = {}): RenderState {
     worldHeight: 1050,
     showGrid: true,
     hatching: false,
+    hatchingColor: null,
     gridColor: '#000000',
     gridOpacity: 0.3,
     backgroundColor: '#ffffff',

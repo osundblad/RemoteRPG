@@ -11,6 +11,7 @@ import se.eris.rrpg.remoterpg.dto.BackgroundColorCommand;
 import se.eris.rrpg.remoterpg.dto.DefaultVisionCommand;
 import se.eris.rrpg.remoterpg.dto.GridColorCommand;
 import se.eris.rrpg.remoterpg.dto.GridCommand;
+import se.eris.rrpg.remoterpg.dto.HatchingColorCommand;
 import se.eris.rrpg.remoterpg.dto.HatchingCommand;
 import se.eris.rrpg.remoterpg.dto.GridOpacityCommand;
 import se.eris.rrpg.remoterpg.dto.ImageOffsetCommand;
@@ -62,11 +63,9 @@ public class MapService {
     private final LightChanges lights;
     private final LightService light;
     private final PlayState state;
-    private final MapHatchingStore hatching;
 
     public MapService(GameMapRepository maps, BoardAccess access, FogService fog, CharacterSheets sheets,
-                      LightChanges lights, LightService light, PlayState state, MapHatchingStore hatching) {
-        this.hatching = hatching;
+                      LightChanges lights, LightService light, PlayState state) {
         this.lights = lights;
         this.light = light;
         this.state = state;
@@ -150,13 +149,21 @@ public class MapService {
 
     /**
      * GM only: draws the map with Dyson hatching in the rock outside its walls, or without, for everybody who sees it.
-     * Kept in the server's memory only for now (see {@link InMemoryMapHatchingStore}).
+     * Each viewer's board draws it from what they know of the map.
      */
     public BoardEvent setHatching(ParticipantPrincipal actor, UUID sessionId, UUID mapId, HatchingCommand cmd) {
-        access.gmMap(actor, sessionId, mapId);
-        boolean on = cmd != null && cmd.on();
-        hatching.set(mapId, on);
-        return BoardEvent.hatchingChanged(mapId, on);
+        GameMap map = access.gmMap(actor, sessionId, mapId);
+        map.setHatching(cmd != null && cmd.on());
+        return BoardEvent.mapUpdated(MapDto.from(map));
+    }
+
+    /** GM only: the color the map's hatching is drawn in, #rrggbb; none for the colors of the walls it lies along. */
+    public BoardEvent setHatchingColor(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
+                                       HatchingColorCommand cmd) {
+        GameMap map = access.gmMap(actor, sessionId, mapId);
+        String color = cmd == null ? null : cmd.color();
+        map.setHatchingColor(color == null ? null : BoardValidation.solidColor(color, "Hatching color"));
+        return BoardEvent.mapUpdated(MapDto.from(map));
     }
 
     /** Scales the picture relative to the grid, so it can be lined up with it. The board itself does not change. */
@@ -437,10 +444,7 @@ public class MapService {
         maps.delete(map); // with its tokens, walls, objects, drawings, notes and fog
         sheets.deleteOrphans(sessionId);
         // What the server keeps of it in memory goes once it is gone for good: when the deletion fails, it is kept.
-        state.afterCommit(() -> {
-            light.forget(List.of(mapId));
-            hatching.forget(List.of(mapId));
-        });
+        state.afterCommit(() -> light.forget(List.of(mapId)));
         return BoardEvent.mapRemoved(mapId, revealed);
     }
 

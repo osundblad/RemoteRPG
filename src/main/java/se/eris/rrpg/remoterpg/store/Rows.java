@@ -33,7 +33,8 @@ public final class Rows {
                              Integer npcAreaX, Integer npcAreaY, Integer npcAreaWidth, Integer npcAreaHeight,
                              Integer objectAreaX, Integer objectAreaY, Integer objectAreaWidth,
                              Integer objectAreaHeight, boolean dark, String ambientLight, int ambientSight,
-                             boolean bakedLighting, Instant createdAt, String combat) {
+                             boolean bakedLighting, boolean hatching, String hatchingColor, Instant createdAt,
+                             String combat) {
     }
 
     public record CampaignStateRow(UUID id, UUID sessionId, String name, String icon, boolean hasDuration,

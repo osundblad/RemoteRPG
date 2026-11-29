@@ -87,6 +87,14 @@ describe('sketchedWalls', () => {
     expect(hatched([])).toEqual([]);
     expect(hatched([stone]).length).toBeGreaterThan(10);
     expect(hatched([stone]).every((l) => !l.firm && l.cap === undefined)).toBe(true);
+
+    // In the map's hatching color, when it has one: the walls stay in theirs.
+    const colored = sketchedWalls(room, 12, true, AREA, undefined, [stone], '#3a2f25');
+    const lines = (color: number) =>
+      (colored.find((c) => c.color === color)?.lines ?? []).filter((l) => l.width === HATCH_WIDTH);
+    expect(lines(0x3a2f25).length).toBe(hatched([stone]).length);
+    expect(lines(0x333333)).toEqual([]);
+    expect(colored.find((c) => c.color === 0x333333)?.lines.length).toBeGreaterThan(0);
   });
 
   it('draws walls, doors and windows with a firm hand, each wall ending as its own ends, the hatching in quick strokes', () => {

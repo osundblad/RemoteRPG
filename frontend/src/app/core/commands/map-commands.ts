@@ -67,6 +67,11 @@ export class MapCommands {
     this.store.sendToMap('hatching', { on });
   }
 
+  /** The color the shown map's hatching is drawn in, as #rrggbb; null for the colors of the walls. */
+  setHatchingColor(color: string | null): void {
+    this.store.sendToMap('hatching-color', { color });
+  }
+
   /** Shows or hides the grid over the shown map, for everybody. */
   setGridVisible(visible: boolean): void {
     this.store.sendToMap('grid', { visible });

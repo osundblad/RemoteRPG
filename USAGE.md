@@ -944,7 +944,8 @@ diamond), and a window as a thin rectangle touching the walls, with its pane lin
 windows, as the board's filled doors hide it. With the hatching chosen, where the map has floors, the rock outside the
 thin walls is hatched, as on
 Dyson Logos's dungeon maps: a band about half a square wide along the outside of the walls, its outer edge ragged,
-filled with small clusters of short parallel pencil strokes, each cluster at its own angle, in the wall's color. The
+filled with small clusters of short parallel pencil strokes, each cluster at its own angle, in the wall's color (or
+the map's **Hatching color**, see **Dyson hatching** under [Maps](#maps)). The
 floors tell the rooms from the rock: a thin wall is hatched on the side that has no floor, and only where its other
 side has one, so a thin wall between two rooms, or one with no floor on either side, is not hatched, and nor are medium
 and thick walls (walls with a room on either side). Drawn with the **Pen** instead, the grid, the walls and the hatching
@@ -1074,13 +1075,15 @@ A campaign has one or more maps, shown as **tabs** along the top of the board:
   per map, off by default, it hatches the rock along the outside of the thin walls on the board, for the GM and the
   players, as on Dyson Logos's dungeon maps and as the hand-drawn picture's hatching (see
   [Hand-drawn picture of the map](#hand-drawn-picture-of-the-map-gm)): a band about half a square wide, its outer edge
-  ragged, filled with clusters of short parallel strokes, in the wall's color. The floors tell the rooms from the rock:
+  ragged, filled with clusters of short parallel strokes. **Hatching color** picks the color it is drawn in, on the
+  board and in the picture (the five colors offered are the **Wall palette**); until one is picked, each cluster is in
+  the color of the wall it lies along, and **Walls' colors** goes back to that. Both are greyed out while the hatching
+  is off, and are kept with the map, also in map files and campaign archives. The floors tell the rooms from the rock:
   a thin wall is hatched on its side without floor, where its other side has one. Each viewer's board draws it from
   what they know of the map, so the players' hatching lies along the walls they have explored, on the side where they
   know no floor; it shows over the fog, as walls do, and gives nothing away: a secret door they have not found is a
   plain wall to them, and the room behind it is rock until they find it and look in. It fades out when zoomed far
-  out, as the grid does, and is drawn a part at a time on a large map. For now the server keeps the setting in its
-  memory only: after a restart of the server it is off again until the GM ticks it.
+  out, as the grid does, and is drawn a part at a time on a large map.
 - **Image scale:** under **Map** (GM only, once the map has a picture) a slider scales the picture from 10% to 400% of its natural size, with a
   reset icon at the end of its label, so the picture's own squares can be lined up with the overlay grid (70 pixels per
   square at 100%). The **Exact scale** field next to it takes the scale in 0.01% steps. The **Squares** field shows

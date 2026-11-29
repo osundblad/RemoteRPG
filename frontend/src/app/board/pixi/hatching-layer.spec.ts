@@ -192,6 +192,26 @@ describe('HatchingLayer', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it("draws in the map's hatching color when it has one, every part again when it changes", () => {
+    const { hatching, hatch, drawn } = layer();
+    hatching.sync(map({ hatchingColor: '#3a2f25' }));
+    vi.runAllTimers();
+    const parts = hatch.mock.calls.length;
+    // Every cluster is told the chosen color, whatever wall it lies along (the hall's is red).
+    expect(
+      hatch.mock.calls.every(([walls, , , colorOf]) => walls.every((w) => colorOf(w) === 0x3a2f25)),
+    ).toBe(true);
+    expect(new Set(drawn.map((h) => h.color))).toEqual(new Set([0x3a2f25]));
+
+    hatch.mockClear();
+    hatching.sync(map({ hatchingColor: null }));
+    vi.runAllTimers();
+    expect(hatch).toHaveBeenCalledTimes(parts);
+    expect(
+      hatch.mock.calls.some(([walls, , , colorOf]) => walls.some((w) => colorOf(w) === 0xaa0000)),
+    ).toBe(true);
+  });
+
   it('lets go of the parts no thin wall is near any more', () => {
     const { hatching } = layer();
     hatching.sync(map());

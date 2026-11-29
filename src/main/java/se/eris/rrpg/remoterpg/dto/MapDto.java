@@ -15,7 +15,7 @@ public record MapDto(UUID id, String name, UUID mapImageId, boolean fogEnabled, 
                      double gridOpacity, String backgroundColor, int defaultVisionRadius, int sortOrder,
                      boolean turnsEnabled, int turn, boolean statesEnabled, boolean stateTurnsGmOnly,
                      AreaDto pcArea, AreaDto npcArea, AreaDto objectArea, boolean dark, String ambientLight,
-                     int ambientSight, boolean bakedLighting) {
+                     int ambientSight, boolean bakedLighting, boolean hatching, String hatchingColor) {
 
     public static MapDto from(GameMap m) {
         return new MapDto(m.getId(), m.getName(), m.getMapImageId(), m.isFogEnabled(), m.isAutoRecalculateFog(),
@@ -25,6 +25,7 @@ public record MapDto(UUID id, String name, UUID mapImageId, boolean fogEnabled, 
                 m.getGridOpacity(), m.getBackgroundColor(), m.getDefaultVisionRadius(), m.getSortOrder(),
                 m.isTurnsEnabled(), m.getTurn(), m.isStatesEnabled(), m.isStateTurnsGmOnly(),
                 AreaDto.from(m.getPcArea()), AreaDto.from(m.getNpcArea()), AreaDto.from(m.getObjectArea()),
-                m.isDark(), m.getAmbientLight(), m.getAmbientSight(), m.isBakedLighting());
+                m.isDark(), m.getAmbientLight(), m.getAmbientSight(), m.isBakedLighting(), m.isHatching(),
+                m.getHatchingColor());
     }
 }

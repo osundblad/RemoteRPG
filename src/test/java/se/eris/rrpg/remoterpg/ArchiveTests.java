@@ -17,6 +17,8 @@ import se.eris.rrpg.remoterpg.dto.AddNoteCommand;
 import se.eris.rrpg.remoterpg.dto.AddObjectCommand;
 import se.eris.rrpg.remoterpg.dto.AddTokenCommand;
 import se.eris.rrpg.remoterpg.dto.BackgroundColorCommand;
+import se.eris.rrpg.remoterpg.dto.HatchingCommand;
+import se.eris.rrpg.remoterpg.dto.HatchingColorCommand;
 import se.eris.rrpg.remoterpg.dto.BoardSnapshot;
 import se.eris.rrpg.remoterpg.dto.AddWallCommand;
 import se.eris.rrpg.remoterpg.dto.AreaDto;
@@ -190,6 +192,8 @@ class ArchiveTests {
         UUID background = TestImages.storeBackground(images, gm, sessionId);
         maps.setImage(gm, sessionId, mapId, background, 1400, 1050);
         maps.setBackgroundColor(gm, sessionId, mapId, new BackgroundColorCommand("#123abc"));
+        maps.setHatching(gm, sessionId, mapId, new HatchingCommand(true));
+        maps.setHatchingColor(gm, sessionId, mapId, new HatchingColorCommand("#3a2f25"));
         maps.setDefaultVision(gm, sessionId, mapId, new DefaultVisionCommand(12));
         maps.setPlacementAreas(gm, sessionId, mapId, new PlacementAreasCommand(new AreaDto(70, 140, 560, 140), null,
                 new AreaDto(700, 840, 490, 210)));
@@ -1035,7 +1039,7 @@ class ArchiveTests {
                 map.imageScale(), map.imageOffsetX(), map.imageOffsetY(), map.gridOpacity(), map.backgroundColor(),
                 map.defaultVisionRadius(), 0, map.turnsEnabled(), map.turn(), map.statesEnabled(), map.stateTurnsGmOnly(),
                 map.pcArea(), map.npcArea(), map.objectArea(), map.dark(), map.ambientLight(), map.ambientSight(), map.bakedLighting(),
-                map.hatching(), List.of(), List.of(),
+                map.hatching(), map.hatchingColor(), List.of(), List.of(),
                 List.of(), List.of(), List.of(), map.fog(), List.of(), List.of(), null, List.of());
         return new MapContent(settings,
                 map.tokens().stream().map(t -> new TokenDto(none, t.type(), t.label(), t.description(), t.x(), t.y(),

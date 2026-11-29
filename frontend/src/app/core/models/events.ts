@@ -165,11 +165,6 @@ export interface GlowsUpdated extends MapEventOf<'GLOWS_UPDATED'> {
   glows: Glow[];
 }
 
-/** The GM turned the map's Dyson hatching on or off. */
-export interface HatchingChanged extends MapEventOf<'HATCHING_CHANGED'> {
-  hatching: boolean;
-}
-
 /** A map was added, changed or imported (whose content a new snapshot brings); {@code mapId} is its id. */
 export interface MapInfoEvent extends MapEventOf<'MAP_ADDED' | 'MAP_UPDATED' | 'MAP_IMPORTED'> {
   map: MapInfo;
@@ -298,7 +293,6 @@ export type MapContentEvent =
   | FloorRemoved
   | FogUpdated
   | GlowsUpdated
-  | HatchingChanged
   | CombatUpdated
   | CombatLogged
   | StatesEnded;

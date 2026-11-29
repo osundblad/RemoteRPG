@@ -201,7 +201,9 @@ class MapArchive {
                                 f.getTileSquares(), f.getRotation(), f.getOffsetX(), f.getOffsetY(), f.getSoftEdge(),
                                 f.getOpacity(), f.getCreatedAt()))
                         .toList(),
-                map.getCombat());
+                map.getCombat(),
+                map.isHatching(),
+                map.getHatchingColor());
     }
 
     /** Writes the pictures' files to the archive, one at a time, so a large campaign is never in memory all at once. */
@@ -335,6 +337,9 @@ class MapArchive {
         map.setAmbientLight(entry.ambientLight() == null ? GameMap.DEFAULT_AMBIENT_LIGHT
                 : MapService.ambientLight(entry.ambientLight()));
         map.setBakedLighting(Boolean.TRUE.equals(entry.bakedLighting()));
+        map.setHatching(Boolean.TRUE.equals(entry.hatching()));
+        map.setHatchingColor(entry.hatchingColor() == null ? null
+                : BoardValidation.solidColor(entry.hatchingColor(), "Hatching color"));
         map.setAmbientSight(entry.ambientSight() == null ? GameMap.DEFAULT_AMBIENT_SIGHT
                 : MapService.ambientSight(entry.ambientSight()));
         map.setFogEnabled(entry.fogEnabled());

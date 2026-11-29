@@ -788,20 +788,19 @@ describe('applyEvent', () => {
       expect(state.maps[1].tokens).toEqual([token]);
     });
 
-    it('takes whether a map is hatched, and keeps it when the map changes', () => {
+    it('takes whether a map is hatched, and in what color, with the map, and keeps it with its content', () => {
       let state = applyEvent(
         withDungeon(),
-        event({ type: 'HATCHING_CHANGED', mapId: 'm2', hatching: true }),
+        event({
+          type: 'MAP_UPDATED',
+          mapId: 'm2',
+          map: { ...dungeonInfo, hatching: true, hatchingColor: '#3a2f25' },
+        }),
       );
-      expect(state.maps[1].hatching).toBe(true);
+      expect(state.maps[1]).toMatchObject({ hatching: true, hatchingColor: '#3a2f25' });
       expect(state.maps[0].hatching).toBeUndefined();
-      state = applyEvent(
-        state,
-        event({ type: 'MAP_UPDATED', mapId: 'm2', map: { ...dungeonInfo, name: 'Crypt' } }),
-      );
-      expect(state.maps[1]).toMatchObject({ name: 'Crypt', hatching: true });
-      state = applyEvent(state, event({ type: 'HATCHING_CHANGED', mapId: 'm2', hatching: false }));
-      expect(state.maps[1].hatching).toBe(false);
+      state = applyEvent(state, event({ type: 'TOKEN_ADDED', mapId: 'm2', token }));
+      expect(state.maps[1]).toMatchObject({ hatching: true, hatchingColor: '#3a2f25' });
     });
 
     it('keeps the maps in tab order when a map moves or arrives', () => {

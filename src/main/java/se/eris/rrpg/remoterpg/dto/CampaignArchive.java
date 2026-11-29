@@ -191,7 +191,8 @@ public record CampaignArchive(
      * {@code bakedLighting} and {@code ambientSight} are missing from archives made before light; those maps are not dark.
      * {@code floors} is missing from archives made before floors, which have none. {@code combat} is the fight on the
      * map, its entries naming the tokens by their {@link TokenEntry#id()}; null when there is none, and missing from
-     * archives made before fights.
+     * archives made before fights. {@code hatching} and {@code hatchingColor} (null: the walls' colors) are missing from
+     * archives made before Dyson hatching; those maps have none.
      */
     public record MapEntry(
             UUID id,
@@ -232,7 +233,9 @@ public record CampaignArchive(
             Boolean bakedLighting,
             Integer ambientSight,
             List<FloorEntry> floors,
-            Combat combat) {
+            Combat combat,
+            Boolean hatching,
+            String hatchingColor) {
 
         /** The map with these tokens, hidden, and without what the PCs have seen and done on it, or a fight. */
         public MapEntry fresh(List<TokenEntry> tokens) {
@@ -240,7 +243,7 @@ public record CampaignArchive(
                     imageOffsetX, imageOffsetY, gridOpacity, gridColor, fogEnabled, autoRecalculateFog, false, sortOrder,
                     createdAt, tokens, walls, strokes, notes, null, objects, backgroundColor, defaultVisionRadius,
                     turnsEnabled, null, statesEnabled, stateTurnsGmOnly, pcArea, npcArea, objectArea, dark,
-                    ambientLight, bakedLighting, ambientSight, floors, null);
+                    ambientLight, bakedLighting, ambientSight, floors, null, hatching, hatchingColor);
         }
     }
 

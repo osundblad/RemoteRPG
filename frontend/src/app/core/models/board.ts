@@ -284,6 +284,13 @@ export interface MapInfo {
   ambientSight?: number;
   /** The picture has its light painted in, so none is drawn over it. */
   bakedLighting?: boolean;
+  /**
+   * The rock outside the walls is drawn with Dyson hatching, which each browser draws from the walls and floors it
+   * has (missing: it is not).
+   */
+  hatching?: boolean;
+  /** The color the hatching is drawn in, as #rrggbb; null or missing for the colors of the walls it lies along. */
+  hatchingColor?: string | null;
   /** The place of the map's tab, lowest leftmost. */
   sortOrder: number;
 }
@@ -404,11 +411,6 @@ export interface MapState extends MapInfo {
   combat?: Combat | null;
   /** The fight's log, oldest first, without the GM's lines for players; missing or empty without a fight. */
   combatLog?: CombatLogLine[];
-  /**
-   * The map is drawn with Dyson hatching in the rock outside its walls, which each browser draws from the walls and
-   * floors it has (missing: it is not).
-   */
-  hatching?: boolean;
 }
 
 export interface AddTokenCommand {

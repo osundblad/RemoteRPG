@@ -56,6 +56,7 @@ import se.eris.rrpg.remoterpg.dto.FogSettings;
 import se.eris.rrpg.remoterpg.dto.GmView;
 import se.eris.rrpg.remoterpg.dto.GridColorCommand;
 import se.eris.rrpg.remoterpg.dto.GridCommand;
+import se.eris.rrpg.remoterpg.dto.HatchingColorCommand;
 import se.eris.rrpg.remoterpg.dto.HatchingCommand;
 import se.eris.rrpg.remoterpg.dto.GridOpacityCommand;
 import se.eris.rrpg.remoterpg.dto.ImageOffsetCommand;
@@ -555,6 +556,12 @@ public class BoardMessageController {
     public void setHatching(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
                             @Payload HatchingCommand cmd, ParticipantPrincipal actor) {
         publisher.publish(sessionId, maps.setHatching(actor, sessionId, mapId, cmd));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/hatching-color")
+    public void setHatchingColor(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                                 @Payload HatchingColorCommand cmd, ParticipantPrincipal actor) {
+        publisher.publish(sessionId, maps.setHatchingColor(actor, sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/grid-color")

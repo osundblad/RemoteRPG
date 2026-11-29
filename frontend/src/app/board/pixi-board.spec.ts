@@ -1170,6 +1170,7 @@ describe('PixiBoard', () => {
         expect.any(Number),
         [expect.objectContaining({ id: 'room' })],
         'pencil',
+        null,
       );
       expect(seen[0].scene).toEqual({
         gridShown: false,
@@ -1222,7 +1223,13 @@ describe('PixiBoard', () => {
         [expect.objectContaining({ id: 'room' })],
         'pen',
       );
-      expect(sketchWalls).toHaveBeenCalledWith(expect.anything(), expect.any(Number), [], 'pen');
+      expect(sketchWalls).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.any(Number),
+        [],
+        'pen',
+        null,
+      );
 
       // Without the grid kept to the rooms, it is drawn everywhere; in pencil when so chosen.
       board.sketch({ gridInRooms: false, hatching: true, drawnWith: 'pencil' });
@@ -1238,6 +1245,25 @@ describe('PixiBoard', () => {
         expect.any(Number),
         [expect.objectContaining({ id: 'room' })],
         'pencil',
+        null,
+      );
+
+      // The map's hatching color, when it has one, for the picture's hatching too.
+      board.render(
+        renderState({
+          showGrid: true,
+          hatchingColor: '#3a2f25',
+          walls: [wall({ id: 'w1', x2: 1400, y1: 140, y2: 140 })],
+          floors: [floor({ id: 'room' })],
+        }),
+      );
+      board.sketch({ gridInRooms: false, hatching: true, drawnWith: 'pen' });
+      expect(sketchWalls).toHaveBeenLastCalledWith(
+        expect.anything(),
+        expect.any(Number),
+        [expect.objectContaining({ id: 'room' })],
+        'pen',
+        '#3a2f25',
       );
     });
 

@@ -163,6 +163,11 @@ export class BoardActions {
     this.mapCommands.setHatching(on);
   }
 
+  /** The color the map's hatching is drawn in, as #rrggbb; null for the colors of the walls. */
+  setHatchingColor(color: string | null): void {
+    this.mapCommands.setHatchingColor(color);
+  }
+
   /** Shows (true) or hides the grid over the map. */
   setGridVisible(visible: boolean): void {
     this.mapCommands.setGridVisible(visible);

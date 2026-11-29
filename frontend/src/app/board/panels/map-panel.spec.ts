@@ -327,6 +327,38 @@ describe('MapPanel', () => {
     expect(box.disabled).toBe(false);
   });
 
+  it("has a Hatching color picker, the walls' colors until one is picked, and a way back to them", () => {
+    const { fixture, el } = setup({ ...map(), hatching: true });
+    const swatch = el.querySelector('button[name=hatchingColor]') as HTMLButtonElement;
+    const note = () => el.querySelector('.hatching-note')?.textContent?.trim();
+    const back = () =>
+      [...el.querySelectorAll<HTMLButtonElement>('button')].find(
+        (b) => b.textContent?.trim() === "Walls' colors",
+      );
+    // None picked: black to start from, and the note says the walls' colors are used.
+    expect(swatch.dataset['color']).toBe('#000000');
+    expect(note()).toContain('colors of the walls');
+    expect(back()).toBeUndefined();
+
+    const picked: (string | null)[] = [];
+    providedBoardActions().setHatchingColor.mockImplementation((c) => picked.push(c));
+    pickColor(fixture, swatch, '#3a2f25');
+    expect(picked).toEqual(['#3a2f25']);
+
+    fixture.componentRef.setInput('map', { ...map(), hatching: true, hatchingColor: '#3a2f25' });
+    fixture.detectChanges();
+    expect(swatch.dataset['color']).toBe('#3a2f25');
+    expect(note()).toBeUndefined();
+    back()!.click();
+    expect(picked).toEqual(['#3a2f25', null]);
+
+    // Greyed out while the hatching is off.
+    fixture.componentRef.setInput('map', { ...map(), hatching: false, hatchingColor: '#3a2f25' });
+    fixture.detectChanges();
+    expect(swatch.disabled).toBe(true);
+    expect(back()!.disabled).toBe(true);
+  });
+
   it('has a Background color picker that follows the map and reports the chosen color', () => {
     const { fixture, el } = setup({ ...map(), backgroundColor: '#3a5f0b' });
     const picker = el.querySelector('button[name=backgroundColor]') as HTMLButtonElement;

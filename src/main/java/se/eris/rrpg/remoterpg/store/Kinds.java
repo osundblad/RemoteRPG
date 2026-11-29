@@ -127,6 +127,7 @@ public final class Kinds {
                         part(object, PlacementArea::x), part(object, PlacementArea::y),
                         part(object, PlacementArea::width), part(object, PlacementArea::height),
                         m.isDark(), m.getAmbientLight(), m.getAmbientSight(), m.isBakedLighting(),
+                        m.isHatching(), m.getHatchingColor(),
                         micros(m.getCreatedAt()), JsonColumn.COMBAT.write(m.getCombat())));
             },
             stored -> {
@@ -166,6 +167,8 @@ public final class Kinds {
                 m.setAmbientLight(row.ambientLight());
                 m.setAmbientSight(row.ambientSight());
                 m.setBakedLighting(row.bakedLighting());
+                m.setHatching(row.hatching());
+                m.setHatchingColor(row.hatchingColor());
                 m.setCreatedAt(row.createdAt());
                 m.setCombat(JsonColumn.COMBAT.read(row.combat()));
                 return m;

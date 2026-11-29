@@ -86,6 +86,12 @@ public class GameMap {
     /** The picture has its lights and shadows painted in, so none are drawn over it; light still decides what is seen. */
     private boolean bakedLighting;
 
+    /** GM option: the rock outside the walls is drawn with Dyson hatching, as on Dyson Logos's maps. */
+    private boolean hatching;
+
+    /** The color the hatching is drawn in (#rrggbb); null for the colors of the walls it lies along. */
+    private String hatchingColor;
+
     /** GM option: count turns and mark the PCs and NPCs that have acted in the current one. */
     private boolean turnsEnabled;
 

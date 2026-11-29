@@ -11,7 +11,7 @@ import {
   hatchingInCells,
   isThinWall,
 } from './hatching';
-import { wallColor } from './wall-shapes';
+import { colorNumber, wallColor } from './wall-shapes';
 
 /** How many cells of the hatching wide and high a part of the board drawn on its own is: about nine squares. */
 export const CHUNK_CELLS = 32;
@@ -39,11 +39,14 @@ interface Chunk {
   walls: readonly Wall[];
   floors: readonly Floor[];
   isGm: boolean;
+  /** The map's hatching color, #rrggbb; null for the walls' colors. */
+  color: string | null;
 }
 
 /**
  * The map's Dyson hatching on the board, when the GM has turned it on: the rock outside the thin walls that bound a
- * room hatched, as {@link hatchingInCells} draws it for the hand-drawn picture, in crisp lines of the walls' colors.
+ * room hatched, as {@link hatchingInCells} draws it for the hand-drawn picture, in crisp lines of the map's hatching
+ * color, or of the walls' colors when it has none.
  * Each browser draws it from the walls and floors it has: the players only get those they have explored (secret doors
  * as plain walls), so their hatching shows nothing they do not know, and it lies over the fog, as the walls do.
  *
@@ -60,6 +63,7 @@ export class HatchingLayer {
   private lastWalls: readonly Wall[] | null = null;
   private lastFloors: readonly Floor[] | null = null;
   private lastIsGm = false;
+  private lastColor: string | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
@@ -85,13 +89,15 @@ export class HatchingLayer {
     if (
       state.walls === this.lastWalls &&
       floors === this.lastFloors &&
-      state.isGm === this.lastIsGm
+      state.isGm === this.lastIsGm &&
+      state.hatchingColor === this.lastColor
     ) {
       return;
     }
     this.lastWalls = state.walls;
     this.lastFloors = floors;
     this.lastIsGm = state.isGm;
+    this.lastColor = state.hatchingColor;
     const thin = state.walls.filter(isThinWall);
     const wanted = floors.length > 0 ? this.chunksNear(thin) : new Map<string, [number, number]>();
     for (const [key, chunk] of this.chunks) {
@@ -110,17 +116,27 @@ export class HatchingLayer {
       if (!chunk) {
         const graphics = new Graphics();
         this.layer.addChild(graphics);
-        chunk = { ci, cj, graphics, walls: near, floors: nearFloors, isGm: state.isGm };
+        chunk = {
+          ci,
+          cj,
+          graphics,
+          walls: near,
+          floors: nearFloors,
+          isGm: state.isGm,
+          color: state.hatchingColor,
+        };
         this.chunks.set(key, chunk);
         this.waiting.add(key);
       } else if (
         chunk.isGm !== state.isGm ||
+        chunk.color !== state.hatchingColor ||
         !sameAll(chunk.walls, near, sameWall) ||
         !sameAll(chunk.floors, nearFloors, sameFloor)
       ) {
         chunk.walls = near;
         chunk.floors = nearFloors;
         chunk.isGm = state.isGm;
+        chunk.color = state.hatchingColor;
         this.waiting.add(key);
       }
     }
@@ -153,6 +169,7 @@ export class HatchingLayer {
     this.mapId = null;
     this.lastWalls = null;
     this.lastFloors = null;
+    this.lastColor = null;
   }
 
   /** The parts of the board within reach of a thin wall, by key, each as its column and row. */
@@ -209,9 +226,10 @@ export class HatchingLayer {
     this.schedule();
   }
 
-  /** Draws a part of the board anew, its strokes in the colors of the walls they lie along. */
+  /** Draws a part of the board anew, its strokes in the map's hatching color, or the colors of the walls they lie along. */
   private draw(chunk: Chunk): void {
     const isGm = chunk.isGm;
+    const chosen = chunk.color === null ? null : colorNumber(chunk.color);
     const cells: CellRange = {
       i0: chunk.ci * CHUNK_CELLS,
       i1: (chunk.ci + 1) * CHUNK_CELLS - 1,
@@ -224,7 +242,7 @@ export class HatchingLayer {
       chunk.walls,
       chunk.floors,
       cells,
-      (w) => wallColor(w, isGm).color,
+      (w) => chosen ?? wallColor(w, isGm).color,
     )) {
       for (const [x1, y1, x2, y2] of strokes) {
         g.moveTo(x1, y1).lineTo(x2, y2);

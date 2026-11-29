@@ -5,6 +5,7 @@ import { HATCH_WIDTH, hatching } from './hatching';
 import { LineCap, LineEnds, MapRect, PencilLine, polylines } from './pencil';
 import { edgeSeed, SKETCH } from './sketched-grid';
 import {
+  colorNumber,
   contrastTone,
   DEFAULT_WALL_WIDTHS,
   doorColor,
@@ -157,6 +158,7 @@ export function sketchedWalls(
   area: MapRect,
   widths: WallWidths = DEFAULT_WALL_WIDTHS,
   floors: readonly Floor[] = [],
+  hatchingColor: string | null = null,
 ): PencilColor[] {
   const byColor = new Map<number, PencilLine[]>();
   /** Adds the lines near the area, as wide as {@code width} and drawn as {@code style} says. */
@@ -188,7 +190,13 @@ export function sketchedWalls(
   const atOpening = openingEnds(walls);
 
   // The rock outside the thin walls that bound a room, hatched in the color of the wall it lies along: quick strokes.
-  for (const { color, strokes } of hatching(walls, floors, area, (w) => wallColor(w, isGm).color)) {
+  const chosen = hatchingColor === null ? null : colorNumber(hatchingColor);
+  for (const { color, strokes } of hatching(
+    walls,
+    floors,
+    area,
+    (w) => chosen ?? wallColor(w, isGm).color,
+  )) {
     put(color, HATCH_WIDTH, {}, strokes);
   }
 

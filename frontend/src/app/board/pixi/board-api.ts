@@ -189,6 +189,8 @@ export interface RenderState {
   showGrid: boolean;
   /** Whether the rock outside the walls is drawn with Dyson hatching (see {@code HatchingLayer}). */
   hatching: boolean;
+  /** The color the hatching is drawn in, #rrggbb; null for the colors of the walls it lies along. */
+  hatchingColor: string | null;
   /** Color of the grid lines, #rrggbb. */
   gridColor: string;
   /** How strongly the grid shows, 0.05 to 1. It also fades out by itself when zoomed far out. */

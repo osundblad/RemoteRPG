@@ -307,7 +307,7 @@ export const MIN_OPACITY_PERCENT = 5;
         />
       </label>
     </fieldset>
-    <fieldset>
+    <fieldset class="hatching" [class.off]="!hatchingOn()">
       <legend>Dyson hatching</legend>
       <label
         class="field check"
@@ -316,11 +316,34 @@ export const MIN_OPACITY_PERCENT = 5;
         <input
           type="checkbox"
           name="hatching"
-          [checked]="map()?.hatching ?? false"
+          [checked]="hatchingOn()"
           (change)="actions.setHatching(checkedOf($event))"
         />
         Hatch the rock outside the walls
       </label>
+      <label class="field"
+        >Hatching color
+        <app-color-picker
+          name="hatchingColor"
+          [color]="map()?.hatchingColor ?? defaultHatchingColor"
+          [swatches]="settings.wallPaletteColors()"
+          [disabled]="!hatchingOn()"
+          (colorChange)="actions.setHatchingColor($event)"
+        />
+      </label>
+      @if (map()?.hatchingColor) {
+        <button
+          type="button"
+          class="small"
+          [disabled]="!hatchingOn()"
+          title="Hatch in the colors of the walls it lies along again"
+          (click)="actions.setHatchingColor(null)"
+        >
+          Walls' colors
+        </button>
+      } @else {
+        <p class="hatching-note">In the colors of the walls it lies along, until you pick one.</p>
+      }
     </fieldset>
   `,
   styles: `
@@ -412,8 +435,14 @@ export const MIN_OPACITY_PERCENT = 5;
     fieldset {
       margin-top: 0.2rem;
     }
-    fieldset.grid.off label:not(.check) {
+    fieldset.grid.off label:not(.check),
+    fieldset.hatching.off label:not(.check) {
       opacity: 0.45;
+    }
+    .hatching-note {
+      margin: 0;
+      font-size: var(--text-sm);
+      color: var(--muted);
     }
     .size input {
       width: 100%;
@@ -426,9 +455,9 @@ export const MIN_OPACITY_PERCENT = 5;
 export class MapPanel {
   protected readonly settings = inject(SettingsService);
   /** The map being shown. */
-  readonly map = input<
-    (MapInfo & Partial<Pick<MapState, 'walls' | 'objects' | 'floors' | 'hatching'>>) | null
-  >(null);
+  readonly map = input<(MapInfo & Partial<Pick<MapState, 'walls' | 'objects' | 'floors'>>) | null>(
+    null,
+  );
   /**
    * Changes the map's picture, grid and size (whole squares added on each side; negative numbers, from Fit to content,
    * remove squares), searches the background images, and reads the picture's natural size and the area covered by
@@ -465,6 +494,9 @@ export class MapPanel {
   });
 
   protected readonly gridOn = computed(() => this.map()?.showGrid ?? true);
+  protected readonly hatchingOn = computed(() => this.map()?.hatching ?? false);
+  /** The color the hatching picker starts from while the hatching is in the walls' colors: black, as Dyson's ink. */
+  protected readonly defaultHatchingColor = '#000000';
   protected readonly minOpacity = MIN_OPACITY_PERCENT;
   /** Set while the opacity slider is held, so values echoed back by the server do not move it under the pointer. */
   protected draggingOpacity = false;

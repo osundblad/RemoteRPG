@@ -18,6 +18,8 @@ import se.eris.rrpg.remoterpg.dto.AddMapCommand;
 import se.eris.rrpg.remoterpg.dto.AddNoteCommand;
 import se.eris.rrpg.remoterpg.dto.AddObjectCommand;
 import se.eris.rrpg.remoterpg.dto.BackgroundColorCommand;
+import se.eris.rrpg.remoterpg.dto.HatchingCommand;
+import se.eris.rrpg.remoterpg.dto.HatchingColorCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.CampaignStateDto;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
@@ -147,6 +149,8 @@ class MapFileTests {
         background = TestImages.storeBackground(images, gm, sessionId);
         maps.setImage(gm, sessionId, mapId, background, 1400, 1050);
         maps.setBackgroundColor(gm, sessionId, mapId, new BackgroundColorCommand("#123abc"));
+        maps.setHatching(gm, sessionId, mapId, new HatchingCommand(true));
+        maps.setHatchingColor(gm, sessionId, mapId, new HatchingColorCommand("#3a2f25"));
         images.store(gm, sessionId, TestImages.png("Unused.png"), ImageType.TOKEN);
         goblinPicture = images.store(gm, sessionId, TestImages.png("Goblin.png"), ImageType.TOKEN);
         UUID hero = tokens.addToken(gm, sessionId, mapId, Dtos.addToken(TokenType.PC, "Hero", "Brave", 105, 105,

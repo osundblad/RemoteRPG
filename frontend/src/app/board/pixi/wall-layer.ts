@@ -215,6 +215,7 @@ export class WallLayer {
     pixels: number,
     floors: readonly Floor[] = [],
     drawnWith: DrawnWith = 'pencil',
+    hatchingColor: string | null = null,
   ): Container | null {
     const drawn = this.wallsDrawn;
     if (!drawn || drawn.walls.length === 0) {
@@ -229,6 +230,7 @@ export class WallLayer {
       area,
       widths,
       floors,
+      hatchingColor,
     )) {
       sketch.addChild(pencilSprite(lines, area, pixels, color, [], null, drawnWith));
     }

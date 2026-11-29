@@ -479,7 +479,13 @@ export class PixiBoard {
       : null;
     grid.visible = false;
     const wallSketch = wallsShown
-      ? this.walls.sketch(mapArea, pixels, options.hatching ? floors : [], options.drawnWith)
+      ? this.walls.sketch(
+          mapArea,
+          pixels,
+          options.hatching ? floors : [],
+          options.drawnWith,
+          this.lastState?.hatchingColor ?? null,
+        )
       : null;
     walls.visible = false;
     // The board's own hatching is left out: the picture draws its own, in pencil or pen, when it is asked for.

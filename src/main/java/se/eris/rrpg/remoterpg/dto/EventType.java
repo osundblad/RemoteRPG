@@ -35,8 +35,6 @@ public enum EventType {
     MAP_IMPORTED,
     MAP_UPDATED,
     MAP_REMOVED,
-    /** The GM turned a map's Dyson hatching on or off ({@code hatching}). */
-    HATCHING_CHANGED,
     SETTINGS_CHANGED,
     SESSION_RENAMED,
     STATES_CHANGED,
