@@ -119,7 +119,7 @@ button {
   padding: var(--space-sm) var(--space-md);
 }
 /* Where text is typed or picked, the edge must be seen (buttons are known by their text). */
-input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file']),
+input:not([type='checkbox'], [type='radio'], [type='range'], [type='file']),
 select,
 textarea {
   border-color: var(--field-border);

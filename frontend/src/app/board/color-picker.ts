@@ -34,7 +34,8 @@ interface EyeDropperApi {
 const GAP = 4;
 
 /**
- * A color swatch that opens our own picker below it: the palette swatches, a saturation and brightness area with a hue
+ * The one color picker of the app, wherever a color is chosen: a swatch showing the color alone (its value is in the
+ * picker's hex field), which opens our own picker below it: the palette swatches, a saturation and brightness area with a hue
  * slider, an opacity slider when {@link alpha} is set, and a hex field. Unlike the browser's picker its open state is ours, so Escape, a click elsewhere and a
  * second click on the swatch all close it, and the next click always opens it again.
  *
@@ -58,13 +59,8 @@ const GAP = 4;
       [disabled]="disabled()"
       [style.--swatch]="color()"
       [style.--swatch-solid]="solidColor(color())"
-      [class.with-value]="showValue()"
       (click)="toggle()"
-    >
-      @if (showValue()) {
-        <span class="value">{{ color() }}</span>
-      }
-    </button>
+    ></button>
     @if (open()) {
       <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events -- the click only keeps a label around the picker from toggling it -->
       <div
@@ -210,19 +206,6 @@ const GAP = 4;
         repeating-conic-gradient(#9a9a9a 0 25%, #d6d6d6 0 50%) 0 0 / 8px 8px content-box,
         var(--field);
     }
-    /* The value written on the swatch, for colors that are hard to see on the panel (a dark board background). */
-    .trigger.with-value {
-      display: flex;
-      align-items: center;
-    }
-    .value {
-      padding: 0 var(--space-xs);
-      font-family: var(--font-mono);
-      font-size: var(--text-sm);
-      color: var(--text);
-      background: var(--field);
-      border-radius: var(--radius-sm);
-    }
     /* A popover, so it lies in the top layer above everything: no z-index needed (it would have no effect). */
     .panel {
       position: fixed;
@@ -344,8 +327,6 @@ export class ColorPicker {
   /** The swatch button's name attribute. */
   readonly name = input<string | null>(null);
   readonly disabled = input(false, { transform: booleanAttribute });
-  /** Writes the color's value on the swatch. */
-  readonly showValue = input(false, { transform: booleanAttribute });
   /** The colors offered for one click; the user's draw palette when not given. */
   readonly swatches = input<readonly string[] | null>(null);
   /**

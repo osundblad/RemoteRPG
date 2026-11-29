@@ -3,6 +3,7 @@ import { provideRouter, withHashLocation } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ObjectRenderer } from '../objects/object-renderer';
 import { unzip } from '../../testing/zip';
+import { pickColor } from '../../testing/dom-helpers';
 import { ObjectGeneratorPage, SET_WIDTH } from './object-generator-page';
 import { migrated, Saved } from './object-generator-saved';
 
@@ -424,16 +425,19 @@ describe('ObjectGeneratorPage', () => {
       });
     });
 
-    it('picks the colors of the leaves and bark when the colors are your own', () => {
-      const { click, control, change, renderer } = render();
+    it('picks the colors of the leaves and bark with the color picker when the colors are your own', () => {
+      const { fixture, el, click, control, change, renderer } = render();
       click('EZ-Tree');
       expect(control('leafColor')).toBeNull();
       change('scheme', 'custom');
-      const leaves = control<HTMLInputElement>('leafColor')!;
-      expect(leaves.type).toBe('color');
-      expect(leaves.value).toBe('#4a7a32');
-      change('leafColor', '#aa3322');
-      expect(control<HTMLInputElement>('barkColor')!.type).toBe('color');
+      const leaves = control<HTMLButtonElement>('leafColor')!;
+      expect(leaves.matches('app-color-picker button.trigger')).toBe(true);
+      expect(leaves.dataset['color']).toBe('#4a7a32');
+      pickColor(fixture, leaves, '#aa3322');
+      expect(control<HTMLButtonElement>('leafColor')!.dataset['color']).toBe('#aa3322');
+      expect(control('barkColor')!.matches('app-color-picker button.trigger')).toBe(true);
+      // No color is picked with the browser's own picker.
+      expect(el.querySelector('input[type=color]')).toBeNull();
       const previewed = renderer.preview.mock.calls.at(-1) as unknown as [
         unknown,
         { settings: Record<string, unknown> },

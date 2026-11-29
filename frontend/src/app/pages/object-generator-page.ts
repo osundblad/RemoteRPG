@@ -1,3 +1,4 @@
+import { ColorPicker } from '../board/color-picker';
 import { Component, computed, effect, inject, linkedSignal, signal } from '@angular/core';
 import { TabPanel, Tabs } from '../ui/tabs';
 import { downloadBlob, safeFileName } from '../core/download';
@@ -83,6 +84,7 @@ function load(): Partial<Saved> {
 @Component({
   selector: 'app-object-generator-page',
   imports: [
+    ColorPicker,
     TabPanel,
     Tabs,
     PageHeader,
@@ -230,11 +232,10 @@ function load(): Partial<Saved> {
                   @case ('color') {
                     <label [title]="field.title ?? ''">
                       {{ field.label }}
-                      <input
-                        type="color"
+                      <app-color-picker
                         [name]="field.key"
-                        [value]="settings()[field.key]"
-                        (change)="set(field, valueOf($event))"
+                        [color]="colorOf(field)"
+                        (colorChange)="set(field, $event)"
                       />
                     </label>
                   }
@@ -613,13 +614,6 @@ function load(): Partial<Saved> {
         align-items: center;
         gap: var(--space-xs);
       }
-      /* A color picker as wide as the other fields, tall enough to show its color. */
-      input[type='color'] {
-        width: 100%;
-        height: 2.1rem;
-        padding: 2px;
-        cursor: pointer;
-      }
       /* A setting with its lock beside it. */
       .lockable {
         display: flex;
@@ -897,6 +891,12 @@ export class ObjectGeneratorPage {
   protected choose(id: GeneratorId): void {
     this.generatorId.set(id);
     this.save();
+  }
+
+  /** A color setting's value, for its picker: black when it holds no color. */
+  protected colorOf(field: Field): string {
+    const value = this.settings()[field.key];
+    return typeof value === 'string' ? value : '#000000';
   }
 
   protected set(field: Field, value: SettingValue): void {

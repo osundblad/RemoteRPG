@@ -192,7 +192,9 @@ card then says so after the turns left ("1 turn left on Orc 1's turns"). The cam
   its five colors; change them on the **Tokens** tab of the settings page (the GM also finds the
   **Object palette** for objects there). Token, object and drawing colors, and their palettes, can be see-through:
   their color picker has an **Opacity** slider, and its hex field also takes `#rrggbbaa`. Walls, the grid and the
-  map background are always solid.
+  map background are always solid. Every color in the app, the object generator's too, is chosen with the same picker: a swatch
+  showing the color (nothing written over it), which opens the palette's colors, a color area, a hue slider and a hex
+  field.
 - **Add several NPCs at once (GM):** put a range like `[1-12]` in an NPC's name, for example `Orc [2-5]`, to add
   one token per number: Orc 2, Orc 3, Orc 4 and Orc 5. They are spread out so they do not land on top of each
   other. Ascending ranges up to 50 wide only; anything else is treated as a plain name. To exclude the numbers from the
