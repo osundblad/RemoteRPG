@@ -665,10 +665,10 @@ export class BoardToolbar {
   protected readonly floorButtons = FLOOR_BUTTONS;
 
   protected readonly wallButtons: readonly ToolButton[] = [
+    WALL_SELECT,
     ...WALL_BUTTONS,
     WALL_ERASER,
     WALL_PART_ERASER,
-    WALL_SELECT,
   ];
 
   protected readonly noteButton = NOTE_BUTTON;
