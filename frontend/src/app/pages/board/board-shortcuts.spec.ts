@@ -53,6 +53,8 @@ describe('BoardShortcuts', () => {
       deleteWalls: vi.fn(),
       rotateWalls: vi.fn(),
       pasteWalls: vi.fn(() => ['copy-1']),
+      copyObjects: vi.fn((objects: readonly MapObject[]) => objects.length > 0),
+      pasteObjects: vi.fn((_at: { x: number; y: number }) => false),
     };
     const wallSelection = {
       selectedWalls: signal<readonly Wall[]>([]),
@@ -347,6 +349,26 @@ describe('BoardShortcuts', () => {
       expect(press(shortcuts, { key: 'v', metaKey: true })).toBe(true);
       expect(commands.pasteWalls).toHaveBeenCalledExactlyOnceWith(selected, { x: 400, y: 300 });
       expect(wallSelection.selectWalls).toHaveBeenCalledExactlyOnceWith(['copy-1'], false);
+    });
+
+    it('leave the objects alone; with the select tool, Ctrl+C and Ctrl+V copy and paste the objects selected', () => {
+      const { shortcuts, commands, selection, tool, canvas } = setup();
+      const chest = mapObject({ id: 'chest' });
+      selection.selectedObjects.set([chest]);
+      tool.set('select');
+      expect(press(shortcuts, { key: 'c', ctrlKey: true })).toBe(true);
+      expect(commands.copyObjects).toHaveBeenCalledExactlyOnceWith([chest]);
+      commands.pasteObjects.mockReturnValue(true);
+      expect(press(shortcuts, { key: 'v', ctrlKey: true })).toBe(true);
+      expect(commands.pasteObjects).toHaveBeenCalledExactlyOnceWith({ x: 400, y: 300 });
+      canvas.pointerOnBoard.mockReturnValue(null);
+      press(shortcuts, { key: 'v', metaKey: true });
+      expect(commands.pasteObjects).toHaveBeenLastCalledWith({ x: 100, y: 100 });
+      // With another tool, the browser keeps the keys.
+      tool.set('pen');
+      expect(press(shortcuts, { key: 'c', ctrlKey: true })).toBe(false);
+      expect(press(shortcuts, { key: 'v', ctrlKey: true })).toBe(false);
+      expect(commands.pasteWalls).not.toHaveBeenCalled();
     });
 
     it('are pasted in the middle of the view when the pointer is not over the board', () => {

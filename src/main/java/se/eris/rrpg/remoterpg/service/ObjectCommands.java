@@ -97,14 +97,27 @@ public class ObjectCommands {
     public List<BoardEvent> duplicateObject(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
                                             DuplicateObjectCommand cmd) {
         access.gmMap(actor, sessionId, mapId);
-        MapObject original = object(mapId, cmd.objectId());
+        // Pasted from another map of the campaign: the GM's too.
+        UUID fromMapId = cmd.fromMapId() == null ? mapId : cmd.fromMapId();
+        if (!fromMapId.equals(mapId)) {
+            access.gmMap(actor, sessionId, fromMapId);
+        }
+        MapObject original = object(fromMapId, cmd.objectId());
+        if ((cmd.x() == null) != (cmd.y() == null)) {
+            throw Errors.badRequest("Both x and y, or neither");
+        }
+        if (cmd.x() != null) {
+            requireCoordinate(cmd.x());
+            requireCoordinate(cmd.y());
+        }
         requireNewId(objects, cmd.copyId(), "Object already exists");
         room.requireObjectRoom(mapId, 1);
         List<Wall> originalWalls = walls.findByObjectIdOrderByCreatedAt(original.getId());
         room.requireWallRoom(mapId, originalWalls.size());
-        MapObject copy = new MapObject(sessionId, mapId, original.getName(), original.getImageId(),
-                offset(original.getX()), offset(original.getY()), original.getWidth(), original.getHeight(),
-                objects.maxStackOrder(mapId) + 1);
+        double x = cmd.x() == null ? offset(original.getX()) : round(cmd.x());
+        double y = cmd.y() == null ? offset(original.getY()) : round(cmd.y());
+        MapObject copy = new MapObject(sessionId, mapId, original.getName(), original.getImageId(), x, y,
+                original.getWidth(), original.getHeight(), objects.maxStackOrder(mapId) + 1);
         if (cmd.copyId() != null) {
             copy.setId(cmd.copyId());
         }

@@ -91,6 +91,50 @@ describe('BoardObjects', () => {
       expect(selection.selectedObjectId()).toBe(copies[1]);
     });
 
+    it('are copied bottom first and pasted arranged as they were, centred on a point by whole squares', () => {
+      const { objects, selection, store, undo, maps } = withObjects();
+      const left = { ...chest, x: 105, y: 105 };
+      const right = { ...lamp, x: 245, y: 105 };
+      maps.update(([m1, m2]) => [{ ...m1, objects: [left, rug, right] }, m2]);
+      objects.copyObjects([right, left]);
+      // The originals' middle (175, 105) to (500, 400): 325 and 295, as whole squares 350 and 280.
+      expect(objects.pasteObjects({ x: 500, y: 400 })).toBe(true);
+
+      const calls = store['duplicateObject'].mock.calls;
+      expect(calls.map(([id, , place]) => [id, place])).toEqual([
+        ['chest', { x: 105 + 350, y: 105 + 280 }],
+        ['lamp', { x: 245 + 350, y: 105 + 280 }],
+      ]);
+      const copies = calls.map(([, copyId]) => copyId as string);
+      expect([...selection.selectedObjectIds()]).toEqual(copies);
+      expect(undo.rememberAdded).toHaveBeenCalledExactlyOnceWith('remove-objects', copies);
+    });
+
+    it('are pasted on another map from the one they were copied on', () => {
+      const { objects, store, shownMap } = withObjects();
+      objects.copyObjects([chest]);
+      shownMap.set('m2');
+      objects.pasteObjects({ x: 0, y: 0 });
+      expect(store['duplicateObject']).toHaveBeenCalledExactlyOnceWith(
+        'chest',
+        expect.any(String),
+        {
+          x: 0,
+          y: 0,
+          fromMapId: 'm1',
+        },
+      );
+    });
+
+    it('copy and paste nothing without objects, or for a player', () => {
+      const { objects, store } = withObjects();
+      expect(objects.pasteObjects({ x: 0, y: 0 })).toBe(false);
+      expect(objects.copyObjects([])).toBe(false);
+      (store as unknown as { seesAsGm: { set(v: boolean): void } }).seesAsGm.set(false);
+      expect(objects.copyObjects([chest])).toBe(false);
+      expect(store['duplicateObject']).not.toHaveBeenCalled();
+    });
+
     it('restacks them together, unless they are there already', () => {
       const { objects, store } = withObjects();
       objects.restackObjects([chest, lamp], 'front');

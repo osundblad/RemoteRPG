@@ -23,6 +23,8 @@ export type UndoStep =
   /** Walls made here, and with {@code undoId} the walls a door cut, which the server puts back. */
   | { kind: 'remove-walls'; mapId: string; ids: string[]; undoId?: string }
   | { kind: 'remove-floors'; mapId: string; ids: string[] }
+  /** Objects pasted here, to take away again. */
+  | { kind: 'remove-objects'; mapId: string; ids: string[] }
   | { kind: 'floor-edit'; mapId: string; floor: Floor }
   /** Walls whose look was changed, as they looked before (an empty color: the default look). */
   | { kind: 'wall-style'; mapId: string; walls: WallStyleBefore[] }

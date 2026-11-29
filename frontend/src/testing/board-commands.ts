@@ -54,6 +54,7 @@ export function setupBoardCommands() {
     board: computed(() => ({ maps: maps(), settings: {} })),
     activeMap: computed(() => maps().find((m) => m.id === shownMap()) ?? null),
     activeMapId: computed(() => shownMap()),
+    seesAsGm: signal(true),
     viewAsPlayers: signal(false),
     lastError: signal<string | null>(null),
     uploadImage: vi.fn(() => new Promise<string>((resolve) => (uploaded = resolve))),

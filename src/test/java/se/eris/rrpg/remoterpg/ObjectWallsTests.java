@@ -15,7 +15,9 @@ import se.eris.rrpg.remoterpg.store.PlayState;
 import se.eris.rrpg.remoterpg.dto.AddWallsCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.Dtos;
+import se.eris.rrpg.remoterpg.dto.AddMapCommand;
 import se.eris.rrpg.remoterpg.dto.DuplicateObjectCommand;
+import se.eris.rrpg.remoterpg.dto.MapObjectDto;
 import se.eris.rrpg.remoterpg.dto.EraseWallPartsCommand;
 import se.eris.rrpg.remoterpg.dto.EventType;
 import se.eris.rrpg.remoterpg.dto.MoveObjectCommand;
@@ -26,6 +28,7 @@ import se.eris.rrpg.remoterpg.repository.MapObjectRepository;
 import se.eris.rrpg.remoterpg.repository.WallRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.ArchiveService;
+import se.eris.rrpg.remoterpg.service.MapService;
 import se.eris.rrpg.remoterpg.service.ObjectCommands;
 import se.eris.rrpg.remoterpg.service.ObjectImportService;
 import se.eris.rrpg.remoterpg.service.BoardSnapshots;
@@ -87,6 +90,8 @@ class ObjectWallsTests {
     WallRepository walls;
     @Autowired
     PlayState state;
+    @Autowired
+    MapService maps;
 
     ParticipantPrincipal gm;
     UUID sessionId;
@@ -209,6 +214,50 @@ class ObjectWallsTests {
                         (double) w[4] + 70, w[5]})
                 .toList());
         assertThat(walls.findByMapIdOrderByCreatedAt(mapId)).hasSize(6);
+    }
+
+    @Test
+    void aCopyPastedAtAPlaceHasItsCentreThere_withWallsOfItsOwnAsOnTheOriginal() {
+        importHouse(HOUSE);
+        MapObject house = house();
+        UUID copyId = UUID.randomUUID();
+
+        List<BoardEvent> events = objectCommands.duplicateObject(gm, sessionId, mapId,
+                new DuplicateObjectCommand(house.getId(), copyId, null, 1400.004, 1050.0));
+
+        assertThat(events.getFirst().object()).extracting(MapObjectDto::id, MapObjectDto::x, MapObjectDto::y)
+                .containsExactly(copyId, 1400.0, 1050.0);
+        double dx = 1400 - house.getX();
+        double dy = 1050 - house.getY();
+        assertThat(wallsOf(copyId)).containsExactlyElementsOf(wallsOf(house.getId()).stream()
+                .map(w -> new Object[]{w[0], (double) w[1] + dx, (double) w[2] + dy, (double) w[3] + dx,
+                        (double) w[4] + dy, w[5]})
+                .toList());
+    }
+
+    @Test
+    void aCopyIsPastedOnAnotherMapOfTheCampaign_withItsWalls_andNeedsBothXAndY() {
+        importHouse(HOUSE);
+        MapObject house = house();
+        UUID cave = maps.addMap(gm, sessionId, new AddMapCommand("Cave")).map().id();
+        UUID copyId = UUID.randomUUID();
+
+        objectCommands.duplicateObject(gm, sessionId, cave,
+                new DuplicateObjectCommand(house.getId(), copyId, mapId, 700.0, 700.0));
+
+        assertThat(objects.findByMapIdOrderByStackOrderAscCreatedAtAsc(cave)).extracting(MapObject::getId)
+                .containsExactly(copyId);
+        assertThat(walls.findByMapIdOrderByCreatedAt(cave)).hasSize(3)
+                .allSatisfy(w -> assertThat(w.getObjectId()).isEqualTo(copyId));
+        assertThat(walls.findByMapIdOrderByCreatedAt(mapId)).hasSize(3);
+        assertThatThrownBy(() -> objectCommands.duplicateObject(gm, sessionId, cave,
+                new DuplicateObjectCommand(house.getId(), null, mapId, 700.0, null)))
+                .hasMessageContaining("Both x and y, or neither");
+        // Not from a map of another campaign.
+        TestCampaign other = TestCampaign.create(sessions, snapshots, "Elsewhere");
+        assertThatThrownBy(() -> objectCommands.duplicateObject(gm, sessionId, cave,
+                new DuplicateObjectCommand(house.getId(), null, other.mapId(), null, null)))
+                .hasMessageContaining("Map not found");
     }
 
     @Test

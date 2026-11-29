@@ -115,8 +115,9 @@ export class BoardShortcuts {
   }
 
   onKeydown(event: KeyboardEvent): void {
-    // Ctrl+C and Ctrl+V (Cmd on a Mac) copy and paste the walls selected with the wall select tool, outside text
-    // fields and dialogs; with another tool in hand, or nothing to copy or paste, the browser does as it does.
+    // Ctrl+C and Ctrl+V (Cmd on a Mac) copy and paste the walls selected with the wall select tool, or the objects
+    // selected with the select tool, outside text fields and dialogs; with another tool in hand, or nothing to copy or
+    // paste, the browser does as it does.
     const copyOrPaste = event.key.toLowerCase();
     if (
       (event.ctrlKey || event.metaKey) &&
@@ -127,7 +128,7 @@ export class BoardShortcuts {
       !anyModalOpen() &&
       !isTyping(event.target)
     ) {
-      if (copyOrPaste === 'c' ? this.copyWalls() : this.pasteWalls()) {
+      if (copyOrPaste === 'c' ? this.copySelected() : this.pasteCopied()) {
         event.preventDefault();
       }
       return;
@@ -310,13 +311,32 @@ export class BoardShortcuts {
     return true;
   }
 
-  /** Copies the walls selected with the wall select tool (the GM's), to paste. Whether there were any. */
-  private copyWalls(): boolean {
-    return (
-      this.board.tool() === 'wall-select' &&
-      this.store.seesAsGm() &&
-      this.board.wallSelection.copyWalls()
-    );
+  /**
+   * Copies what is selected, to paste (the GM's): the walls with the wall select tool, the objects with the select
+   * tool. Whether there was any.
+   */
+  private copySelected(): boolean {
+    const tool = this.board.tool();
+    if (!this.store.seesAsGm()) {
+      return false;
+    }
+    if (tool === 'wall-select') {
+      return this.board.wallSelection.copyWalls();
+    }
+    return tool === 'select' && this.objects.copyObjects(this.selection.selectedObjects());
+  }
+
+  /** Pastes what was copied for the tool in hand (see {@link copySelected}), at the pointer. Whether it did. */
+  private pasteCopied(): boolean {
+    const tool = this.board.tool();
+    if (tool === 'wall-select') {
+      return this.pasteWalls();
+    }
+    if (tool !== 'select' || !this.store.seesAsGm() || this.board.canvas().isBusy()) {
+      return false;
+    }
+    const canvas = this.board.canvas();
+    return this.objects.pasteObjects(canvas.pointerOnBoard() ?? canvas.viewCenter());
   }
 
   /**
