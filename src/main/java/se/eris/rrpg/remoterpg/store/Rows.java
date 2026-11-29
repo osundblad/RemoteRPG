@@ -23,18 +23,10 @@ public final class Rows {
                                  Instant createdAt, UUID userId) {
     }
 
+    /** A map: what is not a GM option in columns of its own, the options as JSON ({@code rules}, see MapRules). */
     public record GameMapRow(UUID id, UUID sessionId, String name, UUID mapImageId, int worldWidth, int worldHeight,
-                             int originX, int originY, boolean showGrid, double imageScale, int imageOffsetX,
-                             int imageOffsetY, double gridOpacity, String gridColor, String backgroundColor,
-                             boolean fogEnabled, boolean autoRecalculateFog, int defaultVisionRadius,
-                             boolean turnsEnabled, int turn, boolean statesEnabled, boolean stateTurnsGmOnly,
-                             boolean revealed, int sortOrder,
-                             Integer pcAreaX, Integer pcAreaY, Integer pcAreaWidth, Integer pcAreaHeight,
-                             Integer npcAreaX, Integer npcAreaY, Integer npcAreaWidth, Integer npcAreaHeight,
-                             Integer objectAreaX, Integer objectAreaY, Integer objectAreaWidth,
-                             Integer objectAreaHeight, boolean dark, String ambientLight, int ambientSight,
-                             boolean bakedLighting, boolean hatching, String hatchingColor, Instant createdAt,
-                             String combat) {
+                             int originX, int originY, int turn, boolean revealed, int sortOrder, String rules,
+                             Instant createdAt, String combat) {
     }
 
     public record CampaignStateRow(UUID id, UUID sessionId, String name, String icon, boolean hasDuration,

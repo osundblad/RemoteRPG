@@ -12,9 +12,9 @@ import se.eris.rrpg.remoterpg.domain.HitLocation;
 import se.eris.rrpg.remoterpg.domain.HitLocationTable;
 import se.eris.rrpg.remoterpg.domain.MapFloor;
 import se.eris.rrpg.remoterpg.domain.MapObject;
+import se.eris.rrpg.remoterpg.domain.MapRules;
 import se.eris.rrpg.remoterpg.domain.Note;
 import se.eris.rrpg.remoterpg.domain.Participant;
-import se.eris.rrpg.remoterpg.domain.PlacementArea;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.Stroke;
 import se.eris.rrpg.remoterpg.domain.Token;
@@ -110,26 +110,10 @@ public final class Kinds {
     public static final Kind<GameMap> GAME_MAP = new Kind<>("map", GameMap.class,
             RowTable.of("game_map", GameMapRow.class, "id"), List.of(), Policy.IMMEDIATE, "session_id", "session_id",
             GameMap::getId, GameMap::getSessionId, GameMap::getSessionId,
-            m -> {
-                PlacementArea pc = m.getPcArea();
-                PlacementArea npc = m.getNpcArea();
-                PlacementArea object = m.getObjectArea();
-                return Stored.of(new GameMapRow(m.getId(), m.getSessionId(), m.getName(), m.getMapImageId(),
-                        m.getWorldWidth(), m.getWorldHeight(), m.getOriginX(), m.getOriginY(), m.isShowGrid(),
-                        m.getImageScale(), m.getImageOffsetX(), m.getImageOffsetY(), m.getGridOpacity(),
-                        m.getGridColor(), m.getBackgroundColor(), m.isFogEnabled(), m.isAutoRecalculateFog(),
-                        m.getDefaultVisionRadius(), m.isTurnsEnabled(), m.getTurn(), m.isStatesEnabled(),
-                        m.isStateTurnsGmOnly(), m.isRevealed(), m.getSortOrder(),
-                        part(pc, PlacementArea::x), part(pc, PlacementArea::y),
-                        part(pc, PlacementArea::width), part(pc, PlacementArea::height),
-                        part(npc, PlacementArea::x), part(npc, PlacementArea::y),
-                        part(npc, PlacementArea::width), part(npc, PlacementArea::height),
-                        part(object, PlacementArea::x), part(object, PlacementArea::y),
-                        part(object, PlacementArea::width), part(object, PlacementArea::height),
-                        m.isDark(), m.getAmbientLight(), m.getAmbientSight(), m.isBakedLighting(),
-                        m.isHatching(), m.getHatchingColor(),
-                        micros(m.getCreatedAt()), JsonColumn.COMBAT.write(m.getCombat())));
-            },
+            m -> Stored.of(new GameMapRow(m.getId(), m.getSessionId(), m.getName(), m.getMapImageId(),
+                    m.getWorldWidth(), m.getWorldHeight(), m.getOriginX(), m.getOriginY(), m.getTurn(),
+                    m.isRevealed(), m.getSortOrder(), JsonColumn.MAP_RULES.write(MapRules.of(m)),
+                    micros(m.getCreatedAt()), JsonColumn.COMBAT.write(m.getCombat()))),
             stored -> {
                 GameMapRow row = (GameMapRow) stored.row();
                 GameMap m = new GameMap();
@@ -141,34 +125,10 @@ public final class Kinds {
                 m.setWorldHeight(row.worldHeight());
                 m.setOriginX(row.originX());
                 m.setOriginY(row.originY());
-                m.setShowGrid(row.showGrid());
-                m.setImageScale(row.imageScale());
-                m.setImageOffsetX(row.imageOffsetX());
-                m.setImageOffsetY(row.imageOffsetY());
-                m.setGridOpacity(row.gridOpacity());
-                m.setGridColor(row.gridColor());
-                m.setBackgroundColor(row.backgroundColor());
-                m.setFogEnabled(row.fogEnabled());
-                m.setAutoRecalculateFog(row.autoRecalculateFog());
-                m.setDefaultVisionRadius(row.defaultVisionRadius());
-                m.setTurnsEnabled(row.turnsEnabled());
                 m.setTurn(row.turn());
-                m.setStatesEnabled(row.statesEnabled());
-                m.setStateTurnsGmOnly(row.stateTurnsGmOnly());
                 m.setRevealed(row.revealed());
                 m.setSortOrder(row.sortOrder());
-                m.setPcArea(whole(row.pcAreaX(), row.pcAreaY(), row.pcAreaWidth(), row.pcAreaHeight(),
-                        PlacementArea::new));
-                m.setNpcArea(whole(row.npcAreaX(), row.npcAreaY(), row.npcAreaWidth(), row.npcAreaHeight(),
-                        PlacementArea::new));
-                m.setObjectArea(whole(row.objectAreaX(), row.objectAreaY(), row.objectAreaWidth(),
-                        row.objectAreaHeight(), PlacementArea::new));
-                m.setDark(row.dark());
-                m.setAmbientLight(row.ambientLight());
-                m.setAmbientSight(row.ambientSight());
-                m.setBakedLighting(row.bakedLighting());
-                m.setHatching(row.hatching());
-                m.setHatchingColor(row.hatchingColor());
+                JsonColumn.MAP_RULES.read(row.rules()).applyTo(m);
                 m.setCreatedAt(row.createdAt());
                 m.setCombat(JsonColumn.COMBAT.read(row.combat()));
                 return m;

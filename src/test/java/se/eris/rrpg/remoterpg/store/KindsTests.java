@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.store;
 
 import org.junit.jupiter.api.Test;
 import se.eris.rrpg.remoterpg.domain.GameMap;
+import se.eris.rrpg.remoterpg.domain.MapRules;
 import se.eris.rrpg.remoterpg.domain.HitLocation;
 import se.eris.rrpg.remoterpg.domain.HitLocationTable;
 import se.eris.rrpg.remoterpg.domain.PlacementArea;
@@ -52,18 +53,60 @@ class KindsTests {
     }
 
     @Test
-    void aMapsPlacementAreaIsItsFourColumns_orNoneWhenTheyAreNull() {
+    void aMapsOptionsAreOneJsonValue_andComeBackAsTheyWere() {
         GameMap map = new GameMap(campaign, "Map", 0, true);
+        map.setShowGrid(false);
+        map.setImageScale(1.25);
+        map.setImageOffsetX(-35);
+        map.setImageOffsetY(70);
+        map.setGridOpacity(0.8);
+        map.setGridColor("#ff8800");
+        map.setBackgroundColor("#123abc");
+        map.setFogEnabled(true);
+        map.setAutoRecalculateFog(true);
+        map.setDefaultVisionRadius(9);
+        map.setTurnsEnabled(true);
+        map.setStatesEnabled(true);
+        map.setStateTurnsGmOnly(false);
         map.setPcArea(new PlacementArea(70, 140, 560, 210));
+        map.setObjectArea(new PlacementArea(0, 0, 140, 70));
+        map.setDark(true);
+        map.setAmbientLight("#202020");
+        map.setAmbientSight(40);
+        map.setBakedLighting(true);
+        map.setHatching(true);
+        map.setHatchingColor("#3a2f25");
+        map.setTurn(4);
 
         Stored stored = Kinds.GAME_MAP.toStored().apply(map);
         GameMapRow row = (GameMapRow) stored.row();
-        assertThat(new int[]{row.pcAreaX(), row.pcAreaY(), row.pcAreaWidth(), row.pcAreaHeight()})
-                .containsExactly(70, 140, 560, 210);
-        assertThat(row.npcAreaX()).isNull();
+        assertThat(row.rules()).contains("\"pcArea\":{\"x\":70,\"y\":140,\"width\":560,\"height\":210}")
+                .contains("\"npcArea\":null").contains("\"hatchingColor\":\"#3a2f25\"");
+        // The turn is play, not an option: a column of its own.
+        assertThat(row.turn()).isEqualTo(4);
+        assertThat(row.rules()).doesNotContain("turn\":4");
+
         GameMap read = Kinds.GAME_MAP.toEntity().apply(stored);
-        assertThat(read.getPcArea()).isEqualTo(new PlacementArea(70, 140, 560, 210));
+        assertThat(MapRules.of(read)).isEqualTo(MapRules.of(map));
         assertThat(read.getNpcArea()).isNull();
-        assertThat(read.getObjectArea()).isNull();
+        assertThat(read.getTurn()).isEqualTo(4);
+    }
+
+    @Test
+    void aMapGetsTheDefaultOfEachOptionItsJsonLacks_andAnOptionItNoLongerKnowsIsLeftAside() {
+        GameMap fresh = new GameMap(campaign, "Map", 0, true);
+        GameMapRow row = (GameMapRow) Kinds.GAME_MAP.toStored().apply(fresh).row();
+        assertThat(MapRules.of(fresh)).isEqualTo(MapRules.DEFAULT);
+
+        for (String rules : new String[]{"{}", "", null, "{\"gridColor\":\"#ff8800\",\"someday\":true}"}) {
+            GameMapRow stored = new GameMapRow(row.id(), row.sessionId(), row.name(), row.mapImageId(),
+                    row.worldWidth(), row.worldHeight(), row.originX(), row.originY(), row.turn(), row.revealed(),
+                    row.sortOrder(), rules, row.createdAt(), row.combat());
+            GameMap read = Kinds.GAME_MAP.toEntity().apply(Stored.of(stored));
+            assertThat(MapRules.of(read)).isEqualTo(rules != null && rules.contains("ff8800")
+                    ? new MapRules(null, null, null, null, null, "#ff8800", null, null, null, null, null, null, null,
+                    null, null, null, null, null, null, null, null, null)
+                    : MapRules.DEFAULT);
+        }
     }
 }

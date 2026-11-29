@@ -4,6 +4,7 @@ import se.eris.rrpg.remoterpg.domain.CampaignRules;
 import se.eris.rrpg.remoterpg.domain.Combat;
 import se.eris.rrpg.remoterpg.domain.GearEffects;
 import se.eris.rrpg.remoterpg.domain.Light;
+import se.eris.rrpg.remoterpg.domain.MapRules;
 import se.eris.rrpg.remoterpg.domain.SheetData;
 import se.eris.rrpg.remoterpg.domain.WeaponStats;
 import se.eris.rrpg.remoterpg.dto.SheetLayoutNode;
@@ -40,6 +41,8 @@ public final class JsonColumn<T> {
     /** A light; null (no light) stays null. */
     public static final JsonColumn<Light> LIGHT = nullable(Light.class);
 
+    /** A map's options; missing options get their defaults, and no options are the defaults. */
+    public static final JsonColumn<MapRules> MAP_RULES = withDefault(MapRules.class, MapRules.DEFAULT);
     /** A map's fight; null (no fight) stays null. */
     public static final JsonColumn<Combat> COMBAT = nullable(Combat.class);
 
