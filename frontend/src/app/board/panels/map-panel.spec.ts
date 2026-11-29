@@ -107,12 +107,13 @@ describe('MapPanel', () => {
     expect(el.querySelector('.hint')).toBeNull();
   });
 
-  it("writes the background color's value on its swatch, as the dark default is hard to see", () => {
+  it('shows each color as a plain swatch, nothing written over it, the background color too', () => {
     const { el } = setup(map());
     const swatch = el.querySelector('button[name="backgroundColor"]') as HTMLButtonElement;
-    expect(swatch.querySelector('.value')?.textContent?.trim()).toBe('#2b2d36');
-    // Other color pickers on the panel stay plain swatches.
-    expect(el.querySelectorAll('app-color-picker .value')).toHaveLength(1);
+    expect(swatch.dataset['color']).toBe('#2b2d36');
+    const swatches = [...el.querySelectorAll('app-color-picker button.trigger')];
+    expect(swatches.length).toBeGreaterThan(1);
+    expect(swatches.map((s) => s.textContent?.trim())).toEqual(swatches.map(() => ''));
   });
 
   it('shows the file picker as an Upload button with an image icon', () => {

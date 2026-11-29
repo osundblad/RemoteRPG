@@ -43,7 +43,6 @@ export const MIN_OPACITY_PERCENT = 5;
         imageType="BACKGROUND"
         titleOnlyWithImage
         colorLabel="Background color"
-        showColorValue
         colorName="backgroundColor"
         colorTitle="The color of the board wherever the image does not cover it"
         [loadImages]="actions.loadBackgrounds"
