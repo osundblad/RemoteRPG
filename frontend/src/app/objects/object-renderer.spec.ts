@@ -1,7 +1,13 @@
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { recordingContext } from '../../testing/recording-context';
-import { ObjectRenderer, PreviewFrame, previewScale } from './object-renderer';
+import {
+  fittedFrame,
+  ObjectRenderer,
+  PreviewFrame,
+  previewScale,
+  viewedFrame,
+} from './object-renderer';
 import { SetItem } from './objects-archive';
 import { OVERHEAD_FADED_ALPHA } from '../board/object-alpha';
 import { STATUES } from './statues';
@@ -90,9 +96,7 @@ describe('ObjectRenderer', () => {
     const shown = (frame: PreviewFrame, shownItem = house) => {
       const { ctx, calls } = recordingContext(720, 720);
       const target = { width: 720, height: 720, getContext: () => ctx };
-      expect(renderer.preview(target as unknown as HTMLCanvasElement, shownItem, 1, frame)).toBe(
-        true,
-      );
+      expect(renderer.preview(target as unknown as HTMLCanvasElement, shownItem, frame)).toBe(true);
       return {
         pictures: calls.filter((c) => c.name === 'drawImage').map((c) => c.args.slice(1)),
         first: calls.find((c) => c.name === 'moveTo')!.args[0],
@@ -125,7 +129,7 @@ describe('ObjectRenderer', () => {
       const { ctx, calls } = recordingContext(500, 500);
       const target = { width: 500, height: 500, getContext: () => ctx };
       const house = { ...item('building'), settings: { width: 4, height: 3, view, padding: 1 } };
-      renderer.preview(target as unknown as HTMLCanvasElement, house, 1, frame, token);
+      renderer.preview(target as unknown as HTMLCanvasElement, house, frame, token);
       let alpha = 1;
       return calls.flatMap((c): unknown[] => {
         alpha = c.name === 'set globalAlpha' ? (c.args[0] as number) : alpha;
@@ -170,13 +174,48 @@ describe('previewScale', () => {
   it('shows at least the squares asked for, so a small object stays small among them', () => {
     // A chair of 0.6 squares among at least five.
     expect(previewScale({ width: 0.6, height: 0.6 }, 360, 360, 5)).toBeCloseTo((360 / 5) * 0.9, 9);
-    // Zoomed in twice, half as many: two and a half.
-    expect(previewScale({ width: 0.6, height: 0.6 }, 360, 360, 5, 2)).toBeCloseTo(
-      (360 / 2.5) * 0.9,
-      9,
-    );
     // An object larger than that still fits.
     expect(previewScale({ width: 8, height: 3 }, 360, 360, 5)).toBeCloseTo((360 / 8) * 0.9, 9);
-    expect(previewScale({ width: 4, height: 4 }, 360, 360, 5, 2)).toBeCloseTo((360 / 4) * 0.9, 9);
+  });
+});
+
+describe('fittedFrame', () => {
+  it('is what a square preview shows of the object fitted into it, the object in the middle', () => {
+    // A table of 2 by 1 squares: it fills nine tenths of the width.
+    const frame = fittedFrame({ width: 2, height: 1 }, undefined);
+    expect(frame.squares).toBeCloseTo(2 / 0.9, 9);
+    expect(frame.left).toBeCloseTo(1 - 1 / 0.9, 9);
+    expect(frame.top).toBeCloseTo(0.5 - 1 / 0.9, 9);
+    expect(frame).toMatchObject({ x: 1, y: 0.5 });
+    // As many pixels a square as the preview fitted has.
+    expect(720 / frame.squares).toBeCloseTo(
+      previewScale({ width: 2, height: 1 }, 720, 720, undefined),
+      9,
+    );
+  });
+
+  it('shows at least the squares asked for, so a small object stays small among them', () => {
+    expect(fittedFrame({ width: 0.6, height: 0.6 }, 5).squares).toBeCloseTo(5 / 0.9, 9);
+    expect(fittedFrame({ width: 8, height: 3 }, 5).squares).toBeCloseTo(8 / 0.9, 9);
+  });
+});
+
+describe('viewedFrame', () => {
+  const frame: PreviewFrame = { squares: 10, left: -2, top: -3, x: 3, y: 2 };
+
+  it('is the frame itself in the fitted view', () => {
+    expect(viewedFrame(frame, { scale: 1, x: 0, y: 0 }, 720)).toEqual(frame);
+  });
+
+  it('shows a part of it zoomed in, and moved', () => {
+    // Twice the size round the middle of a canvas of 720: the middle five squares.
+    expect(viewedFrame(frame, { scale: 2, x: -360, y: -360 }, 720)).toEqual({
+      ...frame,
+      squares: 5,
+      left: 0.5,
+      top: -0.5,
+    });
+    // Moved 72 pixels (a tenth of the canvas) right, fitted: a square further left shows.
+    expect(viewedFrame(frame, { scale: 1, x: 72, y: 0 }, 720)).toEqual({ ...frame, left: -3 });
   });
 });

@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, withHashLocation } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ObjectRenderer } from '../objects/object-renderer';
+import { fittedFrame, ObjectRenderer } from '../objects/object-renderer';
 import { unzip } from '../../testing/zip';
 import { pickColor } from '../../testing/dom-helpers';
 import { ObjectGeneratorPage, SET_WIDTH } from './object-generator-page';
@@ -213,21 +213,37 @@ describe('ObjectGeneratorPage', () => {
       expect(control<HTMLSelectElement>('pattern')!.value).toBe('both');
     });
 
-    it('shows furniture among five squares at least, with a zoom of two', () => {
-      const { el, click, renderer } = render();
-      const zoom = () =>
-        [...el.querySelectorAll<HTMLButtonElement>('button')].find(
-          (b) => b.textContent?.trim() === 'Zoom ×2',
-        );
-      expect(zoom()).toBeUndefined();
+    it('shows furniture among five squares at least, zoomed in with the wheel and whole again with Fit', () => {
+      const { fixture, el, click, renderer } = render();
+      const frame = () =>
+        (renderer.preview.mock.calls.at(-1) as unknown[])[2] as { squares: number };
+      const fit = () =>
+        el.querySelector<HTMLButtonElement>('button[aria-label="Fit the picture"]')!;
+      const picture = () => el.querySelector('.picture canvas')!;
+      const wheel = (deltaY: number) => {
+        const event = new WheelEvent('wheel', { deltaY, clientX: 0, clientY: 0, cancelable: true });
+        picture().dispatchEvent(event);
+        fixture.detectChanges();
+        return event.defaultPrevented;
+      };
       click('Furniture');
-      expect(zoom()!.getAttribute('aria-pressed')).toBe('false');
-      expect((renderer.preview.mock.calls.at(-1) as unknown[])[2]).toBe(1);
-      click('Zoom ×2');
-      expect(zoom()!.getAttribute('aria-pressed')).toBe('true');
-      expect((renderer.preview.mock.calls.at(-1) as unknown[])[2]).toBe(2);
-      click('Zoom ×2');
-      expect((renderer.preview.mock.calls.at(-1) as unknown[])[2]).toBe(1);
+      expect(frame().squares).toBeCloseTo(5 / 0.9, 9);
+      expect(fit().disabled).toBe(true);
+      // Fitted, turned down, it zooms out no further: the page scrolls on.
+      expect(wheel(500)).toBe(false);
+
+      expect(wheel(-100_000)).toBe(true);
+      expect(frame().squares).toBeCloseTo(5 / 0.9 / 6, 9);
+      expect(fit().disabled).toBe(false);
+      fit().click();
+      fixture.detectChanges();
+      expect(frame().squares).toBeCloseTo(5 / 0.9, 9);
+      expect(fit().disabled).toBe(true);
+
+      // Another kind of object is shown whole.
+      wheel(-500);
+      click('Trees');
+      expect(fit().disabled).toBe(true);
     });
 
     it('gives a size in squares to one decimal', () => {
@@ -923,7 +939,7 @@ describe('ObjectGeneratorPage', () => {
     it('has the view shown above the picture, which follows the plan', () => {
       vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
       const { fixture, el, click, control, change, renderer } = render();
-      const frame = () => (renderer.preview.mock.calls.at(-1) as unknown[])[3];
+      const frame = () => (renderer.preview.mock.calls.at(-1) as unknown[])[2];
       click('Buildings');
       const aboveThePicture = () => {
         const shown = control('view')!.closest('.shown')!;
@@ -931,16 +947,18 @@ describe('ObjectGeneratorPage', () => {
         expect(shown.nextElementSibling!.classList).toContain('preview');
       };
       aboveThePicture();
-      // A generated house of 4 by 3 squares, with room beside it.
-      const fitted = { squares: 7, left: -1.5, top: -2, x: 2, y: 1.5 };
+      // A generated house of 4 by 3 squares, fitted; layered, with room beside it for the sample PC.
+      const fitted = fittedFrame({ width: 4, height: 3 }, undefined);
       expect(frame()).toEqual(fitted);
       expect(control('padding')).toBeNull();
       change('view', 'layered');
       expect(control('padding')!.closest('.controls')).not.toBeNull();
+      // With its padding of a square, 6 by 5.
+      expect(frame()).toEqual({ squares: 9, left: -1.5, top: -2, x: 3, y: 2.5 });
 
       click('Design the building');
       aboveThePicture();
-      expect(frame()).toEqual({ squares: 16, left: -0, top: -0, x: 8, y: 7.5 });
+      expect(frame()).toEqual({ squares: 16, left: 0, top: 0, x: 8, y: 7.5 });
       // Zoomed in round its corner, the plan has the picture zoomed in too.
       const canvas = el.querySelector('app-building-designer canvas')!;
       canvas.dispatchEvent(
@@ -959,28 +977,46 @@ describe('ObjectGeneratorPage', () => {
       expect(frame()).toEqual(fitted);
       click('Design the building');
       expect(frame()).toMatchObject({ squares: 16 });
+
+      // Zoomed in on the picture, the plan is zoomed in with it; Fit under the picture fits both.
+      const planFit = () =>
+        el.querySelector<HTMLButtonElement>('app-building-designer [aria-label="Fit the plan"]')!;
+      expect(planFit().disabled).toBe(true);
+      el.querySelector('.picture canvas')!.dispatchEvent(
+        new WheelEvent('wheel', { deltaY: -100_000, clientX: 0, clientY: 0, cancelable: true }),
+      );
+      fixture.detectChanges();
+      expect((frame() as { squares: number }).squares).toBeCloseTo(16 / 6);
+      expect(planFit().disabled).toBe(false);
+      el.querySelector<HTMLButtonElement>('[aria-label="Fit the picture"]')!.click();
+      fixture.detectChanges();
+      expect(frame()).toMatchObject({ squares: 16, left: 0, top: 0 });
+      expect(planFit().disabled).toBe(true);
     });
 
-    it('says what the view shown is for, and has a sample PC to try it, for buildings only', () => {
+    it('says what the view shown is for, and has a sample PC to try a layered object with', () => {
       vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
       const { fixture, el, click, change, renderer } = render();
       const about = () => el.querySelector('.about-shown')?.textContent?.trim();
-      const token = () => (renderer.preview.mock.calls.at(-1) as unknown[])[4];
+      const token = () => (renderer.preview.mock.calls.at(-1) as unknown[])[3];
+      const hinted = () => el.querySelector('.caption')!.textContent!.includes('Drag the PC');
       expect(about()).toBeUndefined();
-      expect(token()).toBeNull();
 
       click('Buildings');
       expect(about()).toBe('Buildings nobody enters, such as the background of a town.');
       expect(el.querySelector('.about-shown')!.getAttribute('aria-live')).toBe('polite');
-      expect(el.querySelector('.caption')!.textContent).toContain('Drag the PC');
-      // Beside the house, wherever its side is.
-      expect(token()).toEqual({ x: 2.75, y: 0 });
+      // A roof alone, or the inside alone: nothing over the tokens, so no PC.
+      expect(token()).toBeNull();
+      expect(hinted()).toBe(false);
       change('view', 'inside');
       expect(about()).toBe('The indoor map itself, or a house whose inside should always show.');
+      expect(token()).toBeNull();
       change('view', 'layered');
       expect(about()).toContain('Buildings the PCs can walk into during play.');
       expect(about()).toContain('it fades only over tokens that viewer can see.');
+      // Beside the house (with its padding of a square), wherever its side is.
       expect(token()).toEqual({ x: 3.75, y: 0 });
+      expect(hinted()).toBe(true);
 
       // Moved, it stays where it was put, also in a design.
       el.querySelector('.picture canvas')!.dispatchEvent(
@@ -990,9 +1026,16 @@ describe('ObjectGeneratorPage', () => {
       expect(token()).toEqual({ x: 3.5, y: 0 });
       click('Design the building');
       expect(token()).toEqual({ x: 3.5, y: 0 });
+
+      // A tree over the tokens is layered too: the PC starts beside it anew.
+      click('Trees');
+      expect(token()).toEqual({ x: 1.5 + 0.75, y: 0 });
+      expect(hinted()).toBe(true);
+      change('overhead', false);
+      expect(token()).toBeNull();
       click('Ponds');
       expect(token()).toBeNull();
-      expect(el.querySelector('.caption')!.textContent).not.toContain('Drag the PC');
+      expect(hinted()).toBe(false);
     });
 
     it('keeps the design for a new design and in the set, and drops it on request', () => {

@@ -132,7 +132,6 @@ const hasChimneys = (s: Settings) => {
 export const BUILDINGS: ObjectGenerator = {
   id: 'building',
   label: 'Buildings',
-  sampleToken: true,
   fields: [
     {
       key: 'walls',

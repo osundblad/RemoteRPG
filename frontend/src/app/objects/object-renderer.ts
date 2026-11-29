@@ -4,22 +4,24 @@ import { generatorOf, SetItem, specOf } from './objects-archive';
 import { OVERHEAD_FADED_ALPHA } from '../board/object-alpha';
 import { TOKEN_RADIUS, tokenOver } from './sample-token';
 import { Point } from './shapes';
+import type { View } from '../ui/pan-zoom';
+
+/** How much of a preview the object fills, fitted: a margin round it. */
+const FILLS = 0.9;
 
 /**
  * How many pixels a square takes in a preview {@code width} × {@code height}: the object fitted with a margin, but never
- * fewer than {@code squares} squares across (when given), halved by each step of {@code zoom}, so a small object shows
- * at its size among the squares.
+ * fewer than {@code squares} squares across (when given), so a small object shows at its size among the squares.
  */
 export function previewScale(
   spec: { width: number; height: number },
   width: number,
   height: number,
   squares: number | undefined,
-  zoom = 1,
 ): number {
-  const fewest = squares ? squares / zoom : 0;
+  const fewest = squares ?? 0;
   return (
-    Math.min(width / Math.max(spec.width, fewest), height / Math.max(spec.height, fewest)) * 0.9
+    Math.min(width / Math.max(spec.width, fewest), height / Math.max(spec.height, fewest)) * FILLS
   );
 }
 
@@ -33,6 +35,34 @@ export interface PreviewFrame {
   top: number;
   x: number;
   y: number;
+}
+
+/**
+ * What a square preview shows of an object fitted into it, as {@link previewScale} fits it (never fewer than
+ * {@code squares} squares across): the object in the middle, the squares' lines from its corner.
+ */
+export function fittedFrame(
+  spec: { width: number; height: number },
+  squares: number | undefined,
+): PreviewFrame {
+  const across = Math.max(spec.width, spec.height, squares ?? 0) / FILLS;
+  const [x, y] = [spec.width / 2, spec.height / 2];
+  return { squares: across, left: x - across / 2, top: y - across / 2, x, y };
+}
+
+/**
+ * What a preview {@code size} pixels across shows of {@code frame} in the view: the frame fills it fitted, and the
+ * view zooms and moves it as a canvas's view does (see {@link View}).
+ */
+export function viewedFrame(frame: PreviewFrame, view: View, size: number): PreviewFrame {
+  const squares = frame.squares / view.scale;
+  return {
+    squares,
+    left: frame.left - (view.x / size) * squares,
+    top: frame.top - (view.y / size) * squares,
+    x: frame.x,
+    y: frame.y,
+  };
 }
 
 /** How many pixels of a preview there are for each pixel of its grid's lines. */
@@ -109,7 +139,6 @@ export class ObjectRenderer {
   preview(
     target: HTMLCanvasElement,
     item: SetItem,
-    zoom = 1,
     frame: PreviewFrame | null = null,
     token: Point | null = null,
   ): boolean {
@@ -120,13 +149,7 @@ export class ObjectRenderer {
     const spec = specOf(item);
     const scale = frame
       ? target.width / frame.squares
-      : previewScale(
-          spec,
-          target.width,
-          target.height,
-          generatorOf(item.generator).previewSquares,
-          zoom,
-        );
+      : previewScale(spec, target.width, target.height, generatorOf(item.generator).previewSquares);
     const left = frame
       ? (frame.x - spec.width / 2 - frame.left) * scale
       : (target.width - spec.width * scale) / 2;

@@ -155,8 +155,6 @@ export interface ObjectGenerator {
    * object.
    */
   previewSquares?: number;
-  /** Whether the preview has a sample PC, to drag over the object (see sample-token.ts). */
-  sampleToken?: boolean;
   /**
    * Whether the page offers Randomize for it: every setting not {@link FieldBase.fixed fixed} and not locked by the
    * person making it picked at random. Left out by generators without it.

@@ -26,12 +26,13 @@ import { BuildingDesign, designText, rooms } from '../objects/building-design';
 import { BuildingDesigner, CANVAS_PX } from '../objects/building-designer';
 import { frameWithRoom, tokenStart, tokenWithin } from '../objects/sample-token';
 import { Point } from '../objects/shapes';
-import { FITTED, planFrame, PlanView } from '../objects/plan-view';
+import { designFrame } from '../objects/plan-view';
+import { fittedFrame, ObjectRenderer, viewedFrame } from '../objects/object-renderer';
+import { FITTED, resizedView, sameView, View } from '../ui/pan-zoom';
 import { designFromGenerated, designOf, WALLS } from '../objects/buildings';
 import { DetailSlider } from '../objects/detail-slider';
 import { UprightSlider } from '../objects/upright-slider';
 import { ObjectPreview } from '../objects/object-preview';
-import { ObjectRenderer } from '../objects/object-renderer';
 import {
   buildArchive,
   generatorOf,
@@ -49,6 +50,8 @@ import { SECTION_HEADING_STYLES } from './page-styles';
 import { checkedOf, valueOf } from '../ui/dom-events';
 import { MAX_SET, migrated, Saved, usable } from './object-generator-saved';
 
+/** How many pixels across the big picture of the object is drawn. */
+const PICTURE_PX = 720;
 /** Where the page keeps its settings and the set being made, in this browser only. */
 const STORAGE_KEY = 'rrpg.objectGenerator';
 /** Where the set's width, as dragged, is kept: apart from what is being made, which is much to write at every move. */
@@ -306,8 +309,10 @@ function load(): Partial<Saved> {
                 <div class="picture">
                   <app-object-preview
                     [item]="current()"
-                    [size]="720"
-                    [zoom]="zoom()"
+                    [size]="pictureSize"
+                    [zoomable]="true"
+                    [view]="pictureView()"
+                    (viewChange)="setPictureView($event)"
                     [frame]="frame()"
                     [token]="token()"
                     (tokenMoved)="tokenAt.set($event)"
@@ -318,19 +323,18 @@ function load(): Partial<Saved> {
                       <p class="about-shown" aria-live="polite">{{ about }}</p>
                     }
                     @if (token()) {
-                      <p class="hint">Drag the PC over the building to try it.</p>
+                      <p class="hint">Drag the PC under it to try it.</p>
                     }
-                    @if (generator().previewSquares) {
-                      <button
-                        type="button"
-                        class="zoom"
-                        [attr.aria-pressed]="zoom() === 2"
-                        title="Shows the object twice as close: half as many squares"
-                        (click)="zoom.set(zoom() === 2 ? 1 : 2)"
-                      >
-                        Zoom ×2
-                      </button>
-                    }
+                    <button
+                      type="button"
+                      class="fit"
+                      aria-label="Fit the picture"
+                      title="Show the whole picture again"
+                      [disabled]="pictureFitted()"
+                      (click)="setPictureView(fitted)"
+                    >
+                      <app-icon name="fit-view" [size]="18" />
+                    </button>
                   </div>
                 </div>
               </div>
@@ -633,10 +637,6 @@ function load(): Partial<Saved> {
         align-items: center;
         gap: var(--space-xs);
       }
-      .zoom[aria-pressed='true'] {
-        background: var(--panel-strong);
-        border-color: var(--border-strong);
-      }
       hr.divider {
         border: 0;
         border-top: 1px solid var(--border);
@@ -769,8 +769,6 @@ export class ObjectGeneratorPage {
   /** What the set is being drawn for, if it is: the zip to download, or the map. */
   protected readonly busy = signal<'zip' | 'map' | null>(null);
   protected readonly error = signal<string | null>(null);
-  /** How far the preview is zoomed in, for generators that show a few squares at least: 1, or 2. */
-  protected readonly zoom = signal(1);
   /** The settings locked against Randomize, by generator: their keys. */
   protected readonly locks = signal<Partial<Record<GeneratorId, string[]>>>(this.saved.locks ?? {});
   /** Whether the About dialog, crediting the projects the objects are ported from, is open. */
@@ -844,26 +842,47 @@ export class ObjectGeneratorPage {
   protected readonly design = computed(() =>
     this.generatorId() === 'building' ? designOf(this.settings()) : null,
   );
-  /** How the designer's plan is zoomed and moved, and what the picture shows to match it. */
-  protected readonly planView = signal<PlanView>(FITTED);
-  /** What the picture shows: the designer's plan, room for a sample PC beside the object, or null to fit the object. */
-  protected readonly frame = computed(() => {
+  /** How the designer's plan is zoomed and moved; the picture follows it while designing. */
+  protected readonly planView = signal<View>(FITTED);
+  /** How the picture of a generated object is zoomed and moved, in its pixels. */
+  private readonly objectView = signal<View>(FITTED);
+  protected readonly pictureSize = PICTURE_PX;
+  protected readonly fitted = FITTED;
+  /** Whether the object is layered, a picture over the tokens too: a sample PC then shows how it looks. */
+  private readonly layered = computed(() => specOf(this.current()).overhead);
+  /**
+   * What the picture shows, fitted: the designer's whole plan, room for a sample PC beside a layered object, or the
+   * object fitted, among a few squares at least for small things.
+   */
+  private readonly fittedFrame = computed(() => {
     const design = this.design();
+    const spec = specOf(this.current());
     return design
-      ? planFrame(this.planView(), CANVAS_PX, design)
-      : this.generator().sampleToken
-        ? frameWithRoom(specOf(this.current()))
-        : null;
+      ? designFrame(design)
+      : this.layered()
+        ? frameWithRoom(spec)
+        : fittedFrame(spec, this.generator().previewSquares);
   });
+  /** How the picture is zoomed and moved: while designing, as the plan (on a canvas of another size). */
+  protected readonly pictureView = computed(() =>
+    this.design() ? resizedView(this.planView(), PICTURE_PX / CANVAS_PX) : this.objectView(),
+  );
+  protected readonly pictureFitted = computed(() => sameView(this.pictureView(), FITTED));
+  /** What the picture shows, as zoomed and moved. */
+  protected readonly frame = computed(() =>
+    viewedFrame(this.fittedFrame(), this.pictureView(), PICTURE_PX),
+  );
   /** Where the sample PC was dragged, in squares from the object's middle; null until it is, beside the object. */
   protected readonly tokenAt = signal<Point | null>(null);
-  /** Where the sample PC is, in sight; null in generators without one. */
-  protected readonly token = computed(() => {
-    const frame = this.frame();
-    return frame && this.generator().sampleToken
-      ? tokenWithin(this.tokenAt() ?? tokenStart(specOf(this.current())), frame)
-      : null;
-  });
+  /**
+   * Where the sample PC is, within what the picture shows fitted (zoomed in, it may be out of sight); null unless the
+   * object is layered.
+   */
+  protected readonly token = computed(() =>
+    this.layered()
+      ? tokenWithin(this.tokenAt() ?? tokenStart(specOf(this.current())), this.fittedFrame())
+      : null,
+  );
   /** What the view shown is for. */
   protected readonly aboutShown = computed(() =>
     this.pictureFields()
@@ -890,7 +909,23 @@ export class ObjectGeneratorPage {
 
   protected choose(id: GeneratorId): void {
     this.generatorId.set(id);
+    this.showAnew();
     this.save();
+  }
+
+  /** Another kind of object: its picture whole, the sample PC beside it. */
+  private showAnew(): void {
+    this.objectView.set(FITTED);
+    this.tokenAt.set(null);
+  }
+
+  /** The picture zoomed or moved: while designing, the plan with it. */
+  protected setPictureView(view: View): void {
+    if (this.design()) {
+      this.planView.set(resizedView(view, CANVAS_PX / PICTURE_PX));
+    } else {
+      this.objectView.set(view);
+    }
   }
 
   /** A color setting's value, for its picker: black when it holds no color. */
@@ -1013,6 +1048,7 @@ export class ObjectGeneratorPage {
       this.detail.set(level);
     }
     this.generatorId.set(item.generator);
+    this.showAnew();
     this.settingsBy.update((all) => ({ ...all, [item.generator]: { ...item.settings } }));
     this.seed.set(item.seed);
     this.save();

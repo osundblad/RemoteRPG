@@ -12,8 +12,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { ConfirmDialog } from '../board/confirm-dialog';
-import { fingers, PinchStart, Point2 } from '../board/pinch';
-import { isTyping } from '../board/typing';
+import { Point2 } from '../board/pinch';
 import { SettingsService } from '../core/settings.service';
 import { valueOf } from '../ui/dom-events';
 import { Icon } from '../ui/icon';
@@ -40,15 +39,7 @@ import {
   straightLine,
   WORKSPACE,
 } from './building-design';
-import {
-  FITTED,
-  pannedView,
-  pinchedView,
-  planPoint,
-  PlanView,
-  sameView,
-  wheeledView,
-} from './plan-view';
+import { contentPoint, FITTED, PanZoom, View } from '../ui/pan-zoom';
 
 type Tool =
   'squares' | 'wall' | 'door' | 'window' | 'secret' | 'opening' | 'hearth' | 'floor' | 'erase';
@@ -147,8 +138,9 @@ const OPENING_COLOR: Record<OpeningKind, string> = {
  * The building designer: a plan of the workspace where the building's footprint is painted square by square, its
  * inner walls drawn as on the map, its doors, windows, secret doors and openings placed along walls, and each room
  * given a floor, and hearths put in. Every change goes to the parent at once ({@link changed}); Ctrl+Z and Ctrl+Shift+Z
- * (Cmd on a Mac) undo and redo them. The mouse wheel or a pinch zooms the plan in, up to twice its size, and a drag
- * with the right or middle button (or two fingers) moves it round. The generator draws the building from the design,
+ * (Cmd on a Mac) undo and redo them. The plan zooms and moves as the generators' boards do ({@link PanZoom}): the
+ * wheel or a pinch zooms it, a drag with the right or middle button, with the left one while Space is held, or with
+ * two fingers moves it round. The generator draws the building from the design,
  * textured as its other houses.
  */
 @Component({
@@ -156,9 +148,9 @@ const OPENING_COLOR: Record<OpeningKind, string> = {
   imports: [Icon, ConfirmDialog],
   host: {
     '(keydown)': 'onKey($event)',
-    '(window:keydown)': 'onSpace($event, true)',
-    '(window:keyup)': 'onSpace($event, false)',
-    '(window:blur)': 'spaceHeld.set(false)',
+    '(window:keydown)': 'panZoom.key($event, true)',
+    '(window:keyup)': 'panZoom.key($event, false)',
+    '(window:blur)': 'panZoom.blur()',
   },
   template: `
     <section class="designer" aria-label="Building designer">
@@ -182,8 +174,8 @@ const OPENING_COLOR: Record<OpeningKind, string> = {
           class="tool"
           aria-label="Fit the plan"
           title="Fit the whole plan in view"
-          [disabled]="fitted()"
-          (click)="view.set(fittedView)"
+          [disabled]="panZoom.fitted()"
+          (click)="panZoom.fit()"
         >
           <app-icon name="fit-view" [size]="18" />
         </button>
@@ -214,14 +206,14 @@ const OPENING_COLOR: Record<OpeningKind, string> = {
         [height]="canvasPx"
         tabindex="0"
         title="Scroll or pinch to zoom in, up to six times the size; drag with the right or middle button, or hold Space and drag, to move round"
-        [style.cursor]="panning() ? 'grabbing' : spaceHeld() ? 'grab' : null"
+        [style.cursor]="panZoom.cursor()"
         [attr.aria-label]="'Plan of the building: ' + summary()"
         (pointerdown)="onDown($event)"
         (pointermove)="onMove($event)"
         (pointerup)="onUp($event)"
         (pointercancel)="onUp($event)"
-        (pointerenter)="overPlan = true"
-        (pointerleave)="hover.set(null); overPlan = false"
+        (pointerenter)="panZoom.hover(true)"
+        (pointerleave)="hover.set(null); panZoom.hover(false)"
         (contextmenu)="onContextMenu($event)"
         (wheel)="onWheel($event)"
       ></canvas>
@@ -334,22 +326,9 @@ export class BuildingDesigner {
   protected readonly message = signal<string | null>(null);
   protected readonly confirmingDrop = signal(false);
   /** How far the plan is zoomed in, and which part of it shows. */
-  readonly view = model<PlanView>(FITTED);
-  /** The fingers on the plan, by pointer id, where they are (canvas pixels): two of them pinch to zoom. */
-  private readonly touches = new Map<number, Point2>();
-  /** How the pinch under way began; null while fewer than two fingers are on the plan. */
-  private pinch: PinchStart | null = null;
-  /** A pan under way, with the right or middle button or Space held: where the pointer was (canvas pixels). */
-  private pan: Point2 | null = null;
-  /** Whether a pan is under way, for the cursor. */
-  protected readonly panning = signal(false);
-  /** Whether Space is held while the pointer is over the plan: the left button then moves the plan round. */
-  protected readonly spaceHeld = signal(false);
-  /** Whether the pointer is over the plan, so Space means moving it round rather than scrolling the page. */
-  protected overPlan = false;
-  /** Whether the whole plan is in view, as it starts. */
-  protected readonly fitted = computed(() => sameView(this.view(), FITTED));
-  protected readonly fittedView = FITTED;
+  readonly view = model<View>(FITTED);
+  /** The plan's zooming and moving round, with the wheel, a pinch and drags. */
+  protected readonly panZoom = new PanZoom(this.view, () => CANVAS_PX);
   /** A drag under way: painting or taking away squares, or erasing. */
   private drag: { kind: 'squares'; add: boolean; done: Set<number> } | { kind: 'erase' } | null =
     null;
@@ -436,7 +415,7 @@ export class BuildingDesigner {
   /** The pointer's place in half squares of the workspace, as the plan is zoomed. */
   private pointAt(event: MouseEvent): { x: number; y: number } {
     const c = this.canvasPoint(event);
-    const p = planPoint(this.view(), c.x, c.y);
+    const p = contentPoint(this.view(), c.x, c.y);
     return { x: p.x / HALF_PX, y: p.y / HALF_PX };
   }
 
@@ -450,18 +429,9 @@ export class BuildingDesigner {
   protected onDown(event: PointerEvent): void {
     // The drag goes on, and ends, even when the pointer leaves the plan.
     (event.target as Element).setPointerCapture?.(event.pointerId);
-    if (event.pointerType === 'touch') {
-      this.touches.set(event.pointerId, this.canvasPoint(event));
-      if (this.touches.size >= 2) {
-        // A second finger: what the first began ends, and the two pinch and move the plan.
-        this.endDrag();
-        this.startPinch();
-        return;
-      }
-    }
-    if (event.button === 1 || event.button === 2 || (event.button === 0 && this.spaceHeld())) {
-      this.pan = this.canvasPoint(event);
-      this.panning.set(true);
+    if (this.panZoom.down(event, this.canvasPoint(event))) {
+      // A pan or a pinch: what a first finger began ends.
+      this.endDrag();
       return;
     }
     if (event.button !== 0) {
@@ -497,17 +467,7 @@ export class BuildingDesigner {
   }
 
   protected onMove(event: PointerEvent): void {
-    if (this.touches.has(event.pointerId)) {
-      this.touches.set(event.pointerId, this.canvasPoint(event));
-      if (this.pinch) {
-        this.followPinch();
-        return;
-      }
-    }
-    if (this.pan) {
-      const c = this.canvasPoint(event);
-      this.view.set(pannedView(this.view(), c.x - this.pan.x, c.y - this.pan.y, CANVAS_PX));
-      this.pan = c;
+    if (this.panZoom.move(event, this.canvasPoint(event))) {
       return;
     }
     const p = this.pointAt(event);
@@ -523,31 +483,8 @@ export class BuildingDesigner {
   }
 
   protected onUp(event: PointerEvent): void {
-    this.touches.delete(event.pointerId);
-    if (this.touches.size < 2) {
-      this.pinch = null;
-    }
-    this.pan = null;
-    this.panning.set(false);
+    this.panZoom.up(event);
     this.endDrag();
-  }
-
-  /**
-   * Space held over the plan moves it round with the left button, as in most drawing programs (and does not scroll
-   * the page then); typed into a field, it is a space.
-   */
-  protected onSpace(event: KeyboardEvent, down: boolean): void {
-    if (event.key !== ' ') {
-      return;
-    }
-    if (!down) {
-      this.spaceHeld.set(false);
-      return;
-    }
-    if (this.overPlan && !isTyping(event.target)) {
-      event.preventDefault();
-      this.spaceHeld.set(true);
-    }
   }
 
   /** Ends the drag under way, passing on what it changed. */
@@ -565,30 +502,8 @@ export class BuildingDesigner {
     this.anchor.set(null);
   }
 
-  /**
-   * The mouse wheel zooms the plan in or out round the pointer; where it is zoomed as far as it goes, the page
-   * scrolls on instead (but a pinch on a trackpad, which comes with Ctrl, never zooms the page).
-   */
   protected onWheel(event: WheelEvent): void {
-    const c = this.canvasPoint(event);
-    const next = wheeledView(this.view(), c.x, c.y, event.deltaY, CANVAS_PX);
-    if (event.ctrlKey || !sameView(next, this.view())) {
-      event.preventDefault();
-    }
-    this.view.set(next);
-  }
-
-  private startPinch(): void {
-    const [a, b] = [...this.touches.values()];
-    const { distance, middle } = fingers(a, b);
-    const view = this.view();
-    this.pinch = { distance, boardPoint: planPoint(view, middle.x, middle.y), scale: view.scale };
-  }
-
-  private followPinch(): void {
-    const [a, b] = [...this.touches.values()];
-    const { distance, middle } = fingers(a, b);
-    this.view.set(pinchedView(this.pinch!, distance, middle, CANVAS_PX));
+    this.panZoom.wheel(event, this.canvasPoint(event));
   }
 
   /** Adds the square to the building or takes it away, as the drag began; the first one of a drag is undone alone. */

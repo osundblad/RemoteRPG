@@ -1272,7 +1272,13 @@ stores nothing on the server. Its settings and the set being made are remembered
 (top right) credits the open-source projects its trees, stones and leather are ported from, EZ-Tree, gl-rock and Material Maker
 (its Voronoi noise, after Inigo Quilez's).
 
-- Pick a kind in the tabs and set it up; the preview shows the object over the board's squares, at its size.
+- Pick a kind in the tabs and set it up; the preview shows the object over the board's squares, at its size. It zooms
+  and moves as the building designer's plan (below) does: the mouse wheel or a pinch zooms it in round
+  the pointer, up to six times its size; a drag (with any button, Space held or not, or two fingers) moves it round,
+  as far as three sixteenths of it past its edges; **Fit** under it shows it whole again. Another kind of object is
+  shown whole. An object with a picture over the tokens (a layered building, a tree or EZ-Tree **Over the tokens**)
+  has a sample **PC** beside it, to drag under it (or move with the arrow keys) to see the picture fade over it as on
+  the board; a drag that takes the PC moves the PC rather than the preview.
   - **Trees:** a leafy tree, pine, palm, dead tree or bush; summer, spring (in bloom), autumn, winter (snowy) or dark
     forest colors (in autumn each tree has one or two of green, yellow, orange and red, never green alone, each in
     one to four nuances, a clump of leaves each, matte; a pine stays green, a little darker than in summer); size in
@@ -1322,7 +1328,7 @@ stores nothing on the server. Its settings and the set being made are remembered
     of their own; each kind keeps the type picked last. Picking one gives it a size of its own (a carpet three by five
     squares, a chair a little over half a square, a throne about one and a half by two, a bed one by two), to change
     from there. The preview
-    shows at least five by five squares, so a chair is seen at its size; **Zoom ×2** shows it twice as close.
+    shows at least five by five squares, so a chair is seen at its size; zoom in to see it closer.
     **Chairs** (a chair, a stool, a high seat and a throne) are drawn from above: wood with its grain running along
     each part, in oak, walnut, pine, weathered wood, ebony, gilding or stone; cloths drawn as the carpets
     are and cushions as stuffed cloth, folding in towards its seams and the button in its middle (on a gilded chair, a
@@ -1430,8 +1436,8 @@ stores nothing on the server. Its settings and the set being made are remembered
     [over the tokens](#the-objects-panel): two pictures of the same house, the roof see-through while a token is
     inside, or near it: **Padding** (a square unless changed, 0 to 5) makes the object reach that far past the house on
     every side, its pictures empty there, so the roof opens as a token comes that close. **Shown**, above the picture,
-    picks the view; under the picture is what it is for, and a sample **PC** to drag over the house (or move with the
-    arrow keys) to see what happens to it and to the roof. Seen from inside, it brings [its walls](#the-objects-panel) as map walls along the middle of the walls
+    picks the view; under the picture is what it is for, and, layered, a sample **PC** to drag over the house (or move
+    with the arrow keys) to see what happens to it and to the roof. Seen from inside, it brings [its walls](#the-objects-panel) as map walls along the middle of the walls
     drawn: the door closed, the windows open (glass), and gaps where a ruin's walls have fallen (a ruin has no door).
     These map walls are not drawn (0% opacity, as the picture shows them), though they block the view as any wall
     does; the doors and windows are black, to see and open them over the picture. All are thin, their ends flat half
@@ -1440,7 +1446,8 @@ stores nothing on the server. Its settings and the set being made are remembered
     16 squares below the settings. It starts as that house: its rectangle, door and windows, and a hearth under each
     chimney. The mouse wheel or a pinch zooms the plan in round the pointer, up to six times its size, as on the board;
     a drag with the right or middle button, a left drag while Space is held, or two fingers, moves it round, as far
-    as three squares past its edges. **Fit** (beside Undo) shows the whole plan again. The tools above the plan:
+    as three squares past its edges. **Fit** (beside Undo) shows the whole plan again. The picture follows the plan,
+    and zooming or moving the picture does the same to the plan. The tools above the plan:
     - **Squares:** drag over squares to add them to the building, any shape (an L, a T, a courtyard); a drag that
       starts on one of its squares takes squares away instead. The outer walls run round the squares by themselves.
     - **Inner wall:** click where a wall starts and at each corner, as on the map (ends snap to half squares, and each

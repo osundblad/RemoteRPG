@@ -3,8 +3,8 @@ import type { PreviewFrame } from './object-renderer';
 import { Point } from './shapes';
 
 /**
- * The sample PC shown with a building, dragged over it to try how it looks to the players: on its roof, inside it, or
- * fading the roof over it. Where it is, is in squares from the object's middle.
+ * The sample PC shown with a layered object (a building's roof, a tree's crown over the tokens), dragged over it to try
+ * how it looks to the players: under it, the picture over the tokens fading. Where it is, is in squares from the object's middle.
  */
 
 /** How far the sample token reaches from its middle, in squares. */
