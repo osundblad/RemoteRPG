@@ -74,6 +74,7 @@ class FakeCanvas {
   readonly strokesBoxed = output<{ ids: string[]; add: boolean }>();
   readonly strokesMoved = output<{ ids: string[]; dx: number; dy: number }>();
   readonly secretRevealed = output<unknown>();
+  readonly secretHidden = output<unknown>();
   readonly wallErased = output<unknown>();
   readonly wallPieceErased = output<unknown>();
   readonly wallPartsErased = output<unknown>();

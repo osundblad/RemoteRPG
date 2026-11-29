@@ -795,7 +795,9 @@ color the GM picked for it:
   the secret door was drawn in, so neither the wall nor the Dyson hatching along it gives it away; a secret door in no
   wall shows in its own color, thickness and ends. Clicking it as GM *reveals* it: from then on it
   works as an ordinary door (players see it once the center has been seen, and you open and close it by clicking),
-  marked with a purple dashed outline.
+  marked with a purple dashed outline. **Ctrl+click** (Cmd+click on a Mac) a found secret door, with Move, to hide it
+  again: it closes, and the players see a plain wall there once more until you reveal it anew (if they never saw it
+  as a wall, it is gone for them). That works on a building's secret door too, drawn over the building.
 - **Window** (a thin rectangle, half as thick as a door, touching the walls on either side): open, it is pale glass with a pane line down the middle and
   the PCs see through it; closed (shutters or curtains), it is filled with slats across and blocks the view. Players see
   it once its center has been seen, like a door, and the GM opens and closes it by clicking it.

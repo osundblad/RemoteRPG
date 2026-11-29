@@ -242,6 +242,8 @@ export class BoardCanvas implements OnDestroy {
   /** With the line select tool: the drawings selected were dragged this far (board pixels). */
   readonly strokesMoved = output<{ ids: string[]; dx: number; dy: number }>();
   readonly secretRevealed = output<string>();
+  /** A found secret door the GM hid again with Ctrl/Cmd+click. */
+  readonly secretHidden = output<string>();
   readonly wallErased = output<string>();
   /** A click of the wall part eraser: the stretch of the wall around the point, between the walls crossing it. */
   readonly wallPieceErased = output<{ id: string; x: number; y: number }>();
@@ -616,6 +618,7 @@ export class BoardCanvas implements OnDestroy {
         addWalls: (kind, segments) => this.wallsDrawn.emit({ kind, segments }),
         toggleDoor: (id) => this.doorToggled.emit(id),
         revealSecretDoor: (id) => this.secretRevealed.emit(id),
+        hideSecretDoor: (id) => this.secretHidden.emit(id),
         removeWall: (id) => this.wallErased.emit(id),
         eraseWallPiece: (id, x, y) => this.wallPieceErased.emit({ id, x, y }),
         eraseWallParts: (parts) => this.wallPartsErased.emit(parts),

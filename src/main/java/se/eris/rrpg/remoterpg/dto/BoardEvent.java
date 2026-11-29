@@ -27,7 +27,8 @@ import java.util.UUID;
  * the GM and, privately, to the player controlling the PC. Each factory sets only the fields of its event.
  * The GM topic gets every event; the players topic gets a filtered view (see PlayerFilter). {@code playersKnew} is
  * never sent: it tells PlayerFilter that a map hidden or deleted was one the players knew, so they lose it; of any other
- * change to a hidden map they hear nothing, not even that it exists.
+ * change to a hidden map they hear nothing, not even that it exists. Likewise a wall the players knew that they know
+ * nothing of after the change (a found secret door hidden again) is gone for them.
  */
 @Builder
 public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenId, boolean settled, StrokeDto stroke,
@@ -96,6 +97,11 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
 
     public static BoardEvent wallUpdated(UUID mapId, WallDto wall) {
         return of(EventType.WALL_UPDATED, mapId).wall(wall).build();
+    }
+
+    /** The wall changed; {@code playersKnew} whether the players knew it before, so they lose it if they no longer do. */
+    public static BoardEvent wallUpdated(UUID mapId, WallDto wall, boolean playersKnew) {
+        return of(EventType.WALL_UPDATED, mapId).wall(wall).playersKnew(playersKnew).build();
     }
 
     public static BoardEvent wallRemoved(UUID mapId, UUID wallId) {

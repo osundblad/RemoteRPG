@@ -194,6 +194,7 @@ class StompRoutesTests {
                     + "\"kind\":\"WALL\"}", event("WALL_ADDED")),
             new Command(MAP + "/wall/toggle", "{\"wallId\":\"{door}\"}", event("WALL_UPDATED")),
             new Command(MAP + "/wall/reveal", "{\"wallId\":\"{secretDoor}\"}", event("WALL_UPDATED")),
+            new Command(MAP + "/wall/hide", "{\"wallId\":\"{foundSecretDoor}\"}", event("WALL_UPDATED")),
             new Command(MAP + "/wall/erase-piece", "{\"wallId\":\"{wall}\",\"x\":100,\"y\":300}",
                     event("WALL_REMOVED")),
             new Command(MAP + "/wall/erase-parts", "{\"parts\":[{\"wallId\":\"{wall}\","
@@ -295,7 +296,7 @@ class StompRoutesTests {
             "token/copy", "token/assign", "token/reveal", "token/vision", "settings", "light", "fog/recalculate",
             "fog/reset", "note/add", "note/move", "note/update", "note/remove", "object/add", "object/update",
             "object/duplicate", "object/reorder", "object/remove", "floor/add", "floor/update", "floor/reorder",
-            "floor/remove", "wall/add", "wall/add-many", "wall/toggle", "wall/reveal", "wall/erase-piece",
+            "floor/remove", "wall/add", "wall/add-many", "wall/toggle", "wall/reveal", "wall/hide", "wall/erase-piece",
             "wall/erase-parts", "wall/style", "wall/move", "wall/place", "wall/remove", "stroke/clear", "maps/add", "maps/reorder", "rename", "reveal", "grid", "hatching", "hatching-color",
             "grid-color", "background-color", "default-vision", "placement-areas", "turns", "turn/next", "turn/set",
             "states", "image-scale", "image-offset", "grid-opacity", "size", "fog-settings", "remove",
@@ -373,7 +374,7 @@ class StompRoutesTests {
     void everyDestinationIsKnown_noneLost() {
         assertThat(destinations()).containsExactlyInAnyOrderElementsOf(COMMANDS.stream()
                 .map(Command::destination).toList());
-        assertThat(COMMANDS).hasSize(96);
+        assertThat(COMMANDS).hasSize(97);
         assertThat(GM_ONLY).allSatisfy(command -> assertThat(COMMANDS).map(StompRoutesTests::shortName)
                 .contains(command));
     }
@@ -954,6 +955,12 @@ class StompRoutesTests {
                     };
                     gm.command(map + "/wall/add", "{\"x1\":0,\"y1\":300,\"x2\":200,\"y2\":300,\"kind\":\"" + kind
                             + "\",\"id\":\"" + id + "\"}", "WALL_ADDED");
+                    yield id;
+                }
+                case "foundSecretDoor" -> {
+                    gm.command(map + "/wall/add", "{\"x1\":0,\"y1\":300,\"x2\":200,\"y2\":300,"
+                            + "\"kind\":\"SECRET_DOOR\",\"id\":\"" + id + "\"}", "WALL_ADDED");
+                    gm.command(map + "/wall/reveal", "{\"wallId\":\"" + id + "\"}", "WALL_UPDATED");
                     yield id;
                 }
                 case "stroke" -> {

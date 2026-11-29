@@ -415,6 +415,12 @@ public class BoardMessageController {
         publisher.publish(sessionId, wallCommands.revealSecretDoor(actor, sessionId, mapId, cmd));
     }
 
+    @MessageMapping("/session/{sessionId}/map/{mapId}/wall/hide")
+    public void hideSecretDoor(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                               @Payload WallIdCommand cmd, ParticipantPrincipal actor) {
+        publisher.publish(sessionId, wallCommands.hideSecretDoor(actor, sessionId, mapId, cmd));
+    }
+
     @MessageMapping("/session/{sessionId}/map/{mapId}/wall/erase-piece")
     public void eraseWallPiece(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
                                @Payload EraseWallPieceCommand cmd, ParticipantPrincipal actor) {

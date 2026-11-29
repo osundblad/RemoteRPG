@@ -113,12 +113,14 @@ public class PlayerFilter {
     /**
      * Walls and doors in explored areas are known to the players (also when opened, closed or revealed); those
      * elsewhere arrive with the fog update that explores them. Secret doors the players have not found yet reach them
-     * as plain walls.
+     * as plain walls. A wall they knew that they know nothing of after the change (a found secret door hidden again
+     * before they looked at it as a wall, say: {@code playersKnew}) is gone for them; of a wall they never knew they hear
+     * nothing, not even that it changed.
      */
     private BoardEvent wall(BoardEvent event, UUID mapId) {
         WallDto wall = fog.playerView(mapId, event.wall());
         if (wall == null) {
-            return null;
+            return event.playersKnew() ? BoardEvent.wallRemoved(mapId, event.wall().id()) : null;
         }
         return event.type() == EventType.WALL_ADDED
                 ? BoardEvent.wallAdded(mapId, wall)

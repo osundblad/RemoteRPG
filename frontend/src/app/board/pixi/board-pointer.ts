@@ -580,22 +580,32 @@ export class BoardPointer {
     this.eraser.leave();
   };
 
-  /** The GM clicked a door with the move tool: opens or closes it, or reveals a secret one. Returns whether it did. */
+  /**
+   * The GM clicked a door with the move tool: opens or closes it, or reveals a secret one; Ctrl/Cmd+click on a found
+   * secret door hides it again. Returns whether it did.
+   */
   private clickDoor(e: FederatedPointerEvent): boolean {
-    if (e.button !== 0 || this.viewer.tool !== 'select' || !this.viewer.isGm) {
-      return false;
-    }
-    const walls = this.board.state()?.walls ?? [];
-    const door = doorAt(walls, this.view.toBoard(e.global), 10 / this.view.scale);
+    const door = this.doorClicked(e);
     if (!door) {
       return false;
     }
-    if (door.kind === 'SECRET_DOOR' && !door.revealed) {
+    if (isFoundSecretDoor(door) && (e.ctrlKey || e.metaKey)) {
+      this.callbacks.hideSecretDoor(door.id);
+    } else if (door.kind === 'SECRET_DOOR' && !door.revealed) {
       this.callbacks.revealSecretDoor(door.id);
     } else {
       this.callbacks.toggleDoor(door.id);
     }
     return true;
+  }
+
+  /** The door the GM's left click with the move tool lands on, if any. */
+  private doorClicked(e: FederatedPointerEvent): Wall | null {
+    if (e.button !== 0 || this.viewer.tool !== 'select' || !this.viewer.isGm) {
+      return null;
+    }
+    const walls = this.board.state()?.walls ?? [];
+    return doorAt(walls, this.view.toBoard(e.global), 10 / this.view.scale) ?? null;
   }
 
   updateCursor(): void {
@@ -734,7 +744,13 @@ export class BoardPointer {
     }
     if (this.viewer.isGm && (e.ctrlKey || e.metaKey)) {
       e.stopPropagation();
-      this.callbacks.toggleObject(id);
+      // A found secret door over the object (a building's) is hidden again: doors are drawn above objects.
+      const door = this.doorClicked(e);
+      if (door && isFoundSecretDoor(door)) {
+        this.callbacks.hideSecretDoor(door.id);
+      } else {
+        this.callbacks.toggleObject(id);
+      }
       return;
     }
     if (this.objects.isLocked(id)) {
@@ -855,4 +871,9 @@ export class BoardPointer {
 /** Whether the pointer has clearly moved from where it was pressed, so the press is a pan rather than a click. */
 function movedFrom(start: Point, pointer: Point): boolean {
   return Math.hypot(pointer.x - start.x, pointer.y - start.y) > PING_HOLD_SLOP_PX;
+}
+
+/** Whether the wall is a secret door the GM has revealed, which Ctrl/Cmd+click hides again. */
+function isFoundSecretDoor(wall: Wall): boolean {
+  return wall.kind === 'SECRET_DOOR' && !!wall.revealed;
 }

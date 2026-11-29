@@ -110,6 +110,11 @@ export class WallCommands {
     this.store.sendToMap('wall/reveal', { wallId });
   }
 
+  /** Hides a found secret door again: closed, and a plain wall to the players until it is found anew. */
+  hideSecretDoor(wallId: string): void {
+    this.store.sendToMap('wall/hide', { wallId });
+  }
+
   removeWall(wallId: string, undoId: string | null = null): void {
     this.store.sendToMap('wall/remove', { wallId, undoId });
   }

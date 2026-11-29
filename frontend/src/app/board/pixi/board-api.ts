@@ -116,6 +116,9 @@ export interface BoardCallbacks {
 
   revealSecretDoor(id: string): void;
 
+  /** A found secret door hidden again (the GM's Ctrl/Cmd+click on it). */
+  hideSecretDoor(id: string): void;
+
   removeWall(id: string): void;
 
   /** A click of the wall part eraser: erase the stretch of a plain wall around (x, y), between the walls crossing it. */

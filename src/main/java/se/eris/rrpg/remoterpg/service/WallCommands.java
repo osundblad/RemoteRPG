@@ -173,6 +173,26 @@ public class WallCommands {
     }
 
     /**
+     * Hides a found secret door again: it is closed, and the players see it as a plain wall again (see
+     * {@code PlayerFilter}), as if it had never been found. An open one no longer lets the PCs see through it.
+     */
+    public BoardEvent hideSecretDoor(ParticipantPrincipal actor, UUID sessionId, UUID mapId, WallIdCommand cmd) {
+        access.gmMap(actor, sessionId, mapId);
+        Wall wall = findWall(mapId, cmd);
+        if (wall.getKind() != WallKind.SECRET_DOOR || !wall.isRevealed()) {
+            throw Errors.badRequest("Only found secret doors can be hidden again");
+        }
+        boolean wasOpen = wall.isDoorOpen();
+        boolean playersKnew = fog.playerView(mapId, WallDto.from(wall)) != null;
+        wall.hide();
+        Wall saved = walls.save(wall);
+        if (wasOpen) {
+            fog.autoRecalculate(mapId);
+        }
+        return BoardEvent.wallUpdated(mapId, WallDto.from(saved), playersKnew);
+    }
+
+    /**
      * Changes how walls already drawn look (their thickness, ends and color, each left as it is when not given), all of
      * them or none; only the look, so the fog stays as it is. One event per wall.
      */

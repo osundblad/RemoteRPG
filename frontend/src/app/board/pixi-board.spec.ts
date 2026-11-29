@@ -578,6 +578,75 @@ describe('PixiBoard', () => {
     });
   });
 
+  describe('doors the GM clicks with Move', () => {
+    const door = wall({ id: 'door', kind: 'DOOR', x1: 100, y1: 100, x2: 170, y2: 100 });
+    const hidden = wall({ id: 'hidden', kind: 'SECRET_DOOR', x1: 100, y1: 300, x2: 170, y2: 300 });
+    const found = wall({
+      id: 'found',
+      kind: 'SECRET_DOOR',
+      revealed: true,
+      x1: 100,
+      y1: 500,
+      x2: 170,
+      y2: 500,
+    });
+    // A building, with a found secret door of its own over it.
+    const building = mapObject({ id: 'building', x: 700, y: 300, width: 2, height: 2 });
+    const inBuilding = wall({
+      id: 'inBuilding',
+      kind: 'SECRET_DOOR',
+      revealed: true,
+      x1: 665,
+      y1: 300,
+      x2: 735,
+      y2: 300,
+    });
+
+    async function boardWithDoors() {
+      const made = await makeBoard();
+      made.board.render(
+        renderState({ walls: [door, hidden, found, inBuilding], objects: [building] }),
+      );
+      made.naturalSize();
+      const click = (x: number, y: number, keys = {}) => {
+        made.app.stage.emit('pointerdown', pointer(x, y, keys));
+        made.app.stage.emit('pointerup', pointer(x, y));
+      };
+      return { ...made, click };
+    }
+
+    it('opens a door, reveals a secret one, and with Ctrl/Cmd+click hides a found one again', async () => {
+      const { callbacks, click } = await boardWithDoors();
+
+      click(135, 100);
+      click(135, 300);
+      click(135, 500);
+      click(135, 500, { ctrlKey: true });
+      click(135, 500, { metaKey: true });
+      // Ctrl/Cmd+click on a door or a secret door not found yet does what a click does.
+      click(135, 100, { ctrlKey: true });
+      click(135, 300, { metaKey: true });
+
+      expect(callbacks.toggleDoor.mock.calls).toEqual([['door'], ['found'], ['door']]);
+      expect(callbacks.revealSecretDoor.mock.calls).toEqual([['hidden'], ['hidden']]);
+      expect(callbacks.hideSecretDoor.mock.calls).toEqual([['found'], ['found']]);
+    });
+
+    it('hides a found secret door drawn over an object with Ctrl/Cmd+click, rather than selecting the object', async () => {
+      const { board, callbacks } = await boardWithDoors();
+      const object = objectContainer(board, 'building');
+
+      object.emit('pointerdown', pointer(700, 300, { ctrlKey: true }));
+      expect(callbacks.hideSecretDoor).toHaveBeenCalledExactlyOnceWith('inBuilding');
+      expect(callbacks.toggleObject).not.toHaveBeenCalled();
+
+      // Away from the door, Ctrl/Cmd+click selects the object, as ever.
+      object.emit('pointerdown', pointer(700, 340, { metaKey: true }));
+      expect(callbacks.toggleObject).toHaveBeenCalledExactlyOnceWith('building');
+      expect(callbacks.hideSecretDoor).toHaveBeenCalledOnce();
+    });
+  });
+
   describe('several objects', () => {
     const crate = mapObject({ id: 'crate', x: 200, y: 200 });
     const barrel = mapObject({ id: 'barrel', x: 300, y: 200 });

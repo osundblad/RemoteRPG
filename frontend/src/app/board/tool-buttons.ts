@@ -129,7 +129,7 @@ export const WALL_BUTTONS: readonly ToolButton[] = [
     tool: 'secret',
     label: 'Secret door',
     icon: 'secret-door',
-    title: `Secret door: click where it starts and where it ends, like a door ${modifierHint('secret', 'doors')}; it is drawn dashed. Hidden from players until you click it with Move to reveal it; it then works as a door but stays dashed`,
+    title: `Secret door: click where it starts and where it ends, like a door ${modifierHint('secret', 'doors')}; it is drawn dashed. Hidden from players until you click it with Move to reveal it; it then works as a door but stays dashed, and Ctrl+click (Cmd+click on a Mac) hides it again`,
     hint: 'like a door, hidden from players until you click it with Move.',
   },
   {

@@ -115,18 +115,20 @@ describe('WallCommands', () => {
     ]);
   });
 
-  it('opens and closes doors, reveals secret ones, and removes walls or pieces of them, each to be undone', async () => {
+  it('opens and closes doors, reveals secret ones and hides them again, and removes walls or pieces of them, each to be undone', async () => {
     const { sent } = await boardSession();
     const walls = TestBed.inject(WallCommands);
 
     walls.toggleDoor('w1');
     walls.revealSecretDoor('w2');
+    walls.hideSecretDoor('w2');
     walls.removeWall('w3', 'u1');
     walls.eraseWallPiece('w4', 35, 0);
 
     expect(sent).toEqual([
       { destination: 'map/m1/wall/toggle', body: { wallId: 'w1' } },
       { destination: 'map/m1/wall/reveal', body: { wallId: 'w2' } },
+      { destination: 'map/m1/wall/hide', body: { wallId: 'w2' } },
       { destination: 'map/m1/wall/remove', body: { wallId: 'w3', undoId: 'u1' } },
       { destination: 'map/m1/wall/erase-piece', body: { wallId: 'w4', x: 35, y: 0, undoId: null } },
     ]);

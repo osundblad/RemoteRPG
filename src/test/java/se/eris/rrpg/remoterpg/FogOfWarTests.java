@@ -22,6 +22,7 @@ import se.eris.rrpg.remoterpg.dto.RevealTokenCommand;
 import se.eris.rrpg.remoterpg.dto.StrokeDto;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.dto.WallDto;
+import se.eris.rrpg.remoterpg.dto.StyleWallsCommand;
 import se.eris.rrpg.remoterpg.dto.WallIdCommand;
 import se.eris.rrpg.remoterpg.fog.FogContext;
 import se.eris.rrpg.remoterpg.repository.WallRepository;
@@ -602,6 +603,79 @@ class FogOfWarTests {
         assertThat(tokenIdsSeenBy(player)).contains(nearNpc);
         refused(() -> wallCommands.revealSecretDoor(gm, sessionId, mapId, new WallIdCommand(secret)),
                 HttpStatus.BAD_REQUEST, "Only hidden secret doors can be revealed");
+    }
+
+    @Test
+    void theGmHidesAFoundSecretDoorAgain_closed_andAPlainWallToThePlayersOnceMore() {
+        settings(true, true);
+        UUID secret = wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(280, 100, 280, 400, WallKind.SECRET_DOOR))
+                .getFirst().wall().id();
+        wallCommands.revealSecretDoor(gm, sessionId, mapId, new WallIdCommand(secret));
+        wallCommands.toggleDoor(gm, sessionId, mapId, new WallIdCommand(secret));
+        assertThat(tokenIdsSeenBy(player)).contains(nearNpc);
+
+        BoardEvent hidden = wallCommands.hideSecretDoor(gm, sessionId, mapId, new WallIdCommand(secret));
+
+        assertThat(hidden.wall().kind()).isEqualTo(WallKind.SECRET_DOOR);
+        assertThat(hidden.wall().revealed()).isFalse();
+        assertThat(hidden.wall().doorOpen()).isFalse();
+        // To the players a plain wall again, which blocks the view once more.
+        WallDto plain = new WallDto(secret, 280, 100, 280, 400, WallKind.WALL, false, false, null);
+        assertThat(filter.forPlayers(hidden).wall()).isEqualTo(plain);
+        assertThat(mapOf(player).walls()).containsExactly(plain);
+        assertThat(tokenIdsSeenBy(player)).doesNotContain(nearNpc);
+        // And it can be found again.
+        assertThat(wallCommands.revealSecretDoor(gm, sessionId, mapId, new WallIdCommand(secret)).wall().revealed())
+                .isTrue();
+    }
+
+    @Test
+    void onlyTheGmHidesSecretDoors_andOnlyFoundOnes() {
+        settings(true, true);
+        UUID secret = wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(280, 100, 280, 400, WallKind.SECRET_DOOR))
+                .getFirst().wall().id();
+        UUID door = wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(560, 100, 560, 170, WallKind.DOOR))
+                .getFirst().wall().id();
+
+        for (UUID notFound : List.of(secret, door)) {
+            refused(() -> wallCommands.hideSecretDoor(gm, sessionId, mapId, new WallIdCommand(notFound)),
+                    HttpStatus.BAD_REQUEST, "Only found secret doors can be hidden again");
+        }
+        wallCommands.revealSecretDoor(gm, sessionId, mapId, new WallIdCommand(secret));
+        refused(() -> wallCommands.hideSecretDoor(player, sessionId, mapId, new WallIdCommand(secret)),
+                HttpStatus.FORBIDDEN, "Only the game master");
+    }
+
+    @Test
+    void aWallThePlayersKnewButKnowNothingOfAfterAChange_isGoneForThem_andOfOneTheyNeverKnewTheyHearNothing() {
+        settings(true, false);
+        WallDto far = wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(1500, 1000, 1500, 1100,
+                WallKind.WALL)).getFirst().wall();
+
+        assertThat(filter.forPlayers(BoardEvent.wallUpdated(mapId, far, true)))
+                .isEqualTo(BoardEvent.wallRemoved(mapId, far.id()));
+        assertThat(filter.forPlayers(BoardEvent.wallUpdated(mapId, far, false))).isNull();
+        assertThat(filter.forPlayers(BoardEvent.wallUpdated(mapId, far))).isNull();
+    }
+
+    @Test
+    void hidingAFoundSecretDoorTellsWhetherThePlayersKnewIt() {
+        settings(true, false);
+        // In unexplored territory: found, then hidden again, before the players knew anything of it.
+        UUID far = wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(1500, 1000, 1500, 1100,
+                WallKind.SECRET_DOOR)).getFirst().wall().id();
+        wallCommands.revealSecretDoor(gm, sessionId, mapId, new WallIdCommand(far));
+        BoardEvent unknown = wallCommands.hideSecretDoor(gm, sessionId, mapId, new WallIdCommand(far));
+        assertThat(unknown.playersKnew()).isFalse();
+        assertThat(filter.forPlayers(unknown)).isNull();
+
+        // In sight: they knew it.
+        UUID near = wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(280, 100, 280, 400,
+                WallKind.SECRET_DOOR)).getFirst().wall().id();
+        wallCommands.recalculateFog(gm, sessionId, mapId);
+        wallCommands.revealSecretDoor(gm, sessionId, mapId, new WallIdCommand(near));
+        assertThat(wallCommands.hideSecretDoor(gm, sessionId, mapId, new WallIdCommand(near)).playersKnew())
+                .isTrue();
     }
 
     @Test

@@ -84,6 +84,14 @@ public class Wall {
         }
     }
 
+    /** Hides a found secret door again: closed, a secret door the players see as a plain wall until it is found anew. */
+    public void hide() {
+        if (kind == WallKind.SECRET_DOOR) {
+            revealed = false;
+            doorOpen = false;
+        }
+    }
+
     public Segment segment() {
         return new Segment(x1, y1, x2, y2);
     }

@@ -293,6 +293,7 @@ interface SheetSource {
         "
         (doorToggled)="wallCommands.toggleDoor($event)"
         (secretRevealed)="wallCommands.revealSecretDoor($event)"
+        (secretHidden)="wallCommands.hideSecretDoor($event)"
         (wallErased)="commands.eraseWall($event)"
         (wallPieceErased)="commands.eraseWallPiece($event.id, $event.x, $event.y)"
         (wallPartsErased)="commands.eraseWallParts($event)"
