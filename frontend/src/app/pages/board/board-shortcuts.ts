@@ -45,7 +45,14 @@ const UNSHIFTED_PUNCTUATION: Readonly<Record<string, string>> = {
 export interface ShortcutTarget {
   readonly canvas: () => Pick<
     BoardCanvas,
-    'resetView' | 'endWallChain' | 'finishFloor' | 'deleteFloorCorner' | 'isBusy' | 'setRotateHeld'
+    | 'resetView'
+    | 'endWallChain'
+    | 'finishFloor'
+    | 'deleteFloorCorner'
+    | 'isBusy'
+    | 'setRotateHeld'
+    | 'pointerOnBoard'
+    | 'viewCenter'
   >;
   readonly toolbar: () => Pick<BoardToolbar, 'arrowKey' | 'showFloors'> | undefined;
   /** The tool in hand; the shortcuts pick tools, and the end-line key holds an eraser. */
@@ -53,7 +60,10 @@ export interface ShortcutTarget {
   /** Whether the viewer may draw. */
   readonly canDraw: Signal<boolean>;
   /** The walls selected with the wall select tool, for Delete to remove and Escape to let go of. */
-  readonly wallSelection: Pick<BoardTools, 'selectedWalls' | 'selectWall'>;
+  readonly wallSelection: Pick<
+    BoardTools,
+    'selectedWalls' | 'selectWall' | 'selectWalls' | 'copiedWalls' | 'copyWalls'
+  >;
 }
 
 /**
@@ -105,6 +115,23 @@ export class BoardShortcuts {
   }
 
   onKeydown(event: KeyboardEvent): void {
+    // Ctrl+C and Ctrl+V (Cmd on a Mac) copy and paste the walls selected with the wall select tool, outside text
+    // fields and dialogs; with another tool in hand, or nothing to copy or paste, the browser does as it does.
+    const copyOrPaste = event.key.toLowerCase();
+    if (
+      (event.ctrlKey || event.metaKey) &&
+      !event.shiftKey &&
+      !event.altKey &&
+      (copyOrPaste === 'c' || copyOrPaste === 'v') &&
+      !event.repeat &&
+      !anyModalOpen() &&
+      !isTyping(event.target)
+    ) {
+      if (copyOrPaste === 'c' ? this.copyWalls() : this.pasteWalls()) {
+        event.preventDefault();
+      }
+      return;
+    }
     // Ctrl+Z (Cmd+Z on a Mac) undoes what was done last on the shown map, outside text fields and dialogs.
     if (
       (event.ctrlKey || event.metaKey) &&
@@ -280,6 +307,35 @@ export class BoardShortcuts {
       return false;
     }
     this.objects.removeObjects(objects);
+    return true;
+  }
+
+  /** Copies the walls selected with the wall select tool (the GM's), to paste. Whether there were any. */
+  private copyWalls(): boolean {
+    return (
+      this.board.tool() === 'wall-select' &&
+      this.store.seesAsGm() &&
+      this.board.wallSelection.copyWalls()
+    );
+  }
+
+  /**
+   * Pastes the walls copied, with the wall select tool in hand: their middle at the pointer, or in the middle of the
+   * view when the pointer is not over the board; the copies are then the walls selected. Whether it did.
+   */
+  private pasteWalls(): boolean {
+    const copied = this.board.wallSelection.copiedWalls();
+    if (
+      this.board.tool() !== 'wall-select' ||
+      !this.store.seesAsGm() ||
+      !copied.length ||
+      this.board.canvas().isBusy()
+    ) {
+      return false;
+    }
+    const canvas = this.board.canvas();
+    const ids = this.commands.pasteWalls(copied, canvas.pointerOnBoard() ?? canvas.viewCenter());
+    this.board.wallSelection.selectWalls(ids, false);
     return true;
   }
 

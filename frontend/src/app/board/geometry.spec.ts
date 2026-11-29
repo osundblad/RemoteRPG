@@ -18,12 +18,23 @@ import {
   snapToSquareCentres,
   stretchUnder,
   turnedAround,
+  offsetTo,
   tokenDrop,
   wallAroundOpenings,
   wallPieceAt,
   wallSpans,
   wallSteps,
 } from './geometry';
+
+describe('offsetTo', () => {
+  it('moves walls so their middle lands at a point, by whole half squares; nothing for no walls', () => {
+    const walls = [{ x1: 0, y1: 0, x2: 140, y2: 70 }];
+    // The middle (70, 35) to (400, 310): 330 and 275, as whole half squares 315 and 280.
+    expect(offsetTo(walls, { x: 400, y: 310 }, 35)).toEqual({ dx: 315, dy: 280 });
+    expect(offsetTo(walls, { x: 70, y: 35 }, 35)).toEqual({ dx: 0, dy: 0 });
+    expect(offsetTo([], { x: 400, y: 310 }, 35)).toEqual({ dx: 0, dy: 0 });
+  });
+});
 
 describe('turnedAround', () => {
   const walls = [

@@ -356,6 +356,12 @@ export class PixiBoard {
     this.requestRender();
   }
 
+  /** Where the pointer is on the map (map coordinates), while it is over the board; null when it is not. */
+  pointerOnBoard(): { x: number; y: number } | null {
+    const p = this.eraser.pointerOnBoard;
+    return p ? { x: p.x, y: p.y } : null;
+  }
+
   /** Centre of the visible area in map coordinates; where newly added tokens appear. */
   viewCenter(): { x: number; y: number } {
     return this.view.viewCenter();

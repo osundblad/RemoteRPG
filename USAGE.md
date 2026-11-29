@@ -804,7 +804,11 @@ Drag a box to select every wall, door and window it touches; Shift+drag adds the
 selected walls to move them all: they follow by half squares, as walls are drawn (hold Alt to move them freely), and
 are put down where you let go; Ctrl+Z moves them back. The turn keys (Q and E by default) turn the selected walls 15° left or
 right around their middle, and with Shift a quarter turn; the middle is put on the half-square grid, so walls drawn on
-the grid stay on it through quarter turns. Ctrl+Z puts them back exactly where they were.
+the grid stay on it through quarter turns. Ctrl+Z puts them back exactly where they were. Ctrl+C (Cmd+C on a Mac)
+copies the selected walls, and Ctrl+V pastes copies of them with their middle at the pointer (in the middle of the view
+when the pointer is off the board), by whole half squares, on this map or another; each copy looks as its original
+(doors closed, secret doors hidden), the copies are then the walls selected, and Ctrl+Z takes them away again. Copy and
+paste only take walls with the wall select tool in hand.
 With walls selected, the thickness, end and color buttons change those walls (and are what the next walls are drawn
 with); the buttons show what the selected walls share. Delete (or Backspace, or Ctrl+Delete) removes them, and Ctrl+Z
 puts them back, as it undoes a change of their look. Escape lets go of them, and so does taking another tool.

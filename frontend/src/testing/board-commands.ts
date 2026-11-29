@@ -68,6 +68,7 @@ export function setupBoardCommands() {
     eraseAlong: vi.fn(),
     eraseWallParts: vi.fn(),
     addWall: vi.fn(),
+    addWalls: vi.fn(),
     styleWalls: vi.fn(),
     moveWalls: vi.fn(),
     placeWalls: vi.fn(),

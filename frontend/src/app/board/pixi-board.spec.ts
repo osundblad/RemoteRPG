@@ -797,6 +797,17 @@ describe('PixiBoard', () => {
       expect(made.callbacks.selectWall).toHaveBeenCalledTimes(3);
     });
 
+    it('knows where the pointer is on the map while it is over the board, for pasting walls there', async () => {
+      const made = await makeBoard();
+      made.board.render(renderState({}));
+      made.naturalSize();
+      expect(made.board.pointerOnBoard()).toBeNull();
+      made.app.stage.emit('globalpointermove', pointer(150, 142));
+      expect(made.board.pointerOnBoard()).toEqual({ x: 150, y: 142 });
+      made.host.dispatchEvent(new Event('pointerleave'));
+      expect(made.board.pointerOnBoard()).toBeNull();
+    });
+
     it('drag the walls selected by half squares (with Alt freely); a press on one held still is a click', async () => {
       const made = await makeBoard();
       made.board.render(

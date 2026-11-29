@@ -5,7 +5,7 @@ import { BoardStore } from '../../core/board.store';
 import { DrawingCommands } from '../../core/commands/drawing-commands';
 import { NoteCommands } from '../../core/commands/note-commands';
 import { WallCommands, WallStyleChange } from '../../core/commands/wall-commands';
-import { turnedAround } from '../../board/geometry';
+import { offsetTo, turnedAround } from '../../board/geometry';
 import { WALL_SNAP } from '../../board/pixi/segment-points';
 import { MapState, Wall, WallCap, WallKind, WallSegment, WallThickness } from '../../core/models';
 import { BoardUndo } from './board-undo';
@@ -120,6 +120,43 @@ export class BoardCommands {
     }
     this.undo.wallsPlaced(walls.map(({ id, x1, y1, x2, y2 }) => ({ id, x1, y1, x2, y2 })));
     this.wallCommands.placeWalls(turnedAround(walls, degrees, WALL_SNAP));
+  }
+
+  /**
+   * Copies of {@code walls} (copied with the wall select tool) put with their middle at {@code at}, by whole half
+   * squares, each looking as its original (a door closed, a secret door hidden); Ctrl+Z takes them all away again.
+   * Sent as one command per kind and look. Returns the new walls' ids, to select them.
+   */
+  pasteWalls(walls: readonly Wall[], at: { x: number; y: number }): string[] {
+    if (!walls.length) {
+      return [];
+    }
+    const { dx, dy } = offsetTo(walls, at, WALL_SNAP);
+    const groups = new Map<string, { wall: Wall; segments: (WallSegment & { id: string })[] }>();
+    for (const wall of walls) {
+      const key = `${wall.kind}/${wall.color}/${wall.thickness ?? 'THIN'}/${wall.cap ?? 'ROUND'}`;
+      const group = groups.get(key) ?? { wall, segments: [] };
+      group.segments.push({
+        x1: wall.x1 + dx,
+        y1: wall.y1 + dy,
+        x2: wall.x2 + dx,
+        y2: wall.y2 + dy,
+        id: crypto.randomUUID(),
+      });
+      groups.set(key, group);
+    }
+    groups.forEach(({ wall, segments }) =>
+      this.wallCommands.addWalls(
+        wall.kind,
+        segments,
+        wall.color,
+        wall.thickness ?? 'THIN',
+        wall.cap ?? 'ROUND',
+      ),
+    );
+    const ids = [...groups.values()].flatMap((g) => g.segments.map((s) => s.id));
+    this.undo.rememberAdded('remove-walls', ids);
+    return ids;
   }
 
   /** The walls selected with the wall select tool taken away, all with one undo, as the notice offers. */

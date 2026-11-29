@@ -52,10 +52,14 @@ describe('BoardShortcuts', () => {
       removeObjects: vi.fn(),
       deleteWalls: vi.fn(),
       rotateWalls: vi.fn(),
+      pasteWalls: vi.fn(() => ['copy-1']),
     };
     const wallSelection = {
       selectedWalls: signal<readonly Wall[]>([]),
       selectWall: vi.fn(),
+      selectWalls: vi.fn(),
+      copiedWalls: signal<readonly Wall[]>([]),
+      copyWalls: vi.fn(() => wallSelection.selectedWalls().length > 0),
     };
     const undo = { undoLast: vi.fn(() => true) };
     const floors = {
@@ -86,6 +90,8 @@ describe('BoardShortcuts', () => {
       deleteFloorCorner: vi.fn(() => false),
       isBusy: vi.fn(() => false),
       setRotateHeld: vi.fn(),
+      pointerOnBoard: vi.fn<() => { x: number; y: number } | null>(() => ({ x: 400, y: 300 })),
+      viewCenter: vi.fn(() => ({ x: 100, y: 100 })),
     };
     const tool = signal<Tool>('select');
     const drawing = signal(canDraw);
@@ -328,6 +334,56 @@ describe('BoardShortcuts', () => {
       wallSelection.selectedWalls.set(selected);
       press(shortcuts, { key: 'e' });
       expect(commands.rotateWalls).not.toHaveBeenCalled();
+    });
+
+    it('are copied with Ctrl+C (Cmd+C) and pasted with Ctrl+V at the pointer, the copies then selected', () => {
+      const { shortcuts, commands, wallSelection, tool } = setup();
+      tool.set('wall-select');
+      wallSelection.selectedWalls.set(selected);
+      expect(press(shortcuts, { key: 'c', ctrlKey: true })).toBe(true);
+      expect(wallSelection.copyWalls).toHaveBeenCalledOnce();
+
+      wallSelection.copiedWalls.set(selected);
+      expect(press(shortcuts, { key: 'v', metaKey: true })).toBe(true);
+      expect(commands.pasteWalls).toHaveBeenCalledExactlyOnceWith(selected, { x: 400, y: 300 });
+      expect(wallSelection.selectWalls).toHaveBeenCalledExactlyOnceWith(['copy-1'], false);
+    });
+
+    it('are pasted in the middle of the view when the pointer is not over the board', () => {
+      const { shortcuts, commands, wallSelection, tool, canvas } = setup();
+      tool.set('wall-select');
+      wallSelection.copiedWalls.set(selected);
+      canvas.pointerOnBoard.mockReturnValue(null);
+      press(shortcuts, { key: 'v', ctrlKey: true });
+      expect(commands.pasteWalls).toHaveBeenCalledExactlyOnceWith(selected, { x: 100, y: 100 });
+    });
+
+    it('leave Ctrl+C and Ctrl+V to the browser with another tool, nothing to copy or paste, or while typing', () => {
+      const { shortcuts, commands, wallSelection, tool } = setup();
+      wallSelection.selectedWalls.set(selected);
+      wallSelection.copiedWalls.set(selected);
+      expect(press(shortcuts, { key: 'c', ctrlKey: true })).toBe(false);
+      expect(press(shortcuts, { key: 'v', ctrlKey: true })).toBe(false);
+      tool.set('wall-select');
+      wallSelection.selectedWalls.set([]);
+      wallSelection.copiedWalls.set([]);
+      expect(press(shortcuts, { key: 'c', ctrlKey: true })).toBe(false);
+      expect(press(shortcuts, { key: 'v', ctrlKey: true })).toBe(false);
+      wallSelection.copiedWalls.set(selected);
+      const input = document.createElement('input');
+      const typed = new KeyboardEvent('keydown', { key: 'v', ctrlKey: true, cancelable: true });
+      Object.defineProperty(typed, 'target', { value: input });
+      shortcuts.onKeydown(typed);
+      expect(typed.defaultPrevented).toBe(false);
+      expect(commands.pasteWalls).not.toHaveBeenCalled();
+    });
+
+    it('are not pasted by a player', () => {
+      const { shortcuts, commands, wallSelection, tool } = setup({ seesAsGm: false });
+      tool.set('wall-select');
+      wallSelection.copiedWalls.set(selected);
+      expect(press(shortcuts, { key: 'v', ctrlKey: true })).toBe(false);
+      expect(commands.pasteWalls).not.toHaveBeenCalled();
     });
 
     it('are not removed by a player', () => {

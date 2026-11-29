@@ -177,6 +177,27 @@ export function rectangleSegments(
 }
 
 /**
+ * How far to move walls so the middle of their bounding box lands on {@code at}, in whole multiples of {@code step}
+ * (half a square), so walls on that grid stay on it.
+ */
+export function offsetTo(
+  walls: readonly Segment[],
+  at: { x: number; y: number },
+  step: number,
+): { dx: number; dy: number } {
+  if (!walls.length) {
+    return { dx: 0, dy: 0 };
+  }
+  const xs = walls.flatMap((w) => [w.x1, w.x2]);
+  const ys = walls.flatMap((w) => [w.y1, w.y2]);
+  const snap = (v: number) => Math.round(v / step) * step + 0;
+  return {
+    dx: snap(at.x - (Math.min(...xs) + Math.max(...xs)) / 2),
+    dy: snap(at.y - (Math.min(...ys) + Math.max(...ys)) / 2),
+  };
+}
+
+/**
  * Walls turned together {@code degrees} clockwise around the middle of their bounding box, the middle put on the
  * nearest multiple of {@code step} (half a square), so a quarter turn keeps walls on that grid on it; their ends kept to
  * two decimals, as the server keeps them.
