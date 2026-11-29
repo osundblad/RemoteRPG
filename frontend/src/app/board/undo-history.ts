@@ -24,7 +24,9 @@ export type UndoStep =
   | { kind: 'remove-floors'; mapId: string; ids: string[] }
   | { kind: 'floor-edit'; mapId: string; floor: Floor }
   /** Walls whose look was changed, as they looked before (an empty color: the default look). */
-  | { kind: 'wall-style'; mapId: string; walls: WallStyleBefore[] };
+  | { kind: 'wall-style'; mapId: string; walls: WallStyleBefore[] }
+  /** Walls moved together this far. */
+  | { kind: 'wall-move'; mapId: string; ids: string[]; dx: number; dy: number };
 
 /** How a wall looked before its look was changed. */
 export interface WallStyleBefore {

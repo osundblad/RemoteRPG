@@ -24,6 +24,7 @@ describe('BoardUndo', () => {
       eraseStroke: vi.fn(),
       removeWall: vi.fn(),
       styleWalls: vi.fn(),
+      moveWalls: vi.fn(),
       removeFloor: vi.fn(),
       updateFloor: vi.fn(),
       lastError: signal<string | null>(null),
@@ -51,6 +52,20 @@ describe('BoardUndo', () => {
     expect(undo.undoLast()).toBe(true);
     expect(store.restoreDeleted).toHaveBeenLastCalledWith('u2');
     expect(undo.undoNotice()).toBeNull();
+  });
+
+  it('moves walls back, those still there', () => {
+    const { undo, store, map } = setup();
+    map.set({ ...map(), walls: [{ id: 'a' }, { id: 'b' }] } as unknown as MapState);
+    undo.wallsMoved(['a', 'gone', 'b'], 35, -70);
+
+    expect(undo.undoLast()).toBe(true);
+    expect(store.moveWalls).toHaveBeenCalledExactlyOnceWith(['a', 'b'], -35, 70);
+
+    undo.wallsMoved(['gone'], 35, 0);
+    expect(undo.undoLast()).toBe(false);
+    undo.wallsMoved([], 35, 0);
+    expect(undo.undoLast()).toBe(false);
   });
 
   it('makes walls look as they did, those still there, each look in one go', () => {

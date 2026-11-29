@@ -32,6 +32,7 @@ import { BoxSelect } from './pixi/box-select';
 import { Covered } from './pixi/view-maths';
 import { Viewport } from './pixi/viewport';
 import { WallLayer } from './pixi/wall-layer';
+import { WallDrag } from './pixi/wall-drag';
 import { DEFAULT_WALL_WIDTHS } from './pixi/wall-shapes';
 import { RenderScheduler } from './render-scheduler';
 import { TextureCache } from './texture-cache';
@@ -203,6 +204,7 @@ export class PixiBoard {
       areas: this.areas,
       turning: this.turning,
       boxSelect: this.boxSelect,
+      wallDrag: new WallDrag(board, this.preview, this.walls),
       updateOverhead: () => this.updateOverhead(),
     });
   }

@@ -200,6 +200,8 @@ class StompRoutesTests {
                     + "\"spans\":[{\"from\":0.25,\"to\":0.5}]}]}", event("WALL_REMOVED")),
             new Command(MAP + "/wall/style", "{\"wallIds\":[\"{wall}\"],\"thickness\":\"THICK\"}",
                     event("WALL_UPDATED")),
+            new Command(MAP + "/wall/move", "{\"wallIds\":[\"{wall}\"],\"dx\":0,\"dy\":0}",
+                    event("WALL_UPDATED")),
             new Command(MAP + "/wall/remove", "{\"wallId\":\"{wall}\"}", event("WALL_REMOVED")),
 
             new Command(MAP + "/stroke/add", "{\"color\":\"#000000\",\"width\":2,\"points\":[0,0,100,100],"
@@ -284,7 +286,7 @@ class StompRoutesTests {
             "fog/reset", "note/add", "note/move", "note/update", "note/remove", "object/add", "object/update",
             "object/duplicate", "object/reorder", "object/remove", "floor/add", "floor/update", "floor/reorder",
             "floor/remove", "wall/add", "wall/add-many", "wall/toggle", "wall/reveal", "wall/erase-piece",
-            "wall/erase-parts", "wall/style", "wall/remove", "stroke/clear", "maps/add", "maps/reorder", "rename", "reveal", "grid",
+            "wall/erase-parts", "wall/style", "wall/move", "wall/remove", "stroke/clear", "maps/add", "maps/reorder", "rename", "reveal", "grid",
             "grid-color", "background-color", "default-vision", "placement-areas", "turns", "turn/next", "turn/set",
             "states", "image-scale", "image-offset", "grid-opacity", "size", "fog-settings", "remove",
             "participant/{participantId}/remove", "participant/{participantId}/role",
@@ -361,7 +363,7 @@ class StompRoutesTests {
     void everyDestinationIsKnown_noneLost() {
         assertThat(destinations()).containsExactlyInAnyOrderElementsOf(COMMANDS.stream()
                 .map(Command::destination).toList());
-        assertThat(COMMANDS).hasSize(89);
+        assertThat(COMMANDS).hasSize(90);
         assertThat(GM_ONLY).allSatisfy(command -> assertThat(COMMANDS).map(StompRoutesTests::shortName)
                 .contains(command));
     }

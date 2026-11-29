@@ -99,6 +99,15 @@ export class BoardCommands {
     );
   }
 
+  /** The walls selected with the wall select tool moved together, this far (board pixels); Ctrl+Z moves them back. */
+  moveWalls(ids: readonly string[], dx: number, dy: number): void {
+    if (!ids.length || (!dx && !dy)) {
+      return;
+    }
+    this.undo.wallsMoved(ids, dx, dy);
+    this.wallCommands.moveWalls(ids, dx, dy);
+  }
+
   /** The walls selected with the wall select tool taken away, all with one undo, as the notice offers. */
   deleteWalls(walls: readonly Wall[]): void {
     if (!walls.length) {

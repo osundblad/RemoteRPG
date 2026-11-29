@@ -13,6 +13,7 @@ import se.eris.rrpg.remoterpg.dto.WallDto;
 import se.eris.rrpg.remoterpg.dto.WallIdCommand;
 import se.eris.rrpg.remoterpg.dto.EraseWallPartsCommand;
 import se.eris.rrpg.remoterpg.dto.EraseWallPieceCommand;
+import se.eris.rrpg.remoterpg.dto.MoveWallsCommand;
 import se.eris.rrpg.remoterpg.dto.StyleWallsCommand;
 import se.eris.rrpg.remoterpg.fog.Segment;
 import se.eris.rrpg.remoterpg.repository.WallRepository;
@@ -176,21 +177,11 @@ public class WallCommands {
     public List<BoardEvent> styleWalls(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
                                        StyleWallsCommand cmd) {
         access.gmMap(actor, sessionId, mapId);
-        List<UUID> ids = cmd.wallIds();
-        if (ids == null || ids.isEmpty()) {
-            throw Errors.badRequest("Walls are required");
-        }
-        if (ids.size() > MAX_WALLS_PER_COMMAND) {
-            throw Errors.badRequest("Too many walls at once");
-        }
-        if (ids.stream().distinct().count() != ids.size()) {
-            throw Errors.badRequest("Each wall can be listed once");
-        }
         String color = cmd.color();
         if (color != null && !color.isEmpty()) {
             requireWallColor(color);
         }
-        List<Wall> styled = ids.stream().map(id -> findWall(mapId, new WallIdCommand(id))).toList();
+        List<Wall> styled = listedWalls(mapId, cmd.wallIds());
         List<BoardEvent> events = new ArrayList<>();
         for (Wall wall : styled) {
             if (cmd.thickness() != null) {
@@ -205,6 +196,45 @@ public class WallCommands {
             events.add(BoardEvent.wallUpdated(mapId, WallDto.from(walls.save(wall))));
         }
         return events;
+    }
+
+    /**
+     * Moves walls already drawn together, by the same distance, all of them or none (a wall moved off the board is
+     * refused); the fog follows. One event per wall.
+     */
+    public List<BoardEvent> moveWalls(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
+                                      MoveWallsCommand cmd) {
+        access.gmMap(actor, sessionId, mapId);
+        List<Wall> moved = listedWalls(mapId, cmd.wallIds());
+        double dx = cmd.dx();
+        double dy = cmd.dy();
+        for (Wall wall : moved) {
+            requireWallSegment(wall.getX1() + dx, wall.getY1() + dy, wall.getX2() + dx, wall.getY2() + dy);
+        }
+        List<BoardEvent> events = new ArrayList<>();
+        for (Wall wall : moved) {
+            wall.setX1(round(wall.getX1() + dx));
+            wall.setY1(round(wall.getY1() + dy));
+            wall.setX2(round(wall.getX2() + dx));
+            wall.setY2(round(wall.getY2() + dy));
+            events.add(BoardEvent.wallUpdated(mapId, WallDto.from(walls.save(wall))));
+        }
+        fog.autoRecalculate(mapId);
+        return events;
+    }
+
+    /** The walls listed, each once, at least one and at most {@code MAX_WALLS_PER_COMMAND}; all on the map. */
+    private List<Wall> listedWalls(UUID mapId, List<UUID> ids) {
+        if (ids == null || ids.isEmpty()) {
+            throw Errors.badRequest("Walls are required");
+        }
+        if (ids.size() > MAX_WALLS_PER_COMMAND) {
+            throw Errors.badRequest("Too many walls at once");
+        }
+        if (ids.stream().distinct().count() != ids.size()) {
+            throw Errors.badRequest("Each wall can be listed once");
+        }
+        return ids.stream().map(id -> findWall(mapId, new WallIdCommand(id))).toList();
     }
 
     public BoardEvent removeWall(ParticipantPrincipal actor, UUID sessionId, UUID mapId, WallIdCommand cmd) {

@@ -147,6 +147,13 @@ export class BoardUndo {
         groups.forEach(({ ids, change }) => this.wallCommands.styleWalls(ids, change));
         return groups.size > 0;
       }
+      case 'wall-move': {
+        const left = step.ids.filter((id) => map?.walls.some((w) => w.id === id));
+        if (left.length) {
+          this.wallCommands.moveWalls(left, -step.dx, -step.dy);
+        }
+        return left.length > 0;
+      }
       case 'floor-edit': {
         const now = map?.floors?.find((f) => f.id === step.floor.id);
         if (!now) {
@@ -222,6 +229,14 @@ export class BoardUndo {
     const mapId = this.store.activeMap()?.id;
     if (mapId && before.length) {
       this.history.push({ kind: 'wall-style', mapId, walls: before });
+    }
+  }
+
+  /** Walls on the shown map were moved together this far: Ctrl+Z moves them back. */
+  wallsMoved(ids: readonly string[], dx: number, dy: number): void {
+    const mapId = this.store.activeMap()?.id;
+    if (mapId && ids.length) {
+      this.history.push({ kind: 'wall-move', mapId, ids: [...ids], dx, dy });
     }
   }
 

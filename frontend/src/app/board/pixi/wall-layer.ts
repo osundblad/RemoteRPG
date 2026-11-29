@@ -57,24 +57,30 @@ export class WallLayer {
     this.drawHighlight();
   }
 
+  /** The walls, doors and windows selected, of those drawn. */
+  selectedWalls(): readonly Wall[] {
+    return this.wallsDrawn?.walls.filter((w) => this.selected.has(w.id)) ?? [];
+  }
+
+  /** How wide a wall, door or window is drawn across its line, in board pixels. */
+  drawnWidth(wall: Wall): number {
+    const drawn = this.wallsDrawn;
+    if (!drawn) {
+      return 0;
+    }
+    const widths = { medium: drawn.mediumWallThickness, thick: drawn.thickWallThickness };
+    return wall.kind === 'WALL' || (wall.kind === 'SECRET_DOOR' && !wall.revealed)
+      ? wallWidth(wall.thickness, widths)
+      : wall.kind === 'WINDOW'
+        ? windowThickness(drawn.doorThickness)
+        : drawn.doorThickness;
+  }
+
   /** A glow along each selected wall, door or window, a little wider than it is drawn. */
   private drawHighlight(): void {
     const g = this.highlight.clear();
-    const drawn = this.wallsDrawn;
-    if (!drawn || !this.selected.size) {
-      return;
-    }
-    const widths = { medium: drawn.mediumWallThickness, thick: drawn.thickWallThickness };
-    for (const wall of drawn.walls) {
-      if (!this.selected.has(wall.id)) {
-        continue;
-      }
-      const width =
-        wall.kind === 'WALL' || (wall.kind === 'SECRET_DOOR' && !wall.revealed)
-          ? wallWidth(wall.thickness, widths)
-          : wall.kind === 'WINDOW'
-            ? windowThickness(drawn.doorThickness)
-            : drawn.doorThickness;
+    for (const wall of this.selectedWalls()) {
+      const width = this.drawnWidth(wall);
       g.moveTo(wall.x1, wall.y1)
         .lineTo(wall.x2, wall.y2)
         .stroke({ width: width + 12, color: SELECTION_COLOR, alpha: 0.55, cap: 'round' });

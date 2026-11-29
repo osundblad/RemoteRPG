@@ -75,6 +75,17 @@ describe('BoardCommands', () => {
       expect(store.styleWalls).toHaveBeenCalledTimes(1);
     });
 
+    it('are moved together, remembered for Ctrl+Z to move back; not moved at all, nothing is sent', () => {
+      const { commands, store, undo } = setup();
+
+      commands.moveWalls(['a', 'b'], 35, -70);
+      commands.moveWalls(['a'], 0, 0);
+      commands.moveWalls([], 35, 0);
+
+      expect(store.moveWalls).toHaveBeenCalledExactlyOnceWith(['a', 'b'], 35, -70);
+      expect(undo.wallsMoved).toHaveBeenCalledExactlyOnceWith(['a', 'b'], 35, -70);
+    });
+
     it('are removed together, all put back by one undo, as the notice offers', () => {
       const { commands, store, undo } = setup();
 
