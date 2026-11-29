@@ -471,6 +471,11 @@ export class BoardCanvas implements OnDestroy {
     afterNextRender(() => void this.init());
   }
 
+  /** Where the pointer is on the map (map coordinates), while it is over the board; null when it is not. */
+  pointerOnBoard(): { x: number; y: number } | null {
+    return this.pixi?.pointerOnBoard() ?? null;
+  }
+
   /** Centre of the visible area in map coordinates; where new tokens should appear. */
   viewCenter(): { x: number; y: number } {
     return this.pixi?.viewCenter() ?? { x: 100, y: 100 };

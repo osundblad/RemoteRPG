@@ -108,6 +108,18 @@ export class BoardTools {
     }
     return (this.store.activeMap()?.walls ?? []).filter((w) => ids.includes(w.id));
   });
+  /** The walls copied with the wall select tool (Ctrl+C), to paste (Ctrl+V), on this map or another; none at first. */
+  readonly copiedWalls = signal<readonly Wall[]>([]);
+
+  /** Copies the walls selected, if any; whether there were any. */
+  copyWalls(): boolean {
+    const walls = this.selectedWalls();
+    if (walls.length) {
+      this.copiedWalls.set(walls);
+    }
+    return walls.length > 0;
+  }
+
   /** The ids of {@link selectedWalls}, for the board to make them glow. */
   readonly selectedWallIdsShown = computed(() => this.selectedWalls().map((w) => w.id));
 

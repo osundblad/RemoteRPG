@@ -81,6 +81,17 @@ describe('BoardTools', () => {
       expect(ids()).toEqual([]);
     });
 
+    it('are copied as they are now, to paste; with none selected, what was copied stays', () => {
+      const { tools, walls } = withWalls();
+      tools.selectWall('a', false);
+      tools.selectWall('c', true);
+      expect(tools.copyWalls()).toBe(true);
+      expect(tools.copiedWalls()).toEqual([walls[0], walls[2]]);
+      tools.selectWall(null, false);
+      expect(tools.copyWalls()).toBe(false);
+      expect(tools.copiedWalls()).toEqual([walls[0], walls[2]]);
+    });
+
     it('are let go of when another tool is taken, and only those still on the map count', () => {
       const { tools, store, ids, walls } = withWalls();
       tools.selectWall('a', false);

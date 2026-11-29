@@ -70,7 +70,7 @@ export class WallCommands {
   addWalls(
     kind: WallKind,
     segments: readonly WallSegment[],
-    color: string,
+    color: string | null,
     thickness: WallThickness = 'THIN',
     cap: WallCap = 'ROUND',
   ): void {

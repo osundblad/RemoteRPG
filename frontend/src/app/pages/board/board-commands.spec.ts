@@ -107,6 +107,35 @@ describe('BoardCommands', () => {
       ]);
     });
 
+    it('are pasted as copies looking as each did, one command per kind and look, all taken away by one undo', () => {
+      const { commands, store, undo } = setup();
+      const copied = [
+        wall('a', { x1: 0, y1: 0, x2: 140, y2: 0, thickness: 'THICK', cap: 'BUTT' }),
+        wall('b', { x1: 140, y1: 0, x2: 140, y2: 70, thickness: 'THICK', cap: 'BUTT' }),
+        wall('d', { x1: 35, y1: 70, x2: 105, y2: 70, kind: 'DOOR', color: null, doorOpen: true }),
+      ];
+
+      // The middle (70, 35) to (420, 320): 350 and 285, as whole half squares 350 and 280.
+      const ids = commands.pasteWalls(copied, { x: 420, y: 320 });
+
+      expect(store.addWalls.mock.calls).toEqual([
+        [
+          'WALL',
+          [
+            { x1: 350, y1: 280, x2: 490, y2: 280, id: ids[0] },
+            { x1: 490, y1: 280, x2: 490, y2: 350, id: ids[1] },
+          ],
+          '#000000',
+          'THICK',
+          'BUTT',
+        ],
+        ['DOOR', [{ x1: 385, y1: 350, x2: 455, y2: 350, id: ids[2] }], null, 'THIN', 'ROUND'],
+      ]);
+      expect(new Set(ids).size).toBe(3);
+      expect(undo.rememberAdded).toHaveBeenCalledExactlyOnceWith('remove-walls', ids);
+      expect(commands.pasteWalls([], { x: 0, y: 0 })).toEqual([]);
+    });
+
     it('are removed together, all put back by one undo, as the notice offers', () => {
       const { commands, store, undo } = setup();
 
