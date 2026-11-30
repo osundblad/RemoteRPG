@@ -38,7 +38,7 @@ export function withCastShadow(
 }
 
 /** A canvas to make a texture on; null where there is none (tests, very old browsers). */
-function scratch(width: number, height: number): OffscreenCanvasRenderingContext2D | null {
+export function scratch(width: number, height: number): OffscreenCanvasRenderingContext2D | null {
   if (typeof OffscreenCanvas === 'undefined') {
     return null;
   }

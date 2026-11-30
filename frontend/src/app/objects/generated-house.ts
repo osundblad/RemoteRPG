@@ -5,6 +5,7 @@ import { closedDoor, flagFloor, hearth, plankFloor, rubble, weeds } from './buil
 import { cloud, Point, traceLobed, tracePolygon } from './shapes';
 import { cracks } from './statues';
 import type { Roof, Walls } from './buildings';
+import type { RoofShape } from './designed-roof';
 
 /**
  * The generated house of buildings.ts, but its roof (generated-roof.ts): its floor plan (the door, the windows and a
@@ -26,6 +27,7 @@ export interface HouseShape {
   walls: Walls;
   roof: Roof;
   roofKind: string;
+  roofShape: RoofShape;
   condition: string;
   chimneys: number;
   seed: number;

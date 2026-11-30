@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { BUILDINGS, ROOFS } from './buildings';
-import { roofHoles } from './generated-roof';
+import { BUILDINGS, ROOFS, roofShapeOf, WALLS } from './buildings';
+import { HouseShape } from './generated-house';
+import { logGaps, LOG_WOOD, roofHoles } from './generated-roof';
 import { insideObject } from '../board/geometry';
 import { designText, rectangle } from './building-design';
 import { pathPoints, placedPoints, recordingContext } from '../../testing/recording-context';
@@ -92,6 +93,127 @@ describe('a fallen-in roof', () => {
         }
       }
     }
+  });
+});
+
+describe("the shape of a building's roof", () => {
+  const draw = (settings: Settings) => {
+    const { ctx, calls } = recordingContext(4 * PX_PER_SQUARE, 3 * PX_PER_SQUARE);
+    BUILDINGS.draw(ctx, settings, 3);
+    return calls;
+  };
+  const { roofShape: _, ...before } = BUILDINGS.defaults;
+
+  it('is hipped, gable, shed or pyramid hip, hipped unless changed, offered while the roof shows', () => {
+    const field = BUILDINGS.fields.find((f) => f.key === 'roofShape')!;
+    expect(field.type === 'select' ? field.options.map((o) => o.label) : []).toEqual([
+      'Hipped',
+      'Gable (saddle)',
+      'Shed',
+      'Pyramid hip',
+    ]);
+    expect(BUILDINGS.defaults['roofShape']).toBe('hipped');
+    expect(field.showIf!({ ...BUILDINGS.defaults, view: 'layered' })).toBe(true);
+    expect(field.showIf!({ ...BUILDINGS.defaults, view: 'inside' })).toBe(false);
+  });
+
+  it("draws a generated house's roof in each shape its own way", () => {
+    const drawings = ['hipped', 'gable', 'shed', 'pyramid'].map((roofShape) =>
+      JSON.stringify(draw({ ...BUILDINGS.defaults, roofShape })),
+    );
+    expect(new Set(drawings).size).toBe(4);
+  });
+
+  it('keeps the roof a building had before there was a choice: gable on a generated house, hipped on a designed one', () => {
+    expect(roofShapeOf(before)).toBe('gable');
+    expect(draw(before)).toEqual(draw({ ...before, roofShape: 'gable' }));
+    expect(roofShapeOf({ ...before, design: designText(rectangle(4, 3)) })).toBe('hipped');
+    expect(roofShapeOf({ ...before, roofShape: 'pyramid' })).toBe('pyramid');
+    expect(roofShapeOf({ ...before, roofShape: 'toString' })).toBe('gable');
+  });
+
+  it('roofs a house in logs, or in logs with grass held by a log along each eave', () => {
+    expect(ROOFS['logs'].label).toBe('Logs');
+    expect(ROOFS['sod'].label).toBe('Logs with grass');
+    const fills = (settings: Settings) => draw(settings).filter((c) => c.name === 'fill').length;
+    const logs = { ...BUILDINGS.defaults, roof: 'logs' };
+    const sod = { ...BUILDINGS.defaults, roof: 'sod' };
+    expect(draw(sod)).not.toEqual(draw(logs));
+    // Each eave's log a beam with its shadow: four on a hipped roof, two on a gable one.
+    expect(fills(sod)).toBeGreaterThan(fills(logs));
+    expect(fills(sod)).toBeGreaterThan(fills({ ...sod, roofShape: 'gable' }));
+  });
+});
+
+describe('a ruined roof of logs', () => {
+  const house = (more: Partial<HouseShape> = {}): HouseShape => ({
+    w: 6 * PX_PER_SQUARE,
+    h: 4 * PX_PER_SQUARE,
+    length: 6 * PX_PER_SQUARE,
+    breadth: 4 * PX_PER_SQUARE,
+    at: (u, v) => ({ x: u, y: v }),
+    margin: PX_PER_SQUARE * 0.12,
+    walls: WALLS['wood'],
+    roof: ROOFS['logs'],
+    roofKind: 'logs',
+    roofShape: 'gable',
+    condition: 'ruined',
+    chimneys: 1,
+    seed: 3,
+    ink: 2.8,
+    ...more,
+  });
+  const draw = (part: typeof BUILDINGS.draw, settings: Settings) => {
+    const { ctx, calls } = recordingContext(4 * PX_PER_SQUARE, 3 * PX_PER_SQUARE);
+    part(ctx, settings, 3);
+    return calls;
+  };
+  /** The outlines of logs drawn whole: the pieces fallen to the floor (and a sod roof's logs along its eaves). */
+  const logs = (calls: { name: string; args: unknown[] }[]) =>
+    calls.filter((c) => c.name === 'set strokeStyle' && c.args[0] === LOG_WOOD.ink).length;
+
+  it('loses one to three pieces of logs, within its eaves, rather than falling in', () => {
+    const eave = PX_PER_SQUARE * 0.12 * 0.6;
+    const tooth = PX_PER_SQUARE * 0.08;
+    for (const seed of SEEDS) {
+      for (const roofShape of ['hipped', 'gable', 'shed', 'pyramid'] as const) {
+        const gaps = logGaps(house({ seed, roofShape }));
+        expect(gaps.length).toBeGreaterThanOrEqual(1);
+        expect(gaps.length).toBeLessThanOrEqual(3);
+        for (const gap of gaps) {
+          expect(gap.length).toBeGreaterThanOrEqual(PX_PER_SQUARE * 0.7);
+          expect(gap.length).toBeLessThanOrEqual(PX_PER_SQUARE * 2);
+          for (const p of gap.outline) {
+            expect(p.x).toBeGreaterThanOrEqual(eave - tooth);
+            expect(p.x).toBeLessThanOrEqual(6 * PX_PER_SQUARE - eave + tooth);
+            expect(p.y).toBeGreaterThanOrEqual(eave - tooth);
+            expect(p.y).toBeLessThanOrEqual(4 * PX_PER_SQUARE - eave + tooth);
+          }
+        }
+      }
+    }
+    expect(logGaps(house({ condition: 'weathered' }))).toEqual([]);
+    expect(logGaps(house({ roofKind: 'tiles' }))).toEqual([]);
+    expect(logGaps(house({ roofKind: 'sod' })).length).toBeGreaterThan(0);
+  });
+
+  it('drops them on the floor, beneath the tokens, not over them', () => {
+    const ruin = { ...BUILDINGS.defaults, roof: 'logs', condition: 'ruined', view: 'layered' };
+    expect(logs(draw(BUILDINGS.draw, ruin))).toBeGreaterThan(0);
+    expect(logs(draw(BUILDINGS.drawOverhead!, ruin))).toBe(0);
+    expect(logs(draw(BUILDINGS.draw, { ...ruin, view: 'inside' }))).toBeGreaterThan(0);
+    expect(logs(draw(BUILDINGS.draw, { ...ruin, condition: 'weathered' }))).toBe(0);
+    expect(logs(draw(BUILDINGS.draw, { ...ruin, roof: 'thatch' }))).toBe(0);
+  });
+
+  it('gives an old sod roof a small bush or two, and a kept one none', () => {
+    const sod = { ...BUILDINGS.defaults, roof: 'sod' };
+    const kept = draw(BUILDINGS.draw, sod).length;
+    expect(draw(BUILDINGS.draw, { ...sod, condition: 'weathered' }).length).toBeGreaterThan(kept);
+    const logRoof = { ...BUILDINGS.defaults, roof: 'logs' };
+    expect(draw(BUILDINGS.draw, { ...logRoof, condition: 'weathered' }).length).toBe(
+      draw(BUILDINGS.draw, logRoof).length,
+    );
   });
 });
 

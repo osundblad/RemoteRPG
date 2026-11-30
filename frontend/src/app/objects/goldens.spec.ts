@@ -269,6 +269,29 @@ const PIXELS: Record<string, () => Record<string, string>> = {
         ),
       ),
     ),
+  roofShapes: () =>
+    Object.fromEntries(
+      (['gable', 'shed', 'pyramid'] as const).flatMap((shape) =>
+        ['tiles', 'sod'].map((kind) => [
+          `${shape} ${kind}`,
+          pixelChecksum(
+            roofPicture(
+              FOOTPRINT,
+              {
+                walls: WALLS['wood'],
+                condition: 'kept',
+                seed: 3,
+                roof: ROOFS[kind],
+                roofKind: kind,
+                roofShape: shape,
+                snow: false,
+              },
+              4,
+            ).data,
+          ),
+        ]),
+      ),
+    ),
   foliage: () =>
     Object.fromEntries(
       (['leafy', 'pine', 'bush'] as const).map((kind) => [kind, foliageChecksum(kind, 3)]),
@@ -398,13 +421,14 @@ const DRAWINGS: Record<string, Record<string, string>> = {
     blocksVision: 'ba92d3e9',
   },
   building: {
-    defaults: 'cc814657',
-    walls: 'd6837572',
-    roof: '7ad6eb55',
-    view: 'c6a166e6',
-    condition: '9f1a5230',
-    smoke: 'b962e2b6',
-    snow: 'aa561039',
+    defaults: '09fb003e',
+    walls: '943a17bc',
+    roof: 'fb9af311',
+    roofShape: 'efe52207',
+    view: 'b847ec2a',
+    condition: '8d3c97a5',
+    smoke: '8c3bd29a',
+    snow: '87ae5eda',
   },
   effect: {
     defaults: 'ae2d79f1',
@@ -512,6 +536,18 @@ const PIXEL_SUMS: Record<string, Record<string, string>> = {
     leather: '64ff549d',
   },
   roofs: {
+    'logs kept': 'c80aab70',
+    'logs kept snow': 'f12e4083',
+    'logs ruined': 'f25b09b5',
+    'logs ruined snow': '43d05521',
+    'logs weathered': 'c80aab70',
+    'logs weathered snow': 'f12e4083',
+    'sod kept': 'd1f7a86d',
+    'sod kept snow': 'b956f1bb',
+    'sod ruined': 'dd5fe619',
+    'sod ruined snow': '846490ed',
+    'sod weathered': '2bf2723e',
+    'sod weathered snow': 'd8ee5d4e',
     'shingles kept': '27dea5ef',
     'shingles kept snow': '226a5419',
     'shingles ruined': 'f09c7981',
@@ -536,6 +572,14 @@ const PIXEL_SUMS: Record<string, Record<string, string>> = {
     'tiles ruined snow': 'ff198ec0',
     'tiles weathered': '1b803b54',
     'tiles weathered snow': 'aefc211a',
+  },
+  roofShapes: {
+    'gable sod': '6367050b',
+    'gable tiles': '3731b315',
+    'pyramid sod': 'fc66ec92',
+    'pyramid tiles': '3adeda54',
+    'shed sod': '11d66138',
+    'shed tiles': 'cde9a9ed',
   },
   foliage: {
     leafy: 'e0796c5c',

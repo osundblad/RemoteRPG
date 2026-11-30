@@ -10,9 +10,17 @@ import {
   Settings,
   text,
 } from './object-generator';
-import { BuildingDesign, Opening, OpeningKind, parseDesign, rectangle } from './building-design';
+import {
+  bounds,
+  BuildingDesign,
+  inside,
+  Opening,
+  OpeningKind,
+  parseDesign,
+  rectangle,
+} from './building-design';
 import { designMapWalls, designSize, drawDesignedInside } from './designed-building';
-import { drawDesignedRoof, RoofLook } from './designed-roof';
+import { drawDesignedRoof, logGapsOf, RoofLook, RoofShape } from './designed-roof';
 import { CONDITION_OPTIONS, CONDITIONS } from './statues';
 import {
   chimneys,
@@ -25,7 +33,7 @@ import {
   shadow,
   smoke,
 } from './generated-house';
-import { roof } from './generated-roof';
+import { fallenLogs, logGaps, LOG_WOOD, roof } from './generated-roof';
 
 /**
  * Cottages, houses and halls seen from above: a gabled roof with its ridge along the longer side and chimneys at the
@@ -90,11 +98,32 @@ export const ROOFS: Record<string, Roof> = {
   shingles: { label: 'Wooden shingles', color: '#7a5638', ink: '#3a2614' },
   slate: { label: 'Slate', color: '#56606e', ink: '#262c35' },
   tiles: { label: 'Clay tiles', color: '#a84a2c', ink: '#4f1f10' },
+  logs: { label: 'Logs', ...LOG_WOOD },
+  sod: { label: 'Logs with grass', color: '#62803a', ink: '#26361a' },
+};
+
+/** The shapes a roof can have (see designed-roof.ts and generated-roof.ts for how each is drawn). */
+export const ROOF_SHAPES: Record<RoofShape, { label: string }> = {
+  hipped: { label: 'Hipped' },
+  gable: { label: 'Gable (saddle)' },
+  shed: { label: 'Shed' },
+  pyramid: { label: 'Pyramid hip' },
 };
 
 const wallsOf = (s: Settings) => WALLS[text(s, 'walls')] ?? WALLS['wood'];
 const roofOf = (s: Settings) => ROOFS[text(s, 'roof')] ?? ROOFS['thatch'];
 const roofKey = (s: Settings) => (ROOFS[text(s, 'roof')] ? text(s, 'roof') : 'thatch');
+/**
+ * The roof's shape. A building saved before there was a choice has none, and keeps the roof it had: gable on a
+ * generated house, hipped on a designed one.
+ */
+export function roofShapeOf(s: Settings): RoofShape {
+  const shape = text(s, 'roofShape');
+  if (Object.hasOwn(ROOF_SHAPES, shape)) {
+    return shape as RoofShape;
+  }
+  return designOf(s) ? 'hipped' : 'gable';
+}
 const conditionOf = (s: Settings) =>
   CONDITIONS[text(s, 'condition')] ? text(s, 'condition') : 'kept';
 /** The building drawn in the building designer, if it is one (see building-design.ts); kept from the last call. */
@@ -120,6 +149,7 @@ const lookOf = (s: Settings, seed: number): RoofLook => ({
   seed,
   roof: roofOf(s),
   roofKind: roofKey(s),
+  roofShape: roofShapeOf(s),
   snow: flag(s, 'snow'),
 });
 const chimneysOf = (s: Settings) => Math.round(numberSetting(BUILDINGS, 'chimneys', s));
@@ -144,6 +174,13 @@ export const BUILDINGS: ObjectGenerator = {
       label: 'Roof',
       type: 'select',
       options: Object.entries(ROOFS).map(([value, r]) => ({ value, label: r.label })),
+    },
+    {
+      key: 'roofShape',
+      label: 'Roof shape',
+      type: 'select',
+      options: Object.entries(ROOF_SHAPES).map(([value, r]) => ({ value, label: r.label })),
+      showIf: showsRoof,
     },
     {
       key: 'width',
@@ -221,6 +258,7 @@ export const BUILDINGS: ObjectGenerator = {
   defaults: {
     walls: 'wood',
     roof: 'thatch',
+    roofShape: 'hipped',
     width: 4,
     height: 3,
     chimneys: 1,
@@ -336,6 +374,15 @@ function drawBuilding(ctx: CanvasRenderingContext2D, settings: Settings, seed: n
     if (!showsRoof(settings) || layered(settings) || look.condition === 'ruined') {
       // A ruined roof shows the inside where it has fallen in.
       drawDesignedInside(ctx, design, look);
+      if (look.condition === 'ruined' && (look.roofKind === 'logs' || look.roofKind === 'sod')) {
+        fallenLogs(
+          ctx,
+          logGapsOf(design, seed),
+          seed,
+          look.roofKind === 'sod',
+          onFloor(design, look),
+        );
+      }
     }
     if (showsRoof(settings) && !layered(settings)) {
       drawDesignedRoof(ctx, design, look, flag(settings, 'smoke'));
@@ -345,14 +392,58 @@ function drawBuilding(ctx: CanvasRenderingContext2D, settings: Settings, seed: n
   const house = houseOf(ctx, settings, seed);
   shadow(house);
   if (!showsRoof(settings) || layered(settings)) {
-    interior(house);
+    insideOf(house);
     return;
   }
   if (house.condition === 'ruined') {
     // The inside shows where the roof has fallen in.
-    interior(house);
+    insideOf(house);
   }
   roofTop(house, settings);
+}
+
+/** The inside of a generated house, with the pieces of log fallen from its roof if it is a ruin roofed with logs. */
+function insideOf(house: House): void {
+  interior(house);
+  const gaps = logGaps(house);
+  if (gaps.length) {
+    // On the floor, within the walls.
+    const t = house.margin + house.walls.thickness * PX_PER_SQUARE;
+    const a = house.at(t, t);
+    const b = house.at(house.length - t, house.breadth - t);
+    fallenLogs(
+      house.ctx,
+      gaps,
+      house.seed,
+      house.roofKind === 'sod',
+      (p) =>
+        p.x >= Math.min(a.x, b.x) &&
+        p.x <= Math.max(a.x, b.x) &&
+        p.y >= Math.min(a.y, b.y) &&
+        p.y <= Math.max(a.y, b.y),
+    );
+  }
+}
+
+/** Whether a point of a designed building's picture lies on its floor, clear of its outer walls. */
+function onFloor(design: BuildingDesign, look: RoofLook): (p: { x: number; y: number }) => boolean {
+  const box = bounds(design)!;
+  const half = PX_PER_SQUARE / 2;
+  const t = look.walls.thickness * PX_PER_SQUARE;
+  return (p) =>
+    [
+      [0, 0],
+      [t, 0],
+      [-t, 0],
+      [0, t],
+      [0, -t],
+    ].every(([dx, dy]) =>
+      inside(
+        design,
+        box.left + Math.floor((p.x + dx) / half),
+        box.top + Math.floor((p.y + dy) / half),
+      ),
+    );
 }
 
 /** The building's roof alone, as it is drawn over the tokens. */
@@ -394,6 +485,7 @@ function houseShape(settings: Settings, seed: number): HouseShape {
     walls: wallsOf(settings),
     roof: roofOf(settings),
     roofKind: roofKey(settings),
+    roofShape: roofShapeOf(settings),
     condition: conditionOf(settings),
     chimneys: chimneysOf(settings),
     seed,

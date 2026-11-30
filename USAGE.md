@@ -1427,7 +1427,13 @@ stores nothing on the server. Its settings and the set being made are remembered
     fountain's statue is one of the figures standing up: the one chosen, or (by default) any of them, as the design
     picks.
   - **Buildings:** a cottage, house or hall (by its size) with wooden, stone or timber-framed walls and a roof of
-    thatch, wooden shingles, slate or clay tiles; 0 to 4 chimneys (at the gable ends first, then on the long walls);
+    thatch, wooden shingles, slate, clay tiles, logs (side by side, running down each slope) or logs with grass (a sod
+    roof: turf over the logs and a log along each eave holding it; kept, short grass all over; weathered, long grass,
+    dry in places, and a small bush or two; old and broken, the grass gone in patches, the logs showing). **Roof
+    shape**: hipped (every side sloping, the ends too), gable or saddle (two slopes, the ends upright), shed (one
+    slope, down to the back, capped along its upper edge) or pyramid hip (four slopes meeting in a point over the
+    middle); houses already in the set keep the gable roof they were made with. 0 to 4 chimneys (at the ends first, then
+    on the long walls);
     seen from outside (blocking vision; smoke from the chimneys, snow on the roof), inside without the roof (floor,
     walls with a door and windows, a fire in a hearth under each chimney), or inside with the roof
     [over the tokens](#the-objects-panel): two pictures of the same house, the roof see-through while a token is
@@ -1471,10 +1477,15 @@ stores nothing on the server. Its settings and the set being made are remembered
       hearths with a fire in each fireplace (cold in a ruin); it brings all its walls as map walls: the doors closed,
       windows open, secret doors hidden from the players, openings and a ruin's fallen stretches open, and walls
       round each hearth.
-    - **Its roof** is hipped, whatever the shape: every part slopes down to the nearest outer wall, so a rectangle has
+    - **Its roof** follows any footprint. Hipped, every part slopes down to the nearest outer wall, so a rectangle has
       a ridge and hips, an L or T a valley at each inside corner, a courtyard a roof sloping down into it as well.
-      It is laid in courses of its material, lit from the top left, with a chimney (and smoke) over each hearth,
-      snow if asked, and holes showing the inside in a ruin.
+      Gable, the end of each wing is upright (a stretch of outer wall with an outside corner at both ends and the
+      building at least as deep behind it as it is long: a rectangle's short ends, an L's or a cross's arms), the
+      rest as hipped, so the ridges run on to the ends and meet in valleys. Pyramid hip, a rectangle's four slopes
+      meet in one point (on other footprints a hipped roof with shorter ridges); shed, one slope down to the top of
+      the picture (to the left on a building taller than wide). Designed buildings already in the set keep their
+      hipped roof. It is laid in courses of its material, lit from the top left, with a chimney (and smoke) over
+      each hearth, snow if asked, and holes showing the inside in a ruin.
     - **From outside**, it brings its outer walls only, closed all round, so it blocks the view just where it stands,
       whatever its shape.
 
@@ -1483,7 +1494,10 @@ stores nothing on the server. Its settings and the set being made are remembered
     and broken (stones missing from a pool's rim or its concrete spalled, and its water low; a statue's head knocked
     off, leaving a stump, or what it holds snapped, or both, the pieces lying about it (a giant face loses its
     chin); moss, verdigris or tarnish in patches; a building's roof fallen in, in holes of different sizes with
-    ragged edges and the rafters, purlins and ridge beam showing, some snapped, and its walls broken, with rubble).
+    ragged edges and the rafters, purlins and ridge beam showing, some snapped, and its walls broken, with rubble; a
+    roof of logs (or logs with grass) instead loses pieces of a few logs, their broken ends splintered, the pieces
+    lying on the floor beneath the gaps, beneath the tokens, at random angles, some broken in two, with a clod of turf
+    from a sod roof).
   - **Effects:** darkness (the board's own [darkness](#the-objects-panel), with how far the PCs see into it), fog,
     smoke, poison gas or fire.
   - **Misc:** what lies about in store rooms, cellars and camps, its **Kind** on top: **Barrels**, one to six together,
