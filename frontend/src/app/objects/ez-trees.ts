@@ -33,6 +33,7 @@ import {
 } from './object-generator';
 import { Scheme, schemeFor, TREE_SCHEMES } from './tree-schemes';
 import { drawGrown, MAX_LEAVES } from './trees-grown';
+import type { TreePart } from './trees-classic';
 
 /**
  * Trees made with EZ-Tree's own controls (https://github.com/dgreenheck/ez-tree): its presets, and every setting of
@@ -223,7 +224,8 @@ const FIELDS: readonly Field[] = [
     key: 'overhead',
     label: 'Over the tokens',
     type: 'checkbox',
-    title: 'Drawn over the tokens, and see-through while a token is under it',
+    title:
+      'The crown drawn over the tokens, and see-through while a token is under it; the trunk beneath them',
   },
   {
     key: 'type',
@@ -513,24 +515,35 @@ export const EZ_TREES: ObjectGenerator = {
       round: true,
       color: ezScheme(settings).base,
       blocksVision: flag(settings, 'blocksVision'),
-      // Seen from above a tree is all crown: over the tokens, it has no picture beneath them.
-      image: !flag(settings, 'overhead'),
+      // Over the tokens, its crown is over them and its trunk beneath them.
+      image: true,
       overhead: flag(settings, 'overhead'),
     });
   },
 
-  /** The whole tree, when it is over the tokens. */
+  /** The tree over the tokens: all but its trunk, which is beneath them. */
   drawOverhead(ctx: CanvasRenderingContext2D, settings: Settings, seed: number): void {
-    EZ_TREES.draw(ctx, settings, seed);
+    drawEzTree(ctx, settings, seed, 'crown');
   },
 
+  /** The tree beneath the tokens: the whole tree, or only its trunk when the rest is over them. */
   draw(ctx: CanvasRenderingContext2D, settings: Settings, seed: number): void {
-    const size = numberSetting(EZ_TREES, 'size', settings) * PX_PER_SQUARE;
-    const scheme = ezScheme(settings);
-    drawGrown(
-      { ctx, c: size / 2, r: size * 0.44, scheme, seed, rand: random(seed) },
-      optionsOf(settings),
-      scheme.bark,
-    );
+    drawEzTree(ctx, settings, seed, flag(settings, 'overhead') ? 'trunk' : 'whole');
   },
 };
+
+/** Draws {@code part} of the tree the settings describe (see {@link TreePart}). */
+function drawEzTree(
+  ctx: CanvasRenderingContext2D,
+  settings: Settings,
+  seed: number,
+  part: TreePart,
+): void {
+  const size = numberSetting(EZ_TREES, 'size', settings) * PX_PER_SQUARE;
+  const scheme = ezScheme(settings);
+  drawGrown(
+    { ctx, c: size / 2, r: size * 0.44, scheme, seed, rand: random(seed), part },
+    optionsOf(settings),
+    scheme.bark,
+  );
+}

@@ -15,7 +15,7 @@ import {
 } from './object-generator';
 import { foliage } from './foliage';
 import * as classic from './trees-classic';
-import { Tree } from './trees-classic';
+import { Tree, TreePart, trunkFoot } from './trees-classic';
 import { leafTones, Scheme, schemeFor, TREE_SCHEMES } from './tree-schemes';
 import { drawLayered, softInk, withCastShadow } from './realism';
 import { grownTree } from './trees-grown';
@@ -61,7 +61,8 @@ export const TREES: ObjectGenerator = {
       key: 'overhead',
       label: 'Over the tokens',
       type: 'checkbox',
-      title: 'Drawn over the tokens, and see-through while a token is under it',
+      title:
+        'The crown drawn over the tokens, and see-through while a token is under it; the trunk beneath them',
     },
   ],
   defaults: { type: 'leafy', scheme: 'summer', size: 3, blocksVision: false, overhead: true },
@@ -76,68 +77,90 @@ export const TREES: ObjectGenerator = {
       round: true,
       color: colors.base,
       blocksVision: flag(settings, 'blocksVision'),
-      // Seen from above a tree is all crown: over the tokens, it has no picture beneath them.
-      image: !flag(settings, 'overhead'),
+      // Over the tokens, its crown is over them and its trunk beneath them; a bush has no trunk to show.
+      image: !flag(settings, 'overhead') || hasTrunk(settings),
       overhead: flag(settings, 'overhead'),
     });
   },
 
   detailLevels: 3,
 
-  /** The whole tree, when it is over the tokens. */
+  /** The tree over the tokens: all but its trunk, which is beneath them (a bush whole). */
   drawOverhead(ctx: CanvasRenderingContext2D, settings: Settings, seed: number): void {
-    TREES.draw(ctx, settings, seed);
+    drawTree(ctx, settings, seed, hasTrunk(settings) ? 'crown' : 'whole');
   },
 
+  /** The tree beneath the tokens: the whole tree, or only its trunk when the rest is over them. */
   draw(ctx: CanvasRenderingContext2D, settings: Settings, seed: number): void {
-    const size = numberSetting(TREES, 'size', settings) * PX_PER_SQUARE;
-    const tree: Tree = {
-      ctx,
-      c: size / 2,
-      r: size * 0.44,
-      scheme: scheme(settings),
-      seed,
-      rand: random(seed),
-    };
-    const type = text(settings, 'type', 'leafy');
-    // The level of detail: 1 for the trees drawn as shapes, 2 for the detailed ones, 3 (the default) for the trees
-    // grown branch by branch (trees-grown.ts; a palm as at the second level).
-    const level = detailLevel(TREES, settings);
-    if (level === 3 && type !== 'palm') {
-      return grownTree(
-        tree,
-        type === 'pine' || type === 'dead' || type === 'bush' ? type : 'leafy',
-      );
-    }
-    if (level === 1) {
-      // The first level: the trees drawn as shapes, as they were.
-      switch (type) {
-        case 'pine':
-          return classic.pine(tree);
-        case 'palm':
-          return classic.palm(tree);
-        case 'dead':
-          return classic.dead(tree);
-        case 'bush':
-          return classic.bush(tree, classic.bushClumps(tree.c, tree.r, tree.rand));
-        default:
-          return classic.leafy(tree);
-      }
-    }
-    switch (type) {
-      case 'pine':
-        return pine(tree);
-      case 'palm':
-        return palm(tree);
-      case 'dead':
-        return dead(tree);
-      case 'bush':
-        return bush(tree);
-      default:
-        return leafy(tree);
-    }
+    drawTree(ctx, settings, seed, flag(settings, 'overhead') ? 'trunk' : 'whole');
   },
 };
+
+/** Whether the tree has a trunk to draw beneath the tokens: every kind but a bush. */
+const hasTrunk = (settings: Settings) => text(settings, 'type', 'leafy') !== 'bush';
+
+/** How wide the foot of each kind's trunk is drawn, as a share of the crown's radius (see {@link trunkFoot}). */
+const FOOT: Record<string, number> = { leafy: 0.08, pine: 0.06, palm: 0.06 };
+
+/**
+ * Draws {@code part} of the tree the settings describe (see {@link TreePart}). The trees drawn as shapes or pixel by
+ * pixel have no trunk of their own under their crowns: theirs is drawn as its foot; a dead tree's is the disc its
+ * branches fork from.
+ */
+function drawTree(
+  ctx: CanvasRenderingContext2D,
+  settings: Settings,
+  seed: number,
+  part: TreePart,
+): void {
+  const size = numberSetting(TREES, 'size', settings) * PX_PER_SQUARE;
+  const tree: Tree = {
+    ctx,
+    c: size / 2,
+    r: size * 0.44,
+    scheme: scheme(settings),
+    seed,
+    rand: random(seed),
+    part,
+  };
+  const type = text(settings, 'type', 'leafy');
+  // The level of detail: 1 for the trees drawn as shapes, 2 for the detailed ones, 3 (the default) for the trees
+  // grown branch by branch (trees-grown.ts; a palm as at the second level).
+  const level = detailLevel(TREES, settings);
+  if (level === 3 && type !== 'palm') {
+    return grownTree(tree, type === 'pine' || type === 'dead' || type === 'bush' ? type : 'leafy');
+  }
+  if (part === 'trunk' && type !== 'dead') {
+    return trunkFoot(tree, tree.r * (FOOT[type] ?? FOOT['leafy']));
+  }
+  if (level === 1) {
+    // The first level: the trees drawn as shapes, as they were.
+    switch (type) {
+      case 'pine':
+        return classic.pine(tree);
+      case 'palm':
+        return classic.palm(tree);
+      case 'dead':
+        return classic.dead(tree);
+      case 'bush':
+        return classic.bush(tree, classic.bushClumps(tree.c, tree.r, tree.rand));
+      default:
+        return classic.leafy(tree);
+    }
+  }
+  switch (type) {
+    case 'pine':
+      return pine(tree);
+    case 'palm':
+      return palm(tree);
+    case 'dead':
+      return dead(tree);
+    case 'bush':
+      return bush(tree);
+    default:
+      return leafy(tree);
+  }
+}
 
 function scheme(settings: Settings): Scheme {
   const chosen = TREE_SCHEMES[text(settings, 'scheme', 'summer')] ?? TREE_SCHEMES['summer'];
@@ -395,7 +418,28 @@ interface Limb {
  * stub; each lit along its top-left edge and shaded along the other, the thicker ones with bark grain, and snow along
  * their tops in winter. The branches cast one soft shadow on the ground.
  */
-function dead({ ctx, c, r, scheme, seed, rand }: Tree): void {
+function dead({ ctx, c, r, scheme, seed, rand, part = 'whole' }: Tree): void {
+  /** The trunk: its top in the middle, sawn off, with rings. */
+  const trunk = (g: CanvasRenderingContext2D) => {
+    g.beginPath();
+    g.arc(c, c, r * 0.11, 0, Math.PI * 2);
+    const top = g.createRadialGradient(c - r * 0.04, c - r * 0.04, r * 0.01, c, c, r * 0.11);
+    top.addColorStop(0, shade(scheme.bark, 0.3));
+    top.addColorStop(1, shade(scheme.bark, -0.25));
+    g.fillStyle = top;
+    g.fill();
+    g.strokeStyle = rgba(shade(scheme.bark, -0.5), 0.4);
+    g.lineWidth = 0.7;
+    for (const k of [0.35, 0.6, 0.85]) {
+      g.beginPath();
+      g.arc(c, c, r * 0.11 * k, 0, Math.PI * 2);
+      g.stroke();
+    }
+  };
+  if (part === 'trunk') {
+    drawLayered(ctx, r * 0.07, trunk);
+    return;
+  }
   const limbs: Limb[] = [];
   const grow = (from: Point, angle: number, length: number, width: number, depth: number) => {
     let to = { x: from.x + Math.cos(angle) * length, y: from.y + Math.sin(angle) * length };
@@ -466,20 +510,8 @@ function dead({ ctx, c, r, scheme, seed, rand }: Tree): void {
     for (const limb of [...limbs].sort((a, b) => a.w0 - b.w0)) {
       branch(g, limb, scheme, rand);
     }
-    // The top of the trunk: a sawn-off look, with rings.
-    g.beginPath();
-    g.arc(c, c, r * 0.11, 0, Math.PI * 2);
-    const top = g.createRadialGradient(c - r * 0.04, c - r * 0.04, r * 0.01, c, c, r * 0.11);
-    top.addColorStop(0, shade(scheme.bark, 0.3));
-    top.addColorStop(1, shade(scheme.bark, -0.25));
-    g.fillStyle = top;
-    g.fill();
-    g.strokeStyle = rgba(shade(scheme.bark, -0.5), 0.4);
-    g.lineWidth = 0.7;
-    for (const k of [0.35, 0.6, 0.85]) {
-      g.beginPath();
-      g.arc(c, c, r * 0.11 * k, 0, Math.PI * 2);
-      g.stroke();
+    if (part === 'whole') {
+      trunk(g);
     }
   });
 }

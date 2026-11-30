@@ -8,10 +8,15 @@ import { autumnPicks, autumnTones, schemeFor } from './tree-schemes';
 import { GrownKind, grownTree } from './trees-grown';
 import { channels } from './object-generator';
 
+/** The whole tree, drawn beneath the tokens. */
 function draw(type: string, scheme: string, size: number, seed: number, detail?: number) {
   const px = size * PX_PER_SQUARE;
   const { ctx, calls } = recordingContext(px, px);
-  TREES.draw(ctx, { ...TREES.defaults, type, scheme, size, ...(detail ? { detail } : {}) }, seed);
+  TREES.draw(
+    ctx,
+    { ...TREES.defaults, type, scheme, size, overhead: false, ...(detail ? { detail } : {}) },
+    seed,
+  );
   return { calls, px };
 }
 
@@ -121,20 +126,69 @@ describe('palms and dead trees', () => {
 });
 
 describe('a tree over the tokens', () => {
-  it('is all crown, over the tokens, unless the GM keeps it beneath them', () => {
-    expect(TREES.spec(TREES.defaults)).toMatchObject({ image: false, overhead: true });
+  const px = 3 * PX_PER_SQUARE;
+  /** The pictures beneath the tokens and over them, of a tree over the tokens. */
+  const parts = (type: string, detail: number, seed = 4) => {
+    const settings = { ...TREES.defaults, type, detail };
+    const beneath = recordingContext(px, px);
+    TREES.draw(beneath.ctx, settings, seed);
+    const over = recordingContext(px, px);
+    TREES.drawOverhead!(over.ctx, settings, seed);
+    return {
+      beneath: beneath.calls,
+      over: over.calls,
+      whole: draw(type, 'summer', 3, seed, detail).calls,
+    };
+  };
+
+  it('has its crown over the tokens and its trunk beneath them, unless the GM keeps it all beneath', () => {
+    expect(TREES.spec(TREES.defaults)).toMatchObject({ image: true, overhead: true });
     expect(TREES.spec({ ...TREES.defaults, overhead: false })).toMatchObject({
       image: true,
       overhead: false,
     });
+    // A bush has no trunk: all of it is over the tokens.
+    expect(TREES.spec({ ...TREES.defaults, type: 'bush' })).toMatchObject({
+      image: false,
+      overhead: true,
+    });
   });
 
-  it('draws the whole tree over the tokens', () => {
-    const px = 3 * PX_PER_SQUARE;
-    const over = recordingContext(px, px);
-    TREES.drawOverhead!(over.ctx, TREES.defaults, 4);
-    expect(over.calls.length).toBeGreaterThan(0);
-    expect(over.calls).toEqual(draw('leafy', 'summer', 3, 4).calls);
+  it.each(
+    ['leafy', 'pine', 'palm', 'dead'].flatMap((type) =>
+      [1, 2, 3].map((detail) => [type, detail] as const),
+    ),
+  )('draws a %s at level %s with its trunk beneath the tokens, near the middle', (type, detail) => {
+    const { beneath, over, whole } = parts(type, detail);
+    expect(beneath.length).toBeGreaterThan(0);
+    expect(beneath.length).toBeLessThan(over.length);
+    expect(beneath).not.toEqual(whole);
+    // The trunk stands in the middle, well within the crown.
+    const r = px * 0.44;
+    for (const p of pathPoints(beneath)) {
+      expect(Math.hypot(p.x - px / 2, p.y - px / 2)).toBeLessThan(r * 0.4);
+    }
+  });
+
+  it('draws the rest over the tokens: all of a crown drawn as a whole, without the trunk of a grown or dead one', () => {
+    // A crown drawn as shapes or pixel by pixel hides the trunk: over the tokens it is the whole tree.
+    expect(parts('leafy', 1).over).toEqual(parts('leafy', 1).whole);
+    expect(parts('pine', 2).over).toEqual(parts('pine', 2).whole);
+    // A grown tree, and a dead one, without their trunks.
+    for (const [type, detail] of [
+      ['leafy', 3],
+      ['dead', 1],
+      ['dead', 2],
+      ['dead', 3],
+    ] as const) {
+      const { over, whole } = parts(type, detail);
+      expect(over.length, `${type} ${detail}`).toBeLessThan(whole.length);
+    }
+  });
+
+  it('draws a bush all over the tokens', () => {
+    const { over, whole } = parts('bush', 2);
+    expect(over).toEqual(whole);
   });
 });
 

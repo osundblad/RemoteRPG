@@ -10,10 +10,11 @@ import { MAX_LEAVES } from './trees-grown';
 const withPreset = (preset: string, more: Settings = {}): Settings =>
   EZ_TREES.adjust!('preset', { ...EZ_TREES.defaults, preset, ...more });
 
+/** The whole tree, drawn beneath the tokens. */
 function draw(settings: Settings, seed = 3) {
   const px = Number(settings['size']) * PX_PER_SQUARE;
   const { ctx, calls } = recordingContext(px, px);
-  EZ_TREES.draw(ctx, settings, seed);
+  EZ_TREES.draw(ctx, { ...settings, overhead: false }, seed);
   return { calls, px };
 }
 
@@ -197,12 +198,18 @@ describe('the EZ-Tree generator', () => {
     expect(curves({ ...EZ_TREES.defaults, size: 1, leafCount: 0 })).toBe(0);
   });
 
-  it('draws the whole tree over the tokens, the same for the same seed and another for another', () => {
+  it('draws the trunk beneath the tokens and the rest over them, the same for the same seed and another for another', () => {
     const settings = { ...withPreset('bush3'), size: 1 };
     const px = PX_PER_SQUARE;
+    expect(EZ_TREES.spec(settings)).toMatchObject({ image: true, overhead: true });
     const over = recordingContext(px, px);
     EZ_TREES.drawOverhead!(over.ctx, settings, 4);
-    expect(over.calls).toEqual(draw(settings, 4).calls);
+    const beneath = recordingContext(px, px);
+    EZ_TREES.draw(beneath.ctx, settings, 4);
+    const whole = draw(settings, 4).calls;
+    expect(beneath.calls.length).toBeGreaterThan(0);
+    expect(beneath.calls.length).toBeLessThan(over.calls.length);
+    expect(over.calls.length).toBeLessThan(whole.length);
     expect(draw(settings, 4).calls).not.toEqual(draw(settings, 5).calls);
     expect(BUSH_3.type).toBe('evergreen');
     expect(PINE_LARGE.leaves.type).toBe('pine');

@@ -69,6 +69,8 @@ type Part =
       depth: number;
       end: 'none' | 'joint' | 'broken';
       snow: number;
+      /** Whether it is of the trunk rather than a branch. */
+      trunk: boolean;
     }
   | {
       kind: 'leaf';
@@ -158,7 +160,8 @@ export const MAX_LEAVES = 8000;
 /**
  * Draws a tree grown with {@code options} from its seed, from above, its bark {@code wood}: fitted round the middle of
  * the picture so that most of its leaves (or twigs, when it has none) lie within the crown's radius, the rest pulled in.
- * A tree without leaves is drawn with thicker limbs than it grew: bare, they are all there is to see.
+ * A tree without leaves is drawn with thicker limbs than it grew: bare, they are all there is to see. Only its trunk, or
+ * all but its trunk, when the tree's {@link Tree.part} says so.
  */
 export function drawGrown(tree: Tree, options: TreeOptions, wood: string): void {
   const { ctx, c, r, scheme, seed } = tree;
@@ -246,6 +249,7 @@ export function drawGrown(tree: Tree, options: TreeOptions, wood: string): void 
         end: i === last - 1 ? (b.broken ? 'broken' : 'none') : 'joint',
         // Snow lies on the branches that lie flattest.
         snow: winter ? Math.max(0, 1 - Math.abs(along.y) * 1.6) : 0,
+        trunk: b.level === 0,
       });
     }
   }
@@ -271,13 +275,17 @@ export function drawGrown(tree: Tree, options: TreeOptions, wood: string): void 
     });
   }
   parts.sort((a, b) => a.height - b.height);
+  // The trunk alone, or all but the trunk (the tree's part): fitted as the whole tree is, so the two line up.
+  const part = tree.part ?? 'whole';
+  const trunk = (p: Part) => p.kind === 'bark' && p.trunk;
+  const shown = part === 'whole' ? parts : parts.filter((p) => trunk(p) === (part === 'trunk'));
 
   const sprig = SPRIGS[options.leaves.type];
   const colors = new Colors();
   drawLayered(ctx, r * (bare ? 0.07 : 0.09), (g) => {
     g.lineJoin = 'round';
     g.lineCap = 'round';
-    for (const part of parts) {
+    for (const part of shown) {
       if (part.kind === 'bark') {
         bark(g, part, wood, scheme.accent, colors);
       } else if (needles) {

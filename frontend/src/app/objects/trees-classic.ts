@@ -10,6 +10,12 @@ import { leafTones, Scheme, Tone, TREE_SCHEMES } from './tree-schemes';
  * from before the foliage was drawn pixel by pixel (trees.ts, the second level); some like this look better.
  */
 
+/**
+ * Which part of a tree to draw: the whole tree; its trunk alone, beneath the tokens when the tree is over them; or all
+ * but its trunk, over the tokens.
+ */
+export type TreePart = 'whole' | 'trunk' | 'crown';
+
 export interface Tree {
   ctx: CanvasRenderingContext2D;
   /** The centre, both across and down. */
@@ -19,6 +25,47 @@ export interface Tree {
   scheme: Scheme;
   seed: number;
   rand: Random;
+  /** The whole tree when left out. */
+  part?: TreePart;
+}
+
+/**
+ * The foot of a tree's trunk seen from above, {@code radius} across, beneath its crown: bark flaring into the roots, lit
+ * from the top left, a few furrows in it, with its own soft shadow.
+ */
+export function trunkFoot({ ctx, c, r, scheme, seed }: Tree, radius: number): void {
+  const rand = random(seed + 61);
+  const foot = cloud(c, c, radius, wholeBetween(rand, 5, 7), 1.25, rand);
+  withCastShadow(ctx, radius * 0.6, () => {
+    traceLobed(ctx, foot);
+    const lit = ctx.createRadialGradient(
+      c - radius * 0.35,
+      c - radius * 0.35,
+      radius * 0.1,
+      c,
+      c,
+      radius * 1.25,
+    );
+    lit.addColorStop(0, shade(scheme.bark, 0.3));
+    lit.addColorStop(1, shade(scheme.bark, -0.3));
+    ctx.fillStyle = lit;
+    ctx.fill();
+  });
+  ctx.strokeStyle = rgba(shade(scheme.bark, -0.5), 0.5);
+  ctx.lineWidth = inkWidth(r) * 0.4;
+  for (let i = 0, n = wholeBetween(rand, 4, 7); i < n; i++) {
+    const angle = rand() * Math.PI * 2;
+    const from = radius * between(rand, 0.15, 0.4);
+    const to = radius * between(rand, 0.6, 0.95);
+    ctx.beginPath();
+    ctx.moveTo(c + Math.cos(angle) * from, c + Math.sin(angle) * from);
+    ctx.lineTo(c + Math.cos(angle) * to, c + Math.sin(angle) * to);
+    ctx.stroke();
+  }
+  traceLobed(ctx, foot);
+  ctx.strokeStyle = softInk(shade(scheme.bark, -0.55), 0.6);
+  ctx.lineWidth = inkWidth(r) * 0.6;
+  ctx.stroke();
 }
 
 /** An outline width that suits the picture's size. */
@@ -279,8 +326,22 @@ export function palm({ ctx, c, r, scheme, seed, rand }: Tree): void {
   ctx.stroke();
 }
 
-/** Bare branches forking out from the trunk. */
-export function dead({ ctx, c, r, scheme, seed, rand }: Tree): void {
+/** Bare branches forking out from the trunk; the trunk (its disc in the middle) alone, or the branches alone. */
+export function dead({ ctx, c, r, scheme, seed, rand, part = 'whole' }: Tree): void {
+  /** The trunk: a disc of bark in the middle. */
+  const trunk = () => {
+    ctx.fillStyle = scheme.bark;
+    ctx.strokeStyle = softInk(shade(scheme.bark, -0.55), 0.6);
+    ctx.lineWidth = inkWidth(r) * 0.6;
+    ctx.beginPath();
+    ctx.arc(c, c, r * 0.12, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  };
+  if (part === 'trunk') {
+    withCastShadow(ctx, r * 0.05, trunk);
+    return;
+  }
   interface Branch {
     x: number;
     y: number;
@@ -346,13 +407,9 @@ export function dead({ ctx, c, r, scheme, seed, rand }: Tree): void {
   if (scheme.accent && scheme === TREE_SCHEMES['winter']) {
     strokeAll(rgba(scheme.accent, 0.85), -r * 0.006, -r * 0.008, 0.3);
   }
-  ctx.fillStyle = scheme.bark;
-  ctx.strokeStyle = softInk(shade(scheme.bark, -0.55), 0.6);
-  ctx.lineWidth = inkWidth(r) * 0.6;
-  ctx.beginPath();
-  ctx.arc(c, c, r * 0.12, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
+  if (part === 'whole') {
+    trunk();
+  }
 }
 
 /** Where a bush's clumps of leaves are, overlapping, all within its radius r round the middle c. */

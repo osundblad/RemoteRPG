@@ -575,9 +575,14 @@ describe('ObjectGeneratorPage', () => {
     await vi.waitFor(() => expect(saved).not.toBeNull());
 
     expect(fileName).toBe('Dark wood.objects.zip');
-    expect(renderer.png).toHaveBeenCalledTimes(1); // the darkness has no picture
+    // The tree's trunk beneath the tokens and its crown over them; the darkness has no picture.
+    expect(renderer.png).toHaveBeenCalledTimes(2);
     const files = unzip(new Uint8Array(await saved!.arrayBuffer()));
-    expect([...files.keys()]).toEqual(['objects.json', 'images/Tree.png']);
+    expect([...files.keys()]).toEqual([
+      'objects.json',
+      'images/Tree.png',
+      'images/Tree overhead.png',
+    ]);
     const json = JSON.parse(new TextDecoder().decode(files.get('objects.json')));
     expect(json.objects.map((o: { name: string }) => o.name)).toEqual(['Tree', 'Darkness']);
   });

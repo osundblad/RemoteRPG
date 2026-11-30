@@ -131,9 +131,14 @@ describe('adding the set to the map', () => {
     const [file, x, y, corner, mapId] = store.importObjects.mock.calls[0];
     expect([x, y, corner, mapId]).toEqual([15 * S, 10 * S, true, 'm1']);
     expect(file.name).toBe('Objects.objects.zip');
-    expect(renderer.png).toHaveBeenCalledTimes(1); // the darkness has no picture
+    // The tree's trunk beneath the tokens and its crown over them; the darkness has no picture.
+    expect(renderer.png).toHaveBeenCalledTimes(2);
     const files = unzip(new Uint8Array(await file.arrayBuffer()));
-    expect([...files.keys()]).toEqual(['objects.json', 'images/Tree.png']);
+    expect([...files.keys()]).toEqual([
+      'objects.json',
+      'images/Tree.png',
+      'images/Tree overhead.png',
+    ]);
     const json = JSON.parse(new TextDecoder().decode(files.get('objects.json')));
     expect(json.objects.map((o: { name: string }) => o.name)).toEqual(['Tree', 'Darkness']);
     expect(set()).toBe(2);
@@ -178,15 +183,18 @@ describe('adding the set to the map', () => {
 
   it('does one thing at a time', async () => {
     const { fixture, store, button, renderer, click } = render('GM');
-    let drawn: (png: typeof PNG) => void = () => undefined;
-    renderer.png.mockImplementation(() => new Promise((resolve) => (drawn = resolve)));
+    const drawing: ((png: typeof PNG) => void)[] = [];
+    renderer.png.mockImplementation(() => new Promise((resolve) => drawing.push(resolve)));
     click('Add to the set');
     click('Add to Map');
     expect(button('Adding...')!.disabled).toBe(true);
     expect(button('Download zip')!.disabled).toBe(true);
 
-    drawn(PNG);
-    await vi.waitFor(() => expect(store.importObjects).toHaveBeenCalledTimes(1));
+    // Each picture drawn as it is asked for.
+    await vi.waitFor(() => {
+      drawing.splice(0).forEach((done) => done(PNG));
+      expect(store.importObjects).toHaveBeenCalledTimes(1);
+    });
     await fixture.whenStable();
     fixture.detectChanges();
     expect(button('Add to Map')!.disabled).toBe(false);

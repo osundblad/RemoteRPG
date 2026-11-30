@@ -357,21 +357,21 @@ describe('the pictures made pixel by pixel', () => {
 /** The checksums of each generator's designs, by the field chosen first (see {@link groups}). */
 const DRAWINGS: Record<string, Record<string, string>> = {
   tree: {
-    defaults: '6e027006',
-    type: '4c503801',
-    scheme: '3ac918ff',
-    blocksVision: 'b29cd1b8',
+    defaults: 'f9fee346',
+    type: 'fe7734cd',
+    scheme: '0eff7ce9',
+    blocksVision: 'd90bd1ac',
     overhead: '3b57c3b9',
   },
   ezTree: {
-    defaults: '17377f94',
-    preset: '602e876c',
-    scheme: 'ee0598d9',
-    blocksVision: 'de9cafff',
+    defaults: 'c8dd9fb5',
+    preset: 'fd9d9116',
+    scheme: 'bad10ca3',
+    blocksVision: '9a52e7e2',
     overhead: '03fa9383',
-    type: '6da43797',
-    leafType: 'e4cc9e01',
-    billboard: 'f7c683d4',
+    type: 'ffc63d95',
+    leafType: '44e3258a',
+    billboard: 'c762878b',
   },
   stone: {
     defaults: 'e84b918f',

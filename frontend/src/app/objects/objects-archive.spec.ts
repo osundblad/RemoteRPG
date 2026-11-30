@@ -75,7 +75,7 @@ describe('objects archive', () => {
     expect([...files.get('images/Oak.png')!]).toEqual([...png]);
   });
 
-  it('gives a tree over the tokens only that picture, and a house its inside and its roof', () => {
+  it('gives a tree over the tokens its trunk and its crown, a bush only its crown, and a house its inside and its roof', () => {
     const house = item('h', {
       generator: 'building',
       settings: { view: 'layered', width: 4, height: 3 },
@@ -85,11 +85,21 @@ describe('objects archive', () => {
       item('a', { settings: { type: 'leafy', size: 3, overhead: true } }),
       house,
       item('b'),
+      item('c', { settings: { type: 'bush', size: 1, overhead: true }, name: 'Bush' }),
     ]);
 
-    expect(images).toEqual([null, 'images/Inn.png', 'images/Oak 2.png']);
-    expect(overheadImages).toEqual(['images/Oak.png', 'images/Inn overhead.png', null]);
-    expect(file.objects[0]).toMatchObject({ image: null, overheadImage: 'images/Oak.png' });
+    expect(images).toEqual(['images/Oak.png', 'images/Inn.png', 'images/Oak 2.png', null]);
+    expect(overheadImages).toEqual([
+      'images/Oak overhead.png',
+      'images/Inn overhead.png',
+      null,
+      'images/Bush.png',
+    ]);
+    expect(file.objects[0]).toMatchObject({
+      image: 'images/Oak.png',
+      overheadImage: 'images/Oak overhead.png',
+    });
+    expect(file.objects[3]).toMatchObject({ image: null, overheadImage: 'images/Bush.png' });
     expect(file.objects[1]).toMatchObject({
       image: 'images/Inn.png',
       overheadImage: 'images/Inn overhead.png',

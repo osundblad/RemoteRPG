@@ -690,7 +690,8 @@ covers the object again when the token leaves; it follows the token as it is dra
 the tokens they see: a player's roof fades over their own PC and over the NPCs they can see, the GM's also over the
 NPCs inside that the players cannot see. With fog of war it is darkened like the ground around it. It only draws:
 clicks go through to the tokens beneath it, or to the object itself where there are none. An object can have both
-pictures (the inside of a house beneath the tokens, its roof over them), or only the one over the tokens (a tree).
+pictures (the inside of a house beneath the tokens, its roof over them; a tree's trunk beneath them, its crown over
+them), or only the one over the tokens (a bush).
 The picture over the tokens does not block vision; the walls of a house do.
 
 **Walls of an object:** a house from the [object generator](#object-generator), seen from inside, brings its walls,
@@ -1280,8 +1281,9 @@ stores nothing on the server. Its settings and the set being made are remembered
     forest colors (in autumn each tree has one or two of green, yellow, orange and red, never green alone, each in
     one to four nuances, a clump of leaves each, matte; a pine stays green, a little darker than in summer); size in
     squares across. **Blocks vision** makes it block the PCs' view with fog of war. **Over the
-    tokens** (on by default) draws the whole tree [over the tokens](#the-objects-panel), see-through while one is
-    under it.
+    tokens** (on by default) draws the crown [over the tokens](#the-objects-panel), see-through while one is under
+    it, and the trunk beneath them, so a token standing by it is over the trunk (a bush, with no trunk, all over
+    them; a dead tree's bare branches over them); off, the whole tree is beneath them.
   - **EZ-Tree:** a tree grown with the controls of [EZ-Tree](https://github.com/dgreenheck/ez-tree), drawn from
     above as at the trees' **Lifelike** level. **Preset** sets every value to one of EZ-Tree's (oak, ash, aspen or pine,
     small, medium or large, or one of three bushes), to change from there. **Colors** as for trees, or **Your own**
