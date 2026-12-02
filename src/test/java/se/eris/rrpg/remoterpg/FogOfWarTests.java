@@ -621,6 +621,11 @@ class FogOfWarTests {
         settings(true, true);
         UUID secret = wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(280, 100, 280, 400, WallKind.SECRET_DOOR))
                 .getFirst().wall().id();
+        // The players look at it (as a plain wall) before it is found. Without waiting for that, the automatic
+        // recalculations after adding, revealing and opening it may run as one, with the door open: the players never
+        // saw it closed, and know nothing of it once it is hidden again (aSecretDoorThePlayersOnlySawOpen_...).
+        WallDto plain = new WallDto(secret, 280, 100, 280, 400, WallKind.WALL, false, false, null);
+        assertThat(mapOf(player).walls()).containsExactly(plain);
         wallCommands.revealSecretDoor(gm, sessionId, mapId, new WallIdCommand(secret));
         wallCommands.toggleDoor(gm, sessionId, mapId, new WallIdCommand(secret));
         assertThat(tokenIdsSeenBy(player)).contains(nearNpc);
@@ -631,13 +636,30 @@ class FogOfWarTests {
         assertThat(hidden.wall().revealed()).isFalse();
         assertThat(hidden.wall().doorOpen()).isFalse();
         // To the players a plain wall again, which blocks the view once more.
-        WallDto plain = new WallDto(secret, 280, 100, 280, 400, WallKind.WALL, false, false, null);
         assertThat(filter.forPlayers(hidden).wall()).isEqualTo(plain);
         assertThat(mapOf(player).walls()).containsExactly(plain);
         assertThat(tokenIdsSeenBy(player)).doesNotContain(nearNpc);
         // And it can be found again.
         assertThat(wallCommands.revealSecretDoor(gm, sessionId, mapId, new WallIdCommand(secret)).wall().revealed())
                 .isTrue();
+    }
+
+    @Test
+    void aSecretDoorThePlayersOnlySawOpen_isGoneForThemWhenHidden_untilTheyLookAtItClosed() {
+        settings(true, false);
+        UUID secret = wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(280, 100, 280, 400, WallKind.SECRET_DOOR))
+                .getFirst().wall().id();
+        wallCommands.revealSecretDoor(gm, sessionId, mapId, new WallIdCommand(secret));
+        wallCommands.toggleDoor(gm, sessionId, mapId, new WallIdCommand(secret));
+        // Found and opened before the players looked: an open door blocks no view, so they never saw it as a wall.
+        wallCommands.recalculateFog(gm, sessionId, mapId);
+
+        BoardEvent hidden = wallCommands.hideSecretDoor(gm, sessionId, mapId, new WallIdCommand(secret));
+
+        assertThat(filter.forPlayers(hidden)).isEqualTo(BoardEvent.wallRemoved(mapId, secret));
+        wallCommands.recalculateFog(gm, sessionId, mapId);
+        assertThat(mapOf(player).walls())
+                .containsExactly(new WallDto(secret, 280, 100, 280, 400, WallKind.WALL, false, false, null));
     }
 
     @Test
