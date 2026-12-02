@@ -17,4 +17,7 @@ public interface UserIdentityRepository extends JpaRepository<UserIdentity, UUID
     List<UserIdentity> findByEmailAndEmailVerifiedTrue(String email);
 
     List<UserIdentity> findByUserIdIn(Collection<UUID> userIds);
+
+    /** Every way to sign in with the provider (all the Telegram accounts, say). */
+    List<UserIdentity> findByProvider(SignInProvider provider);
 }

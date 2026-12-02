@@ -78,6 +78,8 @@ services:
       DISCORD_CLIENT_ID: ${DISCORD_CLIENT_ID:-unset}
       DISCORD_CLIENT_SECRET: ${DISCORD_CLIENT_SECRET:-unset}
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      # For links in the server's messages (to the admins, on Telegram): the address Caddy serves.
+      RRPG_PUBLIC_URL: https://${DOMAIN:-localhost}
 
   # Backs up the database every night, to Google Drive or a local folder as superadmins choose in the app (see README,
   # "Backups"). Set BACKUP_GOOGLE_DRIVE_DIR to a folder that Google Drive syncs, so the backups leave this computer.

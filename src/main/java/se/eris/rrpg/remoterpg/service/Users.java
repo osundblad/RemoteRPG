@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg.service;
 
 import se.eris.rrpg.remoterpg.security.Authorization;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.config.RrpgAuthProperties;
@@ -76,32 +77,42 @@ public class Users {
     public record SignIn(AppUser user, ServerRole role) {
     }
 
+    /**
+     * Someone new has signed up and waits for an admin's approval: published when their user is made, and heard once
+     * the sign-in is committed ({@link SignUpNotices}). Their email is null when no provider verified one.
+     */
+    public record SignedUp(UUID userId, String displayName, String email, SignInProvider provider) {
+    }
+
     private final AppUserRepository users;
     private final UserIdentityRepository identities;
     private final GameSessionRepository campaigns;
     private final RrpgAuthProperties auth;
+    private final ApplicationEventPublisher events;
 
     public Users(AppUserRepository users, UserIdentityRepository identities, GameSessionRepository campaigns,
-                 RrpgAuthProperties auth) {
+                 RrpgAuthProperties auth, ApplicationEventPublisher events) {
         this.users = users;
         this.identities = identities;
         this.campaigns = campaigns;
         this.auth = auth;
+        this.events = events;
     }
 
     /**
      * Records a sign-in (see AccessControl.md). An account signed in with before is its user's. A new one becomes a
      * way to sign in for: the user with the same verified email (so Google and Discord with one address are one
      * person), else the user already signed in on this browser ({@code signedInUserId}), else a new user, pending
-     * until an admin approves them (a superadmin is approved at once). The first superadmin is given the campaigns
+     * until an admin approves them (a superadmin is approved at once), and the admins are told ({@link SignedUp}). The
+     * first superadmin is given the campaigns
      * that have no owner (those from before user accounts). Returns their role.
      */
     public ServerRole signedIn(Account account, UUID signedInUserId) {
         String email = normalized(account.email());
         boolean verified = account.emailVerified() && email != null;
         UserIdentity identity = identities.findByProviderAndSubject(account.provider(), account.subject())
-                .orElseGet(() -> new UserIdentity(userFor(email, verified, account.name(), signedInUserId,
-                        isSuperadmin(account)).getId(), account.provider(), account.subject()));
+                .orElseGet(() -> new UserIdentity(userFor(account.provider(), email, verified, account.name(),
+                        signedInUserId, isSuperadmin(account)).getId(), account.provider(), account.subject()));
         identity.setEmail(email);
         identity.setEmailVerified(verified);
         identity.setName(account.name());
@@ -127,8 +138,12 @@ public class Users {
         return roleOf(account);
     }
 
-    /** The user a new way to sign in is for: see {@link #signedIn(Account, UUID)}. Saved, if new. */
-    private AppUser userFor(String email, boolean verified, String name, UUID signedInUserId, boolean superadmin) {
+    /**
+     * The user a new way to sign in is for: see {@link #signedIn(Account, UUID)}. Saved, if new; a new one who is no
+     * superadmin waits for approval, which the admins are told of.
+     */
+    private AppUser userFor(SignInProvider provider, String email, boolean verified, String name,
+                            UUID signedInUserId, boolean superadmin) {
         if (verified) {
             Optional<AppUser> same = identities.findByEmailAndEmailVerifiedTrue(email).stream()
                     .map(identity -> users.findById(identity.getUserId()))
@@ -148,7 +163,12 @@ public class Users {
         String base = name != null && !name.isBlank() ? name
                 : email != null ? email.substring(0, email.indexOf('@') < 1 ? email.length() : email.indexOf('@'))
                 : null;
-        return users.saveAndFlush(new AppUser(verified ? email : null, name, freeDisplayName(base, superadmin)));
+        AppUser user = users.saveAndFlush(new AppUser(verified ? email : null, name,
+                freeDisplayName(base, superadmin)));
+        if (!superadmin) {
+            events.publishEvent(new SignedUp(user.getId(), user.getDisplayName(), user.getEmail(), provider));
+        }
+        return user;
     }
 
     /**

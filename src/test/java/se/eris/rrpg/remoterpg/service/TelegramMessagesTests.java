@@ -1,0 +1,107 @@
+package se.eris.rrpg.remoterpg.service;
+
+import com.sun.net.httpserver.HttpServer;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import java.io.IOException;
+import java.io.OutputStream;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.TimeUnit;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/** Messages from the sign-in bot, sent to a stand-in for Telegram's Bot API on this computer. */
+class TelegramMessagesTests {
+
+    /** A request the stand-in was sent: its path and body. */
+    record Request(String path, String body) {
+    }
+
+    private final List<Request> requests = new CopyOnWriteArrayList<>();
+    private HttpServer telegram;
+    private int status = 200;
+
+    @BeforeEach
+    void startTelegram() throws IOException {
+        telegram = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        telegram.createContext("/", exchange -> {
+            requests.add(new Request(exchange.getRequestURI().getPath(),
+                    new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8)));
+            byte[] answer = "{\"ok\":true}".getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(status, answer.length);
+            try (OutputStream body = exchange.getResponseBody()) {
+                body.write(answer);
+            }
+        });
+        telegram.start();
+    }
+
+    @AfterEach
+    void stopTelegram() {
+        telegram.stop(0);
+    }
+
+    private String apiUrl() {
+        return "http://localhost:" + telegram.getAddress().getPort();
+    }
+
+    @Test
+    void sendsTheTextToTheChatAsTheBot() throws Exception {
+        TelegramMessages messages = new TelegramMessages("123:secret", apiUrl());
+
+        messages.send("4711", "Someone new: Åsa").get(10, TimeUnit.SECONDS);
+
+        assertThat(messages.enabled()).isTrue();
+        assertThat(requests).singleElement().satisfies(request -> {
+            assertThat(request.path()).isEqualTo("/bot123:secret/sendMessage");
+            assertThat(request.body()).contains("\"chat_id\":\"4711\"").contains("\"text\":\"Someone new: Åsa\"");
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {400, 403, 500})
+    void aMessageTelegramRefusesIsLoggedNotThrown(int refusal) throws Exception {
+        status = refusal;
+        TelegramMessages messages = new TelegramMessages("123:secret", apiUrl());
+
+        messages.send("4711", "Hello").get(10, TimeUnit.SECONDS);
+
+        assertThat(requests).hasSize(1);
+    }
+
+    @Test
+    void anUnreachableTelegramIsLoggedNotThrown() throws Exception {
+        String gone = apiUrl();
+        telegram.stop(0);
+        TelegramMessages messages = new TelegramMessages("123:secret", gone);
+
+        messages.send("4711", "Hello").get(30, TimeUnit.SECONDS);
+
+        assertThat(requests).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "  ", "no-colon"})
+    void withoutABotNothingIsSent(String token) throws Exception {
+        TelegramMessages messages = new TelegramMessages(token, apiUrl());
+
+        messages.send("4711", "Hello").get(10, TimeUnit.SECONDS);
+
+        assertThat(messages.enabled()).isFalse();
+        assertThat(requests).isEmpty();
+    }
+
+    @Test
+    void noTokenAtAllIsNoBot() {
+        assertThat(new TelegramMessages(null, apiUrl()).enabled()).isFalse();
+    }
+}

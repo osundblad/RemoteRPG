@@ -74,6 +74,9 @@ rrpg:
     flush-delay: 5s
     # How long a campaign nobody uses stays in memory, once everything of it is written.
     campaign-idle: 30m
+  # The address people reach the server at (https://rpg.example.com), for links in messages from the server: the
+  # Telegram message telling the admins that someone new waits for approval. Empty leaves the links out.
+  public-url: ${RRPG_PUBLIC_URL:}
   # Extra allowed WebSocket origins (patterns). Same-origin is always allowed.
   allowed-origins: ${RRPG_ALLOWED_ORIGINS:}
   auth:
@@ -82,6 +85,9 @@ rrpg:
     require-sign-in: false
     # Superadmins' emails, when require-sign-in is on. Comma-separated via RRPG_SUPERADMINS.
     superadmins: ${RRPG_SUPERADMINS:}
-    # Telegram sign-in (see README): the bot's token from @BotFather; empty leaves Telegram out.
+    # Telegram sign-in (see README): the bot's token from @BotFather; empty leaves Telegram out. The bot also tells
+    # the admins who signed in with Telegram when someone new waits for approval.
     telegram:
       bot-token: ${TELEGRAM_BOT_TOKEN:}
+      # Telegram's Bot API, which the bot's messages are sent through (the tests point it elsewhere).
+      api-url: https://api.telegram.org

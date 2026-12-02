@@ -7,7 +7,8 @@ All five phases below are built.
 
 - **Guest:** joins a campaign with its join code and a display name, and comes back with the rejoin key. A guest
   exists only inside that one campaign and has no server-wide rights.
-- **User:** signs in with Google, Discord or Telegram. A new user starts as *pending* until an admin approves them;
+- **User:** signs in with Google, Discord or Telegram. A new user starts as *pending* until an admin approves them
+  (the admins who sign in with Telegram are told so there, by the sign-in bot);
   an admin can also *block* them. One person can have several ways to sign in and stays one user: a new way to sign
   in becomes theirs when its email is one a provider verified for them (Google and Discord verify emails; Telegram
   gives none), or when they add it while signed in ("Also sign in with ..." on the home page). Any other new way
