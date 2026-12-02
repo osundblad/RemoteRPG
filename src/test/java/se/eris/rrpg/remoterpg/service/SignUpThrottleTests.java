@@ -61,6 +61,20 @@ class SignUpThrottleTests {
     }
 
     @Test
+    void aWaitingSignUpWhoseAccountIsDeletedIsNotToldOf() {
+        throttle.offer(signUp("First"));
+        Users.SignedUp gone = signUp("Gone");
+        Users.SignedUp staying = signUp("Staying");
+        throttle.offer(gone);
+        throttle.offer(staying);
+
+        throttle.forget(gone.userId());
+
+        now = now.plus(Duration.ofMinutes(10));
+        assertThat(throttle.due()).containsExactly(staying);
+    }
+
+    @Test
     void tellingTheWaitingStartsTheNextInterval() {
         throttle.offer(signUp("First"));
         throttle.offer(signUp("Second"));

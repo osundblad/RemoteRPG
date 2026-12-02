@@ -84,6 +84,10 @@ public class Users {
     public record SignedUp(UUID userId, String displayName, String email, SignInProvider provider) {
     }
 
+    /** The user's account has been deleted ({@link AccountDeletion}): published as its row goes. */
+    public record AccountDeleted(UUID userId) {
+    }
+
     private final AppUserRepository users;
     private final UserIdentityRepository identities;
     private final GameSessionRepository campaigns;
@@ -300,6 +304,52 @@ public class Users {
             user.setAdmin(false); // an admin who is blocked or unapproved is no admin
         }
         users.save(user);
+    }
+
+    /**
+     * The user, if the actor may delete their account (see AccessControl.md): anyone their own, an admin another
+     * user's, and only a superadmin an admin's. Nobody deletes a superadmin's (they are named in the configuration),
+     * and an admin deletes their own as anyone does, not on the Users page ({@code own} false). 404 when there is no
+     * such user.
+     */
+    @Transactional(readOnly = true)
+    public AppUser requireMayDelete(Actor actor, UUID userId, boolean own) {
+        if (actor == null || userId == null) {
+            throw Errors.unauthorized("Sign in first");
+        }
+        if (own != userId.equals(actor.userId())) {
+            throw Errors.badRequest(own ? "That is not your account"
+                    : "Delete your own account on the home page");
+        }
+        if (!own) {
+            requireAdmin(actor);
+        }
+        AppUser user = users.findById(userId).orElseThrow(() -> Errors.notFound("No such user"));
+        if (auth.isSuperadmin(user.getEmail()) || own && actor.role() == ServerRole.SUPERADMIN) {
+            throw Errors.badRequest("Superadmins are set in the configuration, and cannot be deleted");
+        }
+        if (!own && user.isAdmin() && actor.role() != ServerRole.SUPERADMIN) {
+            throw Errors.forbidden("Only a superadmin can delete an admin");
+        }
+        return user;
+    }
+
+    /** The ways the user signs in. */
+    @Transactional(readOnly = true)
+    public List<UserIdentity> identitiesOf(UUID userId) {
+        return identities.findByUserIdIn(List.of(userId));
+    }
+
+    /**
+     * Deletes the user, with their ways to sign in, once {@link AccountDeletion} has taken them out of every campaign
+     * and deleted what they own. Gone already is no error: a deletion tried again finishes.
+     */
+    public void delete(UUID userId) {
+        users.findById(userId).ifPresent(user -> {
+            identities.deleteAll(identities.findByUserIdIn(List.of(userId)));
+            users.delete(user);
+            events.publishEvent(new AccountDeleted(userId));
+        });
     }
 
     /** The approved user with the email (as their sign-in last gave it); 404 when there is none. */

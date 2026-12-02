@@ -905,6 +905,13 @@ A changed role takes effect at once: the person's board reconnects in the new ro
 **as a player** from the home page (**As player**): then the server gives them only a player's rights, and **Back to
 GM** in the top bar returns.
 
+**Deleting your account:** **Delete account...** on the home page, beside **Sign out**, first says what goes with it:
+the campaigns you own (deleted with everything in them, so give a campaign to another GM with **Make owner** first if
+the group should play on), your place in the other campaigns (your characters stay, with their GMs), and your random
+table projects. Type your display name to confirm. Every browser signed in to the account is signed out. Signing in
+again later makes a new account, which waits for an admin's approval. Admins delete a user's account the same way on
+the **Users** page; superadmins' accounts cannot be deleted.
+
 ### Player view (GM)
 
 **Player view** in the top bar (shortcut `P`, changeable on the **Keyboard shortcuts** tab of the settings page) shows

@@ -49,6 +49,10 @@ async function render(
   const updateUser = vi.fn((id: string, change: Partial<AdminUser>): Observable<AdminUser> =>
     of({ ...users.find((u) => u.id === id)!, ...change }),
   );
+  const userDeletion = vi.fn((id: string) =>
+    of({ displayName: id, ownedCampaigns: ['Their game'], otherCampaigns: [], tableProjects: [] }),
+  );
+  const deleteUser = vi.fn((_: string): Observable<void> => of(undefined));
   TestBed.configureTestingModule({
     providers: [
       ...provideApi({
@@ -56,6 +60,8 @@ async function render(
         adminUsers:
           adminUsers ?? (() => (list instanceof Error ? throwError(() => list) : of(list))),
         updateUser,
+        userDeletion,
+        deleteUser,
         backupStatus: () =>
           of({
             destination: 'GOOGLE_DRIVE',
@@ -81,7 +87,7 @@ async function render(
     [...row(email).querySelectorAll('button')]
       .map((b) => b.textContent?.trim())
       .filter((label) => label !== 'Rename');
-  return { fixture, root, row, buttons, updateUser };
+  return { fixture, root, row, buttons, updateUser, userDeletion, deleteUser };
 }
 
 describe('AdminUsersPage', () => {
@@ -117,8 +123,8 @@ describe('AdminUsersPage', () => {
   it('lets an admin approve and block users, but not change admins, superadmins or themselves', async () => {
     const { buttons } = await render('ADMIN');
 
-    expect(buttons('new@example.com')).toEqual(['Approve', 'Block']);
-    expect(buttons('player@example.com')).toEqual(['Block']);
+    expect(buttons('new@example.com')).toEqual(['Approve', 'Block', 'Delete']);
+    expect(buttons('player@example.com')).toEqual(['Block', 'Delete']);
     expect(buttons('helper@example.com')).toEqual([]);
     expect(buttons('root@example.com')).toEqual([]);
     expect(buttons('me@example.com')).toEqual([]);
@@ -135,9 +141,61 @@ describe('AdminUsersPage', () => {
   it('lets a superadmin make and unmake admins too', async () => {
     const { buttons } = await render('SUPERADMIN');
 
-    expect(buttons('player@example.com')).toEqual(['Block', 'Make admin']);
-    expect(buttons('helper@example.com')).toEqual(['Block', 'Unmake admin']);
-    expect(buttons('new@example.com')).toEqual(['Approve', 'Block']);
+    expect(buttons('player@example.com')).toEqual(['Block', 'Make admin', 'Delete']);
+    expect(buttons('helper@example.com')).toEqual(['Block', 'Unmake admin', 'Delete']);
+    expect(buttons('new@example.com')).toEqual(['Approve', 'Block', 'Delete']);
+  });
+
+  it("deletes a user's account once the admin has typed their name, and drops them from the list", async () => {
+    const { fixture, root, row, userDeletion, deleteUser } = await render('ADMIN');
+    row('player@example.com')
+      .querySelector<HTMLButtonElement>('[aria-label="Delete player@example.com"]')!
+      .click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const dialog = root.querySelector('app-delete-account-dialog')!;
+    expect(userDeletion).toHaveBeenCalledWith('player@example.com');
+    expect(dialog.textContent).toContain("Delete player@example.com's account?");
+    expect(dialog.textContent).toContain('Their game');
+    const field = dialog.querySelector<HTMLInputElement>('input[name="confirmName"]')!;
+    field.value = 'player@example.com';
+    field.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    [...dialog.querySelectorAll('button')]
+      .find((b) => b.textContent?.trim() === 'Delete account')!
+      .click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(deleteUser).toHaveBeenCalledWith('player@example.com');
+    expect(root.textContent).not.toContain('player@example.com');
+    expect(root.querySelector('app-delete-account-dialog')).toBeNull();
+  });
+
+  it('keeps the user, and says why, when the server refuses to delete them', async () => {
+    const { fixture, root, row, deleteUser } = await render('ADMIN');
+    deleteUser.mockReturnValue(
+      throwError(() => new HttpErrorResponse({ status: 403, error: { message: 'No' } })),
+    );
+    row('player@example.com')
+      .querySelector<HTMLButtonElement>('[aria-label="Delete player@example.com"]')!
+      .click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const dialog = root.querySelector('app-delete-account-dialog')!;
+    const field = dialog.querySelector<HTMLInputElement>('input[name="confirmName"]')!;
+    field.value = 'player@example.com';
+    field.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    [...dialog.querySelectorAll('button')]
+      .find((b) => b.textContent?.trim() === 'Delete account')!
+      .click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(row('player@example.com')).toBeDefined();
+    expect(root.querySelector('app-delete-account-dialog [role="alert"]')).not.toBeNull();
   });
 
   it('shows the backups to superadmins only', async () => {

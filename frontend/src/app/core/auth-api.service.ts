@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
-import { AuthStatus, SessionInfo } from './models';
+import { AccountDeletionPreview, AuthStatus, SessionInfo } from './models';
 
 /** Where the browser is sent to start the Google sign-in (a server redirect, not an XHR). */
 export const GOOGLE_LOGIN_URL = '/oauth2/authorization/google';
@@ -51,6 +51,19 @@ export class AuthApiService {
   /** Signs this browser out of the account and every campaign it is logged in to. */
   signOut(): Observable<void> {
     return this.http.post<void>('/api/auth/sign-out', null);
+  }
+
+  /** What deleting the signed-in user's own account would take with it. */
+  accountDeletion(): Observable<AccountDeletionPreview> {
+    return this.http.get<AccountDeletionPreview>('/api/me/account');
+  }
+
+  /**
+   * Deletes the signed-in user's own account and what belongs to it; signs this browser (and every other) out of it
+   * and of its campaigns.
+   */
+  deleteAccount(): Observable<void> {
+    return this.http.delete<void>('/api/me/account');
   }
 
   /** Changes the signed-in user's own display name; trimmed and checked by the server. */

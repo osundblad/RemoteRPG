@@ -12,6 +12,15 @@ describe('AdminApiService', () => {
   });
   const setup = () => setupHttp(AdminApiService);
 
+  it("asks what deleting a user's account takes with it, and deletes it", () => {
+    const { api, http } = setup();
+
+    api.userDeletion('u1').subscribe();
+    expect(http.expectOne('/api/admin/users/u1/deletion').request.method).toBe('GET');
+    api.deleteUser('u1').subscribe();
+    expect(http.expectOne('/api/admin/users/u1').request.method).toBe('DELETE');
+  });
+
   it('name the tab login in download and image URLs, which a plain link or <img> cannot send as a header', () => {
     const { api } = setup();
     expect(api.exportSessionUrl('s1')).toBe('/api/admin/sessions/s1/export');

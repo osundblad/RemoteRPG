@@ -33,11 +33,24 @@ All five phases below are built.
 
 | Role          | Who                                                                                                   | Can                                                                                                     |
 |---------------|-------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------|
-| superadmin    | Emails in configuration (`RRPG_SUPERADMINS`), never stored in the database, so nobody can lock themselves out | Everything an admin can, and make or unmake admins; switch to and download any campaign; choose where the database backups go and back up now (Users page) |
-| admin         | Users a superadmin made admin                                                                         | Approve, block and unblock users; see every campaign; transfer a campaign's ownership; delete campaigns |
+| superadmin    | Emails in configuration (`RRPG_SUPERADMINS`), never stored in the database, so nobody can lock themselves out | Everything an admin can, and make or unmake admins and delete their accounts; switch to and download any campaign; choose where the database backups go and back up now (Users page) |
+| admin         | Users a superadmin made admin                                                                         | Approve, block, unblock and delete users; see every campaign; transfer a campaign's ownership; delete campaigns |
 | approved user | Users an admin approved                                                                               | Create campaigns (becoming their owner); play in campaigns; own random-table projects                   |
 | pending user  | Signed in, not yet approved                                                                           | Play in campaigns they are invited to or join by code; nothing else                                     |
 | blocked user  | Blocked by an admin                                                                                   | Nothing: their sessions and connections end at once                                                     |
+
+### Deleting an account
+
+- **Who:** every user their own (**Delete account...** on the home page), an admin any user's but an admin's, a
+  superadmin an admin's too (on the Users page, where nobody deletes their own). Nobody deletes a superadmin's, as they
+  are named in the configuration. A blocked user, signed out for good, is deleted by an admin.
+- **What goes** (`AccountDeletion`): every browser's sign-in to it (the HTTP sessions of its ways to sign in), the
+  campaigns it owns with everybody in them cut off, its place in the other campaigns (removed as a GM removes a player:
+  its tokens become the GMs'), its table projects, and last the user with its ways to sign in. Each campaign is
+  changed in its own turn and transaction, so a deletion that fails half way leaves each campaign whole, and deleting
+  again finishes it. The dialog says first what goes, and asks for the display name to be typed.
+- **Afterwards** signing in with the same Google, Discord or Telegram account makes a new user, pending approval. The
+  database backups keep the deleted data until they run out.
 
 ## Campaign roles (ACL, per campaign)
 

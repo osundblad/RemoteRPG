@@ -364,6 +364,24 @@ public class CampaignMembers {
         if (member.getRole() == Role.GM) {
             requireOwner(actor, session);
         }
+        return remove(session, member);
+    }
+
+    /**
+     * Takes the participant out of the campaign as {@link #removeParticipant} does, without asking who wants it: for
+     * a user whose account is deleted ({@link AccountDeletion}), in the campaign's turn. Empty when they or the campaign
+     * are gone already.
+     */
+    public List<BoardEvent> removeMember(UUID sessionId, UUID participantId) {
+        return participants.findByIdAndSessionId(participantId, sessionId)
+                .flatMap(member -> sessions.findById(sessionId).map(session -> remove(session, member)))
+                .orElse(List.of());
+    }
+
+    /** Removes the member: their tokens become the GMs'. Returns the events to broadcast, the removal last. */
+    private List<BoardEvent> remove(GameSession session, Participant member) {
+        UUID sessionId = session.getId();
+        UUID participantId = member.getId();
         List<BoardEvent> events = new ArrayList<>();
         for (Token token : tokens.findByOwnerParticipantId(participantId)) {
             token.setOwnerParticipantId(null);

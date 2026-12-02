@@ -4,6 +4,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.stereotype.Component;
 import se.eris.rrpg.remoterpg.config.RrpgAuthProperties;
 
+import java.util.UUID;
+
 /**
  * Who owns table projects: the user signed in on this browser, if they are approved (see
  * AccessControl.md). {@link CampaignLoginFilter} makes each request the tab's campaign login, so the sign-in is read
@@ -20,6 +22,11 @@ public class GeneratorOwner {
     public GeneratorOwner(RrpgAuthProperties auth, UserAccess users) {
         this.auth = auth;
         this.users = users;
+    }
+
+    /** The owner of the user's table projects (see migration V86). */
+    public static String ofUser(UUID userId) {
+        return "user:" + userId;
     }
 
     /**
@@ -41,7 +48,7 @@ public class GeneratorOwner {
     private String approvedOwner(HttpServletRequest request) {
         return users.currentSignIn(request)
                 .filter(signedIn -> signedIn.role().canHost() && signedIn.user() != null)
-                .map(signedIn -> "user:" + signedIn.user().getId())
+                .map(signedIn -> ofUser(signedIn.user().getId()))
                 .orElse(null);
     }
 }

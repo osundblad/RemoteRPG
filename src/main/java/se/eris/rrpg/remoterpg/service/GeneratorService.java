@@ -135,6 +135,12 @@ public class GeneratorService {
         projects.delete(owned(actor, owner, projectId));
     }
 
+    /** The owner's projects, by name: for deleting them with their owner's account ({@link AccountDeletion}). */
+    @Transactional(readOnly = true)
+    public List<GeneratorProject> projectsOf(String owner) {
+        return projects.findByOwnerOrderByNameAsc(owner);
+    }
+
     /** Deletes a project with its tables and forms, without asking who wants it: for the server's own housekeeping. */
     @Transactional
     public void deleteProject(UUID projectId) {

@@ -12,7 +12,7 @@ import { AuthStatus, SessionInfo } from '../core/models';
 import { RejoinKeysService } from '../core/rejoin-keys.service';
 import { setTabParticipant, tabParticipant } from '../core/tab-login';
 import { LEAVE_FOR, TELEGRAM_NONCE_KEY } from '../core/telegram-sign-in';
-import { DEV_BUILD, HomePage } from './home-page';
+import { ACCOUNT_DELETED_KEY, DEV_BUILD, HomePage } from './home-page';
 
 /** The browser's remembered rejoin keys, as the page uses them. */
 const rejoinKeys = { get: vi.fn((_: string) => null), remember: vi.fn(), forgetSession: vi.fn() };
@@ -334,6 +334,92 @@ describe('HomePage hosting gate', () => {
     expect(signOut).toHaveBeenCalledOnce();
     expect(tabParticipant()).toBeNull();
     expect(leaveFor).toHaveBeenCalledWith('/');
+  });
+
+  describe('deleting the account', () => {
+    const signedIn: AuthStatus = {
+      loginRequired: true,
+      canHost: true,
+      email: 'olle@example.com',
+      role: 'USER',
+      displayName: 'Olle',
+    };
+    const preview = {
+      displayName: 'Olle',
+      ownedCampaigns: ['Mine'],
+      otherCampaigns: [],
+      tableProjects: [],
+    };
+
+    async function openDialog(api: Record<string, unknown>, leaveFor = vi.fn()) {
+      const el = await render(signedIn, [], undefined, undefined, api, false, undefined, leaveFor);
+      const link = el.querySelector<HTMLButtonElement>('button.delete-account')!;
+      link.click();
+      await TestBed.inject(ApplicationRef).whenStable();
+      TestBed.inject(ApplicationRef).tick();
+      return el;
+    }
+
+    function confirm(el: HTMLElement): void {
+      const field = el.querySelector<HTMLInputElement>('input[name="confirmName"]')!;
+      field.value = 'Olle';
+      field.dispatchEvent(new Event('input'));
+      TestBed.inject(ApplicationRef).tick();
+      [...el.querySelectorAll('button')]
+        .find((b) => b.textContent?.trim() === 'Delete account')!
+        .click();
+    }
+
+    afterEach(() => sessionStorage.removeItem(ACCOUNT_DELETED_KEY));
+
+    it('is offered beside Sign out, and asks first, saying what goes with it', async () => {
+      const deleteAccount = vi.fn(() => of(undefined));
+      const el = await openDialog({ accountDeletion: () => of(preview), deleteAccount });
+
+      expect(el.querySelector('app-delete-account-dialog')?.textContent).toContain('Mine');
+      expect(deleteAccount).not.toHaveBeenCalled();
+    });
+
+    it('deletes it, leaves the campaign, and starts afresh saying so', async () => {
+      const leaveFor = vi.fn();
+      const deleteAccount = vi.fn(() => of(undefined));
+      setTabParticipant('participant-1');
+      const el = await openDialog({ accountDeletion: () => of(preview), deleteAccount }, leaveFor);
+
+      confirm(el);
+      await TestBed.inject(ApplicationRef).whenStable();
+
+      expect(deleteAccount).toHaveBeenCalledOnce();
+      expect(tabParticipant()).toBeNull();
+      expect(sessionStorage.getItem(ACCOUNT_DELETED_KEY)).toBe('1');
+      expect(leaveFor).toHaveBeenCalledWith('/');
+    });
+
+    it('says why it failed, and stays', async () => {
+      const leaveFor = vi.fn();
+      const deleteAccount = vi.fn(() =>
+        throwError(() => new HttpErrorResponse({ status: 500, error: { message: 'Broken' } })),
+      );
+      const el = await openDialog({ accountDeletion: () => of(preview), deleteAccount }, leaveFor);
+
+      confirm(el);
+      await TestBed.inject(ApplicationRef).whenStable();
+      TestBed.inject(ApplicationRef).tick();
+
+      expect(leaveFor).not.toHaveBeenCalled();
+      expect(el.querySelector('app-delete-account-dialog [role="alert"]')).not.toBeNull();
+    });
+
+    it('says once, after the page loads anew, that the account is gone', async () => {
+      sessionStorage.setItem(ACCOUNT_DELETED_KEY, '1');
+
+      const el = await render({ loginRequired: true, canHost: false, email: null });
+
+      expect(el.querySelector('.banner.success')?.textContent).toContain(
+        'Your account has been deleted.',
+      );
+      expect(sessionStorage.getItem(ACCOUNT_DELETED_KEY)).toBeNull();
+    });
   });
 
   it('offers no sign-out to somebody not signed in', async () => {

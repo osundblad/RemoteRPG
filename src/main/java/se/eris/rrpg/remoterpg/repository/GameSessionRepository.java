@@ -78,6 +78,11 @@ public class GameSessionRepository extends PlayRepository<GameSession> {
         return committedById(ids);
     }
 
+    /** The campaigns the user owns, the oldest first, as committed. */
+    public List<GameSession> findByOwnerUserId(UUID userId) {
+        return state.fromDatabase(Kinds.GAME_SESSION, "t.owner_user_id = ? order by t.created_at, t.id", userId);
+    }
+
     /** The campaigns whose rules hold the text (a table project's id), as committed. */
     public List<GameSession> findByRulesContaining(String text) {
         return state.fromDatabase(Kinds.GAME_SESSION, "t.rules like '%' || ? || '%'", text);

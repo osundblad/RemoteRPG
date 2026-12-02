@@ -84,7 +84,9 @@ class RoutesHttpTests {
             "POST /api/admin/sessions/{sessionId}/images/import",
             "PUT /api/admin/sessions/{sessionId}/owner",
 
+            "DELETE /api/admin/users/{userId}",
             "GET /api/admin/users",
+            "GET /api/admin/users/{userId}/deletion",
             "PATCH /api/admin/users/{userId}",
 
             "GET /api/admin/backup",
@@ -135,7 +137,9 @@ class RoutesHttpTests {
             "POST /api/library/labels",
             "PUT /api/library/images/{imageId}/labels/{labelId}",
 
+            "DELETE /api/me/account",
             "GET /api/me",
+            "GET /api/me/account",
             "GET /api/me/logins",
             "POST /api/logout",
             "POST /api/me/logins/{participantId}",
@@ -244,6 +248,11 @@ class RoutesHttpTests {
 
     @BeforeAll
     void signInAnAdmin() {
+        admin = newAdmin();
+    }
+
+    /** A new server administrator's Google sign-in. */
+    private OAuth2AuthenticationToken newAdmin() {
         String subject = UUID.randomUUID().toString();
         String email = "routes-" + subject + "@example.com";
         Users.Account account = Users.Account.google(subject, email, true, "Route Admin");
@@ -254,7 +263,7 @@ class RoutesHttpTests {
         appUsers.save(user);
         DefaultOAuth2User google = new DefaultOAuth2User(List.of(),
                 Map.of("sub", subject, "email", email, "email_verified", true, "name", "Route Admin"), "sub");
-        admin = new OAuth2AuthenticationToken(google, List.of(), "google");
+        return new OAuth2AuthenticationToken(google, List.of(), "google");
     }
 
     /** The API's routes, from Spring's mapping. */
@@ -275,7 +284,7 @@ class RoutesHttpTests {
     @Test
     void everyRouteIsKnown_noneLost() {
         assertThat(routes()).map(Route::name).containsExactlyInAnyOrderElementsOf(ROUTES);
-        assertThat(ROUTES).hasSize(102).containsAll(OPEN);
+        assertThat(ROUTES).hasSize(106).containsAll(OPEN);
     }
 
     /**
@@ -330,13 +339,17 @@ class RoutesHttpTests {
                 .allSatisfy(entry -> assertThat(entry.getKey().getMethodsCondition().getMethods()).isNotEmpty());
     }
 
-    /** As a game master of a campaign and a server administrator: no URL rule stands in the way. */
+    /**
+     * As a game master of a campaign and a server administrator: no URL rule stands in the way. Deleting one's own
+     * account deletes an administrator of its own, so the others' stays.
+     */
     @TestFactory
     Stream<DynamicTest> everyRouteReachesItsHandler() {
         return routes().stream().map(route -> DynamicTest.dynamicTest(route.name(), () -> {
             Login gm = createCampaign();
+            OAuth2AuthenticationToken signIn = route.name().equals("DELETE /api/me/account") ? newAdmin() : admin;
             MvcResult result = mvc.perform(request(route, gm.joinCode()).cookie(gm.cookies())
-                    .with(authentication(admin))).andReturn();
+                    .with(authentication(signIn))).andReturn();
 
             assertReached(route, result);
         }));

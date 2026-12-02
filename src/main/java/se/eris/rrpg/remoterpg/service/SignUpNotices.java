@@ -71,6 +71,12 @@ public class SignUpNotices {
         }
     }
 
+    /** A user whose account was deleted before the admins were told of them is not told of at all. */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void accountDeleted(Users.AccountDeleted deleted) {
+        throttle.forget(deleted.userId());
+    }
+
     /** Tells of the sign-ups waiting, together, once the interval since the last message has passed. */
     @Scheduled(fixedDelay = 30_000)
     @Transactional(readOnly = true)

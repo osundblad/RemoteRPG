@@ -2,6 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
+  AccountDeletionPreview,
   AdminSession,
   AdminUser,
   BackupDestination,
@@ -35,6 +36,16 @@ export class AdminApiService {
   /** Every user, those waiting for approval first; admins only. */
   adminUsers(): Observable<AdminUser[]> {
     return this.http.get<AdminUser[]>('/api/admin/users');
+  }
+
+  /** Admin: what deleting the user's account would take with it. */
+  userDeletion(userId: string): Observable<AccountDeletionPreview> {
+    return this.http.get<AccountDeletionPreview>(`/api/admin/users/${userId}/deletion`);
+  }
+
+  /** Admin: deletes the user's account and what belongs to it (an admin's only as a superadmin). */
+  deleteUser(userId: string): Observable<void> {
+    return this.http.delete<void>(`/api/admin/users/${userId}`);
   }
 
   /** Admin: approves, blocks or unblocks a user; a superadmin also makes or unmakes admins. */

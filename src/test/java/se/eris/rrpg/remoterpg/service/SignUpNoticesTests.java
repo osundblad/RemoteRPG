@@ -272,6 +272,20 @@ class SignUpNoticesTests {
         }
 
         @Test
+        void oneWaitingWhoseAccountIsDeletedMeanwhileIsNotToldOf() {
+            notices.signedUp(signUp("First"));
+            Users.SignedUp gone = signUp("Gone");
+            notices.signedUp(gone);
+            notices.signedUp(signUp("Staying"));
+
+            notices.accountDeleted(new Users.AccountDeleted(gone.userId()));
+            now = now.plus(Duration.ofMinutes(10));
+            notices.tellWaiting();
+
+            verify(telegram).send(BOSS_CHAT, "New user waiting for approval: Staying (signed in with Google)" + LINK);
+        }
+
+        @Test
         void aQuietSpellAfterwardsMeansTheNextIsToldAtOnceAgain() {
             notices.signedUp(signUp("Early"));
             now = now.plus(Duration.ofHours(1));

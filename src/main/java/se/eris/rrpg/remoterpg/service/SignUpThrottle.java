@@ -5,6 +5,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 /**
  * At most one message to the admins about sign-ups per {@code interval} (see {@link SignUpNotices}): the first sign-up
@@ -34,6 +35,11 @@ final class SignUpThrottle {
         }
         waiting.add(signUp);
         return List.of();
+    }
+
+    /** Forgets a waiting sign-up of a user whose account has been deleted meanwhile: nobody is told of them. */
+    synchronized void forget(UUID userId) {
+        waiting.removeIf(signUp -> signUp.userId().equals(userId));
     }
 
     /** The waiting sign-ups to tell of together, once the interval since the admins were told last has passed. */

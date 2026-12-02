@@ -8,6 +8,15 @@ describe('AuthApiService', () => {
   afterEach(() => TestBed.inject(HttpTestingController).verify());
   const setup = () => setupHttp(AuthApiService);
 
+  it("asks what deleting the user's own account takes with it, and deletes it", () => {
+    const { api, http } = setup();
+
+    api.accountDeletion().subscribe();
+    expect(http.expectOne('/api/me/account').request.method).toBe('GET');
+    api.deleteAccount().subscribe();
+    expect(http.expectOne('/api/me/account').request.method).toBe('DELETE');
+  });
+
   it('enters one of the account’s logins, as a player when asked', () => {
     const { api, http } = setup();
 

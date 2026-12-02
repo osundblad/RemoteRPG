@@ -78,9 +78,10 @@ RemoteRPG is open source. Anyone may run a server of their own; these terms are 
 
 ## 6. Ending
 
-- **You** can stop using the service at any time. To have your account and what belongs to it deleted, write to the
-  contact address below; the service has no button for that yet. A campaign's owner can delete the campaign at any
-  time.
+- **You** can stop using the service at any time. **Delete account...** on the home page deletes your account and
+  what belongs to it at once: the campaigns you own, your place in other campaigns (your characters there stay, with
+  their game masters), and your table projects. You can also ask for it at the contact address below. A campaign's
+  owner can delete the campaign at any time.
 - **The admins** may remove content, or block or delete an account, that breaks these terms or puts the service or
   its users at risk. They may also delete accounts and campaigns that have not been used for a long time; before
   deleting an account with content in it for that reason, they will try to tell its owner first.
@@ -99,16 +100,16 @@ The service keeps as little about you as it can, only to run it, and never sells
   rolled).
 - **In your browser:** a session cookie while you are signed in, and in its local storage your rejoin keys and
   settings such as the tools you used last. There are no tracking cookies or analytics.
-- **On the server:** an access log of requests (time, your IP address and the address asked for, without cookies,
-  keys or sign-in codes), to run the server and keep it safe. It is deleted after 14 days. Dice logs, undo and who is online are kept in memory
-  only and are gone when the server restarts.
+- **On the server:** an access log of requests (time, your IP address and the address asked for, without cookies, keys
+  or sign-in codes), to run the server and keep it safe. It is deleted after 14 days. Dice logs, undo and who is
+  online are kept in memory only and are gone when the server restarts.
 - **Where:** the server is in Sweden. The nightly backups are also stored in Google Drive.
 
 The legal basis is that the data is needed to give you the service you asked for (and, for the access log, the
 legitimate interest of keeping the server safe). Under the GDPR you may ask what is stored about you, have it
-corrected, have it deleted, or get a copy: write to the contact address below. Deleted data stays in the backups until
-they run out, about two months later. If you think your data is handled wrongly, you may complain to the Swedish
-Authority for Privacy Protection (IMY, [imy.se](https://www.imy.se)).
+corrected, have it deleted (also with **Delete account...** on the home page), or get a copy: write to the contact
+address below. Deleted data stays in the backups until they run out, about two months later. If you think your data is
+handled wrongly, you may complain to the Swedish Authority for Privacy Protection (IMY, [imy.se](https://www.imy.se)).
 
 ## 8. Liability
 

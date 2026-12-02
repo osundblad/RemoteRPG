@@ -5,7 +5,14 @@ import { firstValueFrom } from 'rxjs';
 import { AdminApiService } from '../core/admin-api.service';
 import { errorText } from '../core/api-error';
 import { AuthService } from '../core/auth.service';
-import { AdminUser, AuthStatus, SignInProvider, UserStatus } from '../core/models';
+import {
+  AccountDeletionPreview,
+  AdminUser,
+  AuthStatus,
+  SignInProvider,
+  UserStatus,
+} from '../core/models';
+import { DeleteAccountDialog } from '../ui/delete-account-dialog';
 import { InlineEdit } from '../ui/inline-edit';
 import { PageHeader } from '../ui/page-header';
 import { AdminBackups } from './admin-backups';
@@ -29,7 +36,7 @@ const STATUS_LABELS: Record<UserStatus, string> = {
  */
 @Component({
   selector: 'app-admin-users-page',
-  imports: [PageHeader, DatePipe, InlineEdit, AdminBackups],
+  imports: [PageHeader, DatePipe, InlineEdit, AdminBackups, DeleteAccountDialog],
   template: `
     <main class="page">
       <app-page-header
@@ -121,6 +128,15 @@ const STATUS_LABELS: Record<UserStatus, string> = {
                             {{ user.admin ? 'Unmake admin' : 'Make admin' }}
                           </button>
                         }
+                        <button
+                          type="button"
+                          class="small danger"
+                          [disabled]="busy()"
+                          [attr.aria-label]="'Delete ' + label(user)"
+                          (click)="openDeletion(user)"
+                        >
+                          Delete
+                        </button>
                       </div>
                     }
                   </td>
@@ -129,6 +145,17 @@ const STATUS_LABELS: Record<UserStatus, string> = {
             </tbody>
           </table>
         </div>
+      }
+
+      @if (deletion(); as open) {
+        <app-delete-account-dialog
+          [own]="false"
+          [preview]="open.preview"
+          [busy]="busy()"
+          [error]="open.error"
+          (confirmed)="deleteUser(open.user)"
+          (cancelled)="deletion.set(null)"
+        />
       }
 
       @if (superadmin()) {
@@ -221,6 +248,40 @@ export class AdminUsersPage implements OnInit {
   protected async rename(user: AdminUser, name: string): Promise<void> {
     if (await this.update(user, { displayName: name }, this.renameError)) {
       this.renaming.set(null);
+    }
+  }
+
+  /** The user whose deletion is being confirmed: what goes with it (null while it loads), and why it failed. */
+  protected readonly deletion = signal<{
+    user: AdminUser;
+    preview: AccountDeletionPreview | null;
+    error: string | null;
+  } | null>(null);
+
+  /** Opens the dialog that confirms deleting the user's account, saying what goes with it. */
+  protected async openDeletion(user: AdminUser): Promise<void> {
+    this.deletion.set({ user, preview: null, error: null });
+    try {
+      const preview = await firstValueFrom(this.adminApi.userDeletion(user.id));
+      this.deletion.update((open) => (open?.user === user ? { ...open, preview } : open));
+    } catch (e) {
+      const error = errorText(e, `Could not ask what deleting ${this.label(user)} takes with it.`);
+      this.deletion.update((open) => (open?.user === user ? { ...open, error } : open));
+    }
+  }
+
+  /** Deletes the user's account; they leave the list. */
+  protected async deleteUser(user: AdminUser): Promise<void> {
+    this.busy.set(true);
+    try {
+      await firstValueFrom(this.adminApi.deleteUser(user.id));
+      this.users.update((users) => users.filter((u) => u.id !== user.id));
+      this.deletion.set(null);
+    } catch (e) {
+      const error = errorText(e, `Could not delete ${this.label(user)}.`);
+      this.deletion.update((open) => open && { ...open, error });
+    } finally {
+      this.busy.set(false);
     }
   }
 

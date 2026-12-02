@@ -61,6 +61,18 @@ export interface AuthStatus {
   userId?: string | null;
 }
 
+/**
+ * What deleting an account takes with it, for the dialog that asks to confirm it: the display name to type, the
+ * campaigns owned (deleted with it), the other campaigns (left; the characters stay, the GMs'), and the table projects
+ * (deleted).
+ */
+export interface AccountDeletionPreview {
+  displayName: string;
+  ownedCampaigns: string[];
+  otherCampaigns: string[];
+  tableProjects: string[];
+}
+
 /** A way to sign in (see AccessControl.md). */
 export type SignInProvider = 'GOOGLE' | 'DISCORD' | 'TELEGRAM';
 

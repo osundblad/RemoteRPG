@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.web;
 
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -9,10 +10,12 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import se.eris.rrpg.remoterpg.domain.UserStatus;
+import se.eris.rrpg.remoterpg.dto.AccountDeletionPreview;
 import se.eris.rrpg.remoterpg.dto.AdminUserDto;
 import se.eris.rrpg.remoterpg.dto.UpdateUserRequest;
 import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.UserAccess;
+import se.eris.rrpg.remoterpg.service.AccountDeletion;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.Users;
 import se.eris.rrpg.remoterpg.ws.BoardEventPublisher;
@@ -35,10 +38,12 @@ public class AdminUserController {
     private final ParticipantSockets sockets;
     private final BoardEventPublisher publisher;
     private final Authorization authorization;
+    private final AccountDeletion deletion;
 
     public AdminUserController(Users users, UserAccess access, CampaignMembers members, ParticipantSockets sockets,
                                BoardEventPublisher publisher,
-                               Authorization authorization) {
+                               Authorization authorization, AccountDeletion deletion) {
+        this.deletion = deletion;
         this.users = users;
         this.access = access;
         this.members = members;
@@ -68,6 +73,24 @@ public class AdminUserController {
             members.renameMember(userId, updated.displayName(), publisher::publish);
         }
         return updated;
+    }
+
+    /** What deleting the user's account would take with it, for the dialog that asks to confirm it. */
+    @GetMapping("/{userId}/deletion")
+    public AccountDeletionPreview deletion(@PathVariable UUID userId, Authentication authentication,
+                                           HttpServletRequest request) {
+        return deletion.preview(actor(authentication, request), userId, false);
+    }
+
+    /**
+     * Deletes the user's account and what belongs to it (see {@link AccountDeletion}): never a superadmin's or the
+     * caller's own, and an admin's only by a superadmin. Everybody in the campaigns deleted with it, and the user
+     * wherever they are, is cut off at once.
+     */
+    @DeleteMapping("/{userId}")
+    public void delete(@PathVariable UUID userId, Authentication authentication, HttpServletRequest request) {
+        deletion.delete(actor(authentication, request), userId, false, publisher::publish, publisher::publishSheet)
+                .forEach(sockets::close);
     }
 
     /** The caller's role, from what the request was authenticated with this time, and their own user id. */

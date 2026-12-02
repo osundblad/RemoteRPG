@@ -22,11 +22,12 @@ import {
 import { apiError, errorText } from '../core/api-error';
 import { AuthService } from '../core/auth.service';
 import { BoardStore } from '../core/board.store';
-import { SessionInfo, SignInProvider } from '../core/models';
+import { AccountDeletionPreview, SessionInfo, SignInProvider } from '../core/models';
 import { RejoinKeysService, RememberedParticipant } from '../core/rejoin-keys.service';
-import { readString, write } from '../core/storage';
+import { readString, remove, write } from '../core/storage';
 import { setTabParticipant, tabParticipant } from '../core/tab-login';
 import { LEAVE_FOR, TELEGRAM_NONCE_KEY } from '../core/telegram-sign-in';
+import { DeleteAccountDialog } from '../ui/delete-account-dialog';
 import { InlineEdit } from '../ui/inline-edit';
 import { valueOf } from '../ui/dom-events';
 
@@ -37,12 +38,18 @@ interface SignInOption {
   href: string;
 }
 
+/**
+ * Kept in the tab's storage when its account has just been deleted, across the page's loading anew, so the home page
+ * says so once.
+ */
+export const ACCOUNT_DELETED_KEY = 'rrpg.accountDeleted';
+
 /** Whether this is a development build (ng serve), where the development-only sign-in is offered. */
 export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () => isDevMode() });
 
 @Component({
   selector: 'app-home-page',
-  imports: [NgTemplateOutlet, RouterLink, InlineEdit],
+  imports: [NgTemplateOutlet, RouterLink, InlineEdit, DeleteAccountDialog],
   template: `
     <main class="home">
       <h1><img class="logo" src="logo.svg" alt="" width="72" height="72" />RemoteRPG</h1>
@@ -50,6 +57,9 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
 
       @if (error()) {
         <p class="banner error" role="alert">{{ error() }}</p>
+      }
+      @if (accountDeleted()) {
+        <p class="banner success" role="status">Your account has been deleted.</p>
       }
 
       <div class="cards">
@@ -289,7 +299,24 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
       <p class="hint sign-out">
         <button type="button" class="link" [disabled]="busy()" (click)="signOut()">Sign out</button>
         on this browser, and of its campaigns.
+        <button
+          type="button"
+          class="link delete-account"
+          [disabled]="busy()"
+          (click)="openAccountDeletion()"
+        >
+          Delete account...
+        </button>
       </p>
+      @if (accountDeletion(); as deletion) {
+        <app-delete-account-dialog
+          [preview]="deletion.preview"
+          [busy]="busy()"
+          [error]="deletion.error"
+          (confirmed)="deleteAccount()"
+          (cancelled)="accountDeletion.set(null)"
+        />
+      }
     </ng-template>
 
     <!-- Signed in already: signing in another way from here makes it another way in to the same account. -->
@@ -534,6 +561,47 @@ export class HomePage implements OnInit {
    * Signs this browser out of the account and every campaign it is in, then starts the app afresh: on a shared
    * computer, the next person finds nobody signed in.
    */
+  /** The dialog that confirms deleting the account: what goes with it (null while it loads), and why it failed. */
+  protected readonly accountDeletion = signal<{
+    preview: AccountDeletionPreview | null;
+    error: string | null;
+  } | null>(null);
+  /** Whether this tab's account was deleted just before the page loaded again: said once. */
+  protected readonly accountDeleted = signal(false);
+
+  /** Opens the dialog that confirms deleting the account, saying what goes with it. */
+  protected async openAccountDeletion(): Promise<void> {
+    this.accountDeletion.set({ preview: null, error: null });
+    try {
+      const preview = await firstValueFrom(this.authApi.accountDeletion());
+      this.accountDeletion.update((open) => open && { preview, error: null });
+    } catch (e) {
+      this.accountDeletion.update(
+        (open) => open && { preview: null, error: errorText(e, 'Could not ask the server.') },
+      );
+    }
+  }
+
+  /**
+   * Deletes the account, then loads the page afresh as signing out does (the server has signed this browser out of
+   * it and its campaigns), which then says the account is gone.
+   */
+  protected async deleteAccount(): Promise<void> {
+    const open = this.accountDeletion();
+    this.busy.set(true);
+    try {
+      await firstValueFrom(this.authApi.deleteAccount());
+      setTabParticipant(null);
+      write(ACCOUNT_DELETED_KEY, '1', 'session');
+      this.leaveFor('/');
+    } catch (e) {
+      this.accountDeletion.set(
+        open && { ...open, error: errorText(e, 'Could not delete the account. Try again.') },
+      );
+      this.busy.set(false);
+    }
+  }
+
   protected async signOut(): Promise<void> {
     this.busy.set(true);
     this.error.set(null);
@@ -548,6 +616,10 @@ export class HomePage implements OnInit {
   }
 
   async ngOnInit(): Promise<void> {
+    if (readString(ACCOUNT_DELETED_KEY, 'session')) {
+      remove(ACCOUNT_DELETED_KEY, 'session');
+      this.accountDeleted.set(true);
+    }
     if (this.denied() !== undefined) {
       this.error.set('That account is blocked.');
       // Said once: not again on a reload, nor from the browser's history.
