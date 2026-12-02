@@ -33,8 +33,6 @@ export interface NameBox {
 const NAME_GAP = 2;
 /** A name left out but covered by less than this share of its room shows faded, behind the names shown. */
 export const MAX_FADED_COVER = 0.5;
-/** How strongly a faded name shows. */
-export const FADED_NAME_ALPHA = 0.3;
 
 /** Which names show in full, and which faded behind them; the rest are left out. */
 export interface NameLooks {

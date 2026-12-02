@@ -268,6 +268,7 @@ interface SheetSource {
         (wallsMoved)="commands.moveWalls($event.ids, $event.dx, $event.dy)"
         [eraseColors]="settings.eraseColors()"
         [pingOnHold]="settings.pingOnHold()"
+        [fadedNameOpacity]="settings.fadedNameOpacity()"
         [selectedTokenId]="selection.selectedId()"
         [selectedObjectId]="selection.selectedObjectId()"
         [selectedObjectIds]="selection.selectedObjectIds()"

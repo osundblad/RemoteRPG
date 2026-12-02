@@ -578,6 +578,17 @@ describe('PixiBoard', () => {
     });
   });
 
+  it('lays the names out again when the user changes how strongly partly covered ones show', async () => {
+    const { board } = await makeBoard();
+    const arrange = vi.spyOn(tokensOf(board), 'arrangeNames');
+
+    board.setFadedNameOpacity(0.3); // as it is
+    expect(arrange).not.toHaveBeenCalled();
+
+    board.setFadedNameOpacity(0.6);
+    expect(arrange).toHaveBeenCalledTimes(1);
+  });
+
   describe('a right click on a PC/NPC', () => {
     /** A right press on the orc, which Pixi then hands on to the board, as the token leaves it to the board. */
     function rightPressOrc(board: PixiBoard, app: { stage: Container }) {

@@ -211,6 +211,28 @@ describe('SettingsPage', () => {
     expect(settings.objectPaletteColors()[4]).toBe('#00aa00');
   });
 
+  it('sets how strongly partly covered PC/NPC names show on the tokens tab, for players too; 30% at first', () => {
+    for (const isGm of [true, false]) {
+      const { fixture, root, open, settings } = create(isGm);
+      open('Tokens');
+      const label = [...root.querySelectorAll('label')].find((l) =>
+        l.textContent?.includes('Partly covered PC/NPC names'),
+      )!;
+      const slider = label.querySelector<HTMLInputElement>('input[type=range]')!;
+      expect([slider.min, slider.max, slider.step, slider.value]).toEqual(['0', '100', '5', '30']);
+      expect(label.textContent).toContain('30%');
+
+      slider.value = '0';
+      slider.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      expect(settings.fadedNameOpacity()).toBe(0);
+      expect(label.textContent).toContain('0%');
+      expect(JSON.parse(localStorage.getItem('rrpg.settings')!).fadedNameOpacity).toBe(0);
+      TestBed.resetTestingModule();
+      localStorage.clear();
+    }
+  });
+
   it('shows players only the PC/NPC palette on the tokens tab', () => {
     const { root, open } = create(false);
     open('Tokens');

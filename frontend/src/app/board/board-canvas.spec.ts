@@ -21,6 +21,7 @@ function fakePixi() {
     setSelectedFloor: vi.fn(),
     setTool: vi.fn(),
     setPingOnHold: vi.fn(),
+    setFadedNameOpacity: vi.fn(),
     setCovered: vi.fn(),
     setEraseColors: vi.fn(),
     setPlacementAreas: vi.fn(),
@@ -84,6 +85,14 @@ describe('BoardCanvas', () => {
     fixture.componentRef.setInput('pingOnHold', false);
     fixture.detectChanges();
     expect(pixi.setPingOnHold).toHaveBeenLastCalledWith(false);
+  });
+
+  it('tells the board how strongly partly covered names show, 30% unless the user chose otherwise', async () => {
+    const { fixture, pixi } = await render();
+    expect(pixi.setFadedNameOpacity).toHaveBeenLastCalledWith(0.3);
+    fixture.componentRef.setInput('fadedNameOpacity', 0);
+    fixture.detectChanges();
+    expect(pixi.setFadedNameOpacity).toHaveBeenLastCalledWith(0);
   });
 
   it('tells the board how far the panels lie over it, before it is drawn and as they change', async () => {

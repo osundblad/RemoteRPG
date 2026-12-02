@@ -3,7 +3,6 @@ import {
   MIN_TOKEN_NAME_SCREEN_SIZE,
   NameBox,
   arrangeNames,
-  FADED_NAME_ALPHA,
   MAX_FADED_COVER,
   TOKEN_NAME_FONT_SIZE,
   tokenNameScale,
@@ -90,6 +89,5 @@ describe('arrangeNames', () => {
     expect([...looks.shown]).toEqual(['a', 'e', 'f']);
     expect([...looks.faded]).toEqual(['b']);
     expect(MAX_FADED_COVER).toBe(0.5);
-    expect(FADED_NAME_ALPHA).toBeLessThan(0.5);
   });
 });

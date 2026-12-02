@@ -16,7 +16,6 @@ import { badgeIcon, badgesSignature, TokenBadge, tokenBadges } from '../state-ba
 import {
   NameBox,
   arrangeNames,
-  FADED_NAME_ALPHA,
   TOKEN_NAME_FONT_SIZE,
   TOKEN_NAME_WRAP_WIDTH,
   tokenNameScale,
@@ -272,9 +271,11 @@ export class TokenLayer {
       const id = view.token.id;
       const { name, container } = view;
       name.position.set(container.x, container.y + NAME_OFFSET);
-      name.visible = shown.has(id) || faded.has(id);
+      // Partly covered ones as strongly as the user chose; at 0 they are left out.
+      const { fadedNameOpacity } = this.board.viewer;
+      name.visible = shown.has(id) || (faded.has(id) && fadedNameOpacity > 0);
       // Dimmed along with its token (the GM's NPCs the players cannot see).
-      name.alpha = container.alpha * (shown.has(id) ? 1 : FADED_NAME_ALPHA);
+      name.alpha = container.alpha * (shown.has(id) ? 1 : fadedNameOpacity);
       name.zIndex = shown.has(id) ? 1 : 0;
     });
   }

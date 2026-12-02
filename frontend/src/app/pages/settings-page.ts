@@ -114,7 +114,7 @@ const ERASE_COLORS: readonly {
 
 /**
  * The user's own preferences (shortcuts, the palettes offered in the color pickers, eraser colors, pencil width, what selecting does,
- * whether a long click pings), kept in this browser, and for the GM the door and wall thicknesses, which are the campaign's. What else the campaign shares with
+ * whether a long click pings, how strongly partly covered PC/NPC names show), kept in this browser, and for the GM the door and wall thicknesses, which are the campaign's. What else the campaign shares with
  * everybody in it is on the Campaign page.
  */
 @Component({
@@ -315,6 +315,30 @@ const ERASE_COLORS: readonly {
           <ng-container *ngTemplateOutlet="palette; context: { $implicit: 'grid' }" />
         } @else if (tab() === 'tokens') {
           <ng-container *ngTemplateOutlet="palette; context: { $implicit: 'token' }" />
+
+          <section>
+            <label class="setting-row">
+              <span
+                >Partly covered PC/NPC names
+                <app-info-tip
+                  tipId="faded-names-info"
+                  label="About partly covered PC/NPC names"
+                  text="How strongly the name of a PC/NPC that runs into another name shows, behind it. 0% leaves such names out; 100% shows them as strongly as the others."
+              /></span>
+              <span
+                ><input
+                  type="range"
+                  min="0"
+                  max="100"
+                  step="5"
+                  aria-describedby="faded-names-info"
+                  [value]="fadedNamePercent()"
+                  (input)="settings.setFadedNameOpacity(numberOf($event) / 100)"
+                />
+                {{ fadedNamePercent() }}%</span
+              >
+            </label>
+          </section>
           @if (store.isGm()) {
             <ng-container *ngTemplateOutlet="palette; context: { $implicit: 'object' }" />
           }
@@ -454,6 +478,10 @@ export class SettingsPage {
   protected readonly store = inject(BoardStore);
   protected readonly campaignCommands = inject(CampaignCommands);
   protected readonly settings = inject(SettingsService);
+  /** How strongly partly covered PC/NPC names show, in percent. */
+  protected readonly fadedNamePercent = computed(() =>
+    Math.round(this.settings.fadedNameOpacity() * 100),
+  );
   /** The widest the pencil can be set to. */
   protected readonly maxPenWidthLimit = MAX_PEN_WIDTH;
 

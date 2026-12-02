@@ -44,6 +44,7 @@ class FakeCanvas {
   readonly selectedWalls = input<unknown>();
   readonly selectedStrokes = input<unknown>();
   readonly pingOnHold = input<unknown>();
+  readonly fadedNameOpacity = input<number>();
   readonly eraseColors = input<unknown>();
   readonly selectedTokenId = input<unknown>();
   readonly selectedFloorId = input<string | null>(null);
@@ -409,6 +410,18 @@ describe('BoardPage wiring', () => {
     TestBed.inject(SettingsService).setPingOnHold(false);
     fixture.detectChanges();
     expect([canvas.pingOnHold(), child(BoardToolbar).pingOnHold()]).toEqual([false, false]);
+  });
+
+  it('tells the board how strongly partly covered names show, as the user chose', async () => {
+    const { fixture, canvas } = await setup();
+    const settings = TestBed.inject(SettingsService);
+    expect(canvas.fadedNameOpacity()).toBe(0.3);
+
+    settings.setFadedNameOpacity(0.8);
+    fixture.detectChanges();
+
+    expect(canvas.fadedNameOpacity()).toBe(0.8);
+    localStorage.clear();
   });
 
   it('tells the board the eraser colors, as the user chose', async () => {

@@ -1,6 +1,12 @@
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { keyLabel, MAX_CUSTOM_DICE, MAX_PEN_WIDTH, SettingsService } from './settings.service';
+import {
+  DEFAULT_FADED_NAME_OPACITY,
+  keyLabel,
+  MAX_CUSTOM_DICE,
+  MAX_PEN_WIDTH,
+  SettingsService,
+} from './settings.service';
 
 describe('SettingsService custom dice', () => {
   beforeEach(() => localStorage.clear());
@@ -93,6 +99,45 @@ describe('SettingsService ping on long click', () => {
     localStorage.setItem('rrpg.settings', JSON.stringify(stored));
     expect(TestBed.inject(SettingsService).pingOnHold()).toBe(true);
   });
+});
+
+describe('SettingsService partly covered PC/NPC names', () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => localStorage.clear());
+
+  it('show at 30% until the user chooses otherwise, which is remembered', () => {
+    const settings = TestBed.inject(SettingsService);
+    expect(settings.fadedNameOpacity()).toBe(DEFAULT_FADED_NAME_OPACITY);
+    expect(DEFAULT_FADED_NAME_OPACITY).toBe(0.3);
+    settings.setFadedNameOpacity(0.65);
+    expect(settings.fadedNameOpacity()).toBe(0.65);
+    expect(JSON.parse(localStorage.getItem('rrpg.settings')!).fadedNameOpacity).toBe(0.65);
+
+    TestBed.resetTestingModule();
+    expect(TestBed.inject(SettingsService).fadedNameOpacity()).toBe(0.65);
+  });
+
+  it.each([
+    [0, 0],
+    [1, 1],
+    [-0.2, 0],
+    [3, 1],
+    [0.123, 0.12],
+    [Number.NaN, DEFAULT_FADED_NAME_OPACITY],
+  ])('keeps %s within 0 to 1, in hundredths: %s', (chosen, kept) => {
+    const settings = TestBed.inject(SettingsService);
+    settings.setFadedNameOpacity(chosen);
+    expect(settings.fadedNameOpacity()).toBe(kept);
+  });
+
+  it.each([{}, { fadedNameOpacity: 'half' }, { fadedNameOpacity: null }, { fadedNameOpacity: 7 }])(
+    'reads %o as stored, the default for what is no number',
+    (stored) => {
+      localStorage.setItem('rrpg.settings', JSON.stringify(stored));
+      const expected = stored.fadedNameOpacity === 7 ? 1 : DEFAULT_FADED_NAME_OPACITY;
+      expect(TestBed.inject(SettingsService).fadedNameOpacity()).toBe(expected);
+    },
+  );
 });
 
 describe('SettingsService eraser colors', () => {

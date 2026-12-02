@@ -48,6 +48,7 @@ import { WallDrag } from './pixi/wall-drag';
 import { DEFAULT_WALL_WIDTHS } from './pixi/wall-shapes';
 import { RenderScheduler } from './render-scheduler';
 import { TextureCache } from './texture-cache';
+import { DEFAULT_FADED_NAME_OPACITY } from '../core/settings.service';
 
 export type { BoardCallbacks, RenderState } from './pixi/board-api';
 export { TOKEN_IMAGE_SIZE } from './pixi/board-api';
@@ -104,6 +105,7 @@ export class PixiBoard {
     selectedObjectIds: new Set(),
     rotateHeld: false,
     pingOnHold: true,
+    fadedNameOpacity: DEFAULT_FADED_NAME_OPACITY,
     shiftHeld: false,
   };
   private readonly textures = new TextureCache();
@@ -354,6 +356,15 @@ export class PixiBoard {
   /** Whether a press held still pings; an Alt+click does either way. */
   setPingOnHold(ping: boolean): void {
     this.viewer.pingOnHold = ping;
+  }
+
+  /** How strongly a PC/NPC name partly covered by another shows, behind it, from 0 (left out) to 1. */
+  setFadedNameOpacity(opacity: number): void {
+    if (opacity !== this.viewer.fadedNameOpacity) {
+      this.viewer.fadedNameOpacity = opacity;
+      this.tokens.arrangeNames();
+      this.requestRender();
+    }
   }
 
   /**

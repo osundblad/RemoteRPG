@@ -113,6 +113,11 @@ export type EraseColors = Readonly<Record<EraseColorId, string>>;
 /** Red, and a cyan that color-blind eyes tell from it and that is no color of walls, doors or selections. */
 export const DEFAULT_ERASE_COLORS: EraseColors = { whole: '#ff4d4d', part: '#00e5ff' };
 const DEFAULT_MAX_PEN_WIDTH = 100;
+/**
+ * How strongly the name of a PC/NPC that runs into a name shown shows behind it, from 0 (left out) to 1 (as strongly as
+ * the names shown), unless the user chose otherwise.
+ */
+export const DEFAULT_FADED_NAME_OPACITY = 0.3;
 /** The widest the pen can be set to; the server takes no wider stroke (BoardValidation.MAX_STROKE_WIDTH). */
 export const MAX_PEN_WIDTH = 1000;
 /** The most dice buttons the GM can add to the Dice section. */
@@ -180,6 +185,7 @@ interface StoredSettings {
   objectPaletteColors?: string[];
   eraseColors?: Partial<EraseColors>;
   maxPenWidth?: number;
+  fadedNameOpacity?: number;
   /** The GM's own dice buttons, e.g. "3d6" or "d20 d20". */
   customDice?: string[];
 }
@@ -215,7 +221,7 @@ function storedEraseColors(stored: unknown): EraseColors {
 
 /**
  * Remembers the user's keyboard shortcuts, palette colors, eraser colors, pencil width, what selecting on the board does to the side
- * panel and whether a long click pings, across page loads.
+ * panel, whether a long click pings and how strongly partly covered PC/NPC names show, across page loads.
  */
 @Injectable({ providedIn: 'root' })
 export class SettingsService {
@@ -250,6 +256,9 @@ export class SettingsService {
       : 'open',
   );
   private readonly pingOnHoldState = signal(this.stored.pingOnHold !== false);
+  private readonly fadedNameOpacityState = signal(
+    normalizeFadedNameOpacity(this.stored.fadedNameOpacity),
+  );
 
   readonly shortcuts = this.shortcutState.asReadonly();
   readonly paletteColors = this.paletteStates.draw.asReadonly();
@@ -268,6 +277,8 @@ export class SettingsService {
   readonly selectionFollow = this.selectionFollowState.asReadonly();
   /** Whether pressing and holding on the board pings; Alt+click does either way. */
   readonly pingOnHold = this.pingOnHoldState.asReadonly();
+  /** How strongly partly covered PC/NPC names show on the board (see {@link DEFAULT_FADED_NAME_OPACITY}). */
+  readonly fadedNameOpacity = this.fadedNameOpacityState.asReadonly();
   /** The dice the GM added as buttons to the Dice section, in the order added. */
   readonly customDice = this.customDiceState.asReadonly();
 
@@ -360,6 +371,12 @@ export class SettingsService {
     this.persist();
   }
 
+  /** From 0 (partly covered names left out) to 1; kept within those, in hundredths. */
+  setFadedNameOpacity(opacity: number): void {
+    this.fadedNameOpacityState.set(normalizeFadedNameOpacity(opacity));
+    this.persist();
+  }
+
   /** Remembering preferences is a convenience only: without storage they last until the page is left. */
   private persist(): void {
     writeJson(STORAGE_KEY, {
@@ -375,6 +392,7 @@ export class SettingsService {
       customDice: [...this.customDiceState()],
       selectionFollow: this.selectionFollowState(),
       pingOnHold: this.pingOnHoldState(),
+      fadedNameOpacity: this.fadedNameOpacityState(),
     } satisfies StoredSettings);
   }
 }
@@ -395,6 +413,13 @@ function normalizeCustomDice(stored: unknown): string[] {
     .map((d) => d.trim())
     .filter((d) => d && d.length <= MAX_DICE_LENGTH);
   return [...new Set(dice)].slice(0, MAX_CUSTOM_DICE);
+}
+
+/** A stored or chosen opacity within 0 to 1, in hundredths; the default for what is no number. */
+function normalizeFadedNameOpacity(opacity: unknown): number {
+  return typeof opacity === 'number' && Number.isFinite(opacity)
+    ? Math.round(Math.min(1, Math.max(0, opacity)) * 100) / 100
+    : DEFAULT_FADED_NAME_OPACITY;
 }
 
 function normalizeMaxPenWidth(width: number): number {

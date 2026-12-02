@@ -53,6 +53,8 @@ export interface Viewer {
   rotateHeld: boolean;
   /** The user's choice: a press held still pings. */
   pingOnHold: boolean;
+  /** The user's choice: how strongly a PC/NPC name partly covered by another shows, behind it (0 to 1). */
+  fadedNameOpacity: number;
   /** Shift is held: whole erasers erase parts and the other way round, and a held press pulls views along. */
   shiftHeld: boolean;
 }

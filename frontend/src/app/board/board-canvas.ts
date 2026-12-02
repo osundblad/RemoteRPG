@@ -27,7 +27,11 @@ import {
 } from '../core/models';
 import { DEFAULT_WALL_WIDTHS } from './pixi/wall-shapes';
 import type { SketchOptions } from './sketch-options';
-import { DEFAULT_ERASE_COLORS, EraseColors } from '../core/settings.service';
+import {
+  DEFAULT_ERASE_COLORS,
+  DEFAULT_FADED_NAME_OPACITY,
+  EraseColors,
+} from '../core/settings.service';
 import { Bounds } from './board-growth';
 import { PixiBoard, Tool, TOKEN_IMAGE_SIZE } from './pixi-board';
 import { WallPart } from './pixi/board-api';
@@ -207,6 +211,8 @@ export class BoardCanvas implements OnDestroy {
   readonly selectedObjectIds = input<ReadonlySet<string>>(new Set());
   /** Whether pressing and holding pings, as the user chose on the settings page. */
   readonly pingOnHold = input(true);
+  /** How strongly a PC/NPC name partly covered by another shows, behind it, as the user chose (0 to 1). */
+  readonly fadedNameOpacity = input(DEFAULT_FADED_NAME_OPACITY);
   /** The campaign's states, for the badges on the tokens. */
   readonly campaignStates = input<readonly CampaignState[]>([]);
   /** Whether the badges show how many turns the states have left. */
@@ -484,6 +490,13 @@ export class BoardCanvas implements OnDestroy {
       const pingOnHold = this.pingOnHold();
       if (this.ready() && this.pixi) {
         this.pixi.setPingOnHold(pingOnHold);
+      }
+    });
+
+    effect(() => {
+      const opacity = this.fadedNameOpacity();
+      if (this.ready() && this.pixi) {
+        this.pixi.setFadedNameOpacity(opacity);
       }
     });
 

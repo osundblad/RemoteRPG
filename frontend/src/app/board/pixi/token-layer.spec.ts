@@ -508,6 +508,22 @@ describe('TokenLayer', () => {
       expect(tokens.views.get('g2')!.name.alpha).toBeCloseTo(0.45 * 0.3);
     });
 
+    it('fade as strongly as the user chose, and are left out at 0', () => {
+      const { tokens, board } = layer();
+      const apart = [goblins[0], { ...goblins[1], x: 150 }, { ...goblins[2], x: 600 }];
+      board.viewer.fadedNameOpacity = 0.75;
+      tokens.sync(renderState({ tokens: apart }), null, null);
+      const faded = tokens.views.get('g2')!.name;
+      expect(faded.visible).toBe(true);
+      expect(faded.alpha).toBe(0.75);
+      expect(tokens.views.get('g1')!.name.alpha).toBe(1);
+
+      board.viewer.fadedNameOpacity = 0;
+      tokens.arrangeNames();
+      expect(faded.visible).toBe(false);
+      expect(tokens.views.get('g1')!.name.visible).toBe(true);
+    });
+
     it('show all when the tokens stand apart', () => {
       const { tokens } = layer();
       tokens.sync(
