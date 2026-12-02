@@ -28,6 +28,7 @@ import se.eris.rrpg.remoterpg.security.SignInLinking;
 import se.eris.rrpg.remoterpg.security.SignIns;
 import se.eris.rrpg.remoterpg.security.TelegramLogin;
 import se.eris.rrpg.remoterpg.security.UserAccess;
+import se.eris.rrpg.remoterpg.service.SiteNotice;
 import se.eris.rrpg.remoterpg.service.Users;
 import se.eris.rrpg.remoterpg.ws.ParticipantSockets;
 
@@ -52,11 +53,12 @@ public class AuthController {
     private final SignInLinking linking;
     private final SessionLogin logins;
     private final ParticipantSockets sockets;
+    private final SiteNotice notice;
     private final boolean discord;
     private final SecurityContextRepository contexts = new HttpSessionSecurityContextRepository();
 
     public AuthController(RrpgAuthProperties auth, UserAccess access, SignIns signIns, TelegramLogin telegram,
-                          SignInLinking linking, SessionLogin logins, ParticipantSockets sockets,
+                          SignInLinking linking, SessionLogin logins, ParticipantSockets sockets, SiteNotice notice,
                           @Value("${spring.security.oauth2.client.registration.discord.client-id:}")
                           String discordClientId) {
         this.auth = auth;
@@ -66,6 +68,7 @@ public class AuthController {
         this.linking = linking;
         this.logins = logins;
         this.sockets = sockets;
+        this.notice = notice;
         this.discord = !discordClientId.isBlank() && !discordClientId.equals(UNSET);
     }
 
@@ -76,7 +79,7 @@ public class AuthController {
     @GetMapping("/status")
     public AuthStatus status(HttpServletRequest request) {
         if (!auth.requireSignIn()) {
-            return new AuthStatus(false, true, null, null, List.of(), null, null, null);
+            return new AuthStatus(false, true, null, null, List.of(), null, null, null, notice.current());
         }
         List<String> providers = new ArrayList<>(List.of(SignInProvider.GOOGLE.name()));
         if (discord) {
@@ -87,14 +90,14 @@ public class AuthController {
         }
         UserAccess.SignedIn signedIn = access.currentSignIn(request).orElse(null);
         if (signedIn == null) {
-            return new AuthStatus(true, false, null, null, providers, telegram.botId(), null, null);
+            return new AuthStatus(true, false, null, null, providers, telegram.botId(), null, null, notice.current());
         }
         Users.Account account = signedIn.account();
         AppUser user = signedIn.user();
         return new AuthStatus(true, signedIn.role().canHost(),
                 account.email() != null ? account.email() : account.name(), signedIn.role().name(),
                 providers, telegram.botId(), user == null ? null : user.getDisplayName(),
-                user == null ? null : user.getId());
+                user == null ? null : user.getId(), notice.current());
     }
 
     /**

@@ -55,6 +55,9 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
       <h1><img class="logo" src="logo.svg" alt="" width="72" height="72" />RemoteRPG</h1>
       <p class="tagline">A shared tabletop for your paper RPG, over the internet.</p>
 
+      @if (auth.status()?.notice; as notice) {
+        <p class="banner warning site-notice" role="status">{{ notice }}</p>
+      }
       @if (error()) {
         <p class="banner error" role="alert">{{ error() }}</p>
       }
@@ -363,6 +366,10 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
     .tagline {
       color: var(--muted);
       margin-top: var(--space-xs);
+    }
+    /* The admins' notice keeps the lines it was written in. */
+    .site-notice {
+      white-space: pre-line;
     }
     .cards {
       display: grid;

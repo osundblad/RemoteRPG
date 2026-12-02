@@ -912,6 +912,10 @@ table projects. Type your display name to confirm. Every browser signed in to th
 again later makes a new account, which waits for an admin's approval. Admins delete a user's account the same way on
 the **Users** page; superadmins' accounts cannot be deleted.
 
+**A notice on the home page (admins):** under **Notice on the home page** on the **Users** page, an admin writes a
+short text (at most 500 characters) that everybody sees at the top of the home page, such as an evening the server
+will be down or new terms of use. **Take down**, or saving it empty, removes it.
+
 ### Player view (GM)
 
 **Player view** in the top bar (shortcut `P`, changeable on the **Keyboard shortcuts** tab of the settings page) shows

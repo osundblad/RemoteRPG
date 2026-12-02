@@ -59,6 +59,8 @@ export interface AuthStatus {
   displayName?: string | null;
   /** The signed-in user's id, by which the admin page knows their own row; null when not signed in. */
   userId?: string | null;
+  /** What the admins put at the top of the home page for everybody; null for none. */
+  notice?: string | null;
 }
 
 /**

@@ -198,6 +198,14 @@ describe('AdminUsersPage', () => {
     expect(root.querySelector('app-delete-account-dialog [role="alert"]')).not.toBeNull();
   });
 
+  it('offers every admin the notice on the home page, but not while the users cannot be loaded', async () => {
+    expect((await render('ADMIN')).root.querySelector('app-admin-notice')).not.toBeNull();
+    TestBed.resetTestingModule();
+    expect(
+      (await render('ADMIN', new Error('offline'))).root.querySelector('app-admin-notice'),
+    ).toBeNull();
+  });
+
   it('shows the backups to superadmins only', async () => {
     expect((await render('SUPERADMIN')).root.querySelector('app-admin-backups')).not.toBeNull();
     TestBed.resetTestingModule();

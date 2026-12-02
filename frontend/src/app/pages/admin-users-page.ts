@@ -16,6 +16,7 @@ import { DeleteAccountDialog } from '../ui/delete-account-dialog';
 import { InlineEdit } from '../ui/inline-edit';
 import { PageHeader } from '../ui/page-header';
 import { AdminBackups } from './admin-backups';
+import { AdminNotice } from './admin-notice';
 import { BOXED_TABLE_STYLES } from './page-styles';
 
 const METHOD_LABELS: Record<SignInProvider, string> = {
@@ -36,7 +37,7 @@ const STATUS_LABELS: Record<UserStatus, string> = {
  */
 @Component({
   selector: 'app-admin-users-page',
-  imports: [PageHeader, DatePipe, InlineEdit, AdminBackups, DeleteAccountDialog],
+  imports: [PageHeader, DatePipe, InlineEdit, AdminBackups, AdminNotice, DeleteAccountDialog],
   template: `
     <main class="page">
       <app-page-header
@@ -156,6 +157,10 @@ const STATUS_LABELS: Record<UserStatus, string> = {
           (confirmed)="deleteUser(open.user)"
           (cancelled)="deletion.set(null)"
         />
+      }
+
+      @if (!loading() && !error()) {
+        <app-admin-notice />
       }
 
       @if (superadmin()) {

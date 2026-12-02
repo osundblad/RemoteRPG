@@ -38,6 +38,11 @@ export class AdminApiService {
     return this.http.get<AdminUser[]>('/api/admin/users');
   }
 
+  /** Admin: puts up the notice at the top of the home page, or takes it down (empty); the notice as shown. */
+  setNotice(text: string): Observable<{ text: string | null }> {
+    return this.http.put<{ text: string | null }>('/api/admin/notice', { text });
+  }
+
   /** Admin: what deleting the user's account would take with it. */
   userDeletion(userId: string): Observable<AccountDeletionPreview> {
     return this.http.get<AccountDeletionPreview>(`/api/admin/users/${userId}/deletion`);

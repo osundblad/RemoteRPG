@@ -12,6 +12,16 @@ describe('AdminApiService', () => {
   });
   const setup = () => setupHttp(AdminApiService);
 
+  it('puts up the notice on the home page with a PUT of its text', () => {
+    const { api, http } = setup();
+
+    api.setNotice('Down tonight').subscribe();
+
+    const request = http.expectOne('/api/admin/notice');
+    expect(request.request.method).toBe('PUT');
+    expect(request.request.body).toEqual({ text: 'Down tonight' });
+  });
+
   it("asks what deleting a user's account takes with it, and deletes it", () => {
     const { api, http } = setup();
 

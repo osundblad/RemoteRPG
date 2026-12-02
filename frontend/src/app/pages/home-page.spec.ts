@@ -92,6 +92,27 @@ describe('HomePage links', () => {
   });
 });
 
+describe('HomePage notice', () => {
+  it("shows the admins' notice at the top, keeping its lines", async () => {
+    const el = await render({
+      loginRequired: true,
+      canHost: false,
+      email: null,
+      notice: 'Down tonight.\nBack at ten.',
+    });
+
+    const notice = el.querySelector('.banner.site-notice');
+    expect(notice?.textContent).toBe('Down tonight.\nBack at ten.');
+    expect(getComputedStyle(notice!).whiteSpace).toBe('pre-line');
+  });
+
+  it('shows none while there is none', async () => {
+    const el = await render({ loginRequired: true, canHost: false, email: null, notice: null });
+
+    expect(el.querySelector('.site-notice')).toBeNull();
+  });
+});
+
 describe('HomePage heading', () => {
   it('shows the logo beside the name', async () => {
     const el = await render({ loginRequired: false, canHost: true, email: null });
