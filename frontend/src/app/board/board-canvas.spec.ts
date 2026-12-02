@@ -2,7 +2,7 @@ import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MapState, SessionInfo, SessionSettings } from '../core/models';
-import { BoardCanvas } from './board-canvas';
+import { BoardCanvas, TokenHover } from './board-canvas';
 import { PixiBoard, RenderState, TOKEN_IMAGE_SIZE } from './pixi-board';
 
 /** The board drawn by a stand-in for Pixi (which needs WebGL): what the canvas asks it to draw, or to clear. */
@@ -190,6 +190,46 @@ describe('BoardCanvas', () => {
     await fixture.whenStable();
 
     expect(last()).toBe(true);
+  });
+
+  it('tells the board whether the campaign tracks Total HP, for the blood drop badges', async () => {
+    const { fixture, pixi } = await render();
+    const last = () => (pixi.render.mock.calls.at(-1)![0] as RenderState).totalHpShown;
+    expect(last()).toBe(false);
+
+    fixture.componentRef.setInput('totalHpShown', true);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(last()).toBe(true);
+  });
+
+  it('tells which PC/NPC the pointer is on, and which of its badges, as squares in the viewport', async () => {
+    const { fixture } = await render();
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+      left: 100,
+      top: 50,
+    } as DOMRect);
+    const hovered: (TokenHover | null)[] = [];
+    fixture.componentInstance.tokenHovered.subscribe((h) => hovered.push(h));
+    const callbacks = vi.mocked(PixiBoard.create).mock.calls[0][1];
+
+    callbacks.hoverToken('orc', 40, 30, 20);
+    callbacks.hoverToken('orc', 40, 30, 20, { key: 'prone', x: 25, y: 40, radius: 9 });
+    callbacks.hoverToken(null, 0, 0, 0);
+
+    expect(hovered).toEqual([
+      { tokenId: 'orc', left: 120, top: 60, right: 160, bottom: 100 },
+      {
+        tokenId: 'orc',
+        left: 120,
+        top: 60,
+        right: 160,
+        bottom: 100,
+        badge: { key: 'prone', left: 116, top: 81, right: 134, bottom: 99 },
+      },
+      null,
+    ]);
   });
 
   it('shows the GM a fogged map as unexplored before the first Update FoW, and players nothing new', async () => {

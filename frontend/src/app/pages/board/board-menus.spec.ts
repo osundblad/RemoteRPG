@@ -275,4 +275,73 @@ describe('BoardMenus', () => {
       expect(menus.hoverTip()?.label).toBe('Orc');
     });
   });
+
+  describe('the badges on a PC/NPC', () => {
+    const poison = { id: 's1', name: 'Poisoned', icon: 'blind', hasDuration: true, mayAct: true };
+    const totalHp = { name: 'Total HP', down: false, currentHp: 5, maxHp: 12, level: 'HEAVY' };
+    const on = (badge?: string) => ({
+      tokenId: 'orc',
+      left: 0,
+      top: 0,
+      right: 40,
+      bottom: 40,
+      ...(badge ? { badge: { key: badge, left: 1, top: 2, right: 19, bottom: 20 } } : {}),
+    });
+
+    function hurtOrc(totalHpUsed = true) {
+      const test = setup(true);
+      test.store.board.set({
+        states: [poison],
+        participants: [],
+        hitPoints: { enabled: true, totalHpUsed },
+      } as never);
+      test.map.update((m) => ({
+        ...m,
+        tokens: [{ ...m.tokens[0], wounds: [totalHp] } as unknown as Token],
+      }));
+      return test;
+    }
+
+    it('show the blood drop while the campaign tracks hit points with Total HP', () => {
+      expect(hurtOrc().menus.totalHpShown()).toBe(true);
+      TestBed.resetTestingModule();
+      expect(hurtOrc(false).menus.totalHpShown()).toBe(false);
+      TestBed.resetTestingModule();
+      expect(setup(true).menus.totalHpShown()).toBe(false);
+    });
+
+    it('tell what a state badge means, beside the badge, with the turns it has left', () => {
+      const { menus } = hurtOrc();
+      menus.tokenHover.set(on('s1'));
+      expect(menus.hoverTip()).toEqual({
+        states: [{ id: 's1', name: 'Poisoned', icon: 'state-blind', turnsLeft: 3 }],
+        weapons: [],
+        wounds: [],
+        label: '',
+        owner: '',
+        anchor: { key: 's1', left: 1, top: 2, right: 19, bottom: 20 },
+      });
+    });
+
+    it('tell what the blood drop means: how badly Total HP is hurt', () => {
+      const { menus } = hurtOrc();
+      menus.tokenHover.set(on('wound'));
+      expect(menus.hoverTip()).toMatchObject({ states: [], wounds: [totalHp], label: '' });
+    });
+
+    it('fall back to the whole tip for the badge counting the rest, or a badge no longer there', () => {
+      const { menus, store } = hurtOrc();
+      menus.tokenHover.set(on());
+      expect(menus.hoverTip()).toMatchObject({ label: 'Orc', wounds: [totalHp] });
+      menus.tokenHover.set(on('gone'));
+      expect(menus.hoverTip()?.label).toBe('Orc');
+      store.board.set({
+        states: [poison],
+        participants: [],
+        hitPoints: { enabled: false },
+      } as never);
+      menus.tokenHover.set(on('wound'));
+      expect(menus.hoverTip()).toMatchObject({ label: 'Orc', wounds: [] });
+    });
+  });
 });

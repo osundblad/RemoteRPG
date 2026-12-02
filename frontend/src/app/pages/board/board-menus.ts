@@ -1,6 +1,7 @@
 import { computed, inject, signal } from '@angular/core';
 import { TokenHover } from '../../board/board-canvas';
 import { ObjectMenuChoice, stackEnds } from '../../board/object-menu';
+import { totalHpWound, WOUND_BADGE } from '../../board/state-badges';
 import { StateChange, TurnOf } from '../../board/state-menu';
 import { TokenMenuChoice } from '../../board/token-menu';
 import { controllerName, fightEntryNames, shownStates } from '../../board/token-states';
@@ -36,11 +37,18 @@ export class BoardMenus {
     () => this.store.seesAsGm() || !(this.store.activeMap()?.stateTurnsGmOnly ?? true),
   );
 
+  /** Whether the campaign tracks hit points with Total HP, so the tokens that have lost some show a blood drop. */
+  readonly totalHpShown = computed(() => {
+    const hitPoints = this.store.board()?.hitPoints;
+    return !!hitPoints?.enabled && !!hitPoints.totalHpUsed;
+  });
+
   /** The PC or NPC under the pointer on the board. */
   readonly tokenHover = signal<TokenHover | null>(null);
   /**
    * Its name and who controls it, then the weapons it has on, its states on a map that tracks them and its wounds
-   * while the campaign tracks hit points, beside it; not while its states menu or the NPC menu is open.
+   * while the campaign tracks hit points, beside it; not while its states menu or the NPC menu is open. With the
+   * pointer on one of its badges, just what that badge means (the state, or the Total HP wound), beside the badge.
    */
   readonly hoverTip = computed(() => {
     const hover = this.tokenHover();
@@ -61,6 +69,21 @@ export class BoardMenus {
         )
       : [];
     const wounds = this.store.board()?.hitPoints.enabled ? (token.wounds ?? []) : [];
+    const badge = hover.badge;
+    if (badge) {
+      const wound = badge.key === WOUND_BADGE ? totalHpWound(token, this.totalHpShown()) : null;
+      const state = states.find((s) => s.id === badge.key);
+      if (wound || state) {
+        return {
+          states: state ? [state] : [],
+          weapons: [],
+          wounds: wound ? [wound] : [],
+          label: '',
+          owner: '',
+          anchor: badge,
+        };
+      }
+    }
     const owner = controllerName(token, this.store.board()?.participants ?? []);
     return {
       states,

@@ -1,25 +1,14 @@
 import { afterRenderEffect, Component, ElementRef, input, signal, viewChild } from '@angular/core';
-import { Weapon, Wound, WoundLevel } from '../core/models';
+import { Weapon, Wound } from '../core/models';
 import { Icon } from '../ui/icon';
 import { DescriptionView } from './description-view';
 import { IconName } from '../ui/icons';
 import { placeInViewport } from '../ui/viewport';
+import { WOUND_ICONS, woundLevel } from './state-badges';
 import { ShownState, shownTurnsText } from './token-states';
 
 /** Keeps the popup this far from its anchor beside it (half as far below it), in pixels. */
 const GAP = 8;
-
-/** The blood drop of each wound level, fuller the more HP is lost. */
-const WOUND_ICONS: Record<WoundLevel, IconName> = {
-  LIGHT: 'state-bleeding',
-  WOUNDED: 'blood-drop-half',
-  HEAVY: 'blood-drop-most',
-  DOWN: 'blood-drop-full',
-};
-
-function woundLevel(w: Wound): WoundLevel {
-  return w.down ? 'DOWN' : (w.level ?? 'LIGHT');
-}
 
 export interface TipAnchor {
   left: number;

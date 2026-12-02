@@ -51,6 +51,7 @@ class FakeCanvas {
   readonly selectedObjectIds = input<unknown>();
   readonly campaignStates = input<unknown>();
   readonly showStateTurns = input<unknown>();
+  readonly totalHpShown = input<boolean>();
   readonly placementAreas = input<unknown>();
   readonly covered = input<{ left: number; right: number }>({ left: 0, right: 0 });
   readonly placementAreaChanged = output<unknown>();
@@ -92,6 +93,7 @@ class FakeCanvas {
   readonly statesRequested = output<unknown>();
   readonly hitPointsRequested = output<unknown>();
   readonly objectMenuRequested = output<unknown>();
+  readonly tokenMenuRequested = output<unknown>();
 
   readonly viewCenter = vi.fn(() => ({ x: 100, y: 200 }));
   readonly viewRect = vi.fn(() => ({ x: 0, y: 0, width: 2100, height: 1400 }));
@@ -416,6 +418,19 @@ describe('BoardPage wiring', () => {
     fixture.detectChanges();
 
     expect(canvas.eraseColors()).toEqual({ whole: '#ff4d4d', part: '#123456' });
+  });
+
+  it('tells the board whether the campaign tracks Total HP, for the blood drop badges', async () => {
+    const { fixture, event, canvas } = await setup();
+    expect(canvas.totalHpShown()).toBe(false); // hit points are off
+
+    event({
+      type: 'HIT_POINTS_CHANGED',
+      hitPoints: { ...snapshot.hitPoints, enabled: true },
+    } as Partial<BoardEvent>);
+    fixture.detectChanges();
+
+    expect(canvas.totalHpShown()).toBe(true);
   });
 
   it('shows two pings that come in a row, both', async () => {

@@ -93,13 +93,21 @@ export interface ObjectMove {
   mapId?: string;
 }
 
-/** A PC or NPC under the pointer, and the square around it on the screen (viewport pixels). */
-export interface TokenHover {
-  tokenId: string;
+/** A square on the screen (viewport pixels). */
+export interface ScreenBox {
   left: number;
   top: number;
   right: number;
   bottom: number;
+}
+
+/**
+ * A PC or NPC under the pointer, and the square around it on the screen (viewport pixels); with {@code badge}, the
+ * pointer is on one of its badges: its key (see {@code tokenBadges}) and the square around it.
+ */
+export interface TokenHover extends ScreenBox {
+  tokenId: string;
+  badge?: ScreenBox & { key: string };
 }
 
 /** A booklet hovered (id with page coordinates for the tooltip) or left (null). */
@@ -203,6 +211,8 @@ export class BoardCanvas implements OnDestroy {
   readonly campaignStates = input<readonly CampaignState[]>([]);
   /** Whether the badges show how many turns the states have left. */
   readonly showStateTurns = input(true);
+  /** Whether the campaign tracks Total HP, so a token that has lost some shows a blood drop badge. */
+  readonly totalHpShown = input(false);
   /** The GM editing the map's placement areas: the areas to show and drag; null the rest of the time. */
   readonly placementAreas = input<PlacementAreas | null>(null);
   /**
@@ -337,6 +347,7 @@ export class BoardCanvas implements OnDestroy {
       const tokenImageUrl = this.tokenImageUrl();
       const campaignStates = this.campaignStates();
       const showStateTurns = this.showStateTurns();
+      const totalHpShown = this.totalHpShown();
       if (!this.ready() || !this.pixi) {
         return;
       }
@@ -388,6 +399,7 @@ export class BoardCanvas implements OnDestroy {
         statesEnabled: map.statesEnabled,
         campaignStates,
         showStateTurns,
+        totalHpShown,
         turnTokenIds: tokensOf(currentEntry(map.combat)),
         nextTokenIds: tokensOf(nextEntry(map.combat)),
       });
@@ -638,20 +650,22 @@ export class BoardCanvas implements OnDestroy {
         pictureChanged: (size) => this.picture.set(size),
         ping: (x, y, pull) => this.pinged.emit({ x, y, pull }),
         placementAreaChanged: (kind, area) => this.placementAreaChanged.emit({ kind, area }),
-        hoverToken: (tokenId, x, y, radius) => {
+        hoverToken: (tokenId, x, y, radius, badge) => {
           if (!tokenId) {
             this.tokenHovered.emit(null);
             return;
           }
           const rect = this.host().nativeElement.getBoundingClientRect();
-          const cx = rect.left + x;
-          const cy = rect.top + y;
+          const box = (cx: number, cy: number, r: number): ScreenBox => ({
+            left: rect.left + cx - r,
+            top: rect.top + cy - r,
+            right: rect.left + cx + r,
+            bottom: rect.top + cy + r,
+          });
           this.tokenHovered.emit({
             tokenId,
-            left: cx - radius,
-            top: cy - radius,
-            right: cx + radius,
-            bottom: cy + radius,
+            ...box(x, y, radius),
+            ...(badge ? { badge: { key: badge.key, ...box(badge.x, badge.y, badge.radius) } } : {}),
           });
         },
         openStates: (tokenId, x, y) => {

@@ -245,6 +245,126 @@ describe('TokenLayer', () => {
     expect(tokens.views.get('alice')!.turnRing.visible).toBe(false);
   });
 
+  describe('badges', () => {
+    const state = (id: string, icon: string) => ({
+      id,
+      name: id,
+      icon,
+      hasDuration: true,
+      mayAct: true,
+    });
+    /** The campaign's order: stunned, blinded, deafened, prone. */
+    const campaignStates = [
+      state('stunned', 'stunned'),
+      state('blinded', 'blind'),
+      state('deafened', 'deaf'),
+      state('prone', 'prone'),
+    ];
+    const totalHp = {
+      name: 'Total HP',
+      down: false,
+      currentHp: 4,
+      maxHp: 10,
+      level: 'HEAVY' as const,
+    };
+    /** Got blinded first, then stunned, and has lost Total HP. */
+    const hurt = {
+      ...orc,
+      states: [
+        { stateId: 'blinded', turnsLeft: null },
+        { stateId: 'stunned', turnsLeft: 2 },
+      ],
+      wounds: [totalHp],
+    };
+    const shown = (fields: Partial<Parameters<typeof renderState>[0]> = {}) =>
+      renderState({
+        tokens: [hurt],
+        statesEnabled: true,
+        campaignStates,
+        totalHpShown: true,
+        ...fields,
+      });
+    const keys = (tokens: TokenLayer) => tokens.views.get('orc')!.badgeSpots.map((b) => b.key);
+
+    it("show the Total HP wound first, then the states in the campaign's order", () => {
+      const { tokens } = layer();
+      tokens.sync(shown(), null, null);
+      expect(keys(tokens)).toEqual(['wound', 'stunned', 'blinded']);
+      expect(tokens.views.get('orc')!.badges.children).toHaveLength(3);
+    });
+
+    it('leave out the wound while the campaign does not track Total HP, and count past four', () => {
+      const { tokens } = layer();
+      tokens.sync(shown({ totalHpShown: false }), null, null);
+      expect(keys(tokens)).toEqual(['stunned', 'blinded']);
+
+      const many = {
+        ...hurt,
+        states: campaignStates.map((s) => ({ stateId: s.id, turnsLeft: null })),
+      };
+      tokens.sync(shown({ tokens: [many] }), null, null);
+      // The wound and two states, then one counting the other two.
+      expect(keys(tokens)).toEqual(['wound', 'stunned', 'blinded', null]);
+    });
+
+    it('take the pointer with the disc, though they stick out over its rim', () => {
+      const { tokens } = layer();
+      tokens.sync(shown(), null, null);
+      const view = tokens.views.get('orc')!;
+      const spot = view.badgeSpots[0];
+      const out = Math.hypot(spot.x, spot.y);
+      // Further out from the centre than the badge's own centre: off the disc, still on the badge.
+      const tip = { x: (spot.x * (out + 6)) / out, y: (spot.y * (out + 6)) / out };
+      expect(view.container.hitArea!.contains(tip.x, tip.y)).toBe(true);
+      expect(view.container.hitArea!.contains(0, 0)).toBe(true);
+      expect(view.container.hitArea!.contains(-spot.x, -spot.y + 40)).toBe(false);
+    });
+
+    it('tell the board which one the pointer is on, as it moves onto one, to another and off them', () => {
+      const { tokens, events, callbacks } = layer();
+      tokens.sync(shown(), null, null);
+      const view = tokens.views.get('orc')!;
+      const at = (x: number, y: number) => ({ global: new Point(140 + x, 210 + y) });
+      const [wound, stunned] = view.badgeSpots;
+
+      view.container.emit('pointerover', at(0, 0) as never);
+      expect(events.pointerOver).toHaveBeenCalledTimes(1);
+      tokens.hover('orc');
+      expect(callbacks.hoverToken).toHaveBeenLastCalledWith(
+        'orc',
+        140,
+        210,
+        expect.any(Number),
+        null,
+      );
+
+      view.container.emit('pointermove', at(1, 1) as never); // still on the disc
+      expect(events.pointerOver).toHaveBeenCalledTimes(1);
+
+      view.container.emit('pointermove', at(wound.x, wound.y) as never);
+      view.container.emit('pointermove', at(stunned.x, stunned.y) as never);
+      expect(events.pointerOver).toHaveBeenCalledTimes(3);
+      tokens.hover('orc');
+      expect(callbacks.hoverToken).toHaveBeenLastCalledWith('orc', 140, 210, expect.any(Number), {
+        key: 'stunned',
+        x: 140 + stunned.x,
+        y: 210 + stunned.y,
+        radius: expect.any(Number),
+      });
+
+      view.container.emit('pointerout', at(100, 100) as never);
+      expect(callbacks.hoverToken).toHaveBeenLastCalledWith(null, 0, 0, 0);
+      tokens.hover('orc');
+      expect(callbacks.hoverToken).toHaveBeenLastCalledWith(
+        'orc',
+        140,
+        210,
+        expect.any(Number),
+        null,
+      );
+    });
+  });
+
   it('outlines the selected token only', () => {
     const { tokens } = layer();
     tokens.sync(renderState({ tokens: [orc, alice] }), null, null);

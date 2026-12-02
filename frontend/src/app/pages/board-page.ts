@@ -314,6 +314,7 @@ interface SheetSource {
         (placementAreaChanged)="placing.setPlacementArea($event.kind, $event.area)"
         [campaignStates]="store.board()?.states ?? []"
         [showStateTurns]="menus.showStateTurns()"
+        [totalHpShown]="menus.totalHpShown()"
         (tokenHovered)="menus.tokenHover.set($event)"
         (statesRequested)="menus.openStates($event.tokenId, $event.clientX, $event.clientY)"
         (hitPointsRequested)="menus.openHitPoints($event.tokenId, $event.clientX, $event.clientY)"

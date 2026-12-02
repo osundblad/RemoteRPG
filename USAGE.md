@@ -181,6 +181,13 @@ down at that one's turns rather than the PC/NPC's own, for "until the end of the
 card then says so after the turns left ("1 turn left on Orc 1's turns"). The campaign settings file writes it as
 `counts down: turn start` or `turn end`.
 
+The states a PC/NPC is in show as purple badges along the left of its rim, in the campaign's order of states (as on
+the **Campaign** page), with the turns left in yellow. While the campaign tracks hit points with Total HP, a PC/NPC
+that has lost some gets a red badge before them, on every map: a blood drop, fuller the more it has lost (an empty drop
+under a fifth of its Total HP, half full up to three fifths, mostly full beyond, and full at 0 or below). Past four
+badges the last one counts the rest. Resting the pointer on a badge says what it means (the state and its turns left,
+or how hurt Total HP is); elsewhere on the PC/NPC, its whole card.
+
 - **+ PC / + NPC:** the buttons below the list clear the selection and open the add form with that type, with the
   cursor in the name. The button stays pressed while its form is open and stays open after adding, for the next one;
   press it again or **Cancel** to close the form. Selecting a token also closes it. Players who may add PC tokens get **+ PC** only.

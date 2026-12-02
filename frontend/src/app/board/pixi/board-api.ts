@@ -165,9 +165,16 @@ export interface BoardCallbacks {
 
   /**
    * The pointer entered a PC or NPC (its id, centre and on-screen radius, canvas pixels) or left it (null), to list
-   * its states.
+   * its states; {@code badge} is the badge under it (its key, as in {@code tokenBadges}, centre and radius), to tell what
+   * that means.
    */
-  hoverToken(id: string | null, x: number, y: number, radius: number): void;
+  hoverToken(
+    id: string | null,
+    x: number,
+    y: number,
+    radius: number,
+    badge?: { key: string; x: number; y: number; radius: number } | null,
+  ): void;
 
   /** The pointer entered a booklet (id + page coordinates) or left it (null), for a title tooltip. */
   hoverNote(id: string | null, clientX: number, clientY: number): void;
@@ -262,6 +269,8 @@ export interface RenderState {
   campaignStates: readonly CampaignState[];
   /** Whether the badges show how many turns the states have left. */
   showStateTurns: boolean;
+  /** Whether the campaign tracks hit points with Total HP, so a token that has lost some shows a blood drop badge. */
+  totalHpShown?: boolean;
   /** The tokens whose turn it is in the map's fight, ringed for everybody (missing: none). */
   turnTokenIds?: readonly string[];
   /** The tokens whose turn comes next, with a fainter ring (missing: none). */

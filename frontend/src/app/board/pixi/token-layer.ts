@@ -9,10 +9,10 @@ import {
   Texture,
 } from 'pixi.js';
 import { Token } from '../../core/models';
-import { iconSvg, stateIcon } from '../../ui/icons';
+import { IconName, iconSvg } from '../../ui/icons';
 import { FogMask } from '../fog-mask';
 import { initials, parseColor, tokenDrop } from '../geometry';
-import { StateBadge, stateBadges, stateBadgesSignature, statesById } from '../state-badges';
+import { badgeIcon, badgesSignature, TokenBadge, tokenBadges } from '../state-badges';
 import {
   NameBox,
   arrangeNames,
@@ -42,11 +42,16 @@ const NEXT_RING_ALPHA = 0.4;
 /** How a token that has acted this turn is shown: its face dimmed, a tick in the corner. */
 const ACTED_ALPHA = 0.45;
 const ACTED_BADGE_RADIUS = 10;
-/** State badges: at most this many on a token (the last one then counts the rest), placed along the rim. */
+/**
+ * Badges (Total HP wound, states): at most this many on a token (the last one then counts the rest), placed along the
+ * rim.
+ */
 const MAX_STATE_BADGES = 4;
 const STATE_BADGE_RADIUS = 9;
 const STATE_ICON_SIZE = 12;
 const STATE_BADGE_COLOR = 0x5b2a86;
+/** The Total HP wound's badge: the dark red of blood, to stand apart from the states' purple. */
+const WOUND_BADGE_COLOR = 0x9b1c1c;
 /** Degrees clockwise from the right: the first badge sits at the lower left, the next ones further up. */
 const STATE_BADGE_FIRST_ANGLE = 145;
 const STATE_BADGE_STEP = 40;
@@ -72,9 +77,21 @@ export interface TokenView {
   actedBadge: Graphics;
   /** The ring shown while it is the token's turn in a fight, or (fainter) next. */
   turnRing: Graphics;
-  /** The badges of the states it is in, rebuilt when {@code statesSignature} changes. */
-  stateBadges: Container;
-  statesSignature: string;
+  /** The badges of its Total HP wound and the states it is in, rebuilt when {@code badgesSignature} changes. */
+  badges: Container;
+  badgesSignature: string;
+  /**
+   * Where each badge is, from the token's centre: the key of what it shows ({@link TokenBadge}), or null for the one
+   * counting the rest. They take the pointer along with the disc, to tell what they mean.
+   */
+  badgeSpots: BadgeSpot[];
+}
+
+/** A badge's place on a token, from its centre, and the key of what it shows (null: the one counting the rest). */
+export interface BadgeSpot {
+  key: string | null;
+  x: number;
+  y: number;
 }
 
 /** What the token layer passes on to the board, which decides what a press does. */
@@ -124,6 +141,8 @@ export class TokenLayer {
 
   /** The token under the pointer, whose name shows whatever it runs into. */
   private hoveredId: string | null = null;
+  /** The badge under the pointer, and its token. */
+  private hoveredBadge: { id: string; key: string } | null = null;
 
   /**
    * Shows the tokens of the state. The one being dragged or turned ({@code turningId}) keeps where the pointer put
@@ -131,7 +150,6 @@ export class TokenLayer {
    */
   sync(state: RenderState, fog: FogMask | null, turningId: string | null): void {
     const seen = new Set<string>();
-    const campaignStates = statesById(state.campaignStates);
     const turn = new Set(state.turnTokenIds ?? []);
     const next = new Set(state.nextTokenIds ?? []);
     for (const token of state.tokens) {
@@ -158,9 +176,15 @@ export class TokenLayer {
       view.actedBadge.visible = acted;
       view.turnRing.visible = turn.has(token.id) || next.has(token.id);
       view.turnRing.alpha = turn.has(token.id) ? 1 : NEXT_RING_ALPHA;
-      this.syncStateBadges(
+      this.syncBadges(
         view,
-        stateBadges(token, campaignStates, state.statesEnabled, state.showStateTurns),
+        tokenBadges(
+          token,
+          state.campaignStates,
+          state.statesEnabled,
+          state.showStateTurns,
+          state.totalHpShown ?? false,
+        ),
       );
       if (this.drag?.id !== token.id) {
         view.container.position.set(token.x, token.y);
@@ -273,14 +297,38 @@ export class TokenLayer {
     }
   }
 
-  /** The pointer is over a token: tells its centre and size on the screen, to list its states. */
+  /**
+   * The pointer is over a token: tells its centre and size on the screen, to list its states; over one of its badges,
+   * also which, and its centre and size on the screen, to tell what it means.
+   */
   hover(id: string): void {
     const view = this.views.get(id);
     if (!view) {
       return;
     }
+    const { scale } = this.board.view;
     const centre = this.board.view.toScreen(view.container.position);
-    this.board.callbacks.hoverToken(id, centre.x, centre.y, TOKEN_RADIUS * this.board.view.scale);
+    const spot =
+      this.hoveredBadge?.id === id
+        ? view.badgeSpots.find((b) => b.key !== null && b.key === this.hoveredBadge!.key)
+        : undefined;
+    const badge = spot
+      ? {
+          key: spot.key!,
+          x: centre.x + spot.x * scale,
+          y: centre.y + spot.y * scale,
+          radius: STATE_BADGE_RADIUS * scale,
+        }
+      : null;
+    this.board.callbacks.hoverToken(id, centre.x, centre.y, TOKEN_RADIUS * scale, badge);
+  }
+
+  /** The badge under the pointer, from the token's centre; null when none is (or the one counting the rest is). */
+  private badgeAt(view: TokenView, local: { x: number; y: number }): string | null {
+    const spot = view.badgeSpots.find(
+      (b) => Math.hypot(local.x - b.x, local.y - b.y) <= STATE_BADGE_RADIUS,
+    );
+    return spot?.key ?? null;
   }
 
   /** A token is pressed to be dragged: it comes to the front, and follows the pointer from where it was grabbed. */
@@ -402,7 +450,6 @@ export class TokenLayer {
   private createView(token: Token, signature: string, state: RenderState): TokenView {
     const { color, alpha } = parseColor(token.color);
     const container = new Container();
-    container.hitArea = new Circle(0, 0, TOKEN_RADIUS);
     container.interactiveChildren = false;
     const face = new Container();
     container.addChild(face);
@@ -484,21 +531,29 @@ export class TokenLayer {
     actedBadge.visible = false;
     container.addChild(actedBadge);
 
-    const stateBadges = new Container();
-    container.addChild(stateBadges);
+    const badges = new Container();
+    container.addChild(badges);
 
     container.on('pointerdown', (e: FederatedPointerEvent) =>
       this.events.pointerDown(token.id, container, e),
     );
-    container.on('pointerover', () => {
+    container.on('pointerover', (e: FederatedPointerEvent) => {
       this.setHovered(token.id);
+      this.hoverBadge(token.id, e);
       this.events.pointerOver(token.id);
+    });
+    container.on('pointermove', (e: FederatedPointerEvent) => {
+      // Onto a badge, off it, or from one to another: the tip tells what is under the pointer now.
+      if (this.hoverBadge(token.id, e)) {
+        this.events.pointerOver(token.id);
+      }
     });
     container.on('pointerout', () => {
       this.setHovered(null);
+      this.hoveredBadge = null;
       this.board.callbacks.hoverToken(null, 0, 0, 0);
     });
-    const view = {
+    const view: TokenView = {
       container,
       face,
       pointer,
@@ -508,24 +563,47 @@ export class TokenLayer {
       selection,
       actedBadge,
       turnRing,
-      stateBadges,
-      statesSignature: '',
+      badges,
+      badgesSignature: '',
+      badgeSpots: [],
+    };
+    // The disc and its badges, which stick out over the rim.
+    const disc = new Circle(0, 0, TOKEN_RADIUS);
+    container.hitArea = {
+      contains: (x: number, y: number) =>
+        disc.contains(x, y) ||
+        view.badgeSpots.some((b) => Math.hypot(x - b.x, y - b.y) <= STATE_BADGE_RADIUS),
     };
     this.face(view, token.rotation ?? 0);
     return view;
   }
 
   /**
-   * The badges of the token's states along the left of its rim, from the lower left up to the top; past
-   * {@link MAX_STATE_BADGES} the last one counts the rest. A state set for some turns shows how many are left.
+   * Remembers the badge under the pointer on the token; true when that changed (onto one, off it, or to another).
    */
-  private syncStateBadges(view: TokenView, shown: readonly StateBadge[]): void {
-    const signature = stateBadgesSignature(shown);
-    if (signature === view.statesSignature) {
+  private hoverBadge(id: string, e: FederatedPointerEvent): boolean {
+    const view = this.views.get(id);
+    // Most tokens have no badges: no need to work out where on the token the pointer is.
+    const key = view?.badgeSpots.length
+      ? this.badgeAt(view, view.container.toLocal(e.global))
+      : null;
+    const before = this.hoveredBadge?.id === id ? this.hoveredBadge.key : null;
+    this.hoveredBadge = key === null ? null : { id, key };
+    return key !== before;
+  }
+
+  /**
+   * The badges of the token's Total HP wound (in red) and states (in purple) along the left of its rim, from the lower
+   * left up to the top; past {@link MAX_STATE_BADGES} the last one counts the rest. A state set for some turns shows
+   * how many are left.
+   */
+  private syncBadges(view: TokenView, shown: readonly TokenBadge[]): void {
+    const signature = badgesSignature(shown);
+    if (signature === view.badgesSignature) {
       return;
     }
-    view.statesSignature = signature;
-    view.stateBadges.removeChildren().forEach((child) => child.destroy({ children: true }));
+    view.badgesSignature = signature;
+    view.badges.removeChildren().forEach((child) => child.destroy({ children: true }));
     const overflow = shown.length > MAX_STATE_BADGES;
     const badges = overflow ? shown.slice(0, MAX_STATE_BADGES - 1) : shown;
     const place = (index: number): { x: number; y: number } => {
@@ -533,16 +611,18 @@ export class TokenLayer {
       const distance = TOKEN_RADIUS + 2;
       return { x: Math.cos(angle) * distance, y: Math.sin(angle) * distance };
     };
-    badges.forEach(({ state: s, turnsLeft }, index) => {
+    view.badgeSpots = badges.map((b, index) => ({ key: b.key, ...place(index) }));
+    badges.forEach((shownBadge, index) => {
+      const turnsLeft = 'turnsLeft' in shownBadge ? shownBadge.turnsLeft : null;
       const badge = new Container();
       badge.position.copyFrom(place(index));
       badge.addChild(
         new Graphics()
           .circle(0, 0, STATE_BADGE_RADIUS)
-          .fill({ color: STATE_BADGE_COLOR })
+          .fill({ color: 'wound' in shownBadge ? WOUND_BADGE_COLOR : STATE_BADGE_COLOR })
           .stroke({ width: 1.5, color: 0xffffff }),
       );
-      this.loadStateIcon(s.icon)
+      this.loadBadgeIcon(badgeIcon(shownBadge))
         .then((texture) => {
           if (badge.destroyed) {
             return;
@@ -569,9 +649,10 @@ export class TokenLayer {
         turns.position.set(-STATE_BADGE_RADIUS + 1, STATE_BADGE_RADIUS - 2);
         badge.addChild(turns);
       }
-      view.stateBadges.addChild(badge);
+      view.badges.addChild(badge);
     });
     if (overflow) {
+      view.badgeSpots.push({ key: null, ...place(MAX_STATE_BADGES - 1) });
       const more = new Container();
       more.position.copyFrom(place(MAX_STATE_BADGES - 1));
       more.addChild(
@@ -591,15 +672,15 @@ export class TokenLayer {
       });
       count.anchor.set(0.5);
       more.addChild(count);
-      view.stateBadges.addChild(more);
+      view.badges.addChild(more);
     }
   }
 
-  /** A state icon drawn white, as a texture; made once per icon. */
-  private loadStateIcon(icon: string): Promise<Texture> {
+  /** A badge's icon drawn white, as a texture; made once per icon. */
+  private loadBadgeIcon(icon: IconName): Promise<Texture> {
     return this.board.textures.get(`state:${icon}`, async () => {
       const image = new Image();
-      image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(iconSvg(stateIcon(icon), '#ffffff', 48))}`;
+      image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(iconSvg(icon, '#ffffff', 48))}`;
       await image.decode();
       return { texture: Texture.from(image, true) };
     });
