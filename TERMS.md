@@ -83,8 +83,7 @@ RemoteRPG is open source. Anyone may run a server of their own; these terms are 
   their game masters), and your table projects. You can also ask for it at the contact address below. A campaign's
   owner can delete the campaign at any time.
 - **The admins** may remove content, or block or delete an account, that breaks these terms or puts the service or
-  its users at risk. They may also delete accounts and campaigns that have not been used for a long time; before
-  deleting an account with content in it for that reason, they will try to tell its owner first.
+  its users at risk.
 - **If the service closes for good,** we will try to tell its users well beforehand, so that they can download their
   campaigns.
 
