@@ -663,6 +663,7 @@ export class PixiBoard {
       this.hatching.layer,
       this.tokens.layer,
       this.tokens.names,
+      this.tokens.front,
       this.walls.highlight,
       this.walls.layer,
       this.objects.overheadLayer,

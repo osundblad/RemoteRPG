@@ -39,8 +39,12 @@ const TURN_RING_WIDTH = 4;
 const TURN_RING_GAP = 11;
 const NEXT_RING_ALPHA = 0.4;
 
-/** How a token that has acted this turn is shown: its face dimmed, a tick in the corner. */
-const ACTED_ALPHA = 0.45;
+/**
+ * How a token that has acted this turn is shown: its face darkened, a tick in the corner. Darkened, not faded: a
+ * see-through face would show the tokens under it.
+ */
+const ACTED_TINT = 0x737373;
+const NO_TINT = 0xffffff;
 const ACTED_BADGE_RADIUS = 10;
 /**
  * Badges (Total HP wound, states): at most this many on a token (the last one then counts the rest), placed along the
@@ -117,6 +121,11 @@ export class TokenLayer {
    * ones first, the shown ones over them, whose black outline hides the faint letters behind. They take no presses.
    */
   readonly names = new Container();
+  /**
+   * The selected token and the one being dragged, each with its name over it: above every other token and name, so a
+   * neighbour's name is not drawn over them. Back in {@link layer} and {@link names} once neither.
+   */
+  readonly front = new Container();
   readonly views = new Map<string, TokenView>();
   private drag: {
     id: string;
@@ -137,6 +146,7 @@ export class TokenLayer {
     this.layer.sortableChildren = false;
     this.names.sortableChildren = true;
     this.names.eventMode = 'none';
+    this.front.sortableChildren = false;
   }
 
   /** The token under the pointer, whose name shows whatever it runs into. */
@@ -172,7 +182,7 @@ export class TokenLayer {
           ? 0.45
           : 1;
       const acted = state.turnsEnabled && token.acted;
-      view.face.alpha = acted ? ACTED_ALPHA : 1;
+      view.face.tint = acted ? ACTED_TINT : NO_TINT;
       view.actedBadge.visible = acted;
       view.turnRing.visible = turn.has(token.id) || next.has(token.id);
       view.turnRing.alpha = turn.has(token.id) ? 1 : NEXT_RING_ALPHA;
@@ -212,6 +222,7 @@ export class TokenLayer {
         }
       }
     }
+    this.raise(this.board.viewer.selectedId);
     this.arrangeNames();
   }
 
@@ -268,10 +279,35 @@ export class TokenLayer {
     });
   }
 
-  /** Outlines the selected token, if it is one of these, whose name then shows whatever it runs into. */
+  /**
+   * Outlines the selected token, if it is one of these, and draws it over the others; its name then shows whatever it
+   * runs into.
+   */
   setSelected(id: string | null): void {
     this.views.forEach((view) => (view.selection.visible = view.token.id === id));
+    this.raise(id);
     this.arrangeNames();
+  }
+
+  /**
+   * Draws the selected token ({@code selectedId}) and its name in {@link front}, over the other tokens and their names,
+   * and the one being dragged over it in turn; a token no longer either goes back to the top of the others. The others
+   * keep the order they were added in.
+   */
+  private raise(selectedId: string | null): void {
+    const raised = [selectedId, this.drag?.id ?? null]
+      .map((id) => (id === null ? undefined : this.views.get(id)))
+      .filter((view, i, all): view is TokenView => !!view && all.indexOf(view) === i);
+    for (const view of this.views.values()) {
+      if (!raised.includes(view) && view.container.parent === this.front) {
+        this.layer.addChild(view.container);
+        this.names.addChild(view.name);
+      }
+    }
+    const order = raised.flatMap((view) => [view.container, view.name]);
+    if (order.some((child, i) => this.front.children[i] !== child)) {
+      this.front.addChild(...order);
+    }
   }
 
   /** Makes every token take the pointer or not, for the tool now in hand. */
@@ -343,7 +379,7 @@ export class TokenLayer {
       states: e.shiftKey,
       sent: false,
     };
-    this.layer.addChild(container); // bring to front
+    this.raise(this.board.viewer.selectedId); // to the front
     this.board.requestRender();
   }
 
@@ -403,6 +439,7 @@ export class TokenLayer {
       this.board.callbacks.moveToken(id, x, y, view?.token.rotation ?? 0, true, this.board.mapId());
     }
     this.drag = null;
+    this.raise(this.board.viewer.selectedId);
   }
 
   /**

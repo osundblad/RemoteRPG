@@ -13,6 +13,13 @@ function layer(viewer: Partial<Viewer> = {}) {
   return { ...made, events, tokens: new TokenLayer(made.board, events) };
 }
 
+/** The ids of the tokens as they are drawn, bottom first: the other tokens, then the selected and dragged ones. */
+function drawn(tokens: TokenLayer): string[] {
+  return [...tokens.layer.children, ...tokens.front.children]
+    .map((c) => [...tokens.views].find(([, v]) => v.container === c)?.[0])
+    .filter((id): id is string => !!id);
+}
+
 /** Pretends the clock is at {@code ms}, for the pause between the positions a drag sends. */
 function clockAt(ms: number) {
   vi.spyOn(performance, 'now').mockReturnValue(ms);
@@ -38,11 +45,12 @@ describe('TokenLayer', () => {
     expect([...tokens.views.keys()]).toEqual(['orc', 'alice']);
     expect(tokens.views.get('orc')!.container.position).toMatchObject({ x: 140, y: 210 });
     expect(tokens.views.get('alice')!.name.text).toBe('Alice');
-    expect(tokens.layer.children).toHaveLength(2);
+    expect(drawn(tokens)).toEqual(['alice', 'orc']); // the selected one on top
 
     tokens.sync(renderState({ tokens: [alice] }), null, null);
     expect([...tokens.views.keys()]).toEqual(['alice']);
-    expect(tokens.layer.children).toHaveLength(1);
+    expect(drawn(tokens)).toEqual(['alice']);
+    expect(tokens.front.children).toHaveLength(0);
     expect(callbacks.selectToken).toHaveBeenCalledWith(null); // the selected one went
   });
 
@@ -85,7 +93,12 @@ describe('TokenLayer', () => {
     tokens.sync(renderState({ tokens: [acted], turnsEnabled: true }), null, null);
     const view = tokens.views.get('orc')!;
     expect(view.actedBadge.visible).toBe(true);
-    expect(view.face.alpha).toBeLessThan(1);
+    // Darkened, but not see-through: the tokens under it do not show.
+    expect(view.face.tint).toBe(0x737373);
+    expect(view.face.alpha).toBe(1);
+
+    tokens.sync(renderState({ tokens: [orc], turnsEnabled: true }), null, null);
+    expect(view.face.tint).toBe(0xffffff);
   });
 
   it('lets the GM move any token, and a player their own PCs, or every PC when the GM allows it', () => {
@@ -221,7 +234,8 @@ describe('TokenLayer', () => {
 
     const redrawn = tokens.views.get('orc')!.container;
     expect(redrawn.position).toMatchObject({ x: 300, y: 300 });
-    expect(tokens.layer.children.at(-1)).toBe(redrawn);
+    expect(drawn(tokens).at(-1)).toBe('orc');
+    expect(tokens.front.children).toContain(redrawn);
   });
 
   it('rings the tokens whose turn it is in a fight, and those next fainter', () => {
@@ -373,6 +387,63 @@ describe('TokenLayer', () => {
 
     expect(tokens.views.get('alice')!.selection.visible).toBe(true);
     expect(tokens.views.get('orc')!.selection.visible).toBe(false);
+  });
+
+  it('draws the selected token over the others, also once others are added or drawn anew', () => {
+    const { tokens, board } = layer();
+    const { viewer } = board;
+    const goblin = token({ id: 'goblin', x: 150, y: 210 });
+    tokens.sync(renderState({ tokens: [orc, alice] }), null, null);
+    expect(drawn(tokens)).toEqual(['orc', 'alice']);
+
+    viewer.selectedId = 'orc';
+    tokens.setSelected('orc');
+    expect(drawn(tokens)).toEqual(['alice', 'orc']);
+
+    // A new token, and the other one drawn anew (renamed), stay under it.
+    tokens.sync(renderState({ tokens: [orc, { ...alice, label: 'Alicia' }, goblin] }), null, null);
+    expect(drawn(tokens).at(-1)).toBe('orc');
+
+    // Drawn anew itself, it is still on top.
+    tokens.sync(renderState({ tokens: [{ ...orc, color: '#00ff00' }, alice, goblin] }), null, null);
+    expect(drawn(tokens).at(-1)).toBe('orc');
+
+    // Nothing selected: it goes back to the top of the others, its name among theirs.
+    viewer.selectedId = null;
+    tokens.setSelected(null);
+    expect(drawn(tokens).at(-1)).toBe('orc');
+    expect(tokens.front.children).toHaveLength(0);
+    expect(tokens.names.children).toContain(tokens.views.get('orc')!.name);
+  });
+
+  it("draws the selected token's name, not its neighbours', over it", () => {
+    const { tokens, board } = layer();
+    tokens.sync(renderState({ tokens: [orc, alice] }), null, null);
+    board.viewer.selectedId = 'alice';
+    tokens.setSelected('alice');
+
+    const { container, name } = tokens.views.get('alice')!;
+    expect(tokens.front.children).toEqual([container, name]);
+    // The orc's name stays in the names layer, which is drawn under the front one.
+    expect(tokens.names.children).toContain(tokens.views.get('orc')!.name);
+    expect(tokens.names.children).not.toContain(name);
+  });
+
+  it('draws a token being dragged over the selected one', () => {
+    const { tokens, board } = layer();
+    const { viewer } = board;
+    tokens.sync(renderState({ tokens: [orc, alice] }), null, null);
+    viewer.selectedId = 'orc';
+    tokens.setSelected('orc');
+    tokens.startDrag('alice', tokens.views.get('alice')!.container, press(70, 70));
+
+    tokens.sync(renderState({ tokens: [orc, alice] }), null, null);
+    expect(drawn(tokens)).toEqual(['orc', 'alice']);
+
+    // Let go of without being selected (the board selects it at once): it goes back among the others.
+    tokens.endDrag();
+    expect(drawn(tokens)).toEqual(['alice', 'orc']);
+    expect(tokens.front.children).toHaveLength(2);
   });
 
   describe('names', () => {

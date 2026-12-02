@@ -113,8 +113,8 @@ The right-hand **PC/NPC** panel lists every token on the shown map that you can 
 sorted by name. Resting the pointer on a row (or tabbing to it) shows a card beside the list with the token's name, who
 controls it ("Controlled by" the player, or the GM for NPCs and PCs given to nobody), its description, formatted, and
 its weapons, states and wounds, and the GM sees a slashed eye on PCs
-whose vision is inactive (only with fog of war on). Click a row to select the token (the view stays where it is) and
-see its formatted description below the list; double-click it to also center the map on the token. From the keyboard,
+whose vision is inactive (only with fog of war on). Click a row to select the token (the view stays where it is; on the map, the selected token is
+drawn over the others and their names) and see its formatted description below the list; double-click it to also center the map on the token. From the keyboard,
 **C** (shortcut, changeable on the **Keyboard shortcuts** tab of the settings page) centres the map on the selected
 PC/NPC or object, also one selected on the map; the row's tooltip says so. With more than 10
 tokens a search field appears. Selecting a PC/NPC, on the map or elsewhere, scrolls the list to show its row, unless
