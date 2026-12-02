@@ -6,8 +6,9 @@ WORKDIR /build/frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
 COPY frontend/ ./
-# The help page builds in the user guide from the root of the source.
+# The help page and the terms of use build in the user guide and the terms from the root of the source.
 COPY USAGE.md /build/USAGE.md
+COPY TERMS.md /build/TERMS.md
 # The sheet designer builds in the game systems' layout templates (systems/<system>/sheet layout.yaml).
 COPY systems /build/systems
 RUN npx ng build --configuration production
