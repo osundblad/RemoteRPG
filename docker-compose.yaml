@@ -21,7 +21,7 @@ services:
   db:
     # Images are pinned to a digest so that a deploy never brings a new version unasked (a new Postgres or Caddy
     # comes when the digest is changed here); the tag says which version it is.
-    image: postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
+    image: postgres:19-alpine@sha256:cac45fb483caee3668946088a1c0532db89d5285c28dbfeac889b4068296e06f
     # Back after a crash or when Docker starts again (after a reboot), unless stopped by hand
     restart: unless-stopped
     logging: *logging
@@ -95,7 +95,7 @@ services:
   # Backs up the database every night, to Google Drive or a local folder as superadmins choose in the app (see README,
   # "Backups"). Set BACKUP_GOOGLE_DRIVE_DIR to a folder that Google Drive syncs, so the backups leave this computer.
   backup:
-    image: postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
+    image: postgres:19-alpine@sha256:cac45fb483caee3668946088a1c0532db89d5285c28dbfeac889b4068296e06f
     restart: unless-stopped
     logging: *logging
     depends_on:
