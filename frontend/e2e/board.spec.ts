@@ -247,9 +247,15 @@ test('GM and player share a board and the player moves their own token', async (
   await drawIcon.click();
   await expect(gm.getByRole('button', { name: 'Draw', exact: true })).toBeVisible();
   await expect(gm.getByRole('button', { name: 'Move', exact: true })).toBeVisible();
+  // Its icon takes up the section's tool used last, the pen when none was.
+  await expect(gm.getByRole('button', { name: 'Draw', exact: true })).toHaveClass(/\bactive\b/);
   await drawIcon.click();
   await expect(gm.getByRole('button', { name: 'Draw', exact: true })).toHaveCount(0);
   await show(gm, 'Play');
+  // Hiding Draw keeps the pen: the GM takes Move again, as the clicks on the board below select tokens.
+  const move = gm.getByRole('button', { name: 'Move', exact: true });
+  await move.click();
+  await expect(move).toHaveClass(/\bactive\b/);
 
   // GM adds Alice's PC token and an NPC (the reload above closed the add form).
   await gm.getByRole('button', { name: 'New PC' }).click();
@@ -1419,13 +1425,12 @@ test('the GM lays floors, by rectangle and corner by corner, and the players get
   const at = (fx: number, fy: number) =>
     [canvas.x + canvas.width * fx, canvas.y + canvas.height * fy] as const;
 
-  // A rectangle of planks, whose texture is made the first time.
+  // A rectangle of planks, whose texture is made the first time: a click on one corner, then one on the opposite.
   await gm.getByRole('button', { name: 'Rectangular floor' }).click();
-  await gm.mouse.move(...at(0.55, 0.3));
-  await gm.mouse.down();
+  await gm.mouse.click(...at(0.55, 0.3), { delay: 60 });
+  await gm.waitForTimeout(450); // not a double click
   await gm.mouse.move(...at(0.6, 0.4));
-  await gm.mouse.move(...at(0.7, 0.5));
-  await gm.mouse.up();
+  await gm.mouse.click(...at(0.7, 0.5), { delay: 60 });
   await expect.poll(async () => (await floors(gm)).length, { timeout: 20_000 }).toBe(1);
   expect((await floors(gm))[0]).toMatchObject({ name: 'Wooden planks', tileSquares: 16 });
 
