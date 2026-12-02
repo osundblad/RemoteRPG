@@ -43,6 +43,12 @@ describe('usageHtml', () => {
     expect(doc.textContent?.trim()).toBe('Maps, site and README.md for setting up.');
   });
 
+  it('keeps email links as they are, in this tab', () => {
+    const link = html('Write to [me](mailto:me@example.com).').querySelector('a')!;
+    expect(link.getAttribute('href')).toBe('mailto:me@example.com');
+    expect(link.hasAttribute('target')).toBe(false);
+  });
+
   it('sanitises as any Markdown is', () => {
     const doc = html('<script>alert(1)</script>\n\n<button>Click</button>\n\n**bold**');
     expect(doc.querySelector('script, button')).toBeNull();
@@ -95,6 +101,13 @@ describe('HelpPage', () => {
     const link = (fixture.nativeElement as HTMLElement).querySelector('.about a');
     expect(link?.getAttribute('href')).toBe('#/about');
     expect(link?.textContent).toBe('About RemoteRPG');
+  });
+
+  it('links to the terms of use', () => {
+    const fixture = TestBed.createComponent(HelpPage);
+    fixture.detectChanges();
+    const link = (fixture.nativeElement as HTMLElement).querySelector('.about a[href="#/terms"]');
+    expect(link?.textContent).toBe('Terms of use');
   });
 
   it('is open to everybody, without a guard', () => {

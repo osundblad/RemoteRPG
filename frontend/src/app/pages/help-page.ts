@@ -3,6 +3,7 @@ import { DomSanitizer } from '@angular/platform-browser';
 import DOMPurify from 'dompurify';
 import { marked } from 'marked';
 import { MARKDOWN_SANITIZE } from '../core/markdown.pipe';
+import { GUIDE_STYLES } from './page-styles';
 // The user guide at the root of the source, built into this page's own chunk, which loads when the page opens.
 import usage from '../../../../USAGE.md' with { loader: 'text' };
 
@@ -19,9 +20,9 @@ export function headingSlug(text: string): string {
 }
 
 /**
- * The guide as HTML: sanitised as any Markdown is, its headings given ids for the links between sections, links to
- * other files of the source (which the app does not serve) left as plain text, and links to other sites opened in a
- * new tab.
+ * The guide (or the terms of use) as HTML: sanitised as any Markdown is, its headings given ids for the links between
+ * sections, links to other files of the source (which the app does not serve) left as plain text, links to other
+ * sites opened in a new tab, and email links kept as they are.
  */
 export function usageHtml(markdown: string): string {
   const html = marked.parse(markdown, { async: false, gfm: true }) as string;
@@ -40,7 +41,7 @@ export function usageHtml(markdown: string): string {
     if (/^https?:\/\//i.test(href)) {
       link.setAttribute('target', '_blank');
       link.setAttribute('rel', 'noopener');
-    } else if (!href.startsWith('#')) {
+    } else if (!href.startsWith('#') && !/^mailto:/i.test(href)) {
       link.replaceWith(...Array.from(link.childNodes));
     }
   });
@@ -57,54 +58,26 @@ export function usageHtml(markdown: string): string {
     <main class="page">
       <p class="about">
         <a href="#/about">About RemoteRPG</a>: who made it, and the open source it is made with.
+        <a href="#/terms">Terms of use</a>.
       </p>
       <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -- it handles clicks on the links in the guide, which are focusable -->
       <article class="guide" [innerHTML]="html" (click)="onClick($event)"></article>
     </main>
   `,
-  styles: `
-    main {
-      --page-width: 56rem;
-      line-height: 1.5;
-    }
-    .about {
-      float: right;
-      margin: 0 0 var(--space-sm) var(--space-md);
-      font-size: var(--text-sm);
-    }
-    .guide ::ng-deep h2 {
-      margin-top: 2.5rem;
-      padding-bottom: var(--space-xs);
-      border-bottom: 1px solid var(--border);
-    }
-    .guide ::ng-deep h3 {
-      margin-top: 1.75rem;
-    }
-    .guide ::ng-deep code {
-      padding: 0 0.25em;
-      border-radius: var(--radius-sm);
-      background: var(--field);
-    }
-    .guide ::ng-deep pre {
-      overflow-x: auto;
-      padding: var(--space-md);
-      border-radius: var(--radius);
-      background: var(--field);
-    }
-    .guide ::ng-deep pre code {
-      padding: 0;
-    }
-    .guide ::ng-deep table {
-      border-collapse: collapse;
-    }
-    .guide ::ng-deep th,
-    .guide ::ng-deep td {
-      padding: var(--space-xs) var(--space-sm);
-      border: 1px solid var(--border);
-      vertical-align: top;
-      text-align: left;
-    }
-  `,
+  styles: [
+    GUIDE_STYLES,
+    `
+      main {
+        --page-width: 56rem;
+        line-height: 1.5;
+      }
+      .about {
+        float: right;
+        margin: 0 0 var(--space-sm) var(--space-md);
+        font-size: var(--text-sm);
+      }
+    `,
+  ],
 })
 export class HelpPage {
   /** Sanitised by {@link usageHtml}, which only adds ids, targets and plain text to what DOMPurify kept. */

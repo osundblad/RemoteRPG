@@ -6,11 +6,18 @@
 }
 
 {$DOMAIN:localhost} {
-	# An access log, in `docker logs remoterpg-caddy-1`. Caddy leaves out cookies and other credentials in headers;
-	# the filter takes out of links what lets someone in (rejoin keys and the sign-in providers' codes), and the
-	# CSRF token.
+	# The access log, one JSON line per request, in the caddy-logs volume (see README): a new file each day, the older
+	# ones compressed and deleted 14 days after they were closed, as the terms of use say (TERMS.md). The number of
+	# files is only a cap on the disk used (100 MiB each), above the days' 15. Caddy leaves out cookies and other
+	# credentials in headers; the filter takes out of links what lets someone in (rejoin keys and the sign-in
+	# providers' codes), and the CSRF token.
 	log {
-		output stdout
+		output file /var/log/caddy/access.log {
+			roll_interval 24h
+			roll_keep_for 14d
+			roll_size 100MiB
+			roll_keep 30
+		}
 		format filter {
 			wrap json
 			request>uri query {

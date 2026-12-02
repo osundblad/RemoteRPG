@@ -18,6 +18,10 @@ import { AboutCredits } from '../ui/about-credits';
         <a routerLink="/objects">object generator</a>'s own <strong>About</strong> credits the
         projects its trees and stones are ported from.
       </app-about-credits>
+      <p class="terms">
+        Using RemoteRPG here is governed by its <a routerLink="/terms">terms of use</a>, which also
+        say what it keeps about you.
+      </p>
     </main>
   `,
   styles: `

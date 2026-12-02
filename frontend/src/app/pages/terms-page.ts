@@ -1,0 +1,32 @@
+import { Component, inject } from '@angular/core';
+import { DomSanitizer } from '@angular/platform-browser';
+// The terms at the root of the source, built into this page's own chunk, which loads when the page opens.
+import terms from '../../../../TERMS.md' with { loader: 'text' };
+import { usageHtml } from './help-page';
+import { GUIDE_STYLES } from './page-styles';
+
+/**
+ * The terms of use of the server at eris.se (TERMS.md), for everybody: linked from the home page (also where it asks
+ * people to sign in), the about page and the help. A server of one's own changes TERMS.md (see README).
+ */
+@Component({
+  selector: 'app-terms-page',
+  template: `
+    <main class="page">
+      <article class="guide" [innerHTML]="html"></article>
+    </main>
+  `,
+  styles: [
+    GUIDE_STYLES,
+    `
+      main {
+        --page-width: 56rem;
+        line-height: 1.5;
+      }
+    `,
+  ],
+})
+export class TermsPage {
+  /** Sanitised by {@link usageHtml}, which only adds ids, targets and plain text to what DOMPurify kept. */
+  protected readonly html = inject(DomSanitizer).bypassSecurityTrustHtml(usageHtml(terms));
+}

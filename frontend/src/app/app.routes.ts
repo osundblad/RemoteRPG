@@ -134,6 +134,8 @@ export const routes: Routes = [
   { path: 'help', loadComponent: () => import('./pages/help-page').then((m) => m.HelpPage) },
   // Open to everybody: who made it, and the open source it is made with.
   { path: 'about', loadComponent: () => import('./pages/about-page').then((m) => m.AboutPage) },
+  // Open to everybody: the terms of use, which people accept by signing in or joining.
+  { path: 'terms', loadComponent: () => import('./pages/terms-page').then((m) => m.TermsPage) },
   {
     path: 'generator/:projectId',
     loadComponent: () =>

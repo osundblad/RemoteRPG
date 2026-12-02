@@ -8,6 +8,15 @@
 # Settings are usually kept in a .env file next to this one (see .env.example). To restrict who can
 # run a game, set SPRING_PROFILES_ACTIVE=prod with GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and
 # RRPG_SUPERADMINS; hosting then requires a Google sign-in from an approved account (see AccessControl.md).
+# Each container's own output (docker compose logs) in at most three files of 10 MB, the oldest dropped first; Docker
+# otherwise keeps all of it, for as long as the container lives. Caddy's access log is a file of its own, kept by days
+# (see the Caddyfile).
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+
 services:
   db:
     # Images are pinned to a digest so that a deploy never brings a new version unasked (a new Postgres or Caddy
@@ -15,6 +24,7 @@ services:
     image: postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
     # Back after a crash or when Docker starts again (after a reboot), unless stopped by hand
     restart: unless-stopped
+    logging: *logging
     ports:
       # Postgres on this computer only (e.g. for a database tool); never on the network. Docker's published ports
       # bypass the host firewall, so "5432:5432" would open the database to the internet on a server.
@@ -38,6 +48,7 @@ services:
         GIT_COMMIT: ${GIT_COMMIT:-unknown}
     # Also after it exits for running out of memory (see Dockerfile)
     restart: unless-stopped
+    logging: *logging
     # Docker kills a container 10 s after asking it to stop; the app's graceful shutdown takes up to 20 s per phase
     # (see application.yaml), and a fog recalculation under way is waited for (see SchedulingConfig).
     stop_grace_period: 30s
@@ -86,6 +97,7 @@ services:
   backup:
     image: postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
     restart: unless-stopped
+    logging: *logging
     depends_on:
       db:
         condition: service_healthy
@@ -109,6 +121,7 @@ services:
   caddy:
     image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
     restart: unless-stopped
+    logging: *logging
     depends_on:
       app:
         condition: service_healthy
@@ -122,7 +135,10 @@ services:
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
+      # The access log (see the Caddyfile)
+      - caddy-logs:/var/log/caddy
 
 volumes:
   db-data:
   caddy-data:
+  caddy-logs:

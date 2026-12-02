@@ -131,8 +131,11 @@ docker compose ps
 docker compose logs -f app caddy
 ```
 
-Caddy's log is also an access log, one JSON line per request, without cookies, rejoin keys or sign-in codes. Caddy
-compresses what it sends and lets browsers keep the app's scripts, whose names change with their content.
+Those are the containers' own output, of which Docker keeps the last 30 MB each. Caddy's access log, one JSON line per
+request without cookies, rejoin keys or sign-in codes, is a file in the `caddy-logs` volume: a new one each day, the
+older ones compressed and deleted after 14 days, as the terms of use (`TERMS.md`) say. Follow it with
+`docker compose exec caddy tail -f /var/log/caddy/access.log`, and list the older ones with
+`docker compose exec caddy ls -l /var/log/caddy`. Caddy compresses what it sends and lets browsers keep the app's scripts, whose names change with their content.
 
 Open `https://myrpg.duckdns.org`. **Open the public address yourself too** (not `localhost`), because the
 "Copy invite link" button builds the link from the address in your browser's address bar.
@@ -254,6 +257,10 @@ Telegram's and Discord's own sign-in pages show the bot's and the application's 
 Discord, upload it as the **App Icon** under **General Information** in the developer portal. Where a larger square
 picture is asked for (1024×1024), use `frontend/public/logo-1024.png`, the same picture; both are drawn from
 `logo-avatar.svg`.
+
+The terms of use (`TERMS.md`, the page `#/terms`, linked from the home page) are those of the server at eris.se: who
+runs it, the contact address, where the data and backups are kept. On a server of your own, rewrite them for it (or
+take them away) before others use it.
 
 ### Trying it locally with Docker first
 

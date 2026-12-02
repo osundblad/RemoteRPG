@@ -67,11 +67,18 @@ async function render(
 }
 
 describe('HomePage links', () => {
-  it('links to the help beside the object and background generators, the image library and the about page', async () => {
+  it('links to the help beside the object and background generators, the image library, the about page and the terms', async () => {
     const el = await render({ loginRequired: false, canHost: true, email: null });
 
     const links = [...el.querySelectorAll('.tools a')].map((a) => a.getAttribute('href'));
-    expect(links).toEqual(['#/help', '#/objects', '#/backgrounds', '#/library', '#/about']);
+    expect(links).toEqual([
+      '#/help',
+      '#/objects',
+      '#/backgrounds',
+      '#/library',
+      '#/about',
+      '#/terms',
+    ]);
   });
 
   it('opens them in the app, without loading the page again', async () => {
@@ -104,6 +111,15 @@ describe('HomePage hosting gate', () => {
     expect(link?.getAttribute('href')).toBe('/oauth2/authorization/google');
     expect(link.textContent).toContain('Sign in with Google');
     expect(el.querySelector('input[name="sessionName"]')).toBeNull();
+  });
+
+  it('says beside the sign-in that signing in accepts the terms of use, linked', async () => {
+    const el = await render({ loginRequired: true, canHost: false, email: null });
+
+    const hint = [...el.querySelectorAll('.card .hint')].find((p) =>
+      p.textContent?.includes('Signing in means you accept'),
+    );
+    expect(hint?.querySelector('a')?.getAttribute('href')).toBe('#/terms');
   });
 
   it('says the account is blocked when the server refused a sign-in (#/?denied), and drops that from the address', async () => {

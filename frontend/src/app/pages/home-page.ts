@@ -113,7 +113,8 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
           <section class="card">
             <h2>Run a game</h2>
             <p class="hint">
-              Running a game is restricted. Sign in; an admin approves new accounts.
+              Running a game is restricted. Sign in; an admin approves new accounts. Signing in
+              means you accept the <a routerLink="/terms">terms of use</a>.
             </p>
             <div class="sign-in">
               @for (option of signInOptions(); track option.provider) {
@@ -264,6 +265,8 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
         stone, water and more. <a routerLink="/library">Image library</a>: ready-made pictures for
         objects, tokens and backgrounds, once you are signed in or in a campaign.
         <a routerLink="/about">About</a>: who made it, and the open source it is made with.
+        <a routerLink="/terms">Terms of use</a>: the rules of this server, and what it keeps about
+        you.
       </p>
     </main>
 

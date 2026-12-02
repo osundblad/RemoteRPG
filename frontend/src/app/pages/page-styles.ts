@@ -36,3 +36,42 @@ export const BOXED_TABLE_STYLES = `
     border-bottom: 0;
   }
 `;
+
+/**
+ * A Markdown document shown as a page ({@code .guide}, the help and the terms of use): its sections ruled off, and
+ * its code and tables boxed.
+ */
+export const GUIDE_STYLES = `
+  .guide ::ng-deep h2 {
+    margin-top: 2.5rem;
+    padding-bottom: var(--space-xs);
+    border-bottom: 1px solid var(--border);
+  }
+  .guide ::ng-deep h3 {
+    margin-top: 1.75rem;
+  }
+  .guide ::ng-deep code {
+    padding: 0 0.25em;
+    border-radius: var(--radius-sm);
+    background: var(--field);
+  }
+  .guide ::ng-deep pre {
+    overflow-x: auto;
+    padding: var(--space-md);
+    border-radius: var(--radius);
+    background: var(--field);
+  }
+  .guide ::ng-deep pre code {
+    padding: 0;
+  }
+  .guide ::ng-deep table {
+    border-collapse: collapse;
+  }
+  .guide ::ng-deep th,
+  .guide ::ng-deep td {
+    padding: var(--space-xs) var(--space-sm);
+    border: 1px solid var(--border);
+    vertical-align: top;
+    text-align: left;
+  }
+`;

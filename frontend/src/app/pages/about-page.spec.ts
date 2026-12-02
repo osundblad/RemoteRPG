@@ -65,4 +65,8 @@ describe('AboutPage', () => {
     expect(route?.canActivate).toBeUndefined();
     expect(render().querySelector('a[href="#/help"]')).not.toBeNull();
   });
+
+  it('links to the terms of use', () => {
+    expect(render().querySelector('.terms a')?.getAttribute('href')).toBe('#/terms');
+  });
 });
