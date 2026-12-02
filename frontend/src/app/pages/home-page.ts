@@ -254,6 +254,9 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
           >
             {{ returning()?.role === 'GM' ? 'Rejoin as Game Master' : 'Join as player' }}
           </button>
+          <p class="hint terms">
+            Joining means you accept the <a routerLink="/terms">terms of use</a>.
+          </p>
         </form>
       </div>
       <!-- Someone invited came to join; running a game of their own is just a line under it. -->

@@ -113,6 +113,26 @@ describe('HomePage hosting gate', () => {
     expect(el.querySelector('input[name="sessionName"]')).toBeNull();
   });
 
+  it('says under Join that joining accepts the terms of use, linked, to guests and the invited too', async () => {
+    const el = await render({ loginRequired: true, canHost: false, email: null });
+
+    const hint = el.querySelector('form.join .terms');
+    expect(hint?.textContent).toContain('Joining means you accept');
+    expect(hint?.querySelector('a')?.getAttribute('href')).toBe('#/terms');
+    TestBed.resetTestingModule();
+
+    const invited = await render(
+      { loginRequired: true, canHost: false, email: null },
+      [],
+      undefined,
+      undefined,
+      { invite: () => of({ sessionName: 'Tomb' }) },
+      false,
+      'ABCD2345',
+    );
+    expect(invited.querySelector('form.join .terms a')?.getAttribute('href')).toBe('#/terms');
+  });
+
   it('says beside the sign-in that signing in accepts the terms of use, linked', async () => {
     const el = await render({ loginRequired: true, canHost: false, email: null });
 
