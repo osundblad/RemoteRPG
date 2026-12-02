@@ -78,6 +78,13 @@ describe('telegram-login.js', () => {
     expect(page.replacedWith).toEqual([]);
   });
 
+  it('says the account is blocked when the server refuses a blocked user (403)', async () => {
+    const page = await run(`#tgAuthResult=${telegramResult(fields)}`, 'tab-nonce', 403);
+
+    expect(page.message).toContain('This account is blocked.');
+    expect(page.replacedWith).toEqual([]);
+  });
+
   it("goes home and forgets the nonce when the sign-in was cancelled on Telegram's page", async () => {
     const page = await run('', 'tab-nonce');
 

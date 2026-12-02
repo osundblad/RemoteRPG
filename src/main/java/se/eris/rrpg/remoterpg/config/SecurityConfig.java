@@ -41,6 +41,12 @@ import java.nio.charset.StandardCharsets;
 class SecurityConfig {
 
     /**
+     * Where a refused Google or Discord sign-in sends the browser: the home page, which then says the account is blocked
+     * (its {@code denied} query parameter).
+     */
+    static final String SIGN_IN_REFUSED_URL = "/#/?denied";
+
+    /**
      * Where the app may load things from: only from itself, so that even text that got past the markdown sanitiser
      * could not run a script, load a remote image or post a form elsewhere. Styles may be inline (Angular adds
      * component styles that way); images may also be data: and blob: URLs (icons, uploaded previews, Pixi textures).
@@ -121,7 +127,9 @@ class SecurityConfig {
                             .oidcUserService(signIns.google(new OidcUserService()))
                             .userService(signIns.plainOAuth2(new DefaultOAuth2UserService())))
                     .defaultSuccessUrl("/", true)
-                    .failureUrl("/?denied"));
+                    // A refused sign-in (a blocked user's) goes to the home page, which says so. In the hash route,
+                    // as a query of the app's own: before the hash, the app's first navigation would drop it.
+                    .failureUrl(SIGN_IN_REFUSED_URL));
         } else if (gateHosting) {
             // Fail-safe: hosting is gated but neither Google nor Discord is set up, so only Telegram can sign in.
             log.warn("rrpg.auth.require-sign-in is true but no OAuth2 client is configured; "

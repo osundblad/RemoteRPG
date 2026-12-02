@@ -441,6 +441,11 @@ export class HomePage implements OnInit {
   /** From a rejoin link (`?key=...&name=...`) the GM sent: brings the player back as themselves. */
   readonly key = input<string>();
   readonly name = input<string>();
+  /**
+   * Present (empty) when the server sent the browser here because it refused a Google or Discord sign-in: the account
+   * is blocked. A refused Telegram sign-in says so on its own return page.
+   */
+  readonly denied = input<string>();
 
   protected readonly sessionName = signal('');
   protected readonly gmName = signal('');
@@ -540,9 +545,14 @@ export class HomePage implements OnInit {
   }
 
   async ngOnInit(): Promise<void> {
-    // A sign-in refused (Google, Discord or Telegram) bounces back here with ?denied.
-    if (typeof window !== 'undefined' && window.location.search.includes('denied')) {
+    if (this.denied() !== undefined) {
       this.error.set('That account is blocked.');
+      // Said once: not again on a reload, nor from the browser's history.
+      void this.router.navigate([], {
+        queryParams: { denied: null },
+        queryParamsHandling: 'merge',
+        replaceUrl: true,
+      });
     }
     // Asked afresh, not from the cache: an account an admin approved meanwhile can host without a reload. If the
     // server cannot be asked, hosting is assumed open; the server still enforces the real rule.

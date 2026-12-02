@@ -27,6 +27,7 @@ async function render(
   code?: string,
   leaveFor: (url: string) => void = vi.fn(),
   key?: string,
+  denied?: string,
 ) {
   TestBed.configureTestingModule({
     providers: [
@@ -53,6 +54,9 @@ async function render(
   }
   if (key) {
     fixture.componentRef.setInput('key', key);
+  }
+  if (denied !== undefined) {
+    fixture.componentRef.setInput('denied', denied);
   }
   fixture.detectChanges();
   await fixture.whenStable();
@@ -102,17 +106,34 @@ describe('HomePage hosting gate', () => {
     expect(el.querySelector('input[name="sessionName"]')).toBeNull();
   });
 
-  it('says the account is blocked when a sign-in was refused, whichever way it signed in', async () => {
-    const before = window.location.href;
-    history.replaceState(null, '', '?denied');
-    try {
-      const el = await render({ loginRequired: true, canHost: false, email: null });
+  it('says the account is blocked when the server refused a sign-in (#/?denied), and drops that from the address', async () => {
+    const navigate = vi.fn(async (_: unknown) => true);
+    const el = await render(
+      { loginRequired: true, canHost: false, email: null },
+      [],
+      undefined,
+      navigate,
+      {},
+      false,
+      undefined,
+      vi.fn(),
+      undefined,
+      '',
+    );
 
-      expect(el.textContent).toContain('That account is blocked.');
-      expect(el.textContent).not.toContain('Google account');
-    } finally {
-      history.replaceState(null, '', before);
-    }
+    expect(el.textContent).toContain('That account is blocked.');
+    expect(el.textContent).not.toContain('Google account');
+    expect(navigate).toHaveBeenCalledWith([], {
+      queryParams: { denied: null },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
+  });
+
+  it('says nothing of a blocked account without denied in the address', async () => {
+    const el = await render({ loginRequired: true, canHost: false, email: null });
+
+    expect(el.textContent).not.toContain('blocked');
   });
 
   it('offers each way to sign in the server has, Telegram through its login page', async () => {

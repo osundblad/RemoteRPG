@@ -6,6 +6,12 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.session.Session;
 import org.springframework.session.jdbc.JdbcIndexedSessionRepository;
+import se.eris.rrpg.remoterpg.domain.AppUser;
+import se.eris.rrpg.remoterpg.domain.SignInProvider;
+import se.eris.rrpg.remoterpg.domain.UserStatus;
+import se.eris.rrpg.remoterpg.repository.AppUserRepository;
+import se.eris.rrpg.remoterpg.repository.UserIdentityRepository;
+import se.eris.rrpg.remoterpg.service.Users;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -30,6 +36,12 @@ class TelegramSignInHttpTests {
     int port;
     @Autowired
     JdbcIndexedSessionRepository httpSessions;
+    @Autowired
+    Users users;
+    @Autowired
+    AppUserRepository repository;
+    @Autowired
+    UserIdentityRepository identities;
 
     private final ObjectMapper json = new ObjectMapper();
     private HttpTestClient browser;
@@ -119,6 +131,21 @@ class TelegramSignInHttpTests {
         assertThat(post(nonce, fields)).isEqualTo(200);
 
         assertThat(post(nonce, fields)).isEqualTo(401);
+    }
+
+    /** A blocked user's sign-in is refused with 403, which telegram-login.js turns into "This account is blocked". */
+    @Test
+    void refusesABlockedUser() throws Exception {
+        long id = uniqueId();
+        users.signedIn(new Users.Account(SignInProvider.TELEGRAM, String.valueOf(id), null, false, "Blocked"), null);
+        AppUser user = identities.findByProviderAndSubject(SignInProvider.TELEGRAM, String.valueOf(id))
+                .flatMap(identity -> repository.findById(identity.getUserId())).orElseThrow();
+        user.setStatus(UserStatus.BLOCKED);
+        repository.save(user);
+
+        assertThat(post(start(), signedByTelegram("123456:test-secret", Instant.now(), id, "Blocked")))
+                .isEqualTo(403);
+        assertThat(status().get("role").isNull()).isTrue();
     }
 
     /** Signs this browser in with a Telegram account of its own id and name. */

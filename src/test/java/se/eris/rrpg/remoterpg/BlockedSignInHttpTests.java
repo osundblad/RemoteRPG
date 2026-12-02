@@ -1,0 +1,137 @@
+package se.eris.rrpg.remoterpg;
+
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import se.eris.rrpg.remoterpg.domain.AppUser;
+import se.eris.rrpg.remoterpg.domain.SignInProvider;
+import se.eris.rrpg.remoterpg.domain.UserStatus;
+import se.eris.rrpg.remoterpg.repository.AppUserRepository;
+import se.eris.rrpg.remoterpg.repository.UserIdentityRepository;
+import se.eris.rrpg.remoterpg.service.Users;
+
+import java.io.IOException;
+import java.io.OutputStream;
+import java.io.UncheckedIOException;
+import java.net.CookieManager;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.URI;
+import java.net.URLDecoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * A whole sign-in with Discord, as a browser makes it, against a stand-in for Discord's token and user endpoints: a
+ * blocked user's ends on the home page with {@code denied} in its hash route, which the home page turns into "That
+ * account is blocked" (before the hash, the app's first navigation dropped it, and blocked users were told nothing).
+ */
+@Import(TestcontainersConfiguration.class)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
+        "GOOGLE_CLIENT_ID=google-test", "GOOGLE_CLIENT_SECRET=google-secret",
+        "DISCORD_CLIENT_ID=discord-test", "DISCORD_CLIENT_SECRET=discord-secret"})
+@ActiveProfiles("prod")
+class BlockedSignInHttpTests {
+
+    /** The Discord account the stand-in says signed in: its id. */
+    private static final AtomicReference<String> SIGNED_IN = new AtomicReference<>();
+    private static final HttpServer DISCORD = discord();
+
+    private static HttpServer discord() {
+        try {
+            HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+            server.createContext("/token", exchange -> answer(exchange,
+                    "{\"access_token\":\"t\",\"token_type\":\"Bearer\",\"expires_in\":3600}"));
+            server.createContext("/me", exchange -> answer(exchange, "{\"id\":\"" + SIGNED_IN.get()
+                    + "\",\"email\":\"" + SIGNED_IN.get() + "@example.com\",\"verified\":true,\"username\":\"someone\"}"));
+            server.start();
+            return server;
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private static void answer(HttpExchange exchange, String json) throws IOException {
+        exchange.getRequestBody().readAllBytes();
+        byte[] body = json.getBytes(StandardCharsets.UTF_8);
+        exchange.getResponseHeaders().add("Content-Type", "application/json");
+        exchange.sendResponseHeaders(200, body.length);
+        try (OutputStream out = exchange.getResponseBody()) {
+            out.write(body);
+        }
+    }
+
+    @DynamicPropertySource
+    static void discordAddresses(DynamicPropertyRegistry registry) {
+        String base = "http://localhost:" + DISCORD.getAddress().getPort();
+        registry.add("spring.security.oauth2.client.provider.discord.token-uri", () -> base + "/token");
+        registry.add("spring.security.oauth2.client.provider.discord.user-info-uri", () -> base + "/me");
+    }
+
+    @AfterAll
+    static void stopDiscord() {
+        DISCORD.stop(0);
+    }
+
+    @LocalServerPort
+    int port;
+    @Autowired
+    Users users;
+    @Autowired
+    AppUserRepository repository;
+    @Autowired
+    UserIdentityRepository identities;
+
+    /**
+     * Signs in with Discord as the account with the id, the way a browser does: starts the sign-in here, and comes
+     * back from Discord with a code and the sign-in's state. Where the server sends the browser then.
+     */
+    private String signInWithDiscord(String id) throws IOException, InterruptedException {
+        SIGNED_IN.set(id);
+        HttpClient browser = HttpClient.newBuilder().cookieHandler(new CookieManager()).build();
+        String toDiscord = browser.send(HttpRequest.newBuilder(uri("/oauth2/authorization/discord")).build(),
+                HttpResponse.BodyHandlers.discarding()).headers().firstValue("Location").orElseThrow();
+        Matcher state = Pattern.compile("[?&]state=([^&]+)").matcher(toDiscord);
+        assertThat(state.find()).as("the sign-in's state in " + toDiscord).isTrue();
+        return browser.send(HttpRequest.newBuilder(uri("/login/oauth2/code/discord?code=abc&state="
+                                + URLDecoder.decode(state.group(1), StandardCharsets.UTF_8))).build(),
+                        HttpResponse.BodyHandlers.discarding())
+                .headers().firstValue("Location").orElseThrow();
+    }
+
+    private URI uri(String path) {
+        return URI.create("http://localhost:" + port + path);
+    }
+
+    @Test
+    void aBlockedUsersSignInEndsOnTheHomePageSayingSo() throws Exception {
+        users.signedIn(new Users.Account(SignInProvider.DISCORD, "d-blocked", "d-blocked@example.com", true, "Blocked"),
+                null);
+        AppUser user = identities.findByProviderAndSubject(SignInProvider.DISCORD, "d-blocked")
+                .flatMap(identity -> repository.findById(identity.getUserId())).orElseThrow();
+        user.setStatus(UserStatus.BLOCKED);
+        repository.save(user);
+
+        assertThat(signInWithDiscord("d-blocked")).isEqualTo(uri("/#/?denied").toString());
+    }
+
+    @Test
+    void anyoneElsesSignInEndsOnTheHomePage() throws Exception {
+        assertThat(signInWithDiscord("d-new")).isEqualTo(uri("/").toString());
+    }
+}
