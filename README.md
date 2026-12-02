@@ -251,7 +251,9 @@ Restart with `docker compose --env-file .env.prod up -d` after changing `.env.pr
 
 Telegram's and Discord's own sign-in pages show the bot's and the application's picture: give both the logo,
 `frontend/public/logo-512.png`. For Telegram, send `/setuserpic` to @BotFather, pick the bot and send the picture; for
-Discord, upload it as the **App Icon** under **General Information** in the developer portal.
+Discord, upload it as the **App Icon** under **General Information** in the developer portal. Where a larger square
+picture is asked for (1024×1024), use `frontend/public/logo-1024.png`, the same picture; both are drawn from
+`logo-avatar.svg`.
 
 ### Trying it locally with Docker first
 
