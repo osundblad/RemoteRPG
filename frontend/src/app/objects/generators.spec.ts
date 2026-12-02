@@ -169,8 +169,9 @@ describe.each([...GENERATORS, TABLES].map((g) => [g.label, g] as const))(
           expect(off).toEqual([]);
         }
       }
-      // Every combination of a generator's options is drawn twice: some seconds on CI, slower still with coverage.
-    }, 60_000);
+      // Every combination of a generator's options is drawn twice: some seconds on CI, slower still with coverage (the
+      // furniture's over a minute there on 2026-12-02).
+    }, 180_000);
 
     it('draws another design for another seed', () => {
       const settings = { ...generator.defaults, effect: 'fog' };

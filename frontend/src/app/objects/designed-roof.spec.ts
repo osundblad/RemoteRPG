@@ -395,5 +395,6 @@ describe("the bushes on a designed building's sod roof", () => {
     expect(calls('sod', 'weathered')).toBeGreaterThan(calls('sod', 'kept'));
     expect(calls('sod', 'ruined')).toBeGreaterThan(calls('sod', 'kept'));
     expect(calls('logs', 'weathered')).toBe(calls('logs', 'kept'));
-  });
+    // Five whole roofs drawn: over the default 5 s on CI with coverage.
+  }, 30_000);
 });
