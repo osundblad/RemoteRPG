@@ -271,6 +271,8 @@ export class BoardCanvas implements OnDestroy {
   readonly hitPointsRequested = output<{ tokenId: string; clientX: number; clientY: number }>();
   /** The GM right-clicked an object; where, in viewport pixels. */
   readonly objectMenuRequested = output<{ objectId: string; clientX: number; clientY: number }>();
+  /** The GM right-clicked a PC or NPC; where, in viewport pixels. */
+  readonly tokenMenuRequested = output<{ tokenId: string; clientX: number; clientY: number }>();
   /** The pointer is on a PC or NPC (null when it left), with the token's place on the screen (viewport pixels). */
   readonly tokenHovered = output<TokenHover | null>();
 
@@ -667,6 +669,10 @@ export class BoardCanvas implements OnDestroy {
             clientX: rect.left + x,
             clientY: rect.top + y,
           });
+        },
+        openTokenMenu: (tokenId, x, y) => {
+          const rect = this.host().nativeElement.getBoundingClientRect();
+          this.tokenMenuRequested.emit({ tokenId, clientX: rect.left + x, clientY: rect.top + y });
         },
       });
     } catch (error) {

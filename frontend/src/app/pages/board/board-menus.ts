@@ -2,9 +2,11 @@ import { computed, inject, signal } from '@angular/core';
 import { TokenHover } from '../../board/board-canvas';
 import { ObjectMenuChoice, stackEnds } from '../../board/object-menu';
 import { StateChange, TurnOf } from '../../board/state-menu';
+import { TokenMenuChoice } from '../../board/token-menu';
 import { controllerName, fightEntryNames, shownStates } from '../../board/token-states';
 import { BoardStore } from '../../core/board.store';
 import { currentEntry, entryName } from '../../core/combat';
+import { TokenCommands } from '../../core/commands/token-commands';
 import { TurnCommands } from '../../core/commands/turn-commands';
 import { TokenState } from '../../core/models';
 import { BoardObjects } from './board-objects';
@@ -17,13 +19,14 @@ export function withoutTurns(states: readonly TokenState[]): TokenState[] {
 }
 
 /**
- * What opens over the board at a PC/NPC or an object: the states menu, the hit point figure, the object menu (right
- * click), and the tip beside the PC/NPC under the pointer. Each closes by itself when what it is for goes away or its
+ * What opens over the board at a PC/NPC or an object: the states menu, the hit point figure, the object and NPC menus
+ * (right click), and the tip beside the PC/NPC under the pointer. Each closes by itself when what it is for goes away or its
  * map is left. Made by the board page, in its injection context.
  */
 export class BoardMenus {
   private readonly store = inject(BoardStore);
   private readonly turnCommands = inject(TurnCommands);
+  private readonly tokenCommands = inject(TokenCommands);
   private readonly selection = inject(BoardSelection);
   private readonly objects = inject(BoardObjects);
   private readonly tokens = inject(BoardTokens);
@@ -37,12 +40,12 @@ export class BoardMenus {
   readonly tokenHover = signal<TokenHover | null>(null);
   /**
    * Its name and who controls it, then the weapons it has on, its states on a map that tracks them and its wounds
-   * while the campaign tracks hit points, beside it; not while its states menu is open.
+   * while the campaign tracks hit points, beside it; not while its states menu or the NPC menu is open.
    */
   readonly hoverTip = computed(() => {
     const hover = this.tokenHover();
     const map = this.store.activeMap();
-    if (!hover || !map || this.statesMenu()) {
+    if (!hover || !map || this.statesMenu() || this.tokenMenu()) {
       return null;
     }
     const token = map.tokens.find((t) => t.id === hover.tokenId);
@@ -94,6 +97,13 @@ export class BoardMenus {
       label: group.length > 1 ? `${group.length} objects` : (object.name ?? ''),
       ...ends,
     };
+  });
+  /** The NPC whose menu the GM opened with a right click, and where. */
+  readonly tokenMenu = signal<{ tokenId: string; x: number; y: number } | null>(null);
+  /** The NPC of the open menu; it closes by itself when the NPC goes away or its map is left. */
+  readonly tokenMenuToken = computed(() => {
+    const menu = this.tokenMenu();
+    return (menu && this.store.activeMap()?.tokens.find((t) => t.id === menu.tokenId)) || null;
   });
   /** The PC or NPC whose states menu is open, and where. */
   readonly statesMenu = signal<{ tokenId: string; x: number; y: number } | null>(null);
@@ -173,6 +183,27 @@ export class BoardMenus {
       this.objects.lockObjects(target.group, !target.object.locked);
     } else {
       this.objects.restackObjects(target.group, choice);
+    }
+  }
+
+  /**
+   * The GM right-clicked a PC or NPC: an NPC is selected and gets its menu. PCs get none, as the players always see
+   * them.
+   */
+  openTokenMenu(tokenId: string, x: number, y: number): void {
+    const token = this.store.activeMap()?.tokens.find((t) => t.id === tokenId);
+    if (this.store.seesAsGm() && token?.type === 'NPC') {
+      this.selection.selectToken(tokenId);
+      this.statesMenu.set(null);
+      this.tokenMenu.set({ tokenId, x, y });
+    }
+  }
+
+  /** Shows the NPC of the menu to the players, or hides it from them, as it is not. */
+  tokenMenuChosen(choice: TokenMenuChoice): void {
+    const token = this.tokenMenuToken();
+    if (token && choice === 'reveal') {
+      this.tokenCommands.setTokenRevealed(token.id, !token.revealed);
     }
   }
 

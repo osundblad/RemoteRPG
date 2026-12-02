@@ -6,6 +6,7 @@ import { MapState, Token, TokenState } from '../../core/models';
 import { BoardObjects } from './board-objects';
 import { BoardTokens } from './board-tokens';
 import { BoardMenus, withoutTurns } from './board-menus';
+import { TokenCommands } from '../../core/commands/token-commands';
 import { TurnCommands } from '../../core/commands/turn-commands';
 import { BoardSelection } from './board-selection';
 
@@ -19,7 +20,13 @@ describe('withoutTurns', () => {
 
 describe('BoardMenus', () => {
   function setup(seesAsGm: boolean) {
-    const orc = { id: 'orc', label: 'Orc', states: [poisoned] } as unknown as Token;
+    const orc = {
+      id: 'orc',
+      type: 'NPC',
+      label: 'Orc',
+      revealed: false,
+      states: [poisoned],
+    } as unknown as Token;
     const map = signal({
       id: 'm1',
       statesEnabled: true,
@@ -41,7 +48,9 @@ describe('BoardMenus', () => {
       selectedObjectIds,
       selectedObjects: computed(() => map().objects.filter((o) => selectedObjectIds().has(o.id))),
       selectObject: vi.fn((id: string) => selectedObjectIds.set(new Set([id]))),
+      selectToken: vi.fn(),
     };
+    const tokenCommands = { setTokenRevealed: vi.fn() };
     const commands = {
       mayMark: vi.fn(() => true),
       restackObjects: vi.fn(),
@@ -55,10 +64,11 @@ describe('BoardMenus', () => {
         { provide: BoardSelection, useValue: selection },
         { provide: BoardObjects, useValue: commands },
         { provide: BoardTokens, useValue: commands },
+        { provide: TokenCommands, useValue: tokenCommands },
       ],
     });
     const menus = TestBed.runInInjectionContext(() => new BoardMenus());
-    return { menus, map, store, selection, commands };
+    return { menus, map, store, selection, commands, tokenCommands };
   }
 
   it('shows the turns left on states only to those told them, keeping the same list while nothing changes', () => {
@@ -209,5 +219,60 @@ describe('BoardMenus', () => {
     menus.openObjectMenu('chest', 1, 2);
     expect(selection.selectObject).toHaveBeenCalledWith('chest');
     expect(menus.objectMenuTarget()!.group.map((o) => o.id)).toEqual(['chest']);
+  });
+
+  describe('the NPC menu', () => {
+    const hero = { id: 'hero', type: 'PC', label: 'Hero', revealed: true, states: [] };
+
+    it('opens for the GM on an NPC only, selecting it and closing its states menu', () => {
+      const player = setup(false);
+      player.menus.openTokenMenu('orc', 1, 2);
+      expect(player.menus.tokenMenuToken()).toBeNull();
+
+      TestBed.resetTestingModule();
+      const { menus, map, selection } = setup(true);
+      map.update((m) => ({ ...m, tokens: [...m.tokens, hero as unknown as Token] }));
+      menus.openTokenMenu('hero', 1, 2);
+      menus.openTokenMenu('gone', 1, 2);
+      expect(menus.tokenMenuToken()).toBeNull();
+      expect(selection.selectToken).not.toHaveBeenCalled();
+
+      menus.openStates('orc', 1, 2);
+      menus.openTokenMenu('orc', 3, 4);
+      expect(selection.selectToken).toHaveBeenCalledWith('orc');
+      expect(menus.tokenMenu()).toEqual({ tokenId: 'orc', x: 3, y: 4 });
+      expect(menus.tokenMenuToken()?.label).toBe('Orc');
+      expect(menus.statesMenu()).toBeNull();
+    });
+
+    it('shows a hidden NPC to the players and hides one they see', () => {
+      const { menus, map, tokenCommands } = setup(true);
+      menus.openTokenMenu('orc', 1, 2);
+      menus.tokenMenuChosen('reveal');
+      expect(tokenCommands.setTokenRevealed).toHaveBeenLastCalledWith('orc', true);
+
+      map.update((m) => ({ ...m, tokens: [{ ...m.tokens[0], revealed: true }] }));
+      menus.tokenMenuChosen('reveal');
+      expect(tokenCommands.setTokenRevealed).toHaveBeenLastCalledWith('orc', false);
+    });
+
+    it('closes when the NPC goes, choosing then doing nothing', () => {
+      const { menus, map, tokenCommands } = setup(true);
+      menus.openTokenMenu('orc', 1, 2);
+      map.update((m) => ({ ...m, tokens: [] }));
+      expect(menus.tokenMenuToken()).toBeNull();
+      menus.tokenMenuChosen('reveal');
+      expect(tokenCommands.setTokenRevealed).not.toHaveBeenCalled();
+    });
+
+    it('hides the tip of the PC/NPC under the pointer while it is open', () => {
+      const { menus } = setup(true);
+      menus.tokenHover.set({ tokenId: 'orc', left: 0, top: 0, right: 10, bottom: 10 });
+      expect(menus.hoverTip()?.label).toBe('Orc');
+      menus.openTokenMenu('orc', 1, 2);
+      expect(menus.hoverTip()).toBeNull();
+      menus.tokenMenu.set(null);
+      expect(menus.hoverTip()?.label).toBe('Orc');
+    });
   });
 });

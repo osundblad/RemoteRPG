@@ -131,7 +131,8 @@ touch screen, while it is selected):
 
 - **Eye (GM, NPCs only):** reveal the NPC to the players, or hide it again. New NPCs start hidden: players see
   neither the token on the board nor its row in their list, and the GM sees it dimmed. With fog of war on, a revealed
-  NPC still only shows for the players while it is in their PCs' field of vision.
+  NPC still only shows for the players while it is in their PCs' field of vision. The GM can also right-click the NPC
+  on the map (without dragging, which pans), which selects it, for **Show to players** or **Hide from players**.
 - **Pencil:** open the token's editor below the list (and select the token). The GM gets it on every token, a player
   on the PCs they control. The pencil on the top right of the selected token's card, or a double-click on its name
   there, opens it too. Every change is saved as you make it; press **Done** (where the card's pencil was), press

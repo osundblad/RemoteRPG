@@ -578,6 +578,61 @@ describe('PixiBoard', () => {
     });
   });
 
+  describe('a right click on a PC/NPC', () => {
+    /** A right press on the orc, which Pixi then hands on to the board, as the token leaves it to the board. */
+    function rightPressOrc(board: PixiBoard, app: { stage: Container }) {
+      tokensOf(board)
+        .views.get('orc')!
+        .container.emit('pointerdown', pointer(140, 210, { button: 2 }));
+      app.stage.emit('pointerdown', pointer(140, 210, { button: 2 }));
+    }
+
+    it("opens the GM's menu for it where it was pressed, selecting nothing and moving nothing", async () => {
+      const { board, app, callbacks, naturalSize } = await makeBoard();
+      board.render(renderState({ tokens: [orc] }));
+      naturalSize();
+
+      rightPressOrc(board, app);
+      app.stage.emit('pointerup', pointer(140, 210, { button: 2 }));
+
+      expect(callbacks.openTokenMenu).toHaveBeenCalledWith('orc', 140, 210);
+      expect(callbacks.openObjectMenu).not.toHaveBeenCalled();
+      expect(callbacks.selectToken).not.toHaveBeenCalled();
+      expect(callbacks.moveToken).not.toHaveBeenCalled();
+    });
+
+    it('pans the board instead when dragged', async () => {
+      const { board, app, callbacks, naturalSize } = await makeBoard();
+      board.render(renderState({ tokens: [orc] }));
+      naturalSize();
+      const before = board.getView();
+
+      rightPressOrc(board, app);
+      app.stage.emit('globalpointermove', pointer(200, 250, { button: 2 }));
+      app.stage.emit('pointerup', pointer(200, 250, { button: 2 }));
+
+      expect(callbacks.openTokenMenu).not.toHaveBeenCalled();
+      expect(board.getView().centerX).toBeCloseTo(before.centerX - 60);
+    });
+
+    it('opens nothing for a player, nor once the PC/NPC is gone', async () => {
+      const player = await makeBoard();
+      player.board.render(renderState({ tokens: [orc], isGm: false }));
+      player.naturalSize();
+      rightPressOrc(player.board, player.app);
+      player.app.stage.emit('pointerup', pointer(140, 210, { button: 2 }));
+      expect(player.callbacks.openTokenMenu).not.toHaveBeenCalled();
+
+      const gm = await makeBoard();
+      gm.board.render(renderState({ tokens: [orc] }));
+      gm.naturalSize();
+      rightPressOrc(gm.board, gm.app);
+      gm.board.render(renderState({ tokens: [] }));
+      gm.app.stage.emit('pointerup', pointer(140, 210, { button: 2 }));
+      expect(gm.callbacks.openTokenMenu).not.toHaveBeenCalled();
+    });
+  });
+
   describe('doors the GM clicks with Move', () => {
     const door = wall({ id: 'door', kind: 'DOOR', x1: 100, y1: 100, x2: 170, y2: 100 });
     const hidden = wall({ id: 'hidden', kind: 'SECRET_DOOR', x1: 100, y1: 300, x2: 170, y2: 300 });

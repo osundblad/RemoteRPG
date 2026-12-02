@@ -160,6 +160,9 @@ export interface BoardCallbacks {
   /** The GM right-clicked an object without dragging: open its menu at {@code x}, {@code y} (canvas pixels). */
   openObjectMenu(objectId: string, x: number, y: number): void;
 
+  /** The GM right-clicked a PC or NPC without dragging: open its menu at {@code x}, {@code y} (canvas pixels). */
+  openTokenMenu(tokenId: string, x: number, y: number): void;
+
   /**
    * The pointer entered a PC or NPC (its id, centre and on-screen radius, canvas pixels) or left it (null), to list
    * its states.

@@ -79,8 +79,8 @@ export interface PointerParts {
  * the tool or the map changes.
  */
 export class BoardPointer {
-  /** The GM's right press on an object: a menu for it if released before it moves, else just a pan. */
-  private objectMenuPress: { id: string; start: Point } | null = null;
+  /** The GM's right press on an object or a PC/NPC: a menu for it if released before it moves, else just a pan. */
+  private menuPress: { kind: 'object' | 'token'; id: string; start: Point } | null = null;
   /** The GM's left press on a locked object: selects it if released before it moves, else just a pan. */
   private lockedPress: { id: string; start: Point } | null = null;
   /** A press on an object that is one of several selected: a drag moves them all, a click selects just it. */
@@ -189,14 +189,14 @@ export class BoardPointer {
     }
   }
 
-  /** No map is shown: a right press on an object no longer opens its menu. */
+  /** No map is shown: a right press on an object or a PC/NPC no longer opens its menu. */
   dropMenuPress(): void {
-    this.objectMenuPress = null;
+    this.menuPress = null;
   }
 
   /** Another map is shown: whatever a press was doing is forgotten (the layers drop their own part). */
   reset(): void {
-    this.objectMenuPress = null;
+    this.menuPress = null;
     this.mode = 'none';
     this.lockedPress = null;
     this.groupPressId = null;
@@ -449,8 +449,8 @@ export class BoardPointer {
     if (this.eraser.active() && this.mode !== 'erase') {
       this.eraser.draw();
     }
-    if (this.objectMenuPress && movedFrom(this.objectMenuPress.start, e.global)) {
-      this.objectMenuPress = null;
+    if (this.menuPress && movedFrom(this.menuPress.start, e.global)) {
+      this.menuPress = null;
     }
     if (this.lockedPress && movedFrom(this.lockedPress.start, e.global)) {
       this.lockedPress = null;
@@ -524,11 +524,13 @@ export class BoardPointer {
     if (this.pingHold.released()) {
       this.lockedPress = null; // an Alt press on a locked object may ping, but does not select it
     }
-    if (this.objectMenuPress) {
-      const { id, start } = this.objectMenuPress;
-      this.objectMenuPress = null;
-      if (this.objects.has(id)) {
+    if (this.menuPress) {
+      const { kind, id, start } = this.menuPress;
+      this.menuPress = null;
+      if (kind === 'object' && this.objects.has(id)) {
         this.callbacks.openObjectMenu(id, start.x, start.y);
+      } else if (kind === 'token' && this.tokens.views.has(id)) {
+        this.callbacks.openTokenMenu(id, start.x, start.y);
       }
     }
     const lockedClick = this.lockedPress;
@@ -696,6 +698,9 @@ export class BoardPointer {
   }
 
   onTokenPointerDown(id: string, container: Container, e: FederatedPointerEvent): void {
+    if (e.button === 2 && this.viewer.isGm) {
+      this.menuPress = { kind: 'token', id, start: e.global.clone() };
+    }
     if (e.button !== 0) {
       return; // let right/middle button bubble up to the stage so the board can still be panned
     }
@@ -737,7 +742,7 @@ export class BoardPointer {
 
   onObjectPointerDown(id: string, container: Container, e: FederatedPointerEvent): void {
     if (e.button === 2 && this.viewer.isGm) {
-      this.objectMenuPress = { id, start: e.global.clone() };
+      this.menuPress = { kind: 'object', id, start: e.global.clone() };
     }
     if (e.button !== 0) {
       return; // let right/middle button bubble up to the stage so the board can still be panned

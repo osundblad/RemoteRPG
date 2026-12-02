@@ -37,6 +37,7 @@ import {
 import { SidePanel } from '../board/panels/side-panel';
 import { StateMenu } from '../board/state-menu';
 import { ObjectMenu } from '../board/object-menu';
+import { TokenMenu } from '../board/token-menu';
 import { StatesTip } from '../board/states-tip';
 import { HitPointFigure } from '../board/hit-point-figure';
 import { errorText } from '../core/api-error';
@@ -118,6 +119,7 @@ interface SheetSource {
     BoardSheetWindows,
     StateMenu,
     ObjectMenu,
+    TokenMenu,
     StatesTip,
     HitPointFigure,
     PanelResizer,
@@ -318,6 +320,7 @@ interface SheetSource {
         (objectMenuRequested)="
           menus.openObjectMenu($event.objectId, $event.clientX, $event.clientY)
         "
+        (tokenMenuRequested)="menus.openTokenMenu($event.tokenId, $event.clientX, $event.clientY)"
       >
         @if (store.lastError() || (store.isGm() && store.newPlayers().length) || turnNotice()) {
           <!-- At the top of the part of the board in sight: what went wrong, then who joined, then a player's turn. -->
@@ -434,6 +437,17 @@ interface SheetSource {
         [y]="menus.objectMenu()!.y"
         (chosen)="menus.objectMenuChosen($event)"
         (closed)="menus.objectMenu.set(null)"
+      />
+    }
+
+    @if (menus.tokenMenuToken(); as token) {
+      <app-token-menu
+        [tokenLabel]="token.label"
+        [revealed]="token.revealed"
+        [x]="menus.tokenMenu()!.x"
+        [y]="menus.tokenMenu()!.y"
+        (chosen)="menus.tokenMenuChosen($event)"
+        (closed)="menus.tokenMenu.set(null)"
       />
     }
 
