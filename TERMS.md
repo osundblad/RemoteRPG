@@ -85,8 +85,8 @@ RemoteRPG is open source. Anyone may run a server of their own; these terms are 
 - **The admins** may remove content, or block or delete an account, that breaks these terms or puts the service or
   its users at risk. They may also delete accounts and campaigns that have not been used for a long time; before
   deleting an account with content in it for that reason, they will try to tell its owner first.
-- **If the service closes for good,** it will be announced on the home page at least 30 days beforehand, when
-  possible, so that you can download your campaigns.
+- **If the service closes for good,** we will try to tell its users well beforehand, so that they can download their
+  campaigns.
 
 ## 7. Your personal data
 
@@ -120,9 +120,9 @@ be agreed away, for example as a consumer in the EU, or liability for intent or 
 
 ## 9. Changes to these terms
 
-These terms may change as the service changes. The date at the top says when they last did. Important changes will
-also be shown on the home page for a while. If you keep using the service after a change, you accept the new terms; if
-you do not accept them, stop using it and ask for your account to be deleted.
+These terms may change as the service changes. The date at the top says when they last did, and we will try to tell
+users of important changes. If you keep using the service after a change, you accept the new terms; if you do not
+accept them, stop using it and delete your account (**Delete account...** on the home page).
 
 ## 10. Law
 
