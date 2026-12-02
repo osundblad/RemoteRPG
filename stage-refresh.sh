@@ -1,0 +1,51 @@
+#!/bin/sh
+# Gives stage a copy of production's data: fetches production's newest backup over SSH (STAGE_PROD_SSH and
+# STAGE_PROD_BACKUP_DIR in the env file) and restores it with ./restore.sh, which shows both databases and asks before
+# it replaces stage's. Of the databases the restores keep (remoterpg_before_...), only the newest stays on stage.
+# Usage: ./stage-refresh.sh [backup file instead of production's newest] [env file, default .env.stage]
+set -eu
+cd "$(dirname "$0")"
+BACKUP="${1:-}"
+ENV_FILE="${2:-.env.stage}"
+if [ ! -f "$ENV_FILE" ]; then
+  echo "No env file $ENV_FILE (see README, \"Stage\")" >&2; exit 1
+fi
+setting() {
+  sed -n "s/^$1=//p" "$ENV_FILE" | tr -d "\"'"
+}
+# Never production: without a project name of its own this would restore into the project "remoterpg".
+PROJECT="$(setting COMPOSE_PROJECT_NAME)"
+if [ -z "$PROJECT" ] || [ "$PROJECT" = remoterpg ]; then
+  echo "$ENV_FILE must set COMPOSE_PROJECT_NAME to a name of its own (e.g. remoterpg-stage), not remoterpg" >&2; exit 1
+fi
+
+TMP=""
+trap 'if [ -n "$TMP" ]; then rm -rf "$TMP"; fi' EXIT
+if [ -z "$BACKUP" ]; then
+  SSH_HOST="$(setting STAGE_PROD_SSH)"
+  DIR="$(setting STAGE_PROD_BACKUP_DIR)"
+  if [ -z "$SSH_HOST" ] || [ -z "$DIR" ]; then
+    echo "Set STAGE_PROD_SSH and STAGE_PROD_BACKUP_DIR in $ENV_FILE, or give a backup file" >&2; exit 1
+  fi
+  NEWEST="$(ssh "$SSH_HOST" "ls -1t '$DIR'/remoterpg-*.dump | head -n 1")"
+  if [ -z "$NEWEST" ]; then
+    echo "No backups in $SSH_HOST:$DIR" >&2; exit 1
+  fi
+  # A folder Docker Desktop shares with its containers (restore.sh mounts the file into one)
+  TMP="$(mktemp -d)"
+  echo "Fetching $SSH_HOST:$NEWEST"
+  scp -q "$SSH_HOST:$NEWEST" "$TMP/"
+  BACKUP="$TMP/$(basename "$NEWEST")"
+fi
+
+./restore.sh "$BACKUP" "$ENV_FILE"
+
+compose() {
+  docker compose --env-file "$ENV_FILE" "$@"
+}
+OLDER="$(compose exec -T db psql -U remoterpg -Atc \
+  "select datname from pg_database where datname like 'remoterpg\_before\_%' order by datname" | sed '$d')"
+for DB in $OLDER; do
+  compose exec -T db dropdb -U remoterpg "$DB"
+  echo "Dropped $DB"
+done

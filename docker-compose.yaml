@@ -115,6 +115,8 @@ services:
       - "443:443"
     environment:
       DOMAIN: ${DOMAIN:-localhost}
+      # "local_certs" on stage only (see the Caddyfile)
+      CADDY_LOCAL_CERTS: ${CADDY_LOCAL_CERTS:-}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data

@@ -1,3 +1,10 @@
+{
+	# Stage (see README, "Stage") sets CADDY_LOCAL_CERTS=local_certs: its name exists only in one computer's hosts file,
+	# so Let's Encrypt cannot reach it, and Caddy issues the certificate from its own local CA instead. Empty elsewhere,
+	# so a public domain gets its certificate from Let's Encrypt.
+	{$CADDY_LOCAL_CERTS}
+}
+
 {$DOMAIN:localhost} {
 	# An access log, in `docker logs remoterpg-caddy-1`. Caddy leaves out cookies and other credentials in headers;
 	# the filter takes out of links what lets someone in (rejoin keys and the sign-in providers' codes), and the

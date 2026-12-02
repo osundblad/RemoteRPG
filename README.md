@@ -23,6 +23,7 @@ notices are kept in `frontend/src/app/objects/ez-tree/` and `frontend/src/app/ob
 - [Development setup](#run-it-for-development)
 - [Internet hosting](#host-a-game-for-friends-over-the-internet)
 - [Backups](#backups)
+- [Stage](#stage)
 - [Router configuration](#router-port-forwarding)
 - [Running without Docker](#running-without-docker)
 - [Configuration](#configuration)
@@ -309,6 +310,74 @@ restored database never ran it, so the fixed one is what runs.
 
 On a new computer: start the stack once (`docker compose --env-file .env.prod up -d`), then
 `./restore.sh <path of the backup>`.
+
+## Stage
+
+Stage is production's setup on a development computer: the same Compose stack, sign-in and data, at a name only that
+computer reaches, so a change can be tried there before it reaches the real site. It runs beside the development
+server, under a Compose project of its own (its own containers and volumes), and is set in `.env.stage`, which is
+gitignored as it holds the sign-in clients' secrets:
+
+```
+# A project of its own: never "remoterpg", which is production's where production runs from this checkout.
+COMPOSE_PROJECT_NAME=remoterpg-stage
+# A subdomain of the real one, reached through this computer's hosts file only; Caddy's local CA certifies it.
+DOMAIN=stage.example.com
+CADDY_LOCAL_CERTS=local_certs
+SPRING_PROFILES_ACTIVE=prod
+POSTGRES_PASSWORD=...
+# Production's sign-in clients, each with https://<DOMAIN>/login/oauth2/code/<google|discord> added as a redirect.
+GOOGLE_CLIENT_ID=...
+GOOGLE_CLIENT_SECRET=...
+DISCORD_CLIENT_ID=...
+DISCORD_CLIENT_SECRET=...
+RRPG_SUPERADMINS=...
+# Stage's own nightly backups stay on this computer.
+BACKUP_LOCAL_DIR=./backups/stage
+# Where ./stage-refresh.sh fetches production's newest backup (an ssh host and its backup folder).
+STAGE_PROD_SSH=myserver
+STAGE_PROD_BACKUP_DIR=/srv/backups/google-drive
+```
+
+A subdomain of the real domain, rather than a made-up name, is what Google accepts as a sign-in redirect (only names
+under a public top-level domain, and localhost). Telegram's sign-in works on its bot's domain only, so not on stage.
+
+Once, on the development computer:
+
+1. Point the name at this computer: `echo '127.0.0.1 stage.example.com' | sudo tee -a /etc/hosts`.
+2. Add the redirects `https://<DOMAIN>/login/oauth2/code/google` (Google Cloud console, the sign-in client) and
+   `https://<DOMAIN>/login/oauth2/code/discord` (Discord developer portal, OAuth2).
+3. Deploy (below), then trust Caddy's local CA, so browsers accept stage's certificate. They must: the app sends
+   `Strict-Transport-Security` with `includeSubDomains`, so a browser that has visited the real site refuses a
+   subdomain's certificate it does not trust, with no way past the warning.
+
+   ```bash
+   docker compose --env-file .env.stage exec -T caddy cat /data/caddy/pki/authorities/local/root.crt > /tmp/stage-root.crt
+   security add-trusted-cert -r trustRoot -p ssl -k ~/Library/Keychains/login.keychain-db /tmp/stage-root.crt   # macOS
+   security dump-trust-settings | grep -A3 'Caddy Local Authority'   # trusted for SSL, not merely in the keychain
+   ```
+
+   Then quit and restart the browser: Chrome remembers a certificate it has refused. Firefox keeps certificates of its
+   own: set `security.enterprise_roots.enabled` to true in `about:config`. A browser using secure DNS (DNS over HTTPS)
+   may skip `/etc/hosts`; if the domain has a wildcard DNS record, it then reaches the real server instead, which has no
+   certificate for stage.
+
+Then:
+
+```bash
+./deploy-stage.sh       # builds and starts the checkout as it is, uncommitted changes included
+./stage-refresh.sh      # replaces stage's data with production's newest backup (asks first, as restore.sh)
+```
+
+`deploy-stage.sh` takes any branch and tags nothing; the image's `revision` label is the commit, with `-dirty` when
+there were uncommitted changes. `stage-refresh.sh` fetches the backup with `scp` and restores it with
+`./restore.sh <file> .env.stage` (`./stage-refresh.sh <file>` restores a backup file you have instead); of the
+databases restores keep, it leaves only the newest. Other commands take the env file as production's do, e.g.
+`docker compose --env-file .env.stage logs app`.
+
+Stage uses ports 80 and 443 and Postgres's 5432 on this computer, so it cannot run beside production or the
+`.env.dev` trial on the same computer. With production's data, its Users page says backups go to Google Drive, which
+stage has not set: its backups to Google Drive fail, and the local ones work.
 
 ## Router port forwarding
 
