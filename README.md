@@ -243,7 +243,9 @@ stays one user (see [AccessControl.md](AccessControl.md)).
   bot with your domain (Telegram only lets people sign in there, so not on localhost). Put the token in `.env.prod` as
   `TELEGRAM_BOT_TOKEN`. Telegram gives no email: admins recognize Telegram users by their name on the Users page.
   The bot also messages every admin and superadmin who has Telegram as a way to sign in (signed in with it once, or
-  added it while signed in) when someone new signs up and waits for approval, with a link to the Users page.
+  added it while signed in) when someone new signs up and waits for approval, with a link to the Users page. At most
+  one such message comes per `RRPG_SIGNUP_INTERVAL` (10 minutes): those who sign up meanwhile are listed together
+  once it has passed.
 
 Restart with `docker compose --env-file .env.prod up -d` after changing `.env.prod`.
 
@@ -457,6 +459,7 @@ Environment variables used by the app:
 | `BACKUP_TIME_ZONE`, `BACKUP_HOUR`          | `UTC`, `4`                                   | When the nightly backup is made                        |
 | `DISCORD_CLIENT_SECRET`                    | `unset`                                      | Discord's client secret                                |
 | `TELEGRAM_BOT_TOKEN`                       | (empty)                                      | Telegram sign-in: the bot's token; empty leaves it out |
+| `RRPG_SIGNUP_INTERVAL`                     | `10m`                                        | At most one Telegram message about sign-ups per this long; the others are told together |
 | `RRPG_PUBLIC_URL`                          | (empty; Compose: `https://<DOMAIN>`)         | The server's address, for links in its Telegram messages to the admins |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | (empty)                                      | Google OAuth client, used by the `prod` profile        |
 | `RRPG_IMAGES_PLAYERCAMPAIGNLIMIT`          | `1GB`                                        | Players may upload while a campaign's images are below |

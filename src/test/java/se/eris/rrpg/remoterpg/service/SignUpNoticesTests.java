@@ -15,6 +15,11 @@ import se.eris.rrpg.remoterpg.repository.AppUserRepository;
 import se.eris.rrpg.remoterpg.repository.UserIdentityRepository;
 import se.eris.rrpg.remoterpg.service.Users.Account;
 
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 
@@ -35,11 +40,13 @@ import static org.mockito.Mockito.when;
  * <p>
  * A context and database of its own, not the shared one: every admin in the database with Telegram is told, so the
  * other test classes' users would be too; and a superadmin's first sign-in is given every campaign without an owner.
+ * No interval between messages, so each sign-up is told at once; {@link Throttled} has one.
  */
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest(properties = {
         "rrpg.auth.superadmins=boss@example.com, other.boss@example.com",
-        "rrpg.public-url=https://rpg.example.com/"})
+        "rrpg.public-url=https://rpg.example.com/",
+        "rrpg.auth.telegram.sign-up-interval=0s"})
 class SignUpNoticesTests {
 
     /** The superadmin's Telegram chat: their Telegram account's id. */
@@ -186,16 +193,120 @@ class SignUpNoticesTests {
         verify(telegram, never()).send(any(), any());
     }
 
+    private static Users.SignedUp signUp(String name) {
+        return new Users.SignedUp(UUID.randomUUID(), name, null, SignInProvider.GOOGLE);
+    }
+
     /** The message, when the server does not know its public address. */
     @Nested
     class WithoutAPublicAddress {
 
         @Test
         void hasNoLink() {
-            SignUpNotices notices = new SignUpNotices(identities, repository, users, telegram, " ");
+            SignUpNotices notices = new SignUpNotices(identities, repository, users, telegram, " ", Duration.ZERO,
+                    Clock.systemUTC());
 
-            assertThat(notices.text(new Users.SignedUp(UUID.randomUUID(), "Newbie", null, SignInProvider.GOOGLE)))
+            assertThat(notices.text(List.of(signUp("Newbie"))))
                     .isEqualTo("New user waiting for approval: Newbie (signed in with Google)");
+        }
+    }
+
+    /**
+     * Ten minutes between messages, on a clock of the test's: the sign-ups after the first are told together once the
+     * ten minutes have passed. The notices are called directly, as the sign-in's commit and the scheduler would.
+     */
+    @Nested
+    class Throttled {
+
+        private Instant now = Instant.parse("2026-12-02T12:00:00Z");
+        private final Clock clock = new Clock() {
+            @Override
+            public ZoneId getZone() {
+                return ZoneOffset.UTC;
+            }
+
+            @Override
+            public Clock withZone(ZoneId zone) {
+                return this;
+            }
+
+            @Override
+            public Instant instant() {
+                return now;
+            }
+        };
+        private SignUpNotices notices;
+
+        @BeforeEach
+        void tenMinutes() {
+            notices = new SignUpNotices(identities, repository, users, telegram, "https://rpg.example.com",
+                    Duration.ofMinutes(10), clock);
+        }
+
+        @Test
+        void theFirstIsToldAtOnce_theOthersTogetherOnceTheIntervalHasPassed() {
+            notices.signedUp(signUp("First"));
+            verify(telegram).send(BOSS_CHAT, "New user waiting for approval: First (signed in with Google)" + LINK);
+
+            notices.signedUp(signUp("Second"));
+            now = now.plusSeconds(60);
+            notices.signedUp(new Users.SignedUp(UUID.randomUUID(), "Third", "third@example.com",
+                    SignInProvider.DISCORD));
+            notices.tellWaiting();
+            verify(telegram, times(1)).send(eq(BOSS_CHAT), anyString());
+
+            now = now.plus(Duration.ofMinutes(9));
+            notices.tellWaiting();
+            verify(telegram).send(BOSS_CHAT, "2 new users waiting for approval:"
+                    + "\n- Second (signed in with Google)"
+                    + "\n- Third (signed in with Discord, third@example.com)" + LINK);
+
+            // Told just now: nothing more for ten minutes, however many sign up.
+            notices.tellWaiting();
+            now = now.plus(Duration.ofMinutes(5));
+            notices.signedUp(signUp("Fourth"));
+            verify(telegram, times(2)).send(eq(BOSS_CHAT), anyString());
+            now = now.plus(Duration.ofMinutes(5));
+            notices.tellWaiting();
+            verify(telegram).send(BOSS_CHAT, "New user waiting for approval: Fourth (signed in with Google)" + LINK);
+        }
+
+        @Test
+        void aQuietSpellAfterwardsMeansTheNextIsToldAtOnceAgain() {
+            notices.signedUp(signUp("Early"));
+            now = now.plus(Duration.ofHours(1));
+
+            notices.signedUp(signUp("Late"));
+
+            verify(telegram).send(BOSS_CHAT, "New user waiting for approval: Late (signed in with Google)" + LINK);
+        }
+
+        @Test
+        void manyAtOnceAreCountedPastTheFirstTen() {
+            notices.signedUp(signUp("First"));
+            for (int i = 1; i <= SignUpNotices.NAMED + 3; i++) {
+                notices.signedUp(signUp("Player " + i));
+            }
+            now = now.plus(Duration.ofMinutes(10));
+
+            notices.tellWaiting();
+
+            verify(telegram).send(eq(BOSS_CHAT), argThat(text -> text.startsWith("13 new users waiting for approval:")
+                    && text.contains("\n- Player 10 (") && !text.contains("Player 11")
+                    && text.endsWith("\n- and 3 more" + LINK)));
+        }
+
+        @Test
+        void withoutABotNothingWaits() {
+            when(telegram.enabled()).thenReturn(false);
+            notices.signedUp(signUp("First"));
+            notices.signedUp(signUp("Second"));
+            when(telegram.enabled()).thenReturn(true);
+            now = now.plus(Duration.ofMinutes(10));
+
+            notices.tellWaiting();
+
+            verify(telegram, never()).send(any(), any());
         }
     }
 }

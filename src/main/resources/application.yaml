@@ -91,3 +91,5 @@ rrpg:
       bot-token: ${TELEGRAM_BOT_TOKEN:}
       # Telegram's Bot API, which the bot's messages are sent through (the tests point it elsewhere).
       api-url: https://api.telegram.org
+      # At most one message about sign-ups per this long: those after the first wait and are told together.
+      sign-up-interval: ${RRPG_SIGNUP_INTERVAL:10m}
