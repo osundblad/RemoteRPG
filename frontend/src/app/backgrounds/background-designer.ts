@@ -182,6 +182,7 @@ export function ovalPoints(from: Point2, to: Point2, seed: number): CurvePoint[]
           type="button"
           class="tool"
           [attr.aria-label]="t.label"
+          [class.active]="tool() === t.id"
           [attr.aria-pressed]="tool() === t.id"
           [title]="t.label + ': ' + t.hint"
           (click)="choose(t.id)"
@@ -280,10 +281,6 @@ export function ovalPoints(from: Point2, to: Point2, seed: number): CurvePoint[]
       min-width: 2.25rem;
       height: 2.25rem;
       padding: 0 var(--space-xs);
-    }
-    .tool[aria-pressed='true'] {
-      background: var(--panel-strong);
-      border-color: var(--border-strong);
     }
     .stage {
       position: relative;

@@ -286,6 +286,7 @@ function draft(): BackgroundDesign {
                 class="icon"
                 aria-label="Smooth through its points"
                 title="Smooth through its points"
+                [class.active]="f.curve.mode === 'smooth'"
                 [attr.aria-pressed]="f.curve.mode === 'smooth'"
                 (click)="setCurveMode(f, 'smooth')"
               >
@@ -296,6 +297,7 @@ function draft(): BackgroundDesign {
                 class="icon"
                 aria-label="Bézier handles"
                 title="Bézier handles: drag them to bend the curve; Alt for a corner"
+                [class.active]="f.curve.mode === 'bezier'"
                 [attr.aria-pressed]="f.curve.mode === 'bezier'"
                 (click)="setCurveMode(f, 'bezier')"
               >
@@ -656,10 +658,6 @@ function draft(): BackgroundDesign {
       display: flex;
       align-items: center;
       gap: var(--space-xs);
-    }
-    .modes .icon[aria-pressed='true'] {
-      background: var(--panel-strong);
-      border-color: var(--border-strong);
     }
     .modes .check {
       margin-left: var(--space-sm);

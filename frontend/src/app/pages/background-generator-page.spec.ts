@@ -493,7 +493,11 @@ describe('BackgroundGeneratorPage', () => {
       fixture.detectChanges();
       expect(design().features[0].curve.closed).toBe(true);
 
+      const marked = () =>
+        [...el.querySelectorAll('.modes button.active')].map((b) => b.getAttribute('aria-label'));
+      expect(marked()).toEqual(['Smooth through its points']);
       pick('Bézier handles');
+      expect(marked()).toEqual(['Bézier handles']);
       expect(design().features[0].curve.mode).toBe('bezier');
       expect(design().features[0].curve.points[0].out).toBeDefined();
       pick('Smooth through its points');

@@ -113,6 +113,25 @@ describe('BackgroundDesigner', () => {
     vi.restoreAllMocks();
   });
 
+  it('marks the tool in hand as the board does (active, pressed), and only that one', () => {
+    const { el, tool } = render();
+    const marked = () =>
+      [...el.querySelectorAll<HTMLButtonElement>('.toolbar button.active')].map((b) =>
+        b.getAttribute('aria-label'),
+      );
+    expect(marked()).toEqual(['Select']);
+
+    tool('Road');
+
+    expect(marked()).toEqual(['Road']);
+    expect(el.querySelector('button[aria-label="Road"]')!.getAttribute('aria-pressed')).toBe(
+      'true',
+    );
+    expect(el.querySelector('button[aria-label="Select"]')!.getAttribute('aria-pressed')).toBe(
+      'false',
+    );
+  });
+
   describe('drawing', () => {
     it('draws a lake by clicking round it, closed by clicking its first point, and chooses it', () => {
       const { tool, click, features, selected, hint } = render();
