@@ -90,13 +90,36 @@ describe('HomePage links', () => {
     );
   });
 
-  it('has Help in the menu in the upper right corner, for a guest', async () => {
+  it('has Help in the upper right corner, and no account menu where nobody signs in', async () => {
     const el = await render({ loginRequired: false, canHost: true, email: null });
 
-    const trigger = el.querySelector<HTMLButtonElement>('app-account-menu button.trigger')!;
-    expect(trigger.textContent?.trim()).toBe('Help');
-    expect(el.querySelector('app-account-menu a[href="#/help"]')).not.toBeNull();
-    expect(el.querySelector('app-account-menu .sign-out')).toBeNull();
+    const help = el.querySelector<HTMLAnchorElement>('nav.corner a.help-link')!;
+    expect(help.textContent?.trim()).toBe('Help');
+    expect(help.getAttribute('href')).toBe('#/help');
+    expect(el.querySelector('app-account-menu')).toBeNull();
+  });
+
+  it('has Sign in beside Help for a guest, with each way to sign in and the terms', async () => {
+    const el = await render({
+      loginRequired: true,
+      canHost: false,
+      email: null,
+      providers: ['GOOGLE', 'DISCORD', 'TELEGRAM'],
+      telegramBotId: '123456',
+    });
+
+    const corner = el.querySelector('nav.corner')!;
+    expect(corner.querySelector('a.help-link')?.getAttribute('href')).toBe('#/help');
+    const menu = corner.querySelector('app-account-menu')!;
+    expect(menu.querySelector('button.trigger')?.textContent?.trim()).toBe('Sign in');
+    expect([...menu.querySelectorAll('a.button')].map((a) => a.textContent?.trim())).toEqual([
+      'Sign in with Google',
+      'Sign in with Discord',
+      'Sign in with Telegram',
+    ]);
+    expect(menu.querySelector('.hint')?.textContent).toContain('see your games on every device');
+    expect(menu.querySelector('a[href="#/terms"]')).not.toBeNull();
+    expect(menu.querySelector('.sign-out')).toBeNull();
   });
 
   it("has the signed-in user's name on the menu, which holds their account", async () => {
@@ -164,7 +187,7 @@ describe('HomePage hosting gate', () => {
   it('shows the Google sign-in and hides the create form when hosting needs sign-in', async () => {
     const el = await render({ loginRequired: true, canHost: false, email: null });
 
-    const link = el.querySelector('a.button') as HTMLAnchorElement;
+    const link = el.querySelector('.gm-tools a.button') as HTMLAnchorElement;
     expect(link?.getAttribute('href')).toBe('/oauth2/authorization/google');
     expect(link.textContent).toContain('Sign in with Google');
     expect(el.querySelector('input[name="sessionName"]')).toBeNull();
@@ -238,7 +261,7 @@ describe('HomePage hosting gate', () => {
       telegramBotId: '123456',
     });
 
-    const links = [...el.querySelectorAll('a.button')] as HTMLAnchorElement[];
+    const links = [...el.querySelectorAll('.gm-tools a.button')] as HTMLAnchorElement[];
     expect(links.map((a) => a.textContent?.trim())).toEqual([
       'Sign in with Google',
       'Sign in with Discord',

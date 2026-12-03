@@ -2,10 +2,10 @@ import { Component, ElementRef, inject, input, signal, viewChild } from '@angula
 import { Icon } from '../../ui/icon';
 
 /**
- * The home page's menu in the upper right corner: "Help" for a guest, the user's name once signed in. It opens a panel
- * with what the page puts in it (the help, and the account: the name, signing out, deleting it, other ways to sign
- * in). A disclosure rather than a menu of commands, as its panel holds a form; Escape, a press outside it or opening
- * it again closes it.
+ * The home page's menu in the upper right corner, beside Help: "Sign in" for a guest, the user's name once signed
+ * in. It opens a panel with what the page puts in it (the ways to sign in, or the account: the name, signing out,
+ * deleting it, other ways to sign in). A disclosure rather than a menu of commands, as its panel holds a form;
+ * Escape, a press outside it or opening it again closes it.
  */
 @Component({
   selector: 'app-account-menu',
@@ -23,7 +23,7 @@ import { Icon } from '../../ui/icon';
       [attr.aria-expanded]="open()"
       (click)="open.set(!open())"
     >
-      <app-icon [name]="signedIn() ? 'player' : 'help'" [size]="20" />
+      <app-icon name="player" [size]="20" />
       <span class="label">{{ label() }}</span>
       <app-icon [name]="open() ? 'chevron-up' : 'chevron-down'" [size]="16" />
     </button>
@@ -79,10 +79,8 @@ import { Icon } from '../../ui/icon';
   `,
 })
 export class AccountMenu {
-  /** What the button says: "Help", or the signed-in user's name. */
+  /** What the button says: "Sign in", or the signed-in user's name. */
   readonly label = input.required<string>();
-  /** Whether someone is signed in, which the button's icon shows. */
-  readonly signedIn = input(false);
   /** Whether the panel is open. */
   readonly open = signal(false);
 

@@ -73,13 +73,31 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
           <h1><img class="logo" src="logo.svg" alt="" width="72" height="72" />RemoteRPG</h1>
           <p class="tagline">Your shared tabletop for paper RPGs, over the internet.</p>
         </div>
-        <app-account-menu [label]="signedInName() ?? 'Help'" [signedIn]="!!signedInName()">
-          <a routerLink="/help">Help: how everything works</a>
-          @if (signedInName()) {
-            <ng-container *ngTemplateOutlet="signedIn" />
-            <ng-container *ngTemplateOutlet="addSignIn" />
+        <nav class="corner" aria-label="Help and account">
+          <a class="help-link" routerLink="/help"><app-icon name="help" [size]="20" />Help</a>
+          @if (signedInName(); as name) {
+            <app-account-menu [label]="name">
+              <ng-container *ngTemplateOutlet="signedIn" />
+              <ng-container *ngTemplateOutlet="addSignIn" />
+            </app-account-menu>
+          } @else if (auth.status()?.loginRequired) {
+            <app-account-menu label="Sign in">
+              <p class="hint">
+                Sign in to see your games on every device. Running games of your own needs an
+                admin's approval. Signing in means you accept the
+                <a routerLink="/terms">terms of use</a>.
+              </p>
+              <div class="sign-in">
+                @for (option of signInOptions(); track option.provider) {
+                  <a class="button" [href]="option.href" (click)="signIn($event, option)"
+                    >Sign in with {{ option.label }}</a
+                  >
+                }
+              </div>
+              <ng-container *ngTemplateOutlet="devSignIn" />
+            </app-account-menu>
           }
-        </app-account-menu>
+        </nav>
       </header>
 
       @if (auth.status()?.notice; as notice) {
@@ -366,6 +384,21 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
       color: var(--muted);
       margin: var(--space-xs) 0 0;
       font-size: var(--text-lg);
+    }
+    .corner {
+      display: flex;
+      gap: var(--space-sm);
+    }
+    /* Looks like the menu's button beside it. */
+    .help-link {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-sm);
+      padding: var(--space-sm) var(--space-md);
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--border-strong);
+      color: inherit;
+      text-decoration: none;
     }
     .banner {
       margin: 0;

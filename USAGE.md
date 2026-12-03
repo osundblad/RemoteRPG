@@ -923,6 +923,10 @@ A changed role takes effect at once: the person's board reconnects in the new ro
 **as a player** from the home page (**Enter as a player** under **Your games**): then the server gives them only a
 player's rights, and **Back to GM** in the top bar returns.
 
+To sign in, press **Sign in** beside **Help** at the top right of the home page and pick Google, Discord or Telegram
+(whichever the server offers). Players sign in too, to find their games under **Your games** on every device;
+running games of your own waits for an admin's approval. Once signed in, that button shows your name.
+
 **Deleting your account:** **Delete account...** in the menu with your name at the top right of the home page,
 beside **Sign out**, first says what goes with it:
 the campaigns you own (deleted with everything in them, so give a campaign to another GM with **Make owner** first if

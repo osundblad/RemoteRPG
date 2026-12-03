@@ -223,7 +223,8 @@ GOOGLE_CLIENT_SECRET=your-google-client-secret
 RRPG_SUPERADMINS=example@gmail.com,another.gm.example@gmail.com
 ```
 
-Now the home page's **Game Master tools** show **Sign in with Google** instead of the create form. Anyone can sign in: a new account waits
+Now the home page's **Game Master tools** show **Sign in with Google** instead of the create form, and **Sign in** beside
+**Help** at its top right offers the same to players. Anyone can sign in: a new account waits
 for an admin's approval before it can create games, and the superadmins in `RRPG_SUPERADMINS` are approved at once
 (their Google email must be verified). Roles are checked on every request, so taking an email off
 `RRPG_SUPERADMINS` (and restarting) ends that superadmin's rights at once. Before user accounts the setting was called

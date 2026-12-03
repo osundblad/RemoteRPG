@@ -6,16 +6,15 @@ import { AccountMenu } from './account-menu';
 @Component({
   imports: [AccountMenu],
   template: `
-    <app-account-menu [label]="label()" [signedIn]="signedIn()">
-      <a href="#/help">Help</a>
+    <app-account-menu [label]="label()">
+      <a href="#/terms">Terms</a>
       <form><input name="displayName" /></form>
     </app-account-menu>
     <p class="outside">Elsewhere</p>
   `,
 })
 class Host {
-  readonly label = signal('Help');
-  readonly signedIn = signal(false);
+  readonly label = signal('Sign in');
 }
 
 describe('AccountMenu', () => {
@@ -28,12 +27,11 @@ describe('AccountMenu', () => {
     return { fixture, root, trigger, panel };
   }
 
-  it('says Help for a guest and the name once signed in', () => {
+  it('says Sign in for a guest and the name once signed in', () => {
     const { fixture, trigger } = create();
-    expect(trigger.textContent?.trim()).toBe('Help');
+    expect(trigger.textContent?.trim()).toBe('Sign in');
 
     fixture.componentInstance.label.set('Olle');
-    fixture.componentInstance.signedIn.set(true);
     fixture.detectChanges();
     expect(trigger.textContent?.trim()).toBe('Olle');
   });
@@ -48,7 +46,7 @@ describe('AccountMenu', () => {
     fixture.detectChanges();
     expect(panel.hidden).toBe(false);
     expect(trigger.getAttribute('aria-expanded')).toBe('true');
-    expect(panel.querySelector('a')?.textContent).toBe('Help');
+    expect(panel.querySelector('a')?.textContent).toBe('Terms');
 
     trigger.click();
     fixture.detectChanges();
