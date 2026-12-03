@@ -139,13 +139,15 @@ class WeightTableTests {
         assertThatThrownBy(() -> context.roll("missing")).hasMessageContaining("Missing referred table [nothing]");
     }
 
+    /** Each table rolled inside an expression counts several levels of nesting: this ends well before 100 tables. */
     @Test
-    void aTableThatRollsItselfInItsExpressionEndsAtTheDepthLimit() {
+    void aTableThatRollsItselfInItsExpressionEndsInANestingError() {
         WeightTable loop = WeightTable.from("loop", Set.of(
                 WeightRows.from(1, new EvaluatableString("${1 + $[loop]}"))));
 
         assertThatThrownBy(() -> TableEvaluation.fromTables(RollContext.of(random, Parameters.from()), List.of(loop))
-                .roll("loop")).isInstanceOf(TableDepthException.class);
+                .roll("loop")).isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Nested too deep in expression [1 + $[loop]]");
     }
 
     /**
@@ -153,7 +155,7 @@ class WeightTableTests {
      * thread with a 1 MB stack (the JVM's default on x64 Linux).
      */
     @ParameterizedTest
-    @ValueSource(ints = {0, 1, 2, 5, 20, 60, 240})
+    @ValueSource(ints = {0, 1, 2, 3, 5, 20, 60, 240})
     void aTableThatRollsItselfInsideNestedParenthesesEndsInATableError(int parentheses) throws InterruptedException {
         String expression = "(".repeat(parentheses) + "1 + $[loop]" + ")".repeat(parentheses);
         WeightTable loop = WeightTable.from("loop", Set.of(

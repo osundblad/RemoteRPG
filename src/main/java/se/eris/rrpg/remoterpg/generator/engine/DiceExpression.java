@@ -65,9 +65,17 @@ public final class DiceExpression {
     static final int MAX_NESTING = 64;
     /**
      * The deepest the expressions of tables rolled inside expressions ({@code ${... $[table] ...}}) may nest in all,
-     * so a table that keeps rolling itself inside nested parentheses ends in an error rather than a stack overflow.
+     * each such table counting {@link #TABLE_NESTING} levels, so a table that keeps rolling itself inside an expression
+     * ends in an error rather than a stack overflow.
      */
     static final int MAX_TOTAL_NESTING = 256;
+    /**
+     * What a table rolled inside an expression counts as towards {@link #MAX_TOTAL_NESTING}: rolling it takes about as
+     * much stack as three levels of parentheses (measured), so tables rolling each other inside expressions end long
+     * before a thread's 1 MB stack (the JVM's default on x64 Linux) runs out, even interpreted. Counted as nothing, a
+     * table rolling itself inside two parentheses went about 85 tables deep and could overflow it.
+     */
+    static final int TABLE_NESTING = 4;
     /** The longest text a value may be: as long as the result of a whole roll may be. */
     static final int MAX_TEXT_LENGTH = RollBudget.MAX_RESULT_LENGTH;
     /** How deep the expressions around a table rolled in an expression nest, while that table is rolled. */
@@ -414,10 +422,13 @@ public final class DiceExpression {
         }
     }
 
-    /** Rolls the table, its expressions nested inside this one's as deep as this one is now. */
+    /**
+     * Rolls the table, its expressions nested inside this one's as deep as this one is now, and the table itself
+     * {@link #TABLE_NESTING} levels more.
+     */
     private String rollNested(String tag) {
         Integer before = OUTER_NESTING.get();
-        OUTER_NESTING.set(outerNesting + nesting);
+        OUTER_NESTING.set(outerNesting + nesting + TABLE_NESTING);
         try {
             return tables.roll(tag, context);
         } finally {

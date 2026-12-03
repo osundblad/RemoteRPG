@@ -487,6 +487,24 @@ class DiceExpressionTests {
             int limit = DiceExpression.MAX_NESTING - 1;
             assertThat(eval("(".repeat(limit) + "1" + ")".repeat(limit))).isEqualTo("1");
         }
+
+        @Test
+        void eachTableRolledInsideAnExpressionCountsSeveralLevels() {
+            int[] rolls = {0};
+            DiceExpression.TableRoller tables = new DiceExpression.TableRoller() {
+                @Override
+                public String roll(String tag, VariableContext variables) {
+                    rolls[0]++;
+                    return DiceExpression.evaluate("1 + $[t]", MAX, variables, this);
+                }
+            };
+
+            assertThatThrownBy(() -> DiceExpression.evaluate("1 + $[t]", MAX, VariableContext.newInstance(), tables))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessageStartingWith("Nested too deep");
+            // Each level is the expression's one level and the table's, until the last table's expression is too deep;
+            // counting the tables as nothing went 256 deep.
+            assertThat(rolls[0]).isEqualTo(DiceExpression.MAX_TOTAL_NESTING / (1 + DiceExpression.TABLE_NESTING) + 1);
+        }
     }
 
     @Nested
