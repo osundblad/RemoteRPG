@@ -247,6 +247,26 @@ class QueryCountTests {
         assertThat(sql.statements()).filteredOn(statement -> statement.contains("user_identity")).hasSize(1);
     }
 
+    /**
+     * The home page's list of a user's campaigns names their game masters with one query, however many campaigns
+     * there are, and reads none of them into memory.
+     */
+    @Test
+    void theListOfCampaignsNamesTheirGameMastersInOneQuery() {
+        String subject = UUID.randomUUID().toString();
+        Users.Account account = Users.Account.google(subject, "gms-" + subject + "@example.com", true, "Gwen");
+        users.signedIn(account, null);
+        UUID userId = users.userOf(account).orElseThrow().getId();
+        for (int i = 0; i < 3; i++) {
+            sessions.create(new CreateSessionRequest("Listed " + i + " " + subject, null), userId);
+        }
+        sql.clear();
+
+        assertThat(members.loginsOf(List.of(), userId)).hasSize(3)
+                .allSatisfy(info -> assertThat(info.gmName()).isEqualTo("Gwen"));
+        assertThat(sql.statements()).filteredOn(statement -> statement.contains("t.role = 'GM'")).hasSize(1);
+    }
+
     /** The id of a new HTTP session saved with the attribute. */
     private static <S extends Session> String saved(SessionRepository<S> repository, String name, Object value) {
         S session = repository.createSession();

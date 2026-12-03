@@ -235,7 +235,7 @@ describe('BoardHeader long campaign name', () => {
 });
 
 describe('BoardHeader campaign roles', () => {
-  it('lets a GM ask for a new join code, only once they confirm', () => {
+  it('lets a GM ask for a new invitation code, only once they confirm', () => {
     provideBoardActions();
     const { fixture, root } = render(true);
     fixture.componentRef.setInput('joinCode', 'ABCD');
@@ -334,7 +334,7 @@ describe('BoardHeader people', () => {
     expect(button().getAttribute('aria-expanded')).toBe('false');
   });
 
-  it("keeps the GM's join code and invite link above who is in the game, in a box behind the button", () => {
+  it("keeps the GM's invitation code and invite link above who is in the game, in a box behind the button", () => {
     const { button, box, open } = withCode();
     expect(box()).toBeNull();
 
@@ -343,6 +343,7 @@ describe('BoardHeader people', () => {
     expect(button().getAttribute('aria-expanded')).toBe('true');
     const invite = box()!.querySelector('[aria-label="Invite players"]');
     expect(invite?.querySelector('code')?.textContent).toBe('ABCD2345');
+    expect(invite?.querySelector('.code-row')?.textContent).toContain('Invitation code');
     expect(invite?.textContent).toContain('Copy invite link');
     expect(invite?.textContent).toContain('New code');
     expect(box()!.querySelector('app-people-panel')?.textContent).toContain('Bob');

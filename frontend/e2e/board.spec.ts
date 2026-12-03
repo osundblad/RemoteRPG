@@ -160,6 +160,25 @@ async function dismissGettingStarted(gm: Page) {
   await gm.getByRole('button', { name: "Got it, don't show this again" }).click();
 }
 
+/** Creates a game on the home page, its GM named Gwen: from the Game Master tools, opened first. */
+async function createGame(page: Page, name: string) {
+  const tools = page.locator('details.gm-tools');
+  if (!(await tools.evaluate((d) => (d as HTMLDetailsElement).open))) {
+    await tools.locator('summary').click();
+  }
+  const form = page.locator('form.create');
+  await form.getByLabel('Campaign name').fill(name);
+  await form.getByLabel('Your name').fill('Gwen');
+  await form.getByRole('button', { name: /Create game/ }).click();
+}
+
+/** Joins the game of the code in the join card (filled in by an invite link) as a player of that name. */
+async function joinAs(page: Page, name: string) {
+  const form = page.locator('form.join');
+  await form.getByLabel('Your name').fill(name);
+  await form.getByRole('button', { name: /Join game/ }).click();
+}
+
 /** The campaign's join code, from the invite in the GM's People box (opened and closed again). */
 async function joinCodeOf(gm: Page): Promise<string> {
   await gm.getByRole('button', { name: 'People' }).click();
@@ -178,16 +197,13 @@ test('GM and player share a board and the player moves their own token', async (
 
   // GM creates the game.
   await gm.goto('/');
-  await gm.getByLabel('Campaign name').fill('E2E campaign');
-  await gm.getByLabel('Your name').first().fill('Gwen');
-  await gm.getByRole('button', { name: /Create game/ }).click();
+  await createGame(gm, 'E2E campaign');
   await expect(gm.getByRole('status', { name: 'Connected' })).toBeVisible();
   const joinCode = await joinCodeOf(gm);
 
   // Player joins through the invite link.
   await player.goto(`/#/join/${joinCode}`);
-  await player.getByLabel('Your name').last().fill('Alice');
-  await player.getByRole('button', { name: /Join as player/ }).click();
+  await joinAs(player, 'Alice');
   await expect(player.getByRole('status', { name: 'Connected' })).toBeVisible();
   await show(gm, 'People');
   await expect(gm.getByRole('listitem').filter({ hasText: 'Alice' })).toBeVisible();
@@ -463,14 +479,11 @@ test('players cannot uncover the map by walking around; the GM decides when fog 
   const player = await playerContext.newPage();
 
   await gm.goto('/');
-  await gm.getByLabel('Campaign name').fill('Fog campaign');
-  await gm.getByLabel('Your name').first().fill('Gwen');
-  await gm.getByRole('button', { name: /Create game/ }).click();
+  await createGame(gm, 'Fog campaign');
   await expect(gm.getByRole('status', { name: 'Connected' })).toBeVisible();
   const joinCode = await joinCodeOf(gm);
   await player.goto(`/#/join/${joinCode}`);
-  await player.getByLabel('Your name').last().fill('Alice');
-  await player.getByRole('button', { name: /Join as player/ }).click();
+  await joinAs(player, 'Alice');
   await expect(player.getByRole('status', { name: 'Connected' })).toBeVisible();
   await show(gm, 'People');
   await expect(gm.getByRole('listitem').filter({ hasText: 'Alice' })).toBeVisible();
@@ -574,14 +587,11 @@ test('the GM reveals maps to the players one by one with the eye on the tabs', a
   const player = await playerContext.newPage();
 
   await gm.goto('/');
-  await gm.getByLabel('Campaign name').fill('Map campaign');
-  await gm.getByLabel('Your name').first().fill('Gwen');
-  await gm.getByRole('button', { name: /Create game/ }).click();
+  await createGame(gm, 'Map campaign');
   await expect(gm.getByRole('status', { name: 'Connected' })).toBeVisible();
   const joinCode = await joinCodeOf(gm);
   await player.goto(`/#/join/${joinCode}`);
-  await player.getByLabel('Your name').last().fill('Alice');
-  await player.getByRole('button', { name: /Join as player/ }).click();
+  await joinAs(player, 'Alice');
   await expect(player.getByRole('status', { name: 'Connected' })).toBeVisible();
 
   // A new campaign has one map, which the player sees without any tabs to choose from.
@@ -670,14 +680,11 @@ test('a player gets their own characters back after leaving, and on a new device
   const meOf = async (page: Page) => (await page.request.get('/api/me')).json();
 
   await gm.goto('/');
-  await gm.getByLabel('Campaign name').fill('Rejoin campaign');
-  await gm.getByLabel('Your name').first().fill('Gwen');
-  await gm.getByRole('button', { name: /Create game/ }).click();
+  await createGame(gm, 'Rejoin campaign');
   await expect(gm.getByRole('status', { name: 'Connected' })).toBeVisible();
   const joinCode = await joinCodeOf(gm);
   await player.goto(`/#/join/${joinCode}`);
-  await player.getByLabel('Your name').last().fill('Alice');
-  await player.getByRole('button', { name: /Join as player/ }).click();
+  await joinAs(player, 'Alice');
   await expect(player.getByRole('status', { name: 'Connected' })).toBeVisible();
   await show(gm, 'People');
   await expect(gm.getByRole('listitem').filter({ hasText: 'Alice' })).toBeVisible();
@@ -696,10 +703,10 @@ test('a player gets their own characters back after leaving, and on a new device
   const again = await playerContext.newPage();
   await again.goto('/');
   await expect(again.getByRole('heading', { name: 'Join a game' })).toBeVisible();
-  await again.getByLabel('Join code').fill(joinCode);
+  await again.getByLabel('Invitation code').fill(joinCode);
   await expect(again.getByText('Welcome back!')).toBeVisible();
-  await expect(again.getByLabel('Your name').last()).toHaveValue('Alice');
-  await again.getByRole('button', { name: /Join as player/ }).click();
+  await expect(again.locator('form.join').getByLabel('Your name')).toHaveValue('Alice');
+  await again.getByRole('button', { name: /Join game/ }).click();
   await expect(again.getByRole('status', { name: 'Connected' })).toBeVisible();
   expect((await meOf(again)).participantId).toBe(alice.participantId);
   expect((await boardOf(again)).tokens[0].ownerParticipantId).toBe(alice.participantId);
@@ -709,9 +716,9 @@ test('a player gets their own characters back after leaving, and on a new device
   await again.locator('app-board-header button.who').click();
   await again.getByRole('menuitem', { name: 'Leave' }).click();
   await expect(again.getByRole('heading', { name: 'Join a game' })).toBeVisible();
-  await again.getByLabel('Join code').fill('NOSUCHGM');
+  await again.getByLabel('Invitation code').fill('NOSUCHGM');
   await expect(again.getByText('Welcome back!')).toHaveCount(0);
-  await again.getByLabel('Join code').fill(joinCode);
+  await again.getByLabel('Invitation code').fill(joinCode);
   await expect(again.getByText('Welcome back!')).toHaveCount(0);
 
   // New device: the GM copies Alice's personal link and she opens it with empty browser storage.
@@ -725,8 +732,8 @@ test('a player gets their own characters back after leaving, and on a new device
   const phoneContext = await browser.newContext();
   const phone = await phoneContext.newPage();
   await phone.goto(link);
-  await expect(phone.getByLabel('Your name').last()).toHaveValue('Alice');
-  await phone.getByRole('button', { name: /Join as player/ }).click();
+  await expect(phone.locator('form.join').getByLabel('Your name')).toHaveValue('Alice');
+  await phone.getByRole('button', { name: /Join game/ }).click();
   await expect(phone.getByRole('status', { name: 'Connected' })).toBeVisible();
   expect((await meOf(phone)).participantId).toBe(alice.participantId);
   expect((await boardOf(phone)).tokens[0].ownerParticipantId).toBe(alice.participantId);
@@ -749,14 +756,11 @@ test('the GM chooses the size of the board of each map', async ({ browser }) => 
   const player = await playerContext.newPage();
 
   await gm.goto('/');
-  await gm.getByLabel('Campaign name').fill('Size campaign');
-  await gm.getByLabel('Your name').first().fill('Gwen');
-  await gm.getByRole('button', { name: /Create game/ }).click();
+  await createGame(gm, 'Size campaign');
   await expect(gm.getByRole('status', { name: 'Connected' })).toBeVisible();
   const joinCode = await joinCodeOf(gm);
   await player.goto(`/#/join/${joinCode}`);
-  await player.getByLabel('Your name').last().fill('Alice');
-  await player.getByRole('button', { name: /Join as player/ }).click();
+  await joinAs(player, 'Alice');
   await expect(player.getByRole('status', { name: 'Connected' })).toBeVisible();
 
   await show(gm, 'Map');
@@ -954,14 +958,11 @@ test('the GM batch-adds NPCs by range, edits a token, and copies tokens between 
   const player = await playerContext.newPage();
 
   await gm.goto('/');
-  await gm.getByLabel('Campaign name').fill('Token campaign');
-  await gm.getByLabel('Your name').first().fill('Gwen');
-  await gm.getByRole('button', { name: /Create game/ }).click();
+  await createGame(gm, 'Token campaign');
   await expect(gm.getByRole('status', { name: 'Connected' })).toBeVisible();
   const joinCode = await joinCodeOf(gm);
   await player.goto(`/#/join/${joinCode}`);
-  await player.getByLabel('Your name').last().fill('Alice');
-  await player.getByRole('button', { name: /Join as player/ }).click();
+  await joinAs(player, 'Alice');
   await expect(player.getByRole('status', { name: 'Connected' })).toBeVisible();
 
   // A name like "Orc [2-4]" adds one NPC per number in the range.
@@ -1059,14 +1060,11 @@ test('a player edits the name, description and color of the token they control',
   const player = await playerContext.newPage();
 
   await gm.goto('/');
-  await gm.getByLabel('Campaign name').fill('Player edit campaign');
-  await gm.getByLabel('Your name').first().fill('Gwen');
-  await gm.getByRole('button', { name: /Create game/ }).click();
+  await createGame(gm, 'Player edit campaign');
   await expect(gm.getByRole('status', { name: 'Connected' })).toBeVisible();
   const joinCode = await joinCodeOf(gm);
   await player.goto(`/#/join/${joinCode}`);
-  await player.getByLabel('Your name').last().fill('Alice');
-  await player.getByRole('button', { name: /Join as player/ }).click();
+  await joinAs(player, 'Alice');
   await expect(player.getByRole('status', { name: 'Connected' })).toBeVisible();
   await show(gm, 'People');
   await expect(gm.getByRole('listitem').filter({ hasText: 'Alice' })).toBeVisible();
@@ -1180,9 +1178,7 @@ test('a player edits the name, description and color of the token they control',
 
 test('the GM drags an object, also under the fog of war', async ({ page }) => {
   await page.goto('/');
-  await page.getByLabel('Campaign name').fill('Object campaign');
-  await page.getByLabel('Your name').first().fill('Gwen');
-  await page.getByRole('button', { name: /Create game/ }).click();
+  await createGame(page, 'Object campaign');
   await expect(page.getByRole('status', { name: 'Connected' })).toBeVisible();
   await show(page, 'Map');
   await page.getByLabel('Fog of war', { exact: true }).check();
@@ -1267,9 +1263,7 @@ test('the GM drags an object, also under the fog of war', async ({ page }) => {
 
 test('tokens are turned like objects', async ({ page }) => {
   await page.goto('/');
-  await page.getByLabel('Campaign name').fill('Turning campaign');
-  await page.getByLabel('Your name').first().fill('Gwen');
-  await page.getByRole('button', { name: /Create game/ }).click();
+  await createGame(page, 'Turning campaign');
   await expect(page.getByRole('status', { name: 'Connected' })).toBeVisible();
 
   await page.getByRole('button', { name: 'New NPC' }).click();
@@ -1328,9 +1322,7 @@ test('Shift with the eraser key takes out only the stretch of a wall between cro
   page,
 }) => {
   await page.goto('/');
-  await page.getByLabel('Campaign name').fill('Wall campaign');
-  await page.getByLabel('Your name').first().fill('Gwen');
-  await page.getByRole('button', { name: /Create game/ }).click();
+  await createGame(page, 'Wall campaign');
   await expect(page.getByRole('status', { name: 'Connected' })).toBeVisible();
 
   // A plus sign: one wall across the middle of the board, one down through it.
@@ -1388,9 +1380,7 @@ test('Shift with the eraser key takes out only the stretch of a wall between cro
 
 test('an object needs no image: it is a plain shape', async ({ page }) => {
   await page.goto('/');
-  await page.getByLabel('Campaign name').fill('Object campaign');
-  await page.getByLabel('Your name').first().fill('Gwen');
-  await page.getByRole('button', { name: /Create game/ }).click();
+  await createGame(page, 'Object campaign');
   await expect(page.getByRole('status', { name: 'Connected' })).toBeVisible();
 
   await show(page, 'Objects');
@@ -1410,13 +1400,10 @@ test('the GM lays floors, by rectangle and corner by corner, and the players get
   const gm = await (await browser.newContext()).newPage();
   const player = await (await browser.newContext()).newPage();
   await gm.goto('/');
-  await gm.getByLabel('Campaign name').fill('Floor campaign');
-  await gm.getByLabel('Your name').first().fill('Gwen');
-  await gm.getByRole('button', { name: /Create game/ }).click();
+  await createGame(gm, 'Floor campaign');
   await expect(gm.getByRole('status', { name: 'Connected' })).toBeVisible();
   await player.goto(`/#/join/${await joinCodeOf(gm)}`);
-  await player.getByLabel('Your name').last().fill('Alice');
-  await player.getByRole('button', { name: /Join as player/ }).click();
+  await joinAs(player, 'Alice');
   await expect(player.getByRole('status', { name: 'Connected' })).toBeVisible();
   const floors = async (page: Page) => (await snapshotOf(page)).maps[0].floors;
 
@@ -1461,9 +1448,7 @@ test('Alt snaps tokens and objects being dragged to the grid, held from the pres
   page,
 }) => {
   await page.goto('/');
-  await page.getByLabel('Campaign name').fill('Snap campaign');
-  await page.getByLabel('Your name').first().fill('Gwen');
-  await page.getByRole('button', { name: /Create game/ }).click();
+  await createGame(page, 'Snap campaign');
   await expect(page.getByRole('status', { name: 'Connected' })).toBeVisible();
   const offGrid = (v: number, at: number, step = 70) => (((v - at) % step) + step) % step;
 
@@ -1540,14 +1525,11 @@ test('pings on another map make its tab blink, and the GM can pull everybody the
   const player = await playerContext.newPage();
 
   await gm.goto('/');
-  await gm.getByLabel('Campaign name').fill('Ping campaign');
-  await gm.getByLabel('Your name').first().fill('Gwen');
-  await gm.getByRole('button', { name: /Create game/ }).click();
+  await createGame(gm, 'Ping campaign');
   await expect(gm.getByRole('status', { name: 'Connected' })).toBeVisible();
   const joinCode = await joinCodeOf(gm);
   await player.goto(`/#/join/${joinCode}`);
-  await player.getByLabel('Your name').last().fill('Alice');
-  await player.getByRole('button', { name: /Join as player/ }).click();
+  await joinAs(player, 'Alice');
   await expect(player.getByRole('status', { name: 'Connected' })).toBeVisible();
 
   // The GM works on a second map that the players can see; the player stays on the first.
@@ -1630,9 +1612,7 @@ test("an object's picture over the tokens turns see-through while a token is und
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
-  await page.getByLabel('Campaign name').fill('Roof campaign');
-  await page.getByLabel('Your name').first().fill('Gwen');
-  await page.getByRole('button', { name: /Create game/ }).click();
+  await createGame(page, 'Roof campaign');
   await expect(page.getByRole('status', { name: 'Connected' })).toBeVisible();
   // With fog of war the fog is drawn over the roof again, cut to its picture.
   await show(page, 'Map');

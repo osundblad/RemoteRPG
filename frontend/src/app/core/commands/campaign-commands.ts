@@ -78,6 +78,20 @@ export class CampaignCommands {
     }));
   }
 
+  /**
+   * GM: makes one of the campaign's images its picture, or (null) takes it away. Rejects with the server's error when
+   * it is not one of the campaign's.
+   */
+  async setCampaignPicture(imageId: string | null): Promise<void> {
+    const saved = await firstValueFrom(
+      this.campaignApi.saveCampaignPicture(this.store.requireSessionId(), imageId),
+    );
+    this.store.updateBoard((board) => ({
+      ...board,
+      settings: { ...board.settings, campaignImageId: saved },
+    }));
+  }
+
   /** GM: the campaign's stats with how many sheets have a value for each. */
   loadCampaignStats(): Promise<{ stats: CampaignStat[]; sheetCounts: Record<string, number> }> {
     return firstValueFrom(this.campaignApi.campaignStats(this.store.requireSessionId()));

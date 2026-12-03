@@ -26,6 +26,15 @@ export function telegramLoginUrl(botId: string, origin = location.origin): strin
  * REST API of signing in and of the campaign logins of this browser: the account's sign-ins and sign-out, starting,
  * joining and rejoining campaigns, and switching between the campaigns this browser is logged in to.
  */
+/**
+ * The picture of the campaign of one of the logins (a small copy, its shorter side about {@code size} pixels), for the
+ * home page, which is in none of them. The picture's id is in the address so a new picture is fetched at once: the
+ * server lets the browser keep a picture for a day.
+ */
+export function loginPictureUrl(participantId: string, imageId: string, size: number): string {
+  return `/api/me/logins/${encodeURIComponent(participantId)}/picture?size=${size}&v=${encodeURIComponent(imageId)}`;
+}
+
 @Injectable({ providedIn: 'root' })
 export class AuthApiService {
   private readonly http = inject(HttpClient);

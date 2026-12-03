@@ -100,7 +100,7 @@ import { BOXED_TABLE_STYLES } from './page-styles';
                 @if (signedInAdmin()) {
                   <th>Owner</th>
                 }
-                <th>Join code</th>
+                <th>Invitation code</th>
                 <th>Participants</th>
                 <th>Maps</th>
                 <th>Images</th>

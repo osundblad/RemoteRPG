@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg.web;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -24,7 +25,9 @@ import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.security.SessionLogin;
 import se.eris.rrpg.remoterpg.security.UserAccess;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
+import se.eris.rrpg.remoterpg.service.CampaignPicture;
 import se.eris.rrpg.remoterpg.service.SessionService;
+import se.eris.rrpg.remoterpg.service.Thumbnails;
 import se.eris.rrpg.remoterpg.service.Users;
 import se.eris.rrpg.remoterpg.ws.BoardEventPublisher;
 import se.eris.rrpg.remoterpg.ws.ParticipantSockets;
@@ -50,10 +53,15 @@ public class SessionController {
     private final UserAccess users;
     private final Users userService;
     private final ParticipantSockets sockets;
+    private final CampaignPicture campaignPicture;
+    private final Thumbnails thumbnails;
 
     public SessionController(SessionService sessions, CampaignMembers members, SessionLogin login,
                              BoardEventPublisher publisher, JoinThrottle joinThrottle, UserAccess users,
-                             Users userService, ParticipantSockets sockets) {
+                             Users userService, ParticipantSockets sockets, CampaignPicture campaignPicture,
+                             Thumbnails thumbnails) {
+        this.campaignPicture = campaignPicture;
+        this.thumbnails = thumbnails;
 
         this.sessions = sessions;
         this.members = members;
@@ -100,7 +108,7 @@ public class SessionController {
     public InviteInfo invite(@PathVariable String joinCode, HttpServletRequest httpRequest) {
         return joinThrottle.guard(httpRequest, () -> {
             if (joinCode.length() > JoinSessionRequest.MAX_JOIN_CODE) { // as long as one may be when joining
-                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No session with that join code");
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No campaign with that invitation code");
             }
             return members.invite(joinCode);
         });
@@ -125,6 +133,19 @@ public class SessionController {
     public List<SessionInfo> logins(HttpServletRequest request) {
         // As committed: a browser's logins, which may be many, are not read into memory for a list
         return members.loginsOf(login.all(request), users.currentUserId(request).orElse(null));
+    }
+
+    /**
+     * The picture of one of the campaigns of {@link #logins} (see {@link CampaignPicture#of}); with {@code size}, a
+     * small copy (its shorter side about that many pixels). For the home page, which is in none of them.
+     */
+    @GetMapping("/me/logins/{participantId}/picture")
+    public ResponseEntity<byte[]> picture(@PathVariable UUID participantId,
+                                          @RequestParam(required = false) Integer size, HttpServletRequest request) {
+        CampaignPicture.Picture picture = campaignPicture.of(login.all(request),
+                users.currentUserId(request).orElse(null), participantId);
+        return ImageResponses.of(picture.imageId(), picture.contentType(), () -> campaignPicture.data(picture), size,
+                thumbnails);
     }
 
     /**

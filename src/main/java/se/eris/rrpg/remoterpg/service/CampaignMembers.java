@@ -28,6 +28,8 @@ import se.eris.rrpg.remoterpg.store.PlayState;
 
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -95,7 +97,7 @@ public class CampaignMembers {
     @Transactional(readOnly = true)
     public InviteInfo invite(String joinCode) {
         return byJoinCode(joinCode).map(session -> new InviteInfo(session.getName()))
-                .orElseThrow(() -> Errors.notFound("No session with that join code"));
+                .orElseThrow(() -> Errors.notFound("No campaign with that invitation code"));
     }
 
     /** Joins as {@link #join(JoinSessionRequest, UUID, Consumer)} does, telling nobody. */
@@ -118,7 +120,7 @@ public class CampaignMembers {
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public JoinResult join(JoinSessionRequest request, UUID userId, Consumer<JoinResult> joined) {
         UUID campaign = byJoinCode(request.joinCode()).map(GameSession::getId)
-                .orElseThrow(() -> Errors.notFound("No session with that join code"));
+                .orElseThrow(() -> Errors.notFound("No campaign with that invitation code"));
         List<JoinResult> made = new ArrayList<>(1);
         state.inCampaignTurn(campaign, () -> joinNow(request, userId, campaign), result -> {
             joined.accept(result);
@@ -131,7 +133,7 @@ public class CampaignMembers {
     private JoinResult joinNow(JoinSessionRequest request, UUID userId, UUID campaign) {
         // The code as it is now, in the turn: the game master may have made a new one meanwhile
         GameSession session = byJoinCode(request.joinCode()).filter(found -> found.getId().equals(campaign))
-                .orElseThrow(() -> Errors.notFound("No session with that join code"));
+                .orElseThrow(() -> Errors.notFound("No campaign with that invitation code"));
         String name = nameFor(userId, request.displayName());
         Optional<Participant> own = userId == null
                 ? Optional.empty()
@@ -261,12 +263,35 @@ public class CampaignMembers {
      */
     @Transactional(readOnly = true)
     public List<SessionInfo> campaignsOf(UUID userId) {
+        Map<UUID, GameSession> campaigns = new HashMap<>();
+        return withGameMasters(memberships(userId, campaigns), campaigns);
+    }
+
+    /** {@link #campaignsOf}, without the game masters' names; adds the campaigns read to {@code campaigns}. */
+    private List<SessionInfo> memberships(UUID userId, Map<UUID, GameSession> campaigns) {
         List<Participant> memberships = participants.findByUserIdOrderByCreatedAtDesc(userId);
-        Map<UUID, GameSession> campaigns = sessions.findCommitted(memberships.stream()
+        Map<UUID, GameSession> found = sessions.findCommitted(memberships.stream()
                 .map(Participant::getSessionId).collect(Collectors.toSet()));
-        return memberships.stream().filter(participant -> campaigns.containsKey(participant.getSessionId()))
-                .map(participant -> SessionService.info(campaigns.get(participant.getSessionId()), participant))
+        campaigns.putAll(found);
+        return memberships.stream().filter(participant -> found.containsKey(participant.getSessionId()))
+                .map(participant -> SessionService.info(found.get(participant.getSessionId()), participant))
                 .toList();
+    }
+
+    /**
+     * The campaigns with the names of their game masters, read in one go: the owner's participant when they are a GM
+     * of it, else the first GM to join.
+     */
+    private List<SessionInfo> withGameMasters(List<SessionInfo> infos, Map<UUID, GameSession> campaigns) {
+        if (infos.isEmpty()) {
+            return infos;
+        }
+        Map<UUID, String> names = new HashMap<>();
+        participants.findCommittedGms(campaigns.keySet()).stream()
+                .sorted(Comparator.comparing((Participant gm) ->
+                        !SessionService.isOwner(campaigns.get(gm.getSessionId()), gm)))
+                .forEach(gm -> names.putIfAbsent(gm.getSessionId(), gm.getDisplayName()));
+        return infos.stream().map(info -> info.withGmName(names.get(info.sessionId()))).toList();
     }
 
     /**
@@ -282,6 +307,7 @@ public class CampaignMembers {
         Map<UUID, GameSession> campaigns = sessions.findCommitted(found.values().stream()
                 .map(Participant::getSessionId).collect(Collectors.toSet()));
         List<SessionInfo> infos = new ArrayList<>();
+        Map<UUID, GameSession> listedCampaigns = new HashMap<>(campaigns);
         Set<UUID> listed = new HashSet<>();
         for (ParticipantPrincipal login : logins) {
             Participant participant = found.get(login.participantId());
@@ -294,9 +320,10 @@ public class CampaignMembers {
             listed.add(participant.getId());
         }
         if (userId != null) {
-            campaignsOf(userId).stream().filter(info -> !listed.contains(info.participantId())).forEach(infos::add);
+            memberships(userId, listedCampaigns).stream().filter(info -> !listed.contains(info.participantId()))
+                    .forEach(infos::add);
         }
-        return infos;
+        return withGameMasters(infos, listedCampaigns);
     }
 
     /** The participants the user is, in every campaign: e.g. to cut them off when the user is blocked. */

@@ -1,0 +1,75 @@
+import { Component } from '@angular/core';
+import { RouterLink } from '@angular/router';
+
+/**
+ * The quiet links at the bottom of the home page: the tools on the left (help, the generators, the image library),
+ * the server's own pages on the right (about, the terms of use and what it keeps about you). What each is for shows
+ * as its title.
+ */
+@Component({
+  selector: 'app-home-footer',
+  imports: [RouterLink],
+  template: `
+    <footer class="tools">
+      <nav class="links" aria-label="Tools">
+        <a routerLink="/help" title="How everything works">Help</a>
+        <a
+          routerLink="/backgrounds"
+          title="Seamless map backgrounds of grass, stone, water and more"
+          >Background generator</a
+        >
+        <a
+          routerLink="/objects"
+          title="Trees, ponds, pools, furniture, statues, buildings, effects, barrels and chests for your maps"
+          >Object generator</a
+        >
+        <a
+          routerLink="/library"
+          title="Ready-made pictures for objects, tokens and backgrounds, once you are signed in or in a campaign"
+          >Image library</a
+        >
+      </nav>
+      <nav class="links" aria-label="About this server">
+        <a routerLink="/about" title="Who made it, and the open source it is made with">About</a>
+        <a routerLink="/terms" title="The rules of this server, and what it keeps about you"
+          >Terms &amp; privacy</a
+        >
+      </nav>
+    </footer>
+  `,
+  styles: `
+    :host {
+      display: block;
+    }
+    /* Quiet links at the bottom, the tools on the left and the server's pages on the right. */
+    .tools {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: var(--space-md);
+      padding-top: var(--space-lg);
+      border-top: 1px solid var(--border);
+      font-size: var(--text-sm);
+    }
+    .links {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .links a {
+      color: var(--muted);
+      text-decoration: none;
+    }
+    .links a:hover {
+      color: var(--text);
+      text-decoration: underline;
+    }
+    .links a + a::before {
+      content: '•';
+      display: inline-block;
+      margin: 0 var(--space-md);
+      color: var(--muted);
+    }
+  `,
+})
+export class HomeFooter {}

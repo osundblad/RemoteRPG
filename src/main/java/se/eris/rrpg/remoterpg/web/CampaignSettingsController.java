@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import se.eris.rrpg.remoterpg.dto.AddMemberRequest;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
+import se.eris.rrpg.remoterpg.dto.CampaignPictureRequest;
 import se.eris.rrpg.remoterpg.dto.CampaignSkillDto;
 import se.eris.rrpg.remoterpg.dto.CampaignStatDto;
 import se.eris.rrpg.remoterpg.dto.CampaignStateDto;
@@ -31,6 +32,7 @@ import se.eris.rrpg.remoterpg.security.UserAccess;
 import se.eris.rrpg.remoterpg.service.CampaignGears;
 import se.eris.rrpg.remoterpg.service.CampaignInitiative;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
+import se.eris.rrpg.remoterpg.service.CampaignPicture;
 import se.eris.rrpg.remoterpg.service.CampaignSkills;
 import se.eris.rrpg.remoterpg.service.CampaignStates;
 import se.eris.rrpg.remoterpg.service.CampaignStats;
@@ -63,13 +65,15 @@ public class CampaignSettingsController {
     private final UserAccess users;
     private final SheetLayouts sheetLayouts;
     private final CampaignInitiative campaignInitiative;
+    private final CampaignPicture campaignPicture;
 
     public CampaignSettingsController(SessionService sessions, CampaignMembers members,
                                       BoardEventPublisher publisher,
                                       CampaignStates campaignStates, HitLocations hitLocations,
                                       CampaignStats campaignStats, CampaignSkills campaignSkills,
                                       CampaignGears campaignGears, UserAccess users, SheetLayouts sheetLayouts,
-                                      CampaignInitiative campaignInitiative) {
+                                      CampaignInitiative campaignInitiative, CampaignPicture campaignPicture) {
+        this.campaignPicture = campaignPicture;
         this.campaignInitiative = campaignInitiative;
         this.sessions = sessions;
         this.members = members;
@@ -134,6 +138,19 @@ public class CampaignSettingsController {
         BoardEvent event = campaignInitiative.update(actor, sessionId, request == null ? null : request.initiative());
         publisher.publish(sessionId, event);
         return new InitiativeRequest(event.settings().initiative());
+    }
+
+    /**
+     * GM: makes one of the campaign's images its picture, shown with it on the home page of everybody in it (null
+     * {@code imageId}: none), and returns it as stored; everybody gets the settings again.
+     */
+    @PutMapping("/sessions/{sessionId}/picture")
+    public CampaignPictureRequest updatePicture(@PathVariable UUID sessionId,
+                                                @RequestBody CampaignPictureRequest request,
+                                                ParticipantPrincipal actor) {
+        BoardEvent event = campaignPicture.update(actor, sessionId, request == null ? null : request.imageId());
+        publisher.publish(sessionId, event);
+        return new CampaignPictureRequest(event.settings().campaignImageId());
     }
 
     /** GM: the campaign's stats, with how many sheets have a value for each. */

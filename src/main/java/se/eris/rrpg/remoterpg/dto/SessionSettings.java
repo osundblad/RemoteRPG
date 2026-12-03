@@ -6,6 +6,8 @@ import se.eris.rrpg.remoterpg.domain.CampaignRules;
 import se.eris.rrpg.remoterpg.domain.InitiativeRules;
 import se.eris.rrpg.remoterpg.domain.TokenSnap;
 
+import java.util.UUID;
+
 /**
  * GM controlled rules of the whole campaign, as everybody gets them.
  *
@@ -14,10 +16,11 @@ import se.eris.rrpg.remoterpg.domain.TokenSnap;
  * @param initiative          how the fights decide who acts when; null while the campaign does not use initiative
  * @param mediumWallThickness how thick medium walls are drawn, in world pixels (thin ones are 5)
  * @param thickWallThickness  how thick thick walls are drawn, in world pixels
+ * @param campaignImageId     the campaign's picture, shown on the home page of everybody in it (null: none)
  */
 public record SessionSettings(boolean playersMoveAnyPc, boolean playersAddTokens, boolean playersDraw,
                               int doorThickness, TokenSnap tokenSnap, InitiativeRules initiative,
-                              int mediumWallThickness, int thickWallThickness) {
+                              int mediumWallThickness, int thickWallThickness, UUID campaignImageId) {
 
     /** The default door thickness in world pixels when none is given. */
     public static final int DEFAULT_DOOR_THICKNESS = 16;
@@ -25,7 +28,7 @@ public record SessionSettings(boolean playersMoveAnyPc, boolean playersAddTokens
     /** The settings with the default wall thicknesses. */
     public SessionSettings(boolean playersMoveAnyPc, boolean playersAddTokens, boolean playersDraw,
                            int doorThickness, TokenSnap tokenSnap, InitiativeRules initiative) {
-        this(playersMoveAnyPc, playersAddTokens, playersDraw, doorThickness, tokenSnap, initiative, 0, 0);
+        this(playersMoveAnyPc, playersAddTokens, playersDraw, doorThickness, tokenSnap, initiative, 0, 0, null);
     }
 
     /**
@@ -59,10 +62,11 @@ public record SessionSettings(boolean playersMoveAnyPc, boolean playersAddTokens
                                      @JsonProperty("tokenSnap") TokenSnap tokenSnap,
                                      @JsonProperty("initiative") InitiativeRules initiative,
                                      @JsonProperty("mediumWallThickness") Integer mediumWallThickness,
-                                     @JsonProperty("thickWallThickness") Integer thickWallThickness) {
+                                     @JsonProperty("thickWallThickness") Integer thickWallThickness,
+                                     @JsonProperty("campaignImageId") UUID campaignImageId) {
         return new SessionSettings(playersMoveAnyPc, playersAddTokens, playersDraw,
                 doorThickness == null ? DEFAULT_DOOR_THICKNESS : doorThickness, tokenSnap, initiative,
                 mediumWallThickness == null ? 0 : mediumWallThickness,
-                thickWallThickness == null ? 0 : thickWallThickness);
+                thickWallThickness == null ? 0 : thickWallThickness, campaignImageId);
     }
 }

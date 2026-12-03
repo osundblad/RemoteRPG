@@ -65,6 +65,10 @@ describe('CampaignPage', () => {
     expect(
       (root.querySelector('input[aria-label="Campaign name"]') as HTMLInputElement).value,
     ).toBe('Dragons');
+    // The campaign's picture right after its name, before the files and the rules.
+    const picture = root.querySelector('app-campaign-picture-editor');
+    expect(picture?.previousElementSibling?.tagName).toBe('APP-CAMPAIGN-NAME-EDITOR');
+    expect(picture?.querySelector('h2')?.textContent?.trim()).toBe('Picture');
     expect(headings(root)).toEqual([
       'PC/NPC states',
       'Hit points',

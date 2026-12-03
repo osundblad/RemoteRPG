@@ -30,6 +30,10 @@ import { LEAVE_FOR, TELEGRAM_NONCE_KEY } from '../core/telegram-sign-in';
 import { DeleteAccountDialog } from '../ui/delete-account-dialog';
 import { InlineEdit } from '../ui/inline-edit';
 import { valueOf } from '../ui/dom-events';
+import { Icon } from '../ui/icon';
+import { AccountMenu } from './home/account-menu';
+import { HomeFooter } from './home/home-footer';
+import { YourGames } from './home/your-games';
 
 /** A way to sign in, as a link that starts it. */
 interface SignInOption {
@@ -44,16 +48,39 @@ interface SignInOption {
  */
 export const ACCOUNT_DELETED_KEY = 'rrpg.accountDeleted';
 
+/** Kept in this browser: whether the Game Master tools were left open, to open them so again. */
+export const GM_TOOLS_OPEN_KEY = 'rrpg.gmToolsOpen';
+
 /** Whether this is a development build (ng serve), where the development-only sign-in is offered. */
 export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () => isDevMode() });
 
 @Component({
   selector: 'app-home-page',
-  imports: [NgTemplateOutlet, RouterLink, InlineEdit, DeleteAccountDialog],
+  imports: [
+    NgTemplateOutlet,
+    RouterLink,
+    InlineEdit,
+    DeleteAccountDialog,
+    Icon,
+    AccountMenu,
+    YourGames,
+    HomeFooter,
+  ],
   template: `
     <main class="home">
-      <h1><img class="logo" src="logo.svg" alt="" width="72" height="72" />RemoteRPG</h1>
-      <p class="tagline">A shared tabletop for your paper RPG, over the internet.</p>
+      <header class="top">
+        <div class="brand">
+          <h1><img class="logo" src="logo.svg" alt="" width="72" height="72" />RemoteRPG</h1>
+          <p class="tagline">Your shared tabletop for paper RPGs, over the internet.</p>
+        </div>
+        <app-account-menu [label]="signedInName() ?? 'Help'" [signedIn]="!!signedInName()">
+          <a routerLink="/help">Help: how everything works</a>
+          @if (signedInName()) {
+            <ng-container *ngTemplateOutlet="signedIn" />
+            <ng-container *ngTemplateOutlet="addSignIn" />
+          }
+        </app-account-menu>
+      </header>
 
       @if (auth.status()?.notice; as notice) {
         <p class="banner warning site-notice" role="status">{{ notice }}</p>
@@ -65,205 +92,96 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
         <p class="banner success" role="status">Your account has been deleted.</p>
       }
 
-      <div class="cards">
-        @if (logins().length) {
-          <section class="card continue">
-            <h2>Continue</h2>
-            <p class="hint">
-              {{
-                auth.signedIn()
-                  ? 'Your games, and the ones this browser is in.'
-                  : 'This browser is in these games.'
-              }}
-              Each tab can be in a different one.
-            </p>
-            <ul>
-              @for (login of logins(); track login.participantId) {
-                <li>
-                  <span class="who">
-                    <strong>{{ login.sessionName }}</strong>
-                    <span class="hint"
-                      >{{ login.displayName }} ({{
-                        login.role === 'GM' ? 'Game Master' : 'player'
-                      }})</span
-                    >
-                  </span>
-                  <span class="login-actions">
-                    <button
-                      type="button"
-                      [attr.aria-label]="'Open ' + login.sessionName + ' as ' + login.displayName"
-                      (click)="open(login)"
-                    >
-                      Open
-                    </button>
-                    @if (login.role === 'GM') {
-                      <button
-                        type="button"
-                        [attr.aria-label]="'Open ' + login.sessionName + ' as a player'"
-                        title="Enter with only a player's rights, to see and do what your players can"
-                        (click)="open(login, true)"
-                      >
-                        As player
-                      </button>
-                    }
-                  </span>
-                </li>
-              }
-            </ul>
-          </section>
-        }
-        @if (awaitingApproval()) {
-          <section class="card">
-            <h2>Run a game</h2>
-            <ng-container *ngTemplateOutlet="signedIn" />
-            <p class="hint">
-              Your account is waiting for an admin to approve it. Until then you can join games as a
-              player.
-            </p>
-            <ng-container *ngTemplateOutlet="addSignIn" />
-          </section>
-        } @else if (needsSignIn() && !invited()) {
-          <section class="card">
-            <h2>Run a game</h2>
-            <p class="hint">
-              Running a game is restricted. Sign in; an admin approves new accounts. Signing in
-              means you accept the <a routerLink="/terms">terms of use</a>.
-            </p>
-            <div class="sign-in">
-              @for (option of signInOptions(); track option.provider) {
-                <a class="button" [href]="option.href" (click)="signIn($event, option)"
-                  >Sign in with {{ option.label }}</a
-                >
-              }
-            </div>
-            <ng-container *ngTemplateOutlet="devSignIn" />
-          </section>
-        } @else if (!needsSignIn()) {
-          <!-- A section, not a form: the name form in "signedIn" must not be nested in the create form, or saving a
-               name would submit both. -->
-          <section class="card">
-            <h2>Run a game</h2>
-            @if (auth.displayName()) {
-              <ng-container *ngTemplateOutlet="signedIn" />
-              @if (isAdmin()) {
-                <p class="hint">
-                  <a routerLink="/admin/users">Manage users</a> ·
-                  <a routerLink="/admin">Game sessions</a>
-                </p>
-              }
-              <ng-container *ngTemplateOutlet="addSignIn" />
+      <form class="join" [class.invited]="invited()" (submit)="$event.preventDefault(); join()">
+        <h2>
+          {{
+            invited() ? (inviteName() ? 'Join ' + inviteName() : 'Join the game') : 'Join a game'
+          }}
+        </h2>
+        @if (inviteGone()) {
+          <p class="problem" role="alert">
+            This invite link does not work any more: the GM may have made a new invitation code. Ask
+            them for a new link.
+          </p>
+        } @else if (invited() && !returning()) {
+          <p class="lead">
+            You have been invited to
+            @if (inviteName(); as name) {
+              <strong>{{ name }}</strong
+              >.
+            } @else {
+              a game.
             }
-            <form class="create" (submit)="$event.preventDefault(); create()">
-              <label>
-                Campaign name
-                <input
-                  name="sessionName"
-                  maxlength="100"
-                  required
-                  [value]="sessionName()"
-                  (input)="sessionName.set(valueOf($event))"
-                />
-              </label>
-              @if (!signedInName()) {
-                <label>
-                  Your name
-                  <input
-                    name="gmName"
-                    maxlength="50"
-                    required
-                    [value]="gmName()"
-                    (input)="gmName.set(valueOf($event))"
-                  />
-                </label>
-              }
-              <button
-                type="submit"
-                [disabled]="
-                  busy() || !sessionName().trim() || (!signedInName() && !gmName().trim())
-                "
-              >
-                Create game as Game Master
-              </button>
-            </form>
-          </section>
+            {{ invitationNext() }}
+          </p>
+        } @else if (!invited()) {
+          <p class="lead">
+            Have you received an invitation from your Game Master? Enter your invitation code below.
+          </p>
         }
-
-        <form
-          class="card join"
-          [class.invited]="invited()"
-          (submit)="$event.preventDefault(); join()"
-        >
-          <h2>
-            {{
-              invited() ? (inviteName() ? 'Join ' + inviteName() : 'Join the game') : 'Join a game'
-            }}
-          </h2>
-          @if (inviteGone()) {
-            <p class="problem" role="alert">
-              This invite link does not work any more: the GM may have made a new join code. Ask
-              them for a new link.
-            </p>
-          } @else if (invited() && !returning()) {
-            <p class="hint">
-              You have been invited to
-              @if (inviteName(); as name) {
-                <strong>{{ name }}</strong
-                >.
-              } @else {
-                a game.
-              }
-              {{ invitationNext() }}
-            </p>
-          }
-          <label>
-            Join code
+        <label class="field">
+          <span>Invitation code</span>
+          <input
+            name="joinCode"
+            maxlength="16"
+            required
+            autocapitalize="characters"
+            autocomplete="off"
+            placeholder="Enter your invitation code"
+            [value]="joinCode()"
+            (input)="onJoinCode(valueOf($event))"
+          />
+        </label>
+        @if (returning(); as who) {
+          <p class="hint">
+            {{ who.role === 'GM' ? 'Welcome back, Game Master!' : 'Welcome back!' }} Joining as
+            <strong>{{ who.displayName }}</strong> gives you your own characters again.
+          </p>
+        }
+        @if (signedInName(); as name) {
+          <p class="hint">
+            You join as <strong>{{ name }}</strong
+            >.
+          </p>
+        } @else {
+          <label class="field">
+            <span>Your name</span>
             <input
-              name="joinCode"
-              maxlength="16"
+              #playerNameField
+              name="playerName"
+              maxlength="50"
               required
-              autocapitalize="characters"
-              [value]="joinCode()"
-              (input)="onJoinCode(valueOf($event))"
+              placeholder="The name the others see"
+              [value]="playerName()"
+              (input)="playerName.set(valueOf($event))"
             />
           </label>
-          @if (returning(); as who) {
-            <p class="hint">
-              {{ who.role === 'GM' ? 'Welcome back, Game Master!' : 'Welcome back!' }} Joining as
-              <strong>{{ who.displayName }}</strong> gives you your own characters again.
-            </p>
-          }
-          @if (signedInName(); as name) {
-            <p class="hint">
-              You join as <strong>{{ name }}</strong
-              >.
-            </p>
-          } @else {
-            <label>
-              Your name
-              <input
-                #playerNameField
-                name="playerName"
-                maxlength="50"
-                required
-                [value]="playerName()"
-                (input)="playerName.set(valueOf($event))"
-              />
-            </label>
-          }
-          <button
-            #joinButton
-            type="submit"
-            [disabled]="busy() || !joinCode().trim() || (!signedInName() && !playerName().trim())"
-          >
-            {{ returning()?.role === 'GM' ? 'Rejoin as Game Master' : 'Join as player' }}
-          </button>
-          <p class="hint terms">
-            Joining means you accept the <a routerLink="/terms">terms of use</a>.
-          </p>
-        </form>
-      </div>
-      <!-- Someone invited came to join; running a game of their own is just a line under it. -->
+        }
+        <button
+          #joinButton
+          type="submit"
+          class="join-button"
+          [disabled]="busy() || !joinCode().trim() || (!signedInName() && !playerName().trim())"
+        >
+          <app-icon name="play" [size]="20" />
+          {{ returning()?.role === 'GM' ? 'Rejoin as Game Master' : 'Join game' }}
+        </button>
+        @if (!invited()) {
+          <p class="hint">Don't have a code? Ask your Game Master to send you an invitation.</p>
+        }
+        <p class="hint terms">
+          Joining means you accept the <a routerLink="/terms">terms of use</a>.
+        </p>
+      </form>
+
+      @if (logins().length || !invited()) {
+        <section class="card games" aria-labelledby="your-games-heading">
+          <app-your-games [logins]="logins()" (enter)="open($event.login, $event.asPlayer)" />
+        </section>
+      }
+
       @if (invited() && needsSignIn() && !awaitingApproval()) {
+        <!-- Someone invited came to join; running a game of their own is just a line under it. -->
         <p class="hint run-own">
           Run a game of your own? An admin approves new accounts:
           @for (option of signInOptions(); track option.provider) {
@@ -272,19 +190,100 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
             >{{ $last ? '.' : ' or' }}
           }
         </p>
+      } @else {
+        <details class="card gm-tools" [open]="toolsOpen()" (toggle)="toolsToggled($event)">
+          <summary>
+            <app-icon class="badge" name="shield" [size]="44" />
+            <span class="intro">
+              <span class="eyebrow">Are you a Game Master?</span>
+              <h2>Game Master tools</h2>
+              <span class="lead">Create a new game, manage your existing games, and more.</span>
+            </span>
+            <span class="toggle" aria-hidden="true">
+              {{ toolsOpen() ? 'Close tools' : 'Open tools' }}
+              <app-icon [name]="toolsOpen() ? 'chevron-up' : 'chevron-down'" [size]="16" />
+            </span>
+          </summary>
+          <div class="tools-body">
+            @if (awaitingApproval()) {
+              <p class="hint">
+                Your account is waiting for an admin to approve it. Until then you can join games as
+                a player.
+              </p>
+            } @else if (needsSignIn()) {
+              <p class="hint">
+                Running a game is restricted. Sign in; an admin approves new accounts. Signing in
+                means you accept the <a routerLink="/terms">terms of use</a>.
+              </p>
+              <div class="sign-in">
+                @for (option of signInOptions(); track option.provider) {
+                  <a class="button" [href]="option.href" (click)="signIn($event, option)"
+                    >Sign in with {{ option.label }}</a
+                  >
+                }
+              </div>
+              <ng-container *ngTemplateOutlet="devSignIn" />
+            } @else {
+              <form class="create" (submit)="$event.preventDefault(); create()">
+                <h3>Create a new game</h3>
+                <label class="field">
+                  <span>Campaign name</span>
+                  <input
+                    name="sessionName"
+                    maxlength="100"
+                    required
+                    [value]="sessionName()"
+                    (input)="sessionName.set(valueOf($event))"
+                  />
+                </label>
+                @if (!signedInName()) {
+                  <label class="field">
+                    <span>Your name</span>
+                    <input
+                      name="gmName"
+                      maxlength="50"
+                      required
+                      [value]="gmName()"
+                      (input)="gmName.set(valueOf($event))"
+                    />
+                  </label>
+                }
+                <button
+                  type="submit"
+                  [disabled]="
+                    busy() || !sessionName().trim() || (!signedInName() && !gmName().trim())
+                  "
+                >
+                  Create game as Game Master
+                </button>
+              </form>
+              <p class="hint">
+                Manage a game of yours from its Campaign page: enter it above, then press Campaign
+                in its top bar.
+              </p>
+            }
+            @if (isAdmin()) {
+              <p class="hint admin">
+                <a routerLink="/admin/users">Manage users</a> ·
+                <a routerLink="/admin">Game sessions</a>
+              </p>
+            }
+          </div>
+        </details>
       }
-      <p class="hint tools">
-        <a routerLink="/help">Help</a>: how everything works.
-        <a routerLink="/objects">Object generator</a>: trees, ponds, pools, furniture, statues,
-        buildings, effects, barrels and chests for your maps.
-        <a routerLink="/backgrounds">Background generator</a>: seamless map backgrounds of grass,
-        stone, water and more. <a routerLink="/library">Image library</a>: ready-made pictures for
-        objects, tokens and backgrounds, once you are signed in or in a campaign.
-        <a routerLink="/about">About</a>: who made it, and the open source it is made with.
-        <a routerLink="/terms">Terms of use</a>: the rules of this server, and what it keeps about
-        you.
-      </p>
+
+      <app-home-footer />
     </main>
+
+    @if (accountDeletion(); as deletion) {
+      <app-delete-account-dialog
+        [preview]="deletion.preview"
+        [busy]="busy()"
+        [error]="deletion.error"
+        (confirmed)="deleteAccount()"
+        (cancelled)="accountDeletion.set(null)"
+      />
+    }
 
     <!-- Who is signed in, by the name they are shown by, which they can change. Its form is never inside another. -->
     <ng-template #signedIn>
@@ -314,15 +313,6 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
           Delete account...
         </button>
       </p>
-      @if (accountDeletion(); as deletion) {
-        <app-delete-account-dialog
-          [preview]="deletion.preview"
-          [busy]="busy()"
-          [error]="deletion.error"
-          (confirmed)="deleteAccount()"
-          (cancelled)="accountDeletion.set(null)"
-        />
-      }
     </ng-template>
 
     <!-- Signed in already: signing in another way from here makes it another way in to the same account. -->
@@ -349,94 +339,206 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
   `,
   styles: `
     .home {
-      max-width: 880px;
+      max-width: 1080px;
       margin: 0 auto;
-      padding: 3rem var(--space-lg);
+      padding: var(--space-2xl) var(--space-lg) var(--space-xl);
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-xl);
+    }
+    .top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: var(--space-lg);
     }
     h1 {
       display: flex;
       align-items: center;
       gap: var(--space-md);
-      margin-bottom: 0;
-      font-size: 2.4rem;
+      margin: 0;
+      font-size: 2.6rem;
     }
     .logo {
       filter: drop-shadow(0 0 14px color-mix(in srgb, var(--accent) 33%, transparent));
     }
     .tagline {
       color: var(--muted);
-      margin-top: var(--space-xs);
+      margin: var(--space-xs) 0 0;
+      font-size: var(--text-lg);
+    }
+    .banner {
+      margin: 0;
     }
     /* The admins' notice keeps the lines it was written in. */
     .site-notice {
       white-space: pre-line;
     }
-    .cards {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-      gap: var(--space-xl);
-      margin-top: var(--space-2xl);
+    /* As wide as the menu, its field taking the room; a hint while it only shows the name. */
+    .signed-in {
+      display: block;
     }
+    .signed-in:not(.editing) {
+      color: var(--muted);
+      font-size: var(--text-sm);
+    }
+    .sign-out {
+      margin: 0;
+    }
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-xs);
+      font-weight: 600;
+    }
+
+    /* Joining comes first and largest: the picture of the adventurers on the right, the form on the left. */
+    .join {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-md);
+      padding: var(--space-2xl) clamp(var(--space-xl), 4vw, 3rem);
+      min-height: 22rem;
+      border-radius: 18px;
+      border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+      background:
+        linear-gradient(
+          90deg,
+          #1c2858 0%,
+          rgb(28 40 88 / 92%) 34%,
+          rgb(28 40 88 / 45%) 58%,
+          rgb(28 40 88 / 0%) 78%
+        ),
+        url('/join-hero.jpg') right center / cover no-repeat,
+        linear-gradient(135deg, #24357a, #1a1f3a);
+      box-shadow: 0 10px 30px rgb(0 0 0 / 35%);
+    }
+    .join > * {
+      max-width: 34rem;
+      margin: 0;
+    }
+    .join h2 {
+      font-size: 2.6rem;
+      line-height: 1.1;
+    }
+    .join .lead {
+      font-size: var(--text-lg);
+      color: #dfe5ff;
+    }
+    .join .hint {
+      color: #c3ccf0;
+    }
+    .join input {
+      font-size: var(--text-lg);
+      padding: var(--space-md) var(--space-lg);
+      border-radius: 10px;
+      background: rgb(10 14 32 / 55%);
+      border-color: rgb(255 255 255 / 35%);
+    }
+    .join-button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: var(--space-sm);
+      padding: var(--space-md) var(--space-lg);
+      font-size: var(--text-lg);
+      font-weight: 600;
+      border-radius: 10px;
+      background: linear-gradient(180deg, #6a86ff, var(--accent-fill));
+    }
+    /* Still the blue call to join while there is nothing to join with yet, only fainter. */
+    .join-button:disabled {
+      background: linear-gradient(180deg, #6a86ff, var(--accent-fill));
+      color: #fff;
+      opacity: 0.55;
+    }
+    .join .field {
+      font-size: var(--text-md);
+    }
+
     .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: var(--space-xl);
+    }
+
+    /* Secondary: a quieter, purple card that opens for those who run games. */
+    .gm-tools {
+      padding: 0;
+      background: linear-gradient(135deg, #2a2545, #231f36);
+      border-color: color-mix(in srgb, #8b7cf6 35%, transparent);
+    }
+    .gm-tools summary {
+      display: flex;
+      align-items: center;
+      gap: var(--space-lg);
+      padding: var(--space-lg) var(--space-xl);
+      cursor: pointer;
+      list-style: none;
+      border-radius: 18px;
+    }
+    .gm-tools summary::-webkit-details-marker {
+      display: none;
+    }
+    .badge {
+      color: #a99bff;
+      flex: none;
+    }
+    .intro {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-2xs);
+      flex: 1;
+      min-width: 0;
+    }
+    .eyebrow {
+      font-size: var(--text-xs);
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #a99bff;
+    }
+    .gm-tools h2 {
+      margin: 0;
+      font-size: 1.5rem;
+    }
+    .gm-tools .lead {
+      color: var(--muted);
+    }
+    .toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-xs);
+      flex: none;
+      padding: var(--space-sm) var(--space-lg);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-lg);
+    }
+    .tools-body {
       display: flex;
       flex-direction: column;
       gap: var(--space-lg);
-      background: var(--panel);
-      padding: var(--space-xl);
-      border-radius: var(--radius-lg);
+      padding: 0 var(--space-xl) var(--space-xl);
     }
-    .card h2 {
+    .tools-body > p {
       margin: 0;
     }
     .create {
       display: flex;
       flex-direction: column;
-      gap: var(--space-lg);
+      gap: var(--space-md);
+      max-width: 30rem;
     }
-    label {
-      display: flex;
-      flex-direction: column;
-      gap: var(--space-xs);
-      font-size: var(--text-sm);
-      color: var(--muted);
-    }
-    .tools,
-    .run-own {
-      margin-top: var(--space-xl);
-      text-align: center;
-    }
-    .continue {
-      grid-column: 1 / -1;
-    }
-    /* Someone who followed an invite link came to join: that card comes first. */
-    .join.invited {
-      order: -1;
-    }
-    .continue ul {
-      list-style: none;
+    .create h3 {
       margin: 0;
-      padding: 0;
+    }
+    .sign-in {
       display: flex;
       flex-direction: column;
       gap: var(--space-sm);
-    }
-    .continue li {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: var(--space-lg);
-    }
-    .login-actions {
-      display: flex;
-      gap: var(--space-sm);
-    }
-    .who {
-      display: flex;
-      flex-direction: column;
-      gap: var(--space-2xs);
-    }
-    .card .problem {
-      margin: 0;
+      max-width: 20rem;
     }
     a.button {
       display: inline-block;
@@ -452,21 +554,28 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
     a.button:hover {
       filter: brightness(1.1);
     }
-    /* As wide as the card, its field taking the room; a hint while it only shows the name. */
-    .signed-in {
-      display: block;
-    }
-    .sign-out {
+    .run-own {
       margin: 0;
+      text-align: center;
     }
-    .signed-in:not(.editing) {
-      color: var(--muted);
-      font-size: var(--text-sm);
-    }
-    .sign-in {
-      display: flex;
-      flex-direction: column;
-      gap: var(--space-sm);
+
+    /* A narrow window: the form takes the width over a darker picture, and the menu goes under the name. */
+    @media (max-width: 720px) {
+      .top {
+        flex-direction: column;
+      }
+      .join {
+        background:
+          linear-gradient(rgb(28 40 88 / 88%), rgb(28 40 88 / 88%)),
+          url('/join-hero.jpg') 70% center / cover no-repeat,
+          #1c2858;
+      }
+      .join h2 {
+        font-size: 2rem;
+      }
+      .gm-tools summary {
+        flex-wrap: wrap;
+      }
     }
   `,
 })
@@ -497,6 +606,16 @@ export class HomePage implements OnInit {
   protected readonly returning = signal<RememberedParticipant | null>(null);
   /** Whether hosting needs a Google sign-in, whether this visitor may, and who is signed in. */
   protected readonly auth = inject(AuthService);
+  /** Whether the Game Master tools are open: as they were left in this browser, closed at first. */
+  protected readonly toolsOpen = signal(readString(GM_TOOLS_OPEN_KEY) === '1');
+
+  /** The Game Master tools were opened or closed: remembered for the next visit. */
+  protected toolsToggled(event: Event): void {
+    const open = (event.target as HTMLDetailsElement).open;
+    this.toolsOpen.set(open);
+    write(GM_TOOLS_OPEN_KEY, open ? '1' : '0');
+  }
+
   /** The games this browser is logged in to, offered to a tab that is in none yet. */
   protected readonly logins = signal<SessionInfo[]>([]);
   /** The ways to sign in besides Google, offered to someone signed in to add to their account. */
@@ -532,7 +651,9 @@ export class HomePage implements OnInit {
 
   /** What an invited visitor does next. */
   protected readonly invitationNext = computed(() =>
-    this.signedInName() ? 'Press Join to take your seat.' : 'Enter your name and press Join.',
+    this.signedInName()
+      ? 'Press Join game to take your seat.'
+      : 'Enter your name and press Join game.',
   );
   private readonly playerNameField = viewChild<ElementRef<HTMLInputElement>>('playerNameField');
   private readonly joinButton = viewChild<ElementRef<HTMLButtonElement>>('joinButton');
@@ -838,10 +959,10 @@ export class HomePage implements OnInit {
   private describe(e: unknown): string {
     const failed = apiError(e);
     if (failed?.status === 404) {
-      return 'No game found with that join code.';
+      return 'No game found with that invitation code.';
     }
     if (failed?.status === 429) {
-      return 'Too many wrong join codes. Wait a few minutes, then try again.';
+      return 'Too many wrong invitation codes. Wait a few minutes, then try again.';
     }
     if (failed?.unreachable) {
       return 'Cannot reach the server.';

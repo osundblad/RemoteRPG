@@ -5,15 +5,16 @@ All five phases below are built.
 
 ## Identities
 
-- **Guest:** joins a campaign with its join code and a display name, and comes back with the rejoin key. A guest
+- **Guest:** joins a campaign with its invitation code and a display name, and comes back with the rejoin key. A guest
   exists only inside that one campaign and has no server-wide rights.
 - **User:** signs in with Google, Discord or Telegram. A new user starts as *pending* until an admin approves them
   (the admins who sign in with Telegram are told so there, by the sign-in bot);
   an admin can also *block* them. One person can have several ways to sign in and stays one user: a new way to sign
   in becomes theirs when its email is one a provider verified for them (Google and Discord verify emails; Telegram
-  gives none), or when they add it while signed in ("Also sign in with ..." on the home page). Any other new way
+  gives none), or when they add it while signed in ("Also sign in with ..." in the menu with their name on the home
+  page). Any other new way
   to sign in is an account of its own, even on a browser where somebody else is signed in, so on a shared computer
-  the next person never becomes the previous one. **Sign out** on the home page ends the browser's sign-in and every
+  the next person never becomes the previous one. **Sign out** (in the same menu) ends the browser's sign-in and every
   campaign login on it. A sign-in with Telegram counts only on the browser
   tab that started it from the home page, so a link carrying somebody else's Telegram sign-in cannot add their Telegram
   account to whoever opens it. A superadmin is someone whose verified email is in `RRPG_SUPERADMINS`, whichever way
@@ -57,14 +58,14 @@ All five phases below are built.
 | Role   | Who                                                     | Can                                                                                                          |
 |--------|---------------------------------------------------------|--------------------------------------------------------------------------------------------------------------|
 | owner  | One user: the creator, until ownership is transferred   | Everything a GM can, and: delete the campaign, switch to it (Game sessions page), download it (Campaign page), transfer ownership to another GM, make GMs, remove GMs |
-| GM     | Users the owner made GMs (the owner is always a GM)     | Run the game: everything in the campaign except the owner's rights; add and remove players; regenerate the join code |
+| GM     | Users the owner made GMs (the owner is always a GM)     | Run the game: everything in the campaign except the owner's rights; add and remove players; regenerate the invitation code |
 | player | Users or guests who joined or were added                | Play: what the campaign's rules allow (move and edit their own tokens, roll, ping, draw if allowed...)        |
 
 - **Entering:** a user enters any campaign they belong to, from any device: signing in lists them all. A GM may enter
   **as a player**: the server then grants only player rights for that session. (The Player view, which only changes
   what the GM sees, remains as well.)
-- **Joining:** the join code adds the joiner as a player: a signed-in user becomes a member they can come back to; a
-  guest gets a rejoin key. The GM can also add an existing user directly (by email). A join code stays valid until a
+- **Joining:** the invitation code adds the joiner as a player: a signed-in user becomes a member they can come back to; a
+  guest gets a rejoin key. The GM can also add an existing user directly (by email). An invitation code stays valid until a
   GM regenerates it, which stops new joins with the old one. Before joining, anybody with the code may ask for the
   campaign's name (the page an invite link opens shows it), and nothing else; a wrong code counts against guessing
   just as a wrong join does.
@@ -95,6 +96,10 @@ All five phases below are built.
 - **Objects, walls, fog, notes, maps:** the GMs'. Players see what is revealed to them; objects marked as movable by
   players can be moved by them.
 - **Campaign images:** per campaign. GMs manage them; players can upload a picture for their own token, within limits.
+  A GM makes one of them the campaign's picture. The home page lists the campaigns with their pictures, which it is
+  in none of, so each comes from `GET /api/me/logins/{participantId}/picture`: only for one of the browser's own
+  campaign logins or a membership of the user signed in (404 for anybody else), and whatever map uses it, as the GM
+  chose it to be seen by everybody in the campaign.
 - **Image library:** server-wide pictures with labels. Anyone signed in (with an account or a campaign login) browses
   it. Admins upload, rename and delete pictures and add, rename and delete labels; without the sign-in gate, any GM
   may. Using a picture in a campaign copies it among the campaign's images (reused when used again): a GM for objects,

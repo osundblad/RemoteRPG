@@ -205,6 +205,15 @@ export const ICONS = {
   back: {
     paths: ['M12 4h4a5 5 0 0 1 0 10H3', 'm8 9-5 5 5 5'],
   },
+  /** A triangle pointing right, filled: start, go in. */
+  play: {
+    paths: [
+      {
+        d: 'M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z',
+        fill: 'currentColor',
+      },
+    ],
+  },
   'chevron-right': {
     paths: ['M9 18l6-6-6-6'],
   },

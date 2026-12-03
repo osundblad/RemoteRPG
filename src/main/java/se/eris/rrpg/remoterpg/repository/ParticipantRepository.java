@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * The people in the campaigns (see {@link PlayRepository}). Their rows are written when a change commits, so a user's
@@ -57,6 +58,19 @@ public class ParticipantRepository extends PlayRepository<Participant> {
     /** The user's places in campaigns, the newest first, as committed. */
     public List<Participant> findByUserIdOrderByCreatedAtDesc(UUID userId) {
         return state.fromDatabase(Kinds.PARTICIPANT, "t.user_id = ? order by t.created_at desc, t.id", userId);
+    }
+
+    /**
+     * The game masters of these campaigns, as committed, the first to join first: for naming them in a list of
+     * campaigns, without reading the campaigns into memory.
+     */
+    public List<Participant> findCommittedGms(Collection<UUID> sessionIds) {
+        if (sessionIds.isEmpty()) {
+            return List.of();
+        }
+        String marks = sessionIds.stream().map(_ -> "?").collect(Collectors.joining(", "));
+        return state.fromDatabase(Kinds.PARTICIPANT, "t.session_id in (" + marks + ") and t.role = 'GM'"
+                + " order by t.created_at, t.id", sessionIds.toArray());
     }
 
     /** The participants with these ids, as committed, by id: without reading their campaigns into memory. */

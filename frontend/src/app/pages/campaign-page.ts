@@ -9,6 +9,7 @@ import { CampaignGearEditor } from './campaign-gear-editor';
 import { CampaignInitiativeEditor } from './campaign-initiative-editor';
 import { CampaignArchive } from './campaign-archive';
 import { CampaignNameEditor } from './campaign-name-editor';
+import { CampaignPictureEditor } from './campaign-picture-editor';
 import { CampaignSettingsFile } from './campaign-settings-file';
 import { RouterLink } from '@angular/router';
 import { CampaignSkillsEditor } from './campaign-skills-editor';
@@ -67,6 +68,7 @@ function storeOpen(open: readonly Fold[]): void {
     PageHeader,
     CampaignGearEditor,
     CampaignNameEditor,
+    CampaignPictureEditor,
     CampaignSettingsFile,
     RouterLink,
     CampaignArchive,
@@ -87,6 +89,7 @@ function storeOpen(open: readonly Fold[]): void {
       />
       <div class="panel">
         <app-campaign-name-editor class="campaign-name" />
+        <app-campaign-picture-editor class="campaign-picture" aria-labelledby="picture-heading" />
         <section class="files" aria-labelledby="files-heading">
           <h2 id="files-heading">Files</h2>
           <div class="file-row">
@@ -293,6 +296,9 @@ function storeOpen(open: readonly Fold[]): void {
       }
       .campaign-name {
         margin-bottom: 1.25rem;
+      }
+      .campaign-picture {
+        margin-bottom: var(--space-xl);
       }
       .files {
         margin-bottom: var(--space-xl);

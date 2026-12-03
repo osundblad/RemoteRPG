@@ -188,8 +188,8 @@ class JoinThrottleTests {
 
         private void wrongCode(MockHttpServletRequest request) {
             refused(() -> throttle.guard(request, () -> {
-                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No session with that join code");
-            }), HttpStatus.NOT_FOUND, "No session with that join code");
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No campaign with that invitation code");
+            }), HttpStatus.NOT_FOUND, "No campaign with that invitation code");
         }
 
         @Test
@@ -274,7 +274,7 @@ class JoinThrottleTests {
 
         private void wrongCode(MockHttpServletRequest request) {
             assertThatThrownBy(() -> throttle.guard(request, () -> {
-                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No session with that join code");
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No campaign with that invitation code");
             })).isInstanceOfSatisfying(ResponseStatusException.class,
                     e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
         }
@@ -363,7 +363,7 @@ class JoinThrottleTests {
             for (int i = 0; i < 3; i++) {
                 MockHttpServletRequest fresh = from("cookie-" + i, campaign.toString());
                 assertThatThrownBy(() -> byLogins.guard(fresh, () -> {
-                    throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No session with that join code");
+                    throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No campaign with that invitation code");
                 })).isInstanceOf(ResponseStatusException.class);
             }
 

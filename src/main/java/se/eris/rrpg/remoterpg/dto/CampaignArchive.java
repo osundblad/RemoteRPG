@@ -41,6 +41,8 @@ import java.util.UUID;
  * is missing (as the full sheet) from those made before it had one of its own. {@code fields} are the campaign's
  * attributes, missing (none) from archives made before sheets had fields. {@code initiative} is how the fights decide
  * who acts when, null when the campaign does not use initiative and missing from archives made before it could.
+ * {@code campaignImageId} is the id of the campaign's picture among {@code images}, null without one and missing from
+ * archives made before campaigns had a picture.
  */
 public record CampaignArchive(
         int formatVersion,
@@ -68,7 +70,8 @@ public record CampaignArchive(
         List<SheetField> fields,
         InitiativeRules initiative,
         Integer mediumWallThickness,
-        Integer thickWallThickness) {
+        Integer thickWallThickness,
+        UUID campaignImageId) {
 
     public static final int FORMAT_VERSION = 1;
 

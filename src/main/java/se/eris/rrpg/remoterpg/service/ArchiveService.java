@@ -237,7 +237,8 @@ public class ArchiveService {
                 rules.fields().isEmpty() ? null : rules.fields(),
                 rules.initiative(),
                 rules.mediumWallThickness(),
-                rules.thickWallThickness());
+                rules.thickWallThickness(),
+                rules.campaignImageId());
 
         ZipOutputStream zip = new ZipOutputStream(out);
         zip.putNextEntry(new ZipEntry(CAMPAIGN_FILE));
@@ -272,6 +273,12 @@ public class ArchiveService {
 
         Map<UUID, UUID> imageIds = mapArchive.importImages(sessionId, ArchiveFile.listOf(archive.images()), contents,
                 false);
+        // The campaign's picture, once its image has its new id; one the archive does not hold is left out.
+        UUID campaignImageId = archive.campaignImageId() == null ? null : imageIds.get(archive.campaignImageId());
+        if (campaignImageId != null) {
+            session.setRules(session.getRules().withCampaignImageId(campaignImageId));
+            sessions.save(session);
+        }
         Map<String, CampaignState> states = importLists(sessionId, archive);
         // Copies of a character live on different maps, so their new character ids are shared across the maps.
         Map<UUID, UUID> characterIds = new HashMap<>();
@@ -305,7 +312,7 @@ public class ArchiveService {
                 hitPointsEnabled && Boolean.TRUE.equals(hitPoints.armorEnabled()),
                 archive.trackExperience(), archive.statModifierStyle(), derivedValues(archive), null,
                 hitPoints == null ? null : hitPoints.hitRollsInLog(), fields(archive), null, initiative(archive),
-                archive.mediumWallThickness(), archive.thickWallThickness()));
+                archive.mediumWallThickness(), archive.thickWallThickness(), null));
         List<HitLocationTableDto> tableList = hitLocationTables(hitPoints);
         session.setOwnerUserId(userId);
         sessions.save(session);

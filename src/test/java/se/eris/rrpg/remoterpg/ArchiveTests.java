@@ -58,6 +58,7 @@ import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.ArchiveService;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
+import se.eris.rrpg.remoterpg.service.CampaignPicture;
 import se.eris.rrpg.remoterpg.service.SheetLayouts;
 import se.eris.rrpg.remoterpg.service.BoardSettings;
 import se.eris.rrpg.remoterpg.service.DrawingCommands;
@@ -156,6 +157,8 @@ class ArchiveTests {
     @Autowired
     ArchiveService archives;
     @Autowired
+    CampaignPicture campaignPicture;
+    @Autowired
     BackgroundDesignService backgroundDesigns;
     @Autowired
     SheetLayouts sheetLayouts;
@@ -187,6 +190,19 @@ class ArchiveTests {
         mapId = board(snapshots, gm, sessionId).maps().getFirst().id();
         SessionInfo joined = members.join(new JoinSessionRequest(joinCode, "Alice", null), null).info();
         player = new ParticipantPrincipal(joined.participantId(), sessionId, Role.PLAYER);
+    }
+
+    @Test
+    void export_theCampaignsPictureComesBackWithIt_byItsNewId() throws IOException {
+        UUID picture = TestImages.storeBackground(images, gm, sessionId);
+        campaignPicture.update(gm, sessionId, picture);
+
+        SessionInfo imported = importArchive(new ByteArrayInputStream(export(sessionId)));
+
+        UUID copied = sessionRepository.require(imported.sessionId()).getRules().campaignImageId();
+        assertThat(copied).isNotNull().isNotEqualTo(picture);
+        assertThat(imageNames(gm, imported.sessionId())).containsKey(copied);
+        assertThat(imported.imageId()).isEqualTo(copied);
     }
 
     @Test

@@ -129,7 +129,7 @@ public class JoinThrottle {
             forgetOld(total, now);
             forgetOld(knownTotal, now);
             if (limited ? total.size() >= maxFailuresTotal : knownTotal.size() >= maxFailuresKnownTotal) {
-                throw tooMany("Too many wrong join codes have been tried lately; try again in a few minutes");
+                throw tooMany("Too many wrong invitation codes have been tried lately; try again in a few minutes");
             }
             List<Deque<Instant>> counted = new ArrayList<>();
             keys.forEach(key -> counted.add(failures.computeIfAbsent(key, _ -> new ArrayDeque<>())));
@@ -139,7 +139,7 @@ public class JoinThrottle {
             for (Deque<Instant> recent : counted) {
                 forgetOld(recent, now);
                 if (recent.size() >= maxFailures) {
-                    throw tooMany("Too many wrong join codes; try again in a few minutes");
+                    throw tooMany("Too many wrong invitation codes; try again in a few minutes");
                 }
             }
             counted.add(total);

@@ -71,7 +71,7 @@ class JoinAnnouncedTests {
             return null;
         }).when(publisher).publish(any(UUID.class), any(BoardEvent.class));
         SessionController controller = new SessionController(sessions, members, logins, publisher, throttle, users,
-                userService, sockets);
+                userService, sockets, null, null);
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/sessions/join");
 
         SessionInfo joined = controller.join(new JoinSessionRequest(campaign.joinCode(), "Pat", null), request);

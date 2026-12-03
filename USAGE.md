@@ -23,9 +23,11 @@ it is made with, is on its **About** page (linked from the front page and the to
 
 ## Playing
 
-1. The GM opens the site, enters a campaign name and clicks **Create game as Game Master**. Where the server asks
-   GMs to sign in (as public servers do), the GM signs in first and plays under their display name; otherwise they
-   also type the name they play under.
+1. The GM opens the site, opens **Game Master tools** (**Open tools**, at the bottom of the front page; the front
+   page remembers it open), enters a campaign name under **Create a new game** and clicks **Create game as Game
+   Master**. Where the server asks GMs to sign in (as public servers do), the GM signs in there first and plays under
+   their display name; otherwise they also type the name they play under. Admins also find **Manage users** and
+   **Game sessions** in the Game Master tools.
    The GM can rename the campaign later: double-click its name at the top of the board, or change it under
    the **Campaign** page (**Campaign** in the top bar). Everybody in the campaign sees the new name at once.
    The campaign's files are under **Files** on that page: **Download rules** / **Upload rules** for the PC/NPC
@@ -34,11 +36,19 @@ it is made with, is on its **About** page (linked from the front page and the to
    backup, or to move it to another server; for the campaign's owner when it has one). **Import as new campaign**
    makes a new campaign from such a file, with you as its game master, and offers to open it; the campaign you are
    in stays as it is. Admins also find every campaign's download, and the import, on the **Game sessions** page.
-2. The GM sends the **invite link** (**People** in the top bar, then **Copy invite link**) or the 8-character **join
-   code** shown there to the players.
-3. Players open the link, or enter the code on the front page, type a name (signed-in players join under their
-   display name, which they can change on the front page), and join. The page the link opens names the campaign
-   they are invited to, or says the link no longer works when the GM has made a new code since.
+   The campaign's **Picture**, also on the Campaign page, is shown with it under **Your games** on the front page of
+   everybody in it: **Use the picture of a map** picks one of its maps' pictures, and **Or another picture** uploads
+   one, or takes one of the campaign's or the image library's; the trash can takes it away. Players see it even when
+   it is the picture of a map they have not been shown. Without one, the campaign shows a die.
+2. The GM sends the **invite link** (**People** in the top bar, then **Copy invite link**) or the 8-character
+   **invitation code** shown there to the players.
+3. Players open the link, or enter the code under **Join a game** at the top of the front page, type a name
+   (signed-in players join under their display name, which they can change in the menu with their name at the top
+   right of the front page), and press **Join game**. The page the link opens names the campaign they are invited
+   to, or says the link no longer works when the GM has made a new code since.
+   Afterwards the game is under **Your games** on the front page, with its picture and its Game Master: **Enter
+   game** goes back in, in any tab (each tab can be in a different game). A signed-in user finds there the games
+   they are in on any device too.
 4. The GM uploads a map (right panel > Map, per map), then adds tokens (right panel > Tokens). A PC token is
    given to a player with "Controlled by"; the GM can change that later by selecting the token. A player controls
    the character, so giving one of its tokens to a player (or to nobody) gives them its copies on the other maps too.
@@ -62,7 +72,7 @@ The left and right panels each show one section at a time, picked with the icons
 left Play, Draw, Walls (GM), Notes and Sheet, on the right Rules (GM), Map (GM), PCs/NPCs, Objects and Dice.
 Who is in the game is behind **People** in the top bar: the button says how many are connected (2/3: two of three),
 and opens a box with everybody in the game, each with a dot for their connection, and for the GM the invite link and
-join code above them. Escape or a click elsewhere closes it.
+invitation code above them. Escape or a click elsewhere closes it.
 Click an icon to show its section, and the shown section's icon again to hide the panel. The panels lie over the edges
 of the board, so the map stays where it is as they open, close or are resized: what they cover is still there, a pan
 away. **Fit view**, a double-click on a row of a list (which centres the board on it), the view the players follow and
@@ -869,7 +879,7 @@ reveal them. **One exception:** the map picture itself is
 sent in full and only covered by the fog on screen, so a technically skilled player could download it. If that
 matters, split the map into parts or only upload what is already known to the party.
 
-Anyone who has the join code can join the game. Treat the code like a password and share it only with your group;
+Anyone who has the invitation code can join the game. Treat the code like a password and share it only with your group;
 **New code** in the **People** box of the top bar makes a new one, after asking, and the old code (and invite links with it) stop
 working; players already in the game stay in it.
 
@@ -910,10 +920,11 @@ can have several, e.g. a GM who is also an admin.
 - In a campaign made without Google sign-in nobody owns it, and every GM can do all of this.
 
 A changed role takes effect at once: the person's board reconnects in the new role. A GM can also enter the campaign
-**as a player** from the home page (**As player**): then the server gives them only a player's rights, and **Back to
-GM** in the top bar returns.
+**as a player** from the home page (**Enter as a player** under **Your games**): then the server gives them only a
+player's rights, and **Back to GM** in the top bar returns.
 
-**Deleting your account:** **Delete account...** on the home page, beside **Sign out**, first says what goes with it:
+**Deleting your account:** **Delete account...** in the menu with your name at the top right of the home page,
+beside **Sign out**, first says what goes with it:
 the campaigns you own (deleted with everything in them, so give a campaign to another GM with **Make owner** first if
 the group should play on), your place in the other campaigns (your characters stay, with their GMs), and your random
 table projects. Type your display name to confirm. Every browser signed in to the account is signed out. Signing in
@@ -1143,14 +1154,14 @@ A campaign has one or more maps, shown as **tabs** along the top of the board:
 
 Players have no accounts, but each player gets a secret **rejoin key** that proves who they are:
 
-- **Same browser:** the key is remembered in the browser (local storage, per join code). Closing the tab or the
-  browser does not lose it. Entering the same join code again shows "Welcome back", fills in the name and gives the
+- **Same browser:** the key is remembered in the browser (local storage, per invitation code). Closing the tab or the
+  browser does not lose it. Entering the same invitation code again shows "Welcome back", fills in the name and gives the
   player back the same identity, including all their PC tokens. This also works for the Game Master (the button says
   "Rejoin as Game Master" when you enter the code of a game you ran). **Leave** (in the menu under your name) forgets it, so on a shared computer
   the next person who types the code joins as somebody new.
 - **New device, cleared browser data or after Leave:** the GM opens **People** in the top bar and clicks **Rejoin
   link** next to the player and sends it to them privately (a player can make their own the same way). Opening the
-  link (`.../#/join/CODE?key=...`) and pressing **Join** restores the player's identity on that device; the key leaves
+  link (`.../#/join/CODE?key=...`) and pressing **Join game** restores the player's identity on that device; the key leaves
   the address bar at once. Each link has a new key: the player's earlier links and the key kept by their other
   browsers stop working, though wherever they are playing they stay in the game.
 - The key is only shown to the GM, never broadcast to other players, and the server keeps only a hash of it, so even a

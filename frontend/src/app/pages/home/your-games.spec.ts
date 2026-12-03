@@ -1,0 +1,79 @@
+import { TestBed } from '@angular/core/testing';
+import { describe, expect, it } from 'vitest';
+import { SessionInfo } from '../../core/models';
+import { EnterGame, YourGames } from './your-games';
+
+const game = (fields: Partial<SessionInfo>): SessionInfo =>
+  ({
+    sessionId: 's1',
+    sessionName: 'Sasserine',
+    participantId: 'p1',
+    displayName: 'Alice',
+    role: 'PLAYER',
+    joinCode: null,
+    rejoinKey: null,
+    ...fields,
+  }) as SessionInfo;
+
+describe('YourGames', () => {
+  function create(logins: SessionInfo[]) {
+    const fixture = TestBed.createComponent(YourGames);
+    fixture.componentRef.setInput('logins', logins);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const entered: EnterGame[] = [];
+    fixture.componentInstance.enter.subscribe((e) => entered.push(e));
+    const rows = () => [...root.querySelectorAll<HTMLElement>('li.game')];
+    return { root, rows, entered };
+  }
+
+  it("shows each game's picture, asked for by its own address, or a die where it has none", () => {
+    const { rows } = create([
+      game({ participantId: 'p1', imageId: 'img 1' }),
+      game({ participantId: 'p2', sessionName: 'Plain', imageId: null }),
+    ]);
+    const picture = rows()[0].querySelector('img.picture')!;
+    expect(picture.getAttribute('src')).toBe('/api/me/logins/p1/picture?size=128&v=img%201');
+    expect(picture.getAttribute('alt')).toBe('');
+    expect(rows()[1].querySelector('img')).toBeNull();
+    expect(rows()[1].querySelector('.picture.none app-icon')).not.toBeNull();
+  });
+
+  it('names the game master, and who the user is in the game', () => {
+    const { rows } = create([
+      game({ gmName: 'Gwen' }),
+      game({ participantId: 'p2', role: 'GM', displayName: 'Gwen', gmName: 'Gwen' }),
+      game({ participantId: 'p3', role: 'GM', displayName: 'Olle', gmName: 'Gwen' }),
+      game({ participantId: 'p4', gmName: null }),
+    ]);
+    expect(rows().map((r) => r.querySelector('.gm')?.textContent?.trim())).toEqual([
+      'Game Master: Gwen · you play as Alice',
+      'You are the Game Master',
+      'Game Master: Gwen · you are a Game Master too',
+      'You play as Alice',
+    ]);
+  });
+
+  it('enters a game, and a GM may enter theirs as a player', () => {
+    const player = game({ participantId: 'p1' });
+    const gm = game({ participantId: 'p2', role: 'GM', sessionName: 'Mine', displayName: 'Gwen' });
+    const { root, rows, entered } = create([player, gm]);
+
+    expect(rows()[0].querySelector('.as-player')).toBeNull();
+    (root.querySelector('[aria-label="Enter Sasserine as Alice"]') as HTMLButtonElement).click();
+    (root.querySelector('[aria-label="Enter Mine as a player"]') as HTMLButtonElement).click();
+
+    expect(entered).toEqual([
+      { login: player, asPlayer: false },
+      { login: gm, asPlayer: true },
+    ]);
+  });
+
+  it('says how to join one when there are none', () => {
+    const { root, rows } = create([]);
+    expect(rows()).toEqual([]);
+    expect(root.querySelector('.empty')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      'You have not joined any games yet. Enter the invitation code your Game Master sent you above.',
+    );
+  });
+});

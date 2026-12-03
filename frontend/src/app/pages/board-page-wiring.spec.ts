@@ -698,7 +698,7 @@ describe('BoardPage wiring', () => {
     expect(socket.sent.at(-1)).toBe('map/m1/wall/erase-parts');
   });
 
-  it('says so when no new join code could be made, or the GM could not go back to being GM', async () => {
+  it('says so when no new invitation code could be made, or the GM could not go back to being GM', async () => {
     const failed = () => throwError(() => new Error('offline'));
     const { fixture, root, child } = await setup({ newJoinCode: failed, enterLogin: failed });
     const banner = async () => {
@@ -708,7 +708,7 @@ describe('BoardPage wiring', () => {
     };
 
     child(BoardHeader).newJoinCode.emit();
-    expect(await banner()).toContain('Could not make a new join code.');
+    expect(await banner()).toContain('Could not make a new invitation code.');
     child(BoardHeader).backToGm.emit();
     expect(await banner()).toContain('Could not go back to being GM.');
   });

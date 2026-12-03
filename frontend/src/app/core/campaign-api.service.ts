@@ -247,6 +247,16 @@ export class CampaignApiService {
       .pipe(map((saved) => saved.initiative ?? null));
   }
 
+  /**
+   * GM: makes one of the campaign's images its picture, shown on the home page of everybody in it, or (null) takes it
+   * away; returns it as stored.
+   */
+  saveCampaignPicture(sessionId: string, imageId: string | null): Observable<string | null> {
+    return this.http
+      .put<{ imageId: string | null }>(`/api/sessions/${sessionId}/picture`, { imageId })
+      .pipe(map((saved) => saved.imageId ?? null));
+  }
+
   /** GM: the campaign's stats, with how many sheets have a value for each, by stat id. */
   campaignStats(
     sessionId: string,

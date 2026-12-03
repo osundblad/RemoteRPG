@@ -317,7 +317,9 @@ public class SessionService {
                 role,
                 participant.getRejoinKey(),
                 isOwner(session, participant),
-                asPlayer && participant.getRole() == Role.GM);
+                asPlayer && participant.getRole() == Role.GM,
+                session.getRules().campaignImageId(),
+                null);
     }
 
     /** Whether the participant is the campaign's owner. */

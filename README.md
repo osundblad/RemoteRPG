@@ -209,7 +209,7 @@ flag, Compose falls back to a `.env` file in this directory, if present. Use the
 
 By default, anyone who can reach the site can create a game (joining is always open). To limit hosting to specific
 people, turn on the Google sign-in gate: then only approved Google accounts may create a game. Players still join
-with just a join code and need not sign in. [AccessControl.md](AccessControl.md) describes the model.
+with just an invitation code and need not sign in. [AccessControl.md](AccessControl.md) describes the model.
 
 1. Create an OAuth 2.0 **Web application** client at
    <https://console.cloud.google.com/apis/credentials>. Set the authorized redirect URI to
@@ -223,7 +223,7 @@ GOOGLE_CLIENT_SECRET=your-google-client-secret
 RRPG_SUPERADMINS=example@gmail.com,another.gm.example@gmail.com
 ```
 
-Now the home page shows **Sign in with Google** instead of the create form. Anyone can sign in: a new account waits
+Now the home page's **Game Master tools** show **Sign in with Google** instead of the create form. Anyone can sign in: a new account waits
 for an admin's approval before it can create games, and the superadmins in `RRPG_SUPERADMINS` are approved at once
 (their Google email must be verified). Roles are checked on every request, so taking an email off
 `RRPG_SUPERADMINS` (and restarting) ends that superadmin's rights at once. Before user accounts the setting was called
@@ -501,7 +501,7 @@ the game master is never stopped by that. Back up the `db-data` Docker volume if
 A single campaign can also be saved, from the **Campaign** page (**Files**): **Download campaign** downloads a
 `.rrpg.zip` holding a `campaign.json` (settings, maps, tokens, walls, drawings, notes and fog of war) and every image
 as a file. **Import as new campaign** turns such a file (up to 100 MB) into a new campaign on this or another server,
-with you as its game master; players join it with its new join code. Participants are not exported, so PC tokens come
+with you as its game master; players join it with its new invitation code. Participants are not exported, so PC tokens come
 back unassigned. Admins find the same on the **Game sessions** page, for every campaign: **Download** on its row, and
 **Import campaign**.
 

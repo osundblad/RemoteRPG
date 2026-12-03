@@ -17,10 +17,10 @@ RemoteRPG is open source. Anyone may run a server of their own; these terms are 
   that account safe keeps your RemoteRPG account safe. You are responsible for what is done with your account.
 - **Approval.** A new account waits until an admin approves it. Until then you can join games as a player, but not
   run your own. Approval is at the admins' discretion, and they may also block an account (see section 6).
-- **Guests.** Players can join a game without an account, with its join code and a name. A guest is known only by
+- **Guests.** Players can join a game without an account, with its invitation code and a name. A guest is known only by
   the rejoin key kept in their browser, or a rejoin link from the GM.
-- **Codes and links.** A join code, an invite link and a rejoin link work like passwords: anybody who has them gets
-  in. Share them only with your group. A GM can make a new join code at any time, which stops the old one.
+- **Codes and links.** An invitation code, an invite link and a rejoin link work like passwords: anybody who has them gets
+  in. Share them only with your group. A GM can make a new invitation code at any time, which stops the old one.
 - **Age.** You must be at least 13 years old to sign in. A younger player may join a game as a guest only with a
   parent or guardian's permission.
 - **Your name.** Choose a display name that does not pretend to be somebody else or an admin of the service.

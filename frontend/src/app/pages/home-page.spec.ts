@@ -12,7 +12,7 @@ import { AuthStatus, SessionInfo } from '../core/models';
 import { RejoinKeysService } from '../core/rejoin-keys.service';
 import { setTabParticipant, tabParticipant } from '../core/tab-login';
 import { LEAVE_FOR, TELEGRAM_NONCE_KEY } from '../core/telegram-sign-in';
-import { ACCOUNT_DELETED_KEY, DEV_BUILD, HomePage } from './home-page';
+import { ACCOUNT_DELETED_KEY, GM_TOOLS_OPEN_KEY, DEV_BUILD, HomePage } from './home-page';
 
 /** The browser's remembered rejoin keys, as the page uses them. */
 const rejoinKeys = { get: vi.fn((_: string) => null), remember: vi.fn(), forgetSession: vi.fn() };
@@ -67,18 +67,54 @@ async function render(
 }
 
 describe('HomePage links', () => {
-  it('links to the help beside the object and background generators, the image library, the about page and the terms', async () => {
+  it('links at the bottom to the help, the generators and the image library, then the about page and the terms', async () => {
     const el = await render({ loginRequired: false, canHost: true, email: null });
 
-    const links = [...el.querySelectorAll('.tools a')].map((a) => a.getAttribute('href'));
-    expect(links).toEqual([
-      '#/help',
-      '#/objects',
-      '#/backgrounds',
-      '#/library',
-      '#/about',
-      '#/terms',
+    const groups = [...el.querySelectorAll('footer.tools nav')].map((nav) =>
+      [...nav.querySelectorAll('a')].map(
+        (a) => `${a.textContent?.trim()} ${a.getAttribute('href')}`,
+      ),
+    );
+    expect(groups).toEqual([
+      [
+        'Help #/help',
+        'Background generator #/backgrounds',
+        'Object generator #/objects',
+        'Image library #/library',
+      ],
+      ['About #/about', 'Terms & privacy #/terms'],
     ]);
+    // What each is for, as its title.
+    expect(el.querySelector('footer.tools a[href="#/objects"]')?.getAttribute('title')).toContain(
+      'for your maps',
+    );
+  });
+
+  it('has Help in the menu in the upper right corner, for a guest', async () => {
+    const el = await render({ loginRequired: false, canHost: true, email: null });
+
+    const trigger = el.querySelector<HTMLButtonElement>('app-account-menu button.trigger')!;
+    expect(trigger.textContent?.trim()).toBe('Help');
+    expect(el.querySelector('app-account-menu a[href="#/help"]')).not.toBeNull();
+    expect(el.querySelector('app-account-menu .sign-out')).toBeNull();
+  });
+
+  it("has the signed-in user's name on the menu, which holds their account", async () => {
+    const el = await render({
+      loginRequired: true,
+      canHost: true,
+      email: 'olle@example.com',
+      role: 'USER',
+      displayName: 'Olle',
+    });
+
+    const menu = el.querySelector('app-account-menu')!;
+    expect(menu.querySelector('button.trigger')?.textContent?.trim()).toBe('Olle');
+    expect(menu.querySelector('app-inline-edit')?.textContent).toContain('Signed in as Olle');
+    expect(menu.querySelector('.sign-out button')?.textContent?.trim()).toBe('Sign out');
+    expect(menu.querySelector('button.delete-account')).not.toBeNull();
+    // Not in the Game Master tools any more.
+    expect(el.querySelector('.gm-tools app-inline-edit')).toBeNull();
   });
 
   it('opens them in the app, without loading the page again', async () => {
@@ -839,14 +875,14 @@ describe('HomePage joining', () => {
     return el;
   }
 
-  it('says when a join code is wrong', async () => {
+  it('says when an invitation code is wrong', async () => {
     expect((await joinFailingWith(404)).textContent).toContain(
-      'No game found with that join code.',
+      'No game found with that invitation code.',
     );
   });
 
-  it('says when there were too many wrong join codes', async () => {
-    expect((await joinFailingWith(429)).textContent).toContain('Too many wrong join codes.');
+  it('says when there were too many wrong invitation codes', async () => {
+    expect((await joinFailingWith(429)).textContent).toContain('Too many wrong invitation codes.');
   });
 });
 
@@ -875,11 +911,14 @@ describe('HomePage games of this browser', () => {
     );
 
     expect(restore).not.toHaveBeenCalled();
-    const rows = [...el.querySelectorAll('.continue li')].map((li) =>
+    const rows = [...el.querySelectorAll('app-your-games li.game')].map((li) =>
       li.textContent?.replace(/\s+/g, ' ').trim(),
     );
-    expect(rows).toEqual(['SasserineOlle (Game Master) Open As player', 'C1Olle (player) Open']);
-    (el.querySelector('[aria-label="Open C1 as Olle"]') as HTMLButtonElement).click();
+    expect(rows).toEqual([
+      'SasserineYou are the Game Master Enter game Enter as a player',
+      'C1You play as Olle Enter game',
+    ]);
+    (el.querySelector('[aria-label="Enter C1 as Olle"]') as HTMLButtonElement).click();
     await new Promise((resolve) => setTimeout(resolve));
     expect(enter).toHaveBeenCalledWith(expect.objectContaining({ participantId: 'p2' }));
     expect(navigate).toHaveBeenCalledWith(['/board']);
@@ -895,7 +934,7 @@ describe('HomePage games of this browser', () => {
       navigate,
     );
     expect(navigate).toHaveBeenCalledWith(['/board']);
-    expect(el.querySelector('.continue')).toBeNull();
+    expect(el.querySelector('app-your-games li.game')).toBeNull();
     expect(tabParticipant()).toBe('p1');
   });
 
@@ -910,8 +949,8 @@ describe('HomePage games of this browser', () => {
       { enterLogin },
     );
 
-    expect(el.textContent).toContain('Your games, and the ones this browser is in.');
-    (el.querySelector('[aria-label="Open Elsewhere as Olle"]') as HTMLButtonElement).click();
+    expect(el.querySelector('#your-games-heading')?.textContent?.trim()).toBe('Your games');
+    (el.querySelector('[aria-label="Enter Elsewhere as Olle"]') as HTMLButtonElement).click();
     await new Promise((resolve) => setTimeout(resolve));
 
     expect(enterLogin).toHaveBeenCalledWith('p9', false);
@@ -929,13 +968,13 @@ describe('HomePage games of this browser', () => {
       { enterLogin },
     );
 
-    // Open and As player sit together, apart from the campaign's name.
+    // Enter game and the quieter Enter as a player sit together, apart from the campaign's name.
     expect(
-      [...el.querySelectorAll('.continue li .login-actions button')].map((b) =>
+      [...el.querySelectorAll('app-your-games li.game .actions button')].map((b) =>
         b.textContent?.trim(),
       ),
-    ).toEqual(['Open', 'As player']);
-    (el.querySelector('[aria-label="Open Sasserine as a player"]') as HTMLButtonElement).click();
+    ).toEqual(['Enter game', 'Enter as a player']);
+    (el.querySelector('[aria-label="Enter Sasserine as a player"]') as HTMLButtonElement).click();
     await new Promise((resolve) => setTimeout(resolve));
 
     expect(enterLogin).toHaveBeenCalledWith('p1', true);
@@ -952,7 +991,7 @@ describe('HomePage games of this browser', () => {
       { enterLogin: () => throwError(() => new Error('404')) },
     );
 
-    (el.querySelector('[aria-label="Open Gone as Olle"]') as HTMLButtonElement).click();
+    (el.querySelector('[aria-label="Enter Gone as Olle"]') as HTMLButtonElement).click();
     await new Promise((resolve) => setTimeout(resolve));
     TestBed.tick();
 
@@ -960,9 +999,12 @@ describe('HomePage games of this browser', () => {
     expect(el.textContent).toContain('Could not open Gone.');
   });
 
-  it('shows no Continue card when the browser is in no game', async () => {
+  it('says how to join a game when the browser is in none', async () => {
     const el = await render(open);
-    expect(el.querySelector('.continue')).toBeNull();
+    expect(el.querySelector('app-your-games li.game')).toBeNull();
+    expect(el.querySelector('app-your-games .empty')?.textContent).toContain(
+      'Enter the invitation code your Game Master sent you',
+    );
   });
 });
 
@@ -977,7 +1019,7 @@ describe('HomePage invitation', () => {
     expect(card.classList).toContain('invited');
     expect(card.querySelector('h2')?.textContent?.trim()).toBe('Join the game');
     expect(card.textContent?.replace(/\s+/g, ' ')).toContain(
-      'You have been invited to a game. Enter your name and press Join.',
+      'You have been invited to a game. Enter your name and press Join game.',
     );
     expect((card.querySelector('input[name="joinCode"]') as HTMLInputElement).value).toBe(
       'ABCD2345',
@@ -1006,12 +1048,12 @@ describe('HomePage invitation', () => {
     expect(line.querySelector('a')?.getAttribute('href')).toBe('/oauth2/authorization/google');
   });
 
-  it('shows the full Run a game card to a visitor who came without an invite', async () => {
+  it('shows a visitor who came without an invite the Game Master tools, with signing in to run a game', async () => {
     const el = await render(open);
     expect(el.querySelector('.run-own')).toBeNull();
-    expect([...el.querySelectorAll('h2')].map((h) => h.textContent?.trim())).toContain(
-      'Run a game',
-    );
+    const tools = el.querySelector('details.gm-tools') as HTMLDetailsElement;
+    expect(tools.querySelector('h2')?.textContent?.trim()).toBe('Game Master tools');
+    expect(tools.querySelector('a.button')?.textContent?.trim()).toBe('Sign in with Google');
   });
 
   it("names the campaign the invite link is for, asking the server with the link's code", async () => {
@@ -1022,7 +1064,7 @@ describe('HomePage invitation', () => {
     const card = joinCard(el);
     expect(card.querySelector('h2')?.textContent?.trim()).toBe('Join Dragons of the North');
     expect(card.textContent?.replace(/\s+/g, ' ')).toContain(
-      'You have been invited to Dragons of the North. Enter your name and press Join.',
+      'You have been invited to Dragons of the North. Enter your name and press Join game.',
     );
   });
 
@@ -1054,8 +1096,46 @@ describe('HomePage invitation', () => {
       'ABCD2345',
     );
 
-    expect(joinCard(el).textContent).toContain('Press Join to take your seat.');
-    expect(document.activeElement?.textContent?.trim()).toBe('Join as player');
+    expect(joinCard(el).textContent).toContain('Press Join game to take your seat.');
+    expect(document.activeElement?.textContent?.trim()).toBe('Join game');
+  });
+
+  it('has joining first, then the games, then the Game Master tools, closed at first', async () => {
+    const el = await render({ loginRequired: false, canHost: true, email: null });
+
+    expect([...el.querySelectorAll('h2')].map((h) => h.textContent?.trim())).toEqual([
+      'Join a game',
+      'Your games',
+      'Game Master tools',
+    ]);
+    const card = joinCard(el);
+    expect(card.querySelector('label')?.textContent?.trim()).toBe('Invitation code');
+    expect((card.querySelector('input[name="joinCode"]') as HTMLInputElement).placeholder).toBe(
+      'Enter your invitation code',
+    );
+    expect(card.textContent).toContain(
+      "Don't have a code? Ask your Game Master to send you an invitation.",
+    );
+    expect((el.querySelector('details.gm-tools') as HTMLDetailsElement).open).toBe(false);
+    expect(el.querySelector('.gm-tools summary')?.textContent).toContain('Open tools');
+  });
+
+  it('remembers in this browser whether the Game Master tools were left open', async () => {
+    localStorage.removeItem(GM_TOOLS_OPEN_KEY);
+    const el = await render({ loginRequired: false, canHost: true, email: null });
+    const tools = el.querySelector('details.gm-tools') as HTMLDetailsElement;
+
+    tools.open = true;
+    tools.dispatchEvent(new Event('toggle'));
+    TestBed.tick();
+    expect(localStorage.getItem(GM_TOOLS_OPEN_KEY)).toBe('1');
+    expect(el.querySelector('.gm-tools summary')?.textContent).toContain('Close tools');
+    expect(tools.querySelector('form.create input[name="sessionName"]')).not.toBeNull();
+
+    TestBed.resetTestingModule();
+    const again = await render({ loginRequired: false, canHost: true, email: null });
+    expect((again.querySelector('details.gm-tools') as HTMLDetailsElement).open).toBe(true);
+    localStorage.removeItem(GM_TOOLS_OPEN_KEY);
   });
 
   it('keeps the usual order and words without an invite, and asks the server nothing', async () => {

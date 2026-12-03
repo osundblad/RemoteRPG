@@ -25,6 +25,13 @@ export interface SessionInfo {
   owner?: boolean;
   /** A GM who entered as a player, and so acts as one. */
   asPlayer?: boolean;
+  /**
+   * The campaign's picture, which its GM chose, for its row on the home page (null or missing: none); shown through
+   * `/api/me/logins/{participantId}/picture`.
+   */
+  imageId?: string | null;
+  /** The name of the campaign's game master, in the list of the user's campaigns (null or missing elsewhere). */
+  gmName?: string | null;
 }
 
 export interface Participant {
@@ -105,6 +112,8 @@ export interface SessionSettings {
   tokenSnap: TokenSnap;
   /** How the fights decide who acts when; null or missing while the campaign does not use initiative. */
   initiative?: InitiativeRules | null;
+  /** The campaign's picture, one of its images, shown on the home page of everybody in it (null or missing: none). */
+  campaignImageId?: string | null;
 }
 
 export interface ServerError {

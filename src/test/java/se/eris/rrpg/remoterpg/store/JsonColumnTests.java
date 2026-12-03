@@ -85,6 +85,7 @@ class JsonColumnTests {
             assertThat(rules.statModifierStyle()).isEqualTo(StatModifierStyle.CHEVRON);
             assertThat(rules.derivedValues()).isEmpty();
             assertThat(rules.tokenSnap()).isEqualTo(TokenSnap.FREE);
+            assertThat(rules.campaignImageId()).as("no picture").isNull();
             assertThat(column.read(null)).isEqualTo(CampaignRules.DEFAULT);
         }
 

@@ -923,7 +923,7 @@ export class BoardPage implements BoardView {
     try {
       await this.campaignCommands.newJoinCode();
     } catch {
-      this.store.lastError.set('Could not make a new join code.');
+      this.store.lastError.set('Could not make a new invitation code.');
     }
   }
 

@@ -80,9 +80,11 @@ const SNAP_TEXT: Record<TokenSnap, string> = {
           @if (isGm() && joinCode(); as code) {
             <section class="invite" aria-label="Invite players">
               <h3>Invite</h3>
-              <p>Send the players the link. They can also type the join code on the front page.</p>
+              <p>
+                Send the players the link. They can also type the invitation code on the front page.
+              </p>
               <p class="code-row">
-                Join code <code>{{ code }}</code>
+                Invitation code <code>{{ code }}</code>
               </p>
               <div class="buttons">
                 <app-copy-button
@@ -94,7 +96,7 @@ const SNAP_TEXT: Record<TokenSnap, string> = {
                 <button
                   type="button"
                   class="small"
-                  title="A new join code: the old one, and invite links with it, stop working"
+                  title="A new invitation code: the old one, and invite links with it, stop working"
                   (click)="confirmingNewCode.set(true)"
                 >
                   New code
@@ -114,8 +116,8 @@ const SNAP_TEXT: Record<TokenSnap, string> = {
     @if (isGm() && joinCode()) {
       <app-confirm-dialog
         [open]="confirmingNewCode()"
-        heading="Make a new join code?"
-        message="The current join code, and every invite link with it, stops working. Players already in the game stay in it; send the new link to anyone who still has to join."
+        heading="Make a new invitation code?"
+        message="The current invitation code, and every invite link with it, stops working. Players already in the game stay in it; send the new link to anyone who still has to join."
         confirmLabel="Make a new code"
         (confirmed)="confirmingNewCode.set(false); newJoinCode.emit()"
         (cancelled)="confirmingNewCode.set(false)"
