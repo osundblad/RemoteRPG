@@ -737,6 +737,9 @@ describe('HomePage display name', () => {
     try {
       const change = () => el.querySelector<HTMLButtonElement>('[aria-label="Change your name"]');
       const field = () => el.querySelector<HTMLInputElement>('input[name="displayName"]');
+      // In the menu with the name, which is opened first: nothing in its closed (hidden) panel takes the focus.
+      el.querySelector<HTMLButtonElement>('app-account-menu button.trigger')!.click();
+      TestBed.tick();
       expect(change()?.textContent?.trim()).toBe('Change');
       change()!.click();
       TestBed.tick();

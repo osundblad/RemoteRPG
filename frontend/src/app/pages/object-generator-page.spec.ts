@@ -279,7 +279,9 @@ describe('ObjectGeneratorPage', () => {
     expect(getComputedStyle(main).getPropertyValue('--page-width').trim()).toBe('100vw');
     const readyMade = el.querySelector('p.ready-made')!;
     expect(readyMade.textContent).toContain('Looking for something ready-made?');
-    expect(getComputedStyle(readyMade).marginBottom).toBe('var(--space-xl)');
+    // The spacing token, as the global styles define it (they are not loaded here).
+    main.style.setProperty('--space-xl', '24px');
+    expect(getComputedStyle(readyMade).marginBottom).toBe('24px');
   });
 
   describe('the divider between the generator and the set', () => {
