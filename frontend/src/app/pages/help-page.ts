@@ -84,7 +84,10 @@ export function sectionHref(id: string): string {
 
 /** "(GM)" or "(admin)" at the end of a heading. */
 const TAG = /\s*\((GM|admin)\)\s*$/;
-/** A picture of the guide, served from the app's own help folder (frontend/public/help). */
+/**
+ * A picture of the guide, served from the app's own help folder (frontend/public/help). Pictures there are taken at
+ * twice the screen's size (a screenshot with a device scale factor of 2), so they show at the app's own size, sharp.
+ */
 const PICTURE = /^help\/[a-z0-9-]+\.(png|jpe?g|webp)$/;
 /** The title that marks a picture still to come: `![what it shows](help/name.png "mock")`. */
 const MOCK = 'mock';
@@ -126,6 +129,9 @@ export function helpGuide(markdown: string): HelpGuide {
       place.replaceWith(mockPicture(img.getAttribute('alt') ?? '', src));
     } else {
       img.removeAttribute('title');
+      // Only as twice the size: with src too, a screen of ordinary density would take src as the picture at its size.
+      img.setAttribute('srcset', `${src} 2x`);
+      img.removeAttribute('src');
       img.setAttribute('loading', 'lazy');
     }
   });
@@ -250,8 +256,10 @@ export const WIDE_HELP = '(min-width: 1000px)';
         scroll-margin-top: var(--space-lg);
       }
       .guide ::ng-deep img {
+        display: block;
         max-width: 100%;
         height: auto;
+        margin: var(--space-md) auto;
         border-radius: var(--radius);
       }
       .guide ::ng-deep .picture-mock {

@@ -13,6 +13,16 @@ test('the help starts with the two paths, keeps its contents beside it, and link
     .click();
 
   await expect(page.getByRole('heading', { name: "I'm a player" })).toBeVisible();
+  // Its pictures load: every one is in frontend/public/help.
+  const pictures = page.locator('article.guide img');
+  expect(await pictures.count()).toBeGreaterThan(0);
+  for (const picture of await pictures.all()) {
+    await picture.scrollIntoViewIfNeeded();
+    await expect
+      .poll(() => picture.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth))
+      .toBeGreaterThan(0);
+  }
+  await page.evaluate(() => window.scrollTo(0, 0));
   const contents = page.getByRole('navigation', { name: 'Contents' });
   await expect(contents.getByRole('link', { name: 'Sheet layout' })).toBeVisible();
 

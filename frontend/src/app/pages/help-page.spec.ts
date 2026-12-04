@@ -120,8 +120,10 @@ describe('helpGuide', () => {
     );
 
     const pictures = [...doc.querySelectorAll('img')];
-    expect(pictures.map((img) => img.getAttribute('src'))).toEqual(['help/join-a-game.png']);
+    expect(pictures.map((img) => img.getAttribute('srcset'))).toEqual(['help/join-a-game.png 2x']);
     expect(pictures[0].getAttribute('loading')).toBe('lazy');
+    // Taken at twice the screen's size, so shown at half of it, on any screen (no src to take at its own size).
+    expect(pictures[0].hasAttribute('src')).toBe(false);
     expect(pictures[0].alt).toBe('Here');
     expect(doc.querySelectorAll('p')).toHaveLength(1);
   });
@@ -236,16 +238,22 @@ describe('the user guide', () => {
     expect(steps[1].textContent).toContain('Library or generate...');
   });
 
-  it('shows the pictures still to come in Start here', () => {
-    const mocks = [...doc.querySelectorAll('.picture-mock')];
-    expect(mocks.map((m) => m.querySelector('.mock-file')?.textContent)).toEqual([
-      'help/join-a-game.png',
-      'help/player-board.png',
-      'help/gm-tools.png',
-      'help/getting-started.png',
-      'help/invite.png',
-      'help/pc-controlled-by.png',
+  it('shows the pictures of Start here, none still to come', () => {
+    expect([...doc.querySelectorAll('img')].map((img) => img.getAttribute('srcset'))).toEqual([
+      'help/join-a-game.jpg 2x',
+      'help/player-board.jpg 2x',
+      'help/gm-tools.jpg 2x',
+      'help/getting-started.jpg 2x',
+      'help/invite.jpg 2x',
+      'help/pc-controlled-by.jpg 2x',
     ]);
+    expect(doc.querySelector('.picture-mock')).toBeNull();
+  });
+
+  it('says what each of its pictures shows (that they load is checked in the browser, e2e/help.spec.ts)', () => {
+    for (const img of doc.querySelectorAll('img')) {
+      expect(img.alt.length, img.getAttribute('srcset')!).toBeGreaterThan(20);
+    }
   });
 
   it("keeps a campaign's settings apart from creating it", () => {

@@ -8,9 +8,7 @@ join from their own browsers with a link, wherever they are.
 - Players move their own PCs. The GM can let them move every PC, add their own and draw.
 - Everything happens live: what one person does, everybody sees at once.
 
-Running a server of your own is described in the README of the source code. Who made RemoteRPG, the open source it
-is made with, and where its background artwork comes from (generated with OpenAI ChatGPT) are on its **About** page
-(linked from the front page and the top of this help).
+Running a server of your own is described in the README of the source code.
 
 ## Start here
 
@@ -27,9 +25,9 @@ New here? Pick your path. Each step links to the part of the reference below tha
    ([Rolling dice](#rolling-dice))
 5. To come back later, press **Enter game** under **Your games** on the front page. ([Rejoining](#rejoining))
 
-![The front page's Join a game card, with an invitation code and a player's name typed in, and the Join game button](help/join-a-game.png "mock")
+![The front page's Join a game card, with an invitation code and a player's name typed in, and the Join game button](help/join-a-game.jpg)
 
-![A player's board: their PC selected on the map, its row in PCs/NPCs, and a roll in the Dice section](help/player-board.png "mock")
+![A player's board: their PC selected on the map, its row in PCs/NPCs, and a roll in the Dice section](help/player-board.jpg)
 
 ### I'm a Game Master
 
@@ -47,13 +45,13 @@ New here? Pick your path. Each step links to the part of the reference below tha
 
 The **Getting started** card on a new, empty board walks you through steps 2 to 4.
 
-![Game Master tools open on the front page, with a campaign name typed under Create a new game](help/gm-tools.png "mock")
+![Game Master tools open on the front page, with a campaign name typed under Create a new game](help/gm-tools.jpg)
 
-![The Getting started card in the corner of an empty board: put a map on the board, invite the players, add their PCs](help/getting-started.png "mock")
+![The Getting started card in the corner of an empty board: put a map on the board, invite the players, add their PCs](help/getting-started.jpg)
 
-![The People box opened from the top bar, with the invite link, Copy invite link and the invitation code](help/invite.png "mock")
+![The People box opened from the top bar, with the invite link, Copy invite link and the invitation code](help/invite.jpg)
 
-![The form for a new PC in the PCs/NPCs panel, with a player picked under Controlled by](help/pc-controlled-by.png "mock")
+![The form for a new PC in the PCs/NPCs panel, with a player picked under Controlled by](help/pc-controlled-by.jpg)
 
 ## Playing
 
