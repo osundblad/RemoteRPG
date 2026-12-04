@@ -73,6 +73,10 @@ services:
       # Addresses that stand for many people, which the join throttle does not count on their own (see README). Docker
       # Desktop on a Mac hands every player to Caddy from its gateway, 192.168.65.1.
       RRPG_JOIN_SHARED_ADDRESSES: ${RRPG_JOIN_SHARED_ADDRESSES:-192.168.65.1}
+      # At most 4 glibc malloc arenas (the default is 8 per core): each keeps the memory freed in it, so many of them
+      # let the memory outside the Java heap creep up. The JVM rarely mallocs, so fewer cost it nothing to speak of.
+      # The JVM also hands freed memory back every minute (TrimNativeHeapInterval, see Dockerfile).
+      MALLOC_ARENA_MAX: "4"
       SERVER_SERVLET_SESSION_COOKIE_SECURE: "true"
       # A __Host- cookie is taken by browsers only from this host itself, over HTTPS, for every path and no other
       # domain: neither a sibling subdomain nor a plain-HTTP response can plant a session somebody else knows (see

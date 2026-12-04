@@ -38,4 +38,10 @@ EXPOSE 8080
 # Use most of the container's memory for the heap (the default is a quarter), and exit at once when it runs out:
 # a JVM that has run out of memory keeps going with broken threads, while one that exits is restarted (see
 # docker-compose.yaml) and the players reconnect.
-ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-XX:+ExitOnOutOfMemoryError", "-jar", "app.jar"]
+# Threads get 2 MB of stack rather than the default 1 MB (also the carrier threads the requests' virtual threads run
+# on): room to spare for deep recursion such as the random tables' expressions, which their nesting limits keep within
+# about half of 1 MB (see DiceExpression.TABLE_NESTING). Only the stack a thread uses is taken from memory.
+# Every minute the JVM has glibc give the memory freed outside the heap back to the system (malloc_trim), so it does
+# not stay held after a busy spell; with MALLOC_ARENA_MAX in docker-compose.yaml, which caps how many pools keep it.
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-XX:+ExitOnOutOfMemoryError", "-Xss2m", \
+            "-XX:TrimNativeHeapInterval=60000", "-jar", "app.jar"]
