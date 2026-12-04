@@ -8,8 +8,9 @@ join from their own browsers with a link, wherever they are.
 - Players move their own PCs. The GM can let them move every PC, add their own and draw.
 - Everything happens live: what one person does, everybody sees at once.
 
-Running a server of your own is described in the README of the source code. Who made RemoteRPG, and the open source
-it is made with, is on its **About** page (linked from the front page and the top of this help).
+Running a server of your own is described in the README of the source code. Who made RemoteRPG, the open source it
+is made with, and where its background artwork comes from (generated with OpenAI ChatGPT) are on its **About** page
+(linked from the front page and the top of this help).
 
 ## Contents
 

@@ -10,6 +10,9 @@ export interface Project {
 /** Who made RemoteRPG. */
 export const AUTHOR = 'Olle Sundblad';
 
+/** Where the background artwork (the picture behind Join a game on the home page) comes from. */
+export const ARTWORK_CREDIT = 'Background artwork generated with OpenAI ChatGPT.';
+
 /** The open-source projects RemoteRPG is made with: the server, the browser app, the hosting, building and testing. */
 export const OPEN_SOURCE: readonly Project[] = [
   { name: 'Spring Boot', url: 'https://spring.io/projects/spring-boot', licence: 'Apache-2.0' },
@@ -54,6 +57,7 @@ export const OPEN_SOURCE: readonly Project[] = [
   selector: 'app-about-credits',
   template: `
     <p class="author">Made by {{ author }}.</p>
+    <p class="artwork">{{ artwork }}</p>
     <p>
       RemoteRPG is made with these open-source projects. Thank you to everybody behind them.
       <ng-content />
@@ -114,5 +118,6 @@ export class AboutCredits {
   /** The level of the "Open source" heading: 2 on the page, under its h1; 3 in a dialog, under its h2. */
   readonly headingLevel = input<2 | 3>(2);
   protected readonly author = AUTHOR;
+  protected readonly artwork = ARTWORK_CREDIT;
   protected readonly projects = OPEN_SOURCE;
 }

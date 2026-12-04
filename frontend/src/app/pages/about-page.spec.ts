@@ -3,7 +3,7 @@ import { provideRouter, withHashLocation } from '@angular/router';
 import { describe, expect, it } from 'vitest';
 import packageJson from '../../../package.json';
 import { routes } from '../app.routes';
-import { AUTHOR, OPEN_SOURCE } from '../ui/about-credits';
+import { ARTWORK_CREDIT, AUTHOR, OPEN_SOURCE } from '../ui/about-credits';
 import { AboutPage } from './about-page';
 
 function render() {
@@ -17,6 +17,11 @@ describe('AboutPage', () => {
   it('names who made it', () => {
     expect(AUTHOR).toBe('Olle Sundblad');
     expect(render().querySelector('.author')?.textContent).toContain('Made by Olle Sundblad');
+  });
+
+  it('says where the background artwork comes from', () => {
+    expect(ARTWORK_CREDIT).toBe('Background artwork generated with OpenAI ChatGPT.');
+    expect(render().querySelector('.artwork')?.textContent?.trim()).toBe(ARTWORK_CREDIT);
   });
 
   it('lists the open-source projects, each a link in a new tab with its licence, and nothing more', () => {
