@@ -1,9 +1,19 @@
 // The tutorial campaign's generator (see README.md), run by generate.sh with the app at the address given:
 //   node generate.mjs <address> pictures [name...]   takes the help's pictures (all, or those named)
 //   node generate.mjs <address> serve                 opens the campaign to change in the app, then saves it here
+//   node generate.mjs - tidy <folder>                 saves a campaign (a download unzipped, or edited) here, tidied
 // Run from frontend/, whose packages have Playwright.
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -20,7 +30,7 @@ const [base, command = 'pictures', ...names] = process.argv.slice(2);
 
 /** The campaign's name, also when it is made anew. */
 const CAMPAIGN = 'The Sunken Keep';
-/** The GM, and the player who plays Brannoc. */
+/** The GM, and the player who plays Lina. */
 const GM = 'Gwen';
 const PLAYER = 'Alice';
 /** The GM's way in, as the app's rejoin links are: the code, their key, and their name for the form. */
@@ -77,10 +87,76 @@ async function saveCampaign(api, sessionId) {
   if (!download.ok()) {
     throw new Error(`downloading the campaign: ${download.status()}`);
   }
-  const zip = join(mkdtempSync(join(tmpdir(), 'tutorial-')), 'campaign.zip');
+  const temp = mkdtempSync(join(tmpdir(), 'tutorial-'));
+  const zip = join(temp, 'campaign.zip');
   writeFileSync(zip, await download.body());
+  execFileSync('unzip', ['-q', zip, '-d', join(temp, 'campaign')]);
+  tidy(join(temp, 'campaign'));
+}
+
+const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
+
+/**
+ * Saves the campaign in the folder (a download unzipped, or the campaign edited by hand) over the campaign here, made
+ * to differ from it only where it changed, so its diff can be read: an import and a download give the campaign, its
+ * maps, their parts and its pictures new ids, and new dates. What is the same keeps its id (pictures by their bytes,
+ * maps by their place, a map's PCs/NPCs by type and name, its other parts by what they are), every reference with it,
+ * and the campaign keeps its dates; the JSON is laid out the same way every time.
+ */
+function tidy(folder) {
+  const fresh = JSON.parse(readFileSync(join(folder, 'campaign.json'), 'utf8'));
+  const oldFile = join(campaignDir, 'campaign.json');
+  const old = existsSync(oldFile) ? JSON.parse(readFileSync(oldFile, 'utf8')) : null;
+  /** The fresh ids of things that were here before, and the ids they had. */
+  const ids = new Map();
+  if (old) {
+    const bytes = (dir, image) =>
+      createHash('sha256').update(readFileSync(join(dir, image.file))).digest('hex');
+    const before = new Map(old.images.map((image) => [bytes(campaignDir, image), image.id]));
+    for (const image of fresh.images) {
+      const id = before.get(bytes(folder, image));
+      if (id) ids.set(image.id, id);
+    }
+    fresh.maps.forEach((map, n) => {
+      const was = old.maps[n];
+      if (!was) return;
+      ids.set(map.id, was.id);
+      for (const [list, parts] of Object.entries(map)) {
+        if (Array.isArray(parts) && Array.isArray(was[list])) {
+          matchParts(parts, was[list], ids);
+        }
+      }
+    });
+    fresh.exportedAt = old.exportedAt;
+    fresh.createdAt = old.createdAt;
+  }
+  const json = JSON.stringify(fresh, null, 2).replace(UUID, (id) => ids.get(id) ?? id) + '\n';
   rmSync(campaignDir, { recursive: true, force: true });
-  execFileSync('unzip', ['-q', zip, '-d', campaignDir]);
+  mkdirSync(join(campaignDir, 'images'), { recursive: true });
+  writeFileSync(join(campaignDir, 'campaign.json'), json);
+  for (const image of fresh.images) {
+    copyFileSync(join(folder, image.file), join(campaignDir, image.file.replace(UUID, (id) => ids.get(id) ?? id)));
+  }
+}
+
+/** Gives the parts of a map (with ids) that were there before their old ids: PCs/NPCs by type and name, the rest by what they are. */
+function matchParts(parts, was, ids) {
+  const key = (part) =>
+    part.type && part.label !== undefined
+      ? `${part.type} ${part.label}`
+      : JSON.stringify({ ...part, id: undefined, createdAt: undefined, characterId: undefined }).replace(
+          UUID,
+          (id) => ids.get(id) ?? id,
+        );
+  const unused = was.filter((part) => part && typeof part === 'object' && part.id);
+  for (const part of parts) {
+    if (!part || typeof part !== 'object' || !part.id) continue;
+    const i = unused.findIndex((w) => key(w) === key(part));
+    if (i >= 0) {
+      ids.set(part.id, unused[i].id);
+      unused.splice(i, 1);
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -189,16 +265,16 @@ async function takePictures(browser) {
     await show(gm, 'PCs/NPCs');
     await gm.getByRole('button', { name: 'New PC' }).click();
     const form = gm.locator('app-add-token-panel');
-    await form.getByLabel('Name', { exact: true }).fill('Mira');
+    await form.getByLabel('Name', { exact: true }).fill('Nina');
     await form.getByLabel('Controlled by').selectOption({ label: PLAYER });
     await settle(gm);
     await picture('pc-controlled-by', (path) => form.screenshot({ path, ...SHOT }));
     await form.getByRole('button', { name: 'Cancel' }).click();
 
-    // The GM gives Brannoc to the player: selects him in PCs/NPCs and picks who controls him.
+    // The GM gives Lina to the player: selects him in PCs/NPCs and picks who controls him.
     await show(gm, 'PCs/NPCs');
-    await gm.getByRole('button', { name: 'Select Brannoc', exact: true }).click();
-    await gm.locator('app-selected-token-panel').getByRole('button', { name: 'Edit Brannoc' }).click();
+    await gm.getByRole('button', { name: 'Select Lina', exact: true }).click();
+    await gm.locator('app-selected-token-panel').getByRole('button', { name: 'Edit Lina' }).click();
     await gm.getByLabel('Controlled by').selectOption({ label: PLAYER });
     await player.getByText('You have no PC on this map yet').waitFor({ state: 'detached' });
 
@@ -212,7 +288,7 @@ async function takePictures(browser) {
 
     // The player's board: their PC selected in its room, its row in PCs/NPCs, a roll in Dice.
     await show(player, 'PCs/NPCs');
-    await player.getByRole('button', { name: 'Select Brannoc', exact: true }).dblclick({ delay: 150 });
+    await player.getByRole('button', { name: 'Select Lina', exact: true }).dblclick({ delay: 150 });
     await player.waitForTimeout(800);
     const sheet = player.getByRole('button', { name: 'Sheet section', exact: true });
     if ((await sheet.getAttribute('aria-pressed')) === 'true') {
@@ -268,7 +344,9 @@ if (command === 'pictures') {
   await pictures();
 } else if (command === 'serve') {
   await serve();
+} else if (command === 'tidy') {
+  tidy(names[0]);
 } else {
-  console.error(`Unknown command ${command}: pictures [name...] or serve`);
+  console.error(`Unknown command ${command}: pictures [name...], serve or tidy <folder>`);
   process.exit(1);
 }

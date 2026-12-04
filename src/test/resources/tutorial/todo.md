@@ -12,7 +12,9 @@ We work through this list slowly. Tick items off (`- [x]`) as they are done.
   (`ArchiveService`), so a change to it is a readable diff. The generator zips it for **Import as new campaign**.
 - [x] **A generator** that starts a throwaway server and imports the campaign. It drives the app as a GM and players
   with Playwright and writes the pictures to `frontend/public/help/` (`generate.sh`, `generate.mjs`).
-- [x] **A way to improve the campaign:** `generate.sh serve`,
+- [x] **A way to improve the campaign:** `generate.sh serve` (the download is tidied: what stayed keeps its ids and the
+  campaign its dates, so the diff shows only what changed; `generate.mjs - tidy <folder>` does the same for a
+  campaign edited by hand),
   - start the throwaway server with it imported;
   - change it in the app;
   - **Download campaign**;
@@ -49,8 +51,11 @@ form, and the PC seems to be selected again a moment later). Whether a person ca
 **From the user:**
 - [ ] **A map.** Ideally a Dungeondraft **dd2vtt**, for its walls, doors, a secret door and a window. Without one,
   build a room in the app with floors and walls.
-- [ ] **Token portraits** for 3 PCs (e.g. Brannoc the fighter, Mira the wizard, Tobb the rogue) and 2–3 NPCs (two
-  goblins, an orc chief). Without them, tokens show their initials.
+- [x] **Token portraits:** the framed ones from `characters/` (restored from 42e1d013 where they were empty).
+  - PCs: Lina (Alice plays her in the pictures), Terzin and Belinda, in the room's lower half.
+  - Revealed NPCs: Jomiel, Kenatuk and Schaggaran, facing them in the upper half.
+  - Anarin is a hidden NPC, in a corner.
+  - Still unused: Jöns, Lan and the unframed Nina, Tanil, Whenoorah.
 
 **Made in the app:**
 - [ ] **Players:** 2–3, each PC given to one.

@@ -25,9 +25,9 @@ The generator plays a Game Master (Gwen) and a player (Alice) in two browsers:
 - **Gwen:** makes a game of her own (the **Game Master tools** and **Getting started** pictures), then imports the
   tutorial campaign.
 - **Alice:** joins with its invitation code (**Join a game**).
-- **Gwen:** shows the form for a new PC with Alice under **Controlled by**, gives Brannoc to Alice, and opens
+- **Gwen:** shows the form for a new PC with Alice under **Controlled by**, gives Lina to Alice, and opens
   **People**.
-- **Alice:** selects Brannoc and rolls a d20.
+- **Alice:** selects Lina and rolls a d20.
 
 Pictures are taken at twice the screen's size (the help shows them at half) and saved as JPEG; the same steps give
 the same picture, so `git diff` shows which ones changed. When something goes wrong, what each page showed is in
@@ -40,8 +40,13 @@ src/test/resources/tutorial/generate.sh serve
 ```
 
 It puts the campaign on the server and prints the GM's link (and the players' invite link). Open it, change the
-campaign on the board, then press Enter in the terminal: the campaign is downloaded and unzipped over `campaign/`
+campaign on the board, then press Enter in the terminal: the campaign is downloaded and saved over `campaign/`
 (Ctrl-C instead leaves it as it was). Check the result with `git diff`, and take the pictures again.
 
-A download keeps nobody's PCs: the players are not part of it. The generator gives Brannoc to Alice after she joins.
+A download gives everything new ids and dates; the save puts back the old ones for what stayed (pictures by their
+bytes, maps by their place, PCs/NPCs by type and name, other parts by what they are), so the diff shows only what
+changed. To edit `campaign.json` by hand instead, edit a copy and save it with
+`(cd frontend && node ../src/test/resources/tutorial/generate.mjs - tidy <copy>)`.
+
+A download keeps nobody's PCs: the players are not part of it. The generator gives Lina to Alice after she joins.
 Without `campaign/`, `serve` starts the campaign anew, empty.
