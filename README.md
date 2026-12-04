@@ -164,7 +164,8 @@ the `Dockerfile`, so a deploy never brings a new Postgres or Caddy unasked. To u
 (`docker buildx imagetools inspect postgres:18-alpine`) and change it there; take a [backup](#backups) before a new
 Postgres version. Dependabot proposes new digests weekly (a new digest of the same tag is how an image's security
 fixes arrive), but no new major Postgres: that one cannot read the old one's data, so it is a dump and
-[restore](#backups), not a new digest.
+[restore](#backups), not a new digest. `deploy.sh` removes the stack's images from before (those no container uses),
+so replaced ones do not fill the disk.
 
 Stop and start later:
 

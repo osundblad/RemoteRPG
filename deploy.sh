@@ -26,6 +26,20 @@ if ! docker compose --env-file "$ENV_FILE" exec -T caddy cat /etc/caddy/Caddyfil
   docker compose --env-file "$ENV_FILE" up -d --force-recreate caddy
 fi
 
+# The stack's own images from before (a Postgres or Caddy replaced by a new digest, ~430 MB each, an earlier app
+# image) are removed, so they do not pile up on the disk. Only images of the stack's repositories, and only those no
+# container uses: docker refuses to remove those, and the rest of the computer's images are not touched. A rollback
+# pulls its pinned digest again. (The build cache has its own limit, Docker's builder garbage collection.)
+removed=0
+for repository in $(docker compose --env-file "$ENV_FILE" config --images | sed 's/[@:].*//' | sort -u); do
+  for image in $(docker images --quiet "$repository" | sort -u); do
+    if docker rmi "$image" >/dev/null 2>&1; then
+      removed=$((removed + 1))
+    fi
+  done
+done
+echo "Removed $removed old image(s) of the stack"
+
 TAG="deployed-$(date -u +%Y%m%d-%H%M%S)"
 git tag "$TAG" "$GIT_COMMIT"
 git push -q origin "$TAG"
