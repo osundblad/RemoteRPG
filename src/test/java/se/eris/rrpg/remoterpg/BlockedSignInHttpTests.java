@@ -99,7 +99,8 @@ class BlockedSignInHttpTests {
 
     /**
      * Signs in with Discord as the account with the id, the way a browser does: starts the sign-in here, and comes
-     * back from Discord with a code and the sign-in's state. Where the server sends the browser then.
+     * back from Discord with a code and the sign-in's state. Where the server sends the browser then, as the browser
+     * reads it: against the address it asked (Spring Boot 4.2 sends the place relative to it, 4.1 sent it whole).
      */
     private String signInWithDiscord(String id) throws IOException, InterruptedException {
         SIGNED_IN.set(id);
@@ -108,10 +109,10 @@ class BlockedSignInHttpTests {
                 HttpResponse.BodyHandlers.discarding()).headers().firstValue("Location").orElseThrow();
         Matcher state = Pattern.compile("[?&]state=([^&]+)").matcher(toDiscord);
         assertThat(state.find()).as("the sign-in's state in " + toDiscord).isTrue();
-        return browser.send(HttpRequest.newBuilder(uri("/login/oauth2/code/discord?code=abc&state="
-                                + URLDecoder.decode(state.group(1), StandardCharsets.UTF_8))).build(),
-                        HttpResponse.BodyHandlers.discarding())
-                .headers().firstValue("Location").orElseThrow();
+        URI back = uri("/login/oauth2/code/discord?code=abc&state="
+                + URLDecoder.decode(state.group(1), StandardCharsets.UTF_8));
+        return back.resolve(browser.send(HttpRequest.newBuilder(back).build(), HttpResponse.BodyHandlers.discarding())
+                .headers().firstValue("Location").orElseThrow()).toString();
     }
 
     private URI uri(String path) {
