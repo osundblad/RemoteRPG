@@ -10,12 +10,13 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { MapInfo, MapState, VttImported, VttImportOptions } from '../../core/models';
+import { BoardGrowth, MapInfo, MapState, VttImported, VttImportOptions } from '../../core/models';
 import { SettingsService } from '../../core/settings.service';
 import { Router } from '@angular/router';
 import { BackgroundDesigns } from '../../core/background-designs.service';
 import { BoardActions } from '../../pages/board/board-actions';
 import { Anchor, growthForAnchor, changesSize, growthToFit, SQUARE_PX } from '../board-growth';
+import { ConfirmDialog } from '../confirm-dialog';
 import { ColorPicker } from '../color-picker';
 import { isOnlyLight, isOnlyObstacle } from '../object-alpha';
 import { ImageColorSelector } from '../image-color-selector';
@@ -36,7 +37,7 @@ export const MIN_OPACITY_PERCENT = 5;
 /** The background picture and the size (in squares) of the map being shown. */
 @Component({
   selector: 'app-map-panel',
-  imports: [FileButton, ColorPicker, Icon, ImageColorSelector, VttImportDialog],
+  imports: [FileButton, ColorPicker, Icon, ImageColorSelector, VttImportDialog, ConfirmDialog],
   template: `
     <fieldset>
       <legend>Background</legend>
@@ -250,7 +251,7 @@ export const MIN_OPACITY_PERCENT = 5;
         </div>
         <div class="grow-actions">
           <button type="button" [disabled]="!canApply()" (click)="apply()">Set board size</button>
-          <button type="button" [disabled]="!map()" (click)="fit()">Fit to content</button>
+          <button type="button" [disabled]="!map()" (click)="fit()">Fit to content...</button>
         </div>
       </div>
       @if (shrinking() || fitMessage()) {
@@ -263,6 +264,14 @@ export const MIN_OPACITY_PERCENT = 5;
         </p>
       }
     </fieldset>
+    <app-confirm-dialog
+      [open]="!!pendingFit()"
+      heading="Fit the board to its content?"
+      [message]="fitQuestion()"
+      confirmLabel="Fit"
+      (confirmed)="confirmFit()"
+      (cancelled)="pendingFit.set(null)"
+    />
     <fieldset class="grid" [class.off]="!gridOn()">
       <legend>Grid</legend>
       <label class="field check">
@@ -529,6 +538,38 @@ export class MapPanel {
   protected readonly anchorCells: readonly AnchorCell[] = ANCHOR_CELLS;
   /** The part of the board that stays in place when it grows; the center by default, so it grows on all sides. */
   protected readonly anchor = signal<AnchorCell>(ANCHOR_CELLS[4]);
+  /**
+   * Fit to content as worked out, waiting for the GM to confirm it: the squares to add (negative: take away) on each
+   * side. Forgotten with another map.
+   */
+  protected readonly pendingFit = linkedSignal<MapInfo | null, BoardGrowth | null>({
+    source: () => this.map(),
+    computation: () => null,
+  });
+  /** What confirming Fit to content does to the board, in words. */
+  protected readonly fitQuestion = computed(() => {
+    const growth = this.pendingFit();
+    const m = this.map();
+    if (!growth || !m) {
+      return '';
+    }
+    const columns = squaresOf(m.worldWidth) + growth.left + growth.right;
+    const rows = squaresOf(m.worldHeight) + growth.top + growth.bottom;
+    const parts = [
+      `The board becomes ${columns} by ${rows} squares (now ${squaresOf(m.worldWidth)} by ` +
+        `${squaresOf(m.worldHeight)}), around the PCs/NPCs, objects, walls, floors, drawings and notes on it.`,
+    ];
+    if (m.mapImageId) {
+      parts.push(
+        "The map's picture is cut off at the new edges: it stays, and Set board size shows more of it again.",
+      );
+    }
+    const shrinks = growth.left < 0 || growth.top < 0 || growth.right < 0 || growth.bottom < 0;
+    if (shrinks && m.fogEnabled) {
+      parts.push('What the PCs explored on the squares taken away is forgotten.');
+    }
+    return parts.join(' ');
+  });
   /** Shown after Fit to content when there was nothing to do; cleared by the next change to the map. */
   protected readonly fitMessage = linkedSignal<MapInfo | null, string | null>({
     source: () => this.map(),
@@ -755,15 +796,22 @@ export class MapPanel {
   }
 
   /**
-   * Fits the board to everything on the map: grows it on whichever sides something sticks out and removes empty edge
-   * rows and columns.
+   * Fits the board to what is placed on the map (not its picture, which the new edges cut off): grows it on whichever
+   * sides something sticks out and removes empty edge rows and columns, once the GM confirms it.
    */
   protected fit(): void {
     const m = this.map();
     if (!m) {
       return;
     }
-    const growth = growthToFit(m, this.actions.contentBounds());
+    const content = this.actions.contentBounds();
+    if (!content) {
+      this.fitMessage.set(
+        'There is nothing on the board to fit it to (its picture does not count).',
+      );
+      return;
+    }
+    const growth = growthToFit(m, content);
     if (!changesSize(growth)) {
       this.fitMessage.set('The board already fits the content.');
       return;
@@ -775,7 +823,16 @@ export class MapPanel {
       return;
     }
     this.fitMessage.set(null);
-    this.actions.growMap(growth);
+    this.pendingFit.set(growth);
+  }
+
+  /** The GM confirmed Fit to content: the board takes its new size. */
+  protected confirmFit(): void {
+    const growth = this.pendingFit();
+    this.pendingFit.set(null);
+    if (growth) {
+      this.actions.growMap(growth);
+    }
   }
 }
 

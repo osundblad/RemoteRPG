@@ -15,23 +15,12 @@ export function rotatedHalfExtents(object: MapObject): { halfWidth: number; half
 }
 
 /**
- * The area covered by everything on the board: tokens, notes, objects, walls, drawings, floors and the picture (of its
- * natural size {@code picture}, null while none is shown) as it is scaled and placed. Null when the board is empty.
+ * The area covered by everything placed on the board, for Fit to content: tokens, notes, objects, walls, drawings and
+ * floors. Not the map's picture: it is the background, which the board's edge cuts off where it reaches past it. Null
+ * when nothing is on the board.
  */
 export function contentBoundsOf(
-  state: Pick<
-    RenderState,
-    | 'tokens'
-    | 'notes'
-    | 'objects'
-    | 'walls'
-    | 'strokes'
-    | 'floors'
-    | 'imageScale'
-    | 'imageOffsetX'
-    | 'imageOffsetY'
-  >,
-  picture: { width: number; height: number } | null,
+  state: Pick<RenderState, 'tokens' | 'notes' | 'objects' | 'walls' | 'strokes' | 'floors'>,
 ): Bounds | null {
   let bounds: Bounds | null = null;
   const add = (minX: number, minY: number, maxX: number, maxY: number): void => {
@@ -80,11 +69,6 @@ export function contentBoundsOf(
   for (const floor of state.floors) {
     const { left, top, width, height } = boundsOf(pointsOf(floor.points));
     add(left, top, left + width, top + height);
-  }
-  if (picture) {
-    const x = state.imageOffsetX;
-    const y = state.imageOffsetY;
-    add(x, y, x + picture.width * state.imageScale, y + picture.height * state.imageScale);
   }
   return bounds;
 }

@@ -1197,18 +1197,20 @@ A campaign has one or more maps, shown as **tabs** along the top of the board:
   pixels from the board's original top-left corner (negative values move it up or left; 70 pixels is one square).
   The position does not change when the board grows up or left. The reset icon after the **X** and
   **Y** fields puts it back at the original corner. Together with the scale this lets you put the picture's own squares exactly on the overlay grid.
-  Anything of the picture outside the board is cut off at its edge, so enlarge the board (or use **Fit to content**)
-  if you need more room.
+  Anything of the picture outside the board is cut off at its edge, so enlarge the board with **Set board size** if you
+  need more room.
 - **Board size:** every map has its own board size, 30 x 20 squares to begin with. In the **Size** box under **Map**, the GM enters **Width** and **Height** in squares (up to 200) and presses **Set board size**. This works with or
   without a picture, so you can have a large empty grid. **Set board size** can only grow the board. The 3 x 3 grid of
   buttons next to it picks the part of the board that stays in place: with the center (the default) it grows the same
   on all sides, with the top left the board grows right and down, with the bottom right it grows up and left, and so
   on. Only whole squares are added, so with the center picked and an odd number of new squares, the extra one goes
   right (or down). Growing never moves tokens, walls, doors, floors, drawings, notes or the picture, and walls stay on the grid.
-  **Fit to content** fits the board, by whole squares, to everything on it: the picture as scaled and placed,
-  tokens, notes, walls, floors and drawings. It grows the board on each side where something sticks out past the edge, and
-  removes whole rows and columns at the edges that have nothing in them (at least one square is always kept; an
-  empty board is left as it is). Uploading a picture sets the board to the picture's size (you can change it
+  **Fit to content...** fits the board, by whole squares, to what is placed on it: PCs/NPCs, objects, notes, walls,
+  floors and drawings, not the picture. It grows the board on each side where something sticks out past the edge, and
+  removes whole rows and columns at the edges that have nothing in them (at least one square is always kept; a board
+  with nothing placed on it is left as it is). A dialog first says the size it gives and asks to confirm: the picture
+  is cut off at the new edges (it stays, and **Set board size** shows more of it again), so a map picture larger than
+  its rooms can be cropped to them. Uploading a picture sets the board to the picture's size (you can change it
   afterward); a picture larger than the board is cut off at its edge. Growing or shrinking keeps what the PCs have
   explored on the squares that remain (new squares start unexplored) and reveals nothing new; uploading a picture
   restarts the fog exploration of that map.

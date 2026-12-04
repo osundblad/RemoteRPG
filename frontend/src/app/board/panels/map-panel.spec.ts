@@ -96,7 +96,22 @@ describe('MapPanel', () => {
       Array.from(el.querySelectorAll('.hint, .problem'))
         .map((h) => h.textContent?.trim())
         .join(' | ');
+    const dialog = () => el.querySelector('[role=dialog]');
+    const dialogButton = (text: string) =>
+      Array.from(dialog()!.querySelectorAll('button')).find(
+        (b) => b.textContent?.trim() === text,
+      ) as HTMLButtonElement;
+    /** Fit to content, confirmed in its dialog. */
+    const fitAndConfirm = () => {
+      fit.click();
+      fixture.detectChanges();
+      dialogButton('Fit').click();
+      fixture.detectChanges();
+    };
     return {
+      dialog,
+      dialogButton,
+      fitAndConfirm,
       fixture,
       el,
       emitted,
@@ -250,37 +265,57 @@ describe('MapPanel', () => {
 
   describe('fit to content', () => {
     it('grows on every side where something sticks out, by whole squares', () => {
-      const { emitted, fit } = setup(map(), { minX: -100, minY: 10, maxX: 2101, maxY: 1540 });
-      fit.click();
+      const { emitted, fitAndConfirm } = setup(map(), {
+        minX: -100,
+        minY: 10,
+        maxX: 2101,
+        maxY: 1540,
+      });
+      fitAndConfirm();
       expect(emitted).toEqual([{ left: 2, top: 0, right: 1, bottom: 2 }]);
     });
 
     it('measures from the corner of a board that has already grown', () => {
       const grown = { ...map(), originX: -140, originY: -70 };
-      const { emitted, fit } = setup(grown, { minX: -150, minY: -70, maxX: 1900, maxY: 1330 });
-      fit.click();
+      const { emitted, fitAndConfirm } = setup(grown, {
+        minX: -150,
+        minY: -70,
+        maxX: 1900,
+        maxY: 1330,
+      });
+      fitAndConfirm();
       expect(emitted).toEqual([{ left: 1, top: 0, right: 0, bottom: 0 }]);
     });
 
     it('removes whole empty rows and columns at the edges', () => {
       // 150 px empty on the left is two whole squares; 69 px on the right is less than one, so it stays.
-      const { emitted, fit } = setup(map(), { minX: 150, minY: 700, maxX: 2031, maxY: 1050 });
-      fit.click();
+      const { emitted, fitAndConfirm } = setup(map(), {
+        minX: 150,
+        minY: 700,
+        maxX: 2031,
+        maxY: 1050,
+      });
+      fitAndConfirm();
       expect(emitted).toEqual([{ left: -2, top: -10, right: 0, bottom: -5 }]);
     });
 
     it('grows on one side while shrinking on another', () => {
       const grown = { ...map(), originX: -140, originY: -70 };
-      const { emitted, fit } = setup(grown, { minX: -280, minY: 0, maxX: 1500, maxY: 1330 });
-      fit.click();
+      const { emitted, fitAndConfirm } = setup(grown, {
+        minX: -280,
+        minY: 0,
+        maxX: 1500,
+        maxY: 1330,
+      });
+      fitAndConfirm();
       expect(emitted).toEqual([{ left: 2, top: -1, right: -6, bottom: 0 }]);
     });
 
     it('always keeps at least one square', () => {
       // A dot right on a square corner would otherwise leave nothing on either side of it.
       const small = { ...map(140, 140) };
-      const { emitted, fit } = setup(small, { minX: 70, minY: 70, maxX: 70, maxY: 70 });
-      fit.click();
+      const { emitted, fitAndConfirm } = setup(small, { minX: 70, minY: 70, maxX: 70, maxY: 70 });
+      fitAndConfirm();
       expect(emitted).toEqual([{ left: -1, top: -1, right: 0, bottom: 0 }]);
     });
 
@@ -297,12 +332,80 @@ describe('MapPanel', () => {
       expect(hint()).toContain('The board already fits the content.');
     });
 
-    it('does nothing on an empty board', () => {
-      const { fixture, emitted, fit, hint } = setup(map(), null);
+    it('does nothing on a board with nothing placed on it, its picture not counting', () => {
+      const { fixture, emitted, fit, hint, dialog } = setup(map(), null);
       fit.click();
       fixture.detectChanges();
       expect(emitted).toEqual([]);
-      expect(hint()).toContain('The board already fits the content.');
+      expect(dialog()).toBeNull();
+      expect(hint()).toContain(
+        'There is nothing on the board to fit it to (its picture does not count).',
+      );
+    });
+
+    it('asks first, saying the size it gives, that the picture is cut off and what is forgotten', () => {
+      const pictured = { ...map(), mapImageId: 'picture', fogEnabled: true };
+      const { fixture, emitted, fit, dialog } = setup(pictured, {
+        minX: 150,
+        minY: 700,
+        maxX: 2031,
+        maxY: 1050,
+      });
+      expect(fit.textContent?.trim()).toBe('Fit to content...');
+      fit.click();
+      fixture.detectChanges();
+
+      expect(emitted).toEqual([]);
+      const text = dialog()?.textContent?.replace(/\s+/g, ' ');
+      expect(text).toContain('Fit the board to its content?');
+      expect(text).toContain('The board becomes 28 by 5 squares (now 30 by 20)');
+      expect(text).toContain('PCs/NPCs, objects, walls, floors, drawings and notes');
+      expect(text).toContain("The map's picture is cut off at the new edges");
+      expect(text).toContain('What the PCs explored on the squares taken away is forgotten.');
+    });
+
+    it('says nothing of a picture or of forgetting when there is none and the board only grows', () => {
+      // Without fog of war there is nothing explored to forget either; with it, growing forgets nothing.
+      const { fixture, fit, dialog } = setup(map(), {
+        minX: -100,
+        minY: 10,
+        maxX: 2101,
+        maxY: 1540,
+      });
+      fit.click();
+      fixture.detectChanges();
+      const text = dialog()?.textContent;
+      expect(text).toContain('The board becomes 33 by 22 squares (now 30 by 20)');
+      expect(text).not.toContain('picture');
+      expect(text).not.toContain('forgotten');
+    });
+
+    it('says nothing of forgetting without fog of war, as nothing was explored', () => {
+      const { fixture, fit, dialog } = setup(map(), {
+        minX: 150,
+        minY: 700,
+        maxX: 2031,
+        maxY: 1050,
+      });
+      fit.click();
+      fixture.detectChanges();
+      expect(dialog()?.textContent).toContain('The board becomes 28 by 5 squares');
+      expect(dialog()?.textContent).not.toContain('forgotten');
+    });
+
+    it('leaves the board as it is when the GM cancels', () => {
+      const { fixture, emitted, fit, dialog, dialogButton } = setup(map(), {
+        minX: 150,
+        minY: 700,
+        maxX: 2031,
+        maxY: 1050,
+      });
+      fit.click();
+      fixture.detectChanges();
+      dialogButton('Cancel').click();
+      fixture.detectChanges();
+      expect(emitted).toEqual([]);
+      expect(dialog()).toBeNull();
     });
   });
 

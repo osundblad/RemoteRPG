@@ -9,9 +9,6 @@ const empty = {
   walls: [] as Wall[],
   strokes: [] as Stroke[],
   floors: [] as Floor[],
-  imageScale: 1,
-  imageOffsetX: 0,
-  imageOffsetY: 0,
 };
 
 /** An object of {@code width} by {@code height} squares at (x, y), turned by {@code rotation}. */
@@ -21,39 +18,38 @@ function object(x: number, y: number, width: number, height: number, rotation = 
 
 describe('content bounds', () => {
   it('is null for an empty board', () => {
-    expect(contentBoundsOf(empty, null)).toBeNull();
+    expect(contentBoundsOf(empty)).toBeNull();
   });
 
   it('covers the tokens and notes by their size', () => {
-    const bounds = contentBoundsOf(
-      {
-        ...empty,
-        tokens: [{ x: 100, y: 100 } as Token],
-        notes: [{ x: 300, y: 200 } as Note],
-      },
-      null,
-    );
+    const bounds = contentBoundsOf({
+      ...empty,
+      tokens: [{ x: 100, y: 100 } as Token],
+      notes: [{ x: 300, y: 200 } as Note],
+    });
     expect(bounds).toEqual({ minX: 72, minY: 72, maxX: 315, maxY: 219 });
   });
 
   it('covers the walls and every point of the drawings', () => {
-    const bounds = contentBoundsOf(
-      {
-        ...empty,
-        walls: [{ x1: 50, y1: 400, x2: -20, y2: 300 } as Wall],
-        strokes: [{ points: [10, 10, 500, -40, 30, 30] } as Stroke],
-      },
-      null,
-    );
+    const bounds = contentBoundsOf({
+      ...empty,
+      walls: [{ x1: 50, y1: 400, x2: -20, y2: 300 } as Wall],
+      strokes: [{ points: [10, 10, 500, -40, 30, 30] } as Stroke],
+    });
     expect(bounds).toEqual({ minX: -20, minY: -40, maxX: 500, maxY: 400 });
   });
 
-  it('covers the picture as it is scaled and placed', () => {
-    const bounds = contentBoundsOf(
-      { ...empty, imageScale: 2, imageOffsetX: -70, imageOffsetY: 35 },
-      { width: 100, height: 50 },
-    );
-    expect(bounds).toEqual({ minX: -70, minY: 35, maxX: 130, maxY: 135 });
+  it("leaves out the map's picture, the background that the board's edge cuts off", () => {
+    // Only what is placed on the board counts, whatever the picture is and wherever it lies.
+    const placed = { ...empty, tokens: [{ x: 100, y: 100 } as Token] };
+    expect(
+      contentBoundsOf({
+        ...placed,
+        imageScale: 2,
+        imageOffsetX: -700,
+        imageOffsetY: 35,
+      } as typeof placed),
+    ).toEqual(contentBoundsOf(placed));
   });
 
   it('covers an object as it is turned', () => {
@@ -61,14 +57,14 @@ describe('content bounds', () => {
     const turned = rotatedHalfExtents(object(0, 0, 2, 1, 90));
     expect(turned.halfWidth).toBeCloseTo(35);
     expect(turned.halfHeight).toBeCloseTo(70);
-    const bounds = contentBoundsOf({ ...empty, objects: [object(200, 100, 2, 1, 90)] }, null);
+    const bounds = contentBoundsOf({ ...empty, objects: [object(200, 100, 2, 1, 90)] });
     expect(bounds?.minX).toBeCloseTo(165);
     expect(bounds?.maxY).toBeCloseTo(170);
   });
 
   it('covers the floors', () => {
     expect(
-      contentBoundsOf({ ...empty, floors: [{ points: [10, 20, 80, 20, 45, 300] } as Floor] }, null),
+      contentBoundsOf({ ...empty, floors: [{ points: [10, 20, 80, 20, 45, 300] } as Floor] }),
     ).toEqual({ minX: 10, minY: 20, maxX: 80, maxY: 300 });
   });
 });

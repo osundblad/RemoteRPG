@@ -405,13 +405,10 @@ export class PixiBoard {
     return this.view.viewRect();
   }
 
-  /**
-   * The area covered by everything on the board: tokens, notes, walls, drawings and the picture as it is scaled and
-   * placed. Null when the board is empty.
-   */
+  /** The area covered by everything placed on the board, not its picture (see contentBoundsOf). Null when empty. */
   contentBounds(): Bounds | null {
     const state = this.lastState;
-    return state ? contentBoundsOf(state, this.map.pictureSize()) : null;
+    return state ? contentBoundsOf(state) : null;
   }
 
   /** The current view: the map point at the centre of the window and the zoom. */
