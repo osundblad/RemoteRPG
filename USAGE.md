@@ -139,6 +139,7 @@ is back.
 
 ### The PC/NPC panel
 
+![The PC/NPC list: the NPC filter's eye (shown NPCs) and crossed-out eye (hidden ones), and a PC with the slashed eye of inactive vision](help/npc-filter.jpg "mock small")
 The right-hand **PC/NPC** panel lists every token on the shown map that you can see, PCs first and then NPCs, each
 sorted by name. Resting the pointer on a row (or tabbing to it) shows a card beside the list with the token's name, who
 controls it ("Controlled by" the player, or the GM for NPCs and PCs given to nobody), its description, formatted, and
@@ -199,6 +200,7 @@ hits and puts the cursor in the field for its damage. The roll goes to the **Dic
 GM's roll for an NPC only to the GM), unless the GM unticks **Roll hit locations in the Dice log** on the **Campaign**
 page: then it is rolled in the figure only, for whoever clicked.
 
+![The campaign's states in a ring around a token, with turn numbers outside it](help/state-ring.jpg "mock small")
 On a map whose **States** box is on, **Shift+click** a PC/NPC you may mark (the GM any, a player their own) to open
 the ring of the campaign's states around it: a click sets a state until cleared, or clears it. Resting on a state that
 can last turns, on a map that counts turns, shows turn numbers outside the ring, which set it for that many turns (a
@@ -211,6 +213,7 @@ down at that one's turns rather than the PC/NPC's own, for "until the end of the
 card then says so after the turns left ("1 turn left on Orc 1's turns"). The campaign settings file writes it as
 `counts down: turn start` or `turn end`.
 
+![A token with two states as purple badges along its rim, the red blood drop of a wound before them](help/state-badges.jpg "mock small")
 The states a PC/NPC is in show as purple badges along the left of its rim, in the campaign's order of states (as on
 the **Campaign** page), with the turns left in yellow. While the campaign tracks hit points with Total HP, a PC/NPC
 that has lost some gets a red badge before them, on every map: a blood drop, fuller the more it has lost (an empty drop
@@ -554,7 +557,9 @@ The fight then heads the PC/NPC list in place of the turn bar:
   before every value is in: those without one go last. A PC/NPC whose sheet the formula cannot be worked out for is
   rolled by the formula without a sheet, or waits for a typed value; a red **!** on its row tells the GM why. Once
   the last value is in, the round starts.
-- **Whose turn it is** is ringed in gold, on its row and around its token on the board, for everybody; the next
+- ![A fight's turn order: a gold ring on the PC whose turn it is, on its row and on the board, and a fainter one on the next](help/turn-rings.jpg "mock small")
+  ![A player's board on their PC's turn: Your turn at the top, with End turn](help/your-turn.jpg "mock small")
+  **Whose turn it is** is ringed in gold, on its row and around its token on the board, for everybody; the next
   one's ring is fainter. A player is told **Your turn**, with **End turn**, at the top of the board (the browser
   tab's title says so too while another tab is shown), and **You're next** before that. **Next** (GM), **End turn**
   or the **N** key ends the turn: the PC/NPC is marked as having acted, and the turn passes to the next one still
@@ -653,6 +658,7 @@ than ten objects, a **Filter objects** field above the list shows only those who
 Selecting an object on the map scrolls the list to show its row (of several selected, the one picked last), unless
 the filter hides it.
 
+![Two objects selected, outlined on the map](help/selected-outline.jpg "mock small")
 The GM can select several objects, in the list or on the map; both show the same selection, outlined on the map.
 In the list, Ctrl+click (Cmd+click on a Mac) adds or takes away one, and Shift+click selects the range from the last
 one clicked (among the rows shown). On the map, with the Move tool, Ctrl/Cmd+click on an object adds or takes away
@@ -722,6 +728,7 @@ Below the list the GM also finds:
   `Objects/Forest`), to reuse for other objects. **Make objects** opens the object generator, whose **Add to Map** puts a set on the map
   without the zip; its **Board** button returns to the board.
 
+![A house's roof fading over the PC inside it](help/roof-fade.jpg "mock small")
 **Over the tokens:** an object can have a second picture drawn over the tokens, such as a tree's crown or a house's
 roof. It turns see-through (to 35% of its opacity) while the centre of a token is under it, so the token shows, and
 covers the object again when the token leaves; it follows the token as it is dragged. For each viewer it fades over
@@ -738,6 +745,7 @@ dropped), duplicating it gives the copy walls of its own, and deleting it delete
 They are ordinary walls otherwise: the GM opens and closes the door and windows, and can erase any of them; what is
 left of a wall erased in part still belongs to the house. Hiding the house does not hide its walls.
 
+![A darkness object: the floor darkened where the PCs look into it](help/darkness-object.jpg "mock small")
 **Darkness** (with fog of war) turns an object into an area the PCs can barely see in, such as a darkness spell. A
 line of sight reaches only **Vision inside** squares (0 to 30) into it, whether the PC stands inside it or looks in
 from outside. At 0 a PC outside sees nothing in it and a PC inside sees nothing at all. A PC near the edge of the
@@ -792,6 +800,8 @@ have not seen).
 
 ### Controls:
 
+![Tokens close together: names in full, a faded one behind them, and larger names when zoomed out](help/token-names.jpg "mock small")
+
 | Action                                  | How                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 |-----------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | Move a token                            | Drag it (Move tool). Players can drag the tokens they control. Hold Alt while dragging (before or after you press) to snap it to half squares, like walls and grid lines. The GM's three buttons under **Move** set where everybody's tokens go: **Free movement** (anywhere, the default), **Half grid** (the middle, a corner or an edge of a square) or **Grid** (the middle of a square); while tokens snap (Half grid or Grid), everybody sees a grid after the Move icon in the top bar while Move is in hand, and Alt changes nothing for tokens; objects snap with their edges on grid lines or halfway between them (when turned by whole quarter turns; a round object snaps its centre to half squares, like a token) and turn in whole 15° steps. The turn keys (Q and E by default) also turn to the next whole 15°, so 12° becomes 15°, then 30°. A short Alt+click without moving pings.   |
@@ -812,6 +822,7 @@ have not seen).
 
 ### Fog of war
 
+![Fog of war: what the PCs see now, the explored part greyed, and the dark rest of the map](help/fog-explored.jpg "mock small")
 Fog of war is set per map. Tick **Enable** in the **Fog of war** box at the end of the Map section (for the shown
 map tab) to hide the board from the players:
 
@@ -829,7 +840,8 @@ color the GM picked for it:
 - **Wall** (a solid line, thin, medium or thick): players see it as a sharp line once a PC has looked at it, and only the part
   that has been in view (in steps of half a square), so a long wall does not give away how far it runs. A wall that
   only touches the seen area, like the side of a passage behind a closed secret door, stays unknown.
-- **Door** (a filled rectangle; only outlined when open): players see it once the center of the door has been seen, but
+- ![Doors as the GM sees them: a closed door filled, an open one outlined, a secret door dashed purple, and a window](help/doors.jpg "mock small")
+  **Door** (a filled rectangle; only outlined when open): players see it once the center of the door has been seen, but
   it blocks their view until the GM opens it by clicking it.
 - **Secret door** (dashed for the GM): blocks the view like a wall, and players see it as just that, a plain wall that
   looks like the wall it lies in (the wall in line with it that touches it: its color, thickness and ends), whatever
@@ -905,6 +917,7 @@ working; players already in the game stay in it.
 
 ### Light and darkness
 
+![A dark map: the lit area around a PC carrying light, walls casting shadows](help/dark-map.jpg "mock small")
 Tick **Dark** in the **Light** box of the Map section to make a map dark. With fog of war the PCs then see only what is in
 their field of vision *and* lit, or within their own **Dark sight**; hidden in the dark are NPCs, objects and drawings
 too, and walls whose face no light falls on. What they have explored stays explored. Without fog of war, darkness and
@@ -928,6 +941,7 @@ the light itself is always drawn as it is. The GM's player view sees what is lit
 
 ### Owner, GMs and players
 
+![The People box: a gold crown for the owner, a crown for another GM, a shield for an admin, a dashed person for a guest, each with their connection dot](help/people-roles.jpg "mock small")
 On a server where people sign in with Google ([AccessControl.md](AccessControl.md)), the campaign belongs to whoever
 created it: its **owner**. In the **People** box of the top bar, icons after each name show who is who: a crown for each GM (gold for the
 owner), a shield for an admin of the server, and a dashed person for a guest who joined without signing in. A person
@@ -971,6 +985,7 @@ In the player view the GM tools are gone (walls, notes, Update FoW, Rules, Map, 
 controls: you can move every PC token and draw. What you draw there counts as a player drawing, so it is never hidden
 by the fog and **Clear player drawings** removes it. The view is remembered in the browser tab until you switch back.
 
+![The amber Preview PC in the player view, and what the players would see from where it stands](help/preview-pc.jpg "mock small")
 The player view also gives you a **Preview PC**, an amber PC only you see, on a free square of the map's PCs
 placement area. It sees as far as the map's **Default vision**: drag it, and the board shows what the players would
 see if a PC stood there, on top of what they already see and have explored (the NPCs, objects and walls it brings into
@@ -982,6 +997,8 @@ the players' dice without the players seeing the rolls.
 
 ### Hand-drawn picture of the map (GM)
 
+![A hand-drawn picture of a map in pencil, with Dyson hatching outside the walls](help/hand-drawn-pencil.jpg "mock small")
+![The same map drawn with the pen, in ink](help/hand-drawn-pen.jpg "mock small")
 Press `I` (changeable on the **Keyboard shortcuts** tab of the settings page) for a picture of the part of the map in
 sight between the panels. A dialog first asks what to draw: **Drawn with** **Pencil** or **Pen** (described below),
 **Grid only inside the rooms** (the hand-drawn grid kept to the floors, none outside them, and none at all on a map
@@ -1021,6 +1038,7 @@ closes it. Nothing is saved on the server.
 
 ### Pinging a spot
 
+![A ping's ring on the board, and its marker at the edge of the window when it is out of sight](help/ping.jpg "mock small")
 To show the others what you are talking about, **press and hold** on the map for half a second without moving (touch
 works too), or **Alt+click**, with the Move tool. Only a short Alt+click pings: moving makes it a drag, and held for
 half a second or more, then let go, it does nothing. Everybody on that map sees rings pulse at that spot for a few
@@ -1097,7 +1115,8 @@ download, and the import, on the **Game sessions** page.
 
 A campaign has one or more maps, shown as **tabs** along the top of the board:
 
-- Click a tab to look at that map. Tokens, drawings, walls, doors and fog belong to one map; the rules under **Rules**
+- ![Map tabs along the top of the board: a shown map, and a hidden one with its crossed-out eye](help/map-tabs.jpg "mock small")
+  Click a tab to look at that map. Tokens, drawings, walls, doors and fog belong to one map; the rules under **Rules**
   (move all PCs, add tokens, draw) apply to the whole campaign, while each map has its own **Fog of war**, **Turns**
   and **States** boxes, at the end of the Map section. The browser
   remembers the map you look at in each campaign, so coming back to the board (from the tables, the object
@@ -1193,7 +1212,8 @@ A campaign has one or more maps, shown as **tabs** along the top of the board:
   afterward); a picture larger than the board is cut off at its edge. Growing or shrinking keeps what the PCs have
   explored on the squares that remain (new squares start unexplored) and reveals nothing new; uploading a picture
   restarts the fog exploration of that map.
-- **Placement areas (GM):** every map has three areas where new things are put, away from where the game is played (a
+- ![A map's three placement areas: for PCs, for NPCs and for objects](help/placement-areas.jpg "mock small")
+  **Placement areas (GM):** every map has three areas where new things are put, away from where the game is played (a
   new PC in the middle of the map would see what the players should not): **PCs** in the top left corner (8 by 2
   squares), **NPCs** along the bottom left and **Objects** along the bottom right (2 squares high, half the board wide
   each; on a board under 16 squares wide both take the whole width). They follow the board when it grows or shrinks.

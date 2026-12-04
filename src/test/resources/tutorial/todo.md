@@ -69,8 +69,11 @@ form, and the PC seems to be selected again a moment later). Whether a person ca
 
 Each picture sits beside the sentence that describes how something looks: small, floating right on a wide window.
 Until a picture exists, a small "Picture to come" box stands in its place.
-- [ ] **Small mocks:** support `![what it shows](help/<name>.jpg "mock small")` in `helpGuide`.
-- [ ] **Placing them:** add the small mocks at the sentences below.
+- [x] **Small mocks:** `![what it shows](help/<name>.jpg "mock small")` is a small "Picture to come" box, and
+  `"small"` a small real picture, both floating to the right of the paragraph or list item they start (full width
+  below 640px). Headings clear them, so a picture stays in its section.
+- [x] **Placing them:** all 19 are in USAGE.md, each on its own line at the start of the paragraph or bullet it
+  illustrates. When a picture is taken, drop `mock` from its title and keep `small`.
 
 | Done | Picture (`help/<name>.jpg`) | Help section | What is on the board |
 |------|----------------------------|--------------|----------------------|

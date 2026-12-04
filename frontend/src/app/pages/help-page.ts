@@ -89,15 +89,20 @@ const TAG = /\s*\((GM|admin)\)\s*$/;
  * twice the screen's size (a screenshot with a device scale factor of 2), so they show at the app's own size, sharp.
  */
 const PICTURE = /^help\/[a-z0-9-]+\.(png|jpe?g|webp)$/;
-/** The title that marks a picture still to come: `![what it shows](help/name.png "mock")`. */
+/**
+ * The words of a picture's title that say how it shows: "mock" for one still to come (`![what it shows](help/name.png
+ * "mock")`), a box saying what it will show; "small" for one beside the text it belongs to, floating to the right.
+ */
 const MOCK = 'mock';
+const SMALL = 'small';
 
 /**
  * The user guide for the help page, made from {@link usageHtml}'s HTML (so every anchor stays as GitHub makes it):
  * - its h2 and h3 headings make the contents, their "(GM)" or "(admin)" a small tag, in the heading as well;
  * - links between its sections become addresses of the help page's own (`#/help#maps`), which can be shared;
  * - a picture marked "mock" becomes a box saying what it will show and which file it waits for; one of the help
- *   folder's shows lazily; any other picture is left out (nothing is fetched from elsewhere).
+ *   folder's shows lazily; any other picture is left out (nothing is fetched from elsewhere). One marked "small" sits
+ *   beside the paragraph or list item it starts.
  */
 export function helpGuide(markdown: string): HelpGuide {
   const doc = document.createElement('template');
@@ -120,14 +125,19 @@ export function helpGuide(markdown: string): HelpGuide {
   });
   doc.content.querySelectorAll('img').forEach((img) => {
     const src = img.getAttribute('src') ?? '';
+    const words = (img.getAttribute('title') ?? '').split(/\s+/);
+    const small = words.includes(SMALL);
+    // A paragraph of the picture alone gives way to it; one in a text (a small one beside it) stays put.
+    const paragraph = img.parentElement?.tagName === 'P' ? img.parentElement : null;
     const alone =
-      img.parentElement?.tagName === 'P' && img.parentElement.textContent?.trim() === '';
-    const place = alone ? img.parentElement! : img;
+      paragraph?.textContent?.trim() === '' && paragraph.querySelectorAll('img').length === 1;
+    const place = alone ? paragraph! : img;
     if (!PICTURE.test(src)) {
       place.remove();
-    } else if (img.getAttribute('title') === MOCK) {
-      place.replaceWith(mockPicture(img.getAttribute('alt') ?? '', src));
+    } else if (words.includes(MOCK)) {
+      place.replaceWith(mockPicture(img.getAttribute('alt') ?? '', src, small));
     } else {
+      img.classList.toggle(SMALL, small);
       img.removeAttribute('title');
       // Only as twice the size: with src too, a screen of ordinary density would take src as the picture at its size.
       img.setAttribute('srcset', `${src} 2x`);
@@ -138,10 +148,13 @@ export function helpGuide(markdown: string): HelpGuide {
   return { html: doc.innerHTML, outline };
 }
 
-/** A picture still to come: what it will show, and the file it waits for. */
-function mockPicture(shows: string, file: string): HTMLElement {
-  const box = document.createElement('div');
-  box.className = 'picture-mock';
+/**
+ * A picture still to come: what it will show, and the file it waits for. Made of spans, so it may stand in a paragraph
+ * (a small picture beside its text) as well as for one.
+ */
+function mockPicture(shows: string, file: string, small: boolean): HTMLElement {
+  const box = document.createElement('span');
+  box.className = small ? 'picture-mock small' : 'picture-mock';
   box.setAttribute('role', 'img');
   box.setAttribute('aria-label', `Picture to come: ${shows}`);
   const parts: [string, string][] = [
@@ -254,6 +267,7 @@ export const WIDE_HELP = '(min-width: 1000px)';
       }
       .guide ::ng-deep :is(h2, h3) {
         scroll-margin-top: var(--space-lg);
+        clear: both; /* a small picture stays in its section */
       }
       .guide ::ng-deep img {
         display: block;
@@ -287,6 +301,26 @@ export const WIDE_HELP = '(min-width: 1000px)';
       .guide ::ng-deep .mock-file {
         font-family: var(--font-mono);
         font-size: var(--text-sm);
+      }
+      /* A small picture: to the right of the paragraph or list item it starts, the text going round it. */
+      .guide ::ng-deep .small {
+        float: right;
+        clear: right;
+        width: 15rem;
+        margin: 0.3rem 0 var(--space-sm) var(--space-lg);
+      }
+      .guide ::ng-deep .picture-mock.small {
+        min-height: 6rem;
+        padding: var(--space-sm) var(--space-md);
+        font-size: var(--text-sm);
+        line-height: 1.35;
+      }
+      @media (max-width: 640px) {
+        .guide ::ng-deep .small {
+          float: none;
+          width: auto;
+          margin: var(--space-sm) 0;
+        }
       }
       /* Wide: the contents beside the guide, staying in view and scrolling on their own. */
       @media ${WIDE_HELP} {
