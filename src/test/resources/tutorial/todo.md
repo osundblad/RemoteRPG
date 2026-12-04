@@ -1,0 +1,91 @@
+# Tutorial campaign: to do
+
+The **tutorial campaign** lives here. It is used to make the help's pictures (`frontend/public/help/`, shown by
+USAGE.md), so they can be taken again from the same data whenever the app changes, and the campaign can be improved in
+the app itself: import it, change it on the board, download it again, and check it in here.
+
+We work through this list slowly. Tick items off (`- [x]`) as they are done.
+
+## Set-up
+
+- [ ] **Keep the campaign unzipped:** `campaign.json` and `images/` here, in the format of a campaign download
+  (`ArchiveService`), so a change to it is a readable diff. The generator zips it for **Import as new campaign**.
+- [ ] **A generator** that starts a throwaway server and imports the campaign. It drives the app as a GM and players
+  with Playwright and writes the pictures to `frontend/public/help/`. Start from the drafts in `drafts/`, which made
+  the six Start here pictures by building their scene through the UI.
+- [ ] **A way to improve the campaign:**
+  - start the throwaway server with it imported;
+  - change it in the app;
+  - **Download campaign**;
+  - unzip the download over this folder.
+- [ ] **A README** here on how to run the generator and how to improve the campaign.
+- [ ] **Regenerate the six Start here pictures** from the campaign instead of a scene built on the fly:
+  `join-a-game`, `player-board`, `gm-tools`, `getting-started`, `invite`, `pc-controlled-by`.
+
+What the Start here pictures taught us (2026-12-04):
+- **Picture format:** take them with `deviceScaleFactor: 2`, as JPEG at quality 85, cropped to the element
+  (`locator.screenshot`) or a clip around it. The help shows them at half size (`srcset="… 2x"`, no `src`).
+- **Servers:**
+  - Use the one-off Testcontainers server and `ng serve` on free ports (18199/4399). Check them with `lsof` first:
+    other sessions use 18099/4299.
+  - Hosting needs no sign-in on the one-off server (stage needs one), so a guest can create a game there.
+- **Placing things:**
+  - A new PC goes to the map's top-left corner (its origin), and nothing can be drawn above or left of it.
+  - Build rooms right of and below it, then drag the PC in.
+  - **Fit view** shows the whole map.
+- **Typing:** blur fields before the picture (no focus ring), and move the mouse away (no hover cards).
+- **Dice:** in a script, roll with the **Roll** button. `getByLabel('Dice')` is ambiguous.
+
+## What the campaign needs
+
+**From the user:**
+- [ ] **A map.** Ideally a Dungeondraft **dd2vtt**, for its walls, doors, a secret door and a window. Without one,
+  build a room in the app with floors and walls.
+- [ ] **Token portraits** for 3 PCs (e.g. Brannoc the fighter, Mira the wizard, Tobb the rogue) and 2–3 NPCs (two
+  goblins, an orc chief). Without them, tokens show their initials.
+
+**Made in the app:**
+- [ ] **Players:** 2–3, each PC given to one.
+- [ ] **NPCs:** one of them hidden from the players.
+- [ ] **States:** 2–3 with icons (e.g. Poisoned, Prone), set on the Campaign page.
+- [ ] **Hit points:** **Total HP** on, and one NPC wounded.
+- [ ] **Objects** from the **object generator**: a **house with a roof** (for "over the tokens"), a **tree** with a
+  crown, a **table**, and a **darkness** object.
+- [ ] **A second, dark map:** a PC carrying light, and walls casting shadows.
+- [ ] **Placement areas** for PCs, NPCs and objects.
+- [ ] **2–3 maps,** one of them hidden from the players.
+- [ ] **People with roles** for the People box: the owner (gold crown), another GM (crown), an admin (shield) and a
+  guest (dashed person). The admin needs a real sign-in, so stage or dev sign-in.
+
+## The pictures
+
+Each picture sits beside the sentence that describes how something looks: small, floating right on a wide window.
+Until a picture exists, a small "Picture to come" box stands in its place.
+- [ ] **Small mocks:** support `![what it shows](help/<name>.jpg "mock small")` in `helpGuide`.
+- [ ] **Placing them:** add the small mocks at the sentences below.
+
+| Done | Picture (`help/<name>.jpg`) | Help section | What is on the board |
+|------|----------------------------|--------------|----------------------|
+| [ ] | `turn-rings`: gold ring on whose turn it is, a fainter one on the next | Fights | A fight started with 3 tokens in order, their rows in **Turns** |
+| [ ] | `your-turn`: the **Your turn** banner with **End turn** | Fights | A player's view during their PC's turn |
+| [ ] | `state-badges`: states as purple badges along the rim, the blood drop first | The PC/NPC panel | An NPC with 2 states and wounded (Total HP) |
+| [ ] | `state-ring`: the campaign's states in a ring around a token, with turn numbers | The PC/NPC panel | The ring opened on a token during a fight |
+| [ ] | `npc-filter`: the NPC filter's eye and crossed-out eye, and the slashed eye on a blind PC | The PC/NPC panel | One NPC shown and one hidden, fog on, a PC with vision off |
+| [ ] | `people-roles`: gold crown (owner), crown (GM), shield (admin), dashed person (guest), connection dots | Owner, GMs and players | Four people with those roles |
+| [ ] | `doors`: a closed door filled, an open one outlined, a secret door dashed purple, a window | Fog of war | The map's doors, GM view |
+| [ ] | `fog-explored`: what is seen, what was explored, what is not | Fog of war | Fog on, a PC that has walked part of the map |
+| [ ] | `dark-map`: the lit area round a PC on a dark map | Light and darkness | The dark map, a PC carrying light |
+| [ ] | `roof-fade`: a house's roof fading over a PC inside | The Objects panel | The house object, a PC inside |
+| [ ] | `darkness-object`: the floor darkened where the PCs look into darkness | The Objects panel | A darkness object, fog on |
+| [ ] | `selected-outline`: selected objects outlined, a selected wall glowing | The Objects panel, Fog of war | 2 objects selected, a wall selected |
+| [ ] | `ping`: the ping's ring, and its marker at the window's edge when off-screen | Pinging a spot | A ping in the middle of the board |
+| [ ] | `preview-pc`: the amber Preview PC in the player view | Player view | Player view, fog on |
+| [ ] | `hand-drawn-pencil` and `hand-drawn-pen`: pencil and pen, with Dyson hatching | Hand-drawn picture of the map | The map with walls and floors |
+| [ ] | `placement-areas`: the PCs, NPCs and Objects areas | Maps | The three areas drawn |
+| [ ] | `token-names`: names in full, faded behind others, larger when zoomed out | Controls | 4 tokens close together |
+| [ ] | `map-tabs`: a shown map's tab and a hidden one's crossed-out eye | Maps | 2–3 maps, one hidden |
+
+## Later
+
+- [ ] **A lighter read:** see where the text itself can get shorter, with the pictures carrying what words described.
+  Only if the user wants it: so far the reference is kept as it is.
