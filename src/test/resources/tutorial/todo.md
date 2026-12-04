@@ -101,7 +101,23 @@ Until a picture exists, a small "Picture to come" box stands in its place.
 | [ ] | `token-names`: names in full, faded behind others, larger when zoomed out | Controls | 4 tokens close together |
 | [ ] | `map-tabs`: a shown map's tab and a hidden one's crossed-out eye | Maps | 2–3 maps, one hidden |
 
+## The step-by-step guides
+
+The guides (`guides/*.md`, shown at `#/guide`; the list, their order and the guide each needs are in
+`frontend/src/app/pages/guides/guide-list.ts`) take one topic a page. The first two reuse the help's Start here
+pictures. Each guide still to write gets its pictures from this campaign, in `frontend/public/guide/` (`"mock"` until
+taken).
+- [x] **Start a game and invite your players**, and **Tokens and a background** (the help's pictures).
+- [ ] **Draw on the map**, **Put objects on the map**, **Walls, doors and fog of war**: the next ones in the order.
+- [ ] The rest of the map, one at a time, each checked against USAGE.md for what it needs first.
+
 ## Later
 
+- [ ] **Practice games:** this campaign saved at each guide's step, and a button on the guide that imports it as
+  the reader's own (`POST /api/admin/sessions/import` already lets anyone who may host import a campaign, which
+  becomes theirs), so a guide starts from a ready board.
+- [ ] **Short clips** for steps that move (drawing walls, dragging tokens): Playwright can record video.
+- [ ] **A picker of the bundled systems' rules files** (`systems/*/campaign settings.yaml`), so the Characters guide
+  can say "start from D&D": today a GM needs the YAML file on their own computer.
 - [ ] **A lighter read:** see where the text itself can get shorter, with the pictures carrying what words described.
   Only if the user wants it: so far the reference is kept as it is.

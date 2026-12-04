@@ -1,0 +1,38 @@
+# Start a game and invite your players
+
+In a few minutes you have a game of your own, and your players are on its board.
+
+## Steps
+
+1. **Sign in.** Press **Sign in** at the top right of the front page. On a public server, such as eris.se, a new
+   account waits until an admin approves it before it can start games. Players can join without signing in.
+2. **Create the game.** Open **Game Master tools**, type a campaign name under **Create a new game** and press
+   **Create game as Game Master**. You are now on its board, as its Game Master.
+
+   ![Game Master tools open on the front page, with a campaign name typed under Create a new game](help/gm-tools.jpg)
+
+3. **Look at the Getting started card.** It sits on the new, empty board and walks you through what comes next: a
+   map, the players and their PCs.
+
+   ![The Getting started card in the corner of an empty board](help/getting-started.jpg)
+
+4. **Invite the players.** Press **People** in the top bar, then **Copy invite link**, and send the link to them. Or
+   give them the **invitation code** shown there.
+
+   ![The People box, with the invite link, Copy invite link and the invitation code](help/invite.jpg)
+
+5. **See them arrive.** A player opens the link (or types the code under **Join a game** on the front page), types a
+   name and presses **Join game**. Each one shows up in **People**.
+
+   ![The front page's Join a game card, with an invitation code and a player's name typed in](help/join-a-game.jpg)
+
+## Try it
+
+Open the invite link in a private window, join your own game as a player called "Test", and watch "Test" appear in
+**People**.
+
+## More in the help
+
+- [Playing](../USAGE.md#playing)
+- [Owner, GMs and players](../USAGE.md#owner-gms-and-players)
+- [Rejoining](../USAGE.md#rejoining)

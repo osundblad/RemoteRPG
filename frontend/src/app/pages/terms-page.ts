@@ -2,7 +2,7 @@ import { Component, inject } from '@angular/core';
 import { DomSanitizer } from '@angular/platform-browser';
 // The terms at the root of the source, built into this page's own chunk, which loads when the page opens.
 import terms from '../../../../TERMS.md' with { loader: 'text' };
-import { usageHtml } from './help-page';
+import { usageHtml } from './markdown-guide';
 import { GUIDE_STYLES } from './page-styles';
 
 /**

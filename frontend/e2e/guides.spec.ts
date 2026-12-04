@@ -1,0 +1,57 @@
+import { expect, Page, test } from '@playwright/test';
+
+/** Waits until every picture of the guide shown has loaded: each one is in frontend/public. */
+async function picturesLoad(page: Page): Promise<void> {
+  const pictures = page.locator('article.guide img');
+  expect(await pictures.count()).toBeGreaterThan(0);
+  for (const picture of await pictures.all()) {
+    await picture.scrollIntoViewIfNeeded();
+    await expect
+      .poll(() => picture.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth))
+      .toBeGreaterThan(0);
+  }
+}
+
+test('the step-by-step guides lead from the help, one guide to the next, and into the help', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await page.goto('/#/help');
+  // The top line's link; Start here has one too, in a sentence.
+  await page.getByRole('link', { name: 'Step-by-step guides', exact: true }).click();
+
+  await expect(page).toHaveURL(/#\/guide$/);
+  const map = page.getByRole('list', { name: 'Guides for Game Masters' });
+  await expect(map.getByText('Initiative and fights')).toBeVisible();
+  await map.getByRole('link', { name: 'Start a game and invite your players' }).click();
+
+  await expect(page).toHaveURL(/#\/guide\/start-a-game$/);
+  await expect(page.getByText('Step 1 of 17')).toBeVisible();
+  await picturesLoad(page);
+  // Next, at the bottom, opens the next guide at its top.
+  await page.getByRole('link', { name: 'Next: Tokens and a background →' }).click();
+  await expect(page).toHaveURL(/#\/guide\/first-game$/);
+  await expect(page.getByRole('heading', { name: 'Tokens and a background' })).toBeInViewport();
+  await picturesLoad(page);
+  await expect(page.getByText('★ You can play now.')).toBeVisible();
+
+  // A link into the help opens it at its section.
+  await page.locator('article.guide').getByRole('link', { name: 'Rolling dice' }).click();
+  await expect(page).toHaveURL(/#\/help#rolling-dice$/);
+  await expect(page.getByRole('heading', { name: 'Rolling dice' })).toBeInViewport();
+  expect(errors).toEqual([]);
+});
+
+test('on a narrow window the map of the guides fits without scrolling sideways', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto('/#/guide');
+  await expect(page.getByText('Hit points', { exact: true })).toBeVisible();
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+});

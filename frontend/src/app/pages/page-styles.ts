@@ -75,3 +75,81 @@ export const GUIDE_STYLES = `
     text-align: left;
   }
 `;
+
+/**
+ * The tags, headings and pictures of a Markdown page made by helpGuide (the help and the step-by-step guides): "(GM)"
+ * and "(admin)" tags, pictures at their own size, boxes for pictures still to come, and small pictures beside their
+ * text.
+ */
+export const PICTURE_STYLES = `
+  .guide ::ng-deep .tag {
+    margin-left: 0.3em;
+    padding: 0 0.35em;
+    border: 1px solid currentColor;
+    border-radius: var(--radius-sm);
+    font-size: 0.7rem;
+    font-weight: 600;
+    vertical-align: middle;
+    color: var(--gold);
+  }
+  .guide ::ng-deep .tag.admin {
+    color: var(--accent);
+  }
+  .guide ::ng-deep :is(h2, h3) {
+    scroll-margin-top: var(--space-lg);
+    clear: both; /* a small picture stays in its section */
+  }
+  .guide ::ng-deep img {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    margin: var(--space-md) auto;
+    border-radius: var(--radius);
+  }
+  .guide ::ng-deep .picture-mock {
+    display: grid;
+    gap: var(--space-xs);
+    place-content: center;
+    min-height: 9rem;
+    margin: var(--space-md) 0;
+    padding: var(--space-lg);
+    border: 2px dashed var(--border-strong);
+    border-radius: var(--radius-lg);
+    background: var(--panel-sunken);
+    color: var(--muted);
+    text-align: center;
+  }
+  .guide ::ng-deep .mock-label {
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    font-size: var(--text-sm);
+  }
+  .guide ::ng-deep .mock-shows {
+    color: var(--text);
+  }
+  .guide ::ng-deep .mock-file {
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+  }
+  /* A small picture: to the right of the paragraph or list item it starts, the text going round it. */
+  .guide ::ng-deep .small {
+    float: right;
+    clear: right;
+    width: 15rem;
+    margin: 0.3rem 0 var(--space-sm) var(--space-lg);
+  }
+  .guide ::ng-deep .picture-mock.small {
+    min-height: 6rem;
+    padding: var(--space-sm) var(--space-md);
+    font-size: var(--text-sm);
+    line-height: 1.35;
+  }
+  @media (max-width: 640px) {
+    .guide ::ng-deep .small {
+      float: none;
+      width: auto;
+      margin: var(--space-sm) 0;
+    }
+  }
+`;

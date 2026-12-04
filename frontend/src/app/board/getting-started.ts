@@ -173,7 +173,9 @@ export function mapIsEmpty(map: MapState): boolean {
         </ol>
         <p class="more">
           Scroll to zoom, drag the background to pan, and Ctrl+Z (Cmd+Z on a Mac) undoes.
-          {{ centering() }} <strong>Help</strong> at the top right explains everything else.
+          {{ centering() }} <strong>Help</strong> at the top right explains everything else, and the
+          <a href="#/guide" target="_blank" rel="noopener">step-by-step guides</a> take it one topic
+          at a time.
         </p>
         <button type="button" class="link" (click)="dismissed.emit()">
           Got it, don't show this again

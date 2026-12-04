@@ -1,0 +1,105 @@
+import { TestBed } from '@angular/core/testing';
+import { provideRouter, withComponentInputBinding } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { describe, expect, it } from 'vitest';
+import { routes } from '../../app.routes';
+import { NEW_PAGE_PER_PARAMS } from '../../core/new-page-per-params';
+import { GuidePage } from './guide-page';
+
+/** The guide page for the name, as the route gives it. */
+function open(name: string): HTMLElement {
+  const fixture = TestBed.createComponent(GuidePage);
+  fixture.componentRef.setInput('name', name);
+  fixture.detectChanges();
+  return fixture.nativeElement as HTMLElement;
+}
+
+/** The links' texts and addresses. */
+function links(root: Element | null): [string, string | null][] {
+  return [...(root?.querySelectorAll('a') ?? [])].map((a) => [
+    a.textContent?.replace(/\s+/g, ' ').trim() ?? '',
+    a.getAttribute('href'),
+  ]);
+}
+
+describe('GuidePage', () => {
+  it('shows the guide, its place in the order and the guide to follow before it', () => {
+    const root = open('first-game');
+    expect(root.querySelector('h1')?.textContent).toBe('Tokens and a background');
+    expect(root.querySelector('.trail')?.textContent).toContain('Step 2 of 17');
+    expect(links(root.querySelector('.trail'))).toEqual([['All step-by-step guides', '#/guide']]);
+    expect(links(root.querySelector('.before'))).toEqual([
+      ['Start a game and invite your players', '#/guide/start-a-game'],
+    ]);
+    expect(root.querySelector('article.guide a[href="#/help#rolling-dice"]')).not.toBeNull();
+  });
+
+  it('says what comes next: the milestone, and the guides that build on it, written or to come', () => {
+    const after = open('first-game').querySelector('.after')!;
+    expect(after.querySelector('.milestone')?.textContent).toBe('★ You can play now.');
+    const items = [...after.querySelectorAll('li')].map((li) =>
+      li.textContent?.replace(/\s+/g, ' ').trim(),
+    );
+    expect(items.slice(0, 3)).toEqual([
+      'Draw on the map (to come)',
+      'Put objects on the map (to come)',
+      'Walls, doors and fog of war (to come)',
+    ]);
+    expect(after.querySelectorAll('a').length).toBe(0);
+  });
+
+  it('links to the written guides before and after it', () => {
+    const first = open('start-a-game');
+    expect(first.querySelector('.before')).toBeNull();
+    expect(links(first.querySelector('.pager'))).toEqual([
+      ['Next: Tokens and a background →', '#/guide/first-game'],
+    ]);
+    expect(links(first.querySelector('.after'))).toEqual([
+      ['Tokens and a background', '#/guide/first-game'],
+    ]);
+    expect(links(open('first-game').querySelector('.pager'))).toEqual([
+      ['← Previous: Start a game and invite your players', '#/guide/start-a-game'],
+    ]);
+  });
+
+  it('says a planned guide is still to come', () => {
+    const root = open('drawing');
+    expect(root.querySelector('h1')?.textContent).toBe('Draw on the map');
+    expect(root.textContent).toContain('This guide is still to come.');
+    expect(root.querySelector('article')).toBeNull();
+    expect(root.querySelector('.trail')?.textContent).toContain('Step 3 of 17');
+  });
+
+  it('leads back to all the guides from a name it does not know', () => {
+    const root = open('no-such-guide');
+    expect(root.querySelector('h1')?.textContent).toBe('No such guide');
+    expect(links(root.querySelector('main > p'))).toEqual([['All step-by-step guides', '#/guide']]);
+    expect(root.querySelector('.trail')?.textContent).not.toContain('Step');
+  });
+
+  it("takes the guide's name from the address", async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([{ path: 'guide/:name', component: GuidePage }], withComponentInputBinding()),
+      ],
+    });
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/guide/start-a-game', GuidePage);
+    harness.detectChanges();
+    expect(harness.routeNativeElement?.querySelector('h1')?.textContent).toBe(
+      'Start a game and invite your players',
+    );
+  });
+
+  it('is open to everybody, the overview and each guide loaded when opened, a new page per guide', () => {
+    const overview = routes.find((r) => r.path === 'guide')!;
+    const guide = routes.find((r) => r.path === 'guide/:name')!;
+    for (const route of [overview, guide]) {
+      expect(route.loadComponent).toBeDefined();
+      expect(route.canActivate).toBeUndefined();
+    }
+    expect(guide.data).toBe(NEW_PAGE_PER_PARAMS);
+    // Before the catch-all, which would send them to the front page.
+    expect(routes.indexOf(guide)).toBeLessThan(routes.findIndex((r) => r.path === '**'));
+  });
+});

@@ -2,7 +2,8 @@
 
 A virtual tabletop: Spring Boot 4 / Java 25 backend (`src/`), Angular frontend (`frontend/`), Postgres, and the
 random-table generator (tables, forms, derived values). `README.md` covers running and hosting, `USAGE.md` the
-features as users see them.
+features as users see them (the help page), and `guides/` the step-by-step guides, one topic a page (`#/guide`, listed
+with their order and the guide each needs in `frontend/src/app/pages/guides/guide-list.ts`).
 
 ## Tests
 

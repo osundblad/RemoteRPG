@@ -78,6 +78,14 @@ describe('GettingStarted', () => {
     );
   });
 
+  it('links to the step-by-step guides, in a new tab so the game stays open', () => {
+    const link = setup().root.querySelector<HTMLAnchorElement>('.more a')!;
+    expect(link.textContent?.trim()).toBe('step-by-step guides');
+    expect(link.getAttribute('href')).toBe('#/guide');
+    expect(link.target).toBe('_blank');
+    expect(link.rel).toBe('noopener');
+  });
+
   it('names the centre key set on the settings page, and only the double-click when it is unset', () => {
     const { fixture, root } = setup();
     const text = () => root.querySelector('.more')?.textContent?.replace(/\s+/g, ' ');

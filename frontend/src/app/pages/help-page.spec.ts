@@ -4,7 +4,8 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import usage from '../../../../USAGE.md' with { loader: 'text' };
 import { routes } from '../app.routes';
-import { headingSlug, helpGuide, HelpPage, sectionHref, usageHtml } from './help-page';
+import { HelpPage } from './help-page';
+import { headingSlug, helpGuide, sectionHref, usageHtml } from './markdown-guide';
 
 describe('headingSlug', () => {
   it.each([
@@ -206,8 +207,11 @@ describe('the user guide', () => {
     }
   });
 
-  it('links only to sections it has', () => {
-    const links = [...doc.querySelectorAll<HTMLAnchorElement>('a[href^="#"]')];
+  it('links only to sections it has, and to the step-by-step guides', () => {
+    const all = [...doc.querySelectorAll<HTMLAnchorElement>('a[href^="#"]')];
+    const guides = all.filter((link) => link.getAttribute('href') === '#/guide');
+    expect(guides.length).toBe(1);
+    const links = all.filter((link) => !guides.includes(link));
     expect(links.length).toBeGreaterThan(30);
     for (const link of links) {
       const href = link.getAttribute('href')!;
@@ -548,10 +552,11 @@ describe('HelpPage', () => {
     expect(disconnected).toBe(true);
   });
 
-  it('links to the about page and the terms of use', async () => {
+  it('links to the step-by-step guides, the about page and the terms of use', async () => {
     const { root } = await open();
-    const about = root.querySelector('.about a');
-    expect(about?.getAttribute('href')).toBe('#/about');
+    expect(root.querySelector('.about a')?.getAttribute('href')).toBe('#/guide');
+    expect(root.querySelector('.about a')?.textContent).toBe('Step-by-step guides');
+    const about = root.querySelector('.about a[href="#/about"]');
     expect(about?.textContent).toBe('About RemoteRPG');
     expect(root.querySelector('.about a[href="#/terms"]')?.textContent).toBe('Terms of use');
   });

@@ -132,6 +132,17 @@ export const routes: Routes = [
   },
   // Open to everybody: the user guide, which says nothing that is not in the source.
   { path: 'help', loadComponent: () => import('./pages/help-page').then((m) => m.HelpPage) },
+  // Open to everybody, as the help is: the step-by-step guides, and one of them.
+  {
+    path: 'guide',
+    loadComponent: () => import('./pages/guides/guides-page').then((m) => m.GuidesPage),
+  },
+  {
+    path: 'guide/:name',
+    loadComponent: () => import('./pages/guides/guide-page').then((m) => m.GuidePage),
+    // Another guide is another page, opening at its top.
+    data: NEW_PAGE_PER_PARAMS,
+  },
   // Open to everybody: who made it, and the open source it is made with.
   { path: 'about', loadComponent: () => import('./pages/about-page').then((m) => m.AboutPage) },
   // Open to everybody: the terms of use, which people accept by signing in or joining.
