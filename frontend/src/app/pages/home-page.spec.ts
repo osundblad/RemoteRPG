@@ -67,7 +67,7 @@ async function render(
 }
 
 describe('HomePage links', () => {
-  it('links at the bottom to the help, the generators and the image library, then the about page and the terms', async () => {
+  it('links at the bottom to the help, the guides, the generators and the image library, then the about page and the terms', async () => {
     const el = await render({ loginRequired: false, canHost: true, email: null });
 
     const groups = [...el.querySelectorAll('footer.tools nav')].map((nav) =>
@@ -78,6 +78,7 @@ describe('HomePage links', () => {
     expect(groups).toEqual([
       [
         'Help #/help',
+        'Step-by-step guides #/guide',
         'Background generator #/backgrounds',
         'Object generator #/objects',
         'Image library #/library',
@@ -568,6 +569,23 @@ describe('HomePage hosting gate', () => {
       displayName: 'U',
     });
     expect(user.querySelector('a[href="#/admin/users"]')).toBeNull();
+  });
+
+  it.each([
+    ['who must sign in first', { loginRequired: true, canHost: false, email: null }],
+    [
+      'whose account waits for approval',
+      { loginRequired: true, canHost: false, email: 'new@example.com', role: 'PENDING' },
+    ],
+    ['who may create a game', { loginRequired: false, canHost: true, email: null }],
+  ] as const)('leads a Game Master %s to the step-by-step guides', async (_who, status) => {
+    const el = await render(status);
+
+    const hint = el.querySelector('.gm-tools .hint.guides');
+    expect(hint?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      'New to running a game? The step-by-step guides take it one topic at a time.',
+    );
+    expect(hint?.querySelector('a')?.getAttribute('href')).toBe('#/guide');
   });
 
   it('says a signed-in account waits for approval, with no create form or sign-in', async () => {

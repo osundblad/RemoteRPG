@@ -2,8 +2,8 @@ import { Component } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 /**
- * The quiet links at the bottom of the home page: the tools on the left (help, the generators, the image library),
- * the server's own pages on the right (about, the terms of use and what it keeps about you). What each is for shows
+ * The quiet links at the bottom of the home page: the tools on the left (help, the step-by-step guides, the
+ * generators, the image library), the server's own pages on the right (about, the terms of use and what it keeps about you). What each is for shows
  * as its title.
  */
 @Component({
@@ -13,6 +13,9 @@ import { RouterLink } from '@angular/router';
     <footer class="tools">
       <nav class="links" aria-label="Tools">
         <a routerLink="/help" title="How everything works">Help</a>
+        <a routerLink="/guide" title="One topic a page, with pictures, in a suggested order"
+          >Step-by-step guides</a
+        >
         <a
           routerLink="/backgrounds"
           title="Seamless map backgrounds of grass, stone, water and more"

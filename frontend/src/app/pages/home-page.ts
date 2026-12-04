@@ -280,6 +280,11 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
                 in its top bar.
               </p>
             }
+            <!-- Whatever the account's state: a GM can read up while waiting to be approved too. -->
+            <p class="hint guides">
+              New to running a game? The <a routerLink="/guide">step-by-step guides</a> take it one
+              topic at a time.
+            </p>
             @if (isAdmin()) {
               <p class="hint admin">
                 <a routerLink="/admin/users">Manage users</a> ·
