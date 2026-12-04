@@ -1,19 +1,32 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, withHashLocation } from '@angular/router';
 import { describe, expect, it } from 'vitest';
 import packageJson from '../../../package.json';
+import { provideBoardStore } from '../../testing/board-store';
 import { routes } from '../app.routes';
 import { ARTWORK_CREDIT, AUTHOR, OPEN_SOURCE } from '../ui/about-credits';
 import { AboutPage } from './about-page';
 
 function render() {
-  TestBed.configureTestingModule({ providers: [provideRouter([], withHashLocation())] });
+  TestBed.configureTestingModule({
+    providers: [provideRouter([], withHashLocation()), ...provideBoardStore({ me: signal(null) })],
+  });
   const fixture = TestBed.createComponent(AboutPage);
   fixture.detectChanges();
   return fixture.nativeElement as HTMLElement;
 }
 
 describe('AboutPage', () => {
+  it('starts with the links among the support pages, About marked, and the way back home, and ends with it', () => {
+    const el = render();
+    expect(el.querySelector('main > app-support-nav a[aria-current]')?.textContent).toBe('About');
+    expect(el.querySelector('app-support-nav a.back')?.getAttribute('href')).toBe('#/');
+    const end = el.querySelector('main > app-support-nav.end:last-child');
+    expect(end?.querySelector('nav')).toBeNull();
+    expect(end?.querySelector('a.back')?.getAttribute('href')).toBe('#/');
+  });
+
   it('names who made it', () => {
     expect(AUTHOR).toBe('Olle Sundblad');
     expect(render().querySelector('.author')?.textContent).toContain('Made by Olle Sundblad');

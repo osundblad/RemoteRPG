@@ -13,6 +13,7 @@ import { DomSanitizer } from '@angular/platform-browser';
 import { ActivatedRoute, Router } from '@angular/router';
 import { helpGuide, sectionHref } from './markdown-guide';
 import { GUIDE_STYLES, PICTURE_STYLES } from './page-styles';
+import { SupportNav } from './support-nav';
 // The user guide at the root of the source, built into this page's own chunk, which loads when the page opens.
 import usage from '../../../../USAGE.md' with { loader: 'text' };
 
@@ -27,6 +28,7 @@ export const WIDE_HELP = '(min-width: 1000px)';
  */
 @Component({
   selector: 'app-help-page',
+  imports: [SupportNav],
   template: `
     <div class="layout">
       <nav #nav id="contents" class="contents" aria-label="Contents">
@@ -50,13 +52,10 @@ export const WIDE_HELP = '(min-width: 1000px)';
         </details>
       </nav>
       <main class="page">
-        <p class="about">
-          <a href="#/guide">Step-by-step guides</a>: one topic at a time.
-          <a href="#/about">About RemoteRPG</a>: who made it, and the open source it is made with.
-          <a href="#/terms">Terms of use</a>.
-        </p>
+        <app-support-nav current="help" />
         <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -- it handles clicks on the links in the guide, which are focusable -->
         <article #article class="guide" [innerHTML]="html" (click)="onClick($event)"></article>
+        <app-support-nav end />
       </main>
     </div>
   `,
@@ -68,11 +67,6 @@ export const WIDE_HELP = '(min-width: 1000px)';
         --page-width: 56rem;
         line-height: 1.5;
         min-width: 0;
-      }
-      .about {
-        float: right;
-        margin: 0 0 var(--space-sm) var(--space-md);
-        font-size: var(--text-sm);
       }
       .contents ul {
         list-style: none;

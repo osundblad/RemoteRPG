@@ -1,9 +1,12 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
+import { provideBoardStore } from '../../../testing/board-store';
 import { GuidesPage } from './guides-page';
 
 /** The overview of the guides. */
 function open(): HTMLElement {
+  TestBed.configureTestingModule({ providers: provideBoardStore({ me: signal(null) }) });
   const fixture = TestBed.createComponent(GuidesPage);
   fixture.detectChanges();
   return fixture.nativeElement as HTMLElement;
@@ -51,6 +54,17 @@ describe('GuidesPage', () => {
       expect(card.querySelector('a')).toBeNull();
       expect(card.querySelector('.to-come')?.textContent).toBe('to come');
     }
+  });
+
+  it('starts with the links among the support pages, the guides marked, and the way back home, and ends with it', () => {
+    const root = open();
+    expect(root.querySelector('main > app-support-nav a[aria-current]')?.textContent).toBe(
+      'Step-by-step guides',
+    );
+    expect(root.querySelector('app-support-nav a.back')?.getAttribute('href')).toBe('#/');
+    const end = root.querySelector('main > app-support-nav.end:last-child');
+    expect(end?.querySelector('nav')).toBeNull();
+    expect(end?.querySelector('a.back')?.getAttribute('href')).toBe('#/');
   });
 
   it("has the players' own map, and leads to the help for the quickest start", () => {

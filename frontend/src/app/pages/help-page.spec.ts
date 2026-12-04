@@ -1,8 +1,10 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import usage from '../../../../USAGE.md' with { loader: 'text' };
+import { provideBoardStore } from '../../testing/board-store';
 import { routes } from '../app.routes';
 import { HelpPage } from './help-page';
 import { headingSlug, helpGuide, sectionHref, usageHtml } from './markdown-guide';
@@ -407,7 +409,10 @@ describe('HelpPage', () => {
   /** The help page at its route, opened at the address. */
   async function open(url = '/help') {
     TestBed.configureTestingModule({
-      providers: [provideRouter([{ path: 'help', component: HelpPage }])],
+      providers: [
+        provideRouter([{ path: 'help', component: HelpPage }]),
+        ...provideBoardStore({ me: signal(null) }),
+      ],
     });
     const harness = await RouterTestingHarness.create();
     await harness.navigateByUrl(url, HelpPage);
@@ -552,13 +557,20 @@ describe('HelpPage', () => {
     expect(disconnected).toBe(true);
   });
 
-  it('links to the step-by-step guides, the about page and the terms of use', async () => {
+  it('starts with the links to the guides, About and the terms, Help marked, and the way back home, and ends with it', async () => {
     const { root } = await open();
-    expect(root.querySelector('.about a')?.getAttribute('href')).toBe('#/guide');
-    expect(root.querySelector('.about a')?.textContent).toBe('Step-by-step guides');
-    const about = root.querySelector('.about a[href="#/about"]');
-    expect(about?.textContent).toBe('About RemoteRPG');
-    expect(root.querySelector('.about a[href="#/terms"]')?.textContent).toBe('Terms of use');
+    const nav = root.querySelector('main > app-support-nav')!;
+    expect([...nav.querySelectorAll('nav a')].map((a) => a.getAttribute('href'))).toEqual([
+      '#/help',
+      '#/guide',
+      '#/about',
+      '#/terms',
+    ]);
+    expect(nav.querySelector('a[aria-current]')?.textContent).toBe('Help');
+    expect(nav.querySelector('a.back')?.getAttribute('href')).toBe('#/');
+    const end = root.querySelector('main > app-support-nav.end:last-child');
+    expect(end?.querySelector('nav')).toBeNull();
+    expect(end?.querySelector('a.back')?.getAttribute('href')).toBe('#/');
   });
 
   it('is open to everybody, without a guard', () => {

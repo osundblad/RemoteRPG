@@ -1,4 +1,4 @@
-import { booleanAttribute, Component, computed, inject, input } from '@angular/core';
+import { booleanAttribute, Component, computed, inject, input, Signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { BoardStore } from '../core/board.store';
 import { tabParticipant } from '../core/tab-login';
@@ -32,6 +32,36 @@ export const BACK_HOME: BackLink = {
 };
 
 /**
+ * The way back into the app from a page that is not opened from another one: the board for a tab in a campaign, the
+ * home page otherwise. A tab is in a campaign when it has entered one, or when it has a campaign login that a page
+ * without a guard (the object generator) has not restored after a reload; the board's guard restores it, or sends the
+ * tab home. Called where {@code inject} works, e.g. a component's field.
+ */
+export function defaultBackLink(): Signal<BackLink> {
+  const store = inject(BoardStore);
+  return computed(() => (store.me() !== null || !!tabParticipant() ? BACK_TO_BOARD : BACK_HOME));
+}
+
+/** A link back that looks like the buttons beside it: {@code a.back}, with its icon and word. */
+export const BACK_LINK_STYLES = `
+  a.back {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+    padding: var(--space-sm) var(--space-md);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--field);
+    color: var(--text);
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  a.back:hover {
+    border-color: var(--accent);
+  }
+`;
+
+/**
  * The header of a full page (settings, admin, random tables): the title with an optional line under it, and on the
  * right the page's own buttons (projected) and the links back. By default that is Board when the tab is in a campaign
  * and Home otherwise; a page that is opened from another one (a table project from the projects) names its own.
@@ -60,65 +90,52 @@ export const BACK_HOME: BackLink = {
       }
     </div>
   `,
-  styles: `
-    :host {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: var(--space-lg);
-      margin-bottom: var(--space-xl);
-    }
-    /* A bar across the top of a page that fills the window (a table project), rather than the head of a column. */
-    :host(.bar) {
-      gap: var(--space-md);
-      margin-bottom: 0;
-      padding: var(--space-sm) var(--space-lg);
-      background: var(--panel);
-    }
-    .title {
-      display: flex;
-      flex: 1;
-      flex-wrap: wrap;
-      align-items: baseline;
-      gap: 0 var(--space-md);
-      min-width: 0;
-    }
-    h1,
-    p {
-      margin: 0;
-    }
-    p {
-      flex-basis: 100%;
-      color: var(--muted);
-    }
-    :host(.bar) h1 {
-      font-size: var(--text-xl);
-    }
-    :host(.bar) p {
-      font-size: var(--text-sm);
-    }
-    .actions {
-      display: flex;
-      align-items: center;
-      gap: var(--space-sm);
-    }
-    /* A link that looks like the buttons beside it. */
-    a.back {
-      display: flex;
-      align-items: center;
-      gap: var(--space-xs);
-      padding: var(--space-sm) var(--space-md);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      background: var(--field);
-      color: var(--text);
-      text-decoration: none;
-      white-space: nowrap;
-    }
-    a.back:hover {
-      border-color: var(--accent);
-    }
-  `,
+  styles: [
+    BACK_LINK_STYLES,
+    `
+      :host {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-lg);
+        margin-bottom: var(--space-xl);
+      }
+      /* A bar across the top of a page that fills the window (a table project), rather than the head of a column. */
+      :host(.bar) {
+        gap: var(--space-md);
+        margin-bottom: 0;
+        padding: var(--space-sm) var(--space-lg);
+        background: var(--panel);
+      }
+      .title {
+        display: flex;
+        flex: 1;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 0 var(--space-md);
+        min-width: 0;
+      }
+      h1,
+      p {
+        margin: 0;
+      }
+      p {
+        flex-basis: 100%;
+        color: var(--muted);
+      }
+      :host(.bar) h1 {
+        font-size: var(--text-xl);
+      }
+      :host(.bar) p {
+        font-size: var(--text-sm);
+      }
+      .actions {
+        display: flex;
+        align-items: center;
+        gap: var(--space-sm);
+      }
+    `,
+  ],
 })
 export class PageHeader {
   /** The page's title; left out while the page shows something else in its place (a form that renames it). */
@@ -130,19 +147,13 @@ export class PageHeader {
   /** Whether the header is a bar across a page that fills the window, with a smaller title. */
   readonly bar = input(false, { transform: booleanAttribute });
 
-  private readonly store = inject(BoardStore);
-
-  /**
-   * Whether this tab is in a campaign: it has entered one, or it has a campaign login that a page without a guard
-   * (the object generator) has not restored after a reload; the board's guard restores it, or sends the tab home.
-   */
-  private readonly inCampaign = computed(() => this.store.me() !== null || !!tabParticipant());
+  private readonly defaultBack = defaultBackLink();
 
   protected readonly backLinks = computed((): readonly BackLink[] => {
     const back = this.back();
     if (back) {
       return Array.isArray(back) ? back : [back as BackLink];
     }
-    return [this.inCampaign() ? BACK_TO_BOARD : BACK_HOME];
+    return [this.defaultBack()];
   });
 }

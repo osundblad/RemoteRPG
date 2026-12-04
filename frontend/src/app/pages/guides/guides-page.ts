@@ -1,5 +1,6 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component } from '@angular/core';
+import { SupportNav } from '../support-nav';
 import { childrenOf, GuideEntry, guideHref, GuideTrack } from './guide-list';
 
 /** A guide on the map, with the guides that need it under it. */
@@ -22,10 +23,10 @@ function mapOf(track: GuideTrack): GuideNode[] {
  */
 @Component({
   selector: 'app-guides-page',
-  imports: [NgTemplateOutlet],
+  imports: [NgTemplateOutlet, SupportNav],
   template: `
     <main class="page">
-      <p class="links"><a href="#/help">Help</a> · <a href="#/about">About RemoteRPG</a></p>
+      <app-support-nav current="guide" />
       <h1>Step-by-step guides</h1>
       <p>
         One topic a page, with pictures, to take your games further a step at a time. The numbers
@@ -42,6 +43,7 @@ function mapOf(track: GuideTrack): GuideNode[] {
       <ul class="tree" aria-label="Guides for players">
         <ng-container *ngTemplateOutlet="branch; context: { $implicit: players }" />
       </ul>
+      <app-support-nav end />
     </main>
 
     <ng-template #branch let-nodes>
@@ -79,11 +81,6 @@ function mapOf(track: GuideTrack): GuideNode[] {
       /* Where a card's middle is, from the top of its row: the row's gap and half a card. */
       --branch: calc(var(--space-sm) + 1.15rem);
       line-height: 1.5;
-    }
-    .links {
-      float: right;
-      margin: 0;
-      font-size: var(--text-sm);
     }
     h2 {
       margin-top: 2rem;

@@ -1,7 +1,9 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { provideBoardStore } from '../../../testing/board-store';
 import { routes } from '../../app.routes';
 import { NEW_PAGE_PER_PARAMS } from '../../core/new-page-per-params';
 import { GuidePage } from './guide-page';
@@ -23,6 +25,11 @@ function links(root: Element | null): [string, string | null][] {
 }
 
 describe('GuidePage', () => {
+  // A tab in no campaign: the way back leads home.
+  beforeEach(() => {
+    TestBed.configureTestingModule({ providers: provideBoardStore({ me: signal(null) }) });
+  });
+
   it('shows the guide, its place in the order and the guide to follow before it', () => {
     const root = open('first-game');
     expect(root.querySelector('h1')?.textContent).toBe('Tokens and a background');
@@ -32,6 +39,16 @@ describe('GuidePage', () => {
       ['Start a game and invite your players', '#/guide/start-a-game'],
     ]);
     expect(root.querySelector('article.guide a[href="#/help#rolling-dice"]')).not.toBeNull();
+  });
+
+  it('starts with the links among the support pages, none marked under the guides, and the way back home, and ends with it', () => {
+    const root = open('first-game');
+    expect(root.querySelector('main > app-support-nav')).not.toBeNull();
+    expect(root.querySelector('app-support-nav a[aria-current]')).toBeNull();
+    expect(root.querySelector('app-support-nav a.back')?.getAttribute('href')).toBe('#/');
+    const end = root.querySelector('main > app-support-nav.end:last-child');
+    expect(end?.querySelector('nav')).toBeNull();
+    expect(end?.querySelector('a.back')?.getAttribute('href')).toBe('#/');
   });
 
   it('says what comes next: the milestone, and the guides that build on it, written or to come', () => {

@@ -1,6 +1,7 @@
 import { Component } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AboutCredits } from '../ui/about-credits';
+import { SupportNav } from './support-nav';
 
 /**
  * Who made RemoteRPG, and the open-source projects it is made with, as a list (the projects the object generator's
@@ -9,9 +10,10 @@ import { AboutCredits } from '../ui/about-credits';
  */
 @Component({
   selector: 'app-about-page',
-  imports: [RouterLink, AboutCredits],
+  imports: [RouterLink, AboutCredits, SupportNav],
   template: `
     <main class="page">
+      <app-support-nav current="about" />
       <h1>About RemoteRPG</h1>
       <app-about-credits>
         <a routerLink="/help">The help</a> tells how everything works; the
@@ -22,6 +24,7 @@ import { AboutCredits } from '../ui/about-credits';
         Using RemoteRPG here is governed by its <a routerLink="/terms">terms of use</a>, which also
         say what it keeps about you.
       </p>
+      <app-support-nav end />
     </main>
   `,
   styles: `

@@ -1,16 +1,30 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
 import terms from '../../../../TERMS.md' with { loader: 'text' };
+import { provideBoardStore } from '../../testing/board-store';
 import { routes } from '../app.routes';
 import { TermsPage } from './terms-page';
 
 function render(): HTMLElement {
+  TestBed.configureTestingModule({ providers: provideBoardStore({ me: signal(null) }) });
   const fixture = TestBed.createComponent(TermsPage);
   fixture.detectChanges();
   return fixture.nativeElement as HTMLElement;
 }
 
 describe('TermsPage', () => {
+  it('starts with the links among the support pages, Terms marked, and the way back home, and ends with it', () => {
+    const el = render();
+    expect(el.querySelector('main > app-support-nav a[aria-current]')?.textContent).toBe(
+      'Terms & privacy',
+    );
+    expect(el.querySelector('app-support-nav a.back')?.getAttribute('href')).toBe('#/');
+    const end = el.querySelector('main > app-support-nav.end:last-child');
+    expect(end?.querySelector('nav')).toBeNull();
+    expect(end?.querySelector('a.back')?.getAttribute('href')).toBe('#/');
+  });
+
   it('shows the terms of use with the date they last changed', () => {
     const el = render();
     expect(el.querySelector('h1')?.textContent).toBe('Terms of use');

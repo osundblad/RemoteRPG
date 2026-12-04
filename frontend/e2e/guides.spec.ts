@@ -12,14 +12,14 @@ async function picturesLoad(page: Page): Promise<void> {
   }
 }
 
-test('the step-by-step guides lead from the help, one guide to the next, and into the help', async ({
+test('the step-by-step guides lead from the help, one guide to the next, into the help and back home', async ({
   page,
 }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.setViewportSize({ width: 1400, height: 900 });
   await page.goto('/#/help');
-  // The top line's link; Start here has one too, in a sentence.
+  // The link in the bar at the top; Start here has one too, in a sentence.
   await page.getByRole('link', { name: 'Step-by-step guides', exact: true }).click();
 
   await expect(page).toHaveURL(/#\/guide$/);
@@ -41,6 +41,13 @@ test('the step-by-step guides lead from the help, one guide to the next, and int
   await page.locator('article.guide').getByRole('link', { name: 'Rolling dice' }).click();
   await expect(page).toHaveURL(/#\/help#rolling-dice$/);
   await expect(page.getByRole('heading', { name: 'Rolling dice' })).toBeInViewport();
+
+  // Every support page has the way back into the app at its top and its bottom: home, for a tab in no game.
+  const home = page.getByRole('link', { name: 'Back to the home page' });
+  await expect(home).toHaveCount(2);
+  await home.last().click();
+  await expect(page).toHaveURL(/#\/$/);
+  await expect(page.getByRole('heading', { name: 'RemoteRPG', level: 1 })).toBeVisible();
   expect(errors).toEqual([]);
 });
 

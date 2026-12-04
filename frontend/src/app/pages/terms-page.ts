@@ -4,6 +4,7 @@ import { DomSanitizer } from '@angular/platform-browser';
 import terms from '../../../../TERMS.md' with { loader: 'text' };
 import { usageHtml } from './markdown-guide';
 import { GUIDE_STYLES } from './page-styles';
+import { SupportNav } from './support-nav';
 
 /**
  * The terms of use of the server at eris.se (TERMS.md), for everybody: linked from the home page (also where it asks
@@ -11,9 +12,12 @@ import { GUIDE_STYLES } from './page-styles';
  */
 @Component({
   selector: 'app-terms-page',
+  imports: [SupportNav],
   template: `
     <main class="page">
+      <app-support-nav current="terms" />
       <article class="guide" [innerHTML]="html"></article>
+      <app-support-nav end />
     </main>
   `,
   styles: [

@@ -10,6 +10,7 @@ import {
 import { DomSanitizer } from '@angular/platform-browser';
 import { helpGuide } from '../markdown-guide';
 import { GUIDE_STYLES, PICTURE_STYLES } from '../page-styles';
+import { SupportNav } from '../support-nav';
 import {
   childrenOf,
   guideById,
@@ -27,8 +28,10 @@ import {
  */
 @Component({
   selector: 'app-guide-page',
+  imports: [SupportNav],
   template: `
     <main #top class="page">
+      <app-support-nav />
       <nav class="trail" aria-label="Step-by-step guides">
         <a href="#/guide">All step-by-step guides</a>
         @if (step(); as step) {
@@ -86,6 +89,7 @@ import {
           There is no guide by that name. <a href="#/guide">All step-by-step guides</a> lists them.
         </p>
       }
+      <app-support-nav end />
     </main>
   `,
   styles: [
