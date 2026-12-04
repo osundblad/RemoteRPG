@@ -37,6 +37,10 @@ const TURN_RING_COLOR = 0xffc83d;
 const TURN_RING_WIDTH = 4;
 const TURN_RING_GAP = 11;
 const NEXT_RING_ALPHA = 0.4;
+/** The ring where a dragged token will land: as wide as the token, in the selection's color, faintly filled. */
+const LANDING_RING_WIDTH = 3;
+const LANDING_RING_ALPHA = 0.8;
+const LANDING_FILL_ALPHA = 0.15;
 
 /**
  * How a token that has acted this turn is shown: its face darkened, a tick in the corner. Darkened, not faded: a
@@ -125,13 +129,27 @@ export class TokenLayer {
    * neighbour's name is not drawn over them. Back in {@link layer} and {@link names} once neither.
    */
   readonly front = new Container();
+  /**
+   * Where the token being dragged will land, while tokens snap (the GM's Half grid or Grid, or Alt held): the token
+   * follows the pointer freely, and lands on this ring when let go. Above the other tokens and their names, beneath the
+   * dragged token; only the one dragging sees it, and pictures of the board leave it out.
+   */
+  readonly landing = markUi(
+    new Graphics()
+      .circle(0, 0, TOKEN_RADIUS)
+      .fill({ color: SELECTION_COLOR, alpha: LANDING_FILL_ALPHA })
+      .stroke({ width: LANDING_RING_WIDTH, color: SELECTION_COLOR, alpha: LANDING_RING_ALPHA }),
+  );
   readonly views = new Map<string, TokenView>();
   private drag: {
     id: string;
     offset: Point;
     lastSent: number;
+    /** Where the pointer has the token, which follows it freely; where it lands is {@link landingOf} this. */
     x: number;
     y: number;
+    /** Whether Alt was held at the last move: where tokens go anywhere, it lands them on half squares. */
+    alt: boolean;
     /** Pressed with Shift: released without moving, it opens the token's states instead. */
     states: boolean;
     /** Positions of it went to the others, who show it there until where it ends is sent. */
@@ -146,6 +164,8 @@ export class TokenLayer {
     this.names.sortableChildren = true;
     this.names.eventMode = 'none';
     this.front.sortableChildren = false;
+    this.landing.eventMode = 'none';
+    this.landing.visible = false;
   }
 
   /** The token under the pointer, whose name shows whatever it runs into. */
@@ -214,6 +234,7 @@ export class TokenLayer {
         this.views.delete(id);
         if (this.drag?.id === id || turningId === id) {
           this.drag = null;
+          this.showLanding();
           this.events.lost();
         }
         if (this.board.viewer.selectedId === id) {
@@ -377,6 +398,7 @@ export class TokenLayer {
       lastSent: 0,
       x: container.x,
       y: container.y,
+      alt: false,
       states: e.shiftKey,
       sent: false,
     };
@@ -385,10 +407,11 @@ export class TokenLayer {
   }
 
   /**
-   * Moves the dragged token under the pointer, to where the GM's token snap lets it go; when tokens go anywhere, with
-   * {@code snap} (Alt held) to the nearest half square like walls and lines.
+   * Moves the dragged token under the pointer, freely: the GM's token snap, or {@code alt} (Alt held) where tokens go
+   * anywhere, only decides where it lands, which the ring shows (see {@link landing}). Alt pressed or let go with the
+   * pointer still comes here too.
    */
-  dragTo(screen: Point, snap: boolean): void {
+  dragTo(screen: Point, alt: boolean): void {
     if (!this.drag) {
       return;
     }
@@ -398,21 +421,21 @@ export class TokenLayer {
     }
     const { view: boardView, callbacks } = this.board;
     const pointer = boardView.toBoard(screen);
-    const target = tokenDrop(
-      pointer.x + this.drag.offset.x,
-      pointer.y + this.drag.offset.y,
-      this.board.viewer.tokenSnap,
-      snap,
-      GRID_SIZE,
-    );
-    const x = Math.round(boardView.clampX(target.x));
-    const y = Math.round(boardView.clampY(target.y));
+    const x = Math.round(boardView.clampX(pointer.x + this.drag.offset.x));
+    const y = Math.round(boardView.clampY(pointer.y + this.drag.offset.y));
+    const altChanged = alt !== this.drag.alt;
+    this.drag.alt = alt;
     if (x === this.drag.x && y === this.drag.y) {
+      if (altChanged) {
+        this.showLanding();
+        this.board.requestRender();
+      }
       return;
     }
     this.drag.x = x;
     this.drag.y = y;
     view.container.position.set(x, y);
+    this.showLanding();
     this.arrangeNames();
     this.board.requestRender();
     const now = performance.now();
@@ -431,16 +454,30 @@ export class TokenLayer {
     if (!this.drag) {
       return;
     }
-    const { id, x, y, states, sent } = this.drag;
+    const drag = this.drag;
+    const { id, x, y, states, sent } = drag;
     const view = this.views.get(id);
     if (states && !sent && view && x === view.token.x && y === view.token.y) {
       const centre = this.board.view.toScreen(view.container.position);
       this.board.callbacks.openStates(id, centre.x, centre.y);
     } else {
-      this.board.callbacks.moveToken(id, x, y, view?.token.rotation ?? 0, true, this.board.mapId());
+      // It lands where the ring showed, at once: the server puts it there too.
+      const spot = this.landingOf(drag);
+      view?.container.position.set(spot.x, spot.y);
+      this.board.callbacks.moveToken(
+        id,
+        spot.x,
+        spot.y,
+        view?.token.rotation ?? 0,
+        true,
+        this.board.mapId(),
+      );
     }
     this.drag = null;
+    this.showLanding();
     this.raise(this.board.viewer.selectedId);
+    this.arrangeNames();
+    this.board.requestRender();
   }
 
   /**
@@ -450,16 +487,40 @@ export class TokenLayer {
   finishDrag(): void {
     const drag = this.drag;
     this.drag = null;
+    this.showLanding();
     if (!drag?.sent) {
       return;
     }
     const rotation = this.views.get(drag.id)?.token.rotation ?? 0;
-    this.board.callbacks.moveToken(drag.id, drag.x, drag.y, rotation, true, this.board.mapId());
+    const spot = this.landingOf(drag);
+    this.board.callbacks.moveToken(drag.id, spot.x, spot.y, rotation, true, this.board.mapId());
   }
 
   /** Forgets the drag under way, sending nothing. */
   cancelDrag(): void {
     this.drag = null;
+    this.showLanding();
+  }
+
+  /**
+   * Where the dragged token lands: where the GM's token snap lets it, from where the pointer has it; where tokens go
+   * anywhere, on the nearest half square while Alt is held, like walls and lines. Kept on the board.
+   */
+  private landingOf(drag: { x: number; y: number; alt: boolean }): { x: number; y: number } {
+    const spot = tokenDrop(drag.x, drag.y, this.board.viewer.tokenSnap, drag.alt, GRID_SIZE);
+    const { view } = this.board;
+    return { x: Math.round(view.clampX(spot.x)), y: Math.round(view.clampY(spot.y)) };
+  }
+
+  /** Puts the landing ring where the dragged token will land while tokens snap, and hides it otherwise. */
+  private showLanding(): void {
+    const drag = this.drag;
+    const snapping = !!drag && (this.board.viewer.tokenSnap !== 'FREE' || drag.alt);
+    this.landing.visible = snapping;
+    if (drag && snapping) {
+      const spot = this.landingOf(drag);
+      this.landing.position.set(spot.x, spot.y);
+    }
   }
 
   /** The token with this id as something to turn, or null when there is none. */

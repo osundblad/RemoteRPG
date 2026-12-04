@@ -2,8 +2,9 @@ import { Component, computed, inject, input, model, output } from '@angular/core
 import { TokenSnap } from '../core/models';
 import { BoardActions } from '../pages/board/board-actions';
 import { Icon } from '../ui/icon';
+import { SegmentedControl } from '../ui/segmented-control';
 import { Tool } from './pixi-board';
-import { SNAP_BUTTONS, SNAP_HINTS } from './tool-buttons';
+import { SNAP_CHOICES, SNAP_HINTS } from './tool-buttons';
 
 /** Whether this is a touch screen (a tablet or phone), where the hints speak of fingers rather than the mouse and keys. */
 export function isTouchScreen(): boolean {
@@ -11,13 +12,13 @@ export function isTouchScreen(): boolean {
 }
 
 /**
- * The Play section's buttons: Move and Fit view, and for the GM where tokens may be put down and Update FoW (while
- * the fog does not follow the PCs by itself). The toolbar shows them in the Play section, or pinned above the section
+ * The Play section's buttons: Move and Fit view, and for the GM where tokens land (Free, Half or Grid, a setting
+ * rather than a tool, so joined segments) and Update FoW (while the fog does not follow the PCs by itself). The toolbar shows them in the Play section, or pinned above the section
  * shown.
  */
 @Component({
   selector: 'app-play-tools',
-  imports: [Icon],
+  imports: [Icon, SegmentedControl],
   template: `
     <div class="tools view-tools">
       <button
@@ -40,21 +41,12 @@ export function isTouchScreen(): boolean {
       </button>
     </div>
     @if (isGm()) {
-      <div class="tools compact snap-tools" role="group" aria-label="Token movement">
-        @for (b of snapButtons; track b.snap) {
-          <button
-            type="button"
-            class="icon"
-            [attr.aria-label]="b.label"
-            [attr.aria-pressed]="tokenSnap() === b.snap"
-            [class.active]="tokenSnap() === b.snap"
-            [title]="b.title"
-            (click)="setTokenSnap(b.snap)"
-          >
-            <app-icon [name]="b.icon" />
-          </button>
-        }
-      </div>
+      <app-segmented-control
+        label="Token placement"
+        [options]="snapChoices"
+        [value]="tokenSnap()"
+        (picked)="setTokenSnap($event)"
+      />
     }
     @if (isGm() && fogEnabled() && !autoRecalculateFog()) {
       <div class="tools fow-tools">
@@ -95,18 +87,6 @@ export function isTouchScreen(): boolean {
       width: 2.4rem;
     }
 
-    /* The snap buttons: a row of equal buttons, four to a line. */
-    .compact {
-      flex-wrap: wrap;
-      gap: var(--space-xs);
-    }
-
-    .compact button {
-      flex: 0 0 calc((100% - 0.75rem) / 4);
-      min-width: 0;
-      padding-inline: 0;
-    }
-
     .icon {
       flex: 1;
       display: flex;
@@ -121,7 +101,7 @@ export class PlayTools {
   readonly fogEnabled = input(false);
   /** The fog follows the PCs by itself, so there is nothing to recalculate by hand. */
   readonly autoRecalculateFog = input(false);
-  /** Where the GM lets tokens be put down; the GM sets it with the buttons under Move. */
+  /** Where the GM lets tokens land; the GM sets it with the segments under Move. */
   readonly tokenSnap = input<TokenSnap>('FREE');
   /** Whether pressing and holding on the board pings, as the user chose on the settings page. */
   readonly pingOnHold = input(true);
@@ -146,9 +126,9 @@ export class PlayTools {
     ].join(' '),
   );
 
-  protected readonly snapButtons = SNAP_BUTTONS;
+  protected readonly snapChoices = SNAP_CHOICES;
 
-  /** GM: sets where everybody's tokens may be put down. */
+  /** GM: sets where everybody's tokens land. */
   protected setTokenSnap(tokenSnap: TokenSnap): void {
     if (tokenSnap !== this.tokenSnap()) {
       this.actions.updateSettings({ tokenSnap });

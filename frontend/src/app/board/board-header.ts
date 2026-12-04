@@ -22,11 +22,11 @@ import { PeoplePanel } from './panels/people-panel';
 import { anyModalOpen, Modal } from '../ui/modal';
 import { AboutCredits } from '../ui/about-credits';
 
-/** How the top bar's tooltip words where tokens snap while Move is in hand. */
+/** How the top bar's tooltip words where tokens land while Move is in hand. */
 const SNAP_TEXT: Record<TokenSnap, string> = {
-  FREE: 'tokens go anywhere',
-  HALF: 'tokens snap to half squares',
-  GRID: 'tokens snap to the middle of squares',
+  FREE: 'tokens land anywhere',
+  HALF: 'tokens land on half squares',
+  GRID: 'tokens land in the middle of squares',
 };
 
 /**

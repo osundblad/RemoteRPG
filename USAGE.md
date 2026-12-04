@@ -805,7 +805,7 @@ have not seen).
 
 | Action                                  | How                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 |-----------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Move a token                            | Drag it (Move tool). Players can drag the tokens they control. Hold Alt while dragging (before or after you press) to snap it to half squares, like walls and grid lines. The GM's three buttons under **Move** set where everybody's tokens go: **Free movement** (anywhere, the default), **Half grid** (the middle, a corner or an edge of a square) or **Grid** (the middle of a square); while tokens snap (Half grid or Grid), everybody sees a grid after the Move icon in the top bar while Move is in hand, and Alt changes nothing for tokens; objects snap with their edges on grid lines or halfway between them (when turned by whole quarter turns; a round object snaps its centre to half squares, like a token) and turn in whole 15° steps. The turn keys (Q and E by default) also turn to the next whole 15°, so 12° becomes 15°, then 30°. A short Alt+click without moving pings.   |
+| Move a token                            | Drag it (Move tool). Players can drag the tokens they control. A token follows the pointer while dragged and lands where it is let go. The GM's choice under **Move** sets where everybody's tokens land: **Free** (anywhere, the default), **Half** (half grid: the middle, a corner or an edge of a square) or **Grid** (the middle of a square). While tokens snap (Half or Grid), the one dragging sees a ring where the token will land, and it lands on the ring when let go (the others see it move, then land); everybody sees a grid after the Move icon in the top bar while Move is in hand. In Free, hold Alt while dragging (before or after you press) to land a token on half squares, like walls and grid lines, the ring showing where; while tokens snap, Alt changes nothing for them. With Alt, objects snap as they are dragged, with their edges on grid lines or halfway between them (when turned by whole quarter turns; a round object snaps its centre to half squares, like a token), and turn in whole 15° steps. The turn keys (Q and E by default) also turn to the next whole 15°, so 12° becomes 15°, then 30°. A short Alt+click without moving pings.   |
 | Undo                                    | **Ctrl+Z** (**Cmd+Z** on a Mac) undoes what you did last on the shown map, then what you did before that (up to 30 steps): a move or turn of a token or object goes back, a drawing, wall or floor you made is erased, a floor you changed is as it was, and what you deleted (a PC or NPC with its sheet, objects, a floor, a note, a sweep of the eraser over drawings, parts of them or walls, cleared drawings) comes back as it was. After deleting something, a notice at the bottom of the board offers **Undo** for ten seconds. The server keeps what was deleted for 30 minutes (until it restarts); only the one who deleted it can put it back. Deleting a map cannot be undone. |
 | Pan the board                           | Drag the background, or hold the right/middle mouse button anywhere; on a touch screen, drag with one finger or two. |
 | Zoom                                    | Mouse wheel / trackpad scroll; on a touch screen, pinch with two fingers (moving them together also pans). |
@@ -856,9 +856,9 @@ color the GM picked for it:
   the PCs see through it; closed (shutters or curtains), it is filled with slats across and blocks the view. Players see
   it once its center has been seen, like a door, and the GM opens and closes it by clicking it.
 
-**Wall thickness**: under the wall colors in **Walls**, three buttons set how thick new walls (and secret doors) are
-drawn: **thin** (5 pixels, for dungeons with solid rock behind the walls), **medium** and **thick**. Picking one picks
-the wall tool too, as a color does. A wall is drawn centred on its line, whatever its thickness, and only the line
+**Wall thickness**: under the wall colors in **Walls**, a row of three choices sets how thick new walls (and secret
+doors) are drawn: **thin** (5 pixels, for dungeons with solid rock behind the walls), **medium** and **thick**.
+Picking one picks the wall tool too, as a color does. A wall is drawn centred on its line, whatever its thickness, and only the line
 counts for what the PCs see: a thick wall looks heavier, it does not block more. Medium walls are 18 pixels and thick
 ones 30 until the GM sets them under **Medium wall thickness** and **Thick wall thickness** on the **Draw** tab of the
 settings page (6 to 80 pixels each), for the whole campaign; walls already drawn follow. Walls drawn before walls had a
@@ -875,13 +875,13 @@ copies the selected walls, and Ctrl+V pastes copies of them with their middle at
 when the pointer is off the board), by whole half squares, on this map or another; each copy looks as its original
 (doors closed, secret doors hidden), the copies are then the walls selected, and Ctrl+Z takes them away again. Copy and
 paste only take walls with the wall select tool in hand.
-With walls selected, the thickness, end and color buttons change those walls (and are what the next walls are drawn
-with); the buttons show what the selected walls share. Delete (or Backspace, or Ctrl+Delete) removes them, and Ctrl+Z
+With walls selected, the thickness, ends and color picked change those walls (and are what the next walls are drawn
+with); the choices show what the selected walls share, and none is picked where they differ. Delete (or Backspace, or Ctrl+Delete) removes them, and Ctrl+Z
 puts them back, as it undoes a change of their look. Escape lets go of them, and so does taking another tool.
 
-**Wall ends**: under the thickness buttons, three more set how new walls' (and secret doors') free ends are drawn:
-**flat, right at the end** (butt), **round** (a half circle as wide as the wall), or **flat, half the wall's width past
-the end** (square). Picking one picks the wall tool too. Walls alike (color, thickness and ends) that meet end to end
+**Wall ends**: under the thickness, a row of three more choices sets how new walls' (and secret doors') free ends are
+drawn: **flat, right at the end** (butt), **round** (a half circle as wide as the wall), or **flat, half the wall's
+width past the end** (square). Picking one picks the wall tool too. Walls alike (color, thickness and ends) that meet end to end
 are drawn as one line round their corners, so only a run's free ends get the end chosen, and its corners are round
 with round ends and sharp with flat ones; a room's walls all round have no ends at all. Where a wall runs on into a
 door or window (the opening is in that wall), its end there is cut flat, whatever its ends: a door sits in that

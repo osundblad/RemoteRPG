@@ -162,30 +162,92 @@ describe('TokenLayer', () => {
     ]);
   });
 
-  it('snaps a dragged token to the nearest half square, and keeps it on the board', () => {
+  it('keeps a dragged token on the board, with no ring where tokens go anywhere', () => {
     const { tokens, board } = layer();
     tokens.sync(renderState({ tokens: [orc] }), null, null);
     const view = tokens.views.get('orc')!;
 
     tokens.startDrag('orc', view.container, press(140, 210));
-    tokens.dragTo(new Point(150, 228), true);
-    expect(view.container.position).toMatchObject({ x: 140, y: 245 });
-
     tokens.dragTo(new Point(99_999, -500), false);
+
     expect(view.container.x).toBe(board.view.board.width);
     expect(view.container.y).toBe(0);
+    expect(tokens.landing.visible).toBe(false);
   });
 
-  it('drops a dragged token where the GM lets tokens go, Alt or not', () => {
-    const { tokens } = layer({ tokenSnap: 'GRID' });
+  it('lands a token dragged with Alt on the nearest half square, the ring showing where from when Alt is pressed', () => {
+    const { tokens, callbacks } = layer();
     tokens.sync(renderState({ tokens: [orc] }), null, null);
     const view = tokens.views.get('orc')!;
 
     tokens.startDrag('orc', view.container, press(140, 210));
     tokens.dragTo(new Point(150, 228), false);
-    expect(view.container.position).toMatchObject({ x: 175, y: 245 });
-    tokens.dragTo(new Point(150, 228), true);
-    expect(view.container.position).toMatchObject({ x: 175, y: 245 });
+    expect(tokens.landing.visible).toBe(false);
+    tokens.dragTo(new Point(150, 228), true); // Alt pressed, the pointer still
+    // The token stays under the pointer; the ring is where it will land.
+    expect(view.container.position).toMatchObject({ x: 150, y: 228 });
+    expect(tokens.landing.visible).toBe(true);
+    expect(tokens.landing.position).toMatchObject({ x: 140, y: 245 });
+    tokens.endDrag();
+
+    expect(view.container.position).toMatchObject({ x: 140, y: 245 });
+    expect(callbacks.moveToken).toHaveBeenLastCalledWith('orc', 140, 245, 0, true, 'm1');
+    expect(tokens.landing.visible).toBe(false);
+  });
+
+  it.each([
+    ['HALF', { x: 140, y: 245 }],
+    ['GRID', { x: 175, y: 245 }],
+  ] as const)(
+    'lets a token glide while the GM has tokens land on %s, showing and sending where it lands, Alt or not',
+    (tokenSnap, spot) => {
+      const { tokens, callbacks } = layer({ tokenSnap });
+      tokens.sync(renderState({ tokens: [orc] }), null, null);
+      const view = tokens.views.get('orc')!;
+
+      clockAt(1000);
+      tokens.startDrag('orc', view.container, press(140, 210));
+      tokens.dragTo(new Point(150, 228), false);
+      expect(view.container.position).toMatchObject({ x: 150, y: 228 });
+      expect(tokens.landing.visible).toBe(true);
+      expect(tokens.landing.position).toMatchObject(spot);
+      tokens.dragTo(new Point(150, 228), true);
+      expect(tokens.landing.position).toMatchObject(spot);
+      tokens.endDrag();
+
+      // Under way where the pointer has it, so the others see it glide; then where it lands.
+      expect(callbacks.moveToken.mock.calls).toEqual([
+        ['orc', 150, 228, 0, false, 'm1'],
+        ['orc', spot.x, spot.y, 0, true, 'm1'],
+      ]);
+      expect(view.container.position).toMatchObject(spot);
+      expect(tokens.landing.visible).toBe(false);
+    },
+  );
+
+  it('sends where a drag ended without a release would have landed, and takes the ring away', () => {
+    const { tokens, callbacks } = layer({ tokenSnap: 'GRID' });
+    tokens.sync(renderState({ tokens: [orc] }), null, null);
+    tokens.startDrag('orc', tokens.views.get('orc')!.container, press(140, 210));
+    tokens.dragTo(new Point(150, 228), false);
+
+    tokens.finishDrag();
+
+    expect(callbacks.moveToken).toHaveBeenLastCalledWith('orc', 175, 245, 0, true, 'm1');
+    expect(tokens.landing.visible).toBe(false);
+  });
+
+  it('takes the ring away with a drag forgotten', () => {
+    const { tokens, callbacks } = layer({ tokenSnap: 'GRID' });
+    tokens.sync(renderState({ tokens: [orc] }), null, null);
+    tokens.startDrag('orc', tokens.views.get('orc')!.container, press(140, 210));
+    tokens.dragTo(new Point(150, 228), false);
+    callbacks.moveToken.mockClear();
+
+    tokens.cancelDrag();
+
+    expect(tokens.landing.visible).toBe(false);
+    expect(callbacks.moveToken).not.toHaveBeenCalled();
   });
 
   it('opens the states of a token pressed with Shift and let go without moving it', () => {
@@ -199,16 +261,21 @@ describe('TokenLayer', () => {
     expect(callbacks.moveToken).not.toHaveBeenCalled();
   });
 
-  it('ends a drag when its token is gone from the board', () => {
-    const { tokens, events, callbacks } = layer();
+  it('ends a drag when its token is gone from the board, and its ring', () => {
+    const { tokens, events, callbacks } = layer({ tokenSnap: 'GRID' });
     tokens.sync(renderState({ tokens: [orc] }), null, null);
+    clockAt(1000);
     tokens.startDrag('orc', tokens.views.get('orc')!.container, press(140, 210));
+    tokens.dragTo(new Point(150, 228), false);
+    expect(tokens.landing.visible).toBe(true);
+    callbacks.moveToken.mockClear();
 
     tokens.sync(renderState({ tokens: [] }), null, null);
     tokens.endDrag();
 
     expect(events.lost).toHaveBeenCalled();
     expect(callbacks.moveToken).not.toHaveBeenCalled();
+    expect(tokens.landing.visible).toBe(false);
   });
 
   it('keeps a dragged token where the pointer put it, whatever the server says meanwhile', () => {

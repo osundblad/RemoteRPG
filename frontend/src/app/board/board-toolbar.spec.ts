@@ -192,45 +192,52 @@ describe('BoardToolbar', () => {
     return [...root.querySelectorAll('.content button:not(.pin)')] as HTMLButtonElement[];
   }
 
-  describe('token movement', () => {
-    const snapButtons = (root: HTMLElement) =>
-      [...root.querySelectorAll('[aria-label="Token movement"] button')] as HTMLButtonElement[];
+  describe('token placement', () => {
+    const snapChoices = (root: HTMLElement) => [
+      ...root.querySelectorAll<HTMLInputElement>(
+        '[aria-label="Token placement"] input[type=radio]',
+      ),
+    ];
     const moveButton = (root: HTMLElement) =>
       [...root.querySelectorAll<HTMLButtonElement>('.view-tools button')].find((b) =>
         b.textContent?.includes('Move'),
       )!;
 
-    it('gives the GM free, half grid and grid under Move, free picked until the GM picks another', () => {
+    it('gives the GM Free, Half and Grid under Move, in a few words, Free picked until the GM picks another', () => {
       const { fixture } = create(true, false);
       const root = fixture.nativeElement as HTMLElement;
       const actions = providedBoardActions();
 
-      const buttons = snapButtons(root);
-      expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual([
-        'Free movement',
+      const choices = snapChoices(root);
+      expect(choices.map((c) => c.getAttribute('aria-label'))).toEqual([
+        'Free placement',
         'Half grid',
         'Grid',
       ]);
-      expect(buttons.map((b) => b.getAttribute('aria-pressed'))).toEqual([
-        'true',
-        'false',
-        'false',
+      expect(choices.map((c) => c.closest('label')?.textContent?.trim())).toEqual([
+        'Free',
+        'Half',
+        'Grid',
       ]);
+      expect(choices.map((c) => c.checked)).toEqual([true, false, false]);
+      // Each says where tokens land, and that they move freely while dragged.
+      expect(choices[2].closest('label')?.title).toContain('land in the middle of a square');
+      expect(choices[2].closest('label')?.title).toContain('move freely while dragged');
 
-      buttons[2].click();
+      choices[2].click();
       expect(actions.updateSettings).toHaveBeenCalledWith({ tokenSnap: 'GRID' });
 
       // The rule comes back from the server; picking it again sends nothing.
       fixture.componentRef.setInput('tokenSnap', 'GRID');
       fixture.detectChanges();
-      expect(snapButtons(root)[2].getAttribute('aria-pressed')).toBe('true');
-      snapButtons(root)[2].click();
+      expect(snapChoices(root).map((c) => c.checked)).toEqual([false, false, true]);
+      snapChoices(root)[2].click();
       expect(actions.updateSettings).toHaveBeenCalledTimes(1);
     });
 
-    it('has no snap buttons for players', () => {
+    it('has no placement choice for players', () => {
       const { fixture } = create(false, false);
-      expect(snapButtons(fixture.nativeElement)).toEqual([]);
+      expect(snapChoices(fixture.nativeElement)).toEqual([]);
     });
 
     it('says in the Move tooltip how to ping, leaving out the long click when that is off', () => {
@@ -249,19 +256,22 @@ describe('BoardToolbar', () => {
       }
     });
 
-    it('says in the Move tooltip where tokens snap, for everybody', () => {
+    it('says in the Move tooltip where tokens land, for everybody', () => {
       for (const isGm of [true, false]) {
         const { fixture } = create(isGm, false);
         const root = fixture.nativeElement as HTMLElement;
-        expect(moveButton(root).title).toContain('Hold Alt while dragging to snap to the grid.');
+        expect(moveButton(root).title).toContain(
+          'Hold Alt while dragging to land on half squares.',
+        );
 
         fixture.componentRef.setInput('tokenSnap', 'HALF');
         fixture.detectChanges();
-        expect(moveButton(root).title).toContain('Tokens snap to half squares');
+        expect(moveButton(root).title).toContain('Tokens land on half squares');
+        expect(moveButton(root).title).toContain('a ring shows where');
 
         fixture.componentRef.setInput('tokenSnap', 'GRID');
         fixture.detectChanges();
-        expect(moveButton(root).title).toContain('Tokens snap to the middle of squares');
+        expect(moveButton(root).title).toContain('Tokens land in the middle of squares');
       }
     });
   });
@@ -826,13 +836,19 @@ describe('BoardToolbar', () => {
   const labelled = (buttons: HTMLButtonElement[], text: string) =>
     buttons.find((b) => (b.getAttribute('aria-label') ?? b.textContent?.trim()) === text);
 
-  it('puts the token movement right below Move, then the recalculate button, only for the GM', () => {
-    const { buttons } = create(true, true);
+  it('puts the token placement right below Move, then the recalculate button, only for the GM', () => {
+    const { fixture, buttons } = create(true, true);
     expect(buttons[0].textContent).toContain('Move');
-    // Move and its Fit-view icon share the first row; the token movement and Update FoW follow.
+    // Move and its Fit-view icon share the first row; the token placement and Update FoW follow.
     expect(buttons[1].getAttribute('aria-label')).toBe('Fit view');
-    expect(buttons[2].getAttribute('aria-label')).toBe('Free movement');
-    expect(buttons[5].getAttribute('aria-label')).toBe('Update FoW');
+    expect(buttons[2].getAttribute('aria-label')).toBe('Update FoW');
+    const content = (fixture.nativeElement as HTMLElement).querySelector('.content')!;
+    const order = [...content.querySelectorAll('.view-tools, app-segmented-control, .fow-tools')];
+    expect(order.map((e) => e.getAttribute('aria-label') ?? e.className)).toEqual([
+      'tools view-tools',
+      'Token placement',
+      'tools fow-tools',
+    ]);
     expect(
       create(false, true).buttons.some((b) => b.getAttribute('aria-label') === 'Update FoW'),
     ).toBe(false);
@@ -861,9 +877,6 @@ describe('BoardToolbar', () => {
     expect(buttons.map((b) => b.getAttribute('aria-label') ?? b.textContent?.trim())).toEqual([
       'Move',
       'Fit view',
-      'Free movement',
-      'Half grid',
-      'Grid',
       'Update FoW',
     ]);
     expect(labelled(buttons, 'Reset FoW')).toBeUndefined();
@@ -1263,9 +1276,9 @@ describe('BoardToolbar', () => {
       const toolbar = fixture.componentInstance;
       const root = fixture.nativeElement as HTMLElement;
       const inGroup = (group: string, label: string) =>
-        [...root.querySelectorAll<HTMLButtonElement>(`[aria-label="${group}"] button`)].find((b) =>
-          b.getAttribute('aria-label')!.startsWith(label),
-        )!;
+        [
+          ...root.querySelectorAll<HTMLInputElement>(`[aria-label="${group}"] input[type=radio]`),
+        ].find((b) => b.getAttribute('aria-label')!.startsWith(label))!;
       const styled = vi.fn();
       toolbar.wallsStyled.subscribe(styled);
       const wall = (id: string, fields: Partial<Wall>): Wall => ({
@@ -1288,11 +1301,11 @@ describe('BoardToolbar', () => {
       fixture.detectChanges();
 
       // What they share is shown as picked; where they differ, nothing is.
-      expect(inGroup('Wall thickness', 'Thick').getAttribute('aria-pressed')).toBe('true');
-      expect(inGroup('Wall thickness', 'Thin').getAttribute('aria-pressed')).toBe('false');
+      expect(inGroup('Wall thickness', 'Thick').checked).toBe(true);
+      expect(inGroup('Wall thickness', 'Thin').checked).toBe(false);
       expect(
-        [...root.querySelectorAll('[aria-label="Wall ends"] button')].some(
-          (b) => b.getAttribute('aria-pressed') === 'true',
+        [...root.querySelectorAll<HTMLInputElement>('[aria-label="Wall ends"] input')].some(
+          (b) => b.checked,
         ),
       ).toBe(false);
 
@@ -1319,24 +1332,24 @@ describe('BoardToolbar', () => {
       const { fixture } = create(true, true);
       const toolbar = fixture.componentInstance;
       const root = fixture.nativeElement as HTMLElement;
-      const groups = [...root.querySelectorAll('[role=group]')].map((g) =>
+      const groups = [...root.querySelectorAll('[role=radiogroup]')].map((g) =>
         g.getAttribute('aria-label'),
       );
       expect(groups.indexOf('Wall ends')).toBe(groups.indexOf('Wall thickness') + 1);
       const button = (label: string) =>
-        [...root.querySelectorAll<HTMLButtonElement>('[aria-label="Wall ends"] button')].find((b) =>
+        [...root.querySelectorAll<HTMLInputElement>('[aria-label="Wall ends"] input')].find((b) =>
           b.getAttribute('aria-label')!.startsWith(label),
         )!;
       expect(toolbar.wallCap()).toBe('ROUND');
-      expect(button('Wall ends round').getAttribute('aria-pressed')).toBe('true');
+      expect(button('Wall ends round').checked).toBe(true);
       toolbar.tool.set('pen');
 
       button('Wall ends flat, right').click();
       fixture.detectChanges();
 
       expect(toolbar.wallCap()).toBe('BUTT');
-      expect(button('Wall ends flat, right').getAttribute('aria-pressed')).toBe('true');
-      expect(button('Wall ends round').getAttribute('aria-pressed')).toBe('false');
+      expect(button('Wall ends flat, right').checked).toBe(true);
+      expect(button('Wall ends round').checked).toBe(false);
       expect(toolbar.tool()).toBe('wall');
       button('Wall ends flat, half').click();
       expect(toolbar.wallCap()).toBe('SQUARE');
@@ -1349,19 +1362,19 @@ describe('BoardToolbar', () => {
       const toolbar = fixture.componentInstance;
       const root = fixture.nativeElement as HTMLElement;
       const button = (label: string) =>
-        [...root.querySelectorAll<HTMLButtonElement>('[aria-label="Wall thickness"] button')].find(
+        [...root.querySelectorAll<HTMLInputElement>('[aria-label="Wall thickness"] input')].find(
           (b) => b.getAttribute('aria-label')!.startsWith(label),
         )!;
       expect(toolbar.wallThickness()).toBe('THIN');
-      expect(button('Thin').getAttribute('aria-pressed')).toBe('true');
+      expect(button('Thin').checked).toBe(true);
       toolbar.tool.set('pen');
 
       button('Thick').click();
       fixture.detectChanges();
 
       expect(toolbar.wallThickness()).toBe('THICK');
-      expect(button('Thick').getAttribute('aria-pressed')).toBe('true');
-      expect(button('Thin').getAttribute('aria-pressed')).toBe('false');
+      expect(button('Thick').checked).toBe(true);
+      expect(button('Thin').checked).toBe(false);
       expect(toolbar.tool()).toBe('wall');
       button('Medium').click();
       expect(toolbar.wallThickness()).toBe('MEDIUM');

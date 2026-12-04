@@ -671,6 +671,7 @@ export class PixiBoard {
       this.hatching.layer,
       this.tokens.layer,
       this.tokens.names,
+      this.tokens.landing,
       this.tokens.front,
       this.walls.highlight,
       this.walls.layer,

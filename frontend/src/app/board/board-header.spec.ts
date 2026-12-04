@@ -67,14 +67,14 @@ describe('BoardHeader tool', () => {
     const icons = [...root.querySelectorAll('.tool app-icon')];
     expect(icons.indexOf(root.querySelector('.tool app-icon.tool-snap')!)).toBe(1);
     expect(root.querySelector('.tool')!.getAttribute('aria-label')).toBe(
-      'Tool: Move, tokens snap to the middle of squares',
+      'Tool: Move, tokens land in the middle of squares',
     );
 
     fixture.componentRef.setInput('toolSnap', 'HALF');
     fixture.detectChanges();
     expect(grid()).toBe('grid');
     expect(root.querySelector('.tool')!.getAttribute('title')).toBe(
-      'Tool: Move, tokens snap to half squares',
+      'Tool: Move, tokens land on half squares',
     );
   });
 

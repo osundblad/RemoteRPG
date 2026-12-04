@@ -103,31 +103,6 @@ export const ICONS = {
       'M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z',
     ],
   },
-  /** Arrows four ways: tokens are put down anywhere. */
-  'snap-free': {
-    paths: [
-      'M5 9l-3 3 3 3',
-      'M9 5l3-3 3 3',
-      'M15 19l-3 3-3-3',
-      'M19 9l3 3-3 3',
-      'M2 12h20',
-      'M12 2v20',
-    ],
-  },
-  /** Four squares, faint half-square lines between, and a token on the corner they share: tokens go on half squares. */
-  'snap-half': {
-    paths: [
-      'M3 3h18v18H3Z',
-      'M12 3v18M3 12h18',
-      { d: 'M7.5 3v18M16.5 3v18M3 7.5h18M3 16.5h18', width: 1, opacity: 0.5, dash: '2 2' },
-    ],
-    circles: [{ cx: 12, cy: 12, r: 2.5, fill: 'currentColor' }],
-  },
-  /** Four squares and a token in the middle of one: tokens go in the middle of squares. */
-  'snap-grid': {
-    paths: ['M3 3h18v18H3Z', 'M12 3v18M3 12h18'],
-    circles: [{ cx: 16.5, cy: 7.5, r: 1.5, fill: 'currentColor' }],
-  },
   eraser: {
     paths: [
       'm7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21',

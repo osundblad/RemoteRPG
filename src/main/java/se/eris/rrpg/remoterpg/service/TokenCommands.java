@@ -37,7 +37,8 @@ import static se.eris.rrpg.remoterpg.service.BoardValidation.*;
 
 /**
  * Tokens on a map: adding and copying them, moving, editing, owning, revealing and removing them, and what
- * they see. Wherever a token is put, it lands where the campaign's {@link TokenSnap} lets it.
+ * they see. Wherever a token is put, it lands where the campaign's {@link TokenSnap} lets it; a drag under way is
+ * relayed where the pointer is, as the steps that follow it are ({@link DragSnapshots}), and only its drop snaps.
  */
 @Service
 @Transactional
@@ -201,7 +202,8 @@ public class TokenCommands {
             throw Errors.forbidden("You can only move your own PC token");
         }
         double rotation = cmd.rotation() == null ? token.getRotation() : rotation(cmd.rotation());
-        TokenSnap snap = snapOf(sessionId);
+        // Only where it lands is snapped: a position under way is relayed as it is, so the drag glides for everybody.
+        TokenSnap snap = cmd.done() ? snapOf(sessionId) : TokenSnap.FREE;
         double x = snap.snap(cmd.x());
         double y = snap.snap(cmd.y());
         if (cmd.done()) {

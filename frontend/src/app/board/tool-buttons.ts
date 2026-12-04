@@ -1,5 +1,6 @@
 import { TokenSnap } from '../core/models';
 import { IconName } from '../ui/icons';
+import { SegmentOption } from '../ui/segmented-control';
 import { ctrlSnapTarget, snapsToGridByDefault, Tool } from './pixi-board';
 
 /**
@@ -213,34 +214,31 @@ export const NOTE_BUTTON: ToolButton = {
   hint: 'click the board to drop a note; players see it once you reveal it.',
 };
 
-/** A button that sets where tokens may be put down. */
-interface SnapButton {
-  snap: TokenSnap;
-  label: string;
-  icon: IconName;
-  title: string;
-}
-
-/** The GM's choices of where everybody's tokens may be put down, shown under Move. */
-export const SNAP_BUTTONS: readonly SnapButton[] = [
+/**
+ * The GM's choices of where everybody's tokens land, under Move, in a few words: the setting changes now and then,
+ * not all session. Tokens follow the pointer freely while dragged whichever is picked; it limits only where they land.
+ */
+export const SNAP_CHOICES: readonly SegmentOption<TokenSnap>[] = [
   {
-    snap: 'FREE',
-    label: 'Free movement',
-    icon: 'snap-free',
-    title: 'Free movement: tokens are put down anywhere (Alt while dragging snaps to half squares)',
-  },
-  {
-    snap: 'HALF',
-    label: 'Half grid',
-    icon: 'snap-half',
+    value: 'FREE',
+    label: 'Free placement',
+    text: 'Free',
     title:
-      "Half grid: everybody's tokens are put down on half squares, on the middle, a corner or an edge of a square",
+      'Free placement: tokens land wherever they are let go (hold Alt while dragging to land one on half squares)',
   },
   {
-    snap: 'GRID',
+    value: 'HALF',
+    label: 'Half grid',
+    text: 'Half',
+    title:
+      "Half grid: everybody's tokens land on half squares, the middle, a corner or an edge of a square; they move freely while dragged, and a ring shows where they will land",
+  },
+  {
+    value: 'GRID',
     label: 'Grid',
-    icon: 'snap-grid',
-    title: "Grid: everybody's tokens are put down in the middle of a square",
+    text: 'Grid',
+    title:
+      "Grid: everybody's tokens land in the middle of a square; they move freely while dragged, and a ring shows where they will land",
   },
 ];
 
@@ -295,11 +293,11 @@ export function heldEraserFor(tool: Tool, canDraw: boolean, seesAsGm: boolean): 
   return null;
 }
 
-/** What the Move button's title says of where tokens go, for each token snap. */
+/** What the Move button's title says of where tokens land, for each token snap. */
 export const SNAP_HINTS: Record<TokenSnap, string> = {
-  FREE: 'Hold Alt while dragging to snap to the grid.',
-  HALF: 'Tokens snap to half squares, as the GM set it.',
-  GRID: 'Tokens snap to the middle of squares, as the GM set it.',
+  FREE: 'Hold Alt while dragging to land on half squares.',
+  HALF: 'Tokens land on half squares, as the GM set it; a ring shows where.',
+  GRID: 'Tokens land in the middle of squares, as the GM set it; a ring shows where.',
 };
 
 /** The tool grids have four buttons a row (see {@code .compact button}). */

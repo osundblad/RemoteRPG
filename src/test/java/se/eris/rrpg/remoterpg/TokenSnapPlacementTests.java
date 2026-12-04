@@ -17,6 +17,8 @@ import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.MapService;
 import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.SessionService;
+import se.eris.rrpg.remoterpg.service.StoredPositions;
+import se.eris.rrpg.remoterpg.service.StoredPositions.Kind;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
 
 import java.util.List;
@@ -28,7 +30,8 @@ import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /**
  * The GM's token snap: tokens go anywhere by default, and on half squares or square centres once the GM says so,
- * however they are put down (added, copied or moved) and by whoever.
+ * however they are put down (added, copied or moved) and by whoever. It limits where a token lands, not its drag: the
+ * positions under way are relayed where they are taken, and only the drop snaps.
  */
 @ApplicationTest
 class TokenSnapPlacementTests {
@@ -47,6 +50,8 @@ class TokenSnapPlacementTests {
     BoardSettings boardSettings;
     @Autowired
     MapService maps;
+    @Autowired
+    StoredPositions positions;
 
     ParticipantPrincipal gm;
     ParticipantPrincipal player;
@@ -85,26 +90,46 @@ class TokenSnapPlacementTests {
     }
 
     @Test
-    void onTheGridAPlayersMoveLandsInTheMiddleOfTheSquare() {
+    void onTheGridAPlayersDragGlidesAndItsDropLandsInTheMiddleOfTheSquare() {
         UUID id = addPc(12, 13);
         setSnap(gm, TokenSnap.GRID);
 
         BoardEvent stepping = move(player, id, 150, 20, false);
+
+        // Under way it goes where it is taken, and nothing is stored: a drag that never ends is put back from there.
+        assertThat(stepping.token()).extracting(TokenDto::x, TokenDto::y).containsExactly(150.0, 20.0);
+        assertThat(tokenOf(mapId, id)).extracting(TokenDto::x, TokenDto::y).containsExactly(12.0, 13.0);
+
         BoardEvent dropped = move(player, id, 150, 80, true);
 
-        assertThat(stepping.token()).extracting(TokenDto::x, TokenDto::y).containsExactly(175.0, 35.0);
         assertThat(dropped.token()).extracting(TokenDto::x, TokenDto::y).containsExactly(175.0, 105.0);
         assertThat(tokenOf(mapId, id)).extracting(TokenDto::x, TokenDto::y).containsExactly(175.0, 105.0);
     }
 
     @Test
-    void onHalfSquaresAGmMoveLandsOnTheNearestCentreCornerOrEdge() {
+    void onHalfSquaresAGmDragGlidesAndItsDropLandsOnTheNearestCentreCornerOrEdge() {
         UUID id = addPc(12, 13);
         setSnap(gm, TokenSnap.HALF);
 
-        move(gm, id, 50, 100, true);
+        BoardEvent stepping = move(gm, id, 50, 101, false);
+        BoardEvent dropped = move(gm, id, 50, 100, true);
 
+        assertThat(stepping.token()).extracting(TokenDto::x, TokenDto::y).containsExactly(50.0, 101.0);
+        assertThat(dropped.token()).extracting(TokenDto::x, TokenDto::y).containsExactly(35.0, 105.0);
         assertThat(tokenOf(mapId, id)).extracting(TokenDto::x, TokenDto::y).containsExactly(35.0, 105.0);
+    }
+
+    @Test
+    void aDragNeverDroppedIsPutBackWhereTheTokenLanded_notWhereItWasLastTaken() {
+        UUID id = addPc(12, 13);
+        setSnap(gm, TokenSnap.GRID);
+        move(player, id, 150, 80, true);
+
+        move(player, id, 301, 22, false); // then the player's connection is lost, mid-drag
+
+        // What the abandoned drag is put right with (AbandonedDrags): the square it landed on, not the spot under way.
+        BoardEvent settled = positions.settled(sessionId, mapId, Kind.TOKEN, id);
+        assertThat(settled.token()).extracting(TokenDto::x, TokenDto::y).containsExactly(175.0, 105.0);
     }
 
     @Test

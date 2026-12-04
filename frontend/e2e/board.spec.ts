@@ -1446,7 +1446,7 @@ test('the GM lays floors, by rectangle and corner by corner, and the players get
   await expect.poll(async () => (await floors(player)).length).toBe(2);
 });
 
-test('Alt snaps tokens and objects being dragged to the grid, held from the press or pressed later', async ({
+test('Alt lands dragged tokens on half squares and snaps dragged objects, held from the press or pressed later; the GM can have tokens land on squares', async ({
   page,
 }) => {
   await page.goto('/');
@@ -1472,7 +1472,8 @@ test('Alt snaps tokens and objects being dragged to the grid, held from the pres
   await page.waitForTimeout(300);
   expect(await goblin()).toMatchObject({ x: start.x, y: start.y });
 
-  // Held from the press, Alt snaps the drag: tokens snap to half squares, like walls and grid lines.
+  // Held from the press, Alt lands the token on half squares, like walls and grid lines (it follows the pointer until
+  // let go).
   await page.keyboard.down('Alt');
   await page.mouse.down();
   await page.mouse.move(cx + 90, cy + 73, { steps: 6 });
@@ -1495,6 +1496,21 @@ test('Alt snaps tokens and objects being dragged to the grid, held from the pres
   await expect.poll(async () => (await goblin()).x).toBeGreaterThan(before.x);
   await expect.poll(async () => offGrid((await goblin()).x, 0, 35)).toBe(0);
   expect(offGrid((await goblin()).y, 0, 35)).toBe(0);
+
+  // The GM's Grid under Move: dragged without Alt, the token lands in the middle of a square.
+  await show(page, 'Play');
+  const placement = page.getByRole('radiogroup', { name: 'Token placement' });
+  await placement.getByText('Grid', { exact: true }).click();
+  await expect(placement.getByRole('radio', { name: 'Grid', exact: true })).toBeChecked();
+  const placed = await goblin();
+  const there = await centreOn(page, 'Goblin');
+  await page.mouse.move(there.x, there.y);
+  await page.mouse.down();
+  await page.mouse.move(there.x + 97, there.y + 61, { steps: 6 });
+  await page.mouse.up();
+  await expect.poll(async () => (await goblin()).x).toBeGreaterThan(placed.x);
+  expect(offGrid((await goblin()).x, 35)).toBe(0);
+  expect(offGrid((await goblin()).y, 35)).toBe(0);
 
   // A 2 by 1 object snaps with its edges on grid lines or halfway between them, so its centre is on half squares.
   await show(page, 'Objects');

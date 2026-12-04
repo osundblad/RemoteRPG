@@ -20,7 +20,7 @@ import type { StrokeStyleChange } from '../core/commands/drawing-commands';
 import { BoardActions } from '../pages/board/board-actions';
 import { DEFAULT_WALL_PALETTE } from '../core/settings.service';
 import { Icon } from '../ui/icon';
-import { IconName } from '../ui/icons';
+import { SegmentedControl, SegmentOption } from '../ui/segmented-control';
 import { ColorPalette, paletteStep, seedRecent } from './color-palette';
 import { gridStep } from './grid-step';
 import { NoteList } from './note-list';
@@ -109,6 +109,7 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
     NoteList,
     PlayTools,
     SectionStrip,
+    SegmentedControl,
     ToolRow,
   ],
   template: `
@@ -260,36 +261,18 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
                   alpha
                   (picked)="pickWallColor($event)"
                 />
-                <div class="thickness" role="group" aria-label="Wall thickness">
-                  @for (choice of wallThicknesses; track choice.value) {
-                    <button
-                      type="button"
-                      class="icon"
-                      [attr.aria-label]="choice.label"
-                      [attr.aria-pressed]="shownThickness() === choice.value"
-                      [class.active]="shownThickness() === choice.value"
-                      [title]="choice.label"
-                      (click)="pickWallThickness(choice.value)"
-                    >
-                      <app-icon [name]="choice.icon" [size]="18" />
-                    </button>
-                  }
-                </div>
-                <div class="thickness" role="group" aria-label="Wall ends">
-                  @for (choice of wallCaps; track choice.value) {
-                    <button
-                      type="button"
-                      class="icon"
-                      [attr.aria-label]="choice.label"
-                      [attr.aria-pressed]="shownCap() === choice.value"
-                      [class.active]="shownCap() === choice.value"
-                      [title]="choice.label"
-                      (click)="pickWallCap(choice.value)"
-                    >
-                      <app-icon [name]="choice.icon" [size]="18" />
-                    </button>
-                  }
-                </div>
+                <app-segmented-control
+                  label="Wall thickness"
+                  [options]="wallThicknesses"
+                  [value]="shownThickness()"
+                  (picked)="pickWallThickness($event)"
+                />
+                <app-segmented-control
+                  label="Wall ends"
+                  [options]="wallCaps"
+                  [value]="shownCap()"
+                  (picked)="pickWallCap($event)"
+                />
               </div>
             }
 
@@ -396,19 +379,6 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
     </ng-template>
   `,
   styles: `
-    /* The wall thicknesses: three buttons sized as the tool row's, four to a line, so they line up under it. */
-    .thickness {
-      display: flex;
-      gap: var(--space-xs);
-    }
-    .thickness button {
-      flex: 0 0 calc((100% - 0.75rem) / 4);
-      min-width: 0;
-      padding-inline: 0;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
     :host {
       display: flex;
       flex-shrink: 0;
@@ -608,11 +578,7 @@ export class BoardToolbar {
   /** GM only: how thick new walls (and secret doors, which look like them) are drawn. */
   readonly wallThickness = model<WallThickness>('THIN');
   /** The wall thicknesses to pick from, thinnest first; the widths of medium and thick are the campaign's. */
-  protected readonly wallThicknesses: readonly {
-    value: WallThickness;
-    label: string;
-    icon: IconName;
-  }[] = [
+  protected readonly wallThicknesses = namedOnHover<WallThickness>([
     {
       value: 'THIN',
       label: 'Thin walls (5 pixels): for dungeons, solid rock behind them',
@@ -628,7 +594,7 @@ export class BoardToolbar {
       label: 'Thick walls (as thick as the campaign sets them)',
       icon: 'wall-thick',
     },
-  ];
+  ]);
   /** GM only: how new walls' (and secret doors') free ends are drawn. */
   readonly wallCap = model<WallCap>('ROUND');
   /** The drawings selected with the line select tool, whose look the color and width change. */
@@ -678,7 +644,7 @@ export class BoardToolbar {
     this.styling() ? shared(this.selectedWalls().map((w) => w.cap ?? 'ROUND')) : this.wallCap(),
   );
   /** The wall ends to pick from; where walls meet they are drawn as one, with no ends there. */
-  protected readonly wallCaps: readonly { value: WallCap; label: string; icon: IconName }[] = [
+  protected readonly wallCaps = namedOnHover<WallCap>([
     { value: 'BUTT', label: 'Wall ends flat, right at the end (butt)', icon: 'wall-cap-butt' },
     { value: 'ROUND', label: 'Wall ends round', icon: 'wall-cap-round' },
     {
@@ -686,7 +652,7 @@ export class BoardToolbar {
       label: 'Wall ends flat, half the wall’s width past the end (square)',
       icon: 'wall-cap-square',
     },
-  ];
+  ]);
   /** First row of the wall palette; customizable on the settings page. */
   readonly wallPresetColors = input<readonly string[]>(DEFAULT_WALL_PALETTE);
 
@@ -964,6 +930,13 @@ export class BoardToolbar {
   }
 
   protected readonly valueOf = valueOf;
+}
+
+/** Choices shown as icons, each saying on hover what it is called, as it is spoken. */
+function namedOnHover<T>(
+  options: readonly Omit<SegmentOption<T>, 'title'>[],
+): readonly SegmentOption<T>[] {
+  return options.map((option) => ({ ...option, title: option.label }));
 }
 
 /** The value all of {@code values} share, or null when they differ (or there are none). */
