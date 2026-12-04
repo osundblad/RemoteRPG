@@ -147,6 +147,20 @@ async function viewAround(page: Page, label: string) {
   });
 }
 
+/**
+ * How long a page may take to show a board it has just entered (created, joined or opened again): the first time in a
+ * browser it loads the board's code (megabytes from the development server), the board and its WebSocket, which on a
+ * busy CI runner took over the 5 s an expectation waits by default, alongside the other browsers of the test.
+ */
+const BOARD_LOAD_TIMEOUT = 20_000;
+
+/** Waits until the page is on its board and connected. */
+async function expectConnected(page: Page) {
+  await expect(page.getByRole('status', { name: 'Connected' })).toBeVisible({
+    timeout: BOARD_LOAD_TIMEOUT,
+  });
+}
+
 /** Drags with the mouse from one point on the screen to another. */
 async function drag(page: Page, from: { x: number; y: number }, to: { x: number; y: number }) {
   await page.mouse.move(from.x, from.y);
@@ -198,13 +212,13 @@ test('GM and player share a board and the player moves their own token', async (
   // GM creates the game.
   await gm.goto('/');
   await createGame(gm, 'E2E campaign');
-  await expect(gm.getByRole('status', { name: 'Connected' })).toBeVisible();
+  await expectConnected(gm);
   const joinCode = await joinCodeOf(gm);
 
   // Player joins through the invite link.
   await player.goto(`/#/join/${joinCode}`);
   await joinAs(player, 'Alice');
-  await expect(player.getByRole('status', { name: 'Connected' })).toBeVisible();
+  await expectConnected(player);
   await show(gm, 'People');
   await expect(gm.getByRole('listitem').filter({ hasText: 'Alice' })).toBeVisible();
 
@@ -249,7 +263,7 @@ test('GM and player share a board and the player moves their own token', async (
   await tokensIcon.dragTo(rulesIcon, { targetPosition: { x: 10, y: 2 } });
   await expect.poll(async () => (await top(tokensIcon)) < (await top(rulesIcon))).toBe(true);
   await gm.reload();
-  await expect(gm.getByRole('status', { name: 'Connected' })).toBeVisible();
+  await expectConnected(gm);
   await expect.poll(async () => (await top(tokensIcon)) < (await top(rulesIcon))).toBe(true);
   await expect(tokensIcon).toHaveAttribute('aria-pressed', 'true'); // the section shown is remembered too
   await tokensIcon.press('Alt+ArrowDown');
@@ -480,11 +494,11 @@ test('players cannot uncover the map by walking around; the GM decides when fog 
 
   await gm.goto('/');
   await createGame(gm, 'Fog campaign');
-  await expect(gm.getByRole('status', { name: 'Connected' })).toBeVisible();
+  await expectConnected(gm);
   const joinCode = await joinCodeOf(gm);
   await player.goto(`/#/join/${joinCode}`);
   await joinAs(player, 'Alice');
-  await expect(player.getByRole('status', { name: 'Connected' })).toBeVisible();
+  await expectConnected(player);
   await show(gm, 'People');
   await expect(gm.getByRole('listitem').filter({ hasText: 'Alice' })).toBeVisible();
 
@@ -588,11 +602,11 @@ test('the GM reveals maps to the players one by one with the eye on the tabs', a
 
   await gm.goto('/');
   await createGame(gm, 'Map campaign');
-  await expect(gm.getByRole('status', { name: 'Connected' })).toBeVisible();
+  await expectConnected(gm);
   const joinCode = await joinCodeOf(gm);
   await player.goto(`/#/join/${joinCode}`);
   await joinAs(player, 'Alice');
-  await expect(player.getByRole('status', { name: 'Connected' })).toBeVisible();
+  await expectConnected(player);
 
   // A new campaign has one map, which the player sees without any tabs to choose from.
   await expect(gm.getByRole('tab')).toHaveText(['Map 1']);
@@ -681,11 +695,11 @@ test('a player gets their own characters back after leaving, and on a new device
 
   await gm.goto('/');
   await createGame(gm, 'Rejoin campaign');
-  await expect(gm.getByRole('status', { name: 'Connected' })).toBeVisible();
+  await expectConnected(gm);
   const joinCode = await joinCodeOf(gm);
   await player.goto(`/#/join/${joinCode}`);
   await joinAs(player, 'Alice');
-  await expect(player.getByRole('status', { name: 'Connected' })).toBeVisible();
+  await expectConnected(player);
   await show(gm, 'People');
   await expect(gm.getByRole('listitem').filter({ hasText: 'Alice' })).toBeVisible();
   const alice = await meOf(player);
@@ -707,7 +721,7 @@ test('a player gets their own characters back after leaving, and on a new device
   await expect(again.getByText('Welcome back!')).toBeVisible();
   await expect(again.locator('form.join').getByLabel('Your name')).toHaveValue('Alice');
   await again.getByRole('button', { name: /Join game/ }).click();
-  await expect(again.getByRole('status', { name: 'Connected' })).toBeVisible();
+  await expectConnected(again);
   expect((await meOf(again)).participantId).toBe(alice.participantId);
   expect((await boardOf(again)).tokens[0].ownerParticipantId).toBe(alice.participantId);
 
@@ -734,7 +748,7 @@ test('a player gets their own characters back after leaving, and on a new device
   await phone.goto(link);
   await expect(phone.locator('form.join').getByLabel('Your name')).toHaveValue('Alice');
   await phone.getByRole('button', { name: /Join game/ }).click();
-  await expect(phone.getByRole('status', { name: 'Connected' })).toBeVisible();
+  await expectConnected(phone);
   expect((await meOf(phone)).participantId).toBe(alice.participantId);
   expect((await boardOf(phone)).tokens[0].ownerParticipantId).toBe(alice.participantId);
   expect((await boardOf(gm)).participants).toHaveLength(2); // Gwen and Alice, nobody twice
@@ -757,11 +771,11 @@ test('the GM chooses the size of the board of each map', async ({ browser }) => 
 
   await gm.goto('/');
   await createGame(gm, 'Size campaign');
-  await expect(gm.getByRole('status', { name: 'Connected' })).toBeVisible();
+  await expectConnected(gm);
   const joinCode = await joinCodeOf(gm);
   await player.goto(`/#/join/${joinCode}`);
   await joinAs(player, 'Alice');
-  await expect(player.getByRole('status', { name: 'Connected' })).toBeVisible();
+  await expectConnected(player);
 
   await show(gm, 'Map');
   const width = gm.getByLabel('Board width in squares');
@@ -959,11 +973,11 @@ test('the GM batch-adds NPCs by range, edits a token, and copies tokens between 
 
   await gm.goto('/');
   await createGame(gm, 'Token campaign');
-  await expect(gm.getByRole('status', { name: 'Connected' })).toBeVisible();
+  await expectConnected(gm);
   const joinCode = await joinCodeOf(gm);
   await player.goto(`/#/join/${joinCode}`);
   await joinAs(player, 'Alice');
-  await expect(player.getByRole('status', { name: 'Connected' })).toBeVisible();
+  await expectConnected(player);
 
   // A name like "Orc [2-4]" adds one NPC per number in the range.
   await gm.getByRole('button', { name: 'New NPC' }).click();
@@ -1061,11 +1075,11 @@ test('a player edits the name, description and color of the token they control',
 
   await gm.goto('/');
   await createGame(gm, 'Player edit campaign');
-  await expect(gm.getByRole('status', { name: 'Connected' })).toBeVisible();
+  await expectConnected(gm);
   const joinCode = await joinCodeOf(gm);
   await player.goto(`/#/join/${joinCode}`);
   await joinAs(player, 'Alice');
-  await expect(player.getByRole('status', { name: 'Connected' })).toBeVisible();
+  await expectConnected(player);
   await show(gm, 'People');
   await expect(gm.getByRole('listitem').filter({ hasText: 'Alice' })).toBeVisible();
 
@@ -1179,7 +1193,7 @@ test('a player edits the name, description and color of the token they control',
 test('the GM drags an object, also under the fog of war', async ({ page }) => {
   await page.goto('/');
   await createGame(page, 'Object campaign');
-  await expect(page.getByRole('status', { name: 'Connected' })).toBeVisible();
+  await expectConnected(page);
   await show(page, 'Map');
   await page.getByLabel('Fog of war', { exact: true }).check();
 
@@ -1264,7 +1278,7 @@ test('the GM drags an object, also under the fog of war', async ({ page }) => {
 test('tokens are turned like objects', async ({ page }) => {
   await page.goto('/');
   await createGame(page, 'Turning campaign');
-  await expect(page.getByRole('status', { name: 'Connected' })).toBeVisible();
+  await expectConnected(page);
 
   await page.getByRole('button', { name: 'New NPC' }).click();
   await page.getByLabel('Name', { exact: true }).fill('Goblin');
@@ -1323,7 +1337,7 @@ test('Shift with the eraser key takes out only the stretch of a wall between cro
 }) => {
   await page.goto('/');
   await createGame(page, 'Wall campaign');
-  await expect(page.getByRole('status', { name: 'Connected' })).toBeVisible();
+  await expectConnected(page);
 
   // A plus sign: one wall across the middle of the board, one down through it.
   await dismissGettingStarted(page);
@@ -1381,7 +1395,7 @@ test('Shift with the eraser key takes out only the stretch of a wall between cro
 test('an object needs no image: it is a plain shape', async ({ page }) => {
   await page.goto('/');
   await createGame(page, 'Object campaign');
-  await expect(page.getByRole('status', { name: 'Connected' })).toBeVisible();
+  await expectConnected(page);
 
   await show(page, 'Objects');
   await page.getByRole('button', { name: 'New object' }).click();
@@ -1401,10 +1415,10 @@ test('the GM lays floors, by rectangle and corner by corner, and the players get
   const player = await (await browser.newContext()).newPage();
   await gm.goto('/');
   await createGame(gm, 'Floor campaign');
-  await expect(gm.getByRole('status', { name: 'Connected' })).toBeVisible();
+  await expectConnected(gm);
   await player.goto(`/#/join/${await joinCodeOf(gm)}`);
   await joinAs(player, 'Alice');
-  await expect(player.getByRole('status', { name: 'Connected' })).toBeVisible();
+  await expectConnected(player);
   const floors = async (page: Page) => (await snapshotOf(page)).maps[0].floors;
 
   await show(gm, 'Floors');
@@ -1423,14 +1437,14 @@ test('the GM lays floors, by rectangle and corner by corner, and the players get
 
   // Corner by corner: it closes where it meets itself, without the line it began with.
   await gm.getByRole('button', { name: 'Floor', exact: true }).click();
-  for (const corner of [
+  for (const [fx, fy] of [
     [0.75, 0.2],
     [0.75, 0.6],
     [0.9, 0.6],
     [0.9, 0.4],
     [0.72, 0.4],
   ] as const) {
-    await gm.mouse.click(...at(...corner), { delay: 60 });
+    await gm.mouse.click(...at(fx, fy), { delay: 60 });
     await gm.waitForTimeout(450); // not a double click
   }
   await expect.poll(async () => (await floors(gm)).length, { timeout: 20_000 }).toBe(2);
@@ -1449,7 +1463,7 @@ test('Alt snaps tokens and objects being dragged to the grid, held from the pres
 }) => {
   await page.goto('/');
   await createGame(page, 'Snap campaign');
-  await expect(page.getByRole('status', { name: 'Connected' })).toBeVisible();
+  await expectConnected(page);
   const offGrid = (v: number, at: number, step = 70) => (((v - at) % step) + step) % step;
 
   await page.getByRole('button', { name: 'New NPC' }).click();
@@ -1526,11 +1540,11 @@ test('pings on another map make its tab blink, and the GM can pull everybody the
 
   await gm.goto('/');
   await createGame(gm, 'Ping campaign');
-  await expect(gm.getByRole('status', { name: 'Connected' })).toBeVisible();
+  await expectConnected(gm);
   const joinCode = await joinCodeOf(gm);
   await player.goto(`/#/join/${joinCode}`);
   await joinAs(player, 'Alice');
-  await expect(player.getByRole('status', { name: 'Connected' })).toBeVisible();
+  await expectConnected(player);
 
   // The GM works on a second map that the players can see; the player stays on the first.
   await gm.getByRole('button', { name: 'Add map' }).click();
@@ -1613,7 +1627,7 @@ test("an object's picture over the tokens turns see-through while a token is und
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
   await createGame(page, 'Roof campaign');
-  await expect(page.getByRole('status', { name: 'Connected' })).toBeVisible();
+  await expectConnected(page);
   // With fog of war the fog is drawn over the roof again, cut to its picture.
   await show(page, 'Map');
   await page.getByLabel('Fog of war', { exact: true }).check();
