@@ -1,7 +1,7 @@
 # 1) Build the Angular app
 # Base images are pinned to a digest (the tag says which version), so a build makes the same image until they are
 # changed here.
-FROM node:26-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5 AS frontend
+FROM node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f AS frontend
 WORKDIR /build/frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
@@ -14,7 +14,7 @@ COPY systems /build/systems
 RUN npx ng build --configuration production
 
 # 2) Build the Spring Boot jar with the Angular app served as static resources
-FROM eclipse-temurin:25-jdk@sha256:ce2ef9d2d67a68de5e196d4de9d743327c44a10b57fe02ec39f572c652cacfd3 AS backend
+FROM eclipse-temurin:25-jdk@sha256:eb239215d8ac266fa3bee3a79b24274dcfb53ce7e762d24d2147685435b1aaec AS backend
 WORKDIR /build
 COPY .mvn .mvn
 COPY mvnw pom.xml ./
@@ -26,7 +26,7 @@ COPY --from=frontend /build/frontend/dist/frontend/browser src/main/resources/st
 RUN ./mvnw -q -B -DskipTests package && mv target/RemoteRPG-*.jar /build/app.jar
 
 # 3) Run
-FROM eclipse-temurin:25-jre@sha256:4ed132f6832e9804b123e89a849a7b4502756ae64a4ee08ebab939d9d5d0a9fa
+FROM eclipse-temurin:25-jre@sha256:9d77fb5aea608a432ba5d27f56955e785b8f7f2f646672f702d1c662d4de556c
 # The commit this was built from (deploy.sh passes it): `docker inspect --format '{{index .Config.Labels "revision"}}'`
 ARG GIT_COMMIT=unknown
 LABEL revision=$GIT_COMMIT

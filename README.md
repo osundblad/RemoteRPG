@@ -162,7 +162,9 @@ commit `deployed-<UTC time>` on GitHub, so what runs is always a commit anyone c
 The images (Postgres, Caddy, and the ones the app is built on) are pinned to a digest in `docker-compose.yaml` and
 the `Dockerfile`, so a deploy never brings a new Postgres or Caddy unasked. To update one, look up the new digest
 (`docker buildx imagetools inspect postgres:18-alpine`) and change it there; take a [backup](#backups) before a new
-Postgres version.
+Postgres version. Dependabot proposes new digests weekly (a new digest of the same tag is how an image's security
+fixes arrive), but no new major Postgres: that one cannot read the old one's data, so it is a dump and
+[restore](#backups), not a new digest.
 
 Stop and start later:
 

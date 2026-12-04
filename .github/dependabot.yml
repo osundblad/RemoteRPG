@@ -17,11 +17,17 @@ updates:
     directory: /
     schedule:
       interval: monthly
+  # Weekly: a new digest of the same tag is how a base image's security fixes arrive.
   - package-ecosystem: docker
     directory: /
     schedule:
-      interval: monthly
+      interval: weekly
   - package-ecosystem: docker-compose
     directory: /
     schedule:
-      interval: monthly
+      interval: weekly
+    ignore:
+      # A new major Postgres cannot read the old one's data files: it is a dump and restore (see README), planned on
+      # its own. Ignoring it here also lets the current major's new digests through, which a proposed major hides.
+      - dependency-name: postgres
+        update-types: ["version-update:semver-major"]
