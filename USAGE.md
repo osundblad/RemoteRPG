@@ -12,35 +12,56 @@ Running a server of your own is described in the README of the source code. Who 
 is made with, and where its background artwork comes from (generated with OpenAI ChatGPT) are on its **About** page
 (linked from the front page and the top of this help).
 
-## Contents
+## Start here
 
-- [Playing](#playing)
-- [Maps](#maps)
-- [Rejoining](#rejoining)
-- [Random tables (GM)](#random-tables-gm)
-- [Object generator](#object-generator)
-- [Background generator](#background-generator)
-- [Image library](#image-library)
+New here? Pick your path. Each step links to the part of the reference below that has the details.
+
+### I'm a player
+
+1. Open the invite link your Game Master sent you, or type the **invitation code** under **Join a game** on the front
+   page.
+2. Type your name and press **Join game**. ([Playing](#playing))
+3. Find your PC in **PCs/NPCs** on the right and drag it on the map to move it. No PC yet? Your Game Master gives you
+   one. ([The PC/NPC panel](#the-pcnpc-panel), [Controls](#controls))
+4. Roll dice in **Dice**, at the bottom of the right panel: type `d20` and press **Roll**, or click a die.
+   ([Rolling dice](#rolling-dice))
+5. To come back later, press **Enter game** under **Your games** on the front page. ([Rejoining](#rejoining))
+
+![The front page's Join a game card, with an invitation code and a player's name typed in, and the Join game button](help/join-a-game.png "mock")
+
+![A player's board: their PC selected on the map, its row in PCs/NPCs, and a roll in the Dice section](help/player-board.png "mock")
+
+### I'm a Game Master
+
+1. **Create a game.** On the front page, open **Game Master tools**, type a campaign name under **Create a new
+   game** and press **Create game as Game Master**. ([Playing](#playing))
+2. **Put a map on the board.** Press **Upload a picture...** for a picture of it, **Import dd2vtt...** to get its walls
+   and doors too, or **Library or generate...** for the [image library](#image-library) and the
+   [background generator](#background-generator). ([Maps](#maps))
+3. **Invite the players.** Press **People** in the top bar, then **Copy invite link**, and send it to them: they join
+   with just a name. ([Playing](#playing), [Owner, GMs and players](#owner-gms-and-players))
+4. **Add their PCs.** Press **+ PC** in **PCs/NPCs** and pick the player under **Controlled by**, so they can move it.
+   ([The PC/NPC panel](#the-pcnpc-panel))
+5. **Play.** Move the NPCs, show the players new maps and lift the fog as they explore, and roll in **Dice**.
+   ([Maps](#maps), [Fog of war](#fog-of-war), [Rolling dice](#rolling-dice))
+
+The **Getting started** card on a new, empty board walks you through steps 2 to 4.
+
+![Game Master tools open on the front page, with a campaign name typed under Create a new game](help/gm-tools.png "mock")
+
+![The Getting started card in the corner of an empty board: put a map on the board, invite the players, add their PCs](help/getting-started.png "mock")
+
+![The People box opened from the top bar, with the invite link, Copy invite link and the invitation code](help/invite.png "mock")
+
+![The form for a new PC in the PCs/NPCs panel, with a player picked under Controlled by](help/pc-controlled-by.png "mock")
 
 ## Playing
 
 1. The GM opens the site, opens **Game Master tools** (**Open tools**, at the bottom of the front page; the front
    page remembers it open), enters a campaign name under **Create a new game** and clicks **Create game as Game
    Master**. Where the server asks GMs to sign in (as public servers do), the GM signs in there first and plays under
-   their display name; otherwise they also type the name they play under. Admins also find **Manage users** and
-   **Game sessions** in the Game Master tools.
-   The GM can rename the campaign later: double-click its name at the top of the board, or change it under
-   the **Campaign** page (**Campaign** in the top bar). Everybody in the campaign sees the new name at once.
-   The campaign's files are under **Files** on that page: **Download rules** / **Upload rules** for the PC/NPC
-   states, hit points, stats, derived values, initiative, skills and gear (to reuse in another campaign; uploading replaces
-   them, and what the file leaves out is emptied), and **Download campaign** for everything in it, pictures too (a
-   backup, or to move it to another server; for the campaign's owner when it has one). **Import as new campaign**
-   makes a new campaign from such a file, with you as its game master, and offers to open it; the campaign you are
-   in stays as it is. Admins also find every campaign's download, and the import, on the **Game sessions** page.
-   The campaign's **Picture**, also on the Campaign page, is shown with it under **Your games** on the front page of
-   everybody in it: **Use the picture of a map** picks one of its maps' pictures, and **Or another picture** uploads
-   one, or takes one of the campaign's or the image library's; the trash can takes it away. Players see it even when
-   it is the picture of a map they have not been shown. Without one, the campaign shows a die.
+   their display name; otherwise they also type the name they play under. Renaming the campaign later, its picture,
+   its files and the admins' tools are under [Campaign settings](#campaign-settings-gm).
 2. The GM sends the **invite link** (**People** in the top bar, then **Copy invite link**) or the 8-character
    **invitation code** shown there to the players.
 3. Players open the link, or enter the code under **Join a game** at the top of the front page, type a name
@@ -1045,6 +1066,34 @@ The GM can also roll the random tables (see [Random tables](#random-tables-gm)) 
 way, the newest first (the last five); only the GM sees it. A form that makes a PC, NPC or object, or a table whose rows
 have such forms filled in (see [the table format](#the-table-format)), has the buttons **New on Map...** and **Add to
 Map** with its result, as on the Tables page. The table picked is remembered in your browser.
+
+## Campaign settings (GM)
+
+### Name
+
+The GM can rename the campaign later: double-click its name at the top of the board, or change it under
+the **Campaign** page (**Campaign** in the top bar). Everybody in the campaign sees the new name at once.
+
+### Rules and campaign files
+
+The campaign's files are under **Files** on that page: **Download rules** / **Upload rules** for the PC/NPC
+states, hit points, stats, derived values, initiative, skills and gear (to reuse in another campaign; uploading replaces
+them, and what the file leaves out is emptied), and **Download campaign** for everything in it, pictures too (a
+backup, or to move it to another server; for the campaign's owner when it has one). **Import as new campaign**
+makes a new campaign from such a file, with you as its game master, and offers to open it; the campaign you are
+in stays as it is.
+
+### Picture
+
+The campaign's **Picture**, also on the Campaign page, is shown with it under **Your games** on the front page of
+everybody in it: **Use the picture of a map** picks one of its maps' pictures, and **Or another picture** uploads
+one, or takes one of the campaign's or the image library's; the trash can takes it away. Players see it even when
+it is the picture of a map they have not been shown. Without one, the campaign shows a die.
+
+### Admin tools (admin)
+
+Admins also find **Manage users** and **Game sessions** in the Game Master tools. Admins also find every campaign's
+download, and the import, on the **Game sessions** page.
 
 ## Maps
 
