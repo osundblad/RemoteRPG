@@ -102,10 +102,11 @@ public class SessionController {
     /**
      * The name of the campaign an invite link's join code is for, shown before joining; open to everybody, like
      * joining. A code no campaign has counts as a wrong code, as when joining (see {@link JoinThrottle}), so this
-     * cannot be used to guess codes either.
+     * cannot be used to guess codes either. The code is a query parameter, not part of the path, so the access log
+     * leaves it out as it does every {@code code} parameter (see the Caddyfile): it lets anybody in.
      */
-    @GetMapping("/sessions/invite/{joinCode}")
-    public InviteInfo invite(@PathVariable String joinCode, HttpServletRequest httpRequest) {
+    @GetMapping("/sessions/invite")
+    public InviteInfo invite(@RequestParam("code") String joinCode, HttpServletRequest httpRequest) {
         return joinThrottle.guard(httpRequest, () -> {
             if (joinCode.length() > JoinSessionRequest.MAX_JOIN_CODE) { // as long as one may be when joining
                 throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No campaign with that invitation code");

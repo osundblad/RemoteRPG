@@ -252,8 +252,8 @@ class JoinThrottleTests {
     }
 
     /**
-     * A browser someone is known on (signed in, or with a campaign login; here the header names who) is not held up by
-     * the server's limit, and is counted by who it is known as rather than by its cookie.
+     * A browser someone is known on by a campaign login (here the header names who) is not held up by the server's
+     * limit, and is counted by who it is known as rather than by its cookie.
      */
     @Nested
     class ABrowserSomeoneIsKnownOn {
@@ -370,6 +370,92 @@ class JoinThrottleTests {
             assertTooMany(() -> byLogins.guard(from("cookie-new", campaign.toString()), () -> "joined"));
             assertThat(byLogins.guard(from("cookie-new", UUID.randomUUID().toString()), () -> "joined"))
                     .isEqualTo("joined");
+        }
+    }
+
+    /**
+     * A browser signed in to an account meets no server-wide limit, and fills none: only its own (its user's) limit
+     * and its address's hold it up.
+     */
+    @Nested
+    class ASignedInBrowser {
+
+        /** As the known browsers' throttle: 3 per browser, 5 for the server, 6 for the known browsers. */
+        private final JoinThrottle throttle = new JoinThrottle(3, 5, 6, Set.of(SHARED), Duration.ofMinutes(10), clock,
+                request -> request.getHeader("Known-As") == null ? List.of() : List.of(request.getHeader("Known-As")));
+
+        private static MockHttpServletRequest from(String browser, String knownAs) {
+            return ABrowserSomeoneIsKnownOn.from(browser, knownAs);
+        }
+
+        private void wrongCode(MockHttpServletRequest request) {
+            assertThatThrownBy(() -> throttle.guard(request, () -> {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No campaign with that invitation code");
+            })).isInstanceOfSatisfying(ResponseStatusException.class,
+                    e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
+        }
+
+        @Test
+        void joinsThoughBothServerLimitsAreUsedUp() {
+            for (int i = 0; i < 5; i++) {
+                wrongCode(from("guesser-" + i, null));
+            }
+            for (int i = 0; i < 6; i++) {
+                wrongCode(from("cookie-" + i, "p:" + i));
+            }
+            assertTooMany(() -> throttle.guard(from("stranger", null), () -> "joined"));
+            assertTooMany(() -> throttle.guard(from("guest", "p:new"), () -> "joined"));
+
+            assertThat(throttle.guard(from("cookie", "u:1"), () -> "joined")).isEqualTo("joined");
+        }
+
+        /** Accounts cannot be used to stop the others' joins: their wrong codes count towards no server-wide limit. */
+        @Test
+        void itsWrongCodesFillNeitherServerLimit() {
+            for (int i = 0; i < 10; i++) {
+                wrongCode(from("cookie-" + i, "u:" + i));
+            }
+
+            assertThat(throttle.guard(from("stranger", null), () -> "joined")).isEqualTo("joined");
+            assertThat(throttle.guard(from("guest", "p:new"), () -> "joined")).isEqualTo("joined");
+        }
+
+        @Test
+        void isStillStoppedByItsOwnWrongCodes_whateverItsCookie() {
+            for (int i = 0; i < 3; i++) {
+                wrongCode(from("cookie-" + i, "u:1"));
+            }
+
+            assertTooMany(() -> throttle.guard(from("cookie-new", "u:1"), () -> "joined"));
+            assertThat(throttle.guard(from("cookie-new", "u:2"), () -> "joined")).isEqualTo("joined");
+        }
+
+        @Test
+        void isStillStoppedByItsAddress() {
+            JoinThrottle byAddress = new JoinThrottle(3, 5, 6, Set.of(), Duration.ofMinutes(10), clock,
+                    request -> List.of(request.getHeader("Known-As")));
+            for (int i = 0; i < 3; i++) {
+                MockHttpServletRequest request = from("cookie-" + i, "u:" + i);
+                request.setRemoteAddr("203.0.113.20");
+                assertThatThrownBy(() -> byAddress.guard(request, () -> {
+                    throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No campaign with that invitation code");
+                })).isInstanceOf(ResponseStatusException.class);
+            }
+            MockHttpServletRequest another = from("cookie-new", "u:new");
+            another.setRemoteAddr("203.0.113.20");
+
+            assertTooMany(() -> byAddress.guard(another, () -> "joined"));
+        }
+
+        @Test
+        void isTheBrowserWhoseKeysNameAUser() {
+            UUID user = UUID.randomUUID();
+            ParticipantPrincipal login = new ParticipantPrincipal(UUID.randomUUID(), UUID.randomUUID(), Role.PLAYER);
+
+            assertThat(JoinThrottle.poolOf(JoinThrottle.knownAs(Optional.of(user), List.of(login))))
+                    .isEqualTo(JoinThrottle.Pool.SIGNED_IN);
+            assertThat(JoinThrottle.poolOf(JoinThrottle.knownAs(Optional.empty(), List.of(login))))
+                    .isEqualTo(JoinThrottle.Pool.KNOWN);
         }
     }
 }

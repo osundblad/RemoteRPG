@@ -68,7 +68,10 @@ All five phases below are built.
   guest gets a rejoin key. The GM can also add an existing user directly (by email). An invitation code stays valid until a
   GM regenerates it, which stops new joins with the old one. Before joining, anybody with the code may ask for the
   campaign's name (the page an invite link opens shows it), and nothing else; a wrong code counts against guessing
-  just as a wrong join does.
+  just as a wrong join does. The code goes in the request's body or as its `code` parameter, never in its path, so
+  the server's access log leaves it out. Wrong codes are limited per browser, per address and for the whole server
+  (`JoinThrottle`); a signed-in user meets only their own limit, so nobody can stop their joins by filling the
+  server's.
 - **Rejoin keys:** everyone may get their own; a GM may get a guest's, to send them a rejoin link. Nobody gets the key
   of someone with an account (they come back by signing in), and such a key only ever lets that account back in: a
   co-GM cannot become the owner, or anyone else, with it. Only a hash of each key is stored, so a key is shown when

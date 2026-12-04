@@ -48,20 +48,38 @@ import java.util.stream.Collectors;
  * campaign login. Otherwise anybody could stop every join for a while, with wrong codes from browsers of their own
  * (behind Docker every browser comes from one shared address, and the cookie is the browser's to choose). Such a
  * browser is counted, instead of by its cookie, by who it is known as: its user and the campaign of each of its
- * campaign logins, which cannot be had anew as a cookie can. Its wrong codes still count towards the server's limit for
- * the others. A login counts as its campaign, not as its participant: with one right code anybody can make as many new
- * participants as they like, while a new campaign takes another right code (or a sign-in that may host), so all the
- * participants made with one code share its {@code max-failures}.
+ * campaign logins, which cannot be had anew as a cookie can. A login counts as its campaign, not as its participant:
+ * with one right code anybody can make as many new participants as they like, while a new campaign takes another right
+ * code (or a sign-in that may host), so all the participants made with one code share its {@code max-failures}.
  * <p>
- * Known browsers have a server-wide limit of their own, {@code max-failures-known-total} (300), so that guessing with
- * the logins of many campaigns, or many users, still meets a limit. The others' wrong codes do not count towards it,
- * so they still cannot stop a known browser's joins.
+ * A browser signed in to an account meets no server-wide limit at all, and its wrong codes count towards none: an
+ * account is not had anew as a cookie or an address is (it needs its own Google, Discord or Telegram account, and the
+ * admins hear of each new one), so its own {@code max-failures} is enough, and nobody can stop the signed-in users'
+ * joins, nor use accounts to stop the others'. Guessing stays out of reach: a thousand accounts make 1.4 million
+ * guesses a day against the 31<sup>8</sup> codes.
+ * <p>
+ * The browsers known only by their campaign logins (guests) have a server-wide limit of their own,
+ * {@code max-failures-known-total} (300), as one right code makes endless guest logins; their wrong codes also count
+ * towards the server's limit for the others. The others' wrong codes do not count towards theirs, so they still cannot
+ * stop a guest's joins.
  */
 @Component
 public class JoinThrottle {
 
     /** The cookie that tells a browser apart: the CSRF cookie, which the app sends with every join. */
     static final String BROWSER_COOKIE = "XSRF-TOKEN";
+    /** Before a user's id among the keys a browser is known as (see {@link #knownAs}). */
+    private static final String USER_KEY = "u:";
+
+    /** Which of the server-wide limits a browser meets, and counts towards. */
+    enum Pool {
+        /** A browser nobody is known on: the server's limit, which every pool but {@link #SIGNED_IN} fills. */
+        ANONYMOUS,
+        /** A browser known only by its campaign logins: the known browsers' limit; it fills the server's too. */
+        KNOWN,
+        /** A browser signed in to an account: none. */
+        SIGNED_IN
+    }
 
     private final int maxFailures;
     private final int maxFailuresTotal;
@@ -114,21 +132,26 @@ public class JoinThrottle {
      * the check before any of them is counted.
      */
     public Attempt attempt(String browser, String address) {
-        return attempt(browser == null || browser.isBlank() ? List.of() : List.of("b:" + browser), address, true);
+        return attempt(browser == null || browser.isBlank() ? List.of() : List.of("b:" + browser), address,
+                Pool.ANONYMOUS);
     }
 
     /**
      * Starts a join attempt from a browser told apart by the keys (none when there is nothing to tell it by) at the
-     * address, as {@link #attempt(String, String)} does; the server's limit holds it up only when {@code limited}
-     * (it is no browser someone is known on), though it counts towards that limit either way. One that is not limited
-     * so is held up by, and counted towards, the server's limit of the browsers someone is known on.
+     * address, as {@link #attempt(String, String)} does, held up by and counted towards the server-wide limits of its
+     * pool (see {@link Pool}).
      */
-    Attempt attempt(List<String> keys, String address, boolean limited) {
+    Attempt attempt(List<String> keys, String address, Pool pool) {
         synchronized (total) {
             Instant now = clock.instant();
             forgetOld(total, now);
             forgetOld(knownTotal, now);
-            if (limited ? total.size() >= maxFailuresTotal : knownTotal.size() >= maxFailuresKnownTotal) {
+            boolean serverFull = switch (pool) {
+                case ANONYMOUS -> total.size() >= maxFailuresTotal;
+                case KNOWN -> knownTotal.size() >= maxFailuresKnownTotal;
+                case SIGNED_IN -> false;
+            };
+            if (serverFull) {
                 throw tooMany("Too many wrong invitation codes have been tried lately; try again in a few minutes");
             }
             List<Deque<Instant>> counted = new ArrayList<>();
@@ -142,8 +165,10 @@ public class JoinThrottle {
                     throw tooMany("Too many wrong invitation codes; try again in a few minutes");
                 }
             }
-            counted.add(total);
-            if (!limited) {
+            if (pool != Pool.SIGNED_IN) {
+                counted.add(total);
+            }
+            if (pool == Pool.KNOWN) {
                 counted.add(knownTotal);
             }
             counted.forEach(recent -> recent.addLast(now));
@@ -157,7 +182,7 @@ public class JoinThrottle {
      */
     static List<String> knownAs(Optional<UUID> user, List<ParticipantPrincipal> logins) {
         List<String> keys = new ArrayList<>();
-        user.ifPresent(id -> keys.add("u:" + id));
+        user.ifPresent(id -> keys.add(USER_KEY + id));
         logins.stream().map(login -> "c:" + login.sessionId()).distinct().forEach(keys::add);
         return keys;
     }
@@ -166,12 +191,12 @@ public class JoinThrottle {
      * Does what is asked with a join code as one attempt from the request's browser and address: only a wrong code (a
      * 404) counts, not a right one nor a request that failed for another reason. Refuses with 429 as {@link #attempt}
      * does, without doing it; a browser someone is known on is counted as who it is known as, and the server's limit
-     * does not hold it up (see the class comment).
+     * does not hold it up, nor, signed in, any server-wide limit (see the class comment).
      */
     public <T> T guard(HttpServletRequest request, Supplier<T> withCode) {
         List<String> knownAs = known.apply(request);
         Attempt attempt = knownAs.isEmpty() ? attempt(browserOf(request), request.getRemoteAddr())
-                : attempt(knownAs, request.getRemoteAddr(), false);
+                : attempt(knownAs, request.getRemoteAddr(), poolOf(knownAs));
         boolean wrongCode = false;
         try {
             return withCode.get();
@@ -183,6 +208,11 @@ public class JoinThrottle {
                 attempt.cleared();
             }
         }
+    }
+
+    /** The pool of a browser known as the keys: signed in when one of them is a user's. */
+    static Pool poolOf(List<String> knownAs) {
+        return knownAs.stream().anyMatch(key -> key.startsWith(USER_KEY)) ? Pool.SIGNED_IN : Pool.KNOWN;
     }
 
     /** What tells the request's browser apart: its {@value #BROWSER_COOKIE} cookie; null when it sent none. */

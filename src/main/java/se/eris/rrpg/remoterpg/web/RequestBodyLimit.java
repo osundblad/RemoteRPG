@@ -58,7 +58,8 @@ import java.util.regex.Pattern;
 public class RequestBodyLimit extends OncePerRequestFilter {
 
     /** The paths open to anybody besides signing in and invites (see {@link #isOpen}). */
-    private static final Set<String> OPEN_PATHS = Set.of("/api/sessions", "/api/sessions/join", "/api/me/logins");
+    private static final Set<String> OPEN_PATHS =
+            Set.of("/api/sessions", "/api/sessions/join", "/api/sessions/invite", "/api/me/logins");
     /** An escaped letter, digit, {@code -}, {@code .}, {@code _} or {@code ~} (see {@link #escapesUnreserved}). */
     private static final Pattern ESCAPED_UNRESERVED =
             Pattern.compile("%(3[0-9]|[46][1-9a-f]|[57][0-9a]|2[de]|5f|7e)", Pattern.CASE_INSENSITIVE);
@@ -118,7 +119,7 @@ public class RequestBodyLimit extends OncePerRequestFilter {
      */
     static boolean isOpen(HttpServletRequest request) {
         String path = request.getRequestURI().substring(request.getContextPath().length());
-        return SignInPaths.contains(path) || OPEN_PATHS.contains(path) || path.startsWith("/api/sessions/invite/");
+        return SignInPaths.contains(path) || OPEN_PATHS.contains(path);
     }
 
     /** The size in megabytes, or in kilobytes when less than one. */

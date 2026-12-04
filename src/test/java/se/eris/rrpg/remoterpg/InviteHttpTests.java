@@ -49,6 +49,9 @@ class InviteHttpTests {
             assertThat(invite(code).statusCode()).isEqualTo(200);
         }
 
+        // A lookup without a code is refused, and counts for nothing either.
+        assertThat(browser.get("/api/sessions/invite").statusCode()).isEqualTo(400);
+
         // Wrong codes count, a code too long to be one too, and then the lookups and joining both wait.
         assertThat(invite("NOSUCH01").statusCode()).isEqualTo(404);
         assertThat(invite("NOSUCH02").statusCode()).isEqualTo(404);
@@ -66,11 +69,11 @@ class InviteHttpTests {
 
     /** The invite's page as the browser opens it: counted by who the browser is known as, its campaign login. */
     private HttpResponse<String> invite(String code) throws Exception {
-        return browser.get("/api/sessions/invite/" + code);
+        return browser.get("/api/sessions/invite?code=" + code);
     }
 
     private HttpResponse<String> strangersInvite(String code) throws Exception {
-        return stranger.send(HttpRequest.newBuilder(browser.uri("/api/sessions/invite/" + code)).build(),
+        return stranger.send(HttpRequest.newBuilder(browser.uri("/api/sessions/invite?code=" + code)).build(),
                 HttpResponse.BodyHandlers.ofString());
     }
 

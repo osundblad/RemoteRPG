@@ -90,9 +90,10 @@ export class AuthApiService {
    * (404) counts against guessing as when joining.
    */
   invite(joinCode: string): Observable<{ sessionName: string }> {
-    return this.http.get<{ sessionName: string }>(
-      `/api/sessions/invite/${encodeURIComponent(joinCode)}`,
-    );
+    // A query parameter, not part of the path: the server's access log leaves out every "code" parameter.
+    return this.http.get<{ sessionName: string }>('/api/sessions/invite', {
+      params: { code: joinCode },
+    });
   }
 
   /** With a {@code rejoinKey} the caller becomes the participant it belongs to, if the key is valid. */

@@ -28,7 +28,7 @@ class RequestBodyLimitTests {
     @ParameterizedTest
     @CsvSource({"/api/auth/telegram, true", "/api/auth/telegram/start, true", "/oauth2/authorization/google, true",
             "/login/oauth2/code/discord, true", "/api/sessions, true", "/api/sessions/join, true",
-            "/api/sessions/invite/ABCD2345, true", "/api/me/logins, true",
+            "/api/sessions/invite, true", "/api/sessions/invite/ABCD2345, false", "/api/me/logins, true",
             "/api/sessions/7c9e6679-7425-40de-944b-e07fc1f90ae7/name, false", "/api/me/logins/x, false",
             "/api/generator/projects, false", "/api/sessions/joined, false"})
     void theRoutesOpenToAnybodyAreKnown(String path, boolean open) {

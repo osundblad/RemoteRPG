@@ -148,7 +148,7 @@ class RoutesHttpTests {
             "POST /api/me/logins/{participantId}",
             "PUT /api/me/display-name",
 
-            "GET /api/sessions/invite/{joinCode}",
+            "GET /api/sessions/invite",
             "POST /api/sessions",
             "POST /api/sessions/join",
 
@@ -200,7 +200,7 @@ class RoutesHttpTests {
             "POST /api/sessions",
             "POST /api/admin/sessions/import",
             "POST /api/sessions/join",
-            "GET /api/sessions/invite/{joinCode}",
+            "GET /api/sessions/invite",
             "GET /api/me/logins",
             "GET /api/auth/status",
             "POST /api/auth/link",

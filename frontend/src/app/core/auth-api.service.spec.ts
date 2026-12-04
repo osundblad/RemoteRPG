@@ -36,6 +36,17 @@ describe('AuthApiService', () => {
     expect(request.request.method).toBe('POST');
   });
 
+  it("asks for an invite's campaign with the code as a parameter, which the access log leaves out", () => {
+    const { api, http } = setup();
+
+    api.invite('AB/CD 12').subscribe();
+
+    const request = http.expectOne((r) => r.url === '/api/sessions/invite');
+    expect(request.request.method).toBe('GET');
+    expect(request.request.params.get('code')).toBe('AB/CD 12');
+    expect(request.request.urlWithParams).toBe('/api/sessions/invite?code=AB/CD%2012');
+  });
+
   it('joins a campaign by its code, coming back with a key when there is one', () => {
     const { api, http } = setup();
 
