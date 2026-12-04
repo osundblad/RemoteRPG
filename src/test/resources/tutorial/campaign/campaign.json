@@ -1,0 +1,329 @@
+{
+  "formatVersion" : 1,
+  "exportedAt" : "2026-12-04T10:02:57.949807Z",
+  "name" : "The Sunken Keep",
+  "playersMoveAnyPc" : true,
+  "playersAddTokens" : true,
+  "playersDraw" : true,
+  "doorThickness" : 16,
+  "createdAt" : "2026-12-04T10:02:42.801180Z",
+  "images" : [ {
+    "id" : "14806e1a-64c2-429d-bc5d-91875ee9358f",
+    "name" : "Wooden planks",
+    "folder" : "Floors",
+    "type" : "BACKGROUND",
+    "contentType" : "image/webp",
+    "file" : "images/14806e1a-64c2-429d-bc5d-91875ee9358f.webp",
+    "createdAt" : "2026-12-04T10:02:48.257644Z",
+    "floor" : true,
+    "builtin" : "planks@1"
+  } ],
+  "maps" : [ {
+    "id" : "b55c8ecc-7dbb-4f9d-a629-bb6fbc191409",
+    "name" : "Map 1",
+    "mapImageId" : null,
+    "worldWidth" : 2100,
+    "worldHeight" : 1400,
+    "originX" : 0,
+    "originY" : 0,
+    "showGrid" : true,
+    "imageScale" : 1.0,
+    "imageOffsetX" : 0,
+    "imageOffsetY" : 0,
+    "gridOpacity" : 0.5,
+    "gridColor" : "#ffffff",
+    "fogEnabled" : false,
+    "autoRecalculateFog" : false,
+    "revealed" : true,
+    "sortOrder" : 0,
+    "createdAt" : "2026-12-04T10:02:42.803971Z",
+    "tokens" : [ {
+      "type" : "PC",
+      "label" : "Brannoc",
+      "description" : "",
+      "x" : 367.0,
+      "y" : 486.0,
+      "color" : "#3b82f6",
+      "imageId" : null,
+      "visionRadius" : 0,
+      "createdAt" : "2026-12-04T10:02:45.100290Z",
+      "revealed" : true,
+      "characterId" : "de2bf823-5663-481e-b419-40ab715aba2a",
+      "rotation" : 0.0,
+      "acted" : false,
+      "states" : [ ],
+      "darkSight" : 0,
+      "light" : null,
+      "id" : "de2bf823-5663-481e-b419-40ab715aba2a"
+    } ],
+    "walls" : [ {
+      "id" : "8a144d04-7dc7-46d2-ab2e-b179d5fcb0e8",
+      "x1" : 70.0,
+      "y1" : 70.0,
+      "x2" : 700.0,
+      "y2" : 70.0,
+      "kind" : "WALL",
+      "doorOpen" : false,
+      "revealed" : false,
+      "color" : "#000000",
+      "createdAt" : "2026-12-04T10:02:51.301759Z",
+      "objectId" : null,
+      "thickness" : "THIN",
+      "cap" : "ROUND"
+    }, {
+      "id" : "7839dd7d-27e8-49d2-8f5f-c3007abeeedf",
+      "x1" : 700.0,
+      "y1" : 70.0,
+      "x2" : 700.0,
+      "y2" : 945.0,
+      "kind" : "WALL",
+      "doorOpen" : false,
+      "revealed" : false,
+      "color" : "#000000",
+      "createdAt" : "2026-12-04T10:02:51.307882Z",
+      "objectId" : null,
+      "thickness" : "THIN",
+      "cap" : "ROUND"
+    }, {
+      "id" : "54fd11e6-0c6b-47ea-839d-f06784cd2e3c",
+      "x1" : 700.0,
+      "y1" : 945.0,
+      "x2" : 70.0,
+      "y2" : 945.0,
+      "kind" : "WALL",
+      "doorOpen" : false,
+      "revealed" : false,
+      "color" : "#000000",
+      "createdAt" : "2026-12-04T10:02:51.308603Z",
+      "objectId" : null,
+      "thickness" : "THIN",
+      "cap" : "ROUND"
+    }, {
+      "id" : "1df154b0-a968-44d9-8864-f525a3d76461",
+      "x1" : 70.0,
+      "y1" : 945.0,
+      "x2" : 70.0,
+      "y2" : 70.0,
+      "kind" : "WALL",
+      "doorOpen" : false,
+      "revealed" : false,
+      "color" : "#000000",
+      "createdAt" : "2026-12-04T10:02:51.309280Z",
+      "objectId" : null,
+      "thickness" : "THIN",
+      "cap" : "ROUND"
+    } ],
+    "strokes" : [ ],
+    "notes" : [ ],
+    "fog" : null,
+    "objects" : [ ],
+    "backgroundColor" : "#2b2d36",
+    "defaultVisionRadius" : 6,
+    "turnsEnabled" : false,
+    "turn" : 1,
+    "statesEnabled" : false,
+    "stateTurnsGmOnly" : true,
+    "pcArea" : null,
+    "npcArea" : null,
+    "objectArea" : null,
+    "dark" : false,
+    "ambientLight" : "#1c1e2c",
+    "bakedLighting" : false,
+    "ambientSight" : 25,
+    "floors" : [ {
+      "name" : "Wooden planks",
+      "points" : [ 70.0, 70.0, 700.0, 70.0, 700.0, 945.0, 70.0, 945.0 ],
+      "imageId" : "14806e1a-64c2-429d-bc5d-91875ee9358f",
+      "tileSquares" : 16.0,
+      "rotation" : 0.0,
+      "offsetX" : 0.0,
+      "offsetY" : 0.0,
+      "softEdge" : 0.0,
+      "opacity" : 1.0,
+      "createdAt" : "2026-12-04T10:02:48.281959Z"
+    } ],
+    "combat" : null,
+    "hatching" : false,
+    "hatchingColor" : null,
+    "backgroundDesign" : null
+  } ],
+  "states" : [ {
+    "name" : "Stunned",
+    "icon" : "stunned",
+    "hasDuration" : true,
+    "mayAct" : false,
+    "countsAt" : "NEW_ROUND"
+  }, {
+    "name" : "Prone",
+    "icon" : "prone",
+    "hasDuration" : true,
+    "mayAct" : true,
+    "countsAt" : "NEW_ROUND"
+  }, {
+    "name" : "Blind",
+    "icon" : "blind",
+    "hasDuration" : true,
+    "mayAct" : true,
+    "countsAt" : "NEW_ROUND"
+  }, {
+    "name" : "Paralyzed",
+    "icon" : "paralyzed",
+    "hasDuration" : true,
+    "mayAct" : false,
+    "countsAt" : "NEW_ROUND"
+  }, {
+    "name" : "Disarmed",
+    "icon" : "disarmed",
+    "hasDuration" : true,
+    "mayAct" : true,
+    "countsAt" : "NEW_ROUND"
+  }, {
+    "name" : "Off balance",
+    "icon" : "off-balance",
+    "hasDuration" : true,
+    "mayAct" : true,
+    "countsAt" : "NEW_ROUND"
+  }, {
+    "name" : "Dead",
+    "icon" : "dead",
+    "hasDuration" : false,
+    "mayAct" : false,
+    "countsAt" : "NEW_ROUND"
+  } ],
+  "hitPoints" : {
+    "enabled" : false,
+    "totalHpUsed" : true,
+    "hitLocationsUsed" : true,
+    "die" : null,
+    "locations" : null,
+    "locationsReduceTotal" : false,
+    "totalBox" : null,
+    "armorEnabled" : false,
+    "tables" : [ {
+      "name" : "Humanoid",
+      "die" : 20,
+      "locations" : [ {
+        "name" : "Right leg",
+        "rollFrom" : 1,
+        "rollTo" : 3,
+        "box" : {
+          "x" : 2.0,
+          "y" : 6.0,
+          "w" : 2.0,
+          "h" : 3.0
+        },
+        "number" : 1
+      }, {
+        "name" : "Left leg",
+        "rollFrom" : 4,
+        "rollTo" : 6,
+        "box" : {
+          "x" : 4.0,
+          "y" : 6.0,
+          "w" : 2.0,
+          "h" : 3.0
+        },
+        "number" : 2
+      }, {
+        "name" : "Abdomen",
+        "rollFrom" : 7,
+        "rollTo" : 9,
+        "box" : {
+          "x" : 2.0,
+          "y" : 4.0,
+          "w" : 4.0,
+          "h" : 2.0
+        },
+        "number" : 3
+      }, {
+        "name" : "Chest",
+        "rollFrom" : 10,
+        "rollTo" : 12,
+        "box" : {
+          "x" : 2.0,
+          "y" : 2.0,
+          "w" : 4.0,
+          "h" : 2.0
+        },
+        "number" : 4
+      }, {
+        "name" : "Right arm",
+        "rollFrom" : 13,
+        "rollTo" : 15,
+        "box" : {
+          "x" : 0.0,
+          "y" : 2.0,
+          "w" : 2.0,
+          "h" : 4.0
+        },
+        "number" : 5
+      }, {
+        "name" : "Left arm",
+        "rollFrom" : 16,
+        "rollTo" : 18,
+        "box" : {
+          "x" : 6.0,
+          "y" : 2.0,
+          "w" : 2.0,
+          "h" : 4.0
+        },
+        "number" : 6
+      }, {
+        "name" : "Head",
+        "rollFrom" : 19,
+        "rollTo" : 20,
+        "box" : {
+          "x" : 3.0,
+          "y" : 0.0,
+          "w" : 2.0,
+          "h" : 2.0
+        },
+        "number" : 7
+      } ],
+      "totalBox" : {
+        "x" : 0.0,
+        "y" : 0.0,
+        "w" : 2.0,
+        "h" : 2.0
+      },
+      "rollBox" : null
+    } ],
+    "hitRollsInLog" : true
+  },
+  "stats" : [ {
+    "name" : "Strength",
+    "abbreviation" : "STR"
+  }, {
+    "name" : "Agility",
+    "abbreviation" : "AGI"
+  }, {
+    "name" : "Constitution",
+    "abbreviation" : "CON"
+  }, {
+    "name" : "Size",
+    "abbreviation" : "SIZ"
+  }, {
+    "name" : "Intelligence",
+    "abbreviation" : "INT"
+  }, {
+    "name" : "Power",
+    "abbreviation" : "POW"
+  }, {
+    "name" : "Charisma",
+    "abbreviation" : "CHA"
+  } ],
+  "sheets" : [ ],
+  "skills" : [ ],
+  "trackExperience" : false,
+  "statModifierStyle" : "CHEVRON",
+  "gear" : [ ],
+  "weapons" : [ ],
+  "derivedValues" : [ ],
+  "sheetLayout" : null,
+  "sheetPanelLayout" : null,
+  "fields" : null,
+  "initiative" : null,
+  "mediumWallThickness" : 18,
+  "thickWallThickness" : 30,
+  "campaignImageId" : null
+}

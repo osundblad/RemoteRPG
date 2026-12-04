@@ -8,18 +8,17 @@ We work through this list slowly. Tick items off (`- [x]`) as they are done.
 
 ## Set-up
 
-- [ ] **Keep the campaign unzipped:** `campaign.json` and `images/` here, in the format of a campaign download
+- [x] **Keep the campaign unzipped:** `campaign.json` and `images/` here, in the format of a campaign download
   (`ArchiveService`), so a change to it is a readable diff. The generator zips it for **Import as new campaign**.
-- [ ] **A generator** that starts a throwaway server and imports the campaign. It drives the app as a GM and players
-  with Playwright and writes the pictures to `frontend/public/help/`. Start from the drafts in `drafts/`, which made
-  the six Start here pictures by building their scene through the UI.
-- [ ] **A way to improve the campaign:**
+- [x] **A generator** that starts a throwaway server and imports the campaign. It drives the app as a GM and players
+  with Playwright and writes the pictures to `frontend/public/help/` (`generate.sh`, `generate.mjs`).
+- [x] **A way to improve the campaign:** `generate.sh serve`,
   - start the throwaway server with it imported;
   - change it in the app;
   - **Download campaign**;
   - unzip the download over this folder.
-- [ ] **A README** here on how to run the generator and how to improve the campaign.
-- [ ] **Regenerate the six Start here pictures** from the campaign instead of a scene built on the fly:
+- [x] **A README** here on how to run the generator and how to improve the campaign.
+- [x] **Regenerate the six Start here pictures** from the campaign instead of a scene built on the fly:
   `join-a-game`, `player-board`, `gm-tools`, `getting-started`, `invite`, `pc-controlled-by`.
 
 What the Start here pictures taught us (2026-12-04):
@@ -35,6 +34,15 @@ What the Start here pictures taught us (2026-12-04):
   - **Fit view** shows the whole map.
 - **Typing:** blur fields before the picture (no focus ring), and move the mouse away (no hover cards).
 - **Dice:** in a script, roll with the **Roll** button. `getByLabel('Dice')` is ambiguous.
+- **Tabs and timing:**
+  - A tab stays in the game it is in, so a second campaign is opened in a new tab.
+  - Selecting a PC closes the new-PC form.
+  - Server updates arrive a moment later: take pictures of forms before selecting anything.
+- **Rejoin links:** they need the name too (`?key=…&name=…`), or **Join game** stays disabled.
+
+To look into (an app bug?): the GM selected a PC, changed its **Controlled by**, pressed **Done**, then quickly
+pressed **+ PC**. The new-PC form opened and closed again by itself (`side-panel.ts`: selecting a token closes the
+form, and the PC seems to be selected again a moment later). Whether a person can hit this by hand is not known yet.
 
 ## What the campaign needs
 
