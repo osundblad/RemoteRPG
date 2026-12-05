@@ -1,4 +1,5 @@
 // The step-by-step guides at the root of the source (guides/), built into the guides' own chunk.
+import drawing from '../../../../../guides/drawing.md' with { loader: 'text' };
 import firstGame from '../../../../../guides/first-game.md' with { loader: 'text' };
 import startAGame from '../../../../../guides/start-a-game.md' with { loader: 'text' };
 import { LinkResolver } from '../markdown-guide';
@@ -33,7 +34,7 @@ export const GUIDES: readonly GuideEntry[] = [
     ...guide('first-game', 'Tokens and a background', 'start-a-game', 2, firstGame),
     milestone: 'You can play now',
   },
-  guide('drawing', 'Draw on the map', 'first-game', 3),
+  guide('drawing', 'Draw on the map', 'first-game', 3, drawing),
   guide('objects', 'Put objects on the map', 'first-game', 4),
   guide('walls-and-fog', 'Walls, doors and fog of war', 'first-game', 5),
   guide('object-generator', 'Make objects with the object generator', 'objects', 6),

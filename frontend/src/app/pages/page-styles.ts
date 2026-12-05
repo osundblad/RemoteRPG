@@ -132,6 +132,57 @@ export const PICTURE_STYLES = `
     font-family: var(--font-mono);
     font-size: var(--text-sm);
   }
+  /*
+   * A step and its slim picture: side by side, every slim picture as wide as the others so that the steps line up;
+   * under the text, in the middle, on a window too narrow for both.
+   */
+  .guide ::ng-deep .beside {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    column-gap: var(--space-lg);
+  }
+  .guide ::ng-deep .beside-text {
+    flex: 1 1 20rem;
+    min-width: 0;
+  }
+  .guide ::ng-deep .beside-picture {
+    flex: 0 1 22rem;
+    min-width: 0;
+    margin-inline: auto;
+  }
+  .guide ::ng-deep .beside-picture img {
+    width: 100%;
+    margin: 0;
+  }
+  /* One of the app's icons in the text, in a box as on its tool's button, so it is found again in the toolbar. */
+  .guide ::ng-deep .tool-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    margin-right: 0.35em;
+    vertical-align: middle;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--field);
+    color: var(--text);
+  }
+  /* A list of tools, each starting with its icon: the icon is the bullet, the text wrapping in line after it. */
+  .guide ::ng-deep ul:has(> li > .tool-icon:first-child) {
+    list-style: none;
+    padding-left: 0;
+  }
+  .guide ::ng-deep li:has(> .tool-icon:first-child) {
+    margin: var(--space-sm) 0;
+    padding-left: 2.25rem;
+    text-indent: -2.25rem;
+  }
+  /* With the space after it in the text, as wide as the indent. */
+  .guide ::ng-deep li > .tool-icon:first-child {
+    margin-right: 0.25rem;
+  }
   /* A small picture: to the right of the paragraph or list item it starts, the text going round it. */
   .guide ::ng-deep .small {
     float: right;

@@ -47,9 +47,10 @@ describe('GuidesPage', () => {
     expect(linked).toEqual([
       ['Start a game and invite your players', '#/guide/start-a-game'],
       ['Tokens and a background', '#/guide/first-game'],
+      ['Draw on the map', '#/guide/drawing'],
     ]);
     const planned = root.querySelectorAll('.tree .card.soon');
-    expect(planned.length).toBe(16);
+    expect(planned.length).toBe(15);
     for (const card of planned) {
       expect(card.querySelector('a')).toBeNull();
       expect(card.querySelector('.to-come')?.textContent).toBe('to come');

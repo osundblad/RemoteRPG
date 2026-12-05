@@ -58,11 +58,11 @@ describe('GuidePage', () => {
       li.textContent?.replace(/\s+/g, ' ').trim(),
     );
     expect(items.slice(0, 3)).toEqual([
-      'Draw on the map (to come)',
+      'Draw on the map',
       'Put objects on the map (to come)',
       'Walls, doors and fog of war (to come)',
     ]);
-    expect(after.querySelectorAll('a').length).toBe(0);
+    expect(links(after)).toEqual([['Draw on the map', '#/guide/drawing']]);
   });
 
   it('links to the written guides before and after it', () => {
@@ -76,15 +76,49 @@ describe('GuidePage', () => {
     ]);
     expect(links(open('first-game').querySelector('.pager'))).toEqual([
       ['← Previous: Start a game and invite your players', '#/guide/start-a-game'],
+      ['Next: Draw on the map →', '#/guide/drawing'],
+    ]);
+    expect(links(open('drawing').querySelector('.pager'))).toEqual([
+      ['← Previous: Tokens and a background', '#/guide/first-game'],
     ]);
   });
 
   it('says a planned guide is still to come', () => {
-    const root = open('drawing');
-    expect(root.querySelector('h1')?.textContent).toBe('Draw on the map');
+    const root = open('objects');
+    expect(root.querySelector('h1')?.textContent).toBe('Put objects on the map');
     expect(root.textContent).toContain('This guide is still to come.');
     expect(root.querySelector('article')).toBeNull();
-    expect(root.querySelector('.trail')?.textContent).toContain('Step 3 of 17');
+    expect(root.querySelector('.trail')?.textContent).toContain('Step 4 of 17');
+  });
+
+  it('puts the slim pictures beside their steps, and the wide ones under theirs', () => {
+    const steps = [...open('start-a-game').querySelectorAll('article.guide ol > li')];
+    const shown = steps.map((li) =>
+      li.querySelector(':scope > .beside .beside-picture img')
+        ? 'beside'
+        : li.querySelector('img')
+          ? 'under'
+          : '-',
+    );
+    expect(shown).toEqual(['-', 'under', 'beside', 'beside', 'under']);
+  });
+
+  it("shows the drawing guide's tools with the icons of their buttons", () => {
+    const root = open('drawing');
+    const tools = [...root.querySelectorAll('article.guide li')].filter((li) =>
+      li.querySelector(':scope > .tool-icon'),
+    );
+    expect(tools.map((li) => li.querySelector('strong')?.textContent)).toEqual([
+      'Select lines',
+      'Draw',
+      'Line',
+      'Grid line',
+      'Erase drawings',
+      'Erase parts',
+    ]);
+    expect(
+      tools.every((li) => li.querySelector('.tool-icon svg path, .tool-icon svg circle')),
+    ).toBe(true);
   });
 
   it('leads back to all the guides from a name it does not know', () => {

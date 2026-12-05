@@ -39,6 +39,8 @@ const gmLink = (campaign) =>
   `&name=${encodeURIComponent(campaign.displayName)}`;
 /** Pictures are taken at twice the screen's size, and shown at half of it by the help. */
 const SHOT = { type: 'jpeg', quality: 85 };
+/** How wide the step-by-step guides show a slim picture beside its step, in pixels (22rem, see page-styles.ts). */
+const SLIM_WIDTH = 352;
 
 // ---------------------------------------------------------------------------------------------------------------
 // The campaign on the server
@@ -267,8 +269,22 @@ async function takePictures(browser) {
     const form = gm.locator('app-add-token-panel');
     await form.getByLabel('Name', { exact: true }).fill('Nina');
     await form.getByLabel('Controlled by').selectOption({ label: PLAYER });
+    // As wide as the guides show it beside its step, so it is sharp there: the side panel widened for it from its
+    // narrowest, a step of its handle at a time, and put back to its usual width after. Each step waits for the
+    // handle's width, drawn with the panel's, before the form is measured again.
+    const resizer = gm.getByRole('separator', { name: 'Resize the side panel' });
+    const handle = await resizer.elementHandle();
+    await resizer.focus();
+    await gm.keyboard.press('Home');
+    await gm.waitForFunction((el) => el.ariaValueNow === el.ariaValueMin, handle);
+    while ((await form.boundingBox()).width < SLIM_WIDTH) {
+      const before = Number(await resizer.getAttribute('aria-valuenow'));
+      await gm.keyboard.press('ArrowLeft');
+      await gm.waitForFunction(([el, was]) => Number(el.ariaValueNow) > was, [handle, before]);
+    }
     await settle(gm);
     await picture('pc-controlled-by', (path) => form.screenshot({ path, ...SHOT }));
+    await resizer.dblclick();
     await form.getByRole('button', { name: 'Cancel' }).click();
 
     // The GM gives Lina to the player: selects him in PCs/NPCs and picks who controls him.

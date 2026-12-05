@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import usage from '../../../../../USAGE.md' with { loader: 'text' };
+import { isIconName } from '../../ui/icon-svg';
 import { helpGuide, usageHtml } from '../markdown-guide';
 import {
   childrenOf,
@@ -76,8 +77,8 @@ describe('the list of guides', () => {
     expect(childrenOf(null, 'player').map((g) => g.id)).toEqual(['join-and-play']);
   });
 
-  it('has the first two written, the second one where a game can be played', () => {
-    expect(written.map((g) => g.id)).toEqual(['start-a-game', 'first-game']);
+  it('has the first three written, the second one where a game can be played', () => {
+    expect(written.map((g) => g.id)).toEqual(['start-a-game', 'first-game', 'drawing']);
     expect(guideById('first-game')?.milestone).toBe('You can play now');
   });
 
@@ -85,7 +86,9 @@ describe('the list of guides', () => {
     expect(previousOf('start-a-game')).toBeUndefined();
     expect(nextOf('start-a-game')?.id).toBe('first-game');
     expect(previousOf('first-game')?.id).toBe('start-a-game');
-    expect(nextOf('first-game')).toBeUndefined();
+    expect(nextOf('first-game')?.id).toBe('drawing');
+    expect(previousOf('drawing')?.id).toBe('first-game');
+    expect(nextOf('drawing')).toBeUndefined();
     expect(nextOf('no-such-guide')).toBeUndefined();
   });
 
@@ -167,11 +170,23 @@ describe.each(written.map((g) => [g.id, g] as const))('the guide %s', (_id, guid
     expect(template.content.querySelectorAll('a').length).toBe(links.length);
   });
 
-  it("shows only the help's and the guides' own pictures, each saying what it shows", () => {
+  it('puts every picture marked slim beside the step it ends', () => {
+    const slim = [...markdown.matchAll(/!\[[^\]]*\]\([^)\s]+ "[^"]*\bslim\b[^"]*"\)/g)].length;
+    expect(
+      template.content.querySelectorAll('li > .beside > .beside-picture img.slim').length,
+    ).toBe(slim);
+  });
+
+  it("shows only the help's and the guides' own pictures, each saying what it shows, and the app's own icons", () => {
     const pictures = [...markdown.matchAll(/!\[([^\]]*)\]\(([^)\s]+)/g)];
     for (const [, shows, src] of pictures) {
-      expect(src).toMatch(/^(help|guide)\/[a-z0-9-]+\.(png|jpe?g|webp)$/);
-      expect(shows.length, src).toBeGreaterThan(10);
+      const icon = /^icon\/(.+)$/.exec(src)?.[1];
+      if (icon !== undefined) {
+        expect(isIconName(icon), src).toBe(true);
+      } else {
+        expect(src).toMatch(/^(help|guide)\/[a-z0-9-]+\.(png|jpe?g|webp)$/);
+        expect(shows.length, src).toBeGreaterThan(10);
+      }
     }
   });
 });

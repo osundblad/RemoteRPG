@@ -1,6 +1,8 @@
 import DOMPurify from 'dompurify';
 import { marked } from 'marked';
 import { MARKDOWN_SANITIZE } from '../core/markdown.pipe';
+import { iconSvg, isIconName } from '../ui/icon-svg';
+import { IconName } from '../ui/icons';
 
 /**
  * The id a heading gets, as GitHub makes them, so the guide's own links (`#random-tables-gm`) find their sections:
@@ -87,10 +89,18 @@ const TAG = /\s*\((GM|admin)\)\s*$/;
 const PICTURE = /^(help|guide)\/[a-z0-9-]+\.(png|jpe?g|webp)$/;
 /**
  * The words of a picture's title that say how it shows: "mock" for one still to come (`![what it shows](help/name.png
- * "mock")`), a box saying what it will show; "small" for one beside the text it belongs to, floating to the right.
+ * "mock")`), a box saying what it will show; "small" for one beside the text it belongs to, floating to the right;
+ * "slim" for a tall, narrow one ending a step, beside the step's text ({@link besideText}).
  */
 const MOCK = 'mock';
 const SMALL = 'small';
+const SLIM = 'slim';
+/**
+ * One of the app's own icons in the text, as a picture named `icon/<name>` (`![](icon/draw) **Draw**`): a tool's icon
+ * where the text tells of the tool. Its words, if any, are what it is called; with none it only goes with the name
+ * after it, as a picture with no words does.
+ */
+const ICON = /^icon\/([a-z0-9-]+)$/;
 
 /**
  * The user guide for the help page (or a step-by-step guide), made from {@link usageHtml}'s HTML (so every anchor
@@ -101,7 +111,10 @@ const SMALL = 'small';
  *   {@link resolveLink} says;
  * - a picture marked "mock" becomes a box saying what it will show and which file it waits for; one of the help's or
  *   the guides' folder shows lazily; any other picture is left out (nothing is fetched from elsewhere). One marked
- *   "small" sits beside the paragraph or list item it starts.
+ *   "small" sits beside the paragraph or list item it starts;
+ * - a picture named after one of the app's icons ({@link ICON}) becomes that icon, in a box as its tool's button has;
+ * - a list item ending in a picture marked "slim" (a step and what it shows) has the picture beside its text
+ *   ({@link besideText}).
  */
 export function helpGuide(markdown: string, resolveLink?: LinkResolver): HelpGuide {
   const doc = document.createElement('template');
@@ -127,6 +140,15 @@ export function helpGuide(markdown: string, resolveLink?: LinkResolver): HelpGui
   });
   doc.content.querySelectorAll('img').forEach((img) => {
     const src = img.getAttribute('src') ?? '';
+    const icon = ICON.exec(src)?.[1];
+    if (icon !== undefined) {
+      if (isIconName(icon)) {
+        img.replaceWith(toolIcon(icon, img.getAttribute('alt') ?? ''));
+      } else {
+        img.remove();
+      }
+      return;
+    }
     const words = (img.getAttribute('title') ?? '').split(/\s+/);
     const small = words.includes(SMALL);
     // A paragraph of the picture alone gives way to it; one in a text (a small one beside it) stays put.
@@ -140,6 +162,7 @@ export function helpGuide(markdown: string, resolveLink?: LinkResolver): HelpGui
       place.replaceWith(mockPicture(img.getAttribute('alt') ?? '', src, small));
     } else {
       img.classList.toggle(SMALL, small);
+      img.classList.toggle(SLIM, words.includes(SLIM));
       img.removeAttribute('title');
       // Only as twice the size: with src too, a screen of ordinary density would take src as the picture at its size.
       img.setAttribute('srcset', `${src} 2x`);
@@ -147,7 +170,49 @@ export function helpGuide(markdown: string, resolveLink?: LinkResolver): HelpGui
       img.setAttribute('loading', 'lazy');
     }
   });
+  doc.content.querySelectorAll('li').forEach(besideText);
   return { html: doc.innerHTML, outline };
+}
+
+/**
+ * Lays out a list item whose text ends in a picture marked "slim", in a paragraph of its own, as a row: the text, then
+ * the picture in a column of its own, every slim picture as wide as the others, so that the steps line up. A tall,
+ * narrow picture (the Getting started card) so stands beside its step, not under it with empty space on either side.
+ * Wide pictures are not marked, and stay under their text.
+ */
+function besideText(item: HTMLLIElement): void {
+  const last = item.lastElementChild;
+  const picture = last?.tagName === 'P' ? last.firstElementChild : null;
+  const alone =
+    picture?.tagName === 'IMG' && last!.children.length === 1 && last!.textContent?.trim() === '';
+  if (!alone || !picture!.classList.contains(SLIM) || !last!.previousElementSibling) {
+    return;
+  }
+  const text = document.createElement('div');
+  text.className = 'beside-text';
+  while (item.firstChild !== last) {
+    text.append(item.firstChild!);
+  }
+  last!.classList.add('beside-picture');
+  const row = document.createElement('div');
+  row.className = 'beside';
+  row.append(text, last!);
+  item.append(row);
+}
+
+/** One of the app's icons, in a box like its tool's button; named for screen readers when it has words. */
+function toolIcon(name: IconName, called: string): HTMLElement {
+  const box = document.createElement('span');
+  box.className = 'tool-icon';
+  if (called) {
+    box.setAttribute('role', 'img');
+    box.setAttribute('aria-label', called);
+    box.title = called;
+  } else {
+    box.setAttribute('aria-hidden', 'true');
+  }
+  box.append(iconSvg(name));
+  return box;
 }
 
 /**

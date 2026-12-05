@@ -14,12 +14,12 @@ In a few minutes you have a game of your own, and your players are on its board.
 3. **Look at the Getting started card.** It sits on the new, empty board and walks you through what comes next: a
    map, the players and their PCs.
 
-   ![The Getting started card in the corner of an empty board](help/getting-started.jpg)
+   ![The Getting started card in the corner of an empty board](help/getting-started.jpg "slim")
 
 4. **Invite the players.** Press **People** in the top bar, then **Copy invite link**, and send the link to them. Or
    give them the **invitation code** shown there.
 
-   ![The People box, with the invite link, Copy invite link and the invitation code](help/invite.jpg)
+   ![The People box, with the invite link, Copy invite link and the invitation code](help/invite.jpg "slim")
 
 5. **See them arrive.** A player opens the link (or types the code under **Join a game** on the front page), types a
    name and presses **Join game**. Each one shows up in **People**.

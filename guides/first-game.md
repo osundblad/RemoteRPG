@@ -10,7 +10,7 @@ A map and a token for everyone in the scene: that is all a game needs.
 2. **Add a PC for each player.** Press **+ PC** in **PCs/NPCs**, type a name and pick the player under
    **Controlled by**, so they can move it themselves.
 
-   ![The form for a new PC, with a player picked under Controlled by](help/pc-controlled-by.jpg)
+   ![The form for a new PC, with a player picked under Controlled by](help/pc-controlled-by.jpg "slim")
 
 3. **Add the NPCs.** Press **+ NPC** for everyone else in the scene. New NPCs start hidden from the players: press
    an NPC's eye to reveal it when they should see it.
