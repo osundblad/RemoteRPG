@@ -3,7 +3,7 @@ import { BoardStore } from '../../core/board.store';
 
 /**
  * What is selected on the board, on the map shown: one PC/NPC, or one or more objects (the GM picks several with
- * Ctrl/Cmd+click or a Shift+drag box on the map, or in the object list). Provided by the board page.
+ * Ctrl/Cmd+click or a box on the map, Shift+drag or Ctrl/Cmd+drag, or in the object list). Provided by the board page.
  *
  * What is selected on one map means nothing on another, and a token selected in one view may not exist, or not be
  * editable, in the other (the GM's own view and the player view), so showing another map or switching the view clears

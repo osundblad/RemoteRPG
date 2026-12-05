@@ -12,6 +12,7 @@ import {
   untracked,
 } from '@angular/core';
 import { centerKeys, centerTitle } from '../center-hint';
+import { addsToSelection } from '../selection-keys';
 import { SettingsService } from '../../core/settings.service';
 import { THUMBNAIL_SIZE } from '../../core/api-urls';
 import { MapObject } from '../../core/models';
@@ -433,8 +434,8 @@ export class ObjectPanel {
   }
 
   /**
-   * A click on a row's name: selects just it, or with Ctrl/Cmd or Shift adds to the GM's selection. The one clicked
-   * becomes the primary one, whose card shows.
+   * A click on a row's name: selects just it; for the GM, with Ctrl/Cmd adds it or takes it away, and with Shift selects
+   * the rows from the last one clicked. The one clicked becomes the primary one, whose card shows.
    */
   protected pick(event: MouseEvent, o: MapObject): void {
     const ids = this.shown().map((s) => s.id);
@@ -442,7 +443,7 @@ export class ObjectPanel {
       const [from, to] = [ids.indexOf(this.anchorId), ids.indexOf(o.id)].sort((a, b) => a - b);
       const range = ids.slice(from, to + 1).filter((id) => id !== o.id);
       this.actions.selectObjects([...range, o.id]);
-    } else if (!this.readOnly() && (event.ctrlKey || event.metaKey)) {
+    } else if (!this.readOnly() && addsToSelection(event)) {
       this.anchorId = o.id;
       this.actions.toggleObject(o.id);
     } else {

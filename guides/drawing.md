@@ -6,8 +6,9 @@ Mark the map as you play: an arrow for the way on, a ring round a trap, a room t
 
 They are in **Draw**, in the left strip, from the left:
 
-- ![](icon/line-select) **Select lines** picks drawings already made: click one, Shift+click more, or drag a box
-  round them. Drag them to move them, pick a color or width to change them, or press Delete to remove them.
+- ![](icon/line-select) **Select lines** picks drawings already made: click one, Ctrl+click (Cmd+click on a Mac)
+  more, or drag a box round them. Drag them to move them, pick a color or width to change them, or press Delete to
+  remove them.
 - ![](icon/draw) **Draw** draws freehand where you drag, in the color and width picked under the tools.
 - ![](icon/line) **Line** draws straight lines: click where the line starts, then at each bend. Escape (or Space)
   ends it.

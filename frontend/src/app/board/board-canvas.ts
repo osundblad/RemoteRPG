@@ -233,7 +233,7 @@ export class BoardCanvas implements OnDestroy {
   readonly objectSelected = output<string | null>();
   /** GM: Ctrl/Cmd+click on an object, to add it to the selection or take it away. */
   readonly objectToggled = output<string>();
-  /** GM: the objects a Shift+drag box selected; {@code add} with Ctrl/Cmd held. */
+  /** GM: the objects a box selected (Shift+drag, or Ctrl/Cmd+drag); {@code add} with Ctrl/Cmd held. */
   readonly objectsBoxed = output<{ ids: string[]; add: boolean }>();
   readonly objectMoved = output<ObjectMove>();
   /** Selected objects dragged together. */
@@ -247,13 +247,13 @@ export class BoardCanvas implements OnDestroy {
   readonly doorToggled = output<string>();
   /** GM, with the wall select tool: a wall, door or window clicked (null: none near), to add to those selected or not. */
   readonly wallSelected = output<{ id: string | null; add: boolean }>();
-  /** GM, with the wall select tool: a box selected these walls (with Shift, along with those selected). */
+  /** GM, with the wall select tool: a box selected these walls (with Ctrl/Cmd, along with those selected). */
   readonly wallsBoxed = output<{ ids: string[]; add: boolean }>();
   /** GM, with the wall select tool: the walls selected were dragged this far (board pixels). */
   readonly wallsMoved = output<{ ids: string[]; dx: number; dy: number }>();
   /** With the line select tool: a drawing clicked (null: none near), to add to those selected or not. */
   readonly strokeSelected = output<{ id: string | null; add: boolean }>();
-  /** With the line select tool: a box selected these drawings (with Shift, along with those selected). */
+  /** With the line select tool: a box selected these drawings (with Ctrl/Cmd, along with those selected). */
   readonly strokesBoxed = output<{ ids: string[]; add: boolean }>();
   /** With the line select tool: the drawings selected were dragged this far (board pixels). */
   readonly strokesMoved = output<{ ids: string[]; dx: number; dy: number }>();

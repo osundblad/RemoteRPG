@@ -1,5 +1,6 @@
 import { FederatedPointerEvent, Graphics } from 'pixi.js';
 import { Point2 } from '../pinch';
+import { addsToSelection } from '../selection-keys';
 import { BoardContext, SELECTION_COLOR } from './board-context';
 import { WALL_SNAP } from './segment-points';
 import { WallLayer } from './wall-layer';
@@ -27,7 +28,13 @@ export class WallDrag {
     if (!this.walls.selectedWalls().some((w) => w.id === id)) {
       return false;
     }
-    this.drag = { start: this.board.view.toBoard(e.global), id, add: e.shiftKey, dx: 0, dy: 0 };
+    this.drag = {
+      start: this.board.view.toBoard(e.global),
+      id,
+      add: addsToSelection(e),
+      dx: 0,
+      dy: 0,
+    };
     return true;
   }
 

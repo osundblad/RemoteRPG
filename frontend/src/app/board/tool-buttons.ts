@@ -61,8 +61,8 @@ export function lineSelectButton(isGm: boolean): ToolButton {
     tool: 'line-select',
     label: 'Select lines',
     icon: 'line-select',
-    title: `Select lines: click ${which} to select it, Shift+click to add or take away more, or drag a box to select all it touches (Shift+drag to add them); drag a selected one to move them all (by half squares; hold Alt to move freely); turn them with your turn keys (Q and E by default, 15°; with Shift a quarter turn); copy them with Ctrl+C and paste copies at the pointer with Ctrl+V; pick a color or width below to change them, or press Delete to remove them (Ctrl+Z undoes each)`,
-    hint: 'click lines or drag a box (Shift adds); drag them to move; pick their look, or press Delete.',
+    title: `Select lines: click ${which} to select it, Ctrl+click (Cmd+click on a Mac) to add or take away more, or drag a box to select all it touches (Ctrl/Cmd+drag to add them); drag a selected one to move them all (by half squares; hold Alt to move freely); turn them with your turn keys (Q and E by default, 15°; with Shift a quarter turn); copy them with Ctrl+C and paste copies at the pointer with Ctrl+V; pick a color or width below to change them, or press Delete to remove them (Ctrl+Z undoes each)`,
+    hint: 'click lines or drag a box (Ctrl/Cmd adds); drag them to move; pick their look, or press Delete.',
   };
 }
 
@@ -156,8 +156,8 @@ export const WALL_SELECT: ToolButton = {
   label: 'Select walls',
   icon: 'wall-select',
   title:
-    'Select walls: click a wall, door or window to select it, Shift+click to add or take away more, or drag a box to select all it touches (Shift+drag to add them); drag a selected one to move them all (by half squares; hold Alt to move freely); turn them with your turn keys (Q and E by default, 15°; with Shift a quarter turn); copy them with Ctrl+C and paste copies at the pointer with Ctrl+V; pick a thickness, ends or color above to change them, or press Delete to remove them (Ctrl+Z undoes each)',
-  hint: 'click walls or drag a box (Shift adds); drag them to move; pick their look, or press Delete.',
+    'Select walls: click a wall, door or window to select it, Ctrl+click (Cmd+click on a Mac) to add or take away more, or drag a box to select all it touches (Ctrl/Cmd+drag to add them); drag a selected one to move them all (by half squares; hold Alt to move freely); turn them with your turn keys (Q and E by default, 15°; with Shift a quarter turn); copy them with Ctrl+C and paste copies at the pointer with Ctrl+V; pick a thickness, ends or color above to change them, or press Delete to remove them (Ctrl+Z undoes each)',
+  hint: 'click walls or drag a box (Ctrl/Cmd adds); drag them to move; pick their look, or press Delete.',
 };
 
 export const WALL_PART_ERASER: ToolButton = {

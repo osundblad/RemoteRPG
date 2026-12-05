@@ -733,7 +733,7 @@ describe('PixiBoard', () => {
       expect(callbacks.selectObject).not.toHaveBeenCalled();
     });
 
-    it('selects the objects a Shift+drag box touches; with Ctrl/Cmd too, along with those selected', async () => {
+    it('selects the objects a Shift+drag box touches, and adds those a Ctrl/Cmd+drag box touches', async () => {
       const { board, app, callbacks } = await boardWithObjects();
       const before = board.getView();
       app.stage.emit('pointerdown', pointer(150, 150, { shiftKey: true }));
@@ -741,12 +741,19 @@ describe('PixiBoard', () => {
       app.stage.emit('globalpointermove', pointer(320, 260, { shiftKey: true }));
       app.stage.emit('pointerup', pointer(320, 260));
       expect(callbacks.selectObjects).toHaveBeenLastCalledWith(['crate', 'barrel'], false);
-      expect(board.getView().centerX).toBeCloseTo(before.centerX); // no pan
 
-      app.stage.emit('pointerdown', pointer(700, 500, { shiftKey: true, ctrlKey: true }));
-      app.stage.emit('globalpointermove', pointer(590, 390, { shiftKey: true }));
-      app.stage.emit('pointerup', pointer(590, 390));
-      expect(callbacks.selectObjects).toHaveBeenLastCalledWith(['statue'], true);
+      for (const keys of [
+        { ctrlKey: true },
+        { metaKey: true },
+        { shiftKey: true, ctrlKey: true },
+      ]) {
+        app.stage.emit('pointerdown', pointer(700, 500, keys));
+        app.stage.emit('globalpointermove', pointer(590, 390, keys));
+        app.stage.emit('pointerup', pointer(590, 390));
+        expect(callbacks.selectObjects).toHaveBeenLastCalledWith(['statue'], true);
+      }
+      expect(callbacks.selectObjects).toHaveBeenCalledTimes(4);
+      expect(board.getView().centerX).toBeCloseTo(before.centerX); // no pan
     });
 
     it('takes a Shift+click on the empty board for a click, which lets go of the selection', async () => {
@@ -755,6 +762,27 @@ describe('PixiBoard', () => {
       app.stage.emit('pointerup', pointer(50, 50));
       expect(callbacks.selectObjects).not.toHaveBeenCalled();
       expect(callbacks.selectToken).toHaveBeenCalledWith(null);
+    });
+
+    it('keeps the selection on a Ctrl/Cmd+click on the empty board, as one that missed an object', async () => {
+      const { app, callbacks } = await boardWithObjects();
+      for (const keys of [{ ctrlKey: true }, { metaKey: true }]) {
+        app.stage.emit('pointerdown', pointer(50, 50, keys));
+        app.stage.emit('pointerup', pointer(50, 50));
+      }
+      expect(callbacks.selectObjects).not.toHaveBeenCalled();
+      expect(callbacks.selectToken).not.toHaveBeenCalled();
+    });
+
+    it("pans a player's Ctrl/Cmd+drag on the empty board, which has no objects to select", async () => {
+      const { board, app, callbacks } = await boardWithObjects();
+      board.render(renderState({ objects: [crate, barrel, statue], isGm: false }));
+      const before = board.getView();
+      app.stage.emit('pointerdown', pointer(700, 500, { ctrlKey: true }));
+      app.stage.emit('globalpointermove', pointer(590, 390, { ctrlKey: true }));
+      app.stage.emit('pointerup', pointer(590, 390));
+      expect(callbacks.selectObjects).not.toHaveBeenCalled();
+      expect(board.getView().centerX).not.toBeCloseTo(before.centerX);
     });
 
     it('drags the selected objects together, and a click on one of them selects just it', async () => {
@@ -890,47 +918,60 @@ describe('PixiBoard', () => {
     beforeEach(() => vi.stubGlobal('fetch', () => new Promise(() => undefined)));
     afterEach(() => vi.unstubAllGlobals());
 
-    it('are picked by a click, the nearest within reach, with Shift to add; a click beside them picks none', async () => {
-      const made = await makeBoard();
-      made.board.render(
-        renderState({
-          walls: [
-            wall({ id: 'w', x1: 70, y1: 140, x2: 280, y2: 140 }),
-            wall({ id: 'd', x1: 70, y1: 280, x2: 140, y2: 280, kind: 'DOOR' }),
-          ],
-        }),
-      );
-      made.naturalSize();
-      made.board.setTool('wall-select');
-      const click = (x: number, y: number, shiftKey = false) => {
-        made.app.stage.emit('pointerdown', pointer(x, y, { shiftKey }));
-        made.app.stage.emit('pointerup', pointer(0, 0));
-      };
+    it.each([
+      ['Ctrl', { ctrlKey: true }],
+      ['Cmd', { metaKey: true }],
+    ])(
+      'are picked by a click, the nearest within reach, with %s to add; a click beside them picks none',
+      async (_, adds) => {
+        const made = await makeBoard();
+        made.board.render(
+          renderState({
+            walls: [
+              wall({ id: 'w', x1: 70, y1: 140, x2: 280, y2: 140 }),
+              wall({ id: 'd', x1: 70, y1: 280, x2: 140, y2: 280, kind: 'DOOR' }),
+            ],
+          }),
+        );
+        made.naturalSize();
+        made.board.setTool('wall-select');
+        const shift = { shiftKey: true };
+        const click = (x: number, y: number, keys = {}) => {
+          made.app.stage.emit('pointerdown', pointer(x, y, keys));
+          made.app.stage.emit('pointerup', pointer(0, 0));
+        };
 
-      click(150, 143);
-      click(100, 284, true);
-      click(400, 400);
+        click(150, 143);
+        click(100, 284, adds);
+        click(100, 284, shift); // Shift no longer adds: it picks just the one
+        click(400, 400, adds); // beside them all, keeping them
+        click(400, 400);
 
-      expect(made.callbacks.selectWall.mock.calls).toEqual([
-        ['w', false],
-        ['d', true],
-        [null, false],
-      ]);
+        expect(made.callbacks.selectWall.mock.calls).toEqual([
+          ['w', false],
+          ['d', true],
+          ['d', false],
+          [null, true],
+          [null, false],
+        ]);
 
-      // A box: the walls and doors it touches, with Shift along with those selected.
-      const drag = (from: [number, number], to: [number, number], shiftKey = false) => {
-        made.app.stage.emit('pointerdown', pointer(...from, { shiftKey }));
-        made.app.stage.emit('globalpointermove', pointer(...to, { shiftKey }));
-        made.app.stage.emit('pointerup', pointer(...to));
-      };
-      drag([100, 100], [300, 300]);
-      drag([120, 260], [130, 300], true);
-      expect(made.callbacks.selectWalls.mock.calls).toEqual([
-        [['w', 'd'], false],
-        [['d'], true],
-      ]);
-      expect(made.callbacks.selectWall).toHaveBeenCalledTimes(3);
-    });
+        // A box: the walls and doors it touches, with Ctrl/Cmd along with those selected.
+        const drag = (from: [number, number], to: [number, number], keys = {}) => {
+          made.app.stage.emit('pointerdown', pointer(...from, keys));
+          made.app.stage.emit('globalpointermove', pointer(...to, keys));
+          made.app.stage.emit('pointerup', pointer(...to));
+        };
+        drag([100, 100], [300, 300]);
+        drag([120, 260], [130, 300], adds);
+        drag([120, 260], [130, 300], shift);
+        expect(made.callbacks.selectWalls.mock.calls).toEqual([
+          [['w', 'd'], false],
+          [['d'], true],
+          [['d'], false],
+        ]);
+        expect(made.callbacks.selectWall).toHaveBeenCalledTimes(5);
+      },
+    );
 
     it('knows where the pointer is on the map while it is over the board, for pasting walls there', async () => {
       const made = await makeBoard();
@@ -969,10 +1010,16 @@ describe('PixiBoard', () => {
         [['w', 'd'], 35, 70],
         [['w', 'd'], 11, 3],
       ]);
-      // A press held still on one is a click on it; from beside them, a box.
-      made.app.stage.emit('pointerdown', pointer(100, 282, { shiftKey: true }));
-      made.app.stage.emit('pointerup', pointer(100, 282));
-      expect(made.callbacks.selectWall).toHaveBeenCalledExactlyOnceWith('d', true);
+      // A press held still on one is a click on it (with Ctrl/Cmd, taking it away); from beside them, a box.
+      for (const keys of [{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }]) {
+        made.app.stage.emit('pointerdown', pointer(100, 282, keys));
+        made.app.stage.emit('pointerup', pointer(100, 282));
+      }
+      expect(made.callbacks.selectWall.mock.calls).toEqual([
+        ['d', true],
+        ['d', true],
+        ['d', false],
+      ]);
       drag([400, 400], [500, 500]);
       expect(made.callbacks.moveWalls).toHaveBeenCalledTimes(2);
       expect(made.callbacks.selectWalls).toHaveBeenCalledOnce();
@@ -983,43 +1030,60 @@ describe('PixiBoard', () => {
     beforeEach(() => vi.stubGlobal('fetch', () => new Promise(() => undefined)));
     afterEach(() => vi.unstubAllGlobals());
 
-    it('are picked by a click or a box, and the ones selected dragged by half squares', async () => {
-      const made = await makeBoard();
-      made.board.render(
-        renderState({
-          strokes: [
-            stroke({ id: 'a', points: [70, 140, 280, 140] }),
-            stroke({ id: 'b', points: [70, 280, 140, 280] }),
-          ],
-        }),
-      );
-      made.naturalSize();
-      made.board.setTool('line-select');
-      const drag = (from: [number, number], to: [number, number], fields = {}) => {
-        made.app.stage.emit('pointerdown', pointer(...from, fields));
-        made.app.stage.emit('globalpointermove', pointer(...to, fields));
-        made.app.stage.emit('pointerup', pointer(...to));
-      };
-      const click = (x: number, y: number, shiftKey = false) => {
-        made.app.stage.emit('pointerdown', pointer(x, y, { shiftKey }));
-        made.app.stage.emit('pointerup', pointer(x, y));
-      };
+    it.each([
+      ['Ctrl', { ctrlKey: true }],
+      ['Cmd', { metaKey: true }],
+    ])(
+      'are picked by a click or a box, with %s to add, and the ones selected dragged by half squares',
+      async (_, adds) => {
+        const made = await makeBoard();
+        made.board.render(
+          renderState({
+            strokes: [
+              stroke({ id: 'a', points: [70, 140, 280, 140] }),
+              stroke({ id: 'b', points: [70, 280, 140, 280] }),
+            ],
+          }),
+        );
+        made.naturalSize();
+        made.board.setTool('line-select');
+        const drag = (from: [number, number], to: [number, number], fields = {}) => {
+          made.app.stage.emit('pointerdown', pointer(...from, fields));
+          made.app.stage.emit('globalpointermove', pointer(...to, fields));
+          made.app.stage.emit('pointerup', pointer(...to));
+        };
+        const click = (x: number, y: number, keys = {}) => {
+          made.app.stage.emit('pointerdown', pointer(x, y, keys));
+          made.app.stage.emit('pointerup', pointer(x, y));
+        };
 
-      click(150, 142);
-      click(100, 282, true);
-      click(400, 400);
-      expect(made.callbacks.selectStroke.mock.calls).toEqual([
-        ['a', false],
-        ['b', true],
-        [null, false],
-      ]);
-      drag([50, 100], [300, 300]);
-      expect(made.callbacks.selectStrokes).toHaveBeenCalledExactlyOnceWith(['a', 'b'], false);
+        click(150, 142);
+        click(100, 282, adds);
+        click(100, 282, { shiftKey: true }); // Shift no longer adds: it picks just the one
+        click(400, 400);
+        expect(made.callbacks.selectStroke.mock.calls).toEqual([
+          ['a', false],
+          ['b', true],
+          ['b', false],
+          [null, false],
+        ]);
+        drag([50, 100], [300, 300]);
+        drag([50, 260], [300, 300], adds);
+        drag([50, 260], [300, 300], { shiftKey: true });
+        expect(made.callbacks.selectStrokes.mock.calls).toEqual([
+          [['a', 'b'], false],
+          [['b'], true],
+          [['b'], false],
+        ]);
 
-      made.board.setSelectedStrokes(['a', 'b']);
-      drag([150, 142], [190, 202]);
-      expect(made.callbacks.moveStrokes).toHaveBeenCalledExactlyOnceWith(['a', 'b'], 35, 70);
-    });
+        made.board.setSelectedStrokes(['a', 'b']);
+        drag([150, 142], [190, 202]);
+        expect(made.callbacks.moveStrokes).toHaveBeenCalledExactlyOnceWith(['a', 'b'], 35, 70);
+        // Held still on a selected one with Ctrl/Cmd: it is taken away.
+        click(150, 142, adds);
+        expect(made.callbacks.selectStroke).toHaveBeenLastCalledWith('a', true);
+      },
+    );
   });
 
   describe('walls drawn across doors', () => {

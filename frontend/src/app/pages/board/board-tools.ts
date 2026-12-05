@@ -178,8 +178,8 @@ export class BoardTools {
 
   /**
    * A wall, door or window clicked with the wall select tool (null: none near): it alone is selected, or with
-   * {@code add} (Shift held) added to those selected, or taken away if it was one; a click beside them all lets go
-   * of them, unless Shift is held.
+   * {@code add} (Ctrl/Cmd held) added to those selected, or taken away if it was one; a click beside them all lets go
+   * of them, unless Ctrl/Cmd is held.
    */
   selectWall(id: string | null, add: boolean): void {
     const ids = this.selectedWalls().map((w) => w.id);

@@ -668,10 +668,11 @@ the filter hides it.
 ![Two objects selected, outlined on the map](help/selected-outline.jpg "mock small")
 The GM can select several objects, in the list or on the map; both show the same selection, outlined on the map.
 In the list, Ctrl+click (Cmd+click on a Mac) adds or takes away one, and Shift+click selects the range from the last
-one clicked (among the rows shown). On the map, with the Move tool, Ctrl/Cmd+click on an object adds or takes away
-one (a locked one too), and **Shift+drag** from the empty map draws a box that selects the objects it touches; with
-Ctrl/Cmd held as well, the box adds them to those already selected (Shift held still, without dragging, still pings
-and pulls). A click on one object selects just it; a click on the empty map, or Escape, lets go of them all.
+one clicked (among the rows shown). On the map, with the Move tool, Ctrl/Cmd+click on an object adds or takes away one
+(a locked one too), **Shift+drag** from the empty map draws a box that selects the objects it touches, and
+**Ctrl/Cmd+drag** draws one that adds them to those already selected (Shift held still, without dragging, still pings
+and pulls). A click on one object selects just it; a click on the empty map, or Escape, lets go of them all, while a
+Ctrl/Cmd+click there keeps them.
 
 With several selected:
 
@@ -816,7 +817,7 @@ have not seen).
 | Pan the board                           | Drag the background, or hold the right/middle mouse button anywhere; on a touch screen, drag with one finger or two. |
 | Zoom                                    | Mouse wheel / trackpad scroll; on a touch screen, pinch with two fingers (moving them together also pans). |
 | Read a token's name                     | Shown under it, on more lines when long, and larger when zoomed far out. Where names would run into each other, the selected token's and the one under the pointer show first, then the PCs', then the NPCs' in the order they were added; a name that would run into one shown lies faded behind it while less than half of it is covered, and is left out when more is. How strongly faded names show (30% at first; 0% leaves them out too) is set with **Partly covered PC/NPC names** on the **Tokens** tab of the settings page, for each browser. Hover a token, or select it, to see its name in full. |
-| Draw                                    | GM, and players when the rule **Players can draw** is on: open **Draw** in the left menu (or shortcut `D`; either takes up the drawing tool you used last, also after a reload), select **Draw**, pick color and width, drag on the board. Or select **Line** (next to Draw) and click to drop straight, connected segments, or **Grid line** to have them snap to half squares like walls. Alt flips the snapping (Line snaps, Grid line places freely), and Shift keeps an unsnapped segment horizontal, vertical or at 45°; Escape or the end-line key (Space by default) finishes. **Select lines**, the first tool there, selects drawings already made to change them, as **Select walls** does walls: click one (Shift+click for more, or drag a box), then pick a color or width for them, drag them (by half squares; Alt freely), turn them with the turn keys (Q and E, 15°; Shift a quarter turn), copy and paste them (Ctrl+C, Ctrl+V at the pointer) or remove them (Delete); Ctrl+Z undoes each. Players use it on drawings made by players.                            |
+| Draw                                    | GM, and players when the rule **Players can draw** is on: open **Draw** in the left menu (or shortcut `D`; either takes up the drawing tool you used last, also after a reload), select **Draw**, pick color and width, drag on the board. Or select **Line** (next to Draw) and click to drop straight, connected segments, or **Grid line** to have them snap to half squares like walls. Alt flips the snapping (Line snaps, Grid line places freely), and Shift keeps an unsnapped segment horizontal, vertical or at 45°; Escape or the end-line key (Space by default) finishes. **Select lines**, the first tool there, selects drawings already made to change them, as **Select walls** does walls: click one (Ctrl/Cmd+click for more, or drag a box), then pick a color or width for them, drag them (by half squares; Alt freely), turn them with the turn keys (Q and E, 15°; Shift a quarter turn), copy and paste them (Ctrl+C, Ctrl+V at the pointer) or remove them (Delete); Ctrl+Z undoes each. Players use it on drawings made by players.                         |
 | Erase                                   | Select **Erase**, then click or drag over a line, wall or door. To erase only parts of drawings, select **Erase parts** and drag over them: what you touch goes when you let go, across the line's whole width, and the rest stays. **Shift** as you press swaps an eraser for the other one, whole or parts; the top bar shows which one it is. Players (when they may draw) can only erase drawings made by players, not the GM's drawings, walls or doors. While drawing or building, holding the end-line key (Space by default) erases until you let go. GM: with **Erase wall parts** (or Shift with **Erase walls**), click a wall to erase only the stretch between the walls, doors or windows crossing it (red beforehand), or drag over the parts to erase (hold **Alt** to erase whole half squares; what a drag takes is cyan); they go when you let go, and doors and windows are left alone. The colors can be changed under **Eraser colors** on the **Draw** tab of the settings page.                                                                                                                                                                                                                                                                                                                                               |
 | Clear drawings                          | **Clear player drawings** (GM, and players when they may draw) removes everything the players drew. **Clear all drawings** (GM only) removes every drawing. Both ask for confirmation and are greyed out when there is nothing to clear.                                                                                                                                                                                                                                                                                   |
 | Edit a token                            | Press the pencil on its row in the **Tokens** list, or on the selected token's card (or double-click its name there); the panel edits its name, description, color and picture (the GM also gets owner and vision). Players can edit the PCs they control. Selecting a token only shows its description.                                                                                                                                                                                                                                                                                      |
@@ -870,20 +871,21 @@ ones 30 until the GM sets them under **Medium wall thickness** and **Thick wall 
 settings page (6 to 80 pixels each), for the whole campaign; walls already drawn follow. Walls drawn before walls had a
 thickness, and walls from map files and dd2vtt imports, are thin, as walls always were. The campaign archive keeps both.
 
-**Select walls**: the first tool in **Walls** selects walls already drawn, to change them: click a wall, door or
-window to select it (it glows), Shift+click to add another or take one away, and click beside them all to let go.
-Drag a box to select every wall, door and window it touches; Shift+drag adds them to those selected. Drag one of the
-selected walls to move them all: they follow by half squares, as walls are drawn (hold Alt to move them freely), and
-are put down where you let go; Ctrl+Z moves them back. The turn keys (Q and E by default) turn the selected walls 15° left or
-right around their middle, and with Shift a quarter turn; the middle is put on the half-square grid, so walls drawn on
-the grid stay on it through quarter turns. Ctrl+Z puts them back exactly where they were. Ctrl+C (Cmd+C on a Mac)
-copies the selected walls, and Ctrl+V pastes copies of them with their middle at the pointer (in the middle of the view
-when the pointer is off the board), by whole half squares, on this map or another; each copy looks as its original
-(doors closed, secret doors hidden), the copies are then the walls selected, and Ctrl+Z takes them away again. Copy and
-paste only take walls with the wall select tool in hand.
+**Select walls**: the first tool in **Walls** selects walls already drawn, to change them: click a wall, door or window
+to select it (it glows), Ctrl+click (Cmd+click on a Mac) to add another or take one away, and click beside them all to
+let go. Drag a box to select every wall, door and window it touches; Ctrl/Cmd+drag adds them to those selected. Drag one
+of the selected walls to move them all: they follow by half squares, as walls are drawn (hold Alt to move them freely),
+and are put down where you let go; Ctrl+Z moves them back. The turn keys (Q and E by default) turn the selected walls
+15° left or right around their middle, and with Shift a quarter turn; the middle is put on the half-square grid, so
+walls drawn on the grid stay on it through quarter turns. Ctrl+Z puts them back exactly where they were. Ctrl+C (Cmd+C
+on a Mac) copies the selected walls, and Ctrl+V pastes copies of them with their middle at the pointer (in the middle of
+the view when the pointer is off the board), by whole half squares, on this map or another; each copy looks as its
+original (doors closed, secret doors hidden), the copies are then the walls selected, and Ctrl+Z takes them away again.
+Copy and paste only take walls with the wall select tool in hand.
 With walls selected, the thickness, ends and color picked change those walls (and are what the next walls are drawn
-with); the choices show what the selected walls share, and none is picked where they differ. Delete (or Backspace, or Ctrl+Delete) removes them, and Ctrl+Z
-puts them back, as it undoes a change of their look. Escape lets go of them, and so does taking another tool.
+with); the choices show what the selected walls share, and none is picked where they differ. Delete (or Backspace, or
+Ctrl+Delete) removes them, and Ctrl+Z puts them back, as it undoes a change of their look. Escape lets go of them, and
+so does taking another tool.
 
 **Wall ends**: under the thickness, a row of three more choices sets how new walls' (and secret doors') free ends are
 drawn: **flat, right at the end** (butt), **round** (a half circle as wide as the wall), or **flat, half the wall's

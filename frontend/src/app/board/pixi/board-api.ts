@@ -62,18 +62,18 @@ export interface BoardCallbacks {
   selectToken(id: string | null): void;
 
   /**
-   * GM, with the wall select tool: a wall, door or window was clicked (null: nothing near), with {@code add} (Shift
+   * GM, with the wall select tool: a wall, door or window was clicked (null: nothing near), with {@code add} (Ctrl/Cmd
    * held) to add it to those selected, or take it away.
    */
   selectWall(id: string | null, add: boolean): void;
 
   /**
-   * With the line select tool: a drawing was clicked (null: none near), with {@code add} (Shift held) to add it to
-   * those selected, or take it away.
+   * With the line select tool: a drawing was clicked (null: none near), with {@code add} (Ctrl/Cmd held) to add it
+   * to those selected, or take it away.
    */
   selectStroke(id: string | null, add: boolean): void;
 
-  /** With the line select tool: a box selected these drawings; with {@code add} (Shift held), along with those. */
+  /** With the line select tool: a box selected these drawings; with {@code add} (Ctrl/Cmd held), along with those. */
   selectStrokes(ids: string[], add: boolean): void;
 
   /** With the line select tool: the drawings selected were dragged {@code dx} and {@code dy} (board pixels). */
@@ -82,7 +82,7 @@ export interface BoardCallbacks {
   /** GM, with the wall select tool: the walls selected were dragged {@code dx} and {@code dy} (board pixels). */
   moveWalls(ids: string[], dx: number, dy: number): void;
 
-  /** GM, with the wall select tool: a box selected these walls; with {@code add} (Shift held), along with those selected. */
+  /** GM, with the wall select tool: a box selected these walls; with {@code add} (Ctrl/Cmd held), along with those. */
   selectWalls(ids: string[], add: boolean): void;
 
   /** An object was pressed (selected), or the selected one disappeared (null). */
@@ -91,7 +91,7 @@ export interface BoardCallbacks {
   /** GM: Ctrl/Cmd+click on an object adds it to the selection, or takes it away; also when a selected one is gone. */
   toggleObject(id: string): void;
 
-  /** GM: a Shift+drag box selected these objects; with {@code add} (Ctrl/Cmd held), along with those selected. */
+  /** GM: a box (Shift+drag, or Ctrl/Cmd+drag to add) selected these objects; with {@code add}, along with those. */
   selectObjects(ids: string[], add: boolean): void;
 
   /** An object dragged or turned; rotation in degrees, clockwise. */

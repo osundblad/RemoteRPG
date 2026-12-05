@@ -4,6 +4,7 @@ import { AreaGrip } from '../area-drag';
 import { PlacementKind } from '../placement-areas';
 import { BoardCallbacks } from './board-api';
 import { BoardContext, Viewer } from './board-context';
+import { addsToSelection } from '../selection-keys';
 import { BoxSelect } from './box-select';
 import { Eraser } from './eraser';
 import { FloorEditor } from './floor-editor';
@@ -317,7 +318,7 @@ export class BoardPointer {
         this.mode = 'strokeDrag';
       } else {
         // A box of drawings once it moves; held still, a click on the drawing there.
-        const add = e.shiftKey;
+        const add = addsToSelection(e);
         this.boxSelect.startStrokes(e, () => this.callbacks.selectStroke(under?.id ?? null, add));
         this.mode = 'box';
       }
@@ -329,7 +330,7 @@ export class BoardPointer {
         this.mode = 'wallDrag';
       } else {
         // A box of walls once it moves; held still, a click on the wall there.
-        const add = e.shiftKey;
+        const add = addsToSelection(e);
         this.boxSelect.startWalls(e, () => this.callbacks.selectWall(under?.id ?? null, add));
         this.mode = 'box';
       }
@@ -419,10 +420,13 @@ export class BoardPointer {
     }
   }
 
-  /** A left press on the empty board with the select tool: pans, or draws the GM's box with Shift. */
+  /**
+   * A left press on the empty board with the select tool: pans, or draws the GM's box with Shift, or with Ctrl/Cmd one
+   * that adds to the objects selected (and, held still, keeps them, as a Ctrl/Cmd+click that missed).
+   */
   private grabBoard(press: Press): void {
-    if (press.shiftKey && this.viewer.isGm) {
-      // A box, once it moves; held still, it is still a ping that pulls the views along.
+    if ((press.shiftKey || addsToSelection(press)) && this.viewer.isGm) {
+      // A box, once it moves; held still with Shift, it is still a ping that pulls the views along.
       this.boxSelect.start(press);
       this.mode = 'box';
       this.updateCursor();
@@ -747,7 +751,7 @@ export class BoardPointer {
     if (e.button !== 0) {
       return; // let right/middle button bubble up to the stage so the board can still be panned
     }
-    if (this.viewer.isGm && (e.ctrlKey || e.metaKey)) {
+    if (this.viewer.isGm && addsToSelection(e)) {
       e.stopPropagation();
       // A found secret door over the object (a building's) is hidden again: doors are drawn above objects.
       const door = this.doorClicked(e);
