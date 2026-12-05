@@ -649,7 +649,12 @@ describe('SidePanel pinned Dice', () => {
     expect(pinButton(root).title).toMatch(/^Pin: /);
     expect(pinButton(root).classList).not.toContain('active');
 
+    // The pin the tools panel has for Play, at the end of the section's head, pinned or not.
+    expect(pinButton(root).closest('.head > app-pin-button:last-child')).not.toBeNull();
+    expect(pinButton(root).title).toBe('Pin: keep Dice in view below whichever section is shown');
+
     press(fixture, pinButton(root));
+    expect(pinButton(root).closest('.dock .head > app-pin-button:last-child')).not.toBeNull();
     expect(pinButton(root).getAttribute('aria-pressed')).toBe('true');
     expect(pinButton(root).title).toMatch(/^Unpin: /);
     expect(pinButton(root).classList).not.toContain('active');

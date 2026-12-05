@@ -298,6 +298,32 @@ describe('BoardToolbar', () => {
       fixture.detectChanges();
     };
 
+    it("has the side panel's pin at the end of Play's head, as wide as its icon, pinned or not", () => {
+      const { fixture } = create(true, true);
+      const root = fixture.nativeElement as HTMLElement;
+      for (const pinned of [false, true]) {
+        const head = root.querySelector('.content[aria-label="Play"] .head')!;
+        expect(head.lastElementChild?.tagName).toBe('APP-PIN-BUTTON');
+        const button = head.querySelector<HTMLButtonElement>('app-pin-button button.pin')!;
+        expect(button.getAttribute('aria-pressed')).toBe(String(pinned));
+        expect(button.getAttribute('aria-label')).toBe('Keep Play in view');
+        // An icon button of the toolbar's own would stretch across the head (its .icon rule); the pin, whose styles
+        // are its own, keeps to its icon.
+        const own = document.createElement('button');
+        own.className = 'icon';
+        for (const attr of head.getAttributeNames().filter((a) => a.startsWith('_ngcontent-'))) {
+          own.setAttribute(attr, '');
+        }
+        head.append(own);
+        expect(getComputedStyle(own).flexGrow).toBe('1');
+        expect(getComputedStyle(button).flexGrow).toBe('0');
+        own.remove();
+        if (!pinned) {
+          pin(fixture);
+        }
+      }
+    });
+
     it('keeps Play at the top, without its hint, above whichever section is picked', () => {
       const { fixture } = create(true, true);
       const root = fixture.nativeElement as HTMLElement;

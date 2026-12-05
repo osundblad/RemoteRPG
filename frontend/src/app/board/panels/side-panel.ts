@@ -28,6 +28,7 @@ import { mayRemoveToken } from '../../core/token-rules';
 import { BoardActions } from '../../pages/board/board-actions';
 import { AddTokenPanel, NewTokenStart } from './add-token-panel';
 import { Icon } from '../../ui/icon';
+import { PinButton } from '../../ui/pin-button';
 import { DicePanel } from './dice-panel';
 import { canSeeSheet } from './character-sheet-panel';
 import { MapFilesPanel } from './map-files-panel';
@@ -61,6 +62,7 @@ import { TokenList } from './token-list';
     TokenList,
     Icon,
     NgTemplateOutlet,
+    PinButton,
   ],
   template: `
     @if (board(); as b) {
@@ -71,7 +73,12 @@ import { TokenList } from './token-list';
               <div class="head">
                 <h2 class="title">{{ labelOf(section) }}</h2>
                 @if (section === 'Dice') {
-                  <ng-container *ngTemplateOutlet="pinButton" />
+                  <app-pin-button
+                    section="Dice"
+                    place="below"
+                    [pinned]="dock.pinned()"
+                    (pinnedChange)="dock.setPinned($event)"
+                  />
                 }
               </div>
               @switch (section) {
@@ -177,7 +184,12 @@ import { TokenList } from './token-list';
             <div class="content dock" [class.folded]="formOpen()" role="region" aria-label="Dice">
               <div class="head">
                 <h2 class="title">Dice</h2>
-                <ng-container *ngTemplateOutlet="pinButton" />
+                <app-pin-button
+                  section="Dice"
+                  place="below"
+                  [pinned]="dock.pinned()"
+                  (pinnedChange)="dock.setPinned($event)"
+                />
               </div>
               <ng-container
                 *ngTemplateOutlet="dice; context: { compact: !!dock.shown(), folded: formOpen() }"
@@ -209,24 +221,6 @@ import { TokenList } from './token-list';
         [selfId]="me()?.participantId ?? null"
         [isGm]="isGm()"
       />
-    </ng-template>
-
-    <!-- Pins Dice below the other sections, or takes it back among them. -->
-    <ng-template #pinButton>
-      <button
-        type="button"
-        class="icon pin"
-        [attr.aria-pressed]="dock.pinned()"
-        aria-label="Keep Dice in view"
-        [title]="
-          dock.pinned()
-            ? 'Unpin: Dice becomes a section like the others again'
-            : 'Pin: keep Dice in view below whichever section is shown'
-        "
-        (click)="dock.setPinned(!dock.pinned())"
-      >
-        <app-icon name="pin" [size]="16" />
-      </button>
     </ng-template>
   `,
   styles: `

@@ -20,6 +20,7 @@ import type { StrokeStyleChange } from '../core/commands/drawing-commands';
 import { BoardActions } from '../pages/board/board-actions';
 import { DEFAULT_WALL_PALETTE } from '../core/settings.service';
 import { Icon } from '../ui/icon';
+import { PinButton } from '../ui/pin-button';
 import { SegmentedControl, SegmentOption } from '../ui/segmented-control';
 import { ColorPalette, paletteStep, seedRecent } from './color-palette';
 import { gridStep } from './grid-step';
@@ -107,6 +108,7 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
     Icon,
     NgTemplateOutlet,
     NoteList,
+    PinButton,
     PlayTools,
     SectionStrip,
     SegmentedControl,
@@ -131,7 +133,12 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
           <div class="content dock" role="region" aria-label="Play">
             <div class="head">
               <h2 class="title">Play</h2>
-              <ng-container *ngTemplateOutlet="playPin" />
+              <app-pin-button
+                section="Play"
+                place="above"
+                [pinned]="dock.pinned()"
+                (pinnedChange)="dock.setPinned($event)"
+              />
             </div>
             <ng-container *ngTemplateOutlet="playTools" />
           </div>
@@ -174,7 +181,12 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
                 <h2 class="title">{{ section }}</h2>
               }
               @if (section === 'Play') {
-                <ng-container *ngTemplateOutlet="playPin" />
+                <app-pin-button
+                  section="Play"
+                  place="above"
+                  [pinned]="dock.pinned()"
+                  (pinnedChange)="dock.setPinned($event)"
+                />
               }
             </div>
             @if (section === 'Play') {
@@ -358,24 +370,6 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
         (fitView)="fitView.emit()"
         (recalculateFog)="recalculateFog.emit()"
       />
-    </ng-template>
-
-    <!-- Pins Play at the top, above whichever section is shown, or takes it back among the sections. -->
-    <ng-template #playPin>
-      <button
-        type="button"
-        class="icon pin"
-        [attr.aria-pressed]="dock.pinned()"
-        aria-label="Keep Play in view"
-        [title]="
-          dock.pinned()
-            ? 'Unpin: Play becomes a section like the others again'
-            : 'Pin: keep Play in view above whichever section is shown'
-        "
-        (click)="dock.setPinned(!dock.pinned())"
-      >
-        <app-icon name="pin" [size]="16" />
-      </button>
     </ng-template>
   `,
   styles: `
