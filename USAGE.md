@@ -19,40 +19,46 @@ New here? Pick your path. Each step links to the part of the reference below tha
 1. Open the invite link your Game Master sent you, or type the **invitation code** under **Join a game** on the front
    page.
 2. Type your name and press **Join game**. ([Playing](#playing))
+
+   ![The front page's Join a game card, with an invitation code and a player's name typed in, and the Join game button](help/join-a-game.jpg)
+
 3. Find your PC in **PCs/NPCs** on the right and drag it on the map to move it. No PC yet? Your Game Master gives you
    one. ([The PC/NPC panel](#the-pcnpc-panel), [Controls](#controls))
 4. Roll dice in **Dice**, at the bottom of the right panel: type `d20` and press **Roll**, or click a die.
    ([Rolling dice](#rolling-dice))
+
+   ![A player's board: their PC selected on the map, its row in PCs/NPCs, and a roll in the Dice section](help/player-board.jpg)
+
 5. To come back later, press **Enter game** under **Your games** on the front page. ([Rejoining](#rejoining))
-
-![The front page's Join a game card, with an invitation code and a player's name typed in, and the Join game button](help/join-a-game.jpg)
-
-![A player's board: their PC selected on the map, its row in PCs/NPCs, and a roll in the Dice section](help/player-board.jpg)
 
 ### I'm a Game Master
 
 1. **Create a game.** On the front page, open **Game Master tools**, type a campaign name under **Create a new
    game** and press **Create game as Game Master**. ([Playing](#playing))
+
+   ![Game Master tools open on the front page, with a campaign name typed under Create a new game](help/gm-tools.jpg)
+
 2. **Put a map on the board.** Press **Upload a picture...** for a picture of it, **Import dd2vtt...** to get its walls
    and doors too, or **Library or generate...** for the [image library](#image-library) and the
    [background generator](#background-generator). ([Maps](#maps))
+
+   ![The Getting started card in the corner of an empty board: put a map on the board, invite the players, add their PCs](help/getting-started.jpg "slim")
+
 3. **Invite the players.** Press **People** in the top bar, then **Copy invite link**, and send it to them: they join
    with just a name. ([Playing](#playing), [Owner, GMs and players](#owner-gms-and-players))
+
+   ![The People box opened from the top bar, with the invite link, Copy invite link and the invitation code](help/invite.jpg "slim")
+
 4. **Add their PCs.** Press **+ PC** in **PCs/NPCs** and pick the player under **Controlled by**, so they can move it.
    ([The PC/NPC panel](#the-pcnpc-panel))
+
+   ![The form for a new PC in the PCs/NPCs panel, with a player picked under Controlled by](help/pc-controlled-by.jpg "slim")
+
 5. **Play.** Move the NPCs, show the players new maps and lift the fog as they explore, and roll in **Dice**.
    ([Maps](#maps), [Fog of war](#fog-of-war), [Rolling dice](#rolling-dice))
 
 The **Getting started** card on a new, empty board walks you through steps 2 to 4. To learn the rest one topic at a
 time, with pictures, follow the [step-by-step guides](#/guide).
-
-![Game Master tools open on the front page, with a campaign name typed under Create a new game](help/gm-tools.jpg)
-
-![The Getting started card in the corner of an empty board: put a map on the board, invite the players, add their PCs](help/getting-started.jpg)
-
-![The People box opened from the top bar, with the invite link, Copy invite link and the invitation code](help/invite.jpg)
-
-![The form for a new PC in the PCs/NPCs panel, with a player picked under Controlled by](help/pc-controlled-by.jpg)
 
 ## Playing
 

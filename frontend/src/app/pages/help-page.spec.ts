@@ -282,6 +282,37 @@ describe('the user guide', () => {
     ).toBe(false);
   });
 
+  it('sets each picture of Start here in the step it shows, the slim ones beside the step', () => {
+    const shown = (id: string) =>
+      [
+        ...section(id)
+          .find((e) => e.tagName === 'OL')!
+          .querySelectorAll(':scope > li'),
+      ].map((li) => {
+        const img = li.querySelector('img');
+        const file = img?.getAttribute('srcset')?.replace(/^help\/(.+)\.jpg 2x$/, '$1');
+        return !img
+          ? '-'
+          : li.querySelector(':scope > .beside .beside-picture img')
+            ? `${file} beside`
+            : file;
+      });
+    expect(shown('im-a-player')).toEqual(['-', 'join-a-game', '-', 'player-board', '-']);
+    expect(shown('im-a-game-master')).toEqual([
+      'gm-tools',
+      'getting-started beside',
+      'invite beside',
+      'pc-controlled-by beside',
+      '-',
+    ]);
+  });
+
+  it('puts every picture marked slim beside the step it ends', () => {
+    const slim = [...usage.matchAll(/!\[[^\]]*\]\([^)\s]+ "[^"]*\bslim\b[^"]*"\)/g)].length;
+    expect(slim).toBeGreaterThan(0);
+    expect(doc.querySelectorAll('li > .beside > .beside-picture img.slim').length).toBe(slim);
+  });
+
   it('sets small pictures still to come beside what they show, in the reference', () => {
     const mocks = [...doc.querySelectorAll('.picture-mock')];
     expect(mocks.every((m) => m.classList.contains('small'))).toBe(true);
