@@ -71,11 +71,13 @@ export function parseHpChange(text: string): number | null {
  * The hit points of a PC or NPC drawn as the figure of its hit locations (laid out by the GM), with Total HP in its own
  * box of the figure when the GM placed it there, and anything not in the figure below it. Each has a box per max HP: crossing off the next box takes a point of damage,
  * clicking a crossed box heals back to it. The field takes damage (3) or healing (+3) for the chosen one. Changes are
- * saved at once; Escape or a click elsewhere closes it.
+ * saved at once; Escape or a click elsewhere closes it. It opens beside the token, and its title bar drags it elsewhere
+ * (inside the window) until it closes.
  *
  * When the GM placed a roll button in the table's figure, it rolls the table's die: in the Dice log, for all to see
  * (a GM's roll for an NPC hidden from the players), or, when the campaign says so, only here. The roll shows under
- * the die, and the location it hits is chosen, with the focus in the field for its damage.
+ * the die, the button lighting up and the number landing as a new roll in the Dice log does, and the location it hits
+ * is chosen, with the focus in the field for its damage.
  */
 @Component({
   selector: 'app-hit-point-figure',
@@ -98,13 +100,20 @@ export function parseHpChange(text: string): number | null {
       [style.left.px]="position().left"
       [style.top.px]="position().top"
     >
-      <header>
+      <header
+        title="Drag to move"
+        (pointerdown)="startDrag($event)"
+        (pointermove)="dragTo($event)"
+        (pointerup)="endDrag($event)"
+        (pointercancel)="endDrag($event)"
+      >
         <strong>{{ label() }}</strong>
         <button
           type="button"
           class="icon"
           aria-label="Close"
           title="Close (Escape)"
+          (pointerdown)="$event.stopPropagation()"
           (click)="closed.emit()"
         >
           <app-icon name="close" [size]="16" />
@@ -152,10 +161,20 @@ export function parseHpChange(text: string): number | null {
                   "
                   (click)="rollLocation()"
                 >
+                  <!-- Made anew for each result, so that it lights up and lands again also on the same number -->
+                  @for (n of [results()]; track n) {
+                    @if (n > 0) {
+                      <span class="lit" aria-hidden="true"></span>
+                    }
+                  }
                   <app-die-face [sides]="table()!.die" [size]="40" />
-                  <span class="rolled" aria-live="polite">{{
-                    rolling() ? '...' : (rolled() ?? 'Roll')
-                  }}</span>
+                  <span class="rolled" aria-live="polite">
+                    @for (n of [results()]; track n) {
+                      <span [class.landed]="n > 0 && !rolling()">{{
+                        rolling() ? '...' : (rolled() ?? 'Roll')
+                      }}</span>
+                    }
+                  </span>
                 </button>
               </div>
             }
@@ -263,12 +282,19 @@ export function parseHpChange(text: string): number | null {
       max-height: calc(100vh - 16px);
       overflow: auto;
     }
+    /* The title bar, which drags the figure. */
     header {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: var(--space-sm);
       margin-bottom: 0.4rem;
+      cursor: move;
+      touch-action: none;
+      user-select: none;
+    }
+    header button {
+      cursor: pointer;
     }
     .muted {
       max-width: 18rem;
@@ -400,6 +426,7 @@ export function parseHpChange(text: string): number | null {
       border-color: var(--error);
     }
     .roll {
+      position: relative;
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -411,9 +438,26 @@ export function parseHpChange(text: string): number | null {
       border: 1px dashed var(--border-strong);
       color: var(--text);
     }
+    /* A result just come back lights the button up and lands, as a new roll does in the Dice log (styles.css). */
+    .lit {
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      pointer-events: none;
+      animation: roll-lit 1.6s ease-out forwards;
+    }
     .rolled {
       font-size: var(--text-sm);
       font-weight: 700;
+    }
+    .landed {
+      display: inline-block;
+      animation: roll-land 0.45s cubic-bezier(0.3, 1.4, 0.6, 1);
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .landed {
+        animation: none;
+      }
     }
     .change {
       display: flex;
@@ -456,6 +500,12 @@ export class HitPointFigure {
   protected readonly chosenKey = signal<string | null>(null);
   /** The last hit location roll; null before the first. */
   protected readonly rolled = signal<number | null>(null);
+  /** How many roll results have come back: each new one lights the button up again. */
+  protected readonly results = signal(0);
+  /** Where the figure was dragged (its top left corner in the window); null while it stays beside the token. */
+  private readonly dragged = signal<{ left: number; top: number } | null>(null);
+  /** The pointer dragging the title bar, and where it holds the figure; null when it is not dragged. */
+  private drag: { pointerId: number; x: number; y: number } | null = null;
   /** The id of the roll in the Dice log being waited for; null when none is. */
   private readonly waitingFor = signal<string | null>(null);
   protected readonly rolling = computed(() => this.waitingFor() !== null);
@@ -540,13 +590,20 @@ export class HitPointFigure {
     return entries.find((e) => e.key === this.chosenKey()) ?? entries[0] ?? null;
   });
 
-  /** Beside the token, to its right or else its left, and level with it, inside the window. */
+  /**
+   * Beside the token, to its right or else its left, and level with it, inside the window; once dragged, where it was
+   * dragged, inside the window too.
+   */
   protected readonly position = computed(() => {
     const size = this.size();
-    return placeInViewport(size, {
-      left: { after: this.x() + TOKEN_GAP, before: this.x() - TOKEN_GAP - size.width },
-      top: this.y() - size.height / 2,
-    });
+    const dragged = this.dragged();
+    return placeInViewport(
+      size,
+      dragged ?? {
+        left: { after: this.x() + TOKEN_GAP, before: this.x() - TOKEN_GAP - size.width },
+        top: this.y() - size.height / 2,
+      },
+    );
   });
 
   constructor() {
@@ -581,6 +638,32 @@ export class HitPointFigure {
       measure();
       new ResizeObserver(measure).observe(element);
     });
+  }
+
+  protected startDrag(event: PointerEvent): void {
+    if (event.button !== 0 || this.drag) {
+      return;
+    }
+    event.preventDefault();
+    (event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
+    const { left, top } = this.position();
+    this.drag = { pointerId: event.pointerId, x: event.clientX - left, y: event.clientY - top };
+  }
+
+  protected dragTo(event: PointerEvent): void {
+    if (this.drag?.pointerId === event.pointerId) {
+      this.dragged.set({ left: event.clientX - this.drag.x, top: event.clientY - this.drag.y });
+    }
+  }
+
+  /** Lets go: the figure stays where it is shown, which is short of where it was dragged at the window's edges. */
+  protected endDrag(event: PointerEvent): void {
+    if (this.drag?.pointerId === event.pointerId) {
+      this.drag = null;
+      if (this.dragged()) {
+        this.dragged.set(this.position());
+      }
+    }
   }
 
   private async load(tokenId: string): Promise<void> {
@@ -659,6 +742,7 @@ export class HitPointFigure {
     if (value === null) {
       return;
     }
+    this.results.update((n) => n + 1);
     const location = this.table()?.locations.find((l) => value >= l.rollFrom && value <= l.rollTo);
     const entry = location && this.entries().find((e) => e.locationId === location.id);
     if (entry && entry.max !== null) {

@@ -484,6 +484,26 @@ table.data-table th {
   transition: opacity 1s ease-in;
 }
 
+/*
+ * A roll result just come back: what shows it lights up and fades to its usual background (roll-lit), and the number
+ * lands like a thrown die (roll-land). The Dice log's rolls and the hit location roll button use them.
+ */
+@keyframes roll-lit {
+  from {
+    background-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  }
+}
+@keyframes roll-land {
+  from {
+    transform: rotate(-35deg) scale(0.3);
+    opacity: 0;
+  }
+  60% {
+    transform: rotate(8deg) scale(1.2);
+    opacity: 1;
+  }
+}
+
 /* Less movement for those who ask for it: no blinking, sliding or fading (the board's pings check it too). */
 @media (prefers-reduced-motion: reduce) {
   *,

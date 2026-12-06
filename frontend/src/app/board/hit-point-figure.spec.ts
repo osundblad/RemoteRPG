@@ -283,6 +283,29 @@ describe('HitPointFigure', () => {
       root.remove();
     });
 
+    it('lights up and lands each result as the Dice log does, also the same number again', async () => {
+      dieShows(14);
+      const { root, settle } = await create(withRoll({ hitRollsInLog: false }));
+      const roll = root.querySelector('.roll') as HTMLButtonElement;
+      expect(roll.querySelector('.lit')).toBeNull();
+      expect(roll.querySelector('.landed')).toBeNull();
+
+      roll.click();
+      await settle();
+      const lit = roll.querySelector('.lit');
+      const landed = roll.querySelector('.landed');
+      expect(lit?.getAttribute('aria-hidden')).toBe('true');
+      expect(landed?.textContent?.trim()).toBe('14');
+
+      roll.click();
+      await settle();
+      // New elements, so that their animations run again
+      expect(roll.querySelector('.lit')).not.toBeNull();
+      expect(roll.querySelector('.lit')).not.toBe(lit);
+      expect(roll.querySelector('.landed')).not.toBe(landed);
+      expect(roll.querySelector('.landed')?.textContent?.trim()).toBe('14');
+    });
+
     it('says when the location hit has no max HP on the sheet, or there is none', async () => {
       dieShows(5);
       const { root, settle } = await create(withRoll({ hitRollsInLog: false }));
@@ -328,6 +351,7 @@ describe('HitPointFigure', () => {
       );
       expect(roll.disabled).toBe(true);
       expect(root.querySelector('.rolled')?.textContent?.trim()).toBe('...');
+      expect(root.querySelector('.lit, .landed')).toBeNull();
 
       const id = rollLabelled.mock.calls[0][2] as string;
       rolls.set([
@@ -337,6 +361,8 @@ describe('HitPointFigure', () => {
       await settle();
       expect(roll.disabled).toBe(false);
       expect(root.querySelector('.rolled')?.textContent?.trim()).toBe('20');
+      expect(root.querySelector('.rolled .landed')).not.toBeNull();
+      expect(root.querySelector('.roll .lit')).not.toBeNull();
       expect(root.querySelector('.change span')?.textContent).toBe('Tail');
     });
 
@@ -351,6 +377,73 @@ describe('HitPointFigure', () => {
       (root.querySelector('.roll') as HTMLButtonElement).click();
       await settle();
       expect(rollLabelled.mock.calls[0][1]).toBe(false);
+    });
+  });
+
+  describe('dragging', () => {
+    async function draggable() {
+      const made = await create();
+      const card = made.root.querySelector('.card') as HTMLElement;
+      const pointer = (
+        target: Element,
+        type: string,
+        clientX: number,
+        clientY: number,
+        more: PointerEventInit = {},
+      ) => {
+        target.dispatchEvent(
+          new PointerEvent(type, { bubbles: true, button: 0, clientX, clientY, ...more }),
+        );
+        made.fixture.detectChanges();
+      };
+      const at = () => [card.style.left, card.style.top];
+      return { ...made, header: made.root.querySelector('header')!, pointer, at };
+    }
+
+    it('moves by its title bar, and stays there when the token moves', async () => {
+      const { fixture, header, pointer, at } = await draggable();
+      expect(at()).toEqual(['132px', '100px']); // beside the token at (100, 100)
+      expect(header.title).toBe('Drag to move');
+
+      pointer(header, 'pointermove', 300, 300); // not pressed
+      expect(at()).toEqual(['132px', '100px']);
+      pointer(header, 'pointerdown', 140, 105);
+      pointer(header, 'pointermove', 340, 305);
+      expect(at()).toEqual(['332px', '300px']);
+      pointer(header, 'pointermove', 10, 10, { pointerId: 7 }); // another finger
+      expect(at()).toEqual(['332px', '300px']);
+      pointer(header, 'pointerup', 340, 305);
+      pointer(header, 'pointermove', 600, 600);
+      expect(at()).toEqual(['332px', '300px']);
+
+      fixture.componentRef.setInput('x', 500);
+      fixture.detectChanges();
+      expect(at()).toEqual(['332px', '300px']);
+    });
+
+    it('stays inside the window, and the next drag starts where it is shown', async () => {
+      const { header, pointer, at } = await draggable();
+
+      pointer(header, 'pointerdown', 140, 105);
+      pointer(header, 'pointermove', -300, -300);
+      expect(at()).toEqual(['8px', '8px']);
+      pointer(header, 'pointerup', -300, -300);
+
+      pointer(header, 'pointerdown', 20, 20);
+      pointer(header, 'pointermove', 30, 40);
+      expect(at()).toEqual(['18px', '28px']);
+    });
+
+    it('does not move from its close button, nor with another mouse button', async () => {
+      const { root, header, pointer, at } = await draggable();
+      const close = root.querySelector('header button[aria-label="Close"]')!;
+
+      pointer(close, 'pointerdown', 140, 105);
+      pointer(header, 'pointermove', 340, 305);
+      pointer(header, 'pointerdown', 140, 105, { button: 2 });
+      pointer(header, 'pointermove', 340, 305);
+
+      expect(at()).toEqual(['132px', '100px']);
     });
   });
 

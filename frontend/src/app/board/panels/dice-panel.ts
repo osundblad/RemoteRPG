@@ -233,7 +233,8 @@ export const QUICK_DICE: readonly number[] = [4, 6, 8, 10, 12, 20, 100];
     }
     /*
      * A roll just made lights up and fades to its usual background, and its total lands like a thrown die, so a new
-     * roll is seen also when it came up as the one before. Without motion when the viewer asks for less.
+     * roll is seen also when it came up as the one before (the keyframes are global: the hit location roll shows its
+     * result the same way). Without motion when the viewer asks for less.
      */
     .roll.fresh {
       animation: roll-lit 1.6s ease-out;
@@ -245,21 +246,6 @@ export const QUICK_DICE: readonly number[] = [4, 6, 8, 10, 12, 20, 100];
     @media (prefers-reduced-motion: reduce) {
       .roll.fresh .total {
         animation: none;
-      }
-    }
-    @keyframes roll-lit {
-      from {
-        background-color: color-mix(in srgb, var(--accent) 45%, transparent);
-      }
-    }
-    @keyframes roll-land {
-      from {
-        transform: rotate(-35deg) scale(0.3);
-        opacity: 0;
-      }
-      60% {
-        transform: rotate(8deg) scale(1.2);
-        opacity: 1;
       }
     }
     .who {
