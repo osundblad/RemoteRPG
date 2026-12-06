@@ -24,9 +24,9 @@ import { Modal, ModalActions } from './modal';
         <ul>
           @if (p.ownedCampaigns.length) {
             <li class="owned">
-              <strong>{{ own() ? 'The campaigns you own' : 'The campaigns they own' }}</strong
-              >, deleted with everything in them: {{ p.ownedCampaigns.join(', ') }}. Everybody
-              playing them loses them; to let a group play on, give its campaign to another GM first
+              <strong>{{ own() ? 'The campaigns you own' : 'The campaigns they own' }}</strong>,
+              deleted with everything in them: {{ p.ownedCampaigns.join(', ') }}. Everybody playing
+              them loses them; to let a group play on, give its campaign to another GM first
               (<strong>Make owner</strong> under <strong>People</strong>).
             </li>
           }

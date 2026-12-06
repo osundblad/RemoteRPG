@@ -125,8 +125,7 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
           <p class="lead">
             You have been invited to
             @if (inviteName(); as name) {
-              <strong>{{ name }}</strong
-              >.
+              <strong>{{ name }}</strong>.
             } @else {
               a game.
             }
@@ -158,8 +157,7 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
         }
         @if (signedInName(); as name) {
           <p class="hint">
-            You join as <strong>{{ name }}</strong
-            >.
+            You join as <strong>{{ name }}</strong>.
           </p>
         } @else {
           <label class="field">
@@ -344,8 +342,9 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
         <p class="hint">
           Also sign in with
           @for (option of otherSignInOptions(); track option.provider; let last = $last) {
-            <a [href]="option.href" (click)="signIn($event, option, true)">{{ option.label }}</a
-            >{{ last ? '' : ' or ' }}
+            <a [href]="option.href" (click)="signIn($event, option, true)">{{ option.label }}</a>{{
+              last ? '' : ' or '
+            }}
           }
           to use it next time.
         </p>

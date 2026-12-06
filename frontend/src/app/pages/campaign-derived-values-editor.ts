@@ -42,11 +42,11 @@ const SECTION_LABELS: Record<DerivedSection, string> = {
     <p class="hint">
       Shown on every sheet, at the end of a section (with None only where a text says
       <code>{{ reference }}</code> or the sheet layout places it), worked out from the sheet's stats
-      as they are now (with temporary changes and gear): <code>{{ example }}</code
-      >. Read stats as <code>$ABBR</code> and attributes by their key;
-      <code>cond ? a : b</code> chooses, and <code>$[table value=$STY+$STO]</code> rolls a table of
-      the projects below as forms do (a range table: a sheet's values roll no dice). Of tables with
-      the same name, the one of the project highest up counts.
+      as they are now (with temporary changes and gear): <code>{{ example }}</code>. Read stats as
+      <code>$ABBR</code> and attributes by their key; <code>cond ? a : b</code> chooses, and
+      <code>$[table value=$STY+$STO]</code> rolls a table of the projects below as forms do (a range
+      table: a sheet's values roll no dice). Of tables with the same name, the one of the project
+      highest up counts.
     </p>
     <div class="tables" role="group" aria-label="Tables from">
       <span>Tables from</span>

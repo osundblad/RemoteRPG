@@ -10,8 +10,8 @@ import { valueOf } from '../ui/dom-events';
       attribute, <code>$[table race:elf, magic]</code> sets parameters, <code>$[table#2]</code> is
       another roll of it, <code>$[table value=$sto+$sty]</code> gives the roll a variable. Tables
       read the form's variables. <code>{{ expression }}</code> is an expression, which can choose:
-      <code>{{ conditional }}</code
-      >. <code>$$[</code> and <code>{{ escapedExpression }}</code> are written as they are.
+      <code>{{ conditional }}</code>. <code>$$[</code> and <code>{{ escapedExpression }}</code> are
+      written as they are.
     </p>
     <textarea
       aria-label="Form text"

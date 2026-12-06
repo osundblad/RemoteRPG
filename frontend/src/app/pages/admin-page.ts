@@ -72,8 +72,7 @@ import { BOXED_TABLE_STYLES } from './page-styles';
       @if (importer.imported(); as info) {
         <p class="banner success" role="status">
           Imported {{ info.sessionName }} with you as its game master. Players join with code
-          <code>{{ info.joinCode }}</code
-          >.
+          <code>{{ info.joinCode }}</code>.
           <button
             type="button"
             class="small"

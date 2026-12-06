@@ -52,14 +52,12 @@ function mapOf(track: GuideTrack): GuideNode[] {
           <span class="card" [class.soon]="!node.entry.markdown">
             @if (node.entry.order) {
               <!-- &ngsp; keeps a space between the parts, for a screen reader (Angular drops the others) -->
-              <span class="number">{{ node.entry.order }}</span
-              >&ngsp;
+              <span class="number">{{ node.entry.order }}</span>&ngsp;
             }
             @if (node.entry.markdown) {
               <a [href]="href(node.entry.id)">{{ node.entry.title }}</a>
             } @else {
-              <span>{{ node.entry.title }}</span
-              >&ngsp;<span class="to-come">to come</span>
+              <span>{{ node.entry.title }}</span>&ngsp;<span class="to-come">to come</span>
             }
             @if (node.entry.milestone) {
               &ngsp;<span class="milestone">★ {{ node.entry.milestone }}</span>

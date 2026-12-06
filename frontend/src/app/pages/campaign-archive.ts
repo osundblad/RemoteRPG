@@ -52,8 +52,7 @@ import { Icon } from '../ui/icon';
     @if (importer.imported(); as info) {
       <p class="hint status" role="status">
         Imported {{ info.sessionName }} as a new campaign, with you as its game master. Players join
-        it with code <code>{{ info.joinCode }}</code
-        >.
+        it with code <code>{{ info.joinCode }}</code>.
         <button
           type="button"
           class="small"
