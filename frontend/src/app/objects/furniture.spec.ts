@@ -369,8 +369,7 @@ describe('a carpet', () => {
       const spread = (xs: number[]) => Math.max(...xs) - Math.min(...xs);
       expect(spread(inner), `seed ${seed}`).toBeLessThanOrEqual(spread(outer) * 1.5 + 1);
     }
-    // Three whole carpets drawn at full size: over the default 5 s on CI with coverage.
-  }, 30_000);
+  });
 
   describe('leather', () => {
     /** A cushion of saddle leather, or of cloth of the same color. */
