@@ -16,7 +16,7 @@ export interface GeneratorProject {
   updatedAt: string;
 }
 
-/** {@code canOwn} is false for a game master without a Google sign-in: they can only use public projects. */
+/** {@code canOwn} is false for a game master who is not signed in: they can only use public projects. */
 export interface GeneratorProjects {
   canOwn: boolean;
   projects: GeneratorProject[];

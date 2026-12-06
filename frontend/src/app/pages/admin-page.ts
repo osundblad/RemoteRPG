@@ -334,7 +334,7 @@ export class AdminPage implements OnInit {
   protected readonly deleting = signal(false);
   protected readonly error = signal<string | null>(null);
   /**
-   * Whether the caller administers the whole server: always without the Google sign-in gate, else an admin or
+   * Whether the caller administers the whole server: always without the sign-in gate, else an admin or
    * superadmin. Anyone else sees and manages just their own campaign (see AccessControl.md).
    */
   protected readonly serverAdmin = computed(
@@ -342,9 +342,9 @@ export class AdminPage implements OnInit {
   );
   /** Whether the caller may import a campaign: like creating one, it needs an approved user when the gate is on. */
   protected readonly canImport = this.auth.canHost;
-  /** Whether people sign in with Google here, so campaigns have owners (shown to admins only). */
+  /** Whether people sign in here, so campaigns have owners (shown to admins only). */
   protected readonly accounts = computed(() => !!this.auth.status()?.loginRequired);
-  /** An admin signed in with Google: manages the users and gives campaigns to other owners. */
+  /** A signed-in admin: manages the users and gives campaigns to other owners. */
   protected readonly signedInAdmin = computed(() => this.accounts() && this.serverAdmin());
   /** The campaign whose owner is being changed, or null. */
   protected readonly ownerEditing = signal<string | null>(null);
