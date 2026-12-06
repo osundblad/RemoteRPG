@@ -415,9 +415,10 @@ interface Row {
     </div>
     @if (logShown() && log().length) {
       <ol #logList class="log" aria-label="Fight log">
-        @for (line of log(); track $index) {
-          <li>
-            <span class="log-round">R{{ line.round }}</span>
+        @for (line of logLines(); track $index) {
+          <!-- The round said once, on its first line; a line between the rounds -->
+          <li [class.new-round]="line.startsRound && !$first">
+            <span class="log-round">{{ line.startsRound ? 'R' + line.round : '' }}</span>
             {{ line.text }}
           </li>
         }
@@ -593,6 +594,11 @@ interface Row {
       color: var(--muted);
       font-size: var(--text-xs);
     }
+    .log li.new-round {
+      margin-top: var(--space-2xs);
+      padding-top: var(--space-2xs);
+      border-top: 1px solid var(--border);
+    }
     .log-round {
       display: inline-block;
       min-width: 2rem;
@@ -613,6 +619,13 @@ export class CombatTracker {
   readonly rules = input<InitiativeRules | null>(null);
   /** The fight's log, oldest first. */
   readonly log = input<readonly CombatLogLine[]>([]);
+  /** The log's lines, each saying whether it is the first of its round. */
+  protected readonly logLines = computed(() =>
+    this.log().map((line, i, all) => ({
+      ...line,
+      startsRound: i === 0 || all[i - 1].round !== line.round,
+    })),
+  );
   /** The GM's + Add to fight. */
   readonly addRequested = output();
 
