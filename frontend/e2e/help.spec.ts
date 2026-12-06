@@ -8,7 +8,7 @@ test('the help starts with the two paths, keeps its contents beside it, and link
   await page.setViewportSize({ width: 1400, height: 900 });
   await page.goto('/');
   await page
-    .getByRole('navigation', { name: 'Help and account' })
+    .getByRole('navigation', { name: 'Help, account and support' })
     .getByRole('link', { name: 'Help' })
     .click();
 
