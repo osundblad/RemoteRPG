@@ -286,6 +286,15 @@ export const ICONS = {
     paths: ['M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3', 'M12 17h.01'],
     circles: [{ cx: 12, cy: 12, r: 10 }],
   },
+  /** A steaming cup: the home page's link for buying the developer a tea. */
+  cup: {
+    paths: [
+      'M6 2v2',
+      'M10 2v2',
+      'M14 2v2',
+      'M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1',
+    ],
+  },
   /** A thick square: the four walls of a room. */
   'room-wall': {
     paths: [{ d: 'M4.5 4.5h15v15h-15z', width: 2.75 }],

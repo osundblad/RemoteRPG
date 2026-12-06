@@ -32,7 +32,9 @@ import { InlineEdit } from '../ui/inline-edit';
 import { valueOf } from '../ui/dom-events';
 import { Icon } from '../ui/icon';
 import { AccountMenu } from './home/account-menu';
+import { CreateFromFile } from './home/create-from-file';
 import { HomeFooter } from './home/home-footer';
+import { TeaLink } from './home/tea-link';
 import { YourGames } from './home/your-games';
 
 /** A way to sign in, as a link that starts it. */
@@ -65,6 +67,8 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
     AccountMenu,
     YourGames,
     HomeFooter,
+    TeaLink,
+    CreateFromFile,
   ],
   template: `
     <main class="home">
@@ -73,7 +77,8 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
           <h1><img class="logo" src="logo.svg" alt="" width="72" height="72" />RemoteRPG</h1>
           <p class="tagline">Your shared tabletop for paper RPGs, over the internet.</p>
         </div>
-        <nav class="corner" aria-label="Help and account">
+        <nav class="corner" aria-label="Help, account and support">
+          <app-tea-link />
           <a class="help-link" routerLink="/help"><app-icon name="help" [size]="20" />Help</a>
           @if (signedInName(); as name) {
             <app-account-menu [label]="name">
@@ -273,6 +278,7 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
                   Create game as Game Master
                 </button>
               </form>
+              <app-create-from-file [disabled]="busy()" />
               <p class="hint">
                 Manage a game of yours from its Campaign page: enter it above, then press Campaign
                 in its top bar.
@@ -391,6 +397,7 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
     }
     .corner {
       display: flex;
+      align-items: center;
       gap: var(--space-sm);
     }
     /* Looks like the menu's button beside it. */
@@ -403,6 +410,9 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
       border: 1px solid var(--border-strong);
       color: inherit;
       text-decoration: none;
+    }
+    .help-link:is(:hover, :focus-visible) {
+      border-color: var(--accent);
     }
     .banner {
       margin: 0;

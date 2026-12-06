@@ -100,6 +100,23 @@ describe('HomePage links', () => {
     expect(el.querySelector('app-account-menu')).toBeNull();
   });
 
+  it('has a link for buying the developer a tea before Help, opening their page in a new tab', async () => {
+    const el = await render({ loginRequired: false, canHost: true, email: null });
+
+    const corner = el.querySelector('nav.corner')!;
+    expect(corner.getAttribute('aria-label')).toBe('Help, account and support');
+    const tea = corner.querySelector<HTMLAnchorElement>('a.tea-link')!;
+    expect(tea.closest('app-tea-link')?.nextElementSibling?.classList.contains('help-link')).toBe(
+      true,
+    );
+    // A screen reader also hears that it opens a new tab; the title tooltip does not reach everyone.
+    expect(tea.textContent?.replace(/\s+/g, ' ').trim()).toBe('Buy me a tea (opens in a new tab)');
+    expect(tea.querySelector('.sr-only')?.textContent?.trim()).toBe('(opens in a new tab)');
+    expect(tea.getAttribute('href')).toBe('https://buymeacoffee.com/osundblad');
+    expect(tea.target).toBe('_blank');
+    expect(tea.rel).toBe('noopener noreferrer');
+  });
+
   it('has Sign in beside Help for a guest, with each way to sign in and the terms', async () => {
     const el = await render({
       loginRequired: true,
@@ -192,6 +209,7 @@ describe('HomePage hosting gate', () => {
     expect(link?.getAttribute('href')).toBe('/oauth2/authorization/google');
     expect(link.textContent).toContain('Sign in with Google');
     expect(el.querySelector('input[name="sessionName"]')).toBeNull();
+    expect(el.querySelector('app-create-from-file')).toBeNull();
   });
 
   it('says under Join that joining accepts the terms of use, linked, to guests and the invited too', async () => {
@@ -600,6 +618,7 @@ describe('HomePage hosting gate', () => {
     expect(el.textContent?.replace(/\s+/g, ' ')).toContain('Signed in as Newbie');
     expect(el.textContent).toContain('waiting for an admin to approve it');
     expect(el.querySelector('input[name="sessionName"]')).toBeNull();
+    expect(el.querySelector('app-create-from-file')).toBeNull();
     expect(el.querySelector('a.button')).toBeNull();
   });
 
@@ -628,10 +647,11 @@ describe('HomePage hosting gate', () => {
     expect(el.querySelector('input[name="sessionName"]')).not.toBeNull();
   });
 
-  it('shows the create form with no sign-in when hosting is open', async () => {
+  it('shows the create form with no sign-in when hosting is open, and Create from file under it', async () => {
     const el = await render({ loginRequired: false, canHost: true, email: null });
 
     expect(el.querySelector('input[name="sessionName"]')).not.toBeNull();
+    expect(el.querySelector('form.create + app-create-from-file')).not.toBeNull();
     expect(el.querySelector('a.button')).toBeNull();
   });
 });

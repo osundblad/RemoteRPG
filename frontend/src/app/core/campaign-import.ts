@@ -1,7 +1,7 @@
 import { inject, Injectable, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
-import { apiError } from './api-error';
+import { apiError, errorText } from './api-error';
 import { AuthApiService } from './auth-api.service';
 import { AdminApiService } from './admin-api.service';
 import { BoardStore } from './board.store';
@@ -9,8 +9,8 @@ import { SessionInfo } from './models';
 import { RejoinKeysService } from './rejoin-keys.service';
 
 /**
- * Makes a new campaign from a campaign file (the archive Download campaign makes), with the caller as its game master,
- * and opens it on request. The campaign the caller is in stays as it is. Provided by the page that offers it.
+ * Makes a new campaign from a campaign file (the archive Download campaign makes) or a Universal VTT map (which becomes
+ * its first map), with the caller as its game master, and opens it on request. The campaign the caller is in stays as it is. Provided by the page that offers it.
  */
 @Injectable()
 export class CampaignImport {
@@ -51,7 +51,10 @@ export class CampaignImport {
       this.error.set(
         apiError(e)?.tooLarge
           ? 'The file is too large to import; the limit is 100 MB.'
-          : 'Could not import the campaign. Choose a file made with Download campaign.',
+          : errorText(
+              e,
+              'Could not import the campaign. Choose a file made with Download campaign.',
+            ),
       );
       return false;
     } finally {

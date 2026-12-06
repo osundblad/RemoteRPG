@@ -65,6 +65,13 @@ record VttFile(Resolution resolution,
                        @JsonProperty("ambient_light") String ambientLight) {
     }
 
+    /** The file could not be read at all. */
+    static final String UNREADABLE = "Could not read the file";
+    /** A ZIP archive without a map file in it. */
+    static final String NO_MAP_IN_ARCHIVE = "The archive holds no .dd2vtt, .df2vtt or .uvtt file";
+    /** A file that is not a map: not JSON, or not of the format. */
+    static final String NOT_A_MAP = "The file is not a Universal VTT (dd2vtt) map";
+
     /** A file as read: what it holds, and the name it had. */
     record Named(String name, VttFile file) {
     }
@@ -75,7 +82,7 @@ record VttFile(Resolution resolution,
             byte[] data = in.readAllBytes();
             return Zips.isZip(data) ? unpacked(json, data) : new Named(filename, parse(json, data));
         } catch (IOException | IllegalArgumentException e) {
-            throw Errors.badRequest("Could not read the file");
+            throw Errors.badRequest(UNREADABLE);
         }
     }
 
@@ -94,7 +101,7 @@ record VttFile(Resolution resolution,
             });
         }
         if (found.isEmpty()) {
-            throw Errors.badRequest("The archive holds no .dd2vtt, .df2vtt or .uvtt file");
+            throw Errors.badRequest(NO_MAP_IN_ARCHIVE);
         }
         return new Named(found.getFirst().name(), parse(json, found.getFirst().data()));
     }
@@ -109,7 +116,7 @@ record VttFile(Resolution resolution,
         try {
             file = json.readValue(data, VttFile.class);
         } catch (JacksonException e) {
-            throw Errors.badRequest("The file is not a Universal VTT (dd2vtt) map");
+            throw Errors.badRequest(NOT_A_MAP);
         }
         if (file == null || file.resolution() == null || file.resolution().size() == null
                 || file.resolution().size().x() == null || file.resolution().size().y() == null) {

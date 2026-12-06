@@ -35,6 +35,7 @@ import se.eris.rrpg.remoterpg.service.ImageService;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.Thumbnails;
 import se.eris.rrpg.remoterpg.service.Users;
+import se.eris.rrpg.remoterpg.service.VttCampaigns;
 import se.eris.rrpg.remoterpg.ws.BoardEventPublisher;
 import se.eris.rrpg.remoterpg.ws.ParticipantSockets;
 
@@ -60,6 +61,7 @@ public class AdminSessionController {
     private final CampaignMembers members;
     private final ImageService images;
     private final ArchiveService archives;
+    private final VttCampaigns vttCampaigns;
     private final Thumbnails thumbnails;
     private final Authorization authorization;
     private final UserAccess users;
@@ -69,9 +71,9 @@ public class AdminSessionController {
     private final ParticipantSockets sockets;
 
     public AdminSessionController(SessionService sessions, CampaignMembers members, ImageService images,
-                                  ArchiveService archives, Thumbnails thumbnails, Authorization authorization,
-                                  UserAccess users, Users userService, SessionLogin logins,
-                                  BoardEventPublisher publisher, ParticipantSockets sockets) {
+                                  ArchiveService archives, VttCampaigns vttCampaigns, Thumbnails thumbnails,
+                                  Authorization authorization, UserAccess users, Users userService,
+                                  SessionLogin logins, BoardEventPublisher publisher, ParticipantSockets sockets) {
         this.members = members;
         this.logins = logins;
         this.publisher = publisher;
@@ -82,6 +84,7 @@ public class AdminSessionController {
         this.sessions = sessions;
         this.images = images;
         this.archives = archives;
+        this.vttCampaigns = vttCampaigns;
         this.thumbnails = thumbnails;
     }
 
@@ -154,9 +157,10 @@ public class AdminSessionController {
     }
 
     /**
-     * Creates a new campaign from an exported archive, with the caller as its game master (named as
-     * {@link CampaignMembers#importerName} says). Like creating a campaign, this needs an approved user when the
-     * hosting gate is on.
+     * Creates a new campaign from a file, with the caller as its game master (named as
+     * {@link CampaignMembers#importerName} says): an exported campaign archive, or else a Universal VTT map file
+     * ({@code .dd2vtt}, or a ZIP archive with one), which becomes the first map of a campaign named after the file. Like
+     * creating a campaign, this needs an approved user when the hosting gate is on.
      */
     @PostMapping(value = "/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public SessionInfo importArchive(@RequestParam("file") MultipartFile file, Principal principal,
@@ -166,8 +170,13 @@ public class AdminSessionController {
         UUID userId = users.currentUserId(request).orElse(null);
         // Read before the import, in a transaction of its own: one transaction changes one campaign only
         String gmName = members.importerName(login.orElse(null), userId);
+        boolean archive;
         try (InputStream in = file.getInputStream()) {
-            return archives.importArchive(in, gmName, userId);
+            archive = ArchiveService.isCampaignArchive(in);
+        }
+        try (InputStream in = file.getInputStream()) {
+            return archive ? archives.importArchive(in, gmName, userId)
+                    : vttCampaigns.create(file.getOriginalFilename(), in, gmName, userId);
         }
     }
 

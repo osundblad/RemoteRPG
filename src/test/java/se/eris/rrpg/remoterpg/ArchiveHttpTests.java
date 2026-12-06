@@ -71,4 +71,26 @@ class ArchiveHttpTests {
                 HttpResponse.BodyHandlers.discarding());
         assertThat(response.statusCode()).isEqualTo(401);
     }
+
+    @Test
+    void aMapFileUploadedOutsideAnyCampaignBecomesANewCampaign() throws Exception {
+        ByteArrayOutputStream body = new ByteArrayOutputStream();
+        body.write(("--" + BOUNDARY + "\r\n"
+                + "Content-Disposition: form-data; name=\"file\"; filename=\"Cellar.dd2vtt\"\r\n"
+                + "Content-Type: application/octet-stream\r\n\r\n").getBytes(StandardCharsets.UTF_8));
+        body.write(VttCampaignTests.cellar());
+        body.write(("\r\n--" + BOUNDARY + "--\r\n").getBytes(StandardCharsets.UTF_8));
+        HttpResponse<String> imported = browser.send(browser.request("/api/admin/sessions/import")
+                        .header("Content-Type", "multipart/form-data; boundary=" + BOUNDARY)
+                        .header("X-XSRF-TOKEN", browser.xsrf())
+                        .POST(HttpRequest.BodyPublishers.ofByteArray(body.toByteArray()))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+
+        assertThat(imported.statusCode()).isEqualTo(200);
+        JsonNode info = json.readTree(imported.body());
+        assertThat(info.get("sessionName").asString()).isEqualTo("Cellar");
+        assertThat(info.get("role").asString()).isEqualTo("GM");
+        assertThat(info.get("displayName").asString()).isEqualTo("Game Master");
+    }
 }

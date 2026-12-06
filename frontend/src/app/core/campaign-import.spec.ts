@@ -75,7 +75,16 @@ describe('CampaignImport', () => {
       importSession: vi
         .fn()
         .mockReturnValueOnce(throwError(() => tooLarge))
-        .mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 400 }))),
+        .mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 400 })))
+        .mockReturnValueOnce(
+          throwError(
+            () =>
+              new HttpErrorResponse({
+                status: 400,
+                error: { message: 'This archive was made by a newer version of RemoteRPG' },
+              }),
+          ),
+        ),
     });
 
     expect(await importer.importFile(file)).toBe(false);
@@ -84,6 +93,9 @@ describe('CampaignImport', () => {
     expect(importer.error()).toBe(
       'Could not import the campaign. Choose a file made with Download campaign.',
     );
+    // The server's reason, when it gives one
+    await importer.importFile(file);
+    expect(importer.error()).toBe('This archive was made by a newer version of RemoteRPG');
     expect(importer.imported()).toBeNull();
   });
 

@@ -253,6 +253,14 @@ public class ArchiveService {
     // ---- import ----
 
     /**
+     * Whether {@code in} is a campaign archive, a ZIP archive with a {@value #CAMPAIGN_FILE} (or
+     * {@value #CAMPAIGN_FILE_JSON5}) at its top, rather than, say, a map file; judged without unpacking it.
+     */
+    public static boolean isCampaignArchive(InputStream in) {
+        return ArchiveFile.holds(in, CAMPAIGN_FILE, CAMPAIGN_FILE_JSON5);
+    }
+
+    /**
      * A new campaign from an archive, with a game master called {@code gmName}; a signed-in {@code userId} owns it and
      * is that GM. For a caller who has checked who may import.
      */

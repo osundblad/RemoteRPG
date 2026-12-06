@@ -78,6 +78,31 @@ final class ArchiveFile implements AutoCloseable {
         }
     }
 
+    /**
+     * Whether {@code in} is a ZIP archive with {@code mainFile} or {@code mainFile5} at its top, judged from its list of
+     * files alone (nothing is unpacked); false for anything else, also a file that cannot be read.
+     */
+    static boolean holds(InputStream in, String mainFile, String mainFile5) {
+        Path file = null;
+        try {
+            file = Files.createTempFile("rrpg-kind-", ".zip");
+            Files.copy(in, file, StandardCopyOption.REPLACE_EXISTING);
+            try (ZipFile zip = new ZipFile(file.toFile(), StandardCharsets.UTF_8)) {
+                return zip.getEntry(mainFile) != null || zip.getEntry(mainFile5) != null;
+            }
+        } catch (IOException | IllegalArgumentException e) {
+            return false;
+        } finally {
+            if (file != null) {
+                try {
+                    Files.deleteIfExists(file);
+                } catch (IOException ignored) {
+                    // a temporary file; the system clears those
+                }
+            }
+        }
+    }
+
     private static ArchiveFile open(Path file, Zips.Limits limits, String what, String mainFile, String mainFile5) {
         ZipFile zip;
         try {

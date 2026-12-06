@@ -153,4 +153,17 @@ class ArchiveFileTests {
         assertThat(Zips.Limits.ARCHIVE).isEqualTo(new Zips.Limits(Zips.MAX_FILES, Zips.MAX_IMAGE_BYTES,
                 Zips.MAX_TOTAL_BYTES));
     }
+
+    @Test
+    void tellsACampaignArchiveFromAMapFile_byWhatIsAtItsTop() {
+        assertThat(ArchiveService.isCampaignArchive(new ByteArrayInputStream(zip("campaign.json", MAIN)))).isTrue();
+        assertThat(ArchiveService.isCampaignArchive(new ByteArrayInputStream(zip("campaign.json5", MAIN)))).isTrue();
+        // A map in a ZIP archive, or the main file in a folder of it
+        assertThat(ArchiveService.isCampaignArchive(new ByteArrayInputStream(zip("cellar.dd2vtt", MAIN)))).isFalse();
+        assertThat(ArchiveService.isCampaignArchive(new ByteArrayInputStream(zip("old/campaign.json", MAIN))))
+                .isFalse();
+        // Not a ZIP archive at all, such as a map file itself
+        assertThat(ArchiveService.isCampaignArchive(
+                new ByteArrayInputStream(MAIN.getBytes(StandardCharsets.UTF_8)))).isFalse();
+    }
 }
