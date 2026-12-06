@@ -110,4 +110,32 @@ describe('CampaignImport', () => {
     expect(importer.error()).toBe('Could not open the imported campaign.');
     expect(navigate).not.toHaveBeenCalled();
   });
+
+  it('forgets an imported campaign found deleted when opened, with the key that opened it', async () => {
+    const { importer, navigate } = setup({
+      importSession: () => of(imported),
+      joinSession: () => throwError(() => new HttpErrorResponse({ status: 404 })),
+    });
+    await importer.importFile(file);
+
+    await importer.open(imported);
+
+    expect(importer.error()).toBe('The imported campaign has been deleted.');
+    expect(importer.imported()).toBeNull();
+    expect(TestBed.inject(RejoinKeysService).get('NEWCODE9')).toBeNull();
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('forgets the imported campaign when it is deleted, and nothing for another', async () => {
+    const { importer } = setup({ importSession: () => of(imported) });
+    await importer.importFile(file);
+
+    importer.deleted('another');
+    expect(importer.imported()).toBe(imported);
+    expect(TestBed.inject(RejoinKeysService).get('NEWCODE9')).not.toBeNull();
+
+    importer.deleted('s9');
+    expect(importer.imported()).toBeNull();
+    expect(TestBed.inject(RejoinKeysService).get('NEWCODE9')).toBeNull();
+  });
 });

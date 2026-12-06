@@ -492,6 +492,7 @@ export class AdminPage implements OnInit {
     try {
       await firstValueFrom(this.adminApi.deleteAdminSession(session.id));
       this.sessionToDelete.set(null);
+      this.importer.deleted(session.id);
       if (session.id === this.store.me()?.sessionId) {
         await this.store.leave();
         await this.router.navigate(['/']);

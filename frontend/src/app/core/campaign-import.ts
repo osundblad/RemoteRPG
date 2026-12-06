@@ -21,7 +21,7 @@ export class CampaignImport {
   private readonly router = inject(Router);
 
   readonly importing = signal(false);
-  /** The caller in the campaign just imported, until another import starts. */
+  /** The caller in the campaign just imported, until another import starts or the campaign is deleted. */
   readonly imported = signal<SessionInfo | null>(null);
   readonly opening = signal(false);
   readonly error = signal<string | null>(null);
@@ -72,10 +72,27 @@ export class CampaignImport {
       );
       this.store.enter(entered);
       await this.router.navigate(['/board']);
-    } catch {
-      this.error.set('Could not open the imported campaign.');
+    } catch (e) {
+      // Deleted meanwhile, elsewhere (another tab, another admin): nothing left to open.
+      if (apiError(e)?.status === 404) {
+        this.deleted(info.sessionId);
+        this.error.set('The imported campaign has been deleted.');
+      } else {
+        this.error.set('Could not open the imported campaign.');
+      }
     } finally {
       this.opening.set(false);
+    }
+  }
+
+  /**
+   * A campaign was deleted: when it is the one just imported, its notice goes, and the key that would have opened it
+   * as its game master.
+   */
+  deleted(sessionId: string): void {
+    if (this.imported()?.sessionId === sessionId) {
+      this.imported.set(null);
+      this.rejoinKeys.forgetSession(sessionId);
     }
   }
 }

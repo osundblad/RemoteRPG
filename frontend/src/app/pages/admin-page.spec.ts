@@ -78,6 +78,7 @@ async function render(
   const joinSession = vi.fn(() => of(importedInfo));
   const enter = vi.fn();
   const remember = vi.fn();
+  const forgetSession = vi.fn();
   const deleteAdminSession = vi.fn(() => of(void 0));
   const setCampaignOwner = vi.fn((): Observable<void> => of(void 0));
   const adminSessionImages = vi.fn((_sessionId: string) => of(images));
@@ -126,7 +127,7 @@ async function render(
         joinSession,
       }),
       ...provideBoardStore({ me, enter, leave: vi.fn(async () => undefined) }),
-      { provide: RejoinKeysService, useValue: { remember } },
+      { provide: RejoinKeysService, useValue: { remember, forgetSession } },
       provideRouter([]),
     ],
   });
@@ -149,6 +150,7 @@ async function render(
     joinSession,
     enter,
     remember,
+    forgetSession,
     navigate,
   };
 }
@@ -462,6 +464,35 @@ describe('AdminPage', () => {
     expect(joinSession).toHaveBeenCalledWith('NEWCODE2', 'Admin', 'new-key');
     expect(enter).toHaveBeenCalledWith(importedInfo);
     expect(navigate).toHaveBeenCalledWith(['/board']);
+  });
+
+  it('takes the notice of an imported campaign away when that campaign is deleted', async () => {
+    const sasserine = { ...campaign, id: 'session-3', name: 'Sasserine' };
+    const { fixture, root, forgetSession } = await render([campaign, sasserine]);
+    const notice = () => root.querySelector('p.banner[role="status"]');
+    const deleteRow = async (name: string) => {
+      (root.querySelector(`button[aria-label="Delete ${name}"]`) as HTMLButtonElement).click();
+      fixture.detectChanges();
+      (
+        [...root.querySelectorAll('button')].find(
+          (button) => button.textContent?.trim() === 'Delete session',
+        ) as HTMLButtonElement
+      ).click();
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+    chooseFile(root, 'sasserine.rrpg.zip');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(notice()?.textContent).toContain('NEWCODE2');
+
+    await deleteRow('The Lost Mine');
+    expect(notice()).not.toBeNull();
+    expect(forgetSession).not.toHaveBeenCalled();
+
+    await deleteRow('Sasserine');
+    expect(notice()).toBeNull();
+    expect(forgetSession).toHaveBeenCalledWith('session-3');
   });
 
   it('says an import worked when only reloading the list failed, so it is not imported twice', async () => {
