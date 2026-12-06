@@ -43,13 +43,13 @@ public final class Rows {
                                   String weaponStats) {
     }
 
-    public record HitLocationTableRow(UUID id, UUID sessionId, String name, int die, int sortOrder,
+    public record HitLocationTableRow(UUID id, UUID sessionId, String name, String rolls, int sortOrder,
                                       Double totalBoxX, Double totalBoxY, Double totalBoxW, Double totalBoxH,
                                       Double rollBoxX, Double rollBoxY, Double rollBoxW, Double rollBoxH) {
     }
 
-    public record HitLocationRow(UUID id, UUID sessionId, UUID tableId, int locationNumber, String name, int rollFrom,
-                                 int rollTo, int sortOrder, Double boxX, Double boxY, Double boxW, Double boxH) {
+    public record HitLocationRow(UUID id, UUID sessionId, UUID tableId, int locationNumber, String name, String rolls,
+                                 int sortOrder, Double boxX, Double boxY, Double boxW, Double boxH) {
     }
 
     public record CharacterSheetRow(UUID characterId, UUID sessionId, Integer totalHpMax, Integer totalHpCurrent,

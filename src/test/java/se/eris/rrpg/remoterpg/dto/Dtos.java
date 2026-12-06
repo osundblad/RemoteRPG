@@ -4,6 +4,8 @@ import se.eris.rrpg.remoterpg.domain.DerivedValue;
 import se.eris.rrpg.remoterpg.domain.GearEffects.ArmorChange;
 import se.eris.rrpg.remoterpg.domain.GearEffects.SkillChange;
 import se.eris.rrpg.remoterpg.domain.GearEffects.StatChange;
+import se.eris.rrpg.remoterpg.domain.HitRoll;
+import se.eris.rrpg.remoterpg.domain.RollRange;
 import se.eris.rrpg.remoterpg.domain.StatModifierStyle;
 import se.eris.rrpg.remoterpg.domain.TokenSnap;
 import se.eris.rrpg.remoterpg.domain.TokenType;
@@ -109,8 +111,19 @@ public final class Dtos {
         return new GeneratorRollRequest(table, times, parameters, null);
     }
 
+    /** The die of the table's first hit roll (its only one, in most tests). */
+    public static int die(HitLocationTableDto table) {
+        return table.rolls().getFirst().die();
+    }
+
+    /** The location's range of its table's first hit roll, as "from-to". */
+    public static String range(HitLocationDto location) {
+        RollRange range = location.rolls().getFirst();
+        return range.from() + "-" + range.to();
+    }
+
     public static HitLocationDto hitLocation(UUID id, String name, int rollFrom, int rollTo) {
-        return new HitLocationDto(id, name, rollFrom, rollTo, null, null);
+        return new HitLocationDto(id, name, RollRange.only(rollFrom, rollTo), null, null);
     }
 
     /** The first table of the settings, which sheets without a table of their own use; null when there is none. */
@@ -132,7 +145,8 @@ public final class Dtos {
                                             List<HitLocationDto> locations, Boolean locationsReduceTotal,
                                             HitLocationDto.Box totalBox, Boolean armorEnabled) {
         return hitPoints(enabled, totalHpUsed, hitLocationsUsed,
-                List.of(new HitLocationTableDto(null, HitPointsDto.DEFAULT_TABLE, die, locations, totalBox)),
+                List.of(new HitLocationTableDto(null, HitPointsDto.DEFAULT_TABLE, HitRoll.only(die), locations,
+                        totalBox)),
                 locationsReduceTotal, armorEnabled);
     }
 

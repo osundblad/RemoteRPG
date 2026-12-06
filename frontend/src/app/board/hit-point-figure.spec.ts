@@ -13,25 +13,23 @@ const hitPoints: HitPoints = {
     {
       id: 'humanoid',
       name: 'Humanoid',
-      die: 20,
+      rolls: [{ name: 'Melee', die: 20 }],
       locations: [
         {
           id: 'legs',
           number: 1,
           name: 'Legs',
-          rollFrom: 1,
-          rollTo: 10,
+          rolls: [{ from: 1, to: 10 }],
           box: { x: 2, y: 6, w: 4, h: 3 },
         },
         {
           id: 'head',
           number: 2,
           name: 'Head',
-          rollFrom: 11,
-          rollTo: 19,
+          rolls: [{ from: 11, to: 19 }],
           box: { x: 3, y: 0, w: 2, h: 2 },
         },
-        { id: 'tail', number: 3, name: 'Tail', rollFrom: 20, rollTo: 20, box: null },
+        { id: 'tail', number: 3, name: 'Tail', rolls: [{ from: 20, to: 20 }], box: null },
       ],
       totalBox: null,
     },
@@ -306,6 +304,29 @@ describe('HitPointFigure', () => {
       expect(roll.querySelector('.landed')?.textContent?.trim()).toBe('14');
     });
 
+    it('lights up the location hit as it does the button, again on each result', async () => {
+      dieShows(14);
+      const { root, settle } = await create(withRoll({ hitRollsInLog: false }));
+      const roll = root.querySelector('.roll') as HTMLButtonElement;
+      const litParts = () =>
+        [...root.querySelectorAll('.part')]
+          .filter((p) => p.querySelector('.lit'))
+          .map((p) => p.querySelector('.name')?.textContent?.trim());
+      expect(litParts()).toEqual([]);
+
+      roll.click();
+      await settle();
+      expect(litParts()).toEqual(['Head']);
+      const lit = root.querySelector('.part .lit');
+      expect(lit?.getAttribute('aria-hidden')).toBe('true');
+
+      roll.click();
+      await settle();
+      // A new element, so that its animation runs again
+      expect(litParts()).toEqual(['Head']);
+      expect(root.querySelector('.part .lit')).not.toBe(lit);
+    });
+
     it('says when the location hit has no max HP on the sheet, or there is none', async () => {
       dieShows(5);
       const { root, settle } = await create(withRoll({ hitRollsInLog: false }));
@@ -377,6 +398,121 @@ describe('HitPointFigure', () => {
       (root.querySelector('.roll') as HTMLButtonElement).click();
       await settle();
       expect(rollLabelled.mock.calls[0][1]).toBe(false);
+    });
+
+    describe('with several hit rolls', () => {
+      /** Melee on a D20 as in the table above, and Ranged on a D6, which never hits the tail. */
+      const twoRolls = (fields: Partial<HitPoints> = {}): HitPoints => {
+        const table = withRoll().tables[0];
+        const ranged = [{ from: 1, to: 3 }, { from: 4, to: 6 }, null];
+        return withRoll({
+          tables: [
+            {
+              ...table,
+              rolls: [
+                { name: 'Melee', die: 20 },
+                { name: 'Ranged', die: 6 },
+              ],
+              locations: table.locations.map((l, i) => ({ ...l, rolls: [l.rolls[0], ranged[i]] })),
+            },
+          ],
+          ...fields,
+        });
+      };
+      const shownRolls = (root: HTMLElement) =>
+        [...root.querySelectorAll('.part .rolls')].map((r) => r.textContent?.trim());
+      const picked = (root: HTMLElement, name: string) =>
+        root.querySelector<HTMLInputElement>(`[role=radiogroup] input[aria-label="${name}"]`)!;
+      const pick = async (
+        made: { root: HTMLElement; settle: () => Promise<void> },
+        name: string,
+      ) => {
+        picked(made.root, name).click();
+        await made.settle();
+      };
+
+      it('has them to pick from above the figure, the first at first; none with one roll', async () => {
+        expect((await create(withRoll())).root.querySelector('[role=radiogroup]')).toBeNull();
+        TestBed.resetTestingModule();
+
+        const { root } = await create(twoRolls());
+
+        const group = root.querySelector('[role=radiogroup]')!;
+        expect(group.getAttribute('aria-label')).toBe('Hit roll');
+        expect(group.nextElementSibling?.classList.contains('grid')).toBe(true);
+        expect(picked(root, 'Melee').checked).toBe(true);
+        expect(shownRolls(root)).toEqual(['1-10', '11-19', '20']);
+        expect(root.querySelector('.part .rolls')?.getAttribute('title')).toBe(
+          'Hit on 1-10 (Melee)',
+        );
+        expect(root.querySelector('.roll')?.getAttribute('aria-label')).toBe(
+          'Roll a Melee hit location on a D20',
+        );
+      });
+
+      it('shows the rolls of the one picked and rolls its die, the Dice log saying which', async () => {
+        const rolls = signal<{ id: string; results: { total: number }[] }[]>([]);
+        const rollLabelled = vi.fn();
+        const made = await create(twoRolls(), sheet(4), {
+          rolls,
+          rollLabelled,
+          isGm: signal(false),
+          activeMap: signal({ tokens: [{ id: 't1', type: 'PC' }] }),
+        });
+        const { root, settle } = made;
+
+        await pick(made, 'Ranged');
+
+        expect(shownRolls(root)).toEqual(['1-3', '4-6']);
+        const roll = root.querySelector('.roll') as HTMLButtonElement;
+        expect(roll.getAttribute('aria-label')).toBe('Roll a Ranged hit location on a D6');
+        expect(roll.querySelector('app-die-face')?.getAttribute('aria-label')).toBe('D6');
+        roll.click();
+        await settle();
+        expect(rollLabelled).toHaveBeenCalledWith(
+          'd6',
+          false,
+          expect.any(String),
+          'Hit location of Vasana (Ranged)',
+        );
+        // A 5 is the legs in melee, and the head at range.
+        rolls.set([{ id: rollLabelled.mock.calls[0][2] as string, results: [{ total: 5 }] }]);
+        await settle();
+        expect(root.querySelector('.change span')?.textContent).toBe('Head');
+      });
+
+      it('forgets the roll shown when another is picked', async () => {
+        dieShows(5);
+        const made = await create(twoRolls({ hitRollsInLog: false }));
+        const { root, settle } = made;
+        (root.querySelector('.roll') as HTMLButtonElement).click();
+        await settle();
+        expect(root.querySelector('.rolled')?.textContent?.trim()).toBe('5');
+        expect(root.querySelector('.problem')?.textContent).toContain('Legs is hit');
+        expect(
+          root
+            .querySelector('.part .lit')
+            ?.closest('.part')
+            ?.querySelector('.name')
+            ?.textContent?.trim(),
+        ).toBe('Legs');
+
+        await pick(made, 'Ranged');
+
+        expect(root.querySelector('.rolled')?.textContent?.trim()).toBe('Roll');
+        expect(root.querySelector('.problem')).toBeNull();
+        expect(root.querySelector('.part .lit')).toBeNull();
+      });
+
+      it('opens on the roll last picked for the table in this browser', async () => {
+        await pick(await create(twoRolls()), 'Ranged');
+        TestBed.resetTestingModule();
+
+        const { root } = await create(twoRolls());
+
+        expect(picked(root, 'Ranged').checked).toBe(true);
+        expect(shownRolls(root)).toEqual(['1-3', '4-6']);
+      });
     });
   });
 

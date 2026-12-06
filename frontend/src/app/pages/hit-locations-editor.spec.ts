@@ -11,11 +11,11 @@ import { HitLocationsEditor } from './hit-locations-editor';
 const table: HitLocationTable = {
   id: 't1',
   name: 'Humanoid',
-  die: 20,
+  rolls: [{ name: 'Melee', die: 20 }],
   locations: [
-    { id: 'h1', number: 1, name: 'Head', rollFrom: 19, rollTo: 20, box: null },
-    { id: 'h2', number: 2, name: 'Chest', rollFrom: 12, rollTo: 12, box: null },
-    { id: 'h3', number: 3, name: 'Legs', rollFrom: 1, rollTo: 11, box: null },
+    { id: 'h1', number: 1, name: 'Head', rolls: [{ from: 19, to: 20 }], box: null },
+    { id: 'h2', number: 2, name: 'Chest', rolls: [{ from: 12, to: 12 }], box: null },
+    { id: 'h3', number: 3, name: 'Legs', rolls: [{ from: 1, to: 11 }], box: null },
   ],
   totalBox: null,
   rollBox: null,
@@ -23,8 +23,8 @@ const table: HitLocationTable = {
 const beast: HitLocationTable = {
   id: 't2',
   name: 'Beast',
-  die: 6,
-  locations: [{ id: 'b1', number: 1, name: 'Legs', rollFrom: 1, rollTo: 6, box: null }],
+  rolls: [{ name: 'Melee', die: 6 }],
+  locations: [{ id: 'b1', number: 1, name: 'Legs', rolls: [{ from: 1, to: 6 }], box: null }],
   totalBox: null,
   rollBox: null,
 };
@@ -45,23 +45,41 @@ function withTable(change: Partial<HitLocationTable>, hp: Partial<HitPoints> = {
 
 describe('uncoveredRolls', () => {
   it('lists the rolls of the die no location covers as ranges', () => {
-    expect(uncoveredRolls(table.locations, 20)).toEqual(['13-18']);
-    const only = (rollFrom: number, rollTo: number) => [
-      { id: null, number: null, name: 'A', rollFrom, rollTo, box: null },
+    expect(uncoveredRolls(table.locations, 0, 20)).toEqual(['13-18']);
+    const only = (from: number, to: number) => [
+      { id: null, number: null, name: 'A', rolls: [{ from, to }], box: null },
     ];
-    expect(uncoveredRolls(only(2, 19), 20)).toEqual(['1', '20']);
-    expect(uncoveredRolls([], 20)).toEqual(['1-20']);
-    expect(uncoveredRolls(only(1, 4), 6)).toEqual(['5-6']);
+    expect(uncoveredRolls(only(2, 19), 0, 20)).toEqual(['1', '20']);
+    expect(uncoveredRolls([], 0, 20)).toEqual(['1-20']);
+    expect(uncoveredRolls(only(1, 4), 0, 6)).toEqual(['5-6']);
   });
 
   it('looks only at the rolls of the die, however large a range is typed', () => {
-    const only = (rollFrom: number, rollTo: number) => [
-      { id: null, number: null, name: 'A', rollFrom, rollTo, box: null },
+    const only = (from: number, to: number) => [
+      { id: null, number: null, name: 'A', rolls: [{ from, to }], box: null },
     ];
     const started = performance.now();
-    expect(uncoveredRolls(only(3, 999_999_999), 20)).toEqual(['1-2']);
-    expect(uncoveredRolls(only(-999_999_999, 4), 6)).toEqual(['5-6']);
+    expect(uncoveredRolls(only(3, 999_999_999), 0, 20)).toEqual(['1-2']);
+    expect(uncoveredRolls(only(-999_999_999, 4), 0, 6)).toEqual(['5-6']);
     expect(performance.now() - started).toBeLessThan(100);
+  });
+
+  it('looks at the ranges of one hit roll, skipping the locations it never hits', () => {
+    const locations = [
+      { id: null, number: null, name: 'A', rolls: [{ from: 1, to: 10 }, null], box: null },
+      {
+        id: null,
+        number: null,
+        name: 'B',
+        rolls: [
+          { from: 11, to: 20 },
+          { from: 3, to: 6 },
+        ],
+        box: null,
+      },
+    ];
+    expect(uncoveredRolls(locations, 0, 20)).toEqual([]);
+    expect(uncoveredRolls(locations, 1, 6)).toEqual(['1-2']);
   });
 });
 
@@ -292,7 +310,7 @@ describe('HitLocationsEditor', () => {
         locations: [
           table.locations[0],
           table.locations[1],
-          { id: null, number: null, name: 'Arms', rollFrom: 13, rollTo: 18, box: null },
+          { id: null, number: null, name: 'Arms', rolls: [{ from: 13, to: 18 }], box: null },
           table.locations[2],
         ],
       }),
@@ -483,7 +501,14 @@ describe('HitLocationsEditor', () => {
       await click('Save');
       expect(saveHitPoints).toHaveBeenCalledWith({
         ...both,
-        tables: [table, { ...beast, die: 4, locations: [{ ...beast.locations[0], rollTo: 4 }] }],
+        tables: [
+          table,
+          {
+            ...beast,
+            rolls: [{ name: 'Melee', die: 4 }],
+            locations: [{ ...beast.locations[0], rolls: [{ from: 1, to: 4 }] }],
+          },
+        ],
       });
     });
 
@@ -513,9 +538,9 @@ describe('HitLocationsEditor', () => {
           {
             id: null,
             name: 'Bird',
-            die: 20,
+            rolls: [{ name: 'Melee', die: 20 }],
             locations: [
-              { id: null, number: null, name: 'Wing', rollFrom: 1, rollTo: 1, box: null },
+              { id: null, number: null, name: 'Wing', rolls: [{ from: 1, to: 1 }], box: null },
             ],
             totalBox: { x: 0, y: 0, w: 2, h: 2 },
             rollBox: null,
@@ -542,7 +567,14 @@ describe('HitLocationsEditor', () => {
         await click('Save');
         expect(saveHitPoints).toHaveBeenCalledWith({
           ...three,
-          tables: [{ ...beast, die: 8, locations: [{ ...beast.locations[0], rollTo: 8 }] }, bird],
+          tables: [
+            {
+              ...beast,
+              rolls: [{ name: 'Melee', die: 8 }],
+              locations: [{ ...beast.locations[0], rolls: [{ from: 1, to: 8 }] }],
+            },
+            bird,
+          ],
         });
       });
 
@@ -684,10 +716,10 @@ describe('HitLocationsEditor', () => {
             {
               id: null,
               name: 'Bird',
-              die: 6,
+              rolls: [{ name: 'Melee', die: 6 }],
               locations: [
-                { id: null, number: 1, name: 'Wing', rollFrom: 1, rollTo: 4, box: null },
-                { id: null, number: 2, name: 'Tail', rollFrom: 5, rollTo: 6, box: null },
+                { id: null, number: 1, name: 'Wing', rolls: [{ from: 1, to: 4 }], box: null },
+                { id: null, number: 2, name: 'Tail', rolls: [{ from: 5, to: 6 }], box: null },
               ],
               totalBox: { x: 0, y: 0, w: 2, h: 2 },
               rollBox: null,
@@ -713,8 +745,8 @@ describe('HitLocationsEditor', () => {
             {
               ...beast,
               locations: [
-                { id: 'b1', number: 1, name: 'Hooves', rollFrom: 1, rollTo: 3, box: null },
-                { id: null, number: 5, name: 'Head', rollFrom: 4, rollTo: 6, box: null },
+                { id: 'b1', number: 1, name: 'Hooves', rolls: [{ from: 1, to: 3 }], box: null },
+                { id: null, number: 5, name: 'Head', rolls: [{ from: 4, to: 6 }], box: null },
               ],
               totalBox: { x: 0, y: 0, w: 2, h: 2 },
               rollBox: null,
@@ -754,6 +786,149 @@ describe('HitLocationsEditor', () => {
         ...both,
         tables: [table, { ...beast, name: 'Horse' }],
       });
+    });
+  });
+
+  describe('hit rolls', () => {
+    const rolls = (root: HTMLElement) =>
+      [...root.querySelectorAll('[role=dialog] [role=radiogroup] label')].map((l) =>
+        l.textContent?.trim(),
+      );
+    const pick = (root: HTMLElement, name: string) =>
+      root.querySelector<HTMLInputElement>(
+        `[role=dialog] [role=radiogroup] input[aria-label="${name}"]`,
+      )!;
+
+    it('adds a roll on the die and with the rolls of the one picked, called Ranged, and edits the rolls of each apart', async () => {
+      const { root, fixture, field, type, click, text, dialogProblem } = create();
+      await click('Edit table Humanoid');
+      expect(root.querySelector('[role=dialog] [role=radiogroup]')).toBeNull();
+
+      await click('Add roll');
+
+      expect(rolls(root)).toEqual(['Melee', 'Ranged']);
+      expect(pick(root, 'Ranged').checked).toBe(true);
+      expect(field('Hit location die')).toBeNull();
+      expect(field('Hit roll name').value).toBe('Ranged');
+      expect(field('Die of Ranged').value).toBe('20');
+      expect(field('Lowest roll of Head').value).toBe('19');
+      type(field('Die of Ranged'), '6');
+      expect(dialogProblem()).toBe('Ranged: The rolls of Head must be from 1 to 6.');
+      // Both ends empty: Ranged never hits the head.
+      type(field('Lowest roll of Head'), '');
+      expect(dialogProblem()).toBe('Ranged: The rolls of Head must be from 1 to 6.');
+      type(field('Highest roll of Head'), '');
+      type(field('Lowest roll of Chest'), '5');
+      type(field('Highest roll of Chest'), '6');
+      type(field('Highest roll of Legs'), '5');
+      expect(dialogProblem()).toBe('Ranged: Legs and Chest share rolls.');
+      type(field('Highest roll of Legs'), '4');
+      expect(dialogProblem()).toBeNull();
+      expect(text('[role=dialog] .hint[role=status]')).toBe('Melee: Rolls 13-18 hit no location.');
+
+      pick(root, 'Melee').click();
+      fixture.detectChanges();
+      expect(field('Die of Melee').value).toBe('20');
+      expect(field('Lowest roll of Head').value).toBe('19');
+      expect(field('Highest roll of Chest').value).toBe('12');
+      await click('Done');
+      expect(text('.tables li .aside')).toBe('Melee D20, Ranged D6, 3 locations');
+
+      await click('Save');
+      expect(saveHitPoints).toHaveBeenCalledWith({
+        ...humanoid,
+        tables: [
+          {
+            ...table,
+            rolls: [
+              { name: 'Melee', die: 20 },
+              { name: 'Ranged', die: 6 },
+            ],
+            locations: [
+              { ...table.locations[0], rolls: [{ from: 19, to: 20 }, null] },
+              {
+                ...table.locations[1],
+                rolls: [
+                  { from: 12, to: 12 },
+                  { from: 5, to: 6 },
+                ],
+              },
+              {
+                ...table.locations[2],
+                rolls: [
+                  { from: 1, to: 11 },
+                  { from: 1, to: 4 },
+                ],
+              },
+            ],
+          },
+        ],
+      });
+    });
+
+    it('names each roll once, at most six, and removes the one picked with its rolls', async () => {
+      const { root, fixture, field, type, click, button, dialogProblem } = create();
+      await click('Edit table Humanoid');
+      await click('Add roll');
+      await click('Add roll');
+      expect(field('Hit roll name').value).toBe('Roll 3');
+      type(field('Hit roll name'), ' ranged ');
+      expect(dialogProblem()).toBe('There are two hit rolls called ranged.');
+      type(field('Hit roll name'), ' ');
+      expect(dialogProblem()).toBe('Every hit roll needs a name.');
+      expect(rolls(root)).toEqual(['Melee', 'Ranged', 'Roll 3']);
+      type(field('Hit roll name'), 'Thrown');
+      await click('Add roll');
+      await click('Add roll');
+      await click('Add roll');
+      expect(rolls(root)).toHaveLength(6);
+      expect(button('Add roll')!.disabled).toBe(true);
+
+      await click('Remove the roll Roll 6');
+      await click('Remove the roll Roll 5');
+      await click('Remove the roll Roll 4');
+      await click('Remove the roll Thrown');
+      expect(rolls(root)).toEqual(['Melee', 'Ranged']);
+      expect(pick(root, 'Ranged').checked).toBe(true);
+      // The lone roll left keeps a name, though it no longer shows it.
+      type(field('Hit roll name'), '');
+      pick(root, 'Melee').click();
+      fixture.detectChanges();
+      await click('Remove the roll Melee');
+      expect(root.querySelector('[role=dialog] [role=radiogroup]')).toBeNull();
+      expect(field('Hit location die').value).toBe('20');
+      await click('Done');
+      // Back to one roll called Melee, on the same die with the same rolls: nothing to save.
+      expect(button('Save')!.disabled).toBe(true);
+    });
+
+    it('gives a new location the first roll of each that no location has yet, and none of a roll without one', async () => {
+      const { root, fixture, field, type, click } = create();
+      await click('Edit table Humanoid');
+      await click('Add roll');
+      type(field('Die of Ranged'), '30');
+      pick(root, 'Melee').click();
+      fixture.detectChanges();
+      type(field('Highest roll of Legs'), '18');
+
+      await click('Add location');
+      expect(field('Lowest roll of the location').value).toBe('1');
+      expect(field('Highest roll of the location').value).toBe('1');
+      pick(root, 'Ranged').click();
+      fixture.detectChanges();
+      expect(field('Lowest roll of the location').value).toBe('13');
+      type(field('Hit roll name'), 'Missile');
+      pick(root, 'Melee').click();
+      fixture.detectChanges();
+      await click('Add location');
+      pick(root, 'Missile').click();
+      fixture.detectChanges();
+      const lowest = [
+        ...root.querySelectorAll<HTMLInputElement>(
+          'input[aria-label="Lowest roll of the location"]',
+        ),
+      ];
+      expect(lowest.map((i) => i.value)).toEqual(['13', '14']);
     });
   });
 });

@@ -11,6 +11,7 @@ import org.springframework.http.HttpStatus;
 import se.eris.rrpg.remoterpg.domain.GearEffects.ArmorChange;
 import se.eris.rrpg.remoterpg.domain.GearEffects.SkillChange;
 import se.eris.rrpg.remoterpg.domain.GearEffects.StatChange;
+import se.eris.rrpg.remoterpg.domain.HitRoll;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.dto.CampaignStatDto;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
@@ -114,7 +115,7 @@ class CampaignSetupLimitsTests {
     class HitLocationTables {
 
         private HitLocationTableDto table(String name, List<HitLocationDto> locations) {
-            return new HitLocationTableDto(null, name, 20, locations, null);
+            return new HitLocationTableDto(null, name, HitRoll.only(20), locations, null);
         }
 
         private void update(List<HitLocationTableDto> tables) {
@@ -151,8 +152,19 @@ class CampaignSetupLimitsTests {
         }
 
         @Test
+        void haveAtMost6HitRolls_eachNamedInAtMost40Characters() {
+            List<HitRoll> seven = IntStream.rangeClosed(1, 7).mapToObj(i -> new HitRoll("Roll " + i, 6)).toList();
+
+            refused(() -> update(List.of(new HitLocationTableDto(null, "Humanoid", seven, List.of(), null))),
+                    HttpStatus.BAD_REQUEST, "A hit location table can have at most 6 hit rolls");
+            refused(() -> update(List.of(new HitLocationTableDto(null, "Humanoid",
+                    List.of(new HitRoll("Melee", 20), new HitRoll("x".repeat(41), 6)), List.of(), null))),
+                    HttpStatus.BAD_REQUEST, "Hit roll names can be at most 40 characters");
+        }
+
+        @Test
         void areKnownWhenNamedById() {
-            refused(() -> update(List.of(new HitLocationTableDto(UUID.randomUUID(), "Humanoid", 20,
+            refused(() -> update(List.of(new HitLocationTableDto(UUID.randomUUID(), "Humanoid", HitRoll.only(20),
                     HitLocations.DEFAULTS, null))), HttpStatus.BAD_REQUEST, "Unknown hit location table");
         }
     }

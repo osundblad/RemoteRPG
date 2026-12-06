@@ -204,9 +204,18 @@ max HP crosses off a point of damage; the field below takes damage (3) or healin
 placed **Roll** in the table's figure (in the table's dialog on the **Campaign** page, under **Hit points**), the
 figure has a roll button showing the table's die: a D4, D6, D8, D10, D12 or D20 is drawn as its shape with its number
 of sides on it, any other die as its name. Clicking it rolls the die, shows the roll below it (the button lights up as
-a new roll does in the Dice log), chooses the location it hits and puts the cursor in the field for its damage. The roll goes to the **Dice** log, for everybody to see (the
+a new roll does in the Dice log, and so does the location it hits), chooses that location and puts the cursor in the field for its damage. The roll goes to the **Dice** log, for everybody to see (the
 GM's roll for an NPC only to the GM), unless the GM unticks **Roll hit locations in the Dice log** on the **Campaign**
 page: then it is rolled in the figure only, for whoever clicked.
+
+A hit location table may be rolled on in several ways, say **Melee** and **Ranged**: the same locations and hit points,
+but each way with its own die, and a roll may hit another location. The GM adds one with **Add roll** in the table's
+dialog: it starts as a copy of the roll picked, called Ranged, to rename and change; pick a roll above the locations to
+set its die and the rolls of it that hit each location (both fields empty: that roll never hits the location), or
+remove it with its trash can. With several, the figure has them to pick from above it, opening on the one last picked
+in that browser; the rolls shown and the roll button's die are those of the one picked, and the Dice log names it
+("Hit location of Vasana (Ranged)"). A sheet shows the same choice above its first hit location when it is wide
+enough, and otherwise the rolls of the first, with those of every roll when resting the pointer on them.
 
 ![The campaign's states in a ring around a token, with turn numbers outside it](help/state-ring.jpg "mock small")
 On a map whose **States** box is on, **Shift+click** a PC/NPC you may mark (the GM any, a player their own) to open

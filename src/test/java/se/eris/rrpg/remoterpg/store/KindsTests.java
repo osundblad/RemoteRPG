@@ -2,10 +2,12 @@ package se.eris.rrpg.remoterpg.store;
 
 import org.junit.jupiter.api.Test;
 import se.eris.rrpg.remoterpg.domain.GameMap;
+import se.eris.rrpg.remoterpg.domain.HitRoll;
 import se.eris.rrpg.remoterpg.domain.MapRules;
 import se.eris.rrpg.remoterpg.domain.HitLocation;
 import se.eris.rrpg.remoterpg.domain.HitLocationTable;
 import se.eris.rrpg.remoterpg.domain.PlacementArea;
+import se.eris.rrpg.remoterpg.domain.RollRange;
 import se.eris.rrpg.remoterpg.dto.HitLocationDto.Box;
 import se.eris.rrpg.remoterpg.store.Rows.GameMapRow;
 import se.eris.rrpg.remoterpg.store.Rows.HitLocationRow;
@@ -22,7 +24,7 @@ class KindsTests {
 
     @Test
     void aHitLocationsBoxIsItsFourColumns() {
-        HitLocation head = new HitLocation(campaign, UUID.randomUUID(), 1, "Head", 1, 3, 0);
+        HitLocation head = new HitLocation(campaign, UUID.randomUUID(), 1, "Head", RollRange.only(1, 3), 0);
         head.setBox(new Box(3, 0.5, 2, 1.5));
 
         HitLocationRow row = (HitLocationRow) Kinds.HIT_LOCATION.toStored().apply(head).row();
@@ -39,7 +41,7 @@ class KindsTests {
 
     @Test
     void aTablesBoxesAreTheirColumns_eachOnItsOwn() {
-        HitLocationTable table = new HitLocationTable(campaign, "Humanoid", 20, 0);
+        HitLocationTable table = new HitLocationTable(campaign, "Humanoid", HitRoll.only(20), 0);
         table.setRollBox(new Box(5, 6, 1, 1));
 
         Stored stored = Kinds.HIT_LOCATION_TABLE.toStored().apply(table);

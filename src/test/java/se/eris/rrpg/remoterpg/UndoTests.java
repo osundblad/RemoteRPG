@@ -7,7 +7,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import se.eris.rrpg.remoterpg.domain.HitRoll;
 import se.eris.rrpg.remoterpg.domain.ImageType;
+import se.eris.rrpg.remoterpg.domain.RollRange;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.WallKind;
 import se.eris.rrpg.remoterpg.dto.AddNoteCommand;
@@ -263,8 +265,9 @@ class UndoTests {
         @Test
         void putsBackASheetWithoutTheStatsAndTheHitLocationTableTheCampaignNoLongerHas() {
             HitLocationTableDto humanoid = Dtos.defaultTable(board(snapshots, gm, sessionId).hitPoints());
-            HitLocationTableDto beast = new HitLocationTableDto(null, "Beast", 6, List.of(
-                    new HitLocationDto(null, "Hind legs", 1, 3, null, 1), new HitLocationDto(null, "Head", 4, 6, null, 2)),
+            HitLocationTableDto beast = new HitLocationTableDto(null, "Beast", HitRoll.only(6), List.of(
+                    new HitLocationDto(null, "Hind legs", RollRange.only(1, 3), null, 1),
+                    new HitLocationDto(null, "Head", RollRange.only(4, 6), null, 2)),
                     new HitLocationDto.Box(0, 0, 1, 1));
             hitLocations.update(gm, sessionId, Dtos.hitPoints(true, true, true, List.of(humanoid, beast), false, false));
             UUID wolf = tokenCommands.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.NPC, "Wolf", null, 35,

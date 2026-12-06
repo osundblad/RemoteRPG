@@ -18,8 +18,12 @@ export const MAX_GEAR = 100;
 export const MAX_DERIVED = 20;
 export const MAX_DERIVED_NAME = 40;
 
-/** Hit location tables, their locations and the numbers they are rolled with, and the dice rolled. */
+/**
+ * Hit location tables, their locations and the numbers they are rolled with, the ways a table is rolled on, and the
+ * dice rolled.
+ */
 export const MAX_TABLES = 12;
+export const MAX_HIT_ROLLS = 6;
 export const MAX_LOCATIONS = 24;
 export const MAX_LOCATION_NUMBER = 999;
 export const MIN_DIE = 2;

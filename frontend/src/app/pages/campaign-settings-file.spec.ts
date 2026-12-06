@@ -22,8 +22,8 @@ const hitPoints: HitPoints = {
     {
       id: 'humanoid',
       name: 'Humanoid',
-      die: 20,
-      locations: [{ id: 'l1', number: 1, name: 'Head', rollFrom: 1, rollTo: 20, box: null }],
+      rolls: [{ name: 'Melee', die: 20 }],
+      locations: [{ id: 'l1', number: 1, name: 'Head', rolls: [{ from: 1, to: 20 }], box: null }],
       totalBox: null,
       rollBox: null,
     },

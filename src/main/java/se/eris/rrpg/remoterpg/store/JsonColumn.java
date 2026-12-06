@@ -3,13 +3,17 @@ package se.eris.rrpg.remoterpg.store;
 import se.eris.rrpg.remoterpg.domain.CampaignRules;
 import se.eris.rrpg.remoterpg.domain.Combat;
 import se.eris.rrpg.remoterpg.domain.GearEffects;
+import se.eris.rrpg.remoterpg.domain.HitRoll;
 import se.eris.rrpg.remoterpg.domain.Light;
 import se.eris.rrpg.remoterpg.domain.MapRules;
+import se.eris.rrpg.remoterpg.domain.RollRange;
 import se.eris.rrpg.remoterpg.domain.SheetData;
 import se.eris.rrpg.remoterpg.domain.WeaponStats;
 import se.eris.rrpg.remoterpg.dto.SheetLayoutNode;
+import tools.jackson.databind.JavaType;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.util.List;
 import java.util.function.Predicate;
 
 /**
@@ -46,7 +50,12 @@ public final class JsonColumn<T> {
     /** A map's fight; null (no fight) stays null. */
     public static final JsonColumn<Combat> COMBAT = nullable(Combat.class);
 
-    private final Class<T> type;
+    /** A hit location table's hit rolls; none is written as an empty list. */
+    public static final JsonColumn<List<HitRoll>> HIT_ROLLS = listOf(HitRoll.class);
+    /** A hit location's range of each hit roll of its table, null where a roll never hits it. */
+    public static final JsonColumn<List<RollRange>> ROLL_RANGES = listOf(RollRange.class);
+
+    private final JavaType type;
     private final T empty;
     private final Predicate<T> writesNull;
 
@@ -57,9 +66,19 @@ public final class JsonColumn<T> {
      * @param writesNull which values are written as null; it is given null too
      */
     public JsonColumn(Class<T> type, T empty, Predicate<T> writesNull) {
+        this(JSON.getTypeFactory().constructType(type), empty, writesNull);
+    }
+
+    private JsonColumn(JavaType type, T empty, Predicate<T> writesNull) {
         this.type = type;
         this.empty = empty;
         this.writesNull = writesNull;
+    }
+
+    /** A column of a list of {@code element}s, never written as null: null and blank text read as an empty list. */
+    public static <E> JsonColumn<List<E>> listOf(Class<E> element) {
+        return new JsonColumn<>(JSON.getTypeFactory().constructCollectionType(List.class, element), List.of(),
+                _ -> false);
     }
 
     /** A column where null stays null both ways. */

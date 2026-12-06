@@ -5,11 +5,11 @@ import { armorUsed, canSeeSheet, gearLocationsOf } from './sheet-rules';
 const table: HitLocationTable = {
   id: 'h',
   name: 'Humanoid',
-  die: 20,
+  rolls: [{ name: 'Melee', die: 20 }],
   locations: [
-    { id: 'l1', number: 1, name: 'Head', rollFrom: 20, rollTo: 20, box: null },
-    { id: 'l2', number: null, name: 'Not numbered yet', rollFrom: 1, rollTo: 1, box: null },
-    { id: null, number: 3, name: 'Not saved', rollFrom: 2, rollTo: 2, box: null },
+    { id: 'l1', number: 1, name: 'Head', rolls: [{ from: 20, to: 20 }], box: null },
+    { id: 'l2', number: null, name: 'Not numbered yet', rolls: [{ from: 1, to: 1 }], box: null },
+    { id: null, number: 3, name: 'Not saved', rolls: [{ from: 2, to: 2 }], box: null },
   ],
   totalBox: null,
 };

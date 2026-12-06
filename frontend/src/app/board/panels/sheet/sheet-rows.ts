@@ -1,6 +1,6 @@
 import { fillDerived } from '../../../core/derived-references';
 import { armorPoints, armorTitle, skillGear, statGear } from '../../../core/gear';
-import { locationsOf, rollsOf } from '../../../core/hit-tables';
+import { everyRoll, rollsOf, tableOf } from '../../../core/hit-tables';
 import { CampaignStat, CharacterSheet, Gear, HitPoints } from '../../../core/models';
 import { HpRow } from './sheet-hit-points';
 import { armorUsed } from './sheet-rules';
@@ -121,14 +121,16 @@ export function hpRowsOf(
       key: TOTAL_HP_KEY,
       name: 'Total HP',
       locationId: null,
-      rolls: '',
+      rolls: [],
+      rollsTitle: '',
       ...sheet.total,
       ...(totalArmor ? apOf(sheet.totalAp ?? 0, null) : noAp),
     });
   }
-  if (hp.hitLocationsUsed) {
+  const table = hp.hitLocationsUsed ? tableOf(hp, sheet) : null;
+  if (table) {
     const byId = new Map(sheet.locations.map((l) => [l.locationId, l]));
-    for (const location of locationsOf(hp, sheet)) {
+    for (const location of table.locations) {
       const l = location.id ? byId.get(location.id) : undefined;
       if (l) {
         rows.push({
@@ -137,7 +139,8 @@ export function hpRowsOf(
           locationId: l.locationId,
           current: l.current,
           max: l.max,
-          rolls: rollsOf(location),
+          rolls: table.rolls.map((_, i) => rollsOf(location, i)),
+          rollsTitle: table.rolls.length > 1 ? everyRoll(table, location) : '',
           ...(locationArmor ? apOf(l.ap ?? 0, location.number) : noAp),
         });
       }

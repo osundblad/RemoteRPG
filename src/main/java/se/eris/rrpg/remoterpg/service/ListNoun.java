@@ -15,6 +15,7 @@ record ListNoun(String one, String many, String label) {
     static final ListNoun GEAR = new ListNoun("piece of gear", "pieces of gear", "Gear");
     static final ListNoun TABLE = new ListNoun("hit location table", "hit location tables", "Hit location table");
     static final ListNoun LOCATION = new ListNoun("hit location", "hit locations", "Hit location");
+    static final ListNoun ROLL = new ListNoun("hit roll", "hit rolls", "Hit roll");
 
     /**
      * The entry's name, trimmed: one there is, of at most {@code max} characters and (with {@code seen}, which it is

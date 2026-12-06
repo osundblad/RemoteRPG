@@ -5,7 +5,9 @@ import org.junit.jupiter.api.Test;
 import se.eris.rrpg.remoterpg.domain.CampaignRules;
 import se.eris.rrpg.remoterpg.domain.DerivedValue;
 import se.eris.rrpg.remoterpg.domain.GearEffects;
+import se.eris.rrpg.remoterpg.domain.HitRoll;
 import se.eris.rrpg.remoterpg.domain.Light;
+import se.eris.rrpg.remoterpg.domain.RollRange;
 import se.eris.rrpg.remoterpg.domain.SheetData;
 import se.eris.rrpg.remoterpg.domain.SheetField;
 import se.eris.rrpg.remoterpg.domain.SheetGear;
@@ -16,6 +18,7 @@ import se.eris.rrpg.remoterpg.domain.WeaponStats;
 import se.eris.rrpg.remoterpg.dto.GearDto;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -61,6 +64,34 @@ class JsonColumnTests {
             assertThat(column.write(null)).isNull();
             assertThat(column.write(new Size(2, 5))).isEqualTo("{\"width\":2,\"height\":5}");
             assertThat(column.read(null)).isEqualTo(Size.NONE);
+        }
+
+        @Test
+        void aListColumnReadsNothingAsAnEmptyList_andKeepsItsNullsInPlace() {
+            JsonColumn<List<Size>> column = JsonColumn.listOf(Size.class);
+
+            assertThat(column.read(null)).isEmpty();
+            assertThat(column.read(" ")).isEmpty();
+            assertThat(column.write(null)).isEqualTo("[]");
+            List<Size> sizes = Arrays.asList(new Size(1, 2), null);
+            assertThat(column.write(sizes)).isEqualTo("[{\"width\":1,\"height\":2},null]");
+            assertThat(column.read(column.write(sizes))).isEqualTo(sizes);
+        }
+    }
+
+    @Nested
+    class HitRollColumns {
+
+        @Test
+        void aTablesRollsAndALocationsRangesAreTheirJson() {
+            List<HitRoll> rolls = List.of(new HitRoll("Melee", 20), new HitRoll("Ranged", 6));
+            List<RollRange> ranges = Arrays.asList(new RollRange(1, 3), null);
+
+            assertThat(JsonColumn.HIT_ROLLS.write(rolls))
+                    .isEqualTo("[{\"name\":\"Melee\",\"die\":20},{\"name\":\"Ranged\",\"die\":6}]");
+            assertThat(JsonColumn.HIT_ROLLS.read(JsonColumn.HIT_ROLLS.write(rolls))).isEqualTo(rolls);
+            assertThat(JsonColumn.ROLL_RANGES.write(ranges)).isEqualTo("[{\"from\":1,\"to\":3},null]");
+            assertThat(JsonColumn.ROLL_RANGES.read(JsonColumn.ROLL_RANGES.write(ranges))).isEqualTo(ranges);
         }
     }
 

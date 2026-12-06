@@ -621,7 +621,7 @@ describe('BoardToolbar', () => {
         enabled: false,
         totalHpUsed: true,
         hitLocationsUsed: true,
-        die: 20,
+        rolls: [{ name: 'Melee', die: 20 }],
         locations: [],
       },
       gear: [],

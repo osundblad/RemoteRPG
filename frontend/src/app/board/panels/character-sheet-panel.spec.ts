@@ -29,10 +29,10 @@ const hitPoints: HitPoints = {
     {
       id: 'humanoid',
       name: 'Humanoid',
-      die: 20,
+      rolls: [{ name: 'Melee', die: 20 }],
       locations: [
-        { id: 'l1', number: 1, name: 'Head', rollFrom: 20, rollTo: 20, box: null },
-        { id: 'l2', number: 2, name: 'Chest', rollFrom: 10, rollTo: 12, box: null },
+        { id: 'l1', number: 1, name: 'Head', rolls: [{ from: 20, to: 20 }], box: null },
+        { id: 'l2', number: 2, name: 'Chest', rolls: [{ from: 10, to: 12 }], box: null },
       ],
       totalBox: null,
     },
@@ -331,10 +331,10 @@ describe('CharacterSheetPanel', () => {
   it('makes the rolls column as wide as the longest rolls', async () => {
     const d100 = {
       ...hitPoints.tables[0],
-      die: 100,
+      rolls: [{ name: 'Melee', die: 100 }],
       locations: [
-        { id: 'l1', number: 1, name: 'Head', rollFrom: 1, rollTo: 50, box: null },
-        { id: 'l2', number: 2, name: 'Chest', rollFrom: 51, rollTo: 100, box: null },
+        { id: 'l1', number: 1, name: 'Head', rolls: [{ from: 1, to: 50 }], box: null },
+        { id: 'l2', number: 2, name: 'Chest', rolls: [{ from: 51, to: 100 }], box: null },
       ],
     };
     const { root } = await create({ ...hitPoints, tables: [d100] });
@@ -791,8 +791,8 @@ describe('CharacterSheetPanel', () => {
       const beast = {
         id: 'beast',
         name: 'Beast',
-        die: 6,
-        locations: [{ id: 'b1', number: 1, name: 'Legs', rollFrom: 1, rollTo: 6, box: null }],
+        rolls: [{ name: 'Melee', die: 6 }],
+        locations: [{ id: 'b1', number: 1, name: 'Legs', rolls: [{ from: 1, to: 6 }], box: null }],
         totalBox: null,
       };
       const { root, fixture, settle } = await create({

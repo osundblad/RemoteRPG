@@ -6,6 +6,8 @@ import se.eris.rrpg.remoterpg.domain.CampaignRules;
 import se.eris.rrpg.remoterpg.domain.GameSession;
 import se.eris.rrpg.remoterpg.domain.HitLocation;
 import se.eris.rrpg.remoterpg.domain.HitLocationTable;
+import se.eris.rrpg.remoterpg.domain.HitRoll;
+import se.eris.rrpg.remoterpg.domain.RollRange;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.HitLocationDto;
 import se.eris.rrpg.remoterpg.dto.HitLocationDto.Box;
@@ -18,6 +20,7 @@ import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -32,8 +35,9 @@ import java.util.stream.Collectors;
 
 /**
  * The campaign's hit point settings: whether they are tracked, whether there is Total HP, and the hit location tables
- * (humanoid, four-legged animal, ...), each with hit locations hit by a range of rolls of the table's die (RuneQuest
- * style). A new campaign gets a humanoid table on a d20; removing every location leaves only Total HP (D&D style).
+ * (humanoid, four-legged animal, ...), each with hit locations hit by a range of rolls of a die (RuneQuest style). A
+ * table may be rolled on in several ways (melee, ranged, ...), each with its own die and its own range per location. A
+ * new campaign gets a humanoid table with one roll, on a d20; removing every location leaves only Total HP (D&D style).
  */
 @Service
 @Transactional
@@ -46,6 +50,8 @@ public class HitLocations {
     public static final int MAX_LOCATIONS = 24;
     public static final int MAX_NAME = 40;
     public static final int MAX_TABLES = 12;
+    /** The most ways a table may be rolled on (melee, ranged, ...). */
+    public static final int MAX_ROLLS = 6;
     /** The highest number a hit location may have. */
     public static final int MAX_NUMBER = 999;
     /** The grid the boxes of the figure of a body are placed on, in cells. */
@@ -57,18 +63,19 @@ public class HitLocations {
      * (its right side on the left).
      */
     public static final List<HitLocationDto> DEFAULTS = List.of(
-            new HitLocationDto(null, "Right leg", 1, 3, new Box(2, 6, 2, 3)),
-            new HitLocationDto(null, "Left leg", 4, 6, new Box(4, 6, 2, 3)),
-            new HitLocationDto(null, "Abdomen", 7, 9, new Box(2, 4, 4, 2)),
-            new HitLocationDto(null, "Chest", 10, 12, new Box(2, 2, 4, 2)),
-            new HitLocationDto(null, "Right arm", 13, 15, new Box(0, 2, 2, 4)),
-            new HitLocationDto(null, "Left arm", 16, 18, new Box(6, 2, 2, 4)),
-            new HitLocationDto(null, "Head", 19, 20, new Box(3, 0, 2, 2)));
+            new HitLocationDto(null, "Right leg", RollRange.only(1, 3), new Box(2, 6, 2, 3)),
+            new HitLocationDto(null, "Left leg", RollRange.only(4, 6), new Box(4, 6, 2, 3)),
+            new HitLocationDto(null, "Abdomen", RollRange.only(7, 9), new Box(2, 4, 4, 2)),
+            new HitLocationDto(null, "Chest", RollRange.only(10, 12), new Box(2, 2, 4, 2)),
+            new HitLocationDto(null, "Right arm", RollRange.only(13, 15), new Box(0, 2, 2, 4)),
+            new HitLocationDto(null, "Left arm", RollRange.only(16, 18), new Box(6, 2, 2, 4)),
+            new HitLocationDto(null, "Head", RollRange.only(19, 20), new Box(3, 0, 2, 2)));
     /** Where Total HP sits beside the default humanoid: the top left corner, clear of the head and the arm. */
     public static final Box DEFAULT_TOTAL_BOX = new Box(0, 0, 2, 2);
     /** The single table of a new campaign. */
     public static final HitLocationTableDto DEFAULT_TABLE =
-            new HitLocationTableDto(null, HitPointsDto.DEFAULT_TABLE, DEFAULT_DIE, DEFAULTS, DEFAULT_TOTAL_BOX);
+            new HitLocationTableDto(null, HitPointsDto.DEFAULT_TABLE, HitRoll.only(DEFAULT_DIE), DEFAULTS,
+                    DEFAULT_TOTAL_BOX);
 
     private final HitLocationTableRepository tables;
     private final HitLocationRepository locations;
@@ -188,10 +195,11 @@ public class HitLocations {
     /** The table at {@code index} of the list: the stored one it names changed to it, or a new one when none. */
     private static HitLocationTable table(UUID sessionId, HitLocationTableDto dto, HitLocationTable stored,
                                           int index) {
+        List<HitRoll> rolls = checkedRolls(dto.rolls());
         HitLocationTable table = stored != null ? stored
-                : new HitLocationTable(sessionId, dto.name().trim(), dto.die(), index);
+                : new HitLocationTable(sessionId, dto.name().trim(), rolls, index);
         table.setName(dto.name().trim());
-        table.setDie(dto.die());
+        table.setRolls(rolls);
         table.setSortOrder(index);
         table.setTotalBox(dto.totalBox());
         table.setRollBox(dto.rollBox());
@@ -212,22 +220,25 @@ public class HitLocations {
             HitLocationDto l = list.get(i);
             HitLocation location;
             if (l.id() == null) {
-                location = new HitLocation(sessionId, tableId, numbers[i], l.name().trim(), l.rollFrom(),
-                        l.rollTo(), i);
+                location = new HitLocation(sessionId, tableId, numbers[i], l.name().trim(), ranges(l), i);
             } else {
                 location = existing.get(l.id());
                 if (!kept.add(l.id())) {
                     throw Errors.badRequest("Unknown hit location");
                 }
                 location.setName(l.name().trim());
-                location.setRollFrom(l.rollFrom());
-                location.setRollTo(l.rollTo());
+                location.setRolls(ranges(l));
                 location.setSortOrder(i);
             }
             location.setBox(l.box());
             result.add(location);
         }
         return result;
+    }
+
+    /** The location's range of each hit roll, as sent: null where a roll never hits it. */
+    private static List<RollRange> ranges(HitLocationDto location) {
+        return Collections.unmodifiableList(new ArrayList<>(location.rolls()));
     }
 
     /**
@@ -260,7 +271,7 @@ public class HitLocations {
     }
 
     private static HitLocationTableDto dto(HitLocationTable table, List<HitLocation> rows) {
-        return new HitLocationTableDto(table.getId(), table.getName(), table.getDie(),
+        return new HitLocationTableDto(table.getId(), table.getName(), table.getRolls(),
                 rows.stream().sorted(Comparator.comparingInt(HitLocation::getSortOrder)).map(HitLocationDto::from)
                         .toList(),
                 table.getTotalBox(), table.getRollBox());
@@ -365,26 +376,54 @@ public class HitLocations {
             if (table.locations() == null) {
                 throw Errors.badRequest("The hit locations of " + name + " are required");
             }
-            validate(table.die(), table.locations());
+            validate(checkedRolls(table.rolls()), table.locations());
             checkExtraBox(table.totalBox(), "Total HP", table.locations());
             checkRollBox(table.rollBox(), table.totalBox(), table.locations());
         }
     }
 
     /**
-     * Names present and unique, rolls on the die, and no roll hitting two locations (rolls may hit none); boxes inside
-     * the grid and not on top of each other.
+     * The table's hit rolls with their names trimmed: at least one and at most {@value #MAX_ROLLS}, named, the names
+     * unique ignoring case, each with a die of {@value #MIN_DIE} to {@value #MAX_DIE} sides.
      */
-    private static void validate(int die, List<HitLocationDto> list) {
-        checkDie(die);
+    private static List<HitRoll> checkedRolls(List<HitRoll> rolls) {
+        if (rolls == null || rolls.isEmpty()) {
+            throw Errors.badRequest("A hit location table needs a hit roll");
+        }
+        if (rolls.size() > MAX_ROLLS) {
+            throw Errors.badRequest("A hit location table can have at most " + MAX_ROLLS + " hit rolls");
+        }
+        Set<String> names = new HashSet<>();
+        List<HitRoll> checked = new ArrayList<>();
+        for (HitRoll roll : rolls) {
+            String name = ListNoun.ROLL.checked(roll == null ? null : roll.name(), MAX_NAME, names);
+            checkDie(roll.die());
+            checked.add(new HitRoll(name, roll.die()));
+        }
+        return List.copyOf(checked);
+    }
+
+    /**
+     * Names present and unique; for each hit roll, a range on its die or none (a location that roll never hits), and
+     * no roll hitting two locations (rolls may hit none); boxes inside the grid and not on top of each other.
+     */
+    private static void validate(List<HitRoll> rolls, List<HitLocationDto> list) {
         if (list.size() > MAX_LOCATIONS) {
             throw Errors.badRequest("A table can have at most " + MAX_LOCATIONS + " hit locations");
         }
         Set<String> names = new HashSet<>();
         for (HitLocationDto l : list) {
             String name = ListNoun.LOCATION.checked(l == null ? null : l.name(), MAX_NAME, names);
-            if (l.rollFrom() < 1 || l.rollTo() > die || l.rollFrom() > l.rollTo()) {
-                throw Errors.badRequest("The rolls of " + name + " must be from 1 to " + die + ", lowest first");
+            if (l.rolls() == null || l.rolls().size() != rolls.size()) {
+                throw Errors.badRequest(name + " needs a range, or none, of each hit roll");
+            }
+            for (int r = 0; r < rolls.size(); r++) {
+                RollRange range = l.rolls().get(r);
+                int die = rolls.get(r).die();
+                if (range != null && (range.from() < 1 || range.to() > die || range.from() > range.to())) {
+                    throw Errors.badRequest(of(rolls, r) + "The rolls of " + name + " must be from 1 to " + die
+                            + ", lowest first");
+                }
             }
             checkBox(l.box(), name);
         }
@@ -396,13 +435,23 @@ public class HitLocations {
                 }
             }
         }
-        List<HitLocationDto> byRoll = list.stream().sorted(Comparator.comparingInt(HitLocationDto::rollFrom)).toList();
-        for (int i = 1; i < byRoll.size(); i++) {
-            HitLocationDto before = byRoll.get(i - 1);
-            HitLocationDto after = byRoll.get(i);
-            if (after.rollFrom() <= before.rollTo()) {
-                throw Errors.badRequest(before.name().trim() + " and " + after.name().trim() + " share rolls");
+        for (int r = 0; r < rolls.size(); r++) {
+            int roll = r;
+            List<HitLocationDto> byRoll = list.stream().filter(l -> l.rolls().get(roll) != null)
+                    .sorted(Comparator.comparingInt(l -> l.rolls().get(roll).from())).toList();
+            for (int i = 1; i < byRoll.size(); i++) {
+                HitLocationDto before = byRoll.get(i - 1);
+                HitLocationDto after = byRoll.get(i);
+                if (after.rolls().get(roll).from() <= before.rolls().get(roll).to()) {
+                    throw Errors.badRequest(of(rolls, roll) + before.name().trim() + " and " + after.name().trim()
+                            + " share rolls");
+                }
             }
         }
+    }
+
+    /** What a message about one of the table's hit rolls starts with: the roll's name, when the table has several. */
+    private static String of(List<HitRoll> rolls, int roll) {
+        return rolls.size() > 1 ? rolls.get(roll).name() + ": " : "";
     }
 }

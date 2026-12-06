@@ -212,8 +212,10 @@ describe('applyEvent', () => {
         {
           id: 't1',
           name: 'Humanoid',
-          die: 12,
-          locations: [{ id: 'h1', number: 1, name: 'Head', rollFrom: 11, rollTo: 12, box: null }],
+          rolls: [{ name: 'Melee', die: 12 }],
+          locations: [
+            { id: 'h1', number: 1, name: 'Head', rolls: [{ from: 11, to: 12 }], box: null },
+          ],
           totalBox: null,
         },
       ],

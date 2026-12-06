@@ -1,11 +1,33 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, computed, input, output } from '@angular/core';
+import {
+  afterNextRender,
+  Component,
+  computed,
+  DestroyRef,
+  ElementRef,
+  inject,
+  input,
+  output,
+  signal,
+  viewChild,
+} from '@angular/core';
+import { HitRollChoice } from '../../../core/hit-roll-choice';
+import { HitLocationTable } from '../../../core/models';
 import { Icon } from '../../../ui/icon';
+import { SegmentedControl, SegmentOption } from '../../../ui/segmented-control';
 import { HP_LIST_STYLES } from './sheet-styles';
 import { valueOf } from '../../../ui/dom-events';
 
 /** Changed current HP is saved once it has not been changed for this long. */
 export const HP_SAVE_DELAY_MS = 10_000;
+
+/**
+ * About how wide a character of a hit roll's name is in the switch between the rolls, and what a segment and the
+ * switch take besides, in pixels: enough to tell whether the switch fits the sheet's width.
+ */
+const ROLL_NAME_CHAR_PX = 7.5;
+const ROLL_SEGMENT_PX = 18;
+const ROLL_SWITCH_PX = 8;
 
 /** A line of hit points: Total HP ({@code locationId} null) or a hit location, with its armor points (null: none). */
 export interface HpRow {
@@ -16,23 +38,41 @@ export interface HpRow {
   max: number;
   ap: number | null;
   apTitle: string;
-  /** The rolls of the hit die that hit the location, e.g. "1-3"; empty for Total HP. */
-  rolls: string;
+  /**
+   * The rolls of each of the table's hit rolls that hit the location, e.g. "1-3" ("" where a roll never hits it); none
+   * for Total HP.
+   */
+  rolls: string[];
+  /** The rolls of every hit roll by name, e.g. "Melee 1-3, Ranged 1-2", when the table has several; else "". */
+  rollsTitle: string;
   /** Changed here and not saved yet. */
   unsaved: boolean;
 }
 
 /**
  * The sheet's current hit points: Total HP and the hit locations, with their armor points. Unless read only the
- * current HP can be typed in and everything healed at once; changes not saved yet are marked.
+ * current HP can be typed in and everything healed at once; changes not saved yet are marked. A table rolled for in
+ * several ways (melee, ranged, ...) has them to pick from above the first location, as in the hit point figure and
+ * shared with it, when the sheet is wide enough; otherwise the rolls of the first show, and those of every roll on
+ * hover.
  */
 @Component({
   selector: 'app-sheet-hit-points',
-  imports: [Icon, NgTemplateOutlet],
+  imports: [Icon, NgTemplateOutlet, SegmentedControl],
   template: `
-    <ul class="hp" aria-label="Hit points" [style.--rolls-chars]="rollsChars()">
+    <ul #list class="hp" aria-label="Hit points" [style.--rolls-chars]="rollsChars()">
       @for (row of rows(); track row.key) {
         @if (row.key === firstLocationKey()) {
+          @if (switchFits()) {
+            <li class="hp-rolls">
+              <app-segmented-control
+                label="Hit roll"
+                [options]="rollOptions()"
+                [value]="shownRoll()"
+                (picked)="pickRoll($event)"
+              />
+            </li>
+          }
           <li class="hp-columns">
             <span class="spacer-col">
               @if (!hasTotalRow() && locationRowsHaveAp()) {
@@ -57,11 +97,15 @@ export interface HpRow {
           [class.down]="row.current <= 0"
           [class.unsaved]="row.unsaved"
         >
-          <span class="name">{{ row.name }}</span>
+          <span
+            class="name"
+            [attr.title]="row.rollsTitle ? row.name + ': hit on ' + row.rollsTitle : null"
+            >{{ row.name }}</span
+          >
           @if (hasRolls()) {
-            <span class="rolls" [attr.title]="row.rolls ? 'Hit on ' + row.rolls : null">
-              @if (row.rolls) {
-                <span class="sr-only">hit on </span>{{ row.rolls }}
+            <span class="rolls" [attr.title]="rollsTitleOf(row)">
+              @if (rollsOf(row); as rolls) {
+                <span class="sr-only">hit on </span>{{ rolls }}
               }
             </span>
           }
@@ -162,6 +206,10 @@ export interface HpRow {
         width: 3rem;
         flex-shrink: 0;
       }
+      .hp-rolls app-segmented-control {
+        flex: 1;
+        min-width: 0;
+      }
       .hp .ap {
         width: 3rem;
         flex-shrink: 0;
@@ -207,6 +255,8 @@ export class SheetHitPoints {
   /** Shows Heal; a hit point row placed on its own in a sheet layout leaves it to the Hit points section. */
   readonly canHeal = input(true);
   readonly minHp = input.required<number>();
+  /** The hit location table of the rows, whose hit rolls may be picked from; null without hit locations. */
+  readonly table = input<Pick<HitLocationTable, 'id' | 'rolls'> | null>(null);
   /** Whether there are changes not saved yet. */
   readonly unsaved = input(false);
   /** A current HP was typed in (maybe not a whole number yet). */
@@ -221,15 +271,86 @@ export class SheetHitPoints {
   protected readonly locationRowsHaveAp = computed(() =>
     this.rows().some((r) => r.locationId !== null && r.ap !== null),
   );
-  /** Whether a row has rolls of the hit die, so the rolls column is shown. */
-  protected readonly hasRolls = computed(() => this.rows().some((r) => r.rolls !== ''));
-  /** The length of the longest rolls, which the rolls column is made wide enough for. */
-  protected readonly rollsChars = computed(() =>
-    Math.max(0, ...this.rows().map((r) => r.rolls.length)),
+  /** Whether a row has rolls of a hit roll, so the rolls column is shown. */
+  protected readonly hasRolls = computed(() =>
+    this.rows().some((r) => r.rolls.some((rolls) => rolls !== '')),
   );
+  /** The length of the longest rolls of any hit roll, which the rolls column is made wide enough for. */
+  protected readonly rollsChars = computed(() =>
+    Math.max(0, ...this.rows().flatMap((r) => r.rolls.map((rolls) => rolls.length))),
+  );
+
+  private readonly rollChoice = inject(HitRollChoice);
+  private readonly list = viewChild.required<ElementRef<HTMLUListElement>>('list');
+  /** The list's width in pixels, as measured; 0 before it is. */
+  private readonly width = signal(0);
+  /** The table's hit rolls to pick from, when it has several and some location shows its rolls; else none. */
+  protected readonly rollOptions = computed<SegmentOption<number>[]>(() => {
+    const rolls = this.table()?.rolls ?? [];
+    if (rolls.length < 2 || !this.hasRolls()) {
+      return [];
+    }
+    return rolls.map((r, i) => ({
+      value: i,
+      label: r.name,
+      text: r.name,
+      title: `Show the rolls of ${r.name}`,
+    }));
+  });
+  /** Whether the switch between the hit rolls fits the list's width: its segments are as wide as the longest name. */
+  protected readonly switchFits = computed(() => {
+    const rolls = this.table()?.rolls ?? [];
+    if (!this.rollOptions().length) {
+      return false;
+    }
+    const longest = Math.max(...rolls.map((r) => r.name.length));
+    const needed = rolls.length * (longest * ROLL_NAME_CHAR_PX + ROLL_SEGMENT_PX) + ROLL_SWITCH_PX;
+    return this.width() >= needed;
+  });
+  /** The hit roll whose rolls show: the one picked when the switch shows, else the first. */
+  protected readonly shownRoll = computed(() => {
+    const table = this.table();
+    return table && this.switchFits()
+      ? Math.min(this.rollChoice.indexOf(table), table.rolls.length - 1)
+      : 0;
+  });
   protected readonly hasTotalRow = computed(() => this.rows().some((r) => r.locationId === null));
   /** Whether every row is at its max HP, counting changes not saved yet: nothing to heal. */
   protected readonly allHealed = computed(() => this.rows().every((r) => r.current >= r.max));
 
   protected readonly valueOf = valueOf;
+
+  constructor() {
+    const destroyed = inject(DestroyRef);
+    afterNextRender(() => {
+      const list = this.list().nativeElement;
+      const measure = () => this.width.set(list.clientWidth);
+      measure();
+      if (typeof ResizeObserver === 'undefined') {
+        return;
+      }
+      const observer = new ResizeObserver(measure);
+      observer.observe(list);
+      destroyed.onDestroy(() => observer.disconnect());
+    });
+  }
+
+  /** The rolls of the hit roll shown that hit the row's location; "" for none. */
+  protected rollsOf(row: HpRow): string {
+    return row.rolls[this.shownRoll()] ?? '';
+  }
+
+  /** "Hit on" the rolls of every hit roll, when the table has several, else those shown; null when there are none. */
+  protected rollsTitleOf(row: HpRow): string | null {
+    const rolls = row.rollsTitle || this.rollsOf(row);
+    return rolls ? `Hit on ${rolls}` : null;
+  }
+
+  /** Picks another of the table's hit rolls, here and in every figure and sheet of the table. */
+  protected pickRoll(index: number): void {
+    const table = this.table();
+    if (table) {
+      this.rollChoice.pick(table, index);
+    }
+  }
 }

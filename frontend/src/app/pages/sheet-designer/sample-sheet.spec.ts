@@ -19,9 +19,11 @@ describe('sampleSheet', () => {
           {
             id: 't',
             name: 'Humanoid',
-            die: 20,
+            rolls: [{ name: 'Melee', die: 20 }],
             totalBox: null,
-            locations: [{ id: 'l', number: 1, name: 'Head', rollFrom: 1, rollTo: 20, box: null }],
+            locations: [
+              { id: 'l', number: 1, name: 'Head', rolls: [{ from: 1, to: 20 }], box: null },
+            ],
           },
         ],
       },

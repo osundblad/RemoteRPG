@@ -6,8 +6,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
+import se.eris.rrpg.remoterpg.domain.HitRoll;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.Role;
+import se.eris.rrpg.remoterpg.domain.RollRange;
 import se.eris.rrpg.remoterpg.domain.StatModifierStyle;
 import se.eris.rrpg.remoterpg.domain.TokenSnap;
 import se.eris.rrpg.remoterpg.domain.TokenType;
@@ -103,6 +105,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -704,7 +707,7 @@ class ArchiveTests {
     void hitPointSettingsComeBackInTheirOrder() throws IOException {
         hitLocations.update(gm, sessionId, Dtos.hitPoints(true, true, false, 12, List.of(
                 Dtos.hitLocation(null, "Tail", 1, 2),
-                new HitLocationDto(null, "Body", 3, 12, new HitLocationDto.Box(1, 2, 3, 4.5))), true,
+                new HitLocationDto(null, "Body", RollRange.only(3, 12), new HitLocationDto.Box(1, 2, 3, 4.5))), true,
                 new HitLocationDto.Box(5.5, 0, 2, 1.5)));
 
         SessionInfo imported = importArchive(new ByteArrayInputStream(export(sessionId)));
@@ -714,9 +717,9 @@ class ArchiveTests {
         assertThat(hitPoints.enabled()).isTrue();
         assertThat(hitPoints.totalHpUsed()).isTrue();
         assertThat(hitPoints.hitLocationsUsed()).isFalse();
-        assertThat(Dtos.defaultTable(hitPoints).die()).isEqualTo(12);
+        assertThat(Dtos.die(Dtos.defaultTable(hitPoints))).isEqualTo(12);
         assertThat(Dtos.defaultTable(hitPoints).locations())
-                .extracting(l -> l.name() + " " + l.rollFrom() + "-" + l.rollTo())
+                .extracting(l -> l.name() + " " + Dtos.range(l))
                 .containsExactly("Tail 1-2", "Body 3-12");
         assertThat(Dtos.defaultTable(hitPoints).locations()).extracting(HitLocationDto::box)
                 .containsExactly(null, new HitLocationDto.Box(1, 2, 3, 4.5));
@@ -729,8 +732,9 @@ class ArchiveTests {
     @Test
     void hitLocationTablesComeBackWithTheSheetsOnThemAndTheirHpAtOtherTables() throws IOException {
         HitLocationTableDto humanoid = Dtos.defaultTable(board(snapshots, gm, sessionId).hitPoints());
-        HitLocationTableDto beast = new HitLocationTableDto(null, "Beast", 6, List.of(
-                new HitLocationDto(null, "Hind legs", 1, 3, null, 1), new HitLocationDto(null, "Head", 4, 6, null, 2)),
+        HitLocationTableDto beast = new HitLocationTableDto(null, "Beast", HitRoll.only(6), List.of(
+                new HitLocationDto(null, "Hind legs", RollRange.only(1, 3), null, 1),
+                new HitLocationDto(null, "Head", RollRange.only(4, 6), null, 2)),
                 new HitLocationDto.Box(0, 0, 1, 1));
         hitLocations.update(gm, sessionId, Dtos.hitPoints(true, true, true, List.of(humanoid, beast), false, false));
         UUID wolf = tokenCommands.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.NPC, "Wolf", null, 35, 35,
@@ -745,7 +749,7 @@ class ArchiveTests {
 
         ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
         var snapshot = board(snapshots, newGm, imported.sessionId());
-        assertThat(snapshot.hitPoints().tables()).extracting(HitLocationTableDto::name, HitLocationTableDto::die,
+        assertThat(snapshot.hitPoints().tables()).extracting(HitLocationTableDto::name, Dtos::die,
                 HitLocationTableDto::totalBox).containsExactly(
                 tuple("Humanoid", 20, humanoid.totalBox()), tuple("Beast", 6, new HitLocationDto.Box(0, 0, 1, 1)));
         UUID copy = snapshot.maps().getFirst().tokens().stream().filter(t -> t.label().equals("Wolf")).findFirst()
@@ -761,12 +765,65 @@ class ArchiveTests {
     }
 
     @Test
+    void hitLocationTablesComeBackWithTheirRolls_eachLocationWithItsRangeOfEachOrNone() throws IOException {
+        HitLocationTableDto humanoid = Dtos.defaultTable(board(snapshots, gm, sessionId).hitPoints());
+        List<HitRoll> rolls = List.of(new HitRoll("Melee", 20), new HitRoll("Missile", 6));
+        List<HitLocationDto> locations = List.of(
+                new HitLocationDto(null, "Legs", List.of(new RollRange(1, 10), new RollRange(1, 2)), null, 1),
+                new HitLocationDto(null, "Body", Arrays.asList(new RollRange(11, 18), null), null, 2),
+                new HitLocationDto(null, "Head", List.of(new RollRange(19, 20), new RollRange(3, 6)), null, 3));
+        hitLocations.update(gm, sessionId, Dtos.hitPoints(true, true, true, List.of(new HitLocationTableDto(
+                humanoid.id(), "Humanoid", rolls, locations, null)), false, false));
+
+        SessionInfo imported = importArchive(new ByteArrayInputStream(export(sessionId)));
+
+        ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
+        HitLocationTableDto table = Dtos.defaultTable(board(snapshots, newGm, imported.sessionId()).hitPoints());
+        assertThat(table.rolls()).isEqualTo(rolls);
+        assertThat(table.locations()).extracting(HitLocationDto::rolls)
+                .isEqualTo(locations.stream().map(HitLocationDto::rolls).toList());
+    }
+
+    @Test
+    void archivesMadeBeforeSeveralRollsGetTheDieAsOneMeleeRoll() throws IOException {
+        byte[] archive = rewrite(export(sessionId), campaign -> {
+            ObjectNode table = (ObjectNode) campaign.get("hitPoints").get("tables").get(0);
+            table.remove("rolls");
+            table.put("die", 12);
+            toOldRanges(table.get("locations"));
+            return campaign;
+        });
+
+        SessionInfo imported = importArchive(new ByteArrayInputStream(archive));
+
+        ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
+        HitLocationTableDto table = Dtos.defaultTable(board(snapshots, newGm, imported.sessionId()).hitPoints());
+        assertThat(table.rolls()).containsExactly(new HitRoll("Melee", 12));
+        assertThat(table.locations()).extracting(Dtos::range)
+                .containsExactly("1-1", "2-2", "3-3", "4-4", "5-5", "6-6", "7-7");
+    }
+
+    /**
+     * Puts the locations of an archive back in the form before several rolls: each its one range, the first 1..1, the
+     * next 2..2, and so on.
+     */
+    private static void toOldRanges(JsonNode locations) {
+        for (int i = 0; i < locations.size(); i++) {
+            ObjectNode location = (ObjectNode) locations.get(i);
+            location.remove("rolls");
+            location.put("rollFrom", i + 1);
+            location.put("rollTo", i + 1);
+        }
+    }
+
+    @Test
     void archivesMadeBeforeTablesGetTheirLocationsAsTheHumanoidTable() throws IOException {
         byte[] archive = rewrite(export(sessionId), campaign -> {
             ObjectNode hitPoints = (ObjectNode) campaign.get("hitPoints");
             JsonNode table = hitPoints.get("tables").get(0);
             hitPoints.put("die", 24);
             hitPoints.set("locations", table.get("locations"));
+            toOldRanges(hitPoints.get("locations"));
             hitPoints.set("totalBox", table.get("totalBox"));
             hitPoints.remove("tables");
             return campaign;
@@ -777,7 +834,7 @@ class ArchiveTests {
         ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
         HitPointsDto hitPoints = board(snapshots, newGm, imported.sessionId()).hitPoints();
         assertThat(hitPoints.tables()).extracting(HitLocationTableDto::name).containsExactly("Humanoid");
-        assertThat(Dtos.defaultTable(hitPoints).die()).isEqualTo(24);
+        assertThat(Dtos.die(Dtos.defaultTable(hitPoints))).isEqualTo(24);
         assertThat(Dtos.defaultTable(hitPoints).locations()).hasSize(7);
         assertThat(Dtos.defaultTable(hitPoints).totalBox()).isEqualTo(HitLocations.DEFAULT_TOTAL_BOX);
     }
@@ -838,7 +895,7 @@ class ArchiveTests {
         campaignSkills.update(gm, sessionId, new UpdateCampaignSkillsRequest(List.of(
                 new CampaignSkillDto(null, "Combat", true), new CampaignSkillDto(null, "Dodge", false)), true));
         HitLocationTableDto hp = Dtos.defaultTable(board(snapshots, gm, sessionId).hitPoints());
-        hitLocations.update(gm, sessionId, Dtos.hitPoints(true, true, true, hp.die(), hp.locations(), false, null,
+        hitLocations.update(gm, sessionId, Dtos.hitPoints(true, true, true, Dtos.die(hp), hp.locations(), false, null,
                 true));
         UUID charisma = stats.getLast().id();
         List<GearDto> library = campaignGears.update(gm, sessionId, new UpdateCampaignGearRequest(List.of(
@@ -910,7 +967,7 @@ class ArchiveTests {
         HitLocationTableDto humanoid = Dtos.defaultTable(board(snapshots, gm, sessionId).hitPoints());
         HitLocationDto.Box corner = new HitLocationDto.Box(6, 0, 2, 2);
         hitLocations.update(gm, sessionId, new HitPointsDto(true, true, true, List.of(new HitLocationTableDto(
-                humanoid.id(), humanoid.name(), humanoid.die(), humanoid.locations(), humanoid.totalBox(), corner)),
+                humanoid.id(), humanoid.name(), humanoid.rolls(), humanoid.locations(), humanoid.totalBox(), corner)),
                 false, false, false));
         byte[] archive = export(sessionId);
 
@@ -947,7 +1004,7 @@ class ArchiveTests {
         assertThat(hitPoints.enabled()).isFalse();
         assertThat(hitPoints.totalHpUsed()).isTrue();
         assertThat(hitPoints.hitLocationsUsed()).isTrue();
-        assertThat(Dtos.defaultTable(hitPoints).die()).isEqualTo(HitLocations.DEFAULT_DIE);
+        assertThat(Dtos.die(Dtos.defaultTable(hitPoints))).isEqualTo(HitLocations.DEFAULT_DIE);
         assertThat(Dtos.defaultTable(hitPoints).locations()).extracting(HitLocationDto::name)
                 .containsExactly("Right leg", "Left leg", "Abdomen", "Chest", "Right arm", "Left arm", "Head");
     }

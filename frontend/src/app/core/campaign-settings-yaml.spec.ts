@@ -44,11 +44,11 @@ const hitPoints: HitPoints = {
     {
       id: 'h',
       name: 'Humanoid',
-      die: 20,
+      rolls: [{ name: 'Melee', die: 20 }],
       // Moved since they were numbered: the file keeps the campaign's order.
       locations: [
-        { id: 'l1', number: 2, name: 'Legs', rollFrom: 1, rollTo: 9, box: null },
-        { id: 'l2', number: 1, name: 'Head', rollFrom: 20, rollTo: 20, box: null },
+        { id: 'l1', number: 2, name: 'Legs', rolls: [{ from: 1, to: 9 }], box: null },
+        { id: 'l2', number: 1, name: 'Head', rolls: [{ from: 20, to: 20 }], box: null },
       ],
       totalBox: null,
       rollBox: null,
@@ -61,10 +61,16 @@ const hitPoints: HitPoints = {
 const beast: HitLocationTable = {
   id: 'b',
   name: 'Four-legged animal',
-  die: 10,
+  rolls: [{ name: 'Melee', die: 10 }],
   locations: [
-    { id: 'b1', number: 1, name: 'Hind legs', rollFrom: 1, rollTo: 4, box: null },
-    { id: 'b2', number: 2, name: 'Head', rollFrom: 5, rollTo: 10, box: { x: 0, y: 0, w: 2, h: 2 } },
+    { id: 'b1', number: 1, name: 'Hind legs', rolls: [{ from: 1, to: 4 }], box: null },
+    {
+      id: 'b2',
+      number: 2,
+      name: 'Head',
+      rolls: [{ from: 5, to: 10 }],
+      box: { x: 0, y: 0, w: 2, h: 2 },
+    },
   ],
   totalBox: { x: 6, y: 0, w: 2, h: 2 },
   rollBox: null,
@@ -86,14 +92,13 @@ describe('the roll button and where hit locations are rolled', () => {
   const table: HitLocationTable = {
     id: null,
     name: 'Humanoid',
-    die: 20,
+    rolls: [{ name: 'Melee', die: 20 }],
     locations: [
       {
         id: null,
         number: 1,
         name: 'Head',
-        rollFrom: 1,
-        rollTo: 20,
+        rolls: [{ from: 1, to: 20 }],
         box: { x: 3, y: 0, w: 2, h: 2 },
       },
     ],
@@ -197,6 +202,116 @@ describe('hit location table files', () => {
     });
     expect(hitLocationTableFromYaml('hit points:\n  track: true\n').ok).toBe(false);
     expect(hitLocationTableFromYaml('a: [').ok).toBe(false);
+  });
+
+  describe('of a table rolled for in several ways', () => {
+    const rolled: HitLocationTable = {
+      ...beast,
+      rolls: [
+        { name: 'Melee', die: 10 },
+        { name: 'Ranged', die: 6 },
+      ],
+      locations: [
+        {
+          ...beast.locations[0],
+          rolls: [
+            { from: 1, to: 4 },
+            { from: 1, to: 1 },
+          ],
+        },
+        { ...beast.locations[1], rolls: [{ from: 5, to: 10 }, null] },
+      ],
+    };
+
+    it('give the die of each roll and the rolls of each location by name, leaving out a roll that never hits it', () => {
+      const text = hitLocationTableToYaml(rolled);
+      expect(text).toBe(
+        [
+          'Four-legged animal:',
+          '  die:',
+          '    Melee: 10',
+          '    Ranged: 6',
+          '  total hp box: 6,0,2,2',
+          '  locations:',
+          '    1:',
+          '      name: Hind legs',
+          '      rolls:',
+          '        Melee: 1-4',
+          '        Ranged: 1',
+          '    2:',
+          '      name: Head',
+          '      rolls:',
+          '        Melee: 5-10',
+          '      box: 0,0,2,2',
+          '',
+        ].join('\n'),
+      );
+      expect(hitLocationTableFromYaml(text)).toEqual({
+        ok: true,
+        table: withoutTableIds(rolled),
+        ignored: [],
+      });
+    });
+
+    it('give the die by name when the one roll is not called Melee, and a location no roll hits without rolls', () => {
+      const ranged: HitLocationTable = {
+        ...beast,
+        rolls: [{ name: 'Ranged', die: 10 }],
+        locations: [beast.locations[0], { ...beast.locations[1], rolls: [null] }],
+      };
+      const text = hitLocationTableToYaml(ranged);
+      expect(text).toContain('  die:\n    Ranged: 10\n');
+      expect(text).toContain('    2:\n      name: Head\n      box: 0,0,2,2\n');
+      expect(hitLocationTableFromYaml(text)).toEqual({
+        ok: true,
+        table: withoutTableIds(ranged),
+        ignored: [],
+      });
+    });
+
+    it('leave out rolls without a die or past six, unknown rolls of a location, and locations off a die', () => {
+      const read = hitLocationTableFromYaml(
+        [
+          'Bird:',
+          '  die: { Melee: 8, Ranged: 101, melee: 6, A: 2, B: 2, C: 2, D: 2, E: 2, F: 2 }',
+          '  locations:',
+          '    1: { name: Wing, rolls: { Melee: 1-4, Thrown: 2, b: 1 } }',
+          '    2: { name: Tail, rolls: { A: 2, Melee: 9 } }',
+          '    3: { name: Beak, rolls: 5-8 }',
+          '    4: { name: Claw, rolls: { Melee: up } }',
+        ].join('\n'),
+      );
+      if (!read.ok) {
+        throw new Error('not read');
+      }
+      expect(read.table.rolls.map((r) => `${r.name} ${r.die}`)).toEqual([
+        'Melee 8',
+        'A 2',
+        'B 2',
+        'C 2',
+        'D 2',
+        'E 2',
+      ]);
+      expect(read.table.locations.map((l) => [l.name, l.rolls])).toEqual([
+        ['Wing', [{ from: 1, to: 4 }, null, { from: 1, to: 1 }, null, null, null]],
+        // A range without a name is of the first roll.
+        ['Beak', [{ from: 5, to: 8 }, null, null, null, null, null]],
+      ]);
+      expect(read.ignored).toEqual([
+        'Bird die Ranged 101',
+        'Bird die melee 6',
+        'Bird die F 2',
+        'location 1 Wing rolls Thrown',
+        'location 2 Tail {"A":2,"Melee":9}',
+        'location 4 Claw {"Melee":"up"}',
+      ]);
+    });
+
+    it('read a die that is not one as a D20 with one roll', () => {
+      const read = hitLocationTableFromYaml('Bird:\n  die: { Melee: 1 }\n');
+      expect(read.ok && read.table.rolls).toEqual([{ name: 'Melee', die: 20 }]);
+      expect(read.ok && read.ignored).toEqual(['Bird die Melee 1']);
+    });
   });
 });
 
@@ -317,12 +432,19 @@ describe('campaign settings files', () => {
       {
         id: null,
         name: 'Beast',
-        die: 6,
-        locations: [{ id: null, number: 1, name: 'Legs', rollFrom: 1, rollTo: 3, box: null }],
+        rolls: [{ name: 'Melee', die: 6 }],
+        locations: [{ id: null, number: 1, name: 'Legs', rolls: [{ from: 1, to: 3 }], box: null }],
         totalBox: null,
         rollBox: null,
       },
-      { id: null, name: 'Fish', die: 20, locations: [], totalBox: null, rollBox: null },
+      {
+        id: null,
+        name: 'Fish',
+        rolls: [{ name: 'Melee', die: 20 }],
+        locations: [],
+        totalBox: null,
+        rollBox: null,
+      },
     ]);
     expect(read.ignored).toEqual([
       'hit points die',
@@ -411,10 +533,10 @@ describe('campaign settings files', () => {
           {
             id: null,
             name: 'Humanoid',
-            die: 6,
+            rolls: [{ name: 'Melee', die: 6 }],
             locations: [
-              { id: null, number: null, name: 'Legs', rollFrom: 1, rollTo: 3, box: null },
-              { id: null, number: null, name: 'Body', rollFrom: 5, rollTo: 5, box: null },
+              { id: null, number: null, name: 'Legs', rolls: [{ from: 1, to: 3 }], box: null },
+              { id: null, number: null, name: 'Body', rolls: [{ from: 5, to: 5 }], box: null },
             ],
             totalBox: null,
             rollBox: null,
@@ -461,17 +583,16 @@ describe('campaign settings files', () => {
         {
           id: null,
           name: 'Humanoid',
-          die: 20,
+          rolls: [{ name: 'Melee', die: 20 }],
           locations: [
             {
               id: null,
               number: 1,
               name: 'Legs',
-              rollFrom: 1,
-              rollTo: 9,
+              rolls: [{ from: 1, to: 9 }],
               box: { x: 2, y: 6, w: 4, h: 3 },
             },
-            { id: null, number: 2, name: 'Head', rollFrom: 20, rollTo: 20, box: null },
+            { id: null, number: 2, name: 'Head', rolls: [{ from: 20, to: 20 }], box: null },
           ],
           totalBox: null,
           rollBox: null,

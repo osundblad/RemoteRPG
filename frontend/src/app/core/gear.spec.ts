@@ -15,9 +15,9 @@ const stats: CampaignStat[] = [
   { id: 's2', name: 'Charisma', abbreviation: 'CHA' },
 ];
 const locations: HitLocation[] = [
-  { id: 'l1', number: 3, name: 'Left arm', rollFrom: 1, rollTo: 2, box: null },
-  { id: 'l2', number: 5, name: 'Chest', rollFrom: 3, rollTo: 4, box: null },
-  { id: 'l3', number: 7, name: 'Head', rollFrom: 5, rollTo: 6, box: null },
+  { id: 'l1', number: 3, name: 'Left arm', rolls: [{ from: 1, to: 2 }], box: null },
+  { id: 'l2', number: 5, name: 'Chest', rolls: [{ from: 3, to: 4 }], box: null },
+  { id: 'l3', number: 7, name: 'Head', rolls: [{ from: 5, to: 6 }], box: null },
 ];
 
 const piece = (extra: Partial<Gear>): Gear => ({

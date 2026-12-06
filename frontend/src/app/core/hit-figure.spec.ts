@@ -6,8 +6,7 @@ const at = (box: HitLocationBox | null, name = 'L'): HitLocation => ({
   id: null,
   number: null,
   name,
-  rollFrom: 1,
-  rollTo: 1,
+  rolls: [{ from: 1, to: 1 }],
   box,
 });
 

@@ -16,6 +16,8 @@ import se.eris.rrpg.remoterpg.dto.CampaignArchive.MapEntry;
 import se.eris.rrpg.remoterpg.dto.GearDto;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.domain.CampaignState;
+import se.eris.rrpg.remoterpg.domain.HitRoll;
+import se.eris.rrpg.remoterpg.domain.RollRange;
 import se.eris.rrpg.remoterpg.dto.CampaignArchive.StateEntry;
 import se.eris.rrpg.remoterpg.dto.CampaignArchive.SheetEntry;
 import se.eris.rrpg.remoterpg.dto.CampaignArchive.SkillEntry;
@@ -120,8 +122,8 @@ public class ArchiveService {
         return new HitPointsEntry(hitPoints.enabled(), hitPoints.totalHpUsed(), hitPoints.hitLocationsUsed(), null,
                 null, hitPoints.locationsReduceTotal(), null, hitPoints.armorEnabled(),
                 hitPoints.tables().stream()
-                        .map(t -> new TableEntry(t.name(), t.die(), t.locations().stream()
-                                .map(l -> new HitLocationEntry(l.name(), l.rollFrom(), l.rollTo(), l.box(),
+                        .map(t -> new TableEntry(t.name(), null, t.rolls(), t.locations().stream()
+                                .map(l -> new HitLocationEntry(l.name(), null, null, l.rolls(), l.box(),
                                         l.number()))
                                 .toList(), t.totalBox(), t.rollBox()))
                         .toList(), hitPoints.hitRollsInLog());
@@ -389,7 +391,8 @@ public class ArchiveService {
 
     /**
      * The hit location tables of an archive: the default one when it has no hit points, and a single one called
-     * {@value HitPointsDto#DEFAULT_TABLE} when it was made before there could be several.
+     * {@value HitPointsDto#DEFAULT_TABLE} when it was made before there could be several. A table (or location) of an
+     * archive made before a table could be rolled on in several ways has one hit roll, its die (or its range).
      */
     private static List<HitLocationTableDto> hitLocationTables(HitPointsEntry hitPoints) {
         if (hitPoints == null) {
@@ -397,21 +400,30 @@ public class ArchiveService {
         }
         if (hitPoints.tables() == null) {
             return List.of(new HitLocationTableDto(null, HitPointsDto.DEFAULT_TABLE,
-                    hitPoints.die() == null ? HitLocations.DEFAULT_DIE : hitPoints.die(),
+                    HitRoll.only(hitPoints.die() == null ? HitLocations.DEFAULT_DIE : hitPoints.die()),
                     locationDtos(hitPoints.locations()), hitPoints.totalBox()));
         }
         return hitPoints.tables().stream()
                 .map(t -> t == null ? null
-                        : new HitLocationTableDto(null, t.name(), t.die(), locationDtos(t.locations()), t.totalBox(),
-                                t.rollBox()))
+                        : new HitLocationTableDto(null, t.name(),
+                                t.rolls() != null || t.die() == null ? t.rolls() : HitRoll.only(t.die()),
+                                locationDtos(t.locations()), t.totalBox(), t.rollBox()))
                 .toList();
     }
 
     private static List<HitLocationDto> locationDtos(List<HitLocationEntry> entries) {
         return ArchiveFile.listOf(entries).stream()
                 .map(l -> l == null ? null
-                        : new HitLocationDto(null, l.name(), l.rollFrom(), l.rollTo(), l.box(), l.number()))
+                        : new HitLocationDto(null, l.name(), rangesOf(l), l.box(), l.number()))
                 .toList();
+    }
+
+    /** A location's ranges: as the archive has them, or its one range in an archive made before there could be more. */
+    private static List<RollRange> rangesOf(HitLocationEntry location) {
+        if (location.rolls() != null || location.rollFrom() == null || location.rollTo() == null) {
+            return location.rolls();
+        }
+        return RollRange.only(location.rollFrom(), location.rollTo());
     }
 
     private CampaignArchive parse(String campaignFile, byte[] campaign) {

@@ -23,10 +23,10 @@ const hitPoints: HitPoints = {
     {
       id: 'humanoid',
       name: 'Humanoid',
-      die: 20,
+      rolls: [{ name: 'Melee', die: 20 }],
       locations: [
-        { id: 'l1', number: 1, name: 'Head', rollFrom: 20, rollTo: 20, box: null },
-        { id: 'l2', number: 2, name: 'Chest', rollFrom: 10, rollTo: 12, box: null },
+        { id: 'l1', number: 1, name: 'Head', rolls: [{ from: 20, to: 20 }], box: null },
+        { id: 'l2', number: 2, name: 'Chest', rolls: [{ from: 10, to: 12 }], box: null },
       ],
       totalBox: null,
     },
@@ -167,7 +167,8 @@ describe('hpRowsOf', () => {
         locationId: null,
         current: 12,
         max: 12,
-        rolls: '',
+        rolls: [],
+        rollsTitle: '',
         ap: null,
         apTitle: '',
         unsaved: false,
@@ -178,7 +179,8 @@ describe('hpRowsOf', () => {
         locationId: 'l1',
         current: 1,
         max: 4,
-        rolls: '20',
+        rolls: ['20'],
+        rollsTitle: '',
         ap: null,
         apTitle: '',
         unsaved: true,
@@ -189,7 +191,8 @@ describe('hpRowsOf', () => {
         locationId: 'l2',
         current: 0,
         max: 5,
-        rolls: '10-12',
+        rolls: ['10-12'],
+        rollsTitle: '',
         ap: null,
         apTitle: '',
         unsaved: false,
@@ -212,6 +215,36 @@ describe('hpRowsOf', () => {
         ap: 8,
         apTitle: 'Armor points: 2 base, Dragonskin +6',
       }),
+    ]);
+  });
+
+  it("gives each location's rolls of each hit roll, and all of them by name for its title", () => {
+    const table = hitPoints.tables[0];
+    const twoRolls: HitPoints = {
+      ...hitPoints,
+      tables: [
+        {
+          ...table,
+          rolls: [...table.rolls, { name: 'Ranged', die: 6 }],
+          locations: [
+            {
+              ...table.locations[0],
+              rolls: [
+                { from: 20, to: 20 },
+                { from: 5, to: 6 },
+              ],
+            },
+            { ...table.locations[1], rolls: [{ from: 10, to: 12 }, null] },
+          ],
+        },
+      ],
+    };
+    expect(
+      hpRowsOf(sheet(), twoRolls, new Map()).map((r) => [r.name, r.rolls, r.rollsTitle]),
+    ).toEqual([
+      ['Total HP', [], ''],
+      ['Head', ['20', '5-6'], 'Melee 20, Ranged 5-6'],
+      ['Chest', ['10-12', ''], 'Melee 10-12, Ranged –'],
     ]);
   });
 

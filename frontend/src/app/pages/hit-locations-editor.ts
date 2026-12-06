@@ -2,7 +2,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { BoardStore } from '../core/board.store';
 import { CampaignCommands } from '../core/commands/campaign-commands';
 import { freeSpot } from '../core/hit-figure';
-import { DEFAULT_TABLE_NAME } from '../core/hit-tables';
+import { DEFAULT_TABLE_NAME, onlyRoll } from '../core/hit-tables';
 import { HitLocationTable, HitPoints } from '../core/models';
 import { ConfirmService } from '../ui/confirm';
 import { Icon } from '../ui/icon';
@@ -21,7 +21,14 @@ const NO_HIT_POINTS: HitPoints = {
   totalHpUsed: true,
   hitLocationsUsed: true,
   tables: [
-    { id: null, name: DEFAULT_TABLE_NAME, die: 20, locations: [], totalBox: null, rollBox: null },
+    {
+      id: null,
+      name: DEFAULT_TABLE_NAME,
+      rolls: onlyRoll(20),
+      locations: [],
+      totalBox: null,
+      rollBox: null,
+    },
   ],
   locationsReduceTotal: false,
   armorEnabled: false,
@@ -52,8 +59,8 @@ function placeOf(tables: readonly HitLocationTable[], original: HitLocationTable
 
 /**
  * GM: the campaign's hit point settings. Whether hit points are tracked; whether there is Total HP; and the hit
- * location tables, each with the die its locations are rolled with and its locations, each hit by a range of its
- * rolls (RuneQuest style), edited one at a time in a dialog. A PC or NPC uses one table, the first unless its sheet
+ * location tables, each with the die its locations are rolled with (or the dice of the ways they are, say melee and
+ * ranged) and its locations, each hit by a range of its rolls (RuneQuest style), edited one at a time in a dialog. A PC or NPC uses one table, the first unless its sheet
  * picks another. Total HP without locations is D&D style. Edited as a draft and saved for the whole campaign.
  */
 @Component({
@@ -145,7 +152,7 @@ function placeOf(tables: readonly HitLocationTable[], original: HitLocationTable
                 [title]="t.name.trim() || 'Without a name'"
                 >{{ t.name.trim() || 'Without a name' }}</span
               >
-              <span class="aside">D{{ t.die }}, {{ locationCount(t) }}</span>
+              <span class="aside">{{ diceOf(t) }}, {{ locationCount(t) }}</span>
               <span class="default">{{ i === 0 ? '(default)' : '' }}</span>
               <button
                 type="button"
@@ -340,6 +347,13 @@ export class HitLocationsEditor {
     return null;
   });
 
+  /** The die of a table rolled for in one way, "D20"; the dice of several by name, "Melee D20, Ranged D6". */
+  protected diceOf(table: HitLocationTable): string {
+    return table.rolls.length === 1
+      ? `D${table.rolls[0].die}`
+      : table.rolls.map((r) => `${r.name} D${r.die}`).join(', ');
+  }
+
   protected locationCount(table: HitLocationTable): string {
     const n = table.locations.length;
     return n === 1 ? '1 location' : `${n} locations`;
@@ -357,7 +371,7 @@ export class HitLocationsEditor {
       table: {
         id: null,
         name: '',
-        die: 20,
+        rolls: onlyRoll(20),
         locations: [],
         totalBox: this.draft().totalHpUsed ? freeSpot(2, 2, []) : null,
         rollBox: null,

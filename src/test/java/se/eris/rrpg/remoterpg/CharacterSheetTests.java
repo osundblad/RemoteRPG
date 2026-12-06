@@ -12,7 +12,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import se.eris.rrpg.remoterpg.domain.CharacterSheet;
 import org.junit.jupiter.api.Nested;
 import se.eris.rrpg.remoterpg.domain.GearEffects.StatChange;
+import se.eris.rrpg.remoterpg.domain.HitRoll;
 import se.eris.rrpg.remoterpg.domain.Role;
+import se.eris.rrpg.remoterpg.domain.RollRange;
 import se.eris.rrpg.remoterpg.domain.StatModifierStyle;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
@@ -241,7 +243,7 @@ class CharacterSheetTests {
         List<HitLocationDto> renamed = Dtos.defaultTable(board(snapshots, gm, sessionId).hitPoints())
 
                 .locations().stream()
-                .map(l -> l.id().equals(head) ? new HitLocationDto(l.id(), "Skull", l.rollFrom(), l.rollTo(), l.box())
+                .map(l -> l.id().equals(head) ? new HitLocationDto(l.id(), "Skull", l.rolls(), l.box())
                         : l).toList();
         hitLocations.update(gm, sessionId, Dtos.hitPoints(false, true, true, 20, renamed));
         assertThat(sheetArchive.archived(sessionId).getFirst().locations())
@@ -1033,8 +1035,9 @@ class CharacterSheetTests {
 
     /** Adds a table "Beast" after the humanoid one: hind legs (1) and head (2) on a d6; returns its id. */
     private UUID addBeastTable() {
-        HitLocationTableDto beast = new HitLocationTableDto(null, "Beast", 6, List.of(
-                new HitLocationDto(null, "Hind legs", 1, 3, null, 1), new HitLocationDto(null, "Head", 4, 6, null, 2)),
+        HitLocationTableDto beast = new HitLocationTableDto(null, "Beast", HitRoll.only(6), List.of(
+                new HitLocationDto(null, "Hind legs", RollRange.only(1, 3), null, 1),
+                new HitLocationDto(null, "Head", RollRange.only(4, 6), null, 2)),
                 null);
         return hitLocations.update(gm, sessionId, Dtos.hitPoints(true, true, true, List.of(
                 Dtos.defaultTable(board(snapshots, gm, sessionId).hitPoints()), beast), false, false))

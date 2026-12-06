@@ -98,11 +98,11 @@ class GearTests {
     @Test
     void armorIsOnlyOnWithHitPoints() {
         HitLocationTableDto hp = Dtos.defaultTable(board(snapshots, gm, sessionId).hitPoints());
-        BoardEvent off = hitLocations.update(gm, sessionId, Dtos.hitPoints(false, true, true, hp.die(),
+        BoardEvent off = hitLocations.update(gm, sessionId, Dtos.hitPoints(false, true, true, Dtos.die(hp),
                 hp.locations(), false, null, true));
         assertThat(off.hitPoints().armorEnabled()).isFalse();
 
-        hitLocations.update(gm, sessionId, Dtos.hitPoints(true, true, true, hp.die(), hp.locations(), false, null,
+        hitLocations.update(gm, sessionId, Dtos.hitPoints(true, true, true, Dtos.die(hp), hp.locations(), false, null,
                 true));
         assertThat(board(snapshots, player, sessionId).hitPoints().armorEnabled()).isTrue();
     }

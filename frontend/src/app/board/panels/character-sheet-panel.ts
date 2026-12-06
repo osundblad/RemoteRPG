@@ -363,6 +363,7 @@ function hpKeyOf(row: HpRow): string {
             [readOnly]="readOnly()"
             [canHeal]="heal"
             [minHp]="minHp"
+            [table]="hpTable()"
             [unsaved]="heal && edits.pending().size > 0"
             (edited)="
               edits.editHp($event.row.key, $event.row.locationId, $event.row.max, $event.text)
@@ -752,6 +753,10 @@ export class CharacterSheetPanel {
     );
   });
   /** Every row of Total HP and the hit locations, as far as the campaign tracks and uses them. */
+  /** The hit location table of the sheet's hit points, whose hit rolls may be picked from; null without locations. */
+  protected readonly hpTable = computed(() =>
+    this.hitPoints().hitLocationsUsed ? tableOf(this.hitPoints(), this.sheet()) : null,
+  );
   private readonly allHpRows = computed(() =>
     hpRowsOf(this.sheet(), this.hitPoints(), this.edits.pending()),
   );

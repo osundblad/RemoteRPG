@@ -17,10 +17,12 @@ import { SheetCommands } from '../core/commands/sheet-commands';
 import { TableCommands } from '../core/commands/table-commands';
 import { armorPoints, armorTitle } from '../core/gear';
 import { usedArea } from '../core/hit-figure';
-import { rollsOf, tableOf } from '../core/hit-tables';
+import { HitRollChoice } from '../core/hit-roll-choice';
+import { locationHit, rollsOf, tableOf } from '../core/hit-tables';
 import { CharacterSheet, HitLocationBox } from '../core/models';
 import { DieFace } from '../ui/die-face';
 import { Icon } from '../ui/icon';
+import { SegmentedControl, SegmentOption } from '../ui/segmented-control';
 import { placeInViewport } from '../ui/viewport';
 import { closeFromBackdrop, suppressContextMenu } from './backdrop';
 import { errorText } from '../core/api-error';
@@ -74,14 +76,16 @@ export function parseHpChange(text: string): number | null {
  * saved at once; Escape or a click elsewhere closes it. It opens beside the token, and its title bar drags it elsewhere
  * (inside the window) until it closes.
  *
- * When the GM placed a roll button in the table's figure, it rolls the table's die: in the Dice log, for all to see
- * (a GM's roll for an NPC hidden from the players), or, when the campaign says so, only here. The roll shows under
- * the die, the button lighting up and the number landing as a new roll in the Dice log does, and the location it hits
- * is chosen, with the focus in the field for its damage.
+ * A table rolled for in several ways (melee, ranged, ...) has them to pick from above the figure, the one last picked
+ * in this browser at first; the rolls shown, and the roll button's die, are those of the one picked. When the GM
+ * placed a roll button in the table's figure, it rolls that die: in the Dice log, for all to see (a GM's roll for an
+ * NPC hidden from the players), or, when the campaign says so, only here. The roll shows under the die, the button
+ * lighting up and the number landing as a new roll in the Dice log does, and the location it hits lights up the same
+ * way and is chosen, with the focus in the field for its damage.
  */
 @Component({
   selector: 'app-hit-point-figure',
-  imports: [Icon, NgTemplateOutlet, DieFace],
+  imports: [Icon, NgTemplateOutlet, DieFace, SegmentedControl],
   host: {
     '(document:keydown.escape)': 'closed.emit()',
     '(contextmenu)': 'suppressContextMenu($event)',
@@ -126,6 +130,15 @@ export function parseHpChange(text: string): number | null {
           No max hit points on this sheet yet. Add them in the sheet of the selected PC or NPC.
         </p>
       } @else {
+        @if (rollOptions().length) {
+          <app-segmented-control
+            class="hit-rolls"
+            label="Hit roll"
+            [options]="rollOptions()"
+            [value]="rollIndex()"
+            (picked)="pickRoll($event)"
+          />
+        }
         @if (placed().length) {
           <div
             class="grid"
@@ -153,12 +166,8 @@ export function parseHpChange(text: string): number | null {
                   type="button"
                   class="roll"
                   [disabled]="rolling()"
-                  [attr.aria-label]="'Roll a hit location on a D' + table()!.die"
-                  [title]="
-                    'Roll a hit location on a D' +
-                    table()!.die +
-                    (rollsInLog() ? ', in the Dice log' : ', here only')
-                  "
+                  [attr.aria-label]="rollLabel()"
+                  [title]="rollLabel() + (rollsInLog() ? ', in the Dice log' : ', here only')"
                   (click)="rollLocation()"
                 >
                   <!-- Made anew for each result, so that it lights up and lands again also on the same number -->
@@ -167,7 +176,7 @@ export function parseHpChange(text: string): number | null {
                       <span class="lit" aria-hidden="true"></span>
                     }
                   }
-                  <app-die-face [sides]="table()!.die" [size]="40" />
+                  <app-die-face [sides]="hitRoll()!.die" [size]="40" />
                   <span class="rolled" aria-live="polite">
                     @for (n of [results()]; track n) {
                       <span [class.landed]="n > 0 && !rolling()">{{
@@ -219,6 +228,12 @@ export function parseHpChange(text: string): number | null {
         [class.maimed]="entry.max !== null && entry.locationId && entry.current <= -entry.max"
         (click)="choose(entry)"
       >
+        @if (hitKey() === entry.key) {
+          <!-- Made anew for each result, so that the location hit lights up again also on the same number -->
+          @for (n of [results()]; track n) {
+            <span class="lit" aria-hidden="true"></span>
+          }
+        }
         <div class="title">
           <button
             type="button"
@@ -246,7 +261,9 @@ export function parseHpChange(text: string): number | null {
             entry.max === null ? '-' : entry.current + '/' + entry.max
           }}</span>
           @if (entry.rolls) {
-            <span class="rolls" [title]="'Hit on ' + entry.rolls">{{ entry.rolls }}</span>
+            <span class="rolls" [title]="'Hit on ' + entry.rolls + rollNote()">{{
+              entry.rolls
+            }}</span>
           }
         </div>
         @if (entry.max !== null) {
@@ -323,6 +340,7 @@ export function parseHpChange(text: string): number | null {
       min-height: 0;
     }
     .part {
+      position: relative;
       display: flex;
       flex-direction: column;
       gap: var(--space-2xs);
@@ -438,7 +456,10 @@ export function parseHpChange(text: string): number | null {
       border: 1px dashed var(--border-strong);
       color: var(--text);
     }
-    /* A result just come back lights the button up and lands, as a new roll does in the Dice log (styles.css). */
+    /*
+     * A result just come back lights the button and the location hit up, and lands, as a new roll does in the Dice log
+     * (styles.css).
+     */
     .lit {
       position: absolute;
       inset: 0;
@@ -474,12 +495,16 @@ export function parseHpChange(text: string): number | null {
       margin: 0.4rem 0 0;
       max-width: 22rem;
     }
+    .hit-rolls {
+      margin-bottom: var(--space-sm);
+    }
   `,
 })
 export class HitPointFigure {
   private readonly store = inject(BoardStore);
   private readonly sheetCommands = inject(SheetCommands);
   private readonly tableCommands = inject(TableCommands);
+  private readonly rollChoice = inject(HitRollChoice);
 
   readonly tokenId = input.required<string>();
   readonly label = input.required<string>();
@@ -500,14 +525,18 @@ export class HitPointFigure {
   protected readonly chosenKey = signal<string | null>(null);
   /** The last hit location roll; null before the first. */
   protected readonly rolled = signal<number | null>(null);
-  /** How many roll results have come back: each new one lights the button up again. */
+  /** How many roll results have come back: each new one lights the button (and the location hit) up again. */
   protected readonly results = signal(0);
+  /** The key of the part the last roll hit, which lights up with the button; null when it hit none. */
+  protected readonly hitKey = signal<string | null>(null);
   /** Where the figure was dragged (its top left corner in the window); null while it stays beside the token. */
   private readonly dragged = signal<{ left: number; top: number } | null>(null);
   /** The pointer dragging the title bar, and where it holds the figure; null when it is not dragged. */
   private drag: { pointerId: number; x: number; y: number } | null = null;
   /** The id of the roll in the Dice log being waited for; null when none is. */
   private readonly waitingFor = signal<string | null>(null);
+  /** The hit roll the last roll was made with, whose ranges its result is looked up in. */
+  private rolledWith = 0;
   protected readonly rolling = computed(() => this.waitingFor() !== null);
   private readonly cardElement = viewChild<ElementRef<HTMLElement>>('card');
   private readonly field = viewChild<ElementRef<HTMLInputElement>>('field');
@@ -544,7 +573,7 @@ export class HitPointFigure {
             box: location.box,
             max: values?.max ?? null,
             current: values?.current ?? 0,
-            rolls: rollsOf(location),
+            rolls: rollsOf(location, this.rollIndex()),
             ...(armor && values ? apOf(values.ap ?? 0, location.number) : noAp),
           });
         }
@@ -573,6 +602,35 @@ export class HitPointFigure {
   protected readonly others = computed(() => this.entries().filter((e) => !e.box));
   /** The table the sheet uses. */
   protected readonly table = computed(() => tableOf(this.hitPoints(), this.sheet()));
+  /** The table's hit roll picked (in this browser, for every figure of the table): the last one used, or its first. */
+  protected readonly rollIndex = computed(() => {
+    const table = this.table();
+    return table ? Math.min(this.rollChoice.indexOf(table), table.rolls.length - 1) : 0;
+  });
+  protected readonly hitRoll = computed(() => this.table()?.rolls[this.rollIndex()] ?? null);
+  /** The table's hit rolls to pick from: only with hit locations and when there are several. */
+  protected readonly rollOptions = computed<SegmentOption<number>[]>(() => {
+    const rolls = this.table()?.rolls ?? [];
+    if (!this.hitPoints()?.hitLocationsUsed || rolls.length < 2) {
+      return [];
+    }
+    return rolls.map((r, i) => ({
+      value: i,
+      label: r.name,
+      text: r.name,
+      title: `Show the rolls of ${r.name}, and roll it`,
+    }));
+  });
+  /** The name of the roll picked, in brackets, when there are several to pick from; else nothing. */
+  protected readonly rollNote = computed(() =>
+    this.rollOptions().length ? ` (${this.hitRoll()?.name})` : '',
+  );
+  /** What the roll button does, e.g. "Roll a hit location on a D20" or "Roll a Ranged hit location on a D6". */
+  protected readonly rollLabel = computed(() => {
+    const roll = this.hitRoll();
+    const kind = this.rollOptions().length ? `${roll?.name} ` : '';
+    return `Roll a ${kind}hit location on a D${roll?.die}`;
+  });
   /** Where the roll button sits: only with hit locations, some of them in the figure, and the button placed. */
   protected readonly rollBox = computed(() => {
     const hp = this.hitPoints();
@@ -708,17 +766,29 @@ export class HitPointFigure {
     setTimeout(() => this.field()?.nativeElement.focus());
   }
 
+  /** Picks another of the table's hit rolls, here and in every figure and sheet of the table; its rolls show. */
+  protected pickRoll(index: number): void {
+    const table = this.table();
+    if (table) {
+      this.rollChoice.pick(table, index);
+      this.rolled.set(null);
+      this.hitKey.set(null);
+      this.problem.set(null);
+    }
+  }
+
   /**
-   * Rolls the table's die for a hit location: in the Dice log, where the result comes back (see the constructor), or
-   * only here, as the campaign says.
+   * Rolls the die of the hit roll picked for a hit location: in the Dice log, where the result comes back (see the
+   * constructor), or only here, as the campaign says.
    */
   protected rollLocation(): void {
-    const table = this.table();
-    if (!table || this.rolling()) {
+    const roll = this.hitRoll();
+    if (!roll || this.rolling()) {
       return;
     }
+    this.rolledWith = this.rollIndex();
     if (!this.rollsInLog()) {
-      this.showRoll(rollDie(table.die));
+      this.showRoll(rollDie(roll.die));
       return;
     }
     const id = crypto.randomUUID();
@@ -727,7 +797,12 @@ export class HitPointFigure {
     const token = this.store.activeMap()?.tokens.find((t) => t.id === this.tokenId());
     // The GM's roll for an NPC is for the GM's eyes, as the NPC's hit points are.
     const hidden = this.store.isGm() && token?.type === 'NPC';
-    this.tableCommands.rollLabelled(`d${table.die}`, hidden, id, `Hit location of ${this.label()}`);
+    this.tableCommands.rollLabelled(
+      `d${roll.die}`,
+      hidden,
+      id,
+      `Hit location of ${this.label()}${this.rollNote()}`,
+    );
     setTimeout(() => {
       if (this.waitingFor() === id) {
         this.waitingFor.set(null);
@@ -743,7 +818,9 @@ export class HitPointFigure {
       return;
     }
     this.results.update((n) => n + 1);
-    const location = this.table()?.locations.find((l) => value >= l.rollFrom && value <= l.rollTo);
+    const table = this.table();
+    const location = table && locationHit(table, this.rolledWith, value);
+    this.hitKey.set(location?.id ?? null);
     const entry = location && this.entries().find((e) => e.locationId === location.id);
     if (entry && entry.max !== null) {
       this.problem.set(null);

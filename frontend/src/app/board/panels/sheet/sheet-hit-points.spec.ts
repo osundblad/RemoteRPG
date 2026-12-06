@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { HitRollChoice } from '../../../core/hit-roll-choice';
 import { HpRow, SheetHitPoints } from './sheet-hit-points';
 
 function row(name: string, current: number, max: number, fields: Partial<HpRow> = {}): HpRow {
@@ -11,7 +12,8 @@ function row(name: string, current: number, max: number, fields: Partial<HpRow> 
     max,
     ap: null,
     apTitle: '',
-    rolls: name === 'Total HP' ? '' : '1-4',
+    rolls: name === 'Total HP' ? [] : ['1-4'],
+    rollsTitle: '',
     unsaved: false,
     ...fields,
   };
@@ -31,16 +33,91 @@ function create(rows: HpRow[], inputs: Record<string, unknown> = {}) {
   hp.healAll.subscribe(() => events.push(['heal']));
   hp.saveNow.subscribe(() => events.push(['save']));
   const root = fixture.nativeElement as HTMLElement;
-  const lines = () => [...root.querySelectorAll('li:not(.hp-columns)')];
-  return { root, events, lines, heal: () => root.querySelector<HTMLButtonElement>('button.heal') };
+  const lines = () => [...root.querySelectorAll('li:not(.hp-columns):not(.hp-rolls)')];
+  return {
+    fixture,
+    root,
+    events,
+    lines,
+    heal: () => root.querySelector<HTMLButtonElement>('button.heal'),
+  };
 }
 
 describe('SheetHitPoints', () => {
+  describe('with several hit rolls', () => {
+    const table = {
+      id: 't1',
+      rolls: [
+        { name: 'Melee', die: 20 },
+        { name: 'Ranged', die: 6 },
+      ],
+    };
+    const rows = () => [
+      row('Total HP', 9, 12),
+      row('Legs', 5, 5, { rolls: ['1-10', '1-4'], rollsTitle: 'Melee 1-10, Ranged 1-4' }),
+      row('Head', 4, 4, { rolls: ['11-20', ''], rollsTitle: 'Melee 11-20, Ranged –' }),
+    ];
+    const shownRolls = (lines: () => Element[]) =>
+      lines().map((li) => li.querySelector('.rolls')?.textContent?.replace('hit on', '').trim());
+
+    afterEach(() => vi.restoreAllMocks());
+
+    it('shows the rolls of the first when the switch does not fit, and those of every roll on hover', async () => {
+      const { root, lines, fixture } = create(rows(), { table });
+      await fixture.whenStable();
+
+      expect(root.querySelector('[role="radiogroup"]')).toBeNull();
+      expect(shownRolls(lines)).toEqual(['', '1-10', '11-20']);
+      expect(lines()[1].querySelector('.rolls')?.getAttribute('title')).toBe(
+        'Hit on Melee 1-10, Ranged 1-4',
+      );
+      expect(lines()[2].querySelector('.name')?.getAttribute('title')).toBe(
+        'Head: hit on Melee 11-20, Ranged –',
+      );
+      // The column is as wide as the longest rolls of any roll, so it keeps its width whichever shows.
+      expect(
+        (root.querySelector('.hp') as HTMLElement).style.getPropertyValue('--rolls-chars'),
+      ).toBe('5');
+    });
+
+    it('has the rolls to pick from above the first location when they fit, shared with every figure', async () => {
+      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(400);
+      const choice = TestBed.inject(HitRollChoice);
+      choice.pick({ ...table, id: 't1' }, 1);
+      const { root, lines, fixture } = create(rows(), { table });
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      const group = root.querySelector('[role="radiogroup"]')!;
+      expect(group.getAttribute('aria-label')).toBe('Hit roll');
+      expect(group.closest('li')?.nextElementSibling?.className).toBe('hp-columns');
+      expect(group.closest('li')?.previousElementSibling?.querySelector('.name')?.textContent).toBe(
+        'Total HP',
+      );
+      expect(shownRolls(lines)).toEqual(['', '1-4', '']);
+
+      group.querySelector<HTMLInputElement>('[aria-label="Melee"]')!.click();
+      fixture.detectChanges();
+
+      expect(shownRolls(lines)).toEqual(['', '1-10', '11-20']);
+      expect(choice.indexOf(table)).toBe(0);
+    });
+
+    it('has no switch for a table with one roll, however wide', async () => {
+      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(400);
+      const { root, fixture } = create(rows(), { table: { id: 't1', rolls: [table.rolls[0]] } });
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      expect(root.querySelector('[role="radiogroup"]')).toBeNull();
+    });
+  });
+
   it('shows Total HP and the hit locations with their rolls, max and armor points, hurt and down ones marked', () => {
     const { root, lines } = create([
       row('Total HP', 9, 12),
-      row('Head', 0, 4, { rolls: '19-20', ap: 2, apTitle: 'Helmet' }),
-      row('Chest', 5, 5, { rolls: '12' }),
+      row('Head', 0, 4, { rolls: ['19-20'], ap: 2, apTitle: 'Helmet' }),
+      row('Chest', 5, 5, { rolls: ['12'] }),
     ]);
 
     expect(lines().map((li) => li.querySelector('.name')?.textContent)).toEqual([

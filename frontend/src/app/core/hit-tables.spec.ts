@@ -1,27 +1,36 @@
 import { describe, expect, it } from 'vitest';
-import { locationsByNumber, locationsOf, rollsOf, tableNamed, tableOf } from './hit-tables';
+import {
+  everyRoll,
+  locationHit,
+  locationsByNumber,
+  locationsOf,
+  onlyRoll,
+  rollsOf,
+  tableNamed,
+  tableOf,
+} from './hit-tables';
 import { HitLocationTable, HitPoints } from './models';
 
 const humanoid: HitLocationTable = {
   id: 'h',
   name: 'Humanoid',
-  die: 20,
+  rolls: [{ name: 'Melee', die: 20 }],
   locations: [
-    { id: 'h1', number: 1, name: 'Legs', rollFrom: 1, rollTo: 9, box: null },
-    { id: 'h2', number: 2, name: 'Chest', rollFrom: 10, rollTo: 18, box: null },
-    { id: 'h3', number: 3, name: 'Head', rollFrom: 19, rollTo: 20, box: null },
+    { id: 'h1', number: 1, name: 'Legs', rolls: [{ from: 1, to: 9 }], box: null },
+    { id: 'h2', number: 2, name: 'Chest', rolls: [{ from: 10, to: 18 }], box: null },
+    { id: 'h3', number: 3, name: 'Head', rolls: [{ from: 19, to: 20 }], box: null },
   ],
   totalBox: null,
 };
 const beast: HitLocationTable = {
   id: 'b',
   name: 'Beast',
-  die: 10,
+  rolls: [{ name: 'Melee', die: 10 }],
   locations: [
-    { id: 'b2', number: 2, name: 'Forequarters', rollFrom: 1, rollTo: 5, box: null },
-    { id: 'b4', number: 4, name: 'Tail', rollFrom: 6, rollTo: 9, box: null },
-    { id: 'b3', number: 3, name: 'Head', rollFrom: 10, rollTo: 10, box: null },
-    { id: null, number: null, name: 'Not saved', rollFrom: 1, rollTo: 1, box: null },
+    { id: 'b2', number: 2, name: 'Forequarters', rolls: [{ from: 1, to: 5 }], box: null },
+    { id: 'b4', number: 4, name: 'Tail', rolls: [{ from: 6, to: 9 }], box: null },
+    { id: 'b3', number: 3, name: 'Head', rolls: [{ from: 10, to: 10 }], box: null },
+    { id: null, number: null, name: 'Not saved', rolls: [{ from: 1, to: 1 }], box: null },
   ],
   totalBox: null,
 };
@@ -60,9 +69,51 @@ describe('hit location tables', () => {
   });
 });
 
-describe('rollsOf', () => {
-  it('gives a range of rolls, or the one roll', () => {
-    expect(rollsOf({ rollFrom: 1, rollTo: 3 })).toBe('1-3');
-    expect(rollsOf({ rollFrom: 20, rollTo: 20 })).toBe('20');
+describe('hit rolls', () => {
+  const meleeAndRanged = {
+    rolls: [
+      { name: 'Melee', die: 20 },
+      { name: 'Ranged', die: 6 },
+    ],
+    locations: [
+      {
+        ...humanoid.locations[0],
+        rolls: [
+          { from: 1, to: 9 },
+          { from: 1, to: 2 },
+        ],
+      },
+      {
+        ...humanoid.locations[1],
+        rolls: [
+          { from: 10, to: 18 },
+          { from: 3, to: 6 },
+        ],
+      },
+      { ...humanoid.locations[2], rolls: [{ from: 19, to: 20 }, null] },
+    ],
+  };
+
+  it('give a range of rolls, or the one roll, of the first or another hit roll; none where it never hits', () => {
+    expect(rollsOf({ rolls: [{ from: 1, to: 3 }] })).toBe('1-3');
+    expect(rollsOf({ rolls: [{ from: 20, to: 20 }] })).toBe('20');
+    expect(rollsOf(meleeAndRanged.locations[0], 1)).toBe('1-2');
+    expect(rollsOf(meleeAndRanged.locations[2], 1)).toBe('');
+  });
+
+  it('give the rolls of every hit roll by name', () => {
+    expect(everyRoll(meleeAndRanged, meleeAndRanged.locations[0])).toBe('Melee 1-9, Ranged 1-2');
+    expect(everyRoll(meleeAndRanged, meleeAndRanged.locations[2])).toBe('Melee 19-20, Ranged –');
+  });
+
+  it('find the location a roll of a hit roll hits', () => {
+    expect(locationHit(meleeAndRanged, 0, 19)?.name).toBe('Head');
+    expect(locationHit(meleeAndRanged, 1, 2)?.name).toBe('Legs');
+    expect(locationHit(meleeAndRanged, 1, 6)?.name).toBe('Chest');
+    expect(locationHit(meleeAndRanged, 1, 7)).toBeNull();
+  });
+
+  it('make one roll of a table rolled for in one way, called Melee', () => {
+    expect(onlyRoll(12)).toEqual([{ name: 'Melee', die: 12 }]);
   });
 });

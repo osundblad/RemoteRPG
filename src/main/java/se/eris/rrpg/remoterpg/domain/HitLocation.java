@@ -5,9 +5,13 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import se.eris.rrpg.remoterpg.dto.HitLocationDto.Box;
 
+import java.util.List;
 import java.util.UUID;
 
-/** A hit location of one of the campaign's tables (head, chest, ...) and the rolls of the table's die that hit it. */
+/**
+ * A hit location of one of the campaign's tables (head, chest, ...) and, for each of the table's {@link HitRoll hit
+ * rolls}, the rolls of its die that hit it.
+ */
 @Getter
 @Setter
 @NoArgsConstructor
@@ -25,25 +29,24 @@ public class HitLocation {
 
     private String name;
 
-    /** The lowest and highest roll that hits this location, both included. */
-    private int rollFrom;
-
-    private int rollTo;
+    /**
+     * The range of each of the table's hit rolls that hits this location, in the table's order; null where that roll
+     * never hits it.
+     */
+    private List<RollRange> rolls;
 
     private int sortOrder;
 
     /** Its box in the table's figure of a body, in grid cells (in halves); null when it has none. */
     private Box box;
 
-    public HitLocation(UUID sessionId, UUID tableId, int number, String name, int rollFrom, int rollTo,
-                       int sortOrder) {
+    public HitLocation(UUID sessionId, UUID tableId, int number, String name, List<RollRange> rolls, int sortOrder) {
         this.id = UUID.randomUUID();
         this.sessionId = sessionId;
         this.tableId = tableId;
         this.number = number;
         this.name = name;
-        this.rollFrom = rollFrom;
-        this.rollTo = rollTo;
+        this.rolls = rolls;
         this.sortOrder = sortOrder;
     }
 }

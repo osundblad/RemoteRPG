@@ -25,10 +25,10 @@ const stats: CampaignStat[] = [
 const humanoid: HitLocationTable = {
   id: 'humanoid',
   name: 'Humanoid',
-  die: 20,
+  rolls: [{ name: 'Melee', die: 20 }],
   locations: [
-    { id: 'l1', number: 1, name: 'Head', rollFrom: 20, rollTo: 20, box: null },
-    { id: 'l2', number: 2, name: 'Chest', rollFrom: 10, rollTo: 12, box: null },
+    { id: 'l1', number: 1, name: 'Head', rolls: [{ from: 20, to: 20 }], box: null },
+    { id: 'l2', number: 2, name: 'Chest', rolls: [{ from: 10, to: 12 }], box: null },
   ],
   totalBox: null,
 };
@@ -36,8 +36,8 @@ const humanoid: HitLocationTable = {
 const beast: HitLocationTable = {
   id: 'beast',
   name: 'Beast',
-  die: 6,
-  locations: [{ id: 'b1', number: 1, name: 'Legs', rollFrom: 1, rollTo: 6, box: null }],
+  rolls: [{ name: 'Melee', die: 6 }],
+  locations: [{ id: 'b1', number: 1, name: 'Legs', rolls: [{ from: 1, to: 6 }], box: null }],
   totalBox: null,
 };
 

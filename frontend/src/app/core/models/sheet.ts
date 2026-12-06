@@ -204,8 +204,23 @@ export interface CampaignState {
 }
 
 /**
- * A hit location of one of the campaign's tables (head, chest, ...): the rolls {@code rollFrom..rollTo} (both
- * included) of the table's die hit it. A new location has no id until it is saved.
+ * One way a table's hit locations are rolled for (melee, ranged, ...): its name, unique in the table ignoring case,
+ * and the number of sides of its die.
+ */
+export interface HitRoll {
+  name: string;
+  die: number;
+}
+
+/** The rolls {@code from..to} (both included) of a {@link HitRoll}'s die that hit a location. */
+export interface RollRange {
+  from: number;
+  to: number;
+}
+
+/**
+ * A hit location of one of the campaign's tables (head, chest, ...): for each of the table's {@link HitRoll hit
+ * rolls}, the range of its die that hits it. A new location has no id until it is saved.
  */
 export interface HitLocation {
   id: string | null;
@@ -215,28 +230,29 @@ export interface HitLocation {
    */
   number: number | null;
   name: string;
-  rollFrom: number;
-  rollTo: number;
+  /** Its range of each of the table's hit rolls, in the table's order; null where that roll never hits it. */
+  rolls: (RollRange | null)[];
   /** Where it sits in the table's figure of a body, or null when it is not placed. */
   box: HitLocationBox | null;
 }
 
 /**
- * One of the campaign's hit location tables (humanoid, four-legged animal, ...): the number of sides of the die its
- * locations are rolled with, the locations, and where Total HP and the roll button sit in its figure. Each sheet uses
- * one; the first is the default. A new table has no id until it is saved.
+ * One of the campaign's hit location tables (humanoid, four-legged animal, ...): the ways its locations are rolled for
+ * (melee, ranged, ..., each with its die), the locations, and where Total HP and the roll button sit in its figure.
+ * Each sheet uses one; the first is the default. A new table has no id until it is saved.
  */
 export interface HitLocationTable {
   id: string | null;
   /** Unique in the campaign, ignoring case: sheet files refer to the table by it. */
   name: string;
-  die: number;
+  /** At least one; the first is the one shown where there is no choosing. Names show only when there are several. */
+  rolls: HitRoll[];
   locations: HitLocation[];
   /** Where Total HP sits in the figure, apart from the locations; null when it is not placed. */
   totalBox: HitLocationBox | null;
   /**
-   * Where the button that rolls a hit location on {@link die} sits in the figure; null (or missing, from older
-   * servers and files) when the figure has none.
+   * Where the button that rolls a hit location (on the die of the roll picked) sits in the figure; null (or missing,
+   * from older servers and files) when the figure has none.
    */
   rollBox?: HitLocationBox | null;
 }

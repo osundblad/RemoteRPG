@@ -1,12 +1,20 @@
 import { Document, isMap, isNode, isScalar } from 'yaml';
 import { flag, isRecord, shown, unknownKeys, wholeNumberIn } from './plain-values';
 import { inGrid, overlap } from './hit-figure';
-import { DEFAULT_TABLE_NAME } from './hit-tables';
-import { HitLocation, HitLocationBox, HitLocationTable, HitPoints } from './models';
+import { DEFAULT_ROLL_NAME, DEFAULT_TABLE_NAME, onlyRoll } from './hit-tables';
+import {
+  HitLocation,
+  HitLocationBox,
+  HitLocationTable,
+  HitPoints,
+  HitRoll,
+  RollRange,
+} from './models';
 import { readYamlMap } from './yaml-map';
 import {
   DEFAULT_DIE,
   MAX_DIE,
+  MAX_HIT_ROLLS,
   MAX_LOCATION_NUMBER,
   MAX_LOCATIONS,
   MAX_NAME,
@@ -34,26 +42,54 @@ const TABLE_KEYS = ['die', 'total hp box', 'roll box', 'locations'];
 const LEGACY_TABLE_KEYS = TABLE_KEYS;
 const LOCATION_KEYS = ['name', 'rolls', 'box'];
 
-/** A table as in the tables of a settings file: its die, Total HP and roll button boxes and locations. */
+/**
+ * A table as in the tables of a settings file: its die, Total HP and roll button boxes and locations. A table rolled
+ * for in one way, called {@link DEFAULT_ROLL_NAME}, has its die and each location its range, as before there could be
+ * several; the others have their dice and each location its ranges by the roll's name, leaving out the rolls that never
+ * hit it.
+ */
 export function tableEntry(table: HitLocationTable): Record<string, unknown> {
+  const plain = table.rolls.length === 1 && table.rolls[0].name === DEFAULT_ROLL_NAME;
+  const rollsOf = (l: HitLocation): unknown => {
+    if (plain) {
+      return rangeValue(l.rolls[0]);
+    }
+    const given = table.rolls.flatMap((r, i) => {
+      const range = rangeValue(l.rolls[i]);
+      return range === null ? [] : [[r.name, range] as const];
+    });
+    return given.length ? new Map(given) : null;
+  };
   return {
-    die: table.die,
+    die: plain ? table.rolls[0].die : new Map(table.rolls.map((r) => [r.name, r.die])),
     ...(table.totalBox ? { 'total hp box': boxText(table.totalBox) } : {}),
     ...(table.rollBox ? { 'roll box': boxText(table.rollBox) } : {}),
     // A Map keeps the table's order; an object would put its number keys in numeric order.
     locations: table.locations.length
       ? new Map(
           table.locations.map((l, i) => {
-            const rolls = l.rollFrom === l.rollTo ? l.rollFrom : `${l.rollFrom}-${l.rollTo}`;
+            const rolls = rollsOf(l);
             const box = l.box && boxText(l.box);
             return [
               l.number ?? i + 1,
-              box ? { name: l.name, rolls, box } : { name: l.name, rolls },
+              {
+                name: l.name,
+                ...(rolls === null ? {} : { rolls }),
+                ...(box ? { box } : {}),
+              },
             ];
           }),
         )
       : null,
   };
+}
+
+/** A range as a file has it: the roll (7) or rolls (7-9); null for none. */
+function rangeValue(range: RollRange | null | undefined): number | string | null {
+  if (!range) {
+    return null;
+  }
+  return range.from === range.to ? range.from : `${range.from}-${range.to}`;
 }
 
 /**
@@ -66,6 +102,16 @@ export function tableEntry(table: HitLocationTable): Record<string, unknown> {
  *   locations:
  *     1: { name: Right leg, rolls: 1-3, box: 2,6,2,2.5 }
  *     7: { name: Head, rolls: 19-20 }
+ * </pre>
+ *
+ * or, with several hit rolls (a location that a roll never hits leaves it out):
+ *
+ * <pre>
+ * Humanoid:
+ *   die: { Melee: 20, Ranged: 6 }
+ *   locations:
+ *     1: { name: Right leg, rolls: { Melee: 1-3, Ranged: 1 } }
+ *     7: { name: Head, rolls: { Melee: 19-20 } }
  * </pre>
  */
 export function hitLocationTableToYaml(table: HitLocationTable): string {
@@ -201,7 +247,10 @@ function readTables(
   return tables;
 }
 
-/** A table's die, locations and Total HP box, from {@code fields} at {@code path}; {@code owner} prefixes what is left out. */
+/**
+ * A table's hit rolls, locations and Total HP box, from {@code fields} at {@code path}; {@code owner} prefixes what is
+ * left out.
+ */
 function readTable(
   doc: Document,
   path: string[],
@@ -213,21 +262,15 @@ function readTable(
   const table: HitLocationTable = {
     id: null,
     name,
-    die: DEFAULT_DIE,
+    rolls: readRolls(fields['die'], entriesAt(doc, [...path, 'die']), owner, ignored),
     locations: [],
     totalBox: null,
     rollBox: null,
   };
-  const die = fields['die'];
-  if (wholeNumberIn(die, MIN_DIE, MAX_DIE)) {
-    table.die = die;
-  } else if (die !== undefined && die !== null) {
-    ignored.push(`${owner}die ${shown(die)}`);
-  }
   table.locations = readLocations(
     fields['locations'],
     entriesAt(doc, [...path, 'locations']),
-    table.die,
+    table.rolls,
     ignored,
   );
   const totalBox = fields['total hp box'];
@@ -253,13 +296,88 @@ function readTable(
 }
 
 /**
- * Locations keyed by number, each with its name, rolls and box. A key that is not a number is a location from a file
- * made before locations had numbers: the key is its name and the value its rolls, or its rolls and box.
+ * A table's hit rolls from its {@code die}: a number, its one roll's (called {@link DEFAULT_ROLL_NAME}), or the dice of
+ * several, by name. Rolls without a name, with a name taken, past {@link MAX_HIT_ROLLS} or without a die are left out;
+ * a table left without any is rolled on a D{@link DEFAULT_DIE}.
+ */
+function readRolls(
+  value: unknown,
+  entries: [string, unknown][] | null,
+  owner: string,
+  ignored: string[],
+): HitRoll[] {
+  if (value === undefined || value === null) {
+    return onlyRoll(DEFAULT_DIE);
+  }
+  if (!isRecord(value)) {
+    if (wholeNumberIn(value, MIN_DIE, MAX_DIE)) {
+      return onlyRoll(value);
+    }
+    ignored.push(`${owner}die ${shown(value)}`);
+    return onlyRoll(DEFAULT_DIE);
+  }
+  const rolls: HitRoll[] = [];
+  for (const [key, die] of entries ?? Object.entries(value)) {
+    const name = key.trim();
+    const usable =
+      name &&
+      name.length <= MAX_NAME &&
+      rolls.length < MAX_HIT_ROLLS &&
+      !rolls.some((r) => r.name.toLowerCase() === name.toLowerCase()) &&
+      wholeNumberIn(die, MIN_DIE, MAX_DIE);
+    if (usable) {
+      rolls.push({ name, die: die as number });
+    } else {
+      ignored.push(`${owner}die ${key} ${shown(die)}`);
+    }
+  }
+  return rolls.length ? rolls : onlyRoll(DEFAULT_DIE);
+}
+
+/**
+ * A location's range of each of the table's {@code rolls} from its {@code value}: a range (of the first roll), or the
+ * ranges by the roll's name (a roll left out never hits it; an unknown name is named in {@code ignored}). Null when a
+ * range is not one.
+ */
+function rangesOf(
+  value: unknown,
+  rolls: readonly HitRoll[],
+  label: string,
+  ignored: string[],
+): (RollRange | null)[] | null {
+  const ranges: (RollRange | null)[] = rolls.map(() => null);
+  if (!isRecord(value)) {
+    const range = rollRange(value);
+    if (!range) {
+      return null;
+    }
+    ranges[0] = range;
+    return ranges;
+  }
+  for (const [key, given] of Object.entries(value)) {
+    const index = rolls.findIndex((r) => r.name.toLowerCase() === key.trim().toLowerCase());
+    if (index < 0) {
+      ignored.push(`${label} rolls ${key}`);
+      continue;
+    }
+    const range = rollRange(given);
+    if (!range) {
+      return null;
+    }
+    ranges[index] = range;
+  }
+  return ranges;
+}
+
+/**
+ * Locations keyed by number, each with its name, rolls and box; a numbered location without rolls is one no roll
+ * hits. A key that is not a number is a location from a file made before locations had numbers: the key is its name
+ * and the value its rolls, or its rolls and box.
  */
 function readLocations(
   value: unknown,
   entries: [string, unknown][] | null,
-  die: number,
+  rolls: readonly HitRoll[],
   ignored: string[],
 ): HitLocation[] {
   if (value === undefined || value === null) {
@@ -282,7 +400,7 @@ function readLocations(
       name = key.trim();
     }
     const label = number === null ? name : `location ${number}${name ? ` ${name}` : ''}`;
-    let rolls = entry;
+    let given = entry;
     let box: HitLocationBox | null = null;
     if (isRecord(entry)) {
       ignored.push(
@@ -292,7 +410,7 @@ function readLocations(
           number === null ? LOCATION_KEYS.filter((k) => k !== 'name') : LOCATION_KEYS,
         ).map((k) => `${label} ${k}`),
       );
-      rolls = entry['rolls'];
+      given = entry['rolls'];
       if (entry['box'] !== undefined && entry['box'] !== null) {
         box = boxOf(entry['box']);
         if (!box || locations.some((l) => l.box && overlap(l.box, box!))) {
@@ -301,9 +419,13 @@ function readLocations(
         }
       }
     } else if (number !== null) {
-      rolls = undefined; // a numbered location needs its name
+      given = undefined; // a numbered location needs its name
     }
-    const range = rollRange(rolls);
+    const none = given === undefined || given === null;
+    const ranges =
+      none && number !== null && isRecord(entry)
+        ? rolls.map(() => null)
+        : rangesOf(given, rolls, label, ignored);
     const usable =
       name &&
       name.length <= MAX_NAME &&
@@ -313,17 +435,32 @@ function readLocations(
           number <= MAX_LOCATION_NUMBER &&
           !locations.some((l) => l.number === number))) &&
       !locations.some((l) => l.name.toLowerCase() === name.toLowerCase()) &&
-      range &&
-      range.from >= 1 &&
-      range.to <= die &&
-      !locations.some((l) => range.from <= l.rollTo && range.to >= l.rollFrom);
+      ranges &&
+      ranges.every((range, i) => !range || fits(range, i, rolls[i].die, locations));
     if (usable) {
-      locations.push({ id: null, number, name, rollFrom: range.from, rollTo: range.to, box });
+      locations.push({ id: null, number, name, rolls: ranges, box });
     } else {
-      ignored.push(rolls === null || rolls === undefined ? label : `${label} ${shown(rolls)}`);
+      ignored.push(none ? label : `${label} ${shown(given)}`);
     }
   }
   return locations;
+}
+
+/** Whether a range of the roll at {@code roll} is on its die and hits none of the {@code locations}. */
+function fits(
+  range: RollRange,
+  roll: number,
+  die: number,
+  locations: readonly HitLocation[],
+): boolean {
+  return (
+    range.from >= 1 &&
+    range.to <= die &&
+    !locations.some((l) => {
+      const other = l.rolls[roll];
+      return !!other && range.from <= other.to && range.to >= other.from;
+    })
+  );
 }
 
 function boxText(box: HitLocationBox): string {
@@ -342,7 +479,7 @@ function boxOf(value: unknown): HitLocationBox | null {
 }
 
 /** A roll (7) or rolls (7-9, lowest first). */
-function rollRange(value: unknown): { from: number; to: number } | null {
+function rollRange(value: unknown): RollRange | null {
   if (typeof value === 'number' && Number.isInteger(value)) {
     return { from: value, to: value };
   }

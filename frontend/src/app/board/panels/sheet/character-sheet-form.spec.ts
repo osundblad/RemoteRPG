@@ -115,8 +115,7 @@ describe('CharacterSheetForm', () => {
       id,
       number: at,
       name,
-      rollFrom: at,
-      rollTo: at,
+      rolls: [{ from: at, to: at }],
       box: null,
     });
     const withLocations: HitPoints = {
@@ -126,7 +125,7 @@ describe('CharacterSheetForm', () => {
         {
           id: 'h1',
           name: 'Humanoid',
-          die: 2,
+          rolls: [{ name: 'Melee', die: 2 }],
           locations: [location('l1', 'Head', 1), location('l2', 'Chest', 2)],
           totalBox: null,
         },

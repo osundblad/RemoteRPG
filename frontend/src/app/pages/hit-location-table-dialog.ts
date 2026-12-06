@@ -15,13 +15,16 @@ import { downloadText, sheetFileName } from '../core/download';
 import { ConfirmDialog } from '../board/confirm-dialog';
 import { hitLocationTableFromYaml, hitLocationTableToYaml } from '../core/hit-location-yaml';
 import { freeSpot, inGrid, overlap } from '../core/hit-figure';
-import { HitLocation, HitLocationBox, HitLocationTable } from '../core/models';
+import { DEFAULT_ROLL_NAME } from '../core/hit-tables';
+import { HitLocation, HitLocationBox, HitLocationTable, HitRoll, RollRange } from '../core/models';
+import { MAX_HIT_ROLLS } from '../core/rules-limits';
 import { sameJson } from '../core/same-json';
 import { Icon } from '../ui/icon';
 import { Modal, ModalActions } from '../ui/modal';
 import { moveItem, RowReorder, ReorderHandle, ReorderRow } from '../ui/row-reorder';
 import { HitFigureLayout } from './hit-figure-layout';
 import { valueOf } from '../ui/dom-events';
+import { SegmentedControl, SegmentOption } from '../ui/segmented-control';
 
 /** The server takes at most this many locations, names of at most this many characters, and dice with this many sides. */
 export const MAX_HIT_LOCATIONS = 24;
@@ -35,14 +38,23 @@ export function inRange(value: number, min: number, max: number): boolean {
 }
 
 /**
- * The rolls of a {@code die} no location covers, as ranges such as "13-15". Only the die's own rolls are looked at, so
- * a range being typed (say "to 999999999") or a die too large to be allowed costs no more than the largest die.
+ * The rolls of the {@code die} of the hit roll at {@code index} that no location covers, as ranges such as "13-15".
+ * Only the die's own rolls are looked at, so a range being typed (say "to 999999999") or a die too large to be allowed
+ * costs no more than the largest die.
  */
-export function uncoveredRolls(locations: readonly HitLocation[], die: number): string[] {
+export function uncoveredRolls(
+  locations: readonly HitLocation[],
+  index: number,
+  die: number,
+): string[] {
   die = Math.min(die, MAX_DIE);
   const covered = new Set<number>();
   for (const l of locations) {
-    for (let roll = Math.max(1, l.rollFrom); roll <= Math.min(die, l.rollTo); roll++) {
+    const range = l.rolls[index];
+    if (!range) {
+      continue;
+    }
+    for (let roll = Math.max(1, range.from); roll <= Math.min(die, range.to); roll++) {
       covered.add(roll);
     }
   }
@@ -60,10 +72,26 @@ export function uncoveredRolls(locations: readonly HitLocation[], die: number): 
   return ranges;
 }
 
-/** Why a table cannot be saved, or null; {@code totalHp} tells whether its Total HP box counts. */
+/**
+ * Why a table cannot be saved, or null; {@code totalHp} tells whether its Total HP box counts. What is about one of
+ * several hit rolls starts with the roll's name.
+ */
 export function tableProblem(table: HitLocationTable, totalHp: boolean): string | null {
-  if (!inRange(table.die, MIN_DIE, MAX_DIE)) {
-    return `The die must have from ${MIN_DIE} to ${MAX_DIE} sides.`;
+  const several = table.rolls.length > 1;
+  const of = (index: number) => (several ? `${table.rolls[index].name.trim()}: ` : '');
+  const rollNames = new Set<string>();
+  for (const [i, roll] of table.rolls.entries()) {
+    const name = roll.name.trim();
+    if (several && !name) {
+      return 'Every hit roll needs a name.';
+    }
+    if (several && rollNames.has(name.toLowerCase())) {
+      return `There are two hit rolls called ${name}.`;
+    }
+    rollNames.add(name.toLowerCase());
+    if (!inRange(roll.die, MIN_DIE, MAX_DIE)) {
+      return `${of(i)}The die must have from ${MIN_DIE} to ${MAX_DIE} sides.`;
+    }
   }
   const names = new Set<string>();
   for (const l of table.locations) {
@@ -75,11 +103,17 @@ export function tableProblem(table: HitLocationTable, totalHp: boolean): string 
       return `There are two hit locations called ${name}.`;
     }
     names.add(name.toLowerCase());
-    if (!inRange(l.rollFrom, 1, table.die) || !inRange(l.rollTo, 1, table.die)) {
-      return `The rolls of ${name} must be from 1 to ${table.die}.`;
-    }
-    if (l.rollFrom > l.rollTo) {
-      return `The lowest roll of ${name} is above its highest.`;
+    for (const [i, roll] of table.rolls.entries()) {
+      const range = l.rolls[i];
+      if (!range) {
+        continue;
+      }
+      if (!inRange(range.from, 1, roll.die) || !inRange(range.to, 1, roll.die)) {
+        return `${of(i)}The rolls of ${name} must be from 1 to ${roll.die}.`;
+      }
+      if (range.from > range.to) {
+        return `${of(i)}The lowest roll of ${name} is above its highest.`;
+      }
     }
   }
   const placed = table.locations.filter((l) => l.box);
@@ -115,20 +149,26 @@ export function tableProblem(table: HitLocationTable, totalHp: boolean): string 
       return 'The boxes of Total HP and the roll button overlap.';
     }
   }
-  const byRoll = [...table.locations].sort((a, b) => a.rollFrom - b.rollFrom);
-  for (let i = 1; i < byRoll.length; i++) {
-    if (byRoll[i].rollFrom <= byRoll[i - 1].rollTo) {
-      return `${byRoll[i - 1].name.trim()} and ${byRoll[i].name.trim()} share rolls.`;
+  for (const i of table.rolls.keys()) {
+    const hit = table.locations
+      .map((l) => ({ name: l.name.trim(), range: l.rolls[i] }))
+      .filter((l): l is { name: string; range: RollRange } => !!l.range)
+      .sort((a, b) => a.range.from - b.range.from);
+    for (let k = 1; k < hit.length; k++) {
+      if (hit[k].range.from <= hit[k - 1].range.to) {
+        return `${of(i)}${hit[k - 1].name} and ${hit[k].name} share rolls.`;
+      }
     }
   }
   return null;
 }
 
 /**
- * GM: edits one hit location table in a modal dialog: its name, the die its locations are rolled with, its locations,
- * each hit by a range of its rolls, and the figure they form; or downloads it as a file and fills it from one. Works on
- * a copy; Done hands it back, once it can be saved, and Cancel drops it. Escape drops it too, but asks first once it
- * has been changed.
+ * GM: edits one hit location table in a modal dialog: its name, the ways its locations are rolled for (one, on a die,
+ * or several, melee, ranged, ..., each named and on a die of its own, picked one at a time), its locations, each hit
+ * by a range of each roll (or never by it), and the figure they form; or downloads it as a file and fills it from one.
+ * Works on a copy; Done hands it back, once it can be saved, and Cancel drops it. Escape drops it too, but asks first
+ * once it has been changed.
  */
 @Component({
   selector: 'app-hit-location-table-dialog',
@@ -141,6 +181,7 @@ export function tableProblem(table: HitLocationTable, totalHp: boolean): string 
     Icon,
     HitFigureLayout,
     ConfirmDialog,
+    SegmentedControl,
   ],
   template: `
     <app-modal
@@ -160,19 +201,65 @@ export function tableProblem(table: HitLocationTable, totalHp: boolean): string 
           [value]="draft().name"
           (input)="change({ name: valueOf($event) })"
         />
-        <label class="roll-col die">
-          D
-          <input
-            type="number"
-            aria-label="Hit location die"
-            [min]="minDie"
-            [max]="maxDie"
-            [value]="draft().die"
-            (input)="change({ die: numberOf($event) })"
-          />
-        </label>
+        @if (draft().rolls.length === 1) {
+          <label class="roll-col die">
+            D
+            <input
+              type="number"
+              aria-label="Hit location die"
+              [min]="minDie"
+              [max]="maxDie"
+              [value]="roll().die"
+              (input)="changeRoll({ die: numberOf($event) })"
+            />
+          </label>
+        } @else {
+          <span class="roll-col"></span>
+        }
         <span class="remove-space"></span>
       </div>
+      @if (draft().rolls.length > 1) {
+        <div class="head hit-rolls">
+          <app-segmented-control
+            label="Hit rolls"
+            [options]="rollOptions()"
+            [value]="rollIndex()"
+            (picked)="picked.set($event)"
+          />
+          <div class="row">
+            <input
+              #rollName
+              class="name-col"
+              type="text"
+              aria-label="Hit roll name"
+              placeholder="Roll name"
+              [maxLength]="maxName"
+              [value]="roll().name"
+              (input)="changeRoll({ name: valueOf($event) })"
+            />
+            <label class="roll-col die">
+              D
+              <input
+                type="number"
+                [attr.aria-label]="'Die of ' + (roll().name.trim() || 'the roll')"
+                [min]="minDie"
+                [max]="maxDie"
+                [value]="roll().die"
+                (input)="changeRoll({ die: numberOf($event) })"
+              />
+            </label>
+            <button
+              type="button"
+              class="trash"
+              [attr.aria-label]="'Remove the roll ' + (roll().name.trim() || rollIndex() + 1)"
+              title="Remove this roll and the rolls of it that hit each location"
+              (click)="removeRoll()"
+            >
+              <app-icon name="trash" [size]="16" />
+            </button>
+          </div>
+        </div>
+      }
       <ul class="locations">
         @for (location of draft().locations; track $index; let i = $index) {
           <li
@@ -196,19 +283,19 @@ export function tableProblem(table: HitLocationTable, totalHp: boolean): string 
               <input
                 type="number"
                 min="1"
-                [max]="draft().die"
+                [max]="roll().die"
                 [attr.aria-label]="'Lowest roll of ' + (location.name.trim() || 'the location')"
-                [value]="location.rollFrom"
-                (input)="update(i, { rollFrom: numberOf($event) })"
+                [value]="location.rolls[rollIndex()]?.from ?? ''"
+                (input)="setRange(i, 'from', numberOf($event))"
               />
               <span aria-hidden="true">-</span>
               <input
                 type="number"
                 min="1"
-                [max]="draft().die"
+                [max]="roll().die"
                 [attr.aria-label]="'Highest roll of ' + (location.name.trim() || 'the location')"
-                [value]="location.rollTo"
-                (input)="update(i, { rollTo: numberOf($event) })"
+                [value]="location.rolls[rollIndex()]?.to ?? ''"
+                (input)="setRange(i, 'to', numberOf($event))"
               />
             </span>
             <button
@@ -229,6 +316,14 @@ export function tableProblem(table: HitLocationTable, totalHp: boolean): string 
         <button type="button" [disabled]="draft().locations.length >= maxLocations" (click)="add()">
           Add location
         </button>
+        <button
+          type="button"
+          [disabled]="draft().rolls.length >= maxRolls"
+          title="Add another way to roll for a hit location (ranged, say), with a die and rolls per location of its own"
+          (click)="addRoll()"
+        >
+          Add roll
+        </button>
       </div>
       @if (!problem() && gapHint(); as hint) {
         <p class="hint" role="status">{{ hint }}</p>
@@ -237,8 +332,8 @@ export function tableProblem(table: HitLocationTable, totalHp: boolean): string 
         <h4 class="figure-title">Figure</h4>
         <p class="hint">
           Place the locations to form a body, and Total HP anywhere beside it. Place Roll too for a
-          button that rolls a hit location on the table's die. Ctrl-click (Cmd-click on a Mac) a PC
-          or NPC on the map to see it and record damage.
+          button that rolls a hit location. Ctrl-click (Cmd-click on a Mac) a PC or NPC on the map
+          to see it and record damage.
         </p>
         <app-hit-figure-layout
           [locations]="draft().locations"
@@ -309,6 +404,12 @@ export function tableProblem(table: HitLocationTable, totalHp: boolean): string 
       /* Past the reorder handle of the rows below. */
       padding-left: calc(16px + 2 * var(--space-xs) + 2px + var(--space-sm));
     }
+    /* The rolls to pick from, and the name and die of the one picked. */
+    .hit-rolls {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-sm);
+    }
     .die {
       display: flex;
       align-items: center;
@@ -356,6 +457,8 @@ export function tableProblem(table: HitLocationTable, totalHp: boolean): string 
       color: var(--muted);
     }
     .add-location {
+      display: flex;
+      gap: var(--space-sm);
       margin-bottom: var(--space-sm);
     }
     .figure-title {
@@ -388,6 +491,7 @@ export class HitLocationTableDialog {
   readonly cancelled = output<void>();
 
   protected readonly maxLocations = MAX_HIT_LOCATIONS;
+  protected readonly maxRolls = MAX_HIT_ROLLS;
   protected readonly maxName = MAX_HIT_LOCATION_NAME;
   protected readonly minDie = MIN_DIE;
   protected readonly maxDie = MAX_DIE;
@@ -396,6 +500,26 @@ export class HitLocationTableDialog {
     ...this.table(),
     locations: this.table().locations.map((l) => ({ ...l })),
   }));
+
+  /** The index of the hit roll whose name, die and ranges are edited; the first when the dialog opens. */
+  protected readonly picked = linkedSignal({ source: this.table, computation: () => 0 });
+  /** {@link picked}, kept within the draft's rolls. */
+  protected readonly rollIndex = computed(() =>
+    Math.min(this.picked(), this.draft().rolls.length - 1),
+  );
+  protected readonly roll = computed(() => this.draft().rolls[this.rollIndex()]);
+  /** The rolls to pick from, named as typed (or by their place while unnamed). */
+  protected readonly rollOptions = computed<SegmentOption<number>[]>(() =>
+    this.draft().rolls.map((r, i) => {
+      const name = r.name.trim() || `Roll ${i + 1}`;
+      return {
+        value: i,
+        label: name,
+        text: name,
+        title: `The die of ${name} and the rolls of it that hit each location`,
+      };
+    }),
+  );
 
   /** Whether the draft differs from the table the dialog was opened with. */
   protected readonly changed = computed(() => !sameJson(this.draft(), this.table()));
@@ -409,6 +533,7 @@ export class HitLocationTableDialog {
 
   private readonly tableName = viewChild.required<ElementRef<HTMLInputElement>>('tableName');
   private readonly nameInputs = viewChildren<ElementRef<HTMLInputElement>>('name');
+  private readonly rollName = viewChild<ElementRef<HTMLInputElement>>('rollName');
 
   protected readonly reorder = new RowReorder('application/x-rrpg-hit-location', (from, to) =>
     this.change({ locations: moveItem(this.draft().locations, from, to) }),
@@ -426,15 +551,25 @@ export class HitLocationTableDialog {
     return tableProblem(table, this.totalHpUsed());
   });
 
-  /** Rolls that hit no location of the table: allowed, but worth a word, once there are locations at all. */
+  /**
+   * Rolls that hit no location of the table: allowed, but worth a word, once there are locations at all; for each of
+   * several hit rolls, after its name.
+   */
   protected readonly gapHint = computed(() => {
     const table = this.draft();
-    const gaps = table.locations.length ? uncoveredRolls(table.locations, table.die) : [];
-    if (!gaps.length) {
+    if (!table.locations.length) {
       return null;
     }
-    const one = gaps.length === 1 && !gaps[0].includes('-');
-    return `${one ? 'Roll' : 'Rolls'} ${gaps.join(', ')} ${one ? 'hits' : 'hit'} no location.`;
+    const hints = table.rolls.flatMap((roll, i) => {
+      const gaps = uncoveredRolls(table.locations, i, roll.die);
+      if (!gaps.length) {
+        return [];
+      }
+      const one = gaps.length === 1 && !gaps[0].includes('-');
+      const hint = `${one ? 'Roll' : 'Rolls'} ${gaps.join(', ')} ${one ? 'hits' : 'hit'} no location.`;
+      return [table.rolls.length > 1 ? `${roll.name.trim()}: ${hint}` : hint];
+    });
+    return hints.length ? hints.join(' ') : null;
   });
 
   constructor() {
@@ -455,20 +590,87 @@ export class HitLocationTableDialog {
     this.change({ locations: this.draft().locations.filter((_, i) => i !== index) });
   }
 
-  /** A new location takes the first roll no location of the table covers yet. */
+  protected changeRoll(change: Partial<HitRoll>): void {
+    const at = this.rollIndex();
+    this.change({ rolls: this.draft().rolls.map((r, i) => (i === at ? { ...r, ...change } : r)) });
+  }
+
+  /**
+   * Sets one end of a location's range of the roll picked; with both ends empty, that roll never hits it. One end
+   * empty (NaN) is refused by the checks above.
+   */
+  protected setRange(index: number, end: keyof RollRange, value: number): void {
+    const at = this.rollIndex();
+    const location = this.draft().locations[index];
+    const range = { ...(location.rolls[at] ?? { from: NaN, to: NaN }), [end]: value };
+    const none = Number.isNaN(range.from) && Number.isNaN(range.to);
+    this.update(index, {
+      rolls: location.rolls.map((r, i) => (i === at ? (none ? null : range) : r)),
+    });
+  }
+
+  /**
+   * A new location takes the first roll of each hit roll that no location covers yet; when the picked roll has none
+   * left it takes 1 (shown as shared), and another roll without one left never hits it.
+   */
   protected add(): void {
     const table = this.draft();
-    const free = inRange(table.die, MIN_DIE, MAX_DIE)
-      ? uncoveredRolls(table.locations, table.die)[0]
-      : undefined;
-    const roll = free ? Number(free.split('-')[0]) : 1;
+    const rolls = table.rolls.map((roll, i) => {
+      const free = inRange(roll.die, MIN_DIE, MAX_DIE)
+        ? uncoveredRolls(table.locations, i, roll.die)[0]
+        : undefined;
+      if (!free) {
+        return i === this.rollIndex() ? { from: 1, to: 1 } : null;
+      }
+      const first = Number(free.split('-')[0]);
+      return { from: first, to: first };
+    });
     this.change({
-      locations: [
-        ...table.locations,
-        { id: null, number: null, name: '', rollFrom: roll, rollTo: roll, box: null },
-      ],
+      locations: [...table.locations, { id: null, number: null, name: '', rolls, box: null }],
     });
     setTimeout(() => this.nameInputs().at(-1)?.nativeElement.focus());
+  }
+
+  /**
+   * Adds a hit roll, called Ranged (or Roll and its place, when that is taken), on the die of the roll picked and with
+   * its ranges, to change from there; picks it and puts the cursor in its name.
+   */
+  protected addRoll(): void {
+    const table = this.draft();
+    const from = this.rollIndex();
+    const taken = (name: string) =>
+      table.rolls.some((r) => r.name.trim().toLowerCase() === name.toLowerCase());
+    let name = 'Ranged';
+    for (let n = table.rolls.length + 1; taken(name); n++) {
+      name = `Roll ${n}`;
+    }
+    this.change({
+      rolls: [...table.rolls, { name, die: table.rolls[from].die }],
+      locations: table.locations.map((l) => ({ ...l, rolls: [...l.rolls, l.rolls[from] ?? null] })),
+    });
+    this.picked.set(table.rolls.length);
+    setTimeout(() => this.rollName()?.nativeElement.select());
+  }
+
+  /**
+   * Removes the roll picked, with each location's range of it, and picks the one before it. A lone roll left without
+   * a name, which it no longer shows, is called {@link DEFAULT_ROLL_NAME}.
+   */
+  protected removeRoll(): void {
+    const table = this.draft();
+    const at = this.rollIndex();
+    if (table.rolls.length < 2) {
+      return;
+    }
+    const rolls = table.rolls.filter((_, i) => i !== at);
+    if (rolls.length === 1 && !rolls[0].name.trim()) {
+      rolls[0] = { ...rolls[0], name: DEFAULT_ROLL_NAME };
+    }
+    this.change({
+      rolls,
+      locations: table.locations.map((l) => ({ ...l, rolls: l.rolls.filter((_, i) => i !== at) })),
+    });
+    this.picked.set(Math.max(0, at - 1));
   }
 
   protected setBoxes(boxes: (HitLocationBox | null)[]): void {
@@ -485,6 +687,7 @@ export class HitLocationTableDialog {
       hitLocationTableToYaml({
         ...table,
         name,
+        rolls: table.rolls.map((r) => ({ ...r, name: r.name.trim() })),
         locations: table.locations.map((l) => ({ ...l, name: l.name.trim() })),
         totalBox: this.totalHpUsed() ? table.totalBox : null,
       }),
@@ -519,6 +722,7 @@ export class HitLocationTableDialog {
       read.table.totalBox ??
       (this.totalHpUsed() ? (freeSpot(2, 2, locations) ?? freeSpot(1, 1, locations)) : null);
     this.draft.set({ ...read.table, id: this.draft().id, locations, totalBox });
+    this.picked.set(0);
     const left = read.ignored.length ? ` Left out: ${read.ignored.join(', ')}.` : '';
     this.notice.set(
       `Filled in from ${file.name}; ${this.adding() ? 'Add' : 'Done'} keeps it.${left}`,

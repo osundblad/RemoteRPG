@@ -208,8 +208,9 @@ public final class Kinds {
             HitLocationTable.class, RowTable.of("hit_location_table", HitLocationTableRow.class, "id"), List.of(),
             Policy.IMMEDIATE, "session_id", "session_id", HitLocationTable::getId, HitLocationTable::getSessionId,
             HitLocationTable::getSessionId,
-            t -> Stored.of(new HitLocationTableRow(t.getId(), t.getSessionId(), t.getName(), t.getDie(),
-                    t.getSortOrder(), part(t.getTotalBox(), Box::x), part(t.getTotalBox(), Box::y),
+            t -> Stored.of(new HitLocationTableRow(t.getId(), t.getSessionId(), t.getName(),
+                    JsonColumn.HIT_ROLLS.write(t.getRolls()), t.getSortOrder(), part(t.getTotalBox(), Box::x),
+                    part(t.getTotalBox(), Box::y),
                     part(t.getTotalBox(), Box::w), part(t.getTotalBox(), Box::h),
                     part(t.getRollBox(), Box::x), part(t.getRollBox(), Box::y),
                     part(t.getRollBox(), Box::w), part(t.getRollBox(), Box::h))),
@@ -219,7 +220,7 @@ public final class Kinds {
                 t.setId(row.id());
                 t.setSessionId(row.sessionId());
                 t.setName(row.name());
-                t.setDie(row.die());
+                t.setRolls(JsonColumn.HIT_ROLLS.read(row.rolls()));
                 t.setSortOrder(row.sortOrder());
                 t.setTotalBox(whole(row.totalBoxX(), row.totalBoxY(), row.totalBoxW(), row.totalBoxH(), Box::new));
                 t.setRollBox(whole(row.rollBoxX(), row.rollBoxY(), row.rollBoxW(), row.rollBoxH(), Box::new));
@@ -230,7 +231,7 @@ public final class Kinds {
             RowTable.of("hit_location", HitLocationRow.class, "id"), List.of(), Policy.IMMEDIATE, "session_id",
             "session_id", HitLocation::getId, HitLocation::getSessionId, HitLocation::getSessionId,
             l -> Stored.of(new HitLocationRow(l.getId(), l.getSessionId(), l.getTableId(), l.getNumber(), l.getName(),
-                    l.getRollFrom(), l.getRollTo(), l.getSortOrder(), part(l.getBox(), Box::x),
+                    JsonColumn.ROLL_RANGES.write(l.getRolls()), l.getSortOrder(), part(l.getBox(), Box::x),
                     part(l.getBox(), Box::y), part(l.getBox(), Box::w), part(l.getBox(), Box::h))),
             stored -> {
                 HitLocationRow row = (HitLocationRow) stored.row();
@@ -240,8 +241,7 @@ public final class Kinds {
                 l.setTableId(row.tableId());
                 l.setNumber(row.locationNumber());
                 l.setName(row.name());
-                l.setRollFrom(row.rollFrom());
-                l.setRollTo(row.rollTo());
+                l.setRolls(JsonColumn.ROLL_RANGES.read(row.rolls()));
                 l.setSortOrder(row.sortOrder());
                 l.setBox(whole(row.boxX(), row.boxY(), row.boxW(), row.boxH(), Box::new));
                 return l;

@@ -23,14 +23,22 @@ const skills: CampaignSkill[] = [
   { id: 'k5', name: 'Hide', group: false },
 ];
 const locations: HitLocation[] = [
-  { id: 'l1', number: 1, name: 'Right leg', rollFrom: 1, rollTo: 10, box: null },
-  { id: 'l2', number: 7, name: 'Head', rollFrom: 11, rollTo: 20, box: null },
+  { id: 'l1', number: 1, name: 'Right leg', rolls: [{ from: 1, to: 10 }], box: null },
+  { id: 'l2', number: 7, name: 'Head', rolls: [{ from: 11, to: 20 }], box: null },
 ];
 const hitPoints: HitPoints = {
   enabled: true,
   totalHpUsed: true,
   hitLocationsUsed: true,
-  tables: [{ id: 'humanoid', name: 'Humanoid', die: 20, locations, totalBox: null }],
+  tables: [
+    {
+      id: 'humanoid',
+      name: 'Humanoid',
+      rolls: [{ name: 'Melee', die: 20 }],
+      locations,
+      totalBox: null,
+    },
+  ],
   locationsReduceTotal: false,
 };
 
@@ -117,8 +125,10 @@ describe('sheet files', () => {
     const beast: HitLocationTable = {
       id: 'beast',
       name: 'Beast',
-      die: 6,
-      locations: [{ id: 'b1', number: 1, name: 'Hind legs', rollFrom: 1, rollTo: 6, box: null }],
+      rolls: [{ name: 'Melee', die: 6 }],
+      locations: [
+        { id: 'b1', number: 1, name: 'Hind legs', rolls: [{ from: 1, to: 6 }], box: null },
+      ],
       totalBox: null,
     };
     const both: HitPoints = { ...hitPoints, tables: [...hitPoints.tables, beast] };
@@ -147,7 +157,7 @@ describe('sheet files', () => {
     const beast: HitLocationTable = {
       id: 'beast',
       name: 'Beast',
-      die: 6,
+      rolls: [{ name: 'Melee', die: 6 }],
       locations: [],
       totalBox: null,
     };

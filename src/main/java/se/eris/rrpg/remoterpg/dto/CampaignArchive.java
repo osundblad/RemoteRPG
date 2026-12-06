@@ -5,8 +5,10 @@ import se.eris.rrpg.remoterpg.domain.Combat;
 import se.eris.rrpg.remoterpg.domain.InitiativeRules;
 import se.eris.rrpg.remoterpg.domain.Light;
 import se.eris.rrpg.remoterpg.domain.DerivedValue;
+import se.eris.rrpg.remoterpg.domain.HitRoll;
 import se.eris.rrpg.remoterpg.domain.SheetField;
 import se.eris.rrpg.remoterpg.domain.ImageType;
+import se.eris.rrpg.remoterpg.domain.RollRange;
 import se.eris.rrpg.remoterpg.domain.StatModifierStyle;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.WallKind;
@@ -89,19 +91,23 @@ public record CampaignArchive(
     }
 
     /**
-     * A hit location table: the die its locations are rolled with, the locations in the GM's order, and the boxes of
-     * Total HP and of the roll button in its figure of a body (missing when not placed, and in older archives).
+     * A hit location table: the ways its locations are rolled for ({@code rolls}, each with its die), the locations in
+     * the GM's order, and the boxes of Total HP and of the roll button in its figure of a body (missing when not
+     * placed, and in older archives). Archives made before a table could be rolled on in several ways have no
+     * {@code rolls} but the {@code die} of the one way, and none since has a die.
      */
-    public record TableEntry(String name, int die, List<HitLocationEntry> locations, HitLocationDto.Box totalBox,
-                             HitLocationDto.Box rollBox) {
+    public record TableEntry(String name, Integer die, List<HitRoll> rolls, List<HitLocationEntry> locations,
+                             HitLocationDto.Box totalBox, HitLocationDto.Box rollBox) {
     }
 
     /**
-     * A hit location: the rolls {@code rollFrom..rollTo} of the hit die hit it, and its box in the figure of a body
-     * (missing when not placed, and in older archives). {@code number} is what sheets refer to it by; missing from
-     * archives made before locations had numbers, whose locations get 1, 2, ... in order.
+     * A hit location: its range of each of the table's {@code rolls} (null where a roll never hits it), and its box in
+     * the figure of a body (missing when not placed, and in older archives). Archives made before a table could be
+     * rolled on in several ways have the one range as {@code rollFrom..rollTo} instead. {@code number} is what sheets
+     * refer to it by; missing from archives made before locations had numbers, whose locations get 1, 2, ... in order.
      */
-    public record HitLocationEntry(String name, int rollFrom, int rollTo, HitLocationDto.Box box, Integer number) {
+    public record HitLocationEntry(String name, Integer rollFrom, Integer rollTo, List<RollRange> rolls,
+                                   HitLocationDto.Box box, Integer number) {
     }
 
     /** A stat from the campaign's list; sheets refer to it by abbreviation. */

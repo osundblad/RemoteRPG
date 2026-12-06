@@ -208,9 +208,9 @@ export type CampaignSettingsFile =
  *           name: Head
  *           rolls: 19-20
  *     Four-legged animal:
- *       die: 10
+ *       die: { Melee: 10, Ranged: 6 }
  *       locations:
- *         1: { name: Hind legs, rolls: 1-4 }
+ *         1: { name: Hind legs, rolls: { Melee: 1-4, Ranged: 1-2 } }
  * gear:
  *   Chain byrnie: { ap: { 3: 5, 4: 5, 5: 4 } }
  *   Dragonskin: { ap: 6, stats: { CHA: -4 } }
@@ -246,7 +246,9 @@ export type CampaignSettingsFile =
  * table of their own. A file from before there could be several tables gives the die, total hp box and locations of
  * a single one among the hit points; that table is called Humanoid. Hit locations are keyed by their number, unique in
  * the table, which sheet files use too and which stays when a location is renamed or moved. A location placed in the
- * figure of a body has its box (x, y, width and height in grid cells, in halves), and so may Total HP.
+ * figure of a body has its box (x, y, width and height in grid cells, in halves), and so may Total HP. A table rolled
+ * for in several ways (melee, ranged, ...) has the die of each by name, and each location its rolls of each by name,
+ * leaving out a roll that never hits it; one rolled for in a single way has just its die, and each location its rolls.
  * Stats are keyed by abbreviation, as in sheet files. Stat modifier style is how sheets show a stat temporarily
  * lowered or raised: chevron (the default, left out), delta or struck. A group of skills is a comment above its first skill. Track
  * experience tells whether PCs/NPCs collect experience in their skills. A state that lasts turns says when they count
