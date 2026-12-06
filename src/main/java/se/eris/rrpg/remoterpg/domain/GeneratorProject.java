@@ -12,8 +12,8 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * A game master's collection of random tables, apart from any campaign. Owned by a Google email; when public, every
- * game master may roll and download its tables, but only the owner changes them.
+ * A game master's collection of random tables, apart from any campaign. Owned by a signed-in user's email; when
+ * public, every game master may roll and download its tables, but only the owner changes them.
  */
 @Entity
 @Table(name = "generator_project")
