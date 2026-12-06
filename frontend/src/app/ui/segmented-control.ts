@@ -57,10 +57,14 @@ let groups = 0;
       border-radius: var(--radius);
       background: var(--panel-sunken);
     }
+    /*
+     * Lower than the buttons beside it, so the control reads as a bar rather than a row of buttons; the track's padding
+     * stays, as the focus outline needs it.
+     */
     .segment {
       flex: 1 1 0;
       min-width: 0;
-      min-height: 2rem;
+      min-height: 1.75rem;
       display: flex;
       align-items: center;
       justify-content: center;
