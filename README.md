@@ -31,8 +31,11 @@ opens a link in a browser.
   the GM reveals them to the players one at a time.
 - Players move their own PC token. The GM can optionally let players move every PC token and add their own tokens.
 - Everything is synced live, so the players can be anywhere on the internet.
+- Beyond the board: fog of war, walls, doors and lights, initiative with a fight tracker and log, character sheets,
+  random tables, generators for map objects and backgrounds, and Universal VTT map import (`.dd2vtt`, `.df2vtt`,
+  `.uvtt`). [USAGE.md](USAGE.md) and the step-by-step guides in [`guides/`](guides) describe them.
 
-Stack: Spring Boot 4.1 (Java 25), WebSocket/STOMP, Postgres, Angular 22 and PixiJS.
+Stack: Spring Boot 4.2 (Java 25), WebSocket/STOMP, Postgres, Angular 22 and PixiJS 8.
 
 This file contains setup instructions for RemoteRPG, if you want information on how to use it go to [USAGE.md](USAGE.md).
 
@@ -66,14 +69,14 @@ no VPN, and no software**: their browsers connect outbound to the host's address
 
 ## Run it for development
 
-Prerequisites: Java 25, Node.js 24 or newer, and Docker (Postgres runs in a Testcontainers container).
+Prerequisites: Java 25, Node.js 26 (as CI and the Docker image use), and Docker (Postgres runs in a Testcontainers container).
 
 Use two terminals.
 
 ### Testcontainers support
 
 This project
-uses [Testcontainers at development time](https://docs.spring.io/spring-boot/4.2.0-M2/reference/features/dev-services.html#features.dev-services.testcontainers).
+uses [Testcontainers at development time](https://docs.spring.io/spring-boot/reference/features/dev-services.html#features.dev-services.testcontainers).
 
 Testcontainers has been configured to use the following Docker images:
 
@@ -235,25 +238,36 @@ flag, Compose falls back to a `.env` file in this directory, if present. Use the
 ### Restricting who can run a game
 
 By default, anyone who can reach the site can create a game (joining is always open). To limit hosting to specific
-people, turn on the Google sign-in gate: then only approved Google accounts may create a game. Players still join
-with just an invitation code and need not sign in. [AccessControl.md](AccessControl.md) describes the model.
+people, turn on the sign-in gate: people then sign in with Google, Discord or Telegram, and only approved accounts may
+create a game. Players still join with just an invitation code and need not sign in (signed in, they see their games
+on every device). [AccessControl.md](AccessControl.md) describes the model.
 
-1. Create an OAuth 2.0 **Web application** client at
-   <https://console.cloud.google.com/apis/credentials>. Set the authorized redirect URI to
-   `https://<DOMAIN>/login/oauth2/code/google`.
-2. Add these to your `.env.prod`:
+The gate needs Google or Discord, or both: a superadmin is known by an email one of them verified, so with neither
+nobody could approve anyone. Telegram can be offered [beside them](#more-ways-to-sign-in-discord-and-telegram).
+
+1. Set up one way to sign in, or both:
+   - **Google:** create an OAuth 2.0 **Web application** client at <https://console.cloud.google.com/apis/credentials>,
+     with the authorized redirect URI `https://<DOMAIN>/login/oauth2/code/google`. Its client id and secret go in
+     `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
+   - **Discord:** create an application at <https://discord.com/developers/applications>, open **OAuth2**, and add
+     the redirect `https://<DOMAIN>/login/oauth2/code/discord`. Its client id and secret go in `DISCORD_CLIENT_ID` and
+     `DISCORD_CLIENT_SECRET`.
+2. Add these to your `.env.prod` (leave out the lines of the one you did not set up):
 
 ```
 SPRING_PROFILES_ACTIVE=prod
 GOOGLE_CLIENT_ID=your-google-client-id
 GOOGLE_CLIENT_SECRET=your-google-client-secret
+DISCORD_CLIENT_ID=your-discord-client-id
+DISCORD_CLIENT_SECRET=your-discord-client-secret
 RRPG_SUPERADMINS=example@gmail.com,another.gm.example@gmail.com
 ```
 
-Now the home page's **Game Master tools** show **Sign in with Google** instead of the create form, and **Sign in** beside
-**Help** at its top right offers the same to players. Anyone can sign in: a new account waits
-for an admin's approval before it can create games, and the superadmins in `RRPG_SUPERADMINS` are approved at once
-(their Google email must be verified). Roles are checked on every request, so taking an email off
+Now the home page's **Game Master tools** show a **Sign in with ...** button for each way set up (Google, Discord,
+Telegram) instead of the create form, and **Sign in** at its top right offers the same to players.
+Anyone can sign in: a new account waits for an admin's approval before it can create games, and the superadmins in
+`RRPG_SUPERADMINS` are approved at once (by an email their sign-in verified: Google and Discord verify emails, Telegram
+gives none). Roles are checked on every request, so taking an email off
 `RRPG_SUPERADMINS` (and restarting) ends that superadmin's rights at once. Before user accounts the setting was called
 `RRPG_GM_ALLOWLIST`: rename it to `RRPG_SUPERADMINS` in your env file. Setting `SPRING_PROFILES_ACTIVE` empty keeps
 hosting open to everyone (as in `.env.dev`); Compose refuses to start when it is not set at all, so open hosting is
@@ -262,14 +276,13 @@ The gate is also off in development (`-Pdev` / `ng serve`) and in the tests.
 
 #### More ways to sign in: Discord and Telegram
 
-With the gate on, people can also sign in with Discord or Telegram; each is offered only once it is set up. Someone
-who signs in a second way while signed in, or with Discord using the same verified email as their Google account,
-stays one user (see [AccessControl.md](AccessControl.md)).
+Each way to sign in is offered only once it is set up. One person can have several ways to sign in and stays one user: a way they add while signed in (**Also sign in with ...**
+in the menu with their name on the home page), or one whose email Google or Discord verified for them already (see
+[AccessControl.md](AccessControl.md)). The same menu changes their display name, signs them out, and deletes their
+account (**Delete account...**, which deletes the campaigns they own too).
 
-- **Discord:** create an application at <https://discord.com/developers/applications>, open **OAuth2**, and add the
-  redirect `https://<DOMAIN>/login/oauth2/code/discord`. Put its client id and secret in `.env.prod` as
-  `DISCORD_CLIENT_ID` and `DISCORD_CLIENT_SECRET`. Discord gives the account's email and whether it is verified, so a
-  superadmin can sign in with Discord too.
+- **Discord** beside Google, or Google beside Discord: set up the other as above. Discord, like Google, gives the
+  account's email and whether it is verified, so a superadmin can sign in with either.
 - **Telegram:** in Telegram, send `/newbot` to **@BotFather** and keep the token it gives; then `/setdomain` for that
   bot with your domain (Telegram only lets people sign in there, so not on localhost). Put the token in `.env.prod` as
   `TELEGRAM_BOT_TOKEN`. Telegram gives no email: admins recognize Telegram users by their name on the Users page.
@@ -490,15 +503,14 @@ Environment variables used by the app:
 | `SERVER_SERVLET_SESSION_COOKIE_SECURE`     | `false`                                      | Set `true` when served over HTTPS (Compose does this)  |
 | `SERVER_SERVLET_SESSION_COOKIE_NAME`       | `SESSION` (Compose: `__Host-SESSION`)        | The session cookie; a `__Host-` name only over HTTPS, so no other site can plant a session. Changing it signs everybody out once |
 | `RRPG_SUPERADMINS`                         | (empty)                                      | Superadmins' emails, comma separated (prod profile)    |
-| `DISCORD_CLIENT_ID`                        | `unset`                                      | Discord sign-in (prod profile); unset leaves it out    |
-| `BACKUP_GOOGLE_DRIVE_DIR`                  | (empty: no Google Drive)                     | Folder Google Drive syncs, for backups (see Backups)   |
-| `BACKUP_LOCAL_DIR`                         | `./backups`                                  | Folder for backups kept on the computer only           |
-| `BACKUP_TIME_ZONE`, `BACKUP_HOUR`          | `UTC`, `4`                                   | When the nightly backup is made                        |
-| `DISCORD_CLIENT_SECRET`                    | `unset`                                      | Discord's client secret                                |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | `unset`                                      | Google sign-in (prod profile); unset leaves it out. The gate needs Google's or Discord's |
+| `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` | `unset`                                    | Discord sign-in (prod profile); unset leaves it out    |
 | `TELEGRAM_BOT_TOKEN`                       | (empty)                                      | Telegram sign-in: the bot's token; empty leaves it out |
 | `RRPG_SIGNUP_INTERVAL`                     | `10m`                                        | At most one Telegram message about sign-ups per this long; the others are told together |
 | `RRPG_PUBLIC_URL`                          | (empty; Compose: `https://<DOMAIN>`)         | The server's address, for links in its Telegram messages to the admins |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | (empty)                                      | Google OAuth client, used by the `prod` profile        |
+| `BACKUP_GOOGLE_DRIVE_DIR`                  | (empty: no Google Drive)                     | Folder Google Drive syncs, for backups (see Backups)   |
+| `BACKUP_LOCAL_DIR`                         | `./backups`                                  | Folder for backups kept on the computer only           |
+| `BACKUP_TIME_ZONE`, `BACKUP_HOUR`          | `UTC`, `4`                                   | When the nightly backup is made                        |
 | `RRPG_IMAGES_PLAYERCAMPAIGNLIMIT`          | `1GB`                                        | Players may upload while a campaign's images are below |
 | `RRPG_JOIN_MAXFAILURES`                    | `10`                                         | Wrong join codes a browser (or a user, or all the logins of one campaign), or an address, may try per window |
 | `RRPG_JOIN_MAXFAILURESTOTAL`               | `300`                                        | Wrong join codes the whole server takes per window (signed-in users' do not count, nor are they stopped by it) |
@@ -513,11 +525,13 @@ Environment variables used by the app:
 | `RRPG_STORE_CAMPAIGNIDLE`                  | `30m`                                        | How long a campaign nobody uses stays in memory, once everything of it is written |
 | `RRPG_STORE_UNWRITTENDIR`                  | (the temporary folder)                       | Where what could not be written when the app stopped is saved, as JSON |
 
-The Google sign-in gate for hosting is on only with the `prod` profile (`SPRING_PROFILES_ACTIVE=prod`); see
+The sign-in gate for hosting is on only with the `prod` profile (`SPRING_PROFILES_ACTIVE=prod`); see
 [Restricting who can run a game](#restricting-who-can-run-a-game).
 
 Used by `docker-compose.yaml`: `DOMAIN` (default `localhost`), `POSTGRES_PASSWORD` (required) and
-`SPRING_PROFILES_ACTIVE` (required, `prod` or empty); optionally `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `RRPG_SUPERADMINS`. Supply
+`SPRING_PROFILES_ACTIVE` (required, `prod` or empty); optionally the sign-in settings (`GOOGLE_CLIENT_ID`,
+`GOOGLE_CLIENT_SECRET`, `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `TELEGRAM_BOT_TOKEN`, `RRPG_SUPERADMINS`) and the
+[backup](#backups) ones. Supply
 them with an env file: `docker compose --env-file .env.prod up -d --build` (or `--env-file .env.dev` for a local
 trial). Compose reads the env file only for its own `${...}` substitution; nothing here is a Docker build
 argument, so the same image works for every environment.
@@ -531,12 +545,14 @@ A single campaign can also be saved, from the **Campaign** page (**Files**): **D
 as a file. **Import as new campaign** turns such a file (up to 100 MB) into a new campaign on this or another server,
 with you as its game master; players join it with its new invitation code. Participants are not exported, so PC tokens come
 back unassigned. Admins find the same on the **Game sessions** page, for every campaign: **Download** on its row, and
-**Import campaign**.
+**Import campaign**. The home page's **Game Master tools** make a new campaign from a file too (**Create from file...**):
+a campaign file, or a Universal VTT map (`.dd2vtt`, `.df2vtt`, `.uvtt`, or a ZIP holding one), which becomes its first
+map with its walls, doors and lights.
 
 **Switch**, to the left of a campaign's **Download** button, switches you to that campaign as its game master (it is
 greyed out for the campaign you are in).
 
-Who sees which campaigns here depends on the Google sign-in gate. With it on, an admin or superadmin sees every
+Who sees which campaigns here depends on the sign-in gate. With it on, an admin or superadmin sees every
 campaign on the server and can delete it, manage its images and give it to another owner by double-clicking (or pressing F2 on) its owner (an approved
 user, by email). Switching to a campaign and downloading it are for its owner and superadmins only: the buttons show where
 you may use them. Any other game master sees only their own campaign here, to switch to it, manage its images or delete it; its
@@ -562,8 +578,8 @@ cd frontend && npx playwright install chromium   # once
 npm run e2e
 ```
 
-GitHub Actions runs the backend tests and the frontend checks (formatting, lint, types, unit tests, build) on every push
-and pull request: see `.github/workflows/ci.yml`.
+GitHub Actions runs the backend tests, the frontend checks (formatting, lint, types, unit tests, build), the Docker image build and the end-to-end tests on every push to `main` and every pull
+request: see `.github/workflows/ci.yml`.
 ## Troubleshooting
 
 - **Browser says the connection is not private / no certificate:** Caddy could not get a certificate. Check

@@ -4,6 +4,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.security.oauth2.client.autoconfigure.OAuth2ClientProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -13,7 +14,6 @@ import org.springframework.security.config.ObjectPostProcessor;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserService;
-import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.oauth2.client.userinfo.DefaultOAuth2UserService;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
@@ -29,6 +29,7 @@ import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.security.CampaignLoginFilter;
 import se.eris.rrpg.remoterpg.security.CsrfCookieFilter;
 import se.eris.rrpg.remoterpg.security.SessionLogin;
+import se.eris.rrpg.remoterpg.security.SignInClients;
 import se.eris.rrpg.remoterpg.security.SignInPaths;
 import se.eris.rrpg.remoterpg.security.SignIns;
 import se.eris.rrpg.remoterpg.security.UserAccess;
@@ -66,13 +67,21 @@ class SecurityConfig {
             "form-action 'self'",
             "frame-ancestors 'none'");
 
+    /**
+     * The OAuth2 clients set up, Google's and Discord's, in place of Spring Boot's list of every configured one: a way
+     * to sign in whose client id is still "unset" is not offered, and cannot be started either.
+     */
+    @Bean
+    SignInClients signInClients(ObjectProvider<OAuth2ClientProperties> properties) {
+        return SignInClients.of(properties.getIfAvailable());
+    }
+
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, RrpgAuthProperties auth, SessionLogin logins,
-                                            UserAccess userAccess, SignIns signIns,
-                                            ObjectProvider<ClientRegistrationRepository> clientRegistrations) {
+                                            UserAccess userAccess, SignIns signIns, SignInClients clients) {
         boolean gateHosting = auth.requireSignIn();
         // Google's and Discord's clients; Telegram signs in without one (see AuthController)
-        boolean oauth2Clients = clientRegistrations.getIfAvailable() != null;
+        boolean oauth2Clients = clients.any();
 
         http
                 .authorizeHttpRequests(requests -> {
@@ -131,10 +140,11 @@ class SecurityConfig {
                     // as a query of the app's own: before the hash, the app's first navigation would drop it.
                     .failureUrl(SIGN_IN_REFUSED_URL));
         } else if (gateHosting) {
-            // Fail-safe: hosting is gated but neither Google nor Discord is set up, so only Telegram can sign in.
+            // Fail-safe: hosting is gated but neither Google nor Discord is set up, so only Telegram can sign in. It
+            // gives no email, so no superadmin is recognized, and nobody can approve anyone.
             log.warn("rrpg.auth.require-sign-in is true but no OAuth2 client is configured; "
-                    + "only Telegram can sign in, if it is set up. Set the Google or Discord client-id/secret "
-                    + "(prod profile) to sign in with them.");
+                    + "only Telegram can sign in, if it is set up, and no superadmin can. Set the Google or Discord "
+                    + "client-id/secret (prod profile), or both, to sign in with them.");
         }
         return http.build();
     }

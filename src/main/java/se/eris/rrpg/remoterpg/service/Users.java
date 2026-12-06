@@ -241,15 +241,25 @@ public class Users {
     public List<AdminUserDto> list(Actor actor) {
         requireAdmin(actor);
         List<AppUser> all = users.findAll();
-        Map<UUID, List<String>> methods = identities.findByUserIdIn(all.stream().map(AppUser::getId).toList())
-                .stream()
-                .collect(Collectors.groupingBy(UserIdentity::getUserId, Collectors.mapping(
-                        identity -> identity.getProvider().name(), Collectors.toList())));
+        Map<UUID, List<String>> methods = methodsOf(all.stream().map(AppUser::getId).toList());
         return all.stream()
                 .sorted(Comparator.comparing((AppUser user) -> user.getStatus() != UserStatus.PENDING)
                         .thenComparing(AppUser::getDisplayName, String.CASE_INSENSITIVE_ORDER))
                 .map(user -> dto(user, methods.getOrDefault(user.getId(), List.of())))
                 .toList();
+    }
+
+    /** The ways the user signs in (GOOGLE, DISCORD, TELEGRAM), so the home page offers them only the others. */
+    @Transactional(readOnly = true)
+    public List<String> methodsOf(UUID userId) {
+        return methodsOf(List.of(userId)).getOrDefault(userId, List.of());
+    }
+
+    /** The ways each of the users signs in, by user; none for a user without any. */
+    private Map<UUID, List<String>> methodsOf(Collection<UUID> userIds) {
+        return identities.findByUserIdIn(userIds).stream()
+                .collect(Collectors.groupingBy(UserIdentity::getUserId, Collectors.mapping(
+                        identity -> identity.getProvider().name(), Collectors.toList())));
     }
 
     /**

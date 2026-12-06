@@ -39,7 +39,7 @@ export function loginPictureUrl(participantId: string, imageId: string, size: nu
 export class AuthApiService {
   private readonly http = inject(HttpClient);
 
-  /** Whether hosting needs a Google sign-in and whether the caller may host. */
+  /** Whether hosting needs a sign-in and whether the caller may host. */
   authStatus(): Observable<AuthStatus> {
     return this.http.get<AuthStatus>('/api/auth/status');
   }
@@ -125,8 +125,7 @@ export class AuthApiService {
   }
 
   /**
-   * Every campaign this browser is logged in to, the latest first, then the other campaigns of the user signed in
-   * with Google.
+   * Every campaign this browser is logged in to, the latest first, then the other campaigns of the signed-in user.
    */
   logins(): Observable<SessionInfo[]> {
     return this.http.get<SessionInfo[]>('/api/me/logins');

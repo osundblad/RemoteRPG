@@ -12,7 +12,10 @@ import java.util.UUID;
  * shown by, used instead of asking for one when they create or join a campaign. {@code userId} is the signed-in user's
  * id, by which the admin page knows their own row (an email or a name may be another's, or change). {@code notice} is
  * what the admins put at the top of the home page for everybody (see SiteNotice), null for none.
+ * {@code signInMethods} are the ways the signed-in user signs in already, of the same names as {@code providers}: the
+ * home page offers them the others to add; none when not signed in.
  */
 public record AuthStatus(boolean loginRequired, boolean canHost, String email, String role, List<String> providers,
-                         String telegramBotId, String displayName, UUID userId, String notice) {
+                         String telegramBotId, String displayName, UUID userId, String notice,
+                         List<String> signInMethods) {
 }

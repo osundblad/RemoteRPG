@@ -82,8 +82,9 @@ class TelegramSignInHttpTests {
     @Test
     void offersTelegramAndSignsInWithIt() throws Exception {
         JsonNode before = status();
-        assertThat(before.get("providers").toString()).contains("GOOGLE").contains("TELEGRAM")
-                .doesNotContain("DISCORD");
+        // No Google or Discord client in this context: Telegram is the only way offered
+        assertThat(before.get("providers").toString()).isEqualTo("[\"TELEGRAM\"]");
+        assertThat(before.get("signInMethods").toString()).isEqualTo("[]");
         assertThat(before.get("telegramBotId").asString()).isEqualTo("123456");
         assertThat(before.get("role").isNull()).isTrue();
 
@@ -92,6 +93,8 @@ class TelegramSignInHttpTests {
         JsonNode after = status();
         assertThat(after.get("role").asString()).isEqualTo("PENDING");
         assertThat(after.get("email").asString()).isEqualTo("Åsa");
+        assertThat(after.get("signInMethods").toString()).as("the home page offers the others")
+                .isEqualTo("[\"TELEGRAM\"]");
     }
 
     @Test

@@ -961,7 +961,7 @@ the light itself is always drawn as it is. The GM's player view sees what is lit
 ### Owner, GMs and players
 
 ![The People box: a gold crown for the owner, a crown for another GM, a shield for an admin, a dashed person for a guest, each with their connection dot](help/people-roles.jpg "mock small")
-On a server where people sign in with Google ([AccessControl.md](AccessControl.md)), the campaign belongs to whoever
+On a server where people sign in (Google, Discord or Telegram; [AccessControl.md](AccessControl.md)), the campaign belongs to whoever
 created it: its **owner**. In the **People** box of the top bar, icons after each name show who is who: a crown for each GM (gold for the
 owner), a shield for an admin of the server, and a dashed person for a guest who joined without signing in. A person
 can have several, e.g. a GM who is also an admin.
@@ -970,7 +970,7 @@ can have several, e.g. a GM who is also an admin.
   give the campaign to another GM (**Make owner**). A guest who joined without signing in can only be a player.
 - Every GM removes players who have gone, and adds someone who has signed in on the server by their email: the
   campaign then shows up on their home page.
-- In a campaign made without Google sign-in nobody owns it, and every GM can do all of this.
+- In a campaign made without signing in nobody owns it, and every GM can do all of this.
 
 A changed role takes effect at once: the person's board reconnects in the new role. A GM can also enter the campaign
 **as a player** from the home page (**Enter as a player** under **Your games**): then the server gives them only a
@@ -1277,7 +1277,7 @@ Players have no accounts, but each player gets a secret **rejoin key** that prov
 **Tables** in the top bar (GM only) opens **Random tables**: projects of tables to roll on, apart from any
 campaign. The players never see them.
 
-- **Projects** belong to the Google account you signed in with to host (without the Google sign-in, as in
+- **Projects** belong to the account you signed in with to host (without a sign-in, as in
   development, every GM shares one local owner). Create as many as you like; tick **Public** to let every other GM
   use and download a project, read only. **Public projects** finds other GMs' public projects by name, description or
   GM.

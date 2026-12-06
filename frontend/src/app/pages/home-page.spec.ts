@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { provideApi } from '../../testing/api';
 
 import { AuthService } from '../core/auth.service';
-import { AuthStatus, SessionInfo } from '../core/models';
+import { AuthStatus, SessionInfo, SignInProvider } from '../core/models';
 import { RejoinKeysService } from '../core/rejoin-keys.service';
 import { setTabParticipant, tabParticipant } from '../core/tab-login';
 import { LEAVE_FOR, TELEGRAM_NONCE_KEY } from '../core/telegram-sign-in';
@@ -202,14 +202,39 @@ describe('HomePage heading', () => {
 });
 
 describe('HomePage hosting gate', () => {
-  it('shows the Google sign-in and hides the create form when hosting needs sign-in', async () => {
-    const el = await render({ loginRequired: true, canHost: false, email: null });
+  it('shows the sign-in and hides the create form when hosting needs sign-in', async () => {
+    const el = await render({
+      loginRequired: true,
+      canHost: false,
+      email: null,
+      providers: ['GOOGLE'],
+    });
 
     const link = el.querySelector('.gm-tools a.button') as HTMLAnchorElement;
     expect(link?.getAttribute('href')).toBe('/oauth2/authorization/google');
     expect(link.textContent).toContain('Sign in with Google');
     expect(el.querySelector('input[name="sessionName"]')).toBeNull();
     expect(el.querySelector('app-create-from-file')).toBeNull();
+  });
+
+  it('offers only the ways the server lists: Discord alone, without Google', async () => {
+    const el = await render({
+      loginRequired: true,
+      canHost: false,
+      email: null,
+      providers: ['DISCORD'],
+    });
+
+    const links = [...el.querySelectorAll('.gm-tools a.button')] as HTMLAnchorElement[];
+    expect(links.map((a) => a.textContent?.trim())).toEqual(['Sign in with Discord']);
+    expect(links[0].getAttribute('href')).toBe('/oauth2/authorization/discord');
+    expect(el.querySelector('a[href="/oauth2/authorization/google"]')).toBeNull();
+  });
+
+  it('offers no way to sign in that the server does not list', async () => {
+    const el = await render({ loginRequired: true, canHost: false, email: null });
+
+    expect(el.querySelector('a[href^="/oauth2/authorization/"]')).toBeNull();
   });
 
   it('says under Join that joining accepts the terms of use, linked, to guests and the invited too', async () => {
@@ -381,6 +406,7 @@ describe('HomePage hosting gate', () => {
       email: 'olle@example.com',
       role: 'USER',
       providers: ['GOOGLE', 'DISCORD'],
+      signInMethods: ['GOOGLE'],
       displayName: 'Olle',
     });
 
@@ -388,6 +414,28 @@ describe('HomePage hosting gate', () => {
       'Also sign in with Discord to use it next time.',
     );
     expect(el.querySelector('a[href="/oauth2/authorization/discord"]')).not.toBeNull();
+  });
+
+  it('offers someone who signs in with Discord to add Google, and none who has both', async () => {
+    const signedIn = {
+      loginRequired: true,
+      canHost: true,
+      email: 'olle@example.com',
+      role: 'USER' as const,
+      providers: ['GOOGLE', 'DISCORD'] as SignInProvider[],
+      displayName: 'Olle',
+    };
+    const discordUser = await render({ ...signedIn, signInMethods: ['DISCORD'] });
+
+    expect(discordUser.textContent?.replace(/\s+/g, ' ')).toContain(
+      'Also sign in with Google to use it next time.',
+    );
+    expect(discordUser.querySelector('a[href="/oauth2/authorization/discord"]')).toBeNull();
+
+    TestBed.resetTestingModule();
+    const both = await render({ ...signedIn, signInMethods: ['GOOGLE', 'DISCORD'] });
+
+    expect(both.textContent).not.toContain('Also sign in with');
   });
 
   it('adds another way to sign in only after telling the server so', async () => {
@@ -400,6 +448,7 @@ describe('HomePage hosting gate', () => {
         email: 'olle@example.com',
         role: 'USER',
         providers: ['GOOGLE', 'DISCORD'],
+        signInMethods: ['GOOGLE'],
         displayName: 'Olle',
       },
       [],
@@ -1073,7 +1122,12 @@ describe('HomePage games of this browser', () => {
 });
 
 describe('HomePage invitation', () => {
-  const open = { loginRequired: true, canHost: false, email: null };
+  const open: AuthStatus = {
+    loginRequired: true,
+    canHost: false,
+    email: null,
+    providers: ['GOOGLE', 'DISCORD'],
+  };
   const joinCard = (el: HTMLElement) => el.querySelector('form.join') as HTMLFormElement;
 
   it('puts joining first for someone who came with an invite link, with the cursor in their name', async () => {
@@ -1092,15 +1146,7 @@ describe('HomePage invitation', () => {
   });
 
   it('leaves running a game of their own to one line under the join card', async () => {
-    const el = await render(
-      { ...open, providers: ['GOOGLE', 'DISCORD'] },
-      [],
-      undefined,
-      undefined,
-      {},
-      false,
-      'abcd2345',
-    );
+    const el = await render(open, [], undefined, undefined, {}, false, 'abcd2345');
 
     expect([...el.querySelectorAll('h2')].map((h) => h.textContent?.trim())).toEqual([
       'Join the game',

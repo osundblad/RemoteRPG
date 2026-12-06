@@ -40,7 +40,7 @@ export interface Participant {
   role: Role;
   /** How present the participant is, from their heartbeat (within ~15s, ~30s, or longer ago). */
   presence: Presence;
-  /** Signed in with Google rather than a guest: only they can be made GMs. */
+  /** Signed in (Google, Discord or Telegram) rather than a guest: only they can be made GMs. */
   account?: boolean;
   /** The user who owns the campaign. */
   owner?: boolean;
@@ -48,9 +48,9 @@ export interface Participant {
   admin?: boolean;
 }
 
-/** Whether running a game needs a Google sign-in, and whether this visitor may. */
+/** Whether running a game needs a sign-in, and whether this visitor may. */
 export interface AuthStatus {
-  /** True when hosting requires a Google sign-in (the prod gate is on). */
+  /** True when hosting requires a sign-in (the prod gate is on). */
   loginRequired: boolean;
   /** True when this visitor is allowed to create a game. */
   canHost: boolean;
@@ -60,6 +60,8 @@ export interface AuthStatus {
   role?: ServerRole | null;
   /** The ways to sign in this server offers. */
   providers?: SignInProvider[];
+  /** The ways the signed-in user signs in already; the others are offered to add. Empty when not signed in. */
+  signInMethods?: SignInProvider[];
   /** Telegram's id for the server's bot, which opens Telegram's login page; null when Telegram is not offered. */
   telegramBotId?: string | null;
   /** The name the signed-in user is shown by: used, instead of asking, when they create or join a campaign. */

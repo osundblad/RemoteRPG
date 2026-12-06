@@ -268,13 +268,13 @@ export class PeoplePanel {
       this.participants().map((p) => [p.id, () => create(p)]),
     );
   });
-  /** Whether the campaign has an owner: one made by someone signed in with Google. */
+  /** Whether the campaign has an owner: one made by someone signed in. */
   protected readonly ownedCampaign = computed(() => this.participants().some((p) => p.owner));
-  /** Whether people here sign in with Google, so someone can be added by email. */
+  /** Whether people here sign in, so someone can be added by email. */
   protected readonly accounts = computed(() => this.participants().some((p) => p.account));
   /**
    * Whether the viewer does what the owner does: the owner, or any GM of a campaign nobody owns (made without
-   * Google sign-in).
+   * signing in).
    */
   protected readonly ownerManages = computed(
     () =>

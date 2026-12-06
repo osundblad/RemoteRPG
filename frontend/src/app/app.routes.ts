@@ -21,14 +21,14 @@ export const requireGm: CanActivateFn = async () => {
   return store.isGm() || router.parseUrl('/board');
 };
 
-/** Whether the account signed in with Google is an admin or superadmin; false when that is not known. */
+/** Whether the signed-in account is an admin or superadmin; false when that is not known. */
 async function isAdmin(auth: AuthService): Promise<boolean> {
   await auth.load(); // when the server cannot be asked, the status stays unknown: not known to be an admin
   return auth.isAdmin();
 }
 
 /**
- * The Game sessions page: for a GM (who manages their own campaign there), or for an admin signed in with Google,
+ * The Game sessions page: for a GM (who manages their own campaign there), or for a signed-in admin,
  * who manages every campaign without being in one (see AccessControl.md).
  */
 export const requireGmOrAdmin: CanActivateFn = async () => {
@@ -43,7 +43,7 @@ export const requireGmOrAdmin: CanActivateFn = async () => {
 };
 
 /**
- * The users page: for an admin signed in with Google, whether in a campaign or not (the server lets only admins see
+ * The users page: for a signed-in admin, whether in a campaign or not (the server lets only admins see
  * the users). Anyone else goes back to the board, or home when in no campaign.
  */
 export const requireAdmin: CanActivateFn = async () => {

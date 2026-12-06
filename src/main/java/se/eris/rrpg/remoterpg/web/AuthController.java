@@ -3,7 +3,6 @@ package se.eris.rrpg.remoterpg.web;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -24,6 +23,7 @@ import se.eris.rrpg.remoterpg.dto.AuthStatus;
 import se.eris.rrpg.remoterpg.dto.TelegramSignIn;
 import se.eris.rrpg.remoterpg.dto.TelegramStart;
 import se.eris.rrpg.remoterpg.security.SessionLogin;
+import se.eris.rrpg.remoterpg.security.SignInClients;
 import se.eris.rrpg.remoterpg.security.SignInLinking;
 import se.eris.rrpg.remoterpg.security.SignIns;
 import se.eris.rrpg.remoterpg.security.TelegramLogin;
@@ -43,9 +43,6 @@ import java.util.List;
 @RequestMapping("/api/auth")
 public class AuthController {
 
-    /** Discord's client id while Discord is not set up: Spring needs one, but nobody can sign in with it. */
-    static final String UNSET = "unset";
-
     private final RrpgAuthProperties auth;
     private final UserAccess access;
     private final SignIns signIns;
@@ -54,13 +51,13 @@ public class AuthController {
     private final SessionLogin logins;
     private final ParticipantSockets sockets;
     private final SiteNotice notice;
-    private final boolean discord;
+    private final SignInClients clients;
+    private final Users users;
     private final SecurityContextRepository contexts = new HttpSessionSecurityContextRepository();
 
     public AuthController(RrpgAuthProperties auth, UserAccess access, SignIns signIns, TelegramLogin telegram,
                           SignInLinking linking, SessionLogin logins, ParticipantSockets sockets, SiteNotice notice,
-                          @Value("${spring.security.oauth2.client.registration.discord.client-id:}")
-                          String discordClientId) {
+                          SignInClients clients, Users users) {
         this.auth = auth;
         this.access = access;
         this.signIns = signIns;
@@ -69,7 +66,8 @@ public class AuthController {
         this.logins = logins;
         this.sockets = sockets;
         this.notice = notice;
-        this.discord = !discordClientId.isBlank() && !discordClientId.equals(UNSET);
+        this.clients = clients;
+        this.users = users;
     }
 
     /**
@@ -79,25 +77,25 @@ public class AuthController {
     @GetMapping("/status")
     public AuthStatus status(HttpServletRequest request) {
         if (!auth.requireSignIn()) {
-            return new AuthStatus(false, true, null, null, List.of(), null, null, null, notice.current());
+            return new AuthStatus(false, true, null, null, List.of(), null, null, null, notice.current(), List.of());
         }
-        List<String> providers = new ArrayList<>(List.of(SignInProvider.GOOGLE.name()));
-        if (discord) {
-            providers.add(SignInProvider.DISCORD.name());
-        }
+        // Google's and Discord's as set up, either or both; then Telegram's
+        List<String> providers = new ArrayList<>(clients.providers().stream().map(SignInProvider::name).toList());
         if (telegram.enabled()) {
             providers.add(SignInProvider.TELEGRAM.name());
         }
         UserAccess.SignedIn signedIn = access.currentSignIn(request).orElse(null);
         if (signedIn == null) {
-            return new AuthStatus(true, false, null, null, providers, telegram.botId(), null, null, notice.current());
+            return new AuthStatus(true, false, null, null, providers, telegram.botId(), null, null, notice.current(),
+                    List.of());
         }
         Users.Account account = signedIn.account();
         AppUser user = signedIn.user();
         return new AuthStatus(true, signedIn.role().canHost(),
                 account.email() != null ? account.email() : account.name(), signedIn.role().name(),
                 providers, telegram.botId(), user == null ? null : user.getDisplayName(),
-                user == null ? null : user.getId(), notice.current());
+                user == null ? null : user.getId(), notice.current(),
+                user == null ? List.of() : users.methodsOf(user.getId()));
     }
 
     /**

@@ -1,15 +1,17 @@
 # Production profile: hosting a game requires signing in (with Google, Discord or Telegram) to an approved account
-# (see AccessControl.md). Activate with SPRING_PROFILES_ACTIVE=prod and provide the Google client credentials (and
-# Discord's and the Telegram bot's, to offer them) and the superadmins (see .env / docker-compose.yaml). Joining a game
-# never requires a login.
+# (see AccessControl.md). Activate with SPRING_PROFILES_ACTIVE=prod and provide Google's or Discord's client
+# credentials, or both (and the Telegram bot's, to offer it too), and the superadmins (see .env / docker-compose.yaml).
+# One of Google and Discord is needed, as a superadmin is known by an email one of them verified. Joining a game never
+# requires a login.
 spring:
   security:
     oauth2:
       client:
         registration:
+          # Google sign-in (see README). "unset" while not set up: the app then does not offer it (SignInClients).
           google:
-            client-id: ${GOOGLE_CLIENT_ID}
-            client-secret: ${GOOGLE_CLIENT_SECRET}
+            client-id: ${GOOGLE_CLIENT_ID:unset}
+            client-secret: ${GOOGLE_CLIENT_SECRET:unset}
             scope: openid, email, profile
           # Discord sign-in (see README). "unset" while not set up: the app then does not offer it.
           discord:

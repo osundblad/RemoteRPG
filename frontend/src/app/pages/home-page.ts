@@ -651,7 +651,7 @@ export class HomePage implements OnInit {
   protected readonly error = signal<string | null>(null);
   /** Who this browser was in the game with the entered join code, if it has been there before. */
   protected readonly returning = signal<RememberedParticipant | null>(null);
-  /** Whether hosting needs a Google sign-in, whether this visitor may, and who is signed in. */
+  /** Whether hosting needs a sign-in, whether this visitor may, and who is signed in. */
   protected readonly auth = inject(AuthService);
   /** Whether the Game Master tools are open: as they were left in this browser, closed at first. */
   protected readonly toolsOpen = signal(readString(GM_TOOLS_OPEN_KEY) === '1');
@@ -665,16 +665,16 @@ export class HomePage implements OnInit {
 
   /** The games this browser is logged in to, offered to a tab that is in none yet. */
   protected readonly logins = signal<SessionInfo[]>([]);
-  /** The ways to sign in besides Google, offered to someone signed in to add to their account. */
-  protected readonly otherSignInOptions = computed(() =>
-    this.signInOptions().filter((option) => option.provider !== 'GOOGLE'),
-  );
+  /** The ways to sign in besides those the signed-in user has, offered to add to their account. */
+  protected readonly otherSignInOptions = computed(() => {
+    const theirs = this.auth.status()?.signInMethods ?? [];
+    return this.signInOptions().filter((option) => !theirs.includes(option.provider));
+  });
 
   /** The ways to sign in this server offers, as links to start each. */
   protected readonly signInOptions = computed((): SignInOption[] => {
     const auth = this.auth.status();
-    const providers = auth?.providers?.length ? auth.providers : (['GOOGLE'] as SignInProvider[]);
-    return providers.flatMap((provider): SignInOption[] => {
+    return (auth?.providers ?? []).flatMap((provider): SignInOption[] => {
       if (provider === 'GOOGLE') {
         return [{ provider, label: 'Google', href: GOOGLE_LOGIN_URL }];
       }
@@ -934,7 +934,7 @@ export class HomePage implements OnInit {
     () => this.devBuild && !!this.auth.status()?.loginRequired,
   );
 
-  /** Hosting is blocked until the visitor signs in with an approved Google account. */
+  /** Hosting is blocked until the visitor signs in with an approved account. */
   protected needsSignIn(): boolean {
     return !this.auth.canHost();
   }

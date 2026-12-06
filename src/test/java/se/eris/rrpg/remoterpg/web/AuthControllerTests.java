@@ -1,11 +1,15 @@
 package se.eris.rrpg.remoterpg.web;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.security.oauth2.client.registration.ClientRegistration;
+import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.mock.web.MockHttpServletRequest;
 import se.eris.rrpg.remoterpg.config.RrpgAuthProperties;
+import se.eris.rrpg.remoterpg.domain.SignInProvider;
 import se.eris.rrpg.remoterpg.dto.AuthStatus;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.security.SessionLogin;
+import se.eris.rrpg.remoterpg.security.SignInClients;
 import se.eris.rrpg.remoterpg.security.SignInLinking;
 import se.eris.rrpg.remoterpg.security.SignIns;
 import se.eris.rrpg.remoterpg.security.TelegramLogin;
@@ -16,7 +20,10 @@ import se.eris.rrpg.remoterpg.ws.ConnectionCheck;
 import se.eris.rrpg.remoterpg.ws.ParticipantSockets;
 import se.eris.rrpg.remoterpg.ws.WaitingFrames;
 
+import java.util.Arrays;
 import java.util.List;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -25,18 +32,30 @@ import static org.mockito.Mockito.when;
 /** Which ways to sign in the home page is offered. */
 class AuthControllerTests {
 
-    private static AuthController controller(boolean gate, String discordClientId, String telegramToken) {
-        return controller(gate, discordClientId, telegramToken, mock(SiteNotice.class));
+    /** The OAuth2 clients of these providers, set up. */
+    private static SignInClients clients(SignInProvider... providers) {
+        return new SignInClients(Arrays.stream(providers).map(SignInProvider::registrationId)
+                .collect(Collectors.toMap(Function.identity(), id -> ClientRegistration.withRegistrationId(id)
+                        .clientId(id + "-client")
+                        .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
+                        .redirectUri("{baseUrl}/login/oauth2/code/{registrationId}")
+                        .authorizationUri("https://example.com/authorize")
+                        .tokenUri("https://example.com/token")
+                        .build())));
     }
 
-    private static AuthController controller(boolean gate, String discordClientId, String telegramToken,
+    private static AuthController controller(boolean gate, SignInClients clients, String telegramToken) {
+        return controller(gate, clients, telegramToken, mock(SiteNotice.class));
+    }
+
+    private static AuthController controller(boolean gate, SignInClients clients, String telegramToken,
                                              SiteNotice notice) {
         Users users = mock(Users.class);
         UserAccess access = new UserAccess(users, mock(ParticipantRepository.class));
         SignInLinking linking = new SignInLinking(access);
         return new AuthController(new RrpgAuthProperties(gate, List.of()), access, new SignIns(users, linking),
                 new TelegramLogin(telegramToken), linking, new SessionLogin(),
-                new ParticipantSockets(mock(ConnectionCheck.class), new WaitingFrames()), notice, discordClientId);
+                new ParticipantSockets(mock(ConnectionCheck.class), new WaitingFrames()), notice, clients, users);
     }
 
     /** The status for a browser nobody is signed in on. */
@@ -49,22 +68,32 @@ class AuthControllerTests {
         SiteNotice notice = mock(SiteNotice.class);
         when(notice.current()).thenReturn("Down on Friday evening");
 
-        assertThat(status(controller(true, "", "", notice)).notice()).isEqualTo("Down on Friday evening");
-        assertThat(status(controller(false, "", "", notice)).notice()).isEqualTo("Down on Friday evening");
-        assertThat(status(controller(true, "", "")).notice()).isNull();
+        assertThat(status(controller(true, clients(), "", notice)).notice()).isEqualTo("Down on Friday evening");
+        assertThat(status(controller(false, clients(), "", notice)).notice()).isEqualTo("Down on Friday evening");
+        assertThat(status(controller(true, clients(), "")).notice()).isNull();
     }
 
     @Test
-    void offersOnlyWhatIsSetUp() {
-        assertThat(status(controller(true, AuthController.UNSET, "")).providers()).containsExactly("GOOGLE");
-        assertThat(status(controller(true, "", "")).providers()).containsExactly("GOOGLE");
-        assertThat(status(controller(true, "abc", "42:token")).providers())
-                .containsExactly("GOOGLE", "DISCORD", "TELEGRAM");
-        assertThat(status(controller(true, "abc", "42:token")).telegramBotId()).isEqualTo("42");
+    void offersOnlyWhatIsSetUp_GoogleOrDiscordOrBoth() {
+        assertThat(status(controller(true, clients(SignInProvider.GOOGLE), "")).providers()).containsExactly("GOOGLE");
+        assertThat(status(controller(true, clients(SignInProvider.DISCORD), "")).providers())
+                .containsExactly("DISCORD");
+        AuthStatus all = status(controller(true, clients(SignInProvider.DISCORD, SignInProvider.GOOGLE), "42:token"));
+        assertThat(all.providers()).containsExactly("GOOGLE", "DISCORD", "TELEGRAM");
+        assertThat(all.telegramBotId()).isEqualTo("42");
+        assertThat(all.signInMethods()).as("nobody signed in").isEmpty();
+    }
+
+    @Test
+    void offersTelegramAlone_whenNoClientIsSetUp() {
+        assertThat(status(controller(true, clients(), "42:token")).providers()).containsExactly("TELEGRAM");
     }
 
     @Test
     void offersNothingWithoutTheSignInGate() {
-        assertThat(status(controller(false, "abc", "42:token")).providers()).isEmpty();
+        AuthStatus open = status(controller(false, clients(SignInProvider.GOOGLE, SignInProvider.DISCORD), "42:token"));
+
+        assertThat(open.providers()).isEmpty();
+        assertThat(open.signInMethods()).isEmpty();
     }
 }

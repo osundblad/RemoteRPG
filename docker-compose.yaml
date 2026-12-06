@@ -6,8 +6,8 @@
 # For a local trial without a domain, use DOMAIN=localhost (Caddy issues a local certificate).
 #
 # Settings are usually kept in a .env file next to this one (see .env.example). To restrict who can
-# run a game, set SPRING_PROFILES_ACTIVE=prod with GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and
-# RRPG_SUPERADMINS; hosting then requires a Google sign-in from an approved account (see AccessControl.md).
+# run a game, set SPRING_PROFILES_ACTIVE=prod with RRPG_SUPERADMINS and Google's or Discord's client (or both);
+# hosting then requires a sign-in from an approved account (see AccessControl.md).
 # Each container's own output (docker compose logs) in at most three files of 10 MB, the oldest dropped first; Docker
 # otherwise keeps all of it, for as long as the container lives. Caddy's access log is a file of its own, kept by days
 # (see the Caddyfile).
@@ -85,11 +85,13 @@ services:
       # Must be set in the env file, so open hosting is never what a forgotten setting gives: "prod" requires a sign-in
       # from an approved account for hosting a game; empty lets anyone host, and edit every table project.
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE?Set SPRING_PROFILES_ACTIVE in the env file - prod, or empty to let anyone host (see README)}
-      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
-      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       # Comma-separated superadmins' emails (only used with the prod profile; see AccessControl.md).
       RRPG_SUPERADMINS: ${RRPG_SUPERADMINS:-}
-      # Optional ways to sign in besides Google (see README); each is offered only when set.
+      # The ways to sign in (see README); each is offered only when set. The prod profile needs Google's or Discord's,
+      # or both: Telegram gives no email, by which a superadmin is known. "unset" (also for an empty value) leaves one
+      # out.
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-unset}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-unset}
       DISCORD_CLIENT_ID: ${DISCORD_CLIENT_ID:-unset}
       DISCORD_CLIENT_SECRET: ${DISCORD_CLIENT_SECRET:-unset}
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
