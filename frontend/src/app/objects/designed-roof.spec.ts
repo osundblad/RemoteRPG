@@ -140,8 +140,7 @@ describe('the roof of a designed building', () => {
       const kept = alpha(roofPicture(design, look()));
       expect(kept.every((a) => a === 255)).toBe(true);
       expect(ruined.filter((a) => a === 0).length).toBeGreaterThan(0);
-      // Two whole roofs drawn at full size: over the default 5 s on CI with coverage.
-    }, 30_000);
+    });
   });
 });
 
