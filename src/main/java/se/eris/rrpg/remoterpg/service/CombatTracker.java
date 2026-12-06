@@ -147,9 +147,10 @@ public class CombatTracker {
             throw Errors.badRequest("A fight needs someone in it");
         }
         fight.combat.getEntries().addAll(added);
-        fight.log("The fight starts", false);
         map.setTurnsEnabled(true);
         map.setTurn(1);
+        // In round 1, not the round an earlier fight on the map ended in
+        fight.log("The fight starts", false);
         fight.mapChanged = true;
         fight.touched(turns.resetActed(map));
         fight.gather(added);

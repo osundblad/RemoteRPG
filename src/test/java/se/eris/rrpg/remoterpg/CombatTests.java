@@ -1479,6 +1479,20 @@ class CombatTests {
         }
 
         @Test
+        void aNewFightLogsFromRound1_afterAFightThatEndedInALaterRound() {
+            running();
+            endRound();
+            combats.newRound(gm, sessionId, mapId);
+            assertThat(map().turn()).isEqualTo(2);
+            combats.end(gm, sessionId, mapId);
+
+            start(hero, orc1);
+
+            assertThat(map().combatLog()).extracting(CombatLogLine::text).startsWith("The fight starts");
+            assertThat(map().combatLog()).extracting(CombatLogLine::round).containsOnly(1);
+        }
+
+        @Test
         void previousPutsBackWhatTheTurnChanged() {
             running();
             put(orc1, "Inspired", 1);
