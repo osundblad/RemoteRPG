@@ -1320,6 +1320,60 @@ test('tokens are turned like objects', async ({ page }) => {
   expect((await goblin()).rotation).toBe(turned);
 });
 
+test('a window over the board keeps the pointer from the tokens beneath it', async ({ page }) => {
+  await page.goto('/');
+  await createGame(page, 'Window campaign');
+  await expectConnected(page);
+
+  // Hit points on, so that Ctrl+click on a token opens its hit point figure.
+  await page.goto('/#/campaign');
+  const hitPoints = page.locator('details', {
+    has: page.getByRole('heading', { name: 'Hit points' }),
+  });
+  if (!(await hitPoints.evaluate((d) => (d as HTMLDetailsElement).open))) {
+    await hitPoints.locator('summary').click();
+  }
+  await hitPoints.getByLabel('Track hit points').check();
+  const save = hitPoints.getByRole('button', { name: 'Save', exact: true });
+  await save.click();
+  await expect(save).toBeDisabled();
+  await page.goto('/#/board');
+  await expectConnected(page);
+
+  await page.getByRole('button', { name: 'New NPC' }).click();
+  await page.getByLabel('Name', { exact: true }).fill('Goblin');
+  await page.getByRole('button', { name: 'Add to board' }).click();
+  await expect.poll(async () => (await boardOf(page)).tokens[0]?.x).toBeDefined();
+  const tip = page.getByRole('tooltip').filter({ hasText: 'Goblin' });
+
+  // On the board, the token shows its tip.
+  const at = await centreOn(page, 'Goblin');
+  await page.mouse.move(at.x - 150, at.y);
+  await page.mouse.move(at.x, at.y, { steps: 5 });
+  await expect(tip).toBeVisible();
+
+  // Its hit point figure opens beside it, and is dragged by its title over it.
+  await page.keyboard.down('ControlOrMeta');
+  await page.mouse.click(at.x, at.y);
+  await page.keyboard.up('ControlOrMeta');
+  const figure = page.getByRole('dialog', { name: 'Hit points of Goblin' });
+  await expect(figure).toBeVisible();
+  const title = (await figure.locator('header').boundingBox())!;
+  await drag(page, { x: title.x + 30, y: title.y + title.height / 2 }, { x: at.x, y: at.y - 40 });
+  const covered = () =>
+    page.evaluate(
+      ([x, y]) => document.elementFromPoint(x, y)?.closest('[role="dialog"]') !== null,
+      [at.x, at.y],
+    );
+  expect(await covered()).toBe(true);
+
+  // Over the figure, the token beneath it is not hovered: no tip, however the pointer moves there.
+  await page.mouse.move(at.x + 20, at.y + 10, { steps: 5 });
+  await page.mouse.move(at.x, at.y, { steps: 5 });
+  await page.waitForTimeout(300);
+  await expect(tip).toHaveCount(0);
+});
+
 test('Shift with the eraser key takes out only the stretch of a wall between crossings', async ({
   page,
 }) => {

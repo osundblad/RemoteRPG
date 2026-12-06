@@ -17,6 +17,7 @@ import { PlacementAreas } from './placement-areas';
 import { AreaLayer } from './pixi/area-layer';
 import { BoardCallbacks, RenderState } from './pixi/board-api';
 import { BoardContext, Viewer } from './pixi/board-context';
+import { CanvasMoves } from './pixi/canvas-moves';
 import { contentBoundsOf } from './pixi/content-bounds';
 import { Eraser } from './pixi/eraser';
 import { FloorEditor } from './pixi/floor-editor';
@@ -129,6 +130,7 @@ export class PixiBoard {
   private readonly pings: PingLayer;
   private readonly pingHold: PingHold;
   private readonly keys: ModifierKeys;
+  private readonly canvasMoves: CanvasMoves;
   private readonly boxSelect: BoxSelect;
   private readonly pointer: BoardPointer;
 
@@ -207,6 +209,7 @@ export class PixiBoard {
       },
       altChanged: (alt) => this.pointer.altChanged(alt),
     });
+    this.canvasMoves = new CanvasMoves(app.canvas, app.renderer.events.features);
     this.boxSelect = new BoxSelect(board, this.objects);
     this.pointer = new BoardPointer(board, host, {
       strokes: this.strokes,
@@ -608,6 +611,7 @@ export class PixiBoard {
     this.pings.destroy();
     this.pingHold.cancel();
     this.keys.destroy();
+    this.canvasMoves.destroy();
     this.pointer.destroy();
     this.app.canvas.removeEventListener('webglcontextrestored', this.onContextRestored);
     this.view.destroy();
@@ -704,6 +708,7 @@ export class PixiBoard {
     // Pixi gets the graphics back after the browser took them away, but only draws again when asked.
     app.canvas.addEventListener('webglcontextrestored', this.onContextRestored);
     this.keys.listen();
+    this.canvasMoves.listen();
     this.pointer.listen();
     this.host.addEventListener('contextmenu', this.preventContextMenu);
     this.map.drawBackground();

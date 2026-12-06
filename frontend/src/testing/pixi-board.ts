@@ -40,7 +40,7 @@ export function drawlessApp(): Application {
     stage: new Container(),
     canvas,
     screen: { x: 0, y: 0, ...SCREEN },
-    renderer: { on: vi.fn(), background: { color: 0 } },
+    renderer: { on: vi.fn(), background: { color: 0 }, events: { features: { move: true } } },
     render: vi.fn(),
     resize: vi.fn(),
     destroy: vi.fn(),

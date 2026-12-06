@@ -105,6 +105,22 @@ describe('PixiBoard', () => {
     expect(board.getView().centerY).toBeCloseTo(525);
   });
 
+  it('lets Pixi follow the pointer only over its canvas, not over a window lying on it, until destroyed', async () => {
+    const { board, app } = await makeBoard();
+    const features = app.renderer.events.features;
+    const fire = (type: string) =>
+      app.canvas.dispatchEvent(new PointerEvent(type, { pointerId: 1 }));
+    expect(features.move).toBe(false);
+
+    fire('pointerover');
+    expect(features.move).toBe(true);
+    fire('pointerout');
+    expect(features.move).toBe(false);
+
+    board.destroy();
+    expect(features.move).toBe(true);
+  });
+
   it('shows the tokens and objects of what it renders, and nothing once cleared', async () => {
     const { board, app } = await makeBoard();
     board.render(renderState({ tokens: [orc], objects: [mapObject({ id: 'table' })] }));
