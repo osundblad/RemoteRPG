@@ -1,3 +1,27 @@
+# Welcome to RemoteRPG!
+
+RemoteRPG is an ongoing project, and it's still under development. Things may change, features may be added, and occasionally things might break. Thanks for being part of the journey!
+
+> [!WARNING]
+> RemoteRPG is actively being developed. Expect changes, new features, and the occasional rough edge. Your patience is appreciated!
+
+> [!TIP]
+> You're welcome to run your own RemoteRPG server. Alternatively, [contact me](https://github.com/osundblad/RemoteRPG/issues) if you'd like to use my hosted server, which receives continuous updates as I improve the application.
+
+### 💬 Feedback is very welcome!
+
+I'd love to hear what you think! Please share feedback about anything, as an [issue](https://github.com/osundblad/RemoteRPG/issues):
+
+- What works well?
+- What is confusing or difficult to understand?
+- What features are missing?
+- What could be improved?
+
+I know the help pages are still rather limited. In particular, I'd love to know which parts of RemoteRPG were difficult to understand or use. This helps me prioritize what needs better explanations and documentation.
+
+**Thanks for trying RemoteRPG and helping make it better!**
+
+
 # RemoteRPG — Setup
 
 A shared tabletop for playing paper RPGs online. One person (the Game Master) hosts the server; everyone else just
