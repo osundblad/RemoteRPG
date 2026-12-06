@@ -137,7 +137,7 @@ public class VttImportService {
             VttLights.setLight(map, file);
         }
         StoredImage image = images.save(new StoredImage(sessionId, ImageService.nameFromFilename(named.name()),
-                ImageType.BACKGROUND, contentType, file.image()));
+                ImageType.BACKGROUND, contentType), file.image());
         MapService.becomePicture(map, image.getId(), scale, columns * SQUARE, rows * SQUARE);
         events.add(BoardEvent.mapUpdated(MapDto.from(map)));
 

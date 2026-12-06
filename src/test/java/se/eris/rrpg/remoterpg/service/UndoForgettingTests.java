@@ -1,6 +1,9 @@
 package se.eris.rrpg.remoterpg.service;
 
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.util.unit.DataSize;
 import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.GameSession;
 import se.eris.rrpg.remoterpg.domain.ImageType;
@@ -8,7 +11,11 @@ import se.eris.rrpg.remoterpg.domain.Note;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.StoredImage;
 import se.eris.rrpg.remoterpg.dto.RestoreCommand;
+import se.eris.rrpg.remoterpg.repository.BackgroundDesignRepository;
 import se.eris.rrpg.remoterpg.repository.CampaignStateRepository;
+import se.eris.rrpg.remoterpg.repository.GameMapRepository;
+import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
+import se.eris.rrpg.remoterpg.repository.ImageDataRepository;
 import se.eris.rrpg.remoterpg.repository.MapFloorRepository;
 import se.eris.rrpg.remoterpg.repository.MapObjectRepository;
 import se.eris.rrpg.remoterpg.repository.NoteRepository;
@@ -55,7 +62,7 @@ class UndoForgettingTests {
         doAnswer(call -> {
             turnHeld.add(turnTakenByAnother());
             return call.callRealMethod();
-        }).when(stash).forgetFloorsWith(any(), any());
+        }).when(stash).forgetImage(any(), any());
         doAnswer(call -> {
             turnHeld.add(turnTakenByAnother());
             return call.callRealMethod();
@@ -84,10 +91,17 @@ class UndoForgettingTests {
     void deletingATexture_forgetsTheDeletedFloorsWithItWhileTheTurnIsHeld() {
         play.campaign(campaign, session, map);
         StoredImageRepository images = mock(StoredImageRepository.class);
-        StoredImage texture = new StoredImage(campaign, "Stone", ImageType.FLOOR, "image/png", new byte[0]);
+        StoredImage texture = new StoredImage(campaign, "Stone", ImageType.FLOOR, "image/png");
         when(images.findByIdAndSessionId(texture.getId(), campaign)).thenReturn(Optional.of(texture));
+        GameMapRepository maps = new GameMapRepository(play.state(), mock(JdbcTemplate.class));
+        GameSessionRepository sessions = new GameSessionRepository(play.state(), mock(JdbcTemplate.class));
+        ImageReferences references = new ImageReferences(maps, new TokenRepository(play.state()),
+                new MapObjectRepository(play.state()), new MapFloorRepository(play.state()),
+                mock(BackgroundDesignRepository.class), sessions);
+        ImageService imageService = new ImageService(images, mock(ImageDataRepository.class), references, stash,
+                play.state(), maps, sessions, DataSize.ofGigabytes(1), mock(EntityManager.class));
         FloorCommands floors = new FloorCommands(mock(BoardAccess.class), new MapFloorRepository(play.state()), images,
-                stash, play.state(), room());
+                imageService, stash, room());
 
         play.inTransaction(() -> {
             floors.deleteTexture(gm, campaign, texture.getId());

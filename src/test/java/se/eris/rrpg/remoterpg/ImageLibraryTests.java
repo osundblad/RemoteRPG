@@ -78,26 +78,22 @@ class ImageLibraryTests {
     /** Two pictures uploaded at once are counted one after the other, so only one of them fits in the last room. */
     @Test
     void picturesUploadedAtOnceDoNotBothFitInTheLastRoom() throws Exception {
-        byte[] nineMb = new byte[9 * 1024 * 1024];
-        System.arraycopy(PNG, 0, nineMb, 0, PNG.length);
-        images.store(player, sessionId, upload(nineMb), ImageType.TOKEN);
-        images.store(player, sessionId, upload(nineMb), ImageType.TOKEN); // 18 MB of the 25 MB: 7 MB left
-        byte[] fiveMb = new byte[5 * 1024 * 1024];
-        System.arraycopy(PNG, 0, fiveMb, 0, PNG.length);
+        images.store(player, sessionId, upload(picture(9, 1)), ImageType.TOKEN);
+        images.store(player, sessionId, upload(picture(9, 2)), ImageType.TOKEN); // 18 MB of the 25 MB: 7 MB left
 
         java.util.concurrent.CountDownLatch start = new java.util.concurrent.CountDownLatch(1);
-        java.util.concurrent.Callable<Boolean> upload = () -> {
+        java.util.function.Function<byte[], java.util.concurrent.Callable<Boolean>> uploading = data -> () -> {
             start.await();
             try {
-                images.store(player, sessionId, upload(fiveMb), ImageType.TOKEN);
+                images.store(player, sessionId, upload(data), ImageType.TOKEN);
                 return true;
             } catch (ResponseStatusException e) {
                 return false;
             }
         };
         try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
-            var first = pool.submit(upload);
-            var second = pool.submit(upload);
+            var first = pool.submit(uploading.apply(picture(5, 3)));
+            var second = pool.submit(uploading.apply(picture(5, 4)));
             start.countDown();
             assertThat(java.util.List.of(first.get(), second.get())).containsExactlyInAnyOrder(true, false);
         }
@@ -105,18 +101,38 @@ class ImageLibraryTests {
 
     @Test
     void playersStopUploadingOnceTheCampaignsImagesAreFull_theGmDoesNot() {
-        byte[] nineMb = new byte[9 * 1024 * 1024];
-        System.arraycopy(PNG, 0, nineMb, 0, PNG.length);
-
-        images.store(player, sessionId, upload(nineMb), ImageType.TOKEN);
-        images.store(player, sessionId, upload(nineMb), ImageType.TOKEN); // 18 MB of the 25 MB
-        refused(() -> images.store(player, sessionId, upload(nineMb), ImageType.TOKEN),
+        images.store(player, sessionId, upload(picture(9, 1)), ImageType.TOKEN);
+        images.store(player, sessionId, upload(picture(9, 2)), ImageType.TOKEN); // 18 MB of the 25 MB
+        refused(() -> images.store(player, sessionId, upload(picture(9, 3)), ImageType.TOKEN),
                 HttpStatus.BAD_REQUEST, "images are full");
-        assertThat(images.store(gm, sessionId, upload(nineMb), ImageType.BACKGROUND)).isNotNull();
+        assertThat(images.store(gm, sessionId, upload(picture(9, 3)), ImageType.BACKGROUND)).isNotNull();
+    }
+
+    /** Bytes the campaign has already take no more room: a full campaign's picture can be uploaded again. */
+    @Test
+    void aPictureTheCampaignHasCountsOnce_andCanBeUploadedAgainWhenFull() {
+        byte[] first = picture(9, 1);
+        UUID stored = images.store(player, sessionId, upload(first), ImageType.TOKEN);
+        images.store(player, sessionId, upload(picture(9, 2)), ImageType.TOKEN);
+        images.store(player, sessionId, new MockMultipartFile("file", "again.png", "image/png", first),
+                ImageType.TOKEN); // the same 9 MB, under another name: 18 MB of the 25 MB still
+        images.store(player, sessionId, upload(picture(6, 3)), ImageType.TOKEN); // 24 MB
+
+        refused(() -> images.store(player, sessionId, upload(picture(2, 4)), ImageType.TOKEN),
+                HttpStatus.BAD_REQUEST, "images are full");
+        assertThat(images.store(player, sessionId, upload(first), ImageType.TOKEN)).isEqualTo(stored);
     }
 
     private static MockMultipartFile upload(byte[] data) {
         return new MockMultipartFile("file", "big.png", "image/png", data);
+    }
+
+    /** A PNG of {@code megabytes}, its bytes told apart from those of another {@code which}. */
+    private static byte[] picture(int megabytes, int which) {
+        byte[] data = new byte[megabytes * 1024 * 1024];
+        System.arraycopy(PNG, 0, data, 0, PNG.length);
+        data[PNG.length] = (byte) which;
+        return data;
     }
 
     @Test

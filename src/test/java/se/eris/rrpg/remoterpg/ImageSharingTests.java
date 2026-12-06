@@ -1,0 +1,441 @@
+package se.eris.rrpg.remoterpg;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import org.springframework.mock.web.MockMultipartFile;
+import se.eris.rrpg.remoterpg.domain.ImageType;
+import se.eris.rrpg.remoterpg.domain.TokenType;
+import se.eris.rrpg.remoterpg.dto.AddObjectCommand;
+import se.eris.rrpg.remoterpg.dto.BackgroundDesignDto;
+import se.eris.rrpg.remoterpg.dto.BoardEvent;
+import se.eris.rrpg.remoterpg.dto.Dtos;
+import se.eris.rrpg.remoterpg.dto.EventType;
+import se.eris.rrpg.remoterpg.dto.FloorCommand;
+import se.eris.rrpg.remoterpg.dto.ImageDto;
+import se.eris.rrpg.remoterpg.dto.ImageImportResult;
+import se.eris.rrpg.remoterpg.dto.LibraryImageDto;
+import se.eris.rrpg.remoterpg.dto.RemoveTokenCommand;
+import se.eris.rrpg.remoterpg.dto.RestoreCommand;
+import se.eris.rrpg.remoterpg.dto.UpdateObjectCommand;
+import se.eris.rrpg.remoterpg.repository.BackgroundDesignRepository;
+import se.eris.rrpg.remoterpg.repository.GameMapRepository;
+import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
+import se.eris.rrpg.remoterpg.repository.ImageDataRepository;
+import se.eris.rrpg.remoterpg.repository.MapFloorRepository;
+import se.eris.rrpg.remoterpg.repository.MapObjectRepository;
+import se.eris.rrpg.remoterpg.repository.StoredImageRepository;
+import se.eris.rrpg.remoterpg.repository.TokenRepository;
+import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.service.BackgroundDesignService;
+import se.eris.rrpg.remoterpg.service.BoardSnapshots;
+import se.eris.rrpg.remoterpg.service.CampaignMembers;
+import se.eris.rrpg.remoterpg.service.CampaignPicture;
+import se.eris.rrpg.remoterpg.service.FloorCommands;
+import se.eris.rrpg.remoterpg.service.ImageService;
+import se.eris.rrpg.remoterpg.service.LibraryService;
+import se.eris.rrpg.remoterpg.service.MapService;
+import se.eris.rrpg.remoterpg.service.ObjectCommands;
+import se.eris.rrpg.remoterpg.service.SessionService;
+import se.eris.rrpg.remoterpg.service.TokenCommands;
+import se.eris.rrpg.remoterpg.service.UndoService;
+import tools.jackson.databind.json.JsonMapper;
+
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.util.List;
+import java.util.UUID;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static se.eris.rrpg.remoterpg.Refusals.refused;
+
+/**
+ * A campaign keeps the same bytes once, however many of its pictures show them: an upload of bytes it has is the
+ * picture it has (the same name and type) or another picture sharing them (another name or type); the bytes go with
+ * the last picture that shows them; a picture is deleted only when nothing shows it; and pictures that are the same
+ * picture more than once are merged into one, everything that showed them showing it.
+ */
+@ApplicationTest
+class ImageSharingTests {
+
+    private static final byte[] PNG = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0};
+
+    @Autowired
+    SessionService sessions;
+    @Autowired
+    CampaignMembers members;
+    @Autowired
+    BoardSnapshots snapshots;
+    @Autowired
+    ImageService images;
+    @Autowired
+    ImageDataRepository imageData;
+    @Autowired
+    StoredImageRepository pictures;
+    @Autowired
+    LibraryService library;
+    @Autowired
+    TokenCommands tokens;
+    @Autowired
+    TokenRepository tokenRepository;
+    @Autowired
+    ObjectCommands objects;
+    @Autowired
+    MapObjectRepository objectRepository;
+    @Autowired
+    FloorCommands floors;
+    @Autowired
+    MapFloorRepository floorRepository;
+    @Autowired
+    MapService maps;
+    @Autowired
+    GameMapRepository mapRepository;
+    @Autowired
+    CampaignPicture campaignPicture;
+    @Autowired
+    GameSessionRepository sessionRepository;
+    @Autowired
+    BackgroundDesignService designs;
+    @Autowired
+    BackgroundDesignRepository designRepository;
+    @Autowired
+    UndoService undo;
+
+    UUID sessionId;
+    ParticipantPrincipal gm;
+    UUID mapId;
+
+    @BeforeEach
+    void setUp() {
+        TestCampaign campaign = TestCampaign.create(sessions, snapshots, "Shared pictures");
+        sessionId = campaign.sessionId();
+        gm = campaign.gm();
+        mapId = campaign.mapId();
+    }
+
+    /** A PNG's bytes, told apart from those of another {@code which}. */
+    private static byte[] picture(int which) {
+        return ByteBuffer.allocate(PNG.length + 4).put(PNG).putInt(which).array();
+    }
+
+    private UUID upload(String filename, byte[] data, ImageType type) {
+        return images.store(gm, sessionId, new MockMultipartFile("file", filename, "image/png", data), type);
+    }
+
+    private ImageDto described(UUID imageId) {
+        return images.list(sessionId).stream().filter(i -> i.id().equals(imageId)).findFirst().orElseThrow();
+    }
+
+    private UUID token(UUID imageId) {
+        return tokens.addToken(gm, sessionId, mapId,
+                Dtos.addToken(TokenType.NPC, "Goblin", null, 70, 70, "#00ff00", null, imageId)).token().id();
+    }
+
+    private UUID object(UUID imageId) {
+        return objects.addObject(gm, sessionId, mapId,
+                new AddObjectCommand("Chest", imageId, 140, 140, 1, 1, false, null, null)).object().id();
+    }
+
+    /** Gives the object its picture and one over the tokens. */
+    private void setPictures(UUID objectId, UUID imageId, UUID overheadImageId) {
+        objects.updateObject(gm, sessionId, mapId, new UpdateObjectCommand(objectId, "Tree", imageId, 1, 1, false,
+                true, false, false, null, null, null, null, overheadImageId, null, null));
+    }
+
+    private UUID floor(UUID texture) {
+        return floors.addFloor(gm, sessionId, mapId, new FloorCommand(UUID.randomUUID(), "Planks",
+                List.of(0.0, 0.0, 140.0, 0.0, 140.0, 140.0, 0.0, 140.0), texture, 16, 0, 0, 0, 0, 1)).floor().id();
+    }
+
+    @Nested
+    class Uploading {
+
+        @Test
+        void theSameBytesNameAndType_areThePictureTheCampaignHas() {
+            UUID first = upload("goblin.png", picture(1), ImageType.TOKEN);
+
+            assertThat(upload("goblin.png", picture(1), ImageType.TOKEN)).isEqualTo(first);
+            assertThat(images.list(sessionId)).hasSize(1);
+        }
+
+        @Test
+        void theSameBytesUnderAnotherNameOrAsAnotherType_areAnotherPictureSharingThem() {
+            UUID goblin = upload("goblin.png", picture(1), ImageType.TOKEN);
+            UUID hobgoblin = upload("hobgoblin.png", picture(1), ImageType.TOKEN);
+            UUID statue = upload("goblin.png", picture(1), ImageType.OBJECT);
+
+            assertThat(List.of(goblin, hobgoblin, statue)).doesNotHaveDuplicates();
+            assertThat(images.list(sessionId)).extracting(ImageDto::dataId).containsOnly(described(goblin).dataId());
+            assertThat(images.list(sessionId)).extracting(ImageDto::size).containsOnly((long) picture(1).length);
+            assertThat(imageData.totalSizeBySessionId(sessionId)).isEqualTo(picture(1).length);
+            assertThat(images.bytes(gm, sessionId, hobgoblin)).isEqualTo(picture(1));
+        }
+
+        @Test
+        void anotherCampaignKeepsItsOwn() {
+            UUID ours = upload("goblin.png", picture(1), ImageType.TOKEN);
+            TestCampaign other = TestCampaign.create(sessions, snapshots, "Other pictures");
+
+            UUID theirs = images.store(other.gm(), other.sessionId(),
+                    new MockMultipartFile("file", "goblin.png", "image/png", picture(1)), ImageType.TOKEN);
+
+            assertThat(theirs).isNotEqualTo(ours);
+            assertThat(images.list(other.sessionId())).singleElement().extracting(ImageDto::dataId)
+                    .isNotEqualTo(described(ours).dataId());
+        }
+
+        @Test
+        void aLibraryPictureTheCampaignHas_isThatPicture_knownAsTheLibrarys() throws IOException {
+            byte[] lion = realPng();
+            LibraryImageDto inLibrary = library.upload(
+                    new MockMultipartFile("file", "lion.png", "image/png", lion), "Lion " + UUID.randomUUID(),
+                    List.of(), null);
+            UUID ours = upload(inLibrary.name() + ".png", lion, ImageType.OBJECT);
+
+            UUID copy = library.copyToCampaign(gm, sessionId, inLibrary.id(), ImageType.OBJECT);
+
+            assertThat(copy).isEqualTo(ours);
+            assertThat(pictures.findById(ours)).get().satisfies(
+                    picture -> assertThat(picture.getLibraryImageId()).isEqualTo(inLibrary.id()));
+            assertThat(library.copyToCampaign(gm, sessionId, inLibrary.id(), ImageType.OBJECT)).isEqualTo(ours);
+        }
+
+        @Test
+        void aZipOfPicturesTheCampaignHas_saysSoAndAddsNone() throws IOException {
+            ImageImportResult first = images.importLibrary(sessionId, zip("Monsters/Goblin.png", picture(1)),
+                    ImageType.TOKEN);
+            ImageImportResult again = images.importLibrary(sessionId, zip("Elsewhere/Goblin.png", picture(1)),
+                    ImageType.TOKEN);
+
+            assertThat(first.images()).hasSize(1);
+            assertThat(first.existing()).isZero();
+            assertThat(again.images()).isEmpty();
+            assertThat(again.existing()).isEqualTo(1);
+            assertThat(again.skipped()).isZero();
+            assertThat(images.list(sessionId)).hasSize(1);
+        }
+
+        /** A real picture, of random pixels, so the library (which reads its size) takes it and no other is the same. */
+        private static byte[] realPng() throws IOException {
+            BufferedImage image = new BufferedImage(4, 3, BufferedImage.TYPE_INT_RGB);
+            image.setRGB(0, 0, (int) (Math.random() * 0xFFFFFF));
+            image.setRGB(1, 0, UUID.randomUUID().hashCode());
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            ImageIO.write(image, "png", out);
+            return out.toByteArray();
+        }
+
+        private static ByteArrayInputStream zip(String path, byte[] data) throws IOException {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            try (ZipOutputStream zip = new ZipOutputStream(out)) {
+                zip.putNextEntry(new ZipEntry(path));
+                zip.write(data);
+                zip.closeEntry();
+            }
+            return new ByteArrayInputStream(out.toByteArray());
+        }
+    }
+
+    @Nested
+    class Deleting {
+
+        @Test
+        void aPictureNothingShows_goesWithItsBytes() {
+            UUID goblin = upload("goblin.png", picture(1), ImageType.TOKEN);
+
+            images.delete(sessionId, goblin);
+
+            assertThat(images.list(sessionId)).isEmpty();
+            assertThat(imageData.bytesOfImage(goblin)).isEmpty();
+            assertThat(imageData.totalSizeBySessionId(sessionId)).isZero();
+        }
+
+        @Test
+        void theBytesStayWhileAnotherPictureShowsThem() {
+            UUID goblin = upload("goblin.png", picture(1), ImageType.TOKEN);
+            UUID hobgoblin = upload("hobgoblin.png", picture(1), ImageType.TOKEN);
+
+            images.delete(sessionId, goblin);
+
+            assertThat(images.bytes(gm, sessionId, hobgoblin)).isEqualTo(picture(1));
+            assertThat(imageData.totalSizeBySessionId(sessionId)).isEqualTo(picture(1).length);
+
+            images.delete(sessionId, hobgoblin);
+
+            assertThat(imageData.totalSizeBySessionId(sessionId)).isZero();
+        }
+
+        @Test
+        void isRefusedWhileAMapATokenAnObjectOrAFloorShowsIt_sayingWhat() {
+            UUID cave = upload("cave.png", picture(1), ImageType.BACKGROUND);
+            maps.setImage(gm, sessionId, mapId, cave, 700, 700);
+            UUID goblin = upload("goblin.png", picture(2), ImageType.TOKEN);
+            token(goblin);
+            token(goblin);
+            UUID chest = upload("chest.png", picture(3), ImageType.OBJECT);
+            setPictures(object(null), null, chest);
+            UUID planks = upload("planks.png", picture(4), ImageType.FLOOR);
+            floor(planks);
+            UUID both = upload("both.png", picture(5), ImageType.OBJECT);
+            object(both);
+            token(both);
+
+            refused(() -> images.delete(sessionId, cave), HttpStatus.CONFLICT,
+                    "Used by 1 map: change or delete it first");
+            refused(() -> images.delete(sessionId, goblin), HttpStatus.CONFLICT,
+                    "Used by 2 tokens: change or delete them first");
+            refused(() -> images.delete(sessionId, chest), HttpStatus.CONFLICT,
+                    "Used by 1 object: change or delete it first");
+            refused(() -> images.delete(sessionId, planks), HttpStatus.CONFLICT,
+                    "Used by 1 floor: change or delete it first");
+            refused(() -> images.delete(sessionId, both), HttpStatus.CONFLICT,
+                    "Used by 1 token and 1 object: change or delete them first");
+            assertThat(images.list(sessionId)).hasSize(5);
+        }
+
+        @Test
+        void isRefusedForTheCampaignsPicture() {
+            UUID portrait = upload("portrait.png", picture(1), ImageType.TOKEN);
+            campaignPicture.update(gm, sessionId, portrait);
+
+            refused(() -> images.delete(sessionId, portrait), HttpStatus.CONFLICT,
+                    "Used as the campaign's picture: choose another first");
+
+            token(portrait);
+            refused(() -> images.delete(sessionId, portrait), HttpStatus.CONFLICT,
+                    "Used by 1 token and as the campaign's picture: change or delete them first");
+        }
+
+        @Test
+        void isRefusedForATextureThatComesWithTheApp_andForAPictureOfAnotherCampaign() {
+            UUID planks = images.storeBuiltin(gm, sessionId, TestImages.png("planks.png"), "planks@1");
+            TestCampaign other = TestCampaign.create(sessions, snapshots, "Other pictures");
+
+            refused(() -> images.delete(sessionId, planks), HttpStatus.BAD_REQUEST,
+                    "The textures that come with the app cannot be deleted");
+            refused(() -> images.delete(other.sessionId(), planks), HttpStatus.NOT_FOUND, "Image not found");
+            assertThat(images.list(sessionId)).hasSize(1);
+        }
+
+        @Test
+        void aBackgroundDesignThatMadeIt_noLongerKnowsItsPicture() {
+            UUID made = upload("made.png", picture(1), ImageType.BACKGROUND);
+            designs.save(gm, sessionId, mapId,
+                    new BackgroundDesignDto(made, JsonMapper.builder().build().readTree("{\"version\": 1}")));
+
+            images.delete(sessionId, made);
+
+            assertThat(designRepository.findById(mapId)).get()
+                    .satisfies(design -> assertThat(design.getImageId()).isNull());
+        }
+
+        @Test
+        void aTokenDeletedLately_comesBackWithoutIt() {
+            UUID goblin = upload("goblin.png", picture(1), ImageType.TOKEN);
+            UUID tokenId = token(goblin);
+            UUID undoId = UUID.randomUUID();
+            tokens.removeToken(gm, sessionId, mapId, new RemoveTokenCommand(tokenId, undoId));
+
+            images.delete(sessionId, goblin);
+            undo.restore(gm, sessionId, new RestoreCommand(undoId));
+
+            assertThat(tokenRepository.findById(tokenId)).get()
+                    .satisfies(token -> assertThat(token.getImageId()).isNull());
+        }
+
+        @Test
+        void deletingTheCampaign_deletesItsBytes_andNoOtherCampaigns() {
+            upload("goblin.png", picture(1), ImageType.TOKEN);
+            TestCampaign other = TestCampaign.create(sessions, snapshots, "Other pictures");
+            images.store(other.gm(), other.sessionId(),
+                    new MockMultipartFile("file", "goblin.png", "image/png", picture(1)), ImageType.TOKEN);
+
+            sessions.deleteCampaign(sessionId);
+
+            assertThat(imageData.totalSizeBySessionId(sessionId)).isZero();
+            assertThat(imageData.totalSizeBySessionId(other.sessionId())).isEqualTo(picture(1).length);
+        }
+    }
+
+    @Nested
+    class MergingDuplicates {
+
+        /** A picture of the campaign that is {@code of} again: the same bytes uploaded under another name, then renamed. */
+        private UUID duplicateOf(UUID of, String filename, byte[] data, ImageType type) {
+            UUID duplicate = upload("copy of " + filename, data, type);
+            images.rename(sessionId, duplicate, described(of).name());
+            return duplicate;
+        }
+
+        @Test
+        void everythingThatShowedADuplicate_showsThePictureKept_theOldest() {
+            UUID goblin = upload("goblin.png", picture(1), ImageType.TOKEN);
+            UUID goblinAgain = duplicateOf(goblin, "goblin.png", picture(1), ImageType.TOKEN);
+            UUID cave = upload("cave.png", picture(2), ImageType.BACKGROUND);
+            UUID caveAgain = duplicateOf(cave, "cave.png", picture(2), ImageType.BACKGROUND);
+            UUID planks = upload("planks.png", picture(3), ImageType.FLOOR);
+            UUID planksAgain = duplicateOf(planks, "planks.png", picture(3), ImageType.FLOOR);
+            UUID tokenId = token(goblinAgain);
+            UUID objectId = object(goblinAgain);
+            setPictures(objectId, goblinAgain, goblinAgain);
+            UUID floorId = floor(planksAgain);
+            maps.setImage(gm, sessionId, mapId, caveAgain, 700, 700);
+            designs.save(gm, sessionId, mapId,
+                    new BackgroundDesignDto(caveAgain, JsonMapper.builder().build().readTree("{\"version\": 1}")));
+            campaignPicture.update(gm, sessionId, goblinAgain);
+
+            ImageService.MergedImages merged = images.mergeDuplicates(sessionId);
+
+            assertThat(merged.merged()).isEqualTo(3);
+            assertThat(images.list(sessionId)).extracting(ImageDto::id).containsExactlyInAnyOrder(goblin, cave, planks);
+            assertThat(tokenRepository.findById(tokenId)).get().extracting(t -> t.getImageId()).isEqualTo(goblin);
+            assertThat(objectRepository.findById(objectId)).get().satisfies(object -> {
+                assertThat(object.getImageId()).isEqualTo(goblin);
+                assertThat(object.getOverheadImageId()).isEqualTo(goblin);
+            });
+            assertThat(floorRepository.findById(floorId)).get().extracting(f -> f.getImageId()).isEqualTo(planks);
+            assertThat(mapRepository.findById(mapId)).get().extracting(m -> m.getMapImageId()).isEqualTo(cave);
+            assertThat(designRepository.findById(mapId)).get().extracting(d -> d.getImageId()).isEqualTo(cave);
+            assertThat(sessionRepository.findById(sessionId)).get()
+                    .extracting(s -> s.getRules().campaignImageId()).isEqualTo(goblin);
+            // Whoever has the map open loads it again; everybody gets the settings with the campaign's picture
+            assertThat(merged.events()).extracting(BoardEvent::type)
+                    .containsExactlyInAnyOrder(EventType.SETTINGS_CHANGED, EventType.MAP_IMPORTED);
+            assertThat(merged.events()).filteredOn(e -> e.type() == EventType.MAP_IMPORTED).singleElement()
+                    .extracting(BoardEvent::mapId).isEqualTo(mapId);
+            assertThat(images.bytes(gm, sessionId, goblin)).isEqualTo(picture(1));
+        }
+
+        @Test
+        void picturesUnderOtherNamesOrOfOtherTypes_stayApart() {
+            upload("goblin.png", picture(1), ImageType.TOKEN);
+            upload("hobgoblin.png", picture(1), ImageType.TOKEN);
+            upload("goblin.png", picture(1), ImageType.OBJECT);
+
+            assertThat(images.mergeDuplicates(sessionId).merged()).isZero();
+            assertThat(images.list(sessionId)).hasSize(3);
+        }
+
+        @Test
+        void aTokenDeletedLately_comesBackWithThePictureKept() {
+            UUID goblin = upload("goblin.png", picture(1), ImageType.TOKEN);
+            UUID goblinAgain = duplicateOf(goblin, "goblin.png", picture(1), ImageType.TOKEN);
+            UUID tokenId = token(goblinAgain);
+            UUID undoId = UUID.randomUUID();
+            tokens.removeToken(gm, sessionId, mapId, new RemoveTokenCommand(tokenId, undoId));
+
+            images.mergeDuplicates(sessionId);
+            undo.restore(gm, sessionId, new RestoreCommand(undoId));
+
+            assertThat(tokenRepository.findById(tokenId)).get().extracting(t -> t.getImageId()).isEqualTo(goblin);
+        }
+    }
+}

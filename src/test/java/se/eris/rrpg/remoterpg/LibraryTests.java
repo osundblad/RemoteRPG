@@ -16,6 +16,7 @@ import se.eris.rrpg.remoterpg.dto.LibraryImageDto;
 import se.eris.rrpg.remoterpg.dto.LibraryLabelDto;
 import se.eris.rrpg.remoterpg.dto.LibraryPage;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
+import se.eris.rrpg.remoterpg.repository.ImageDataRepository;
 import se.eris.rrpg.remoterpg.repository.StoredImageRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
@@ -51,6 +52,8 @@ class LibraryTests {
     CampaignMembers members;
     @Autowired
     StoredImageRepository images;
+    @Autowired
+    ImageDataRepository imageData;
 
     /** A unique word, so each test finds only what it uploaded among everything else in the shared database. */
     private final String tag = "t" + UUID.randomUUID().toString().substring(0, 8);
@@ -301,7 +304,7 @@ class LibraryTests {
             library.delete(lion.id());
 
             StoredImage kept = images.findById(copy).orElseThrow();
-            assertThat(kept.getData()).isNotEmpty();
+            assertThat(imageData.bytesOfImage(copy)).get().satisfies(bytes -> assertThat(bytes).isNotEmpty());
             assertThat(kept.getLibraryImageId()).isNull();
         }
     }

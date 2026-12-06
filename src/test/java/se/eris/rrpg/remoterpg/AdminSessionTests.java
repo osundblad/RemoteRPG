@@ -76,7 +76,7 @@ class AdminSessionTests {
 
     @Test
     void gameMastersCanListEverySessionWithDetails() {
-        imageRepository.save(new StoredImage(target.sessionId(), "goblin", ImageType.TOKEN, "image/png", new byte[]{1}));
+        TestImages.store(images, target.sessionId(), target.participantId(), "goblin", ImageType.TOKEN);
 
         assertThat(sessions.listAll((_, _) -> false))
                 .filteredOn(summary -> summary.id().equals(target.sessionId()))
@@ -108,8 +108,7 @@ class AdminSessionTests {
 
     @Test
     void gameMastersCanListAndRenameImages() {
-        UUID id = imageRepository.save(
-                new StoredImage(target.sessionId(), "old", ImageType.BACKGROUND, "image/png", new byte[]{1})).getId();
+        UUID id = TestImages.store(images, target.sessionId(), target.participantId(), "old", ImageType.BACKGROUND);
 
         assertThat(images.list(target.sessionId()))
                 .extracting(image -> image.id())
@@ -121,17 +120,14 @@ class AdminSessionTests {
 
     @Test
     void gameMastersCanFetchAnyCampaignsImageBytesButPlayersCannot() {
-        UUID id = imageRepository.save(
-                new StoredImage(target.sessionId(), "cave", ImageType.BACKGROUND, "image/png", new byte[]{1, 2, 3}))
-                .getId();
+        UUID id = TestImages.store(images, target.sessionId(), target.participantId(), "cave", ImageType.BACKGROUND);
 
-        assertThat(images.getForAdmin(target.sessionId(), id).getData()).containsExactly(1, 2, 3);
+        assertThat(images.bytesForAdmin(target.sessionId(), id)).isEqualTo(TestImages.pngBytes("cave.png"));
     }
 
     @Test
     void renamingToABlankNameIsRejected() {
-        UUID id = imageRepository.save(
-                new StoredImage(target.sessionId(), "old", ImageType.TOKEN, "image/png", new byte[]{1})).getId();
+        UUID id = TestImages.store(images, target.sessionId(), target.participantId(), "old", ImageType.TOKEN);
 
         refused(() -> images.rename(target.sessionId(), id, "   "),
                 HttpStatus.BAD_REQUEST, "The image name cannot be empty");
@@ -140,9 +136,9 @@ class AdminSessionTests {
     @Test
     void onlyBackgroundImagesAreListedForReuse() {
         ParticipantPrincipal gm = new ParticipantPrincipal(target.participantId(), target.sessionId(), Role.GM);
-        UUID background = imageRepository.save(
-                new StoredImage(target.sessionId(), "cave", ImageType.BACKGROUND, "image/png", new byte[]{1})).getId();
-        imageRepository.save(new StoredImage(target.sessionId(), "goblin", ImageType.TOKEN, "image/png", new byte[]{1}));
+        UUID background = TestImages.store(images, target.sessionId(), target.participantId(),
+                "cave", ImageType.BACKGROUND);
+        TestImages.store(images, target.sessionId(), target.participantId(), "goblin", ImageType.TOKEN);
 
         assertThat(images.listByType(gm, target.sessionId(), ImageType.BACKGROUND))
                 .extracting(image -> image.id())
@@ -152,9 +148,8 @@ class AdminSessionTests {
     @Test
     void onlyTokenImagesAreListedForReuse() {
         ParticipantPrincipal gm = new ParticipantPrincipal(target.participantId(), target.sessionId(), Role.GM);
-        imageRepository.save(new StoredImage(target.sessionId(), "cave", ImageType.BACKGROUND, "image/png", new byte[]{1}));
-        UUID token = imageRepository.save(
-                new StoredImage(target.sessionId(), "goblin", ImageType.TOKEN, "image/png", new byte[]{1})).getId();
+        TestImages.store(images, target.sessionId(), target.participantId(), "cave", ImageType.BACKGROUND);
+        UUID token = TestImages.store(images, target.sessionId(), target.participantId(), "goblin", ImageType.TOKEN);
 
         assertThat(images.listByType(gm, target.sessionId(), ImageType.TOKEN))
                 .extracting(image -> image.id())
@@ -183,11 +178,9 @@ class AdminSessionTests {
                 target.sessionId(), targetMap,
                 Dtos.addToken(TokenType.NPC, "Goblin", null, 10, 10, "#00ff00", null, null))
                 .token().id();
-        UUID imageId = imageRepository.save(
-                new StoredImage(target.sessionId(), "goblin", ImageType.TOKEN, "image/png", new byte[]{1})).getId();
+        UUID imageId = TestImages.store(images, target.sessionId(), target.participantId(), "goblin", ImageType.TOKEN);
         SessionInfo other = sessions.create(new CreateSessionRequest("Untouched", "Their GM"), null);
-        UUID othersImage = imageRepository.save(
-                new StoredImage(other.sessionId(), "orc", ImageType.TOKEN, "image/png", new byte[]{2})).getId();
+        UUID othersImage = TestImages.store(images, other.sessionId(), other.participantId(), "orc", ImageType.TOKEN);
 
         sessions.deleteCampaign(target.sessionId());
 

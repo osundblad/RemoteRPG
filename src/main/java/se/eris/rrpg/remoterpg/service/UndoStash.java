@@ -208,14 +208,49 @@ public class UndoStash {
     }
 
     /**
-     * Forgets the campaign's deleted floors with this texture, now that it is deleted: put back, they would have no
-     * texture. The rest of each deletion can still be put back; one left with nothing is forgotten, so undoing it is
-     * too late, as for one kept too long.
+     * Lets go of a picture of the campaign, now that it is deleted. Its deleted tokens and objects that show it come back
+     * without it; its deleted floors with it as their texture are forgotten, as a floor cannot be without one. The rest
+     * of each deletion can still be put back; one left with nothing is forgotten, so undoing it is too late, as for one
+     * kept too long.
      */
-    public synchronized void forgetFloorsWith(UUID sessionId, UUID imageId) {
-        byUndoId.values().removeIf(deleted -> deleted.sessionId.equals(sessionId)
-                && deleted.floors.removeIf(floor -> imageId.equals(floor.getImageId()))
-                && deleted.isEmpty());
+    public synchronized void forgetImage(UUID sessionId, UUID imageId) {
+        byUndoId.values().removeIf(deleted -> {
+            if (!deleted.sessionId.equals(sessionId)) {
+                return false;
+            }
+            deleted.tokens.stream().filter(t -> imageId.equals(t.getImageId())).forEach(t -> t.setImageId(null));
+            for (MapObject object : deleted.objects) {
+                if (imageId.equals(object.getImageId())) {
+                    object.setImageId(null);
+                }
+                if (imageId.equals(object.getOverheadImageId())) {
+                    object.setOverheadImageId(null);
+                }
+            }
+            return deleted.floors.removeIf(floor -> imageId.equals(floor.getImageId())) && deleted.isEmpty();
+        });
+    }
+
+    /**
+     * Points the campaign's deleted tokens, objects and floors that show one of the pictures {@code replaced} maps at
+     * the one it maps it to, now that duplicates were merged: put back, they show the picture kept.
+     */
+    public synchronized void replaceImages(UUID sessionId, Map<UUID, UUID> replaced) {
+        for (Deleted deleted : byUndoId.values()) {
+            if (!deleted.sessionId.equals(sessionId)) {
+                continue;
+            }
+            for (Token token : deleted.tokens) {
+                token.setImageId(ImageReferences.replacing(replaced, token.getImageId()));
+            }
+            for (MapObject object : deleted.objects) {
+                object.setImageId(ImageReferences.replacing(replaced, object.getImageId()));
+                object.setOverheadImageId(ImageReferences.replacing(replaced, object.getOverheadImageId()));
+            }
+            for (MapFloor floor : deleted.floors) {
+                floor.setImageId(ImageReferences.replacing(replaced, floor.getImageId()));
+            }
+        }
     }
 
     /** Forgets everything the campaign deleted, now that the campaign itself is deleted. */

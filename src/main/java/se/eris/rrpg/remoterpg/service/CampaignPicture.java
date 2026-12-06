@@ -4,16 +4,15 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.GameSession;
 import se.eris.rrpg.remoterpg.domain.Participant;
-import se.eris.rrpg.remoterpg.domain.StoredImage;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
+import se.eris.rrpg.remoterpg.repository.ImageDataRepository;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.repository.StoredImageRepository;
 import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
 import java.util.List;
-import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
@@ -28,12 +27,14 @@ public class CampaignPicture {
     private final GameSessionRepository sessions;
     private final ParticipantRepository participants;
     private final StoredImageRepository images;
+    private final ImageDataRepository imageData;
 
     public CampaignPicture(GameSessionRepository sessions, ParticipantRepository participants,
-                           StoredImageRepository images) {
+                           StoredImageRepository images, ImageDataRepository imageData) {
         this.sessions = sessions;
         this.participants = participants;
         this.images = images;
+        this.imageData = imageData;
     }
 
     /** A campaign's picture as the home page gets it: the image, of the campaign, and its content type. */
@@ -85,9 +86,7 @@ public class CampaignPicture {
     /** The bytes of a picture {@link #of} found. */
     @Transactional(readOnly = true)
     public byte[] data(Picture picture) {
-        return images.findByIdAndSessionId(picture.imageId(), picture.sessionId())
-                .map(StoredImage::getData)
-                .filter(Objects::nonNull)
+        return imageData.bytesOf(picture.imageId(), picture.sessionId())
                 .orElseThrow(() -> Errors.notFound("The campaign has no picture"));
     }
 }

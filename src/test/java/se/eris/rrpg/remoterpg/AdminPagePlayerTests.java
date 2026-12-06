@@ -9,16 +9,15 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockMultipartFile;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.Role;
-import se.eris.rrpg.remoterpg.domain.StoredImage;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.RenameImageRequest;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
-import se.eris.rrpg.remoterpg.repository.StoredImageRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.security.Principals;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
+import se.eris.rrpg.remoterpg.service.ImageService;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.web.AdminSessionController;
 
@@ -45,7 +44,7 @@ class AdminPagePlayerTests {
     @Autowired
     GameSessionRepository campaigns;
     @Autowired
-    StoredImageRepository images;
+    ImageService imageService;
 
     SessionInfo campaign;
     ParticipantPrincipal gm;
@@ -58,8 +57,8 @@ class AdminPagePlayerTests {
         gm = new ParticipantPrincipal(campaign.participantId(), campaign.sessionId(), Role.GM);
         SessionInfo joined = members.join(new JoinSessionRequest(campaign.joinCode(), "Pat", null), null).info();
         player = new ParticipantPrincipal(joined.participantId(), campaign.sessionId(), Role.PLAYER);
-        image = images.save(new StoredImage(campaign.sessionId(), "cave", ImageType.BACKGROUND, "image/png",
-                new byte[]{1})).getId();
+        image = TestImages.store(imageService, campaign.sessionId(), campaign.participantId(), "cave",
+                ImageType.BACKGROUND);
     }
 
     @Test
@@ -75,6 +74,11 @@ class AdminPagePlayerTests {
                 HttpStatus.FORBIDDEN, "Only an admin may manage");
         refused(() -> admin.importImages(id, new MockMultipartFile("file", new byte[0]), ImageType.TOKEN, player,
                 Principals.find(player)), HttpStatus.FORBIDDEN, "Only an admin may manage");
+        refused(() -> admin.deleteImage(id, image, player, Principals.find(player)),
+                HttpStatus.FORBIDDEN, "Only an admin may manage");
+        refused(() -> admin.mergeDuplicateImages(id, player, Principals.find(player)),
+                HttpStatus.FORBIDDEN, "Only an admin may manage");
+        assertThat(admin.images(id, gm, Principals.find(gm))).hasSize(1);
         refused(() -> admin.enter(id, player, Principals.find(player), browser),
                 HttpStatus.FORBIDDEN, "Only the campaign's owner or a superadmin");
         refused(() -> admin.export(id, player, Principals.find(player), browser, new MockHttpServletResponse()),
@@ -94,6 +98,10 @@ class AdminPagePlayerTests {
                 .containsExactly(theirs.sessionId());
         refused(() -> admin.images(id, otherGm, Principals.find(otherGm)),
                 HttpStatus.FORBIDDEN, "Only an admin may manage");
+        refused(() -> admin.deleteImage(id, image, otherGm, Principals.find(otherGm)),
+                HttpStatus.FORBIDDEN, "Only an admin may manage");
+        refused(() -> admin.mergeDuplicateImages(id, otherGm, Principals.find(otherGm)),
+                HttpStatus.FORBIDDEN, "Only an admin may manage");
         refused(() -> admin.enter(id, otherGm, Principals.find(otherGm), browser),
                 HttpStatus.FORBIDDEN, "Only the campaign's owner or a superadmin");
         refused(() -> admin.export(id, otherGm, Principals.find(otherGm), browser, new MockHttpServletResponse()),
@@ -109,5 +117,8 @@ class AdminPagePlayerTests {
         assertThat(admin.renameImage(campaign.sessionId(), image, new RenameImageRequest("Cave"), gm,
                 Principals.find(gm)).name())
                 .isEqualTo("Cave");
+        assertThat(admin.mergeDuplicateImages(campaign.sessionId(), gm, Principals.find(gm)).merged()).isZero();
+        admin.deleteImage(campaign.sessionId(), image, gm, Principals.find(gm));
+        assertThat(admin.images(campaign.sessionId(), gm, Principals.find(gm))).isEmpty();
     }
 }

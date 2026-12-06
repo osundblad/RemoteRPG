@@ -95,6 +95,6 @@ public class CampaignImageController {
     public ResponseEntity<byte[]> image(@PathVariable UUID sessionId, @PathVariable UUID imageId,
                                         @RequestParam(required = false) Integer size, ParticipantPrincipal actor) {
         return ImageResponses.of(imageId, images.contentType(actor, sessionId, imageId),
-                () -> images.get(actor, sessionId, imageId).getData(), size, thumbnails);
+                () -> images.bytes(actor, sessionId, imageId), size, thumbnails);
     }
 }

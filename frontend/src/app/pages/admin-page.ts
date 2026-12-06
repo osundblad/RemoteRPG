@@ -203,7 +203,7 @@ import { BOXED_TABLE_STYLES } from './page-styles';
                 @if (expandedId() === session.id) {
                   <tr class="images-row">
                     <td [attr.colspan]="signedInAdmin() ? 9 : 8">
-                      <app-campaign-images [sessionId]="session.id" [imported]="countImported" />
+                      <app-campaign-images [sessionId]="session.id" [countChanged]="countChanged" />
                     </td>
                   </tr>
                 }
@@ -511,10 +511,13 @@ export class AdminPage implements OnInit {
     this.expandedId.update((open) => (open === sessionId ? null : sessionId));
   }
 
-  /** Counts the token images just imported into a campaign in its row, also when its images were hidden meanwhile. */
-  protected readonly countImported = (sessionId: string, added: number): void => {
+  /**
+   * Counts the pictures a campaign gained (imported) or lost (deleted, merged) in its row, also when its images were
+   * hidden meanwhile.
+   */
+  protected readonly countChanged = (sessionId: string, change: number): void => {
     this.sessions.update((all) =>
-      all.map((s) => (s.id === sessionId ? { ...s, imageCount: s.imageCount + added } : s)),
+      all.map((s) => (s.id === sessionId ? { ...s, imageCount: s.imageCount + change } : s)),
     );
   };
 }

@@ -74,6 +74,7 @@ class RoutesHttpTests {
     /** Every route of the API, as "METHOD path". */
     private static final List<String> ROUTES = List.of(
             "DELETE /api/admin/sessions/{sessionId}",
+            "DELETE /api/admin/sessions/{sessionId}/images/{imageId}",
             "GET /api/admin/sessions",
             "GET /api/admin/sessions/{sessionId}/export",
             "GET /api/admin/sessions/{sessionId}/images",
@@ -82,6 +83,7 @@ class RoutesHttpTests {
             "POST /api/admin/sessions/import",
             "POST /api/admin/sessions/{sessionId}/enter",
             "POST /api/admin/sessions/{sessionId}/images/import",
+            "POST /api/admin/sessions/{sessionId}/images/merge-duplicates",
             "PUT /api/admin/sessions/{sessionId}/owner",
 
             "DELETE /api/admin/users/{userId}",
@@ -288,7 +290,7 @@ class RoutesHttpTests {
     @Test
     void everyRouteIsKnown_noneLost() {
         assertThat(routes()).map(Route::name).containsExactlyInAnyOrderElementsOf(ROUTES);
-        assertThat(ROUTES).hasSize(109).containsAll(OPEN);
+        assertThat(ROUTES).hasSize(111).containsAll(OPEN);
     }
 
     /**
@@ -529,7 +531,10 @@ class RoutesHttpTests {
                     new Refused("rename an image", path -> json(MockMvcRequestBuilders.patch(path + image),
                             "{\"name\":\"Orc\"}"), MANAGE),
                     new Refused("an image's data", path -> MockMvcRequestBuilders.get(path + image + "/data"),
-                            MANAGE));
+                            MANAGE),
+                    new Refused("delete an image", path -> MockMvcRequestBuilders.delete(path + image), MANAGE),
+                    new Refused("merge duplicates",
+                            path -> MockMvcRequestBuilders.post(path + "/images/merge-duplicates"), MANAGE));
             return routes.stream().map(route -> DynamicTest.dynamicTest(route.name(), () -> {
                 Login other = createCampaign();
                 String path = "/api/admin/sessions/" + other.sessionId();

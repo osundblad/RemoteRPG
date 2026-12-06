@@ -389,7 +389,8 @@ class FloorTests {
                     .containsExactlyInAnyOrder(planks, texture);
             assertThat(images.list(sessionId)).extracting(ImageDto::type)
                     .containsExactlyInAnyOrder(ImageType.FLOOR, ImageType.FLOOR, ImageType.BACKGROUND);
-            assertThat(images.get(gm, sessionId, planks).getType()).isEqualTo(ImageType.FLOOR);
+            assertThat(images.list(sessionId)).filteredOn(image -> image.id().equals(planks)).singleElement()
+                    .extracting(ImageDto::type).isEqualTo(ImageType.FLOOR);
         }
 
         @Test

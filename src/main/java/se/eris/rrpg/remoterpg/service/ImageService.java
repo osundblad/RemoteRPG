@@ -7,15 +7,19 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.unit.DataSize;
 import org.springframework.web.multipart.MultipartFile;
 import se.eris.rrpg.remoterpg.domain.GameMap;
+import se.eris.rrpg.remoterpg.domain.ImageData;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.StoredImage;
+import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.ImageDto;
 import se.eris.rrpg.remoterpg.dto.ImageImportResult;
 import se.eris.rrpg.remoterpg.repository.GameMapRepository;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
+import se.eris.rrpg.remoterpg.repository.ImageDataRepository;
 import se.eris.rrpg.remoterpg.repository.StoredImageRepository;
 import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.store.PlayState;
 
 import javax.imageio.ImageIO;
 import javax.imageio.ImageReader;
@@ -26,8 +30,12 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -36,13 +44,18 @@ import java.util.zip.ZipException;
 /**
  * The campaigns' pictures (map backgrounds, tokens, objects, floors), kept in the database: every way of adding one
  * (an upload, a library image copied in, an import or an archive) checks it here and saves it with {@link #save},
- * and they are read, listed and renamed here.
+ * and they are read, listed, renamed, deleted and merged here. A campaign keeps the same bytes once ({@link ImageData}),
+ * however many of its pictures show them, and lets go of them with the last of those pictures.
  */
 @Service
 @Transactional
 public class ImageService {
 
     private final StoredImageRepository images;
+    private final ImageDataRepository imageData;
+    private final ImageReferences references;
+    private final UndoStash undo;
+    private final PlayState state;
     private final GameMapRepository maps;
     private final GameSessionRepository sessions;
     /**
@@ -53,10 +66,15 @@ public class ImageService {
 
     private final EntityManager entityManager;
 
-    public ImageService(StoredImageRepository images, GameMapRepository maps, GameSessionRepository sessions,
+    public ImageService(StoredImageRepository images, ImageDataRepository imageData, ImageReferences references,
+                        UndoStash undo, PlayState state, GameMapRepository maps, GameSessionRepository sessions,
                         @Value("${rrpg.images.player-campaign-limit:1GB}") DataSize playerCampaignLimit,
                         EntityManager entityManager) {
         this.images = images;
+        this.imageData = imageData;
+        this.references = references;
+        this.undo = undo;
+        this.state = state;
         this.maps = maps;
         this.sessions = sessions;
         this.playerCampaignLimitBytes = playerCampaignLimit.toBytes();
@@ -84,6 +102,19 @@ public class ImageService {
     /** The longest folder path we keep; also the database column width. */
     private static final int MAX_FOLDER_LENGTH = 255;
 
+    /**
+     * The order in which pictures of a merge (or a save) are kept: one of the app's own textures first (found by
+     * which it is), then the oldest.
+     */
+    private static final Comparator<StoredImage> KEPT_FIRST = Comparator
+            .comparing((StoredImage i) -> i.getBuiltin() == null)
+            .thenComparing(StoredImage::getCreatedAt)
+            .thenComparing(StoredImage::getId);
+
+    /**
+     * Stores an uploaded picture in the campaign. The same bytes under the same name, as the same type, are the
+     * picture the campaign has already; under another name, a picture of its own that shares the bytes stored.
+     */
     public UUID store(ParticipantPrincipal actor, UUID sessionId, MultipartFile file, ImageType type) {
         return store(actor, sessionId, file, type, null);
     }
@@ -98,15 +129,15 @@ public class ImageService {
                 "Players may upload images of up to " + MAX_PLAYER_UPLOAD_MB + " MB");
         String name = nameFromFilename(file.getOriginalFilename());
         if (!actor.isGm()) {
-            requirePlayerRoom(sessionId, upload.data().length,
+            requirePlayerRoom(sessionId, upload.data(),
                     "The campaign's images are full; ask the game master to upload the picture");
         }
-        StoredImage image = new StoredImage(sessionId, name, type, upload.contentType(), upload.data());
+        StoredImage image = new StoredImage(sessionId, name, type, upload.contentType());
         if (builtin != null) {
             image.setBuiltin(builtin);
             image.setFolder(BUILTIN_FOLDER);
         }
-        return save(image).getId();
+        return save(image, upload.data()).getId();
     }
 
     /** An uploaded picture, read and checked: its bytes and what kind of picture they are. */
@@ -154,11 +185,13 @@ public class ImageService {
 
     /**
      * Adds every image in a ZIP archive to the campaign, keeping the archive's folders as the images' folders; the
-     * caller has checked that the campaign is theirs to change.
+     * caller has checked that the campaign is theirs to change. One the campaign has already (the same bytes and name,
+     * as {@link #save} finds it) is counted as such, not added again.
      */
     public ImageImportResult importLibrary(UUID sessionId, InputStream in, ImageType type) {
         sessions.require(sessionId);
         List<ImageDto> stored = new ArrayList<>();
+        int[] existing = {0};
         int read;
         try {
             read = Zips.forEachFile(Zips.open(in), Zips.Limits.ARCHIVE, path -> !isHidden(path), (path, data) -> {
@@ -166,9 +199,14 @@ public class ImageService {
                 if (contentType == null || tooLarge(data)) {
                     return; // passed over, and counted as such
                 }
-                StoredImage image = new StoredImage(sessionId, nameFromFilename(path), type, contentType, data);
+                StoredImage image = new StoredImage(sessionId, nameFromFilename(path), type, contentType);
                 image.setFolder(folder(path.substring(0, Math.max(0, path.lastIndexOf('/')))));
-                stored.add(ImageDto.from(save(image)));
+                StoredImage saved = save(image, data);
+                if (saved.getId().equals(image.getId())) {
+                    stored.add(ImageDto.from(saved, data.length));
+                } else {
+                    existing[0]++;
+                }
             });
         } catch (ZipException e) {
             throw Errors.badRequest("The file is not a valid ZIP archive");
@@ -177,35 +215,74 @@ public class ImageService {
         } catch (IOException e) {
             throw Errors.badRequest("Could not read the archive");
         }
-        if (stored.isEmpty()) {
+        if (stored.isEmpty() && existing[0] == 0) {
             throw Errors.badRequest("The archive holds no PNG, JPEG, GIF or WebP images");
         }
-        return new ImageImportResult(stored, read - stored.size());
+        return new ImageImportResult(stored, read - stored.size() - existing[0], existing[0]);
     }
 
     /**
-     * Refuses a player's picture of {@code bytes} that would take the campaign's images past what players may fill.
-     * The transaction takes the campaign's turn (reading it, see {@code CampaignStore}) until it ends, so uploads at the
-     * same time are counted one after the other rather than each against the same total.
+     * Refuses a player's picture of {@code data} that would take the campaign's images past what players may fill;
+     * bytes the campaign has already take no more room. The transaction takes the campaign's turn (reading it, see
+     * {@code CampaignStore}) until it ends, so uploads at the same time are counted one after the other rather than
+     * each against the same total.
      */
-    void requirePlayerRoom(UUID sessionId, long bytes, String message) {
+    void requirePlayerRoom(UUID sessionId, byte[] data, String message) {
         sessions.require(sessionId);
-        if (images.totalBytesBySessionId(sessionId) + bytes > playerCampaignLimitBytes) {
+        if (imageData.findIdBySessionIdAndSha256(sessionId, ImageData.sha256(data)).isPresent()) {
+            return;
+        }
+        if (imageData.totalSizeBySessionId(sessionId) + data.length > playerCampaignLimitBytes) {
             throw Errors.badRequest(message);
         }
     }
 
     /**
-     * Saves a picture the caller has read and checked, and lets go of it: an import of many pictures holds one at a
-     * time in memory rather than all of them until it is done. The picture returned is no longer the transaction's, so
-     * what is changed in it later is not saved.
+     * Saves a picture the caller has read and checked, showing {@code data}, and lets go of it: an import of many
+     * pictures holds one at a time in memory rather than all of them until it is done. The campaign keeps the same
+     * bytes once: when it has them, the picture shows those. When it has a picture of them already, with the same
+     * name, as the same type (and the same of the app's own textures, or none), that picture is returned instead, as
+     * a picture of a library image if the new one was and it was not. So a caller tells a new picture from one found
+     * by the id. The picture returned is no longer the transaction's, so what is changed in it later is not saved.
      */
-    StoredImage save(StoredImage image) {
+    StoredImage save(StoredImage image, byte[] data) {
+        UUID sessionId = image.getSessionId();
+        // The campaign's turn: the same bytes stored twice at once are stored once (the unique key holds it too).
+        sessions.require(sessionId);
+        byte[] sha256 = ImageData.sha256(data);
+        UUID dataId = imageData.findIdBySessionIdAndSha256(sessionId, sha256).orElse(null);
+        if (dataId == null) {
+            ImageData stored = imageData.save(new ImageData(sessionId, data, sha256));
+            dataId = stored.getId();
+            entityManager.flush();
+            entityManager.detach(stored);
+        } else {
+            StoredImage same = images.findBySessionIdAndDataId(sessionId, dataId).stream()
+                    .filter(other -> samePicture(other, image))
+                    .min(KEPT_FIRST)
+                    .orElse(null);
+            if (same != null) {
+                if (same.getLibraryImageId() == null) {
+                    same.setLibraryImageId(image.getLibraryImageId());
+                }
+                entityManager.flush();
+                entityManager.detach(same);
+                return same;
+            }
+        }
+        image.setDataId(dataId);
         StoredImage saved = images.save(image);
         entityManager.flush();
         entityManager.detach(saved);
         return saved;
     }
+
+    /** Whether two pictures of the same bytes are the same picture: the same name, type, and texture of the app's. */
+    private static boolean samePicture(StoredImage a, StoredImage b) {
+        return a.getName().equals(b.getName()) && a.getType() == b.getType()
+                && Objects.equals(a.getBuiltin(), b.getBuiltin());
+    }
+
 
     /**
      * What kind of picture the bytes are, as their content type, checked as every picture stored is: refused with the
@@ -283,9 +360,8 @@ public class ImageService {
 
     /** The bytes of any campaign's image, for the admin page: the caller has checked who may see them. */
     @Transactional(readOnly = true)
-    public StoredImage getForAdmin(UUID sessionId, UUID imageId) {
-        return images.findByIdAndSessionId(imageId, sessionId)
-                .orElseThrow(() -> Errors.notFound("Image not found"));
+    public byte[] bytesForAdmin(UUID sessionId, UUID imageId) {
+        return imageData.bytesOf(imageId, sessionId).orElseThrow(() -> Errors.notFound("Image not found"));
     }
 
     /** The actor's own campaign images of one type, newest first, for reuse (a map background or a token picture). */
@@ -307,7 +383,80 @@ public class ImageService {
         StoredImage image = images.findByIdAndSessionId(imageId, sessionId)
                 .orElseThrow(() -> Errors.notFound("Image not found"));
         image.setName(trimmed);
-        return ImageDto.from(image);
+        return ImageDto.from(image, imageData.sizeOf(image.getDataId()));
+    }
+
+    /**
+     * Deletes a picture of the campaign, for the admin page (the caller has checked who may): not while anything of
+     * the campaign shows it, nor one of the textures that come with the app. Its bytes go with it unless another
+     * picture shows them.
+     */
+    public void delete(UUID sessionId, UUID imageId) {
+        sessions.require(sessionId);
+        StoredImage image = images.findByIdAndSessionId(imageId, sessionId)
+                .orElseThrow(() -> Errors.notFound("Image not found"));
+        deleteUnused(image);
+    }
+
+    /**
+     * Deletes a picture nothing of its campaign shows any longer ({@link ImageReferences#uses}), refusing one of the
+     * app's own textures and one that is used. Its bytes go too when no other picture shows them. Background designs
+     * that made it last no longer know their picture, and things deleted lately that showed it come back without it
+     * when undone (deleted floors with it cannot come back), once the deletion is saved.
+     */
+    void deleteUnused(StoredImage image) {
+        if (image.getBuiltin() != null) {
+            throw Errors.badRequest("The textures that come with the app cannot be deleted");
+        }
+        UUID sessionId = image.getSessionId();
+        UUID imageId = image.getId();
+        ImageReferences.Uses uses = references.uses(sessionId, imageId);
+        if (uses.any()) {
+            throw Errors.conflict(uses.message());
+        }
+        references.release(sessionId, imageId);
+        images.delete(image);
+        entityManager.flush(); // the picture gone first, so its bytes are seen as unused
+        imageData.deleteIfUnused(image.getDataId());
+        // While the campaign's turn is still held, so no undo puts such a thing back in between.
+        state.afterCommit(() -> undo.forgetImage(sessionId, imageId));
+    }
+
+    /** How many pictures a merge of duplicates took away, and what to tell the campaign's viewers. */
+    public record MergedImages(int merged, List<BoardEvent> events) {
+    }
+
+    /**
+     * Merges the campaign's pictures that are the same picture twice or more, for the admin page (the caller has
+     * checked who may): the same bytes, under the same name, as the same type. Of each such set the one kept is one of
+     * the app's own textures, or else the oldest; everything that showed the others (and things deleted lately that
+     * did, when undone) shows it from then on, and the others go. Their bytes stay, as the one kept shows them.
+     */
+    public MergedImages mergeDuplicates(UUID sessionId) {
+        sessions.require(sessionId);
+        Map<UUID, UUID> replaced = new HashMap<>();
+        List<StoredImage> merged = new ArrayList<>();
+        Map<List<Object>, List<StoredImage>> sets = images.findBySessionId(sessionId).stream()
+                .collect(Collectors.groupingBy(i -> List.of(i.getDataId(), i.getName(), i.getType())));
+        for (List<StoredImage> set : sets.values()) {
+            StoredImage kept = set.stream().min(KEPT_FIRST).orElseThrow();
+            for (StoredImage other : set) {
+                if (other != kept) {
+                    replaced.put(other.getId(), kept.getId());
+                    if (kept.getLibraryImageId() == null) {
+                        kept.setLibraryImageId(other.getLibraryImageId());
+                    }
+                    merged.add(other);
+                }
+            }
+        }
+        if (merged.isEmpty()) {
+            return new MergedImages(0, List.of());
+        }
+        List<BoardEvent> events = references.replace(sessionId, replaced);
+        images.deleteAll(merged);
+        state.afterCommit(() -> undo.replaceImages(sessionId, replaced));
+        return new MergedImages(merged.size(), events);
     }
 
     /** The filename without its extension, trimmed to the stored length; a blank or missing name becomes "image". */
@@ -328,11 +477,11 @@ public class ImageService {
         return base.length() > MAX_NAME_LENGTH ? base.substring(0, MAX_NAME_LENGTH) : base;
     }
 
+    /** The bytes of an image the actor may see. */
     @Transactional(readOnly = true)
-    public StoredImage get(ParticipantPrincipal actor, UUID sessionId, UUID imageId) {
+    public byte[] bytes(ParticipantPrincipal actor, UUID sessionId, UUID imageId) {
         requireVisible(actor, sessionId, imageId);
-        return images.findByIdAndSessionId(imageId, sessionId)
-                .orElseThrow(() -> Errors.notFound("Image not found"));
+        return imageData.bytesOf(imageId, sessionId).orElseThrow(() -> Errors.notFound("Image not found"));
     }
 
     /**

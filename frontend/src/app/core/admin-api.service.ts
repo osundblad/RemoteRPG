@@ -136,6 +136,25 @@ export class AdminApiService {
     });
   }
 
+  /**
+   * Deletes a picture of a campaign, its bytes too unless another picture shows them. Refused (409, saying what) while
+   * anything of the campaign shows it. The server permits game masters only.
+   */
+  deleteImage(sessionId: string, imageId: string): Observable<void> {
+    return this.http.delete<void>(`/api/admin/sessions/${sessionId}/images/${imageId}`);
+  }
+
+  /**
+   * Merges a campaign's pictures that are the same picture more than once (the same bytes, name and type) into one
+   * each, and says how many went. The server permits game masters only.
+   */
+  mergeDuplicateImages(sessionId: string): Observable<{ merged: number }> {
+    return this.http.post<{ merged: number }>(
+      `/api/admin/sessions/${sessionId}/images/merge-duplicates`,
+      {},
+    );
+  }
+
   /** The bytes of any campaign's image, for the admin page previews. The server permits game masters only. */
   adminImageUrl(sessionId: string, imageId: string, size?: number): string {
     return `/api/admin/sessions/${sessionId}/images/${imageId}/data${tabQuery(size)}`;

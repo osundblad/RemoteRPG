@@ -278,9 +278,9 @@ public class ObjectImportService {
         String contentType = ImageService.pictureType(data,
                 "\"" + path + "\" is not a PNG, JPEG, GIF or WebP image", "\"" + path + "\"");
         StoredImage image = new StoredImage(sessionId, ImageService.nameFromFilename(path), ImageType.OBJECT,
-                contentType, data);
+                contentType);
         image.setFolder(folder);
-        return images.save(image).getId();
+        return images.save(image, data).getId();
     }
 
     /**

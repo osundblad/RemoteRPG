@@ -1,6 +1,5 @@
 package se.eris.rrpg.remoterpg.service;
 
-import jakarta.persistence.EntityManager;
 import org.springframework.stereotype.Component;
 import se.eris.rrpg.remoterpg.domain.CampaignState;
 import se.eris.rrpg.remoterpg.domain.Combat;
@@ -8,6 +7,7 @@ import se.eris.rrpg.remoterpg.domain.CombatDeck;
 import se.eris.rrpg.remoterpg.domain.CombatEntry;
 import se.eris.rrpg.remoterpg.domain.FogState;
 import se.eris.rrpg.remoterpg.domain.GameMap;
+import se.eris.rrpg.remoterpg.domain.ImageData;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.InitiativeRules;
 import se.eris.rrpg.remoterpg.domain.MapFloor;
@@ -41,6 +41,7 @@ import se.eris.rrpg.remoterpg.repository.GameMapRepository;
 import se.eris.rrpg.remoterpg.repository.MapFloorRepository;
 import se.eris.rrpg.remoterpg.repository.MapObjectRepository;
 import se.eris.rrpg.remoterpg.repository.NoteRepository;
+import se.eris.rrpg.remoterpg.repository.ImageDataRepository;
 import se.eris.rrpg.remoterpg.repository.StoredImageRepository;
 import se.eris.rrpg.remoterpg.repository.StrokeRepository;
 import se.eris.rrpg.remoterpg.repository.TokenRepository;
@@ -84,8 +85,9 @@ class MapArchive {
     private final MapObjectRepository objects;
     private final MapFloorRepository floors;
     private final StoredImageRepository images;
+    /** The pictures' bytes. */
+    private final ImageDataRepository imageData;
     private final FogStateRepository fogStates;
-    private final EntityManager entityManager;
     /** The campaign's tokens, and their characters' descriptions. */
     private final TokenCache tokenCache;
     private final ImageService imageService;
@@ -94,8 +96,8 @@ class MapArchive {
 
     MapArchive(GameMapRepository maps, TokenRepository tokens, WallRepository walls, StrokeRepository strokes,
                NoteRepository notes, MapObjectRepository objects, MapFloorRepository floors,
-               StoredImageRepository images,
-               FogStateRepository fogStates, EntityManager entityManager, TokenCache tokenCache,
+               StoredImageRepository images, ImageDataRepository imageData,
+               FogStateRepository fogStates, TokenCache tokenCache,
                ImageService imageService, BackgroundDesignService designs) {
         this.imageService = imageService;
         this.designs = designs;
@@ -107,8 +109,8 @@ class MapArchive {
         this.objects = objects;
         this.floors = floors;
         this.images = images;
+        this.imageData = imageData;
         this.fogStates = fogStates;
-        this.entityManager = entityManager;
         this.tokenCache = tokenCache;
     }
 
@@ -215,13 +217,11 @@ class MapArchive {
         for (ImageEntry entry : entries) {
             // An export takes no turn, so a picture listed a moment ago can have been deleted meanwhile; the archive
             // already lists it, and could not be imported without its file.
-            StoredImage image = images.findById(entry.id()).orElseThrow(() -> Errors.conflict(
+            byte[] data = imageData.bytesOfImage(entry.id()).orElseThrow(() -> Errors.conflict(
                     "A picture was deleted while the file was being made; download it again"));
-            byte[] data = image.getData();
             zip.putNextEntry(uncompressed(entry.file(), data));
             zip.write(data);
             zip.closeEntry();
-            entityManager.detach(image);
         }
     }
 
@@ -275,11 +275,11 @@ class MapArchive {
                 name = name.substring(0, ImageService.MAX_NAME_LENGTH);
             }
             StoredImage image = new StoredImage(sessionId, name,
-                    Boolean.TRUE.equals(entry.floor()) ? ImageType.FLOOR : entry.type(), contentType, data);
+                    Boolean.TRUE.equals(entry.floor()) ? ImageType.FLOOR : entry.type(), contentType);
             image.setBuiltin(builtin);
             image.setFolder(ImageService.folder(entry.folder()));
             image.setCreatedAt(createdAt(entry.createdAt()));
-            ids.put(entry.id(), imageService.save(image).getId());
+            ids.put(entry.id(), imageService.save(image, data).getId());
         }
         return ids;
     }
@@ -290,15 +290,11 @@ class MapArchive {
                 && ImageService.isBuiltin(entry.builtin()) ? entry.builtin() : null;
     }
 
-    /** Whether the campaign has this very picture. */
+    /** Whether the campaign has this very picture: one with this id, showing the same bytes. */
     private boolean isCampaigns(UUID sessionId, UUID imageId, byte[] data) {
-        StoredImage image = images.findByIdAndSessionId(imageId, sessionId).orElse(null);
-        if (image == null) {
-            return false;
-        }
-        boolean same = Arrays.equals(image.getData(), data);
-        entityManager.detach(image);
-        return same;
+        return imageData.sha256Of(imageId, sessionId)
+                .map(stored -> Arrays.equals(stored, ImageData.sha256(data)))
+                .orElse(false);
     }
 
     /**

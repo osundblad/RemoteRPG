@@ -1,0 +1,198 @@
+package se.eris.rrpg.remoterpg.service;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import se.eris.rrpg.remoterpg.domain.BackgroundDesign;
+import se.eris.rrpg.remoterpg.domain.GameMap;
+import se.eris.rrpg.remoterpg.domain.GameSession;
+import se.eris.rrpg.remoterpg.domain.MapFloor;
+import se.eris.rrpg.remoterpg.domain.MapObject;
+import se.eris.rrpg.remoterpg.domain.Token;
+import se.eris.rrpg.remoterpg.dto.BoardEvent;
+import se.eris.rrpg.remoterpg.dto.MapDto;
+import se.eris.rrpg.remoterpg.repository.BackgroundDesignRepository;
+import se.eris.rrpg.remoterpg.repository.GameMapRepository;
+import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
+import se.eris.rrpg.remoterpg.repository.MapFloorRepository;
+import se.eris.rrpg.remoterpg.repository.MapObjectRepository;
+import se.eris.rrpg.remoterpg.repository.TokenRepository;
+
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * Everything of a campaign that shows one of its pictures by its id: the maps' backgrounds, the tokens, the objects (and
+ * their overhead pictures), the floors, and the campaign's own picture; and the background designs, which keep the
+ * picture they made last. None of these has a foreign key to the picture, so this is the one place that knows them all:
+ * whether a picture is still used, before it is deleted, and pointing them all at another picture, when duplicates
+ * are merged. Maps, tokens, objects and floors are read from the play state, as the transaction sees it (the tokens',
+ * objects' and floors' rows reach the database seconds later).
+ */
+@Service
+@Transactional
+public class ImageReferences {
+
+    private final GameMapRepository maps;
+    private final TokenRepository tokens;
+    private final MapObjectRepository objects;
+    private final MapFloorRepository floors;
+    private final BackgroundDesignRepository designs;
+    private final GameSessionRepository sessions;
+
+    public ImageReferences(GameMapRepository maps, TokenRepository tokens, MapObjectRepository objects,
+                           MapFloorRepository floors, BackgroundDesignRepository designs,
+                           GameSessionRepository sessions) {
+        this.maps = maps;
+        this.tokens = tokens;
+        this.objects = objects;
+        this.floors = floors;
+        this.designs = designs;
+        this.sessions = sessions;
+    }
+
+    /** What of a campaign shows a picture, by kind. */
+    public record Uses(long maps, long tokens, long objects, long floors, boolean campaign) {
+
+        /** Whether anything shows it. */
+        public boolean any() {
+            return maps + tokens + objects + floors > 0 || campaign;
+        }
+
+        /**
+         * Why the picture cannot be deleted, as "Used by 1 map and 2 tokens: change or delete them first", "Used by 1
+         * floor: change or delete it first", or "Used as the campaign's picture: choose another first".
+         */
+        public String message() {
+            List<String> parts = new ArrayList<>();
+            count(parts, maps, "map");
+            count(parts, tokens, "token");
+            count(parts, objects, "object");
+            count(parts, floors, "floor");
+            if (parts.isEmpty()) {
+                return "Used as the campaign's picture: choose another first";
+            }
+            if (campaign) {
+                parts.add("as the campaign's picture");
+            }
+            String what = parts.size() == 1 ? parts.getFirst()
+                    : String.join(", ", parts.subList(0, parts.size() - 1)) + " and " + parts.getLast();
+            boolean one = maps + tokens + objects + floors + (campaign ? 1 : 0) == 1;
+            return "Used by " + what + ": change or delete " + (one ? "it" : "them") + " first";
+        }
+
+        private static void count(List<String> parts, long count, String kind) {
+            if (count > 0) {
+                parts.add(count + " " + kind + (count == 1 ? "" : "s"));
+            }
+        }
+    }
+
+    /** What of the campaign shows the picture now, as the transaction sees it (which takes the campaign's turn). */
+    public Uses uses(UUID sessionId, UUID imageId) {
+        GameSession session = sessions.require(sessionId);
+        return new Uses(
+                maps.findBySessionIdAndMapImageId(sessionId, imageId).size(),
+                tokens.findAllBySessionId(sessionId).stream().filter(t -> imageId.equals(t.getImageId())).count(),
+                objects.findAllBySessionId(sessionId).stream().filter(o -> shows(o, imageId)).count(),
+                floors.countByImageId(sessionId, imageId),
+                imageId.equals(session.getRules().campaignImageId()));
+    }
+
+    /**
+     * Lets go of a picture about to be deleted, which nothing {@link #uses} shows: the background designs that made it
+     * last no longer know their picture (as one whose picture was not brought in with its map).
+     */
+    public void release(UUID sessionId, UUID imageId) {
+        for (BackgroundDesign design : designsOf(sessionId)) {
+            if (imageId.equals(design.getImageId())) {
+                design.setImageId(null);
+            }
+        }
+    }
+
+    /**
+     * Points everything of the campaign that shows one of the pictures {@code replaced} maps at the one it maps it to.
+     * Returns what to tell the campaign's viewers: every map whose board changed loads again (the new ids show the same
+     * pictures, but a viewer that loads one by its old id later would find nothing), and the settings when the
+     * campaign's picture changed.
+     */
+    public List<BoardEvent> replace(UUID sessionId, Map<UUID, UUID> replaced) {
+        Set<UUID> changedMaps = new LinkedHashSet<>();
+        List<BoardEvent> events = new ArrayList<>();
+        for (GameMap map : maps.findBySessionIdOrderBySortOrder(sessionId)) {
+            UUID to = to(replaced, map.getMapImageId());
+            if (to != null) {
+                map.setMapImageId(to);
+                changedMaps.add(map.getId());
+            }
+        }
+        for (Token token : tokens.findAllBySessionId(sessionId)) {
+            UUID to = to(replaced, token.getImageId());
+            if (to != null) {
+                token.setImageId(to);
+                changedMaps.add(token.getMapId());
+            }
+        }
+        for (MapObject object : objects.findAllBySessionId(sessionId)) {
+            UUID to = to(replaced, object.getImageId());
+            UUID overheadTo = to(replaced, object.getOverheadImageId());
+            if (to != null) {
+                object.setImageId(to);
+            }
+            if (overheadTo != null) {
+                object.setOverheadImageId(overheadTo);
+            }
+            if (to != null || overheadTo != null) {
+                changedMaps.add(object.getMapId());
+            }
+        }
+        for (MapFloor floor : floors.findAllBySessionId(sessionId)) {
+            UUID to = to(replaced, floor.getImageId());
+            if (to != null) {
+                floor.setImageId(to);
+                changedMaps.add(floor.getMapId());
+            }
+        }
+        for (BackgroundDesign design : designsOf(sessionId)) {
+            UUID to = to(replaced, design.getImageId());
+            if (to != null) {
+                design.setImageId(to);
+            }
+        }
+        GameSession session = sessions.require(sessionId);
+        UUID campaignTo = to(replaced, session.getRules().campaignImageId());
+        if (campaignTo != null) {
+            session.setRules(session.getRules().withCampaignImageId(campaignTo));
+            sessions.save(session);
+            events.add(BoardEvent.settingsChanged(BoardSettings.settingsOf(session)));
+        }
+        for (UUID mapId : changedMaps) {
+            maps.findById(mapId).ifPresent(map -> events.add(BoardEvent.mapImported(MapDto.from(map))));
+        }
+        return events;
+    }
+
+    /** The picture {@code replaced} maps {@code imageId} to; {@code imageId} itself (or none) when it maps it nowhere. */
+    static UUID replacing(Map<UUID, UUID> replaced, UUID imageId) {
+        return imageId == null ? null : replaced.getOrDefault(imageId, imageId);
+    }
+
+    /** The picture {@code replaced} maps {@code imageId} to; null when it maps it nowhere. */
+    private static UUID to(Map<UUID, UUID> replaced, UUID imageId) {
+        return imageId == null ? null : replaced.get(imageId);
+    }
+
+    private static boolean shows(MapObject object, UUID imageId) {
+        return imageId.equals(object.getImageId()) || imageId.equals(object.getOverheadImageId());
+    }
+
+    /** The background designs of the campaign's maps. */
+    private List<BackgroundDesign> designsOf(UUID sessionId) {
+        return designs.findAllById(maps.findBySessionIdOrderBySortOrder(sessionId).stream().map(GameMap::getId)
+                .toList());
+    }
+}

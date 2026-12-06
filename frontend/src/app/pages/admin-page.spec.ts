@@ -5,6 +5,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { Observable, of, Subject, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
+import { ConfirmService } from '../ui/confirm';
 import { provideApi } from '../../testing/api';
 
 import { BoardStore } from '../core/board.store';
@@ -92,8 +93,10 @@ async function render(
         { ...images[0], id: 'img-4', name: 'Troll' },
       ],
       skipped: 0,
+      existing: 0,
     }),
   );
+  const deleteImage = vi.fn(() => of(undefined));
   const navigate = vi.fn(async () => true);
   const me = signal<SessionInfo | null>({
     sessionId: 'session-1',
@@ -116,6 +119,7 @@ async function render(
         adminSessionImages,
         renameImage,
         importImages,
+        deleteImage,
         adminImageUrl: (sessionId: string, imageId: string) => `/img/${sessionId}/${imageId}`,
         exportSessionUrl: (sessionId: string) => `/export/${sessionId}`,
         importSession,
@@ -524,6 +528,29 @@ describe('AdminPage', () => {
     ).toBe('9 (hide)');
   });
 
+  it('counts a picture deleted from a campaign in its row', async () => {
+    const { fixture, root } = await render();
+    (
+      [...root.querySelectorAll('button')].find((b) =>
+        b.textContent?.includes('(manage)'),
+      ) as HTMLButtonElement
+    ).click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    (root.querySelector('tr.images-row button.trash') as HTMLButtonElement).click();
+    await fixture.whenStable();
+    TestBed.inject(ConfirmService).answer(true);
+    await new Promise((resolve) => setTimeout(resolve));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(
+      root.querySelector('tbody tr button.link')?.textContent?.replace(/\s+/g, ' ').trim(),
+    ).toBe('6 (hide)');
+  });
+
   it('counts the token images imported into a campaign also when its images were hidden meanwhile', async () => {
     const { fixture, root, importImages } = await render();
     const slow = new Subject<ImageImportResult>();
@@ -539,7 +566,7 @@ describe('AdminPage', () => {
     countButton().click(); // hides the images, ending the component that imports
     fixture.detectChanges();
     expect(root.querySelector('tr.images-row')).toBeNull();
-    slow.next({ images: [{ ...images[0], id: 'img-3', name: 'Orc' }], skipped: 0 });
+    slow.next({ images: [{ ...images[0], id: 'img-3', name: 'Orc' }], skipped: 0, existing: 0 });
     slow.complete();
     await fixture.whenStable();
     fixture.detectChanges();

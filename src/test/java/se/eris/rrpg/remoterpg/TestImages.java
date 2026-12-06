@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg;
 
 import org.springframework.mock.web.MockMultipartFile;
 import se.eris.rrpg.remoterpg.domain.ImageType;
+import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.ImageService;
 
@@ -19,9 +20,23 @@ final class TestImages {
     private TestImages() {
     }
 
-    /** An uploaded PNG file with the given filename. */
+    /**
+     * An uploaded PNG file with the given filename. Its bytes are those of the filename's picture: the same for the
+     * same name, which a campaign then keeps once, and others for another.
+     */
     static MockMultipartFile png(String filename) {
-        return new MockMultipartFile("file", filename, "image/png", PNG);
+        return new MockMultipartFile("file", filename, "image/png", pngBytes(filename));
+    }
+
+    /** The bytes of {@link #png}: the PNG signature, then the filename, as a picture's bytes past its header. */
+    static byte[] pngBytes(String filename) {
+        byte[] name = filename.getBytes(StandardCharsets.UTF_8);
+        return ByteBuffer.allocate(PNG.length + name.length).put(PNG).put(name).array();
+    }
+
+    /** Uploads a PNG picture named {@code name} to the campaign as its game master does; its id. */
+    static UUID store(ImageService images, UUID sessionId, UUID gmId, String name, ImageType type) {
+        return images.store(new ParticipantPrincipal(gmId, sessionId, Role.GM), sessionId, png(name + ".png"), type);
     }
 
     /**

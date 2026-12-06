@@ -348,8 +348,8 @@ class ArchiveTests {
                 .extent(copiedWall.id(), length)).containsExactly(seen);
         // The images' bytes came along.
         UUID copiedBackground = copy.maps().getFirst().mapImageId();
-        assertThat(images.getForAdmin(imported.sessionId(), copiedBackground).getData())
-                .isEqualTo(images.getForAdmin(sessionId, background).getData());
+        assertThat(images.bytesForAdmin(imported.sessionId(), copiedBackground))
+                .isEqualTo(images.bytesForAdmin(sessionId, background));
     }
 
     @Test

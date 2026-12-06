@@ -16,6 +16,11 @@ import java.util.UUID;
 
 public interface StoredImageRepository extends JpaRepository<StoredImage, UUID> {
 
+    /** The start of a query describing pictures ({@code i}) with the size of their bytes, without reading them. */
+    String DESCRIBE = "select new se.eris.rrpg.remoterpg.dto.ImageDto(i.id, i.name, i.folder, i.type, i.floor,"
+            + " i.contentType, i.createdAt, i.builtin, d.size, i.dataId)"
+            + " from StoredImage i join ImageData d on d.id = i.dataId";
+
     Optional<StoredImage> findByIdAndSessionId(UUID id, UUID sessionId);
 
     /** The content type of a campaign's image, without loading the picture. */
@@ -33,13 +38,12 @@ public interface StoredImageRepository extends JpaRepository<StoredImage, UUID> 
     Optional<UUID> findIdOfBuiltin(@Param("sessionId") UUID sessionId, @Param("builtin") String builtin);
 
     /** The campaign's images newest first, without loading the bytes (a library may hold a gigabyte of them). */
-    @Query("select new se.eris.rrpg.remoterpg.dto.ImageDto(i.id, i.name, i.folder, i.type, i.floor, i.contentType, i.createdAt, i.builtin)"
-            + " from StoredImage i where i.sessionId = :sessionId order by i.createdAt desc")
+    @Query(DESCRIBE + " where i.sessionId = :sessionId order by i.createdAt desc")
     List<ImageDto> describeNewestFirstBySessionId(@Param("sessionId") UUID sessionId);
 
     /** See {@link #describeBySessionIdAndType}. */
-    @Query("select new se.eris.rrpg.remoterpg.dto.ImageDto(i.id, i.name, i.folder, i.type, i.floor, i.contentType, i.createdAt, i.builtin)"
-            + " from StoredImage i where i.sessionId = :sessionId and i.type = :stored and i.floor = :floor order by i.createdAt desc")
+    @Query(DESCRIBE
+            + " where i.sessionId = :sessionId and i.type = :stored and i.floor = :floor order by i.createdAt desc")
     List<ImageDto> describeBySessionIdAndStored(@Param("sessionId") UUID sessionId, @Param("stored") ImageType stored,
                                                 @Param("floor") boolean floor);
 
@@ -49,8 +53,7 @@ public interface StoredImageRepository extends JpaRepository<StoredImage, UUID> 
     }
 
     /** Like {@link #describeNewestFirstBySessionId}, oldest first (for an export, in the order they were added). */
-    @Query("select new se.eris.rrpg.remoterpg.dto.ImageDto(i.id, i.name, i.folder, i.type, i.floor, i.contentType, i.createdAt, i.builtin)"
-            + " from StoredImage i where i.sessionId = :sessionId order by i.createdAt")
+    @Query(DESCRIBE + " where i.sessionId = :sessionId order by i.createdAt")
     List<ImageDto> describeBySessionId(@Param("sessionId") UUID sessionId);
 
 
@@ -77,14 +80,15 @@ public interface StoredImageRepository extends JpaRepository<StoredImage, UUID> 
     Optional<StoredImage> findFirstBySessionIdAndLibraryImageIdAndTypeAndFloor(UUID sessionId, UUID libraryImageId,
                                                                               ImageType stored, boolean floor);
 
-    /** The bytes the campaign's images take up. Reads the stored lengths, not the images. */
-    @Query(value = "SELECT COALESCE(SUM(octet_length(data)), 0) FROM image WHERE session_id = :sessionId",
-            nativeQuery = true)
-    long totalBytesBySessionId(@Param("sessionId") UUID sessionId);
+    /** The campaign's pictures that show these bytes. */
+    List<StoredImage> findBySessionIdAndDataId(UUID sessionId, UUID dataId);
+
+    /** Every picture of the campaign (their bytes are not read with them). */
+    List<StoredImage> findBySessionId(UUID sessionId);
 
     /**
-     * Deletes the campaign's images in one statement: a derived delete would load every image, bytes and all, to remove
-     * them one by one.
+     * Deletes the campaign's images in one statement, rather than loading each to remove them one by one; their bytes
+     * go after them ({@code ImageDataRepository.deleteBySessionId}).
      */
     @Modifying
     @Query("delete from StoredImage i where i.sessionId = :sessionId")

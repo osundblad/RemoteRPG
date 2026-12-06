@@ -329,11 +329,11 @@ class MultiMapTests {
         UUID image = TestImages.storeBackground(images, gm, sessionId);
         maps.setImage(gm, sessionId, dungeon, image, 1000, 800);
 
-        refused(() -> images.get(player, sessionId, image), HttpStatus.NOT_FOUND, "Image not found");
-        assertThat(images.get(gm, sessionId, image)).isNotNull();
+        refused(() -> images.bytes(player, sessionId, image), HttpStatus.NOT_FOUND, "Image not found");
+        assertThat(images.bytes(gm, sessionId, image)).isNotEmpty();
 
         reveal(dungeon, true);
-        assertThat(images.get(player, sessionId, image)).isNotNull();
+        assertThat(images.bytes(player, sessionId, image)).isNotEmpty();
     }
 
     @Test

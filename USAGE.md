@@ -1120,6 +1120,17 @@ it is the picture of a map they have not been shown. Without one, the campaign s
 Admins also find **Manage users** and **Game sessions** in the Game Master tools. Admins also find every campaign's
 download, and the import, on the **Game sessions** page.
 
+A campaign's **Images** column there tells how many pictures it has; **(manage)** shows them under its row, by type and
+folder, each with its size and its name to change. A campaign keeps a file once, however often it is uploaded: the
+same file uploaded again under its name is the picture it has, and under another name (or as another type) it is
+another picture marked **shared**, as are the others that show that file (hover it for how many). The trashcan deletes
+a picture, and its file with the last picture that shows it; while a map, token, object or floor shows the picture, or
+it is the campaign's picture, it is refused, saying which, until they show another. **Merge duplicates** joins the
+pictures that are the same picture more than once (the same file, name and type, such as a token uploaded twice
+before files were kept once) into the oldest of them, and whatever showed the others shows it; the count on the button
+says how many would go. **Import token images (zip)** adds every picture of a ZIP file, and says how many were already
+there.
+
 ## Maps
 
 A campaign has one or more maps, shown as **tabs** along the top of the board:
@@ -1722,7 +1733,9 @@ pictures for maps: objects, tokens and backgrounds. Anyone signed in, with an ac
   campaign already has (type words of their name or folder), and **Library** opens the library; click a picture to use
   it. The campaign gets its own copy the
   first time (in the folder "Library"), so it stays when the library changes and travels with campaign downloads;
-  using it again reuses that copy. Players can use library pictures for their own tokens.
+  using it again reuses that copy. A file the campaign already has is not stored again: uploaded under the same name,
+  it is that picture; under another, a new picture showing the same file. Players can use library pictures for their
+  own tokens.
 - **Admins** (without the sign-in gate, any game master) also change the library:
   - **Upload pictures** (PNG, JPEG, GIF or WebP, up to 20 MB each): they are named after their files and get the
     labels chosen in the filter. The **+** after the filter's **Find a label** creates a label and adds it to the

@@ -16,6 +16,7 @@ import se.eris.rrpg.remoterpg.repository.AppUserRepository;
 import se.eris.rrpg.remoterpg.repository.GameMapRepository;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
+import se.eris.rrpg.remoterpg.repository.ImageDataRepository;
 import se.eris.rrpg.remoterpg.repository.StoredImageRepository;
 import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
@@ -50,6 +51,7 @@ public class SessionService {
     private final ParticipantRepository participants;
     private final GameMapRepository maps;
     private final StoredImageRepository images;
+    private final ImageDataRepository imageData;
     private final PresenceTracker presence;
     private final CampaignStates campaignStates;
     private final HitLocations hitLocations;
@@ -63,7 +65,8 @@ public class SessionService {
     private final CampaignMembers members;
 
     public SessionService(GameSessionRepository sessions, ParticipantRepository participants, GameMapRepository maps,
-                          StoredImageRepository images, PresenceTracker presence, CampaignStates campaignStates,
+                          StoredImageRepository images, ImageDataRepository imageData, PresenceTracker presence,
+                          CampaignStates campaignStates,
                           HitLocations hitLocations, CampaignStats campaignStats, DiceRolls diceRolls,
                           AppUserRepository users, CampaignMembers members, UndoStash undo, LightService lights,
                           PlayState state) {
@@ -77,6 +80,7 @@ public class SessionService {
         this.campaignStats = campaignStats;
         this.hitLocations = hitLocations;
         this.images = images;
+        this.imageData = imageData;
         this.presence = presence;
         this.sessions = sessions;
         this.participants = participants;
@@ -193,6 +197,7 @@ public class SessionService {
                 .map(Participant::getId).toList();
         List<UUID> mapIds = maps.findBySessionIdOrderBySortOrder(sessionId).stream().map(GameMap::getId).toList();
         images.deleteBySessionId(sessionId); // images predate the foreign-key cascades and have no session FK
+        imageData.deleteBySessionId(sessionId); // after the pictures that show them
         sessions.delete(session); // with everything of it (its sheet layouts are columns of its row)
         // What the server keeps of it in memory goes once it is gone for good: when the deletion fails, it is kept.
         state.afterCommit(() -> {

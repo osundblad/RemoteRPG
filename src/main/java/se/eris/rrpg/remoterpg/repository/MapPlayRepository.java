@@ -4,6 +4,7 @@ import se.eris.rrpg.remoterpg.store.CampaignRows;
 import se.eris.rrpg.remoterpg.store.Kind;
 import se.eris.rrpg.remoterpg.store.PlayState;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -23,6 +24,11 @@ public abstract class MapPlayRepository<E> extends PlayRepository<E> {
     /** The one with this id, when it is on the map. */
     public Optional<E> findByIdAndMapId(UUID id, UUID mapId) {
         return findIn(campaignOfMap(mapId), id).filter(e -> mapId.equals(kind.groupOf().apply(e)));
+    }
+
+    /** Everything of this kind on the campaign's maps, in no particular order. */
+    public List<E> findAllBySessionId(UUID sessionId) {
+        return allInCampaign(sessionId);
     }
 
     /**

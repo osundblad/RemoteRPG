@@ -14,6 +14,11 @@ import lombok.Setter;
 import java.time.Instant;
 import java.util.UUID;
 
+/**
+ * A campaign's picture: its name, folder and type, and the id everything that shows it (a map, a token, an object, a
+ * floor, the campaign) refers to. What it shows is its {@link ImageData}, which other pictures of the campaign with the
+ * same bytes share.
+ */
 @Entity
 @Table(name = "image")
 @Getter
@@ -50,8 +55,9 @@ public class StoredImage extends NewEntity {
     @Column(nullable = false)
     private String contentType;
 
+    /** Its bytes ({@link ImageData}), which never change: a picture shows what it showed when it was stored. */
     @Column(nullable = false)
-    private byte[] data;
+    private UUID dataId;
 
     @Column(nullable = false)
     private Instant createdAt;
@@ -62,14 +68,14 @@ public class StoredImage extends NewEntity {
     /** Which of the textures that come with the app this is, as "planks@1"; null for any other image. */
     private String builtin;
 
-    public StoredImage(UUID sessionId, String name, ImageType type, String contentType, byte[] data) {
+    /** A new picture, without its bytes yet: {@code ImageService.save} stores them, or finds them stored. */
+    public StoredImage(UUID sessionId, String name, ImageType type, String contentType) {
         this.id = UUID.randomUUID();
         this.sessionId = sessionId;
         this.name = name;
         this.type = storedAs(type);
         this.floor = type == ImageType.FLOOR;
         this.contentType = contentType;
-        this.data = data;
         this.createdAt = Instant.now();
     }
 

@@ -536,7 +536,7 @@ class VttImportTests {
         assertThat(mapWalls()).hasSize(8);
         assertThat(images.listByType(gm, sessionId, ImageType.BACKGROUND)).singleElement()
                 .satisfies(image -> assertThat(image.name()).isEqualTo("room-night"));
-        assertThat(images.get(gm, sessionId, map().mapImageId()).getData()).isEqualTo(picture());
+        assertThat(images.bytes(gm, sessionId, map().mapImageId())).isEqualTo(picture());
     }
 
     @Test
@@ -555,7 +555,7 @@ class VttImportTests {
 
         importMap(vtt(10, 6, 100, large, ""), ALL);
 
-        assertThat(images.get(gm, sessionId, map().mapImageId()).getData()).hasSize(large.length);
+        assertThat(images.bytes(gm, sessionId, map().mapImageId())).hasSize(large.length);
     }
 
     @ParameterizedTest

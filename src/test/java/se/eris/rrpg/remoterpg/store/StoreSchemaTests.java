@@ -10,6 +10,7 @@ import se.eris.rrpg.remoterpg.store.Cascades.Rule;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -46,6 +47,8 @@ class StoreSchemaTests {
     void theCascadesAreTheForeignKeysOfTheMigrations() {
         Set<String> names = new HashSet<>();
         tables().forEach(table -> names.add(table.name()));
+        // Only the store's tables: others may have keys the store has nothing to do with (an image's bytes, which
+        // refuse to go while a picture shows them).
         Set<Rule> actual = new HashSet<>(jdbc.query("""
                 select kcu.table_name, kcu.column_name, ccu.table_name as parent, rc.delete_rule
                 from information_schema.referential_constraints rc
@@ -54,9 +57,11 @@ class StoreSchemaTests {
                 join information_schema.constraint_column_usage ccu
                   on ccu.constraint_name = rc.constraint_name and ccu.constraint_schema = rc.constraint_schema
                 where rc.constraint_schema = current_schema()
-                """, (rs, _) -> new Rule(rs.getString(1), rs.getString(2), rs.getString(3),
-                Action.valueOf(rs.getString(4).replace(' ', '_'))))
-                .stream().filter(rule -> names.contains(rule.table())).toList());
+                """, (rs, _) -> names.contains(rs.getString(1))
+                ? new Rule(rs.getString(1), rs.getString(2), rs.getString(3),
+                        Action.valueOf(rs.getString(4).replace(' ', '_')))
+                : null)
+                .stream().filter(Objects::nonNull).toList());
 
         Set<Rule> expected = new HashSet<>(Cascades.RULES);
         for (Kind<?> kind : Kinds.ALL) {

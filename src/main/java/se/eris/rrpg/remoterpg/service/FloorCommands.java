@@ -14,7 +14,6 @@ import se.eris.rrpg.remoterpg.repository.MapFloorRepository;
 import se.eris.rrpg.remoterpg.repository.StoredImageRepository;
 import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
-import se.eris.rrpg.remoterpg.store.PlayState;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -34,19 +33,19 @@ public class FloorCommands {
     private final BoardAccess access;
     private final MapFloorRepository floors;
     private final StoredImageRepository images;
+    private final ImageService imageService;
     /** What was deleted lately, for its deleter to put back. */
     private final UndoStash undo;
-    private final PlayState state;
     private final MapRoom room;
 
-    public FloorCommands(BoardAccess access, MapFloorRepository floors, StoredImageRepository images, UndoStash undo,
-                         PlayState state, MapRoom room) {
+    public FloorCommands(BoardAccess access, MapFloorRepository floors, StoredImageRepository images,
+                         ImageService imageService, UndoStash undo, MapRoom room) {
         this.access = access;
         this.room = room;
         this.floors = floors;
         this.images = images;
+        this.imageService = imageService;
         this.undo = undo;
-        this.state = state;
     }
 
     /** GM only: lays a new floor on top of the others. */
@@ -107,27 +106,18 @@ public class FloorCommands {
 
     /**
      * GM only: deletes one of the campaign's own floor textures (not one that comes with the app), when no floor on
-     * any of its maps has it: a floor's picture is no foreign key, so deleting one in use would leave floors without
-     * their look. Reading the floors takes the campaign's turn, so none is laid with it meanwhile. Floors deleted lately
-     * that have it can then no longer be put back (see {@link UndoStash#forgetFloorsWith}), once the deletion is saved.
+     * any of its maps has it, nor anything else of the campaign: a floor's picture is no foreign key, so deleting one in
+     * use would leave floors without their look. Reading the floors takes the campaign's turn, so none is laid with it
+     * meanwhile. Floors deleted lately that have it can then no longer be put back (see
+     * {@link UndoStash#forgetImage}), once the deletion is saved; its bytes go unless another picture shows them (see
+     * {@link ImageService#deleteUnused}).
      */
     public void deleteTexture(ParticipantPrincipal actor, UUID sessionId, UUID imageId) {
         Authorization.requireGm(actor, sessionId);
         StoredImage image = images.findByIdAndSessionId(imageId, sessionId)
                 .filter(i -> i.getType() == ImageType.FLOOR)
                 .orElseThrow(() -> Errors.notFound("Texture not found"));
-        if (image.getBuiltin() != null) {
-            throw Errors.badRequest("The textures that come with the app cannot be deleted");
-        }
-        long used = floors.countByImageId(sessionId, imageId);
-        if (used > 0) {
-            throw Errors.conflict(used == 1
-                    ? "Used by 1 floor: change or delete it first"
-                    : "Used by " + used + " floors: change or delete them first");
-        }
-        images.delete(image);
-        // While the campaign's turn is still held, so no undo puts such a floor back in between.
-        state.afterCommit(() -> undo.forgetFloorsWith(sessionId, imageId));
+        imageService.deleteUnused(image);
     }
 
     private MapFloor floor(UUID id, UUID mapId) {

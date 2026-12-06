@@ -333,8 +333,8 @@ class MapFileTests {
                 .filter(m -> m.id().equals(copy)).findFirst().orElseThrow();
         assertThat(map.mapImageId()).isNotEqualTo(background);
         assertThat(images.list(other.sessionId())).hasSize(4);
-        assertThat(images.get(otherGm, other.sessionId(), map.mapImageId()).getData())
-                .isEqualTo(images.get(gm, sessionId, background).getData());
+        assertThat(images.bytes(otherGm, other.sessionId(), map.mapImageId()))
+                .isEqualTo(images.bytes(gm, sessionId, background));
     }
 
     @Test

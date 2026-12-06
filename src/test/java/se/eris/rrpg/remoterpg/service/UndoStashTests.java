@@ -3,12 +3,16 @@ package se.eris.rrpg.remoterpg.service;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import se.eris.rrpg.remoterpg.domain.MapFloor;
+import se.eris.rrpg.remoterpg.domain.MapObject;
 import se.eris.rrpg.remoterpg.domain.Stroke;
+import se.eris.rrpg.remoterpg.domain.Token;
+import se.eris.rrpg.remoterpg.domain.TokenType;
 
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -75,12 +79,73 @@ class UndoStashTests {
         stash.entry(otherCampaign, elsewhere, map, gm).floors.add(floorWith(elsewhere, texture));
         stash.entry(beingFilled, session, map, gm); // handed out, nothing added to it yet
 
-        stash.forgetFloorsWith(session, texture);
+        stash.forgetImage(session, texture);
 
         assertThatThrownBy(() -> stash.peek(onlyThose, session, gm)).hasMessageContaining("Too late");
         assertThat(stash.peek(mixed, session, gm).floors).containsExactly(other);
         assertThat(stash.peek(otherCampaign, elsewhere, gm).floors).hasSize(1);
         assertThat(stash.peek(beingFilled, session, gm).isEmpty()).isTrue();
+    }
+
+    @Test
+    void aDeletedPicture_isTakenOffTheCampaignsDeletedTokensAndObjects_whichCanStillBePutBack() {
+        UndoStash stash = new UndoStash(Duration.ofMinutes(30), 50, new TestClock());
+        UUID picture = UUID.randomUUID();
+        UUID another = UUID.randomUUID();
+        Token goblin = new Token(session, map, TokenType.NPC, "Goblin", 0, 0, "#00ff00", null, picture);
+        MapObject chest = new MapObject(session, map, "Chest", picture, 0, 0, 1, 1, 1);
+        MapObject tree = new MapObject(session, map, "Tree", another, 0, 0, 1, 1, 2);
+        tree.setOverheadImageId(picture);
+        UUID undoId = UUID.randomUUID();
+        UndoStash.Deleted deleted = stash.entry(undoId, session, map, gm);
+        deleted.tokens.add(goblin);
+        deleted.objects.add(chest);
+        deleted.objects.add(tree);
+        UUID elsewhere = UUID.randomUUID();
+        Token theirs = new Token(elsewhere, map, TokenType.NPC, "Orc", 0, 0, "#00ff00", null, picture);
+        UUID theirUndo = UUID.randomUUID();
+        stash.entry(theirUndo, elsewhere, map, gm).tokens.add(theirs);
+
+        stash.forgetImage(session, picture);
+
+        UndoStash.Deleted kept = stash.peek(undoId, session, gm);
+        assertThat(kept.tokens).singleElement().extracting(Token::getImageId).isNull();
+        assertThat(kept.objects).extracting(MapObject::getImageId).containsExactly(null, another);
+        assertThat(kept.objects).extracting(MapObject::getOverheadImageId).containsExactly(null, null);
+        assertThat(stash.peek(theirUndo, elsewhere, gm).tokens).singleElement()
+                .extracting(Token::getImageId).isEqualTo(picture);
+    }
+
+    @Test
+    void mergedPictures_areThoseTheCampaignsDeletedThingsShowWhenPutBack() {
+        UndoStash stash = new UndoStash(Duration.ofMinutes(30), 50, new TestClock());
+        UUID duplicate = UUID.randomUUID();
+        UUID kept = UUID.randomUUID();
+        UUID untouched = UUID.randomUUID();
+        Token goblin = new Token(session, map, TokenType.NPC, "Goblin", 0, 0, "#00ff00", null, duplicate);
+        Token bare = new Token(session, map, TokenType.NPC, "Bare", 0, 0, "#00ff00", null, null);
+        MapObject tree = new MapObject(session, map, "Tree", untouched, 0, 0, 1, 1, 1);
+        tree.setOverheadImageId(duplicate);
+        MapFloor floor = floorWith(session, duplicate);
+        UUID undoId = UUID.randomUUID();
+        UndoStash.Deleted deleted = stash.entry(undoId, session, map, gm);
+        deleted.tokens.add(goblin);
+        deleted.tokens.add(bare);
+        deleted.objects.add(tree);
+        deleted.floors.add(floor);
+        UUID elsewhere = UUID.randomUUID();
+        Token theirs = new Token(elsewhere, map, TokenType.NPC, "Orc", 0, 0, "#00ff00", null, duplicate);
+        UUID theirUndo = UUID.randomUUID();
+        stash.entry(theirUndo, elsewhere, map, gm).tokens.add(theirs);
+
+        stash.replaceImages(session, Map.of(duplicate, kept));
+
+        assertThat(goblin.getImageId()).isEqualTo(kept);
+        assertThat(bare.getImageId()).isNull();
+        assertThat(tree.getImageId()).isEqualTo(untouched);
+        assertThat(tree.getOverheadImageId()).isEqualTo(kept);
+        assertThat(floor.getImageId()).isEqualTo(kept);
+        assertThat(theirs.getImageId()).isEqualTo(duplicate);
     }
 
     @Test

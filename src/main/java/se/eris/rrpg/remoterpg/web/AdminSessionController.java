@@ -21,6 +21,7 @@ import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.dto.AdminSessionDto;
 import se.eris.rrpg.remoterpg.dto.ImageDto;
 import se.eris.rrpg.remoterpg.dto.ImageImportResult;
+import se.eris.rrpg.remoterpg.dto.ImagesMerged;
 import se.eris.rrpg.remoterpg.dto.RenameImageRequest;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.SetOwnerRequest;
@@ -196,13 +197,37 @@ public class AdminSessionController {
         return images.rename(sessionId, imageId, request.name());
     }
 
+    /**
+     * Deletes a picture of the campaign: refused while anything of it shows the picture (409, saying what), and for
+     * the textures that come with the app. Its bytes go with it unless another picture shows them.
+     */
+    @DeleteMapping("/{sessionId}/images/{imageId}")
+    public void deleteImage(@PathVariable UUID sessionId, @PathVariable UUID imageId, Principal principal,
+                            Optional<ParticipantPrincipal> login) {
+        authorization.requireAdminOf(principal, login.orElse(null), sessionId);
+        images.delete(sessionId, imageId);
+    }
+
+    /**
+     * Merges the campaign's pictures that are the same picture more than once (the same bytes, name and type) into
+     * one each; whoever has a map open whose things showed one of the others loads it again.
+     */
+    @PostMapping("/{sessionId}/images/merge-duplicates")
+    public ImagesMerged mergeDuplicateImages(@PathVariable UUID sessionId, Principal principal,
+                                             Optional<ParticipantPrincipal> login) {
+        authorization.requireAdminOf(principal, login.orElse(null), sessionId);
+        ImageService.MergedImages merged = images.mergeDuplicates(sessionId);
+        merged.events().forEach(publisher.to(sessionId));
+        return new ImagesMerged(merged.merged());
+    }
+
     @GetMapping("/{sessionId}/images/{imageId}/data")
     public ResponseEntity<byte[]> imageData(@PathVariable UUID sessionId, @PathVariable UUID imageId,
                                             @RequestParam(required = false) Integer size, Principal principal,
                                             Optional<ParticipantPrincipal> login) {
         authorization.requireAdminOf(principal, login.orElse(null), sessionId);
         return ImageResponses.of(imageId, images.contentTypeForAdmin(sessionId, imageId),
-                () -> images.getForAdmin(sessionId, imageId).getData(), size, thumbnails);
+                () -> images.bytesForAdmin(sessionId, imageId), size, thumbnails);
     }
 
     private void requireCanOpen(Principal principal, Optional<ParticipantPrincipal> login, HttpServletRequest request,

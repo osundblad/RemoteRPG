@@ -209,14 +209,13 @@ public class LibraryService {
                         + " MB");
 
             }
-            imageService.requirePlayerRoom(sessionId, source.getData().length,
+            imageService.requirePlayerRoom(sessionId, source.getData(),
                     "The campaign's images are full; ask the game master to add the picture");
         }
-        StoredImage copy = new StoredImage(sessionId, source.getName(), type, source.getContentType(),
-                source.getData());
+        StoredImage copy = new StoredImage(sessionId, source.getName(), type, source.getContentType());
         copy.setFolder(COPY_FOLDER);
         copy.setLibraryImageId(source.getId());
-        return imageService.save(copy).getId();
+        return imageService.save(copy, source.getData()).getId();
     }
 
     // ---- Helpers --------------------------------------------------------------------------------------------------

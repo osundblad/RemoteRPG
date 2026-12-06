@@ -1,8 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
 import org.junit.jupiter.api.Test;
-import se.eris.rrpg.remoterpg.domain.ImageType;
-import se.eris.rrpg.remoterpg.domain.StoredImage;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
@@ -30,8 +28,8 @@ class ThumbnailsTests {
     private final Thumbnails thumbnails = new Thumbnails();
 
     /** The image scaled down so its shorter side is about {@code size} pixels, as an image response serves it. */
-    private Thumbnails.Thumbnail of(StoredImage image, int size) {
-        return thumbnails.of(image.getId(), image.getContentType(), image::getData, size);
+    private Thumbnails.Thumbnail of(Picture image, int size) {
+        return thumbnails.of(image.id(), image.contentType(), image::data, size);
     }
 
     /** Making copies writes no temporary files: ImageIO keeps its buffers in memory. */
@@ -43,7 +41,7 @@ class ThumbnailsTests {
 
     @Test
     void aBigMapBecomesASmallJpegWithItsShorterSideAtTheSize() throws IOException {
-        StoredImage map = image("image/png", encode(noise(2000, 1000, false), "png"));
+        Picture map = image("image/png", encode(noise(2000, 1000, false), "png"));
 
         Thumbnails.Thumbnail thumbnail = of(map, 100);
 
@@ -51,12 +49,12 @@ class ThumbnailsTests {
         BufferedImage decoded = decode(thumbnail.data());
         assertThat(decoded.getHeight()).isEqualTo(128); // 100 is rounded up to one of the handed out sizes
         assertThat(decoded.getWidth()).isEqualTo(256);
-        assertThat(thumbnail.data().length).isLessThan(map.getData().length / 10);
+        assertThat(thumbnail.data().length).isLessThan(map.data().length / 10);
     }
 
     @Test
     void transparencyIsKeptAsPng() throws IOException {
-        StoredImage token = image("image/png", encode(noise(800, 800, true), "png"));
+        Picture token = image("image/png", encode(noise(800, 800, true), "png"));
 
         Thumbnails.Thumbnail thumbnail = of(token, 64);
 
@@ -68,7 +66,7 @@ class ThumbnailsTests {
 
     @Test
     void smallImagesAreNeverScaledUp() throws IOException {
-        StoredImage icon = image("image/png", encode(noise(40, 40, false), "png"));
+        Picture icon = image("image/png", encode(noise(40, 40, false), "png"));
 
         BufferedImage decoded = decode(of(icon, 128).data());
 
@@ -78,7 +76,7 @@ class ThumbnailsTests {
     @Test
     void imagesTheJdkCannotReadAreServedAsTheyAre() {
         byte[] webp = {'R', 'I', 'F', 'F', 0, 0, 0, 0, 'W', 'E', 'B', 'P', 1, 2, 3};
-        StoredImage image = image("image/webp", webp);
+        Picture image = image("image/webp", webp);
 
         Thumbnails.Thumbnail thumbnail = of(image, 64);
 
@@ -90,7 +88,7 @@ class ThumbnailsTests {
     @Test
     void originalsAreNeverCached_soLargeUndecodableUploadsCannotFillTheMemory() {
         byte[] webp = {'R', 'I', 'F', 'F', 0, 0, 0, 0, 'W', 'E', 'B', 'P', 1, 2, 3};
-        StoredImage image = image("image/webp", webp);
+        Picture image = image("image/webp", webp);
 
         assertThat(of(image, 64)).isNotSameAs(of(image, 64));
     }
@@ -119,7 +117,7 @@ class ThumbnailsTests {
     /** A request whose thread is interrupted while it waits to decode gets the original, and the next one a copy. */
     @Test
     void anInterruptedWaitServesTheOriginalOnce_andKeepsNothing() throws IOException {
-        StoredImage map = image("image/png", encode(noise(2000, 1000, false), "png"));
+        Picture map = image("image/png", encode(noise(2000, 1000, false), "png"));
 
         Thread.currentThread().interrupt();
         Thumbnails.Thumbnail interrupted;
@@ -130,13 +128,13 @@ class ThumbnailsTests {
         }
 
         assertThat(interrupted.contentType()).isEqualTo("image/png");
-        assertThat(interrupted.data()).isEqualTo(map.getData());
+        assertThat(interrupted.data()).isEqualTo(map.data());
         assertThat(of(map, 100).contentType()).isEqualTo("image/jpeg");
     }
 
     @Test
     void theSameThumbnailIsReused() throws IOException {
-        StoredImage map = image("image/png", encode(noise(600, 400, false), "png"));
+        Picture map = image("image/png", encode(noise(600, 400, false), "png"));
 
         assertThat(of(map, 120)).isSameAs(of(map, 128));
     }
@@ -302,10 +300,12 @@ class ThumbnailsTests {
         return out.toByteArray();
     }
 
-    private static StoredImage image(String contentType, byte[] data) {
-        StoredImage image = new StoredImage(UUID.randomUUID(), "test", ImageType.BACKGROUND, contentType, data);
-        image.setId(UUID.randomUUID());
-        return image;
+    /** A picture as the thumbnails get it: its id, its content type and its bytes. */
+    private record Picture(UUID id, String contentType, byte[] data) {
+    }
+
+    private static Picture image(String contentType, byte[] data) {
+        return new Picture(UUID.randomUUID(), contentType, data);
     }
 
     /** Random pixels, which compress badly, so a full-size PNG is clearly bigger than its thumbnail. */
