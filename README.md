@@ -6,7 +6,7 @@ RemoteRPG is an ongoing project, and it's still under development. Things may ch
 > RemoteRPG is actively being developed. Expect changes, new features, and the occasional rough edge. Your patience is appreciated!
 
 > [!TIP]
-> You're welcome to run your own RemoteRPG server. Alternatively, [contact me](https://github.com/osundblad/RemoteRPG/issues) if you'd like to use my hosted server, which receives continuous updates as I improve the application.
+> You're welcome to run your own RemoteRPG server. Alternatively, [mail me](mailto:olle@eris.se) if you'd like to use my hosted server (at [eris.se](https://eris.se/)), which receives continuous updates as I improve the application. Especially, if you're playing Dungeons & Dragons as I know it is the most popular game, but I currently do not play it myself.
 
 ### 💬 Feedback is very welcome!
 
