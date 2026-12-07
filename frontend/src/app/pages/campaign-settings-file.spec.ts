@@ -2,7 +2,8 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { provideBoardStore } from '../../testing/board-store';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fakeSavePicker } from '../../testing/save-picker';
 import { CampaignState, HitPoints } from '../core/models';
 import { UnsavedDrafts } from '../ui/unsaved-drafts';
 import { CampaignSettingsFile } from './campaign-settings-file';
@@ -96,6 +97,36 @@ describe('CampaignSettingsFile', () => {
       [...root.querySelectorAll('button')].find((b) => b.textContent?.trim() === label)!;
     return { root, upload, button, settle };
   }
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("saves the settings through the browser's Save dialog, named after the campaign", async () => {
+    const { button, settle } = create();
+    const { picker, written } = fakeSavePicker();
+
+    button('Download System').click();
+    await settle();
+
+    expect(picker.mock.calls[0][0]).toMatchObject({ suggestedName: 'Sasserine settings.yaml' });
+    expect(written).toHaveLength(1);
+    expect(written[0]).toContain('STR');
+    expect(written[0]).toContain('Listen');
+  });
+
+  it('says when the file picked could not be written', async () => {
+    const { root, button, settle } = create();
+    vi.stubGlobal(
+      'showSaveFilePicker',
+      vi.fn(async () => ({ createWritable: async () => Promise.reject(new Error('disk full')) })),
+    );
+
+    button('Download System').click();
+    await settle();
+
+    expect(root.querySelector('[role=alert]')?.textContent).toBe(
+      'Could not save Sasserine settings.yaml.',
+    );
+  });
 
   it('asks first, then replaces the stats, skills, states and hit points, emptying what the file leaves out', async () => {
     const { root, upload, button, settle } = create();

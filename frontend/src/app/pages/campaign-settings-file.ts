@@ -1,6 +1,6 @@
 import { FileButton } from '../ui/file-button';
 import { Component, computed, inject, signal } from '@angular/core';
-import { downloadText, sheetFileName } from '../core/download';
+import { saveYaml, sheetFileName } from '../core/download';
 import { ConfirmDialog } from '../board/confirm-dialog';
 import { errorText } from '../core/api-error';
 import { BoardStore } from '../core/board.store';
@@ -143,13 +143,19 @@ export class CampaignSettingsFile {
     );
   });
 
+  /**
+   * Saves the settings as a file through the browser's Save dialog, where the GM picks the folder and the name (a
+   * download where the browser has no such dialog), and says so when the file could not be written.
+   */
   protected download(): void {
     const board = this.board();
     if (!board) {
       return;
     }
-    downloadText(
-      sheetFileName(`${board.sessionName} settings`),
+    const name = sheetFileName(`${board.sessionName} settings`);
+    this.problem.set(null);
+    saveYaml(
+      name,
       campaignSettingsToYaml(
         board.stats,
         board.skills,
@@ -164,7 +170,7 @@ export class CampaignSettingsFile {
         board.fields ?? [],
         board.settings.initiative ?? null,
       ),
-    );
+    ).catch(() => this.problem.set(`Could not save ${name}.`));
   }
 
   protected async upload(files: File[]): Promise<void> {
