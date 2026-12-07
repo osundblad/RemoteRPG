@@ -245,9 +245,9 @@ class GearTests {
                 .containsExactly(tuple("Boots", false, true, null, null, null),
                         tuple("Sword", true, true, "1D8", 12, 12), tuple("Dagger", true, false, "1D4", 8, 8));
         BoardEvent tokenEvent = change.tokens().getFirst();
-        assertThat(tokenEvent.token().weapons()).containsExactly(new WeaponDto("Sword", "1D8", 12, 12));
+        assertThat(tokenEvent.token().weapons()).containsExactly(new WeaponDto("Sword", "1D8", 12, 12, null));
         assertThat(filter.forPlayers(tokenEvent).token().weapons())
-                .containsExactly(new WeaponDto("Sword", null, null, null));
+                .containsExactly(new WeaponDto("Sword", null, null, null, null));
 
         UUID dagger = change.sheet().sheet().gear().get(2).id();
         CharacterSheets.Change drawn = sheets.setGear(player, sessionId, hero, Dtos.sheetGear(null, dagger, true));
@@ -268,8 +268,8 @@ class GearTests {
         assertThat(change.sheet().sheet().gear()).extracting(GearDto::name, GearDto::damage)
                 .containsExactly(tuple("Axe {Bonus}", "1T8{ bonus }"), tuple(longName, "1T4{unknown}"));
         assertThat(change.tokens().getFirst().token().weapons()).containsExactly(
-                new WeaponDto("Axe +1T6+1T6+1T6", "1T8+1T6+1T6+1T6", 10, 10),
-                new WeaponDto(("x".repeat(32) + "+1T6+1T6+1T6").substring(0, 40), "1T4{unknown}", 5, 5));
+                new WeaponDto("Axe +1T6+1T6+1T6", "1T8+1T6+1T6+1T6", 10, 10, null),
+                new WeaponDto(("x".repeat(32) + "+1T6+1T6+1T6").substring(0, 40), "1T4{unknown}", 5, 5, null));
 
         CharacterSheets.Change lowered = sheets.setStatModifier(player, sessionId, hero,
                 new SetStatModifierRequest(cha, -4));
@@ -357,7 +357,7 @@ class GearTests {
     }
 
     @Test
-    void weaponsKeepTheirTypeInTheLibraryOnSheetsAndInArchives() {
+    void weaponsKeepTheirTypeInTheLibraryOnSheetsInArchivesAndOnTokens() {
         GearDto bow = new GearDto(null, "Bow", null, null, null, null, true, "1D6", null, null, "Bows",
                 WeaponType.RANGED);
         GearDto template = gear.update(gm, sessionId, new UpdateCampaignGearRequest(List.of(bow))).gear().getFirst();
@@ -371,9 +371,15 @@ class GearTests {
         assertThat(entry.type()).isEqualTo("ranged");
         assertThat(SheetArchive.gearInput(entry).type()).isEqualTo("ranged");
 
-        GearDto spear = replaceWeapons(new SheetInput.Gear("Spear", null, null, null, null, null, "1D10", null, null,
-                null, "THROWN")).sheet().sheet().gear().getFirst();
-        assertThat(spear.weaponType()).isEqualTo(WeaponType.THROWN);
+        CharacterSheets.Change thrown = replaceWeapons(new SheetInput.Gear("Spear", null, null, null, null, null,
+                "1D10", null, null, null, "THROWN"));
+        assertThat(thrown.sheet().sheet().gear().getFirst().weaponType()).isEqualTo(WeaponType.THROWN);
+        // The token's weapon tells its type to the players too, as its name
+        BoardEvent tokenEvent = thrown.tokens().getFirst();
+        assertThat(tokenEvent.token().weapons()).containsExactly(new WeaponDto("Spear", "1D10", null, null,
+                WeaponType.THROWN));
+        assertThat(filter.forPlayers(tokenEvent).token().weapons())
+                .containsExactly(new WeaponDto("Spear", null, null, null, WeaponType.THROWN));
         assertThat(new GearDto(null, "Boots", null, null, null, null, false, null, null, null, null,
                 WeaponType.MELEE).weaponType()).isNull();
     }

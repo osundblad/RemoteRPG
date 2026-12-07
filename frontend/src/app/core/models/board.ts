@@ -1,5 +1,5 @@
 import { Combat, CombatLogLine } from './combat';
-import { SheetInput } from './sheet';
+import { SheetInput, WeaponType } from './sheet';
 
 export type TokenType = 'PC' | 'NPC';
 /**
@@ -76,13 +76,14 @@ export interface Glow {
 
 /**
  * A weapon a token's character has on, with its damage (null: none) and durability; the durability numbers are for
- * the GM only (null: none, or not told).
+ * the GM only (null: none, or not told). Its {@code type} (null: none) everybody is told, as its name.
  */
 export interface Weapon {
   name: string;
   damage: string | null;
   durability: number | null;
   durabilityMax: number | null;
+  type?: WeaponType | null;
 }
 
 /** How much of its max HP a location has lost: under 20%, under 60%, under all of it, or all of it. */

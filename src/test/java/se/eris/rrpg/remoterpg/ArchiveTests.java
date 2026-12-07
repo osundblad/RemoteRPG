@@ -932,7 +932,7 @@ class ArchiveTests {
         TokenDto copy = snapshot.maps().stream().flatMap(m -> m.tokens().stream())
                 .filter(t -> t.label().equals("Sheet orc")).findFirst().orElseThrow();
         assertThat(copy.wounds()).extracting(WoundDto::name, WoundDto::down).containsExactly(tuple("Head", true));
-        assertThat(copy.weapons()).containsExactly(new WeaponDto("Axe", "2D6", 13, 20));
+        assertThat(copy.weapons()).containsExactly(new WeaponDto("Axe", "2D6", 13, 20, null));
         CharacterSheetDto sheet = characterSheets.get(newGm, imported.sessionId(), copy.id());
         assertThat(sheet.stats()).extracting(CharacterSheetDto.StatValue::value).containsExactly(13, 9);
         assertThat(sheet.stats()).extracting(CharacterSheetDto.StatValue::modifier).containsExactly(-4, 0);

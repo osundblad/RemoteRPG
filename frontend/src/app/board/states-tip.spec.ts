@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Weapon, Wound } from '../core/models';
+import { ICONS } from '../ui/icons';
 import { StatesTip, TipAnchor } from './states-tip';
 import { ShownState } from './token-states';
 
@@ -84,6 +85,24 @@ describe('StatesTip', () => {
     expect(
       [...root.querySelectorAll('.weapons li.broken .name')].map((n) => n.textContent),
     ).toEqual(['Shield']);
+  });
+
+  it("marks each weapon with its type's icon, a sword without one, damage told or not", () => {
+    const { root } = create({
+      weapons: [
+        { ...weapon('Sword', '1D8', null, null), type: 'melee' },
+        { ...weapon('Spear', null, null, null), type: 'thrown' },
+        { ...weapon('Bow', null, null, null), type: 'ranged' },
+        weapon('Club', null, null, null),
+      ],
+    });
+    const first = (name: 'weapon' | 'weapon-thrown' | 'weapon-ranged') => ICONS[name].paths[0];
+
+    expect(
+      [...root.querySelectorAll('.weapons li app-icon path:first-child')].map((p) =>
+        p.getAttribute('d'),
+      ),
+    ).toEqual([first('weapon'), first('weapon-thrown'), first('weapon-ranged'), first('weapon')]);
   });
 
   it('lists the states with the turns they have left, apart from the weapons', () => {
