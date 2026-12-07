@@ -281,7 +281,7 @@ A campaign can design its own sheets, as in a simple UI designer, and it has two
 **full sheet**, in the sheet window, where sheets are also edited, and the **panel**, the Sheet section on the left of
 the board, with what is needed in play. Until the panel has a layout of its own it shows the full sheet's, wrapped to
 its width; once it has, it shows only what it places, and what it leaves out stays in the full sheet. On the
-**Campaign** page, open **Sheet layout** and **Open the sheet designer**. Above its work area, the tabs **Full sheet**
+**Campaign** page, open **Sheet layout** and **Sheet designer**. Above its work area, the tabs **Full sheet**
 and **Panel** choose which layout is designed (each at the width it has on the board); the Panel tab shows the full
 sheet's layout until something is changed there, and **Follow the full sheet** goes back to that. The page has three
 columns:
