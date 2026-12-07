@@ -11,7 +11,7 @@
         "räckvidd" : [ "135 m" ],
         "vikt" : [ "1,5" ],
         "pris" : [ "150" ],
-        "gear" : [ "Liten båge: { damage: 1T4+1, skill: Liten båge }" ],
+        "gear" : [ "Liten båge: { damage: 1T4+1, skill: Liten båge, type: ranged }" ],
         "tvåhand" : [ "ja" ]
       }
     }, {
@@ -23,7 +23,7 @@
         "räckvidd" : [ "135 m" ],
         "vikt" : [ "2" ],
         "pris" : [ "400" ],
-        "gear" : [ "Kortbåge: { damage: 1T6+1, skill: Kortbåge }" ],
+        "gear" : [ "Kortbåge: { damage: 1T6+1, skill: Kortbåge, type: ranged }" ],
         "tvåhand" : [ "ja" ]
       }
     }, {
@@ -35,7 +35,7 @@
         "räckvidd" : [ "180 m" ],
         "vikt" : [ "3" ],
         "pris" : [ "700" ],
-        "gear" : [ "Långbåge: { damage: 1T8+1, skill: Långbåge }" ],
+        "gear" : [ "Långbåge: { damage: 1T8+1, skill: Långbåge, type: ranged }" ],
         "tvåhand" : [ "ja" ]
       }
     }, {
@@ -47,7 +47,7 @@
         "räckvidd" : [ "180 m" ],
         "vikt" : [ "3,5" ],
         "pris" : [ "1000" ],
-        "gear" : [ "Sammansatt båge: { damage: 1T10+1, skill: Sammansatt båge }" ],
+        "gear" : [ "Sammansatt båge: { damage: 1T10+1, skill: Sammansatt båge, type: ranged }" ],
         "tvåhand" : [ "ja" ]
       }
     }, {
@@ -59,7 +59,7 @@
         "räckvidd" : [ "90 m" ],
         "vikt" : [ "0,5" ],
         "pris" : [ "40" ],
-        "gear" : [ "Slunga: { damage: 1T6, skill: Slunga }" ]
+        "gear" : [ "Slunga: { damage: 1T6, skill: Slunga, type: ranged }" ]
       }
     }, {
       "weight" : 1,
@@ -70,7 +70,7 @@
         "räckvidd" : [ "120 m" ],
         "vikt" : [ "2" ],
         "pris" : [ "80" ],
-        "gear" : [ "Stavslunga: { damage: 1T8, skill: Stavslunga }" ],
+        "gear" : [ "Stavslunga: { damage: 1T8, skill: Stavslunga, type: ranged }" ],
         "tvåhand" : [ "ja" ]
       }
     }, {
@@ -82,7 +82,7 @@
         "räckvidd" : [ "20 m" ],
         "vikt" : [ "0,5" ],
         "pris" : [ "80" ],
-        "gear" : [ "Blåsrör: { damage: Spec, skill: Blåsrör }" ],
+        "gear" : [ "Blåsrör: { damage: Spec, skill: Blåsrör, type: ranged }" ],
         "tvåhand" : [ "ja" ]
       }
     }, {
@@ -94,7 +94,7 @@
         "räckvidd" : [ "150 m" ],
         "vikt" : [ "5" ],
         "pris" : [ "1300" ],
-        "gear" : [ "Lätt Armborst: { damage: 2T4+2, skill: Lätt Armborst }" ],
+        "gear" : [ "Lätt Armborst: { damage: 2T4+2, skill: Lätt Armborst, type: ranged }" ],
         "tvåhand" : [ "ja" ]
       }
     }, {
@@ -106,7 +106,7 @@
         "räckvidd" : [ "225 m" ],
         "vikt" : [ "6" ],
         "pris" : [ "2250" ],
-        "gear" : [ "Tungt Armborst: { damage: 2T6+2, skill: Tungt Armborst }" ],
+        "gear" : [ "Tungt Armborst: { damage: 2T6+2, skill: Tungt Armborst, type: ranged }" ],
         "tvåhand" : [ "ja" ]
       }
     }, {
@@ -118,7 +118,7 @@
         "räckvidd" : [ "250 m" ],
         "vikt" : [ "8" ],
         "pris" : [ "4000" ],
-        "gear" : [ "Arbalest: { damage: 3T6+3, skill: Arbalest }" ],
+        "gear" : [ "Arbalest: { damage: 3T6+3, skill: Arbalest, type: ranged }" ],
         "tvåhand" : [ "ja" ]
       }
     } ]

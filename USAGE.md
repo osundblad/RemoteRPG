@@ -648,14 +648,21 @@ the rest are added. Stats and hit locations the campaign does not have are left 
 Nothing is kept until **Save**. The search box above the lists shows only the pieces whose name, damage or skill has
 the text in it.
 
-The lists are sorted by name and show a line per piece: its name and what it does (a weapon's damage, durability and
-skill). Click a line to open the piece and edit it; one is open at a time, and a list longer than half the screen
+The lists are sorted by name and show a line per piece: its name and what it does (a weapon's damage, durability,
+skill and type). Click a line to open the piece and edit it; one is open at a time, and a list longer than half the screen
 scrolls. Tick the boxes of the pieces to delete several at once with **Delete**; **Select all** ticks all those the
 search shows. **Download library** saves the gear and weapons as one file (as `gear:` and `weapons:`, a line
 per piece) to edit in a text editor; uploading it again with **Upload gear** updates the pieces by name. An open
 piece's first line is its name, with a button to download just that piece as a file (named after it) to upload to
 another library or sheet. **Add stat modifier** and **Add skill modifier** make it raise (`+5`) or lower (`-5`) a stat
 or skill while it is on.
+
+A weapon has a **Type**: melee, thrown or ranged (or none). In a file it is `type`, e.g.
+`Kastspjut: { damage: "1T6+1{skadebonus}", skill: Kastspjut, type: thrown }`; the bundled Drakar & Demoner weapons
+have theirs (närstridsvapen melee, kastvapen thrown, avståndsvapen ranged), in the gear files and in the weapon tables'
+`gear` both. Weapons uploaded before weapons had types have none: upload the files again to give them theirs (copies
+already on sheets keep none until their type is set in **Edit sheet**). On a sheet each weapon's type shows as an icon
+before its name: a sword for melee, a spear for thrown, a bow for ranged.
 
 On a sheet, **Edit sheet** (the pencil on the sheet) has a search box under Gear/Effects and Weapons to add a copy from the library: type part of
 a name, damage or skill and click a match, or pick it with the arrow keys and Enter. **Upload gear** and **Upload

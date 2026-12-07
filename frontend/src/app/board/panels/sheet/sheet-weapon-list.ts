@@ -1,7 +1,9 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, input, output, signal, TemplateRef } from '@angular/core';
-import { Gear } from '../../../core/models';
+import { Component, computed, input, output, signal, TemplateRef } from '@angular/core';
+import { weaponTypeLabel } from '../../../core/gear';
+import { Gear, WeaponType } from '../../../core/models';
 import { Icon } from '../../../ui/icon';
+import { IconName } from '../../../ui/icons';
 import { Stepper } from '../../../ui/stepper';
 import { GEAR_LIST_STYLES } from './sheet-styles';
 import { checkedOf } from '../../../ui/dom-events';
@@ -12,8 +14,16 @@ export interface WeaponRow<Skill = unknown> {
   skill: (Skill & { name: string }) | null;
 }
 
+/** The icon of each weapon type: a sword, a spear and a bow. */
+const TYPE_ICONS: Record<WeaponType, IconName> = {
+  melee: 'weapon',
+  thrown: 'weapon-thrown',
+  ranged: 'weapon-ranged',
+};
+
 /**
- * The sheet's weapons: equipped or not, the skill they are used with (shown by {@code skillValue}, given the skill's
+ * The sheet's weapons: equipped or not, an icon of their type (melee, thrown or ranged; a blank of its width for one
+ * without a type when others have one), the skill they are used with (shown by {@code skillValue}, given the skill's
  * row), what they do, and durability on a second line folded away, to step down and up (from 0 to its max) unless
  * read only.
  */
@@ -33,6 +43,14 @@ export interface WeaponRow<Skill = unknown> {
               [disabled]="readOnly()"
               (change)="activeChange.emit({ id: g.id!, active: checkedOf($event) })"
             />
+            @if (g.weaponType) {
+              @let type = typeLabel(g.weaponType);
+              <span class="weapon-type" role="img" [title]="type" [attr.aria-label]="type">
+                <app-icon [name]="typeIcons[g.weaponType]" [size]="14" />
+              </span>
+            } @else if (anyTyped()) {
+              <span class="weapon-type"></span>
+            }
             {{ shown()(g.name) }}
           </label>
           @if (w.skill; as skill) {
@@ -106,6 +124,12 @@ export interface WeaponRow<Skill = unknown> {
         grid-column: 1 / -1;
         grid-template-columns: subgrid;
       }
+      .weapon-type {
+        display: inline-flex;
+        flex: none;
+        width: 14px;
+        color: var(--muted);
+      }
       .weapon-skill {
         display: inline-flex;
         align-items: center;
@@ -173,6 +197,15 @@ export class SheetWeaponList {
       }
       return next;
     });
+  }
+
+  /** Some weapon has a type, so those without one leave its room, and the names line up. */
+  protected readonly anyTyped = computed(() => this.rows().some((r) => r.gear.weaponType));
+  protected readonly typeIcons = TYPE_ICONS;
+
+  /** E.g. "Ranged weapon". */
+  protected typeLabel(type: WeaponType): string {
+    return `${weaponTypeLabel(type)} weapon`;
   }
 
   protected readonly checkedOf = checkedOf;

@@ -79,7 +79,7 @@ const LOCATION_KEYS = ['name', 'hp', 'ap'];
  *   Dragonskin: { on: false, ap: 6, stats: { CHA: -4 } }
  *   Helmet: { ap: { all: 1, 7: 3 } }
  * weapons:
- *   Broadsword: { damage: 1D8+1, skill: Sword, durability: 12 }
+ *   Broadsword: { damage: 1D8+1, skill: Sword, durability: 12, type: melee }
  *   Dagger: { on: false, damage: 1D4, durability: 8, stats: { DEX: 1 } }
  * </pre>
  *
@@ -89,7 +89,7 @@ const LOCATION_KEYS = ['name', 'hp', 'ap'];
  * campaign uses has its base armor points, or Total HP has them ({@code hp.ap}) when it uses none. Gear is on unless
  * it says {@code on: false}; its armor points are at every location (or Total HP), or by hit location number with
  * {@code all} for every location. Weapons are gear with damage, the skill they are used with (by the name of one of
- * the sheet's skills) and a max durability; what is left of it is kept on
+ * the sheet's skills), a max durability and a type (melee, thrown or ranged); what is left of the durability is kept on
  * the sheet, like current HP, and not written. Every campaign stat and skill, and
  * Total HP and the hit locations the campaign uses, are listed, those without a value left empty (read back as not
  * set), so the file is also a template to fill in. The campaign's skills come first, in its order with its groups as

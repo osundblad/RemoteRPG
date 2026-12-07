@@ -17,6 +17,9 @@ import {
   MAX_GEAR_CHANGE,
   MAX_GEAR_NAME,
   MAX_WEAPON_SKILL,
+  WEAPON_TYPES,
+  weaponTypeLabel,
+  weaponTypeOf,
 } from '../core/gear';
 import { gearMatches } from '../core/gear-files';
 import { gearLibraryToYaml } from '../core/gear-yaml';
@@ -195,6 +198,20 @@ export function cleanGear(list: readonly Gear[], stats: readonly CampaignStat[])
                       [value]="g.durabilityMax ?? ''"
                       (input)="setDurability(i, $event)"
                     />
+                  </label>
+                  <label>
+                    <span class="caption">Type</span>
+                    <select
+                      [attr.aria-label]="'Type of ' + (g.name || 'the weapon')"
+                      (change)="edit(i, { weaponType: weaponTypeOf(valueOf($event)) })"
+                    >
+                      <option value="" [selected]="!g.weaponType">None</option>
+                      @for (t of weaponTypes; track t) {
+                        <option [value]="t" [selected]="g.weaponType === t">
+                          {{ weaponTypeLabel(t) }}
+                        </option>
+                      }
+                    </select>
                   </label>
                 </div>
               }
@@ -517,7 +534,7 @@ export function cleanGear(list: readonly Gear[], stats: readonly CampaignStat[])
     }
     .weapon {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) max-content;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) max-content max-content;
       gap: var(--space-xs);
       padding-left: var(--space-md);
       font-size: var(--text-sm);
@@ -631,6 +648,9 @@ export class GearEditor {
   protected readonly maxDamage = MAX_DAMAGE;
   protected readonly maxDurability = MAX_DURABILITY;
   protected readonly maxSkill = MAX_WEAPON_SKILL;
+  protected readonly weaponTypes = WEAPON_TYPES;
+  protected readonly weaponTypeLabel = weaponTypeLabel;
+  protected readonly weaponTypeOf = weaponTypeOf;
   protected shown(g: Gear): boolean {
     return !g.name.trim() || gearMatches(g, this.filter());
   }
@@ -706,7 +726,7 @@ export class GearEditor {
 
   /**
    * What a piece does in a line: a weapon's damage, its armor and changes, then a weapon's durability (on a sheet what
-   * is left of it, e.g. 3/12) and skill; on a sheet "off" when it is off.
+   * is left of it, e.g. 3/12), skill and type; on a sheet "off" when it is off.
    */
   protected summary(g: Gear): string {
     const parts = [describeGear(g, this.stats(), this.locations(), this.armor())];
@@ -719,6 +739,9 @@ export class GearEditor {
     }
     if (g.weapon && g.skill?.trim()) {
       parts.push(g.skill.trim());
+    }
+    if (g.weapon && g.weaponType) {
+      parts.push(weaponTypeLabel(g.weaponType));
     }
     if (this.showActive() && g.active === false) {
       parts.push('off');
@@ -831,7 +854,14 @@ export class GearEditor {
         stats: [],
         skills: [],
         ...(this.weapons()
-          ? { weapon: true, damage: null, skill: null, durability: null, durabilityMax: null }
+          ? {
+              weapon: true,
+              damage: null,
+              skill: null,
+              durability: null,
+              durabilityMax: null,
+              weaponType: null,
+            }
           : {}),
       },
     ]);

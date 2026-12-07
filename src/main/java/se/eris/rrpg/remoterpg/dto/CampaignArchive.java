@@ -141,11 +141,20 @@ public record CampaignArchive(
      * {@code ap} at every location and {@code locationAp} by hit location number, stat changes by abbreviation and
      * skill changes by name. Archives made before gear had AP per location have {@code ap} at the {@code locations}
      * numbers instead (none: every location). A weapon also has {@code damage}, its max {@code durability} and, on a
-     * sheet, the {@code durabilityCurrent} left, and the name of the {@code skill} it is used with.
+     * sheet, the {@code durabilityCurrent} left, the name of the {@code skill} it is used with, and its {@code type}
+     * (melee, thrown or ranged; missing from archives made before weapons had types).
      */
     public record GearEntry(String name, Boolean on, Integer ap, Map<Integer, Integer> locationAp,
                             List<Integer> locations, Map<String, Integer> stats, Map<String, Integer> skills,
-                            String damage, Integer durability, Integer durabilityCurrent, String skill) {
+                            String damage, Integer durability, Integer durabilityCurrent, String skill, String type) {
+
+        /** A piece without a weapon type. */
+        public GearEntry(String name, Boolean on, Integer ap, Map<Integer, Integer> locationAp,
+                         List<Integer> locations, Map<String, Integer> stats, Map<String, Integer> skills,
+                         String damage, Integer durability, Integer durabilityCurrent, String skill) {
+            this(name, on, ap, locationAp, locations, stats, skills, damage, durability, durabilityCurrent, skill,
+                    null);
+        }
     }
 
     /**

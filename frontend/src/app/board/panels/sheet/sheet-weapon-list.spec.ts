@@ -134,6 +134,32 @@ describe('SheetWeaponList', () => {
     expect(root.querySelector('.value.broken')?.textContent).toBe('0/4');
   });
 
+  it("shows each weapon's type as an icon before its name, leaving room where a weapon has none", () => {
+    const fixture = TestBed.createComponent(Host);
+    fixture.componentRef.setInput('rows', [
+      { gear: weapon('Sword', { weaponType: 'melee' }), skill: null },
+      { gear: weapon('Spear', { weaponType: 'thrown' }), skill: null },
+      { gear: weapon('Bow', { weaponType: 'ranged' }), skill: null },
+      { gear: weapon('Club', {}), skill: null },
+    ]);
+    fixture.detectChanges();
+    const types = [...(fixture.nativeElement as HTMLElement).querySelectorAll('li .weapon-type')];
+
+    expect(types.map((t) => [t.getAttribute('aria-label'), t.getAttribute('title')])).toEqual([
+      ['Melee weapon', 'Melee weapon'],
+      ['Thrown weapon', 'Thrown weapon'],
+      ['Ranged weapon', 'Ranged weapon'],
+      [null, null],
+    ]);
+    expect(types.map((t) => t.querySelector('app-icon') !== null)).toEqual([
+      true,
+      true,
+      true,
+      false,
+    ]);
+    expect(create().root.querySelector('.weapon-type')).toBeNull();
+  });
+
   it('only shows the weapons and their durability when read only', () => {
     const { root, unfold, items } = create(true);
     unfold('Sword');

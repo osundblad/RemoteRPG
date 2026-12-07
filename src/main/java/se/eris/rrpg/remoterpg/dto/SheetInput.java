@@ -35,10 +35,17 @@ public record SheetInput(Map<String, Integer> stats, Map<String, Integer> skills
      * Total HP) and {@code locationAp} by hit location number; stat changes by abbreviation and skill changes by name.
      * A weapon also has {@code damage}, e.g. "1T8", and a max {@code durability}; {@code durabilityCurrent} is how
      * much of it is left (missing: as much as the sheet's weapon of the same name had, else all of it); {@code skill}
-     * names the sheet's skill it is used with.
+     * names the sheet's skill it is used with, and {@code type} how it is used: melee, thrown or ranged.
      */
     public record Gear(String name, Boolean on, Integer ap, Map<Integer, Integer> locationAp,
                        Map<String, Integer> stats, Map<String, Integer> skills, String damage, Integer durability,
-                       Integer durabilityCurrent, String skill) {
+                       Integer durabilityCurrent, String skill, String type) {
+
+        /** A piece without a weapon type. */
+        public Gear(String name, Boolean on, Integer ap, Map<Integer, Integer> locationAp, Map<String, Integer> stats,
+                    Map<String, Integer> skills, String damage, Integer durability, Integer durabilityCurrent,
+                    String skill) {
+            this(name, on, ap, locationAp, stats, skills, damage, durability, durabilityCurrent, skill, null);
+        }
     }
 }

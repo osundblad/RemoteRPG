@@ -7,6 +7,7 @@ import {
   gearFromInput,
   gearToInput,
   statGear,
+  weaponTypeOf,
 } from './gear';
 import { CampaignStat, CharacterSheet, Gear, HitLocation } from './models';
 
@@ -111,6 +112,38 @@ describe('gear', () => {
     );
     expect(describeGear(g, stats, locations, false)).toBe('CHA -4 · Dodge +2');
     expect(describeGear(dragonskin, stats, [], true)).toBe('6 AP · CHA -4');
+  });
+
+  it("reads a weapon's type ignoring case and spaces, and nothing else as one", () => {
+    expect(['melee', ' Thrown ', 'RANGED'].map(weaponTypeOf)).toEqual([
+      'melee',
+      'thrown',
+      'ranged',
+    ]);
+    expect(['missile', '', null, 3].map(weaponTypeOf)).toEqual([null, null, null, null]);
+  });
+
+  it("takes a weapon's type to and from the file form, and none for gear", () => {
+    const bow: Gear = {
+      id: 'b',
+      name: 'Bow',
+      active: true,
+      armor: [],
+      stats: [],
+      skills: [],
+      weapon: true,
+      damage: '1D6',
+      weaponType: 'ranged',
+    };
+    expect(gearToInput(bow, stats, false)).toEqual({ name: 'Bow', damage: '1D6', type: 'ranged' });
+    expect(gearToInput({ ...bow, weapon: false }, stats, false)).toEqual({ name: 'Bow' });
+    expect(gearFromInput({ name: 'Bow', type: 'ranged' }, stats, false, true).weaponType).toBe(
+      'ranged',
+    );
+    expect(gearFromInput({ name: 'Club' }, stats, false, true).weaponType).toBeNull();
+    expect(gearFromInput({ name: 'Ring', type: 'melee' }, stats, false)).not.toHaveProperty(
+      'weaponType',
+    );
   });
 
   it('goes to and from the file form with stats by abbreviation', () => {

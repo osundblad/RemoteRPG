@@ -511,6 +511,21 @@ describe('sheet files', () => {
     expect(read.ok && read.ignored).toEqual(['Bow range', 'Bow damage [1]', 'Bow durability 1000']);
   });
 
+  it("read a weapon's type ignoring case, a type it does not know named as left out", () => {
+    const ignored: string[] = [];
+    expect(
+      gearFromYaml(
+        'weapons:\n  Spear: { damage: 1T10, type: Thrown }\n  Rock: { type: missile }\ngear:\n  Shield: { type: melee }\n',
+        ignored,
+      ),
+    ).toEqual({
+      ok: true,
+      gear: [{ name: 'Shield' }],
+      weapons: [{ name: 'Spear', damage: '1T10', type: 'thrown' }, { name: 'Rock' }],
+    });
+    expect(ignored).toEqual(['Shield type', 'Rock type missile']);
+  });
+
   it('write and read the skill a weapon is used with, after its damage', () => {
     const sheet: CharacterSheet = {
       characterId: 'c',

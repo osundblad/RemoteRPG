@@ -12,6 +12,7 @@ import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.TokenWeapon;
 import se.eris.rrpg.remoterpg.domain.TokenWound;
 import se.eris.rrpg.remoterpg.domain.WeaponStats;
+import se.eris.rrpg.remoterpg.domain.WeaponType;
 import se.eris.rrpg.remoterpg.dto.CharacterSheetDto;
 import se.eris.rrpg.remoterpg.generator.TableJson;
 import se.eris.rrpg.remoterpg.generator.engine.RollBudget;
@@ -68,7 +69,7 @@ class SheetProjectionTests {
     private CharacterSheet sheet(UUID characterId) {
         CharacterSheet sheet = new CharacterSheet(characterId, session.getId());
         sheet.setGear(List.of(new SheetGear(UUID.randomUUID(), "Sword", true, null,
-                new WeaponStats("1T8{Bonus}", "Svärd", null, null))));
+                new WeaponStats("1T8{Bonus}", "Svärd", null, null, WeaponType.MELEE))));
         return sheet;
     }
 
@@ -89,6 +90,7 @@ class SheetProjectionTests {
 
         verify(generator, times(1)).tablesOf(List.of(project));
         assertThat(token.getWeapons().getFirst().getStats().damage()).isEqualTo("1T8+T4");
+        assertThat(token.getWeapons().getFirst().getStats().type()).isEqualTo(WeaponType.MELEE);
         assertThat(change.sheet().sheet().values()).extracting(CharacterSheetDto.Value::value).containsExactly("+T4");
         assertThat(change.playerSheet().sheet().values()).extracting(CharacterSheetDto.Value::value)
                 .containsExactly("+T4");

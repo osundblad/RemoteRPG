@@ -155,7 +155,7 @@ public class SheetProjection {
             WeaponStats weapon = g.weapon();
             if (weapon != null) {
                 weapon = new WeaponStats(DerivedValues.fillIn(weapon.damage(), values), weapon.skill(),
-                        weapon.durabilityMax(), weapon.durability());
+                        weapon.durabilityMax(), weapon.durability(), weapon.type());
             }
             return new TokenWeapon(name.length() > MAX_TOKEN_WEAPON_NAME
                     ? name.substring(0, MAX_TOKEN_WEAPON_NAME) : name, weapon);

@@ -1,34 +1,34 @@
-Knogjärn/stålhätta: { damage: "+1{skadebonus}", skill: Knogjärn/stålhätta }
-Parerdolk: { damage: "1T4+1{skadebonus}", durability: 13, skill: Parerdolk }
-Dolk: { damage: "1T4+1{skadebonus}", durability: 9, skill: Dolk }
-Klubba: { damage: "1T6{skadebonus}", durability: 7, skill: Klubba }
-Spikklubba: { damage: "1T6+1{skadebonus}", durability: 7, skill: Spikklubba }
-Kortsvärd: { damage: "1T6+1{skadebonus}", durability: 15, skill: Kortsvärd }
-Kortspjut: { damage: "1T6{skadebonus}", durability: 11, skill: Kortspjut }
-Trästav: { damage: "1T6{skadebonus}", durability: 7, skill: Trästav }
-Korpnäbb: { damage: "1T8{skadebonus}", durability: 15, skill: Korpnäbb }
-Kroksabel: { damage: "1T8+2{skadebonus}", durability: 15, skill: Kroksabel }
-Piska: { damage: "1T2{skadebonus}", durability: 3, skill: Piska }
-Handyxa: { damage: "1T6+1{skadebonus}", durability: 11, skill: Handyxa }
-Hjälmkrossare: { damage: "1T8+1{skadebonus}", durability: 15, skill: Hjälmkrossare }
-Stridshammare: { damage: "1T6+2{skadebonus}", durability: 15, skill: Stridshammare }
-Stridsyxa: { damage: "1T8+2{skadebonus}", durability: 11, skill: Stridsyxa }
-Långspjut: { damage: "1T10{skadebonus}", durability: 11, skill: Långspjut }
-Bredsvärd: { damage: "1T8+1{skadebonus}", durability: 15, skill: Bredsvärd }
-Stridsgissel: { damage: "1T10{skadebonus}", durability: 11, skill: Stridsgissel }
-Morgonstjärna: { damage: "1T8+2{skadebonus}", durability: 11, skill: Morgonstjärna }
-Treudd: { damage: "3T6-2{skadebonus}", durability: 11, skill: Treudd }
-Bastardsvärd: { damage: "1T10+1{skadebonus}", durability: 15, skill: Bastardsvärd }
-Stor Träklubba: { damage: "2T4{skadebonus}", durability: 11, skill: Stor Träklubba }
-Stor Spikklubba: { damage: "2T4+1{skadebonus}", durability: 11, skill: Stor Spikklubba }
-Stridsslaga: { damage: "1T10+1{skadebonus}", durability: 11, skill: Stridsslaga }
-Skäggyxa: { damage: "2T8+1{skadebonus}", durability: 11, skill: Skäggyxa }
-Pik: { damage: "2T8-1{skadebonus}", durability: 11, skill: Pik }
-Lans: { damage: "2T8{skadebonus}", durability: 15, skill: Lans }
-Partisan: { damage: "2T8+2{skadebonus}", durability: 11, skill: Partisan }
-Spetum: { damage: "2T8+1{skadebonus}", durability: 11, skill: Spetum }
-Glav: { damage: "2T10{skadebonus}", durability: 11, skill: Glav }
-Pålyxa: { damage: "3T6{skadebonus}", durability: 11, skill: Pålyxa }
-Hillebard: { damage: "3T6+1{skadebonus}", durability: 11, skill: Hillebard }
-Tvåhandsyxa: { damage: "2T10+1{skadebonus}", durability: 11, skill: Tvåhandsyxa }
-Tvåhandssvärd: { damage: "2T10+2{skadebonus}", durability: 15, skill: Tvåhandssvärd }
+Knogjärn/stålhätta: { damage: "+1{skadebonus}", skill: Knogjärn/stålhätta, type: melee }
+Parerdolk: { damage: "1T4+1{skadebonus}", durability: 13, skill: Parerdolk, type: melee }
+Dolk: { damage: "1T4+1{skadebonus}", durability: 9, skill: Dolk, type: melee }
+Klubba: { damage: "1T6{skadebonus}", durability: 7, skill: Klubba, type: melee }
+Spikklubba: { damage: "1T6+1{skadebonus}", durability: 7, skill: Spikklubba, type: melee }
+Kortsvärd: { damage: "1T6+1{skadebonus}", durability: 15, skill: Kortsvärd, type: melee }
+Kortspjut: { damage: "1T6{skadebonus}", durability: 11, skill: Kortspjut, type: melee }
+Trästav: { damage: "1T6{skadebonus}", durability: 7, skill: Trästav, type: melee }
+Korpnäbb: { damage: "1T8{skadebonus}", durability: 15, skill: Korpnäbb, type: melee }
+Kroksabel: { damage: "1T8+2{skadebonus}", durability: 15, skill: Kroksabel, type: melee }
+Piska: { damage: "1T2{skadebonus}", durability: 3, skill: Piska, type: melee }
+Handyxa: { damage: "1T6+1{skadebonus}", durability: 11, skill: Handyxa, type: melee }
+Hjälmkrossare: { damage: "1T8+1{skadebonus}", durability: 15, skill: Hjälmkrossare, type: melee }
+Stridshammare: { damage: "1T6+2{skadebonus}", durability: 15, skill: Stridshammare, type: melee }
+Stridsyxa: { damage: "1T8+2{skadebonus}", durability: 11, skill: Stridsyxa, type: melee }
+Långspjut: { damage: "1T10{skadebonus}", durability: 11, skill: Långspjut, type: melee }
+Bredsvärd: { damage: "1T8+1{skadebonus}", durability: 15, skill: Bredsvärd, type: melee }
+Stridsgissel: { damage: "1T10{skadebonus}", durability: 11, skill: Stridsgissel, type: melee }
+Morgonstjärna: { damage: "1T8+2{skadebonus}", durability: 11, skill: Morgonstjärna, type: melee }
+Treudd: { damage: "3T6-2{skadebonus}", durability: 11, skill: Treudd, type: melee }
+Bastardsvärd: { damage: "1T10+1{skadebonus}", durability: 15, skill: Bastardsvärd, type: melee }
+Stor Träklubba: { damage: "2T4{skadebonus}", durability: 11, skill: Stor Träklubba, type: melee }
+Stor Spikklubba: { damage: "2T4+1{skadebonus}", durability: 11, skill: Stor Spikklubba, type: melee }
+Stridsslaga: { damage: "1T10+1{skadebonus}", durability: 11, skill: Stridsslaga, type: melee }
+Skäggyxa: { damage: "2T8+1{skadebonus}", durability: 11, skill: Skäggyxa, type: melee }
+Pik: { damage: "2T8-1{skadebonus}", durability: 11, skill: Pik, type: melee }
+Lans: { damage: "2T8{skadebonus}", durability: 15, skill: Lans, type: melee }
+Partisan: { damage: "2T8+2{skadebonus}", durability: 11, skill: Partisan, type: melee }
+Spetum: { damage: "2T8+1{skadebonus}", durability: 11, skill: Spetum, type: melee }
+Glav: { damage: "2T10{skadebonus}", durability: 11, skill: Glav, type: melee }
+Pålyxa: { damage: "3T6{skadebonus}", durability: 11, skill: Pålyxa, type: melee }
+Hillebard: { damage: "3T6+1{skadebonus}", durability: 11, skill: Hillebard, type: melee }
+Tvåhandsyxa: { damage: "2T10+1{skadebonus}", durability: 11, skill: Tvåhandsyxa, type: melee }
+Tvåhandssvärd: { damage: "2T10+2{skadebonus}", durability: 15, skill: Tvåhandssvärd, type: melee }

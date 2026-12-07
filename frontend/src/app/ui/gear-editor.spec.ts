@@ -120,6 +120,7 @@ describe('GearEditor', () => {
         ['Damage', '1D8', 'Damage of Sword'],
         ['Skill', 'Blades', 'Skill of Sword'],
         ['Durability', '12', 'Durability of Sword'],
+        ['Type', '', 'Type of Sword'],
       ]);
       expect(labels.every((l) => l.firstElementChild?.classList.contains('caption'))).toBe(true);
       expect(labels[2].title).toBe('Max durability');
@@ -128,7 +129,37 @@ describe('GearEditor', () => {
     it('have no placeholders repeating the captions when empty', () => {
       const { labels } = create({ ...SWORD, damage: null, skill: null, durabilityMax: null }, true);
 
-      expect(labels.map((l) => (l.control as HTMLInputElement).placeholder)).toEqual(['', '', '']);
+      expect(labels.map((l) => (l.control as HTMLInputElement).placeholder)).toEqual([
+        '',
+        '',
+        '',
+        undefined,
+      ]);
+    });
+
+    it('choose the type, none, melee, thrown or ranged, shown in the line of a closed weapon', () => {
+      const { fixture, labels } = create({ ...SWORD, weaponType: 'thrown' }, true);
+      const select = labels[3].control as HTMLSelectElement;
+
+      expect([...select.options].map((o) => [o.value, o.textContent?.trim()])).toEqual([
+        ['', 'None'],
+        ['melee', 'Melee'],
+        ['thrown', 'Thrown'],
+        ['ranged', 'Ranged'],
+      ]);
+      expect(select.value).toBe('thrown');
+      select.value = 'ranged';
+      select.dispatchEvent(new Event('change'));
+      expect(fixture.componentInstance.gear()[0].weaponType).toBe('ranged');
+      select.value = '';
+      select.dispatchEvent(new Event('change'));
+      expect(fixture.componentInstance.gear()[0].weaponType).toBeNull();
+
+      fixture.componentRef.setInput('gear', [{ ...SWORD, weaponType: 'melee' }]);
+      fixture.componentRef.setInput('compact', true);
+      fixture.detectChanges();
+      const summary = (fixture.nativeElement as HTMLElement).querySelector('.summary');
+      expect(summary?.textContent).toBe('1D8 · STR -1 · Dodge -5 · 12 · Blades · Melee');
     });
 
     it('change the weapon', () => {

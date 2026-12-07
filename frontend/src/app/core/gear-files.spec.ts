@@ -1,13 +1,20 @@
-import closeZip from '../../../../src/test/resources/data/Drakar & Demoner/gear/närstridsvapen.zip' with {
-  loader: 'binary',
+import closeYaml from '../../../../src/test/resources/data/Drakar & Demoner/gear/närstridsvapen.yaml' with {
+  loader: 'text',
 };
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { deflatedZip, oneFileEach } from '../../testing/zip';
 import { fileData, gearMatches, mergeByName, readGearFiles, readZip } from './gear-files';
 import { CampaignStat, Gear } from './models';
 
 const stats: CampaignStat[] = [{ id: 's1', name: 'Charisma', abbreviation: 'CHA' }];
 const locations = [{ name: 'Chest', number: 5 }];
 const utf8 = new TextEncoder();
+/** The bundled melee weapons, one file each, deflated in a ZIP archive. */
+let closeZip: Uint8Array;
+
+beforeAll(async () => {
+  closeZip = await deflatedZip(oneFileEach('närstridsvapen', closeYaml));
+});
 
 function piece(name: string, extra: Partial<Gear> = {}): Gear {
   return { id: null, name, active: null, armor: [], stats: [], skills: [], ...extra };
@@ -24,6 +31,7 @@ describe('readZip', () => {
     expect(entries.get('närstridsvapen/stridsyxa.yaml')).toContain(
       'Stridsyxa: { damage: "1T8+2{skadebonus}"',
     );
+    expect(entries.get('närstridsvapen/knogjärn-stålhätta.yaml')).toContain('Knogjärn/stålhätta');
   });
 
   it('refuses what is not an archive', async () => {

@@ -959,6 +959,7 @@ class GeneratorTests {
         }
         generator.upload(aliceGm, alice, p.id(), files, false);
 
+        Map<String, String> types = Map.of("närstridsvapen", "melee", "avståndsvapen", "ranged", "kastvapen", "thrown");
         for (String table : List.of("närstridsvapen", "avståndsvapen", "kastvapen")) {
             assertThat(generator.table(aliceGm, alice, p.id(), table).warnings()).as(table).isEmpty();
             assertThat(rolls.roll(aliceGm, alice, p.id(), Dtos.generatorRoll(table, 30, List.of())))
@@ -966,7 +967,8 @@ class GeneratorTests {
                     .allSatisfy(roll -> {
                         assertThat(roll.attributes()).containsKeys("skada", "sty_krav", "räckvidd", "vikt", "pris");
                         assertThat(roll.attributes().get("gear")).singleElement().asString()
-                                .startsWith(roll.result() + ": { damage: ").endsWith("skill: " + roll.result() + " }");
+                                .startsWith(roll.result() + ": { damage: ")
+                                .endsWith("skill: " + roll.result() + ", type: " + types.get(table) + " }");
                         // the damage bonus, worked out on the sheet, is only for melee and thrown weapons
                         assertThat(roll.attributes().get("gear").getFirst().contains("{skadebonus}\","))
                                 .isEqualTo(!table.equals("avståndsvapen"));
