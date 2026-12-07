@@ -661,8 +661,9 @@ A weapon has a **Type**: melee, thrown or ranged (or none). In a file it is `typ
 `Kastspjut: { damage: "1T6+1{skadebonus}", skill: Kastspjut, type: thrown }`; the bundled Drakar & Demoner weapons
 have theirs (närstridsvapen melee, kastvapen thrown, avståndsvapen ranged), in the gear files and in the weapon tables'
 `gear` both. Weapons uploaded before weapons had types have none: upload the files again to give them theirs (copies
-already on sheets keep none until their type is set in **Edit sheet**). On a sheet each weapon's type shows as an icon
-before its name: a sword for melee, a spear for thrown, a bow for ranged.
+already on sheets keep none until their type is set in **Edit sheet**). On a sheet, and in the popup of a PC's or NPC's
+token, each weapon's type shows as an icon before its name: a sword for melee, a spear for thrown, a bow for ranged (the
+popup shows a weapon without a type with the sword).
 
 On a sheet, **Edit sheet** (the pencil on the sheet) has a search box under Gear/Effects and Weapons to add a copy from the library: type part of
 a name, damage or skill and click a match, or pick it with the arrow keys and Enter. **Upload gear** and **Upload

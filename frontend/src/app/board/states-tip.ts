@@ -2,7 +2,7 @@ import { afterRenderEffect, Component, ElementRef, input, signal, viewChild } fr
 import { Weapon, Wound } from '../core/models';
 import { Icon } from '../ui/icon';
 import { DescriptionView } from './description-view';
-import { IconName } from '../ui/icons';
+import { IconName, weaponIcon } from '../ui/icons';
 import { placeInViewport } from '../ui/viewport';
 import { WOUND_ICONS, woundLevel } from './state-badges';
 import { ShownState, shownTurnsText } from './token-states';
@@ -18,8 +18,8 @@ export interface TipAnchor {
 }
 
 /**
- * A popup with a PC's or NPC's name, who controls it and its description, the weapons it has on, with their damage and
- * durability when the viewer is told them, then the states it
+ * A popup with a PC's or NPC's name, who controls it and its description, the weapons it has on, each with the icon of
+ * its type, and their damage and durability when the viewer is told them, then the states it
  * is in, with their icons and the turns they have left, then its wounds (with none of them, just the name), next to
  * {@link anchor} (viewport pixels): beside it, or below it with {@code placement} 'below'; always inside the window.
  */
@@ -48,7 +48,7 @@ export interface TipAnchor {
         <ul class="weapons">
           @for (w of weapons(); track $index) {
             <li [class.broken]="w.durability !== null && w.durability <= 0">
-              <app-icon name="weapon" [size]="14" />
+              <app-icon [name]="weaponIcon(w.type)" [size]="14" />
               <span class="name">{{ w.name }}</span>
               @if (weaponText(w); as text) {
                 <span class="left">{{ text }}</span>
@@ -206,6 +206,8 @@ export class StatesTip {
       this.position.set(this.place(anchor, placement, panel.offsetWidth, panel.offsetHeight));
     });
   }
+
+  protected readonly weaponIcon = weaponIcon;
 
   /** The weapon's damage and durability when the viewer is told them, e.g. "1D8 (9/12)". */
   protected weaponText(w: Weapon): string {

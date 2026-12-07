@@ -32,6 +32,16 @@ describe('AboutPage', () => {
     expect(render().querySelector('.author')?.textContent).toContain('Made by Olle Sundblad');
   });
 
+  it('links to the source code on GitHub, in a new tab, with its mark, below who made it', () => {
+    const el = render();
+    const link = el.querySelector<HTMLAnchorElement>('.author + .source a')!;
+    expect(link.getAttribute('href')).toBe('https://github.com/osundblad/RemoteRPG');
+    expect([link.target, link.rel]).toEqual(['_blank', 'noopener']);
+    expect(link.textContent?.trim()).toBe('github.com/osundblad/RemoteRPG');
+    expect(link.firstElementChild?.tagName.toLowerCase()).toBe('app-icon');
+    expect(link.querySelector('path')?.getAttribute('fill')).toBe('currentColor');
+  });
+
   it('says where the background artwork comes from', () => {
     expect(ARTWORK_CREDIT).toBe('Background artwork generated with OpenAI ChatGPT.');
     expect(render().querySelector('.artwork')?.textContent?.trim()).toBe(ARTWORK_CREDIT);

@@ -3,7 +3,7 @@ import { Component, computed, input, output, signal, TemplateRef } from '@angula
 import { weaponTypeLabel } from '../../../core/gear';
 import { Gear, WeaponType } from '../../../core/models';
 import { Icon } from '../../../ui/icon';
-import { IconName } from '../../../ui/icons';
+import { weaponIcon } from '../../../ui/icons';
 import { Stepper } from '../../../ui/stepper';
 import { GEAR_LIST_STYLES } from './sheet-styles';
 import { checkedOf } from '../../../ui/dom-events';
@@ -13,13 +13,6 @@ export interface WeaponRow<Skill = unknown> {
   gear: Gear;
   skill: (Skill & { name: string }) | null;
 }
-
-/** The icon of each weapon type: a sword, a spear and a bow. */
-const TYPE_ICONS: Record<WeaponType, IconName> = {
-  melee: 'weapon',
-  thrown: 'weapon-thrown',
-  ranged: 'weapon-ranged',
-};
 
 /**
  * The sheet's weapons: equipped or not, an icon of their type (melee, thrown or ranged; a blank of its width for one
@@ -46,7 +39,7 @@ const TYPE_ICONS: Record<WeaponType, IconName> = {
             @if (g.weaponType) {
               @let type = typeLabel(g.weaponType);
               <span class="weapon-type" role="img" [title]="type" [attr.aria-label]="type">
-                <app-icon [name]="typeIcons[g.weaponType]" [size]="14" />
+                <app-icon [name]="weaponIcon(g.weaponType)" [size]="14" />
               </span>
             } @else if (anyTyped()) {
               <span class="weapon-type"></span>
@@ -201,7 +194,7 @@ export class SheetWeaponList {
 
   /** Some weapon has a type, so those without one leave its room, and the names line up. */
   protected readonly anyTyped = computed(() => this.rows().some((r) => r.gear.weaponType));
-  protected readonly typeIcons = TYPE_ICONS;
+  protected readonly weaponIcon = weaponIcon;
 
   /** E.g. "Ranged weapon". */
   protected typeLabel(type: WeaponType): string {

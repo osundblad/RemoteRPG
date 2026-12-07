@@ -524,7 +524,8 @@ describe('BoardHeader menu', () => {
     const links = [...dialog.querySelectorAll<HTMLAnchorElement>('a')];
     expect(links.length).toBeGreaterThan(10);
     expect(links.every((a) => a.target === '_blank')).toBe(true); // leaving the board would leave the game
-    expect(links[0].getAttribute('href')).toBe('#/help');
+    expect(links[0].getAttribute('href')).toBe('https://github.com/osundblad/RemoteRPG');
+    expect(links[1].getAttribute('href')).toBe('#/help');
 
     [...dialog.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Close')!.click();
     fixture.detectChanges();
