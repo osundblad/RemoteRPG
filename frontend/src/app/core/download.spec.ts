@@ -1,10 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { downloadBlob, downloadText, safeFileName, sheetFileName } from './download';
+import { downloadBlob, downloadText, safeFileName, saveYaml, sheetFileName } from './download';
+
+import { fakeSavePicker } from '../../testing/save-picker';
 
 describe('downloads', () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   /** Catches what a download offers: the link clicked, and the blob behind its address. */
@@ -47,6 +50,43 @@ describe('downloads', () => {
     expect(links.map((l) => l.download)).toEqual(['Orc.yaml', 'loot.txt']);
     expect(blobs.map((b) => b.type)).toEqual(['application/yaml', 'text/plain']);
     expect(await blobs[0].text()).toBe('name: Orc');
+  });
+
+  describe('saving YAML through the Save dialog', () => {
+    it('offers the name and the YAML type, and writes the text to the file picked', async () => {
+      const { links } = catchDownloads();
+      const { picker, written, closed } = fakeSavePicker();
+
+      await saveYaml('Sasserine settings.yaml', 'stats: {}');
+
+      expect(picker).toHaveBeenCalledWith({
+        suggestedName: 'Sasserine settings.yaml',
+        types: [{ description: 'YAML file', accept: { 'application/yaml': ['.yaml', '.yml'] } }],
+      });
+      expect(written).toEqual(['stats: {}']);
+      expect(closed).toHaveBeenCalled();
+      expect(links).toEqual([]);
+    });
+
+    it('saves nothing when the dialog is cancelled', async () => {
+      const { links } = catchDownloads();
+      const { written } = fakeSavePicker('cancel');
+
+      await saveYaml('a.yaml', 'x');
+
+      expect(written).toEqual([]);
+      expect(links).toEqual([]);
+    });
+
+    it('downloads the file where the browser refuses the dialog, or has none', async () => {
+      const { links } = catchDownloads();
+      fakeSavePicker('refuse');
+      await saveYaml('a.yaml', 'x');
+      vi.unstubAllGlobals();
+      await saveYaml('b.yaml', 'y');
+
+      expect(links.map((l) => l.download)).toEqual(['a.yaml', 'b.yaml']);
+    });
   });
 
   it('makes names safe as file names, keeping letters of any language', () => {

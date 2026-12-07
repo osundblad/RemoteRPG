@@ -1125,7 +1125,8 @@ for the PC/NPC states, hit points, stats, derived values, initiative, skills and
 uploading replaces them, and what the file leaves out is emptied), and **Download campaign** for everything in it,
 pictures too (a backup, or to move it to another server; for the campaign's owner when it has one).
 **Import as new campaign** makes a new campaign from such a file, with you as its game master, and offers to open it;
-the campaign you are in stays as it is.
+the campaign you are in stays as it is. **Download System** opens a Save dialog to pick the folder and the file's name
+(in Chrome and Edge; other browsers download it as they do any file).
 
 ### Picture
 

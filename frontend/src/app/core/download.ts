@@ -13,6 +13,43 @@ export function downloadText(fileName: string, text: string, type = 'application
   downloadBlob(fileName, new Blob([text], { type }));
 }
 
+/** The browser's Save dialog (Chrome, Edge), which TypeScript's DOM types do not have yet. */
+interface SavePicker {
+  showSaveFilePicker(options: {
+    suggestedName: string;
+    types: { description: string; accept: Record<string, string[]> }[];
+  }): Promise<FileSystemFileHandle>;
+}
+
+/**
+ * Saves {@code text} as a YAML file through the browser's Save dialog, where the user picks the folder and the name
+ * ({@code fileName} offered); where the browser has no such dialog (Firefox, Safari) or refuses to open it, it is
+ * downloaded as by {@link downloadText} instead. Cancelling the dialog saves nothing. Call it from a click before
+ * anything is awaited: the dialog only opens in answer to one. It fails when the chosen file cannot be written.
+ */
+export async function saveYaml(fileName: string, text: string): Promise<void> {
+  const picker = (window as unknown as Partial<SavePicker>).showSaveFilePicker;
+  if (!picker) {
+    downloadText(fileName, text);
+    return;
+  }
+  let file: FileSystemFileHandle;
+  try {
+    file = await picker.call(window, {
+      suggestedName: fileName,
+      types: [{ description: 'YAML file', accept: { 'application/yaml': ['.yaml', '.yml'] } }],
+    });
+  } catch (e) {
+    if (!(e instanceof DOMException && e.name === 'AbortError')) {
+      downloadText(fileName, text);
+    }
+    return;
+  }
+  const writable = await file.createWritable();
+  await writable.write(text);
+  await writable.close();
+}
+
 /**
  * {@code name} made safe as a file name: letters, digits, spaces, underscores and hyphens kept, every run of anything
  * else one underscore; {@code fallback} when nothing is left.
