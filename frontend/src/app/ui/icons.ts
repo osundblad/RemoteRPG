@@ -637,19 +637,19 @@ export const ICONS = {
       },
     ],
   },
-  /** A spear: a thrown weapon. */
+  /** A spear, its head at the top left as the sword's tip: a thrown weapon. */
   'weapon-thrown': {
-    paths: ['M3 21 14 10', 'M14 10l1.2-4.4L21 3l-2.6 5.8Z', 'M12.5 8.5l3 3'],
+    paths: ['M21 21 10 10', 'M10 10 8.8 5.6 3 3l2.6 5.8Z', 'M11.5 8.5l-3 3'],
   },
-  /** A bow with an arrow on its string: a ranged weapon. */
+  /** A bow with an arrow on its string, the arrow at the top left as the sword's tip: a ranged weapon. */
   'weapon-ranged': {
     paths: [
-      'M9 2c5 3 5 17 0 20',
-      'M9 2v20',
-      'M4 12h17',
-      'M18 9l3 3-3 3',
-      'M6 12 4 10',
-      'M6 12 4 14',
+      'M21.19 7.05c-5.66-1.41-15.56 8.49-14.14 14.14',
+      'M21.19 7.05 7.05 21.19',
+      'M5.64 5.64l12.02 12.02',
+      'M9.88 5.64H5.64v4.24',
+      'M16.24 16.24h2.83',
+      'M16.24 16.24v2.83',
     ],
   },
 
