@@ -341,7 +341,7 @@ At the top of the page, beside its title, for both layouts at once:
   for the system's `campaign settings.yaml`).
 - **Copy the layouts of…** (when the GM, signed in, is a GM of other campaigns with layouts of their own) takes theirs.
 - **Download layout** saves both layouts as a file, and **Upload layout** takes them from such a file, or from a whole
-  rules file (only its layouts).
+  game system file (only its layouts).
 
 Each takes the layouts into the designer, where Undo takes them back, and nothing is saved until **Save**; what this
 campaign does not have (a skill group, a stat, a value or a hit location) is left out and named. Leaving the page with
@@ -361,8 +361,8 @@ How the sheets show it:
 - The derived values of a section stay at its end; those of the skills are in **Skills**, or in the last skill
   group placed when Skills has no skills of its own.
 
-The layout is part of the rules file (**Download rules** / **Upload rules** on the **Campaign** page) and of the
-campaign archive. In the file it is the `sheet layout`, the sheet's components one below the other:
+The layout is part of the game system file (**Download System** / **Upload System** on the **Campaign** page) and of
+the campaign archive. In the file it is the `sheet layout`, the sheet's components one below the other:
 
 ```yaml
 sheet layout:
@@ -386,8 +386,8 @@ or attribute (`stat:STR`, `value:Damage bonus`, `hp:total`, `hp:Head`, `attribut
 (`content` or pixels such as `240px`), `weight`, `min width` and `height` (`fill` or pixels). A box is its `row:` or
 `column:` list with its `name`, `title`, `frame` (`line`, `filled`), `gap` (`none`, `small`, `large`), `align` (`center`,
 `end`, `stretch`) and `wrap: false`; a text is its `heading:`, `label:` or `note:`. The panel's own layout is the
-`sheet panel layout`, written the same way. Upload rules without a `sheet layout` goes back to the usual one, and
-without a `sheet panel layout` the panel shows the full sheet's.
+`sheet panel layout`, written the same way. Uploading a game system file without a `sheet layout` goes back to the
+usual one, and without a `sheet panel layout` the panel shows the full sheet's.
 
 Rules files start with `version: 1`: a file from a newer version of RemoteRPG is refused rather than read wrongly.
 
@@ -397,7 +397,7 @@ A campaign can give every PC/NPC sheet attributes besides its stats, such as a r
 On the **Campaign** page, open **Attributes** (it has its own Save), **Add attribute** and give it a **key**, what
 formulas read it as (a letter, then letters, digits and `_`, and not a stat's abbreviation), a **label** for the sheet,
 whether it is **Text** or a **Number**, and its **allowed values**, one per line; without them a sheet takes any short
-text (up to 40 characters) or any number. A campaign has at most 30. In the rules file (text unless it says
+text (up to 40 characters) or any number. A campaign has at most 30. In the game system file (text unless it says
 `type: number`):
 
 ```yaml
@@ -425,8 +425,9 @@ A number is kept and shown as it is written (`+2`, `-1.5`). A key the campaign d
 those allowed, or not a number where one is wanted, is left out (and comes back when the campaign allows it again).
 Allowed values match ignoring case, numbers by value (`2` is `+2`), and are kept as the campaign writes them. Formulas
 read a sheet's value by the key, text as text (`$ras`) and a number as a number (`$INT + $syn`), or with a fallback for
-sheets without one: `$ras ?? ''`, `$INT + ($syn ?? 0)` (see below). Attributes go with the rules file and the campaign
-archive. Attributes were called sheet fields before: files with `fields:`, `fields` and `field:ras` are still read.
+sheets without one: `$ras ?? ''`, `$INT + ($syn ?? 0)` (see below). Attributes go with the game system file and the
+campaign archive. Attributes were called sheet fields before: files with `fields:`, `fields` and `field:ras` are still
+read.
 
 ### Derived values (GM)
 
@@ -1117,14 +1118,14 @@ Map** with its result, as on the Tables page. The table picked is remembered in 
 The GM can rename the campaign later: double-click its name at the top of the board, or change it under
 the **Campaign** page (**Campaign** in the top bar). Everybody in the campaign sees the new name at once.
 
-### Rules and campaign files
+### Game System and campaign files
 
-The campaign's files are under **Files** on that page: **Download rules** / **Upload rules** for the PC/NPC
-states, hit points, stats, derived values, initiative, skills and gear (to reuse in another campaign; uploading replaces
-them, and what the file leaves out is emptied), and **Download campaign** for everything in it, pictures too (a
-backup, or to move it to another server; for the campaign's owner when it has one). **Import as new campaign**
-makes a new campaign from such a file, with you as its game master, and offers to open it; the campaign you are
-in stays as it is.
+The campaign's files are under **Files** on that page: **Download System** / **Upload System** (under **Game System**)
+for the PC/NPC states, hit points, stats, derived values, initiative, skills and gear (to reuse in another campaign;
+uploading replaces them, and what the file leaves out is emptied), and **Download campaign** for everything in it,
+pictures too (a backup, or to move it to another server; for the campaign's owner when it has one).
+**Import as new campaign** makes a new campaign from such a file, with you as its game master, and offers to open it;
+the campaign you are in stays as it is.
 
 ### Picture
 
