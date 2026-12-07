@@ -111,46 +111,6 @@ function storeOpen(open: readonly Fold[]): void {
             <app-campaign-archive />
           </div>
         </section>
-        <details class="fold" [open]="open().has('states')" (toggle)="setOpen('states', $event)">
-          <summary class="heading">
-            <h2>PC/NPC states</h2>
-            <app-info-tip
-              (click)="$event.preventDefault()"
-              tipId="states-info"
-              label="About PC/NPC states"
-              text="Shift+click a PC or NPC on the board to set its states, on maps with Track states switched on in the Map panel. States with Turns can be set for a number of turns, which New turn counts down. A PC or NPC in a state without May act is marked as having acted, every turn it is in it."
-            />
-          </summary>
-          <app-campaign-states-editor />
-        </details>
-        <details
-          class="fold"
-          [open]="open().has('hitPoints')"
-          (toggle)="setOpen('hitPoints', $event)"
-        >
-          <summary class="heading">
-            <h2>Hit points</h2>
-            <app-info-tip
-              (click)="$event.preventDefault()"
-              tipId="hit-locations-info"
-              label="About hit points"
-              text="Whether PCs and NPCs have Total HP, and their hit locations: a roll of the die picks the location that is hit (RuneQuest style). Total HP without hit locations is D&amp;D style."
-            />
-          </summary>
-          <app-hit-locations-editor />
-        </details>
-        <details class="fold" [open]="open().has('stats')" (toggle)="setOpen('stats', $event)">
-          <summary class="heading">
-            <h2>Stats</h2>
-            <app-info-tip
-              (click)="$event.preventDefault()"
-              tipId="stats-info"
-              label="About stats"
-              text="The stats every character sheet has a value for. Sheet files name them by their abbreviation; select a PC or NPC on the board to see, download or upload its sheet."
-            />
-          </summary>
-          <app-campaign-stats-editor />
-        </details>
         <details class="fold" [open]="open().has('fields')" (toggle)="setOpen('fields', $event)">
           <summary class="heading">
             <h2>Attributes</h2>
@@ -175,6 +135,34 @@ function storeOpen(open: readonly Fold[]): void {
           </summary>
           <app-campaign-derived-values-editor />
         </details>
+        <details class="fold" [open]="open().has('gear')" (toggle)="setOpen('gear', $event)">
+          <summary class="heading">
+            <h2>Gear</h2>
+            <app-info-tip
+              (click)="$event.preventDefault()"
+              tipId="gear-info"
+              label="About gear"
+              text="Armor, items and effects that change armor points (with armor points switched on under Hit points), stats and skills while they are on. PCs and NPCs get their own copies from this library on their sheets, where they are turned on and off; changing the library leaves those copies as they are."
+            />
+          </summary>
+          <app-campaign-gear-editor />
+        </details>
+        <details
+          class="fold"
+          [open]="open().has('hitPoints')"
+          (toggle)="setOpen('hitPoints', $event)"
+        >
+          <summary class="heading">
+            <h2>Hit points</h2>
+            <app-info-tip
+              (click)="$event.preventDefault()"
+              tipId="hit-locations-info"
+              label="About hit points"
+              text="Whether PCs and NPCs have Total HP, and their hit locations: a roll of the die picks the location that is hit (RuneQuest style). Total HP without hit locations is D&amp;D style."
+            />
+          </summary>
+          <app-hit-locations-editor />
+        </details>
         <details
           class="fold"
           [open]="open().has('initiative')"
@@ -190,30 +178,6 @@ function storeOpen(open: readonly Fold[]): void {
             />
           </summary>
           <app-campaign-initiative-editor />
-        </details>
-        <details class="fold" [open]="open().has('skills')" (toggle)="setOpen('skills', $event)">
-          <summary class="heading">
-            <h2>Skills</h2>
-            <app-info-tip
-              (click)="$event.preventDefault()"
-              tipId="skills-info"
-              label="About skills"
-              text="The skills every downloaded sheet file lists, also those a PC or NPC has no value in, in this order. Groups go into the files as comments above their skills. Sheets keep their values by skill name: taking a skill off the list leaves it on the sheets, renaming one renames it on them."
-            />
-          </summary>
-          <app-campaign-skills-editor />
-        </details>
-        <details class="fold" [open]="open().has('gear')" (toggle)="setOpen('gear', $event)">
-          <summary class="heading">
-            <h2>Gear</h2>
-            <app-info-tip
-              (click)="$event.preventDefault()"
-              tipId="gear-info"
-              label="About gear"
-              text="Armor, items and effects that change armor points (with armor points switched on under Hit points), stats and skills while they are on. PCs and NPCs get their own copies from this library on their sheets, where they are turned on and off; changing the library leaves those copies as they are."
-            />
-          </summary>
-          <app-campaign-gear-editor />
         </details>
         <details class="fold" [open]="open().has('layout')" (toggle)="setOpen('layout', $event)">
           <summary class="heading">
@@ -231,6 +195,42 @@ function storeOpen(open: readonly Fold[]): void {
             part the layout leaves out shows below it.
           </p>
           <a class="button" routerLink="/campaign/sheet-designer">Sheet designer</a>
+        </details>
+        <details class="fold" [open]="open().has('skills')" (toggle)="setOpen('skills', $event)">
+          <summary class="heading">
+            <h2>Skills</h2>
+            <app-info-tip
+              (click)="$event.preventDefault()"
+              tipId="skills-info"
+              label="About skills"
+              text="The skills every downloaded sheet file lists, also those a PC or NPC has no value in, in this order. Groups go into the files as comments above their skills. Sheets keep their values by skill name: taking a skill off the list leaves it on the sheets, renaming one renames it on them."
+            />
+          </summary>
+          <app-campaign-skills-editor />
+        </details>
+        <details class="fold" [open]="open().has('states')" (toggle)="setOpen('states', $event)">
+          <summary class="heading">
+            <h2>States</h2>
+            <app-info-tip
+              (click)="$event.preventDefault()"
+              tipId="states-info"
+              label="About states"
+              text="Shift+click a PC or NPC on the board to set its states, on maps with Track states switched on in the Map panel. States with Turns can be set for a number of turns, which New turn counts down. A PC or NPC in a state without May act is marked as having acted, every turn it is in it."
+            />
+          </summary>
+          <app-campaign-states-editor />
+        </details>
+        <details class="fold" [open]="open().has('stats')" (toggle)="setOpen('stats', $event)">
+          <summary class="heading">
+            <h2>Stats</h2>
+            <app-info-tip
+              (click)="$event.preventDefault()"
+              tipId="stats-info"
+              label="About stats"
+              text="The stats every character sheet has a value for. Sheet files name them by their abbreviation; select a PC or NPC on the board to see, download or upload its sheet."
+            />
+          </summary>
+          <app-campaign-stats-editor />
         </details>
       </div>
     </main>

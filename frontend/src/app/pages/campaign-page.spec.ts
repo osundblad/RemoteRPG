@@ -70,25 +70,25 @@ describe('CampaignPage', () => {
     expect(picture?.previousElementSibling?.tagName).toBe('APP-CAMPAIGN-NAME-EDITOR');
     expect(picture?.querySelector('h2')?.textContent?.trim()).toBe('Picture');
     expect(headings(root)).toEqual([
-      'PC/NPC states',
-      'Hit points',
-      'Stats',
       'Attributes',
       'Derived values',
-      'Initiative',
-      'Skills',
       'Gear',
+      'Hit points',
+      'Initiative',
       'Sheet layout',
+      'Skills',
+      'States',
+      'Stats',
     ]);
     expect(root.querySelector('app-campaign-settings-file')).not.toBeNull();
-    expect(root.querySelector('app-campaign-states-editor')).not.toBeNull();
+    expect(folds()[7].querySelector('app-campaign-states-editor')).not.toBeNull();
     expect(root.querySelector('app-hit-locations-editor')).not.toBeNull();
-    expect(root.querySelector('app-campaign-gear-editor')).not.toBeNull();
-    expect(folds()[3].querySelector('app-campaign-fields-editor')).not.toBeNull();
-    expect(folds()[4].querySelector('app-campaign-derived-values-editor')).not.toBeNull();
-    expect(folds()[5].querySelector('app-campaign-initiative-editor')).not.toBeNull();
-    expect(folds()[8].querySelector('a')?.getAttribute('href')).toBe('/campaign/sheet-designer');
-    expect(folds()[8].querySelector('.hint + a.button')?.textContent?.trim()).toBe(
+    expect(folds()[2].querySelector('app-campaign-gear-editor')).not.toBeNull();
+    expect(folds()[0].querySelector('app-campaign-fields-editor')).not.toBeNull();
+    expect(folds()[1].querySelector('app-campaign-derived-values-editor')).not.toBeNull();
+    expect(folds()[4].querySelector('app-campaign-initiative-editor')).not.toBeNull();
+    expect(folds()[5].querySelector('a')?.getAttribute('href')).toBe('/campaign/sheet-designer');
+    expect(folds()[5].querySelector('.hint + a.button')?.textContent?.trim()).toBe(
       'Sheet designer',
     );
     expect(folds().map((d) => d.open)).toEqual([
