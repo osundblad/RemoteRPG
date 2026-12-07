@@ -15,6 +15,7 @@ import se.eris.rrpg.remoterpg.domain.SkillValue;
 import se.eris.rrpg.remoterpg.domain.StatModifierStyle;
 import se.eris.rrpg.remoterpg.domain.TokenSnap;
 import se.eris.rrpg.remoterpg.domain.WeaponStats;
+import se.eris.rrpg.remoterpg.domain.WeaponType;
 import se.eris.rrpg.remoterpg.dto.GearDto;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -219,6 +220,18 @@ class JsonColumnTests {
         }
 
         @Test
+        void aWeaponsTypeIsKeptInLowerCase_andOneItDoesNotKnowReadsAsNone() {
+            String json = column.write(new WeaponStats("1T6", "Kortbåge", null, null, WeaponType.RANGED));
+            assertThat(json).isEqualTo("{\"damage\":\"1T6\",\"skill\":\"Kortbåge\",\"type\":\"ranged\"}");
+            assertThat(column.read(json).type()).isEqualTo(WeaponType.RANGED);
+            assertThat(column.read("{\"type\": \"Thrown\"}").type()).isEqualTo(WeaponType.THROWN);
+            assertThat(column.read("{\"damage\": \"1T4\", \"type\": \"siege\"}"))
+                    .isEqualTo(new WeaponStats("1T4", null, null, null));
+            assertThat(new WeaponStats("1T8", null, 12, 12, WeaponType.MELEE).withDurability(3).type())
+                    .isEqualTo(WeaponType.MELEE);
+        }
+
+        @Test
         void valuesItDoesNotKnowAreIgnored() {
             assertThat(column.read("{\"skill\": \"Svärd\", \"range\": 50}"))
                     .isEqualTo(new WeaponStats(null, "Svärd", null, null));
@@ -230,6 +243,8 @@ class JsonColumnTests {
                     null, null, null, true, "2D6", 3, 20, "Axes"));
             assertThat(json).contains("\"damage\":\"2D6\"", "\"durability\":3", "\"durabilityMax\":20",
                     "\"skill\":\"Axes\"").doesNotContain("weaponStats", "\"effects\"");
+            assertThat(JsonMapper.builder().build().writeValueAsString(new GearDto(null, "Spear", null, null, null,
+                    null, true, "1T10", null, null, null, WeaponType.THROWN))).contains("\"weaponType\":\"thrown\"");
         }
     }
 

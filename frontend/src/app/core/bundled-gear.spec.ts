@@ -7,15 +7,6 @@ import rangedYaml from '../../../../src/test/resources/data/Drakar & Demoner/gea
 import thrownYaml from '../../../../src/test/resources/data/Drakar & Demoner/gear/kastvapen.yaml' with {
   loader: 'text',
 };
-import closeZip from '../../../../src/test/resources/data/Drakar & Demoner/gear/närstridsvapen.zip' with {
-  loader: 'binary',
-};
-import rangedZip from '../../../../src/test/resources/data/Drakar & Demoner/gear/avståndsvapen.zip' with {
-  loader: 'binary',
-};
-import thrownZip from '../../../../src/test/resources/data/Drakar & Demoner/gear/kastvapen.zip' with {
-  loader: 'binary',
-};
 import armorYaml from '../../../../src/test/resources/data/Drakar & Demoner/gear/rustningar.yaml' with {
   loader: 'text',
 };
@@ -24,7 +15,6 @@ import rangedTable from '../../../../src/test/resources/data/Drakar & Demoner/ta
 import thrownTable from '../../../../src/test/resources/data/Drakar & Demoner/tables/kastvapen.json';
 import { MAX_DAMAGE, MAX_DURABILITY, MAX_GEAR_NAME, MAX_WEAPON_SKILL } from './gear';
 import { GearInput } from './models';
-import { readZip } from './gear-files';
 import { gearFromYaml } from './gear-yaml';
 
 function weapons(yaml: string): GearInput[] {
@@ -51,8 +41,8 @@ const BUNDLES = [
   {
     name: 'närstridsvapen',
     yaml: closeYaml,
-    zip: closeZip,
     table: closeTable,
+    type: 'melee',
     count: 34,
     durability: true,
     damageBonus: true,
@@ -60,8 +50,8 @@ const BUNDLES = [
   {
     name: 'avståndsvapen',
     yaml: rangedYaml,
-    zip: rangedZip,
     table: rangedTable,
+    type: 'ranged',
     count: 10,
     durability: false,
     damageBonus: false,
@@ -69,8 +59,8 @@ const BUNDLES = [
   {
     name: 'kastvapen',
     yaml: thrownYaml,
-    zip: thrownZip,
     table: thrownTable,
+    type: 'thrown',
     count: 3,
     durability: false,
     damageBonus: true,
@@ -88,6 +78,7 @@ describe.each(BUNDLES)('the bundled weapons $name', (bundle) => {
       expect(w.damage?.length ?? 0).toBeGreaterThan(0);
       expect(w.damage!.length).toBeLessThanOrEqual(MAX_DAMAGE);
       expect(w.skill).toBe(w.name);
+      expect(w.type).toBe(bundle.type);
       expect(w.skill!.length).toBeLessThanOrEqual(MAX_WEAPON_SKILL);
       if (w.durability !== undefined) {
         expect(w.durability).toBeGreaterThanOrEqual(0);
@@ -112,22 +103,6 @@ describe.each(BUNDLES)('the bundled weapons $name', (bundle) => {
       expect(row.attributes['skada']).toEqual([list[i].damage!.replace(/\{skadebonus\}$/, '')]);
       expect(weapons(row.attributes['gear'][0])).toEqual([list[i]]);
     });
-  });
-
-  it('have a file of their own in the ZIP, one weapon each', async () => {
-    const files = await readZip(bundle.zip);
-    const list = weapons(bundle.yaml);
-
-    expect(files.size).toBe(bundle.count);
-    for (const name of files.keys()) {
-      expect(name).toMatch(new RegExp(`^${bundle.name}/[^/ ]+\\.yaml$`));
-    }
-    const zipped = [...files.values()].flatMap((text) => {
-      const one = weapons(text);
-      expect(one).toHaveLength(1);
-      return one;
-    });
-    expect(zipped).toEqual(list);
   });
 });
 

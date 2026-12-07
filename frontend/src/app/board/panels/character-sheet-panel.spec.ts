@@ -1,5 +1,5 @@
-import thrownZip from '../../../../../src/test/resources/data/Drakar & Demoner/gear/kastvapen.zip' with {
-  loader: 'binary',
+import thrownYaml from '../../../../../src/test/resources/data/Drakar & Demoner/gear/kastvapen.yaml' with {
+  loader: 'text',
 };
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
@@ -15,6 +15,7 @@ import {
   Token,
 } from '../../core/models';
 import { CharacterSheetPanel } from './character-sheet-panel';
+import { deflatedZip, oneFileEach } from '../../../testing/zip';
 
 const stats: CampaignStat[] = [
   { id: 's1', name: 'Strength', abbreviation: 'STR' },
@@ -1193,7 +1194,10 @@ describe('CharacterSheetPanel', () => {
       expect(input.multiple).toBe(true);
       Object.defineProperty(input, 'files', {
         value: [
-          new File([thrownZip as BlobPart], 'kastvapen.zip'),
+          new File(
+            [(await deflatedZip(oneFileEach('kastvapen', thrownYaml))) as BlobPart],
+            'kastvapen.zip',
+          ),
           new File(['Bow: { damage: 1D8 }'], 'bow.yaml'),
         ],
         configurable: true,

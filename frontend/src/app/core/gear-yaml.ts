@@ -7,6 +7,7 @@ import {
   MAX_DURABILITY,
   MAX_GEAR_CHANGE,
   MAX_WEAPON_SKILL,
+  weaponTypeOf,
 } from './gear';
 import { CampaignStat, Gear, GearInput } from './models';
 import { readYamlMap } from './yaml-map';
@@ -18,7 +19,7 @@ import { MAX_GEAR, MAX_NAME } from './rules-limits';
  */
 
 const GEAR_KEYS = ['on', 'ap', 'locations', 'stats', 'skills'];
-const WEAPON_KEYS = [...GEAR_KEYS, 'damage', 'skill', 'durability'];
+const WEAPON_KEYS = [...GEAR_KEYS, 'damage', 'skill', 'durability', 'type'];
 
 /**
  * A piece of gear or a weapon as a file writes it, by name: {@code on: false} only when off, armor points as by
@@ -93,7 +94,8 @@ export function gearFromYaml(
  * alone: at every location), leaving out what cannot be used: changes that are not whole numbers from -999 to 999,
  * and location numbers that are not whole numbers from 1 up. A name without anything is gear that does nothing.
  * {@code weapons} also have {@code damage} (at most 40 characters), the {@code skill} they are used with (a name of
- * at most 40 characters) and {@code durability} (a whole number from 0 to 999).
+ * at most 40 characters), {@code durability} (a whole number from 0 to 999) and {@code type} (melee, thrown or
+ * ranged, ignoring case).
  */
 export function gearValues(value: unknown, ignored: string[], weapons = false): GearInput[] {
   if (value === undefined || value === null) {
@@ -138,6 +140,12 @@ export function gearValues(value: unknown, ignored: string[], weapons = false): 
         gear.durability = durability;
       } else if (durability !== undefined && durability !== null) {
         ignored.push(`${name} durability ${shown(durability)}`);
+      }
+      const type = weaponTypeOf(e['type']);
+      if (type) {
+        gear.type = type;
+      } else if (e['type'] !== undefined && e['type'] !== null && e['type'] !== '') {
+        ignored.push(`${name} type ${shown(e['type'])}`);
       }
     }
     if (typeof e['on'] === 'boolean') {

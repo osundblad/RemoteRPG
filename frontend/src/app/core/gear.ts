@@ -1,4 +1,4 @@
-import { CampaignStat, CharacterSheet, Gear, GearInput, HitLocation } from './models';
+import { CampaignStat, CharacterSheet, Gear, GearInput, HitLocation, WeaponType } from './models';
 
 /** Gear changes AP, stats and skills by at most this much either way; the server's limit. */
 export const MAX_GEAR_CHANGE = 999;
@@ -10,6 +10,20 @@ export const MAX_DAMAGE = 40;
 export const MAX_WEAPON_SKILL = 40;
 /** A weapon's durability is at most this; the server's limit. */
 export const MAX_DURABILITY = 999;
+
+/** The weapon types, in the order they are offered. */
+export const WEAPON_TYPES: readonly WeaponType[] = ['melee', 'thrown', 'ranged'];
+
+/** The weapon type named {@code text} (ignoring case and surrounding spaces), or null for none of them. */
+export function weaponTypeOf(text: unknown): WeaponType | null {
+  const name = typeof text === 'string' ? text.trim().toLowerCase() : '';
+  return WEAPON_TYPES.find((t) => t === name) ?? null;
+}
+
+/** A weapon type as a word to show, e.g. "Melee". */
+export function weaponTypeLabel(type: WeaponType): string {
+  return type.charAt(0).toUpperCase() + type.slice(1);
+}
 
 /** What the gear that is on changes a value by, and which pieces do it, e.g. "Dragonskin -4". */
 export interface GearChange {
@@ -152,7 +166,7 @@ export function describeGear(
 
 /**
  * Gear as a file writes it: stats by abbreviation, leaving out what is 0 or empty. A weapon has its damage, skill and
- * max durability, and with {@code withCurrent} what is left of it.
+ * max durability, with {@code withCurrent} what is left of it, and its type.
  */
 export function gearToInput(
   gear: Gear,
@@ -193,13 +207,14 @@ export function gearToInput(
     ...(gear.weapon && withCurrent && gear.durabilityMax != null && gear.durability != null
       ? { durabilityCurrent: gear.durability }
       : {}),
+    ...(gear.weapon && gear.weaponType ? { type: gear.weaponType } : {}),
   };
 }
 
 /**
  * Gear as a file gives it, with stats by abbreviation, matched to the campaign's stats (ignoring case); on a sheet
  * it is on unless the file says otherwise. Stats the campaign does not have are left out. A weapon ({@code weapon})
- * keeps its damage and durability; on a sheet it has all of its durability left unless the file says otherwise.
+ * keeps its damage, durability and type; on a sheet it has all of its durability left unless the file says otherwise.
  */
 export function gearFromInput(
   input: GearInput,
@@ -217,6 +232,7 @@ export function gearFromInput(
           skill: input.skill ?? null,
           durabilityMax: max,
           durability: onSheet && max !== null ? (input.durabilityCurrent ?? max) : null,
+          weaponType: weaponTypeOf(input.type),
         }
       : {}),
     id: null,

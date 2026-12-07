@@ -11,6 +11,7 @@ import se.eris.rrpg.remoterpg.domain.GearEffects.ArmorChange;
 import se.eris.rrpg.remoterpg.domain.GearEffects.SkillChange;
 import se.eris.rrpg.remoterpg.domain.GearEffects.StatChange;
 import se.eris.rrpg.remoterpg.domain.Role;
+import se.eris.rrpg.remoterpg.domain.WeaponType;
 import se.eris.rrpg.remoterpg.dto.GearDto;
 import se.eris.rrpg.remoterpg.dto.SheetInput;
 import se.eris.rrpg.remoterpg.dto.UpdateCampaignGearRequest;
@@ -333,6 +334,27 @@ class CampaignGearsValidationTests {
                     assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
                     assertThat(e.getReason()).isEqualTo("The gear is required");
                 });
+    }
+
+    /** A weapon's type is read ignoring case, one the app does not know is left out, and gear has none. */
+    @Test
+    void aFileGivesWeaponsTheirType_andWritesItInLowerCase() {
+        List<GearDto> weapons = CampaignGears.fromFile(List.of(typed("Spear", "Thrown"), typed("Bow", "ranged"),
+                typed("Sword", " melee "), typed("Ballista", "siege"), typed("Club", null)), Map.of(), false, true);
+        assertThat(weapons).extracting(GearDto::weaponType).containsExactly(WeaponType.THROWN, WeaponType.RANGED,
+                WeaponType.MELEE, null, null);
+        assertThat(CampaignGears.fromFile(List.of(typed("Shield", "melee")), Map.of(), false, false))
+                .extracting(GearDto::weaponType).containsOnlyNulls();
+
+        SheetInput.Gear file = CampaignGears.toFile("Bow", null, GearEffects.NONE, Map.of(),
+                weapons.get(1).weaponStats());
+        assertThat(file.type()).isEqualTo("ranged");
+        assertThat(CampaignGears.toFile("Club", null, GearEffects.NONE, Map.of(), weapons.get(4).weaponStats())
+                .type()).isNull();
+    }
+
+    private static SheetInput.Gear typed(String name, String type) {
+        return new SheetInput.Gear(name, null, null, null, null, null, "1T6", null, null, null, type);
     }
 
     /** A file names stats by abbreviation; a change of a stat the campaign no longer has is left out. */

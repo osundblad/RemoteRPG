@@ -11,7 +11,7 @@
         "räckvidd" : [ "STY rutor" ],
         "vikt" : [ "1" ],
         "pris" : [ "120" ],
-        "gear" : [ "Kastspjut: { damage: \"1T6+1{skadebonus}\", skill: Kastspjut }" ]
+        "gear" : [ "Kastspjut: { damage: \"1T6+1{skadebonus}\", skill: Kastspjut, type: thrown }" ]
       }
     }, {
       "weight" : 1,
@@ -22,7 +22,7 @@
         "räckvidd" : [ "STY rutor" ],
         "vikt" : [ "0,5" ],
         "pris" : [ "100" ],
-        "gear" : [ "Kastkniv: { damage: \"1T4+1{skadebonus}\", skill: Kastkniv }" ]
+        "gear" : [ "Kastkniv: { damage: \"1T4+1{skadebonus}\", skill: Kastkniv, type: thrown }" ]
       }
     }, {
       "weight" : 1,
@@ -33,7 +33,7 @@
         "räckvidd" : [ "STY rutor" ],
         "vikt" : [ "3" ],
         "pris" : [ "90" ],
-        "gear" : [ "Kastyxa: { damage: \"1T6+2{skadebonus}\", skill: Kastyxa }" ]
+        "gear" : [ "Kastyxa: { damage: \"1T6+2{skadebonus}\", skill: Kastyxa, type: thrown }" ]
       }
     } ]
   }

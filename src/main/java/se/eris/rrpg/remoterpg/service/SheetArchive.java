@@ -95,7 +95,7 @@ public class SheetArchive {
 
     public static GearEntry gearEntry(SheetInput.Gear g) {
         return new GearEntry(g.name(), g.on(), g.ap(), g.locationAp().isEmpty() ? null : g.locationAp(), null,
-                g.stats(), g.skills(), g.damage(), g.durability(), g.durabilityCurrent(), g.skill());
+                g.stats(), g.skills(), g.damage(), g.durability(), g.durabilityCurrent(), g.skill(), g.type());
     }
 
     public static SheetInput.Gear gearInput(GearEntry g) {
@@ -104,12 +104,12 @@ public class SheetArchive {
         }
         if (g.locations() == null || g.locations().isEmpty() || g.ap() == null) {
             return new SheetInput.Gear(g.name(), g.on(), g.ap(), g.locationAp(), g.stats(), g.skills(), g.damage(),
-                    g.durability(), g.durabilityCurrent(), g.skill());
+                    g.durability(), g.durabilityCurrent(), g.skill(), g.type());
         }
         Map<Integer, Integer> locationAp = new LinkedHashMap<>();
         g.locations().forEach(n -> locationAp.put(n, g.ap()));
         return new SheetInput.Gear(g.name(), g.on(), null, locationAp, g.stats(), g.skills(), g.damage(),
-                g.durability(), g.durabilityCurrent(), g.skill());
+                g.durability(), g.durabilityCurrent(), g.skill(), g.type());
     }
 
     /**

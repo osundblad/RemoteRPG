@@ -9,6 +9,7 @@ import se.eris.rrpg.remoterpg.domain.GearEffects.ArmorChange;
 import se.eris.rrpg.remoterpg.domain.GearEffects.SkillChange;
 import se.eris.rrpg.remoterpg.domain.GearEffects.StatChange;
 import se.eris.rrpg.remoterpg.domain.WeaponStats;
+import se.eris.rrpg.remoterpg.domain.WeaponType;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.GearDto;
 import se.eris.rrpg.remoterpg.dto.SheetInput;
@@ -185,8 +186,8 @@ public class CampaignGears {
 
     /**
      * The same for weapons ({@code weapons}), keeping their damage (at most {@link #MAX_DAMAGE} characters), skill
-     * (at most {@link #MAX_SKILL}) and max durability (from 0 to {@link #MAX_DURABILITY}), and on a sheet what is left
-     * of it when the file gives that (from 0 to the max).
+     * (at most {@link #MAX_SKILL}), max durability (from 0 to {@link #MAX_DURABILITY}) and type (melee, thrown or
+     * ranged), and on a sheet what is left of it when the file gives that (from 0 to the max).
      */
     public static List<GearDto> fromFile(List<SheetInput.Gear> list, Map<String, UUID> statIdsByAbbreviation,
                                          boolean onSheet, boolean weapons) {
@@ -237,14 +238,14 @@ public class CampaignGears {
                     && g.durabilityCurrent() <= max ? g.durabilityCurrent() : null;
             String skill = g.skill() == null || g.skill().trim().length() > MAX_SKILL ? null : g.skill().trim();
             result.add(new GearDto(null, name, onSheet ? !Boolean.FALSE.equals(g.on()) : null, armor, statChanges,
-                    skillChanges, weapons, damage, left, max, skill));
+                    skillChanges, weapons, damage, left, max, skill, WeaponType.of(g.type())));
         }
         return result;
     }
 
     /**
      * Gear as a file writes it, with stats by abbreviation (changes of stats the campaign no longer has are left out),
-     * and for a weapon ({@code weapon} not null) its damage, skill and durability.
+     * and for a weapon ({@code weapon} not null) its damage, skill, durability and type.
      */
     public static SheetInput.Gear toFile(String name, Boolean active, GearEffects effects,
                                          Map<UUID, String> abbreviationsById, WeaponStats weapon) {
@@ -268,7 +269,7 @@ public class CampaignGears {
             }
         }
         return new SheetInput.Gear(name, active, everywhere, locationAp, statChanges, skillChanges, w.damage(),
-                w.durabilityMax(), w.durability(), w.skill());
+                w.durabilityMax(), w.durability(), w.skill(), w.type() == null ? null : w.type().key());
     }
 
     private static boolean inRange(int change) {

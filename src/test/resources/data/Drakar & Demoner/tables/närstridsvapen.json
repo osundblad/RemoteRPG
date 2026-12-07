@@ -11,7 +11,7 @@
         "räckvidd" : [ "0" ],
         "vikt" : [ "0,5" ],
         "pris" : [ "20" ],
-        "gear" : [ "Knogjärn/stålhätta: { damage: \"+1{skadebonus}\", skill: Knogjärn/stålhätta }" ]
+        "gear" : [ "Knogjärn/stålhätta: { damage: \"+1{skadebonus}\", skill: Knogjärn/stålhätta, type: melee }" ]
       },
       "weightMods" : {
         "${$sty < 1}" : "X"
@@ -25,7 +25,7 @@
         "räckvidd" : [ "0" ],
         "vikt" : [ "0,5" ],
         "pris" : [ "80" ],
-        "gear" : [ "Parerdolk: { damage: \"1T4+1{skadebonus}\", durability: 13, skill: Parerdolk }" ],
+        "gear" : [ "Parerdolk: { damage: \"1T4+1{skadebonus}\", durability: 13, skill: Parerdolk, type: melee }" ],
         "bv" : [ "13" ]
       },
       "weightMods" : {
@@ -40,7 +40,7 @@
         "räckvidd" : [ "0" ],
         "vikt" : [ "0,5" ],
         "pris" : [ "70" ],
-        "gear" : [ "Dolk: { damage: \"1T4+1{skadebonus}\", durability: 9, skill: Dolk }" ],
+        "gear" : [ "Dolk: { damage: \"1T4+1{skadebonus}\", durability: 9, skill: Dolk, type: melee }" ],
         "bv" : [ "9" ]
       },
       "weightMods" : {
@@ -55,7 +55,7 @@
         "räckvidd" : [ "0" ],
         "vikt" : [ "1" ],
         "pris" : [ "20" ],
-        "gear" : [ "Klubba: { damage: \"1T6{skadebonus}\", durability: 7, skill: Klubba }" ],
+        "gear" : [ "Klubba: { damage: \"1T6{skadebonus}\", durability: 7, skill: Klubba, type: melee }" ],
         "bv" : [ "7" ]
       },
       "weightMods" : {
@@ -70,7 +70,7 @@
         "räckvidd" : [ "0" ],
         "vikt" : [ "1" ],
         "pris" : [ "30" ],
-        "gear" : [ "Spikklubba: { damage: \"1T6+1{skadebonus}\", durability: 7, skill: Spikklubba }" ],
+        "gear" : [ "Spikklubba: { damage: \"1T6+1{skadebonus}\", durability: 7, skill: Spikklubba, type: melee }" ],
         "bv" : [ "7" ]
       },
       "weightMods" : {
@@ -85,7 +85,7 @@
         "räckvidd" : [ "0" ],
         "vikt" : [ "2" ],
         "pris" : [ "400" ],
-        "gear" : [ "Kortsvärd: { damage: \"1T6+1{skadebonus}\", durability: 15, skill: Kortsvärd }" ],
+        "gear" : [ "Kortsvärd: { damage: \"1T6+1{skadebonus}\", durability: 15, skill: Kortsvärd, type: melee }" ],
         "bv" : [ "15" ]
       },
       "weightMods" : {
@@ -100,7 +100,7 @@
         "räckvidd" : [ "1" ],
         "vikt" : [ "2" ],
         "pris" : [ "90" ],
-        "gear" : [ "Kortspjut: { damage: \"1T6{skadebonus}\", durability: 11, skill: Kortspjut }" ],
+        "gear" : [ "Kortspjut: { damage: \"1T6{skadebonus}\", durability: 11, skill: Kortspjut, type: melee }" ],
         "bv" : [ "11" ]
       },
       "weightMods" : {
@@ -115,7 +115,7 @@
         "räckvidd" : [ "0" ],
         "vikt" : [ "2" ],
         "pris" : [ "100" ],
-        "gear" : [ "Trästav: { damage: \"1T6{skadebonus}\", durability: 7, skill: Trästav }" ],
+        "gear" : [ "Trästav: { damage: \"1T6{skadebonus}\", durability: 7, skill: Trästav, type: melee }" ],
         "bv" : [ "7" ],
         "tvåhand" : [ "ja" ]
       },
@@ -131,7 +131,7 @@
         "räckvidd" : [ "0" ],
         "vikt" : [ "2" ],
         "pris" : [ "600" ],
-        "gear" : [ "Korpnäbb: { damage: \"1T8{skadebonus}\", durability: 15, skill: Korpnäbb }" ],
+        "gear" : [ "Korpnäbb: { damage: \"1T8{skadebonus}\", durability: 15, skill: Korpnäbb, type: melee }" ],
         "bv" : [ "15" ]
       },
       "weightMods" : {
@@ -146,7 +146,7 @@
         "räckvidd" : [ "0" ],
         "vikt" : [ "3" ],
         "pris" : [ "650" ],
-        "gear" : [ "Kroksabel: { damage: \"1T8+2{skadebonus}\", durability: 15, skill: Kroksabel }" ],
+        "gear" : [ "Kroksabel: { damage: \"1T8+2{skadebonus}\", durability: 15, skill: Kroksabel, type: melee }" ],
         "bv" : [ "15" ]
       },
       "weightMods" : {
@@ -161,7 +161,7 @@
         "räckvidd" : [ "1" ],
         "vikt" : [ "3" ],
         "pris" : [ "120" ],
-        "gear" : [ "Piska: { damage: \"1T2{skadebonus}\", durability: 3, skill: Piska }" ],
+        "gear" : [ "Piska: { damage: \"1T2{skadebonus}\", durability: 3, skill: Piska, type: melee }" ],
         "bv" : [ "3" ]
       },
       "weightMods" : {
@@ -176,7 +176,7 @@
         "räckvidd" : [ "0" ],
         "vikt" : [ "3" ],
         "pris" : [ "60" ],
-        "gear" : [ "Handyxa: { damage: \"1T6+1{skadebonus}\", durability: 11, skill: Handyxa }" ],
+        "gear" : [ "Handyxa: { damage: \"1T6+1{skadebonus}\", durability: 11, skill: Handyxa, type: melee }" ],
         "bv" : [ "11" ]
       },
       "weightMods" : {
@@ -191,7 +191,7 @@
         "räckvidd" : [ "0" ],
         "vikt" : [ "4" ],
         "pris" : [ "700" ],
-        "gear" : [ "Hjälmkrossare: { damage: \"1T8+1{skadebonus}\", durability: 15, skill: Hjälmkrossare }" ],
+        "gear" : [ "Hjälmkrossare: { damage: \"1T8+1{skadebonus}\", durability: 15, skill: Hjälmkrossare, type: melee }" ],
         "bv" : [ "15" ]
       },
       "weightMods" : {
@@ -206,7 +206,7 @@
         "räckvidd" : [ "0" ],
         "vikt" : [ "4" ],
         "pris" : [ "850" ],
-        "gear" : [ "Stridshammare: { damage: \"1T6+2{skadebonus}\", durability: 15, skill: Stridshammare }" ],
+        "gear" : [ "Stridshammare: { damage: \"1T6+2{skadebonus}\", durability: 15, skill: Stridshammare, type: melee }" ],
         "bv" : [ "15" ]
       },
       "weightMods" : {
@@ -221,7 +221,7 @@
         "räckvidd" : [ "0" ],
         "vikt" : [ "4" ],
         "pris" : [ "450" ],
-        "gear" : [ "Stridsyxa: { damage: \"1T8+2{skadebonus}\", durability: 11, skill: Stridsyxa }" ],
+        "gear" : [ "Stridsyxa: { damage: \"1T8+2{skadebonus}\", durability: 11, skill: Stridsyxa, type: melee }" ],
         "bv" : [ "11" ]
       },
       "weightMods" : {
@@ -236,7 +236,7 @@
         "räckvidd" : [ "2" ],
         "vikt" : [ "4" ],
         "pris" : [ "300" ],
-        "gear" : [ "Långspjut: { damage: \"1T10{skadebonus}\", durability: 11, skill: Långspjut }" ],
+        "gear" : [ "Långspjut: { damage: \"1T10{skadebonus}\", durability: 11, skill: Långspjut, type: melee }" ],
         "bv" : [ "11" ],
         "tvåhand" : [ "ja" ]
       },
@@ -252,7 +252,7 @@
         "räckvidd" : [ "0" ],
         "vikt" : [ "4,5" ],
         "pris" : [ "1000" ],
-        "gear" : [ "Bredsvärd: { damage: \"1T8+1{skadebonus}\", durability: 15, skill: Bredsvärd }" ],
+        "gear" : [ "Bredsvärd: { damage: \"1T8+1{skadebonus}\", durability: 15, skill: Bredsvärd, type: melee }" ],
         "bv" : [ "15" ]
       },
       "weightMods" : {
@@ -267,7 +267,7 @@
         "räckvidd" : [ "0" ],
         "vikt" : [ "4,5" ],
         "pris" : [ "1250" ],
-        "gear" : [ "Stridsgissel: { damage: \"1T10{skadebonus}\", durability: 11, skill: Stridsgissel }" ],
+        "gear" : [ "Stridsgissel: { damage: \"1T10{skadebonus}\", durability: 11, skill: Stridsgissel, type: melee }" ],
         "bv" : [ "11" ]
       },
       "weightMods" : {
@@ -282,7 +282,7 @@
         "räckvidd" : [ "0" ],
         "vikt" : [ "4,5" ],
         "pris" : [ "1500" ],
-        "gear" : [ "Morgonstjärna: { damage: \"1T8+2{skadebonus}\", durability: 11, skill: Morgonstjärna }" ],
+        "gear" : [ "Morgonstjärna: { damage: \"1T8+2{skadebonus}\", durability: 11, skill: Morgonstjärna, type: melee }" ],
         "bv" : [ "11" ]
       },
       "weightMods" : {
@@ -297,7 +297,7 @@
         "räckvidd" : [ "1" ],
         "vikt" : [ "5" ],
         "pris" : [ "1000" ],
-        "gear" : [ "Treudd: { damage: \"3T6-2{skadebonus}\", durability: 11, skill: Treudd }" ],
+        "gear" : [ "Treudd: { damage: \"3T6-2{skadebonus}\", durability: 11, skill: Treudd, type: melee }" ],
         "bv" : [ "11" ]
       },
       "weightMods" : {
@@ -312,7 +312,7 @@
         "räckvidd" : [ "0" ],
         "vikt" : [ "5,5" ],
         "pris" : [ "2500" ],
-        "gear" : [ "Bastardsvärd: { damage: \"1T10+1{skadebonus}\", durability: 15, skill: Bastardsvärd }" ],
+        "gear" : [ "Bastardsvärd: { damage: \"1T10+1{skadebonus}\", durability: 15, skill: Bastardsvärd, type: melee }" ],
         "bv" : [ "15" ]
       },
       "weightMods" : {
@@ -327,7 +327,7 @@
         "räckvidd" : [ "0" ],
         "vikt" : [ "6" ],
         "pris" : [ "50" ],
-        "gear" : [ "Stor Träklubba: { damage: \"2T4{skadebonus}\", durability: 11, skill: Stor Träklubba }" ],
+        "gear" : [ "Stor Träklubba: { damage: \"2T4{skadebonus}\", durability: 11, skill: Stor Träklubba, type: melee }" ],
         "bv" : [ "11" ]
       },
       "weightMods" : {
@@ -342,7 +342,7 @@
         "räckvidd" : [ "0" ],
         "vikt" : [ "6" ],
         "pris" : [ "70" ],
-        "gear" : [ "Stor Spikklubba: { damage: \"2T4+1{skadebonus}\", durability: 11, skill: Stor Spikklubba }" ],
+        "gear" : [ "Stor Spikklubba: { damage: \"2T4+1{skadebonus}\", durability: 11, skill: Stor Spikklubba, type: melee }" ],
         "bv" : [ "11" ]
       },
       "weightMods" : {
@@ -357,7 +357,7 @@
         "räckvidd" : [ "0" ],
         "vikt" : [ "6,5" ],
         "pris" : [ "1500" ],
-        "gear" : [ "Stridsslaga: { damage: \"1T10+1{skadebonus}\", durability: 11, skill: Stridsslaga }" ],
+        "gear" : [ "Stridsslaga: { damage: \"1T10+1{skadebonus}\", durability: 11, skill: Stridsslaga, type: melee }" ],
         "bv" : [ "11" ]
       },
       "weightMods" : {
@@ -372,7 +372,7 @@
         "räckvidd" : [ "0" ],
         "vikt" : [ "6,5" ],
         "pris" : [ "1100" ],
-        "gear" : [ "Skäggyxa: { damage: \"2T8+1{skadebonus}\", durability: 11, skill: Skäggyxa }" ],
+        "gear" : [ "Skäggyxa: { damage: \"2T8+1{skadebonus}\", durability: 11, skill: Skäggyxa, type: melee }" ],
         "bv" : [ "11" ]
       },
       "weightMods" : {
@@ -387,7 +387,7 @@
         "räckvidd" : [ "3" ],
         "vikt" : [ "6,5" ],
         "pris" : [ "1900" ],
-        "gear" : [ "Pik: { damage: \"2T8-1{skadebonus}\", durability: 11, skill: Pik }" ],
+        "gear" : [ "Pik: { damage: \"2T8-1{skadebonus}\", durability: 11, skill: Pik, type: melee }" ],
         "bv" : [ "11" ],
         "tvåhand" : [ "ja" ]
       },
@@ -403,7 +403,7 @@
         "räckvidd" : [ "2" ],
         "vikt" : [ "6,5" ],
         "pris" : [ "650" ],
-        "gear" : [ "Lans: { damage: \"2T8{skadebonus}\", durability: 15, skill: Lans }" ],
+        "gear" : [ "Lans: { damage: \"2T8{skadebonus}\", durability: 15, skill: Lans, type: melee }" ],
         "bv" : [ "15" ],
         "tvåhand" : [ "ja" ]
       },
@@ -419,7 +419,7 @@
         "räckvidd" : [ "1" ],
         "vikt" : [ "7" ],
         "pris" : [ "1400" ],
-        "gear" : [ "Partisan: { damage: \"2T8+2{skadebonus}\", durability: 11, skill: Partisan }" ],
+        "gear" : [ "Partisan: { damage: \"2T8+2{skadebonus}\", durability: 11, skill: Partisan, type: melee }" ],
         "bv" : [ "11" ],
         "tvåhand" : [ "ja" ]
       },
@@ -435,7 +435,7 @@
         "räckvidd" : [ "1" ],
         "vikt" : [ "7" ],
         "pris" : [ "1250" ],
-        "gear" : [ "Spetum: { damage: \"2T8+1{skadebonus}\", durability: 11, skill: Spetum }" ],
+        "gear" : [ "Spetum: { damage: \"2T8+1{skadebonus}\", durability: 11, skill: Spetum, type: melee }" ],
         "bv" : [ "11" ],
         "tvåhand" : [ "ja" ]
       },
@@ -451,7 +451,7 @@
         "räckvidd" : [ "1" ],
         "vikt" : [ "7" ],
         "pris" : [ "1600" ],
-        "gear" : [ "Glav: { damage: \"2T10{skadebonus}\", durability: 11, skill: Glav }" ],
+        "gear" : [ "Glav: { damage: \"2T10{skadebonus}\", durability: 11, skill: Glav, type: melee }" ],
         "bv" : [ "11" ],
         "tvåhand" : [ "ja" ]
       },
@@ -467,7 +467,7 @@
         "räckvidd" : [ "1" ],
         "vikt" : [ "7,5" ],
         "pris" : [ "1150" ],
-        "gear" : [ "Pålyxa: { damage: \"3T6{skadebonus}\", durability: 11, skill: Pålyxa }" ],
+        "gear" : [ "Pålyxa: { damage: \"3T6{skadebonus}\", durability: 11, skill: Pålyxa, type: melee }" ],
         "bv" : [ "11" ],
         "tvåhand" : [ "ja" ]
       },
@@ -483,7 +483,7 @@
         "räckvidd" : [ "1" ],
         "vikt" : [ "7,5" ],
         "pris" : [ "1900" ],
-        "gear" : [ "Hillebard: { damage: \"3T6+1{skadebonus}\", durability: 11, skill: Hillebard }" ],
+        "gear" : [ "Hillebard: { damage: \"3T6+1{skadebonus}\", durability: 11, skill: Hillebard, type: melee }" ],
         "bv" : [ "11" ],
         "tvåhand" : [ "ja" ]
       },
@@ -499,7 +499,7 @@
         "räckvidd" : [ "1" ],
         "vikt" : [ "8" ],
         "pris" : [ "1900" ],
-        "gear" : [ "Tvåhandsyxa: { damage: \"2T10+1{skadebonus}\", durability: 11, skill: Tvåhandsyxa }" ],
+        "gear" : [ "Tvåhandsyxa: { damage: \"2T10+1{skadebonus}\", durability: 11, skill: Tvåhandsyxa, type: melee }" ],
         "bv" : [ "11" ],
         "tvåhand" : [ "ja" ]
       },
@@ -515,7 +515,7 @@
         "räckvidd" : [ "1" ],
         "vikt" : [ "8" ],
         "pris" : [ "3500" ],
-        "gear" : [ "Tvåhandssvärd: { damage: \"2T10+2{skadebonus}\", durability: 15, skill: Tvåhandssvärd }" ],
+        "gear" : [ "Tvåhandssvärd: { damage: \"2T10+2{skadebonus}\", durability: 15, skill: Tvåhandssvärd, type: melee }" ],
         "bv" : [ "15" ],
         "tvåhand" : [ "ja" ]
       },

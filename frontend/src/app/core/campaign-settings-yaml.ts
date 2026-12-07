@@ -215,7 +215,7 @@ export type CampaignSettingsFile =
  *   Chain byrnie: { ap: { 3: 5, 4: 5, 5: 4 } }
  *   Dragonskin: { ap: 6, stats: { CHA: -4 } }
  * weapons:
- *   Broadsword: { damage: 1D8+1, durability: 12 }
+ *   Broadsword: { damage: 1D8+1, durability: 12, type: melee }
  * derived values:
  *   Damage bonus:
  *     section: weapons

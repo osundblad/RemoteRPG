@@ -621,9 +621,24 @@ export const ICONS = {
     paths: ['M14 3h7v7', 'M21 3l-9 9', 'M19 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5'],
   },
 
-  /** A sword: a weapon a PC/NPC has on. */
+  /** A sword: a weapon a PC/NPC has on, and a melee weapon. */
   weapon: {
     paths: ['M14.5 17.5 3 6V3h3l11.5 11.5', 'M13 19l6-6', 'M16 16l4 4', 'M19 21l2-2'],
+  },
+  /** A spear: a thrown weapon. */
+  'weapon-thrown': {
+    paths: ['M3 21 14 10', 'M14 10l1.2-4.4L21 3l-2.6 5.8Z', 'M12.5 8.5l3 3'],
+  },
+  /** A bow with an arrow on its string: a ranged weapon. */
+  'weapon-ranged': {
+    paths: [
+      'M9 2c5 3 5 17 0 20',
+      'M9 2v20',
+      'M4 12h17',
+      'M18 9l3 3-3 3',
+      'M6 12 4 10',
+      'M6 12 4 14',
+    ],
   },
 
   // ---- PC/NPC states; the campaign's states pick one of these (see STATE_ICONS) ----

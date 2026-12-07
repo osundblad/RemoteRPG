@@ -9,6 +9,7 @@ import se.eris.rrpg.remoterpg.domain.GearEffects.ArmorChange;
 import se.eris.rrpg.remoterpg.domain.GearEffects.SkillChange;
 import se.eris.rrpg.remoterpg.domain.GearEffects.StatChange;
 import se.eris.rrpg.remoterpg.domain.TokenType;
+import se.eris.rrpg.remoterpg.domain.WeaponType;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.CampaignArchive.GearEntry;
 import se.eris.rrpg.remoterpg.dto.CharacterSheetDto;
@@ -353,6 +354,28 @@ class GearTests {
         assertThatThrownBy(() -> gear.update(gm, sessionId, new UpdateCampaignGearRequest(List.of(
                 new GearDto(null, "Axe", null, null, null, null, true, null, null, null, "x".repeat(41))))))
                 .hasMessageContaining("skill");
+    }
+
+    @Test
+    void weaponsKeepTheirTypeInTheLibraryOnSheetsAndInArchives() {
+        GearDto bow = new GearDto(null, "Bow", null, null, null, null, true, "1D6", null, null, "Bows",
+                WeaponType.RANGED);
+        GearDto template = gear.update(gm, sessionId, new UpdateCampaignGearRequest(List.of(bow))).gear().getFirst();
+        assertThat(template.weaponType()).isEqualTo(WeaponType.RANGED);
+        GearDto copy = sheets.setGear(player, sessionId, hero, Dtos.sheetGear(template.id(), null, null))
+                .sheet().sheet().gear().getLast();
+        assertThat(copy.weaponType()).isEqualTo(WeaponType.RANGED);
+
+        GearEntry entry = SheetArchive.gearEntry(CampaignGears.toFile("Bow", true, copy.effects(), Map.of(),
+                copy.weaponStats()));
+        assertThat(entry.type()).isEqualTo("ranged");
+        assertThat(SheetArchive.gearInput(entry).type()).isEqualTo("ranged");
+
+        GearDto spear = replaceWeapons(new SheetInput.Gear("Spear", null, null, null, null, null, "1D10", null, null,
+                null, "THROWN")).sheet().sheet().gear().getFirst();
+        assertThat(spear.weaponType()).isEqualTo(WeaponType.THROWN);
+        assertThat(new GearDto(null, "Boots", null, null, null, null, false, null, null, null, null,
+                WeaponType.MELEE).weaponType()).isNull();
     }
 
     @Test

@@ -1544,6 +1544,7 @@ describe('gearLibraryToYaml', () => {
       skill: 'Yxa',
       durabilityMax: 11,
       durability: null,
+      weaponType: 'melee',
     },
   ];
 
@@ -1551,7 +1552,7 @@ describe('gearLibraryToYaml', () => {
     const text = gearLibraryToYaml(library, stats);
     expect(text.split('\n')[0]).toBe('gear:');
     expect(text).toContain(
-      'weapons:\n  Stridsyxa: { damage: "1T8+2{skadebonus}", skill: Yxa, durability: 11 }',
+      'weapons:\n  Stridsyxa: { damage: "1T8+2{skadebonus}", skill: Yxa, durability: 11, type: melee }',
     );
     const read = await readGearFiles(
       [{ name: 'gear.yaml', bytes: new TextEncoder().encode(text) }],
