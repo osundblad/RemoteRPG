@@ -230,7 +230,7 @@ function storeOpen(open: readonly Fold[]): void {
             in boxes of rows and columns with widths and weights, laid out in the sheet designer. A
             part the layout leaves out shows below it.
           </p>
-          <a class="button" routerLink="/campaign/sheet-designer">Open the sheet designer</a>
+          <a class="button" routerLink="/campaign/sheet-designer">Sheet designer</a>
         </details>
       </div>
     </main>
@@ -248,6 +248,10 @@ function storeOpen(open: readonly Fold[]): void {
       }
       a.button:hover {
         filter: brightness(1.1);
+      }
+      /* Apart from the text above it, which it would otherwise touch. */
+      .hint + a.button {
+        margin-top: var(--space-md);
       }
       main {
         --page-width: 48rem;

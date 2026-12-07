@@ -88,6 +88,9 @@ describe('CampaignPage', () => {
     expect(folds()[4].querySelector('app-campaign-derived-values-editor')).not.toBeNull();
     expect(folds()[5].querySelector('app-campaign-initiative-editor')).not.toBeNull();
     expect(folds()[8].querySelector('a')?.getAttribute('href')).toBe('/campaign/sheet-designer');
+    expect(folds()[8].querySelector('.hint + a.button')?.textContent?.trim()).toBe(
+      'Sheet designer',
+    );
     expect(folds().map((d) => d.open)).toEqual([
       false,
       false,
