@@ -93,7 +93,7 @@ function storeOpen(open: readonly Fold[]): void {
         <section class="files" aria-labelledby="files-heading">
           <h2 id="files-heading">Files</h2>
           <div class="file-row">
-            <h3>Rules</h3>
+            <h3>Game System</h3>
             <p class="hint shared">
               The PC/NPC states, hit points, stats, derived values, initiative, skills and gear
               below, as one file to reuse in another campaign. Uploading one replaces them; what it

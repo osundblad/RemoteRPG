@@ -51,7 +51,7 @@ function listed(items: readonly string[]): string {
         [disabled]="!board()"
         (click)="download()"
       >
-        <app-icon name="export" [size]="16" /> Download rules
+        <app-icon name="export" [size]="16" /> Download System
       </button>
       <button
         type="button"
@@ -63,7 +63,7 @@ function listed(items: readonly string[]): string {
         [disabled]="!board() || saving()"
         (picked)="upload($event)"
       >
-        <app-icon name="import" [size]="16" /> Upload rules
+        <app-icon name="import" [size]="16" /> Upload System
       </button>
       @if (saving()) {
         <span class="hint" role="status">Replacing...</span>

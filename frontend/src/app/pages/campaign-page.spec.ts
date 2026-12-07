@@ -46,16 +46,16 @@ describe('CampaignPage', () => {
   const headings = (root: HTMLElement) =>
     [...root.querySelectorAll('summary h2')].map((h) => h.textContent?.trim());
 
-  it("keeps the campaign's files together: the rules file and the whole campaign", () => {
+  it("keeps the campaign's files together: the game system file and the whole campaign", () => {
     const { root } = create();
     const rows = [...root.querySelectorAll('.files .file-row')];
     expect(rows.map((r) => r.querySelector('h3')?.textContent?.trim())).toEqual([
-      'Rules',
+      'Game System',
       'Whole campaign',
     ]);
     const labels = (row: Element) =>
       [...row.querySelectorAll('button, a')].map((b) => b.textContent?.trim());
-    expect(labels(rows[0])).toEqual(['Download rules', 'Upload rules']);
+    expect(labels(rows[0])).toEqual(['Download System', 'Upload System']);
     expect(rows[1].querySelector('app-campaign-archive')).not.toBeNull();
   });
 

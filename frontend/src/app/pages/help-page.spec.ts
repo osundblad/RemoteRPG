@@ -352,7 +352,7 @@ describe('the user guide', () => {
     const settings = section('campaign-settings-gm')
       .map((e) => e.textContent)
       .join(' ');
-    for (const text of ['Download rules', 'Import as new campaign', 'Use the picture of a map']) {
+    for (const text of ['Download System', 'Import as new campaign', 'Use the picture of a map']) {
       expect(settings).toContain(text);
     }
     expect(section('admin-tools-admin')[0].textContent).toContain('Manage users');
@@ -362,7 +362,7 @@ describe('the user guide', () => {
       .querySelector('li')!;
     const text = creating.textContent?.replace(/\s+/g, ' ');
     expect(text).toContain('Create game as Game Master');
-    expect(text).not.toContain('Download rules');
+    expect(text).not.toContain('Download System');
     expect(text).not.toContain('Manage users');
     expect(creating.querySelector('a')?.getAttribute('href')).toBe('#/help#campaign-settings-gm');
   });
