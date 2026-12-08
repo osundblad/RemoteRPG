@@ -65,8 +65,18 @@ import { BOXED_TABLE_STYLES } from './page-styles';
         }
       </app-page-header>
 
-      @if (error() ?? importer.error(); as message) {
+      @if (error(); as message) {
         <p class="problem" role="alert">{{ message }}</p>
+      } @else if (importer.error(); as message) {
+        <p
+          class="problem"
+          role="alert"
+          [class.fading-away]="importer.problem.fading()"
+          (mouseenter)="importer.problem.hold()"
+          (mouseleave)="importer.problem.release()"
+        >
+          {{ message }}
+        </p>
       }
 
       @if (importer.imported(); as info) {

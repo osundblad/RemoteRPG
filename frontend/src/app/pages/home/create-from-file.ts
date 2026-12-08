@@ -30,7 +30,15 @@ import { Icon } from '../../ui/icon';
       A campaign file from Download campaign, or a Universal VTT map (.dd2vtt, .df2vtt, .uvtt).
     </p>
     @if (importer.error(); as message) {
-      <p class="problem" role="alert">{{ message }}</p>
+      <p
+        class="problem"
+        role="alert"
+        [class.fading-away]="importer.problem.fading()"
+        (mouseenter)="importer.problem.hold()"
+        (mouseleave)="importer.problem.release()"
+      >
+        {{ message }}
+      </p>
     }
   `,
   styles: `

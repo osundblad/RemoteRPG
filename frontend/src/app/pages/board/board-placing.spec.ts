@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { NOTICE_FADE_MS, NOTICE_SHOWN_MS } from '../../board/notice-time';
+import { NOTICE_FADE_MS, NOTICE_SHOWN_MS } from '../../core/notice-time';
 import { placedText } from './board-placing';
 import { newNpc, setupBoardCommands as setup } from '../../../testing/board-commands';
 

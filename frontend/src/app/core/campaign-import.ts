@@ -1,10 +1,11 @@
-import { inject, Injectable, signal } from '@angular/core';
+import { DestroyRef, inject, Injectable, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { apiError, errorText } from './api-error';
 import { AuthApiService } from './auth-api.service';
 import { AdminApiService } from './admin-api.service';
 import { BoardStore } from './board.store';
+import { FadingMessage } from './fading-message';
 import { SessionInfo } from './models';
 import { RejoinKeysService } from './rejoin-keys.service';
 
@@ -24,7 +25,13 @@ export class CampaignImport {
   /** The caller in the campaign just imported, until another import starts or the campaign is deleted. */
   readonly imported = signal<SessionInfo | null>(null);
   readonly opening = signal(false);
-  readonly error = signal<string | null>(null);
+  /** Why the last import or opening failed; it goes by itself, as the board's errors do. */
+  readonly problem = new FadingMessage();
+  readonly error = this.problem.text;
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => this.problem.stop());
+  }
 
   /** Imports the file; whether it worked. */
   async importFile(file: File): Promise<boolean> {
@@ -32,7 +39,7 @@ export class CampaignImport {
       return false;
     }
     this.importing.set(true);
-    this.error.set(null);
+    this.problem.clear();
     this.imported.set(null);
     try {
       const info = await firstValueFrom(this.adminApi.importSession(file));
@@ -48,7 +55,7 @@ export class CampaignImport {
       this.imported.set(info);
       return true;
     } catch (e) {
-      this.error.set(
+      this.problem.show(
         apiError(e)?.tooLarge
           ? 'The file is too large to import; the limit is 100 MB.'
           : errorText(
@@ -68,7 +75,7 @@ export class CampaignImport {
       return;
     }
     this.opening.set(true);
-    this.error.set(null);
+    this.problem.clear();
     try {
       const entered = await firstValueFrom(
         this.authApi.joinSession(info.joinCode, info.displayName, info.rejoinKey),
@@ -79,9 +86,9 @@ export class CampaignImport {
       // Deleted meanwhile, elsewhere (another tab, another admin): nothing left to open.
       if (apiError(e)?.status === 404) {
         this.deleted(info.sessionId);
-        this.error.set('The imported campaign has been deleted.');
+        this.problem.show('The imported campaign has been deleted.');
       } else {
-        this.error.set('Could not open the imported campaign.');
+        this.problem.show('Could not open the imported campaign.');
       }
     } finally {
       this.opening.set(false);

@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ErrorBanner } from './error-banner';
-import { NOTICE_FADE_MS, NOTICE_SHOWN_MS } from './notice-time';
+import { NOTICE_FADE_MS, NOTICE_SHOWN_MS } from '../core/notice-time';
 
 describe('ErrorBanner', () => {
   beforeEach(() => vi.useFakeTimers());

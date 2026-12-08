@@ -8,7 +8,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { NOTICE_FADE_MS, NOTICE_SHOWN_MS } from './notice-time';
+import { NOTICE_FADE_MS, NOTICE_SHOWN_MS } from '../core/notice-time';
 
 /**
  * A message that something went wrong, on a red card laid over the top of the board, so nothing on the page moves for

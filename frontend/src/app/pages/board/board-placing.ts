@@ -1,7 +1,7 @@
 import { DestroyRef, inject, Injectable, signal } from '@angular/core';
 import { AddedToMap, AddToMap, MadeText } from '../../board/add-to-map';
 import { Spot } from '../../board/free-spots';
-import { NOTICE_FADE_MS, NOTICE_SHOWN_MS } from '../../board/notice-time';
+import { NOTICE_FADE_MS, NOTICE_SHOWN_MS } from '../../core/notice-time';
 import { PlacementKind } from '../../board/placement-areas';
 import { BoardStore } from '../../core/board.store';
 import { MapCommands } from '../../core/commands/map-commands';

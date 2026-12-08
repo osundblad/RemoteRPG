@@ -47,7 +47,15 @@ import { Icon } from '../ui/icon';
       <p class="hint status">Only the campaign's owner can download the whole campaign.</p>
     }
     @if (importer.error(); as message) {
-      <p class="problem" role="alert">{{ message }}</p>
+      <p
+        class="problem"
+        role="alert"
+        [class.fading-away]="importer.problem.fading()"
+        (mouseenter)="importer.problem.hold()"
+        (mouseleave)="importer.problem.release()"
+      >
+        {{ message }}
+      </p>
     }
     @if (importer.imported(); as info) {
       <p class="hint status" role="status">
