@@ -290,7 +290,7 @@ takes both back to what is saved, as one step that Undo takes back (in both tabs
 
 - **Start from a template**: ready layouts, **Classic** (the sections one below the other), **Two columns**,
   **Compact panel** (stats, hit points and weapons, for the panel only), and one for each game system the server comes
-  with (Drakar & Demoner, Dungeons & Dragons, RuneQuest; the files are `systems/<system>/sheet layout.yaml`, written
+  with (Drakar & Demoner, Dungeons & Dragons 5E, RuneQuest; the files are `systems/<system>/sheet layout.yaml`, written
   for the system's `campaign settings.yaml`).
 - **Copy the layouts of** (when the GM, signed in, is a GM of other campaigns with layouts of their own) takes theirs.
 - **Download layout** saves both layouts as a file, and **Upload layout** takes them from such a file, or from a whole

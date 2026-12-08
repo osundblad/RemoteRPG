@@ -1,7 +1,9 @@
 import dragonbane from '../../../../systems/Drakar & Demoner/sheet layout.yaml' with {
   loader: 'text',
 };
-import dnd from '../../../../systems/Dungeons & Dragons/sheet layout.yaml' with { loader: 'text' };
+import dnd from '../../../../systems/Dungeons & Dragons 5E/sheet layout.yaml' with {
+  loader: 'text',
+};
 import runequest from '../../../../systems/RuneQuest/sheet layout.yaml' with { loader: 'text' };
 import { parse } from 'yaml';
 import { RULES_FILE_VERSION } from './campaign-settings-yaml';
@@ -103,7 +105,7 @@ function fixed(
 /** The game systems' layout files, as bundled from systems/. */
 export const SYSTEM_TEMPLATE_FILES: Record<string, string> = {
   'Drakar & Demoner': dragonbane,
-  'Dungeons & Dragons': dnd,
+  'Dungeons & Dragons 5E': dnd,
   RuneQuest: runequest,
 };
 

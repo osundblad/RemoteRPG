@@ -1,7 +1,7 @@
 import dragonbaneRules from '../../../../systems/Drakar & Demoner/campaign settings.yaml' with {
   loader: 'text',
 };
-import dndRules from '../../../../systems/Dungeons & Dragons/campaign settings.yaml' with {
+import dndRules from '../../../../systems/Dungeons & Dragons 5E/campaign settings.yaml' with {
   loader: 'text',
 };
 import runequestRules from '../../../../systems/RuneQuest/campaign settings.yaml' with {
@@ -21,7 +21,7 @@ import { LayoutFileNames } from './sheet-layout-yaml';
 
 const RULES: Record<string, string> = {
   'Drakar & Demoner': dragonbaneRules,
-  'Dungeons & Dragons': dndRules,
+  'Dungeons & Dragons 5E': dndRules,
   RuneQuest: runequestRules,
 };
 
