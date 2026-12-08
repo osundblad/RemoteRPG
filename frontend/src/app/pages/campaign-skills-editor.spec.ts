@@ -121,7 +121,7 @@ describe('CampaignSkillsEditor', () => {
       track.dispatchEvent(new Event('change'));
       fixture.detectChanges();
     };
-    expect(track.closest('label')?.textContent).toContain('Track experience');
+    expect(track.closest('label')?.textContent).toContain('Track experience per skill');
     expect(track.checked).toBe(false);
     check();
     expect(button('Save').disabled).toBe(false);

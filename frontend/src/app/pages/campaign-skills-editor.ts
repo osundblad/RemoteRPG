@@ -22,7 +22,7 @@ export const MAX_SKILL_NAME = 40;
 /**
  * GM: the campaign's list of skills, which every downloaded sheet file lists, with named groups between them (comments
  * in the files). Edited as a draft and saved for the whole campaign. Sheets keep their values by skill name: a skill
- * taken off the list stays on the sheets that have it, and a renamed one is renamed on them. With Track experience,
+ * taken off the list stays on the sheets that have it, and a renamed one is renamed on them. With Track experience per skill,
  * PCs/NPCs collect experience in their skills, counted on their sheets; what the GM gives is held back from the
  * players until granted, which Grant all held experience does for every sheet at once (e.g. when an adventure ends).
  */
@@ -36,7 +36,7 @@ export const MAX_SKILL_NAME = 40;
         [checked]="trackDraft()"
         (change)="trackDraft.set(checkedOf($event))"
       />
-      Track experience
+      Track experience per skill
       <span class="hint">(+ and - by every skill on the sheets)</span>
     </label>
     @if (storedTrack()) {
