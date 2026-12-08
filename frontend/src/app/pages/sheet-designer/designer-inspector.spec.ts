@@ -1,10 +1,16 @@
 import { TestBed } from '@angular/core/testing';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { SheetLayoutNode } from '../../core/models';
 import { column, part, row, text } from '../../core/sheet-layout';
 import { DesignerInspector } from './designer-inspector';
+import { DESIGNER_LAYOUT_KEY, DesignerLayout } from './designer-layout';
 
 describe('DesignerInspector', () => {
+  beforeEach(() => {
+    localStorage.removeItem(DESIGNER_LAYOUT_KEY);
+    TestBed.configureTestingModule({ providers: [DesignerLayout] });
+  });
+
   function create(
     node: SheetLayoutNode | null,
     parent: 'row' | 'column' | null = 'column',
@@ -20,12 +26,8 @@ describe('DesignerInspector', () => {
     const root = fixture.nativeElement as HTMLElement;
     const changes: Record<string, unknown>[] = [];
     const orders: string[][] = [];
-    let grouped = 0;
-    let ungrouped = 0;
     fixture.componentInstance.attributesChange.subscribe((c) => changes.push(c));
     fixture.componentInstance.statOrder.subscribe((o) => orders.push(o));
-    fixture.componentInstance.group.subscribe(() => grouped++);
-    fixture.componentInstance.ungroup.subscribe(() => ungrouped++);
     const field = (label: string) =>
       [...root.querySelectorAll('label')]
         .find((l) => l.textContent?.trim().startsWith(label))
@@ -40,17 +42,53 @@ describe('DesignerInspector', () => {
       f.dispatchEvent(new Event('change'));
       fixture.detectChanges();
     };
-    return {
-      fixture,
-      root,
-      field,
-      set,
-      changes,
-      orders,
-      grouped: () => grouped,
-      ungrouped: () => ungrouped,
+    /** The segmented setting of that name, its choices by their accessible names. */
+    const segments = (setting: string) =>
+      root.querySelector<HTMLElement>(`[role=radiogroup][aria-label="${setting}"]`);
+    const picked = (setting: string) =>
+      [...(segments(setting)?.querySelectorAll<HTMLInputElement>('input') ?? [])]
+        .find((i) => i.checked)
+        ?.getAttribute('aria-label') ?? null;
+    const pick = (setting: string, choice: string) => {
+      segments(setting)!
+        .querySelector<HTMLInputElement>(`input[aria-label="${choice}"]`)!
+        .dispatchEvent(new Event('change'));
+      fixture.detectChanges();
     };
+    const groups = () =>
+      [...root.querySelectorAll<HTMLDetailsElement>('details.group')].map(
+        (d) => `${d.querySelector('summary')?.textContent?.trim()}${d.open ? '' : ' (folded)'}`,
+      );
+    return { fixture, root, field, set, segments, picked, pick, groups, changes, orders };
   }
+
+  it('puts the settings in groups, from the most used to Advanced, which starts folded', () => {
+    expect(create(row([], { id: 'r' }), 'row').groups()).toEqual([
+      'Layout',
+      'Arrangement',
+      'Appearance',
+      'Advanced (folded)',
+    ]);
+    // Only the groups with something to set: a single stat in a column has only its layout.
+    expect(create(part('stat:STR', { id: 's' })).groups()).toEqual(['Layout']);
+    expect(create(text('Hi', 'label', { id: 't' })).groups()).toEqual(['Layout', 'Appearance']);
+  });
+
+  it('remembers a group folded or opened, for the next component', () => {
+    const first = create(part('stats', { id: 's' }), 'row');
+    const [layout, , advanced] = first.root.querySelectorAll<HTMLDetailsElement>('details.group');
+    layout.open = false;
+    layout.dispatchEvent(new Event('toggle'));
+    advanced.open = true;
+    advanced.dispatchEvent(new Event('toggle'));
+
+    expect(create(part('weapons', { id: 'w' }), 'row').groups()).toEqual([
+      'Layout (folded)',
+      'Appearance',
+      'Advanced',
+    ]);
+    expect(TestBed.inject(DesignerLayout).isOpen('properties:advanced', false)).toBe(true);
+  });
 
   it('sets the width, weight, wrapping point and height of a component in a row', () => {
     const { set, changes, field } = create(part('stats', { id: 's' }), 'row');
@@ -85,25 +123,30 @@ describe('DesignerInspector', () => {
       share: null,
     });
     expect(fixed.root.querySelector('.share')).toBeNull();
+    expect(fixed.field('Weight')?.disabled).toBe(true);
+    expect(fixed.field('Weight')?.title).toContain('this one does not fill');
   });
 
-  it('has no wrapping point to set in a row that does not wrap, saying its parts share it', () => {
+  it('has no wrapping point to set in a row that does not wrap, its tip saying its parts share it', () => {
     const { field, root } = create(part('stats', { id: 's' }), 'row', {
       parentWraps: false,
       share: { weight: 1, total: 6 },
     });
     expect(field('Wraps below')?.disabled).toBe(true);
-    expect(root.querySelector('.share')?.textContent).toContain('does not wrap');
-    expect(root.querySelector('.share')?.textContent).not.toContain('Wraps below');
+    const tip = root.querySelector('.share app-info-tip')!;
+    expect(tip.getAttribute('title')).toContain('does not wrap');
+    expect(tip.getAttribute('title')).not.toContain('Wraps below');
 
     const wrapping = create(part('stats', { id: 's' }), 'row', {
       share: { weight: 1, total: 6 },
     });
     expect(wrapping.field('Wraps below')?.disabled).toBe(false);
-    expect(wrapping.root.querySelector('.share')?.textContent).toContain('Wraps below');
+    expect(wrapping.root.querySelector('.share app-info-tip')?.getAttribute('title')).toContain(
+      'Wraps below',
+    );
   });
 
-  it('keeps typed pixels in bounds, and has no weight in a column', () => {
+  it('keeps typed pixels in bounds, and has no weight in a column, as its tip says', () => {
     const { set, changes, field, root } = create(
       part('stats', { id: 's', width: { mode: 'fixed', value: 300 } }),
       'column',
@@ -112,44 +155,47 @@ describe('DesignerInspector', () => {
     set('Pixels', '');
     expect(changes).toEqual([{ width: { mode: 'fixed', value: 1600 } }]);
     expect(field('Weight')).toBeNull();
-    expect(root.textContent).toContain('weights work in rows');
+    expect(root.querySelector('#inspector-width')?.textContent).toContain('weights work in rows');
   });
 
-  it('says under the choice of a column or a row what it means', () => {
-    const hintOf = (box: ReturnType<typeof create>) =>
-      box.field('Components')!.closest('label')!.nextElementSibling?.textContent ?? '';
-    const sideways = create(row([], { id: 'r' }));
-    const options = [...sideways.field('Components')!.querySelectorAll('option')].map((o) =>
-      o.textContent?.trim(),
-    );
-    expect(options).toEqual(['In a Column', 'In a Row']);
-    expect(hintOf(sideways)).toContain('Side by side');
-    expect(hintOf(create(column([], { id: 'c' })))).toContain('One below the other');
-  });
+  it("sets a box's direction, gap, alignment and wrapping, its title and frame, and its name", () => {
+    const { set, pick, picked, segments, changes } = create(row([], { id: 'r' }));
+    expect(picked('Components')).toBe('In a row');
+    expect(picked('Gap')).toBe('Normal');
+    expect(picked('Frame')).toBe('None');
+    // The ends of a row's alignment are its top and bottom.
+    expect(
+      [...segments('Align')!.querySelectorAll('input')].map((i) => i.getAttribute('aria-label')),
+    ).toEqual(['Top', 'Center', 'Bottom', 'Stretch']);
 
-  it("sets a box's components, name, title, frame, gap, alignment and wrapping, and ungroups it", () => {
-    const { set, changes, root, ungrouped } = create(row([], { id: 'r' }));
-    set('Components', 'column');
+    pick('Components', 'In a column');
+    pick('Gap', 'Large');
+    pick('Gap', 'Normal');
+    pick('Align', 'Stretch');
+    set('Wrap', 'false');
+    set('Title', ' Body ');
+    pick('Frame', 'Line');
     set('Name', ' Top ');
     set('Name', '  ');
-    set('Title', ' Body ');
-    set('Frame', 'line');
-    set('Gap', 'normal');
-    set('Align', 'stretch');
-    set('Wrap', 'false');
-    root.querySelector<HTMLButtonElement>('fieldset:last-of-type button')!.click();
 
     expect(changes).toEqual([
       { orientation: 'column' },
-      { name: 'Top' },
-      { name: null },
-      { title: 'Body' },
-      { frame: 'line' },
+      { gap: 'large' },
       { gap: null },
       { align: 'stretch' },
       { wrap: false },
+      { title: 'Body' },
+      { frame: 'line' },
+      { name: 'Top' },
+      { name: null },
     ]);
-    expect(ungrouped()).toBe(1);
+  });
+
+  it("names a column's alignment by its left and right", () => {
+    const { segments } = create(column([], { id: 'c' }));
+    expect(
+      [...segments('Align')!.querySelectorAll('input')].map((i) => i.getAttribute('aria-label')),
+    ).toEqual(['Left', 'Center', 'Right', 'Stretch']);
   });
 
   it("sets a part's columns and its title, and reorders the stats", () => {
@@ -175,16 +221,16 @@ describe('DesignerInspector', () => {
   });
 
   it("sets a derived value's or attribute's display name and where its value is", () => {
-    const { set, changes, field } = create(part('field:ras', { id: 'r' }), 'column', {
+    const { set, pick, picked, changes, field } = create(part('field:ras', { id: 'r' }), 'column', {
       defaultName: 'Ras',
     });
     expect(field('Display name')?.placeholder).toBe('Ras');
     expect(field('Display name')?.maxLength).toBe(40);
-    expect(field('Value')?.value).toBe('right');
+    expect(picked('Value')).toBe('Right');
     set('Display name', ' Race ');
     set('Display name', '  ');
-    set('Value', 'below');
-    set('Value', 'right');
+    pick('Value', 'Below');
+    pick('Value', 'Right');
     expect(changes).toEqual([
       { label: 'Race' },
       { label: null },
@@ -194,30 +240,32 @@ describe('DesignerInspector', () => {
 
     const value = create(part('value:Move', { id: 'm', label: 'Speed', valueAlign: 'left' }));
     expect(value.field('Display name')?.value).toBe('Speed');
-    expect(value.field('Value')?.value).toBe('left');
+    expect(value.picked('Value')).toBe('Left');
     for (const other of ['stats', 'stat:STR', 'hp:total', 'fields']) {
       const without = create(part(other, { id: 'o' }));
       expect(without.field('Display name')).toBeNull();
-      expect(without.field('Value')).toBeNull();
+      expect(without.segments('Value')).toBeNull();
     }
   });
 
   it("sets a text's words and style, ignoring empty words", () => {
-    const { set, changes } = create(text('Hi', 'label', { id: 't' }));
-    set('Style', 'heading');
+    const { set, pick, picked, changes } = create(text('Hi', 'label', { id: 't' }));
+    expect(picked('Style')).toBe('Label');
+    pick('Style', 'Heading');
     set('Text', '  Arms  ');
     set('Text', '   ');
     expect(changes).toEqual([{ style: 'heading' }, { text: 'Arms' }]);
   });
 
-  it('shows no layout for the sheet itself, and offers to group several chosen components', () => {
+  it('shows no layout and no name for the sheet itself, and asks for one of several chosen', () => {
     const sheet = create(column([], { id: 'sheet' }), null, { isSheet: true });
     expect(sheet.field('Width')).toBeNull();
-    expect(sheet.root.textContent).not.toContain('Ungroup');
+    expect(sheet.field('Name')).toBeNull();
+    expect(sheet.groups()).toEqual(['Arrangement', 'Appearance']);
 
     const many = create(null, null, { count: 2, canGroup: true });
-    many.root.querySelector<HTMLButtonElement>('button')!.click();
-    expect(many.grouped()).toBe(1);
+    expect(many.root.textContent).toContain('Choose one component');
+    expect(many.root.textContent).not.toContain('Only components in the same box');
     const apart = create(null, null, { count: 2, canGroup: false });
     expect(apart.root.textContent).toContain('Only components in the same box');
     expect(create(null, null).root.textContent).toContain('Choose a component');

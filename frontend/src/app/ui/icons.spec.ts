@@ -17,4 +17,27 @@ describe('ICONS', () => {
     expect(ICONS.close.lines).toHaveLength(2);
     expect(JSON.stringify(ICONS.close)).not.toBe(JSON.stringify(ICONS.trash));
   });
+
+  it('draws each kind of sheet component and each edit action apart', () => {
+    const names = [
+      'row-box',
+      'column-box',
+      'section',
+      'stat',
+      'text',
+      'spacer',
+      'divider',
+      'heart',
+      'sigma',
+      'tag',
+      'skills',
+      'preset',
+      'group',
+      'ungroup',
+      'duplicate',
+      'sidebar-left',
+      'sidebar-right',
+    ] as const;
+    expect(new Set(names.map((name) => JSON.stringify(ICONS[name]))).size).toBe(names.length);
+  });
 });

@@ -12,6 +12,9 @@ import {
 } from '@angular/core';
 import { SheetLayout, SheetLayoutNode } from '../../core/models';
 import { partLabel } from '../../core/sheet-layout';
+import { Icon } from '../../ui/icon';
+import { IconName } from '../../ui/icons';
+import { nodeIcon } from './kind-icon';
 
 /** Where a row dragged in the outline goes: just before or after another, or into a box. */
 export type OutlinePlace = 'before' | 'after' | 'inside';
@@ -46,12 +49,13 @@ export function nodeLabel(node: SheetLayoutNode, layout: SheetLayout): string {
  * The sheet designer's outline: the tree of the layout's components, also the boxes hidden behind what is in them.
  * A click chooses a component (Shift or Ctrl adds it to those chosen); the up and down arrows go to the one above or
  * below; a row dragged onto another moves its component just before or after it, or into a box. A double-click on a
- * box's row folds it (hides what is in it) or unfolds it, as the left and right arrows do; a box with a chosen
- * component in it unfolds. The page handles the other keys (moving, grouping, deleting).
+ * box's row folds it (hides what is in it) or unfolds it, as its chevron and the left and right arrows do; a box with
+ * a chosen component in it unfolds. Each row has its kind's icon, and a line runs down from a box past what is in
+ * it. The page handles the other keys (moving, grouping, copying, deleting).
  */
 @Component({
   selector: 'app-designer-outline',
-  imports: [NgTemplateOutlet],
+  imports: [Icon, NgTemplateOutlet],
   template: `
     <ul class="tree" role="tree" aria-label="Components of the sheet">
       <ng-container *ngTemplateOutlet="item; context: { $implicit: layout(), level: 1 }" />
@@ -74,15 +78,30 @@ export function nodeLabel(node: SheetLayoutNode, layout: SheetLayout): string {
           (dragend)="dragEnd()"
           (dragover)="dragOver($event, node)"
           (drop)="dropOn($event, node.id)"
-          [style.padding-left.rem]="0.25 + (level - 1) * 0.9"
+          [style.padding-left.rem]="0.25 + (level - 1) * indent"
           (click)="
             chosen.emit({ id: node.id, add: $event.shiftKey || $event.ctrlKey || $event.metaKey })
           "
           (dblclick)="toggle(node)"
           (keydown)="key($event, node)"
         >
-          <span class="kind" aria-hidden="true">{{ markOf(node) }}</span>
-          {{ label(node) }}
+          <!-- Folds the box, as a double-click and the arrow keys do; for the pointer, so not a stop of its own. -->
+          <span
+            class="chevron"
+            aria-hidden="true"
+            [class.foldable]="foldable(node)"
+            (click)="foldable(node) && $event.stopPropagation(); toggle(node)"
+            (dblclick)="$event.stopPropagation()"
+          >
+            @if (foldable(node)) {
+              <app-icon
+                [name]="folded().has(node.id) ? 'chevron-right' : 'chevron-down'"
+                [size]="12"
+              />
+            }
+          </span>
+          <app-icon class="kind" [name]="iconOf(node)" [size]="14" />
+          <span class="label">{{ label(node) }}</span>
           @if (foldable(node) && folded().has(node.id)) {
             <span class="count" [title]="node.children.length + ' components in it'">{{
               node.children.length
@@ -90,7 +109,7 @@ export function nodeLabel(node: SheetLayoutNode, layout: SheetLayout): string {
           }
         </button>
         @if (foldable(node) && !folded().has(node.id)) {
-          <ul role="group">
+          <ul role="group" [style.--guide.rem]="0.25 + (level - 1) * indent + 0.45">
             @for (child of node.children; track child.id) {
               <ng-container
                 *ngTemplateOutlet="item; context: { $implicit: child, level: level + 1 }"
@@ -142,10 +161,39 @@ export function nodeLabel(node: SheetLayoutNode, layout: SheetLayout): string {
       outline: 2px dashed var(--accent);
       outline-offset: -2px;
     }
+    /* A line down from a box to the last of its components, so it is clear which box a row is in. */
+    ul[role='group'] {
+      position: relative;
+    }
+    ul[role='group']::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      bottom: 0.4rem;
+      left: var(--guide);
+      border-left: 1px solid var(--border);
+      pointer-events: none;
+    }
+    .chevron {
+      display: inline-flex;
+      justify-content: center;
+      flex: 0 0 0.9rem;
+      margin-right: calc(-1 * var(--space-2xs));
+    }
+    .chevron.foldable {
+      cursor: pointer;
+      opacity: 0.8;
+    }
+    .chevron.foldable:hover {
+      opacity: 1;
+    }
     .kind {
-      width: 1rem;
-      text-align: center;
-      opacity: 0.7;
+      flex: none;
+      opacity: 0.75;
+    }
+    .label {
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
     /* How many components a folded box hides. */
     .count {
@@ -191,13 +239,8 @@ export class DesignerOutline {
     });
   }
 
-  protected readonly marks: Record<SheetLayoutNode['kind'], string> = {
-    box: '▤',
-    part: '▣',
-    text: 'T',
-    spacer: '␣',
-    divider: '—',
-  };
+  /** How far each level of boxes is indented, in rem. */
+  protected readonly indent = 0.9;
 
   /** The components in the order the outline lists them, but those in folded boxes. */
   private readonly order = computed(() => {
@@ -230,8 +273,8 @@ export class DesignerOutline {
     });
   }
 
-  protected markOf(node: SheetLayoutNode): string {
-    return this.marks[node.kind];
+  protected iconOf(node: SheetLayoutNode): IconName {
+    return nodeIcon(node, this.layout().id);
   }
 
   protected label(node: SheetLayoutNode): string {

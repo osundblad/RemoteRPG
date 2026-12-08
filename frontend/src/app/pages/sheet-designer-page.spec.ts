@@ -6,6 +6,7 @@ import { provideBoardStore } from '../../testing/board-store';
 import { CharacterSheet, SheetLayout, SheetLayoutNode } from '../core/models';
 import { column, part, placedParts, row } from '../core/sheet-layout';
 import { SheetDesignerPage } from './sheet-designer-page';
+import { DESIGNER_LAYOUT_KEY } from './sheet-designer/designer-layout';
 
 describe('SheetDesignerPage', () => {
   let saveSheetLayouts: ReturnType<typeof vi.fn>;
@@ -13,6 +14,7 @@ describe('SheetDesignerPage', () => {
   let otherSheetLayouts: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
+    localStorage.removeItem(DESIGNER_LAYOUT_KEY);
     saveSheetLayouts = vi.fn(async () => undefined);
     ensureSheets = vi.fn(async () => undefined);
     otherSheetLayouts = vi.fn(async () => []);
@@ -84,10 +86,21 @@ describe('SheetDesignerPage', () => {
     };
     const canvas = root.querySelector<HTMLElement>('.canvas')!;
     const node = (id: string) => canvas.querySelector<HTMLElement>(`[data-node-id="${id}"]`)!;
+    /** A button by its words, or an icon's by its accessible name. */
     const button = (label: string) =>
       [...root.querySelectorAll<HTMLButtonElement>('button')].find(
+        (b) => b.textContent?.trim() === label || b.getAttribute('aria-label') === label,
+      )!;
+    /** An item of the Import / Export menu, by its words, opening the menu first as a click does. */
+    const menuItem = async (label: string) => {
+      root.querySelector<HTMLButtonElement>('app-menu .menu-trigger')!.click();
+      await settle();
+      return [...root.querySelectorAll<HTMLButtonElement>('app-menu [role=menuitem]')].find(
         (b) => b.textContent?.trim() === label,
       )!;
+    };
+    /** What the bar at the top of the properties says is chosen. */
+    const chosen = () => root.querySelector('app-selection-bar .name')?.textContent?.trim();
     const paletteItem = (label: string) =>
       [...root.querySelectorAll<HTMLButtonElement>('app-designer-palette button.item')].find((b) =>
         b.textContent?.replace('✓', '').trim().startsWith(label),
@@ -97,30 +110,64 @@ describe('SheetDesignerPage', () => {
       await settle();
     };
     const ids = () => page.draft().children.map((n: SheetLayoutNode) => n.id);
-    return { fixture, root, settle, page, canvas, node, button, paletteItem, press, ids };
+    return {
+      fixture,
+      root,
+      settle,
+      page,
+      canvas,
+      node,
+      button,
+      menuItem,
+      chosen,
+      paletteItem,
+      press,
+      ids,
+    };
   }
 
   it('keeps the tab row for what is seen, and the actions on both layouts in the page header', async () => {
-    const { root } = await create();
+    const { root, settle } = await create();
     const tabRow = root.querySelector('.tab-row')!;
-    // The tabs, then the character the layouts are drawn with: no layout actions among them.
+    // The tabs and the shown tab's layout as a whole beside them, then what is seen (the character the layouts are
+    // drawn with, Preview).
     expect([...tabRow.children].map((c) => c.tagName.toLowerCase() + ' ' + c.className)).toEqual([
       'app-tabs ',
-      'label group preview',
+      'div tab-layout',
+      'div view',
     ]);
+    expect(tabRow.querySelector('.tab-layout')?.textContent?.trim()).toBe('Default layout');
+    expect(
+      [...tabRow.querySelectorAll('.view button')].map((b) => b.getAttribute('aria-label')),
+    ).toEqual(['Preview']);
     // The tab list holds its tabs only, and names the part it switches.
     const list = tabRow.querySelector('[role=tablist]')!;
     expect(list.getAttribute('aria-label')).toBe('Which layout');
     expect([...list.children].map((c) => c.getAttribute('role'))).toEqual(['tab', 'tab']);
     const panel = root.querySelector('[role=tabpanel]')!;
     expect(panel.getAttribute('aria-labelledby')).toBe(list.children[0].id);
-    expect(panel.querySelector('[role=toolbar]')).not.toBeNull();
-    const actions = root.querySelector('app-page-header .layout-actions')!;
-    expect(actions.textContent).toContain('Start from');
-    expect([...actions.querySelectorAll('button')].map((b) => b.textContent?.trim())).toEqual([
-      'Download layout',
-      'Upload layout',
+    // The main bar, for both layouts: Undo and Redo as icons, what is seldom needed in a menu, Revert and Save.
+    const bar = root.querySelector('app-page-header app-save-bar.main-bar')!;
+    expect(
+      [...bar.querySelectorAll(':scope > .edit button')].map((b) => b.getAttribute('aria-label')),
+    ).toEqual(['Undo', 'Redo']);
+    expect([...bar.querySelectorAll(':scope > button')].map((b) => b.textContent?.trim())).toEqual([
+      'Revert',
+      'Save',
     ]);
+    const menu = bar.querySelector<HTMLElement>('app-menu [role=menu]')!;
+    expect(menu.hidden).toBe(true);
+    bar.querySelector<HTMLButtonElement>('app-menu .menu-trigger')!.click();
+    await settle();
+    expect(menu.hidden).toBe(false);
+    expect(
+      [...menu.querySelectorAll('[role=group]')].map((g) => g.getAttribute('aria-label')),
+    ).toEqual(['Start from a template']);
+    const items = [...menu.querySelectorAll('[role=menuitem]')].map((b) => b.textContent?.trim());
+    expect(items.slice(-2)).toEqual(['Download layout', 'Upload layout']);
+    expect(items).toContain('Compact panel: stats, hit points and weapons');
+    // Nothing chosen: nothing to group, copy or delete, so no bar for it.
+    expect(root.querySelector('app-selection-bar')).toBeNull();
   });
 
   it("draws the real sheet of a sample character in the campaign's layout, at the sheet window's width", async () => {
@@ -188,10 +235,10 @@ describe('SheetDesignerPage', () => {
   });
 
   it('chooses a component by a click, shows its attributes, and changes them', async () => {
-    const { node, root, settle, button, page } = await create();
+    const { node, root, settle, button, page, chosen } = await create();
     node('stats').click();
     await settle();
-    expect(root.querySelector('.chosen')?.textContent).toBe('Stats');
+    expect(chosen()).toBe('Stats');
     expect(node('stats').classList).toContain('selected');
 
     const columns = [...root.querySelectorAll('app-designer-inspector label')]
@@ -238,7 +285,7 @@ describe('SheetDesignerPage', () => {
   });
 
   it('gives an attribute and a derived value a display name and alignment, shown on the sheet and saved', async () => {
-    const { root, node, settle, page, button } = await create({
+    const { root, node, settle, page, button, chosen } = await create({
       id: 'sheet',
       kind: 'box',
       orientation: 'column',
@@ -267,9 +314,14 @@ describe('SheetDesignerPage', () => {
     node('race').click();
     await settle();
     expect(await set('Display name', 'Race')).toBe('Ras');
-    await set('Value', 'left');
+    root
+      .querySelector<HTMLInputElement>(
+        'app-designer-inspector [role=radiogroup][aria-label=Value] input[aria-label=Left]',
+      )!
+      .dispatchEvent(new Event('change'));
+    await settle();
     expect(look('race')).toEqual(['Race', 'align-left single values']);
-    expect(root.querySelector('.chosen')?.textContent).toBe('Race [ras]');
+    expect(chosen()).toBe('Race [ras]');
 
     node('move').click();
     await settle();
@@ -363,6 +415,237 @@ describe('SheetDesignerPage', () => {
 
     await press('Escape');
     expect(node('hp').classList).not.toContain('selected');
+  });
+
+  it('offers the actions on what is chosen at the top of the properties, only while something is', async () => {
+    const { node, root, settle, page, chosen, ids } = await create();
+    const action = (label: string) =>
+      root.querySelector<HTMLButtonElement>(`app-selection-bar button[aria-label="${label}"]`)!;
+    node('stats').click();
+    await settle();
+    expect(chosen()).toBe('Stats');
+    expect(root.querySelector('app-selection-bar app-icon')).not.toBeNull();
+    expect(action('Ungroup').disabled).toBe(true);
+    expect(action('Duplicate').disabled).toBe(true);
+    expect(action('Duplicate').title).toContain('a part of the sheet is placed once');
+
+    node('skills').dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }));
+    await settle();
+    expect(chosen()).toBe('2 components');
+    action('Group in box').click();
+    await settle();
+    const box = page.draft().children[2] as SheetLayout;
+    expect(box.children.map((n) => n.id)).toEqual(['stats', 'skills']);
+    expect(chosen()).toBe('Column Box');
+    action('Ungroup').click();
+    await settle();
+    expect(ids()).toEqual(['fields', 'description', 'stats', 'skills', 'hp', 'gear', 'weapons']);
+
+    node('description').click();
+    await settle();
+    action('Delete').click();
+    await settle();
+    expect(ids().at(-1)).toBe('description');
+    expect(root.querySelector('app-selection-bar')).toBeNull();
+  });
+
+  describe('copy and paste', () => {
+    it('copies a text with Ctrl+C and pastes a copy of its own after the chosen component with Ctrl+V', async () => {
+      const { node, settle, press, page, paletteItem, ids } = await create();
+      paletteItem('Heading').click();
+      await settle();
+      const heading = ids().at(-1)!;
+      await press('c', { ctrlKey: true });
+      node('stats').click();
+      await settle();
+      await press('v', { metaKey: true });
+
+      const pasted = ids()[3];
+      expect(ids().slice(2, 4)).toEqual(['stats', pasted]);
+      expect(pasted).not.toBe(heading);
+      expect(page.draft().children[3]).toMatchObject({ kind: 'text', text: 'Heading' });
+      // The copy is chosen, so a second paste goes after it.
+      await press('v', { ctrlKey: true });
+      expect(ids()[4]).not.toBe(pasted);
+      expect(page.draft().children[4]).toMatchObject({ kind: 'text', text: 'Heading' });
+    });
+
+    it('cuts with Ctrl+X, and pastes it back; Undo takes each back', async () => {
+      const { node, settle, press, ids } = await create();
+      node('weapons').click();
+      await settle();
+      await press('x', { ctrlKey: true });
+      // A section taken off goes back to the end of the full sheet, as with Delete.
+      expect(ids()).toEqual(['fields', 'description', 'stats', 'skills', 'hp', 'gear', 'weapons']);
+      node('description').click();
+      await settle();
+      await press('v', { ctrlKey: true });
+      // A part is placed once: the paste moves it.
+      expect(ids().filter((id) => id !== 'weapons')).toEqual([
+        'fields',
+        'description',
+        expect.any(String),
+        'stats',
+        'skills',
+        'hp',
+        'gear',
+      ]);
+      await press('z', { ctrlKey: true });
+      expect(ids()).toEqual(['fields', 'description', 'stats', 'skills', 'hp', 'gear', 'weapons']);
+    });
+
+    it('moves the parts of a pasted box into the copy, as a part is placed once, and says so', async () => {
+      const { node, root, settle, press, page } = await create();
+      node('stats').click();
+      node('skills').dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }));
+      await settle();
+      await press('g', { ctrlKey: true });
+      const box = page.draft().children[2].id;
+      await press('c', { ctrlKey: true });
+      await press('v', { ctrlKey: true });
+
+      const [original, copy] = page.draft().children.slice(2, 4) as SheetLayout[];
+      expect(original.id).toBe(box);
+      expect(original.children).toEqual([]);
+      expect(placedParts(copy)).toEqual(['stats', 'skills']);
+      expect(root.querySelector('[role=status]')?.textContent).toContain(
+        'moved into the copy, as a part of the sheet is placed once: Stats, Skills',
+      );
+    });
+
+    it('leaves Ctrl+C to the browser while text is marked, and pastes nothing before a copy', async () => {
+      const { node, settle, press, ids } = await create();
+      node('hp').click();
+      await settle();
+      await press('v', { ctrlKey: true });
+      expect(ids()).toEqual(['fields', 'description', 'stats', 'skills', 'hp', 'gear', 'weapons']);
+
+      const marked = vi
+        .spyOn(window, 'getSelection')
+        .mockReturnValue({ isCollapsed: false, toString: () => 'Hit points' } as Selection);
+      await press('c', { ctrlKey: true });
+      marked.mockRestore();
+      await press('v', { ctrlKey: true });
+      expect(ids()).toHaveLength(7);
+    });
+  });
+
+  it('previews the sheet as play shows it, changing nothing until it ends', async () => {
+    const { node, root, settle, press, button, paletteItem, ids, page } = await create();
+    paletteItem('Row box').click();
+    await settle();
+    const box = ids().at(-1)!;
+    node('stats').click();
+    await settle();
+    expect(root.querySelector('.frame')).not.toBeNull();
+
+    const preview = button('Preview');
+    preview.click();
+    await settle();
+    expect(preview.getAttribute('aria-pressed')).toBe('true');
+    // As a sheet in play draws it: the empty box left out, nothing marked as chosen, no frame or handles.
+    expect(root.querySelector(`[data-node-id="${box}"]`)).toBeNull();
+    expect(root.querySelector('.canvas [data-node-id].selected')).toBeNull();
+    expect(root.querySelector('.frame')).toBeNull();
+    expect(root.querySelector('app-selection-bar')).toBeNull();
+    expect(root.querySelector<HTMLElement>('aside.left')!.inert).toBe(true);
+    expect(root.querySelector<HTMLElement>('aside.right')!.inert).toBe(true);
+    expect(button('Default layout').disabled).toBe(true);
+    // The keys change nothing, but Undo still takes back what was done.
+    await press('Delete');
+    await press('v', { ctrlKey: true });
+    expect(ids().at(-1)).toBe(box);
+    await press('z', { ctrlKey: true });
+    expect(ids()).not.toContain(box);
+
+    preview.click();
+    await settle();
+    expect(preview.getAttribute('aria-pressed')).toBe('false');
+    expect(root.querySelector<HTMLElement>('aside.left')!.inert).toBe(false);
+    expect(node('stats').classList).toContain('selected');
+    expect(page.draft().children).toHaveLength(7);
+  });
+
+  it('measures the frame again when the work area changes width, as the sheet centred in it moves', async () => {
+    let resized: (() => void) | null = null;
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: () => void) {
+          resized = callback;
+        }
+        readonly observe = vi.fn();
+        readonly disconnect = vi.fn();
+      },
+    );
+    try {
+      const { node, settle, page, canvas } = await create();
+      node('stats').click();
+      await settle();
+      const gestures = (page as unknown as { gestures: { measure: () => unknown } }).gestures;
+      const measure = vi.spyOn(gestures, 'measure');
+      Object.defineProperty(canvas, 'clientWidth', { configurable: true, value: 700 });
+      resized!();
+      await settle();
+      expect(measure).toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('folds the components and the outline each with a click on its heading', async () => {
+    const { root, node, settle, press, ids } = await create();
+    const pane = (heading: string) =>
+      [...root.querySelectorAll<HTMLElement>('app-designer-pane')].find(
+        (p) => p.querySelector('h2')?.textContent === heading,
+      )!;
+    pane('Components').querySelector<HTMLElement>('h2')!.click();
+    await settle();
+    expect(pane('Components').querySelector<HTMLElement>('.body')!.hidden).toBe(true);
+    expect(pane('Outline').querySelector<HTMLElement>('.body')!.hidden).toBe(false);
+    // The button that hides the side is on the same line but does not fold.
+    expect(
+      pane('Components').querySelector('[aria-label="Hide the components and the outline"]'),
+    ).not.toBeNull();
+
+    pane('Outline').querySelector<HTMLElement>('h2')!.click();
+    await settle();
+    expect(pane('Outline').querySelector<HTMLElement>('.body')!.hidden).toBe(true);
+    // The outline folded, a component still moves with the keys.
+    const before = ids().indexOf('hp');
+    node('hp').click();
+    await settle();
+    await press('ArrowUp', { altKey: true });
+    expect(ids().indexOf('hp')).toBe(before - 1);
+  });
+
+  it('puts the sidebars away for more room, and brings them back, remembered in this browser', async () => {
+    const first = await create();
+    first.button('Hide the components and the outline').click();
+    first.button('Hide the properties').click();
+    await first.settle();
+    expect(first.root.querySelector('app-designer-palette')).toBeNull();
+    expect(first.root.querySelector('app-designer-inspector')).toBeNull();
+    expect(first.root.querySelectorAll('app-panel-resizer')).toHaveLength(0);
+    // The outline is gone, so moving with the keys has nothing to focus there.
+    first.node('hp').click();
+    await first.settle();
+    await first.press('ArrowUp', { altKey: true });
+    expect(first.ids().indexOf('hp')).toBe(3);
+    first.fixture.destroy();
+
+    TestBed.resetTestingModule();
+    const again = await create();
+    expect(again.root.querySelector('app-designer-palette')).toBeNull();
+    again.button('Show the components and the outline').click();
+    again.button('Show the properties').click();
+    await again.settle();
+    expect(again.root.querySelector('app-designer-palette')).not.toBeNull();
+    expect(again.root.querySelector('app-designer-inspector')).not.toBeNull();
+    expect(again.root.querySelectorAll('app-panel-resizer')).toHaveLength(2);
+    expect(
+      again.root.querySelector<HTMLElement>('.designer')!.style.getPropertyValue('--left-width'),
+    ).toBe('240px');
   });
 
   it('copies a text with Ctrl+D but not a part of the sheet', async () => {
@@ -480,13 +763,13 @@ describe('SheetDesignerPage', () => {
       children: [{ id: 'w', kind: 'part', part: 'weapons' }],
     };
     const { root, settle, button, page } = await create(stored);
-    const show = root.querySelector<HTMLSelectElement>('.tab-row .preview select')!;
+    const show = root.querySelector<HTMLSelectElement>('.tab-row .view select')!;
     // The sample is the one shown, selected in the list too (not a blank select).
     expect(show.selectedOptions[0]?.textContent?.trim()).toBe('A sample character');
     // Named for what it is, apart from the edit buttons: the character the layout is drawn with.
     const label = show.closest('label')!;
     expect(label.textContent).toContain('Preview with');
-    expect(label.classList).toContain('preview');
+    expect(label.closest('.view')).not.toBeNull();
     expect(label.title).toContain('it changes nothing');
     // The PCs and NPCs with sheets, by name.
     expect([...show.querySelectorAll('option')].map((o) => o.textContent?.trim())).toEqual([
@@ -537,25 +820,24 @@ describe('SheetDesignerPage', () => {
         },
       },
     ]);
-    const { root, settle, paletteItem, page, button } = await create();
+    const { root, settle, paletteItem, page, button, menuItem } = await create();
     paletteItem('Stats beside weapons').click();
     await settle();
     const preset = page.draft().children.at(-1) as SheetLayout;
     expect(placedParts(preset)).toEqual(['stats', 'weapons']);
     expect(placedParts(page.draft()).filter((p) => p === 'stats')).toHaveLength(1);
 
-    const copy = [
-      ...root.querySelectorAll<HTMLSelectElement>('app-page-header .layout-actions select'),
-    ].find((s) => s.textContent?.includes('the layouts of'))!;
-    copy.value = 'other';
-    copy.dispatchEvent(new Event('change'));
+    expect(
+      [...root.querySelectorAll('app-menu [role=group]')].map((g) => g.getAttribute('aria-label')),
+    ).toEqual(['Start from a template', 'Copy the layouts of']);
+    (await menuItem('Tomb')).click();
     await settle();
+    expect(root.querySelector<HTMLElement>('app-menu [role=menu]')!.hidden).toBe(true);
 
     expect(placedParts(page.draft()).slice(0, 2)).toEqual(['weapons', 'stat:STR']);
     expect(root.querySelector('[role=status]')?.textContent).toContain(
       'Took the layouts of Tomb. Left out, as this campaign does not have them: Lore.',
     );
-    expect(copy.value).toBe('');
     button('Undo').click();
     await settle();
     expect(placedParts(page.draft()).at(-2)).toBe('stats');
@@ -651,17 +933,13 @@ describe('SheetDesignerPage', () => {
     });
 
     it('starts both layouts from a template, one step that Undo takes back in both', async () => {
-      const { root, settle, page, button } = await create();
+      const { root, settle, page, button, menuItem } = await create();
       const drafts = page as unknown as {
         full: { draft: () => SheetLayout };
         panel: { draft: () => SheetLayout | null };
       };
       const before = structuredClone(drafts.full.draft());
-      const select = [
-        ...root.querySelectorAll<HTMLSelectElement>('app-page-header .layout-actions select'),
-      ].find((s) => s.textContent?.includes('a template'))!;
-      select.value = 'system:Drakar & Demoner';
-      select.dispatchEvent(new Event('change'));
+      (await menuItem('Drakar & Demoner')).click();
       await settle();
 
       expect(drafts.full.draft().children[0]).toMatchObject({ kind: 'box', orientation: 'row' });
@@ -671,7 +949,6 @@ describe('SheetDesignerPage', () => {
         'Took the template Drakar & Demoner. Left out',
       );
       expect(root.querySelector('[role=status]')?.textContent).toContain('Uppfattning');
-      expect(select.value).toBe('');
 
       // One step in both tabs: Undo in the Panel tab takes back the full sheet's too, and Redo makes both again.
       tab(root, 'Panel').click();
@@ -687,8 +964,7 @@ describe('SheetDesignerPage', () => {
       expect(drafts.panel.draft()).not.toBeNull();
       expect(drafts.full.draft().children[0]).toMatchObject({ kind: 'box', orientation: 'row' });
 
-      select.value = 'compact-panel';
-      select.dispatchEvent(new Event('change'));
+      (await menuItem('Compact panel: stats, hit points and weapons')).click();
       await settle();
       expect(placedParts(drafts.panel.draft()!)).toEqual(['stats', 'hp', 'weapons']);
     });
@@ -705,7 +981,7 @@ describe('SheetDesignerPage', () => {
         [...root.querySelectorAll('[role=status]')].map((e) => e.textContent).join(' ');
       // Save and Revert are the page's, below both tabs, not in the one shown.
       expect(root.querySelector('[role=tabpanel] app-save-bar')).toBeNull();
-      expect(root.querySelector('.work > app-save-bar')).not.toBeNull();
+      expect(root.querySelector('app-page-header app-save-bar')).not.toBeNull();
       expect(root.querySelector('[role=tab] .changed')).toBeNull();
 
       // Attributes taken off the full sheet go to its end.
@@ -764,7 +1040,7 @@ describe('SheetDesignerPage', () => {
 
       const upload = async (text: string, name = 'layout.yaml') => {
         const input = root.querySelector<HTMLInputElement>(
-          'app-page-header .layout-actions input[type=file]',
+          'app-page-header app-menu input[type=file]',
         )!;
         Object.defineProperty(input, 'files', {
           configurable: true,

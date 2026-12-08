@@ -875,6 +875,92 @@ export const ICONS = {
       { cx: 18, cy: 5, r: 1.5 },
     ],
   },
+
+  /** Two boxes inside a dashed frame: put the chosen components together in a box. */
+  group: {
+    paths: [{ d: 'M3 3h18v18H3Z', dash: '3 3', width: 1.5 }, 'M7 7h4v4H7Z', 'M13 13h4v4h-4Z'],
+  },
+  /** Two boxes apart, the frame round them broken: take a box's components out of it. */
+  ungroup: {
+    paths: ['M3 3h8v8H3Z', 'M13 13h8v8h-8Z', { d: 'M15 3h6v6M3 15v6h6', dash: '2 3', width: 1.5 }],
+  },
+  /** One sheet over another: make a copy. */
+  duplicate: {
+    paths: [
+      'M10 8h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2Z',
+      'M4 16a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2',
+    ],
+  },
+  /** A magnifying glass: search. */
+  search: {
+    paths: ['M21 21l-4.3-4.3'],
+    circles: [{ cx: 11, cy: 11, r: 8 }],
+  },
+  /** A window with a bar down its left side: show or hide the left sidebar. */
+  'sidebar-left': {
+    paths: ['M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z', 'M9 3v18'],
+  },
+  /** A window with a bar down its right side: show or hide the right sidebar. */
+  'sidebar-right': {
+    paths: ['M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z', 'M15 3v18'],
+  },
+  /** A box cut into three side by side: a box that lays its components out in a row. */
+  'row-box': {
+    paths: ['M3 5h18v14H3Z', 'M9 5v14', 'M15 5v14'],
+  },
+  /** A box cut into three one above the other: a box that lays its components out in a column. */
+  'column-box': {
+    paths: ['M5 3h14v18H5Z', 'M5 9h14', 'M5 15h14'],
+  },
+  /** A block with a title bar and lines of content: one of the sheet's sections. */
+  section: {
+    paths: ['M3 4h18v16H3Z', 'M3 9h18', 'M7 13h6', 'M7 16h10'],
+  },
+  /** A hexagon: a single stat, as STR or DEX. */
+  stat: {
+    paths: ['M12 2l9 5v10l-9 5-9-5V7Z', 'M9 12h6'],
+  },
+  /** A capital T: a heading, label or note. */
+  text: {
+    paths: ['M4 7V4h16v3', 'M9 20h6', 'M12 4v16'],
+  },
+  /** Two lines pushed apart by arrows: an empty space. */
+  spacer: {
+    paths: ['M4 3h16', 'M4 21h16', 'M12 7v10', 'M9 10l3-3 3 3', 'M9 14l3 3 3-3'],
+  },
+  /** A strong line between two faint ones: a dividing line. */
+  divider: {
+    paths: ['M3 12h18', { d: 'M5 6h14M5 18h14', opacity: 0.4 }],
+  },
+  /** A heart: hit points. */
+  heart: {
+    paths: [
+      'M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z',
+    ],
+  },
+  /** A sigma: a value worked out from others (a derived value). */
+  sigma: {
+    paths: ['M18 7V4H6l6 8-6 8h12v-3'],
+  },
+  /** A luggage tag: one of a character's attributes, as Name or Background. */
+  tag: {
+    paths: [
+      'M12.59 2.59A2 2 0 0 0 11.17 2H4a2 2 0 0 0-2 2v7.17a2 2 0 0 0 .59 1.42l8.7 8.7a2.43 2.43 0 0 0 3.42 0l6.58-6.58a2.43 2.43 0 0 0 0-3.42Z',
+    ],
+    circles: [{ cx: 7.5, cy: 7.5, r: 1, fill: 'currentColor' }],
+  },
+  /** Ticked lines: a group of skills. */
+  skills: {
+    paths: ['M3 17l2 2 4-4', 'M3 7l2 2 4-4', 'M13 6h8', 'M13 12h8', 'M13 18h8'],
+  },
+  /** A wide block above two narrow ones: a ready-made arrangement of boxes. */
+  preset: {
+    paths: [
+      'M4 3h16a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z',
+      'M4 14h7a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1Z',
+      'M17 14h3a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-3a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1Z',
+    ],
+  },
 } satisfies Record<string, IconDef>;
 
 /** The name of any icon in {@link ICONS}; using it as an input type makes typos a compile error. */
