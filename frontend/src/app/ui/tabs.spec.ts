@@ -22,11 +22,12 @@ type Fruit = 'apple' | 'pear' | 'plum';
 class Host {
   readonly selected = signal<Fruit>('apple');
   readonly pearOff = signal(false);
+  readonly plumChanged = signal(false);
   readonly look = signal<'boxed' | 'compact' | 'underline'>('boxed');
   readonly tabs = computed<TabItem<Fruit>[]>(() => [
     { id: 'apple', label: 'Apple' },
     { id: 'pear', label: 'Pear', disabled: this.pearOff(), title: 'Not in season' },
-    { id: 'plum', label: 'Plum' },
+    { id: 'plum', label: 'Plum', changed: this.plumChanged() },
   ]);
   readonly chosen: Fruit[] = [];
 }
@@ -67,6 +68,17 @@ describe('Tabs', () => {
     expect(panel.id).toBe('fruit-panel');
     expect(tabs().every((t) => t.getAttribute('aria-controls') === panel.id)).toBe(true);
     expect(panel.getAttribute('aria-labelledby')).toBe('fruit-tab-apple');
+  });
+
+  it('mark a tab with changes not saved with a dot, said to screen readers', () => {
+    const { fixture, host, tabs } = create();
+    expect(tabs()[2].querySelector('.changed')).toBeNull();
+
+    host.plumChanged.set(true);
+    fixture.detectChanges();
+    expect(tabs()[2].querySelector('.changed')?.getAttribute('aria-hidden')).toBe('true');
+    expect(tabs()[2].querySelector('.sr-only')?.textContent).toBe('(not saved)');
+    expect(tabs()[0].querySelector('.changed')).toBeNull();
   });
 
   it('tell the page of a tab clicked, which shows once the page selects it', () => {

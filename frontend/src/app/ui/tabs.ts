@@ -9,6 +9,8 @@ export interface TabItem<T extends string = string> {
   readonly title?: string;
   /** Not to be chosen now (clicked or reached with the keys); {@link title} can say why. */
   readonly disabled?: boolean;
+  /** Has changes not saved: marked with a dot, and said so to screen readers. */
+  readonly changed?: boolean;
 }
 
 /**
@@ -45,6 +47,10 @@ export interface TabItem<T extends string = string> {
           (keydown)="onKey($event, i)"
         >
           {{ t.label }}
+          @if (t.changed) {
+            <span class="changed" aria-hidden="true" title="Not saved"></span>
+            <span class="sr-only">(not saved)</span>
+          }
         </button>
       }
     </div>
@@ -52,6 +58,16 @@ export interface TabItem<T extends string = string> {
   styles: `
     :host {
       display: block;
+    }
+    /* A dot after the label of a tab with changes not saved. */
+    .changed {
+      display: inline-block;
+      width: 0.45em;
+      height: 0.45em;
+      margin-left: 0.3em;
+      vertical-align: middle;
+      border-radius: 50%;
+      background: var(--accent);
     }
   `,
 })

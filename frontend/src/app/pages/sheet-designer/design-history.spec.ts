@@ -62,4 +62,37 @@ describe('DesignHistory', () => {
     }
     expect(steps).toBe(MAX_UNDO);
   });
+
+  it('says which joint step it takes back or makes again, for the other draft to take the same', () => {
+    const full = signal(start);
+    const panel = signal<SheetLayout | null>(null);
+    const fullHistory = new DesignHistory(full);
+    const panelHistory = new DesignHistory<SheetLayout | null>(panel);
+    fullHistory.apply((l) => withText(l, 'mine'));
+
+    // Both drafts changed at once, as a template does.
+    fullHistory.apply((l) => withText(l, 'template'), 7);
+    panelHistory.apply(() => start, 7);
+
+    const joint = fullHistory.undo();
+    expect(joint).toBe(7);
+    panelHistory.undoJoint(joint!);
+    expect(full().children.map((c) => c.id)).toEqual(['s', 'mine']);
+    expect(panel()).toBeNull();
+
+    // Another joint step is not taken back: the panel's last step is not it.
+    panelHistory.undoJoint(8);
+    expect(panelHistory.canRedo()).toBe(true);
+    expect(panelHistory.canUndo()).toBe(false);
+
+    expect(fullHistory.redo()).toBe(7);
+    panelHistory.redoJoint(7);
+    expect(full().children.map((c) => c.id)).toEqual(['s', 'mine', 'template']);
+    expect(panel()).toEqual(start);
+
+    // A step of its own is no joint step.
+    expect(fullHistory.undo()).toBe(7);
+    expect(fullHistory.undo()).toBeUndefined();
+    expect(fullHistory.undo()).toBeUndefined();
+  });
 });

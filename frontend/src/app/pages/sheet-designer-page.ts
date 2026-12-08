@@ -68,7 +68,12 @@ import { SAMPLE_TOKEN, sampleSheet } from './sheet-designer/sample-sheet';
 import { SheetPreview } from './sheet-designer/sheet-preview';
 import { SheetWindowEdge } from './sheet-designer/window-edge';
 import { stringify } from 'yaml';
-import { layoutsFromText, SHEET_LAYOUT_TEMPLATES } from '../core/sheet-layout-templates';
+import {
+  layoutFileProblem,
+  layoutsFromText,
+  SHEET_LAYOUT_TEMPLATES,
+} from '../core/sheet-layout-templates';
+import { FadingMessage } from '../core/fading-message';
 import { LayoutFileNames, sheetLayoutToFile } from '../core/sheet-layout-yaml';
 
 /** How wide the work area draws the sheet: as the Sheet panel on the board, as the sheet window, or the room there is. */
@@ -76,6 +81,11 @@ import { LayoutFileNames, sheetLayoutToFile } from '../core/sheet-layout-yaml';
 const PANEL_WIDTH = 320;
 /** Which layout the designer shows: the full sheet's or the Sheet panel's. */
 type DesignTab = 'full' | 'panel';
+/** The undo history of a tab's layout, whichever it is. */
+type TabHistory = Pick<
+  DesignHistory<SheetLayout | null>,
+  'canUndo' | 'canRedo' | 'undo' | 'redo' | 'undoJoint' | 'redoJoint' | 'checkpoint'
+>;
 
 /**
  * GM: designs how the campaign's sheets look, as Android Studio's layout editor lays out an app. On the left the
@@ -187,7 +197,7 @@ type DesignTab = 'full' | 'panel';
               label="Which layout"
               idPrefix="layout"
               look="underline"
-              [tabs]="tabs"
+              [tabs]="tabs()"
               [selected]="tab()"
               (chosen)="showTab($event)"
             />
@@ -224,7 +234,7 @@ type DesignTab = 'full' | 'panel';
                   class="small"
                   [disabled]="!history().canUndo()"
                   title="Undo (Ctrl+Z)"
-                  (click)="history().undo()"
+                  (click)="undo()"
                 >
                   Undo
                 </button>
@@ -233,7 +243,7 @@ type DesignTab = 'full' | 'panel';
                   class="small"
                   [disabled]="!history().canRedo()"
                   title="Redo (Ctrl+Shift+Z)"
-                  (click)="history().redo()"
+                  (click)="redo()"
                 >
                   Redo
                 </button>
@@ -274,9 +284,44 @@ type DesignTab = 'full' | 'panel';
                   Delete
                 </button>
               </div>
+              <!-- The tab's own layout as a whole, apart from the edits: rare, so in words. -->
+              <div class="group layout" role="group" aria-label="This tab's layout">
+                @if (tab() === 'panel') {
+                  <button
+                    type="button"
+                    class="small"
+                    [disabled]="following()"
+                    [title]="followTitle()"
+                    (click)="followFullSheet()"
+                  >
+                    Follow the full sheet
+                  </button>
+                } @else {
+                  <button
+                    type="button"
+                    class="small"
+                    [disabled]="isDefault()"
+                    [title]="defaultTitle()"
+                    (click)="useDefault()"
+                  >
+                    Default layout
+                  </button>
+                }
+              </div>
             </div>
             @if (copied(); as text) {
               <p class="hint" role="status">{{ text }}</p>
+            }
+            @if (refusal.text(); as text) {
+              <p
+                class="problem"
+                role="alert"
+                [class.fading-away]="refusal.fading()"
+                (mouseenter)="refusal.hold()"
+                (mouseleave)="refusal.release()"
+              >
+                {{ text }}
+              </p>
             }
             <div
               #canvas
@@ -366,35 +411,16 @@ type DesignTab = 'full' | 'panel';
                 </div>
               }
             </div>
-            <app-save-bar
-              [dirty]="dirty()"
-              [saving]="saveRun.saving()"
-              [saved]="saveRun.saved()"
-              [error]="saveRun.error()"
-              (revert)="revert()"
-              (save)="save()"
-            >
-              @if (tab() === 'panel') {
-                <button
-                  type="button"
-                  [disabled]="following()"
-                  title="The panel shows the full sheet's layout again"
-                  (click)="followFullSheet()"
-                >
-                  Follow the full sheet
-                </button>
-              } @else {
-                <button
-                  type="button"
-                  [disabled]="isDefault()"
-                  title="The sections one below the other, as wide as the sheet"
-                  (click)="useDefault()"
-                >
-                  Default layout
-                </button>
-              }
-            </app-save-bar>
           </div>
+          <!-- Below both tabs: Save and Revert take both layouts at once. -->
+          <app-save-bar
+            [dirty]="dirty()"
+            [saving]="saveRun.saving()"
+            [saved]="saveRun.saved()"
+            [error]="saveRun.error()"
+            (revert)="revert()"
+            (save)="save()"
+          />
         </section>
 
         <aside class="pane right" aria-labelledby="properties-heading">
@@ -502,6 +528,9 @@ type DesignTab = 'full' | 'panel';
       flex-wrap: wrap;
       align-items: center;
       gap: var(--space-xs);
+    }
+    .toolbar .group.layout {
+      margin-left: auto;
     }
     .tab-row .preview {
       display: flex;
@@ -705,14 +734,21 @@ export class SheetDesignerPage implements HasUnsavedChanges {
   );
   /** Which layout is designed: the full sheet's, in the sheet window, or the Sheet panel's. */
   protected readonly tab = signal<DesignTab>('full');
-  protected readonly tabs: TabItem<DesignTab>[] = [
-    { id: 'full', label: 'Full sheet', title: 'The sheet window, where sheets are also edited' },
+  /** The tabs, each marked while its layout has changes not saved. */
+  protected readonly tabs = computed<TabItem<DesignTab>[]>(() => [
+    {
+      id: 'full',
+      label: 'Full sheet',
+      title: 'The sheet window, where sheets are also edited',
+      changed: this.full.dirty(),
+    },
     {
       id: 'panel',
       label: 'Panel',
       title: 'The Sheet section on the left of the board, for play',
+      changed: this.panel.dirty(),
     },
-  ];
+  ]);
   /** The layout of the tab shown, as it is drawn: the panel's while it follows is the full sheet's. */
   protected readonly draft = computed<SheetLayout>(() =>
     this.tab() === 'panel' ? (this.panel.draft() ?? this.full.draft()) : this.full.draft(),
@@ -721,13 +757,15 @@ export class SheetDesignerPage implements HasUnsavedChanges {
   protected readonly following = computed(
     () => this.tab() === 'panel' && this.panel.draft() === null,
   );
-  protected readonly history = computed<{
-    canUndo(): boolean;
-    canRedo(): boolean;
-    undo(): void;
-    redo(): void;
-    checkpoint(): void;
-  }>(() => (this.tab() === 'panel' ? this.panelHistory : this.fullHistory));
+  protected readonly history = computed<TabHistory>(() =>
+    this.tab() === 'panel' ? this.panelHistory : this.fullHistory,
+  );
+  /** The history of the tab not shown, which takes back (or makes again) its part of a joint step with the shown one. */
+  private readonly otherHistory = computed<TabHistory>(() =>
+    this.tab() === 'panel' ? this.fullHistory : this.panelHistory,
+  );
+  /** The number of the last joint step, a change to both layouts at once (Revert, a template), which Undo takes back in both. */
+  private jointSteps = 0;
   protected readonly dirty = computed(() => this.full.dirty() || this.panel.dirty());
   protected readonly templates = SHEET_LAYOUT_TEMPLATES;
   protected readonly saveRun = new SaveRun();
@@ -764,8 +802,10 @@ export class SheetDesignerPage implements HasUnsavedChanges {
   protected readonly token = signal<Token>(SAMPLE_TOKEN);
   /** The GM's other campaigns with a layout of their own, to copy one from. */
   protected readonly copySources = signal<readonly SheetLayoutSource[]>([]);
-  /** What the last copy did, said above the work area until the next change. */
+  /** What the last copy, template, upload or Revert did, said above the work area until the next change. */
   protected readonly copied = signal<string | null>(null);
+  /** Why an uploaded file was refused, said above the work area for a while. */
+  protected readonly refusal = new FadingMessage();
   /** The PCs and NPCs with a sheet the GM can pick to see the layout with, by name. */
   protected readonly sheetChoices = computed(() => {
     const tokens = (this.campaign()?.maps ?? []).flatMap((m) => m.tokens);
@@ -783,7 +823,7 @@ export class SheetDesignerPage implements HasUnsavedChanges {
       .sort((a, b) => a.token.label.localeCompare(b.token.label, undefined, { numeric: true }));
   });
 
-  /** The parts on the sheet, in lower case, which the palette dims. */
+  /** The parts on the sheet, in lower case, which the palette ticks. */
   protected readonly placed = computed(
     () => new Set(placedParts(this.draft()).map((p) => p.toLowerCase())),
   );
@@ -860,9 +900,25 @@ export class SheetDesignerPage implements HasUnsavedChanges {
       : 'Take the chosen components off the sheet (Delete); a section taken off goes back to the end of the sheet',
   );
 
+  /** Follow the full sheet's tooltip: what it does, or why it is off. */
+  protected readonly followTitle = computed(() =>
+    this.following()
+      ? "The panel shows the full sheet's layout already"
+      : "The panel shows the full sheet's layout again, dropping its own (Undo takes it back)",
+  );
+  /** Default layout's tooltip: what it does, or why it is off. */
+  protected readonly defaultTitle = computed(() =>
+    this.isDefault()
+      ? 'The full sheet has the default layout already'
+      : "Replace the full sheet's layout with the sections one below the other (Undo takes it back)",
+  );
+
   constructor() {
     // Leaving the page in the middle of a resize: its listeners on the document go with it
-    inject(DestroyRef).onDestroy(() => this.gestures.stopResizing());
+    inject(DestroyRef).onDestroy(() => {
+      this.gestures.stopResizing();
+      this.refusal.stop();
+    });
     // What is saved changed (here or elsewhere): the draft starts again from it, and so does the history.
     effect(() => {
       this.full.stored();
@@ -953,6 +1009,7 @@ export class SheetDesignerPage implements HasUnsavedChanges {
     }
     this.saveRun.error.set(null);
     this.copied.set(null);
+    this.refusal.clear();
   }
 
   protected setSelected(attributes: Record<string, unknown>): void {
@@ -1032,17 +1089,18 @@ export class SheetDesignerPage implements HasUnsavedChanges {
   }
 
   /**
-   * Takes layouts into the drafts, each as a change that can be undone in its tab: the full sheet's (null: the
+   * Takes layouts into the drafts as one joint step, which Undo takes back in both tabs: the full sheet's (null: the
    * default) and the panel's (null: as the full sheet), each only when given. What this campaign does not have (a
    * skill group, a stat, a value or a hit location) is left out, and said so, with what the file could not use.
    */
   private takeLayouts(layouts: Partial<SheetLayouts>, from: string, ignored: string[]): void {
     const wanted = [layouts.layout, layouts.panelLayout].flatMap((l) => (l ? placedParts(l) : []));
+    const joint = ++this.jointSteps;
     if ('layout' in layouts) {
-      this.fullHistory.apply(() => structuredClone(layouts.layout ?? DEFAULT_LAYOUT));
+      this.fullHistory.apply(() => structuredClone(layouts.layout ?? DEFAULT_LAYOUT), joint);
     }
     if ('panelLayout' in layouts) {
-      this.panelHistory.apply(() => structuredClone(layouts.panelLayout ?? null));
+      this.panelHistory.apply(() => structuredClone(layouts.panelLayout ?? null), joint);
     }
     const kept = new Set(
       [this.full.draft(), this.panel.draft()].flatMap((l) =>
@@ -1053,6 +1111,7 @@ export class SheetDesignerPage implements HasUnsavedChanges {
       ...new Set([...wanted.filter((p) => !kept.has(p.toLowerCase())).map(partLabel), ...ignored]),
     ];
     this.saveRun.error.set(null);
+    this.refusal.clear();
     this.copied.set(
       `Took ${from}.` +
         (left.length ? ` Left out, as this campaign does not have them: ${left.join(', ')}.` : ''),
@@ -1083,10 +1142,17 @@ export class SheetDesignerPage implements HasUnsavedChanges {
       return;
     }
     const ignored: string[] = [];
-    const layouts = layoutsFromText(await file.text(), this.fileNames(), ignored);
+    const text = await file.text();
+    const layouts = layoutsFromText(text, this.fileNames(), ignored);
     if (!layouts) {
       this.copied.set(null);
-      this.saveRun.error.set(`${file.name} has no sheet layout.`);
+      this.refusal.show(
+        {
+          unreadable: `${file.name} is not a layout file or game system file (YAML).`,
+          newer: `${file.name} is from a newer version of RemoteRPG than this one.`,
+          none: `${file.name} has no sheet layout.`,
+        }[layoutFileProblem(text) ?? 'none'],
+      );
       return;
     }
     this.takeLayouts(layouts, `the layouts of ${file.name}`, ignored);
@@ -1158,12 +1224,34 @@ export class SheetDesignerPage implements HasUnsavedChanges {
     this.selection.set(new Set());
   }
 
+  /** Both layouts go back to what is saved, as one joint step, which Undo takes back in both tabs. */
   protected revert(): void {
-    this.full.revert();
-    this.panel.revert();
-    this.fullHistory.clear();
-    this.panelHistory.clear();
+    const joint = ++this.jointSteps;
+    this.fullHistory.apply(() => structuredClone(this.full.stored()), joint);
+    this.panelHistory.apply(() => structuredClone(this.panel.stored()), joint);
+    const ids = idsOf(this.draft());
+    this.selection.update((s) => new Set([...s].filter((id) => ids.has(id))));
     this.saveRun.error.set(null);
+    this.refusal.clear();
+    this.copied.set('Both layouts went back to what is saved; Undo takes that back.');
+  }
+
+  /** Takes back the last change to the tab's layout; a joint step (Revert, a template) in the other tab's too. */
+  protected undo(): void {
+    const joint = this.history().undo();
+    if (joint !== undefined) {
+      this.otherHistory().undoJoint(joint);
+    }
+    this.copied.set(null);
+  }
+
+  /** Makes the change taken back again; a joint step (Revert, a template) in the other tab's too. */
+  protected redo(): void {
+    const joint = this.history().redo();
+    if (joint !== undefined) {
+      this.otherHistory().redoJoint(joint);
+    }
+    this.copied.set(null);
   }
 
   /**
@@ -1205,12 +1293,12 @@ export class SheetDesignerPage implements HasUnsavedChanges {
     const key = event.key.toLowerCase();
     if (ctrl && key === 'z') {
       if (event.shiftKey) {
-        this.history().redo();
+        this.redo();
       } else {
-        this.history().undo();
+        this.undo();
       }
     } else if (ctrl && key === 'y') {
-      this.history().redo();
+      this.redo();
     } else if (ctrl && key === 'g') {
       if (event.shiftKey) {
         this.ungroup();

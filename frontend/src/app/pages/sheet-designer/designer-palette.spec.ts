@@ -25,7 +25,7 @@ describe('DesignerPalette', () => {
     const root = fixture.nativeElement as HTMLElement;
     const item = (label: string) =>
       [...root.querySelectorAll<HTMLButtonElement>('button.item')].find((b) =>
-        b.textContent?.trim().startsWith(label),
+        b.textContent?.replace('✓', '').trim().startsWith(label),
       )!;
     const added: PaletteItem[] = [];
     const picked: string[] = [];
@@ -76,16 +76,20 @@ describe('DesignerPalette', () => {
     ]);
   });
 
-  it('adds a component on a double-click or Enter, and chooses a part already on the sheet', () => {
+  it('adds a component on a click (Enter clicks a button), once for a double-click, and chooses a part already on the sheet', () => {
     const { item, added, picked } = create(['stat:str']);
-    item('Heading').dispatchEvent(new MouseEvent('dblclick'));
-    item('Combat').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    item('Heading').click();
+    // A double-click's second click is let be, so a box is added once.
+    item('Combat').dispatchEvent(new MouseEvent('click', { detail: 1 }));
+    item('Combat').dispatchEvent(new MouseEvent('click', { detail: 2 }));
     expect(added.map((i) => i.key)).toEqual(['heading', 'skills:Combat']);
 
     const str = item('STR');
     expect(str.classList).toContain('placed');
+    expect(str.querySelector('.tick')?.textContent).toBe('✓');
+    expect(item('Heading').querySelector('.tick')).toBeNull();
     expect(str.getAttribute('draggable')).toBeNull();
-    str.dispatchEvent(new MouseEvent('dblclick'));
+    expect(str.title).toBe('STR is on the sheet: click to choose it there');
     str.click();
     expect(added).toHaveLength(2);
     expect(picked).toEqual(['stat:STR']);
