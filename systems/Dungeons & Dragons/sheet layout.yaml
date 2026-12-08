@@ -2,16 +2,212 @@
 # the Sheet panel on the board, for play. In the sheet designer: Start from template, or Upload layout with this file.
 version: 1
 sheet layout:
-  - description
   - row:
-      - stats: { columns: 3, weight: 2 }
-      - hit points
+      - attribute:race:
+          value align: left
+          min width: 100px
+      - attribute:class:
+          value align: left
+          min width: 100px
+      - attribute:level:
+          value align: left
+          min width: 100px
+    name: Name line
+    frame: line
   - row:
-      - skills
-      - weapons: { weight: 2 }
-  - gear
+      - column:
+          - stat:STR
+          - value:STR mod:
+              label: Modifier
+              value align: below
+        name: Strength
+        frame: line
+        align: center
+      - column:
+          - stat:DEX
+          - value:DEX mod:
+              label: Modifier
+              value align: below
+        name: Dexterity
+        frame: line
+        align: center
+      - column:
+          - stat:CON
+          - value:CON mod:
+              label: Modifier
+              value align: below
+        name: Constitution
+        frame: line
+        align: center
+      - column:
+          - stat:INT
+          - value:INT mod:
+              label: Modifier
+              value align: below
+        name: Intelligence
+        frame: line
+        align: center
+      - column:
+          - stat:WIS
+          - value:WIS mod:
+              label: Modifier
+              value align: below
+        name: Wisdom
+        frame: line
+        align: center
+      - column:
+          - stat:CHA
+          - value:CHA mod:
+              label: Modifier
+              value align: below
+        name: Charisma
+        frame: line
+        align: center
+    name: Abilities
+    frame: filled
+    # One line however wide the sheet: a row that does not wrap shares its width out among its boxes.
+    wrap: false
+  - row:
+      - column:
+          - hit points
+          - row:
+              - attribute:ac:
+                  label: AC
+                  value align: below
+              - value:Initiative:
+                  value align: below
+              - attribute:speed:
+                  value align: below
+            name: AC, initiative, speed
+            frame: line
+          - value:Proficiency bonus
+          - Saving Throws
+          - row:
+              - column:
+                  - attribute:hit_dice:
+                      label: Max
+                  - attribute:hit_dice_left:
+                      label: Current
+                title: Hit Dice
+                frame: line
+              - column:
+                  - attribute:death_passed:
+                      label: Passed
+                  - attribute:death_failed:
+                      label: Failed
+                title: Death Saves
+                frame: line
+            name: Hit dice and death saves
+        name: Left
+        frame: filled
+      - column:
+          - heading: Weapon Attacks
+          - weapons:
+              hide title: true
+          - heading: Abilities
+          - description:
+              hide title: true
+        name: Middle
+        weight: 2
+      - column:
+          - skills
+        name: Right
+        frame: line
+  - row:
+      - column:
+          - row:
+              - attribute:spellcasting:
+                  label: Ability
+                  value align: below
+              - value:Spell attack bonus:
+                  label: Attack bonus
+                  value align: below
+              - value:Spell save DC:
+                  label: Save DC
+                  value align: below
+          - row:
+              - attribute:spell_slots:
+                  label: Max slots
+                  value align: below
+              - attribute:spell_slots_used:
+                  label: Slots used
+                  value align: below
+          - note: "Spells: attack spells go under Weapon Attacks (damage: attack / save,
+              damage / effect), the rest under Abilities."
+        title: Spells
+        frame: line
+      - column:
+          - gear:
+              hide title: true
+          - column:
+              - attribute:gold
+              - attribute:silver
+              - attribute:copper
+            title: Coins
+            frame: line
+        title: Inventory
+        frame: line
+        weight: 2
+  - attributes
+  - stats
 sheet panel layout:
+  - column:
+      - row:
+          - stat:STR:
+              min width: 100px
+          - value:STR mod:
+              label: Mod
+              value align: below
+              min width: 100px
+        align: center
+      - row:
+          - stat:DEX:
+              min width: 100px
+          - value:DEX mod:
+              label: Mod
+              value align: below
+              min width: 100px
+        align: center
+      - row:
+          - stat:CON:
+              min width: 100px
+          - value:CON mod:
+              label: Mod
+              value align: below
+              min width: 100px
+        align: center
+      - row:
+          - stat:INT:
+              min width: 100px
+          - value:INT mod:
+              label: Mod
+              value align: below
+              min width: 100px
+        align: center
+      - row:
+          - stat:WIS:
+              min width: 100px
+          - value:WIS mod:
+              label: Mod
+              value align: below
+              min width: 100px
+        align: center
+      - row:
+          - stat:CHA:
+              min width: 100px
+          - value:CHA mod:
+              label: Mod
+              value align: below
+              min width: 100px
+        align: center
+    gap: small
   - row:
-      - stats: { columns: 3, weight: 2 }
-      - "hp:total": { width: content }
+      - hp:total
+      - attribute:ac:
+          label: AC
+          value align: below
+          width: content
+      - value:Initiative:
+          value align: below
+          width: content
   - weapons

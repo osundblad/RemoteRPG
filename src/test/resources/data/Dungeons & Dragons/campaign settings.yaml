@@ -1,3 +1,7 @@
+# Dungeons & Dragons (5e): the abilities with their modifiers, the 18 skills and the saving throws (typed: the whole
+# bonus), race, class and level, armor class, speed, hit dice, death saves, spellcasting and coins, a few weapons of the
+# basic rules and the initiative of 5e. Upload it on the Campaign page with Upload System; its sheet layouts are in
+# "sheet layout.yaml".
 version: 1
 stats:
   STR: Strength
@@ -6,6 +10,77 @@ stats:
   INT: Intelligence
   WIS: Wisdom
   CHA: Charisma
+# Skills and saving throws are the character's whole bonus (ability modifier + proficiency), typed on the sheet. A
+# comment among the skills starts a skill group, so none goes above the first skill.
+skills:
+  - Acrobatics
+  - Animal Handling
+  - Arcana
+  - Athletics
+  - Deception
+  - History
+  - Insight
+  - Intimidation
+  - Investigation
+  - Medicine
+  - Nature
+  - Perception
+  - Performance
+  - Persuasion
+  - Religion
+  - Sleight of Hand
+  - Stealth
+  - Survival
+  # Saving Throws
+  - Strength
+  - Dexterity
+  - Constitution
+  - Intelligence
+  - Wisdom
+  - Charisma
+attributes:
+  race:
+    label: Race
+  class:
+    label: Class
+  level:
+    label: Level
+    type: number
+    choices: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
+  ac:
+    label: Armor Class
+    type: number
+  speed:
+    label: Speed
+  hit_dice:
+    label: Hit Dice
+  hit_dice_left:
+    label: Hit Dice Left
+    type: number
+  death_passed:
+    label: Death Saves Passed
+    type: number
+    choices: [0, 1, 2, 3]
+  death_failed:
+    label: Death Saves Failed
+    type: number
+    choices: [0, 1, 2, 3]
+  spellcasting:
+    label: Spellcasting Ability
+    choices: [INT, WIS, CHA]
+  spell_slots:
+    label: Max Spell Slots
+  spell_slots_used:
+    label: Spell Slots Used
+  gold:
+    label: Gold
+    type: number
+  silver:
+    label: Silver
+    type: number
+  copper:
+    label: Copper
+    type: number
 states:
   Stunned:
     icon: stunned
@@ -39,6 +114,63 @@ hit points:
   track: true
   total hp: true
   hit locations: false
+# Each ability's modifier with its sign (+3, -1), shown under the score; weapons' damage uses them as {STR mod}.
+derived values:
+  STR mod:
+    section: none
+    formula: "($STR >= 10 ? '+' : '') + floor(($STR - 10) / 2)"
+  DEX mod:
+    section: none
+    formula: "($DEX >= 10 ? '+' : '') + floor(($DEX - 10) / 2)"
+  CON mod:
+    section: none
+    formula: "($CON >= 10 ? '+' : '') + floor(($CON - 10) / 2)"
+  INT mod:
+    section: none
+    formula: "($INT >= 10 ? '+' : '') + floor(($INT - 10) / 2)"
+  WIS mod:
+    section: none
+    formula: "($WIS >= 10 ? '+' : '') + floor(($WIS - 10) / 2)"
+  CHA mod:
+    section: none
+    formula: "($CHA >= 10 ? '+' : '') + floor(($CHA - 10) / 2)"
+  Initiative:
+    section: none
+    formula: "($DEX >= 10 ? '+' : '') + floor(($DEX - 10) / 2)"
+  Proficiency bonus:
+    section: none
+    formula: "'+' + (floor((($level ?? 1) - 1) / 4) + 2)"
+  Spell attack bonus:
+    section: none
+    formula: >-
+      ($spellcasting ?? '') == '' ? '' :
+      '+' + (floor((($level ?? 1) - 1) / 4) + 2
+      + floor((($spellcasting == 'INT' ? $INT : $spellcasting == 'WIS' ? $WIS : $CHA) - 10) / 2))
+  Spell save DC:
+    section: none
+    formula: >-
+      ($spellcasting ?? '') == '' ? '' :
+      8 + floor((($level ?? 1) - 1) / 4) + 2
+      + floor((($spellcasting == 'INT' ? $INT : $spellcasting == 'WIS' ? $WIS : $CHA) - 10) / 2)
+# A few of the basic rules' weapons to add to sheets; finesse and ranged weapons use DEX.
+weapons:
+  Club: { damage: "1d4{STR mod} bludgeoning", type: melee }
+  Dagger: { damage: "1d4{DEX mod} piercing", type: melee }
+  Handaxe: { damage: "1d6{STR mod} slashing", type: melee }
+  Javelin: { damage: "1d6{STR mod} piercing", type: thrown }
+  Mace: { damage: "1d6{STR mod} bludgeoning", type: melee }
+  Quarterstaff: { damage: "1d6{STR mod} bludgeoning", type: melee }
+  Spear: { damage: "1d6{STR mod} piercing", type: melee }
+  Battleaxe: { damage: "1d8{STR mod} slashing", type: melee }
+  Longsword: { damage: "1d8{STR mod} slashing", type: melee }
+  Rapier: { damage: "1d8{DEX mod} piercing", type: melee }
+  Shortsword: { damage: "1d6{DEX mod} piercing", type: melee }
+  Warhammer: { damage: "1d8{STR mod} bludgeoning", type: melee }
+  Greataxe: { damage: "1d12{STR mod} slashing", type: melee }
+  Greatsword: { damage: "2d6{STR mod} slashing", type: melee }
+  Light crossbow: { damage: "1d8{DEX mod} piercing", type: ranged }
+  Shortbow: { damage: "1d6{DEX mod} piercing", type: ranged }
+  Longbow: { damage: "1d8{DEX mod} piercing", type: ranged }
 initiative:
   value: roll
   formula: d20 + floor(($DEX - 10) / 2)
@@ -50,6 +182,5 @@ initiative:
   npcs alike: one per name
   players roll: true
   npc values gm only: true
-  # 5e: the surprised have no turn in the first round. 2024: "other formula", "surprised formula: ndl(1, 2, 20) + ..."
   surprise: skip first turn
   round starts itself: false

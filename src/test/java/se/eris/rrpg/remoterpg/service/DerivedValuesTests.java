@@ -12,6 +12,7 @@ import se.eris.rrpg.remoterpg.domain.GearEffects;
 import se.eris.rrpg.remoterpg.dto.CharacterSheetDto;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -26,6 +27,9 @@ class DerivedValuesTests {
     /** The test copy of the bundled Drakar & Demoner system. */
     private static final java.nio.file.Path DRAKAR =
             java.nio.file.Path.of("src", "test", "resources", "data", "Drakar & Demoner");
+    /** The test copy of the bundled Dungeons & Dragons system. */
+    private static final java.nio.file.Path DND =
+            java.nio.file.Path.of("src", "test", "resources", "data", "Dungeons & Dragons");
 
     private final UUID session = UUID.randomUUID();
     private final CampaignStat sty = new CampaignStat(session, "Styrka", "STY", 0);
@@ -208,6 +212,72 @@ class DerivedValuesTests {
             assertThat(DerivedValues.of(List.of(derived("Förflyttning", bundledFormula(DRAKAR, "förflyttning"))),
                     List.of(smi, fys, sto), List.of(), sheet, () -> bundledTable(DRAKAR, "förflyttning")).getFirst().value())
                     .isEqualTo(expected);
+        }
+
+        /** Dungeons & Dragons' ability modifiers, with the formulas of its campaign settings: signed, +0 at 10 and 11. */
+        @ParameterizedTest(name = "STR {0} gives {1}")
+        @CsvSource({"1, -5", "8, -1", "9, -1", "10, +0", "11, +0", "12, +1", "16, +3", "20, +5", "30, +10"})
+        void theBundledAbilityModifiers(int score, String expected) throws Exception {
+            assertThat(dnd(Map.of("STR", score), Map.of(), "STR mod")).isEqualTo(expected);
+        }
+
+        /** Each of Dungeons & Dragons' modifiers reads its own ability, and Initiative the DEX modifier. */
+        @ParameterizedTest(name = "{0}")
+        @CsvSource({"STR mod, STR", "DEX mod, DEX", "CON mod, CON", "INT mod, INT", "WIS mod, WIS", "CHA mod, CHA",
+                "Initiative, DEX"})
+        void eachBundledModifierReadsItsAbility(String value, String ability) throws Exception {
+            Map<String, Integer> scores = new java.util.HashMap<>();
+            for (String a : DND_ABILITIES) {
+                scores.put(a, 8);
+            }
+            scores.put(ability, 16);
+            assertThat(dnd(scores, Map.of(), value)).isEqualTo("+3");
+        }
+
+        /** Dungeons & Dragons' proficiency bonus by the sheet's level; a sheet without one counts as level 1. */
+        @ParameterizedTest(name = "level [{0}] gives {1}")
+        @CsvSource(value = {"|+2", "1|+2", "4|+2", "5|+3", "8|+3", "9|+4", "13|+5", "16|+5", "17|+6", "20|+6"},
+                delimiter = '|')
+        void theBundledProficiencyBonus(String level, String expected) throws Exception {
+            assertThat(dnd(Map.of(), level == null ? Map.of() : Map.of("level", level), "Proficiency bonus"))
+                    .isEqualTo(expected);
+        }
+
+        /**
+         * Dungeons & Dragons' spell attack bonus and save DC: the proficiency bonus and the modifier of the sheet's
+         * spellcasting ability (plus 8 for the DC); nothing for a sheet without one.
+         */
+        @ParameterizedTest(name = "spellcasting [{0}] gives {1} and DC {2}")
+        @CsvSource(value = {"WIS|+6|14", "INT|+2|10", "CHA|+4|12", "|''|''"}, delimiter = '|')
+        void theBundledSpellcasting(String ability, String attack, String dc) throws Exception {
+            Map<String, Integer> scores = Map.of("INT", 8, "WIS", 16, "CHA", 12);
+            Map<String, String> fields = ability == null
+                    ? Map.of("level", "5")
+                    : Map.of("level", "5", "spellcasting", ability);
+
+            assertThat(dnd(scores, fields, "Spell attack bonus")).isEqualTo(attack);
+            assertThat(dnd(scores, fields, "Spell save DC")).isEqualTo(dc);
+        }
+
+        private static final List<String> DND_ABILITIES = List.of("STR", "DEX", "CON", "INT", "WIS", "CHA");
+
+        /** The bundled Dungeons & Dragons value of a sheet with these ability scores and attributes. */
+        private String dnd(Map<String, Integer> scores, Map<String, String> fields, String name) throws Exception {
+            List<CampaignStat> abilities = new java.util.ArrayList<>();
+            CharacterSheet sheet = new CharacterSheet(UUID.randomUUID(), session);
+            for (String ability : DND_ABILITIES) {
+                CampaignStat stat = new CampaignStat(session, ability, ability, abilities.size());
+                abilities.add(stat);
+                sheet.getStats().add(new CharacterSheet.StatValue(stat.getId(), scores.getOrDefault(ability, 10), 0));
+            }
+            sheet.setData(se.eris.rrpg.remoterpg.domain.SheetData.EMPTY.withFields(fields));
+            List<SheetField> attributes = List.of(
+                    new SheetField("level", "Level", List.of(), SheetField.Type.NUMBER),
+                    new SheetField("spellcasting", "Spellcasting Ability", List.of("INT", "WIS", "CHA")));
+            CharacterSheetDto.Value value = withoutTables(List.of(derived(name, bundledFormula(DND, name))), abilities,
+                    attributes, sheet).getFirst();
+            assertThat(value.error()).as(name).isNull();
+            return value.value();
         }
 
         /** A system's bundled table, from its file in the system's {@code tables} folder. */
