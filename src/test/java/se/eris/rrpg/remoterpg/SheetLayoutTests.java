@@ -196,22 +196,28 @@ class SheetLayoutTests {
     }
 
     @Test
-    void renamingAGroupOrAStatKeepsTheDisplayNamesAndAlignments() {
+    void renamingAGroupOrAStatKeepsTheDisplayNamesAlignmentsAndLooks() {
         SheetLayoutNode race = part("ras", "field:ras").toBuilder().label("Race").valueAlign("left").build();
         List<CampaignStatDto> before = board(snapshots, gm, sessionId).stats();
-        saveFull(gm, sessionId, column("sheet", race, part("cb", "skills:Combat"),
-                part("one", "stat:" + before.getLast().abbreviation())));
+        saveFull(gm, sessionId, column("sheet", race, part("cb", "skills:Combat").toBuilder().modifierStyle("DELTA")
+                        .build(),
+                part("one", "stat:" + before.getLast().abbreviation()).toBuilder().look("rows").modifierStyle("STRUCK")
+                        .build()));
 
         List<CampaignSkillDto> list = new ArrayList<>(board(snapshots, gm, sessionId).skills());
         list.set(0, new CampaignSkillDto(list.getFirst().id(), "Fighting", true));
         BoardEvent groups = campaignSkills.update(gm, sessionId, Dtos.updateCampaignSkills(list)).layout();
         assertThat(groups.sheetLayout().children().getFirst()).isEqualTo(race);
+        assertThat(groups.sheetLayout().children().get(1))
+                .isEqualTo(part("cb", "skills:Fighting").toBuilder().modifierStyle("DELTA").build());
 
         List<CampaignStatDto> renamed = new ArrayList<>(before);
         renamed.set(renamed.size() - 1, new CampaignStatDto(before.getLast().id(), before.getLast().name(), "LUK"));
         BoardEvent stats = sheetLayouts.statsRenamed(sessionId, before, campaignStats.update(gm, sessionId,
                 Dtos.updateCampaignStats(renamed, null, null, null), null).stats());
         assertThat(stats.sheetLayout().children().getFirst()).isEqualTo(race);
+        assertThat(stats.sheetLayout().children().get(2))
+                .isEqualTo(part("one", "stat:LUK").toBuilder().look("rows").modifierStyle("STRUCK").build());
     }
 
     @Test

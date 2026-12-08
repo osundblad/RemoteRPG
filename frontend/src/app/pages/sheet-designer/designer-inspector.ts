@@ -1,10 +1,12 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, inject, input, output } from '@angular/core';
-import { SheetLayoutNode } from '../../core/models';
+import { SheetLayoutNode, StatModifierStyle } from '../../core/models';
 import {
+  hasChangedValues,
   hasColumns,
   isNamedValue,
   isSkillsPart,
+  isStatsPart,
   MAX_BLOCK_COLUMNS,
   MAX_FIXED_HEIGHT,
   MAX_FIXED_WIDTH,
@@ -18,6 +20,7 @@ import {
   SHEET_SECTIONS,
 } from '../../core/sheet-layout';
 import { checkedOf, valueOf } from '../../ui/dom-events';
+import { ModifierStylePicker } from '../../board/panels/sheet/modifier-style-picker';
 import { InfoTip } from '../../ui/info-tip';
 import { moveItem, ReorderHandle, ReorderRow, RowReorder } from '../../ui/row-reorder';
 import { SegmentedControl, SegmentOption } from '../../ui/segmented-control';
@@ -81,6 +84,26 @@ const VALUE_SIDES: readonly SegmentOption<string>[] = [
   { value: 'left', label: 'Left', text: 'Left', title: 'The value right after the name' },
   { value: 'below', label: 'Below', text: 'Below', title: 'The value under the name' },
 ];
+const STATS_LOOKS: readonly SegmentOption<string>[] = [
+  {
+    value: 'boxes',
+    label: 'Boxes',
+    text: 'Boxes',
+    title: 'Each stat in a box, its abbreviation over its value',
+  },
+  {
+    value: 'rows',
+    label: 'Rows',
+    text: 'Rows',
+    title: 'A stat a line, its name and its value, as the skills',
+  },
+  {
+    value: 'compact',
+    label: 'Compact',
+    text: 'Compact',
+    title: 'The abbreviations and values inline, as many on a line as fit',
+  },
+];
 const TEXT_STYLES: readonly SegmentOption<string>[] = [
   { value: 'heading', label: 'Heading', text: 'Heading', title: 'Large and bold, as a title' },
   { value: 'label', label: 'Label', text: 'Label', title: 'As the names on the sheet' },
@@ -108,7 +131,14 @@ function alignments(orientation: 'row' | 'column'): readonly SegmentOption<strin
  */
 @Component({
   selector: 'app-designer-inspector',
-  imports: [InfoTip, NgTemplateOutlet, ReorderRow, ReorderHandle, SegmentedControl],
+  imports: [
+    InfoTip,
+    ModifierStylePicker,
+    NgTemplateOutlet,
+    ReorderRow,
+    ReorderHandle,
+    SegmentedControl,
+  ],
   template: `
     <ng-template #fold let-group let-body="body">
       <details
@@ -272,7 +302,8 @@ function alignments(orientation: 'row' | 'column'): readonly SegmentOption<strin
             />
           </div>
         } @else if (n.kind === 'part') {
-          @if (hasColumns(n.part)) {
+          <!-- Compact stats flow inline, as many on a line as fit, so they have no columns. -->
+          @if (hasColumns(n.part) && n.look !== 'compact') {
             <label>
               Columns
               <select [value]="'' + (n.columns ?? 0)" (change)="setColumns(valueOf($event))">
@@ -292,6 +323,30 @@ function alignments(orientation: 'row' | 'column'): readonly SegmentOption<strin
               />
               Leave the title out
             </label>
+          }
+          @if (isStatsPart(n.part)) {
+            <div class="setting stacked">
+              <span class="name">Look</span>
+              <app-segmented-control
+                label="Look"
+                [options]="statsLooks"
+                [value]="n.look ?? 'boxes'"
+                (picked)="setChoice('look', $event, 'boxes')"
+              />
+            </div>
+          }
+          @if (hasChangedValues(n.part)) {
+            <app-modifier-style-picker
+              label="Changed values"
+              [value]="n.modifierStyle ?? campaignStyle()"
+              (valueChange)="attributesChange.emit({ modifierStyle: $event })"
+            >
+              <app-info-tip
+                tipId="inspector-changed-values"
+                label="About changed values"
+                text="How this component shows a value changed by gear or for a while, as 16 lowered to 12 is shown here. Until you choose, the campaign's way."
+              />
+            </app-modifier-style-picker>
           }
           @if (isNamedValue(n.part)) {
             <label>
@@ -520,6 +575,8 @@ export class DesignerInspector {
   readonly canGroup = input(false);
   /** The stats the Stats part lists, in its order (abbreviations). */
   readonly stats = input<readonly string[]>([]);
+  /** How the campaign shows changed values: what a component shows them as until it has a way of its own. */
+  readonly campaignStyle = input<StatModifierStyle>('CHEVRON');
   /** The attributes to set on the chosen component (null: back to the default). */
   readonly attributesChange = output<Record<string, unknown>>();
   /** The stats moved in the list: the Stats part's new order. */
@@ -532,6 +589,9 @@ export class DesignerInspector {
   protected readonly frames = FRAMES;
   protected readonly gaps = GAPS;
   protected readonly valueSides = VALUE_SIDES;
+  protected readonly statsLooks = STATS_LOOKS;
+  protected readonly isStatsPart = isStatsPart;
+  protected readonly hasChangedValues = hasChangedValues;
   protected readonly textStyles = TEXT_STYLES;
   protected readonly alignments = alignments;
   protected readonly valueOf = valueOf;
@@ -585,6 +645,7 @@ export class DesignerInspector {
           (hasColumns(node.part) ||
             this.isSection(node.part) ||
             isNamedValue(node.part) ||
+            hasChangedValues(node.part) ||
             (node.part === 'stats' && this.stats().length > 1));
   }
 

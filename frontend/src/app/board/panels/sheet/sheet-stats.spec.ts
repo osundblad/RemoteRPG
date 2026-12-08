@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
+import { StatsLook } from '../../../core/models';
 import { SheetStats, StatRow } from './sheet-stats';
 
 function stat(
@@ -23,10 +24,11 @@ function stat(
   };
 }
 
-function create(rows: StatRow[], readOnly = false) {
+function create(rows: StatRow[], readOnly = false, look: StatsLook | null = null) {
   const fixture = TestBed.createComponent(SheetStats);
   fixture.componentRef.setInput('rows', rows);
   fixture.componentRef.setInput('readOnly', readOnly);
+  fixture.componentRef.setInput('look', look);
   fixture.componentRef.setInput('maxValue', 21);
   fixture.componentRef.setInput('modifierStyle', 'DELTA');
   fixture.detectChanges();
@@ -65,6 +67,26 @@ describe('SheetStats', () => {
       'lowered',
       'raised',
     ]);
+  });
+
+  it('looks as its part has it: in boxes, in rows by name, or compact by abbreviation', () => {
+    const rows = [stat('s1', 'STR', 14, 0), stat('s2', 'DEX', 12, -2)];
+    const names = (root: HTMLElement) =>
+      [...root.querySelectorAll('.abbreviation')].map((a) => a.textContent);
+    const boxes = create(rows, true);
+    expect(boxes.root.querySelector('dl')!.className).toBe('stats');
+    expect(names(boxes.root)).toEqual(['STR', 'DEX']);
+
+    const inRows = create(rows, false, 'rows');
+    expect(inRows.root.querySelector('dl')!.classList).toContain('rows');
+    expect(names(inRows.root)).toEqual(['Strength', 'Dexterity']);
+    expect(inRows.values()).toEqual(['14', '10 (-2)']);
+    // The − and + are there in every look.
+    expect(inRows.button('Lower Strength temporarily')).not.toBeNull();
+
+    const compact = create(rows, true, 'compact');
+    expect(compact.root.querySelector('dl')!.classList).toContain('compact');
+    expect(names(compact.root)).toEqual(['STR', 'DEX']);
   });
 
   it('lowers and raises a stat temporarily by one, up to the highest value', () => {
