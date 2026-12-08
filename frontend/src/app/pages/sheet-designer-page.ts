@@ -405,6 +405,7 @@ type DesignTab = 'full' | 'panel';
           <app-designer-inspector
             [node]="selectedNode()"
             [parent]="selectedParent()"
+            [parentWraps]="selectedParentWraps()"
             [share]="selectedShare()"
             [isSheet]="selectedNode()?.id === draft().id"
             [defaultName]="selectedDefaultName()"
@@ -813,6 +814,11 @@ export class SheetDesignerPage implements HasUnsavedChanges {
   protected readonly selectedParent = computed(() => {
     const node = this.selectedNode();
     return node ? (parentOf(this.draft(), node.id)?.orientation ?? null) : null;
+  });
+  /** Whether the box the chosen component is in wraps (a column, or the sheet itself, counts as wrapping). */
+  protected readonly selectedParentWraps = computed(() => {
+    const node = this.selectedNode();
+    return (node ? parentOf(this.draft(), node.id)?.wrap : undefined) !== false;
   });
   /** The stats the Stats part lists, in its order: those not placed on their own. */
   protected readonly shownStats = computed(() => {

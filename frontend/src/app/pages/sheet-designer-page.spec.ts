@@ -4,7 +4,7 @@ import { provideRouter } from '@angular/router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { provideBoardStore } from '../../testing/board-store';
 import { CharacterSheet, SheetLayout, SheetLayoutNode } from '../core/models';
-import { placedParts } from '../core/sheet-layout';
+import { column, part, placedParts, row } from '../core/sheet-layout';
 import { SheetDesignerPage } from './sheet-designer-page';
 
 describe('SheetDesignerPage', () => {
@@ -212,6 +212,29 @@ describe('SheetDesignerPage', () => {
       columns: 2,
     });
     expect(saveSheetLayouts.mock.calls[0][0].panelLayout).toBeNull();
+  });
+
+  it('offers no wrapping point for a component in a row that does not wrap', async () => {
+    const { node, root, settle } = await create(
+      column(
+        [
+          row([part('stats', { id: 'st' }), part('hp', { id: 'hp' })], { id: 'r', wrap: false }),
+          row([part('skills', { id: 'sk' }), part('weapons', { id: 'we' })], { id: 'r2' }),
+        ],
+        { id: 'sheet' },
+      ),
+    );
+    const wrapsBelow = () =>
+      [...root.querySelectorAll('app-designer-inspector label')]
+        .find((l) => l.textContent?.trim().startsWith('Wraps below'))!
+        .querySelector('input')!;
+
+    node('st').click();
+    await settle();
+    expect(wrapsBelow().disabled).toBe(true);
+    node('sk').click();
+    await settle();
+    expect(wrapsBelow().disabled).toBe(false);
   });
 
   it('gives an attribute and a derived value a display name and alignment, shown on the sheet and saved', async () => {

@@ -87,6 +87,22 @@ describe('DesignerInspector', () => {
     expect(fixed.root.querySelector('.share')).toBeNull();
   });
 
+  it('has no wrapping point to set in a row that does not wrap, saying its parts share it', () => {
+    const { field, root } = create(part('stats', { id: 's' }), 'row', {
+      parentWraps: false,
+      share: { weight: 1, total: 6 },
+    });
+    expect(field('Wraps below')?.disabled).toBe(true);
+    expect(root.querySelector('.share')?.textContent).toContain('does not wrap');
+    expect(root.querySelector('.share')?.textContent).not.toContain('Wraps below');
+
+    const wrapping = create(part('stats', { id: 's' }), 'row', {
+      share: { weight: 1, total: 6 },
+    });
+    expect(wrapping.field('Wraps below')?.disabled).toBe(false);
+    expect(wrapping.root.querySelector('.share')?.textContent).toContain('Wraps below');
+  });
+
   it('keeps typed pixels in bounds, and has no weight in a column', () => {
     const { set, changes, field, root } = create(
       part('stats', { id: 's', width: { mode: 'fixed', value: 300 } }),

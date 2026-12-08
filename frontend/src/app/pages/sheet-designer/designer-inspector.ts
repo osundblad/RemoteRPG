@@ -85,9 +85,13 @@ function bounded(typed: string, min: number, max: number): number | null {
             } @else if (share(); as s) {
               <p class="hint share">
                 {{ s.weight }} of the row's {{ s.total }}
-                {{ s.total === 1 ? 'share' : 'shares' }} ({{ percent(s) }}%). A share narrower than
-                <strong>Wraps below</strong> goes onto a line of its own, as in the narrow Sheet
-                panel.
+                {{ s.total === 1 ? 'share' : 'shares' }} ({{ percent(s) }}%).
+                @if (parentWraps()) {
+                  A share narrower than <strong>Wraps below</strong> goes onto a line of its own, as
+                  in the narrow Sheet panel.
+                } @else {
+                  The row does not wrap, so its parts share its width however narrow it is.
+                }
               </p>
             }
             <label>
@@ -97,6 +101,8 @@ function bounded(typed: string, min: number, max: number): number | null {
                 min="0"
                 [max]="maxWidth"
                 step="10"
+                [disabled]="!parentWraps()"
+                [title]="parentWraps() ? '' : 'The row does not wrap'"
                 [placeholder]="defaultMinWidth"
                 [value]="n.minWidth ?? ''"
                 (change)="setMinWidth(valueOf($event))"
@@ -382,6 +388,8 @@ export class DesignerInspector {
   readonly node = input<SheetLayoutNode | null>(null);
   /** Which way the box it is in goes; null for the sheet itself. */
   readonly parent = input<'row' | 'column' | null>(null);
+  /** Whether the row it is in wraps; one that does not shares its width out with no wrapping point. */
+  readonly parentWraps = input(true);
   /** The component's weight and the weights of all that fill its row; null when it does not fill a row. */
   readonly share = input<{ weight: number; total: number } | null>(null);
   readonly isSheet = input(false);

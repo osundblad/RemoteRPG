@@ -283,6 +283,18 @@ describe('sheet layouts', () => {
       expect(nodeStyle(divider(), 'row')['min-width']).toBeUndefined();
     });
 
+    it('give no wrapping point in a row that does not wrap, so its parts share its width', () => {
+      const oneLine = { wraps: false };
+      expect(nodeStyle(part('stats'), 'row', oneLine)).toEqual({ flex: '1 1 0', 'min-width': '0' });
+      expect(nodeStyle(part('stats', { minWidth: 100 }), 'row', oneLine)['min-width']).toBe('0');
+      expect(
+        nodeStyle(part('hp', { width: { mode: 'content' }, minWidth: 90 }), 'row', oneLine),
+      ).toEqual({ flex: '0 1 auto', 'max-width': '100%' });
+      expect(nodeStyle(part('stats'), 'row', { wraps: true })['min-width']).toBe(
+        'min(220px, 100%)',
+      );
+    });
+
     it('give a weight the gaps it spans, so 2 + 1 lines up with 1 + 1 + 1 at any gap', () => {
       const flex = (weight: number, gap?: 'none' | 'small' | 'normal' | 'large') =>
         nodeStyle(part('stats', { weight }), 'row', { gap })['flex'];
