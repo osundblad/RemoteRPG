@@ -321,6 +321,29 @@ describe('CharacterSheetForm', () => {
       expect(el.querySelector('[data-node-id="fs"]')).not.toBeNull();
     });
 
+    it('lets an attribute placed on its own fill its place, its name above the field when its value is below', () => {
+      const { node } = laidOut(
+        column(
+          [
+            part('fields', { id: 'fs' }),
+            part('field:ac', { id: 'ac', valueAlign: 'below' }),
+            part('field:speed', { id: 'speed' }),
+          ],
+          { id: 'sheet' },
+        ),
+        { fields: [{ key: 'ac' }, { key: 'speed' }, { key: 'titel' }] },
+      );
+      const fields = (id: string) => node(id).querySelector('.fields')!.classList;
+
+      expect(fields('ac')).toContain('placed');
+      expect(fields('ac')).toContain('below');
+      expect(fields('speed')).toContain('placed');
+      expect(fields('speed')).not.toContain('below');
+      // the Attributes section lays its fields out as before
+      expect(fields('fs')).not.toContain('placed');
+      expect(fields('fs')).not.toContain('below');
+    });
+
     it('edits a number attribute as text, marking what is no number', () => {
       const { fixture, el } = laidOut(column([part('fields', { id: 'fs' })], { id: 'sheet' }), {
         fields: [{ key: 'syn', type: 'NUMBER' }, { key: 'titel' }],
