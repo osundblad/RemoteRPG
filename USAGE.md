@@ -281,71 +281,18 @@ A campaign can design its own sheets, as in a simple UI designer, and it has two
 **full sheet**, in the sheet window, where sheets are also edited, and the **panel**, the Sheet section on the left of
 the board, with what is needed in play. Until the panel has a layout of its own it shows the full sheet's, wrapped to
 its width; once it has, it shows only what it places, and what it leaves out stays in the full sheet. On the
-**Campaign** page, open **Sheet layout** and **Sheet designer**. Above its work area, the tabs **Full sheet**
-and **Panel** choose which layout is designed (each at the width it has on the board; a dot after a tab's name marks
-changes not saved); the Panel tab shows the full sheet's layout until something is changed there, and **Follow the
-full sheet** goes back to that. The page has three columns:
+**Campaign** page, open **Sheet layout** and **Sheet designer**.
 
-- **Components** (left): the sheet's sections (Attributes, Description, Stats, Skills, Hit points, Gear/Effects, Weapons),
-  the skill groups, each stat, derived value, hit point row and attribute on its own, texts (**Heading**, **Label**,
-  **Note**), presets (**Two columns**, **Three columns**, **Wide and narrow** (2 + 1), **Narrow and wide** (1 + 2),
-  **Framed box**, **Stats beside weapons**, **Hit points beside gear**), and **Row box**, **Column box**, **Spacer**
-  and **Divider**. Drag one onto the sheet, or click it (or press Enter) to put it after the chosen component (into
-  it when that is a box). A part already on the sheet is ticked (✓), its name in grey; clicking it chooses it there;
-  a preset with such a part moves it into the preset. Below them, the **Outline** lists every component as a tree,
-  also boxes hidden
-  behind what is in them, a box by its name (or title) and kind, e.g. *Top [Row Box]*. The up and down arrows go
-  through it, and a row dragged onto another moves its component just above or below that one in its box, or into a
-  box (the middle of its row). A double-click on a box's row (or the left and right arrows) folds and unfolds it; a
-  folded box shows how many components it holds, and choosing one of them on the sheet unfolds it.
-- **The work area** (middle) draws the real sheet of a made-up character, with a value in every stat and skill, or of
-  a PC or NPC chosen under **Preview with** (beside the tabs; it changes nothing), as wide as where the tab's layout is used: the **Panel** tab as wide as the Sheet
-  section on the board, the **Full sheet** tab as wide as the sheet window opens (960 pixels). The full sheet's right
-  edge is the window's: drag it (or focus it and press the left and right arrows) to see the sheet as a wider or
-  narrower window shows it, up to the room there is; a double-click (or Home) goes back to 960. Drag a component onto
-  another's left or right edge to put it beside it, onto its top or bottom edge to put it above or below it, or into
-  the middle of a box to put it in that box; a bar or a tint shows where it goes. Click a component to choose it
-  (Shift- or Ctrl-click to choose several). The chosen one has a handle on its right edge and one at the bottom: drag
-  them for a fixed width or height, double-click them to go back to filling the room, or to the content's height.
-- **Properties** (right), for the chosen component:
-  - **Width**: **Fill** (as wide as its place, the usual), **As its content**, or **Fixed** pixels. In a row,
-    **Weight** shares out the row's room among the parts that fill it (2 is as wide as two of 1 and the gap between
-    them, so a row of 2 + 1 lines up with a row of 1 + 1 + 1 below it; the Properties say the share, e.g. *2 of the
-    row's 3 shares (67%)*), and **Wraps below**
-    is how narrow a part gets before the row puts it on the next line (220 pixels unless set), which keeps the narrow
-    Sheet section working. In a row that does not wrap there is no such point: its parts share its width however
-    narrow it is (six ability boxes on one line), and **Wraps below** is greyed out.
-  - **Height**: **As its content**, **Fill the row** (as tall as the tallest in its row), or **Fixed** pixels, with a
-    scrollbar inside when there is more.
-  - A box: whether its components go **in a column** or **in a row**, a **Name** (only for the outline, to tell the
-    boxes apart), a **Title**, a **Frame** (none, a line, or
-    filled), the **Gap** between its components, how they **Align** across it, and whether a row **wraps**.
-    **Ungroup** puts what is in it in its place.
-  - A part: how many **Columns** its items take (stats, skills, gear), **Leave the title out**, and the order of the
-    stats (drag them by their grips, or Alt+arrow keys).
-  - An attribute or derived value on its own: its **Display name** (what the sheet calls it instead of its own name;
-    formulas and `{name}` still use that one), and where its **Value** is: **Right** (at the right edge, the usual),
-    **Left** (right after the name) or **Below** (the name above it, centered). In **Edit sheet**, an attribute
-    placed on its own fills its place, its field as wide as the name leaves room for, and with **Below** the name
-    stands above a field as wide as the place.
-  - A text: its **Style** and its words.
+At the top of the page, beside its title, is the bar for both layouts at once: **Undo** and **Redo** (the curved
+arrows), **Import / Export**, and **Revert** and **Save**. **Save** keeps both layouts for everybody, and **Revert**
+takes both back to what is saved, as one step that Undo takes back (in both tabs at once, from either).
+**Import / Export** holds what is seldom needed:
 
-Several components in the same box are put in a box of their own with **Group in box** (Ctrl+G), which goes the
-same way, so nothing moves; then give that box its properties. The toolbar and the keys: **Undo** (Ctrl+Z), **Redo**
-(Ctrl+Shift+Z or Ctrl+Y), **Group in box**, **Ungroup** (Ctrl+Shift+G), **Duplicate** (Ctrl+D, texts, spacers,
-dividers and boxes of them), **Delete** (Delete), Alt+arrow keys to move the chosen component in its box (and out of
-it at either end), Escape to choose nothing. At the toolbar's right end, **Default layout** (Full sheet) puts the
-sections one below the other, and **Follow the full sheet** (Panel) drops the panel's own layout; Undo takes either
-back. Below both tabs, **Save** keeps both layouts for everybody, and **Revert** takes both back to what is saved, as
-one step that Undo takes back (in both tabs at once, from either).
-
-At the top of the page, beside its title, for both layouts at once:
-
-- **Start from a template…** takes ready layouts: **Classic** (the sections one below the other), **Two columns**,
+- **Start from a template**: ready layouts, **Classic** (the sections one below the other), **Two columns**,
   **Compact panel** (stats, hit points and weapons, for the panel only), and one for each game system the server comes
   with (Drakar & Demoner, Dungeons & Dragons, RuneQuest; the files are `systems/<system>/sheet layout.yaml`, written
   for the system's `campaign settings.yaml`).
-- **Copy the layouts of…** (when the GM, signed in, is a GM of other campaigns with layouts of their own) takes theirs.
+- **Copy the layouts of** (when the GM, signed in, is a GM of other campaigns with layouts of their own) takes theirs.
 - **Download layout** saves both layouts as a file, and **Upload layout** takes them from such a file, or from a whole
   game system file (only its layouts).
 
@@ -353,8 +300,78 @@ Each takes the layouts into the designer as one step, which Undo takes back in b
 saved until **Save**; what this campaign does not have (a skill group, a stat, a value or a hit location) is left out
 and named. A file that is refused says why above the sheet (it is no layout or game system file, it is from a newer
 version of RemoteRPG, or it has no sheet layout), and the message fades away as an error on the board does.
-Leaving the page with
-changes not saved asks first.
+
+Above the work area, the tabs **Full sheet** and **Panel** choose which layout is designed (each at the width it has
+on the board; a dot after a tab's name marks changes not saved); the Panel tab shows the full sheet's layout until
+something is changed there. Beside the tabs, **Preview with** chooses whose sheet is drawn (a made-up character, or a
+PC or NPC; it changes nothing), and **Preview** (the eye) draws the sheet as it is shown in play: without the
+designer's marks, and without the empty boxes and the sections with nothing to show. Nothing can be changed until it
+is pressed again, but Undo, Redo and Save still work. Beside the tabs, **Default layout** (Full sheet) puts the
+sections one below the other, and **Follow the full sheet** (Panel) drops the panel's own layout; Undo takes either
+back.
+
+The page has three columns. The left and right ones can be made wider or narrower by dragging their inner edge
+(a double-click goes back to the usual width), and put away for more room for the sheet with the button at their top
+right (the button on the slim bar left behind brings them back). Components and Outline each fold to their heading
+with a click on it, to give the other the room. This browser remembers how they were left, and what was folded.
+
+- **Components** (left): a search box, then the components in groups that fold, each with its icon and how many it
+  holds: the sheet's **Sections** (Attributes, Description, Stats, Skills, Hit points, Gear/Effects, Weapons), the
+  **Skill groups**, each of the **Stats**, **Derived values**, **Hit points** rows and **Attributes** on its own,
+  **Text** (**Heading**, **Label**, **Note**), **Presets** (**Two columns**, **Three columns**, **Wide and narrow**
+  (2 + 1), **Narrow and wide** (1 + 2), **Framed box**, **Stats beside weapons**, **Hit points beside gear**), and
+  **Layout** (**Row box**, **Column box**, **Spacer** and **Divider**). The search keeps the components whose name
+  or hint (a stat's full name, say) has the words, in any case. Drag one onto the sheet, or click it (or press Enter)
+  to put it after the chosen component (into it when that is a box). A part already on the sheet is ticked (✓), its
+  name in grey; clicking it chooses it there; a preset with such a part moves it into the preset. Below them, the
+  **Outline** lists every component as a tree, each with its icon, also boxes hidden behind what is in them, a box by
+  its name (or title) and kind, e.g. *Top [Row Box]*; a line runs down from a box past what is in it. The up and down
+  arrows go through it, and a row dragged onto another moves its component just above or below that one in its box,
+  or into a box (the middle of its row). The arrow before a box's row (or a double-click on it, or the left and right
+  arrows) folds and unfolds it; a folded box shows how many components it holds, and choosing one of them on the
+  sheet unfolds it.
+- **The work area** (middle) draws the real sheet of the character chosen under **Preview with**, with a value in
+  every stat and skill for the made-up one, as wide as where the tab's layout is used: the **Panel** tab as wide as
+  the Sheet section on the board, the **Full sheet** tab as wide as the sheet window opens (960 pixels). The full
+  sheet's right edge is the window's: drag it (or focus it and press the left and right arrows) to see the sheet as a
+  wider or narrower window shows it, up to the room there is; a double-click (or Home) goes back to 960. Drag a
+  component onto another's left or right edge to put it beside it, onto its top or bottom edge to put it above or
+  below it, or into the middle of a box to put it in that box; a bar or a tint shows where it goes. Click a component
+  to choose it (Shift- or Ctrl-click to choose several). The chosen one has a handle on its right edge and one at the
+  bottom: drag them for a fixed width or height, double-click them to go back to filling the room, or to the content's
+  height.
+- **Properties** (right): while something is chosen, its icon and name (or how many are chosen) and what can be done
+  with it: **Group in box**, **Ungroup**, **Duplicate** and **Delete**, each greyed out, its tooltip saying why, when
+  it does not apply. Then the chosen component's settings in groups that fold (the ⓘ beside a setting says more):
+  - **Layout**: the **Width**: **Fill** (as wide as its place, the usual), **As its content**, or **Fixed** pixels; in
+    a row, the share of the row a filling part has, e.g. *2 of the row's 3 shares (67%)*. The **Height**: **As its
+    content**, **Fill the row** (as tall as the tallest in its row), or **Fixed** pixels, with a scrollbar inside when
+    there is more.
+  - **Arrangement**, for a box: whether its **Components** go in a column or in a row, the **Gap** between them, how
+    they **Align** across it, and whether a row **wraps** when there is no room.
+  - **Appearance**: a box's **Title** and **Frame** (none, a line, or filled). A part's **Columns** for its items
+    (stats, skills, gear), **Leave the title out**, and the order of the stats (drag them by their grips, or Alt+arrow
+    keys). An attribute's or derived value's **Display name** (what the sheet calls it instead of its own name;
+    formulas and `{name}` still use that one) and where its **Value** is: **Right** (at the right edge, the usual),
+    **Left** (right after the name) or **Below** (the name above it, centered). In **Edit sheet**, an attribute
+    placed on its own fills its place, its field as wide as the name leaves room for, and with **Below** the name
+    stands above a field as wide as the place. A text's **Style** and its words.
+  - **Advanced** (folded at first): in a row, the **Weight**, which shares out the row's room among the parts that
+    fill it (2 is as wide as two of 1 and the gap between them, so a row of 2 + 1 lines up with a row of 1 + 1 + 1
+    below it), and **Wraps below**, how narrow a part gets before the row puts it on the next line (220 pixels unless
+    set), which keeps the narrow Sheet section working. In a row that does not wrap there is no such point: its parts
+    share its width however narrow it is (six ability boxes on one line), and **Wraps below** is greyed out. A box's
+    **Name**, only for the outline, to tell the boxes apart.
+
+Several components in the same box are put in a box of their own with **Group in box** (Ctrl+G), which goes the
+same way, so nothing moves; then give that box its properties. The keys: **Undo** (Ctrl+Z), **Redo** (Ctrl+Shift+Z
+or Ctrl+Y), **Group in box**, **Ungroup** (Ctrl+Shift+G), **Duplicate** (Ctrl+D, texts, spacers, dividers and boxes
+of them), **Copy** (Ctrl+C), **Cut** (Ctrl+X) and **Paste** (Ctrl+V), **Delete** (Delete), Alt+arrow keys to move the
+chosen component in its box (and out of it at either end), Escape to choose nothing (Cmd for Ctrl on a Mac). A paste
+goes where a click on a component would put it, after the chosen component (into it when that is a box, beside it
+when it is the box copied), and what is copied can be pasted in the other tab too; as a part of the sheet is placed
+once, a part the layout has already moves into the copy, which is said above the sheet. While text is marked on the
+page, Ctrl+C copies the text. Leaving the page with changes not saved asks first.
 
 How the sheets show it:
 

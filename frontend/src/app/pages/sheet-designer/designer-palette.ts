@@ -1,4 +1,4 @@
-import { Component, computed, input, output } from '@angular/core';
+import { Component, computed, inject, input, output, signal } from '@angular/core';
 import { SheetLayoutNode } from '../../core/models';
 import {
   column,
@@ -17,6 +17,10 @@ import {
   VALUE_PREFIX,
   FIELD_PREFIX,
 } from '../../core/sheet-layout';
+import { valueOf } from '../../ui/dom-events';
+import { Icon } from '../../ui/icon';
+import { IconName } from '../../ui/icons';
+import { DesignerLayout } from './designer-layout';
 
 /** A component the palette offers: a part of the sheet (placed once) or a box, text, spacer or divider (any number). */
 export interface PaletteItem {
@@ -29,8 +33,10 @@ export interface PaletteItem {
   hint?: string;
 }
 
-interface PaletteGroup {
+export interface PaletteGroup {
   heading: string;
+  /** The kind of component the group holds, as the outline shows it. */
+  icon: IconName;
   items: PaletteItem[];
 }
 
@@ -41,13 +47,15 @@ function partItem(name: string): PaletteItem {
 /** The components the palette offers for the campaign, by group. */
 export function paletteOf(catalog: SheetCatalog): PaletteGroup[] {
   const groups: PaletteGroup[] = [
-    { heading: 'Sections', items: SHEET_SECTIONS.map(partItem) },
+    { heading: 'Sections', icon: 'section', items: SHEET_SECTIONS.map(partItem) },
     {
       heading: 'Skill groups',
+      icon: 'skills',
       items: skillGroupNames(catalog.skills).map((g) => partItem(groupPart(g))),
     },
     {
       heading: 'Stats',
+      icon: 'stat',
       items: catalog.stats.map((s) => ({
         ...partItem(STAT_PREFIX + s.abbreviation),
         hint: s.name,
@@ -55,11 +63,13 @@ export function paletteOf(catalog: SheetCatalog): PaletteGroup[] {
     },
     {
       heading: 'Derived values',
+      icon: 'sigma',
       items: (catalog.derivedValues ?? []).map((v) => partItem(VALUE_PREFIX + v.name)),
     },
-    { heading: 'Hit points', items: hpPartsOf(catalog.hitPoints).map(partItem) },
+    { heading: 'Hit points', icon: 'heart', items: hpPartsOf(catalog.hitPoints).map(partItem) },
     {
       heading: 'Attributes',
+      icon: 'tag',
       items: (catalog.fields ?? []).map((f) => ({
         ...partItem(FIELD_PREFIX + f.key),
         ...(f.label?.trim() ? { hint: f.label.trim() } : {}),
@@ -67,6 +77,7 @@ export function paletteOf(catalog: SheetCatalog): PaletteGroup[] {
     },
     {
       heading: 'Text',
+      icon: 'text',
       items: [
         { key: 'heading', label: 'Heading', make: () => text('Heading', 'heading') },
         { key: 'label', label: 'Label', make: () => text('Label', 'label') },
@@ -75,6 +86,7 @@ export function paletteOf(catalog: SheetCatalog): PaletteGroup[] {
     },
     {
       heading: 'Presets',
+      icon: 'preset',
       items: [
         {
           key: 'two-columns',
@@ -119,6 +131,7 @@ export function paletteOf(catalog: SheetCatalog): PaletteGroup[] {
     },
     {
       heading: 'Layout',
+      icon: 'row-box',
       items: [
         { key: 'row', label: 'Row box', hint: 'Side by side', make: () => row([]) },
         { key: 'column', label: 'Column box', hint: 'One below the other', make: () => column([]) },
@@ -130,18 +143,54 @@ export function paletteOf(catalog: SheetCatalog): PaletteGroup[] {
   return groups.filter((g) => g.items.length);
 }
 
+/** The groups with only the components whose name or hint has the words searched for (any case), and not those left empty. */
+export function searched(groups: readonly PaletteGroup[], query: string): PaletteGroup[] {
+  const words = query.trim().toLowerCase();
+  if (!words) {
+    return [...groups];
+  }
+  return groups
+    .map((g) => ({
+      ...g,
+      items: g.items.filter((i) => `${i.label} ${i.hint ?? ''}`.toLowerCase().includes(words)),
+    }))
+    .filter((g) => g.items.length);
+}
+
 /**
  * The sheet designer's palette: the sections, skill groups, single stats, derived values and HP rows, texts, presets
  * (boxes laid out already; one with a part on the sheet moves it into the preset), boxes, spacers and dividers. One is
  * dragged onto the work area, or clicked (Enter) to go after the chosen component. A part already on the sheet is
- * ticked, its name in grey; clicking it chooses it there.
+ * ticked, its name in grey; clicking it chooses it there. Each group folds (remembered in this browser), and a search
+ * keeps the components whose name or hint has the words, in their groups, shown open.
  */
 @Component({
   selector: 'app-designer-palette',
+  imports: [Icon],
   template: `
-    @for (group of groups(); track group.heading) {
-      <section class="group" [attr.aria-label]="group.heading">
-        <h3>{{ group.heading }}</h3>
+    <label class="search">
+      <app-icon name="search" [size]="14" />
+      <input
+        type="search"
+        name="paletteSearch"
+        placeholder="Search components"
+        aria-label="Search components"
+        [value]="query()"
+        (input)="query.set(valueOf($event))"
+      />
+    </label>
+    @for (group of shown(); track group.heading) {
+      <details
+        class="group"
+        [attr.aria-label]="group.heading"
+        [open]="searching() || layout.isOpen(groupKey(group))"
+        (toggle)="toggled(group, $event)"
+      >
+        <summary>
+          <app-icon [name]="group.icon" [size]="14" />
+          {{ group.heading }}
+          <span class="count">{{ group.items.length }}</span>
+        </summary>
         <ul>
           @for (item of group.items; track item.key) {
             <li>
@@ -166,7 +215,9 @@ export function paletteOf(catalog: SheetCatalog): PaletteGroup[] {
             </li>
           }
         </ul>
-      </section>
+      </details>
+    } @empty {
+      <p class="none">No component has "{{ query().trim() }}" in its name.</p>
     }
   `,
   styles: `
@@ -175,12 +226,50 @@ export function paletteOf(catalog: SheetCatalog): PaletteGroup[] {
       flex-direction: column;
       gap: var(--space-sm);
     }
-    h3 {
-      margin: 0 0 var(--space-2xs);
+    .search {
+      display: flex;
+      align-items: center;
+      gap: var(--space-xs);
+      padding: 0 var(--space-xs);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      background: var(--field);
+      color: var(--muted);
+    }
+    .search input {
+      flex: 1;
+      min-width: 0;
+      border: none;
+      background: none;
+      padding: var(--space-2xs) 0;
+      outline: none;
+    }
+    .search:focus-within {
+      border-color: var(--accent);
+    }
+    summary {
+      display: flex;
+      align-items: center;
+      gap: var(--space-xs);
+      margin-bottom: var(--space-2xs);
       color: var(--muted);
       font-size: var(--text-xs);
+      font-weight: 600;
       text-transform: uppercase;
       letter-spacing: 0.04em;
+      cursor: pointer;
+    }
+    summary:hover {
+      color: var(--text);
+    }
+    .count {
+      margin-left: auto;
+      font-weight: normal;
+    }
+    .none {
+      margin: 0;
+      color: var(--muted);
+      font-size: var(--text-sm);
     }
     ul {
       list-style: none;
@@ -220,7 +309,26 @@ export class DesignerPalette {
   readonly dragStarted = output<PaletteItem>();
   readonly dragEnded = output<void>();
 
+  /** Which groups are folded, shared with the page and remembered in this browser. */
+  protected readonly layout = inject(DesignerLayout);
+  protected readonly valueOf = valueOf;
+  /** The words searched for. */
+  protected readonly query = signal('');
+  protected readonly searching = computed(() => this.query().trim() !== '');
   protected readonly groups = computed(() => paletteOf(this.catalog()));
+  /** The groups shown: all, or those with a component the search finds, with only those. */
+  protected readonly shown = computed(() => searched(this.groups(), this.query()));
+
+  protected groupKey(group: PaletteGroup): string {
+    return `palette:${group.heading}`;
+  }
+
+  /** A group folded or opened by the GM; not while searching, which opens every group it finds something in. */
+  protected toggled(group: PaletteGroup, event: Event): void {
+    if (!this.searching()) {
+      this.layout.setOpen(this.groupKey(group), (event.target as HTMLDetailsElement).open);
+    }
+  }
 
   protected isPlaced(item: PaletteItem): boolean {
     return !!item.part && this.placed().has(item.part.toLowerCase());

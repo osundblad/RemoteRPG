@@ -1,7 +1,8 @@
 import { TestBed } from '@angular/core/testing';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { SheetCatalog } from '../../core/sheet-layout';
-import { DesignerPalette, PaletteItem, paletteOf } from './designer-palette';
+import { DESIGNER_LAYOUT_KEY, DesignerLayout } from './designer-layout';
+import { DesignerPalette, PaletteItem, paletteOf, searched } from './designer-palette';
 
 const catalog: SheetCatalog = {
   stats: [{ id: 's', name: 'Strength', abbreviation: 'STR' }],
@@ -17,6 +18,11 @@ const catalog: SheetCatalog = {
 };
 
 describe('DesignerPalette', () => {
+  beforeEach(() => {
+    localStorage.removeItem(DESIGNER_LAYOUT_KEY);
+    TestBed.configureTestingModule({ providers: [DesignerLayout] });
+  });
+
   function create(placed: string[] = []) {
     const fixture = TestBed.createComponent(DesignerPalette);
     fixture.componentRef.setInput('catalog', catalog);
@@ -31,7 +37,21 @@ describe('DesignerPalette', () => {
     const picked: string[] = [];
     fixture.componentInstance.add.subscribe((i) => added.push(i));
     fixture.componentInstance.pick.subscribe((p) => picked.push(p));
-    return { root, item, added, picked };
+    const search = (words: string) => {
+      const input = root.querySelector<HTMLInputElement>('input[type=search]')!;
+      input.value = words;
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    };
+    const groups = () =>
+      [...root.querySelectorAll<HTMLDetailsElement>('details.group')].map(
+        (d) =>
+          `${d.getAttribute('aria-label')}${d.open ? '' : ' (folded)'}: ` +
+          [...d.querySelectorAll('button.item')]
+            .map((b) => b.textContent?.replace('✓', '').trim().split(/\s+/)[0])
+            .join(' '),
+      );
+    return { fixture, root, item, added, picked, search, groups };
   }
 
   it("offers the campaign's sections, skill groups, stats, values and HP rows, then texts and layout", () => {
@@ -111,5 +131,64 @@ describe('DesignerPalette', () => {
       ['box', 'row', 1],
       ['box', 'row', 2],
     ]);
+  });
+
+  it('marks each group with the icon of what it holds, and how many', () => {
+    expect(paletteOf(catalog).map((g) => g.icon)).toEqual([
+      'section',
+      'skills',
+      'stat',
+      'sigma',
+      'heart',
+      'text',
+      'preset',
+      'row-box',
+    ]);
+    const { root } = create();
+    const first = root.querySelector('details.group summary')!;
+    expect(first.querySelector('app-icon')).not.toBeNull();
+    expect(first.querySelector('.count')?.textContent).toBe('7');
+  });
+
+  it('folds a group, remembered for the next visit', () => {
+    const { root, fixture, groups } = create();
+    const stats = root.querySelector<HTMLDetailsElement>('details[aria-label=Stats]')!;
+    stats.open = false;
+    stats.dispatchEvent(new Event('toggle'));
+    fixture.detectChanges();
+    expect(TestBed.inject(DesignerLayout).isOpen('palette:Stats')).toBe(false);
+    expect(groups()).toContain('Stats (folded): STR');
+    expect(create().groups()).toContain('Stats (folded): STR');
+  });
+
+  it('keeps the components whose name or hint has the words searched for, their groups open', () => {
+    const { root, fixture, search, groups } = create();
+    const stats = root.querySelector<HTMLDetailsElement>('details[aria-label=Stats]')!;
+    stats.open = false;
+    stats.dispatchEvent(new Event('toggle'));
+    fixture.detectChanges();
+
+    // A stat by its full name, the hint, in any case; a folded group shows what it has while searching.
+    search('STRENGTH');
+    expect(groups()).toEqual(['Stats: STR']);
+    search('box');
+    expect(groups()).toEqual(['Presets: Framed', 'Layout: Row Column']);
+    search('nothing like it');
+    expect(groups()).toEqual([]);
+    expect(root.textContent).toContain('No component has "nothing like it" in its name.');
+
+    // Done searching, the groups are as they were: what the search opened was not remembered as opened.
+    search(' ');
+    expect(groups()).toContain('Stats (folded): STR');
+    expect(groups()).toHaveLength(8);
+  });
+
+  it('finds by name and hint, leaving out the groups with nothing found', () => {
+    const found = searched(paletteOf(catalog), ' side BY ');
+    expect(found.map((g) => [g.heading, g.items.map((i) => i.key)])).toEqual([
+      ['Presets', ['two-columns']],
+      ['Layout', ['row']],
+    ]);
+    expect(searched(paletteOf(catalog), '')).toHaveLength(8);
   });
 });

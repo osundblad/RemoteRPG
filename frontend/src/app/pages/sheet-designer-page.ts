@@ -1,5 +1,6 @@
 import { FileButton } from '../ui/file-button';
 import {
+  afterNextRender,
   afterRenderEffect,
   Component,
   computed,
@@ -63,10 +64,24 @@ import { DesignHistory } from './sheet-designer/design-history';
 import { DesignerInspector } from './sheet-designer/designer-inspector';
 import { DesignerOutline, nodeLabel, OutlinePlace } from './sheet-designer/designer-outline';
 import { DesignerPalette, PaletteItem } from './sheet-designer/designer-palette';
-import { Frame, insertNew, nodeIdAt, SheetCanvasGestures } from './sheet-designer/canvas-gestures';
+import { DesignerPane } from './sheet-designer/designer-pane';
+import {
+  Frame,
+  insertAfter,
+  nodeIdAt,
+  SheetCanvasGestures,
+} from './sheet-designer/canvas-gestures';
 import { SAMPLE_TOKEN, sampleSheet } from './sheet-designer/sample-sheet';
 import { SheetPreview } from './sheet-designer/sheet-preview';
 import { SheetWindowEdge } from './sheet-designer/window-edge';
+import { DesignerLayout } from './sheet-designer/designer-layout';
+import { copiedNodes, freshCopies, partsMovedBy } from './sheet-designer/clipboard';
+import { nodeIcon } from './sheet-designer/kind-icon';
+import { Icon } from '../ui/icon';
+import { IconName } from '../ui/icons';
+import { Menu, MenuItem } from '../ui/menu';
+import { PanelResizer } from '../ui/panel-resizer';
+import { SelectionBar } from './sheet-designer/selection-bar';
 import { stringify } from 'yaml';
 import {
   layoutFileProblem,
@@ -76,7 +91,6 @@ import {
 import { FadingMessage } from '../core/fading-message';
 import { LayoutFileNames, sheetLayoutToFile } from '../core/sheet-layout-yaml';
 
-/** How wide the work area draws the sheet: as the Sheet panel on the board, as the sheet window, or the room there is. */
 /** How wide the board's Sheet section draws a sheet, which the Panel tab draws it at. */
 const PANEL_WIDTH = 320;
 /** Which layout the designer shows: the full sheet's or the Sheet panel's. */
@@ -88,30 +102,44 @@ type TabHistory = Pick<
 >;
 
 /**
- * GM: designs how the campaign's sheets look, as Android Studio's layout editor lays out an app. On the left the
- * palette (the sheet's sections and skill groups, single stats, derived values and HP rows, texts, boxes, spacers and
- * dividers) and the outline (the tree of the sheet's components); in the middle the work area, which draws the real
- * sheet of a made-up character (or of a PC/NPC) as wide as the Sheet panel, the sheet window or the page; on the right
- * the properties of the chosen component.
+ * GM: designs how the campaign's sheets look, as Android Studio's layout editor lays out an app. At the top, for both
+ * layouts at once, Undo and Redo, Import / Export (templates, another campaign's layouts, a layout file), Revert and
+ * Save. On the left the palette (the sheet's sections and skill groups, single stats, derived values and HP rows, texts,
+ * presets, boxes, spacers and dividers; searched, in groups that fold) and the outline (the tree of the sheet's
+ * components); in the middle the work area, which draws the real sheet of a made-up character (or of a PC/NPC) as wide
+ * as the Sheet panel or the sheet window, or as play shows it in Preview; on the right what is chosen, what can be done
+ * with it, and its properties. Both sides can be resized and put away ({@link DesignerLayout}).
  *
  * Components are dragged from the palette or within the sheet onto a component's edge (beside, above or below it) or
  * into a box; chosen by a click (Shift or Ctrl for several, to group them in a box); resized by the handles on the
  * chosen one's right and bottom edges (a double-click on one goes back to filling, or to the content's height). The
  * keys: Ctrl+Z and Ctrl+Shift+Z (or Ctrl+Y) undo and redo, Ctrl+G groups, Ctrl+Shift+G ungroups, Ctrl+D duplicates,
- * Delete takes off, Alt and the arrows move, Escape forgets the choice. A section taken off goes back to the end of
- * the sheet: the sheet always shows them all. Saved for the whole campaign; leaving with changes unsaved asks first.
+ * Ctrl+C, Ctrl+X and Ctrl+V copy, cut and paste (in either tab), Delete takes off, Alt and the arrows move, Escape
+ * forgets the choice. A section taken off goes back to the end of the sheet: the sheet always shows them all. Saved for
+ * the whole campaign; leaving with changes unsaved asks first.
  */
 @Component({
   selector: 'app-sheet-designer-page',
-  providers: [UnsavedDrafts, SheetPreview, { provide: BoardActions, useExisting: SheetPreview }],
+  providers: [
+    UnsavedDrafts,
+    SheetPreview,
+    { provide: BoardActions, useExisting: SheetPreview },
+    DesignerLayout,
+  ],
   imports: [
     FileButton,
+    Icon,
+    Menu,
+    MenuItem,
+    PanelResizer,
+    SelectionBar,
     TabPanel,
     Tabs,
     CharacterSheetPanel,
     DesignerInspector,
     DesignerOutline,
     DesignerPalette,
+    DesignerPane,
     PageHeader,
     SaveBar,
   ],
@@ -123,73 +151,154 @@ type TabHistory = Pick<
         subtitle="How every PC and NPC sheet of the campaign is laid out."
         [back]="backLink"
       >
-        <!-- For both layouts at once, the full sheet's and the panel's: the page's, not a tab's. -->
-        <div class="layout-actions" role="group" aria-label="Layouts">
-          <label class="group">
-            Start from
-            <select #templateSelect (change)="useTemplate(valueOf($event), templateSelect)">
-              <option value="">a template…</option>
+        <!--
+          The main bar, for both layouts at once (the full sheet's and the panel's): the page's, not a tab's. Undo and
+          Redo, used all along, as icons; what is seldom needed in a menu; Revert and Save last, as on every page.
+        -->
+        <app-save-bar
+          class="main-bar"
+          [dirty]="dirty()"
+          [saving]="saveRun.saving()"
+          [saved]="saveRun.saved()"
+          [error]="saveRun.error()"
+          (revert)="revert()"
+          (save)="save()"
+        >
+          <div class="edit" role="group" aria-label="Undo and redo">
+            <button
+              type="button"
+              class="icon"
+              aria-label="Undo"
+              title="Undo (Ctrl+Z)"
+              [disabled]="!history().canUndo()"
+              (click)="undo()"
+            >
+              <app-icon name="revert" [size]="18" />
+            </button>
+            <button
+              type="button"
+              class="icon"
+              aria-label="Redo"
+              title="Redo (Ctrl+Shift+Z)"
+              [disabled]="!history().canRedo()"
+              (click)="redo()"
+            >
+              <app-icon name="redo" [size]="18" />
+            </button>
+          </div>
+          <app-menu
+            label="Import / Export"
+            icon="import"
+            title="Start from a template, copy the layouts of another campaign, or download and upload a layout file"
+          >
+            <div role="group" aria-label="Start from a template">
+              <p class="menu-heading" aria-hidden="true">Start from a template</p>
               @for (template of templates; track template.key) {
-                <option [value]="template.key">{{ template.name }}</option>
+                <button appMenuItem (click)="useTemplate(template.key)">{{ template.name }}</button>
               }
-            </select>
-          </label>
-          @if (copySources().length) {
-            <label class="group">
-              Copy
-              <select #copySelect (change)="copyFrom(valueOf($event), copySelect)">
-                <option value="">the layouts of…</option>
+            </div>
+            @if (copySources().length) {
+              <div role="separator"></div>
+              <div role="group" aria-label="Copy the layouts of">
+                <p class="menu-heading" aria-hidden="true">Copy the layouts of</p>
                 @for (source of copySources(); track source.sessionId) {
-                  <option [value]="source.sessionId">{{ source.name }}</option>
+                  <button appMenuItem (click)="copyFrom(source.sessionId)">
+                    {{ source.name }}
+                  </button>
                 }
-              </select>
-            </label>
-          }
-          <button
-            type="button"
-            class="small"
-            title="Download the full sheet's and the panel's layouts as a file (YAML)"
-            (click)="download()"
-          >
-            Download layout
-          </button>
-          <button
-            type="button"
-            class="small"
-            appFileButton
-            accept=".yaml,.yml,application/yaml,text/yaml"
-            fileInputName="layoutFile"
-            title="Take the layouts of a layout file, or of a rules file (YAML); Save keeps them"
-            (picked)="upload($event)"
-          >
-            Upload layout
-          </button>
-        </div>
+              </div>
+            }
+            <div role="separator"></div>
+            <button
+              appMenuItem
+              title="Download the full sheet's and the panel's layouts as a file (YAML)"
+              (click)="download()"
+            >
+              <app-icon name="export" [size]="16" /> Download layout
+            </button>
+            <button
+              appMenuItem
+              appFileButton
+              accept=".yaml,.yml,application/yaml,text/yaml"
+              fileInputName="layoutFile"
+              title="Take the layouts of a layout file, or of a rules file (YAML); Save keeps them"
+              (picked)="upload($event)"
+            >
+              <app-icon name="import" [size]="16" /> Upload layout
+            </button>
+          </app-menu>
+        </app-save-bar>
       </app-page-header>
-      <div class="designer">
-        <aside class="left">
-          <section class="pane palette" aria-labelledby="palette-heading">
-            <h2 id="palette-heading">Components</h2>
-            <app-designer-palette
-              [catalog]="catalog()"
-              [placed]="placed()"
-              (add)="addAfterSelection($event)"
-              (pick)="pickPart($event)"
-              (dragStarted)="gestures.dragNew($event)"
-              (dragEnded)="gestures.dragEnd()"
-            />
-          </section>
-          <section class="pane outline" aria-labelledby="outline-heading">
-            <h2 id="outline-heading">Outline</h2>
-            <app-designer-outline
-              #outline
-              [layout]="draft()"
-              [selected]="selection()"
-              (chosen)="select($event.id, $event.add)"
-              (moved)="outlineMoved($event)"
-            />
-          </section>
-        </aside>
+      <div
+        class="designer"
+        [class.previewing]="previewing()"
+        [style.--left-width.px]="layout.leftWidth()"
+        [style.--right-width.px]="layout.rightWidth()"
+      >
+        @if (layout.leftOpen()) {
+          <!-- Inert in Preview: nothing is added or moved while the sheet is seen as the players see it. -->
+          <aside class="left" [inert]="previewing()">
+            <app-designer-pane
+              class="palette"
+              heading="Components"
+              headingId="palette-heading"
+              foldKey="pane:components"
+            >
+              <button
+                paneActions
+                type="button"
+                class="icon"
+                aria-label="Hide the components and the outline"
+                title="Hide the components and the outline, for more room for the sheet"
+                (click)="layout.leftOpen.set(false)"
+              >
+                <app-icon name="sidebar-left" [size]="16" />
+              </button>
+              <app-designer-palette
+                [catalog]="catalog()"
+                [placed]="placed()"
+                (add)="addAfterSelection($event)"
+                (pick)="pickPart($event)"
+                (dragStarted)="gestures.dragNew($event)"
+                (dragEnded)="gestures.dragEnd()"
+              />
+            </app-designer-pane>
+            <app-designer-pane
+              class="outline"
+              heading="Outline"
+              headingId="outline-heading"
+              foldKey="pane:outline"
+            >
+              <app-designer-outline
+                #outline
+                [layout]="draft()"
+                [selected]="selection()"
+                (chosen)="select($event.id, $event.add)"
+                (moved)="outlineMoved($event)"
+              />
+            </app-designer-pane>
+          </aside>
+          <app-panel-resizer
+            side="left"
+            label="Resize the components and the outline"
+            [(width)]="layout.leftWidth"
+            [min]="layout.widths.left.min"
+            [max]="layout.widths.left.max"
+            [defaultWidth]="layout.widths.left.default"
+          />
+        } @else {
+          <div class="rail">
+            <button
+              type="button"
+              class="icon"
+              aria-label="Show the components and the outline"
+              title="Show the components and the outline"
+              (click)="layout.leftOpen.set(true)"
+            >
+              <app-icon name="sidebar-left" [size]="18" />
+            </button>
+          </div>
+        }
 
         <section class="work" aria-label="Work area">
           <div class="tab-row">
@@ -201,24 +310,65 @@ type TabHistory = Pick<
               [selected]="tab()"
               (chosen)="showTab($event)"
             />
-            <!-- Not an edit: which character the layouts are drawn with; beside the tabs, as both choose what is seen. -->
-            <label
-              class="group preview"
-              title="Which character's sheet the layout is drawn with; it changes nothing"
-            >
-              Preview with
-              <!-- Selected per option: a value set on the select comes before its options have theirs. -->
-              <select (change)="showSheetOf(valueOf($event))">
-                <option [value]="sampleId" [selected]="token().id === sampleId">
-                  A sample character
-                </option>
-                @for (choice of sheetChoices(); track choice.token.id) {
-                  <option [value]="choice.token.id" [selected]="token().id === choice.token.id">
-                    {{ choice.token.label }}
+            <!-- The shown tab's layout as a whole, beside its tab: rare, so in words. -->
+            <div class="tab-layout" role="group" aria-label="This tab's layout">
+              @if (tab() === 'panel') {
+                <button
+                  type="button"
+                  class="small"
+                  [disabled]="following() || previewing()"
+                  [title]="followTitle()"
+                  (click)="followFullSheet()"
+                >
+                  Follow the full sheet
+                </button>
+              } @else {
+                <button
+                  type="button"
+                  class="small"
+                  [disabled]="isDefault() || previewing()"
+                  [title]="defaultTitle()"
+                  (click)="useDefault()"
+                >
+                  Default layout
+                </button>
+              }
+            </div>
+            <!-- What is seen, not edits: the character the layouts are drawn with, and Preview. -->
+            <div class="view" role="group" aria-label="View">
+              <label
+                class="group"
+                title="Which character's sheet the layout is drawn with; it changes nothing"
+              >
+                Preview with
+                <!-- Selected per option: a value set on the select comes before its options have theirs. -->
+                <select (change)="showSheetOf(valueOf($event))">
+                  <option [value]="sampleId" [selected]="token().id === sampleId">
+                    A sample character
                   </option>
-                }
-              </select>
-            </label>
+                  @for (choice of sheetChoices(); track choice.token.id) {
+                    <option [value]="choice.token.id" [selected]="token().id === choice.token.id">
+                      {{ choice.token.label }}
+                    </option>
+                  }
+                </select>
+              </label>
+              <button
+                type="button"
+                class="icon"
+                aria-label="Preview"
+                [class.active]="previewing()"
+                [attr.aria-pressed]="previewing()"
+                [title]="
+                  previewing()
+                    ? 'Back to designing'
+                    : 'Preview: the sheet as it is shown in play, without the marks of the designer; nothing is changed until you are back'
+                "
+                (click)="togglePreview()"
+              >
+                <app-icon name="eye" [size]="18" />
+              </button>
+            </div>
           </div>
           <div class="tab-content" appTabPanel="layout" [tab]="tab()">
             @if (following()) {
@@ -227,88 +377,6 @@ type TabHistory = Pick<
                 one of its own, showing only what you place in it.
               </p>
             }
-            <div class="toolbar" role="toolbar" aria-label="Sheet designer tools">
-              <div class="group" role="group" aria-label="Edit">
-                <button
-                  type="button"
-                  class="small"
-                  [disabled]="!history().canUndo()"
-                  title="Undo (Ctrl+Z)"
-                  (click)="undo()"
-                >
-                  Undo
-                </button>
-                <button
-                  type="button"
-                  class="small"
-                  [disabled]="!history().canRedo()"
-                  title="Redo (Ctrl+Shift+Z)"
-                  (click)="redo()"
-                >
-                  Redo
-                </button>
-                <button
-                  type="button"
-                  class="small"
-                  [disabled]="!canGroup()"
-                  [title]="groupTitle()"
-                  (click)="group()"
-                >
-                  Group in box
-                </button>
-                <button
-                  type="button"
-                  class="small"
-                  [disabled]="!canUngroup()"
-                  title="Put what is in the box in its place (Ctrl+Shift+G)"
-                  (click)="ungroup()"
-                >
-                  Ungroup
-                </button>
-                <button
-                  type="button"
-                  class="small"
-                  [disabled]="!canDuplicate()"
-                  [title]="duplicateTitle()"
-                  (click)="duplicate()"
-                >
-                  Duplicate
-                </button>
-                <button
-                  type="button"
-                  class="small"
-                  [disabled]="!canRemove()"
-                  [title]="removeTitle()"
-                  (click)="remove()"
-                >
-                  Delete
-                </button>
-              </div>
-              <!-- The tab's own layout as a whole, apart from the edits: rare, so in words. -->
-              <div class="group layout" role="group" aria-label="This tab's layout">
-                @if (tab() === 'panel') {
-                  <button
-                    type="button"
-                    class="small"
-                    [disabled]="following()"
-                    [title]="followTitle()"
-                    (click)="followFullSheet()"
-                  >
-                    Follow the full sheet
-                  </button>
-                } @else {
-                  <button
-                    type="button"
-                    class="small"
-                    [disabled]="isDefault()"
-                    [title]="defaultTitle()"
-                    (click)="useDefault()"
-                  >
-                    Default layout
-                  </button>
-                }
-              </div>
-            </div>
             @if (copied(); as text) {
               <p class="hint" role="status">{{ text }}</p>
             }
@@ -333,9 +401,9 @@ type TabHistory = Pick<
               (keydown.escape)="selection.set(emptySelection)"
               (dragstart)="gestures.dragStart($event)"
               (dragend)="gestures.dragEnd()"
-              (dragover)="gestures.dragOver($event)"
+              (dragover)="previewing() || gestures.dragOver($event)"
               (dragleave)="gestures.dragLeave($event)"
-              (drop)="gestures.dropped($event)"
+              (drop)="previewing() || gestures.dropped($event)"
             >
               <div class="sheet" [style.width.px]="sheetWidth()">
                 @if (tab() === 'full') {
@@ -378,12 +446,14 @@ type TabHistory = Pick<
                   [panelLayout]="panel.draft()"
                   [view]="tab() === 'panel' ? 'panel' : 'window'"
                   [readOnly]="true"
-                  [design]="true"
-                  [selected]="selection()"
-                  [drop]="gestures.drop()"
+                  [design]="!previewing()"
+                  [selected]="previewing() ? emptySelection : selection()"
+                  [drop]="previewing() ? null : gestures.drop()"
                 />
               </div>
-              @if (frame(); as f) {
+              @if (previewing()) {
+                <!-- Nothing to choose or resize while the sheet is seen as it is shown in play. -->
+              } @else if (frame(); as f) {
                 <div
                   class="frame"
                   [style.left.px]="f.left"
@@ -412,38 +482,76 @@ type TabHistory = Pick<
               }
             </div>
           </div>
-          <!-- Below both tabs: Save and Revert take both layouts at once. -->
-          <app-save-bar
-            [dirty]="dirty()"
-            [saving]="saveRun.saving()"
-            [saved]="saveRun.saved()"
-            [error]="saveRun.error()"
-            (revert)="revert()"
-            (save)="save()"
-          />
         </section>
 
-        <aside class="pane right" aria-labelledby="properties-heading">
-          <h2 id="properties-heading">Properties</h2>
-          @if (selectedNode(); as n) {
-            <p class="chosen">{{ selectedName() }}</p>
-          }
-          <app-designer-inspector
-            [node]="selectedNode()"
-            [parent]="selectedParent()"
-            [parentWraps]="selectedParentWraps()"
-            [share]="selectedShare()"
-            [isSheet]="selectedNode()?.id === draft().id"
-            [defaultName]="selectedDefaultName()"
-            [count]="selection().size"
-            [canGroup]="canGroup()"
-            [stats]="shownStats()"
-            (attributesChange)="setSelected($event)"
-            (statOrder)="setStatOrder($event)"
-            (group)="group()"
-            (ungroup)="ungroup()"
+        @if (layout.rightOpen()) {
+          <app-panel-resizer
+            side="right"
+            label="Resize the properties"
+            [(width)]="layout.rightWidth"
+            [min]="layout.widths.right.min"
+            [max]="layout.widths.right.max"
+            [defaultWidth]="layout.widths.right.default"
           />
-        </aside>
+          <aside class="pane right" aria-labelledby="properties-heading" [inert]="previewing()">
+            <div class="pane-head">
+              <h2 id="properties-heading">Properties</h2>
+              <button
+                type="button"
+                class="icon"
+                aria-label="Hide the properties"
+                title="Hide the properties, for more room for the sheet"
+                (click)="layout.rightOpen.set(false)"
+              >
+                <app-icon name="sidebar-right" [size]="16" />
+              </button>
+            </div>
+            <!-- What is chosen, and what can be done with it: only while something is chosen. -->
+            @if (selection().size && !previewing()) {
+              <app-selection-bar
+                [count]="selection().size"
+                [name]="selectedName()"
+                [icon]="selectedIcon()"
+                [canGroup]="canGroup()"
+                [canUngroup]="canUngroup()"
+                [canDuplicate]="canDuplicate()"
+                [canRemove]="canRemove()"
+                [groupTitle]="groupTitle()"
+                [duplicateTitle]="duplicateTitle()"
+                [removeTitle]="removeTitle()"
+                (group)="group()"
+                (ungroup)="ungroup()"
+                (duplicate)="duplicate()"
+                (remove)="remove()"
+              />
+            }
+            <app-designer-inspector
+              [node]="selectedNode()"
+              [parent]="selectedParent()"
+              [parentWraps]="selectedParentWraps()"
+              [share]="selectedShare()"
+              [isSheet]="selectedNode()?.id === draft().id"
+              [defaultName]="selectedDefaultName()"
+              [count]="selection().size"
+              [canGroup]="canGroup()"
+              [stats]="shownStats()"
+              (attributesChange)="setSelected($event)"
+              (statOrder)="setStatOrder($event)"
+            />
+          </aside>
+        } @else {
+          <div class="rail">
+            <button
+              type="button"
+              class="icon"
+              aria-label="Show the properties"
+              title="Show the properties"
+              (click)="layout.rightOpen.set(true)"
+            >
+              <app-icon name="sidebar-right" [size]="18" />
+            </button>
+          </div>
+        }
       </div>
     </main>
   `,
@@ -452,14 +560,18 @@ type TabHistory = Pick<
       --page-width: 1700px;
       padding-top: var(--space-lg);
     }
+    /* The palette and outline, the work area and the properties side by side; each side can be resized or put away. */
     .designer {
-      display: grid;
-      grid-template-columns: 15rem minmax(0, 1fr) 17rem;
-      gap: var(--space-md);
-      align-items: start;
+      display: flex;
+      gap: var(--space-sm);
+      align-items: flex-start;
+    }
+    app-panel-resizer {
+      align-self: stretch;
+      border-radius: var(--radius-sm);
     }
     h2 {
-      margin: 0 0 var(--space-xs);
+      margin: 0;
       font-size: var(--text-sm);
     }
     .pane {
@@ -468,24 +580,49 @@ type TabHistory = Pick<
       border: 1px solid var(--border);
       border-radius: var(--radius);
     }
-    .left {
+    .pane-head {
       display: flex;
-      flex-direction: column;
-      gap: var(--space-md);
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-xs);
+      margin-bottom: var(--space-xs);
+    }
+    .pane-head button.icon,
+    .rail button.icon {
+      color: var(--muted);
+    }
+    .left,
+    .right {
+      flex: 0 0 auto;
       position: sticky;
       top: var(--space-md);
       max-height: calc(100vh - 2 * var(--space-md));
       overflow: auto;
+      box-sizing: border-box;
+    }
+    .left {
+      width: var(--left-width);
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-md);
     }
     .right {
+      width: var(--right-width);
+    }
+    /* A sidebar put away: a slim rail with the button that brings it back. */
+    .rail {
+      flex: 0 0 auto;
       position: sticky;
       top: var(--space-md);
+      padding: var(--space-xs) 0;
     }
-    .chosen {
-      margin: 0 0 var(--space-xs);
-      font-weight: 600;
+    /* Preview: the sidebars stay where they are, faded, so that nothing jumps when it ends. */
+    .previewing .left,
+    .previewing .right {
+      opacity: 0.45;
     }
     .work {
+      flex: 1 1 0;
       display: flex;
       flex-direction: column;
       gap: var(--space-sm);
@@ -499,54 +636,39 @@ type TabHistory = Pick<
       border-bottom: 1px solid var(--border);
       padding-bottom: var(--space-xs);
     }
+    /* As small as the tab's own button beside the tabs: the view is seldom changed. */
+    .tab-row .view {
+      display: flex;
+      align-items: center;
+      gap: var(--space-sm);
+      margin-left: auto;
+      font-size: var(--text-sm);
+    }
+    .tab-row .group {
+      display: flex;
+      align-items: center;
+      gap: var(--space-xs);
+    }
+    /* Only as wide as the longest name needs, up to a limit; the tab row keeps its room. */
+    .tab-row select {
+      width: auto;
+      max-width: 11rem;
+      padding: var(--space-xs) var(--space-sm);
+    }
     .tab-content {
       display: flex;
       flex-direction: column;
       gap: var(--space-sm);
       min-width: 0;
     }
-    .layout-actions {
-      display: flex;
-      flex-wrap: wrap;
+    .tab-content > .hint {
+      margin: 0;
+    }
+    .main-bar {
       justify-content: flex-end;
-      align-items: center;
-      gap: var(--space-xs) var(--space-sm);
     }
-    .layout-actions .group {
+    .main-bar .edit {
       display: flex;
-      align-items: center;
-      gap: var(--space-xs);
-    }
-    .toolbar {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: var(--space-sm) var(--space-lg);
-    }
-    .toolbar .group {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: var(--space-xs);
-    }
-    .toolbar .group.layout {
-      margin-left: auto;
-    }
-    .tab-row .preview {
-      display: flex;
-      align-items: center;
-      gap: var(--space-xs);
-      margin-left: auto;
-    }
-    /* Only as wide as the longest name needs, up to a limit; the header and the tab row keep their room. */
-    .layout-actions select,
-    .tab-row .preview select {
-      width: auto;
-      max-width: 13rem;
-    }
-    .pressed {
-      border-color: var(--accent);
-      color: var(--accent);
     }
     .canvas {
       position: relative;
@@ -588,15 +710,15 @@ type TabHistory = Pick<
       line-height: 1;
     }
     /* The components of the sheet, marked as the designer sees them. */
-    .canvas :is([data-node-id]):hover {
+    .canvas [data-node-id]:hover {
       outline: 1px dashed var(--border-strong);
       outline-offset: 1px;
     }
-    .canvas :is([data-node-id].selected) {
+    .canvas [data-node-id].selected {
       outline: 2px solid var(--accent);
       outline-offset: 1px;
     }
-    .canvas :is([data-node-id])[data-drop]::after {
+    .canvas [data-node-id][data-drop]::after {
       content: '';
       position: absolute;
       background: var(--accent);
@@ -604,31 +726,31 @@ type TabHistory = Pick<
       pointer-events: none;
       z-index: 2;
     }
-    .canvas :is([data-node-id])[data-drop='left']::after {
+    .canvas [data-node-id][data-drop='left']::after {
       left: -3px;
       top: 0;
       bottom: 0;
       width: 4px;
     }
-    .canvas :is([data-node-id])[data-drop='right']::after {
+    .canvas [data-node-id][data-drop='right']::after {
       right: -3px;
       top: 0;
       bottom: 0;
       width: 4px;
     }
-    .canvas :is([data-node-id])[data-drop='top']::after {
+    .canvas [data-node-id][data-drop='top']::after {
       top: -3px;
       left: 0;
       right: 0;
       height: 4px;
     }
-    .canvas :is([data-node-id])[data-drop='bottom']::after {
+    .canvas [data-node-id][data-drop='bottom']::after {
       bottom: -3px;
       left: 0;
       right: 0;
       height: 4px;
     }
-    .canvas :is([data-node-id])[data-drop='inside']::after {
+    .canvas [data-node-id][data-drop='inside']::after {
       inset: 0;
       background: color-mix(in srgb, var(--accent) 15%, transparent);
       border: 2px dashed var(--accent);
@@ -681,7 +803,10 @@ export class SheetDesignerPage implements HasUnsavedChanges {
   private readonly preview = inject(SheetPreview);
   private readonly drafts = inject(UnsavedDrafts, { self: true });
   private readonly canvas = viewChild.required<ElementRef<HTMLElement>>('canvas');
-  private readonly outline = viewChild.required<DesignerOutline>('outline');
+  /** The outline, while the left sidebar shows it. */
+  private readonly outline = viewChild<DesignerOutline>('outline');
+  /** How the GM has arranged the designer: the sidebars' widths, which are shown, and which groups are open. */
+  protected readonly layout = inject(DesignerLayout);
 
   protected readonly valueOf = valueOf;
   protected readonly backLink: BackLink = {
@@ -778,6 +903,8 @@ export class SheetDesignerPage implements HasUnsavedChanges {
   protected readonly sheetWidth = computed(() =>
     this.tab() === 'panel' ? PANEL_WIDTH : this.edge.width(),
   );
+  /** How wide the work area is, as last seen; the sheet is centred in it, so the frame moves with it. */
+  private readonly canvasWidth = signal(0);
   /** Where the chosen component is drawn, for its frame and handles. */
   protected readonly frame = signal<Frame | null>(null);
   /** Dragging components onto the work area, and resizing the chosen one by its handles. */
@@ -797,6 +924,14 @@ export class SheetDesignerPage implements HasUnsavedChanges {
     },
     setDraft: (layout) => (this.tab() === 'panel' ? this.panel.draft : this.full.draft).set(layout),
   });
+
+  /**
+   * Preview: the sheet drawn as it is shown in play (empty boxes and sections with nothing to show left out), without
+   * the designer's marks, and nothing changed until it ends; Save, Undo and Redo still work.
+   */
+  protected readonly previewing = signal(false);
+  /** The components copied (Ctrl+C) or cut (Ctrl+X), to paste (Ctrl+V) in either tab; this page's own. */
+  private readonly clipboard = signal<readonly SheetLayoutNode[]>([]);
 
   /** Whose sheet the work area shows. */
   protected readonly token = signal<Token>(SAMPLE_TOKEN);
@@ -835,6 +970,11 @@ export class SheetDesignerPage implements HasUnsavedChanges {
   protected readonly selectedName = computed(() => {
     const node = this.selectedNode();
     return node ? nodeLabel(node, this.draft()) : '';
+  });
+  /** The icon of the chosen component, as the outline and the palette show it. */
+  protected readonly selectedIcon = computed<IconName>(() => {
+    const node = this.selectedNode();
+    return node ? nodeIcon(node, this.draft().id) : 'sheet';
   });
   /** What the sheet calls the chosen part without a display name: an attribute by its label. */
   protected readonly selectedDefaultName = computed(() => {
@@ -947,11 +1087,23 @@ export class SheetDesignerPage implements HasUnsavedChanges {
         untracked(() => void this.store.ensureSheets(tokens).catch(() => undefined));
       }
     });
+    // The work area's width: a sidebar put away, shown or resized, or the window resized, moves the sheet in it.
+    const destroyed = inject(DestroyRef);
+    afterNextRender(() => {
+      if (typeof ResizeObserver === 'undefined') {
+        return;
+      }
+      const canvas = this.canvas().nativeElement;
+      const observer = new ResizeObserver(() => this.canvasWidth.set(canvas.clientWidth));
+      observer.observe(canvas);
+      destroyed.onDestroy(() => observer.disconnect());
+    });
     // The frame and handles follow the chosen component wherever it is drawn.
     afterRenderEffect(() => {
       this.draft();
       this.selection();
       this.sheetWidth();
+      this.canvasWidth();
       const measured = this.gestures.measure();
       untracked(() => {
         if (!sameJson(measured, this.frame())) {
@@ -1031,17 +1183,66 @@ export class SheetDesignerPage implements HasUnsavedChanges {
   protected addAfterSelection(item: PaletteItem): void {
     const node = item.make();
     const chosen = this.selectedNode();
-    this.change((layout) => {
-      if (!chosen || chosen.id === layout.id) {
-        return insertNew(layout, node, layout.id, 'inside');
-      }
-      if (chosen.kind === 'box') {
-        return insertNew(layout, node, chosen.id, 'inside');
-      }
-      const parent = parentOf(layout, chosen.id);
-      return insertNew(layout, node, chosen.id, parent?.orientation === 'row' ? 'right' : 'bottom');
-    });
+    this.change((layout) => insertAfter(layout, node, chosen?.id ?? null));
     this.select(node.id);
+  }
+
+  // ---- copy and paste ----
+
+  /** Copies the chosen components (not the sheet itself) for a paste; true when there was something to copy. */
+  protected copy(): boolean {
+    const copied = copiedNodes(this.draft(), this.selection());
+    if (copied.length) {
+      this.clipboard.set(copied);
+    }
+    return copied.length > 0;
+  }
+
+  /** Copies the chosen components and takes them off, as Delete does. */
+  protected cut(): void {
+    if (this.canRemove() && this.copy()) {
+      this.remove();
+    }
+  }
+
+  /**
+   * Puts fresh copies of what was copied where a palette's component goes: after the chosen component, in it when it is
+   * a box (beside it when it is the box copied), or at the end of the sheet. A part of the sheet is placed once, so a part the layout has already moves into
+   * the copy, which is said.
+   */
+  protected paste(): void {
+    const layout = this.draft();
+    const copies = freshCopies(layout, this.clipboard());
+    if (!copies.length) {
+      return;
+    }
+    const moved = partsMovedBy(layout, copies);
+    const chosen = this.selectedNode();
+    // A box pasted while it is still chosen (copied a moment ago) goes beside itself, not into itself.
+    const beside = this.clipboard().some((n) => n.id === chosen?.id);
+    this.change((l) =>
+      copies.reduce<SheetLayout>(
+        (into, node, i) =>
+          insertAfter(
+            into,
+            node,
+            i === 0 ? (chosen?.id ?? null) : copies[i - 1].id,
+            i > 0 || beside,
+          ),
+        l,
+      ),
+    );
+    this.selection.set(new Set(copies.map((c) => c.id)));
+    if (moved.length) {
+      this.copied.set(
+        `Pasted; moved into the copy, as a part of the sheet is placed once: ${moved.map(partLabel).join(', ')}.`,
+      );
+    }
+  }
+
+  protected togglePreview(): void {
+    this.previewing.update((on) => !on);
+    this.gestures.dragEnd();
   }
 
   /** A row of the outline dragged onto another: its component goes just before or after it, or into the box. */
@@ -1055,8 +1256,7 @@ export class SheetDesignerPage implements HasUnsavedChanges {
   }
 
   /** Copies the layouts of another of the GM's campaigns (see {@link takeLayouts}). */
-  protected copyFrom(sessionId: string, select: HTMLSelectElement): void {
-    select.value = '';
+  protected copyFrom(sessionId: string): void {
     const source = this.copySources().find((s) => s.sessionId === sessionId);
     if (source) {
       this.takeLayouts(
@@ -1068,8 +1268,7 @@ export class SheetDesignerPage implements HasUnsavedChanges {
   }
 
   /** Starts from a template (see {@link takeLayouts}); a system's is read against this campaign's names. */
-  protected useTemplate(key: string, select: HTMLSelectElement): void {
-    select.value = '';
+  protected useTemplate(key: string): void {
     const template = this.templates.find((t) => t.key === key);
     if (template) {
       const ignored: string[] = [];
@@ -1291,7 +1490,28 @@ export class SheetDesignerPage implements HasUnsavedChanges {
     }
     const ctrl = event.ctrlKey || event.metaKey;
     const key = event.key.toLowerCase();
-    if (ctrl && key === 'z') {
+    const editing = ctrl && ['z', 'y'].includes(key);
+    if (this.previewing() && !editing) {
+      // Preview changes nothing: only Undo and Redo, which change what is previewed.
+      return;
+    }
+    if (ctrl && key === 'c') {
+      // Text marked on the page is the browser's to copy.
+      if (!this.textMarked() && this.copy()) {
+        event.preventDefault();
+      }
+      return;
+    } else if (ctrl && key === 'x') {
+      if (this.textMarked() || !this.canRemove()) {
+        return;
+      }
+      this.cut();
+    } else if (ctrl && key === 'v') {
+      if (!this.clipboard().length) {
+        return;
+      }
+      this.paste();
+    } else if (ctrl && key === 'z') {
       if (event.shiftKey) {
         this.redo();
       } else {
@@ -1318,11 +1538,17 @@ export class SheetDesignerPage implements HasUnsavedChanges {
       }
       const back = key === 'arrowup' || key === 'arrowleft';
       this.change((layout) => moveStep(layout, node.id, back ? -1 : 1));
-      this.outline().focus(node.id);
+      this.outline()?.focus(node.id);
     } else {
       return;
     }
     event.preventDefault();
+  }
+
+  /** Whether text is marked on the page, which Ctrl+C and Ctrl+X then copy as the browser does. */
+  private textMarked(): boolean {
+    const marked = typeof getSelection === 'function' ? getSelection() : null;
+    return !!marked && !marked.isCollapsed && marked.toString().trim() !== '';
   }
 
   /** A double-click on a handle: back to filling, or to the content's height. */

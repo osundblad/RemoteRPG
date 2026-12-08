@@ -148,4 +148,42 @@ describe('DesignerOutline', () => {
     fixture.detectChanges();
     expect(rowOf('t')).not.toBeNull();
   });
+
+  it('folds a box by its chevron, without choosing it, and shows each kind by its icon', () => {
+    const fixture = TestBed.createComponent(DesignerOutline);
+    fixture.componentRef.setInput('layout', layout);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const chosen: { id: string; add: boolean }[] = [];
+    fixture.componentInstance.chosen.subscribe((c) => chosen.push(c));
+    const rowOf = (id: string) =>
+      root.querySelector<HTMLButtonElement>(`[data-outline-id="${id}"]`);
+    const chevron = (id: string) => rowOf(id)!.querySelector<HTMLElement>('.chevron')!;
+
+    expect(chevron('r').classList).toContain('foldable');
+    expect(chevron('p').classList).not.toContain('foldable');
+    expect(chevron('p').querySelector('app-icon')).toBeNull();
+    chevron('r').click();
+    fixture.detectChanges();
+    expect(rowOf('s')).toBeNull();
+    expect(chosen).toEqual([]);
+    chevron('r').click();
+    fixture.detectChanges();
+    expect(rowOf('s')).not.toBeNull();
+    // A click on the chevron of what cannot fold chooses the row, as any click on it does.
+    chevron('p').click();
+    expect(chosen).toEqual([{ id: 'p', add: false }]);
+
+    // The icons, the same as the palette's: the sheet, a row box, a section, a text, a spacer, a divider.
+    const icons = [...root.querySelectorAll('.row > app-icon.kind svg')].map((svg) =>
+      svg.innerHTML.replace(/<!--.*?-->/g, ''),
+    );
+    expect(icons).toHaveLength(6);
+    expect(new Set(icons).size).toBe(6);
+    // A line runs down from each open box past what is in it, from under its chevron.
+    const groups = [...root.querySelectorAll<HTMLElement>('ul[role=group]')];
+    const guides = groups.map((g) => parseFloat(g.style.getPropertyValue('--guide')));
+    expect(guides[0]).toBeCloseTo(0.7);
+    expect(guides[1]).toBeCloseTo(1.6);
+  });
 });

@@ -8,6 +8,7 @@ import {
   MIN_FIXED_HEIGHT,
   MIN_FIXED_WIDTH,
   moveNode,
+  parentOf,
   setAttributes,
   withoutPartsOf,
 } from '../../core/sheet-layout';
@@ -30,6 +31,32 @@ export function insertNew(
   return findNode(without, target)
     ? insertNode(without, node, target, side)
     : insertNode(without, node, without.id, 'inside');
+}
+
+/**
+ * The layout with a new component (from the palette, or pasted) put after the component of {@code after}: into it when
+ * it is a box (unless {@code beside}, as for the next of several pasted, which go one after the other), else beside it
+ * the way its box goes; at the end of the sheet when there is none, or it is the sheet itself.
+ */
+export function insertAfter(
+  layout: SheetLayout,
+  node: SheetLayoutNode,
+  after: string | null,
+  beside = false,
+): SheetLayout {
+  const target = after ? findNode(layout, after) : null;
+  if (!target || target.id === layout.id) {
+    return insertNew(layout, node, layout.id, 'inside');
+  }
+  if (target.kind === 'box' && !beside) {
+    return insertNew(layout, node, target.id, 'inside');
+  }
+  return insertNew(
+    layout,
+    node,
+    target.id,
+    parentOf(layout, target.id)?.orientation === 'row' ? 'right' : 'bottom',
+  );
 }
 
 /** What is being dragged onto the work area: a component from the palette, or one of the sheet's. */
