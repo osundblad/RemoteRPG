@@ -7,6 +7,7 @@ import { provideApi } from '../../testing/api';
 
 import { BoardStore } from './board.store';
 import { CampaignImport } from './campaign-import';
+import { NOTICE_SHOWN_MS } from './notice-time';
 import { SessionInfo } from './models';
 import { RejoinKeysService } from './rejoin-keys.service';
 
@@ -37,7 +38,10 @@ function setup(api: object) {
 const file = new File(['zip'], 'campaign.zip');
 
 describe('CampaignImport', () => {
-  afterEach(() => localStorage.clear());
+  afterEach(() => {
+    localStorage.clear();
+    vi.useRealTimers();
+  });
 
   it('imports a campaign file, remembering the key that makes this browser its game master', async () => {
     const { importer } = setup({ importSession: () => of(imported) });
@@ -97,6 +101,27 @@ describe('CampaignImport', () => {
     await importer.importFile(file);
     expect(importer.error()).toBe('This archive was made by a newer version of RemoteRPG');
     expect(importer.imported()).toBeNull();
+  });
+
+  it('lets the reason go by itself after a while, and drops it when the next import starts', async () => {
+    vi.useFakeTimers();
+    const { importer } = setup({
+      importSession: vi
+        .fn()
+        .mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 400 })))
+        .mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 400 })))
+        .mockReturnValueOnce(of(imported)),
+    });
+
+    await importer.importFile(file);
+    expect(importer.error()).not.toBeNull();
+    vi.advanceTimersByTime(NOTICE_SHOWN_MS);
+    expect(importer.error()).toBeNull();
+
+    await importer.importFile(file);
+    expect(importer.error()).not.toBeNull();
+    await importer.importFile(file);
+    expect(importer.error()).toBeNull();
   });
 
   it('opens the imported campaign as its game master, on the board', async () => {
