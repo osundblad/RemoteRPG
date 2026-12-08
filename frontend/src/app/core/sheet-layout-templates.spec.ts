@@ -8,10 +8,11 @@ import runequestRules from '../../../../systems/RuneQuest/campaign settings.yaml
   loader: 'text',
 };
 import { describe, expect, it } from 'vitest';
-import { campaignSettingsFromYaml } from './campaign-settings-yaml';
+import { campaignSettingsFromYaml, RULES_FILE_VERSION } from './campaign-settings-yaml';
 import { SheetLayout } from './models';
 import { effectiveLayout, placedParts, SheetCatalog } from './sheet-layout';
 import {
+  layoutFileProblem,
   layoutsFromText,
   SHEET_LAYOUT_TEMPLATES,
   SYSTEM_TEMPLATE_FILES,
@@ -99,5 +100,16 @@ describe('sheet layout templates', () => {
     expect(layoutsFromText('stats:\n  STR: Strength\n', names, [])).toBeNull();
     expect(layoutsFromText('- a list', names, [])).toBeNull();
     expect(layoutsFromText(': not yaml: [', names, [])).toBeNull();
+  });
+
+  it('says why a file has no layouts to take', () => {
+    expect(layoutFileProblem(': not yaml: [')).toBe('unreadable');
+    expect(layoutFileProblem('- a list')).toBe('unreadable');
+    expect(layoutFileProblem('version: one\nsheet layout:\n  - hp\n')).toBe('unreadable');
+    expect(layoutFileProblem(`version: ${RULES_FILE_VERSION + 1}\nsheet layout:\n  - hp\n`)).toBe(
+      'newer',
+    );
+    expect(layoutFileProblem('stats:\n  STR: Strength\n')).toBe('none');
+    expect(layoutFileProblem(`version: ${RULES_FILE_VERSION}\nsheet layout:\n  - hp\n`)).toBeNull();
   });
 });

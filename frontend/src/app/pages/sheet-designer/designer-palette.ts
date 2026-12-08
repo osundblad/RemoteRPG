@@ -132,8 +132,9 @@ export function paletteOf(catalog: SheetCatalog): PaletteGroup[] {
 
 /**
  * The sheet designer's palette: the sections, skill groups, single stats, derived values and HP rows, texts, presets
- * (boxes laid out already; one with a part on the sheet moves it into the preset), boxes, spacers and dividers. One is dragged onto the work area, or double-clicked (Enter) to go after the chosen component.
- * A part already on the sheet is dimmed; clicking it chooses it there.
+ * (boxes laid out already; one with a part on the sheet moves it into the preset), boxes, spacers and dividers. One is
+ * dragged onto the work area, or clicked (Enter) to go after the chosen component. A part already on the sheet is
+ * ticked, its name in grey; clicking it chooses it there.
  */
 @Component({
   selector: 'app-designer-palette',
@@ -152,10 +153,11 @@ export function paletteOf(catalog: SheetCatalog): PaletteGroup[] {
                 [title]="titleOf(item)"
                 (dragstart)="dragStart($event, item)"
                 (dragend)="dragEnded.emit()"
-                (click)="clicked(item)"
-                (dblclick)="added(item)"
-                (keydown.enter)="added(item)"
+                (click)="clicked(item, $event)"
               >
+                @if (isPlaced(item)) {
+                  <span class="tick" aria-hidden="true">✓</span>
+                }
                 {{ item.label }}
                 @if (item.hint) {
                   <span class="hint">{{ item.hint }}</span>
@@ -193,9 +195,13 @@ export function paletteOf(catalog: SheetCatalog): PaletteGroup[] {
       font-size: var(--text-sm);
       cursor: grab;
     }
+    /* On the sheet already: ticked and in grey, but not looking off, as a click chooses it there. */
     .item.placed {
-      opacity: 0.5;
+      color: var(--muted);
       cursor: pointer;
+    }
+    .tick {
+      color: var(--accent);
     }
     .hint {
       color: var(--muted);
@@ -207,7 +213,7 @@ export class DesignerPalette {
   readonly catalog = input.required<SheetCatalog>();
   /** The parts on the sheet, in lower case. */
   readonly placed = input<ReadonlySet<string>>(new Set());
-  /** Double-click or Enter on a component: add it after the chosen one. */
+  /** A click (or Enter) on a component not on the sheet: add it after the chosen one. */
   readonly add = output<PaletteItem>();
   /** A click on a part on the sheet: choose it there. */
   readonly pick = output<string>();
@@ -223,17 +229,20 @@ export class DesignerPalette {
   protected titleOf(item: PaletteItem): string {
     return this.isPlaced(item)
       ? `${item.label} is on the sheet: click to choose it there`
-      : `Drag ${item.label} onto the sheet, or double-click to put it after the chosen component`;
+      : `Drag ${item.label} onto the sheet, or click to put it after the chosen component`;
   }
 
-  protected clicked(item: PaletteItem): void {
+  /**
+   * Adds the component, or chooses the part where it is on the sheet. The second click of a double-click (detail 2)
+   * does nothing, so a habit of double-clicking adds a box once.
+   */
+  protected clicked(item: PaletteItem, event: MouseEvent): void {
+    if (event.detail > 1) {
+      return;
+    }
     if (this.isPlaced(item)) {
       this.pick.emit(item.part!);
-    }
-  }
-
-  protected added(item: PaletteItem): void {
-    if (!this.isPlaced(item)) {
+    } else {
       this.add.emit(item);
     }
   }

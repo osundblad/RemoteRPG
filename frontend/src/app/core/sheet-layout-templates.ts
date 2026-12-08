@@ -23,27 +23,54 @@ export interface SheetLayoutTemplate {
   read(names: LayoutFileNames, ignored: string[]): Partial<SheetLayouts>;
 }
 
-/** The layouts of a layout file, or of a whole rules file: its {@code sheet layout} and {@code sheet panel layout}. */
+/**
+ * Why a file has no layouts to take: it is not a YAML map (or its version is no number), it is from a newer version
+ * of RemoteRPG, or it has neither a {@code sheet layout} nor a {@code sheet panel layout}.
+ */
+export type LayoutFileProblem = 'unreadable' | 'newer' | 'none';
+
+/** A layout or rules file as a map of its keys, or why it has no layouts to take. */
+function readLayoutFile(text: string): Record<string, unknown> | LayoutFileProblem {
+  let file: unknown;
+  try {
+    file = parse(text);
+  } catch {
+    return 'unreadable';
+  }
+  if (typeof file !== 'object' || file === null || Array.isArray(file)) {
+    return 'unreadable';
+  }
+  const record = file as Record<string, unknown>;
+  const version = record['version'];
+  if (version !== undefined && typeof version !== 'number') {
+    return 'unreadable';
+  }
+  if (typeof version === 'number' && version > RULES_FILE_VERSION) {
+    return 'newer';
+  }
+  if (!('sheet layout' in record) && !('sheet panel layout' in record)) {
+    return 'none';
+  }
+  return record;
+}
+
+/** Why {@link layoutsFromText} finds no layouts in a file, or null when it finds them. */
+export function layoutFileProblem(text: string): LayoutFileProblem | null {
+  const read = readLayoutFile(text);
+  return typeof read === 'string' ? read : null;
+}
+
+/**
+ * The layouts of a layout file, or of a whole rules file: its {@code sheet layout} and {@code sheet panel layout};
+ * null when it has none to take ({@link layoutFileProblem} says why).
+ */
 export function layoutsFromText(
   text: string,
   names: LayoutFileNames,
   ignored: string[],
 ): Partial<SheetLayouts> | null {
-  let file: unknown;
-  try {
-    file = parse(text);
-  } catch {
-    return null;
-  }
-  if (typeof file !== 'object' || file === null || Array.isArray(file)) {
-    return null;
-  }
-  const record = file as Record<string, unknown>;
-  const version = record['version'];
-  if (
-    (version !== undefined && !(typeof version === 'number' && version <= RULES_FILE_VERSION)) ||
-    (!('sheet layout' in record) && !('sheet panel layout' in record))
-  ) {
+  const record = readLayoutFile(text);
+  if (typeof record === 'string') {
     return null;
   }
   return {

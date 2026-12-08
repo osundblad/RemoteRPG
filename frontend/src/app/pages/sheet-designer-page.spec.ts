@@ -90,7 +90,7 @@ describe('SheetDesignerPage', () => {
       )!;
     const paletteItem = (label: string) =>
       [...root.querySelectorAll<HTMLButtonElement>('app-designer-palette button.item')].find((b) =>
-        b.textContent?.trim().startsWith(label),
+        b.textContent?.replace('✓', '').trim().startsWith(label),
       )!;
     const press = async (key: string, more: KeyboardEventInit = {}) => {
       canvas.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, ...more }));
@@ -287,18 +287,18 @@ describe('SheetDesignerPage', () => {
 
   it('adds a component from the palette after the chosen one, or at the end of the sheet', async () => {
     const { node, settle, paletteItem, page, ids } = await create();
-    paletteItem('Heading').dispatchEvent(new MouseEvent('dblclick'));
+    paletteItem('Heading').click();
     await settle();
     expect(page.draft().children.at(-1)).toMatchObject({ kind: 'text', text: 'Heading' });
 
     node('stats').click();
     await settle();
-    paletteItem('Divider').dispatchEvent(new MouseEvent('dblclick'));
+    paletteItem('Divider').click();
     await settle();
     expect(page.draft().children[3]).toMatchObject({ kind: 'divider' });
     expect(ids()[2]).toBe('stats');
     // A part placed is dimmed in the palette; a click on it chooses it on the sheet.
-    paletteItem('Combat').dispatchEvent(new MouseEvent('dblclick'));
+    paletteItem('Combat').click();
     await settle();
     expect(paletteItem('Combat').classList).toContain('placed');
   });
@@ -367,7 +367,7 @@ describe('SheetDesignerPage', () => {
 
   it('copies a text with Ctrl+D but not a part of the sheet', async () => {
     const { node, settle, press, page, paletteItem } = await create();
-    paletteItem('Note').dispatchEvent(new MouseEvent('dblclick'));
+    paletteItem('Note').click();
     await settle();
     await press('d', { ctrlKey: true });
     expect(
@@ -538,7 +538,7 @@ describe('SheetDesignerPage', () => {
       },
     ]);
     const { root, settle, paletteItem, page, button } = await create();
-    paletteItem('Stats beside weapons').dispatchEvent(new MouseEvent('dblclick'));
+    paletteItem('Stats beside weapons').click();
     await settle();
     const preset = page.draft().children.at(-1) as SheetLayout;
     expect(placedParts(preset)).toEqual(['stats', 'weapons']);
@@ -578,7 +578,7 @@ describe('SheetDesignerPage', () => {
   describe('two layouts', () => {
     const tab = (root: HTMLElement, label: string) =>
       [...root.querySelectorAll<HTMLButtonElement>('[role=tab]')].find(
-        (t) => t.textContent?.trim() === label,
+        (t) => t.textContent?.replace('(not saved)', '').trim() === label,
       )!;
 
     it('keeps a panel following the full sheet when a handle is only pressed, and a resize is one step back to following', async () => {
@@ -650,12 +650,13 @@ describe('SheetDesignerPage', () => {
       expect(button('Default layout')).toBeTruthy();
     });
 
-    it('starts both layouts from a template, undone in each tab', async () => {
-      const { root, settle, page } = await create();
+    it('starts both layouts from a template, one step that Undo takes back in both', async () => {
+      const { root, settle, page, button } = await create();
       const drafts = page as unknown as {
         full: { draft: () => SheetLayout };
         panel: { draft: () => SheetLayout | null };
       };
+      const before = structuredClone(drafts.full.draft());
       const select = [
         ...root.querySelectorAll<HTMLSelectElement>('app-page-header .layout-actions select'),
       ].find((s) => s.textContent?.includes('a template'))!;
@@ -672,10 +673,79 @@ describe('SheetDesignerPage', () => {
       expect(root.querySelector('[role=status]')?.textContent).toContain('Uppfattning');
       expect(select.value).toBe('');
 
+      // One step in both tabs: Undo in the Panel tab takes back the full sheet's too, and Redo makes both again.
+      tab(root, 'Panel').click();
+      await settle();
+      button('Undo').click();
+      await settle();
+      expect(drafts.panel.draft()).toBeNull();
+      expect(drafts.full.draft()).toEqual(before);
+      expect(page.hasUnsavedChanges()).toBe(false);
+      expect(root.querySelector('[role=status]')?.textContent ?? '').not.toContain('Took');
+      button('Redo').click();
+      await settle();
+      expect(drafts.panel.draft()).not.toBeNull();
+      expect(drafts.full.draft().children[0]).toMatchObject({ kind: 'box', orientation: 'row' });
+
       select.value = 'compact-panel';
       select.dispatchEvent(new Event('change'));
       await settle();
       expect(placedParts(drafts.panel.draft()!)).toEqual(['stats', 'hp', 'weapons']);
+    });
+
+    it('reverts both layouts as one step that Undo takes back, marking each tab with changes not saved', async () => {
+      const { root, settle, page, node, press, button } = await create();
+      const drafts = page as unknown as {
+        full: { draft: () => SheetLayout };
+        panel: { draft: () => SheetLayout | null };
+      };
+      const saved = structuredClone(drafts.full.draft());
+      const last = () => placedParts(drafts.full.draft()).at(-1);
+      const said = () =>
+        [...root.querySelectorAll('[role=status]')].map((e) => e.textContent).join(' ');
+      // Save and Revert are the page's, below both tabs, not in the one shown.
+      expect(root.querySelector('[role=tabpanel] app-save-bar')).toBeNull();
+      expect(root.querySelector('.work > app-save-bar')).not.toBeNull();
+      expect(root.querySelector('[role=tab] .changed')).toBeNull();
+
+      // Attributes taken off the full sheet go to its end.
+      node('fields').click();
+      await settle();
+      await press('Delete');
+      expect(last()).toBe('fields');
+      expect(tab(root, 'Full sheet').querySelector('.changed')).not.toBeNull();
+      expect(tab(root, 'Panel').querySelector('.changed')).toBeNull();
+      tab(root, 'Panel').click();
+      await settle();
+      node('gear').click();
+      await settle();
+      await press('Delete');
+      expect(tab(root, 'Panel').querySelector('.changed')).not.toBeNull();
+
+      button('Revert').click();
+      await settle();
+      expect(drafts.full.draft()).toEqual(saved);
+      expect(drafts.panel.draft()).toBeNull();
+      expect(page.hasUnsavedChanges()).toBe(false);
+      expect(root.querySelector('[role=tab] .changed')).toBeNull();
+      expect(said()).toContain('Both layouts went back to what is saved; Undo takes that back.');
+
+      // Undo on the Panel tab takes the Revert back in both tabs.
+      await press('z', { ctrlKey: true });
+      expect(placedParts(drafts.panel.draft()!)).not.toContain('gear');
+      expect(last()).toBe('fields');
+      expect(page.hasUnsavedChanges()).toBe(true);
+      expect(said()).not.toContain('went back');
+
+      await press('z', { ctrlKey: true, shiftKey: true });
+      expect(drafts.panel.draft()).toBeNull();
+      expect(drafts.full.draft()).toEqual(saved);
+
+      // Steps of the panel's own are taken back in the panel only.
+      await press('z', { ctrlKey: true });
+      await press('z', { ctrlKey: true });
+      expect(drafts.panel.draft()).toBeNull();
+      expect(last()).toBe('fields');
     });
 
     it('downloads both layouts as a file, and takes them from a layout or rules file', async () => {
@@ -714,8 +784,18 @@ describe('SheetDesignerPage', () => {
       expect(placedParts(drafts.full.draft()).slice(0, 2)).toEqual(['weapons', 'stats']);
       expect(root.querySelector('[role=status]')?.textContent).toContain('sheet layout portrait');
 
+      // Why a file is refused is said above the work area, apart from Save, and differs by why.
+      const refusal = () =>
+        root.querySelector('.tab-content > p.problem[role=alert]')?.textContent?.trim();
       await upload('stats:\n  STR: Strength\n');
-      expect(root.textContent).toContain('layout.yaml has no sheet layout.');
+      expect(refusal()).toBe('layout.yaml has no sheet layout.');
+      expect(root.querySelector('app-save-bar')?.textContent).not.toContain('layout.yaml');
+      await upload(': not yaml: [', 'notes.txt');
+      expect(refusal()).toBe('notes.txt is not a layout file or game system file (YAML).');
+      await upload('version: 99\nsheet layout:\n  - hp\n');
+      expect(refusal()).toBe('layout.yaml is from a newer version of RemoteRPG than this one.');
+      await upload('sheet panel layout:\n  - stats\n  - weapons\n');
+      expect(refusal()).toBeUndefined();
 
       button('Download layout').click();
       await settle();

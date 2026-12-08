@@ -282,17 +282,18 @@ A campaign can design its own sheets, as in a simple UI designer, and it has two
 the board, with what is needed in play. Until the panel has a layout of its own it shows the full sheet's, wrapped to
 its width; once it has, it shows only what it places, and what it leaves out stays in the full sheet. On the
 **Campaign** page, open **Sheet layout** and **Sheet designer**. Above its work area, the tabs **Full sheet**
-and **Panel** choose which layout is designed (each at the width it has on the board); the Panel tab shows the full
-sheet's layout until something is changed there, and **Follow the full sheet** goes back to that. The page has three
-columns:
+and **Panel** choose which layout is designed (each at the width it has on the board; a dot after a tab's name marks
+changes not saved); the Panel tab shows the full sheet's layout until something is changed there, and **Follow the
+full sheet** goes back to that. The page has three columns:
 
 - **Components** (left): the sheet's sections (Attributes, Description, Stats, Skills, Hit points, Gear/Effects, Weapons),
   the skill groups, each stat, derived value, hit point row and attribute on its own, texts (**Heading**, **Label**,
   **Note**), presets (**Two columns**, **Three columns**, **Wide and narrow** (2 + 1), **Narrow and wide** (1 + 2),
   **Framed box**, **Stats beside weapons**, **Hit points beside gear**), and **Row box**, **Column box**, **Spacer**
-  and **Divider**. Drag one onto the sheet, or double-click it (or press Enter) to put it after the chosen component
-  (into it when that is a box). A part already on the sheet is dimmed; clicking it chooses it there; a preset with
-  such a part moves it into the preset. Below them, the **Outline** lists every component as a tree, also boxes hidden
+  and **Divider**. Drag one onto the sheet, or click it (or press Enter) to put it after the chosen component (into
+  it when that is a box). A part already on the sheet is ticked (✓), its name in grey; clicking it chooses it there;
+  a preset with such a part moves it into the preset. Below them, the **Outline** lists every component as a tree,
+  also boxes hidden
   behind what is in them, a box by its name (or title) and kind, e.g. *Top [Row Box]*. The up and down arrows go
   through it, and a row dragged onto another moves its component just above or below that one in its box, or into a
   box (the middle of its row). A double-click on a box's row (or the left and right arrows) folds and unfolds it; a
@@ -333,8 +334,10 @@ Several components in the same box are put in a box of their own with **Group in
 same way, so nothing moves; then give that box its properties. The toolbar and the keys: **Undo** (Ctrl+Z), **Redo**
 (Ctrl+Shift+Z or Ctrl+Y), **Group in box**, **Ungroup** (Ctrl+Shift+G), **Duplicate** (Ctrl+D, texts, spacers,
 dividers and boxes of them), **Delete** (Delete), Alt+arrow keys to move the chosen component in its box (and out of
-it at either end), Escape to choose nothing. **Save** keeps the layout for everybody, **Revert** goes back to what is
-saved, **Default layout** to the sections one below the other. **Save** and **Revert** take both layouts at once.
+it at either end), Escape to choose nothing. At the toolbar's right end, **Default layout** (Full sheet) puts the
+sections one below the other, and **Follow the full sheet** (Panel) drops the panel's own layout; Undo takes either
+back. Below both tabs, **Save** keeps both layouts for everybody, and **Revert** takes both back to what is saved, as
+one step that Undo takes back (in both tabs at once, from either).
 
 At the top of the page, beside its title, for both layouts at once:
 
@@ -346,8 +349,11 @@ At the top of the page, beside its title, for both layouts at once:
 - **Download layout** saves both layouts as a file, and **Upload layout** takes them from such a file, or from a whole
   game system file (only its layouts).
 
-Each takes the layouts into the designer, where Undo takes them back, and nothing is saved until **Save**; what this
-campaign does not have (a skill group, a stat, a value or a hit location) is left out and named. Leaving the page with
+Each takes the layouts into the designer as one step, which Undo takes back in both tabs at once, and nothing is
+saved until **Save**; what this campaign does not have (a skill group, a stat, a value or a hit location) is left out
+and named. A file that is refused says why above the sheet (it is no layout or game system file, it is from a newer
+version of RemoteRPG, or it has no sheet layout), and the message fades away as an error on the board does.
+Leaving the page with
 changes not saved asks first.
 
 How the sheets show it:
