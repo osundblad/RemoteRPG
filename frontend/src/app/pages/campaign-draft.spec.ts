@@ -24,6 +24,25 @@ describe('CampaignDraft', () => {
     expect(draft.dirty()).toBe(false);
   });
 
+  it('is not dirty for the same content with its fields in another order, as the server sends a layout back', () => {
+    // The client builds a part with its minimum width last; the server writes it before the part.
+    const saved = signal<Record<string, unknown>>({
+      id: 'f1',
+      kind: 'part',
+      minWidth: 100,
+      part: 'stats',
+    });
+    const draft = new CampaignDraft(
+      () => saved(),
+      (value) => ({ ...value }),
+    );
+
+    draft.draft.set({ id: 'f1', kind: 'part', part: 'stats', minWidth: 100 });
+    expect(draft.dirty()).toBe(false);
+    draft.draft.set({ id: 'f1', kind: 'part', part: 'stats', minWidth: 120 });
+    expect(draft.dirty()).toBe(true);
+  });
+
   it('keeps the draft when the same content is saved again, and starts again from anything else saved', () => {
     const saved = signal<string[]>(['a']);
     const draft = new CampaignDraft(
