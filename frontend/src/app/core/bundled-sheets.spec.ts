@@ -1,7 +1,7 @@
 import dragonbaneSettings from '../../../../src/test/resources/data/Drakar & Demoner/campaign settings.yaml' with {
   loader: 'text',
 };
-import dndSettings from '../../../../src/test/resources/data/Dungeons & Dragons/campaign settings.yaml' with {
+import dndSettings from '../../../../src/test/resources/data/Dungeons & Dragons 5E/campaign settings.yaml' with {
   loader: 'text',
 };
 import runequestSettings from '../../../../src/test/resources/data/RuneQuest/campaign settings.yaml' with {
@@ -47,7 +47,7 @@ function settings(text: string) {
 
 describe.each([
   { system: 'Drakar & Demoner', text: dragonbaneSettings, preset: 'dod1987' },
-  { system: 'Dungeons & Dragons', text: dndSettings, preset: 'dnd5e' },
+  { system: 'Dungeons & Dragons 5E', text: dndSettings, preset: 'dnd5e' },
   { system: 'RuneQuest', text: runequestSettings, preset: 'runequest' },
 ])('the bundled campaign settings of $system', ({ text, preset }) => {
   it('read without anything left out', () => {

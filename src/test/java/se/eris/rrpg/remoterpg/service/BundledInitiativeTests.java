@@ -62,7 +62,7 @@ class BundledInitiativeTests {
     }
 
     @ParameterizedTest(name = "{0}")
-    @CsvSource({"Dungeons & Dragons", "Drakar & Demoner", "RuneQuest"})
+    @CsvSource({"Dungeons & Dragons 5E", "Drakar & Demoner", "RuneQuest"})
     void theFormulasReadOnlyWhatTheSystemsSheetsHave(String system) throws IOException {
         Map<String, Object> settings = settings(system);
         InitiativeRolls.validate(initiative(settings), names(settings));
@@ -74,7 +74,7 @@ class BundledInitiativeTests {
      */
     @ParameterizedTest(name = "{0} with {1}: {3}")
     @CsvSource(delimiter = '|', value = {
-            "Dungeons & Dragons|DEX=14|10|12", "Dungeons & Dragons|DEX=7|1|-1",
+            "Dungeons & Dragons 5E|DEX=14|10|12", "Dungeons & Dragons 5E|DEX=7|1|-1",
             "Drakar & Demoner|SMI=13|7|20",
             "RuneQuest|AGI=14,SIZ=13|1|4", "RuneQuest|AGI=19,SIZ=22|1|0", "RuneQuest|AGI=5,SIZ=6|1|8"})
     void theFormulaGivesTheGamesValue(String system, String stats, int die, int value) throws IOException {

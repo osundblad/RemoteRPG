@@ -27,9 +27,9 @@ class DerivedValuesTests {
     /** The test copy of the bundled Drakar & Demoner system. */
     private static final java.nio.file.Path DRAKAR =
             java.nio.file.Path.of("src", "test", "resources", "data", "Drakar & Demoner");
-    /** The test copy of the bundled Dungeons & Dragons system. */
+    /** The test copy of the bundled Dungeons & Dragons 5E system. */
     private static final java.nio.file.Path DND =
-            java.nio.file.Path.of("src", "test", "resources", "data", "Dungeons & Dragons");
+            java.nio.file.Path.of("src", "test", "resources", "data", "Dungeons & Dragons 5E");
 
     private final UUID session = UUID.randomUUID();
     private final CampaignStat sty = new CampaignStat(session, "Styrka", "STY", 0);
@@ -214,14 +214,14 @@ class DerivedValuesTests {
                     .isEqualTo(expected);
         }
 
-        /** Dungeons & Dragons' ability modifiers, with the formulas of its campaign settings: signed, +0 at 10 and 11. */
+        /** Dungeons & Dragons 5E's ability modifiers, with the formulas of its campaign settings: signed, +0 at 10 and 11. */
         @ParameterizedTest(name = "STR {0} gives {1}")
         @CsvSource({"1, -5", "8, -1", "9, -1", "10, +0", "11, +0", "12, +1", "16, +3", "20, +5", "30, +10"})
         void theBundledAbilityModifiers(int score, String expected) throws Exception {
             assertThat(dnd(Map.of("STR", score), Map.of(), "STR mod")).isEqualTo(expected);
         }
 
-        /** Each of Dungeons & Dragons' modifiers reads its own ability, and Initiative the DEX modifier. */
+        /** Each of Dungeons & Dragons 5E's modifiers reads its own ability, and Initiative the DEX modifier. */
         @ParameterizedTest(name = "{0}")
         @CsvSource({"STR mod, STR", "DEX mod, DEX", "CON mod, CON", "INT mod, INT", "WIS mod, WIS", "CHA mod, CHA",
                 "Initiative, DEX"})
@@ -234,7 +234,7 @@ class DerivedValuesTests {
             assertThat(dnd(scores, Map.of(), value)).isEqualTo("+3");
         }
 
-        /** Dungeons & Dragons' proficiency bonus by the sheet's level; a sheet without one counts as level 1. */
+        /** Dungeons & Dragons 5E's proficiency bonus by the sheet's level; a sheet without one counts as level 1. */
         @ParameterizedTest(name = "level [{0}] gives {1}")
         @CsvSource(value = {"|+2", "1|+2", "4|+2", "5|+3", "8|+3", "9|+4", "13|+5", "16|+5", "17|+6", "20|+6"},
                 delimiter = '|')
@@ -244,7 +244,7 @@ class DerivedValuesTests {
         }
 
         /**
-         * Dungeons & Dragons' spell attack bonus and save DC: the proficiency bonus and the modifier of the sheet's
+         * Dungeons & Dragons 5E's spell attack bonus and save DC: the proficiency bonus and the modifier of the sheet's
          * spellcasting ability (plus 8 for the DC); nothing for a sheet without one.
          */
         @ParameterizedTest(name = "spellcasting [{0}] gives {1} and DC {2}")
@@ -261,7 +261,7 @@ class DerivedValuesTests {
 
         private static final List<String> DND_ABILITIES = List.of("STR", "DEX", "CON", "INT", "WIS", "CHA");
 
-        /** The bundled Dungeons & Dragons value of a sheet with these ability scores and attributes. */
+        /** The bundled Dungeons & Dragons 5E value of a sheet with these ability scores and attributes. */
         private String dnd(Map<String, Integer> scores, Map<String, String> fields, String name) throws Exception {
             List<CampaignStat> abilities = new java.util.ArrayList<>();
             CharacterSheet sheet = new CharacterSheet(UUID.randomUUID(), session);
