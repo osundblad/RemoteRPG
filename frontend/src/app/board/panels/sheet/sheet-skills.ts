@@ -1,5 +1,6 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, input, TemplateRef } from '@angular/core';
+import { StatModifierStyle } from '../../../core/models';
 import { ChangedValue } from './modified-value';
 
 /**
@@ -23,7 +24,12 @@ export interface SkillRow extends ChangedValue {
       @for (skill of rows(); track skill.name) {
         <li>
           <span class="skill-name">{{ skill.shown }}</span>
-          <ng-container *ngTemplateOutlet="skillValue(); context: { $implicit: skill }" />
+          <ng-container
+            *ngTemplateOutlet="
+              skillValue();
+              context: { $implicit: skill, modifierStyle: modifierStyle() }
+            "
+          />
         </li>
       }
     </ul>
@@ -58,4 +64,6 @@ export class SheetSkills {
   readonly rows = input.required<readonly SkillRow[]>();
   /** Shows the value (and experience) of a skill, given its row. */
   readonly skillValue = input.required<TemplateRef<unknown>>();
+  /** How the part shows changed values, given to {@code skillValue} as {@code modifierStyle}; null: as the campaign does. */
+  readonly modifierStyle = input<StatModifierStyle | null>(null);
 }

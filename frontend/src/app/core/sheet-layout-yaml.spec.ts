@@ -155,6 +155,51 @@ describe('sheet layouts in settings files', () => {
     ]);
   });
 
+  it("have the stats' look and how stats, skills and weapons show changed values, and nothing else's", () => {
+    const placed = column([
+      part('stats', { look: 'rows', modifierStyle: 'STRUCK' }),
+      part('stat:STR', { look: 'compact' }),
+      part('skills:Combat', { modifierStyle: 'DELTA' }),
+      part('weapons', { modifierStyle: 'CHEVRON' }),
+    ]);
+    const file = sheetLayoutToFile(placed);
+    expect(file).toEqual([
+      { stats: { look: 'rows', 'changed values': 'struck' } },
+      { 'stat:STR': { look: 'compact' } },
+      { Combat: { 'changed values': 'delta' } },
+      { weapons: { 'changed values': 'chevron' } },
+    ]);
+    const ignored: string[] = [];
+    expect(shape(sheetLayoutFromFile(parse(stringify(file)), names, ignored))).toEqual(
+      shape(placed),
+    );
+    expect(ignored).toEqual([]);
+
+    // boxes, the usual look, is left out
+    expect(shape(sheetLayoutFromFile([{ stats: { look: 'boxes' } }], names, ignored))).toEqual(
+      shape(column([part('stats')])),
+    );
+    expect(ignored).toEqual([]);
+
+    const bad = sheetLayoutFromFile(
+      [
+        { stats: { look: 'grid', 'changed values': 'arrow' } },
+        { gear: { look: 'rows', 'changed values': 'delta' } },
+        { skills: { look: 'compact' } },
+      ],
+      names,
+      ignored,
+    );
+    expect(shape(bad)).toEqual(shape(column([part('stats'), part('gear'), part('skills')])));
+    expect(ignored).toEqual([
+      'stats look grid',
+      'stats changed values arrow',
+      'gear look rows',
+      'gear changed values delta',
+      'skills look compact',
+    ]);
+  });
+
   it('write a skill group called Attributes with skills: before it', () => {
     expect(sheetLayoutToFile(column([part('skills:Attributes')]))).toEqual(['skills:Attributes']);
   });

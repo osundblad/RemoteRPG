@@ -535,6 +535,7 @@ type TabHistory = Pick<
               [count]="selection().size"
               [canGroup]="canGroup()"
               [stats]="shownStats()"
+              [campaignStyle]="campaign()?.statModifierStyle ?? 'CHEVRON'"
               (attributesChange)="setSelected($event)"
               (statOrder)="setStatOrder($event)"
             />

@@ -355,7 +355,13 @@ with a click on it, to give the other the room. This browser remembers how they 
     formulas and `{name}` still use that one) and where its **Value** is: **Right** (at the right edge, the usual),
     **Left** (right after the name) or **Below** (the name above it, centered). In **Edit sheet**, an attribute
     placed on its own fills its place, its field as wide as the name leaves room for, and with **Below** the name
-    stands above a field as wide as the place. A text's **Style** and its words.
+    stands above a field as wide as the place. The **Look** of the stats, or of a stat on its own: **Boxes** (each
+    in a box, the usual), **Rows** (its name and value on a line, as the skills) or **Compact** (abbreviation and
+    value inline, as many on a line as fit, for a narrow panel). How the stats, a stat, the skills, a skill group or
+    the weapons show **Changed values**, a value lowered or raised for a while or by gear: **12 (−4)**, **~~16~~ 12**
+    or **16 ▼ 12**, each part its own way, so the full sheet and the panel can differ; until one is chosen, the
+    campaign's way (16 ▼ 12, unless its game system file says `stat modifier style`). A text's **Style** and its
+    words.
   - **Advanced** (folded at first): in a row, the **Weight**, which shares out the row's room among the parts that
     fill it (2 is as wide as two of 1 and the gap between them, so a row of 2 + 1 lines up with a row of 1 + 1 + 1
     below it), and **Wraps below**, how narrow a part gets before the row puts it on the next line (220 pixels unless
@@ -408,7 +414,9 @@ A part is a section's name (`attributes`, `description`, `stats`, `skills`, `hit
 (`skills:` and the name for a group called like a section), or one stat, derived value, hit point row
 or attribute (`stat:STR`, `value:Damage bonus`, `hp:total`, `hp:Head`, `attribute:ras`), with its options when it has any: `columns`, the stats'
 `order` (abbreviations; those not in it come after them), `hide title: true`, and an attribute's or derived value's
-`label` (its display name) and `value align` (`left` or `below`; the right is usual). Any component can have `width`
+`label` (its display name) and `value align` (`left` or `below`; the right is usual), the stats' (or a stat's) `look`
+(`rows` or `compact`; boxes are usual), and how the stats, a stat, the skills, a skill group or the weapons show their
+`changed values` (`delta`, `struck` or `chevron`; without it, the campaign's way). Any component can have `width`
 (`content` or pixels such as `240px`), `weight`, `min width` and `height` (`fill` or pixels). A box is its `row:` or
 `column:` list with its `name`, `title`, `frame` (`line`, `filled`), `gap` (`none`, `small`, `large`), `align` (`center`,
 `end`, `stretch`) and `wrap: false`; a text is its `heading:`, `label:` or `note:`. The panel's own layout is the

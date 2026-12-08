@@ -69,8 +69,8 @@ describe('DesignerInspector', () => {
       'Appearance',
       'Advanced (folded)',
     ]);
-    // Only the groups with something to set: a single stat in a column has only its layout.
-    expect(create(part('stat:STR', { id: 's' })).groups()).toEqual(['Layout']);
+    // Only the groups with something to set: a single hit point row in a column has only its layout.
+    expect(create(part('hp:total', { id: 'h' })).groups()).toEqual(['Layout']);
     expect(create(text('Hi', 'label', { id: 't' })).groups()).toEqual(['Layout', 'Appearance']);
   });
 
@@ -245,6 +245,47 @@ describe('DesignerInspector', () => {
       const without = create(part(other, { id: 'o' }));
       expect(without.field('Display name')).toBeNull();
       expect(without.segments('Value')).toBeNull();
+    }
+  });
+
+  it("gives the stats a look, and the parts with changed values their way of showing them, the campaign's until chosen", () => {
+    const { pick, picked, changes, fixture, root } = create(part('stats', { id: 's' }), 'column', {
+      campaignStyle: 'DELTA',
+    });
+    const styles = (r: HTMLElement) => [
+      ...r.querySelectorAll<HTMLInputElement>('app-modifier-style-picker input[type=radio]'),
+    ];
+    const chosen = (r: HTMLElement) => styles(r).find((i) => i.checked)?.value ?? null;
+    expect(picked('Look')).toBe('Boxes');
+    expect(chosen(root)).toBe('DELTA');
+    pick('Look', 'Rows');
+    pick('Look', 'Boxes');
+    styles(root)
+      .find((i) => i.value === 'STRUCK')!
+      .dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(changes).toEqual([{ look: 'rows' }, { look: null }, { modifierStyle: 'STRUCK' }]);
+
+    const own = create(
+      part('stat:STR', { id: 'x', look: 'compact', modifierStyle: 'CHEVRON' }),
+      'column',
+      { campaignStyle: 'DELTA' },
+    );
+    expect(own.picked('Look')).toBe('Compact');
+    // Compact stats flow inline: no columns to set.
+    expect(own.field('Columns')).toBeNull();
+    expect(create(part('stats', { id: 'c', look: 'compact' })).field('Columns')).toBeNull();
+    expect(create(part('stats', { id: 'r', look: 'rows' })).field('Columns')).not.toBeNull();
+    expect(chosen(own.root)).toBe('CHEVRON');
+    for (const changing of ['skills', 'skills:Magic', 'weapons']) {
+      const other = create(part(changing, { id: 'o' }));
+      expect(other.segments('Look')).toBeNull();
+      expect(chosen(other.root)).toBe('CHEVRON');
+    }
+    for (const plain of ['hp', 'gear', 'value:Move', 'fields', 'hp:total']) {
+      const other = create(part(plain, { id: 'o' }));
+      expect(other.segments('Look')).toBeNull();
+      expect(styles(other.root)).toEqual([]);
     }
   });
 

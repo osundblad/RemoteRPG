@@ -23,7 +23,16 @@ const PLAIN_KINDS = ['spacer', 'divider'] as const;
 const RESERVED = new Set([...SECTION_OF_NAME.keys(), ...BOX_KEYS, ...TEXT_KEYS, ...PLAIN_KINDS]);
 const LAYOUT_KEYS = ['width', 'weight', 'min width', 'height'];
 const BOX_OPTION_KEYS = ['name', 'title', 'frame', 'gap', 'align', 'wrap', ...LAYOUT_KEYS];
-const PART_OPTION_KEYS = ['columns', 'order', 'hide title', 'label', 'value align', ...LAYOUT_KEYS];
+const PART_OPTION_KEYS = [
+  'columns',
+  'order',
+  'hide title',
+  'label',
+  'value align',
+  'look',
+  'changed values',
+  ...LAYOUT_KEYS,
+];
 
 /**
  * A sheet layout as the {@code sheet layout} of a campaign settings file: the components of the sheet one below the
@@ -48,7 +57,9 @@ const PART_OPTION_KEYS = ['columns', 'order', 'hide title', 'label', 'value alig
  * point row or attribute ({@code stat:STR}, {@code value:Damage bonus}, {@code hp:total}, {@code hp:Head},
  * {@code attribute:ras}), with its options when it
  * has any: {@code columns} and the stats' {@code order}, {@code hide title}, and a derived value's or attribute's
- * {@code label} (its display name) and {@code value align} ({@code left} or {@code below}). Any component has {@code width}
+ * {@code label} (its display name) and {@code value align} ({@code left} or {@code below}), the stats' (or a stat's)
+ * {@code look} ({@code rows} or {@code compact}), and how stats, skills or weapons show their {@code changed values}
+ * ({@code delta}, {@code struck} or {@code chevron}). Any component has {@code width}
  * ({@code content} or pixels; filling is left out), {@code weight}, {@code min width} and {@code height}
  * ({@code fill} or pixels). A box is its {@code row} or {@code column} list with its {@code name} (for the designer's
  * outline), {@code title}, {@code frame},
@@ -83,6 +94,8 @@ function entryOf(node: SheetLayoutNode): unknown {
         ...(node.valueAlign && node.valueAlign !== 'right'
           ? { 'value align': node.valueAlign }
           : {}),
+        ...(node.look ? { look: node.look } : {}),
+        ...(node.modifierStyle ? { 'changed values': node.modifierStyle.toLowerCase() } : {}),
         ...layout,
       };
       const name = partName(node.part);
@@ -278,6 +291,8 @@ class LayoutReader extends LayoutChecks {
     }
     const label = this.label(options['label'], found, name);
     const valueAlign = this.valueAlign(options['value align'], found, name);
+    const look = this.look(options['look'], found, name);
+    const modifierStyle = this.changedValues(options['changed values'], found, name);
     return {
       id: this.id(),
       kind: 'part',
@@ -287,6 +302,8 @@ class LayoutReader extends LayoutChecks {
       ...(hide === true ? { hideTitle: true } : {}),
       ...(label ? { label } : {}),
       ...(valueAlign ? { valueAlign } : {}),
+      ...(look ? { look } : {}),
+      ...(modifierStyle ? { modifierStyle } : {}),
       ...this.layout(options, name),
     };
   }

@@ -1,5 +1,5 @@
 import { Component, input, output } from '@angular/core';
-import { StatModifierStyle } from '../../../core/models';
+import { StatModifierStyle, StatsLook } from '../../../core/models';
 import { Stepper } from '../../../ui/stepper';
 import { ChangedValue, ModifiedValue } from './modified-value';
 import { STATS_GRID_STYLES } from './sheet-styles';
@@ -15,19 +15,27 @@ export interface StatRow extends ChangedValue {
 }
 
 /**
- * The sheet's stats. Unless read only, − and + by an abbreviation lower or raise the stat temporarily (from 0 to the
+ * The sheet's stats, each in a box, or as its part's {@code look} has them: in {@code rows} (its name and value a line)
+ * or {@code compact} (abbreviation and value inline). Unless read only, − and + by an abbreviation lower or raise the stat temporarily (from 0 to the
  * highest value), and clicking a temporarily changed value takes the change away.
  */
 @Component({
   selector: 'app-sheet-stats',
   imports: [ModifiedValue, Stepper],
   template: `
-    <dl class="stats" aria-label="Stats">
+    <dl
+      class="stats"
+      aria-label="Stats"
+      [class.rows]="look() === 'rows'"
+      [class.compact]="look() === 'compact'"
+    >
       @for (row of rows(); track row.abbreviation) {
         <div [title]="row.title" [class.lowered]="row.change < 0" [class.raised]="row.change > 0">
           <dt>
             @if (readOnly()) {
-              <span class="abbreviation">{{ row.abbreviation }}</span>
+              <span class="abbreviation">{{
+                look() === 'rows' ? row.name : row.abbreviation
+              }}</span>
             } @else {
               <app-stepper
                 [value]="row.temporary"
@@ -36,7 +44,9 @@ export interface StatRow extends ChangedValue {
                 [more]="'Raise ' + row.name + ' temporarily'"
                 (valueChange)="stepped.emit({ statId: row.statId, step: $event - row.temporary })"
               >
-                <span class="abbreviation">{{ row.abbreviation }}</span>
+                <span class="abbreviation">{{
+                  look() === 'rows' ? row.name : row.abbreviation
+                }}</span>
               </app-stepper>
             }
           </dt>
@@ -103,6 +113,33 @@ export interface StatRow extends ChangedValue {
       button.modified {
         cursor: pointer;
       }
+      /* Rows: a stat's name and its value a line, as the skills are. */
+      .stats.rows {
+        grid-template-columns: var(--block-columns, minmax(0, 1fr));
+        gap: var(--space-2xs) var(--space-md);
+        font-size: var(--text-sm);
+      }
+      .stats.rows div,
+      .stats.compact div {
+        flex-direction: row;
+        justify-content: space-between;
+        padding: 0;
+        border: none;
+      }
+      .stats.rows dt {
+        color: inherit;
+        font-size: inherit;
+      }
+      /* Compact: abbreviation and value inline, as many on a line as fit, for a narrow panel. */
+      .stats.compact {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-2xs) var(--space-md);
+      }
+      .stats.compact div {
+        align-items: baseline;
+        gap: var(--space-xs);
+      }
     `,
   ],
 })
@@ -111,6 +148,8 @@ export class SheetStats {
   readonly readOnly = input(false);
   readonly maxValue = input.required<number>();
   readonly modifierStyle = input<StatModifierStyle>('CHEVRON');
+  /** How the stats look; null: each in a box. */
+  readonly look = input<StatsLook | null>(null);
   /** − or + was pressed by a stat: the change to its temporary modifier. */
   readonly stepped = output<{ statId: string; step: number }>();
   /** A temporarily changed value was clicked: take the change away. */

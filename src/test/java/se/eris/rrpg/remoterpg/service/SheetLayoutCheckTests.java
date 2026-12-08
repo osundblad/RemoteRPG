@@ -163,6 +163,11 @@ class SheetLayoutCheckTests {
                 argumentSet("a fixed height of 19",
                         layout(spacer("a").toBuilder().height(new Size(Size.FIXED, 19)).build()),
                         "A fixed height is 20 to 2000 pixels"),
+                argumentSet("an unknown look of the stats", layout(part("stats").look("grid").build()),
+                        "The stats' look is one of boxes, rows, compact, not grid"),
+                argumentSet("an unknown way to show changed values",
+                        layout(part("skills").modifierStyle("arrow").build()),
+                        "How a changed value is shown is one of DELTA, STRUCK, CHEVRON, not arrow"),
                 argumentSet("a fixed height of 2001",
                         layout(spacer("a").toBuilder().height(new Size(Size.FIXED, 2001)).build()),
                         "A fixed height is 20 to 2000 pixels"));
@@ -251,7 +256,26 @@ class SheetLayoutCheckTests {
                         part("stats").order(Arrays.asList("dex", null, "POW", " DEX", "str")).build(),
                         part("stats").order(List.of("DEX", "STR")).build()),
                 argumentSet("the stats in an order of none they have leave the order out",
-                        part("stats").order(List.of("POW")).build(), part("stats").build()));
+                        part("stats").order(List.of("POW")).build(), part("stats").build()),
+                argumentSet("the stats in rows, changed values struck through",
+                        part("stats").look("rows").modifierStyle("STRUCK").build(),
+                        part("stats").look("rows").modifierStyle("STRUCK").build()),
+                argumentSet("a stat on its own, compact, its changed value with the change",
+                        part("stat:STR").look("compact").modifierStyle("DELTA").build(),
+                        part("stat:STR").look("compact").modifierStyle("DELTA").build()),
+                argumentSet("the stats in boxes leave the look out", part("stats").look("boxes").build(),
+                        part("stats").build()),
+                argumentSet("the skills keep how a changed value is shown",
+                        part("skills").modifierStyle("CHEVRON").build(),
+                        part("skills").modifierStyle("CHEVRON").build()),
+                argumentSet("a skill group's changed values", part("skills:Magic").modifierStyle("DELTA").build(),
+                        part("skills:Magic").modifierStyle("DELTA").build()),
+                argumentSet("the weapons' changed values", part("weapons").modifierStyle("STRUCK").build(),
+                        part("weapons").modifierStyle("STRUCK").build()),
+                argumentSet("a look and changed values of parts that have neither are left out",
+                        part("gear").look("rows").modifierStyle("DELTA").build(), part("gear").build()),
+                argumentSet("the skills have no look", part("skills").look("compact").build(),
+                        part("skills").build()));
     }
 
     @ParameterizedTest

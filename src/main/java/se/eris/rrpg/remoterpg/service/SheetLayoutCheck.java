@@ -1,9 +1,11 @@
 package se.eris.rrpg.remoterpg.service;
 
+import se.eris.rrpg.remoterpg.domain.StatModifierStyle;
 import se.eris.rrpg.remoterpg.dto.SheetLayoutNode;
 import se.eris.rrpg.remoterpg.dto.SheetLayoutNode.Size;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -26,6 +28,9 @@ final class SheetLayoutCheck {
     private static final List<String> GAPS = List.of("none", "small", "normal", "large");
     private static final List<String> ALIGNS = List.of("start", "center", "end", "stretch");
     private static final List<String> VALUE_ALIGNS = List.of("left", "right", "below");
+    private static final List<String> STAT_LOOKS = List.of("boxes", "rows", "compact");
+    private static final List<String> MODIFIER_STYLES =
+            Arrays.stream(StatModifierStyle.values()).map(Enum::name).toList();
     private static final List<String> TEXT_STYLES = List.of("heading", "label", "note");
 
     private SheetLayoutCheck() {
@@ -99,6 +104,8 @@ final class SheetLayoutCheck {
                             .hideTitle(Boolean.TRUE.equals(node.hideTitle()) ? true : null)
                             .label(isNamedValue(part) ? label(node.label()) : null)
                             .valueAlign(isNamedValue(part) ? valueAlign(node.valueAlign()) : null)
+                            .look(isStats(part) ? look(node.look()) : null)
+                            .modifierStyle(hasChangedValues(part) ? modifierStyle(node.modifierStyle()) : null)
                             .build();
                 }
                 case SheetLayoutNode.TEXT -> b.text(text(node.text())).style(oneOf(node.style(), TEXT_STYLES,
@@ -242,6 +249,17 @@ final class SheetLayoutCheck {
             return "right".equals(checked) ? null : checked;
         }
 
+        /** rows or compact; boxes is left out. */
+        private static String look(String look) {
+            String checked = oneOf(look, STAT_LOOKS, "boxes", "The stats' look");
+            return "boxes".equals(checked) ? null : checked;
+        }
+
+        /** How the part shows a changed value; null for as the campaign shows them. */
+        private static String modifierStyle(String style) {
+            return oneOf(style, MODIFIER_STYLES, null, "How a changed value is shown");
+        }
+
         private static Integer columns(Integer columns) {
             if (columns == null || columns == 0) {
                 return null;
@@ -317,6 +335,16 @@ final class SheetLayoutCheck {
     /** The parts whose items can be put in columns. */
     private static boolean hasColumns(String part) {
         return "stats".equals(part) || "gear".equals(part) || "skills".equals(part) || part.startsWith(GROUP_PREFIX);
+    }
+
+    /** The stats, or a stat on its own: the parts with a look. */
+    private static boolean isStats(String part) {
+        return "stats".equals(part) || part.startsWith(STAT_PREFIX);
+    }
+
+    /** The parts that show values a sheet can have changed (by gear or for a while): stats, skills and weapons. */
+    private static boolean hasChangedValues(String part) {
+        return isStats(part) || "skills".equals(part) || part.startsWith(GROUP_PREFIX) || "weapons".equals(part);
     }
 
     /** The parts that show a name and its value: a derived value or an attribute on its own. */

@@ -348,13 +348,21 @@ export interface SheetLayoutBox extends SheetLayoutBase {
 export type ValueAlign = 'left' | 'right' | 'below';
 
 /**
+ * How the stats (or a stat placed on its own) look: {@code rows}, a name and its value a line, or {@code compact},
+ * inline without boxes; missing, each in a box.
+ */
+export type StatsLook = 'rows' | 'compact';
+
+/**
  * A part of the sheet: {@code description}, {@code stats}, {@code skills} (the skills of the groups not placed on their
  * own), {@code skills:<group>}, {@code hp}, {@code gear}, {@code weapons}, or one item on its own: {@code stat:<ABBR>},
  * {@code value:<derived value>}, {@code hp:total} or {@code hp:<hit location>}, which its section then leaves out.
  * {@code columns} is how many items go on a line, the stats' {@code order} their abbreviations in the order shown
  * (the rest after them), and {@code hideTitle} leaves the heading out. A derived value or an attribute
  * ({@code field:<key>}) placed on its own can have a {@code label}, what the sheet calls it instead of its own name, and
- * a {@code valueAlign}, where its value is (missing: {@code right}).
+ * a {@code valueAlign}, where its value is (missing: {@code right}). The stats, or a stat on its own, have a
+ * {@code look} (missing: boxes), and a part with values a sheet can have changed (stats, a stat, skills, a skill group,
+ * the weapons) a {@code modifierStyle}, how such a value is shown (missing: as the campaign shows them).
  */
 export interface SheetLayoutPart extends SheetLayoutBase {
   kind: 'part';
@@ -364,6 +372,8 @@ export interface SheetLayoutPart extends SheetLayoutBase {
   hideTitle?: boolean | null;
   label?: string | null;
   valueAlign?: ValueAlign | null;
+  look?: StatsLook | null;
+  modifierStyle?: StatModifierStyle | null;
 }
 
 /** Words of the GM's on the sheet: a heading, a label or a note. */

@@ -28,7 +28,11 @@ import java.util.List;
  * {@code order} their abbreviations in the order shown, and {@code hideTitle} leaves its heading out. A derived value or
  * an attribute ({@code field:<key>}) placed on its own can have a {@code label}, what the sheet calls it instead of its
  * own name, and a {@code valueAlign}, where its value is: {@code right} (missing: at the right edge), {@code left} (right
- * after the name) or {@code below} (the name above it, centered).
+ * after the name) or {@code below} (the name above it, centered). The stats (or a stat placed on its own) have a
+ * {@code look}: {@code rows} (a name and its value a line) or {@code compact} (inline, without boxes); missing, boxes.
+ * A part with values that can be changed (the stats, a stat, the skills or a group of them, the weapons) can have a
+ * {@code modifierStyle}, how a changed value is shown (a {@link se.eris.rrpg.remoterpg.domain.StatModifierStyle});
+ * missing, as the campaign shows them.
  *
  * <p>A text: its {@code text} and {@code style} (heading, label or note).
  */
@@ -40,7 +44,7 @@ public record SheetLayoutNode(String id, String kind,
                               String frame,
                               String gap, String align, Boolean wrap,
                               String part, Integer columns, List<String> order, Boolean hideTitle,
-                              String label, String valueAlign,
+                              String label, String valueAlign, String look, String modifierStyle,
                               String text, String style) {
 
     public static final String BOX = "box";

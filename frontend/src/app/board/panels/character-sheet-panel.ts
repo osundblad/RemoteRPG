@@ -229,7 +229,16 @@ function hpKeyOf(row: HpRow): string {
                 [hideHeading]="!!node.hideTitle"
               >
                 @if (statRows().length) {
-                  <ng-container *ngTemplateOutlet="statsView; context: { $implicit: statRows() }" />
+                  <ng-container
+                    *ngTemplateOutlet="
+                      statsView;
+                      context: {
+                        $implicit: statRows(),
+                        look: node.look,
+                        modifierStyle: node.modifierStyle,
+                      }
+                    "
+                  />
                 }
                 <app-sheet-values
                   arrange="list"
@@ -240,7 +249,16 @@ function hpKeyOf(row: HpRow): string {
             }
             @case ('stat') {
               @if (statRowOf(node.part); as row) {
-                <ng-container *ngTemplateOutlet="statsView; context: { $implicit: [row] }" />
+                <ng-container
+                  *ngTemplateOutlet="
+                    statsView;
+                    context: {
+                      $implicit: [row],
+                      look: node.look,
+                      modifierStyle: node.modifierStyle,
+                    }
+                  "
+                />
               }
             }
             @case ('value') {
@@ -261,7 +279,11 @@ function hpKeyOf(row: HpRow): string {
                 [hideHeading]="!!node.hideTitle"
               >
                 @if (skillRowsIn(node.part).length) {
-                  <app-sheet-skills [rows]="skillRowsIn(node.part)" [skillValue]="skillValue" />
+                  <app-sheet-skills
+                    [rows]="skillRowsIn(node.part)"
+                    [skillValue]="skillValue"
+                    [modifierStyle]="node.modifierStyle ?? null"
+                  />
                 }
                 @if (skillValuesPart() === node.part) {
                   <app-sheet-values
@@ -335,6 +357,7 @@ function hpKeyOf(row: HpRow): string {
                   [describe]="describeGear"
                   [shown]="shown"
                   [skillValue]="skillValue"
+                  [modifierStyle]="node.modifierStyle ?? null"
                   (activeChange)="edits.setGearActive($event.id, $event.active)"
                   (durabilityChange)="edits.setDurability($event.weapon, $event.durability)"
                 />
@@ -347,12 +370,14 @@ function hpKeyOf(row: HpRow): string {
             }
           }
         </ng-template>
-        <ng-template #statsView let-rows>
+        <!-- The stats as their part shows them: its look, and its way of showing changed values or the campaign's. -->
+        <ng-template #statsView let-rows let-look="look" let-style="modifierStyle">
           <app-sheet-stats
             [rows]="rows"
             [readOnly]="readOnly()"
             [maxValue]="maxValue"
-            [modifierStyle]="modifierStyle()"
+            [look]="look ?? null"
+            [modifierStyle]="style ?? modifierStyle()"
             (stepped)="stepStat($event.statId, $event.step)"
             (modifierReset)="edits.setModifier($event, 0)"
           />
@@ -372,7 +397,7 @@ function hpKeyOf(row: HpRow): string {
             (saveNow)="edits.save()"
           />
         </ng-template>
-        <ng-template #skillValue let-skill>
+        <ng-template #skillValue let-skill let-style="modifierStyle">
           <span
             class="value"
             [class.lowered]="skill.change < 0"
@@ -383,7 +408,7 @@ function hpKeyOf(row: HpRow): string {
               <span
                 class="modified"
                 [appModifiedValue]="skill"
-                [modifierStyle]="modifierStyle()"
+                [modifierStyle]="style ?? modifierStyle()"
               ></span>
             } @else {
               {{ skill.value }}
@@ -550,6 +575,7 @@ export class CharacterSheetPanel {
   /** The campaign tracks experience in skills: each has + and - buttons. */
   readonly trackExperience = input(false);
   /** How a stat temporarily lowered or raised is shown, and a stat or skill changed by gear. */
+  /** How the campaign shows changed values: the way of a part that has none of its own. */
   readonly modifierStyle = input<StatModifierStyle>('CHEVRON');
   /** The campaign's library of gear, which copies are added to the sheet from. */
   readonly library = input<readonly Gear[]>([]);
