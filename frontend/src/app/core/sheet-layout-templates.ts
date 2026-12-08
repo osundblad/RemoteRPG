@@ -122,7 +122,8 @@ export const SHEET_LAYOUT_TEMPLATES: readonly SheetLayoutTemplate[] = [
     ]) satisfies SheetLayout,
   })),
   fixed('compact-panel', 'Compact panel: stats, hit points and weapons', () => ({
-    panelLayout: column([part('stats', { columns: 4 }), row([part('hp'), part('weapons')])]),
+    // The stats inline, as many on a line as fit: a panel is narrow.
+    panelLayout: column([part('stats', { look: 'compact' }), row([part('hp'), part('weapons')])]),
   })),
   ...Object.entries(SYSTEM_TEMPLATE_FILES).map(([system, text]) =>
     fromFile(`system:${system}`, system, system, text),

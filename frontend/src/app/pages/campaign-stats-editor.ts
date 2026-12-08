@@ -2,11 +2,11 @@ import { Component, computed, ElementRef, inject, signal, viewChildren } from '@
 import { ConfirmDialog } from '../board/confirm-dialog';
 import { BoardStore } from '../core/board.store';
 import { CampaignCommands } from '../core/commands/campaign-commands';
-import { CampaignStat, StatModifierStyle } from '../core/models';
+import { CampaignStat } from '../core/models';
 import { Icon } from '../ui/icon';
 import { SaveBar } from '../ui/save-bar';
 import { RowReorder, ReorderHandle, ReorderRow } from '../ui/row-reorder';
-import { CampaignDraft, CampaignListDraft } from './campaign-draft';
+import { CampaignListDraft } from './campaign-draft';
 import { SaveRun } from './save-run';
 import { valueOf } from '../ui/dom-events';
 
@@ -16,39 +16,14 @@ export const MAX_STAT_NAME = 40;
 export const MAX_STAT_ABBREVIATION = 8;
 /**
  * GM: the campaign's list of character stats (Strength STR, ...). Sheet files name stats by their abbreviation.
- * Edited as a draft and saved for the whole campaign; stats removed from the list leave every sheet. With it goes how
- * sheets show a stat temporarily lowered or raised. Saving sends the campaign's derived values along as they are
+ * Edited as a draft and saved for the whole campaign; stats removed from the list leave every sheet. How a sheet shows a
+ * changed stat is chosen per component in the sheet designer, the campaign's way (kept) being the default. Saving sends the campaign's derived values along as they are
  * saved, so the server refuses to remove a stat a formula reads.
  */
 @Component({
   selector: 'app-campaign-stats-editor',
   imports: [ReorderRow, ReorderHandle, SaveBar, ConfirmDialog, Icon],
   template: `
-    <fieldset class="style" role="radiogroup" aria-label="Modified stats shown as">
-      <legend>Modified stats shown as</legend>
-      @for (option of styleOptions; track option.style) {
-        <label [title]="option.title">
-          <input
-            type="radio"
-            name="stat-modifier-style"
-            [value]="option.style"
-            [checked]="styleDraft() === option.style"
-            (change)="styleDraft.set(option.style)"
-          />
-          @switch (option.style) {
-            @case ('DELTA') {
-              <span class="sample">12 <span class="down">(-4)</span></span>
-            }
-            @case ('STRUCK') {
-              <span class="sample"><s class="base">16</s> 12</span>
-            }
-            @case ('CHEVRON') {
-              <span class="sample">16 <span class="down">▼</span> 12</span>
-            }
-          }
-        </label>
-      }
-    </fieldset>
     <ul class="stats">
       @for (stat of draft(); track $index; let i = $index) {
         <li [appReorderRow]="reorder" [reorderIndex]="i" [reorderCount]="draft().length">
@@ -112,37 +87,6 @@ export const MAX_STAT_ABBREVIATION = 8;
     />
   `,
   styles: `
-    /* A row of choices, without the box of a fieldset. */
-    .style {
-      flex-direction: row;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: var(--space-sm) var(--space-lg);
-      margin: 0 0 var(--space-md);
-      padding: 0;
-      border: none;
-    }
-    .style legend {
-      float: left;
-      margin-right: var(--space-xs);
-      padding: 0;
-    }
-    .style label {
-      display: flex;
-      align-items: center;
-      gap: var(--space-xs);
-    }
-    .sample {
-      font-weight: 600;
-      font-variant-numeric: tabular-nums;
-    }
-    .sample .down {
-      color: var(--error-strong);
-    }
-    .sample .base {
-      color: var(--muted);
-      font-weight: 400;
-    }
     .stats {
       list-style: none;
       margin: 0 0 var(--space-md);
@@ -183,23 +127,13 @@ export class CampaignStatsEditor {
   );
   /** The list being edited; starts again from the saved list whenever that changes. */
   protected readonly draft = this.stats.draft;
-  protected readonly styleOptions: readonly { style: StatModifierStyle; title: string }[] = [
-    { style: 'DELTA', title: 'The modified value, then the change' },
-    { style: 'STRUCK', title: 'The value struck through, then the modified one' },
-    { style: 'CHEVRON', title: 'The value, a chevron down or up, then the modified one' },
-  ];
-  /** How sheets show a stat temporarily lowered or raised, as saved and as chosen. */
-  private readonly style = new CampaignDraft<StatModifierStyle>(
-    () => this.board.board()?.statModifierStyle ?? 'CHEVRON',
-  );
-  protected readonly styleDraft = this.style.draft;
   protected readonly saveRun = new SaveRun();
   /** The question asked before saving takes stats off sheets, or null. */
   protected readonly confirmRemoval = signal<string | null>(null);
 
   private readonly nameInputs = viewChildren<ElementRef<HTMLInputElement>>('name');
 
-  protected readonly dirty = computed(() => this.stats.dirty() || this.style.dirty());
+  protected readonly dirty = this.stats.dirty;
 
   /** Why the draft cannot be saved, or null. */
   protected readonly problem = computed(() => {
@@ -248,7 +182,6 @@ export class CampaignStatsEditor {
 
   protected revert(): void {
     this.stats.revert();
-    this.style.revert();
     this.saveRun.error.set(null);
   }
 
@@ -288,7 +221,7 @@ export class CampaignStatsEditor {
             name: s.name.trim(),
             abbreviation: s.abbreviation.trim().toUpperCase(),
           })),
-          this.styleDraft(),
+          undefined,
           [...(this.board.board()?.derivedValues ?? [])],
           [...(this.board.board()?.tablesProjectIds ?? [])],
         ),

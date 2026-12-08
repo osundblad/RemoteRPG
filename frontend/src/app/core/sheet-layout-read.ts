@@ -1,11 +1,19 @@
-import { SheetLayoutBase, SheetLayoutSize, ValueAlign } from './models';
+import {
+  SheetLayoutBase,
+  SheetLayoutSize,
+  StatModifierStyle,
+  StatsLook,
+  ValueAlign,
+} from './models';
 import {
   FIELD_PREFIX,
   fieldOfPart,
   groupPart,
+  hasChangedValues,
   hasColumns,
   hpOfPart,
   isNamedValue,
+  isStatsPart,
   MAX_BLOCK_COLUMNS,
   MAX_FIXED_HEIGHT,
   MAX_FIXED_WIDTH,
@@ -50,6 +58,9 @@ export const FRAMES = ['none', 'line', 'filled'];
 export const GAPS = ['none', 'small', 'normal', 'large'];
 export const ALIGNS = ['start', 'center', 'end', 'stretch'];
 export const VALUE_ALIGNS = ['left', 'right', 'below'];
+export const STATS_LOOKS = ['boxes', 'rows', 'compact'];
+/** How a changed value is shown, as files write it: {@code StatModifierStyle} in lower case. */
+export const CHANGED_VALUES = ['delta', 'struck', 'chevron'];
 
 /**
  * What a reader of layout files checks: each part is one the campaign has and is
@@ -189,6 +200,22 @@ export class LayoutChecks {
       `${name} value align`,
     );
     return align === 'right' ? null : (align as ValueAlign | null);
+  }
+
+  /** How the stats look; null for boxes, the usual, and on a part that is no stats. */
+  protected look(value: unknown, found: string, name: string): StatsLook | null {
+    const look = this.choice(value, isStatsPart(found) ? STATS_LOOKS : [], `${name} look`);
+    return look === 'boxes' ? null : (look as StatsLook | null);
+  }
+
+  /** How a part shows its changed values; null for as the campaign shows them, and on a part without such values. */
+  protected changedValues(value: unknown, found: string, name: string): StatModifierStyle | null {
+    const style = this.choice(
+      value,
+      hasChangedValues(found) ? CHANGED_VALUES : [],
+      `${name} changed values`,
+    );
+    return style === null ? null : (style.toUpperCase() as StatModifierStyle);
   }
 
   /** A component's words (a title, name or label), within {@code most}; anything else is named as left out. */

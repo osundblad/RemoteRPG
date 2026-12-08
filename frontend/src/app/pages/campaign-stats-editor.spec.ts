@@ -87,7 +87,7 @@ describe('CampaignStatsEditor', () => {
 
     expect(saveCampaignStats).toHaveBeenCalledWith(
       [str, pow, { id: null, name: 'Education', abbreviation: 'EDU' }],
-      'CHEVRON',
+      undefined,
       [],
       [],
     );
@@ -113,29 +113,23 @@ describe('CampaignStatsEditor', () => {
     const { click } = createWith([skadebonus], ['p1']);
     await click('Remove Power');
     await click('Save');
-    expect(saveCampaignStats).toHaveBeenCalledWith([str], 'CHEVRON', [skadebonus], ['p1']);
+    expect(saveCampaignStats).toHaveBeenCalledWith([str], undefined, [skadebonus], ['p1']);
     expect(document.body.textContent).not.toContain('Derived value name');
   });
 
-  it('saves how modified stats are shown, and reverts it', async () => {
-    const { root, button, click, fixture } = create();
-    const radio = (style: string) =>
-      root.querySelector(`input[type=radio][value=${style}]`) as HTMLInputElement;
-    const pick = (style: string) => {
-      radio(style).click();
-      fixture.detectChanges();
-    };
-    expect(radio('CHEVRON').checked).toBe(true);
+  it('leaves how changed stats are shown to the sheet designer: no choice here, and saving keeps it', async () => {
+    const { root, click, type, inputs } = create();
+    expect(root.querySelector('input[type=radio]')).toBeNull();
+    expect(root.textContent).not.toContain('shown as');
 
-    pick('DELTA');
-    expect(button('Save').disabled).toBe(false);
-    await click('Revert');
-    expect(radio('CHEVRON').checked).toBe(true);
-    expect(button('Save').disabled).toBe(true);
-
-    pick('STRUCK');
+    type(inputs('Stat name')[0], 'Might');
     await click('Save');
-    expect(saveCampaignStats).toHaveBeenCalledWith([str, pow], 'STRUCK', [], []);
+    expect(saveCampaignStats).toHaveBeenCalledWith(
+      [{ ...str, name: 'Might' }, pow],
+      undefined,
+      [],
+      [],
+    );
   });
 
   it('refuses missing names, abbreviations and abbreviations taken twice', async () => {
@@ -160,7 +154,7 @@ describe('CampaignStatsEditor', () => {
     expect(root.textContent).toContain('Power (3 sheets) is on character sheets');
 
     await click('Save and remove');
-    expect(saveCampaignStats).toHaveBeenCalledWith([str], 'CHEVRON', [], []);
+    expect(saveCampaignStats).toHaveBeenCalledWith([str], undefined, [], []);
   });
 
   it('removes a stat no sheet has without asking, with the trashcan every list has', async () => {
@@ -169,7 +163,7 @@ describe('CampaignStatsEditor', () => {
     expect(button('Remove Strength').title).toBe('Remove from the list');
     await click('Remove Strength');
     await click('Save');
-    expect(saveCampaignStats).toHaveBeenCalledWith([pow], 'CHEVRON', [], []);
+    expect(saveCampaignStats).toHaveBeenCalledWith([pow], undefined, [], []);
   });
 
   it('shows why the server refused the list', async () => {

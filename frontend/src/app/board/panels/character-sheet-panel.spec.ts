@@ -1828,6 +1828,39 @@ describe('CharacterSheetPanel', () => {
       expect(node(root, 'p-weapons').getAttribute('draggable')).toBe('true');
     });
 
+    it("shows each part's changed values its own way, or the campaign's, and the stats in their look", async () => {
+      loadSheet.mockResolvedValue(sheet({ gear: [dragonskin, { ...sword, skill: 'Broadsword' }] }));
+      const { root, fixture, settle } = await create();
+      fixture.componentRef.setInput('modifierStyle', 'CHEVRON');
+      fixture.componentRef.setInput(
+        'layout',
+        box('column', [
+          piece('stats', { modifierStyle: 'DELTA', look: 'rows' }),
+          piece('skills'),
+          piece('weapons', { modifierStyle: 'DELTA' }),
+        ]),
+      );
+      await settle();
+      const strength = () => root.querySelectorAll('.stats dd')[0];
+      const broadsword = () => root.querySelector('.skills .value')!;
+      expect(partsOf(strength())).toBe('10 (-4)');
+      expect(partsOf(broadsword())).toBe('55 ▲ 60');
+      // The weapon shows its skill the weapons' way.
+      expect(partsOf(root.querySelector('.weapon-skill .value')!)).toBe('60 (+5)');
+      expect(root.querySelector('.stats')!.classList).toContain('rows');
+      expect(root.querySelector('.stats .abbreviation')?.textContent).toBe('Strength');
+
+      fixture.componentRef.setInput(
+        'layout',
+        box('column', [piece('stats'), piece('skills', { modifierStyle: 'STRUCK' })]),
+      );
+      await settle();
+      expect(partsOf(strength())).toBe('14 ▼ 10');
+      expect(partsOf(broadsword())).toBe('55 60');
+      expect(broadsword().querySelector('s.base')?.textContent).toBe('55');
+      expect(root.querySelector('.stats')!.classList).not.toContain('rows');
+    });
+
     it("draws the panel's own layout as it is, with a line to the full sheet for what it leaves out", async () => {
       loadSheet.mockResolvedValue(sheet({ gear: [sword], description: 'Big' }));
       const { root, fixture, settle } = await create();

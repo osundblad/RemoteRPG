@@ -1,7 +1,7 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, input, output, signal, TemplateRef } from '@angular/core';
 import { weaponTypeLabel } from '../../../core/gear';
-import { Gear, WeaponType } from '../../../core/models';
+import { Gear, StatModifierStyle, WeaponType } from '../../../core/models';
 import { Icon } from '../../../ui/icon';
 import { weaponIcon } from '../../../ui/icons';
 import { Stepper } from '../../../ui/stepper';
@@ -48,7 +48,12 @@ export interface WeaponRow<Skill = unknown> {
           </label>
           @if (w.skill; as skill) {
             <span class="weapon-skill" [title]="shown()(skill.name)">
-              <ng-container *ngTemplateOutlet="skillValue(); context: { $implicit: skill }" />
+              <ng-container
+                *ngTemplateOutlet="
+                  skillValue();
+                  context: { $implicit: skill, modifierStyle: modifierStyle() }
+                "
+              />
             </span>
           } @else if (g.skill) {
             <span class="weapon-skill" [title]="'The sheet has no skill ' + shown()(g.skill)">
@@ -176,6 +181,8 @@ export class SheetWeaponList {
   readonly shown = input<(text: string | null | undefined) => string>((text) => text ?? '');
   /** Shows the value (and experience) of the skill a weapon is used with, given the skill's row. */
   readonly skillValue = input.required<TemplateRef<unknown>>();
+  /** How the part shows changed values, given to {@code skillValue} as {@code modifierStyle}; null: as the campaign does. */
+  readonly modifierStyle = input<StatModifierStyle | null>(null);
   readonly activeChange = output<{ id: string; active: boolean }>();
   readonly durabilityChange = output<{ weapon: Gear; durability: number }>();
 

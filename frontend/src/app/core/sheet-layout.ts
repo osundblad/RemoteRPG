@@ -133,6 +133,16 @@ export function isNamedValue(part: string): boolean {
   return valueOfPart(part) !== null || fieldOfPart(part) !== null;
 }
 
+/** The stats or a stat on its own: the parts with a look. */
+export function isStatsPart(part: string): boolean {
+  return part === 'stats' || statOfPart(part) !== null;
+}
+
+/** The parts showing values a sheet can have changed (by gear or for a while): stats, skills and the weapons. */
+export function hasChangedValues(part: string): boolean {
+  return isStatsPart(part) || isSkillsPart(part) || part === 'weapons';
+}
+
 const LABELS: Record<SheetSectionPart, string> = {
   fields: 'Attributes',
   description: 'Description',
