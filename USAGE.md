@@ -312,7 +312,8 @@ columns:
     them, so a row of 2 + 1 lines up with a row of 1 + 1 + 1 below it; the Properties say the share, e.g. *2 of the
     row's 3 shares (67%)*), and **Wraps below**
     is how narrow a part gets before the row puts it on the next line (220 pixels unless set), which keeps the narrow
-    Sheet section working.
+    Sheet section working. In a row that does not wrap there is no such point: its parts share its width however
+    narrow it is (six ability boxes on one line), and **Wraps below** is greyed out.
   - **Height**: **As its content**, **Fill the row** (as tall as the tallest in its row), or **Fixed** pixels, with a
     scrollbar inside when there is more.
   - A box: whether its components go **in a column** or **in a row**, a **Name** (only for the outline, to tell the

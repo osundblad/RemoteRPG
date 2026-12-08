@@ -72,6 +72,25 @@ describe('SheetLayoutView', () => {
     ]);
   });
 
+  it('lets the parts of a row that does not wrap share its width, with no wrapping point', () => {
+    const { node } = draw(
+      column(
+        [
+          row([part('shown-a', { id: 'a', minWidth: 90 }), part('shown-b', { id: 'b' })], {
+            id: 'one-line',
+            wrap: false,
+          }),
+          row([part('shown-c', { id: 'c' })], { id: 'wrapping' }),
+        ],
+        { id: 'sheet' },
+      ),
+    );
+
+    expect(node('a')!.style.minWidth).toBe('0px');
+    expect(node('b')!.style.minWidth).toBe('0px');
+    expect(node('c')!.style.minWidth).toBe('min(220px, 100%)');
+  });
+
   it('draws texts in their style, spacers and dividers across a row or along a column', () => {
     const { node } = draw(
       column(
