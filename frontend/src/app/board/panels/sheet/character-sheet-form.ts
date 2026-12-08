@@ -125,7 +125,15 @@ const GEAR_SECTIONS = [
           @case ('field') {
             @if (campaignField(node.part); as field) {
               <ng-container
-                *ngTemplateOutlet="fieldInputs; context: { $implicit: [field], label: node.label }"
+                *ngTemplateOutlet="
+                  fieldInputs;
+                  context: {
+                    $implicit: [field],
+                    label: node.label,
+                    placed: true,
+                    below: node.valueAlign === 'below',
+                  }
+                "
               />
             }
           }
@@ -278,8 +286,14 @@ const GEAR_SECTIONS = [
           }
         }
       </ng-template>
-      <ng-template #fieldInputs let-shownFields let-label="label">
-        <div class="fields">
+      <ng-template
+        #fieldInputs
+        let-shownFields
+        let-label="label"
+        let-placed="placed"
+        let-below="below"
+      >
+        <div class="fields" [class.placed]="placed" [class.below]="below">
           @for (field of shownFields; track field.key) {
             @let called = label || fieldLabel(field);
             @if (field.choices?.length) {
@@ -548,6 +562,26 @@ const GEAR_SECTIONS = [
         align-items: center;
         gap: var(--space-xs);
         font-size: var(--text-sm);
+      }
+      /* An attribute placed on its own fills its place: its field takes the room its name leaves, and shrinks with a
+         narrow place rather than running out of it. */
+      .fields.placed label {
+        flex: 1 1 auto;
+        min-width: 0;
+      }
+      .fields.placed :is(input, select) {
+        flex: 1 1 0;
+        width: 0;
+        min-width: 3em;
+      }
+      /* Its value below (the layout's value align), the name stands above the field, which is as wide as the place. */
+      .fields.below label {
+        flex-direction: column;
+        align-items: stretch;
+      }
+      .fields.below :is(input, select) {
+        flex: none;
+        width: 100%;
       }
       .fields input.invalid {
         border-color: var(--error);

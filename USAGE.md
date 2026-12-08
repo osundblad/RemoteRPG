@@ -323,7 +323,9 @@ columns:
     stats (drag them by their grips, or Alt+arrow keys).
   - An attribute or derived value on its own: its **Display name** (what the sheet calls it instead of its own name;
     formulas and `{name}` still use that one), and where its **Value** is: **Right** (at the right edge, the usual),
-    **Left** (right after the name) or **Below** (the name above it, centered).
+    **Left** (right after the name) or **Below** (the name above it, centered). In **Edit sheet**, an attribute
+    placed on its own fills its place, its field as wide as the name leaves room for, and with **Below** the name
+    stands above a field as wide as the place.
   - A text: its **Style** and its words.
 
 Several components in the same box are put in a box of their own with **Group in box** (Ctrl+G), which goes the
