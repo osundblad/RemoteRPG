@@ -445,6 +445,12 @@ const DRAWINGS: Record<string, Record<string, string>> = {
     smoke: '8c3bd29a',
     snow: '87ae5eda',
   },
+  stairs: {
+    defaults: 'bbcf341f',
+    going: 'ffd8d4be',
+    material: '8604faf8',
+    shadow: '9d3d6f54',
+  },
   effect: {
     defaults: 'ae2d79f1',
     effect: '1c8df1d0',

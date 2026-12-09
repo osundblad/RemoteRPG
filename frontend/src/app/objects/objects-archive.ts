@@ -16,6 +16,7 @@ import { MISC } from './misc';
 import { TREES } from './trees';
 import { EZ_TREES } from './ez-trees';
 import { STONES } from './stones';
+import { STAIRS } from './stairs';
 import { zip, ZipFile } from './zip-writer';
 
 /** The kinds of objects the page makes, in the order of its tabs. */
@@ -28,6 +29,7 @@ export const GENERATORS: readonly ObjectGenerator[] = [
   FURNITURE,
   STATUES,
   BUILDINGS,
+  STAIRS,
   EFFECT_GENERATOR,
   MISC,
 ];

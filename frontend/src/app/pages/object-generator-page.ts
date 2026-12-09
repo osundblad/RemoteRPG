@@ -106,7 +106,7 @@ function load(): Partial<Saved> {
     <main class="page">
       <app-page-header
         heading="Object generator"
-        subtitle="Trees, stones, ponds, pools, furniture, statues, buildings, effects and barrels, chests, firewood and sacks for your maps, made at random. Download them as a zip and import it in a campaign's Objects panel."
+        subtitle="Trees, stones, ponds, pools, furniture, statues, buildings, stairs, effects and barrels, chests, firewood and sacks for your maps, made at random. Download them as a zip and import it in a campaign's Objects panel."
       >
         <button type="button" class="about" (click)="aboutOpen.set(true)">About</button>
       </app-page-header>
@@ -239,6 +239,18 @@ function load(): Partial<Saved> {
                         [name]="field.key"
                         [color]="colorOf(field)"
                         (colorChange)="set(field, $event)"
+                      />
+                    </label>
+                  }
+                  @case ('text') {
+                    <label [title]="field.title ?? ''">
+                      {{ field.label }}
+                      <input
+                        type="text"
+                        [name]="field.key"
+                        [attr.maxlength]="maxLengthOf(field)"
+                        [value]="settings()[field.key] ?? ''"
+                        (input)="set(field, valueOf($event))"
                       />
                     </label>
                   }
@@ -973,6 +985,11 @@ export class ObjectGeneratorPage {
   protected dropDesign(): void {
     this.setKey('design', '');
     this.planView.set(FITTED);
+  }
+
+  /** The most characters a text field takes. */
+  protected maxLengthOf(field: Field): number | null {
+    return field.type === 'text' ? field.maxLength : null;
   }
 
   protected setNumber(field: Field, event: Event): void {

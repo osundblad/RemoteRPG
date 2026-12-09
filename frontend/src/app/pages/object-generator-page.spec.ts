@@ -477,7 +477,7 @@ describe('ObjectGeneratorPage', () => {
       const panel = el.querySelector('[role=tabpanel]')!;
       expect(panel.getAttribute('aria-labelledby')).toBe(tab(el, 'Trees').id);
       expect(tabs(el).every((t) => t.getAttribute('aria-controls') === panel.id)).toBe(true);
-      expect(tabs(el).map((t) => t.tabIndex)).toEqual([0, -1, -1, -1, -1, -1, -1, -1, -1, -1]);
+      expect(tabs(el).map((t) => t.tabIndex)).toEqual([0, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1]);
       expect(panel.querySelector('[name="type"]')).not.toBeNull();
     });
 

@@ -1,6 +1,7 @@
 /**
  * What the object generator page knows about each kind of object it makes (trees, ponds, pools, furniture, statues,
- * buildings, effects): the settings it offers, the map object those settings describe, and how its picture is drawn.
+ * buildings, stairs, effects): the settings it offers, the map object those settings describe, and how its picture is
+ * drawn.
  */
 import type { WallCap, WallThickness } from '../core/models';
 
@@ -66,7 +67,15 @@ export interface ColorField extends FieldBase {
   type: 'color';
 }
 
-export type Field = SelectField | NumberField | CheckboxField | SliderField | ColorField;
+/** A short text typed in, such as a label drawn on the object; empty for none. */
+export interface TextField extends FieldBase {
+  type: 'text';
+  /** The most characters it takes. */
+  maxLength: number;
+}
+
+export type Field =
+  SelectField | NumberField | CheckboxField | SliderField | ColorField | TextField;
 
 /** A map object as the generator describes it; the fields of objects.json in the archive (see ObjectImportService). */
 export interface ObjectSpec {
@@ -124,6 +133,7 @@ export type GeneratorId =
   | 'furniture'
   | 'statue'
   | 'building'
+  | 'stairs'
   | 'effect'
   | 'misc';
 
@@ -328,6 +338,9 @@ export function randomSetting(field: Field, rand: () => number): SettingValue {
       return `#${Math.floor(rand() * 0x1000000)
         .toString(16)
         .padStart(6, '0')}`;
+    case 'text':
+      // Words are not made up at random: a text picked at random is none.
+      return '';
   }
 }
 
