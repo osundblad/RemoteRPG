@@ -6,24 +6,13 @@ import { errorText } from '../core/api-error';
 import { BoardStore } from '../core/board.store';
 import { CampaignCommands } from '../core/commands/campaign-commands';
 import {
+  CampaignSettings,
   campaignSettingsFromYaml,
   campaignSettingsToYaml,
   matchedToCampaign,
 } from '../core/campaign-settings-yaml';
 import { gearFromInput } from '../core/gear';
-import {
-  CampaignSkill,
-  CampaignStat,
-  CampaignState,
-  DerivedValue,
-  SheetField,
-  Gear,
-  GearInput,
-  HitPoints,
-  InitiativeRules,
-  SheetLayout,
-  StatModifierStyle,
-} from '../core/models';
+import { Gear, GearInput } from '../core/models';
 import { Icon } from '../ui/icon';
 import { STATE_ICONS } from '../ui/icons';
 import { UnsavedDrafts } from '../ui/unsaved-drafts';
@@ -105,23 +94,7 @@ export class CampaignSettingsFile {
 
   protected readonly board = computed(() => this.store.board());
   /** The read file waiting for the GM to confirm the replacement. */
-  protected readonly pending = signal<{
-    fileName: string;
-    stats: CampaignStat[];
-    statModifierStyle: StatModifierStyle;
-    skills: CampaignSkill[];
-    trackExperience: boolean;
-    states: CampaignState[];
-    hitPoints: HitPoints;
-    gear: GearInput[];
-    weapons: GearInput[];
-    derivedValues: DerivedValue[];
-    fields: SheetField[];
-    initiative: InitiativeRules | null;
-    sheetLayout: SheetLayout | null;
-    sheetPanelLayout: SheetLayout | null;
-    ignored: string[];
-  } | null>(null);
+  protected readonly pending = signal<(CampaignSettings & { fileName: string }) | null>(null);
   protected readonly saving = signal(false);
   protected readonly problem = signal<string | null>(null);
   protected readonly done = signal<string | null>(null);
