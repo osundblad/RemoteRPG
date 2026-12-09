@@ -11,7 +11,7 @@ import { Gear } from '../core/models';
 import { cleanGear, GearEditor, gearProblem, MAX_GEAR } from '../ui/gear-editor';
 import { SaveBar } from '../ui/save-bar';
 import { sameJson } from '../core/same-json';
-import { SaveRun } from './save-run';
+import { SaveRun } from '../ui/save-run';
 import { valueOf } from '../ui/dom-events';
 
 /**
@@ -91,10 +91,8 @@ import { valueOf } from '../ui/dom-events';
     }
     <app-save-bar
       [dirty]="dirty()"
-      [saving]="saveRun.saving()"
-      [saved]="saveRun.saved()"
+      [run]="saveRun"
       [problem]="problem()"
-      [error]="saveRun.error()"
       (revert)="revert()"
       (save)="save()"
     >

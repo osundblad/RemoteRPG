@@ -14,7 +14,7 @@ import { Icon } from '../ui/icon';
 import { SaveBar } from '../ui/save-bar';
 import { valueOf } from '../ui/dom-events';
 import { CampaignListDraft } from './campaign-draft';
-import { SaveRun } from './save-run';
+import { SaveRun } from '../ui/save-run';
 
 /** An attribute as the editor holds it: its choices as typed, one per line. */
 interface FieldRow {
@@ -111,10 +111,8 @@ function choicesOf(row: FieldRow): string[] {
 
     <app-save-bar
       [dirty]="fields.dirty()"
-      [saving]="saveRun.saving()"
-      [saved]="saveRun.saved()"
+      [run]="saveRun"
       [problem]="problem()"
-      [error]="saveRun.error()"
       (revert)="revert()"
       (save)="save()"
     >

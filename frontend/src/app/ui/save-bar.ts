@@ -11,6 +11,7 @@ import {
   output,
   signal,
 } from '@angular/core';
+import { SaveRun } from './save-run';
 import { UnsavedDrafts } from './unsaved-drafts';
 
 /**
@@ -71,20 +72,22 @@ export class SaveBar implements OnInit {
   readonly inline = input(false, { transform: booleanAttribute });
   /** Whether the draft differs from what is saved; Revert and Save need it. */
   readonly dirty = input.required<boolean>();
-  /** Whether a save is under way. */
-  readonly saving = input(false);
-  /** Whether the draft has been saved; shows "Saved" after a save, until the draft changes again. */
-  readonly saved = input(false);
+  /**
+   * The saving of the draft: whether a save is under way, whether one has gone through (the bar shows "Saved" after
+   * it, until the draft changes again), and why the last one failed.
+   */
+  readonly run = input.required<SaveRun>();
   /** Why the draft cannot be saved, or null. Keeps Save disabled. */
   readonly problem = input<string | null>(null);
-  /** Why saving failed, or null. */
-  readonly error = input<string | null>(null);
 
   /** Revert: the parent puts the draft back to what is saved. */
   readonly revert = output<void>();
   /** Save: the parent saves the draft. */
   readonly save = output<void>();
 
+  protected readonly saving = computed(() => this.run().saving());
+  private readonly saved = computed(() => this.run().saved());
+  protected readonly error = computed(() => this.run().error());
   private readonly drafts = inject(UnsavedDrafts, { optional: true });
   private readonly destroyRef = inject(DestroyRef);
 

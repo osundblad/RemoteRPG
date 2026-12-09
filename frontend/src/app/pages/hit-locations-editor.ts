@@ -10,7 +10,7 @@ import { SaveBar } from '../ui/save-bar';
 import { moveItem, RowReorder, ReorderHandle, ReorderRow } from '../ui/row-reorder';
 import { CampaignDraft } from './campaign-draft';
 import { HitLocationTableDialog, tableProblem } from './hit-location-table-dialog';
-import { SaveRun } from './save-run';
+import { SaveRun } from '../ui/save-run';
 import { checkedOf } from '../ui/dom-events';
 
 /** The server takes at most this many hit location tables. */
@@ -191,10 +191,8 @@ function placeOf(tables: readonly HitLocationTable[], original: HitLocationTable
 
     <app-save-bar
       [dirty]="dirty()"
-      [saving]="saveRun.saving()"
-      [saved]="saveRun.saved()"
+      [run]="saveRun"
       [problem]="problem()"
-      [error]="saveRun.error()"
       (revert)="revert()"
       (save)="save()"
     ></app-save-bar>

@@ -1,13 +1,34 @@
-import { TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
 import { SaveBar } from './save-bar';
+import { SaveRun } from './save-run';
+
+/**
+ * Gives the bar its inputs: {@code saving}, {@code saved} and {@code error} on its {@link SaveRun}, the others as
+ * inputs of their own.
+ */
+function setInputs(
+  fixture: ComponentFixture<SaveBar>,
+  run: SaveRun,
+  inputs: Record<string, unknown>,
+): void {
+  for (const [name, value] of Object.entries(inputs)) {
+    if (name === 'saving' || name === 'saved') {
+      run[name].set(value as boolean);
+    } else if (name === 'error') {
+      run.error.set(value as string | null);
+    } else {
+      fixture.componentRef.setInput(name, value);
+    }
+  }
+}
 
 describe('SaveBar', () => {
   function create(inputs: Record<string, unknown>) {
     const fixture = TestBed.createComponent(SaveBar);
-    for (const [name, value] of Object.entries({ dirty: false, ...inputs })) {
-      fixture.componentRef.setInput(name, value);
-    }
+    const run = new SaveRun();
+    fixture.componentRef.setInput('run', run);
+    setInputs(fixture, run, { dirty: false, ...inputs });
     fixture.detectChanges();
     const events: string[] = [];
     fixture.componentInstance.revert.subscribe(() => events.push('revert'));
@@ -70,10 +91,10 @@ describe('SaveBar', () => {
     /** A bar whose inputs change as its parent's draft does. */
     function bar() {
       const fixture = TestBed.createComponent(SaveBar);
+      const run = new SaveRun();
+      fixture.componentRef.setInput('run', run);
       const set = (inputs: Record<string, unknown>) => {
-        for (const [name, value] of Object.entries(inputs)) {
-          fixture.componentRef.setInput(name, value);
-        }
+        setInputs(fixture, run, inputs);
         fixture.detectChanges();
       };
       set({ dirty: false });
