@@ -5,6 +5,7 @@ import {
   flag,
   numberSetting,
   ObjectGenerator,
+  ObjectWall,
   ObjectSpec,
   PX_PER_SQUARE,
   Settings,
@@ -18,6 +19,8 @@ import {
   inside,
   isSpiral,
   pathLength,
+  planWalls,
+  upDownSplit,
   Pt,
   StairPlan,
   stairPlan,
@@ -53,6 +56,13 @@ interface Material {
   /** The Stone generator's rock its steps are cut from, textured as that rock (see {@link rockStepPixels}). */
   rock?: string;
 }
+
+/** Where a tag may be written, along its arrow. */
+const TAG_PLACES = [
+  { value: 'top', label: 'Top', about: 'By the arrow’s head.' },
+  { value: 'middle', label: 'Middle', about: 'On the arrow’s shaft.' },
+  { value: 'bottom', label: 'Bottom', about: 'By the arrow’s tail, where it is entered.' },
+];
 
 /** The ink's usual color, nearly black. */
 export const INK = '#161616';
@@ -99,13 +109,7 @@ export function stepCount(length: number): number {
 
 const goingOf = (settings: Settings): Going => (text(settings, 'going') === 'up' ? 'up' : 'down');
 
-const SHAPES: readonly StairShape[] = [
-  'straight',
-  'quarter',
-  'lTurn',
-  'spiral',
-  'spiralThreeQuarter',
-];
+const SHAPES: readonly StairShape[] = ['straight', 'quarter', 'lTurn', 'spiral'];
 
 /** The flight's shape. */
 export function shapeOf(settings: Settings): StairShape {
@@ -130,24 +134,26 @@ export function planOf(settings: Settings): StairPlan {
     second: numberSetting(STAIRS, 'second', settings),
     diameter: numberSetting(STAIRS, 'diameter', settings),
     pillar: numberSetting(STAIRS, 'pillar', settings),
+    openFrom: numberSetting(STAIRS, 'openFrom', settings),
+    openTo: numberSetting(STAIRS, 'openTo', settings),
   });
 }
 
 /**
  * How low each step lies, from where the flight starts: 0 the highest, 1 the lowest. Going up, the far end is the
- * highest; going down, the lowest. A whole spiral going up and down is entered at its gap, half way between: up one
- * way round, down the other; a three-quarter one half way along, so that it falls from its far end to its start.
+ * highest; going down, the lowest. Going up and down, it is entered at both ends, half way between: up from its start
+ * to where it parts ({@link upDownSplit}), down from its end to there, the highest step beside the lowest.
  */
-export function treadLows(count: number, way: Way, shape: StairShape): number[] {
+export function treadLows(count: number, way: Way): number[] {
+  const split = upDownSplit(count);
   return Array.from({ length: count }, (_, i) => {
+    if (way === 'upDown') {
+      return i < split
+        ? 0.5 - (0.5 * (i + 1)) / split
+        : 0.5 + (0.5 * (count - i)) / (count - split);
+    }
     const u = count === 1 ? 0 : i / (count - 1);
-    if (way === 'down') {
-      return u;
-    }
-    if (way === 'upDown' && shape === 'spiral') {
-      return u < 0.5 ? 0.5 - u : 1.5 - u;
-    }
-    return 1 - u;
+    return way === 'down' ? u : 1 - u;
   });
 }
 const materialOf = (settings: Settings): Material =>
@@ -170,18 +176,24 @@ export function lineWidthOf(settings: Settings, across: number): number {
 /** The most characters a tag takes. */
 export const TAG_LENGTH = 4;
 
-/** The tag the flight is marked with, without spaces round it; empty for none. */
-export function tagOf(settings: Settings): string {
-  return text(settings, 'tag').trim().slice(0, TAG_LENGTH);
+/**
+ * The tag the flight is marked with, without spaces round it; empty for none. {@code key} names another tag: going up
+ * and down, the way up's (upTag) and the way down's (downTag).
+ */
+export function tagOf(settings: Settings, key = 'tag'): string {
+  return text(settings, key).trim().slice(0, TAG_LENGTH);
 }
 
 /** Where on the flight its tag is written. */
 export type TagPlace = 'top' | 'middle' | 'bottom';
 
-const tagPlaceOf = (settings: Settings): TagPlace => {
-  const value = text(settings, 'tagAt');
+const tagPlaceOf = (settings: Settings, key = 'tagAt'): TagPlace => {
+  const value = text(settings, key);
   return value === 'middle' || value === 'bottom' ? value : 'top';
 };
+
+/** Whether the settings are of a flight going up and down, with a tag for each way. */
+const upAndDown = (settings: Settings): boolean => wayOf(settings) === 'upDown';
 
 /**
  * How high step {@code i} of {@code steps} stands, counted from the bottom: 0 the lowest, 1 the highest. Going up, the
@@ -219,15 +231,9 @@ export const STAIRS: ObjectGenerator = {
         },
         {
           value: 'spiral',
-          label: 'Spiral, whole turn',
+          label: 'Spiral',
           icon: 'stairs-spiral',
-          about: 'Round a post, entered where a step is left out at the bottom.',
-        },
-        {
-          value: 'spiralThreeQuarter',
-          label: 'Spiral, three quarters',
-          icon: 'stairs-spiral-three-quarter',
-          about: 'Three quarters of a turn round a post.',
+          about: 'Round a pillar, its steps all the way round but where it is open.',
         },
       ],
     },
@@ -327,6 +333,30 @@ export const STAIRS: ObjectGenerator = {
       showIf: (settings) => isSpiral(shapeOf(settings)),
     },
     {
+      key: 'openFrom',
+      label: 'Open from (°)',
+      title:
+        'Where the spiral’s opening starts, in degrees clockwise from straight up (90 is to the right, 180 down); its steps go round from where the opening ends to here',
+      type: 'number',
+      min: 0,
+      max: 360,
+      step: 5,
+      fixed: true,
+      showIf: (settings) => isSpiral(shapeOf(settings)),
+    },
+    {
+      key: 'openTo',
+      label: 'Open to (°)',
+      title:
+        'Where the spiral’s opening ends, clockwise from where it starts; both the same: no opening, a whole turn of steps',
+      type: 'number',
+      min: 0,
+      max: 360,
+      step: 5,
+      fixed: true,
+      showIf: (settings) => isSpiral(shapeOf(settings)),
+    },
+    {
       key: 'material',
       label: 'Material',
       type: 'select',
@@ -352,6 +382,13 @@ export const STAIRS: ObjectGenerator = {
       showIf: (settings) => materialOf(settings).ink,
     },
     {
+      key: 'walls',
+      label: 'Walls',
+      title:
+        'Thin map walls along the sides of the flight (and round a spiral’s pillar), leaving open where it is entered and left',
+      type: 'checkbox',
+    },
+    {
       key: 'shadow',
       label: 'Shadow at the low end',
       title: 'The steps darken towards the bottom of the flight',
@@ -359,22 +396,56 @@ export const STAIRS: ObjectGenerator = {
     },
     {
       key: 'tag',
+      newLine: true,
       label: 'Tag',
       title: `A short name written on the flight (up to ${TAG_LENGTH} characters), to match it with its other end on another map; empty for none`,
       type: 'text',
       maxLength: TAG_LENGTH,
+      showIf: (settings) => !upAndDown(settings),
     },
     {
       key: 'tagAt',
       label: 'Tag position',
       title: 'Where on the flight the tag is written; the arrow makes room for it',
       type: 'select',
-      showIf: (settings) => tagOf(settings) !== '',
-      options: [
-        { value: 'top', label: 'Top', about: 'Above the arrow’s head.' },
-        { value: 'middle', label: 'Middle', about: 'On the arrow’s shaft.' },
-        { value: 'bottom', label: 'Bottom', about: 'Below the arrow’s tail.' },
-      ],
+      showIf: (settings) => !upAndDown(settings) && tagOf(settings) !== '',
+      options: TAG_PLACES,
+    },
+    {
+      key: 'upTag',
+      newLine: true,
+      label: 'Up tag',
+      title: `A short name written on the way up (up to ${TAG_LENGTH} characters), to match it with its other end on another map; empty for none`,
+      type: 'text',
+      maxLength: TAG_LENGTH,
+      showIf: upAndDown,
+    },
+    {
+      key: 'upTagAt',
+      label: 'Up tag position',
+      title:
+        'Where on the way up its tag is written: by its arrow’s head, on its shaft or by its tail; the arrow makes room for it',
+      type: 'select',
+      showIf: (settings) => upAndDown(settings) && tagOf(settings, 'upTag') !== '',
+      options: TAG_PLACES,
+    },
+    {
+      key: 'downTag',
+      newLine: true,
+      label: 'Down tag',
+      title: `A short name written on the way down (up to ${TAG_LENGTH} characters), to match it with its other end on another map; empty for none`,
+      type: 'text',
+      maxLength: TAG_LENGTH,
+      showIf: upAndDown,
+    },
+    {
+      key: 'downTagAt',
+      label: 'Down tag position',
+      title:
+        'Where on the way down its tag is written: by its arrow’s head, on its shaft or by its tail; the arrow makes room for it',
+      type: 'select',
+      showIf: (settings) => upAndDown(settings) && tagOf(settings, 'downTag') !== '',
+      options: TAG_PLACES,
     },
   ],
   defaults: {
@@ -386,21 +457,29 @@ export const STAIRS: ObjectGenerator = {
     second: 1,
     diameter: 2,
     pillar: 0.15,
+    openFrom: 165,
+    openTo: 195,
+    walls: false,
     material: 'stone',
     inkLine: 1,
     inkColor: INK,
     shadow: true,
     tag: '',
     tagAt: 'top',
+    upTag: '',
+    upTagAt: 'top',
+    downTag: '',
+    downTagAt: 'top',
   },
   previewSquares: 5,
 
   spec(settings: Settings): ObjectSpec {
-    const tag = tagOf(settings);
     const way = wayOf(settings);
     const plan = planOf(settings);
+    const tagged = (going: string, key: string) =>
+      `${going}${tagOf(settings, key) ? ` ${tagOf(settings, key)}` : ''}`;
     return baseSpec({
-      name: `${isSpiral(shapeOf(settings)) ? 'spiral stairs' : 'stairs'} ${way === 'upDown' ? 'up and down' : way}${tag ? ` ${tag}` : ''}`,
+      name: `${isSpiral(shapeOf(settings)) ? 'spiral stairs' : 'stairs'} ${way === 'upDown' ? `${tagged('up', 'upTag')} and ${tagged('down', 'downTag')}` : tagged(way, 'tag')}`,
       width: plan.width,
       height: plan.height,
       color: objectColor(settings),
@@ -486,6 +565,28 @@ export const STAIRS: ObjectGenerator = {
       drawTag(ctx, tag, label);
     }
     ctx.restore();
+  },
+
+  walls(settings: Settings): ObjectWall[] {
+    if (!flag(settings, 'walls')) {
+      return [];
+    }
+    const plan = planOf(settings);
+    // Going up and down, a wall across the flight where the way up meets the way down, its top over the other's foot.
+    const parting =
+      wayOf(settings) === 'upDown' ? plan.treads[upDownSplit(plan.treads.length)]?.front : null;
+    // In squares from the object's middle, as a map object's walls are, to a millionth of a square (+ 0 makes -0 0).
+    const x = (v: number) => Math.round((v - plan.width / 2) * 1e6) / 1e6 + 0;
+    const y = (v: number) => Math.round((v - plan.height / 2) * 1e6) / 1e6 + 0;
+    return [...planWalls(plan), ...(parting ? [parting] : [])].map(([a, b]) => ({
+      x1: x(a.x),
+      y1: y(a.y),
+      x2: x(b.x),
+      y2: y(b.y),
+      kind: 'WALL',
+      open: false,
+      thickness: 'THIN',
+    }));
   },
 };
 
@@ -756,29 +857,25 @@ export interface PathArrow {
 
 /**
  * The arrows of a flight whose line walked is {@code total} long: one from near its start to near its end, or for a
- * spiral going up and down, two from where it is entered, an open one up and a filled one down: a whole turn's from
- * its gap round each side, a three-quarter turn's from half way along to each end.
+ * spiral going up and down, two from where it is entered, at both ends, an open one up from its start and a filled
+ * one down from its end, each stopping short of where they meet ({@code parting} along the line).
  */
 export function pathArrows(
   total: number,
   flight: number,
   way: Way,
-  shape: StairShape,
+  parting = total / 2,
 ): PathArrow[] {
   const start = Math.min(total * 0.1, flight * 0.3);
   const end = Math.min(total * 0.06, flight * 0.15);
   if (way !== 'upDown') {
     return [{ from: start, to: total - end, going: way }];
   }
-  return shape === 'spiral'
-    ? [
-        { from: start, to: total * 0.47, going: 'up' },
-        { from: total - start, to: total * 0.53, going: 'down' },
-      ]
-    : [
-        { from: total * 0.53, to: total - end, going: 'up' },
-        { from: total * 0.47, to: start, going: 'down' },
-      ];
+  const gap = total * 0.03;
+  return [
+    { from: start, to: parting - gap, going: 'up' },
+    { from: total - start, to: parting + gap, going: 'down' },
+  ];
 }
 
 /**
@@ -873,7 +970,6 @@ function drawPlan(ctx: CanvasRenderingContext2D, settings: Settings, seed: numbe
   const way = wayOf(settings);
   const material = materialOf(settings);
   const shadow = flag(settings, 'shadow');
-  const tag = tagOf(settings);
   const rand = random(seed);
   const flight = plan.flight * PX_PER_SQUARE;
   const line = lineWidthOf(settings, flight);
@@ -888,7 +984,7 @@ function drawPlan(ctx: CanvasRenderingContext2D, settings: Settings, seed: numbe
     outline: t.outline.map(px),
     front: t.front ? ([px(t.front[0]), px(t.front[1])] as [Pt, Pt]) : null,
   }));
-  const lows = treadLows(treads.length, way, shape);
+  const lows = treadLows(treads.length, way);
 
   if (material.rock) {
     const boxes = treads.map((t) => bounds(t.outline));
@@ -1014,15 +1110,39 @@ function drawPlan(ctx: CanvasRenderingContext2D, settings: Settings, seed: numbe
   const head = Math.min(flight * 0.42, total * 0.25);
   const headLength = head * 0.9;
   const shaft = head * 0.34;
-  let arrows = pathArrows(total, flight, way, shape);
-  let label: { x: number; y: number; width: number; height: number; font: number } | null = null;
-  if (tag) {
-    const { r, pad, width: boxWidth, font } = tagSize(tag, flight, total);
-    const place = tagPlaceOf(settings);
-    const at = place === 'bottom' ? r + pad : place === 'top' ? total - r - pad : total / 2;
+  // Going up and down, where the way up meets the way down along the line walked.
+  const parting = (total * upDownSplit(plan.treads.length)) / plan.treads.length;
+  let arrows = pathArrows(total, flight, way, parting);
+  const labels: { tag: string; box: TagBox }[] = [];
+  // Each tag along its own arrow, from where its way is entered to where it ends.
+  const tags =
+    way === 'upDown'
+      ? [
+          { key: 'upTag', place: tagPlaceOf(settings, 'upTagAt'), from: 0, to: parting },
+          {
+            key: 'downTag',
+            place: tagPlaceOf(settings, 'downTagAt'),
+            from: total,
+            to: parting,
+          },
+        ]
+      : [{ key: 'tag', place: tagPlaceOf(settings), from: 0, to: total }];
+  for (const { key, place, from, to } of tags) {
+    const tag = tagOf(settings, key);
+    if (!tag) {
+      continue;
+    }
+    const { r, pad, width: boxWidth, font } = tagSize(tag, flight, Math.abs(to - from));
+    const toward = Math.sign(to - from);
+    const at =
+      place === 'middle'
+        ? (from + to) / 2
+        : place === 'top'
+          ? to - toward * (r + pad)
+          : from + toward * (r + pad);
     const middle = along(walked, at).at;
-    label = { x: middle.x, y: middle.y, width: boxWidth, height: r * 2, font };
-    if (place !== 'middle' || way === 'upDown') {
+    labels.push({ tag, box: { x: middle.x, y: middle.y, width: boxWidth, height: r * 2, font } });
+    if (place !== 'middle') {
       arrows = clearOfTag(arrows, at, Math.max(boxWidth, r * 2) / 2 + pad, headLength + shaft);
     }
   }
@@ -1035,8 +1155,8 @@ function drawPlan(ctx: CanvasRenderingContext2D, settings: Settings, seed: numbe
       total,
     );
   }
-  if (label) {
-    drawTag(ctx, tag, label);
+  for (const { tag, box } of labels) {
+    drawTag(ctx, tag, box);
   }
 }
 

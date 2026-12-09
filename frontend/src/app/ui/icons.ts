@@ -140,20 +140,6 @@ export const ICONS = {
     ]),
     circles: [{ cx: 12, cy: 12, r: 1.6 }],
   },
-  /** A spiral staircase from above, three quarters of a turn, from the left round the top to the bottom. */
-  'stairs-spiral-three-quarter': {
-    paths: steps([
-      'M2 12A10 10 0 1 1 12 22',
-      'M10.4 12L2 12',
-      'M10.87 10.87L4.93 4.93',
-      'M12 10.4L12 2',
-      'M13.13 10.87L19.07 4.93',
-      'M13.6 12L22 12',
-      'M13.13 13.13L19.07 19.07',
-      'M12 13.6L12 22',
-    ]),
-    circles: [{ cx: 12, cy: 12, r: 1.6 }],
-  },
   'fit-view': {
     paths: [
       'M8 3H5a2 2 0 0 0-2 2v3',

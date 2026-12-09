@@ -178,8 +178,23 @@ function load(): Partial<Saved> {
                 }
               </div>
 
-              <!-- A setting, with its lock beside it where Randomize may change it. -->
+              <!-- A setting, at the start of a line if it asks to be. -->
               <ng-template #fieldControl let-field>
+                @if (field.newLine) {
+                  <div class="new-line">
+                    <ng-container
+                      *ngTemplateOutlet="lockableControl; context: { $implicit: field }"
+                    />
+                  </div>
+                } @else {
+                  <ng-container
+                    *ngTemplateOutlet="lockableControl; context: { $implicit: field }"
+                  />
+                }
+              </ng-template>
+
+              <!-- A setting, with its lock beside it where Randomize may change it. -->
+              <ng-template #lockableControl let-field>
                 @if (lockable(field)) {
                   <div class="lockable">
                     <ng-container *ngTemplateOutlet="control; context: { $implicit: field }" />
@@ -655,6 +670,11 @@ function load(): Partial<Saved> {
         flex-direction: column;
         gap: var(--space-2xs);
         font-size: var(--text-sm);
+      }
+      .new-line {
+        grid-column-start: 1;
+        display: flex;
+        flex-direction: column;
       }
       label.check {
         flex-direction: row;
@@ -1220,8 +1240,14 @@ export class ObjectGeneratorPage {
     if (spec.overhead) {
       parts.push(`${spec.image ? 'roof' : 'all'} over the tokens`);
     }
-    if (wallsOf(item).length > 0) {
-      parts.push('with its walls, door and windows on the map');
+    const walls = wallsOf(item);
+    if (walls.length > 0) {
+      // A building's come with doors and windows; a flight of stairs' are walls alone.
+      parts.push(
+        walls.some((wall) => wall.kind !== 'WALL')
+          ? 'with its walls, door and windows on the map'
+          : 'with its walls on the map',
+      );
     }
     return parts.join(', ');
   }

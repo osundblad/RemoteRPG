@@ -5,6 +5,8 @@ import {
   inside,
   isSpiral,
   pathLength,
+  planWalls,
+  spiralTurn,
   WIDEST_PILLAR,
   Pt,
   spiralSteps,
@@ -14,10 +16,21 @@ import {
   straightSteps,
   subPath,
   turnSteps,
+  upDownSplit,
 } from './stair-shapes';
 
-const SIZES = { width: 1, length: 2, second: 1, diameter: 2, pillar: 0.15 };
-const SHAPES: StairShape[] = ['straight', 'quarter', 'lTurn', 'spiral', 'spiralThreeQuarter'];
+const SIZES = {
+  width: 1,
+  length: 2,
+  second: 1,
+  diameter: 2,
+  pillar: 0.15,
+  openFrom: 165,
+  openTo: 195,
+};
+/** A spiral open from the right round to the bottom: three quarters of a turn of steps. */
+const THREE_QUARTERS = { ...SIZES, openFrom: 90, openTo: 180 };
+const SHAPES: StairShape[] = ['straight', 'quarter', 'lTurn', 'spiral'];
 const near = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y) < 1e-6;
 
 /** Whether the point lies on the outline's edge. */
@@ -125,41 +138,80 @@ describe('the shapes of stairs', () => {
     expect(left.path[left.path.length - 1].x).toBeCloseTo(0);
   });
 
-  it('turns a whole spiral round its post, a step left out at the bottom where it is entered', () => {
+  it('turns a spiral round its pillar, the steps going round all but its opening', () => {
     const plan = stairPlan('spiral', 'right', SIZES);
     expect(plan.width).toBe(2);
     expect(plan.flight).toBeCloseTo(0.85);
     expect(plan.post).toEqual({ x: 1, y: 1, r: 0.15 });
     expect(spiralSteps(2)).toBe(16);
+    // Open from 165 to 195 degrees: a step's room at the bottom, the way in.
     expect(plan.treads).toHaveLength(15);
-    // Straight down from the post, nothing: the way in.
     expect(plan.treads.some((t) => inside(t.outline, 1, 1.8))).toBe(false);
-    // The first step is just left of it (turning right, clockwise), the last just right.
+    // Turning right it is walked clockwise, from the opening's end: the first step just left of it, the last just
+    // right.
     expect(middleOf(plan.treads[0].outline).x).toBeLessThan(1);
     expect(middleOf(plan.treads[14].outline).x).toBeGreaterThan(1);
   });
 
-  it('turns three quarters from the left round the top to the bottom, the bottom left open', () => {
-    const plan = stairPlan('spiralThreeQuarter', 'right', SIZES);
+  it('opens where its angles say, clockwise from straight up', () => {
+    const plan = stairPlan('spiral', 'right', THREE_QUARTERS);
     expect(plan.treads).toHaveLength(12);
-    expect(plan.treads.some((t) => inside(t.outline, 0.5, 1.5))).toBe(false);
-    expect(plan.path[0].x).toBeLessThan(1);
-    expect(plan.path[0].y).toBeCloseTo(1);
+    // From the right round to the bottom: the bottom right is open, the rest is steps.
+    expect(plan.treads.some((t) => inside(t.outline, 1.5, 1.5))).toBe(false);
+    for (const [x, y] of [
+      [0.5, 1.5],
+      [0.5, 0.5],
+      [1.5, 0.5],
+    ]) {
+      expect(plan.treads.some((t) => inside(t.outline, x, y))).toBe(true);
+    }
+    // Walked from the bottom, clockwise round the left and the top, to the right.
+    expect(plan.path[0].x).toBeCloseTo(1);
+    expect(plan.path[0].y).toBeGreaterThan(1);
     const end = plan.path[plan.path.length - 1];
-    expect(end.x).toBeCloseTo(1);
-    expect(end.y).toBeGreaterThan(1);
-    // Turning left, it starts on the right and leaves the bottom right open.
-    const left = stairPlan('spiralThreeQuarter', 'left', SIZES);
-    expect(left.path[0].x).toBeGreaterThan(1);
-    expect(left.treads.some((t) => inside(t.outline, 1.5, 1.5))).toBe(false);
+    expect(end.x).toBeGreaterThan(1);
+    expect(end.y).toBeCloseTo(1);
+    // The opening may run past straight up.
+    const top = stairPlan('spiral', 'right', { ...SIZES, openFrom: 315, openTo: 45 });
+    expect(top.treads.some((t) => inside(t.outline, 1, 0.2))).toBe(false);
+    expect(top.treads.some((t) => inside(t.outline, 1, 1.8))).toBe(true);
+  });
+
+  it('walks a spiral turning left the other way round, over the same steps', () => {
+    const right = stairPlan('spiral', 'right', THREE_QUARTERS);
+    const left = stairPlan('spiral', 'left', THREE_QUARTERS);
+    expect(left.treads.map((t) => t.outline)).toEqual(right.treads.map((t) => t.outline).reverse());
+    expect(left.path).toEqual([...right.path].reverse());
+    expect(left.entry).toEqual(right.exit);
+    expect(left.exit).toEqual(right.entry);
+  });
+
+  it('measures how far its steps go round, a whole turn without an opening', () => {
+    expect(spiralTurn(90, 180)).toBe(270);
+    expect(spiralTurn(165, 195)).toBe(330);
+    expect(spiralTurn(315, 45)).toBe(270);
+    expect(spiralTurn(0, 360)).toBe(360);
+    expect(spiralTurn(200, 200)).toBe(360);
+    expect(stairPlan('spiral', 'right', { ...SIZES, openFrom: 0, openTo: 0 }).treads).toHaveLength(
+      16,
+    );
+  });
+
+  it('parts a flight going up and down half way along, the way up the first half', () => {
+    expect(upDownSplit(15)).toBe(8);
+    expect(upDownSplit(12)).toBe(6);
   });
 
   it('has more steps to a larger spiral, never fewer than 12 a turn', () => {
     expect(spiralSteps(1)).toBe(12);
     expect(spiralSteps(3)).toBe(24);
     expect(spiralSteps(3) % 4).toBe(0);
-    expect(stairPlan('spiralThreeQuarter', 'right', { ...SIZES, diameter: 3 }).treads).toHaveLength(
+    expect(stairPlan('spiral', 'right', { ...THREE_QUARTERS, diameter: 3 }).treads).toHaveLength(
       18,
+    );
+    // Never fewer than three, however small the turn.
+    expect(stairPlan('spiral', 'right', { ...SIZES, openFrom: 10, openTo: 0 }).treads).toHaveLength(
+      3,
     );
   });
 
@@ -173,14 +225,63 @@ describe('the shapes of stairs', () => {
     ).toBeCloseTo(0.5);
     // The line walked runs half way between the pillar and the edge.
     expect(Math.hypot(thick.path[0].x - 1, thick.path[0].y - 1)).toBeCloseTo(0.75);
-    const none = stairPlan('spiralThreeQuarter', 'right', { ...SIZES, pillar: 0 });
+    const none = stairPlan('spiral', 'right', { ...THREE_QUARTERS, pillar: 0 });
     expect(none.post).toBeNull();
     expect(none.flight).toBe(1);
     expect(stairPlan('spiral', 'right', { ...SIZES, pillar: 3 }).post!.r).toBe(WIDEST_PILLAR);
   });
 
-  it('tells the spirals apart', () => {
-    expect(SHAPES.filter(isSpiral)).toEqual(['spiral', 'spiralThreeQuarter']);
+  it('tells the spiral apart', () => {
+    expect(SHAPES.filter(isSpiral)).toEqual(['spiral']);
+  });
+
+  describe('walls', () => {
+    const length = (walls: [Pt, Pt][]) =>
+      walls.reduce((sum, [a, b]) => sum + Math.hypot(b.x - a.x, b.y - a.y), 0);
+    const has = (walls: [Pt, Pt][], a: Pt, b: Pt) =>
+      walls.some(([p, q]) => (near(p, a) && near(q, b)) || (near(p, b) && near(q, a)));
+
+    it('runs along both sides of a straight flight, its ends open', () => {
+      const walls = planWalls(stairPlan('straight', 'right', SIZES));
+      expect(walls).toHaveLength(2);
+      expect(has(walls, { x: 0, y: 0 }, { x: 0, y: 2 })).toBe(true);
+      expect(has(walls, { x: 1, y: 0 }, { x: 1, y: 2 })).toBe(true);
+    });
+
+    it('goes round a quarter turn, open at its foot and where it leaves through the side', () => {
+      const walls = planWalls(stairPlan('quarter', 'right', { ...SIZES, length: 3 }));
+      // The left side, the top and the right side below the turn, each one wall.
+      expect(walls).toHaveLength(3);
+      expect(has(walls, { x: 0, y: 0 }, { x: 0, y: 3 })).toBe(true);
+      expect(has(walls, { x: 0, y: 0 }, { x: 1, y: 0 })).toBe(true);
+      expect(has(walls, { x: 1, y: 1 }, { x: 1, y: 3 })).toBe(true);
+    });
+
+    it('goes round an L-turn, its corner cut, open at both ends', () => {
+      const walls = planWalls(stairPlan('lTurn', 'right', { ...SIZES, second: 2 }));
+      expect(walls).toHaveLength(5);
+      expect(has(walls, { x: 0, y: 0.5 }, { x: 0.5, y: 0 })).toBe(true);
+      expect(has(walls, { x: 0.5, y: 0 }, { x: 3, y: 0 })).toBe(true);
+      expect(has(walls, { x: 1, y: 1 }, { x: 3, y: 1 })).toBe(true);
+      expect(length(walls)).toBeCloseTo(1.5 + Math.SQRT1_2 + 2.5 + 2 + 1);
+    });
+
+    it('mirrors a left turn’s', () => {
+      const left = planWalls(stairPlan('lTurn', 'left', SIZES));
+      expect(has(left, { x: 2, y: 0.5 }, { x: 1.5, y: 0 })).toBe(true);
+    });
+
+    it('goes round a spiral and its pillar, open at both ends of its steps', () => {
+      const plan = stairPlan('spiral', 'right', { ...THREE_QUARTERS, pillar: 0.5 });
+      const walls = planWalls(plan);
+      // Three quarters of the edge and of the pillar, as the short pieces the steps are drawn with.
+      expect(length(walls)).toBeCloseTo(0.75 * 2 * Math.PI * (1 + 0.5), 1);
+      expect(has(walls, ...plan.entry)).toBe(false);
+      expect(has(walls, ...plan.exit)).toBe(false);
+      // Without a pillar, only the edge.
+      const bare = planWalls(stairPlan('spiral', 'right', { ...THREE_QUARTERS, pillar: 0 }));
+      expect(length(bare)).toBeCloseTo(0.75 * 2 * Math.PI, 1);
+    });
   });
 
   describe('lines', () => {
