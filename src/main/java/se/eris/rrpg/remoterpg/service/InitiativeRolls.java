@@ -189,7 +189,7 @@ class InitiativeRolls {
             return null;
         }
         VariableContext own = DerivedValues.variables(campaign.stats(), campaign.fields(), sheet.get());
-        return new WithDerived(own, memoized(() -> derived(projection.derivedValues(campaign, sheet.get()))));
+        return new WithDerived(own, Suppliers.memoized(() -> derived(projection.derivedValues(campaign, sheet.get()))));
     }
 
     /** The derived values that were worked out, by the names a formula reads them by: numbers as numbers. */
@@ -213,20 +213,6 @@ class InitiativeRolls {
     /** The name a formula reads a derived value by: its name with each run of spaces written as {@code _}. */
     static String variableName(String derivedName) {
         return derivedName.strip().replaceAll("\\s+", "_");
-    }
-
-    private static <T> Supplier<T> memoized(Supplier<T> supplier) {
-        return new Supplier<>() {
-            private T value;
-
-            @Override
-            public T get() {
-                if (value == null) {
-                    value = supplier.get();
-                }
-                return value;
-            }
-        };
     }
 
     /** A sheet's stats and attributes, and then its derived values, worked out when first read. */
