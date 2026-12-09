@@ -71,30 +71,76 @@ describe('floor tiles', () => {
     }
   });
 
-  it('are made whole and opaque, named after the material', async () => {
-    let made: Pixels | null = null;
-    const progress: number[] = [];
-    const file = await generateFloorTile(
-      'deep-water',
-      (done) => progress.push(done),
-      async (pixels) => {
-        made = pixels;
-        return new Blob(['x'], { type: 'image/webp' });
-      },
-    );
-    expect(file.name).toBe('Deep water.webp');
-    expect(made).toMatchObject({ width: TILE, height: TILE });
-    expect(progress.at(-1)).toBe(1);
-    const data = made!.data;
-    expect(data[3]).toBe(255);
-    expect(data[data.length - 1]).toBe(255);
+  it('are made whole and opaque, named after the material, each pixel the material’s at its place', async () => {
+    // The materials' looks are checked above. Here a stand-in colors each pixel by where it is, so that a pixel put in
+    // the wrong place shows, and the tile is made quickly: deep water's noise over all its 1.25 million pixels took
+    // 7 s on CI with coverage. A plain function rather than a spy, which would keep the arguments of every call.
+    const material = materialById('deep-water');
+    const red = (x: number) => x % 256;
+    const green = (y: number) => y % 256;
+    const blue = (x: number, y: number) => (x >> 8) * 16 + (y >> 8);
+    let calls = 0;
+    const periods = new Set<number | undefined>();
+    const seeds = new Set<number>();
+    const pixel = material.pixel;
+    material.pixel = (x, y, seed, out, period) => {
+      calls++;
+      out[0] = red(x);
+      out[1] = green(y);
+      out[2] = blue(x, y);
+      seeds.add(seed);
+      periods.add(period);
+    };
+    try {
+      let made: Pixels | null = null;
+      const progress: number[] = [];
+      const file = await generateFloorTile(
+        'deep-water',
+        (done) => progress.push(done),
+        async (pixels) => {
+          made = pixels;
+          return new Blob(['x'], { type: 'image/webp' });
+        },
+      );
+      expect(file.name).toBe('Deep water.webp');
+      expect(made).toMatchObject({ width: TILE, height: TILE });
+      expect(progress.at(-1)).toBe(1);
+      // Every pixel once, from one seed, repeating after a tile.
+      expect(calls).toBe(TILE * TILE);
+      expect(seeds.size).toBe(1);
+      expect([...periods]).toEqual([TILE]);
+      const data = made!.data;
+      const wrong: string[] = [];
+      for (let y = 0, i = 0; y < TILE; y++) {
+        for (let x = 0; x < TILE; x++, i += 4) {
+          if (
+            data[i] !== red(x) ||
+            data[i + 1] !== green(y) ||
+            data[i + 2] !== blue(x, y) ||
+            data[i + 3] !== 255
+          ) {
+            wrong.push(`${x},${y}`);
+          }
+        }
+      }
+      expect(wrong.slice(0, 5)).toEqual([]);
 
-    // The corner a swatch shows is the tile's.
-    const corner = new Uint8ClampedArray(8 * 8 * 4);
-    renderTile(materialById('deep-water'), corner, 8, 0, 8);
-    expect(corner.subarray(0, 32)).toEqual(data.subarray(0, 32));
-    expect(corner.subarray(7 * 32)).toEqual(data.subarray(7 * TILE * 4, 7 * TILE * 4 + 32));
-  }, 30_000);
+      // A swatch shows the tile's corner, every step-th pixel of it.
+      const corner = new Uint8ClampedArray(8 * 8 * 4);
+      renderTile(material, corner, 8, 0, 8, 3);
+      for (let y = 0; y < 8; y++) {
+        for (let x = 0; x < 8; x++) {
+          const at = (y * 8 + x) * 4;
+          const tile = (3 * y * TILE + 3 * x) * 4;
+          expect([...corner.subarray(at, at + 4)], `${x},${y}`).toEqual([
+            ...data.subarray(tile, tile + 4),
+          ]);
+        }
+      }
+    } finally {
+      material.pixel = pixel;
+    }
+  });
 
   it('are known by material and version', () => {
     expect(builtinKey('planks')).toBe('planks@1');
