@@ -56,7 +56,7 @@ function combinations(generator: ObjectGenerator): Settings[] {
     } else if (field.type === 'checkbox') {
       singles.push({ ...defaults, [field.key]: !defaults[field.key] });
       choices.push({ key: field.key, values: [true, false] });
-    } else if (field.type !== 'color') {
+    } else if (field.type !== 'color' && field.type !== 'text') {
       extremes.push(
         { ...defaults, [field.key]: field.min },
         { ...defaults, [field.key]: field.max },
