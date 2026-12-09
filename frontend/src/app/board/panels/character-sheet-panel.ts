@@ -208,8 +208,8 @@ function hpKeyOf(row: HpRow): string {
             @case ('fields') {
               <app-sheet-values
                 label="Attributes"
-                arrange="flow"
-                align="left"
+                [arrange]="node.look ?? 'flow'"
+                [align]="node.look === 'list' ? 'right' : node.look === 'boxes' ? 'below' : 'left'"
                 [values]="sectionFields()"
               />
             }
@@ -302,7 +302,10 @@ function hpKeyOf(row: HpRow): string {
               >
                 @if (hpRows().length) {
                   <ng-container
-                    *ngTemplateOutlet="hpView; context: { $implicit: hpRows(), heal: true }"
+                    *ngTemplateOutlet="
+                      hpView;
+                      context: { $implicit: hpRows(), heal: true, look: node.look }
+                    "
                   />
                 }
                 <app-sheet-values
@@ -315,7 +318,10 @@ function hpKeyOf(row: HpRow): string {
             @case ('hp-row') {
               @if (hpRowOf(node.part); as row) {
                 <ng-container
-                  *ngTemplateOutlet="hpView; context: { $implicit: [row], heal: false }"
+                  *ngTemplateOutlet="
+                    hpView;
+                    context: { $implicit: [row], heal: false, look: node.look }
+                  "
                 />
               }
             }
@@ -330,6 +336,7 @@ function hpKeyOf(row: HpRow): string {
               >
                 <app-sheet-gear-list
                   [gear]="sheetGear()"
+                  [look]="node.look ?? null"
                   [readOnly]="readOnly()"
                   [describe]="describeGear"
                   [shown]="shown"
@@ -382,9 +389,10 @@ function hpKeyOf(row: HpRow): string {
             (modifierReset)="edits.setModifier($event, 0)"
           />
         </ng-template>
-        <ng-template #hpView let-rows let-heal="heal">
+        <ng-template #hpView let-rows let-heal="heal" let-look="look">
           <app-sheet-hit-points
             [rows]="rows"
+            [look]="look ?? null"
             [readOnly]="readOnly()"
             [canHeal]="heal"
             [minHp]="minHp"

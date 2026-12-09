@@ -184,7 +184,7 @@ describe('sheet layouts in settings files', () => {
     const bad = sheetLayoutFromFile(
       [
         { stats: { look: 'grid', 'changed values': 'arrow' } },
-        { gear: { look: 'rows', 'changed values': 'delta' } },
+        { gear: { look: 'grid', 'changed values': 'delta' } },
         { skills: { look: 'compact' } },
       ],
       names,
@@ -194,10 +194,45 @@ describe('sheet layouts in settings files', () => {
     expect(ignored).toEqual([
       'stats look grid',
       'stats changed values arrow',
-      'gear look rows',
+      'gear look grid',
       'gear changed values delta',
       'skills look compact',
     ]);
+  });
+
+  it('have the looks of the hit points, an HP row, the attributes and the gear, the usual ones left out', () => {
+    const placed = column([
+      part('hp', { look: 'bars' }),
+      part('hp:total', { look: 'boxes' }),
+      part('fields', { look: 'list' }),
+      part('gear', { look: 'chips' }),
+    ]);
+    const file = sheetLayoutToFile(placed);
+    expect(file).toEqual([
+      { 'hit points': { look: 'bars' } },
+      { 'hp:total': { look: 'boxes' } },
+      { attributes: { look: 'list' } },
+      { gear: { look: 'chips' } },
+    ]);
+    const ignored: string[] = [];
+    expect(shape(sheetLayoutFromFile(parse(stringify(file)), names, ignored))).toEqual(
+      shape(placed),
+    );
+    const usual = sheetLayoutFromFile(
+      [
+        { 'hit points': { look: 'table' } },
+        { attributes: { look: 'flow' } },
+        { gear: { look: 'list' } },
+      ],
+      names,
+      ignored,
+    );
+    expect(shape(usual)).toEqual(shape(column([part('hp'), part('fields'), part('gear')])));
+    expect(ignored).toEqual([]);
+
+    // A look of the stats is none of the hit points'.
+    sheetLayoutFromFile([{ 'hit points': { look: 'rows' } }], names, ignored);
+    expect(ignored).toEqual(['hit points look rows']);
   });
 
   it('write a skill group called Attributes with skills: before it', () => {

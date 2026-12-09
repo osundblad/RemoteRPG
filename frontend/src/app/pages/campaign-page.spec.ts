@@ -43,8 +43,8 @@ describe('CampaignPage', () => {
     return { fixture, root, folds, navigate };
   }
 
-  const headings = (root: HTMLElement) =>
-    [...root.querySelectorAll('summary h2')].map((h) => h.textContent?.trim());
+  const headings = (root: Element, level: 'h2' | 'h3') =>
+    [...root.querySelectorAll(`summary ${level}`)].map((h) => h.textContent?.trim());
 
   it("keeps the campaign's files together: the game system file and the whole campaign", () => {
     const { root } = create();
@@ -69,26 +69,28 @@ describe('CampaignPage', () => {
     const picture = root.querySelector('app-campaign-picture-editor');
     expect(picture?.previousElementSibling?.tagName).toBe('APP-CAMPAIGN-NAME-EDITOR');
     expect(picture?.querySelector('h2')?.textContent?.trim()).toBe('Picture');
-    expect(headings(root)).toEqual([
-      'Attributes',
-      'Derived values',
+    // What every sheet is made of under Character, first, then the other rules.
+    const character = root.querySelector('section.character')!;
+    expect(character.querySelector('h2')?.textContent?.trim()).toBe('Character');
+    expect(headings(character, 'h3')).toEqual(['Attributes', 'Derived values', 'Skills', 'Stats']);
+    expect(headings(root, 'h2')).toEqual([
       'Gear',
       'Hit points',
       'Initiative',
       'Sheet layout',
-      'Skills',
       'States',
-      'Stats',
     ]);
     expect(root.querySelector('app-campaign-settings-file')).not.toBeNull();
-    expect(folds()[7].querySelector('app-campaign-states-editor')).not.toBeNull();
-    expect(root.querySelector('app-hit-locations-editor')).not.toBeNull();
-    expect(folds()[2].querySelector('app-campaign-gear-editor')).not.toBeNull();
     expect(folds()[0].querySelector('app-campaign-fields-editor')).not.toBeNull();
     expect(folds()[1].querySelector('app-campaign-derived-values-editor')).not.toBeNull();
-    expect(folds()[4].querySelector('app-campaign-initiative-editor')).not.toBeNull();
-    expect(folds()[5].querySelector('a')?.getAttribute('href')).toBe('/campaign/sheet-designer');
-    expect(folds()[5].querySelector('.hint + a.button')?.textContent?.trim()).toBe(
+    expect(folds()[2].querySelector('app-campaign-skills-editor')).not.toBeNull();
+    expect(folds()[3].querySelector('app-campaign-stats-editor')).not.toBeNull();
+    expect(folds()[4].querySelector('app-campaign-gear-editor')).not.toBeNull();
+    expect(folds()[5].querySelector('app-hit-locations-editor')).not.toBeNull();
+    expect(folds()[6].querySelector('app-campaign-initiative-editor')).not.toBeNull();
+    expect(folds()[7].querySelector('a')?.getAttribute('href')).toBe('/campaign/sheet-designer');
+    expect(folds()[8].querySelector('app-campaign-states-editor')).not.toBeNull();
+    expect(folds()[7].querySelector('.hint + a.button')?.textContent?.trim()).toBe(
       'Sheet designer',
     );
     expect(folds().map((d) => d.open)).toEqual([
@@ -102,15 +104,15 @@ describe('CampaignPage', () => {
       false,
       false,
     ]);
-    (folds()[4].querySelector('summary') as HTMLElement).click();
+    (folds()[6].querySelector('summary') as HTMLElement).click();
     expect(folds().map((d) => d.open)).toEqual([
       false,
       false,
       false,
       false,
+      false,
+      false,
       true,
-      false,
-      false,
       false,
       false,
     ]);

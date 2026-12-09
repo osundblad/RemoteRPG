@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { SheetLayoutNode } from '../../core/models';
-import { column, part, row, text } from '../../core/sheet-layout';
+import { column, part, row, spacer, text } from '../../core/sheet-layout';
 import { DesignerInspector } from './designer-inspector';
 import { DESIGNER_LAYOUT_KEY, DesignerLayout } from './designer-layout';
 
@@ -69,8 +69,8 @@ describe('DesignerInspector', () => {
       'Appearance',
       'Advanced (folded)',
     ]);
-    // Only the groups with something to set: a single hit point row in a column has only its layout.
-    expect(create(part('hp:total', { id: 'h' })).groups()).toEqual(['Layout']);
+    // Only the groups with something to set: a spacer in a column has only its layout.
+    expect(create(spacer({ id: 'g' })).groups()).toEqual(['Layout']);
     expect(create(text('Hi', 'label', { id: 't' })).groups()).toEqual(['Layout', 'Appearance']);
   });
 
@@ -282,11 +282,36 @@ describe('DesignerInspector', () => {
       expect(other.segments('Look')).toBeNull();
       expect(chosen(other.root)).toBe('CHEVRON');
     }
-    for (const plain of ['hp', 'gear', 'value:Move', 'fields', 'hp:total']) {
+    for (const plain of ['value:Move', 'field:race', 'description']) {
       const other = create(part(plain, { id: 'o' }));
       expect(other.segments('Look')).toBeNull();
       expect(styles(other.root)).toEqual([]);
     }
+  });
+
+  it('gives the hit points, an HP row, the attributes and the gear looks of their own, the usual one first', () => {
+    const looks = (name: string, attributes = {}) => {
+      const made = create(part(name, { id: 'l', ...attributes }));
+      const options = [...made.segments('Look')!.querySelectorAll('label.segment')].map((l) =>
+        l.textContent?.trim(),
+      );
+      return { options, picked: made.picked('Look'), made };
+    };
+    expect(looks('hp').options).toEqual(['Table', 'Bars', 'Compact', 'Boxes']);
+    expect(looks('hp').picked).toBe('Table');
+    expect(looks('hp:total', { look: 'bars' }).picked).toBe('Bars');
+    expect(looks('fields').options).toEqual(['Side by side', 'List', 'Boxes']);
+    expect(looks('gear').options).toEqual(['List', 'Names', 'Chips']);
+
+    // Picking the usual look stores none.
+    const { made } = looks('gear');
+    made.pick('Look', 'Chips');
+    made.pick('Look', 'List');
+    expect(made.changes).toEqual([{ look: 'chips' }, { look: null }]);
+
+    // Chips flow inline: no columns to set; the other looks of the gear keep them.
+    expect(looks('gear', { look: 'chips' }).made.field('Columns')).toBeNull();
+    expect(looks('gear', { look: 'names' }).made.field('Columns')).not.toBeNull();
   });
 
   it("sets a text's words and style, ignoring empty words", () => {

@@ -12,7 +12,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { HitRollChoice } from '../../../core/hit-roll-choice';
-import { HitLocationTable } from '../../../core/models';
+import { HitLocationTable, HpLook } from '../../../core/models';
 import { Icon } from '../../../ui/icon';
 import { SegmentedControl, SegmentOption } from '../../../ui/segmented-control';
 import { HP_LIST_STYLES } from './sheet-styles';
@@ -60,9 +60,17 @@ export interface HpRow {
   selector: 'app-sheet-hit-points',
   imports: [Icon, NgTemplateOutlet, SegmentedControl],
   template: `
-    <ul #list class="hp" aria-label="Hit points" [style.--rolls-chars]="rollsChars()">
+    <ul
+      #list
+      class="hp"
+      aria-label="Hit points"
+      [class.bars]="look() === 'bars'"
+      [class.compact]="look() === 'compact'"
+      [class.boxes]="look() === 'boxes'"
+      [style.--rolls-chars]="rollsChars()"
+    >
       @for (row of rows(); track row.key) {
-        @if (row.key === firstLocationKey()) {
+        @if (row.key === firstLocationKey() && !sideBySide()) {
           @if (switchFits()) {
             <li class="hp-rolls">
               <app-segmented-control
@@ -102,7 +110,12 @@ export interface HpRow {
             [attr.title]="row.rollsTitle ? row.name + ': hit on ' + row.rollsTitle : null"
             >{{ row.name }}</span
           >
-          @if (hasRolls()) {
+          @if (look() === 'bars') {
+            <span class="bar" aria-hidden="true"
+              ><span class="fill" [style.width.%]="filledOf(row)"></span
+            ></span>
+          }
+          @if (hasRolls() && !sideBySide()) {
             <span class="rolls" [attr.title]="rollsTitleOf(row)">
               @if (rollsOf(row); as rolls) {
                 <span class="sr-only">hit on </span>{{ rolls }}
@@ -124,14 +137,14 @@ export interface HpRow {
             />
           }
           <span class="max">/ {{ row.max }}</span>
-          @if (row.ap !== null) {
+          @if (row.ap !== null && look() !== 'compact') {
             <span
               class="ap"
               [title]="row.apTitle"
               [attr.aria-label]="row.ap + ' armor points at ' + row.name"
               >{{ row.ap }}</span
             >
-          } @else if (row.locationId !== null) {
+          } @else if (row.locationId !== null && !sideBySide()) {
             <span class="ap-gap" aria-hidden="true"></span>
           }
           @if (row.locationId === null) {
@@ -240,6 +253,64 @@ export interface HpRow {
         opacity: 0.5;
         cursor: default;
       }
+      /* Bars: a bar between the name and the HP, as full as the current HP is of the max. */
+      .bars .name {
+        flex: 0 1 6rem;
+      }
+      .bar {
+        flex: 1;
+        min-width: 2rem;
+        height: 0.45rem;
+        overflow: hidden;
+        border-radius: 999px;
+        background: var(--panel-sunken);
+      }
+      .fill {
+        display: block;
+        height: 100%;
+        background: var(--success);
+      }
+      .hurt .fill {
+        background: var(--hurt);
+      }
+      /* Compact and boxes: side by side, without the columns' headings and the rolls. */
+      .hp.compact,
+      .hp.boxes {
+        flex-direction: row;
+        flex-wrap: wrap;
+        gap: var(--space-2xs) var(--space-md);
+      }
+      .compact .name {
+        flex: none;
+      }
+      /* As wide as the HP, the max, the AP and Heal take: the name's whole line would make it as wide as all of them. */
+      .boxes li {
+        width: 10.5rem;
+        flex-wrap: wrap;
+        justify-content: center;
+        padding: var(--space-2xs) var(--space-xs);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+      }
+      .boxes .name {
+        flex: 0 0 100%;
+        color: var(--muted);
+        font-size: var(--text-xs);
+        text-align: center;
+      }
+      /* Compact and boxes: the HP as wide as it is; Heal only takes room when it is there. */
+      .compact .current-hp,
+      .compact .max,
+      .boxes .current-hp,
+      .boxes .max {
+        width: auto;
+      }
+      .boxes .heal-col:empty {
+        display: none;
+      }
+      .boxes .ap::before {
+        content: 'AP ';
+      }
       .unsaved-note {
         margin: 0;
         color: var(--muted);
@@ -251,6 +322,8 @@ export interface HpRow {
 export class SheetHitPoints {
   protected readonly saveDelaySeconds = HP_SAVE_DELAY_MS / 1000;
   readonly rows = input.required<readonly HpRow[]>();
+  /** How the rows look; null for a table, with the AP and hit roll columns. */
+  readonly look = input<HpLook | null>(null);
   readonly readOnly = input(false);
   /** Shows Heal; a hit point row placed on its own in a sheet layout leaves it to the Hit points section. */
   readonly canHeal = input(true);
@@ -314,6 +387,10 @@ export class SheetHitPoints {
       ? Math.min(this.rollChoice.indexOf(table), table.rolls.length - 1)
       : 0;
   });
+  /** Whether the rows go side by side (compact, boxes), without the columns' headings and the rolls. */
+  protected readonly sideBySide = computed(
+    () => this.look() === 'compact' || this.look() === 'boxes',
+  );
   protected readonly hasTotalRow = computed(() => this.rows().some((r) => r.locationId === null));
   /** Whether every row is at its max HP, counting changes not saved yet: nothing to heal. */
   protected readonly allHealed = computed(() => this.rows().every((r) => r.current >= r.max));
@@ -333,6 +410,11 @@ export class SheetHitPoints {
       observer.observe(list);
       destroyed.onDestroy(() => observer.disconnect());
     });
+  }
+
+  /** How full the row's bar is, in percent: its current HP of its max. */
+  protected filledOf(row: HpRow): number {
+    return row.max > 0 ? Math.max(0, Math.min(100, (row.current / row.max) * 100)) : 0;
   }
 
   /** The rolls of the hit roll shown that hit the row's location; "" for none. */

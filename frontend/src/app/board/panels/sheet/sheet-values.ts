@@ -15,9 +15,9 @@ export function derivedLabel(section: DerivedSection): string {
 
 /**
  * Names and their values on the sheet, the campaign's attributes and derived values alike: one below the other at the
- * end of a section ({@code list}), side by side as in the Attributes section ({@code flow}), or one the layout places
- * on its own ({@code single}), whose value is where its {@link align} says. A value that could not be worked out shows
- * - and why.
+ * end of a section ({@code list}), side by side as in the Attributes section ({@code flow}), side by side each in a box
+ * ({@code boxes}, the Attributes section's look), or one the layout places on its own ({@code single}), whose value is
+ * where its {@link align} says. A value that could not be worked out shows - and why.
  */
 @Component({
   selector: 'app-sheet-values',
@@ -51,10 +51,24 @@ export function derivedLabel(section: DerivedSection): string {
     .values.list {
       margin-top: 0.2rem;
     }
-    .values.flow {
+    .values.flow,
+    .values.boxes {
       flex-direction: row;
       flex-wrap: wrap;
       gap: var(--space-2xs) var(--space-md);
+    }
+    .values.boxes {
+      gap: var(--space-xs);
+    }
+    /* More specific than the min-width of 0 below. */
+    .values.boxes div {
+      min-width: 4.2rem;
+      padding: var(--space-2xs) var(--space-xs);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+    }
+    .boxes dt {
+      font-size: var(--text-xs);
     }
     .values div {
       display: flex;
@@ -95,7 +109,7 @@ export class SheetValues {
   /** What the values are, for a screen reader. */
   readonly label = input.required<string>();
   readonly values = input.required<readonly NamedValue[]>();
-  readonly arrange = input<'list' | 'flow' | 'single'>('single');
+  readonly arrange = input<'list' | 'flow' | 'boxes' | 'single'>('single');
   /** Where the values are beside their names. */
   readonly align = input<ValueAlign>('right');
 }

@@ -28,7 +28,14 @@ final class SheetLayoutCheck {
     private static final List<String> GAPS = List.of("none", "small", "normal", "large");
     private static final List<String> ALIGNS = List.of("start", "center", "end", "stretch");
     private static final List<String> VALUE_ALIGNS = List.of("left", "right", "below");
+    /** The looks of the stats (or a stat), the first the usual one, which is left out. */
     private static final List<String> STAT_LOOKS = List.of("boxes", "rows", "compact");
+    /** The looks of the hit points (or an HP row), the first the usual one. */
+    private static final List<String> HP_LOOKS = List.of("table", "bars", "compact", "boxes");
+    /** The looks of the Attributes section, the first the usual one. */
+    private static final List<String> FIELDS_LOOKS = List.of("flow", "list", "boxes");
+    /** The looks of the gear, the first the usual one. */
+    private static final List<String> GEAR_LOOKS = List.of("list", "names", "chips");
     private static final List<String> MODIFIER_STYLES =
             Arrays.stream(StatModifierStyle.values()).map(Enum::name).toList();
     private static final List<String> TEXT_STYLES = List.of("heading", "label", "note");
@@ -104,7 +111,7 @@ final class SheetLayoutCheck {
                             .hideTitle(Boolean.TRUE.equals(node.hideTitle()) ? true : null)
                             .label(isNamedValue(part) ? label(node.label()) : null)
                             .valueAlign(isNamedValue(part) ? valueAlign(node.valueAlign()) : null)
-                            .look(isStats(part) ? look(node.look()) : null)
+                            .look(look(part, node.look()))
                             .modifierStyle(hasChangedValues(part) ? modifierStyle(node.modifierStyle()) : null)
                             .build();
                 }
@@ -249,10 +256,23 @@ final class SheetLayoutCheck {
             return "right".equals(checked) ? null : checked;
         }
 
-        /** rows or compact; boxes is left out. */
-        private static String look(String look) {
-            String checked = oneOf(look, STAT_LOOKS, "boxes", "The stats' look");
-            return "boxes".equals(checked) ? null : checked;
+        /** The part's look, one of its looks; the usual one (the first) is left out, as is any on a part without looks. */
+        private static String look(String part, String look) {
+            List<String> looks = looksOf(part);
+            if (looks.isEmpty()) {
+                return null;
+            }
+            String checked = oneOf(look, looks, looks.getFirst(), lookName(part));
+            return looks.getFirst().equals(checked) ? null : checked;
+        }
+
+        /** What a refused look is said to be of. */
+        private static String lookName(String part) {
+            return switch (part) {
+                case "fields" -> "The attributes' look";
+                case "gear" -> "The gear's look";
+                default -> isStats(part) ? "The stats' look" : "The hit points' look";
+            };
         }
 
         /** How the part shows a changed value; null for as the campaign shows them. */
@@ -337,9 +357,27 @@ final class SheetLayoutCheck {
         return "stats".equals(part) || "gear".equals(part) || "skills".equals(part) || part.startsWith(GROUP_PREFIX);
     }
 
-    /** The stats, or a stat on its own: the parts with a look. */
+    /** The stats, or a stat on its own. */
     private static boolean isStats(String part) {
         return "stats".equals(part) || part.startsWith(STAT_PREFIX);
+    }
+
+    /**
+     * The looks a part can have, the usual one first: the stats (or a stat), the hit points (or an HP row), the
+     * Attributes section and the gear; none for the rest.
+     */
+    private static List<String> looksOf(String part) {
+        if (isStats(part)) {
+            return STAT_LOOKS;
+        }
+        if ("hp".equals(part) || part.startsWith(HP_PREFIX)) {
+            return HP_LOOKS;
+        }
+        return switch (part) {
+            case "fields" -> FIELDS_LOOKS;
+            case "gear" -> GEAR_LOOKS;
+            default -> List.of();
+        };
     }
 
     /** The parts that show values a sheet can have changed (by gear or for a while): stats, skills and weapons. */

@@ -1861,6 +1861,43 @@ describe('CharacterSheetPanel', () => {
       expect(root.querySelector('.stats')!.classList).not.toContain('rows');
     });
 
+    it('draws the attributes, the hit points, an HP row and the gear in their looks', async () => {
+      loadSheet.mockResolvedValue(sheet({ fields: { ras: 'Alv' }, gear: [dragonskin] }));
+      const { root, fixture, settle } = await create();
+      fixture.componentRef.setInput('fields', [{ key: 'ras', label: 'Ras' }]);
+      fixture.componentRef.setInput(
+        'layout',
+        box('column', [
+          piece('fields', { look: 'boxes' }),
+          piece('hp', { look: 'bars' }),
+          piece('gear', { look: 'chips' }),
+        ]),
+      );
+      await settle();
+      expect(root.querySelector('dl[aria-label="Attributes"]')!.classList).toContain('boxes');
+      expect(root.querySelector('ul.hp')!.classList).toContain('bars');
+      expect(root.querySelector('ul.hp .bar')).not.toBeNull();
+      expect(root.querySelector('ul.gear-list')!.classList).toContain('chips');
+
+      fixture.componentRef.setInput(
+        'layout',
+        box('column', [piece('fields', { look: 'list' }), piece('hp:total', { look: 'boxes' })]),
+      );
+      await settle();
+      expect(root.querySelector('dl[aria-label="Attributes"]')!.classList).toContain('list');
+      expect(node(root, 'p-hp:total').querySelector('ul.hp')!.classList).toContain('boxes');
+      // Without a look, the usual ones: side by side, a table, a list.
+      fixture.componentRef.setInput(
+        'layout',
+        box('column', [piece('fields'), piece('hp'), piece('gear')]),
+      );
+      await settle();
+      expect(root.querySelector('dl[aria-label="Attributes"]')!.classList).toContain('flow');
+      expect(root.querySelector('ul.hp')!.className).toBe('hp');
+      expect(root.querySelector('ul.gear-list')!.classList).not.toContain('chips');
+      expect(root.querySelector('.gear-list .effects')).not.toBeNull();
+    });
+
     it("draws the panel's own layout as it is, with a line to the full sheet for what it leaves out", async () => {
       loadSheet.mockResolvedValue(sheet({ gear: [sword], description: 'Big' }));
       const { root, fixture, settle } = await create();
