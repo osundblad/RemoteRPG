@@ -61,7 +61,7 @@ const materialOf = (settings: Settings): Material =>
   STAIR_MATERIALS[text(settings, 'material')] ?? STAIR_MATERIALS['stone'];
 
 /** The most a Line thickness setting makes the ink lines thicker than they are at their thinnest. */
-export const THICKEST_INK = 8;
+export const THICKEST_INK = 5;
 
 /**
  * How thick the lines between the steps are, in pixels, on a flight this many pixels wide: a fiftieth of its width,
