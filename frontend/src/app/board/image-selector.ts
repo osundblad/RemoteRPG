@@ -129,8 +129,10 @@ import { RetryingPicture } from '../ui/retrying-picture';
     .problem {
       margin: 0;
     }
+    /* The buttons wrap rather than run out of a narrow sidebar. */
     .file-row {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       gap: var(--space-sm);
     }

@@ -79,7 +79,7 @@ describe('MapPanel', () => {
       Array.from(el.querySelectorAll('button')).find((b) =>
         b.textContent?.includes(text),
       ) as HTMLButtonElement;
-    const button = buttonNamed('Set board size');
+    const button = buttonNamed('Set size');
     const fit = buttonNamed('Fit to content');
     const anchor = (label: string) => {
       (
@@ -245,7 +245,7 @@ describe('MapPanel', () => {
     type(width, '29');
     type(height, '25');
     expect(button.disabled).toBe(true);
-    expect(hint()).toContain('Set board size can only grow the board');
+    expect(hint()).toContain('Set size can only grow the board');
     expect(el.querySelector('.problem')?.textContent).toContain('can only grow the board');
     button.click();
     expect(emitted).toEqual([]);
@@ -430,6 +430,15 @@ describe('MapPanel', () => {
     const { fixture, el } = setup(map());
     const box = el.querySelector('input[name=hatching]') as HTMLInputElement;
     expect(box.closest('fieldset')?.querySelector('legend')?.textContent).toBe('Dyson hatching');
+    // The label says what the hatching needs, floors and thin walls, in bold.
+    const label = box.closest('label')!;
+    expect(label.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      'Hatch outside floored areas enclosed by thin walls',
+    );
+    expect([...label.querySelectorAll('strong')].map((b) => b.textContent)).toEqual([
+      'floored',
+      'thin',
+    ]);
     expect(box.checked).toBe(false);
     const emitted: boolean[] = [];
     providedBoardActions().setHatching.mockImplementation((v) => emitted.push(v));
