@@ -415,11 +415,7 @@ public class WallCommands {
     }
 
     private Wall findWall(UUID mapId, WallIdCommand cmd) {
-        if (cmd.wallId() == null) {
-            throw Errors.badRequest("Wall id is required");
-        }
-        return walls.findByIdAndMapId(cmd.wallId(), mapId)
-                .orElseThrow(() -> Errors.notFound("Wall not found"));
+        return requireOnMap(walls, cmd.wallId(), mapId, "Wall");
     }
 
     /** A new wall with the id the client made for it, so it can remove it again to undo building it. */

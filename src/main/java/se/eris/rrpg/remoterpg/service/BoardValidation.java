@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg.service;
 import se.eris.rrpg.remoterpg.domain.Light;
 import se.eris.rrpg.remoterpg.domain.Note;
 import se.eris.rrpg.remoterpg.domain.Wall;
+import se.eris.rrpg.remoterpg.repository.MapPlayRepository;
 import se.eris.rrpg.remoterpg.repository.PlayRepository;
 
 import java.util.Locale;
@@ -27,6 +28,17 @@ public final class BoardValidation {
         if (id != null && things.existsById(id)) {
             throw Errors.badRequest(taken);
         }
+    }
+
+    /**
+     * The thing of this id on the map, {@code what} it is called (e.g. "Token"): 400 without an id, 404 when the map
+     * has none of that id.
+     */
+    static <E> E requireOnMap(MapPlayRepository<E> things, UUID id, UUID mapId, String what) {
+        if (id == null) {
+            throw Errors.badRequest(what + " id is required");
+        }
+        return things.findByIdAndMapId(id, mapId).orElseThrow(() -> Errors.notFound(what + " not found"));
     }
 
     static final double MAX_COORDINATE = 100_000;

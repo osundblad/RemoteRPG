@@ -95,9 +95,6 @@ public class NoteCommands {
 
     /** The note on the map; 400 without an id, 404 when there is none. */
     private Note note(UUID mapId, UUID noteId) {
-        if (noteId == null) {
-            throw Errors.badRequest("Note id is required");
-        }
-        return notes.findByIdAndMapId(noteId, mapId).orElseThrow(() -> Errors.notFound("Note not found"));
+        return requireOnMap(notes, noteId, mapId, "Note");
     }
 }
