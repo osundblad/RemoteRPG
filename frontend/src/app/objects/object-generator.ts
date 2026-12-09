@@ -95,6 +95,14 @@ export interface TextField extends FieldBase {
 export type Field =
   SelectField | NumberField | CheckboxField | SliderField | ColorField | TextField;
 
+/** The setting of an object that walls off the PCs' sight: with fog of war, they cannot see past it. */
+export const BLOCKS_VISION_FIELD: CheckboxField = {
+  key: 'blocksVision',
+  label: 'Blocks vision',
+  type: 'checkbox',
+  title: 'With fog of war, the PCs cannot see past it',
+};
+
 /** A map object as the generator describes it; the fields of objects.json in the archive (see ObjectImportService). */
 export interface ObjectSpec {
   name: string;

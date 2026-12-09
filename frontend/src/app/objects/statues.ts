@@ -1,5 +1,6 @@
 import { between, fbm, perlin, random, Random, wholeBetween } from './noise';
 import {
+  BLOCKS_VISION_FIELD,
   baseSpec,
   channels,
   flag,
@@ -130,12 +131,7 @@ export const STATUES: ObjectGenerator = {
     },
     { key: 'size', label: 'Size (squares across)', type: 'number', min: 1, max: 4, step: 0.5 },
     { key: 'condition', label: 'Condition', type: 'select', options: CONDITION_OPTIONS },
-    {
-      key: 'blocksVision',
-      label: 'Blocks vision',
-      title: 'With fog of war, the PCs cannot see past it',
-      type: 'checkbox',
-    },
+    BLOCKS_VISION_FIELD,
   ],
   defaults: {
     figure: 'warrior',

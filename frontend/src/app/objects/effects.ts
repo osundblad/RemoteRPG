@@ -1,6 +1,7 @@
 import { fbm, warp } from './noise';
 import { smoothstep } from './math';
 import {
+  BLOCKS_VISION_FIELD,
   baseSpec,
   channels,
   flag,
@@ -63,13 +64,7 @@ export const EFFECT_GENERATOR: ObjectGenerator = {
       step: 1,
       showIf: isDarkness,
     },
-    {
-      key: 'blocksVision',
-      label: 'Blocks vision',
-      title: 'With fog of war, the PCs cannot see past it',
-      type: 'checkbox',
-      showIf: hasTexture,
-    },
+    { ...BLOCKS_VISION_FIELD, showIf: hasTexture },
   ],
   defaults: { effect: 'darkness', size: 4, visionLimit: 0, blocksVision: true },
 

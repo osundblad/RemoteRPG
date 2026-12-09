@@ -19,6 +19,7 @@ import {
 import { LeafType, TreeOptions } from './ez-tree/skeleton';
 import { random } from './noise';
 import {
+  BLOCKS_VISION_FIELD,
   baseSpec,
   Field,
   flag,
@@ -214,12 +215,7 @@ const FIELDS: readonly Field[] = [
     showIf: (s) => s['scheme'] === 'custom',
   },
   { key: 'size', label: 'Size (squares across)', type: 'number', min: 0.5, max: 12, step: 0.5 },
-  {
-    key: 'blocksVision',
-    label: 'Blocks vision',
-    type: 'checkbox',
-    title: 'With fog of war, the PCs cannot see past it',
-  },
+  BLOCKS_VISION_FIELD,
   {
     key: 'overhead',
     label: 'Over the tokens',
