@@ -173,10 +173,10 @@ describe('the Stairs generator', () => {
     expect(calls.filter((c) => c.name === 'fillText').map((c) => c.args[0])).toEqual(['B']);
   });
 
-  it('draws ink lines from their usual width up to eight times as thick, with Line thickness', () => {
+  it('draws ink lines from their usual width up to five times as thick, with Line thickness', () => {
     const field = STAIRS.fields.find((f) => f.key === 'inkLine')!;
     expect(field).toMatchObject({ type: 'slider', min: 1, max: THICKEST_INK });
-    expect(THICKEST_INK).toBe(8);
+    expect(THICKEST_INK).toBe(5);
     expect(STAIRS.defaults['inkLine']).toBe(1);
     // Only ink has it: stone and wood keep their lines.
     expect(
@@ -185,9 +185,9 @@ describe('the Stairs generator', () => {
     const across = PX_PER_SQUARE;
     const thinnest = lineWidthOf(of({ material: 'ink' }), across);
     expect(thinnest).toBeCloseTo(2.8);
-    expect(lineWidthOf(of({ material: 'ink', inkLine: 8 }), across)).toBeCloseTo(thinnest * 8);
+    expect(lineWidthOf(of({ material: 'ink', inkLine: 5 }), across)).toBeCloseTo(thinnest * 5);
     expect(lineWidthOf(of({ material: 'inkClear', inkLine: 20 }), across)).toBeCloseTo(
-      thinnest * 8,
+      thinnest * 5,
     );
     expect(lineWidthOf(of({ material: 'stone', inkLine: 8 }), across)).toBeCloseTo(thinnest);
     // The lines between the steps are as thick: the last rectangles drawn before the outline.
