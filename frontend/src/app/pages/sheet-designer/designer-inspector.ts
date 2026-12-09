@@ -6,7 +6,7 @@ import {
   hasColumns,
   isNamedValue,
   isSkillsPart,
-  isStatsPart,
+  looksOf,
   MAX_BLOCK_COLUMNS,
   MAX_FIXED_HEIGHT,
   MAX_FIXED_WIDTH,
@@ -104,6 +104,59 @@ const STATS_LOOKS: readonly SegmentOption<string>[] = [
     title: 'The abbreviations and values inline, as many on a line as fit',
   },
 ];
+const HP_LOOKS: readonly SegmentOption<string>[] = [
+  {
+    value: 'table',
+    label: 'Table',
+    text: 'Table',
+    title: 'A line each, with the AP and hit roll columns',
+  },
+  {
+    value: 'bars',
+    label: 'Bars',
+    text: 'Bars',
+    title: 'A bar each, filled as far as the current HP',
+  },
+  {
+    value: 'compact',
+    label: 'Compact',
+    text: 'Compact',
+    title: 'The HP inline, without the AP and hit roll columns',
+  },
+  { value: 'boxes', label: 'Boxes', text: 'Boxes', title: 'Each in a box, its name over its HP' },
+];
+const FIELDS_LOOKS: readonly SegmentOption<string>[] = [
+  { value: 'flow', label: 'Side by side', text: 'Side by side', title: 'As many on a line as fit' },
+  { value: 'list', label: 'List', text: 'List', title: 'One a line, the value at the right' },
+  {
+    value: 'boxes',
+    label: 'Boxes',
+    text: 'Boxes',
+    title: 'Each in a box, its name over its value',
+  },
+];
+const GEAR_LOOKS: readonly SegmentOption<string>[] = [
+  { value: 'list', label: 'List', text: 'List', title: 'A line each, with what it does' },
+  {
+    value: 'names',
+    label: 'Names',
+    text: 'Names',
+    title: 'Only the names; what each does shows on hover',
+  },
+  {
+    value: 'chips',
+    label: 'Chips',
+    text: 'Chips',
+    title: 'Side by side, a click turns one on or off',
+  },
+];
+/** The choices of each kind of part with looks, by the first (usual) look of the kind. */
+const LOOK_OPTIONS: Record<string, readonly SegmentOption<string>[]> = {
+  boxes: STATS_LOOKS,
+  table: HP_LOOKS,
+  flow: FIELDS_LOOKS,
+  list: GEAR_LOOKS,
+};
 const TEXT_STYLES: readonly SegmentOption<string>[] = [
   { value: 'heading', label: 'Heading', text: 'Heading', title: 'Large and bold, as a title' },
   { value: 'label', label: 'Label', text: 'Label', title: 'As the names on the sheet' },
@@ -302,8 +355,8 @@ function alignments(orientation: 'row' | 'column'): readonly SegmentOption<strin
             />
           </div>
         } @else if (n.kind === 'part') {
-          <!-- Compact stats flow inline, as many on a line as fit, so they have no columns. -->
-          @if (hasColumns(n.part) && n.look !== 'compact') {
+          <!-- Compact stats and gear chips flow inline, as many on a line as fit, so they have no columns. -->
+          @if (hasColumns(n.part) && n.look !== 'compact' && n.look !== 'chips') {
             <label>
               Columns
               <select [value]="'' + (n.columns ?? 0)" (change)="setColumns(valueOf($event))">
@@ -324,16 +377,18 @@ function alignments(orientation: 'row' | 'column'): readonly SegmentOption<strin
               Leave the title out
             </label>
           }
-          @if (isStatsPart(n.part)) {
-            <div class="setting stacked">
-              <span class="name">Look</span>
-              <app-segmented-control
-                label="Look"
-                [options]="statsLooks"
-                [value]="n.look ?? 'boxes'"
-                (picked)="setChoice('look', $event, 'boxes')"
-              />
-            </div>
+          @if (looksOf(n.part); as looks) {
+            @if (looks.length) {
+              <div class="setting stacked">
+                <span class="name">Look</span>
+                <app-segmented-control
+                  label="Look"
+                  [options]="lookOptions[looks[0]]"
+                  [value]="n.look ?? looks[0]"
+                  (picked)="setChoice('look', $event, looks[0])"
+                />
+              </div>
+            }
           }
           @if (hasChangedValues(n.part)) {
             <app-modifier-style-picker
@@ -589,8 +644,8 @@ export class DesignerInspector {
   protected readonly frames = FRAMES;
   protected readonly gaps = GAPS;
   protected readonly valueSides = VALUE_SIDES;
-  protected readonly statsLooks = STATS_LOOKS;
-  protected readonly isStatsPart = isStatsPart;
+  protected readonly lookOptions = LOOK_OPTIONS;
+  protected readonly looksOf = looksOf;
   protected readonly hasChangedValues = hasChangedValues;
   protected readonly textStyles = TEXT_STYLES;
   protected readonly alignments = alignments;
@@ -646,6 +701,7 @@ export class DesignerInspector {
             this.isSection(node.part) ||
             isNamedValue(node.part) ||
             hasChangedValues(node.part) ||
+            looksOf(node.part).length > 0 ||
             (node.part === 'stats' && this.stats().length > 1));
   }
 

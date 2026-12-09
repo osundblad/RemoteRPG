@@ -354,15 +354,37 @@ export type ValueAlign = 'left' | 'right' | 'below';
 export type StatsLook = 'rows' | 'compact';
 
 /**
+ * How the hit points (or an HP row placed on its own) look: {@code bars}, a bar filled as far as the current HP,
+ * {@code compact}, inline without the AP and hit roll columns, or {@code boxes}, a box each; missing, a table.
+ */
+export type HpLook = 'bars' | 'compact' | 'boxes';
+
+/**
+ * How the Attributes section looks: {@code list}, a name and its value a line, or {@code boxes}, the name above its
+ * value, a box each; missing, side by side.
+ */
+export type FieldsLook = 'list' | 'boxes';
+
+/**
+ * How the gear looks: {@code names}, without what each does (shown on hover), or {@code chips}, side by side, a click
+ * turning one on or off; missing, a list with what each does.
+ */
+export type GearLook = 'names' | 'chips';
+
+/** A part's look, one of those of its kind. */
+export type PartLook = StatsLook | HpLook | FieldsLook | GearLook;
+
+/**
  * A part of the sheet: {@code description}, {@code stats}, {@code skills} (the skills of the groups not placed on their
  * own), {@code skills:<group>}, {@code hp}, {@code gear}, {@code weapons}, or one item on its own: {@code stat:<ABBR>},
  * {@code value:<derived value>}, {@code hp:total} or {@code hp:<hit location>}, which its section then leaves out.
  * {@code columns} is how many items go on a line, the stats' {@code order} their abbreviations in the order shown
  * (the rest after them), and {@code hideTitle} leaves the heading out. A derived value or an attribute
  * ({@code field:<key>}) placed on its own can have a {@code label}, what the sheet calls it instead of its own name, and
- * a {@code valueAlign}, where its value is (missing: {@code right}). The stats, or a stat on its own, have a
- * {@code look} (missing: boxes), and a part with values a sheet can have changed (stats, a stat, skills, a skill group,
- * the weapons) a {@code modifierStyle}, how such a value is shown (missing: as the campaign shows them).
+ * a {@code valueAlign}, where its value is (missing: {@code right}). The stats (or a stat), the hit points (or an HP
+ * row), the Attributes section ({@code fields}) and the gear have a {@code look} (missing: the usual one; see
+ * {@link PartLook}), and a part with values a sheet can have changed (stats, a stat, skills, a skill group, the
+ * weapons) a {@code modifierStyle}, how such a value is shown (missing: as the campaign shows them).
  */
 export interface SheetLayoutPart extends SheetLayoutBase {
   kind: 'part';
@@ -372,7 +394,7 @@ export interface SheetLayoutPart extends SheetLayoutBase {
   hideTitle?: boolean | null;
   label?: string | null;
   valueAlign?: ValueAlign | null;
-  look?: StatsLook | null;
+  look?: PartLook | null;
   modifierStyle?: StatModifierStyle | null;
 }
 

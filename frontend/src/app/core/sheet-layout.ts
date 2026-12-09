@@ -133,9 +133,40 @@ export function isNamedValue(part: string): boolean {
   return valueOfPart(part) !== null || fieldOfPart(part) !== null;
 }
 
-/** The stats or a stat on its own: the parts with a look. */
+/** The stats or a stat on its own. */
 export function isStatsPart(part: string): boolean {
   return part === 'stats' || statOfPart(part) !== null;
+}
+
+/** The hit points or an HP row on its own. */
+export function isHpPart(part: string): boolean {
+  return part === 'hp' || hpOfPart(part) !== null;
+}
+
+/** The looks of the stats, the usual one first, as stored. */
+export const STATS_LOOKS = ['boxes', 'rows', 'compact'] as const;
+/** The looks of the hit points, the usual one first. */
+export const HP_LOOKS = ['table', 'bars', 'compact', 'boxes'] as const;
+/** The looks of the Attributes section, the usual one first. */
+export const FIELDS_LOOKS = ['flow', 'list', 'boxes'] as const;
+/** The looks of the gear, the usual one first. */
+export const GEAR_LOOKS = ['list', 'names', 'chips'] as const;
+
+/**
+ * The looks a part can have, the usual one (stored as none) first: the stats or a stat, the hit points or an HP row,
+ * the Attributes section and the gear; none for the rest.
+ */
+export function looksOf(part: string): readonly string[] {
+  if (isStatsPart(part)) {
+    return STATS_LOOKS;
+  }
+  if (isHpPart(part)) {
+    return HP_LOOKS;
+  }
+  if (part === 'fields') {
+    return FIELDS_LOOKS;
+  }
+  return part === 'gear' ? GEAR_LOOKS : [];
 }
 
 /** The parts showing values a sheet can have changed (by gear or for a while): stats, skills and the weapons. */

@@ -28,8 +28,13 @@ import java.util.List;
  * {@code order} their abbreviations in the order shown, and {@code hideTitle} leaves its heading out. A derived value or
  * an attribute ({@code field:<key>}) placed on its own can have a {@code label}, what the sheet calls it instead of its
  * own name, and a {@code valueAlign}, where its value is: {@code right} (missing: at the right edge), {@code left} (right
- * after the name) or {@code below} (the name above it, centered). The stats (or a stat placed on its own) have a
- * {@code look}: {@code rows} (a name and its value a line) or {@code compact} (inline, without boxes); missing, boxes.
+ * after the name) or {@code below} (the name above it, centered). Some parts have a {@code look}; missing, the usual
+ * one. The stats (or a stat placed on its own): {@code rows} (a name and its value a line) or {@code compact} (inline,
+ * without boxes); missing, boxes. The hit points (or an HP row): {@code bars} (a bar filled as far as the current HP),
+ * {@code compact} (inline, without the AP and hit roll columns) or {@code boxes} (a box each); missing, a table. The
+ * Attributes section ({@code fields}): {@code list} (a name and its value a line) or {@code boxes} (the name above its
+ * value, a box each); missing, side by side. The gear: {@code names} (what it does on hover) or {@code chips} (side by
+ * side, a click turns one on or off); missing, a list with what each does.
  * A part with values that can be changed (the stats, a stat, the skills or a group of them, the weapons) can have a
  * {@code modifierStyle}, how a changed value is shown (a {@link se.eris.rrpg.remoterpg.domain.StatModifierStyle});
  * missing, as the campaign shows them.

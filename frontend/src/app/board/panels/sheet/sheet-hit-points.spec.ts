@@ -200,4 +200,67 @@ describe('SheetHitPoints', () => {
     expect(root.querySelector('input, button')).toBeNull();
     expect(root.querySelector('[aria-label="Current HP of Head"]')?.textContent).toBe('1');
   });
+
+  describe('looks', () => {
+    const rows = () => [
+      row('Total HP', 6, 12),
+      row('Head', 0, 4, { ap: 2 }),
+      row('Legs', 5, 5, { ap: 1 }),
+    ];
+
+    it('as a table, with the columns, the rolls and the armor points', () => {
+      const { root } = create(rows());
+
+      expect(root.querySelector('ul')?.className).toBe('hp');
+      expect(root.querySelector('.hp-columns')).not.toBeNull();
+      expect(root.querySelectorAll('.rolls')).toHaveLength(3);
+      expect(root.querySelectorAll('.ap')).toHaveLength(2);
+      expect(root.querySelector('.bar')).toBeNull();
+    });
+
+    it('as bars, each as full as its current HP is of its max', () => {
+      const { root, lines } = create(rows(), { look: 'bars' });
+
+      expect(root.querySelector('ul')?.classList.contains('bars')).toBe(true);
+      expect(lines().map((li) => (li.querySelector('.fill') as HTMLElement).style.width)).toEqual([
+        '50%',
+        '0%',
+        '100%',
+      ]);
+      // The table's columns stay.
+      expect(root.querySelector('.hp-columns')).not.toBeNull();
+      expect(root.querySelectorAll('.ap')).toHaveLength(2);
+    });
+
+    it('compact or in boxes: without the columns and the rolls; compact also without the armor points', () => {
+      const compact = create(rows(), { look: 'compact' });
+      expect(compact.root.querySelector('ul')?.classList.contains('compact')).toBe(true);
+      expect(compact.root.querySelector('.hp-columns')).toBeNull();
+      expect(compact.root.querySelector('.rolls')).toBeNull();
+      expect(compact.root.querySelector('.ap')).toBeNull();
+      expect(compact.root.querySelector('.ap-gap')).toBeNull();
+
+      const boxes = create(rows(), { look: 'boxes' });
+      expect(boxes.root.querySelector('ul')?.classList.contains('boxes')).toBe(true);
+      expect(boxes.root.querySelector('.hp-columns')).toBeNull();
+      expect(boxes.root.querySelector('.rolls')).toBeNull();
+      expect([...boxes.root.querySelectorAll('.ap')].map((ap) => ap.textContent?.trim())).toEqual([
+        '2',
+        '1',
+      ]);
+    });
+
+    it('can be typed in and healed in every look', () => {
+      for (const look of ['bars', 'compact', 'boxes']) {
+        const { root, events, heal } = create(rows(), { look });
+        const head = root.querySelector<HTMLInputElement>(
+          'input[aria-label="Current HP of Head"]',
+        )!;
+        head.value = '3';
+        head.dispatchEvent(new Event('input'));
+        heal()!.click();
+        expect(events).toEqual([['edited', 'Head', '3'], ['heal']]);
+      }
+    });
+  });
 });

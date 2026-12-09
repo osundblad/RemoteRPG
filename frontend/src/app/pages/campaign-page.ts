@@ -111,30 +111,71 @@ function storeOpen(open: readonly Fold[]): void {
             <app-campaign-archive />
           </div>
         </section>
-        <details class="fold" [open]="open().has('fields')" (toggle)="setOpen('fields', $event)">
-          <summary class="heading">
-            <h2>Attributes</h2>
-            <app-info-tip
-              (click)="$event.preventDefault()"
-              tipId="attributes-info"
-              label="About attributes"
-              text="What each PC and NPC sheet can say besides its stats, such as a race: text or a number, with the values allowed if you list them. Set on the sheet, shown where the sheet layout puts it, and read by derived value formulas by key."
-            />
-          </summary>
-          <app-campaign-fields-editor />
-        </details>
-        <details class="fold" [open]="open().has('derived')" (toggle)="setOpen('derived', $event)">
-          <summary class="heading">
-            <h2>Derived values</h2>
-            <app-info-tip
-              (click)="$event.preventDefault()"
-              tipId="derived-values-info"
-              label="About derived values"
-              text="Values every PC and NPC sheet shows, worked out from its stats, such as a damage bonus. A formula can roll the tables of the projects listed under Tables from; sheet text can show a value with {name}."
-            />
-          </summary>
-          <app-campaign-derived-values-editor />
-        </details>
+        <section class="character" aria-labelledby="character-heading">
+          <h2 id="character-heading">Character</h2>
+          <div class="group">
+            <details
+              class="fold"
+              [open]="open().has('fields')"
+              (toggle)="setOpen('fields', $event)"
+            >
+              <summary class="heading">
+                <h3>Attributes</h3>
+                <app-info-tip
+                  (click)="$event.preventDefault()"
+                  tipId="attributes-info"
+                  label="About attributes"
+                  text="What each PC and NPC sheet can say besides its stats, such as a race: text or a number, with the values allowed if you list them. Set on the sheet, shown where the sheet layout puts it, and read by derived value formulas by key."
+                />
+              </summary>
+              <app-campaign-fields-editor />
+            </details>
+            <details
+              class="fold"
+              [open]="open().has('derived')"
+              (toggle)="setOpen('derived', $event)"
+            >
+              <summary class="heading">
+                <h3>Derived values</h3>
+                <app-info-tip
+                  (click)="$event.preventDefault()"
+                  tipId="derived-values-info"
+                  label="About derived values"
+                  text="Values every PC and NPC sheet shows, worked out from its stats, such as a damage bonus. A formula can roll the tables of the projects listed under Tables from; sheet text can show a value with {name}."
+                />
+              </summary>
+              <app-campaign-derived-values-editor />
+            </details>
+            <details
+              class="fold"
+              [open]="open().has('skills')"
+              (toggle)="setOpen('skills', $event)"
+            >
+              <summary class="heading">
+                <h3>Skills</h3>
+                <app-info-tip
+                  (click)="$event.preventDefault()"
+                  tipId="skills-info"
+                  label="About skills"
+                  text="The skills every downloaded sheet file lists, also those a PC or NPC has no value in, in this order. Groups go into the files as comments above their skills. Sheets keep their values by skill name: taking a skill off the list leaves it on the sheets, renaming one renames it on them."
+                />
+              </summary>
+              <app-campaign-skills-editor />
+            </details>
+            <details class="fold" [open]="open().has('stats')" (toggle)="setOpen('stats', $event)">
+              <summary class="heading">
+                <h3>Stats</h3>
+                <app-info-tip
+                  (click)="$event.preventDefault()"
+                  tipId="stats-info"
+                  label="About stats"
+                  text="The stats every character sheet has a value for. Sheet files name them by their abbreviation; select a PC or NPC on the board to see, download or upload its sheet."
+                />
+              </summary>
+              <app-campaign-stats-editor />
+            </details>
+          </div>
+        </section>
         <details class="fold" [open]="open().has('gear')" (toggle)="setOpen('gear', $event)">
           <summary class="heading">
             <h2>Gear</h2>
@@ -196,18 +237,6 @@ function storeOpen(open: readonly Fold[]): void {
           </p>
           <a class="button" routerLink="/campaign/sheet-designer">Sheet designer</a>
         </details>
-        <details class="fold" [open]="open().has('skills')" (toggle)="setOpen('skills', $event)">
-          <summary class="heading">
-            <h2>Skills</h2>
-            <app-info-tip
-              (click)="$event.preventDefault()"
-              tipId="skills-info"
-              label="About skills"
-              text="The skills every downloaded sheet file lists, also those a PC or NPC has no value in, in this order. Groups go into the files as comments above their skills. Sheets keep their values by skill name: taking a skill off the list leaves it on the sheets, renaming one renames it on them."
-            />
-          </summary>
-          <app-campaign-skills-editor />
-        </details>
         <details class="fold" [open]="open().has('states')" (toggle)="setOpen('states', $event)">
           <summary class="heading">
             <h2>States</h2>
@@ -219,18 +248,6 @@ function storeOpen(open: readonly Fold[]): void {
             />
           </summary>
           <app-campaign-states-editor />
-        </details>
-        <details class="fold" [open]="open().has('stats')" (toggle)="setOpen('stats', $event)">
-          <summary class="heading">
-            <h2>Stats</h2>
-            <app-info-tip
-              (click)="$event.preventDefault()"
-              tipId="stats-info"
-              label="About stats"
-              text="The stats every character sheet has a value for. Sheet files name them by their abbreviation; select a PC or NPC on the board to see, download or upload its sheet."
-            />
-          </summary>
-          <app-campaign-stats-editor />
         </details>
       </div>
     </main>
@@ -267,8 +284,22 @@ function storeOpen(open: readonly Fold[]): void {
         align-items: center;
         margin-bottom: var(--space-sm);
       }
-      .heading h2 {
+      .heading h2,
+      .heading h3 {
         margin: 0;
+      }
+      .heading h3 {
+        font-size: var(--text-md);
+      }
+      /* What every PC and NPC sheet is made of, together under one heading, apart from the other rules. */
+      .character {
+        margin-bottom: var(--space-xl);
+        padding-bottom: 1.25rem;
+        border-bottom: 1px solid var(--border);
+      }
+      .character .group {
+        padding-left: var(--space-md);
+        border-left: 2px solid var(--border);
       }
       .fold + .fold {
         margin-top: var(--space-md);

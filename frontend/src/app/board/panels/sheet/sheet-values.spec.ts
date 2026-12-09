@@ -64,4 +64,24 @@ describe('SheetValues', () => {
     expect(derivedLabel('hp')).toBe('Derived values: hp');
     expect(derivedLabel('none')).toBe('Derived values');
   });
+
+  it('puts each value in a box of its own, its name above it, as the Attributes section can look', () => {
+    const root = create(
+      [
+        { name: 'Race', value: 'Elf' },
+        { name: 'Age', value: '120' },
+      ],
+      { arrange: 'boxes', align: 'below' },
+    );
+
+    expect([...root.querySelector('dl')!.classList].sort()).toEqual([
+      'align-below',
+      'boxes',
+      'values',
+    ]);
+    expect([...root.querySelectorAll('dl div')].map((d) => d.textContent?.trim())).toEqual([
+      'RaceElf',
+      'Age120',
+    ]);
+  });
 });

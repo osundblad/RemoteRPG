@@ -57,8 +57,10 @@ const PART_OPTION_KEYS = [
  * point row or attribute ({@code stat:STR}, {@code value:Damage bonus}, {@code hp:total}, {@code hp:Head},
  * {@code attribute:ras}), with its options when it
  * has any: {@code columns} and the stats' {@code order}, {@code hide title}, and a derived value's or attribute's
- * {@code label} (its display name) and {@code value align} ({@code left} or {@code below}), the stats' (or a stat's)
- * {@code look} ({@code rows} or {@code compact}), and how stats, skills or weapons show their {@code changed values}
+ * {@code label} (its display name) and {@code value align} ({@code left} or {@code below}), a {@code look} (the stats'
+ * or a stat's {@code rows} or {@code compact}; the hit points' or an HP row's {@code bars}, {@code compact} or
+ * {@code boxes}; the attributes' {@code list} or {@code boxes}; the gear's {@code names} or {@code chips}; the usual
+ * look is left out), and how stats, skills or weapons show their {@code changed values}
  * ({@code delta}, {@code struck} or {@code chevron}). Any component has {@code width}
  * ({@code content} or pixels; filling is left out), {@code weight}, {@code min width} and {@code height}
  * ({@code fill} or pixels). A box is its {@code row} or {@code column} list with its {@code name} (for the designer's
