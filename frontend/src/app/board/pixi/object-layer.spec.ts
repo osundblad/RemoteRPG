@@ -12,6 +12,7 @@ import {
   ObjectLayer,
   SELECTION_LABEL,
 } from './object-layer';
+import { hideExpectedErrors, JSDOM_PICTURE_ERRORS } from '../../../testing/expected-errors';
 
 /** An object layer on a board where the screen shows the board at its natural size from its top left corner. */
 function layer(viewer: Partial<Viewer> = {}) {
@@ -35,6 +36,9 @@ const tree = mapObject({
   height: 3,
   overheadImageId: 'crown',
 });
+
+// jsdom loads no pictures: the board logs that it could not, as it should, which is kept out of the output.
+hideExpectedErrors(JSDOM_PICTURE_ERRORS);
 
 describe('ObjectLayer', () => {
   afterEach(() => vi.restoreAllMocks());

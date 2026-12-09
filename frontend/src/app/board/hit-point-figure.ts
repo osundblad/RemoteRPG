@@ -3,6 +3,7 @@ import {
   afterNextRender,
   Component,
   computed,
+  DestroyRef,
   effect,
   ElementRef,
   inject,
@@ -171,15 +172,15 @@ export function parseHpChange(text: string): number | null {
                   (click)="rollLocation()"
                 >
                   <!-- Made anew for each result, so that it lights up and lands again also on the same number -->
-                  @for (n of [results()]; track n) {
-                    @if (n > 0) {
+                  @for (run of resultRun(); track run.result) {
+                    @if (run.result > 0) {
                       <span class="lit" aria-hidden="true"></span>
                     }
                   }
                   <app-die-face [sides]="hitRoll()!.die" [size]="40" />
                   <span class="rolled" aria-live="polite">
-                    @for (n of [results()]; track n) {
-                      <span [class.landed]="n > 0 && !rolling()">{{
+                    @for (run of resultRun(); track run.result) {
+                      <span [class.landed]="run.result > 0 && !rolling()">{{
                         rolling() ? '...' : (rolled() ?? 'Roll')
                       }}</span>
                     }
@@ -230,7 +231,7 @@ export function parseHpChange(text: string): number | null {
       >
         @if (hitKey() === entry.key) {
           <!-- Made anew for each result, so that the location hit lights up again also on the same number -->
-          @for (n of [results()]; track n) {
+          @for (run of resultRun(); track run.result) {
             <span class="lit" aria-hidden="true"></span>
           }
         }
@@ -527,6 +528,12 @@ export class HitPointFigure {
   protected readonly rolled = signal<number | null>(null);
   /** How many roll results have come back: each new one lights the button (and the location hit) up again. */
   protected readonly results = signal(0);
+  /**
+   * One item, new with each result: a block repeated over it is made anew, so that what lights up and lands does so
+   * again also on the same number. Tracked by its result rather than as itself: Angular warns (in development) when a
+   * block tracked as itself is made anew, which here is the point.
+   */
+  protected readonly resultRun = computed(() => [{ result: this.results() }]);
   /** The key of the part the last roll hit, which lights up with the button; null when it hit none. */
   protected readonly hitKey = signal<string | null>(null);
   /** Where the figure was dragged (its top left corner in the window); null while it stays beside the token. */
@@ -686,6 +693,7 @@ export class HitPointFigure {
         untracked(() => this.sheet.set(changed));
       }
     });
+    const destroyed = inject(DestroyRef);
     afterNextRender(() => {
       const element = this.cardElement()?.nativeElement;
       if (!element) {
@@ -694,7 +702,13 @@ export class HitPointFigure {
       const measure = () =>
         this.size.set({ width: element.offsetWidth, height: element.offsetHeight });
       measure();
-      new ResizeObserver(measure).observe(element);
+      // Measured again as it changes size, where the browser can tell (jsdom cannot); no longer once it is closed.
+      if (typeof ResizeObserver === 'undefined') {
+        return;
+      }
+      const observer = new ResizeObserver(measure);
+      observer.observe(element);
+      destroyed.onDestroy(() => observer.disconnect());
     });
   }
 

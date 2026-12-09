@@ -342,6 +342,8 @@ describe('ObjectGeneratorPage', () => {
       expect(within('.result', button), label).toBe(true);
     }
     expect(el.querySelector('#object-panel')!.classList).not.toContain('designing');
+    // jsdom has no canvas to draw the plan on (and says so on the console when asked for one).
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
     click('Buildings');
     click('Design the building');
     expect(within('.controls', el.querySelector('app-building-designer'))).toBe(true);
