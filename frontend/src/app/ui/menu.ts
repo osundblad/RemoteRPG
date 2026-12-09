@@ -12,6 +12,7 @@ import {
 } from '@angular/core';
 import { Icon } from './icon';
 import { IconName } from './icons';
+import { menuItemFor } from './menu-keys';
 
 /** Tells the elements apart when there is more than one menu on a page. */
 let nextMenuId = 0;
@@ -191,21 +192,10 @@ export class Menu {
   }
 
   protected key(event: KeyboardEvent): void {
-    const items = this.enabledItems();
-    const at = items.indexOf(document.activeElement as HTMLElement);
-    const to =
-      event.key === 'ArrowDown'
-        ? (at + 1) % items.length
-        : event.key === 'ArrowUp'
-          ? (at - 1 + items.length) % items.length
-          : event.key === 'Home'
-            ? 0
-            : event.key === 'End'
-              ? items.length - 1
-              : null;
-    if (to !== null && items.length) {
+    const to = menuItemFor(event.key, this.enabledItems());
+    if (to) {
       event.preventDefault();
-      items[to].focus();
+      to.focus();
     } else if (event.key === 'Escape') {
       // The menu's Escape: not the page's too (which may, e.g., forget a choice).
       event.preventDefault();
