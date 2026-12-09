@@ -1,5 +1,6 @@
 import { Component, input, linkedSignal } from '@angular/core';
 import { isArray, readJson, writeJson } from '../../core/storage';
+import { isFoldClick } from '../../ui/fold-click';
 import { Icon } from '../../ui/icon';
 
 /** Where the character sheet remembers its folded sections in this browser: a JSON list of their names. */
@@ -81,29 +82,6 @@ export function rememberFolded(key: string, name: string, folded: boolean): void
       user-select: none;
       cursor: pointer;
     }
-    .fold {
-      display: inline-flex;
-      align-items: center;
-      padding: 0;
-      border: none;
-      background: none;
-      color: var(--muted);
-      cursor: pointer;
-      opacity: 0;
-      transition: transform 0.15s;
-    }
-    .fold.closed {
-      transform: rotate(-90deg);
-    }
-    .section-head:hover .fold,
-    .fold:focus-visible {
-      opacity: 1;
-    }
-    @media (hover: none) {
-      .fold {
-        opacity: 1;
-      }
-    }
     .section-body {
       display: flex;
       flex-direction: column;
@@ -156,10 +134,7 @@ export class SheetSection {
    * once took, folds once rather than folding and unfolding again. A click from the keyboard counts no clicks (0).
    */
   protected headClicked(event: MouseEvent): void {
-    const head = event.currentTarget as Element;
-    const control = (event.target as Element).closest('button, input, label, select, a');
-    const other = control && head.contains(control) && !control.classList.contains('fold');
-    if (!other && event.detail <= 1) {
+    if (isFoldClick(event)) {
       this.toggle();
     }
   }
