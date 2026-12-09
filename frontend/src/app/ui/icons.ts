@@ -59,6 +59,24 @@ const SMALL_TRASH: readonly IconPath[] = [
   'M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2',
 ].map((d) => ({ d, transform: `scale(${CLEAR_SCALE})`, width: 2 / CLEAR_SCALE }));
 
+/** A brick wall in a frame, from edge to edge (3 to 21): the section of wall tools. */
+const BRICK_WALL: readonly string[] = [
+  'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z',
+  'M3 9h18',
+  'M3 15h18',
+  'M12 9v6',
+  'M8 3v6',
+  'M16 3v6',
+  'M8 15v6',
+  'M16 15v6',
+];
+
+/**
+ * The brick wall shrunk about the middle to 4.5 to 19.5, as large as the other wall tools' shapes; moved by
+ * 12 * (1 - 15/18) = 2 to keep its middle.
+ */
+const WALL_TOOL_SCALE = 15 / 18;
+
 /** A grid of thin lines over the whole icon: the board's squares. */
 const GRID_LINES = 'M1 6h22M1 12h22M1 18h22M6 1v22M12 1v22M18 1v22';
 
@@ -213,26 +231,20 @@ export const ICONS = {
   reset: {
     paths: ['M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8', 'M3 3v5h5'],
   },
-  /** Three solid bars, like stacked bricks. */
+  /**
+   * The Walls section's brick wall, smaller (as large as the room and circle tools' shapes) with its strokes kept as
+   * wide: the wall tool, and the building designer's inner wall.
+   */
   wall: {
-    paths: [
-      { d: 'M3 4.5h18v2H3Z', fill: 'currentColor' },
-      { d: 'M3 11h18v2H3Z', fill: 'currentColor' },
-      { d: 'M3 17.5h18v2H3Z', fill: 'currentColor' },
-    ],
+    paths: BRICK_WALL.map((d) => ({
+      d,
+      transform: `translate(2 2) scale(${WALL_TOOL_SCALE})`,
+      width: 2 / WALL_TOOL_SCALE,
+    })),
   },
-  /** A brick wall in a frame: the section of wall tools, apart from the plain wall tool itself. */
+  /** A brick wall in a frame: the section of wall tools. */
   walls: {
-    paths: [
-      'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z',
-      'M3 9h18',
-      'M3 15h18',
-      'M12 9v6',
-      'M8 3v6',
-      'M16 3v6',
-      'M8 15v6',
-      'M16 15v6',
-    ],
+    paths: [...BRICK_WALL],
   },
   /** A clipboard with lines of text: a character sheet. */
   sheet: {

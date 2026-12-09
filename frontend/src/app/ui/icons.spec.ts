@@ -9,6 +9,19 @@ describe('ICONS', () => {
     expect(new Set(drawn).size).toBe(3);
   });
 
+  it("draws the wall tool as the Walls section's brick wall, smaller about the middle, its strokes as wide", () => {
+    const section = ICONS.walls.paths ?? [];
+    const tool = ICONS.wall.paths ?? [];
+    expect(tool.map((p) => (typeof p === 'string' ? p : p.d))).toEqual(section);
+    const scale = 15 / 18;
+    for (const path of tool) {
+      expect(path).toMatchObject({
+        transform: `translate(2 2) scale(${scale})`,
+        width: 2 / scale,
+      });
+    }
+  });
+
   it('draws the random tables apart from the dice', () => {
     expect(JSON.stringify(ICONS['random-tables'])).not.toBe(JSON.stringify(ICONS.dice));
   });
