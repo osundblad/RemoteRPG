@@ -16,11 +16,8 @@ import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 /**
  * Laying floors on a map, and changing, restacking and deleting them: the GM's alone. Floors block nothing, so none of it
@@ -77,15 +74,11 @@ public class FloorCommands {
     public List<BoardEvent> reorderFloors(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
                                           ReorderFloorsCommand cmd) {
         access.gmMap(actor, sessionId, mapId);
-        Map<UUID, MapFloor> byId = floors.findByMapIdStacked(mapId).stream()
-                .collect(Collectors.toMap(MapFloor::getId, f -> f));
-        List<UUID> topFirst = cmd.floorIds() == null ? List.of() : cmd.floorIds();
-        if (topFirst.size() != byId.size() || !byId.keySet().equals(new HashSet<>(topFirst))) {
-            throw Errors.badRequest("The floor list is out of date");
-        }
+        List<MapFloor> topFirst = OrderedLists.inListedOrder(cmd.floorIds(), floors.findByMapIdStacked(mapId),
+                MapFloor::getId, "The floor list is out of date");
         List<BoardEvent> events = new ArrayList<>();
         for (int i = 0; i < topFirst.size(); i++) {
-            MapFloor floor = byId.get(topFirst.get(i));
+            MapFloor floor = topFirst.get(i);
             int stackOrder = topFirst.size() - i;
             if (floor.getStackOrder() != stackOrder) {
                 floor.setStackOrder(stackOrder);

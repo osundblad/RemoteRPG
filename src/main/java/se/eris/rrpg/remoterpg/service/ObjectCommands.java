@@ -20,13 +20,10 @@ import se.eris.rrpg.remoterpg.repository.WallRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 import static se.eris.rrpg.remoterpg.domain.BoardGrid.SQUARE;
 import static se.eris.rrpg.remoterpg.service.BoardValidation.*;
@@ -165,15 +162,12 @@ public class ObjectCommands {
     public List<BoardEvent> reorderObjects(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
                                            ReorderObjectsCommand cmd) {
         access.gmMap(actor, sessionId, mapId);
-        List<MapObject> all = objects.findByMapIdOrderByStackOrderAscCreatedAtAsc(mapId);
-        List<UUID> topFirst = cmd.objectIds() == null ? List.of() : cmd.objectIds();
-        Map<UUID, MapObject> byId = all.stream().collect(Collectors.toMap(MapObject::getId, o -> o));
-        if (topFirst.size() != all.size() || !byId.keySet().equals(new HashSet<>(topFirst))) {
-            throw Errors.badRequest("The object list is out of date");
-        }
+        List<MapObject> topFirst = OrderedLists.inListedOrder(cmd.objectIds(),
+                objects.findByMapIdOrderByStackOrderAscCreatedAtAsc(mapId), MapObject::getId,
+                "The object list is out of date");
         List<BoardEvent> events = new ArrayList<>();
         for (int i = 0; i < topFirst.size(); i++) {
-            MapObject object = byId.get(topFirst.get(i));
+            MapObject object = topFirst.get(i);
             int stackOrder = topFirst.size() - i;
             if (object.getStackOrder() != stackOrder) {
                 object.setStackOrder(stackOrder);
