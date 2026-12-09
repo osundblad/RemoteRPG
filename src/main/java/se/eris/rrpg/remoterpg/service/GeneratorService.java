@@ -160,8 +160,7 @@ public class GeneratorService {
     @Transactional(readOnly = true)
     public GeneratorTableDto table(ParticipantPrincipal actor, String owner, UUID projectId, String name) {
         readable(actor, owner, projectId);
-        GeneratorTable table = tables.findByProjectIdAndName(projectId, name)
-                .orElseThrow(() -> Errors.notFound("No table called " + name));
+        GeneratorTable table = findTable(projectId, name);
         if (table.getProblem() != null) {
             return new GeneratorTableDto(table.getName(), null, List.of(), table.getUpdatedAt(), table.getContent(),
                     table.getProblem());
@@ -194,8 +193,7 @@ public class GeneratorService {
     public GeneratorTableDto saveTable(ParticipantPrincipal actor, String owner, UUID projectId, String name,
                                        TableJson content) {
         GeneratorProject project = owned(actor, owner, projectId);
-        GeneratorTable table = tables.findByProjectIdAndName(projectId, name)
-                .orElseThrow(() -> Errors.notFound("No table called " + name));
+        GeneratorTable table = findTable(projectId, name);
         if (content == null) {
             throw Errors.badRequest("No table");
         }
@@ -219,8 +217,7 @@ public class GeneratorService {
     @Transactional
     public void deleteTable(ParticipantPrincipal actor, String owner, UUID projectId, String name) {
         GeneratorProject project = owned(actor, owner, projectId);
-        GeneratorTable table = tables.findByProjectIdAndName(projectId, name)
-                .orElseThrow(() -> Errors.notFound("No table called " + name));
+        GeneratorTable table = findTable(projectId, name);
         tables.delete(table);
         touch(actor, project);
     }
@@ -515,6 +512,12 @@ public class GeneratorService {
     private GeneratorFormDto toDto(GeneratorForm form) {
         return new GeneratorFormDto(form.getName(), form.getContent(),
                 FormFiller.validate(form.getContent(), tableNames(form.getProjectId())), form.getUpdatedAt());
+    }
+
+    /** The project's table of the name; 404 when it has none. */
+    private GeneratorTable findTable(UUID projectId, String name) {
+        return tables.findByProjectIdAndName(projectId, name)
+                .orElseThrow(() -> Errors.notFound("No table called " + name));
     }
 
     private GeneratorForm findForm(UUID projectId, String name) {

@@ -161,8 +161,7 @@ public class CharacterSheets {
         if (request == null) {
             throw Errors.badRequest("The current HP is required");
         }
-        CharacterSheet sheet = sheets.findIn(sessionId, token.getCharacterId())
-                .orElseThrow(() -> Errors.badRequest("The character has no sheet"));
+        CharacterSheet sheet = sheetOf(sessionId, token);
         SheetCampaign campaign = campaigns.load(sessionId);
         int current = request.current();
         if (request.locationId() == null) {
@@ -202,8 +201,7 @@ public class CharacterSheets {
         if (request.experience() != null && request.experience() < 0) {
             throw Errors.badRequest("Experience cannot be below 0");
         }
-        CharacterSheet sheet = sheets.findIn(sessionId, token.getCharacterId())
-                .orElseThrow(() -> Errors.badRequest("The character has no sheet"));
+        CharacterSheet sheet = sheetOf(sessionId, token);
         List<SkillValue> skills = new ArrayList<>(sheet.getSkills());
         int index = IntStream.range(0, skills.size())
                 .filter(i -> key(skills.get(i).name()).equals(key(request.skill()))).findFirst()
@@ -228,8 +226,7 @@ public class CharacterSheets {
         if (request == null || request.statId() == null || request.modifier() == null) {
             throw Errors.badRequest("The stat and the modifier are required");
         }
-        CharacterSheet sheet = sheets.findIn(sessionId, token.getCharacterId())
-                .orElseThrow(() -> Errors.badRequest("The character has no sheet"));
+        CharacterSheet sheet = sheetOf(sessionId, token);
         StatValue stat = sheet.getStats().stream().filter(s -> s.getStatId().equals(request.statId())).findFirst()
                 .orElseThrow(() -> Errors.badRequest("The character has no value for that stat"));
         long modified = (long) stat.getValue() + request.modifier();
@@ -585,6 +582,12 @@ public class CharacterSheets {
             throw Errors.forbidden("You can only see the sheets of the PCs you control");
         }
         return token;
+    }
+
+    /** The sheet of the token's character; 400 when it has none. */
+    private CharacterSheet sheetOf(UUID sessionId, Token token) {
+        return sheets.findIn(sessionId, token.getCharacterId())
+                .orElseThrow(() -> Errors.badRequest("The character has no sheet"));
     }
 
     private Change change(UUID sessionId, UUID characterId, CharacterSheet sheet) {

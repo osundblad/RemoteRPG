@@ -204,7 +204,7 @@ public class Users {
         if (actor == null || !(userId.equals(actor.userId()) || (actor.role() != null && actor.role().isAdmin()))) {
             throw Errors.forbidden("Only you or an admin can change your name");
         }
-        AppUser user = users.findById(userId).orElseThrow(() -> Errors.notFound("No such user"));
+        AppUser user = user(userId);
         String cleaned = DisplayNames.checked(name, isAdmin(user));
         users.findByDisplayNameIgnoreCase(cleaned)
                 .filter(other -> !other.getId().equals(userId))
@@ -270,7 +270,7 @@ public class Users {
      */
     public AdminUserDto update(Actor actor, UUID userId, UpdateUserRequest request) {
         requireAdmin(actor);
-        AppUser user = users.findById(userId).orElseThrow(() -> Errors.notFound("No such user"));
+        AppUser user = user(userId);
         if (request.status() != null || request.admin() != null) {
             changeStatusOrAdmin(actor, user, request);
         }
@@ -334,7 +334,7 @@ public class Users {
         if (!own) {
             requireAdmin(actor);
         }
-        AppUser user = users.findById(userId).orElseThrow(() -> Errors.notFound("No such user"));
+        AppUser user = user(userId);
         if (auth.isSuperadmin(user.getEmail()) || own && actor.role() == ServerRole.SUPERADMIN) {
             throw Errors.badRequest("Superadmins are set in the configuration, and cannot be deleted");
         }
@@ -378,6 +378,11 @@ public class Users {
     /** How a user is shown where an email is wanted: their email, or their display name when they have none. */
     public static String label(AppUser user) {
         return user.getEmail() != null ? user.getEmail() : user.getDisplayName();
+    }
+
+    /** The user of the id; 404 when there is none. */
+    private AppUser user(UUID userId) {
+        return users.findById(userId).orElseThrow(() -> Errors.notFound("No such user"));
     }
 
     private static void requireAdmin(Actor actor) {
