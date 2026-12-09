@@ -29,6 +29,17 @@
       "createdAt": "2026-12-09T11:19:35.564137Z",
       "floor": true,
       "builtin": "rock@1"
+    },
+    {
+      "id": "9ee05aaf-f65f-4602-b829-3d6c8869a05a",
+      "name": "Aron",
+      "folder": "",
+      "type": "TOKEN",
+      "contentType": "image/png",
+      "file": "images/9ee05aaf-f65f-4602-b829-3d6c8869a05a.png",
+      "createdAt": "2026-12-04T11:04:05.384118Z",
+      "floor": null,
+      "builtin": null
     }
   ],
   "maps": [
@@ -59,7 +70,7 @@
           "x": 1401,
           "y": 642,
           "color": "#3b82f6",
-          "imageId": null,
+          "imageId": "9ee05aaf-f65f-4602-b829-3d6c8869a05a",
           "visionRadius": 6,
           "createdAt": "2026-12-08T18:26:49.181012Z",
           "revealed": true,
@@ -247,7 +258,7 @@
           "kind": "WALL",
           "doorOpen": false,
           "revealed": false,
-          "color": "#000000",
+          "color": "#8b8680",
           "createdAt": "2026-12-09T11:19:23.863546Z",
           "objectId": null,
           "thickness": "THIN",
@@ -262,7 +273,7 @@
           "kind": "WALL",
           "doorOpen": false,
           "revealed": false,
-          "color": "#000000",
+          "color": "#8b8680",
           "createdAt": "2026-12-09T11:19:25.355414Z",
           "objectId": null,
           "thickness": "THIN",
@@ -277,7 +288,7 @@
           "kind": "WALL",
           "doorOpen": false,
           "revealed": false,
-          "color": "#000000",
+          "color": "#8b8680",
           "createdAt": "2026-12-09T11:19:26.364708Z",
           "objectId": null,
           "thickness": "THIN",

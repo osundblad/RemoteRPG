@@ -472,10 +472,11 @@ async function dysonPictures(browser, gmContext) {
   if (wanted('dyson-player-found')) {
     const at = await frameRooms(gm);
     const door = at(DYSON_SECRET_DOOR);
+    // Each click waits for the server's answer: one too soon after the reveal reveals it again rather than open it.
     await gm.mouse.click(door.x, door.y);
-    await gm.waitForTimeout(800);
+    await gm.waitForTimeout(2000);
     await gm.mouse.click(door.x, door.y);
-    await gm.waitForTimeout(1500);
+    await gm.waitForTimeout(2000);
     await roomsPicture(player, 'dyson-player-found');
   }
 }
