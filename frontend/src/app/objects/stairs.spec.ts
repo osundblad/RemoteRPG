@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { placedPoints, recordingContext } from '../../testing/recording-context';
 import { channels, PX_PER_SQUARE, randomSetting, Settings } from './object-generator';
 import { GENERATORS } from './objects-archive';
+import { ROCK_TYPES } from './rock-types';
 import {
   arrowColors,
   arrowOutline,
@@ -11,6 +12,16 @@ import {
   stepCount,
   stepHeight,
   TAG_LENGTH,
+  clearOfTag,
+  pathArrowOutline,
+  pathArrows,
+  planOf,
+  shapeOf,
+  treadLows,
+  wayOf,
+  rockStepPixels,
+  MOST_SAMPLES,
+  textureBlock,
   INK,
   lineColorOf,
   THICKEST_INK,
@@ -51,24 +62,29 @@ describe('the Stairs generator', () => {
     expect(ids.indexOf('stairs')).toBe(ids.indexOf('building') + 1);
   });
 
-  it('starts as a stone flight three squares long and one wide, going down, its length up the picture', () => {
+  it('starts as a stone flight two squares long and one wide, going down, its length up the picture', () => {
     expect(STAIRS.spec(STAIRS.defaults)).toMatchObject({
       name: 'Stairs down',
       width: 1,
-      height: 3,
+      height: 2,
       image: true,
       blocksVision: false,
     });
     expect(STAIRS.defaults).toMatchObject({
       going: 'down',
-      length: 3,
+      length: 2,
       width: 1,
       material: 'stone',
     });
     expect(STAIRS.fields.map((f) => f.key)).toEqual([
+      'shape',
+      'hand',
       'going',
       'length',
       'width',
+      'second',
+      'diameter',
+      'pillar',
       'material',
       'inkLine',
       'inkColor',
@@ -130,7 +146,7 @@ describe('the Stairs generator', () => {
     'darkens the steps towards the low end, with Shadow at the low end (%s)',
     (going) => {
       // Ink has plain steps: one rectangle each, from the bottom to the top, then the lines between them.
-      const steps = stepCount(3);
+      const steps = stepCount(2);
       const fills = fillsBefore(draw(of({ going, material: 'ink' })).calls, 'fillRect');
       const first = brightness(fills[0]);
       const last = brightness(fills[steps - 1]);
@@ -146,7 +162,7 @@ describe('the Stairs generator', () => {
   it('leaves the steps of transparent ink unfilled, the floor showing through, but for the shadow', () => {
     expect(STAIR_MATERIALS['inkClear'].color).toBeNull();
     expect(STAIRS.spec(of({ material: 'inkClear' })).color).toBe(STAIR_MATERIALS['inkClear'].line);
-    const steps = stepCount(3);
+    const steps = stepCount(2);
     const lines = steps - 1;
     // Without the shadow, only the lines between the steps are filled rectangles.
     const plain = fillsBefore(draw(of({ material: 'inkClear', shadow: false })).calls, 'fillRect');
@@ -255,6 +271,265 @@ describe('the Stairs generator', () => {
     expect(fillsBefore(calls, 'fill')[0]).toBe(arrowColors('down').fill);
     // A transparent flight is that color on the map where its picture is not shown.
     expect(STAIRS.spec(of({ material: 'inkClear', inkColor: '#e0e0e0' })).color).toBe('#e0e0e0');
+  });
+
+  describe('Limestone', () => {
+    const limestone = ROCK_TYPES['limestone'];
+    const mean = (pixels: Uint8ClampedArray, from: number, to: number) => {
+      let sum = 0;
+      for (let i = from * 4; i < to * 4; i += 4) {
+        sum += pixels[i] + pixels[i + 1] + pixels[i + 2];
+      }
+      return sum / (to - from) / 3;
+    };
+
+    it('is a material after Stone, with the Stone generator’s Limestone colors', () => {
+      expect(Object.keys(STAIR_MATERIALS).slice(0, 2)).toEqual(['stone', 'limestone']);
+      expect(STAIR_MATERIALS['limestone']).toMatchObject({
+        label: 'Limestone',
+        rock: 'limestone',
+        color: limestone.b,
+      });
+      expect(STAIRS.spec(of({ material: 'limestone' })).color).toBe(limestone.b);
+    });
+
+    it('textures every pixel of the steps, opaque, about as light as limestone', () => {
+      const pixels = rockStepPixels('limestone', 140, 420, Array(9).fill(0), 5);
+      expect(pixels.length).toBe(140 * 420 * 4);
+      expect(pixels.every((v, i) => i % 4 !== 3 || v === 255)).toBe(true);
+      const middle = channels(limestone.b).reduce((a, c) => a + c, 0) / 3;
+      expect(Math.abs(mean(pixels, 0, 140 * 420) - middle)).toBeLessThan(40);
+      // Not one flat color: the noise shows.
+      const values = new Set<number>();
+      for (let i = 0; i < pixels.length; i += 4) {
+        values.add(pixels[i]);
+      }
+      expect(values.size).toBeGreaterThan(20);
+    });
+
+    it('darkens each step as much as it is told, from the bottom', () => {
+      const dark = [0.45, 0.3, 0.15, 0];
+      const light = rockStepPixels('limestone', 140, 140, [0, 0, 0, 0], 5);
+      const shaded = rockStepPixels('limestone', 140, 140, dark, 5);
+      const rows = 140 / 4;
+      // The bottom step (the last rows) is darkest, the top one as it was.
+      const bottom = 140 * (140 - rows);
+      expect(mean(shaded, bottom, 140 * 140) / mean(light, bottom, 140 * 140)).toBeCloseTo(0.55, 1);
+      expect(mean(shaded, 0, 140 * rows)).toBeCloseTo(mean(light, 0, 140 * rows), 5);
+    });
+
+    it('is the same for the same seed, another for another', () => {
+      const one = rockStepPixels('limestone', 70, 70, [0, 0], 1);
+      expect(rockStepPixels('limestone', 70, 70, [0, 0], 1)).toEqual(one);
+      expect(rockStepPixels('limestone', 70, 70, [0, 0], 2)).not.toEqual(one);
+    });
+
+    it('textures a large flight a block of pixels at a time, never more than so many samples', () => {
+      expect(textureBlock(140, 280)).toBe(1);
+      expect(textureBlock(700, 700)).toBe(2);
+      // The largest flight, 10 squares by 20.
+      const block = textureBlock(1400, 2800);
+      expect(block).toBe(4);
+      expect(Math.ceil(1400 / block) * Math.ceil(2800 / block)).toBeLessThanOrEqual(MOST_SAMPLES);
+    });
+
+    it('makes the same texture once, kept for the next redraw', () => {
+      const dark = [0, 0.2];
+      expect(rockStepPixels('limestone', 70, 70, dark, 9)).toBe(
+        rockStepPixels('limestone', 70, 70, [...dark], 9),
+      );
+    });
+
+    it('textures a 700 × 700 picture a 2 × 2 block at a time', () => {
+      const pixels = rockStepPixels('limestone', 700, 700, Array(15).fill(0), 3);
+      const at = (x: number, y: number) =>
+        Array.from(pixels.slice((y * 700 + x) * 4, (y * 700 + x) * 4 + 4));
+      expect(at(11, 21)).toEqual(at(10, 20));
+      expect(at(10, 21)).toEqual(at(10, 20));
+    });
+
+    it('puts the texture beneath the lines, the step lines and the arrow drawn over it', () => {
+      const { spec, calls } = draw(of({ material: 'limestone' }));
+      const put = calls.findIndex((c) => c.name === 'putImageData');
+      expect(put).toBeGreaterThan(-1);
+      const image = calls[put].args[0] as { width: number; height: number };
+      expect([image.width, image.height]).toEqual([
+        spec.width * PX_PER_SQUARE,
+        spec.height * PX_PER_SQUARE,
+      ]);
+      // No flat steps beneath it; the lines between the steps after it.
+      expect(calls.slice(0, put).some((c) => c.name === 'fillRect')).toBe(false);
+      expect(calls.slice(put).filter((c) => c.name === 'fillRect').length).toBe(
+        (stepCount(2) - 1) * 2,
+      );
+      expect(calls.findIndex((c) => c.name === 'fill')).toBeGreaterThan(put);
+    });
+  });
+
+  describe('shapes', () => {
+    const SHAPES = ['straight', 'quarter', 'lTurn', 'spiral', 'spiralThreeQuarter'];
+    const field = (key: string) => STAIRS.fields.find((f) => f.key === key)!;
+
+    it('offers each shape with its icon, straight first', () => {
+      const shape = field('shape');
+      expect(shape.type === 'select' && shape.options.map((o) => [o.value, o.icon])).toEqual([
+        ['straight', 'stairs-straight'],
+        ['quarter', 'stairs-quarter'],
+        ['lTurn', 'stairs-l-turn'],
+        ['spiral', 'stairs-spiral'],
+        ['spiralThreeQuarter', 'stairs-spiral-three-quarter'],
+      ]);
+      expect(shapeOf(of({}))).toBe('straight');
+      expect(shapeOf(of({ shape: 'zigzag' }))).toBe('straight');
+    });
+
+    it('asks which way it turns, and for the sizes it has', () => {
+      const shown = (shape: string) =>
+        STAIRS.fields.filter((f) => !f.showIf || f.showIf(of({ shape }))).map((f) => f.key);
+      expect(shown('straight')).not.toContain('hand');
+      expect(shown('quarter')).toEqual(expect.arrayContaining(['hand', 'length', 'width']));
+      expect(shown('quarter')).not.toContain('second');
+      expect(shown('lTurn')).toEqual(expect.arrayContaining(['hand', 'length', 'width', 'second']));
+      for (const spiral of ['spiral', 'spiralThreeQuarter']) {
+        expect(shown(spiral)).toEqual(expect.arrayContaining(['hand', 'diameter', 'pillar']));
+        expect(shown(spiral)).not.toContain('length');
+        expect(shown(spiral)).not.toContain('width');
+      }
+    });
+
+    it('goes up and down only as a spiral', () => {
+      const going = field('going');
+      const upDown =
+        going.type === 'select' ? going.options.find((o) => o.value === 'upDown')! : null;
+      expect(SHAPES.filter((shape) => upDown!.showIf!(of({ shape })))).toEqual([
+        'spiral',
+        'spiralThreeQuarter',
+      ]);
+      expect(wayOf(of({ shape: 'spiral', going: 'upDown' }))).toBe('upDown');
+      expect(wayOf(of({ shape: 'lTurn', going: 'upDown' }))).toBe('down');
+    });
+
+    it.each([
+      [{ shape: 'quarter', width: 1, length: 3 }, 1, 3, 'Stairs down'],
+      [{ shape: 'lTurn', width: 1, length: 2, second: 2 }, 3, 2, 'Stairs down'],
+      [{ shape: 'spiral', diameter: 3, going: 'upDown' }, 3, 3, 'Spiral stairs up and down'],
+      [{ shape: 'spiralThreeQuarter', going: 'up', tag: 'C' }, 2, 2, 'Spiral stairs up C'],
+    ] as [Settings, number, number, string][])(
+      'is as large as its shape: %o',
+      (settings, width, height, name) => {
+        expect(STAIRS.spec(of(settings))).toMatchObject({ width, height, name });
+        expect(planOf(of(settings))).toMatchObject({ width, height });
+      },
+    );
+
+    it('lies lower step by step going down, higher going up, and both ways from where a spiral is entered', () => {
+      expect(treadLows(3, 'down', 'quarter')).toEqual([0, 0.5, 1]);
+      expect(treadLows(3, 'up', 'quarter')).toEqual([1, 0.5, 0]);
+      // A whole turn: up from its gap round one side, down round the other; opposite the gap the lowest meets the
+      // highest.
+      expect(treadLows(5, 'upDown', 'spiral')).toEqual([0.5, 0.25, 1, 0.75, 0.5]);
+      // Three quarters: entered half way, falling from its far end to its start.
+      expect(treadLows(3, 'upDown', 'spiralThreeQuarter')).toEqual([1, 0.5, 0]);
+    });
+
+    it('has one arrow, or for a spiral going up and down two from where it is entered', () => {
+      expect(pathArrows(100, 50, 'down', 'quarter')).toEqual([{ from: 10, to: 94, going: 'down' }]);
+      const whole = pathArrows(100, 50, 'upDown', 'spiral');
+      expect(whole.map((a) => a.going)).toEqual(['up', 'down']);
+      // Both from the gap: one from the start onward, the other from the end back.
+      expect(whole[0].from).toBeLessThan(whole[0].to);
+      expect(whole[1].from).toBeGreaterThan(whole[1].to);
+      expect(whole[1].from).toBe(90);
+      const threeQuarters = pathArrows(100, 50, 'upDown', 'spiralThreeQuarter');
+      // Both from half way: up to the end, down to the start.
+      expect(threeQuarters).toEqual([
+        { from: 53, to: 94, going: 'up' },
+        { from: 47, to: 10, going: 'down' },
+      ]);
+    });
+
+    it('keeps the arrows clear of the tag at either end, and on its shaft in the middle', () => {
+      const arrow = { from: 10, to: 90, going: 'up' as const };
+      expect(clearOfTag([arrow], 5, 10, 20)).toEqual([{ ...arrow, from: 15 }]);
+      expect(clearOfTag([arrow], 95, 10, 20)).toEqual([{ ...arrow, to: 85 }]);
+      expect(clearOfTag([arrow], 50, 10, 20)).toEqual([arrow]);
+      // Backwards, it keeps its way.
+      expect(clearOfTag([{ from: 47, to: 10, going: 'down' }], 50, 10, 20)).toEqual([
+        { from: 40, to: 10, going: 'down' },
+      ]);
+      // Too short a rest, and it runs as it would.
+      expect(clearOfTag([arrow], 5, 70, 20)).toEqual([arrow]);
+    });
+
+    it('bends the arrow with the line it follows, its tip where the line ends', () => {
+      const line = [
+        { x: 0, y: 100 },
+        { x: 0, y: 50 },
+        { x: 50, y: 0 },
+      ];
+      const outline = pathArrowOutline(line, 20, 18, 7);
+      expect(outline).toContainEqual({ x: 50, y: 0 });
+      // The shaft follows the line, as wide as asked.
+      expect(outline[0]).toEqual({ x: 3.5, y: 100 });
+      expect(outline[outline.length - 1]).toEqual({ x: -3.5, y: 100 });
+    });
+
+    it.each(
+      SHAPES.slice(1).flatMap((shape) =>
+        Object.keys(STAIR_MATERIALS).flatMap((material) =>
+          ['right', 'left'].map((hand) => [shape, material, hand]),
+        ),
+      ),
+    )('draws %s in %s, turning %s, within its canvas, tag and all', (shape, material, hand) => {
+      const going = shape.startsWith('spiral') ? 'upDown' : 'up';
+      const { spec, calls } = draw(of({ shape, material, hand, going, tag: 'B', tagAt: 'middle' }));
+      const points = placedPoints(calls);
+      expect(points.length).toBeGreaterThan(0);
+      for (const p of points) {
+        expect(p.x).toBeGreaterThanOrEqual(-0.5);
+        expect(p.x).toBeLessThanOrEqual(spec.width * PX_PER_SQUARE + 0.5);
+        expect(p.y).toBeGreaterThanOrEqual(-0.5);
+        expect(p.y).toBeLessThanOrEqual(spec.height * PX_PER_SQUARE + 0.5);
+      }
+      expect(calls.filter((c) => c.name === 'fillText').map((c) => c.args[0])).toEqual(['B']);
+    });
+
+    it('draws a spiral going up and down with an open arrow and a filled one', () => {
+      const { calls } = draw(
+        of({ shape: 'spiral', material: 'inkClear', going: 'upDown', shadow: false }),
+      );
+      // The steps of transparent ink are not filled: the fills are the two arrows'.
+      expect(fillsBefore(calls, 'fill')).toEqual([
+        arrowColors('up').fill,
+        arrowColors('down').fill,
+      ]);
+    });
+
+    it('draws a spiral’s pillar, and none at 0', () => {
+      const arcs = (pillar: number) =>
+        draw(of({ shape: 'spiral', material: 'ink', pillar })).calls.filter(
+          (c) => c.name === 'arc',
+        );
+      expect(arcs(0.5)).toHaveLength(1);
+      expect((arcs(0.5)[0].args as number[])[2]).toBeCloseTo(
+        (0.5 * (2 * PX_PER_SQUARE - 2.8)) / 2,
+        0,
+      );
+      expect(arcs(0)).toHaveLength(0);
+    });
+
+    it('textures limestone only where the steps are, the rest clear', () => {
+      const { calls } = draw(of({ shape: 'spiralThreeQuarter', material: 'limestone' }));
+      const image = calls.find((c) => c.name === 'putImageData')!.args[0] as {
+        width: number;
+        data: Uint8ClampedArray;
+      };
+      const alpha = (x: number, y: number) => image.data[(y * image.width + x) * 4 + 3];
+      // The open quarter, bottom left, and the corners are clear; the top right is stone.
+      expect(alpha(70, 210)).toBe(0);
+      expect(alpha(2, 2)).toBe(0);
+      expect(alpha(210, 70)).toBe(255);
+    });
   });
 
   it('draws no tag without one', () => {

@@ -1,6 +1,7 @@
 import { random } from './noise';
 import {
   baseSpec,
+  channels,
   flag,
   numberSetting,
   ObjectGenerator,
@@ -10,6 +11,20 @@ import {
   shade,
   text,
 } from './object-generator';
+import { ROCK_TYPES } from './rock-types';
+import {
+  along,
+  Hand,
+  inside,
+  isSpiral,
+  pathLength,
+  Pt,
+  StairPlan,
+  stairPlan,
+  StairShape,
+  subPath,
+} from './stair-shapes';
+import { fbm3, palette, ridge } from './stones';
 
 /**
  * A flight of stairs seen from above, marked the way SPI's DragonQuest marked them: an arrow along the flight, filled
@@ -22,6 +37,9 @@ import {
 /** Which way the flight goes from where the arrow starts: up or down. */
 export type Going = 'up' | 'down';
 
+/** Which way a flight goes: up, down, or (a spiral) both, up one way round from where it is entered and down the other. */
+export type Way = Going | 'upDown';
+
 interface Material {
   label: string;
   /** The steps' color; null for none, the floor showing through. */
@@ -32,6 +50,8 @@ interface Material {
   edges: boolean;
   /** Whether it is drawn in ink, its lines as thick as Line thickness says. */
   ink: boolean;
+  /** The Stone generator's rock its steps are cut from, textured as that rock (see {@link rockStepPixels}). */
+  rock?: string;
 }
 
 /** The ink's usual color, nearly black. */
@@ -39,6 +59,14 @@ export const INK = '#161616';
 
 export const STAIR_MATERIALS: Record<string, Material> = {
   stone: { label: 'Stone', color: '#9a958c', line: '#3b3833', edges: true, ink: false },
+  limestone: {
+    label: 'Limestone',
+    color: ROCK_TYPES['limestone'].b,
+    line: '#4f4a40',
+    edges: true,
+    ink: false,
+    rock: 'limestone',
+  },
   wood: { label: 'Wood', color: '#8a5a32', line: '#3a2412', edges: true, ink: false },
   ink: { label: 'Ink (map symbol)', color: '#f1ead8', line: INK, edges: false, ink: true },
   inkClear: { label: 'Ink, transparent', color: null, line: INK, edges: false, ink: true },
@@ -70,6 +98,58 @@ export function stepCount(length: number): number {
 }
 
 const goingOf = (settings: Settings): Going => (text(settings, 'going') === 'up' ? 'up' : 'down');
+
+const SHAPES: readonly StairShape[] = [
+  'straight',
+  'quarter',
+  'lTurn',
+  'spiral',
+  'spiralThreeQuarter',
+];
+
+/** The flight's shape. */
+export function shapeOf(settings: Settings): StairShape {
+  const value = text(settings, 'shape') as StairShape;
+  return SHAPES.includes(value) ? value : 'straight';
+}
+
+const handOf = (settings: Settings): Hand => (text(settings, 'hand') === 'left' ? 'left' : 'right');
+
+/** Which way the flight goes: up and down only for a spiral, else as Going says (down unless up). */
+export function wayOf(settings: Settings): Way {
+  return text(settings, 'going') === 'upDown' && isSpiral(shapeOf(settings))
+    ? 'upDown'
+    : goingOf(settings);
+}
+
+/** The flight laid out, in squares, as its shape and sizes say. */
+export function planOf(settings: Settings): StairPlan {
+  return stairPlan(shapeOf(settings), handOf(settings), {
+    width: numberSetting(STAIRS, 'width', settings),
+    length: numberSetting(STAIRS, 'length', settings),
+    second: numberSetting(STAIRS, 'second', settings),
+    diameter: numberSetting(STAIRS, 'diameter', settings),
+    pillar: numberSetting(STAIRS, 'pillar', settings),
+  });
+}
+
+/**
+ * How low each step lies, from where the flight starts: 0 the highest, 1 the lowest. Going up, the far end is the
+ * highest; going down, the lowest. A whole spiral going up and down is entered at its gap, half way between: up one
+ * way round, down the other; a three-quarter one half way along, so that it falls from its far end to its start.
+ */
+export function treadLows(count: number, way: Way, shape: StairShape): number[] {
+  return Array.from({ length: count }, (_, i) => {
+    const u = count === 1 ? 0 : i / (count - 1);
+    if (way === 'down') {
+      return u;
+    }
+    if (way === 'upDown' && shape === 'spiral') {
+      return u < 0.5 ? 0.5 - u : 1.5 - u;
+    }
+    return 1 - u;
+  });
+}
 const materialOf = (settings: Settings): Material =>
   STAIR_MATERIALS[text(settings, 'material')] ?? STAIR_MATERIALS['stone'];
 
@@ -117,6 +197,54 @@ export const STAIRS: ObjectGenerator = {
   label: 'Stairs',
   fields: [
     {
+      key: 'shape',
+      label: 'Shape',
+      type: 'select',
+      fixed: true,
+      leading: true,
+      options: [
+        { value: 'straight', label: 'Straight', icon: 'stairs-straight' },
+        {
+          value: 'quarter',
+          label: 'Quarter turn',
+          icon: 'stairs-quarter',
+          about:
+            'Straight steps, then a quarter turn round the inner corner, leaving through the side.',
+        },
+        {
+          value: 'lTurn',
+          label: 'L-turn',
+          icon: 'stairs-l-turn',
+          about: 'Straight steps, a quarter turn, and a second flight to the side.',
+        },
+        {
+          value: 'spiral',
+          label: 'Spiral, whole turn',
+          icon: 'stairs-spiral',
+          about: 'Round a post, entered where a step is left out at the bottom.',
+        },
+        {
+          value: 'spiralThreeQuarter',
+          label: 'Spiral, three quarters',
+          icon: 'stairs-spiral-three-quarter',
+          about: 'Three quarters of a turn round a post.',
+        },
+      ],
+    },
+    {
+      key: 'hand',
+      label: 'Turns',
+      title: 'Which way the flight turns, walked from where it starts',
+      type: 'select',
+      fixed: true,
+      leading: true,
+      showIf: (settings) => shapeOf(settings) !== 'straight',
+      options: [
+        { value: 'right', label: 'Right' },
+        { value: 'left', label: 'Left' },
+      ],
+    },
+    {
       key: 'going',
       label: 'Going',
       type: 'select',
@@ -133,17 +261,25 @@ export const STAIRS: ObjectGenerator = {
           label: 'Up',
           about: 'An open arrow: the flight goes up the way it points, towards the light.',
         },
+        {
+          value: 'upDown',
+          label: 'Up and down',
+          about: 'Two arrows from where it is entered: an open one up, a filled one down.',
+          showIf: (settings) => isSpiral(shapeOf(settings)),
+        },
       ],
     },
     {
       key: 'length',
       label: 'Length (squares)',
-      title: 'Along the flight, the way the arrow points',
+      title:
+        'Along the flight, the way the arrow points; with a turn, up to the far side of the turn',
       type: 'number',
       min: 0.5,
       max: 20,
       step: 0.5,
       fixed: true,
+      showIf: (settings) => !isSpiral(shapeOf(settings)),
     },
     {
       key: 'width',
@@ -154,6 +290,41 @@ export const STAIRS: ObjectGenerator = {
       max: 10,
       step: 0.5,
       fixed: true,
+      showIf: (settings) => !isSpiral(shapeOf(settings)),
+    },
+    {
+      key: 'second',
+      label: 'Second flight (squares)',
+      title: 'How long the flight after the turn is',
+      type: 'number',
+      min: 0.5,
+      max: 20,
+      step: 0.5,
+      fixed: true,
+      showIf: (settings) => shapeOf(settings) === 'lTurn',
+    },
+    {
+      key: 'diameter',
+      label: 'Diameter (squares)',
+      title: 'How far the spiral is across',
+      type: 'number',
+      min: 1,
+      max: 10,
+      step: 0.5,
+      fixed: true,
+      showIf: (settings) => isSpiral(shapeOf(settings)),
+    },
+    {
+      key: 'pillar',
+      label: 'Pillar radius (squares)',
+      title:
+        'How thick the pillar in the middle is, from its middle to its side: none at 0; at most four fifths of the spiral’s radius',
+      type: 'number',
+      min: 0,
+      max: 4,
+      step: 0.05,
+      fixed: true,
+      showIf: (settings) => isSpiral(shapeOf(settings)),
     },
     {
       key: 'material',
@@ -207,9 +378,14 @@ export const STAIRS: ObjectGenerator = {
     },
   ],
   defaults: {
+    shape: 'straight',
+    hand: 'right',
     going: 'down',
-    length: 3,
+    length: 2,
     width: 1,
+    second: 1,
+    diameter: 2,
+    pillar: 0.15,
     material: 'stone',
     inkLine: 1,
     inkColor: INK,
@@ -221,15 +397,21 @@ export const STAIRS: ObjectGenerator = {
 
   spec(settings: Settings): ObjectSpec {
     const tag = tagOf(settings);
+    const way = wayOf(settings);
+    const plan = planOf(settings);
     return baseSpec({
-      name: `stairs ${goingOf(settings)}${tag ? ` ${tag}` : ''}`,
-      width: numberSetting(STAIRS, 'width', settings),
-      height: numberSetting(STAIRS, 'length', settings),
+      name: `${isSpiral(shapeOf(settings)) ? 'spiral stairs' : 'stairs'} ${way === 'upDown' ? 'up and down' : way}${tag ? ` ${tag}` : ''}`,
+      width: plan.width,
+      height: plan.height,
       color: objectColor(settings),
     });
   },
 
   draw(ctx: CanvasRenderingContext2D, settings: Settings, seed: number): void {
+    if (shapeOf(settings) !== 'straight') {
+      drawPlan(ctx, settings, seed);
+      return;
+    }
     const across = numberSetting(STAIRS, 'width', settings) * PX_PER_SQUARE;
     const length = numberSetting(STAIRS, 'length', settings) * PX_PER_SQUARE;
     const going = goingOf(settings);
@@ -245,8 +427,21 @@ export const STAIRS: ObjectGenerator = {
     ctx.save();
     ctx.translate(across / 2, length / 2);
 
+    // A rock's steps: its texture, pixel by pixel, each step a patch of its own, darker the lower it stands.
+    if (material.rock) {
+      const dark = Array.from({ length: steps }, (_, i) =>
+        shadow ? (1 - stepHeight(i, steps, going)) * 0.45 : 0,
+      );
+      const width = ctx.canvas.width;
+      const height = ctx.canvas.height;
+      const image = ctx.createImageData(width, height);
+      image.data.set(rockStepPixels(material.rock, width, height, dark, seed));
+      // Put as it is, beneath everything else: putImageData does not follow the canvas's turn and move.
+      ctx.putImageData(image, 0, 0);
+    }
+
     // The steps, from the bottom (i = 0) to the top, each a little different, darker the lower it stands.
-    for (let i = 0; i < steps; i++) {
+    for (let i = 0; material.rock === undefined && i < steps; i++) {
       const low = 1 - stepHeight(i, steps, going);
       const y = length / 2 - (i + 1) * depth;
       if (material.color === null) {
@@ -294,6 +489,109 @@ export const STAIRS: ObjectGenerator = {
   },
 };
 
+/**
+ * The most noise samples a rock texture takes: a larger picture is textured a block of pixels at a time (2 × 2, 3 × 3
+ * and so on), so that even the largest flight is quick.
+ */
+export const MOST_SAMPLES = 300_000;
+
+/** The side of the blocks of pixels a picture this large is textured by, to take at most {@link MOST_SAMPLES}. */
+export function textureBlock(width: number, height: number): number {
+  return Math.max(1, Math.ceil(Math.sqrt((width * height) / MOST_SAMPLES)));
+}
+
+/** Rock textures already made, by what they were made from, so that a preview redraws quickly. */
+const made = new Map<string, Uint8ClampedArray>();
+const CACHED = 8;
+
+/**
+ * The steps of a flight cut from a rock of the Stone generator, {@code width} × {@code height} RGBA, the flight
+ * running up the picture: each pixel colored as gl-rock's shader colors a rock (the rock's palette picked by fractal
+ * noise, cracks added and taken away by ridged noise), a square of the flight as large as a boulder a square across.
+ * Each step is a patch of its own (the noise taken at another depth), darkened by {@code dark} (one a step, from the
+ * bottom: 0 not at all, 1 to black).
+ */
+export function rockStepPixels(
+  rock: string,
+  width: number,
+  height: number,
+  dark: number[],
+  seed: number,
+  layout?: StepLayout,
+): Uint8ClampedArray {
+  const key = JSON.stringify([rock, width, height, dark, seed, layout?.key ?? 'rows']);
+  const cached = made.get(key);
+  if (cached) {
+    return cached;
+  }
+  const pixels = rockTexture(rock, width, height, dark, seed, layout);
+  made.set(key, pixels);
+  if (made.size > CACHED) {
+    made.delete(made.keys().next().value!);
+  }
+  return pixels;
+}
+
+/**
+ * Which step each pixel of a picture lies on, for a flight not straight up the picture: the step's number from where
+ * the flight starts, or -1 off the flight; {@code key} tells the layouts apart, to keep their textures apart.
+ */
+export interface StepLayout {
+  key: string;
+  stepAt: (x: number, y: number) => number;
+}
+
+function rockTexture(
+  rock: string,
+  width: number,
+  height: number,
+  dark: number[],
+  seed: number,
+  layout?: StepLayout,
+): Uint8ClampedArray {
+  const type = ROCK_TYPES[rock] ?? ROCK_TYPES['limestone'];
+  const unit = (hex: string) => channels(hex).map((c) => c / 255) as [number, number, number];
+  const look = { a: unit(type.a), b: unit(type.b), c: unit(type.c) };
+  const steps = dark.length;
+  const depth = height / steps;
+  // A boulder a square across spans 2 of gl-rock's units.
+  const scale = 2 / PX_PER_SQUARE;
+  const block = textureBlock(width, height);
+  const out = new Uint8ClampedArray(width * height * 4);
+  for (let y = 0; y < height; y += block) {
+    const row = Math.min(steps - 1, Math.max(0, Math.floor((height - y - 0.5) / depth)));
+    const py = y * scale;
+    for (let x = 0; x < width; x += block) {
+      const step = layout ? layout.stepAt(x + block / 2, y + block / 2) : row;
+      if (step < 0) {
+        // Off the flight: left clear.
+        continue;
+      }
+      const keep = 1 - dark[step];
+      const pz = step * 3.7;
+      const qx = x * scale;
+      const t = fbm3(qx * 10, py * 10, pz * 10, 5, 0.8, seed);
+      const cracks =
+        type.cracksStrength *
+        (ridge(qx, py, pz, 4, 0.8, seed + 7) -
+          ridge(qx + 4343.3, py + 4343.3, pz + 4343.3, 4, 0.8, seed + 11));
+      const color = palette(t, look).map((c) =>
+        Math.round(Math.min(1, Math.max(0, c * type.colorStrength + cracks)) * keep * 255),
+      );
+      for (let by = y; by < Math.min(height, y + block); by++) {
+        for (let bx = x; bx < Math.min(width, x + block); bx++) {
+          const i = (by * width + bx) * 4;
+          out[i] = color[0];
+          out[i + 1] = color[1];
+          out[i + 2] = color[2];
+          out[i + 3] = 255;
+        }
+      }
+    }
+  }
+  return out;
+}
+
 /** A few thin darker lines along a wooden step, its grain. */
 function woodGrain(
   ctx: CanvasRenderingContext2D,
@@ -316,7 +614,7 @@ function woodGrain(
   ctx.globalAlpha = 1;
 }
 
-/** Small light and dark spots on a stone step. */
+/** Small light and dark spots on a stone step, {@code across} wide from {@code left} (the middle by default). */
 function speckles(
   ctx: CanvasRenderingContext2D,
   rand: () => number,
@@ -324,13 +622,14 @@ function speckles(
   y: number,
   depth: number,
   color: string,
+  left = -across / 2,
 ): void {
   const count = Math.round((across * depth) / 900);
   for (let s = 0; s < count; s++) {
     ctx.fillStyle = shade(color, rand() < 0.5 ? -0.25 : 0.2);
     ctx.globalAlpha = 0.5;
     const size = 1 + rand() * 2;
-    ctx.fillRect(-across / 2 + rand() * across, y + rand() * depth, size, size);
+    ctx.fillRect(left + rand() * across, y + rand() * depth, size, size);
   }
   ctx.globalAlpha = 1;
 }
@@ -415,12 +714,7 @@ export function tagBox(
   length: number,
   place: TagPlace = 'top',
 ): TagBox {
-  const r = Math.min(across * 0.2, length * 0.12, PX_PER_SQUARE * 0.22);
-  const pad = Math.max(3, r * 0.3);
-  const space = across - pad * 2;
-  // A bold letter is about 0.62 of its size wide.
-  const font = Math.min(r * 1.25, (space - r) / (0.62 * tag.length));
-  const width = Math.min(space, Math.max(r * 2, font * 0.62 * tag.length + r));
+  const { r, pad, width, font } = tagSize(tag, across, length);
   const box = { x: 0, width, height: r * 2, font };
   if (place === 'top') {
     const y = -length / 2 + pad + r;
@@ -433,6 +727,363 @@ export function tagBox(
   // Halfway up the flight, on the shaft: lower if the head reaches down that far on a short flight.
   const base = arrowOutline(across, length)[1].y;
   return { ...box, y: Math.max(0, base + r + pad) };
+}
+
+/**
+ * How large the tag's box is on a flight {@code across} wide and {@code length} long (in pixels): {@code r} half its
+ * height, {@code pad} the room kept round it, its width and its letters' size.
+ */
+export function tagSize(
+  tag: string,
+  across: number,
+  length: number,
+): { r: number; pad: number; width: number; font: number } {
+  const r = Math.min(across * 0.2, length * 0.12, PX_PER_SQUARE * 0.22);
+  const pad = Math.max(3, r * 0.3);
+  const space = across - pad * 2;
+  // A bold letter is about 0.62 of its size wide.
+  const font = Math.min(r * 1.25, (space - r) / (0.62 * tag.length));
+  const width = Math.min(space, Math.max(r * 2, font * 0.62 * tag.length + r));
+  return { r, pad, width, font };
+}
+
+/** An arrow along part of the line walked: from {@code from} to {@code to} along it (backwards when less). */
+export interface PathArrow {
+  from: number;
+  to: number;
+  going: Going;
+}
+
+/**
+ * The arrows of a flight whose line walked is {@code total} long: one from near its start to near its end, or for a
+ * spiral going up and down, two from where it is entered, an open one up and a filled one down: a whole turn's from
+ * its gap round each side, a three-quarter turn's from half way along to each end.
+ */
+export function pathArrows(
+  total: number,
+  flight: number,
+  way: Way,
+  shape: StairShape,
+): PathArrow[] {
+  const start = Math.min(total * 0.1, flight * 0.3);
+  const end = Math.min(total * 0.06, flight * 0.15);
+  if (way !== 'upDown') {
+    return [{ from: start, to: total - end, going: way }];
+  }
+  return shape === 'spiral'
+    ? [
+        { from: start, to: total * 0.47, going: 'up' },
+        { from: total - start, to: total * 0.53, going: 'down' },
+      ]
+    : [
+        { from: total * 0.53, to: total - end, going: 'up' },
+        { from: total * 0.47, to: start, going: 'down' },
+      ];
+}
+
+/**
+ * The arrows kept clear of a tag {@code at} along the line walked, taking {@code room} each way: an arrow whose tail or
+ * head reaches it stops short of it, as long as that leaves it room for its head and a little shaft ({@code least});
+ * one the tag lies in the middle of keeps it on its shaft.
+ */
+export function clearOfTag(
+  arrows: PathArrow[],
+  at: number,
+  room: number,
+  least: number,
+): PathArrow[] {
+  return arrows.map((arrow) => {
+    const reversed = arrow.from > arrow.to;
+    let low = Math.min(arrow.from, arrow.to);
+    let high = Math.max(arrow.from, arrow.to);
+    if (at + room > low && at - room < high) {
+      if (at <= low + room) {
+        low = at + room;
+      } else if (at >= high - room) {
+        high = at - room;
+      }
+    }
+    if (high - low < least) {
+      return arrow;
+    }
+    return reversed ? { ...arrow, from: high, to: low } : { ...arrow, from: low, to: high };
+  });
+}
+
+/**
+ * An arrow's outline along a line: a shaft {@code shaft} wide following it, and a head {@code head} wide and
+ * {@code headLength} long at its end, pointing the way the line runs there.
+ */
+export function pathArrowOutline(
+  line: Pt[],
+  head: number,
+  headLength: number,
+  shaft: number,
+): Pt[] {
+  const total = pathLength(line);
+  const baseAt = Math.max(0, total - headLength);
+  const body = subPath(line, 0, baseAt).filter(
+    (p, i, all) => i === 0 || Math.hypot(p.x - all[i - 1].x, p.y - all[i - 1].y) > 1e-6,
+  );
+  if (body.length === 1) {
+    body.push(along(line, Math.min(total, baseAt + 1e-3)).at);
+  }
+  const normals = body.map((_, i) => {
+    const a = body[Math.max(0, i - 1)];
+    const b = body[Math.min(body.length - 1, i + 1)];
+    const l = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    return { x: -(b.y - a.y) / l, y: (b.x - a.x) / l };
+  });
+  const side = (sign: number) =>
+    body.map((p, i) => ({
+      x: p.x + (normals[i].x * shaft * sign) / 2,
+      y: p.y + (normals[i].y * shaft * sign) / 2,
+    }));
+  // The head points from its base to where the line ends, so on a turn it turns with it.
+  const base = along(line, baseAt).at;
+  const end = along(line, total).at;
+  const reach = Math.hypot(end.x - base.x, end.y - base.y) || 1;
+  const d = { x: (end.x - base.x) / reach, y: (end.y - base.y) / reach };
+  const n = { x: -d.y, y: d.x };
+  return [
+    ...side(1),
+    { x: base.x + (n.x * head) / 2, y: base.y + (n.y * head) / 2 },
+    // The tip where the line ends: on a turn a little nearer than headLength, so it stays within the flight.
+    end,
+    { x: base.x - (n.x * head) / 2, y: base.y - (n.y * head) / 2 },
+    ...side(-1).reverse(),
+  ];
+}
+
+/** Traces the outline as a path, closed. */
+function trace(ctx: CanvasRenderingContext2D, outline: Pt[]): void {
+  ctx.beginPath();
+  outline.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+  ctx.closePath();
+}
+
+/**
+ * A flight of any shape but the straight one, from its plan: its steps filled (or for transparent ink, only shadowed),
+ * a rock's textured, the lighter edge of the higher of each two, the lines round each step, a spiral's post, the
+ * arrows along the line walked and the tag.
+ */
+function drawPlan(ctx: CanvasRenderingContext2D, settings: Settings, seed: number): void {
+  const plan = planOf(settings);
+  const shape = shapeOf(settings);
+  const way = wayOf(settings);
+  const material = materialOf(settings);
+  const shadow = flag(settings, 'shadow');
+  const tag = tagOf(settings);
+  const rand = random(seed);
+  const flight = plan.flight * PX_PER_SQUARE;
+  const line = lineWidthOf(settings, flight);
+  const lines = lineColorOf(settings);
+  const width = ctx.canvas.width;
+  const height = ctx.canvas.height;
+  // Kept half a line inside the picture, so the lines round its edge are as thick as the others.
+  const sx = (width - line) / plan.width;
+  const sy = (height - line) / plan.height;
+  const px = (p: Pt): Pt => ({ x: line / 2 + p.x * sx, y: line / 2 + p.y * sy });
+  const treads = plan.treads.map((t) => ({
+    outline: t.outline.map(px),
+    front: t.front ? ([px(t.front[0]), px(t.front[1])] as [Pt, Pt]) : null,
+  }));
+  const lows = treadLows(treads.length, way, shape);
+
+  if (material.rock) {
+    const boxes = treads.map((t) => bounds(t.outline));
+    const stepAt = (x: number, y: number) =>
+      treads.findIndex(
+        (t, i) =>
+          x >= boxes[i].left &&
+          x <= boxes[i].right &&
+          y >= boxes[i].top &&
+          y <= boxes[i].bottom &&
+          inside(t.outline, x, y),
+      );
+    const image = ctx.createImageData(width, height);
+    image.data.set(
+      rockStepPixels(
+        material.rock,
+        width,
+        height,
+        lows.map((low) => (shadow ? low * 0.45 : 0)),
+        seed,
+        { key: JSON.stringify([shape, handOf(settings), plan.width, plan.height, line]), stepAt },
+      ),
+    );
+    ctx.putImageData(image, 0, 0);
+  } else {
+    treads.forEach((tread, i) => {
+      const low = lows[i];
+      if (material.color === null) {
+        if (shadow && low > 0) {
+          trace(ctx, tread.outline);
+          ctx.fillStyle = `rgba(0, 0, 0, ${(low * 0.35).toFixed(3)})`;
+          ctx.fill();
+        }
+        return;
+      }
+      const tint = (rand() - 0.5) * (material.edges ? 0.08 : 0);
+      const dark = shadow ? low * (material.edges ? 0.45 : 0.25) : 0;
+      trace(ctx, tread.outline);
+      ctx.fillStyle = shade(material.color, tint - dark);
+      ctx.fill();
+      if (material === STAIR_MATERIALS['wood'] || material === STAIR_MATERIALS['stone']) {
+        ctx.save();
+        trace(ctx, tread.outline);
+        ctx.clip();
+        const box = bounds(tread.outline);
+        if (material === STAIR_MATERIALS['wood']) {
+          // The grain along the step, as the edge it shares with the one before (or the next one's) runs.
+          const edge = tread.front ?? treads[i + 1]?.front ?? [tread.outline[0], tread.outline[1]];
+          grainAlong(ctx, rand, box, edge, material.line);
+        } else {
+          speckles(
+            ctx,
+            rand,
+            box.right - box.left,
+            box.top,
+            box.bottom - box.top,
+            material.color,
+            box.left,
+          );
+        }
+        ctx.restore();
+      }
+    });
+  }
+
+  // The edge of the higher of each two steps catches the light.
+  if (material.edges && material.color !== null) {
+    ctx.fillStyle = shade(material.color, 0.3);
+    treads.forEach((tread, i) => {
+      if (!tread.front || lows[i] === lows[i - 1]) {
+        return;
+      }
+      const higher = lows[i] < lows[i - 1] ? tread : treads[i - 1];
+      const [a, b] = tread.front;
+      const middle = centroid(higher.outline);
+      const l = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+      let n = { x: -(b.y - a.y) / l, y: (b.x - a.x) / l };
+      if ((middle.x - a.x) * n.x + (middle.y - a.y) * n.y < 0) {
+        n = { x: -n.x, y: -n.y };
+      }
+      // Within the higher step and the picture: where the edge meets the flight's side, it would stick out.
+      const within = (p: Pt): Pt => ({
+        x: Math.max(0, Math.min(width, p.x)),
+        y: Math.max(0, Math.min(height, p.y)),
+      });
+      ctx.save();
+      trace(ctx, higher.outline);
+      ctx.clip();
+      trace(ctx, [
+        a,
+        b,
+        within({ x: b.x + n.x * line, y: b.y + n.y * line }),
+        within({ x: a.x + n.x * line, y: a.y + n.y * line }),
+      ]);
+      ctx.fill();
+      ctx.restore();
+    });
+  }
+
+  // The lines round every step, as thick at the edge of the flight as between its steps.
+  ctx.strokeStyle = lines;
+  ctx.lineWidth = line;
+  ctx.lineJoin = 'round';
+  for (const tread of treads) {
+    trace(ctx, tread.outline);
+    ctx.stroke();
+  }
+  if (plan.post) {
+    const middle = px(plan.post);
+    ctx.beginPath();
+    ctx.arc(middle.x, middle.y, plan.post.r * sx, 0, Math.PI * 2);
+    if (material.color !== null) {
+      ctx.fillStyle = shade(material.color, -0.2);
+      ctx.fill();
+    }
+    ctx.stroke();
+  }
+
+  // The arrows along the line walked, clear of the tag.
+  const walked = plan.path.map(px);
+  const total = pathLength(walked);
+  // Smaller than a straight flight's, so that the arrow follows a turn rather than its head taking all of it.
+  const head = Math.min(flight * 0.42, total * 0.25);
+  const headLength = head * 0.9;
+  const shaft = head * 0.34;
+  let arrows = pathArrows(total, flight, way, shape);
+  let label: { x: number; y: number; width: number; height: number; font: number } | null = null;
+  if (tag) {
+    const { r, pad, width: boxWidth, font } = tagSize(tag, flight, total);
+    const place = tagPlaceOf(settings);
+    const at = place === 'bottom' ? r + pad : place === 'top' ? total - r - pad : total / 2;
+    const middle = along(walked, at).at;
+    label = { x: middle.x, y: middle.y, width: boxWidth, height: r * 2, font };
+    if (place !== 'middle' || way === 'upDown') {
+      arrows = clearOfTag(arrows, at, Math.max(boxWidth, r * 2) / 2 + pad, headLength + shaft);
+    }
+  }
+  for (const arrow of arrows) {
+    drawArrow(
+      ctx,
+      pathArrowOutline(subPath(walked, arrow.from, arrow.to), head, headLength, shaft),
+      arrow.going,
+      flight,
+      total,
+    );
+  }
+  if (label) {
+    drawTag(ctx, tag, label);
+  }
+}
+
+/** The box round the points. */
+function bounds(points: Pt[]): { left: number; top: number; right: number; bottom: number } {
+  return {
+    left: Math.min(...points.map((p) => p.x)),
+    top: Math.min(...points.map((p) => p.y)),
+    right: Math.max(...points.map((p) => p.x)),
+    bottom: Math.max(...points.map((p) => p.y)),
+  };
+}
+
+/** The middle of the points. */
+function centroid(points: Pt[]): Pt {
+  return {
+    x: points.reduce((s, p) => s + p.x, 0) / points.length,
+    y: points.reduce((s, p) => s + p.y, 0) / points.length,
+  };
+}
+
+/** A few thin darker lines across the box, along the edge given: a wooden step's grain. */
+function grainAlong(
+  ctx: CanvasRenderingContext2D,
+  rand: () => number,
+  box: { left: number; top: number; right: number; bottom: number },
+  edge: [Pt, Pt],
+  color: string,
+): void {
+  const [a, b] = edge;
+  const l = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+  const u = { x: (b.x - a.x) / l, y: (b.y - a.y) / l };
+  const reach = Math.hypot(box.right - box.left, box.bottom - box.top);
+  ctx.strokeStyle = color;
+  ctx.globalAlpha = 0.25;
+  ctx.lineWidth = 1;
+  for (let g = 0; g < 3; g++) {
+    const at = {
+      x: box.left + rand() * (box.right - box.left),
+      y: box.top + rand() * (box.bottom - box.top),
+    };
+    ctx.beginPath();
+    ctx.moveTo(at.x - u.x * reach, at.y - u.y * reach);
+    ctx.lineTo(at.x + u.x * reach, at.y + u.y * reach);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
 }
 
 function drawTag(ctx: CanvasRenderingContext2D, tag: string, box: TagBox): void {

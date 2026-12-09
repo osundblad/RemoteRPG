@@ -424,7 +424,7 @@ export function topView(mesh: RockMesh, size: number, turn = 0): TopView {
 }
 
 /** gl-rock's fractal noise, in [0, 1]: octaves of noise, each twice as fine and {@code persistence} as strong. */
-function fbm3(
+export function fbm3(
   x: number,
   y: number,
   z: number,
@@ -447,7 +447,7 @@ function fbm3(
 }
 
 /** gl-rock's ridged fractal, in [0, 1]: thin bright lines where the noise passes zero, its cracks. */
-function ridge(
+export function ridge(
   x: number,
   y: number,
   z: number,
@@ -470,7 +470,10 @@ function ridge(
 }
 
 /** gl-rock's palette: black below a quarter, then from color A to B, and from B to C. */
-function palette(t: number, look: RockLook): [number, number, number] {
+export function palette(
+  t: number,
+  look: Pick<RockLook, 'a' | 'b' | 'c'>,
+): [number, number, number] {
   if (t < 0.25) {
     return [0, 0, 0];
   }

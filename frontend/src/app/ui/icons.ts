@@ -91,7 +91,69 @@ const CROWN_BADGE: readonly IconPath[] = CROWN.map((d) => ({
   width: 1.6 / CROWN_BADGE_SCALE,
 }));
 
+/** The thinner stroke of the stair shapes' icons, whose steps lie close together. */
+const STEP_LINE = 1.5;
+const steps = (paths: readonly string[]): IconPath[] => paths.map((d) => ({ d, width: STEP_LINE }));
+
 export const ICONS = {
+  /** A straight flight of stairs from above: its steps across it. */
+  'stairs-straight': {
+    paths: steps(['M7 2h10v20H7Z', 'M7 7h10', 'M7 12h10', 'M7 17h10']),
+  },
+  /** Stairs turning right at the top, the steps fanning round the inner corner. */
+  'stairs-quarter': {
+    paths: steps([
+      'M7 2h10v20H7Z',
+      'M7 17h10',
+      'M7 12h10',
+      'M17 12L7 7.86',
+      'M17 12L7 2',
+      'M17 12L12.86 2',
+    ]),
+  },
+  /** Stairs turning right round a cut corner into a second flight. */
+  'stairs-l-turn': {
+    paths: steps([
+      'M2 22V12L6 8H22v8H10v6Z',
+      'M2 19h8',
+      'M2 16h8',
+      'M10 16L2 12.69',
+      'M10 16L4 10',
+      'M10 16L6.69 8',
+      'M10 8v8',
+      'M14 8v8',
+      'M18 8v8',
+    ]),
+  },
+  /** A spiral staircase from above, a whole turn round its post, a step left out at the bottom. */
+  'stairs-spiral': {
+    paths: steps([
+      'M8.17 21.24A10 10 0 1 1 15.83 21.24',
+      'M11.39 13.48L8.17 21.24',
+      'M10.52 12.61L2.76 15.83',
+      'M10.52 11.39L2.76 8.17',
+      'M11.39 10.52L8.17 2.76',
+      'M12.61 10.52L15.83 2.76',
+      'M13.48 11.39L21.24 8.17',
+      'M13.48 12.61L21.24 15.83',
+      'M12.61 13.48L15.83 21.24',
+    ]),
+    circles: [{ cx: 12, cy: 12, r: 1.6 }],
+  },
+  /** A spiral staircase from above, three quarters of a turn, from the left round the top to the bottom. */
+  'stairs-spiral-three-quarter': {
+    paths: steps([
+      'M2 12A10 10 0 1 1 12 22',
+      'M10.4 12L2 12',
+      'M10.87 10.87L4.93 4.93',
+      'M12 10.4L12 2',
+      'M13.13 10.87L19.07 4.93',
+      'M13.6 12L22 12',
+      'M13.13 13.13L19.07 19.07',
+      'M12 13.6L12 22',
+    ]),
+    circles: [{ cx: 12, cy: 12, r: 1.6 }],
+  },
   'fit-view': {
     paths: [
       'M8 3H5a2 2 0 0 0-2 2v3',
