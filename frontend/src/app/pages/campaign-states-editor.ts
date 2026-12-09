@@ -8,7 +8,7 @@ import { SaveBar } from '../ui/save-bar';
 import { STATE_ICONS, stateIcon } from '../ui/icons';
 import { RowReorder, ReorderHandle, ReorderRow } from '../ui/row-reorder';
 import { CampaignListDraft } from './campaign-draft';
-import { SaveRun } from './save-run';
+import { SaveRun } from '../ui/save-run';
 import { checkedOf, valueOf } from '../ui/dom-events';
 
 /** The server takes at most this many states, with names of at most this many characters. */
@@ -151,10 +151,8 @@ const COUNTS_AT_TITLE =
 
     <app-save-bar
       [dirty]="dirty()"
-      [saving]="saveRun.saving()"
-      [saved]="saveRun.saved()"
+      [run]="saveRun"
       [problem]="problem()"
-      [error]="saveRun.error()"
       (revert)="revert()"
       (save)="save()"
     >

@@ -8,7 +8,7 @@ import { Icon } from '../ui/icon';
 import { SaveBar } from '../ui/save-bar';
 import { RowReorder, ReorderHandle, ReorderRow } from '../ui/row-reorder';
 import { CampaignDraft, CampaignListDraft } from './campaign-draft';
-import { SaveRun } from './save-run';
+import { SaveRun } from '../ui/save-run';
 import { checkedOf, valueOf } from '../ui/dom-events';
 
 /**
@@ -99,10 +99,8 @@ export const MAX_SKILL_NAME = 40;
 
     <app-save-bar
       [dirty]="dirty()"
-      [saving]="saveRun.saving()"
-      [saved]="saveRun.saved()"
+      [run]="saveRun"
       [problem]="problem()"
-      [error]="saveRun.error()"
       (revert)="revert()"
       (save)="save()"
     >

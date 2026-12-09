@@ -59,7 +59,7 @@ import { SaveBar } from '../ui/save-bar';
 import { HasUnsavedChanges, UnsavedDrafts } from '../ui/unsaved-drafts';
 import { valueOf } from '../ui/dom-events';
 import { CampaignDraft } from './campaign-draft';
-import { SaveRun } from './save-run';
+import { SaveRun } from '../ui/save-run';
 import { DesignHistory } from './sheet-designer/design-history';
 import { DesignerInspector } from './sheet-designer/designer-inspector';
 import { DesignerOutline, nodeLabel, OutlinePlace } from './sheet-designer/designer-outline';
@@ -158,9 +158,7 @@ type TabHistory = Pick<
         <app-save-bar
           class="main-bar"
           [dirty]="dirty()"
-          [saving]="saveRun.saving()"
-          [saved]="saveRun.saved()"
-          [error]="saveRun.error()"
+          [run]="saveRun"
           (revert)="revert()"
           (save)="save()"
         >

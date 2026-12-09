@@ -6,7 +6,7 @@ import { CampaignImages } from '../core/commands/campaign-images';
 import { ImageInfo } from '../core/models';
 import { RetryingPicture } from '../ui/retrying-picture';
 import { valueOf } from '../ui/dom-events';
-import { SaveRun } from './save-run';
+import { SaveRun } from '../ui/save-run';
 
 /** How large the picture shows here, in pixels (the server's nearest small copy). */
 const PREVIEW_SIZE = 256;

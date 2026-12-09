@@ -8,7 +8,7 @@ import { SaveBar } from '../ui/save-bar';
 import { moveItem, RowReorder, ReorderHandle, ReorderRow } from '../ui/row-reorder';
 import { CampaignDraft, CampaignListDraft } from './campaign-draft';
 import { MAX_STAT_NAME } from './campaign-stats-editor';
-import { SaveRun } from './save-run';
+import { SaveRun } from '../ui/save-run';
 import { valueOf } from '../ui/dom-events';
 
 /** The server takes at most this many derived values. */
@@ -148,10 +148,8 @@ const SECTION_LABELS: Record<DerivedSection, string> = {
 
     <app-save-bar
       [dirty]="dirty()"
-      [saving]="saveRun.saving()"
-      [saved]="saveRun.saved()"
+      [run]="saveRun"
       [problem]="problem()"
-      [error]="saveRun.error()"
       (revert)="revert()"
       (save)="save()"
     >

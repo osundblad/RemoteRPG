@@ -7,7 +7,7 @@ import { Icon } from '../ui/icon';
 import { SaveBar } from '../ui/save-bar';
 import { RowReorder, ReorderHandle, ReorderRow } from '../ui/row-reorder';
 import { CampaignListDraft } from './campaign-draft';
-import { SaveRun } from './save-run';
+import { SaveRun } from '../ui/save-run';
 import { valueOf } from '../ui/dom-events';
 
 /** The server takes at most this many stats, with names and abbreviations of at most this many characters. */
@@ -65,10 +65,8 @@ export const MAX_STAT_ABBREVIATION = 8;
 
     <app-save-bar
       [dirty]="dirty()"
-      [saving]="saveRun.saving()"
-      [saved]="saveRun.saved()"
+      [run]="saveRun"
       [problem]="problem()"
-      [error]="saveRun.error()"
       (revert)="revert()"
       (save)="save()"
     >

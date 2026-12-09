@@ -27,7 +27,7 @@ import {
 import { SaveBar } from '../ui/save-bar';
 import { checkedOf, valueOf } from '../ui/dom-events';
 import { CampaignDraft } from './campaign-draft';
-import { SaveRun } from './save-run';
+import { SaveRun } from '../ui/save-run';
 
 /** What is edited: whether the campaign uses initiative, and its rules, with a field for each tie-breaker. */
 interface InitiativeDraft {
@@ -403,10 +403,8 @@ function cleaned(rules: InitiativeRules): InitiativeRules {
 
     <app-save-bar
       [dirty]="dirty()"
-      [saving]="saveRun.saving()"
-      [saved]="saveRun.saved()"
+      [run]="saveRun"
       [problem]="problem()"
-      [error]="saveRun.error()"
       (revert)="revert()"
       (save)="save()"
     ></app-save-bar>
