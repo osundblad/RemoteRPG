@@ -297,6 +297,33 @@ button.icon {
   justify-content: center;
   padding: var(--space-xs);
 }
+/*
+ * The arrow beside a heading that folds its section up or out (with aria-expanded), turned while folded
+ * (.closed): quiet until the heading's line is hovered or the arrow has the focus, and always shown on a touch screen.
+ * See ui/fold-click.ts for the click on the line.
+ */
+button.fold {
+  display: inline-flex;
+  align-items: center;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--muted);
+  opacity: 0;
+  transition: transform 0.15s;
+}
+button.fold.closed {
+  transform: rotate(-90deg);
+}
+:hover > button.fold,
+button.fold:focus-visible {
+  opacity: 1;
+}
+@media (hover: none) {
+  button.fold {
+    opacity: 1;
+  }
+}
 button.small {
   padding: var(--space-xs) var(--space-sm);
   font-size: var(--text-sm);

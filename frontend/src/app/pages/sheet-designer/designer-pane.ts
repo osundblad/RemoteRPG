@@ -1,4 +1,5 @@
 import { Component, computed, inject, input } from '@angular/core';
+import { isFoldClick } from '../../ui/fold-click';
 import { Icon } from '../../ui/icon';
 import { DesignerLayout } from './designer-layout';
 
@@ -64,29 +65,6 @@ import { DesignerLayout } from './designer-layout';
       margin: 0;
       font-size: var(--text-sm);
     }
-    .fold {
-      display: inline-flex;
-      align-items: center;
-      padding: 0;
-      border: none;
-      background: none;
-      color: var(--muted);
-      cursor: pointer;
-      opacity: 0;
-      transition: transform 0.15s;
-    }
-    .fold.closed {
-      transform: rotate(-90deg);
-    }
-    .pane-head:hover .fold,
-    .fold:focus-visible {
-      opacity: 1;
-    }
-    @media (hover: none) {
-      .fold {
-        opacity: 1;
-      }
-    }
     .actions {
       display: flex;
       margin-left: auto;
@@ -112,10 +90,7 @@ export class DesignerPane {
    * once rather than folding and unfolding again. A click from the keyboard counts no clicks (0).
    */
   protected headClicked(event: MouseEvent): void {
-    const head = event.currentTarget as Element;
-    const control = (event.target as Element).closest('button, input, label, select, a');
-    const other = control && head.contains(control) && !control.classList.contains('fold');
-    if (!other && event.detail <= 1) {
+    if (isFoldClick(event)) {
       this.layout.setOpen(this.foldKey(), this.folded());
     }
   }
