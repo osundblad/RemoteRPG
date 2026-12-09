@@ -90,6 +90,7 @@ import {
 } from '../core/sheet-layout-templates';
 import { FadingMessage } from '../core/fading-message';
 import { LayoutFileNames, sheetLayoutToFile } from '../core/sheet-layout-yaml';
+import { FadingText } from '../ui/fading-text';
 
 /** How wide the board's Sheet section draws a sheet, which the Panel tab draws it at. */
 const PANEL_WIDTH = 320;
@@ -127,6 +128,7 @@ type TabHistory = Pick<
     DesignerLayout,
   ],
   imports: [
+    FadingText,
     FileButton,
     Icon,
     Menu,
@@ -379,13 +381,7 @@ type TabHistory = Pick<
               <p class="hint" role="status">{{ text }}</p>
             }
             @if (refusal.text(); as text) {
-              <p
-                class="problem"
-                role="alert"
-                [class.fading-away]="refusal.fading()"
-                (mouseenter)="refusal.hold()"
-                (mouseleave)="refusal.release()"
-              >
+              <p class="problem" role="alert" [appFadingText]="refusal">
                 {{ text }}
               </p>
             }

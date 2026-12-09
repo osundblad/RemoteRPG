@@ -25,6 +25,7 @@ import { InlineEdit } from '../ui/inline-edit';
 import { PageHeader } from '../ui/page-header';
 import { CampaignImages } from './campaign-images';
 import { BOXED_TABLE_STYLES } from './page-styles';
+import { FadingText } from '../ui/fading-text';
 
 /**
  * GM-only overview, export, import and deletion of every campaign stored by this installation; a campaign's images
@@ -33,7 +34,16 @@ import { BOXED_TABLE_STYLES } from './page-styles';
 @Component({
   selector: 'app-admin-page',
   providers: [CampaignImport],
-  imports: [FileButton, PageHeader, DatePipe, ConfirmDialog, Icon, InlineEdit, CampaignImages],
+  imports: [
+    FadingText,
+    FileButton,
+    PageHeader,
+    DatePipe,
+    ConfirmDialog,
+    Icon,
+    InlineEdit,
+    CampaignImages,
+  ],
   host: { '(window:resize)': 'onResize()' },
   template: `
     <main class="page">
@@ -68,13 +78,7 @@ import { BOXED_TABLE_STYLES } from './page-styles';
       @if (error(); as message) {
         <p class="problem" role="alert">{{ message }}</p>
       } @else if (importer.error(); as message) {
-        <p
-          class="problem"
-          role="alert"
-          [class.fading-away]="importer.problem.fading()"
-          (mouseenter)="importer.problem.hold()"
-          (mouseleave)="importer.problem.release()"
-        >
+        <p class="problem" role="alert" [appFadingText]="importer.problem">
           {{ message }}
         </p>
       }

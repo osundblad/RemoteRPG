@@ -5,6 +5,7 @@ import { AuthService } from '../core/auth.service';
 import { BoardStore } from '../core/board.store';
 import { CampaignImport } from '../core/campaign-import';
 import { Icon } from '../ui/icon';
+import { FadingText } from '../ui/fading-text';
 
 /**
  * GM: the whole campaign as a file (maps, PCs and NPCs with their sheets, notes, drawings, walls, rules and pictures),
@@ -14,7 +15,7 @@ import { Icon } from '../ui/icon';
 @Component({
   selector: 'app-campaign-archive',
   providers: [CampaignImport],
-  imports: [FileButton, Icon],
+  imports: [FadingText, FileButton, Icon],
   template: `
     <div class="actions">
       @if (canDownload() && exportUrl(); as url) {
@@ -47,13 +48,7 @@ import { Icon } from '../ui/icon';
       <p class="hint status">Only the campaign's owner can download the whole campaign.</p>
     }
     @if (importer.error(); as message) {
-      <p
-        class="problem"
-        role="alert"
-        [class.fading-away]="importer.problem.fading()"
-        (mouseenter)="importer.problem.hold()"
-        (mouseleave)="importer.problem.release()"
-      >
+      <p class="problem" role="alert" [appFadingText]="importer.problem">
         {{ message }}
       </p>
     }
