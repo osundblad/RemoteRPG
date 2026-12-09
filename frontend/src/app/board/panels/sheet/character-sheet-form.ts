@@ -172,7 +172,7 @@ const GEAR_SECTIONS = [
                 rememberAs="skills"
                 [hideHeading]="!!node.hideTitle"
               >
-                <ul class="skills" aria-label="Skills">
+                <ul class="plain-list skills" aria-label="Skills">
                   @for (skill of d.skills; track $index; let i = $index) {
                     <li>
                       <input
@@ -352,7 +352,7 @@ const GEAR_SECTIONS = [
         </div>
       </ng-template>
       <ng-template #hpInputs let-total="total" let-locations="locations" let-columns="columns">
-        <ul class="hp" aria-label="Max hit points">
+        <ul class="plain-list hp" aria-label="Max hit points">
           @if (total) {
             <li>
               <span class="name">Total HP</span>
@@ -500,9 +500,6 @@ const GEAR_SECTIONS = [
         padding: var(--space-xs);
       }
       .skills {
-        list-style: none;
-        margin: 0;
-        padding: 0;
         display: flex;
         flex-direction: column;
         gap: var(--space-2xs);

@@ -101,7 +101,7 @@ import { RetryingPicture } from '../ui/retrying-picture';
     }
 
     <ng-template #imageList let-images let-sessionId="sessionId">
-      <ul class="images">
+      <ul class="plain-list images">
         @for (image of images; track image.id) {
           <li>
             <img
@@ -204,9 +204,7 @@ import { RetryingPicture } from '../ui/retrying-picture';
       user-select: none;
     }
     ul.images {
-      list-style: none;
       margin: 0.4rem 0 0;
-      padding: 0;
       display: flex;
       flex-direction: column;
       gap: var(--space-sm);

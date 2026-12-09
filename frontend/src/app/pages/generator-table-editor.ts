@@ -156,7 +156,7 @@ import { valueOf } from '../ui/dom-events';
         >
       </div>
     }
-    <ul class="rows">
+    <ul class="plain-list rows">
       @for (entry of entries(); track $index; let i = $index) {
         <li [appReorderRow]="reorder" [reorderIndex]="i" [reorderCount]="entries().length">
           <div class="line">
@@ -522,9 +522,7 @@ import { valueOf } from '../ui/dom-events';
       margin-left: var(--space-sm);
     }
     ul.rows {
-      list-style: none;
       margin: var(--space-xs) 0 var(--space-sm);
-      padding: 0;
       display: flex;
       flex-direction: column;
       gap: var(--space-xs);

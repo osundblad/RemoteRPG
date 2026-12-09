@@ -14,9 +14,6 @@ export const STATS_GRID_STYLES = `
 
 export const HP_LIST_STYLES = `
   .hp {
-    list-style: none;
-    margin: 0;
-    padding: 0;
     display: flex;
     flex-direction: column;
     gap: var(--space-2xs);
@@ -66,9 +63,6 @@ export const HP_LIST_STYLES = `
 /** The list of gear and the list of weapons: a piece per line, turned on and off with its checkbox. */
 export const GEAR_LIST_STYLES = `
   .gear-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
     display: grid;
     grid-template-columns: var(--block-columns, minmax(0, 1fr));
     gap: var(--space-2xs) var(--space-md);

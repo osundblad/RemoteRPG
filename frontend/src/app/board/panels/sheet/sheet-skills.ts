@@ -20,7 +20,7 @@ export interface SkillRow extends ChangedValue {
   selector: 'app-sheet-skills',
   imports: [NgTemplateOutlet],
   template: `
-    <ul class="skills" aria-label="Skills">
+    <ul class="plain-list skills" aria-label="Skills">
       @for (skill of rows(); track skill.name) {
         <li>
           <span class="skill-name">{{ skill.shown }}</span>
@@ -41,9 +41,6 @@ export interface SkillRow extends ChangedValue {
     }
     /* A block of the sheet's layout may put the skills in columns. */
     .skills {
-      list-style: none;
-      margin: 0;
-      padding: 0;
       display: grid;
       grid-template-columns: var(--block-columns, minmax(0, 1fr));
       gap: var(--space-2xs) var(--space-md);

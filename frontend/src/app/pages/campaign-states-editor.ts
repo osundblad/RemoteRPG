@@ -49,7 +49,7 @@ const COUNTS_AT_TITLE =
         >
       </div>
     }
-    <ul class="states">
+    <ul class="plain-list states">
       @for (state of draft(); track $index; let i = $index) {
         <li [appReorderRow]="reorder" [reorderIndex]="i" [reorderCount]="draft().length">
           <app-reorder-handle [label]="'Move ' + (state.name || 'state')" />
@@ -209,9 +209,7 @@ const COUNTS_AT_TITLE =
       min-width: 0;
     }
     .states {
-      list-style: none;
       margin: 0 0 var(--space-md);
-      padding: 0;
       display: flex;
       flex-direction: column;
       gap: var(--space-sm);

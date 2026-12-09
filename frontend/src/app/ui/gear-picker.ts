@@ -35,7 +35,12 @@ let nextId = 0;
         (keydown)="key($event)"
       />
       @if (open() && query().trim()) {
-        <ul class="matches floating" role="listbox" [id]="listId" [attr.aria-label]="label()">
+        <ul
+          class="plain-list matches floating"
+          role="listbox"
+          [id]="listId"
+          [attr.aria-label]="label()"
+        >
           @for (g of matches(); track $index; let i = $index) {
             <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -- the options are picked from the keyboard in the search field (arrows and Enter) -->
             <li
@@ -83,7 +88,6 @@ let nextId = 0;
       overflow-y: auto;
       margin: var(--space-2xs) 0 0;
       padding: var(--space-xs) 0;
-      list-style: none;
       border-radius: var(--radius-sm);
     }
     li {

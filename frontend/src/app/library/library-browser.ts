@@ -159,7 +159,7 @@ const SEARCH_DELAY = 250;
       <p class="problem" role="alert">{{ message }}</p>
     }
 
-    <ul class="grid">
+    <ul class="plain-list grid">
       @for (image of images(); track image.id) {
         <li class="card" [class.selected]="image.id === selectedId()">
           @if (pick()) {
@@ -279,9 +279,7 @@ const SEARCH_DELAY = 250;
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
       gap: var(--space-md);
-      list-style: none;
       margin: var(--space-md) 0 0;
-      padding: 0;
     }
     .card {
       display: flex;

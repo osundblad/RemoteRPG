@@ -60,7 +60,7 @@ export const MAX_SKILL_NAME = 40;
       (confirmed)="grant()"
       (cancelled)="confirmGrant.set(false)"
     />
-    <ul class="skills">
+    <ul class="plain-list skills">
       @for (skill of draft(); track $index; let i = $index) {
         <li
           [class.group]="skill.group"
@@ -128,9 +128,7 @@ export const MAX_SKILL_NAME = 40;
       margin-bottom: 0.6rem;
     }
     .skills {
-      list-style: none;
       margin: 0 0 var(--space-md);
-      padding: 0;
       display: flex;
       flex-direction: column;
       gap: var(--space-sm);

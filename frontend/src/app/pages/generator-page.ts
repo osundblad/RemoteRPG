@@ -60,7 +60,7 @@ const SEARCH_DELAY_MS = 300;
               </div>
             }
           } @else {
-            <ul class="projects">
+            <ul class="plain-list projects">
               @for (project of mine(); track project.id) {
                 <li>
                   <button type="button" class="link name" (click)="open(project)">
@@ -154,7 +154,7 @@ const SEARCH_DELAY_MS = 300;
             }}
           </p>
         } @else {
-          <ul class="projects">
+          <ul class="plain-list projects">
             @for (project of found(); track project.id) {
               <li>
                 <button type="button" class="link name" (click)="open(project)">
@@ -209,9 +209,7 @@ const SEARCH_DELAY_MS = 300;
         margin-top: var(--space-xl);
       }
       ul.projects {
-        list-style: none;
         margin: 0 0 var(--space-md);
-        padding: 0;
         border: 1px solid var(--border);
         border-radius: var(--radius);
         background: var(--panel);

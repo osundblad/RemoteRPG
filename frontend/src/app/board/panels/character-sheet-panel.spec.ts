@@ -1893,7 +1893,7 @@ describe('CharacterSheetPanel', () => {
       );
       await settle();
       expect(root.querySelector('dl[aria-label="Attributes"]')!.classList).toContain('flow');
-      expect(root.querySelector('ul.hp')!.className).toBe('hp');
+      expect(root.querySelector('ul.hp')!.className).toBe('plain-list hp');
       expect(root.querySelector('ul.gear-list')!.classList).not.toContain('chips');
       expect(root.querySelector('.gear-list .effects')).not.toBeNull();
     });

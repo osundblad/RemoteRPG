@@ -211,7 +211,7 @@ describe('SheetHitPoints', () => {
     it('as a table, with the columns, the rolls and the armor points', () => {
       const { root } = create(rows());
 
-      expect(root.querySelector('ul')?.className).toBe('hp');
+      expect(root.querySelector('ul')?.className).toBe('plain-list hp');
       expect(root.querySelector('.hp-columns')).not.toBeNull();
       expect(root.querySelectorAll('.rolls')).toHaveLength(3);
       expect(root.querySelectorAll('.ap')).toHaveLength(2);

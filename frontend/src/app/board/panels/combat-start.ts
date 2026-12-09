@@ -43,7 +43,7 @@ const MAX_LABEL = 100;
     >
       <h3>{{ adding() ? 'Add to the fight' : 'Start a fight' }}</h3>
       @if (groups().length) {
-        <ul class="choices" aria-label="PCs and NPCs">
+        <ul class="plain-list choices" aria-label="PCs and NPCs">
           @for (group of groups(); track group.id) {
             <li class="group" [class.shared]="group.members.length > 1">
               @if (group.members.length > 1) {
@@ -174,9 +174,6 @@ const MAX_LABEL = 100;
       font-size: var(--text-sm);
     }
     .choices {
-      list-style: none;
-      margin: 0;
-      padding: 0;
       display: flex;
       flex-direction: column;
       gap: var(--space-2xs);

@@ -11,7 +11,7 @@ import { checkedOf } from '../../../ui/dom-events';
 @Component({
   selector: 'app-sheet-gear-list',
   template: `
-    <ul class="gear-list" [class.chips]="look() === 'chips'">
+    <ul class="plain-list gear-list" [class.chips]="look() === 'chips'">
       @for (g of gear(); track g.id) {
         <li [class.off]="!g.active">
           <label [title]="titleOf(g)">

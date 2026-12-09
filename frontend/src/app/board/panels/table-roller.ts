@@ -85,7 +85,7 @@ export function choiceKey(choice: Pick<RollableChoice, 'projectId' | 'kind' | 'n
         <p class="problem" role="alert">{{ text }}</p>
       }
       @if (rolls().length) {
-        <ol class="results" aria-label="Table rolls">
+        <ol class="plain-list results" aria-label="Table rolls">
           @for (r of rolls(); track r.id) {
             <li>
               <span class="label">{{ r.label }}</span>
@@ -138,8 +138,6 @@ export function choiceKey(choice: Pick<RollableChoice, 'projectId' | 'kind' | 'n
       max-height: 12rem;
       overflow-y: auto;
       margin: var(--space-xs) 0 0;
-      padding: 0;
-      list-style: none;
     }
     .results li {
       display: flex;

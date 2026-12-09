@@ -24,7 +24,7 @@ export const MAX_STAT_ABBREVIATION = 8;
   selector: 'app-campaign-stats-editor',
   imports: [ReorderRow, ReorderHandle, SaveBar, ConfirmDialog, Icon],
   template: `
-    <ul class="stats">
+    <ul class="plain-list stats">
       @for (stat of draft(); track $index; let i = $index) {
         <li [appReorderRow]="reorder" [reorderIndex]="i" [reorderCount]="draft().length">
           <app-reorder-handle [label]="'Move ' + (stat.name || 'stat')" />
@@ -88,9 +88,7 @@ export const MAX_STAT_ABBREVIATION = 8;
   `,
   styles: `
     .stats {
-      list-style: none;
       margin: 0 0 var(--space-md);
-      padding: 0;
       display: flex;
       flex-direction: column;
       gap: var(--space-sm);

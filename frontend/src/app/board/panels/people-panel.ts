@@ -17,7 +17,7 @@ import { ConfirmDialog } from '../confirm-dialog';
   selector: 'app-people-panel',
   imports: [Icon, ConfirmDialog, CopyButton],
   template: `
-    <ul>
+    <ul class="plain-list">
       @for (p of participants(); track p.id) {
         <li>
           <span class="name">
@@ -167,9 +167,6 @@ import { ConfirmDialog } from '../confirm-dialog';
   `,
   styles: `
     ul {
-      margin: 0;
-      padding: 0;
-      list-style: none;
       display: grid;
       grid-template-columns: 1fr auto auto auto;
       column-gap: var(--space-sm);

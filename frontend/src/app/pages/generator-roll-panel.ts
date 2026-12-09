@@ -146,7 +146,7 @@ function loadAsJson(): boolean {
       @if (asJson()) {
         <pre class="results" aria-label="Results">{{ resultsJson() }}</pre>
       } @else {
-        <ol class="form-results table-results" aria-label="Results">
+        <ol class="plain-list form-results table-results" aria-label="Results">
           @for (result of r; track $index) {
             <li>
               <div>{{ result.result || '(the row has no text)' }}</div>
@@ -168,7 +168,7 @@ function loadAsJson(): boolean {
         [add]="addMade"
         (opened)="toBoard()"
       />
-      <ol class="form-results" aria-label="Results">
+      <ol class="plain-list form-results" aria-label="Results">
         @for (text of r.texts; track $index) {
           <li>
             <div class="form-result-actions">
@@ -233,9 +233,6 @@ function loadAsJson(): boolean {
         word-break: break-word;
       }
       ol.form-results {
-        list-style: none;
-        margin: 0;
-        padding: 0;
         display: flex;
         flex-direction: column;
         gap: var(--space-md);

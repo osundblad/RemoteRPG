@@ -51,7 +51,7 @@ function choicesOf(row: FieldRow): string[] {
       counted with in formulas (<code>$INT + ($syn ?? 0)</code>). With allowed values a sheet picks
       one; without, it takes any short text or any number.
     </p>
-    <ul class="fields">
+    <ul class="plain-list fields">
       @for (field of draft(); track $index; let i = $index) {
         <li>
           <div class="line">
@@ -128,9 +128,7 @@ function choicesOf(row: FieldRow): string[] {
       margin: 0 0 var(--space-sm);
     }
     .fields {
-      list-style: none;
       margin: 0 0 var(--space-md);
-      padding: 0;
       display: flex;
       flex-direction: column;
       gap: var(--space-md);
