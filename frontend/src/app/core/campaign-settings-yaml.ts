@@ -141,35 +141,36 @@ const INITIATIVE_KEYS = [
 ];
 
 /**
- * A campaign settings file read: the stats, skills, PC/NPC states and hit points it gives the campaign (without ids), and the entries
- * left out because they could not be used; or, when it is not a settings file at all, why.
+ * What a campaign settings file gives the campaign (without ids), and the entries left out because they could not be
+ * used.
  */
+export interface CampaignSettings {
+  stats: CampaignStat[];
+  statModifierStyle: StatModifierStyle;
+  skills: CampaignSkill[];
+  trackExperience: boolean;
+  states: CampaignState[];
+  hitPoints: HitPoints;
+  /** The library of gear, with stats by abbreviation: they get ids once the stats are saved. */
+  gear: GearInput[];
+  /** The library's weapons, likewise. */
+  weapons: GearInput[];
+  /** What every sheet shows worked out from its stats. */
+  derivedValues: DerivedValue[];
+  /** What each sheet can say besides its stats, such as a race. */
+  fields: SheetField[];
+  /** How the fights decide who acts when; null when the campaign does not use initiative. */
+  initiative: InitiativeRules | null;
+  /** How the sheets are laid out; null for the default layout. */
+  sheetLayout: SheetLayout | null;
+  /** How the Sheet panel shows them; null for as the full sheet. */
+  sheetPanelLayout: SheetLayout | null;
+  ignored: string[];
+}
+
+/** A campaign settings file read: what it gives the campaign, or, when it is not a settings file at all, why. */
 export type CampaignSettingsFile =
-  | {
-      ok: true;
-      stats: CampaignStat[];
-      statModifierStyle: StatModifierStyle;
-      skills: CampaignSkill[];
-      trackExperience: boolean;
-      states: CampaignState[];
-      hitPoints: HitPoints;
-      /** The library of gear, with stats by abbreviation: they get ids once the stats are saved. */
-      gear: GearInput[];
-      /** The library's weapons, likewise. */
-      weapons: GearInput[];
-      /** What every sheet shows worked out from its stats. */
-      derivedValues: DerivedValue[];
-      /** What each sheet can say besides its stats, such as a race. */
-      fields: SheetField[];
-      /** How the fights decide who acts when; null when the campaign does not use initiative. */
-      initiative: InitiativeRules | null;
-      /** How the sheets are laid out; null for the default layout. */
-      sheetLayout: SheetLayout | null;
-      /** How the Sheet panel shows them; null for as the full sheet. */
-      sheetPanelLayout: SheetLayout | null;
-      ignored: string[];
-    }
-  | { ok: false; problems: string[] };
+  ({ ok: true } & CampaignSettings) | { ok: false; problems: string[] };
 
 /**
  * The campaign's stats, skills, PC/NPC states and hit point settings as a file, e.g.
