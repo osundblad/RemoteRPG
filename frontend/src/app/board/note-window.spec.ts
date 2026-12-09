@@ -6,26 +6,6 @@ import { NoteWindow } from './note-window';
 describe('NoteWindow', () => {
   afterEach(() => vi.restoreAllMocks());
 
-  /** The pointer move listeners on the page, followed from here on. */
-  function pagePointerMoveListeners(): Set<unknown> {
-    const listeners = new Set<unknown>();
-    const add = document.addEventListener.bind(document);
-    const remove = document.removeEventListener.bind(document);
-    vi.spyOn(document, 'addEventListener').mockImplementation((type, listener, options) => {
-      if (type === 'pointermove') {
-        listeners.add(listener);
-      }
-      add(type, listener, options);
-    });
-    vi.spyOn(document, 'removeEventListener').mockImplementation((type, listener, options) => {
-      if (type === 'pointermove') {
-        listeners.delete(listener);
-      }
-      remove(type, listener, options);
-    });
-    return listeners;
-  }
-
   function setup(note: Partial<Note>) {
     const fixture = TestBed.createComponent(NoteWindow);
     fixture.componentRef.setInput('note', {
@@ -125,45 +105,6 @@ describe('NoteWindow', () => {
 
     el.querySelector('textarea')!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
     expect(focused).toBe(1);
-  });
-
-  it('follows a drag of its title bar, listening to pointer moves on the page only while dragged', () => {
-    const listeners = pagePointerMoveListeners();
-    const { fixture, el } = setup({ title: 'Trap' });
-    const window = el.querySelector('.window') as HTMLElement;
-    const position = () => [window.style.left, window.style.top];
-    const onPage = (type: string, clientX: number, clientY: number) => {
-      document.dispatchEvent(new PointerEvent(type, { clientX, clientY }));
-      fixture.detectChanges();
-    };
-    expect(position()).toEqual(['120px', '120px']);
-    expect(listeners.size).toBe(0);
-    onPage('pointermove', 300, 300);
-    expect(position()).toEqual(['120px', '120px']);
-
-    el.querySelector('.titlebar')!.dispatchEvent(
-      new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: 150, clientY: 130 }),
-    );
-    expect(listeners.size).toBe(1);
-    onPage('pointermove', 250, 200);
-    expect(position()).toEqual(['220px', '190px']);
-
-    onPage('pointerup', 250, 200);
-    expect(listeners.size).toBe(0);
-    onPage('pointermove', 400, 400);
-    expect(position()).toEqual(['220px', '190px']);
-  });
-
-  it('stops listening to the page when closed in the middle of a drag', () => {
-    const listeners = pagePointerMoveListeners();
-    const { fixture, el } = setup({ title: 'Trap' });
-    el.querySelector('.titlebar')!.dispatchEvent(
-      new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: 150, clientY: 130 }),
-    );
-    expect(listeners.size).toBe(1);
-
-    fixture.destroy();
-    expect(listeners.size).toBe(0);
   });
 
   it('closes with an X button that says what it does, and shows a long title whole in a tooltip', () => {

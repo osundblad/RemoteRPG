@@ -1,21 +1,17 @@
 import {
-  afterNextRender,
   Component,
   computed,
-  DestroyRef,
   effect,
-  ElementRef,
   inject,
   input,
   output,
   signal,
   untracked,
-  viewChild,
 } from '@angular/core';
 import { Campaign } from '../core/board-state';
 import { Token } from '../core/models';
 import { Icon } from '../ui/icon';
-import { fitInViewport } from '../ui/viewport';
+import { FloatingWindow } from '../ui/floating-window';
 import { BoardActions } from '../pages/board/board-actions';
 import { CharacterSheetPanel } from './panels/character-sheet-panel';
 
@@ -29,50 +25,33 @@ import { CharacterSheetPanel } from './panels/character-sheet-panel';
  */
 @Component({
   selector: 'app-sheet-window',
-  imports: [CharacterSheetPanel, Icon],
-  host: { '(window:resize)': 'onResize()' },
+  imports: [CharacterSheetPanel, FloatingWindow, Icon],
   template: `
-    <div
-      #window
-      class="window floating"
-      role="dialog"
-      [attr.aria-label]="'Sheet of ' + token().label"
-      [style.left.px]="x()"
-      [style.top.px]="y()"
-      [style.z-index]="zIndex()"
+    <app-floating-window
+      [name]="editing() ? 'Edit ' + name() : name()"
+      [nameTitle]="editing() ? 'Edit ' + name() : name() + ': double-click to edit the sheet'"
+      closeLabel="Close sheet window"
+      [label]="'Sheet of ' + token().label"
+      [startX]="startX()"
+      [startY]="startY()"
+      [zIndex]="zIndex()"
       (pointerdown)="focused.emit()"
       (keydown.f2)="editing.set(true)"
+      (nameDoubleClicked)="editing.set(true)"
+      (closed)="closed.emit()"
     >
-      <div class="titlebar" (pointerdown)="startDrag($event)">
-        <span
-          class="name ellipsis"
-          [title]="editing() ? 'Edit ' + name() : name() + ': double-click to edit the sheet'"
-          (dblclick)="editing.set(true)"
-          >{{ editing() ? 'Edit ' + name() : name() }}</span
-        >
-        @if (!editing()) {
-          <button
-            type="button"
-            class="icon edit"
-            aria-label="Edit sheet"
-            title="Edit the sheet: description, stats, skills, hit points, gear and weapons"
-            (pointerdown)="$event.stopPropagation()"
-            (click)="editing.set(true)"
-          >
-            <app-icon name="edit" [size]="16" />
-          </button>
-        }
+      @if (!editing()) {
         <button
+          windowAction
           type="button"
-          class="icon close"
-          aria-label="Close sheet window"
-          title="Close the sheet window"
-          (pointerdown)="$event.stopPropagation()"
-          (click)="closed.emit()"
+          class="icon edit"
+          aria-label="Edit sheet"
+          title="Edit the sheet: description, stats, skills, hit points, gear and weapons"
+          (click)="editing.set(true)"
         >
-          <app-icon name="close" [size]="16" />
+          <app-icon name="edit" [size]="16" />
         </button>
-      </div>
+      }
       <div class="content">
         <app-character-sheet-panel
           [token]="token()"
@@ -91,11 +70,10 @@ import { CharacterSheetPanel } from './panels/character-sheet-panel';
           (editingDone)="editing.set(false)"
         />
       </div>
-    </div>
+    </app-floating-window>
   `,
   styles: `
     .window {
-      position: fixed;
       width: min(960px, calc(100vw - 2rem));
       height: min(720px, calc(100vh - 2rem));
       min-width: 280px;
@@ -104,28 +82,9 @@ import { CharacterSheetPanel } from './panels/character-sheet-panel';
       max-height: calc(100vh - 1rem);
       resize: both;
       overflow: hidden;
-      display: flex;
-      flex-direction: column;
     }
-    .titlebar {
-      display: flex;
-      align-items: center;
-      gap: var(--space-sm);
-      padding: var(--space-sm);
-      background: var(--panel-strong);
-      border-bottom: 1px solid var(--border-strong);
-      border-radius: var(--radius) var(--radius) 0 0;
-      cursor: move;
-      touch-action: none;
-      user-select: none;
-    }
-    .name {
-      flex: 1;
-      font-weight: 600;
-    }
-    .close,
     .edit {
-      flex: 0 0 auto;
+      flex: none;
     }
     .content {
       flex: 1;
@@ -150,12 +109,6 @@ export class SheetWindow {
   protected readonly editing = signal(false);
   /** The PC/NPC's name and type, as the title bar says them. */
   protected readonly name = computed(() => `${this.token().label} (${this.token().type})`);
-  protected readonly x = signal(0);
-  protected readonly y = signal(0);
-
-  /** The pointer dragging the title bar, and where it holds the window; null when the window is not dragged. */
-  private drag: { pointerId: number; x: number; y: number } | null = null;
-  private readonly window = viewChild.required<ElementRef<HTMLElement>>('window');
 
   constructor() {
     // Asked to edit (the pencil on the panel's sheet, say): the form opens here, the full sheet's home.
@@ -168,60 +121,5 @@ export class SheetWindow {
         }
       });
     });
-    effect(() => {
-      this.x.set(untracked(this.startX));
-      this.y.set(untracked(this.startY));
-    });
-    afterNextRender(() => this.moveTo(this.x(), this.y()));
-    inject(DestroyRef).onDestroy(() => this.endDrag());
-  }
-
-  /** Starts dragging the window by its title bar; the page's pointer moves are listened to until the drag ends. */
-  protected startDrag(event: PointerEvent): void {
-    if (event.button !== 0) {
-      return;
-    }
-    event.preventDefault();
-    this.endDrag();
-    this.drag = {
-      pointerId: event.pointerId,
-      x: event.clientX - this.x(),
-      y: event.clientY - this.y(),
-    };
-    document.addEventListener('pointermove', this.onDragMove);
-    document.addEventListener('pointerup', this.onDragEnd);
-    document.addEventListener('pointercancel', this.onDragEnd);
-  }
-
-  private readonly onDragMove = (event: PointerEvent): void => {
-    if (this.drag?.pointerId === event.pointerId) {
-      this.moveTo(event.clientX - this.drag.x, event.clientY - this.drag.y);
-    }
-  };
-
-  private readonly onDragEnd = (event: PointerEvent): void => {
-    if (this.drag?.pointerId === event.pointerId) {
-      this.endDrag();
-    }
-  };
-
-  private endDrag(): void {
-    this.drag = null;
-    document.removeEventListener('pointermove', this.onDragMove);
-    document.removeEventListener('pointerup', this.onDragEnd);
-    document.removeEventListener('pointercancel', this.onDragEnd);
-  }
-
-  /** The browser window changed size: keeps the sheet window inside it. */
-  protected onResize(): void {
-    this.moveTo(this.x(), this.y());
-  }
-
-  /** Moves the window as close to (x, y) as it can be while staying inside the browser window. */
-  private moveTo(x: number, y: number): void {
-    const { width, height } = this.window().nativeElement.getBoundingClientRect();
-    const fitted = fitInViewport(x, y, width, height);
-    this.x.set(fitted.x);
-    this.y.set(fitted.y);
   }
 }
