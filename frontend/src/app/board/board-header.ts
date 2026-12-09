@@ -21,6 +21,7 @@ import { inviteLink } from './invite-link';
 import { PeoplePanel } from './panels/people-panel';
 import { anyModalOpen, Modal } from '../ui/modal';
 import { AboutCredits } from '../ui/about-credits';
+import { menuItemFor } from '../ui/menu-keys';
 
 /** How the top bar's tooltip words where tokens land while Move is in hand. */
 const SNAP_TEXT: Record<TokenSnap, string> = {
@@ -642,21 +643,13 @@ export class BoardHeader {
 
   /** Up and Down go round the items, Home and End to the first and the last; Tab leaves the menu, closing it. */
   protected menuKey(event: KeyboardEvent): void {
-    const items = this.menuItems().map((i) => i.nativeElement);
-    const at = items.indexOf(document.activeElement as HTMLElement);
-    const to =
-      event.key === 'ArrowDown'
-        ? (at + 1) % items.length
-        : event.key === 'ArrowUp'
-          ? (at - 1 + items.length) % items.length
-          : event.key === 'Home'
-            ? 0
-            : event.key === 'End'
-              ? items.length - 1
-              : null;
-    if (to !== null) {
+    const to = menuItemFor(
+      event.key,
+      this.menuItems().map((i) => i.nativeElement),
+    );
+    if (to) {
       event.preventDefault();
-      items[to].focus();
+      to.focus();
     } else if (event.key === 'Tab') {
       this.menuOpen.set(false);
     }
