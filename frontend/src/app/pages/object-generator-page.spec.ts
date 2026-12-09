@@ -854,8 +854,7 @@ describe('ObjectGeneratorPage', () => {
       'Straight',
       'Quarter turn',
       'L-turn',
-      'Spiral, whole turn',
-      'Spiral, three quarters',
+      'Spiral',
     ]);
     // Each with its picture, the one chosen marked.
     expect(items().every((b) => b.querySelector('svg'))).toBe(true);
@@ -867,13 +866,52 @@ describe('ObjectGeneratorPage', () => {
 
     items()[3].click();
     fixture.detectChanges();
-    expect(trigger.textContent?.trim()).toBe('Spiral, whole turn');
+    expect(trigger.textContent?.trim()).toBe('Spiral');
     expect(items()[3].getAttribute('aria-current')).toBe('true');
     expect(ways()).toEqual(['down', 'up', 'upDown']);
     expect(control('hand')).not.toBeNull();
     expect(control('diameter')).not.toBeNull();
     expect(control('pillar')).not.toBeNull();
+    expect(control('openFrom')).not.toBeNull();
+    expect(control('openTo')).not.toBeNull();
     expect(control('length')).toBeNull();
+  });
+
+  it('keeps each tag of stairs going up and down beside where it is written, on a line of its own', () => {
+    const { fixture, el, click, control, change } = render();
+    click('Stairs');
+    (el.querySelector('.icon-select .menu-trigger') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    [...el.querySelectorAll<HTMLButtonElement>('.icon-select [role=menuitem]')]
+      .find((b) => b.textContent?.trim() === 'Spiral')!
+      .click();
+    fixture.detectChanges();
+    change('going', 'upDown');
+    expect(control('tag')).toBeNull();
+    for (const [key, value] of [
+      ['upTag', 'A'],
+      ['downTag', 'B'],
+    ]) {
+      const input = control<HTMLInputElement>(key)!;
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+      input.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+    }
+    for (const key of ['upTag', 'downTag']) {
+      const line = control(key)!.closest('.new-line')!;
+      expect(line).not.toBeNull();
+      expect(line.nextElementSibling!.contains(control(`${key}At`))).toBe(true);
+    }
+  });
+
+  it('says a flight of stairs with walls brings them to the map', () => {
+    const { click, change, rows } = render();
+    click('Stairs');
+    change('walls', true);
+    click('Add to the set');
+    expect(rows()[0].textContent).toContain('with its walls on the map');
+    expect(rows()[0].textContent).not.toContain('door');
   });
 
   it('makes odds and ends on the Misc tab, each kind with its settings', () => {

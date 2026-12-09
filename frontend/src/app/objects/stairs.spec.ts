@@ -85,12 +85,19 @@ describe('the Stairs generator', () => {
       'second',
       'diameter',
       'pillar',
+      'openFrom',
+      'openTo',
       'material',
       'inkLine',
       'inkColor',
+      'walls',
       'shadow',
       'tag',
       'tagAt',
+      'upTag',
+      'upTagAt',
+      'downTag',
+      'downTagAt',
     ]);
   });
 
@@ -367,7 +374,7 @@ describe('the Stairs generator', () => {
   });
 
   describe('shapes', () => {
-    const SHAPES = ['straight', 'quarter', 'lTurn', 'spiral', 'spiralThreeQuarter'];
+    const SHAPES = ['straight', 'quarter', 'lTurn', 'spiral'];
     const field = (key: string) => STAIRS.fields.find((f) => f.key === key)!;
 
     it('offers each shape with its icon, straight first', () => {
@@ -377,7 +384,6 @@ describe('the Stairs generator', () => {
         ['quarter', 'stairs-quarter'],
         ['lTurn', 'stairs-l-turn'],
         ['spiral', 'stairs-spiral'],
-        ['spiralThreeQuarter', 'stairs-spiral-three-quarter'],
       ]);
       expect(shapeOf(of({}))).toBe('straight');
       expect(shapeOf(of({ shape: 'zigzag' }))).toBe('straight');
@@ -390,21 +396,19 @@ describe('the Stairs generator', () => {
       expect(shown('quarter')).toEqual(expect.arrayContaining(['hand', 'length', 'width']));
       expect(shown('quarter')).not.toContain('second');
       expect(shown('lTurn')).toEqual(expect.arrayContaining(['hand', 'length', 'width', 'second']));
-      for (const spiral of ['spiral', 'spiralThreeQuarter']) {
-        expect(shown(spiral)).toEqual(expect.arrayContaining(['hand', 'diameter', 'pillar']));
-        expect(shown(spiral)).not.toContain('length');
-        expect(shown(spiral)).not.toContain('width');
-      }
+      expect(shown('spiral')).toEqual(
+        expect.arrayContaining(['hand', 'diameter', 'pillar', 'openFrom', 'openTo']),
+      );
+      expect(shown('spiral')).not.toContain('length');
+      expect(shown('spiral')).not.toContain('width');
+      expect(shown('lTurn')).not.toContain('openFrom');
     });
 
     it('goes up and down only as a spiral', () => {
       const going = field('going');
       const upDown =
         going.type === 'select' ? going.options.find((o) => o.value === 'upDown')! : null;
-      expect(SHAPES.filter((shape) => upDown!.showIf!(of({ shape })))).toEqual([
-        'spiral',
-        'spiralThreeQuarter',
-      ]);
+      expect(SHAPES.filter((shape) => upDown!.showIf!(of({ shape })))).toEqual(['spiral']);
       expect(wayOf(of({ shape: 'spiral', going: 'upDown' }))).toBe('upDown');
       expect(wayOf(of({ shape: 'lTurn', going: 'upDown' }))).toBe('down');
     });
@@ -413,7 +417,12 @@ describe('the Stairs generator', () => {
       [{ shape: 'quarter', width: 1, length: 3 }, 1, 3, 'Stairs down'],
       [{ shape: 'lTurn', width: 1, length: 2, second: 2 }, 3, 2, 'Stairs down'],
       [{ shape: 'spiral', diameter: 3, going: 'upDown' }, 3, 3, 'Spiral stairs up and down'],
-      [{ shape: 'spiralThreeQuarter', going: 'up', tag: 'C' }, 2, 2, 'Spiral stairs up C'],
+      [
+        { shape: 'spiral', openFrom: 90, openTo: 180, going: 'up', tag: 'C' },
+        2,
+        2,
+        'Spiral stairs up C',
+      ],
     ] as [Settings, number, number, string][])(
       'is as large as its shape: %o',
       (settings, width, height, name) => {
@@ -422,31 +431,79 @@ describe('the Stairs generator', () => {
       },
     );
 
-    it('lies lower step by step going down, higher going up, and both ways from where a spiral is entered', () => {
-      expect(treadLows(3, 'down', 'quarter')).toEqual([0, 0.5, 1]);
-      expect(treadLows(3, 'up', 'quarter')).toEqual([1, 0.5, 0]);
-      // A whole turn: up from its gap round one side, down round the other; opposite the gap the lowest meets the
-      // highest.
-      expect(treadLows(5, 'upDown', 'spiral')).toEqual([0.5, 0.25, 1, 0.75, 0.5]);
-      // Three quarters: entered half way, falling from its far end to its start.
-      expect(treadLows(3, 'upDown', 'spiralThreeQuarter')).toEqual([1, 0.5, 0]);
+    it('lies lower step by step going down, higher going up, and up and down from both ends', () => {
+      expect(treadLows(3, 'down')).toEqual([0, 0.5, 1]);
+      expect(treadLows(3, 'up')).toEqual([1, 0.5, 0]);
+      // Entered at both ends, half way between: up from its start, down from its end, the highest step beside the
+      // lowest where they meet.
+      expect(treadLows(4, 'upDown')).toEqual([0.25, 0, 1, 0.75]);
     });
 
-    it('has one arrow, or for a spiral going up and down two from where it is entered', () => {
-      expect(pathArrows(100, 50, 'down', 'quarter')).toEqual([{ from: 10, to: 94, going: 'down' }]);
-      const whole = pathArrows(100, 50, 'upDown', 'spiral');
-      expect(whole.map((a) => a.going)).toEqual(['up', 'down']);
-      // Both from the gap: one from the start onward, the other from the end back.
-      expect(whole[0].from).toBeLessThan(whole[0].to);
-      expect(whole[1].from).toBeGreaterThan(whole[1].to);
-      expect(whole[1].from).toBe(90);
-      const threeQuarters = pathArrows(100, 50, 'upDown', 'spiralThreeQuarter');
-      // Both from half way: up to the end, down to the start.
-      expect(threeQuarters).toEqual([
-        { from: 53, to: 94, going: 'up' },
-        { from: 47, to: 10, going: 'down' },
+    it('has one arrow, or going up and down two from both ends, where it is entered', () => {
+      expect(pathArrows(100, 50, 'down')).toEqual([{ from: 10, to: 94, going: 'down' }]);
+      // Up from its start, down from its end, each stopping short of where they meet.
+      expect(pathArrows(100, 50, 'upDown', 60)).toEqual([
+        { from: 10, to: 57, going: 'up' },
+        { from: 90, to: 63, going: 'down' },
+      ]);
+      expect(pathArrows(100, 50, 'upDown')).toEqual([
+        { from: 10, to: 47, going: 'up' },
+        { from: 90, to: 53, going: 'down' },
       ]);
     });
+
+    it('has a tag for each way going up and down, each with its position, in place of one', () => {
+      const shown = (settings: Settings) =>
+        STAIRS.fields.filter((f) => !f.showIf || f.showIf(of(settings))).map((f) => f.key);
+      const upDown = { shape: 'spiral', going: 'upDown' };
+      expect(shown(upDown)).toEqual(expect.arrayContaining(['upTag', 'downTag']));
+      expect(shown(upDown)).not.toContain('tag');
+      expect(shown(upDown)).not.toContain('upTagAt');
+      expect(shown({ ...upDown, upTag: 'A', downTag: 'B' })).toEqual(
+        expect.arrayContaining(['upTag', 'upTagAt', 'downTag', 'downTagAt']),
+      );
+      expect(shown({ shape: 'spiral', going: 'up' })).not.toContain('upTag');
+      // Each tag starts a line, its position beside it.
+      expect(STAIRS.fields.filter((f) => f.newLine).map((f) => f.key)).toEqual([
+        'tag',
+        'upTag',
+        'downTag',
+      ]);
+      const keys = STAIRS.fields.map((f) => f.key);
+      for (const tag of ['tag', 'upTag', 'downTag']) {
+        expect(keys[keys.indexOf(tag) + 1]).toBe(`${tag}At`);
+      }
+    });
+
+    it.each([
+      [{ upTag: 'A', downTag: 'B' }, 'Spiral stairs up A and down B'],
+      [{ downTag: 'B' }, 'Spiral stairs up and down B'],
+      [{ tag: 'C' }, 'Spiral stairs up and down'],
+    ] as [Settings, string][])('names a spiral going up and down by its tags: %o', (tags, name) => {
+      expect(STAIRS.spec(of({ shape: 'spiral', going: 'upDown', ...tags })).name).toBe(name);
+    });
+
+    it.each(['top', 'middle', 'bottom'])(
+      'writes both tags going up and down, each on its own way, at its %s',
+      (place) => {
+        const { calls } = draw(
+          of({
+            shape: 'spiral',
+            going: 'upDown',
+            upTag: 'A',
+            upTagAt: place,
+            downTag: 'B',
+            downTagAt: place,
+          }),
+        );
+        const texts = calls.filter((c) => c.name === 'fillText');
+        expect(texts.map((c) => c.args[0])).toEqual(['A', 'B']);
+        // The way up runs round the left (turning right, from the bottom), the way down round the right.
+        const [a, b] = texts.map((c) => c.args[1] as number);
+        expect(a).toBeLessThan(PX_PER_SQUARE);
+        expect(b).toBeGreaterThan(PX_PER_SQUARE);
+      },
+    );
 
     it('keeps the arrows clear of the tag at either end, and on its shaft in the middle', () => {
       const arrow = { from: 10, to: 90, going: 'up' as const };
@@ -475,14 +532,27 @@ describe('the Stairs generator', () => {
     });
 
     it.each(
-      SHAPES.slice(1).flatMap((shape) =>
+      [...SHAPES.slice(1), 'spiral open 90–180'].flatMap((shape) =>
         Object.keys(STAIR_MATERIALS).flatMap((material) =>
           ['right', 'left'].map((hand) => [shape, material, hand]),
         ),
       ),
     )('draws %s in %s, turning %s, within its canvas, tag and all', (shape, material, hand) => {
+      const opening: Settings = shape === 'spiral open 90–180' ? { openFrom: 90, openTo: 180 } : {};
       const going = shape.startsWith('spiral') ? 'upDown' : 'up';
-      const { spec, calls } = draw(of({ shape, material, hand, going, tag: 'B', tagAt: 'middle' }));
+      const { spec, calls } = draw(
+        of({
+          shape: shape.split(' ')[0],
+          ...opening,
+          material,
+          hand,
+          going,
+          tag: 'B',
+          tagAt: 'middle',
+          upTag: 'B',
+          upTagAt: 'middle',
+        }),
+      );
       const points = placedPoints(calls);
       expect(points.length).toBeGreaterThan(0);
       for (const p of points) {
@@ -519,16 +589,55 @@ describe('the Stairs generator', () => {
     });
 
     it('textures limestone only where the steps are, the rest clear', () => {
-      const { calls } = draw(of({ shape: 'spiralThreeQuarter', material: 'limestone' }));
+      const { calls } = draw(
+        of({ shape: 'spiral', openFrom: 90, openTo: 180, material: 'limestone' }),
+      );
       const image = calls.find((c) => c.name === 'putImageData')!.args[0] as {
         width: number;
         data: Uint8ClampedArray;
       };
       const alpha = (x: number, y: number) => image.data[(y * image.width + x) * 4 + 3];
-      // The open quarter, bottom left, and the corners are clear; the top right is stone.
-      expect(alpha(70, 210)).toBe(0);
+      // The open quarter, bottom right, and the corners are clear; the top left is stone.
+      expect(alpha(210, 210)).toBe(0);
       expect(alpha(2, 2)).toBe(0);
-      expect(alpha(210, 70)).toBe(255);
+      expect(alpha(70, 70)).toBe(255);
+      expect(alpha(70, 210)).toBe(255);
+    });
+
+    it('brings no map walls unless asked', () => {
+      expect(STAIRS.walls!(of({}), 1)).toEqual([]);
+    });
+
+    it('brings thin map walls along its sides, from its middle, its ends open', () => {
+      const walls = STAIRS.walls!(of({ walls: true }), 1);
+      expect(walls.every((w) => w.kind === 'WALL' && !w.open && w.thickness === 'THIN')).toBe(true);
+      // Drawn in the map's own look: the picture shows no walls of its own.
+      expect(walls.every((w) => w.color === undefined)).toBe(true);
+      const sides = walls.map((w) => [w.x1, w.x2, Math.min(w.y1, w.y2), Math.max(w.y1, w.y2)]);
+      expect(sides.sort()).toEqual([
+        [-0.5, -0.5, -1, 1],
+        [0.5, 0.5, -1, 1],
+      ]);
+    });
+
+    it('brings walls round a spiral and its pillar, as far from its middle as its edge and pillar', () => {
+      const walls = STAIRS.walls!(of({ shape: 'spiral', walls: true, pillar: 0.5 }), 1);
+      const across = (w: (typeof walls)[number]) =>
+        Math.abs(Math.hypot(w.x1, w.y1) - Math.hypot(w.x2, w.y2)) > 0.4;
+      // No wall across the steps, going one way.
+      expect(walls.some(across)).toBe(false);
+      // Going up and down, one where the way up meets the way down, from the pillar to the edge, opposite the opening.
+      const upDown = STAIRS.walls!(
+        of({ shape: 'spiral', walls: true, pillar: 0.5, going: 'upDown' }),
+        1,
+      );
+      expect(upDown).toHaveLength(walls.length + 1);
+      const parting = upDown.filter(across);
+      expect(parting).toHaveLength(1);
+      expect(parting[0].y1 + parting[0].y2).toBeLessThan(0);
+      const distances = walls.flatMap((w) => [Math.hypot(w.x1, w.y1), Math.hypot(w.x2, w.y2)]);
+      expect(distances.every((d) => Math.abs(d - 1) < 1e-5 || Math.abs(d - 0.5) < 1e-5)).toBe(true);
+      expect(distances.some((d) => Math.abs(d - 0.5) < 1e-5)).toBe(true);
     });
   });
 

@@ -32,6 +32,11 @@ interface FieldBase {
   leading?: boolean;
   /** Whether it stands above the picture, rather than among the settings: it says which view of the object is shown. */
   abovePicture?: boolean;
+  /**
+   * Whether it starts a line of the settings, so that it stays beside the field after it (a tag and where it is
+   * written) however many fit on a line.
+   */
+  newLine?: boolean;
 }
 
 /**

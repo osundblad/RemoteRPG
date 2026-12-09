@@ -1,7 +1,8 @@
 /**
  * The shapes a flight of stairs takes, seen from above, as plain geometry in squares (x to the right, y down): its
  * steps, each an outline, in order from where it starts, and the line walked along it, which its arrows follow. Drawn
- * by the Stairs generator (stairs.ts); every shape but the straight one turns right or left, left the mirror image.
+ * by the Stairs generator (stairs.ts); every shape but the straight one turns right or left: a turn to the left is the
+ * mirror image of one to the right, a spiral to the left is walked round the other way.
  */
 
 /** A point, in squares from the top left corner of the object. */
@@ -11,7 +12,7 @@ export interface Pt {
 }
 
 /** The shapes, in the order they are offered. */
-export type StairShape = 'straight' | 'quarter' | 'lTurn' | 'spiral' | 'spiralThreeQuarter';
+export type StairShape = 'straight' | 'quarter' | 'lTurn' | 'spiral';
 
 /** Which way a turning flight turns, walked from where it starts. */
 export type Hand = 'right' | 'left';
@@ -34,6 +35,9 @@ export interface StairPlan {
   path: Pt[];
   /** A spiral's pillar, in its middle; none without one. */
   post: { x: number; y: number; r: number } | null;
+  /** The edge it is entered by, and the one it is left by, which its walls leave open. */
+  entry: [Pt, Pt];
+  exit: [Pt, Pt];
 }
 
 /** The sizes a plan is made from, in squares; each shape uses those it has. */
@@ -48,11 +52,30 @@ export interface StairSizes {
   diameter: number;
   /** The radius of the pillar a spiral turns round: none at 0, at most {@link WIDEST_PILLAR} of the spiral's. */
   pillar: number;
+  /**
+   * Where a spiral is open, without steps: from {@code openFrom} clockwise to {@code openTo}, in degrees clockwise from
+   * straight up (90 is to the right, 180 down); its steps go round the rest. Both the same: none, a whole turn.
+   */
+  openFrom: number;
+  openTo: number;
 }
 
-/** Whether the shape is one of the spirals, which go round a post and may go up and down at once. */
-export const isSpiral = (shape: StairShape): boolean =>
-  shape === 'spiral' || shape === 'spiralThreeQuarter';
+/** Whether the shape is the spiral, which goes round a pillar and may go up and down at once. */
+export const isSpiral = (shape: StairShape): boolean => shape === 'spiral';
+
+/** How many degrees a spiral's steps go round: from the end of its opening clockwise to its start; all, without one. */
+export function spiralTurn(openFrom: number, openTo: number): number {
+  const turn = (((openFrom - openTo) % 360) + 360) % 360;
+  return turn === 0 ? 360 : turn;
+}
+
+/**
+ * Where a flight of {@code count} steps going up and down parts: entered at both ends, the steps before this one go up
+ * from its start and those from it on go down from its end, the highest of the one over the lowest of the other.
+ */
+export function upDownSplit(count: number): number {
+  return Math.round(count / 2);
+}
 
 /** How many steps a straight run this many squares long has: three a square, never fewer than two. */
 export function straightSteps(length: number): number {
@@ -81,10 +104,10 @@ export function stairPlan(shape: StairShape, hand: Hand, sizes: StairSizes): Sta
           Math.max(sizes.length, sizes.width),
           shape === 'lTurn' ? sizes.second : 0,
         )
-      : shape === 'spiral' || shape === 'spiralThreeQuarter'
-        ? spiral(sizes.diameter, sizes.pillar, shape === 'spiral')
+      : shape === 'spiral'
+        ? spiral(sizes.diameter, sizes.pillar, sizes.openFrom, sizes.openTo, hand)
         : straight(sizes.width, sizes.length);
-  return hand === 'left' && shape !== 'straight' ? mirrored(plan) : plan;
+  return hand === 'left' && (shape === 'quarter' || shape === 'lTurn') ? mirrored(plan) : plan;
 }
 
 /** A straight flight, running up the picture. */
@@ -99,6 +122,14 @@ function straight(width: number, length: number): StairPlan {
       { x: width / 2, y: 0 },
     ],
     post: null,
+    entry: [
+      { x: 0, y: length },
+      { x: width, y: length },
+    ],
+    exit: [
+      { x: 0, y: 0 },
+      { x: width, y: 0 },
+    ],
   };
 }
 
@@ -208,6 +239,20 @@ function turning(width: number, length: number, second: number): StairPlan {
     treads: [...below, ...turn, ...after],
     path,
     post: null,
+    entry:
+      below.length > 0
+        ? [
+            { x: 0, y: length },
+            { x: width, y: length },
+          ]
+        : [pivot, hits[0].at],
+    exit:
+      second > 0
+        ? [
+            { x: width + second, y: 0 },
+            { x: width + second, y: width },
+          ]
+        : [hits[fans].at, pivot],
   };
 }
 
@@ -245,49 +290,63 @@ function edgeHit(edge: Pt[], from: Pt, direction: Pt): { at: Pt; s: number } {
 }
 
 /**
- * A spiral round a pillar {@code pillar} in radius (none at 0), turning right (clockwise on the map): a whole turn,
- * with one step left out at the bottom where it is entered, or three quarters, from the left round the top to the
- * bottom.
+ * A spiral round a pillar {@code pillar} in radius (none at 0), its steps going round from the end of its opening
+ * ({@code openTo}) clockwise to its start ({@code openFrom}); turning right it is walked that way, turning left the
+ * other way, from {@code openFrom} back round to {@code openTo}.
  */
-function spiral(diameter: number, pillar: number, whole: boolean): StairPlan {
+function spiral(
+  diameter: number,
+  pillar: number,
+  openFrom: number,
+  openTo: number,
+  hand: Hand,
+): StairPlan {
   const radius = diameter / 2;
   const middle = { x: radius, y: radius };
   const post = Math.max(0, Math.min(pillar, radius * WIDEST_PILLAR));
-  const all = spiralSteps(diameter);
-  const step = (Math.PI * 2) / all;
-  const count = whole ? all - 1 : (all * 3) / 4;
-  // Angles on the map, y down: growing angles go clockwise. Straight down is a quarter turn.
-  const first = whole ? Math.PI / 2 + step / 2 : Math.PI;
+  const turn = (spiralTurn(openFrom, openTo) * Math.PI) / 180;
+  const count = Math.max(3, Math.round((spiralSteps(diameter) * turn) / (Math.PI * 2)));
+  const step = turn / count;
+  // Angles on the map, y down, from pointing right: growing angles go clockwise, and straight up is -90 degrees.
+  const first = ((openTo - 90) * Math.PI) / 180;
   const at = (angle: number, r: number): Pt => ({
     x: middle.x + Math.cos(angle) * r,
     y: middle.y + Math.sin(angle) * r,
   });
   // The outer edge as short straight pieces, a few to a step, so it looks round.
   const pieces = Math.max(2, Math.ceil(step / (Math.PI / 24)));
-  const treads: Tread[] = Array.from({ length: count }, (_, k) => {
+  const right = hand === 'right';
+  const clockwise = Array.from({ length: count }, (_, k) => {
     const from = first + k * step;
     const to = from + step;
     const outer = Array.from({ length: pieces + 1 }, (_, p) =>
       at(to - ((to - from) * p) / pieces, radius),
     );
-    return {
-      outline: [at(from, post), at(to, post), ...outer],
-      front: k === 0 ? null : [at(from, post), at(from, radius)],
-    };
+    return { from, to, outline: [at(from, post), at(to, post), ...outer] };
+  });
+  // Walked clockwise, a step's front is the edge at its start; the other way, the one at its end.
+  const ordered = right ? clockwise : [...clockwise].reverse();
+  const treads: Tread[] = ordered.map((t, k) => {
+    const edge = right ? t.from : t.to;
+    return { outline: t.outline, front: k === 0 ? null : [at(edge, post), at(edge, radius)] };
   });
   const walked = (post + radius) / 2;
-  const last = first + count * step;
-  const samples = Math.max(8, Math.ceil((last - first) / (Math.PI / 36)));
+  const last = first + turn;
+  const samples = Math.max(8, Math.ceil(turn / (Math.PI / 36)));
   const path = Array.from({ length: samples + 1 }, (_, p) =>
-    at(first + ((last - first) * p) / samples, walked),
+    at(first + (turn * p) / samples, walked),
   );
+  const start: [Pt, Pt] = [at(first, post), at(first, radius)];
+  const end: [Pt, Pt] = [at(last, post), at(last, radius)];
   return {
     width: diameter,
     height: diameter,
     flight: radius - post,
     treads,
-    path,
+    path: right ? path : path.reverse(),
     post: post > 0 ? { x: middle.x, y: middle.y, r: post } : null,
+    entry: right ? start : end,
+    exit: right ? end : start,
   };
 }
 
@@ -302,7 +361,71 @@ function mirrored(plan: StairPlan): StairPlan {
     })),
     path: plan.path.map(flip),
     post: plan.post ? { ...plan.post, x: plan.width - plan.post.x } : null,
+    entry: [flip(plan.entry[0]), flip(plan.entry[1])],
+    exit: [flip(plan.exit[0]), flip(plan.exit[1])],
   };
+}
+
+/**
+ * The walls round a flight, in squares: every edge of its steps that no other step shares, but those it is entered
+ * and left by, pieces in a line joined; round a spiral's pillar too.
+ */
+export function planWalls(plan: StairPlan): [Pt, Pt][] {
+  const key = (p: Pt) => `${p.x.toFixed(5)},${p.y.toFixed(5)}`;
+  const edgeKey = (a: Pt, b: Pt) => [key(a), key(b)].sort().join(' ');
+  const count = new Map<string, number>();
+  const edges: [Pt, Pt][] = [];
+  for (const tread of plan.treads) {
+    tread.outline.forEach((a, i) => {
+      const b = tread.outline[(i + 1) % tread.outline.length];
+      if (Math.hypot(b.x - a.x, b.y - a.y) < 1e-6) {
+        return;
+      }
+      const k = edgeKey(a, b);
+      count.set(k, (count.get(k) ?? 0) + 1);
+      edges.push([a, b]);
+    });
+  }
+  const open = new Set([edgeKey(...plan.entry), edgeKey(...plan.exit)]);
+  const outer = edges.filter(([a, b]) => {
+    const k = edgeKey(a, b);
+    return count.get(k) === 1 && !open.has(k);
+  });
+  return joined(outer);
+}
+
+/** The pieces, those that meet end to end in a straight line joined into one. */
+function joined(pieces: [Pt, Pt][]): [Pt, Pt][] {
+  const out = pieces.map(([a, b]) => [a, b] as [Pt, Pt]);
+  const near = (p: Pt, q: Pt) => Math.hypot(p.x - q.x, p.y - q.y) < 1e-6;
+  const inLine = (a: Pt, b: Pt, c: Pt) =>
+    Math.abs((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)) < 1e-6;
+  let merged = true;
+  while (merged) {
+    merged = false;
+    for (let i = 0; i < out.length && !merged; i++) {
+      for (let j = i + 1; j < out.length && !merged; j++) {
+        const [a, b] = out[i];
+        const [c, d] = out[j];
+        // The point they share, and their far ends.
+        const ends: [Pt, Pt, Pt] | null = near(b, c)
+          ? [a, b, d]
+          : near(b, d)
+            ? [a, b, c]
+            : near(a, c)
+              ? [b, a, d]
+              : near(a, d)
+                ? [b, a, c]
+                : null;
+        if (ends && inLine(ends[0], ends[1], ends[2])) {
+          out[i] = [ends[0], ends[2]];
+          out.splice(j, 1);
+          merged = true;
+        }
+      }
+    }
+  }
+  return out;
 }
 
 /** Whether the point is inside the outline (even-odd). */

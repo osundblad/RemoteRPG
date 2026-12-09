@@ -1692,22 +1692,29 @@ stores nothing on the server. Its settings and the set being made are remembered
     **filled** for one going **down** (into the dark) and **open** for one going **up** (towards the light), so the way
     it goes reads at a glance, without a word on the map. **Shape** (a menu with a picture of each) is **straight**, a
     **quarter turn** (straight steps, then steps fanning round the inner corner, leaving through the side), an
-    **L-turn** (the same with its outer corner cut off and a **Second flight** to the side), a **spiral, whole turn**
-    (round a pillar, entered where a step is left out at the bottom) or a **spiral, three quarters**; all but the
-    straight one **Turn** right or left. **Going** is down or up, from where the flight starts (a straight one runs from
-    the bottom of the picture to its top: turn the object on the map to run it another way); a spiral may go **up and
-    down**, two arrows from where it is entered, an open one up and a filled one down (a whole turn's from its gap round
-    each side, a three-quarter turn's from half way to each end). **Length** (along the flight, with a turn up to its
-    far side) and **Width** (across it) are its size in squares, the steps three a square; a spiral has a **Diameter**
-    and a **Pillar radius** (none at 0) instead. **Material** is stone, limestone (textured as the Stone generator's
-    Limestone, each step a patch of its own), wood, ink (pale steps and black lines, the old map symbol) or transparent
-    ink (only the lines and the arrow, the floor showing through), the ink's **Line thickness** from thin up to five
-    times as thick and its **Line color** (black, as on a light floor; white or grey shows on a dark one); **Shadow at
-    the low end** darkens the steps towards the bottom of the flight; a **Tag** (up to four characters, empty for none)
-    is written in a pale box, to match the flight with its other end on another map, where **Tag position** says: at the
-    **top** (the usual, at the end of the flight), in the **middle** (on the arrow's shaft) or at the **bottom** (where
-    it starts); the arrows make room for it. Named "Stairs down", "Stairs up", "Spiral stairs up and down" and so on,
-    with the tag.
+    **L-turn** (the same with its outer corner cut off and a **Second flight** to the side), or a **spiral** round a
+    pillar, its steps all the way round but where it is open: **Open from** and **Open to** say where, in degrees
+    clockwise from straight up (90 is to the right, 180 down), so 165 to 195 (the usual) leaves a step's room at the
+    bottom to enter by and 90 to 180 leaves the bottom right quarter open, three quarters of a turn; both the same, a
+    whole turn. All but the straight one **Turn** right or left: a spiral turning right is walked clockwise from where
+    its opening ends, one turning left the other way. **Going** is down or up, from where the flight starts (a straight
+    one runs from the bottom of the picture to its top: turn the object on the map to run it another way); a spiral may
+    go **up and down**: entered at both ends of its steps, an open arrow up from one end and a filled one down from the
+    other, the top of the way up beside the bottom of the way down half way round. **Length** (along the flight, with a
+    turn up to its far side) and **Width** (across it) are its size in squares, the steps three a square; a spiral has a
+    **Diameter** and a **Pillar radius** (none at 0) instead. **Material** is stone, limestone (textured as the Stone
+    generator's Limestone, each step a patch of its own), wood, ink (pale steps and black lines, the old map symbol) or
+    transparent ink (only the lines and the arrow, the floor showing through), the ink's **Line thickness** from thin up
+    to five times as thick and its **Line color** (black, as on a light floor; white or grey shows on a dark one);
+    **Walls** brings thin map walls along the sides of the flight (and round a spiral and its pillar), open where it is
+    entered and left, which block the view as a room's walls do, and going up and down one across the steps where the
+    way up meets the way down; **Shadow at the low end** darkens the steps towards the bottom of the flight; a **Tag**
+    (up to four characters, empty for none) is written in a pale box, to match the flight with its other end on another
+    map, where **Tag position** says: at the **top** (the usual, at the end of the flight), in the **middle** (on the
+    arrow's shaft) or at the **bottom** (where it starts); the arrows make room for it. Going up and down, there is an
+    **Up tag** and a **Down tag**, each with its position along its own arrow. Each tag starts a line of the settings,
+    its position beside it. Named "Stairs down", "Stairs up", "Spiral stairs up and down" and so on, with the tags
+    ("Spiral stairs up A and down B").
   - **Effects:** darkness (the board's own [darkness](#the-objects-panel), with how far the PCs see into it), fog,
     smoke, poison gas or fire.
   - **Misc:** what lies about in store rooms, cellars and camps, its **Kind** on top: **Barrels**, one to six together,
