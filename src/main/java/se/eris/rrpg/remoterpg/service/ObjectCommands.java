@@ -336,9 +336,6 @@ public class ObjectCommands {
 
     /** The object on the map; 400 without an id, 404 when there is none. */
     private MapObject object(UUID mapId, UUID objectId) {
-        if (objectId == null) {
-            throw Errors.badRequest("Object id is required");
-        }
-        return objects.findByIdAndMapId(objectId, mapId).orElseThrow(() -> Errors.notFound("Object not found"));
+        return requireOnMap(objects, objectId, mapId, "Object");
     }
 }

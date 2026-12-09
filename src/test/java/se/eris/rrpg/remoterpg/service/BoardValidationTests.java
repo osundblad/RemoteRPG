@@ -9,8 +9,13 @@ import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
+import se.eris.rrpg.remoterpg.Refusals;
 import se.eris.rrpg.remoterpg.domain.Light;
+import se.eris.rrpg.remoterpg.domain.Token;
+import se.eris.rrpg.remoterpg.repository.TokenRepository;
 
+import java.util.Optional;
+import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
@@ -18,12 +23,34 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.params.provider.Arguments.argumentSet;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
  * The checks of the values commands bring (names, labels, sizes, colours, lights, turns), shared by the board, the
  * settings and the archives: each refusal with its message, and each value at its limit accepted as it is stored.
  */
 class BoardValidationTests {
+
+    @Test
+    void aThingOnTheMapIsFoundByItsId_withoutAnIdA400_andNotOnTheMapA404() {
+        UUID mapId = UUID.randomUUID();
+        UUID tokenId = UUID.randomUUID();
+        Token token = new Token();
+        TokenRepository tokens = mock(TokenRepository.class);
+        when(tokens.findByIdAndMapId(any(), any())).thenAnswer(
+                call -> call.getArgument(0).equals(tokenId) && call.getArgument(1).equals(mapId)
+                        ? Optional.of(token) : Optional.empty());
+
+        assertThat(BoardValidation.requireOnMap(tokens, tokenId, mapId, "Token")).isSameAs(token);
+        Refusals.refused(() -> BoardValidation.requireOnMap(tokens, null, mapId, "Token"), HttpStatus.BAD_REQUEST,
+                "Token id is required");
+        Refusals.refused(() -> BoardValidation.requireOnMap(tokens, tokenId, UUID.randomUUID(), "Token"),
+                HttpStatus.NOT_FOUND, "Token not found");
+        Refusals.refused(() -> BoardValidation.requireOnMap(tokens, UUID.randomUUID(), mapId, "Token"),
+                HttpStatus.NOT_FOUND, "Token not found");
+    }
 
     @Test
     void aNameIsStrippedOfWhiteSpace_UnicodesToo() {

@@ -114,10 +114,7 @@ public class FloorCommands {
     }
 
     private MapFloor floor(UUID id, UUID mapId) {
-        if (id == null) {
-            throw Errors.badRequest("Floor id is required");
-        }
-        return floors.findByIdAndMapId(id, mapId).orElseThrow(() -> Errors.notFound("Floor not found"));
+        return BoardValidation.requireOnMap(floors, id, mapId, "Floor");
     }
 
     private void set(MapFloor floor, UUID sessionId, FloorCommand cmd) {

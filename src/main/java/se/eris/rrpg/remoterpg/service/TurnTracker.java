@@ -305,9 +305,6 @@ public class TurnTracker {
 
     /** The token on the map; 400 without an id, 404 when there is none. */
     private Token token(UUID mapId, UUID tokenId) {
-        if (tokenId == null) {
-            throw Errors.badRequest("Token id is required");
-        }
-        return tokens.findByIdAndMapId(tokenId, mapId).orElseThrow(() -> Errors.notFound("Token not found"));
+        return requireOnMap(tokens, tokenId, mapId, "Token");
     }
 }
