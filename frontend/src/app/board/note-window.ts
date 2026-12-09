@@ -1,10 +1,7 @@
 import {
-  afterNextRender,
   Component,
-  DestroyRef,
   effect,
   ElementRef,
-  inject,
   input,
   output,
   signal,
@@ -14,7 +11,7 @@ import {
 import { MarkdownPipe } from '../core/markdown.pipe';
 import { Note } from '../core/models';
 import { Icon } from '../ui/icon';
-import { fitInViewport } from '../ui/viewport';
+import { FloatingWindow } from '../ui/floating-window';
 import { checkedOf, valueOf } from '../ui/dom-events';
 
 /** What the GM editor sends when any field changes. Matches the server's update command minus the id. */
@@ -32,32 +29,17 @@ export interface NoteEdit {
  */
 @Component({
   selector: 'app-note-window',
-  imports: [MarkdownPipe, Icon],
-  host: { '(window:resize)': 'onResize()' },
+  imports: [FloatingWindow, MarkdownPipe, Icon],
   template: `
-    <div
-      #window
-      class="window floating"
-      [style.left.px]="x()"
-      [style.top.px]="y()"
-      [style.z-index]="zIndex()"
+    <app-floating-window
+      [name]="note().title || 'Note'"
+      closeLabel="Close note"
+      [startX]="startX()"
+      [startY]="startY()"
+      [zIndex]="zIndex()"
       (pointerdown)="focused.emit()"
+      (closed)="closed.emit()"
     >
-      <div class="titlebar" (pointerdown)="startDrag($event)">
-        <span class="name ellipsis" [title]="note().title || 'Note'">{{
-          note().title || 'Note'
-        }}</span>
-        <button
-          type="button"
-          class="icon close"
-          aria-label="Close note"
-          title="Close note"
-          (click)="closed.emit()"
-        >
-          <app-icon name="close" [size]="16" />
-        </button>
-      </div>
-
       @if (isGm()) {
         <div class="content">
           <label class="field">
@@ -116,34 +98,12 @@ export interface NoteEdit {
           <div class="md" [innerHTML]="note().playerText | markdown"></div>
         </div>
       }
-    </div>
+    </app-floating-window>
   `,
   styles: `
     .window {
-      position: fixed;
       width: 320px;
       max-height: 70vh;
-      display: flex;
-      flex-direction: column;
-    }
-    .titlebar {
-      display: flex;
-      align-items: center;
-      gap: var(--space-sm);
-      padding: var(--space-sm);
-      background: var(--panel-strong);
-      border-bottom: 1px solid var(--border-strong);
-      border-radius: var(--radius) var(--radius) 0 0;
-      cursor: move;
-      touch-action: none;
-      user-select: none;
-    }
-    .name {
-      flex: 1;
-      font-weight: 600;
-    }
-    .close {
-      flex: 0 0 auto;
     }
     .content {
       display: flex;
@@ -213,19 +173,13 @@ export class NoteWindow {
   /** The window was pressed somewhere, so it should come to the front. */
   readonly focused = output<void>();
 
-  protected readonly x = signal(0);
-  protected readonly y = signal(0);
-
   // Editable copies, reseeded only when a different note is shown so the GM's typing is not clobbered by echoes.
   protected readonly title = signal('');
   protected readonly playerText = signal('');
   protected readonly gmText = signal('');
   protected readonly revealed = signal(false);
 
-  /** The pointer dragging the title bar, and where it holds the window; null when the window is not dragged. */
-  private drag: { pointerId: number; x: number; y: number } | null = null;
   private readonly titleInput = viewChild<ElementRef<HTMLInputElement>>('titleInput');
-  private readonly window = viewChild.required<ElementRef<HTMLElement>>('window');
 
   constructor() {
     effect(() => {
@@ -235,13 +189,6 @@ export class NoteWindow {
         setTimeout(() => input.focus());
       }
     });
-
-    effect(() => {
-      this.x.set(untracked(this.startX));
-      this.y.set(untracked(this.startY));
-    });
-    afterNextRender(() => this.moveTo(this.x(), this.y()));
-    inject(DestroyRef).onDestroy(() => this.endDrag());
 
     // Reseed the editor only when the note identity changes.
     let seededId: string | null = null;
@@ -263,61 +210,6 @@ export class NoteWindow {
       const revealed = this.note().revealed;
       untracked(() => this.revealed.set(revealed));
     });
-  }
-
-  /**
-   * Starts dragging the window by its title bar. The page's pointer moves are listened to only until the drag ends, so
-   * moving the mouse elsewhere does not wake the app up while a note is merely open.
-   */
-  protected startDrag(event: PointerEvent): void {
-    if (event.button !== 0) {
-      return;
-    }
-    event.preventDefault();
-    this.endDrag();
-    this.drag = {
-      pointerId: event.pointerId,
-      x: event.clientX - this.x(),
-      y: event.clientY - this.y(),
-    };
-    document.addEventListener('pointermove', this.onDragMove);
-    document.addEventListener('pointerup', this.onDragEnd);
-    document.addEventListener('pointercancel', this.onDragEnd);
-  }
-
-  /** The pointer dragging the title bar moved: the window follows it. */
-  private readonly onDragMove = (event: PointerEvent): void => {
-    if (this.drag?.pointerId === event.pointerId) {
-      this.moveTo(event.clientX - this.drag.x, event.clientY - this.drag.y);
-    }
-  };
-
-  /** The pointer dragging the title bar was let go of (or the browser took it over). */
-  private readonly onDragEnd = (event: PointerEvent): void => {
-    if (this.drag?.pointerId === event.pointerId) {
-      this.endDrag();
-    }
-  };
-
-  /** Stops following the pointer, and listening to the page for it. */
-  private endDrag(): void {
-    this.drag = null;
-    document.removeEventListener('pointermove', this.onDragMove);
-    document.removeEventListener('pointerup', this.onDragEnd);
-    document.removeEventListener('pointercancel', this.onDragEnd);
-  }
-
-  /** The browser window changed size: keeps the note window inside it. */
-  protected onResize(): void {
-    this.moveTo(this.x(), this.y());
-  }
-
-  /** Moves the window as close to (x, y) as it can be while staying inside the browser window. */
-  private moveTo(x: number, y: number): void {
-    const { width, height } = this.window().nativeElement.getBoundingClientRect();
-    const fitted = fitInViewport(x, y, width, height);
-    this.x.set(fitted.x);
-    this.y.set(fitted.y);
   }
 
   protected onTitle(event: Event): void {
