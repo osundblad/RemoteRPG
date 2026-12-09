@@ -120,7 +120,7 @@ final class StrokePieces {
         return new double[]{Math.min(a[0], b[0]), Math.max(a[1], b[1])};
     }
 
-    /** The stretch of the segment beside the step, at most reach from it on either side (Liang-Barsky), or null. */
+    /** The stretch of the segment beside the step, at most reach from it on either side, or null. */
     private static double[] insideRectangle(Segment s, double[] band, double reach) {
         double length = Math.hypot(band[2] - band[0], band[3] - band[1]);
         double ux = (band[2] - band[0]) / length;
@@ -130,22 +130,8 @@ final class StrokePieces {
         double across = (s.y1() - band[1]) * ux - (s.x1() - band[0]) * uy;
         double dAlong = (s.x2() - s.x1()) * ux + (s.y2() - s.y1()) * uy;
         double dAcross = (s.y2() - s.y1()) * ux - (s.x2() - s.x1()) * uy;
-        double[] p = {-dAlong, dAlong, -dAcross, dAcross};
-        double[] q = {along, length - along, across + reach, reach - across};
-        double from = 0;
-        double to = 1;
-        for (int i = 0; i < 4; i++) {
-            if (p[i] == 0) {
-                if (q[i] < 0) {
-                    return null;
-                }
-            } else if (p[i] < 0) {
-                from = Math.max(from, q[i] / p[i]);
-            } else {
-                to = Math.min(to, q[i] / p[i]);
-            }
-        }
-        return from > to ? null : new double[]{from, to};
+        // The step's rectangle, with the segment, seen from the step's start: along it from 0 to its length
+        return new Segment(along, across, along + dAlong, across + dAcross).insideBox(0, -reach, length, reach);
     }
 
     private static double length(double[] points) {

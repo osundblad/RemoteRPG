@@ -69,4 +69,30 @@ public record Segment(double x1, double y1, double x2, double y2) {
         double to = Math.min(1, (-b + root) / (2 * a));
         return from > to ? null : new double[]{from, to};
     }
+
+    /**
+     * The stretch of it within the box whose sides run along the axes (Liang-Barsky), as fractions along it:
+     * {@code [from, to]} as {@link #insideCircle} gives them; null if none of it is.
+     */
+    public double[] insideBox(double minX, double minY, double maxX, double maxY) {
+        double dx = x2 - x1;
+        double dy = y2 - y1;
+        // Each side keeps the points where p * t <= q: left, right, top and bottom
+        double[] p = {-dx, dx, -dy, dy};
+        double[] q = {x1 - minX, maxX - x1, y1 - minY, maxY - y1};
+        double from = 0;
+        double to = 1;
+        for (int i = 0; i < 4; i++) {
+            if (p[i] == 0) {
+                if (q[i] < 0) {
+                    return null;
+                }
+            } else if (p[i] < 0) {
+                from = Math.max(from, q[i] / p[i]);
+            } else {
+                to = Math.min(to, q[i] / p[i]);
+            }
+        }
+        return from > to ? null : new double[]{from, to};
+    }
 }

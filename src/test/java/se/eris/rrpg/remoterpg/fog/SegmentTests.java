@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.fog;
 
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
@@ -44,5 +45,37 @@ class SegmentTests {
     void theNearestPointLiesSoFarAlongIt_fromItsFirstEndToItsSecond(double x, double y, double along) {
         assertThat(new Segment(0, 0, 100, 0).along(x, y)).isEqualTo(along);
         assertThat(new Segment(100, 0, 0, 0).along(x, y)).isEqualTo(1 - along);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "-50,50,150,50,0.25,0.75",   // across the box, both ends outside
+            "20,20,80,80,0,1",           // wholly inside
+            "50,50,150,50,0,0.5",        // leaves by the right side
+            "150,50,50,50,0.5,1",        // comes in by the right side
+            "0,-50,100,150,0.25,0.75",   // slanting through the top and the bottom
+            "0,0,100,0,0,1",             // along the top side
+    })
+    void theStretchInsideABoxIsGivenAsFractionsAlongIt(double x1, double y1, double x2, double y2, double from,
+                                                       double to) {
+        assertThat(new Segment(x1, y1, x2, y2).insideBox(0, 0, 100, 100))
+                .containsExactly(new double[]{from, to}, within(1e-9));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "-50,-10,150,-10",   // above it, along it
+            "-10,50,-10,80",     // left of it, across nothing
+            "150,0,250,100",     // right of it
+            "-60,40,40,-60",     // past its corner
+            "120,120,120,120",   // a spot outside it
+    })
+    void noneOfASegmentThatMissesTheBoxIsInside(double x1, double y1, double x2, double y2) {
+        assertThat(new Segment(x1, y1, x2, y2).insideBox(0, 0, 100, 100)).isNull();
+    }
+
+    @Test
+    void aSpotInsideTheBoxIsWhollyInside() {
+        assertThat(new Segment(30, 40, 30, 40).insideBox(0, 0, 100, 100)).containsExactly(0, 1);
     }
 }
