@@ -5,6 +5,7 @@ import {
   inside,
   isSpiral,
   pathLength,
+  PILLAR_PIECES,
   planWalls,
   spiralTurn,
   WIDEST_PILLAR,
@@ -274,8 +275,18 @@ describe('the shapes of stairs', () => {
     it('goes round a spiral and its pillar, open at both ends of its steps', () => {
       const plan = stairPlan('spiral', 'right', { ...THREE_QUARTERS, pillar: 0.5 });
       const walls = planWalls(plan);
-      // Three quarters of the edge and of the pillar, as the short pieces the steps are drawn with.
-      expect(length(walls)).toBeCloseTo(0.75 * 2 * Math.PI * (1 + 0.5), 1);
+      // Three quarters of the edge, as the short pieces the steps are drawn with, and the whole pillar.
+      expect(length(walls)).toBeCloseTo(0.75 * 2 * Math.PI + 2 * Math.PI * 0.5, 1);
+      // The pillar all the way round, past the opening too, as a wall of its own.
+      const round = walls.filter(
+        ([a, b]) =>
+          Math.abs(Math.hypot(a.x - 1, a.y - 1) - 0.5) < 1e-6 &&
+          Math.abs(Math.hypot(b.x - 1, b.y - 1) - 0.5) < 1e-6,
+      );
+      expect(round).toHaveLength(PILLAR_PIECES);
+      expect(length(round)).toBeCloseTo(Math.PI, 1);
+      // In the open bottom right quarter too.
+      expect(round.some(([a]) => a.x > 1.3 && a.y > 1.3)).toBe(true);
       expect(has(walls, ...plan.entry)).toBe(false);
       expect(has(walls, ...plan.exit)).toBe(false);
       // Without a pillar, only the edge.

@@ -1706,15 +1706,15 @@ stores nothing on the server. Its settings and the set being made are remembered
     generator's Limestone, each step a patch of its own), wood, ink (pale steps and black lines, the old map symbol) or
     transparent ink (only the lines and the arrow, the floor showing through), the ink's **Line thickness** from thin up
     to five times as thick and its **Line color** (black, as on a light floor; white or grey shows on a dark one);
-    **Walls** brings thin map walls along the sides of the flight (and round a spiral and its pillar), open where it is
-    entered and left, which block the view as a room's walls do, and going up and down one across the steps where the
-    way up meets the way down; **Shadow at the low end** darkens the steps towards the bottom of the flight; a **Tag**
-    (up to four characters, empty for none) is written in a pale box, to match the flight with its other end on another
-    map, where **Tag position** says: at the **top** (the usual, at the end of the flight), in the **middle** (on the
-    arrow's shaft) or at the **bottom** (where it starts); the arrows make room for it. Going up and down, there is an
-    **Up tag** and a **Down tag**, each with its position along its own arrow. Each tag starts a line of the settings,
-    its position beside it. Named "Stairs down", "Stairs up", "Spiral stairs up and down" and so on, with the tags
-    ("Spiral stairs up A and down B").
+    **Walls** brings thin map walls along the sides of the flight (round a spiral, and all the way round its pillar),
+    open where it is entered and left, which block the view as a room's walls do, and going up and down one across the
+    steps where the way up meets the way down; **Shadow at the low end** darkens the steps towards the bottom of the
+    flight; a **Tag** (up to four characters, empty for none) is written in a pale box, to match the flight with its
+    other end on another map, where **Tag position** says: at the **top** (the usual, at the end of the flight), in the
+    **middle** (on the arrow's shaft) or at the **bottom** (where it starts); the arrows make room for it. Going up and
+    down, there is an **Up tag** and a **Down tag**, each with its position along its own arrow. Each tag starts a line
+    of the settings, its position beside it. Named "Stairs down", "Stairs up", "Spiral stairs up and down" and so on,
+    with the tags ("Spiral stairs up A and down B").
   - **Effects:** darkness (the board's own [darkness](#the-objects-panel), with how far the PCs see into it), fog,
     smoke, poison gas or fire.
   - **Misc:** what lies about in store rooms, cellars and camps, its **Kind** on top: **Barrels**, one to six together,

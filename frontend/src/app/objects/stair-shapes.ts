@@ -368,7 +368,7 @@ function mirrored(plan: StairPlan): StairPlan {
 
 /**
  * The walls round a flight, in squares: every edge of its steps that no other step shares, but those it is entered
- * and left by, pieces in a line joined; round a spiral's pillar too.
+ * and left by, pieces in a line joined; and a spiral's pillar all the way round, past its opening too.
  */
 export function planWalls(plan: StairPlan): [Pt, Pt][] {
   const key = (p: Pt) => `${p.x.toFixed(5)},${p.y.toFixed(5)}`;
@@ -387,11 +387,27 @@ export function planWalls(plan: StairPlan): [Pt, Pt][] {
     });
   }
   const open = new Set([edgeKey(...plan.entry), edgeKey(...plan.exit)]);
+  const post = plan.post;
+  const onPost = (p: Pt) =>
+    post !== null && Math.abs(Math.hypot(p.x - post.x, p.y - post.y) - post.r) < 1e-6;
   const outer = edges.filter(([a, b]) => {
     const k = edgeKey(a, b);
-    return count.get(k) === 1 && !open.has(k);
+    // The steps' edges along the pillar give way to the pillar's own wall.
+    return count.get(k) === 1 && !open.has(k) && !(onPost(a) && onPost(b));
   });
-  return joined(outer);
+  return [...joined(outer), ...(post ? circle(post, PILLAR_PIECES) : [])];
+}
+
+/** How many straight pieces a pillar's wall is made of, all the way round. */
+export const PILLAR_PIECES = 24;
+
+/** A circle as {@code pieces} straight walls. */
+function circle(middle: { x: number; y: number; r: number }, pieces: number): [Pt, Pt][] {
+  const at = (k: number): Pt => ({
+    x: middle.x + Math.cos((k * Math.PI * 2) / pieces) * middle.r,
+    y: middle.y + Math.sin((k * Math.PI * 2) / pieces) * middle.r,
+  });
+  return Array.from({ length: pieces }, (_, k) => [at(k), at(k + 1)]);
 }
 
 /** The pieces, those that meet end to end in a straight line joined into one. */
