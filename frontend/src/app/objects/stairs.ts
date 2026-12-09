@@ -34,15 +34,28 @@ interface Material {
   ink: boolean;
 }
 
+/** The ink's usual color, nearly black. */
+export const INK = '#161616';
+
 export const STAIR_MATERIALS: Record<string, Material> = {
   stone: { label: 'Stone', color: '#9a958c', line: '#3b3833', edges: true, ink: false },
   wood: { label: 'Wood', color: '#8a5a32', line: '#3a2412', edges: true, ink: false },
-  ink: { label: 'Ink (map symbol)', color: '#f1ead8', line: '#161616', edges: false, ink: true },
-  inkClear: { label: 'Ink, transparent', color: null, line: '#161616', edges: false, ink: true },
+  ink: { label: 'Ink (map symbol)', color: '#f1ead8', line: INK, edges: false, ink: true },
+  inkClear: { label: 'Ink, transparent', color: null, line: INK, edges: false, ink: true },
 };
 
+/**
+ * The color of the lines between the steps and round the flight: the material's, or for ink the Line color setting
+ * (black unless chosen, as on a light floor; white or grey shows on a dark one).
+ */
+export function lineColorOf(settings: Settings): string {
+  const material = materialOf(settings);
+  const chosen = text(settings, 'inkColor');
+  return material.ink && /^#[0-9a-f]{6}$/i.test(chosen) ? chosen : material.line;
+}
+
 /** The color the map object has where its picture is not shown: the steps', or the lines' for transparent ink. */
-const objectColor = (material: Material) => material.color ?? material.line;
+const objectColor = (settings: Settings) => materialOf(settings).color ?? lineColorOf(settings);
 
 /** The arrow's colors: filled dark for down, open (pale, outlined dark) for up. */
 export function arrowColors(going: Going): { fill: string; stroke: string } {
@@ -160,6 +173,14 @@ export const STAIRS: ObjectGenerator = {
       showIf: (settings) => materialOf(settings).ink,
     },
     {
+      key: 'inkColor',
+      label: 'Line color',
+      title:
+        'The color of the ink lines between the steps and round the flight: black for a light floor, white or grey for a dark one',
+      type: 'color',
+      showIf: (settings) => materialOf(settings).ink,
+    },
+    {
       key: 'shadow',
       label: 'Shadow at the low end',
       title: 'The steps darken towards the bottom of the flight',
@@ -191,6 +212,7 @@ export const STAIRS: ObjectGenerator = {
     width: 1,
     material: 'stone',
     inkLine: 1,
+    inkColor: INK,
     shadow: true,
     tag: '',
     tagAt: 'top',
@@ -203,7 +225,7 @@ export const STAIRS: ObjectGenerator = {
       name: `stairs ${goingOf(settings)}${tag ? ` ${tag}` : ''}`,
       width: numberSetting(STAIRS, 'width', settings),
       height: numberSetting(STAIRS, 'length', settings),
-      color: objectColor(materialOf(settings)),
+      color: objectColor(settings),
     });
   },
 
@@ -218,6 +240,7 @@ export const STAIRS: ObjectGenerator = {
     const steps = stepCount(length / PX_PER_SQUARE);
     const depth = length / steps;
     const line = lineWidthOf(settings, across);
+    const lines = lineColorOf(settings);
 
     ctx.save();
     ctx.translate(across / 2, length / 2);
@@ -253,19 +276,14 @@ export const STAIRS: ObjectGenerator = {
         ctx.fillStyle = shade(material.color, 0.3);
         ctx.fillRect(-across / 2, higherAbove ? y - line : y, across, line);
       }
-      ctx.fillStyle = material.line;
+      ctx.fillStyle = lines;
       ctx.fillRect(-across / 2, y - line / 2, across, line);
     }
 
-    // The sides and the ends of the flight.
-    ctx.strokeStyle = material.line;
-    ctx.lineWidth = line * 1.6;
-    ctx.strokeRect(
-      -across / 2 + line * 0.8,
-      -length / 2 + line * 0.8,
-      across - line * 1.6,
-      length - line * 1.6,
-    );
+    // The sides and the ends of the flight, as thick as the lines between the steps, just inside its edge.
+    ctx.strokeStyle = lines;
+    ctx.lineWidth = line;
+    ctx.strokeRect(-across / 2 + line / 2, -length / 2 + line / 2, across - line, length - line);
 
     const label = tag ? tagBox(tag, across, length, tagPlaceOf(settings)) : null;
     drawArrow(ctx, arrowOutline(across, length, label?.room), going, across, length);
